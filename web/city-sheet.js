@@ -143,7 +143,7 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
   land.plots.forEach((plot,i)=>{
    if(!meets(plot.box,box))return;
    const kind=plot.kind==='wood'?'woodland':plot.kind==='pasture'?'meadow':'field';
-   add(`countryside:field:${i}`,{type:'Polygon',coordinates:[closed(plot.ring)]},{kind,role:plot.kind,...(kind==='field'?{asset:plot.kind==='orchard'||plot.kind==='olive'?'orchard':plot.kind==='allotments'?'vegetables':plot.kind==='vineyard'?'vineyard':'grain'}:{})});
+   add(`countryside:field:${i}`,{type:'Polygon',coordinates:[closed(plot.ring)]},{kind,role:plot.kind,...(kind==='field'?{asset:plot.kind==='orchard'||plot.kind==='olive'||plot.kind==='palm'?'orchard':plot.kind==='allotments'?'vegetables':plot.kind==='vineyard'?'vineyard':'grain'}:{})});
   });
  }
  for(const d of castle?[]:header.plan.districts){

@@ -89,6 +89,17 @@ function build(style,id,key){
    lines(rings,darker(style.land,.35),.12,.24);
    break;
   }
+  case 'vines':{
+   // Vine rows: the stocks a pace apart along rows two and a half metres apart.
+   size=10;const rings=[],pts=[];
+   for(let y=1.25;y<size;y+=2.5){
+    rings.push([[0,y],[size,y]]);
+    for(let x=.5;x<size;x+=1.25)pts.push(circle(x+(rnd()-.5)*.15,y,.42+rnd()*.12));
+   }
+   lines(rings,darker(style.green,.3),.1,.35);
+   dots(pts,darker(style.green,.4),.75);
+   break;
+  }
   case 'ripples':{
    size=24;const rings=[];
    for(let i=0;i<16;i++){

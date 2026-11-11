@@ -212,8 +212,21 @@ function cliffHachures(field,line,mpp){
  * The ground under every district: countryside and fields, the built footprint, the
  * relief and the water. extra: {mpp, header, cache (per document), chunks (indexed, by id)}.
  */
+/* The open country's colour under a climate: sand round a desert town, dry grass on the
+   steppe, a summer-parched warm land, a lusher green in the tropics, the grey-green of the
+   cold. Its fields take a little of it, its grazing as much. A survey sheet stays white. */
+const CLIMATE_TINT={desert:['#dcc48e',.42,.25],steppe:['#cfc58c',.28,.15],mediterranean:['#d9c994',.18,.1],tropical:['#93b877',.16,.08],cold:['#d3d8cd',.3,.18]};
+function climateStyle(style,farming){
+ const tint=CLIMATE_TINT[farming];
+ if(!tint||style.family==='survey')return style;
+ const [colour,ground,fields]=tint;
+ // The grazing (the fifth colour, pasture's) is the open country's, not a watered field's.
+ return {...style,countryside:mix(style.countryside,colour,ground),fields:style.fields.map((f,i)=>mix(f,colour,i===4?ground:fields))};
+}
+
 export function paintGround(field,footprint,styleId,lod,box,extra={}){
- const style=styleFor(styleId),ops=[],mpp=extra.mpp??1,cache=extra.cache||{};
+ const farming=extra.header?farmingFor(extra.header):'temperate';
+ const style=climateStyle(styleFor(styleId),farming),ops=[],mpp=extra.mpp??1,cache=extra.cache||{};
  const overview=lod==='overview',close=lod==='buildings'||lod==='full';
  // The country covers the ground and no more: past the field's edge (the square of tiles
  // over a sheet that is not square reaches past it) a plain band with no relief read as a seam.
@@ -224,8 +237,8 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
 
  // Fields, woods and hedgerows round the town.
  if(extra.header){
-  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0,fieldRoads(extra.header,id=>extra.chunks?.get(id)?.chunk),farmingFor(extra.header));
-  const land=cache.countryside,byColour=new Map(),furrows=new Map(),gardens=[],pasture=[];
+  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0,fieldRoads(extra.header,id=>extra.chunks?.get(id)?.chunk),farming);
+  const land=cache.countryside,byColour=new Map(),furrows=new Map(),vines=new Map(),gardens=[],pasture=[];
   for(const plot of land.plots){
    if(!meets(plot.box,box))continue;
    // The last fields before open country fade into it, easing out and gone by three
@@ -239,24 +252,31 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
    (byColour.get(colour)||byColour.set(colour,[]).get(colour)).push(plot.ring);
    if(!close||!style.textures.ground||plot.fade>=FADED)continue;
    if(plot.kind==='allotments')gardens.push(plot.ring);
-   else if(plot.kind==='pasture'||plot.kind==='orchard'||plot.kind==='olive')pasture.push(plot.ring);
+   else if(plot.kind==='pasture'||plot.kind==='orchard'||plot.kind==='olive'||plot.kind==='palm')pasture.push(plot.ring);
    else if(plot.kind!=='wood'&&plot.kind!=='paddy'){
-    const bucket=((Math.round(plot.angle/(Math.PI/12))%12)+12)%12;
-    (furrows.get(bucket)||furrows.set(bucket,[]).get(bucket)).push(plot.ring);
+    // A vineyard's rows run as a field's furrows do, along the hill.
+    const bucket=((Math.round(plot.angle/(Math.PI/12))%12)+12)%12,rows=plot.kind==='vineyard'?vines:furrows;
+    (rows.get(bucket)||rows.set(bucket,[]).get(bucket)).push(plot.ring);
    }
   }
   for(const [fill,rings] of byColour)ops.push({layer:LAYERS.fields,kind:'polygons',fill,legend:'fields',source:{rings}});
   for(const [bucket,rings] of furrows)ops.push({layer:LAYERS.fields,kind:'polygons',texture:'furrows',textureAngle:bucket*Math.PI/12,source:{rings}});
+  for(const [bucket,rings] of vines)ops.push({layer:LAYERS.fields,kind:'polygons',texture:'vines',textureAngle:bucket*Math.PI/12,source:{rings}});
   if(gardens.length)ops.push({layer:LAYERS.fields,kind:'polygons',texture:'garden',source:{rings:gardens}});
   if(pasture.length)ops.push({layer:LAYERS.fields,kind:'polygons',texture:'grass',source:{rings:pasture}});
   if(!overview){
-   // A faded field at the farmland's edge has no hedge drawn round it.
-   const hedges=land.parcels.filter(p=>meets(p.box,box)&&!(p.fade>=FADED)).map(p=>p.ring);
+   // A faded field at the farmland's edge has no hedge drawn round it; the steppe's
+   // open fields have none at all.
+   const hedges=farming==='steppe'?[]:land.parcels.filter(p=>meets(p.box,box)&&!(p.fade>=FADED)).map(p=>p.ring);
    if(hedges.length)ops.push({layer:LAYERS.fields,kind:'polygons',stroke:style.hedge,width:1.6,minPx:.5,alpha:.8,source:{rings:hedges}});
    const trees=land.trees.filter(t=>meets(t.box,box));
-   if(trees.length){
-    const points=Float32Array.from(trees.flatMap(t=>Array.from(t.points)));
-    ops.push(...treeOps(style,points,null,lod));
+   // Olives are a grey-green, date palms a dark crown; woods and orchards the style's own.
+   const tints={olive:mix(style.tree,'#b4b49a',.35),palm:mix(style.tree,style.treeDark,.45)};
+   for(const kind of [null,'olive','palm']){
+    const own=trees.filter(t=>(tints[t.kind]?t.kind:null)===kind);
+    if(!own.length)continue;
+    const points=Float32Array.from(own.flatMap(t=>Array.from(t.points)));
+    ops.push(...treeOps(kind?{...style,tree:tints[kind]}:style,points,null,lod));
    }
   }
  }

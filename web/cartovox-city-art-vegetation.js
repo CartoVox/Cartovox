@@ -245,7 +245,7 @@ function farmedAs(kind,u,farming,slope){
  switch(farming){
   case 'mediterranean':
    if(kind==='strips'&&u<.35)return 'vineyard';
-   if(kind==='enclosure')return 'olive';
+   if(kind==='enclosure'||kind==='orchard'&&u<.6)return 'olive';
    if(kind==='wood'&&u>.75)return 'olive';
    return kind;
   case 'tropical':
@@ -253,11 +253,15 @@ function farmedAs(kind,u,farming,slope){
    if(kind==='pasture'&&u<.75)return 'orchard';
    return kind;
   case 'desert':
-   if(kind==='enclosure'||kind==='wood')return 'orchard';
+   // Date palms over the watered ground; the dry outer land is grazed, not wooded.
+   if(kind==='enclosure'||kind==='orchard')return 'palm';
+   if(kind==='wood')return u<.5?'palm':'pasture';
    if(kind==='strips'&&u<.5)return 'allotments';
    return kind;
   case 'steppe':
-   if(kind==='enclosure'||kind==='wood')return u<.7?'pasture':'strips';
+   // Herds on the open grass, few trees: grazing among the open strips.
+   if(kind==='enclosure'||kind==='wood'||kind==='orchard')return u<.7?'pasture':'strips';
+   if(kind==='strips'&&u<.4)return 'pasture';
    return kind;
   case 'cold':
    if(kind==='strips'&&u<.6)return 'pasture';
@@ -419,15 +423,16 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
     plots.push({ring,box:ringBox(ring),colour:Math.floor(rnd()*4),angle:kind==='allotments'?furrow+Math.PI/2:furrow,kind,fade});
     if(kind==='paddy'&&!small)parcels.push({ring,box:ringBox(ring),kind,fade});
    }
-  }else plots.push({ring:c,box,colour:kind==='pasture'||kind==='orchard'||kind==='olive'?4:2,angle:furrow,kind,fade});
-  if(kind==='wood'||kind==='orchard'||kind==='olive'){
-   // Olive trees stand wide apart in rows; an orchard's closer.
-   const points=[],step=kind==='wood'?7:kind==='olive'?11:8;
-   for(let y=box[1];y<box[3];y+=step)for(let x=box[0];x<box[2];x+=step){
+  }else plots.push({ring:c,box,colour:kind==='pasture'||kind==='orchard'||kind==='olive'||kind==='palm'?4:2,angle:furrow,kind,fade});
+  if(kind==='wood'||kind==='orchard'||kind==='olive'||kind==='palm'){
+   // Olive trees stand wide apart in rows; an orchard's closer; date palms in staggered
+   // rows, each crown small and dark over the watered ground.
+   const points=[],step=kind==='wood'?7:kind==='olive'?11:kind==='palm'?9:8;
+   for(let y=box[1],row=0;y<box[3];y+=step,row++)for(let x=box[0]+(kind==='palm'&&row%2?step/2:0);x<box[2];x+=step){
     const px=kind==='wood'?x+(rnd()-.5)*step:x,py=kind==='wood'?y+(rnd()-.5)*step:y;
-    if(pointInRing(px,py,c)&&distanceToRing(px,py,c)>3&&(kind!=='wood'||rnd()<.85))points.push(px,py,kind==='wood'?3+rnd()*2.4:kind==='olive'?2.6:2);
+    if(pointInRing(px,py,c)&&distanceToRing(px,py,c)>3&&(kind!=='wood'||rnd()<.85))points.push(px,py,kind==='wood'?3+rnd()*2.4:kind==='olive'?2.6:kind==='palm'?2.3:2);
    }
-   if(points.length)trees.push({box,points:Float32Array.from(points)});
+   if(points.length)trees.push({box,points:Float32Array.from(points),...(kind==='wood'?{}:{kind})});
   }
  }
  return {parcels,plots,trees};

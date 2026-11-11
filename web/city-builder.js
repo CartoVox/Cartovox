@@ -337,7 +337,7 @@ overlay.addEventListener('moved',({detail:{target,to}})=>{
 
 function controls(){
  const busy=state.busy||editor.busy,open=!!state.doc,sketch=isSketch(state.doc),planned=open&&!sketch;
- for(const id of ['city-generate','city-name','city-population','city-population-scale','city-seed','city-water'])node(id).disabled=busy;
+ for(const id of ['city-generate','city-name','city-population','city-population-scale','city-seed','city-water','city-farming'])node(id).disabled=busy;
  node('city-cancel').disabled=!busy;
  node('city-save').disabled=busy||!planned;
  node('city-sketch').disabled=busy;
@@ -357,6 +357,8 @@ function controls(){
  node('city-sketch-note').hidden=!sketch;
  node('city-back').hidden=!state.worldId;
  node('city-tongue-row').hidden=!!state.worldId||!state.families.length;
+ // A world's place is farmed as its own climate farms it.
+ node('city-farming-row').hidden=!!state.worldId;
  node('city-eras').hidden=!open||castle;
 }
 
@@ -470,12 +472,18 @@ async function work(task){
  finally{state.busy=false;controls();}
 }
 
+/* The climate a city on blank ground is farmed in (Farming): the landscape and warmth a
+   world would give its place, so its fields, and its roofs, follow them
+   (cartovox-city-art-vegetation.js farmingFor). Temperate asks for neither. */
+const FARMING_CLIMATE={mediterranean:{biome:'temperate',temperature:18},tropical:{biome:'tropical',temperature:26},
+ desert:{biome:'desert',temperature:24},steppe:{biome:'steppe',temperature:10},cold:{biome:'tundra',temperature:1}};
+
 function recipeFromForm(){
  const water=node('city-water').value;
  const population=Math.round(Number(node('city-population').value));
  const seed=Math.round(Number(node('city-seed').value));
  const name=node('city-name').value.trim()||'City';
- const recipe={version:1,engine:'auto',seed,settlement:{name,population,temple:true,plaza:true}};
+ const recipe={version:1,engine:'auto',seed,settlement:{name,population,temple:true,plaza:true,...FARMING_CLIMATE[node('city-farming').value]}};
  if(water!=='none'){
   recipe.waterSystem={version:1,basis:'authored',surface:water,bearingDeg:30};
   // A river the size of the place on it: a stream by a village, a broad river through

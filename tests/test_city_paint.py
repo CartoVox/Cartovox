@@ -658,13 +658,16 @@ const profile=s=>veg.farmingFor({recipe:{settlement:s}});
 h.recipe={...h.recipe,settlement:{...h.recipe.settlement,biome:'tropical'}};
 const view=tiles.loadDocView(h,{terrain:{height:made.terrainFiles.height,water:made.terrainFiles.water},chunks:Object.fromEntries(made.chunks)});
 const {ops}=tiles.tileOps(view,1,0,0,'plan');
-out({same,warm:kinds('mediterranean'),tropical:kinds('tropical'),cold:kinds('cold'),temperate:kinds('temperate'),
+out({same,warm:kinds('mediterranean'),tropical:kinds('tropical'),cold:kinds('cold'),temperate:kinds('temperate'),desert:kinds('desert'),
+ palms:veg.countryside(...args,'desert').trees.filter(t=>t.kind==='palm').length,
  profiles:[profile({}),profile({biome:'temperate',temperature:17}),profile({biome:'tropical'}),profile({biome:'tundra'}),profile({biome:'temperate',temperature:9})],
  bad:ops.filter(o=>o.kind==='polygons'&&o.fill!==undefined&&!/^(#|rgb)/.test(String(o.fill))).length});
 """)
     assert result['same']
     assert result['warm'].get('vineyard') and result['warm'].get('olive') and not result['temperate'].get('vineyard')
     assert result['tropical'].get('paddy')
+    # A desert town's watered ground stands under date palms, its outer land grazed.
+    assert result['desert'].get('palm') and result['palms'] and not result['desert'].get('wood')
     assert result['cold'].get('pasture', 0) > result['temperate'].get('pasture', 0)
     assert result['profiles'] == ['temperate', 'mediterranean', 'tropical', 'cold', 'temperate']
     assert result['bad'] == 0
