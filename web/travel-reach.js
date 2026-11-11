@@ -141,7 +141,10 @@
     const home = data.places.find(place => place.id === select.value)?.realm || '';
     realm.innerHTML = `<option value="">${escape(t('The world’s capitals'))}</option>${realms.map(name =>
       `<option value="${escape(name)}">${escape(name)}</option>`).join('')}`;
-    realm.value = realm.value || home;
+    // The chart starts from the world's capitals; a pointcrawl from the
+    // From town's own realm (choose).
+    realm.dataset.home = home;
+    realm.value = '';
     fillModes();
   }
 
@@ -200,7 +203,9 @@
     const everyone = realm?.querySelector('option[value=""]');
     if (everyone) everyone.disabled = view.sheet === 'pointcrawl';
     if (realm && view.sheet === 'pointcrawl' && !realm.value) {
-      realm.value = [...realm.options].find(option => option.value)?.value || '';
+      const home = realm.dataset.home;
+      realm.value = [...realm.options].some(option => option.value === home) && home
+        ? home : ([...realm.options].find(option => option.value)?.value || '');
     }
     fillModes();
     show();
