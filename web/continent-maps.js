@@ -714,6 +714,7 @@
               <button type="button" role="menuitem" data-continent-export="plates">${escapeHtml(t('Atlas plates'))}</button>
               <button type="button" role="menuitem" data-continent-export="heightmap"
                       id="continent-export-heightmap">${escapeHtml(t('Heightmap, 16-bit greyscale PNG'))}</button>
+              <button type="button" role="menuitem" data-continent-export="world">${escapeHtml(t('Exports of the whole world'))}</button>
             </div>
           </div>
         </div>
@@ -3212,6 +3213,14 @@
       el('continent-export-button')?.setAttribute('aria-expanded', 'false');
     }
 
+    /* The world's own exports are for the World map: back to it, then its
+       Export menu, which then describes the sheet on screen. */
+    function worldExports() {
+      closeExportMenu();
+      close();
+      win.setTimeout(() => el('btn-export-dropdown')?.click(), 0);
+    }
+
     function toggleExportMenu() {
       const items = el('continent-export-items');
       if (!items) return;
@@ -3333,6 +3342,7 @@
         const kind = exportItem.dataset.continentExport;
         if (kind === 'plates') openPlates();
         else if (kind === 'heightmap') downloadHeightmap();
+        else if (kind === 'world') worldExports();
         else openLargeMap();
         return;
       }
@@ -3571,6 +3581,16 @@
         event.preventDefault();
         event.stopImmediatePropagation();
         sculpt()?.toggle();
+        return;
+      }
+      /* One Export door for the map that is open: the dock's Export opens
+         the continent's or region's own, whose last item leads to the
+         world's (fresh-eyes walkthrough, Delta V16). The world's menu
+         described the World map's projection while a continent showed. */
+      if (event.target.closest?.('#btn-export-dropdown')) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        toggleExportMenu();
         return;
       }
       const id = event.target.closest?.('button')?.id;
