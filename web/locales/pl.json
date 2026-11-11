@@ -1122,6 +1122,7 @@
     "Atlas memory protection is off. Large output settings can exceed available memory.": "Ochrona pamięci atlasu jest wyłączona. Duże wyniki mogą przekroczyć dostępną pamięć.",
     "Atlas partially ready": "Atlas częściowo gotowy",
     "Atlas plates": "Plansze atlasu",
+    "Atlas plates set a long town name on two lines instead of dropping it.": "Plansze atlasu zapisują długą nazwę miasta w dwóch wierszach zamiast ją pomijać.",
     "Atlas ready": "Atlas gotowy",
     "Atlas rectangle": "Prostokąt atlasu",
     "Atlas rendering failed": "Renderowanie atlasu nie powiodło się",

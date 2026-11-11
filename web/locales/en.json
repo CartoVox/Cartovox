@@ -1122,6 +1122,7 @@
     "Atlas memory protection is off. Large output settings can exceed available memory.": "Atlas memory protection is off. Large output settings can exceed available memory.",
     "Atlas partially ready": "Atlas partially ready",
     "Atlas plates": "Atlas plates",
+    "Atlas plates set a long town name on two lines instead of dropping it.": "Atlas plates set a long town name on two lines instead of dropping it.",
     "Atlas ready": "Atlas ready",
     "Atlas rectangle": "Atlas rectangle",
     "Atlas rendering failed": "Atlas rendering failed",

@@ -75,7 +75,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 168
+GENERATOR_EPOCH = 169
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -528,6 +528,8 @@ GENERATOR_CHANGES = (
      "A moved island set down on a region's finer step stands at its new place instead of sinking."),
     (168, "Delta V16",
      "A moved region island's old site lowers the coarser steps by its own change, never raising them."),
+    (169, "Delta V16",
+     "Atlas plates set a long town name on two lines instead of dropping it."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -555,6 +557,7 @@ GROUND_KEEPING_EPOCHS = frozenset({
     164,  # town populations and road network
     166,  # Deep Time names and moon history
     167, 168,  # region island moves
+    169,  # two-line town names on plates
 })
 
 

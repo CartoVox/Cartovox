@@ -679,6 +679,14 @@ This note grows as the work lands.
   of the map now opens that map's own Sculpt, the same as the Sculpt button
   over the map, instead of the World map's sculptor painting on the world
   hidden underneath.
+- When an edit rebuilds a realm round itself and moves or renumbers a
+  province's seat town, the province now keeps that town as its seat, and
+  its counties, baronies and manors keep their seats wherever they still
+  stand on its ground, instead of the whole province being divided again.
+- On a disc world, the Coast Lab's tries now run on the disc's own, finer
+  map as well as on its hidden globe: a new Tried on the disc's map column
+  measures the tried coast inside the rim beside the disc's coast as built,
+  and the depth view of a try shows the disc's own ground and shore.
 
 ## Render Studio
 
@@ -1398,6 +1406,14 @@ This note grows as the work lands.
 - In the Export menu, Vector map quick, Bound atlas quick A4 and Bound atlas
   now say what each makes when you point at them, so the quick atlas and the
   one with choices are told apart.
+- A long town name that will not fit beside its symbol on one line is now
+  set on two lines, ranged to the symbol beside it or centred above or below
+  it, instead of being left off. This works on atlas plates, on continent
+  and region maps, and in their Large map exports.
+- On continent and region maps, the Monsoon map's wind arrows now stay on
+  the same ground as you zoom in and out and pan; before, each tile and each
+  zoom set them down in different places. The same arrows on the World map's
+  other projections now stand where they belong too.
 
 ## Writing, lore and history
 
@@ -1885,6 +1901,15 @@ This note grows as the work lands.
   removed and added words highlighted, or switch to a single column.
 - The Compendium's History page no longer shows "undefined" under an era
   with no description.
+- A journey between two scenes in different years is now travelled year by
+  year: from where the party stands when the new year begins, the rest of
+  the way follows that year's roads and borders, and the scene card's By
+  year line shows how many days fell in each year. A realm that changes
+  hands under the party as the year turns is not counted as a border
+  crossed.
+- A journey whose days run on past the end of the year now meets the next
+  year's storms, cold snaps and icebergs (the Weather panel's year with the
+  weather seed one higher) instead of the same year's again.
 
 ## Campaigns and the tabletop
 
