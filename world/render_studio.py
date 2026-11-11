@@ -2532,7 +2532,8 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         "tiled": not single,
         "composite_order": layer_ids,
         "layers": [
-            dict(spec, **next(item for item in written if item["id"] == spec["id"]))
+            dict(spec, **next(item for item in written if item["id"] == spec["id"]),
+                 **layer_blend(plan_data, spec))
             for spec in plan_data["layers"]
         ],
         "textures": plan_data["textures"],
@@ -2603,6 +2604,42 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
     return manifest
 
 
+def layer_blend(plan_data: Mapping[str, Any], spec: Mapping[str, Any]) -> Dict[str, str]:
+    """A layer's blend mode on this sheet, as its manifest entry carries it:
+    the author's choice in the layer's style, else the layer's own (Relief
+    shading multiplies). Normal is written out by leaving the key away, as
+    it always has been."""
+    chosen = (((plan_data.get("appearance") or {}).get("layer_styles") or {})
+              .get(spec["id"]) or {}).get("blend") or spec.get("blend") or "normal"
+    return {"blend": chosen} if chosen != "normal" or "blend" in spec else {}
+
+
+def blend_colours(backdrop: np.ndarray, source: np.ndarray, mode: str) -> np.ndarray:
+    """W3C Compositing's separable blend B(Cb, Cs), colours in 0..1."""
+    if mode == "multiply":
+        return backdrop * source
+    if mode == "screen":
+        return backdrop + source - backdrop * source
+    if mode == "overlay":
+        return np.where(backdrop <= .5, 2 * backdrop * source,
+                        1 - 2 * (1 - backdrop) * (1 - source))
+    if mode == "soft-light":
+        lifted = np.where(backdrop <= .25, ((16 * backdrop - 12) * backdrop + 4) * backdrop,
+                          np.sqrt(backdrop))
+        return np.where(source <= .5,
+                        backdrop - (1 - 2 * source) * backdrop * (1 - backdrop),
+                        backdrop + (2 * source - 1) * (lifted - backdrop))
+    if mode == "darken":
+        return np.minimum(backdrop, source)
+    if mode == "lighten":
+        return np.maximum(backdrop, source)
+    if mode == "color-burn":
+        burnt = 1 - np.minimum(1, np.divide(1 - backdrop, source,
+                                            out=np.full_like(source, np.inf), where=source > 0))
+        return np.where(backdrop >= 1, 1.0, burnt)
+    return source
+
+
 def readme(manifest: Dict[str, Any]) -> str:
     """The sheet of paper that goes in the box."""
     lines = [
@@ -2611,15 +2648,17 @@ def readme(manifest: Dict[str, Any]) -> str:
         "",
         manifest["honesty"]["statement"],
         "",
-        "Compositing order, bottom first. Import in this order, leave every",
-        "layer at Normal except Relief shading (Multiply). Layer opacity and",
-        "ink colors are already baked into each PNG. Do not apply them twice.",
+        "Compositing order, bottom first. Import in this order and give each",
+        "layer the blend mode written after its file (Normal where none is). Layer",
+        "opacity and ink colors are already baked into each PNG. Do not apply them twice.",
         "Apply the global filter after compositing: " + manifest.get("appearance", {}).get("filter", "none"),
         "",
     ]
     for index, layer in enumerate(manifest["layers"], start=1):
         target = layer.get("file") or f"{len(layer.get('tiles', []))} tiles"
-        lines.append(f"{index:>2}. {layer['label']:<22} {target}")
+        mode = layer.get("blend", "normal")
+        blend = "" if mode == "normal" else f"  ({mode.replace('-', ' ').title()})"
+        lines.append(f"{index:>2}. {layer['label']:<22} {target}{blend}")
         lines.append(f"    {layer['note']}")
     lines += [
         "",
@@ -2748,8 +2787,11 @@ def flatten(manifest: Dict[str, Any], bundle_dir: str) -> Image.Image:
                     frame.crop((0, top, width, bottom))).astype(np.float32)
                 alpha = pixels[..., 3:4] / 255.0
                 backdrop_alpha = band[..., 3:4] / 255.0
-                if layer.get("blend") == "multiply":
-                    blend = band[..., :3] * (pixels[..., :3] / 255.0)
+                mode = layer.get("blend") or "normal"
+                if mode != "normal":
+                    # W3C: the blended colour stands in for the layer's own
+                    # where there is backdrop under it, then source-over.
+                    blend = blend_colours(band[..., :3] / 255.0, pixels[..., :3] / 255.0, mode) * 255.0
                     tinted = pixels[..., :3] * (1 - backdrop_alpha) + blend * backdrop_alpha
                 else:
                     tinted = pixels[..., :3]
@@ -3324,5 +3366,6 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "showcase_correction_areas": list(cartography.SHOWCASE_CORRECTION_AREAS),
         "map_styles": style_options(),
         "filters": list(cartography.FILTERS),
+        "blends": list(cartography.SHEET_BLENDS),
         "furniture": map_furniture.catalog(),
     }

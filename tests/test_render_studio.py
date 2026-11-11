@@ -463,6 +463,51 @@ def test_flattening_is_the_same_sheet_whatever_band_it_is_worked_out_in(
             f"a {rows}-row band flattened to a different sheet")
 
 
+def test_a_layer_blends_as_its_style_says_and_the_bundle_says_so(world, tmp_path):
+    """An author picks how a map layer meets the ones under it. The flattened
+    sheet, the manifest and the README all agree, so an editor that imports
+    the layers with the written modes gets the same picture."""
+    styles = {"land": {"blend": "overlay"}, "relief": {"blend": "normal"}}
+    out = str(tmp_path / "blended")
+    manifest = rs.render(world, out, plan=rs.plan(
+        world, resolution=512, layers=["ocean", "land", "relief"],
+        appearance={"layer_styles": styles}))
+    modes = {layer["id"]: layer.get("blend", "normal") for layer in manifest["layers"]}
+    assert modes == {"ocean": "normal", "land": "overlay", "relief": "normal"}
+    assert "(Overlay)" in open(os.path.join(out, "README.txt"), encoding="utf-8").read()
+
+    # The overlay by hand over the ocean, where both layers are opaque.
+    ocean = np.asarray(Image.open(os.path.join(out, manifest["layers"][0]["file"])).convert("RGBA"),
+                       dtype=np.float64) / 255
+    land = np.asarray(Image.open(os.path.join(out, manifest["layers"][1]["file"])).convert("RGBA"),
+                      dtype=np.float64) / 255
+    sheet = np.asarray(rs.flatten({**manifest, "layers": manifest["layers"][:2]}, out),
+                       dtype=np.float64) / 255
+    both = (ocean[..., 3] == 1) & (land[..., 3] == 1)
+    assert both.any()
+    base, top = ocean[both][:, :3], land[both][:, :3]
+    expected = np.where(base <= .5, 2 * base * top, 1 - 2 * (1 - base) * (1 - top))
+    assert np.abs(sheet[both][:, :3] - expected).max() < 2.5 / 255
+
+
+@pytest.mark.parametrize("mode", ["multiply", "screen", "soft-light", "darken", "lighten", "color-burn"])
+def test_every_blend_mode_keeps_colours_in_range_and_white_or_black_as_the_rules_say(mode):
+    backdrop = np.linspace(0, 1, 11)[:, None] * np.ones((1, 11))
+    source = backdrop.T
+    out = rs.blend_colours(backdrop, source, mode)
+    assert np.all((out >= 0) & (out <= 1))
+    if mode in ("multiply", "darken"):
+        assert np.allclose(rs.blend_colours(backdrop, np.ones_like(backdrop), mode), backdrop)
+    if mode in ("screen", "lighten"):
+        assert np.allclose(rs.blend_colours(backdrop, np.zeros_like(backdrop), mode), backdrop)
+
+
+def test_an_unknown_blend_mode_is_refused(world):
+    with pytest.raises(ValueError, match="blend"):
+        rs.plan(world, resolution=512, layers=["land"],
+                appearance={"layer_styles": {"land": {"blend": "dissolve"}}})
+
+
 def test_flattening_refuses_a_bundle_whose_layers_are_not_one_size(world, tmp_path):
     out = str(tmp_path / "ragged")
     manifest = rs.render(world, out, plan=rs.plan(

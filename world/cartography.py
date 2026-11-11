@@ -14,6 +14,11 @@ from PIL import Image, ImageDraw, ImageColor
 FONTS = ("serif", "italic", "display")
 SYMBOLS = ("default", "circle", "square", "diamond", "triangle", "star")
 FILTERS = ("none", "grayscale", "sepia")
+#: How a map layer may meet the layers under it, by the names image editors
+#: and CSS give them (W3C Compositing, separable modes). A bundle's manifest
+#: and README carry each layer's mode, so an editor reproduces the sheet.
+SHEET_BLENDS = ("normal", "multiply", "screen", "overlay", "soft-light",
+                "darken", "lighten", "color-burn")
 # Render cache identity, including frozen builds at the same app version.
 CARTOGRAPHY_RENDER_VERSION = 3
 ART_DIRECTIONS = (
@@ -461,7 +466,7 @@ def clean_appearance(value, layer_ids):
     result["layer_styles"] = {}
     for layer, spec in styles.items():
         from .map_furniture import FURNITURE_KEYS, clean_style as clean_furniture
-        if not isinstance(spec, dict) or set(spec) - {"opacity", "color", "width", "size", "density", "halo_color", "halo_width", "font", "symbol", "x", "y"} - FURNITURE_KEYS:
+        if not isinstance(spec, dict) or set(spec) - {"opacity", "blend", "color", "width", "size", "density", "halo_color", "halo_width", "font", "symbol", "x", "y"} - FURNITURE_KEYS:
             raise ValueError(f"invalid style for {layer}")
         clean = clean_furniture(layer, spec)
         for key in ("opacity", "width", "size", "density", "halo_width"):
@@ -471,7 +476,7 @@ def clean_appearance(value, layer_ids):
         for key in ("x", "y"):
             if key in spec:
                 clean[key] = _number(spec[key], 0, 100, f"{layer} {key}")
-        for key, choices in (("font", FONTS), ("symbol", SYMBOLS)):
+        for key, choices in (("font", FONTS), ("symbol", SYMBOLS), ("blend", SHEET_BLENDS)):
             if key in spec:
                 if spec[key] not in choices:
                     raise ValueError(f"invalid {layer} {key}")

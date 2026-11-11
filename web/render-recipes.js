@@ -32,6 +32,9 @@
   const STORE_LIMIT = 3.5 * 1024 * 1024;
   const RECENT_LIMIT = 30;
   const FORMAT = 'atlas-cartography-recipe';
+  //: What each blend mode is called where an author chooses one.
+  const BLEND_LABELS = {normal: 'Normal', multiply: 'Multiply', screen: 'Screen', overlay: 'Overlay',
+    'soft-light': 'Soft light', darken: 'Darken', lighten: 'Lighten', 'color-burn': 'Color burn'};
   const ART_PREFIX = 'data:image/png;base64,';
   const clone = Helpers.cloneJson;
 
@@ -156,6 +159,10 @@
           clean[key] = number(value, 0, 100);
         } else if (['opacity', 'width', 'size', 'density', 'halo_width'].includes(key)) {
           clean[key] = number(value, ['opacity', 'halo_width'].includes(key) ? 0 : .25, key === 'opacity' ? 1 : 4);
+        } else if (key === 'blend') {
+          // How the layer meets the ones under it (cartography.SHEET_BLENDS).
+          if (!(catalog.blends || ['normal']).includes(value)) throw new Error('Unknown blend mode.');
+          clean[key] = value;
         } else if (key === 'design') {
           // Map furniture designs (world/map_furniture.py), as the catalogue lists them.
           const designs = catalog.furniture?.designs?.[id] || [];
@@ -497,6 +504,7 @@
         const spec = studio.appearance.layer_styles[id] || {};
         const controls = doc.createElement('div'); controls.className = 'render-style-fields';
         const keys = ['opacity'];
+        if ((studio.catalog.blends || []).length > 1) keys.push('blend');
         if (id !== 'lighting') keys.push('color');
         if (['coastline', 'borders', 'contours', 'graticule', 'rivers', 'roads', 'sea_lanes', 'divisions'].includes(id)) keys.push('width');
         const furniture = studio.catalog.furniture || {designs: {}, positions: {}};
@@ -512,8 +520,8 @@
         if (id === 'cartouche') keys.push('title', 'subtitle', 'author', 'date');
         keys.forEach(key => {
           const field = doc.createElement('label'); field.textContent = {opacity: t('Opacity'), color: t('Color override'), width: t('Line width'), size: t('Size'), density: t('Density'), halo_color: id in furniture.designs ? t('Paper color') : t('Halo color'), halo_width: t('Halo width'), font: t('Typeface'), symbol: t('Symbol'), x: t('Horizontal position (%)'), y: t('Vertical position (%)'),
-            design: t('Design'), columns: t('Columns'), inset: t('Margin (%)'), title: t('Title'), subtitle: t('Subtitle'), author: t('Author'), date: t('Date')}[key];
-          const select = ['font', 'symbol', 'design', 'columns'].includes(key);
+            blend: t('Blend mode'), design: t('Design'), columns: t('Columns'), inset: t('Margin (%)'), title: t('Title'), subtitle: t('Subtitle'), author: t('Author'), date: t('Date')}[key];
+          const select = ['font', 'symbol', 'design', 'columns', 'blend'].includes(key);
           const input = doc.createElement(select ? 'select' : 'input'); input.dataset.layerStyle = id; input.dataset.styleKey = key;
           // German nouns keep their capitals.
           input.setAttribute('aria-label', `${named} ${doc.documentElement?.lang === 'de' ? field.textContent : field.textContent.toLowerCase()}`);
@@ -521,9 +529,11 @@
             const choices = key === 'font' ? [['serif', t('Serif')], ['italic', t('Italic serif')], ['display', t('Display capitals')]]
               : key === 'design' ? furniture.designs[id].map(design => [design.id, t(design.label)])
               : key === 'columns' ? [['1', t('One column')], ['2', t('Two columns')]]
+              : key === 'blend' ? studio.catalog.blends.map(mode => [mode, t(BLEND_LABELS[mode] || mode)])
               : symbols();
             choices.forEach(([value, text]) => option(input, value, text));
             input.value = key === 'columns' ? String(spec.columns || 1)
+              : key === 'blend' ? spec.blend || layer.blend || 'normal'
               : spec[key] || (key === 'symbol' ? 'default' : key === 'design' ? choices[0][0] : id === 'captions' ? 'display' : 'serif');
           } else if (['title', 'subtitle', 'author', 'date'].includes(key)) {
             input.type = 'text'; input.value = spec[key] || '';
