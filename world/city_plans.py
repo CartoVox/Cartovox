@@ -1413,7 +1413,32 @@ def _boxes_touch(a: tuple, b: tuple, gap: float = 0.0) -> bool:
     return not (a[2] + gap < b[0] or b[2] + gap < a[0] or a[3] + gap < b[1] or b[3] + gap < a[1])
 
 
+#: Each river line's bounds (``_near_line``), by the line's identity; the
+#: line is held with them so its identity is not reused.
+_LINE_BOUNDS: Dict[int, tuple] = {}
+
+
+def _line_bounds(line: List[tuple]) -> tuple:
+    held = _LINE_BOUNDS.get(id(line))
+    if held is None or held[0] is not line or held[1] != len(line):
+        xs = [float(point[0]) for point in line]
+        ys = [float(point[1]) for point in line]
+        held = (line, len(line), min(xs), max(xs), min(ys), max(ys))
+        if len(_LINE_BOUNDS) > 64:
+            _LINE_BOUNDS.clear()
+        _LINE_BOUNDS[id(line)] = held
+    return held[2:]
+
+
 def _near_line(x: float, y: float, line: List[tuple], tolerance: float) -> bool:
+    # A tree or a field corner well clear of the river's bounds is clear of
+    # every segment: the nearest point of a segment lies within them, and
+    # the margin far exceeds the rounding of the distance below.
+    if len(line) >= 2:
+        low_x, high_x, low_y, high_y = _line_bounds(line)
+        margin = tolerance + 1e-9 * (1.0 + abs(x) + abs(y))
+        if x < low_x - margin or x > high_x + margin or y < low_y - margin or y > high_y + margin:
+            return False
     for (x0, y0), (x1, y1) in zip(line[:-1], line[1:]):
         dx, dy = x1 - x0, y1 - y0
         length2 = dx * dx + dy * dy or 1e-12
