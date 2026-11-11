@@ -383,6 +383,12 @@ This note grows as the work lands.
   a chart, up to six era maps dated from the world's present, every name the
   history gave, and its key events from the first supercontinent to the era
   your world was built from.
+- Twenty Advanced settings that shape the land, among them land share,
+  continents, plates, hotspots, coast raggedness and planet size, now have a
+  Preview in their explanation: two small quick maps of your seed side by
+  side, the world as your sheet stands and the same world with that setting
+  changed. If you have already changed the setting, the second map shows the
+  preset's value, so you see what your change did.
 
 ## Imported and drawn worlds
 
@@ -2370,6 +2376,9 @@ This note grows as the work lands.
   Compendium's pages and the Write and Compendium layouts now load when you
   first open the World, the Compendium or Write, so the app starts with
   about 375 KB less script and room to grow before 1.0.
+- The app's local service is ready sooner at launch: it no longer prepares
+  every part of itself before answering, only what the first screen asks
+  for, and the rest the first time you use it.
 
 ## Saving, updating and the Library
 
@@ -2593,6 +2602,10 @@ This note grows as the work lands.
   Report on Discord.
 - Opening CartoVox a second time brings the window that is already open to
   the front, instead of showing "CartoVox is already open".
+- The desktop app remembers how far you zoomed it and opens at that zoom
+  next time. Zoom In, Zoom Out and Actual Size are in the View part of the
+  command palette and on Ctrl (or Cmd) with +, − and 0 on Windows, Linux and
+  Mac alike, not only in the Mac menu bar.
 
 ## Known limits
 
