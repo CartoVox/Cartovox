@@ -325,6 +325,7 @@
         mapTasks()?.init();
         elements.layerBar?.addEventListener?.('click', handleLayerClick);
         node('map-key-toggle')?.addEventListener?.('click', handleKeyViewClick);
+        node('active-map-related')?.addEventListener?.('click', handleRelatedClick);
         elements.mapCategoryBar?.addEventListener?.('click', handleCategoryClick);
         elements.mapEvidenceFilter?.addEventListener?.(
           'change', handleEvidenceFilterChange);
@@ -379,6 +380,7 @@
         win.removeEventListener?.('atlas:interface-language-changed', sayActiveMapNames);
         elements.layerBar?.removeEventListener?.('click', handleLayerClick);
         node('map-key-toggle')?.removeEventListener?.('click', handleKeyViewClick);
+        node('active-map-related')?.removeEventListener?.('click', handleRelatedClick);
         elements.mapCategoryBar?.removeEventListener?.(
           'click', handleCategoryClick);
         elements.mapEvidenceFilter?.removeEventListener?.(
@@ -660,6 +662,7 @@
         if (stage) stage.scrollTop = 0;
         const keyButton = node('map-key-toggle');
         if (keyButton) { keyButton.disabled = true; keyButton.setAttribute('aria-pressed', 'false'); }
+        renderRelatedMaps(null);
         state.mapPresentation = null;
         syncProjectionControl();
         context.cancelMapDetailRequest?.();
@@ -1011,6 +1014,25 @@
         }
       }
 
+      /* The maps worth opening next (the catalogue's `related`), as one row
+         of buttons under How this map was made. */
+      function renderRelatedMaps(view) {
+        const box = node('active-map-related');
+        const list = node('active-map-related-list');
+        if (!box || !list) return;
+        const rows = (view?.related || [])
+          .map(id => state.mapCatalog.find(row => row.id === id && row.available))
+          .filter(Boolean);
+        box.hidden = !rows.length;
+        list.innerHTML = rows.map(row => `<button type="button" class="map-related-chip"
+          data-map-related="${escapeHtml(row.id)}">${escapeHtml(t(row.title))}</button>`).join('');
+      }
+
+      function handleRelatedClick(event) {
+        const id = event.target?.closest?.('[data-map-related]')?.dataset.mapRelated;
+        if (id) selectMapView(id);
+      }
+
       function visibleInteractionPoints(view) {
         const points = view?.interaction_points || [];
         if (!view?.dynamic || !points.length) return points;
@@ -1294,6 +1316,7 @@
         view = KeyView.display(state, view?.source_view || view);
         sayMapViewNames(view);
         renderActiveMapEvidence(view);
+        renderRelatedMaps(view);
         // Every overlay and pointer reading follows the sheet's projection.
         win.AtlasMapProjection?.setActive?.(view?.projection?.id || 'equirectangular');
         context.syncEditorProjection?.();
