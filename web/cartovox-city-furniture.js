@@ -12,7 +12,7 @@ import {measureEm} from './cartovox-city-labels.js';
 
 /** Map-key entries in the order a key lists them. */
 export const LEGEND_ORDER=['arterials','streets','buildings','roof:tile','roof:slate','roof:thatch','roof:shingle','roof:lead','roof:copper','roof:plaster','roof:canvas',
- 'landmark','walls','gates','bridges','quays','water','trees','fields','contours','cliffs',
+ 'landmark','walls','gates','watergates','bridges','quays','water','trees','fields','contours','cliffs',
  'ward:market','ward:temple','ward:civic','ward:gentry','ward:manor','ward:townhouse','ward:craft','ward:docks','ward:warehouse','ward:industry','ward:university','ward:slum','ward:green','ward:park','ward:garden','ward:cemetery'];
 
 /** The legend keys used by a list of operations, in key order. */
@@ -86,6 +86,7 @@ function swatch(key,x,y,w,h,style,unit){
   case 'landmark':ops.push({layer:L,kind:'symbols',symbol:'church',sizePx:h*.95,fill:style.ink,stroke:style.paper,source:{points:Float32Array.of(x+w/2,y+h/2)}});break;
   case 'walls':ops.push(line(style.wallInk,h*.6),line(style.wall,h*.42));break;
   case 'gates':ops.push(line(style.wallInk,h*.5),line(style.wall,h*.34),{layer:L,kind:'polygons',fill:mix(style.wall,style.ink,.12),stroke:style.wallInk,width:unit*.8,source:{rings:[rect(x+w/2-h*.45,y+h*.12,h*.9,h*.76)]}});break;
+  case 'watergates':{const r=h*.42;ops.push({layer:L,kind:'polygons',fill:style.waterDeep,source:{rings:[rect(x+w*.22,y,w*.56,h)]}},line(style.wallInk,unit*.8),{layer:L,kind:'circles',fill:style.wall,stroke:style.wallInk,width:unit*.8,source:{points:Float32Array.of(x+w*.2,y+h/2,r,x+w*.8,y+h/2,r)}});break;}
   case 'bridges':ops.push({layer:L,kind:'polygons',fill:style.waterDeep,source:{rings:[box]}},{layer:L,kind:'polygons',fill:style.stone,stroke:style.ink,width:unit*.8,source:{rings:[rect(x+w*.3,y,w*.4,h)]}});break;
   case 'quays':ops.push({layer:L,kind:'polygons',fill:style.waterDeep,source:{rings:[box]}},{layer:L,kind:'polygons',fill:style.stone,stroke:style.ink,width:unit*.8,source:{rings:[rect(x,y,w,h*.4)]}},{layer:L,kind:'polygons',fill:style.timber,stroke:style.ink,width:unit*.6,source:{rings:[rect(x+w*.4,y+h*.4,w*.16,h*.6)]}});break;
   case 'water':ops.push({layer:L,kind:'polygons',fill:style.waterDeep,stroke:style.waterEdge,width:unit*.8,source:{rings:[box]}});break;

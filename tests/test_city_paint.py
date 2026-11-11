@@ -618,3 +618,25 @@ const ops=paint.paint(one,'plan','full',[x,y,x+w,y+h],{});
 out({stones:ops.filter(op=>op.kind==='circles'&&op.source.points&&op.source.points.length>=600000).length});
 """)
     assert result['stones'] == 1
+
+
+def test_a_wall_stops_at_a_river_on_a_tower_each_side_with_a_chain_across():
+    """A town wall does not run on over a river: it stops on each bank at a tower, and a
+    chain hung between them closes the water (Delta V16). A wall along a bank that only
+    dips into the water's edge is drawn whole."""
+    result = run("""
+const works=await import('./web/cartovox-city-art-works.js');
+const river={id:'r',kind:'river',polygon:[[-400,-20],[400,-20],[400,20],[-400,20]]};
+const field=terrain.flatField({extent:[-500,-500,1000,1000],cellM:10,water:[river]});
+const square={id:'w',points:[[-200,-200],[200,-200],[200,200],[-200,200]],closed:true,width:4,gates:[],givenGates:false,box:[-210,-210,210,210]};
+const crossed=works.wallOverWater(square,field);
+// A wall whose side runs a few metres into the water along the bank.
+const bank={...square,points:[[-200,-200],[200,-200],[200,-17],[-200,-17]]};
+const along=works.wallOverWater(bank,field);
+out({runs:crossed.runs.length,booms:crossed.runs.map(r=>r.boom.length),spans:crossed.crossings.map(c=>Math.round(Math.hypot(c.b[0]-c.a[0],c.b[1]-c.a[1]))),
+ dry:crossed.runs.every(r=>r.points.every(p=>!field.isWet(p))),along:along.runs.length,alongWhole:along.runs[0]===bank});
+""")
+    assert result['runs'] == 2 and result['booms'] == [2, 2]
+    assert len(result['spans']) == 2 and all(38 <= s <= 46 for s in result['spans'])
+    assert result['dry']
+    assert result['along'] == 1 and result['alongWhole']

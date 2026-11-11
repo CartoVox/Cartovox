@@ -86,6 +86,12 @@ export function inferGates(wall,chunks){
  return gates;
 }
 
+/* How far p stands from the segment a-b. */
+function segDistance(p,a,b){
+ const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));
+ return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
+}
+
 /* The wall's direction at a point near it. */
 function wallBearing(wall,p){
  let best=Infinity,angle=0;
@@ -102,6 +108,74 @@ const rect=(c,angle,l,w)=>{
  const u=[Math.cos(angle),Math.sin(angle)],v=[-u[1],u[0]];
  return [[-l/2,-w/2],[l/2,-w/2],[l/2,w/2],[-l/2,w/2]].map(([a,b])=>[c[0]+u[0]*a+v[0]*b,c[1]+u[1]*a+v[1]*b]);
 };
+
+/**
+ * A wall where it meets water: a town wall does not run on over a river or a lake, it
+ * stops on each bank at a tower, and a chain or boom hung between the two closes the
+ * water (the boom towers of Norwich, the chain towers of Hull). Returns the wall's dry
+ * runs, as open walls, each carrying the ends that stand on a bank (`boom`), and the
+ * crossings [{a, b}] between them. A wall that keeps out of the water is returned whole.
+ */
+export function wallOverWater(wall,field){
+ if(!field?.water?.length||!field.isWet)return {runs:[wall],crossings:[]};
+ const pts=wall.closed?[...wall.points,wall.points[0]]:wall.points,step=3,seq=[];
+ for(let k=1;k<pts.length;k++){
+  const a=pts[k-1],b=pts[k],l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(l/step));
+  for(let s=k===1?0:1;s<=n;s++){const q=[a[0]+(b[0]-a[0])*s/n,a[1]+(b[1]-a[1])*s/n];seq.push({q,wet:field.isWet(q),corner:s===n});}
+ }
+ if(seq.every(x=>x.wet))return {runs:[],crossings:[]};
+ // Only a stretch that crosses the water breaks the wall. A wall traced along a bank
+ // dips in and out of the water's edge: its wet stretches stand a few metres off the
+ // shore, while a crossing's middle stands half the river's width from either bank.
+ const depth=q=>{
+  let best=Infinity;
+  for(let k=0;k<8;k++){
+   const a=k*Math.PI/4;
+   for(let d=1;d<best&&d<=200;d+=1)if(!field.isWet([q[0]+Math.cos(a)*d,q[1]+Math.sin(a)*d])){best=d;break;}
+  }
+  return best;
+ };
+ const n=seq.length;
+ for(let i=0;i<n;i++){
+  if(!seq[i].wet||(i>0&&seq[i-1].wet)||(i===0&&wall.closed&&seq[n-1].wet))continue;
+  let j=i;
+  while(j+1<i+n&&seq[(j+1)%n].wet&&(wall.closed||j+1<n))j++;
+  const a=seq[(i-1+n)%n].q,b=seq[(j+1)%n].q,chord=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  let deepest=0;
+  for(let k=i;k<=j;k+=2)deepest=Math.max(deepest,depth(seq[k%n].q));
+  if(!(chord>=8&&deepest>=Math.max(4,.12*chord)))for(let k=i;k<=j;k++)seq[k%n].wet=false;
+ }
+ if(!seq.some(x=>x.wet))return {runs:[wall],crossings:[]};
+ // A circuit is read from the first place it comes out of the water, so no run is split
+ // at the circuit's own seam.
+ let order=seq;
+ if(wall.closed){
+  const start=seq.findIndex((x,i)=>!x.wet&&seq[(i-1+seq.length)%seq.length].wet);
+  order=[...seq.slice(start),...seq.slice(0,start)];
+ }
+ const runs=[],crossings=[];
+ let run=null,lastDry=null,wetFrom=null;
+ for(const x of order){
+  if(x.wet){
+   if(run){runs.push(run);run=null;}
+   if(lastDry&&!wetFrom)wetFrom=lastDry;
+   continue;
+  }
+  if(!run){
+   run={points:[x.q],boom:[]};
+   if(wetFrom){crossings.push({a:wetFrom.q,b:x.q});runs.at(-1)?.boom.push(wetFrom.q);run.boom.push(x.q);wetFrom=null;}
+  }else if(x.corner)run.points.push(x.q);
+  lastDry=x;
+ }
+ if(run){if(run.points.at(-1)!==lastDry.q)run.points.push(lastDry.q);runs.push(run);}
+ // A circuit's last run comes back to the water it first came out of.
+ if(wall.closed&&wetFrom){crossings.push({a:wetFrom.q,b:runs[0].points[0]});runs.at(-1).boom.push(wetFrom.q);runs[0].boom.push(runs[0].points[0]);}
+ // A run's last point is the last dry sample before the water, kept as its end.
+ for(const r of runs)for(const end of r.boom)if(!r.points.includes(end))r.points.push(end);
+ const kept=runs.filter(r=>r.points.length>=2).map((r,k)=>({...wall,id:`${wall.id}~${k+1}`,points:r.points,closed:false,boom:r.boom,box:boxOf(r.points,10)}));
+ // The chain spans no more than a broad river: wider water is the town's defence itself.
+ return {runs:kept,crossings:crossings.filter(c=>Math.hypot(c.b[0]-c.a[0],c.b[1]-c.a[1])<=400)};
+}
 
 /**
  * Towers along a wall: at its real corners (a turn of more than about 25 degrees) and
@@ -230,9 +304,22 @@ export function paintWorks(doc,style,lod,box,cache={}){
  }
 
  if(!cache.walls){
-  const walls=wallLines(header);
-  for(const wall of walls){wall.gateAt=inferGates(wall,[...doc.chunks.values()]);wall.towers=wall.ownTowers?[]:towersOf(wall,wall.gateAt,65);}
+  const walls=[],crossings=[];
+  for(const whole of wallLines(header)){
+   const gates=inferGates(whole,[...doc.chunks.values()]);
+   const split=wallOverWater(whole,doc.field);
+   crossings.push(...split.crossings.map(c=>({...c,width:whole.width})));
+   for(const wall of split.runs){
+    // Each run keeps the gates on its own line; a gate in the water is no gate.
+    wall.gateAt=split.runs.length===1&&wall===whole?gates:gates.filter(g=>!doc.field?.isWet?.(g)&&wall.points.some((p,k)=>k&&segDistance(g,wall.points[k-1],p)<wall.width*2));
+    wall.towers=wall.ownTowers?[]:towersOf(wall,wall.gateAt,65);
+    // A tower on each bank, where the wall meets the water.
+    for(const end of wall.boom||[])if(!wall.towers.some(t=>Math.hypot(t[0]-end[0],t[1]-end[1])<wall.width*2))wall.towers.push(end);
+    walls.push(wall);
+   }
+  }
   cache.walls=walls;
+  cache.waterGates=crossings;
  }
  ops.push(...ditchOps(header,style,lod,box));
  const walls=cache.walls.filter(w=>meets(w.box,box));
@@ -255,6 +342,20 @@ export function paintWorks(doc,style,lod,box,cache={}){
     }
    }
    if(towers.length)ops.push({layer:LAYERS.walls,kind:'circles',fill:style.wall,stroke:style.wallInk,width:.7,minPx:.8,source:{points:Float32Array.from(towers)}});
+   // Where a wall meets a river: a broad tower on each bank and the chain hung across.
+   const booms=[],links=[],chains=[];
+   for(const c of cache.waterGates||[]){
+    if(!meets(boxOf([c.a,c.b],20),box))continue;
+    booms.push(c.a[0],c.a[1],c.width*1.7,c.b[0],c.b[1],c.width*1.7);
+    chains.push([c.a,c.b]);
+    const l=Math.hypot(c.b[0]-c.a[0],c.b[1]-c.a[1]),n=Math.max(2,Math.floor(l/2.2));
+    for(let k=1;k<n;k++)links.push(c.a[0]+(c.b[0]-c.a[0])*k/n,c.a[1]+(c.b[1]-c.a[1])*k/n,.55);
+   }
+   if(chains.length){
+    ops.push({layer:LAYERS.walls,kind:'lines',stroke:style.wallInk,width:.3,minPx:.6,alpha:.8,legend:'watergates',source:{rings:chains}});
+    if(close)ops.push({layer:LAYERS.walls,kind:'circles',stroke:style.wallInk,width:.25,minPx:.4,source:{points:Float32Array.from(links)}});
+    ops.push({layer:LAYERS.walls,kind:'circles',fill:style.wall,stroke:style.wallInk,width:.9,minPx:1,source:{points:Float32Array.from(booms)}});
+   }
    if(gates.length){
     ops.push({layer:LAYERS.walls,kind:'polygons',fill:darker(style.wall,.12),stroke:style.wallInk,width:.7,minPx:.8,legend:'gates',source:{rings:gates}});
     ops.push({layer:LAYERS.walls,kind:'polygons',fill:style.road,source:{rings:passages}});
