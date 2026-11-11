@@ -104,10 +104,8 @@ def _journey(atlas_page):
     atlas_page.open_workspace("create", "explorer")
     page.locator("#create-start-question").filter(
         has_text="How do you want to begin?").wait_for(state="visible")
+    # A disc opens on its own sheet: no purpose is asked (d1505f1db).
     page.get_by_role("button", name="A disc world").first.click()
-    page.locator("#create-start-question").filter(
-        has_text="What is this world for?").wait_for(state="visible")
-    page.get_by_role("button", name="Writing and world building").click()
 
     # Describe: the region's sheet in its disc shape.
     sheet = page.locator("#create-region")

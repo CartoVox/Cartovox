@@ -130,10 +130,8 @@ def _journey(atlas_page):
     atlas_page.open_workspace("create", "explorer")
     page.locator("#create-start-question").filter(
         has_text="How do you want to begin?").wait_for(state="visible")
+    # A region opens on its own sheet: no purpose is asked (d1505f1db).
     page.get_by_role("button", name="A region as its own world").click()
-    page.locator("#create-start-question").filter(
-        has_text="What is this world for?").wait_for(state="visible")
-    page.get_by_role("button", name="Writing and world building").click()
 
     # Describe: the sheet replaces the seed search; the size and detail are
     # chosen, each level says what it costs on this machine.
@@ -318,7 +316,6 @@ def _wild_journey(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
     page.get_by_role("button", name="A region as its own world").click()
-    page.get_by_role("button", name="Writing and world building").click()
     page.locator("#create-region").wait_for(state="visible")
     page.locator('#region-size-options input[value="50mi"]').check(force=True)
     page.locator('#region-level-options input[value="standard"]').check(force=True)

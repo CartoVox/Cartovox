@@ -50,7 +50,6 @@ def _region_world(atlas_page, brief=BRIEF):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
     page.get_by_role("button", name="A region as its own world").click()
-    page.get_by_role("button", name="Writing and world building").click()
     page.locator("#create-region").wait_for(state="visible")
     page.locator('#region-size-options input[value="50mi"]').check(force=True)
     page.locator('#region-level-options input[value="standard"]').check(force=True)
