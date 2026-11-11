@@ -136,13 +136,16 @@ function townTrades(blocks,{population,median,flow,goods}){
  take([...blocks].sort((p,q)=>p.dCore-q.dCore||byId(p,q)),count('guild',population<8000?1:population<30000?2:3),'guild');
  // Tanners and dyers on the river's bank below the town, where their water ran away
  // from it: the bank blocks furthest downstream.
+ // The blocks by the water: within 70 m of it, or of the nearest block to it where the
+ // town stands back from its shore (a world town's sea a street or two off).
+ const wet=Math.max(70,Math.min(...blocks.map(b=>b.dWater??Infinity))+60);
  if(flow){
   const along=b=>b.centroid[0]*flow[0]+b.centroid[1]*flow[1];
-  take(blocks.filter(b=>b.dWater<=70&&b.dCore>=.3).sort((p,q)=>along(q)-along(p)||byId(p,q)),count('tannery',population<5000?1:2),'tannery');
+  take(blocks.filter(b=>b.dWater<=wet&&b.dCore>=.3).sort((p,q)=>along(q)-along(p)||byId(p,q)),count('tannery',population<5000?1:2),'tannery');
  }else if(Array.isArray(goods)&&goods.length&&more.tannery>-Infinity){
   // A shore town whose market sells hides or dyes (a coast's purple dyers) works them at
   // the water's edge furthest from its market, where the stink went out with the tide.
-  take(blocks.filter(b=>b.dWater<=70&&b.dCore>=.3).sort((p,q)=>q.dCore-p.dCore||byId(p,q)),count('tannery',population<5000?1:2),'tannery');
+  take(blocks.filter(b=>b.dWater<=wet&&b.dCore>=.3).sort((p,q)=>q.dCore-p.dCore||byId(p,q)),count('tannery',population<5000?1:2),'tannery');
  }
  // Smiths and wheelwrights where the roads come in: the outermost blocks on a through
  // street, a main street's first, apart from one another.

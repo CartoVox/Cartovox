@@ -335,3 +335,24 @@ out(rows);
 """, timeout=300)
     assert result['6000-none'] == 0 and result['40000-none'] == 0
     assert result['6000-goods'] > 0 and result['40000-goods'] > 0, result
+
+
+def test_a_town_planned_whole_on_a_worlds_ground_reads_its_water():
+    """A whole town on a world's own ground had no site water of its own (the field holds
+    it), so its wards never saw the sea a street off: a port selling hides and dyes had no
+    tanyard. Its wards now read the field's shores (Delta V16)."""
+    result = run("""
+const sea=[[-2000,250],[2000,250],[2000,2000],[-2000,2000]];
+const f=terrain.flatField({extent:[-1500,-1500,3000,3000],cellM:5,heightM:6,water:[{id:'sea-1',kind:'sea',source:'world',polygon:sea}]});
+const files=terrain.fieldToDocument(f);
+const rows={};
+for(const goods of [null,['hides','dyes','purple_dye']]){
+ const recipe=recipeFor(9000,{seed:5});
+ if(goods)recipe.settlement.goods=goods;
+ const made=await city.generateCity({version:1,recipe,terrain:{meta:files.meta,height:files.height,water:files.water}});let n=0;
+ for(const [,bytes] of made.chunks){const c=doc.decodeChunk(bytes),e=c.enums['blocks.ward'];if(!e)continue;for(let i=0;i<c.blocks.count;i++)if(e[c.blocks.ward[i]]==='tannery')n++;}
+ rows[goods?'goods':'none']=n;
+}
+out(rows);
+""", timeout=300)
+    assert result['goods'] > 0 and result['none'] == 0, result

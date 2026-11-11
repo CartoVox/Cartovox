@@ -96,10 +96,19 @@ function attempt(archetype,radius,seed,context){
  const built=buildBlocks(graph,faces,{skip});
  // Dangling fixed streets have no face boundary; reserve their full width as well.
  const blocks=context.lockedStreets.length?built.blocks.filter(b=>avoidsLockedStreets(b.ring,context.lockedStreets)):built.blocks;
- const shorePoints=(fitted?.shore||[]).flat();
+ let shorePoints=(fitted?.shore||[]).flat();
  // Which way the river runs (its course is laid downstream), for the trades that use it.
  const course=(site?.bodies||[]).find(body=>body.kind==='river'&&body.centre?.length>=2)?.centre;
- const run=course?[course.at(-1).p[0]-course[0].p[0],course.at(-1).p[1]-course[0].p[1]]:null,runLength=run?Det.hypot(run[0],run[1]):0;
+ let run=course?[course.at(-1).p[0]-course[0].p[0],course.at(-1).p[1]-course[0].p[1]]:null;
+ // On a world's own ground the water is the field's, not a site the plan lays: the wards
+ // read its banks and shores within the town's reach, and its river's way downstream. A
+ // world river town had no water to read, so no tanyard and no quarter by the water.
+ if(!shorePoints.length&&context.field?.water?.length){
+  const near=fieldShore(context.field.water,radius*2.5);
+  shorePoints=near.points;
+  if(!run&&near.flow)run=near.flow;
+ }
+ const runLength=run?Det.hypot(run[0],run[1]):0;
  assignWards(blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts,temple:context.temple,goods:context.goods,
   flow:runLength>1?[run[0]/runLength,run[1]/runLength]:null});
  const wards=context.wards;
@@ -120,6 +129,35 @@ function attempt(archetype,radius,seed,context){
  * three converge. Stopping inside a tolerance band rather than on an exact count keeps
  * the plan's own character instead of stretching it to hit a number.
  */
+/* The banks and shores of a field's water within `reach` of the town's centre, a point
+   every few metres, and the way its nearest river runs downstream (its centreline is
+   laid downstream): {points, flow}. */
+function fieldShore(water,reach){
+ const points=[],step=6;
+ let flow=null,best=Infinity;
+ for(const body of water){
+  let rings=[];
+  if(Array.isArray(body.polygon)&&body.polygon.length>=3)rings=[body.polygon];
+  else if(Array.isArray(body.centreline)&&body.centreline.length>=2){
+   const line=body.centreline,h=(Number(body.width_m)||8)/2,left=[],right=[];
+   for(let i=0;i<line.length;i++){
+    const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],L=Det.hypot(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/L,(b[0]-a[0])/L];
+    left.push([line[i][0]+n[0]*h,line[i][1]+n[1]*h]);right.push([line[i][0]-n[0]*h,line[i][1]-n[1]*h]);
+   }
+   rings=[left,right];
+   if(body.kind==='river'){
+    const d=Math.min(...line.map(p=>Det.hypot(p[0],p[1])));
+    if(d<best){best=d;flow=[line.at(-1)[0]-line[0][0],line.at(-1)[1]-line[0][1]];}
+   }
+  }
+  for(const ring of rings)for(let k=0;k+1<ring.length;k++){
+   const a=ring[k],b=ring[k+1],L=Det.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(L/step));
+   for(let j=0;j<n;j++){const p=[a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n];if(Det.hypot(p[0],p[1])<=reach)points.push(p);}
+  }
+ }
+ return {points,flow:best<=reach?flow:null};
+}
+
 export function planTown(recipe,options={}){
  const b=recipe.settlement||{};
  const village=villagePlan(recipe);
@@ -137,6 +175,8 @@ export function planTown(recipe,options={}){
  const hillFor=radius=>Math.max(60,radius*1.5);
  const context={
   population:b.population,
+  // The world's own ground the town stands on, when it has one (its water, for the wards).
+  field:options.field||null,
   // What the town's market credits it with making: its trades' quarters (goodsTrades).
   goods:Array.isArray(b.goods)?b.goods:null,
   bearings:Array.isArray(options.bearings)?options.bearings:Array.isArray(b.roadBearings)?b.roadBearings:[],
