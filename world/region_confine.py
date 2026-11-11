@@ -67,6 +67,14 @@ GROW_FIELDS = {
     "water": ("flow_direction", "is_river", "lake", "stream_order"),
     "surface": (),
 }
+#: What a window carries on downstream of it, per pass: the amounts that
+#: change along a river all the way down when a stroke sends it more water
+#: or less, though its course holds (a catchment the stroke diverted).
+FLOW_FIELDS = {
+    "ground": (),
+    "water": ("drainage_km2", "discharge_mean_m3s"),
+    "surface": (),
+}
 PASSES = ("ground", "water", "surface")
 #: Archive members that place a tile, not what it holds.
 _PLACING = ("owned", "window", "detail")
@@ -323,7 +331,16 @@ def confine(step_dir: str, tile_id: str, kind: str, path: str, look: Optional[np
         if name in new:
             changed |= np.asarray(new[name]) != np.asarray(old[name])
     changed &= owned
-    core = look & changed
+    # A river's water moved by more than a hundredth of it.
+    carried = np.zeros(owned.shape, dtype=bool)
+    for name in FLOW_FIELDS[kind]:
+        if name in new:
+            now = np.asarray(new[name], dtype=np.float64)
+            then = np.asarray(old[name], dtype=np.float64)
+            carried |= np.abs(now - then) > SIGNIFICANT_SHARE * np.maximum(np.abs(now),
+                                                                            np.abs(then))
+    carried &= owned
+    core = look & (changed | carried)
     moved = None
     if "elevation" in new and look.any():
         moved = np.abs(new["elevation"].astype(np.float64) - old["elevation"].astype(np.float64))
@@ -331,7 +348,8 @@ def confine(step_dir: str, tile_id: str, kind: str, path: str, look: Optional[np
         core |= look & (moved > floor)
     # Downstream of it, along the rivers as they ran and as they run now,
     # whatever the solve changed: a river that left the window on its old
-    # course and turned again further down, the channel its new flow cuts.
+    # course and turned again further down, the channel its new flow cuts,
+    # the water a diverted catchment brings to a river on its old course.
     flows = [np.asarray(archive["flow_direction"]) for archive in (new, old)
              if "flow_direction" in archive]
     water = anchor_path(step_dir, "water", tile_id)
@@ -340,7 +358,7 @@ def confine(step_dir: str, tile_id: str, kind: str, path: str, look: Optional[np
             "flow_direction", np.zeros(0)))]
     if flows and core.any():
         below = _downstream(core, flows) & ~core
-        core |= below & (changed | (moved > floor if moved is not None else False))
+        core |= below & (changed | carried | (moved > floor if moved is not None else False))
     core = _grow(core, changed)
     w = np.where(owned, _weights(core, _cells(BLEND_KM, cell_km)), 0.0)
     if floor_w is not None:
