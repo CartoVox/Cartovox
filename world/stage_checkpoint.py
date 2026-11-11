@@ -2290,11 +2290,16 @@ def plan_row(plan: Any) -> List[int]:
 PLATE_REACH_SHARE = 0.10
 PLATE_REACH_MIN_CELLS = 6
 
+#: The numbers of reaches, lakes, courses and deltas a reach record carries:
+#: places in the world's lists, which an edit anywhere renumbers.
 _REACH_NUMBERS = frozenset({
     "id", "upstream_reaches", "downstream_reach", "lake_outlet_reach", "lake_inflow_reaches",
     "distributary_of", "distributary_reaches", "culvert_inflow_reaches", "culvert_outlet_reach",
     "inlet_branch_ids", "outlet_branch_ids", "through_lakes", "source_lakes",
-    "drainage_basin_id", "course"})
+    "drainage_basin_id", "course", "delta_index"})
+#: A delta's number among the world's fans: a local rebuild that takes out
+#: three fans and builds two renumbers every fan after them.
+_DELTA_NUMBERS = frozenset({"fan_index"})
 
 
 def plate_reach(plate: Mapping[str, Any], grid: Any) -> np.ndarray:
@@ -2358,7 +2363,12 @@ def _rivers_in(hydro: Any, names: Mapping[str, Any], reach: np.ndarray) -> List[
         cells = [np.asarray(path, dtype=np.int64).reshape(-1) for path in course_stretches(hydro, course)]
         cells = np.concatenate(cells) if cells else np.zeros(0, dtype=np.int64)
         if cells.size and reach.ravel()[np.clip(cells, 0, reach.size - 1)].any():
-            rows.append([number, named.get(f"R{number}"), far.get(f"R{number}")])
+            names_on = [named.get(f"R{number}"), far.get(f"R{number}")]
+            # A course with no name letters nothing: it is drawn from the
+            # reaches and fields, and its number moves with every course
+            # numbered after the named ones.
+            if any(names_on):
+                rows.append([number, *names_on])
     return rows
 
 
@@ -2465,7 +2475,8 @@ def plate_reach_digest(plate: Mapping[str, Any], grid: Any, cfg: Any, sim: Any,
                   if isinstance(fort, Mapping) and at(fort.get("row"), fort.get("col"))],
         "lines": lines,
         "reaches": reaches,
-        "deltas": [delta for delta in getattr(hyd, "deltas", None) or []
+        "deltas": [{key: value for key, value in delta.items() if key not in _DELTA_NUMBERS}
+                   for delta in getattr(hyd, "deltas", None) or []
                    if isinstance(delta, Mapping) and at(delta.get("row"), delta.get("col"))],
         "powers": [[index, powers.get(f"P{index}"), region]
                    for index, region in enumerate(getattr(fant, "regions", None) or [], 1)

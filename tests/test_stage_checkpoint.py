@@ -532,6 +532,36 @@ def test_a_river_renumbered_away_from_a_plate_keeps_it():
     assert digest(dict(names, feature_order={"rivers": [1, 0, 2]})) != base
 
 
+def test_a_plate_keeps_its_digest_when_list_numbers_move_elsewhere():
+    """A local rebuild that takes out three deltas and builds two renumbers
+    every fan after them, on the fans (``fan_index``) and on the reaches that
+    run into them (``delta_index``), and renumbers the unnamed courses after
+    the named ones: on a Quick world every far plate's digest moved and a 1%
+    sculpt redrew 12 of 12 plates. None of those numbers is drawn."""
+    grid, cfg, region, world, names, _fantasy = _plates_world()
+    sim = _reach_world(grid)
+    flat = lambda cells: [r * grid.w + c for r, c in cells]  # noqa: E731
+    sim.hyd.rivers = [{"path": flat([(70, 226), (70, 230), (70, 234)]), "drainage_km2": 9000.0},
+                      {"path": flat([(72, 226), (72, 230)]), "drainage_km2": 800.0}]
+    sim.hyd.river_reaches = [{"path": np.asarray(flat([(70, 226), (70, 230)])), "delta_index": 4,
+                              "stream_order": 2}]
+    sim.hyd.deltas = [{"row": 70, "col": 234, "fan_index": 7, "form": "arcuate"}]
+    names = dict(names, rivers={"R1": "Coastwater"})
+    digest = lambda: checkpoint.plate_reach_digest(region, grid, cfg, sim, names, None)  # noqa: E731
+    base = digest()
+    sim.hyd.deltas[0]["fan_index"] = 6
+    sim.hyd.river_reaches[0]["delta_index"] = 3
+    # The unnamed course numbered after the named one moves to the end.
+    sim.hyd.rivers.insert(1, {"path": flat([(150, 5), (150, 9)]), "drainage_km2": 900.0})
+    assert digest() == base
+    # What a plate draws still counts: a delta's form, a reach's order.
+    sim.hyd.deltas[0]["form"] = "cuspate"
+    assert digest() != base
+    sim.hyd.deltas[0]["form"] = "arcuate"
+    sim.hyd.river_reaches[0]["stream_order"] = 3
+    assert digest() != base
+
+
 def test_a_plate_reads_only_the_story_inside_it():
     grid, cfg, region, world, names, fantasy = _plates_world()
     fingerprint = lambda plate, n, f: checkpoint.plate_fingerprint(plate, grid, n, f)  # noqa: E731
