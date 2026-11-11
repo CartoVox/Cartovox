@@ -547,11 +547,14 @@ def _world_lights(fm: FrameMap) -> Tuple[List[Dict[str, Any]], List[np.ndarray]]
 def map_lights(fm: FrameMap) -> Tuple[List[Dict[str, Any]], List[np.ndarray]]:
     """The places that light this map, and its roads: a region's own, or on
     a continent (and a region not yet settled) the world's inside it."""
-    held = _kept(("lights", fm.key))
+    from .satellite_overlays import revision
+    # The world's towns are lit by its cities and lore too (town_lights).
+    key = ("lights", fm.key, revision(fm.world_dir))
+    held = _kept(key)
     if held is not None:
         return held
     found = _region_lights(fm) if fm.region else None
-    return _keep(("lights", fm.key), found if found is not None else _world_lights(fm))
+    return _keep(key, found if found is not None else _world_lights(fm))
 
 
 def light_field(fm: FrameMap, lights, roads) -> np.ndarray:

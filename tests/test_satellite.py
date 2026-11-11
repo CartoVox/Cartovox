@@ -337,7 +337,11 @@ def test_town_lights_are_sized_by_residents_and_wrap_the_date_line(tmp_path):
     from world import satellite_overlays as overlays
     world = _lit_world(tmp_path)
     lights = overlays.town_lights(str(world))
-    assert [light["residents"] for light in lights] == [90000.0, 12000.0, 800.0]
+    # The saved number, then the tiers' design figures (a capital's 12,000,
+    # a town's 800) within a factor of two either way.
+    assert [light["source"] for light in lights] == ["saved", "standing", "standing"]
+    assert lights[0]["residents"] == 90000.0
+    assert 6000.0 <= lights[1]["residents"] <= 24000.0 and 400.0 <= lights[2]["residents"] <= 1600.0
     assert lights[1]["capital"] and not lights[2]["capital"]
     big, capital, town = (overlays.light_size(light["residents"]) for light in lights)
     assert big[0] > capital[0] > town[0] and big[1] > capital[1] > town[1]
@@ -348,6 +352,93 @@ def test_town_lights_are_sized_by_residents_and_wrap_the_date_line(tmp_path):
     assert field[255, 0] > 0.05 and field[255, 1023] > 0.05
     # The road is a faint thread.
     assert 0.0 < field[227, 512 - 40] < 0.3
+
+
+def _ranked_world(path, towns, centres=()):
+    world = _seasonal_world(path)
+    summary = {"cradles": [{"row": 12, "col": 24, "lat": 0.0, "lon": 0.0, "suitability": 0.9}],
+               "secondary_centres": list(centres), "towns": list(towns)}
+    (path / "world_summary.json").write_text(json.dumps(summary))
+    return world
+
+
+def _town(lon, **fields):
+    return {"row": 12, "col": 30, "lat": 5.0, "lon": float(lon), **fields}
+
+
+def _residents_by_lon(world):
+    from world import satellite_overlays as overlays
+    return {light["lon"]: (light["residents"], light["source"]) for light in overlays.town_lights(str(world))}
+
+
+def test_towns_of_one_tier_are_lit_by_how_well_they_were_placed(tmp_path):
+    from world import satellite_overlays as overlays
+    world = _ranked_world(tmp_path, [_town(10, suitability=0.2), _town(20, suitability=0.5),
+                                     _town(30, suitability=0.8), _town(40, suitability=0.5, port=True)],
+                          centres=[_town(50, suitability=0.1), _town(60, suitability=0.7)])
+    lit = _residents_by_lon(world)
+    towns = [lit[float(lon)][0] for lon in (10, 20, 30, 40)]
+    assert all(lit[float(lon)][1] == "standing" for lon in (10, 20, 30, 40, 50, 60))
+    # Better ground, more people; a port stands above the same ground inland.
+    assert towns[0] < towns[1] < towns[3] < towns[2]
+    radii = [overlays.light_size(people)[0] for people in towns]
+    assert radii[0] < radii[1] < radii[3] < radii[2]
+    # Within a factor of two of the tier's figure, so the best town is never
+    # far brighter than the least regional centre.
+    assert all(400.0 <= people <= 1600.0 for people in towns)
+    assert all(1500.0 <= lit[float(lon)][0] <= 6000.0 for lon in (50, 60))
+    assert max(towns) <= 1.1 * min(lit[50.0][0], lit[60.0][0])
+
+
+def test_towns_with_nothing_to_rank_them_by_still_differ_and_keep_their_light(tmp_path):
+    world = _ranked_world(tmp_path, [_town(10), _town(20), _town(30, suitability=0.4)])
+    first = _residents_by_lon(world)
+    towns = [first[float(lon)][0] for lon in (10, 20, 30)]
+    assert len(set(towns)) == 3 and all(400.0 <= people <= 1600.0 for people in towns)
+    # The same towns are lit alike on every reading: nothing is random.
+    assert _residents_by_lon(world) == first
+
+
+def test_a_saved_number_beats_a_city_plan_beats_lore_beats_standing(tmp_path, monkeypatch):
+    from test_lore_import import source
+    from test_typed_lore_import import choice, save
+    from world import city_document, satellite_overlays as overlays
+    world = _ranked_world(tmp_path, [_town(10, suitability=0.2, population=40000), _town(20, suitability=0.4),
+                                     _town(30, suitability=0.6), _town(40, suitability=0.5)])
+    before = overlays.revision(str(world))
+    files = [source("towns.csv", "title,kind,body,population\n"
+                                 "Ashford,place,A ford.,\"about 5,000 souls\"\n"
+                                 "Bree,place,A crossroads.,2.5k\n"
+                                 "Crail,place,A harbour.,9000\n")]
+    batch = save(world, files, {"1": choice("place"), "2": choice("place"), "3": choice("place")})["id"]
+    # t1 keeps its saved number, t2 has a city plan, t3 only its lore.
+    merges = {f"{batch}:1": {"entity": "cities:t1"}, f"{batch}:2": {"entity": "cities:t2"},
+              f"{batch}:3": {"entity": "cities:t3"}}
+    (tmp_path / "lore_merges.json").write_text(json.dumps({"schema_version": 1, "merges": merges}))
+    planned = [{"id": "t2", "place_id": "t2", "population": 0, "target": 60000},
+               {"id": "t1", "place_id": "t1", "population": 12000, "target": 20000}]
+    monkeypatch.setattr(city_document, "listing", lambda world_dir=None: planned)
+    lit = _residents_by_lon(world)
+    assert lit[10.0] == (40000.0, "saved")
+    assert lit[20.0] == (60000.0, "city plan")
+    assert lit[30.0] == (9000.0, "lore")
+    # Third of four by its ground: above the tier's 800, below its best.
+    assert lit[40.0] == (pytest.approx(800.0 * 2.0 ** 0.25), "standing")
+    assert overlays.revision(str(world)) != before
+    # A city's placed people stand before its target; without the plan, the lore.
+    planned[1]["place_id"] = planned[1]["id"] = "t3"
+    assert _residents_by_lon(world)[30.0] == (12000.0, "city plan")
+    monkeypatch.setattr(city_document, "listing", lambda world_dir=None: [])
+    assert _residents_by_lon(world)[20.0] == (2500.0, "lore")
+
+
+@pytest.mark.parametrize("text, people", [("900", 900.0), ("about 12,000", 12000.0), ("5k", 5000.0),
+                                          ("2.5 million", 2.5e6), (["1 200", "souls"], 1200.0),
+                                          ("1,200, and 30 in the hamlets", 1200.0),
+                                          ("unknown", None), ("0", None)])
+def test_a_lore_population_is_read_as_an_author_writes_it(text, people):
+    from world.satellite_overlays import people_written
+    assert people_written(text) == people
 
 
 def test_night_darkens_the_far_side_and_lights_only_its_towns(tmp_path):

@@ -83,6 +83,21 @@ def test_the_world_maps_overlay_draws_the_town_by_its_city(world):
     assert all('city' not in f for f in overlay['features'] if f['id'] != 'C1')
 
 
+def test_the_satellite_night_lights_the_town_for_its_citys_people(world):
+    from world import satellite_overlays
+    from world.settlement_context import settlement_records
+    _summary, rows = settlement_records(str(world))
+    town = next(row for row in rows if row['id'] == 'C1')
+    people = city_world.map_marks(str(world))['C1']['people']
+    lit = next(light for light in satellite_overlays.town_lights(str(world))
+               if (light['lat'], light['lon']) == (float(town['lat']), float(town['lon'])))
+    assert lit['source'] == 'city plan' and lit['residents'] == people
+    # Saving the city again draws the night again.
+    before = satellite_overlays.revision(str(world))
+    _rename(world, 'Greater Westhaven')
+    assert satellite_overlays.revision(str(world)) != before
+
+
 def test_a_region_map_reads_its_towns_by_their_cities_and_keeps_its_record(world, monkeypatch):
     monkeypatch.setattr(region_peoples, '_labels', lambda record: {'placed': [p['name'] for p in record['places']]})
     record = {'places': [{'id': 'C1', 'name': 'Old Name', 'class': 'town', 'rank': 1, 'population': 800},

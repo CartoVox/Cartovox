@@ -15,19 +15,27 @@ sheet is, never saved; ``world_data.npz`` is only read.
   out, and the host's reflected light lifts the near side's night to the
   twilight it matches (``exomoon.ground_light``).
 * **Town lights** come on as it darkens: every saved settlement, its glow
-  sized and brightened by its residents (the saved number where the world
-  keeps one, Settlement Studio's design estimate by tier where it does
-  not). Roads are faint threads between them. Light is an illustration of
-  where people live, not a model of lighting.
+  sized and brightened by its residents. They are what the world knows of
+  them, best first: the saved number; the people of the city the author
+  planned there in the city builder; a Population field on an imported lore
+  record merged with the town; and otherwise Settlement Studio's design
+  estimate by tier, raised or lowered within the tier by how the town ranks
+  among its tier on the ground it was placed for (``town_residents``), so
+  two towns of one tier rarely glow alike. Roads are faint threads between
+  them. Light is an illustration of where people live, not a model of
+  lighting.
 * **Edge glow** is a thin atmosphere at the limb of the curved projections
   (Equal Earth and the like), and a soft vignette on the rectangular ones.
 """
 from __future__ import annotations
 
+import bisect
 from collections import OrderedDict
+import hashlib
 import io
 import math
 import os
+import re
 import threading
 
 import numpy as np
@@ -58,6 +66,15 @@ LIGHTS_ON = (0.25, 0.85)
 LIGHT_RADIUS_PX = (0.7, 0.85, 0.36)
 LIGHT_RADIUS_MAX_PX = 7.0
 LIGHT_BRIGHTNESS = (0.32, 0.17, 250.0)
+#: A town with no number of its own is lit as its tier's design estimate
+#: divided or multiplied by up to this, by its standing among the tier: the
+#: best-placed town of a tier is lit as twice the tier's figure, the worst
+#: as half, so a great town never outshines a modest regional centre much.
+TIER_SPREAD = 2.0
+#: What a port adds to a town's standing (its ground's suitability, 0-1).
+PORT_STANDING = 0.1
+#: Custom fields of an imported lore record that say how many live there.
+LORE_POPULATION_FIELDS = ("population", "people", "inhabitants", "residents")
 #: Roads, as faint threads.
 ROAD_BRIGHTNESS = 0.16
 #: The edge layer: drawn this wide, with this share of its width as margin
@@ -75,7 +92,7 @@ RECTANGULAR = ("equirectangular", "mercator")
 #: What a night picture is drawn from.
 DEPENDENCIES = ("world_data.npz", "world_config.json", "sky_scenario.json",
                 "world_summary.json", "world_lore.json", "transport_source.json",
-                "world_features.geojson")
+                "world_features.geojson", "lore_merges.json")
 _LOCK = threading.Lock()
 _KEPT: "OrderedDict[tuple, bytes]" = OrderedDict()
 KEPT = 8
@@ -84,9 +101,16 @@ NIGHT_BAND_ROWS = 128
 
 
 def revision(world_dir):
-    """Names this world's night inputs; any change draws the night again."""
-    from .freshness import digest, input_stamp
-    return digest({"night": OVERLAY_VERSION, "inputs": input_stamp(world_dir, DEPENDENCIES)})[:24]
+    """Names this world's night inputs; any change draws the night again.
+
+    The cities the author planned and the lore merged with towns are inputs
+    too: they size the lights.
+    """
+    from .city_world import index_stamp
+    from .freshness import digest, input_stamp, stat_stamp
+    lore = [list(stat_stamp(path)) for path in _merged_lore_files(world_dir)]
+    return digest({"night": OVERLAY_VERSION, "inputs": input_stamp(world_dir, DEPENDENCIES),
+                   "cities": [list(row) for row in index_stamp(world_dir)], "lore": lore})[:24]
 
 
 def normalise_hour(value, day_hours):
@@ -141,34 +165,189 @@ def dusk(elevation_deg):
     return np.exp(-((elevation + 3.0) / DUSK_WIDTH_DEG) ** 2)
 
 
+def _city_merges(world_dir):
+    """Imported lore pages merged with the world's towns: (batch, page, town id)."""
+    from .lore_merges import _read
+    out = []
+    for name, value in _read(world_dir)["merges"].items():
+        entity = str(value.get("entity") or "")
+        if entity.startswith("cities:") and ":" in name:
+            batch_id, page_id = name.split(":", 1)
+            out.append((batch_id, page_id, entity[len("cities:"):]))
+    return out
+
+
+def _merged_lore_files(world_dir):
+    """The import files a town's lore population is read from."""
+    from .lore_import import batch_folder
+    if not os.path.isfile(os.path.join(world_dir, "lore_merges.json")):
+        return []
+    paths = []
+    for batch_id in sorted({batch for batch, _page, _town in _city_merges(world_dir)}):
+        try:
+            folder = batch_folder(world_dir, batch_id)
+        except ValueError:
+            continue
+        paths += [str(folder / ".import" / "report.json"), str(folder / ".import" / "records.json")]
+    return paths
+
+
+#: A number of people as an author writes one: "900", "12,000", "12 000" (any
+#: space between the thousands), "about 5k", "2.5 million".
+_PEOPLE = re.compile(r"(\d{1,3}(?:[,\u00a0\u202f ]\d{3})+|\d+)(\.\d+)?\s*(k|thousand|m|million)?\b",
+                     re.IGNORECASE)
+
+
+def people_written(value):
+    """The number of people a lore field says, or None when it says none."""
+    text = ", ".join(str(part) for part in value) if isinstance(value, (list, tuple)) else str(value or "")
+    found = _PEOPLE.search(text)
+    if found is None:
+        return None
+    people = float(re.sub(r"[,\u00a0\u202f ]", "", found.group(1)) + (found.group(2) or ""))
+    scale = (found.group(3) or "").casefold()
+    people *= 1e3 if scale in ("k", "thousand") else 1e6 if scale in ("m", "million") else 1.0
+    return people if math.isfinite(people) and people > 0 else None
+
+
+def _lore_residents(world_dir):
+    """The people an author's imported lore gives each town, by its id: a
+    Population (or People, Inhabitants, Residents) field on a record merged
+    with the town (world/lore_merges.py)."""
+    from .lore_import import batch_folder, report_at
+    if not os.path.isfile(os.path.join(world_dir, "lore_merges.json")):
+        return {}
+    reports, out = {}, {}
+    for batch_id, page_id, town in _city_merges(world_dir):
+        if batch_id not in reports:
+            try:
+                reports[batch_id] = report_at(batch_folder(world_dir, batch_id))
+            except (OSError, ValueError, KeyError):
+                reports[batch_id] = None        # a trashed or missing batch says nothing
+        report = reports[batch_id]
+        if report is None or page_id not in report.get("selected", []):
+            continue
+        page = next((row for row in report["pages"] if row.get("id") == page_id), None)
+        for key, value in ((page or {}).get("fields") or {}).items():
+            if str(key).strip().casefold() in LORE_POPULATION_FIELDS:
+                people = people_written(value)
+                if people is not None:
+                    out[town] = people
+                    break
+    return out
+
+
+def _planned_residents(world_dir):
+    """The people of each city the author planned in the city builder, by
+    its place's id: those placed in it, or its target before any are."""
+    from .city_document import listing
+    out = {}
+    for row in listing(world_dir):
+        people = int(row.get("population") or 0) or int(row.get("target") or 0)
+        if people > 0:
+            out[str(row.get("place_id") or row["id"])] = float(people)
+    return out
+
+
+def _standing(row):
+    """How well a town was placed among its tier: the suitability of its
+    ground, and more for a port. None when the row keeps no suitability."""
+    try:
+        suitability = float(row.get("suitability"))
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(suitability):
+        return None
+    return suitability + (PORT_STANDING if row.get("port") else 0.0)
+
+
+def _hashed_share(key):
+    """A stable 0-1 share for a town the world gives nothing to rank by."""
+    return int.from_bytes(hashlib.sha256(str(key).encode()).digest()[:8], "big") / 2.0 ** 64
+
+
+def _standing_shares(places):
+    """Each place's standing within its tier as a 0-1 share, by place
+    index: its mid-rank among the tier, so tied places share one. A tier
+    with nothing to rank its places by (no suitability, or all alike), and a
+    place with none, takes a stable hash of its id instead."""
+    tiers = {}
+    for index, (tier, _key, _standing) in enumerate(places):
+        tiers.setdefault(tier, []).append(index)
+    shares = {}
+    for members in tiers.values():
+        ranked = sorted(places[index][2] for index in members if places[index][2] is not None)
+        varied = len(ranked) > 1 and ranked[0] != ranked[-1]
+        for index in members:
+            standing = places[index][2]
+            if not varied or standing is None:
+                shares[index] = _hashed_share(places[index][1])
+                continue
+            below = bisect.bisect_left(ranked, standing)
+            level = bisect.bisect_right(ranked, standing) - below
+            shares[index] = (below + 0.5 * level) / len(ranked)
+    return shares
+
+
+def town_residents(world_dir, rows, seats):
+    """The people each settlement row is lit for, and where the number came
+    from, best first: ``saved`` (the row's own population), ``city plan``,
+    ``lore`` and, for a town the world keeps no number for, ``standing``:
+    its tier's design estimate (a realm capital's that of a capital) scaled
+    by up to ``TIER_SPREAD`` either way by its standing in the tier."""
+    from .settlement_context import DESIGN_POPULATION, DESIGN_POPULATION_DEFAULT
+    planned = _planned_residents(world_dir)
+    written = _lore_residents(world_dir)
+    places = []
+    for row in rows:
+        capital = row.get("tier") == "Capital" or str(row.get("id")) in seats
+        places.append(("Capital" if capital else row.get("tier"), str(row.get("id")), _standing(row)))
+    shares = _standing_shares(places)
+    out = []
+    for index, row in enumerate(rows):
+        key = places[index][1]
+        try:
+            saved = float(row.get("population") or 0.0)
+        except (TypeError, ValueError):
+            saved = 0.0
+        if math.isfinite(saved) and saved > 0:
+            out.append((saved, "saved"))
+        elif key in planned:
+            out.append((planned[key], "city plan"))
+        elif key in written:
+            out.append((written[key], "lore"))
+        else:
+            design = float(DESIGN_POPULATION.get(places[index][0], DESIGN_POPULATION_DEFAULT))
+            out.append((design * TIER_SPREAD ** (2.0 * shares[index] - 1.0), "standing"))
+    return out
+
+
 def town_lights(world_dir):
     """Every saved settlement as a light: ``{"lat", "lon", "residents",
-    "capital"}``, biggest first."""
+    "source", "capital"}``, biggest first (``town_residents`` says where
+    each number comes from)."""
     from .manifest import read_json
     from .provinces import capitals
-    from .settlement_context import DESIGN_POPULATION, DESIGN_POPULATION_DEFAULT, settlement_records
+    from .settlement_context import settlement_records
     summary, rows = settlement_records(world_dir)
     try:
         seats = set(capitals(read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}, summary))
     except (KeyError, TypeError, ValueError):
         seats = set()
-    lights = []
+    placed = []
     for row in rows:
         try:
             lat, lon = float(row["lat"]), float(row["lon"])
         except (KeyError, TypeError, ValueError):
             continue
-        if not (math.isfinite(lat) and math.isfinite(lon)):
-            continue
+        if math.isfinite(lat) and math.isfinite(lon):
+            placed.append((row, lat, lon))
+    sized = town_residents(world_dir, [row for row, _lat, _lon in placed], seats)
+    lights = []
+    for (row, lat, lon), (residents, source) in zip(placed, sized):
         capital = row.get("tier") == "Capital" or str(row.get("id")) in seats
-        try:
-            residents = float(row.get("population") or 0.0)
-        except (TypeError, ValueError):
-            residents = 0.0
-        if not math.isfinite(residents) or residents <= 0:
-            residents = float(DESIGN_POPULATION.get("Capital" if capital else row.get("tier"),
-                                                    DESIGN_POPULATION_DEFAULT))
-        lights.append({"lat": lat, "lon": lon, "residents": residents, "capital": capital})
+        lights.append({"lat": lat, "lon": lon, "residents": residents, "source": source,
+                       "capital": capital})
     lights.sort(key=lambda light: -light["residents"])
     return lights
 
