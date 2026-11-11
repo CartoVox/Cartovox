@@ -193,6 +193,9 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
     box = page.locator("#continent-canvas").bounding_box()
     page.mouse.click(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.6)
     page.locator("#cell-inspector").get_by_text("fine cell").first.wait_for(state="visible")
+    # The reading lies over the bar's second row since the bar keeps its
+    # controls together under the pill; it is closed as an author would.
+    page.locator("#btn-close-cell-inspector").click()
     page.locator("#continent-labels-toggle").check()
     page.locator("#continent-projection-select").select_option("laea")
     _settled(page, "biomes")
