@@ -75,7 +75,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 155
+GENERATOR_EPOCH = 156
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -502,6 +502,8 @@ GENERATOR_CHANGES = (
      "Generated vault pages open with Obsidian properties: type, tags, realm, culture, aliases and map location."),
     (155, "Delta V16",
      "Imported maps whose land is one colour read as plain land; smooth greyscale heightmaps are read as heights."),
+    (156, "Delta V16",
+     "Worlds built from a Deep Time era open their lore with the named supercontinents of their history."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -519,6 +521,7 @@ GROUND_KEEPING_EPOCHS = frozenset({
     146, 149,  # division names, lore figures
     151,  # region and continent finer-step valleys
     153, 154,  # look-alike names, vault properties
+    156,  # Deep Time worlds' lore
 })
 
 

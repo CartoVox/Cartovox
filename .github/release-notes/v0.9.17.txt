@@ -126,6 +126,52 @@ This note grows as the work lands.
   map is building or ready, and the Climate Lab's notes describe the disc
   and its mean rather than a globe's grid. While its globe is being built,
   Back and Another disc wait until it finishes or is cancelled.
+- Deep Time: while a cycle runs, its progress bar and Cancel now sit right
+  under Simulate the cycle instead of at the bottom of the panel, and the
+  status line estimates how long is left.
+- Deep Time's timeline now shows the supercontinent cycle above the slider:
+  every era is shaded by its stage (one supercontinent, breaking apart,
+  dispersed, gathering again), with the largest landmass and seafloor age
+  traced across it and the kept era marked. A sentence beneath tells the
+  cycle (when the supercontinent broke apart, when the land was most
+  scattered, when it came back together and how long the cycle took) and
+  which stage the kept era stands in. Click the chart to jump to an era.
+- Deep Time eras can be drawn several ways: Climate (as before), Rock age
+  (young red seafloor at the ridges to old blue, continents paler where
+  younger), Height, and Plates. A key under the map now says what every
+  colour means, including the ridges, rifts, subduction zones, arcs,
+  hotspots, collisions and sutures the climate view draws.
+- Plate motions: one switch draws arrows across a Deep Time era showing
+  where each plate is heading and how fast, with every plate labelled with
+  its number and speed in centimetres a year.
+- Click anywhere on a Deep Time era to ask what that ground is: its height,
+  how thick and how old its rock is, which plate carries it and how fast,
+  which piece of the first supercontinent it came from, the climate then,
+  and what last shaped it, such as a range raised where two continents
+  collided 85 million years earlier.
+- Compare with: lay the kept era, the era before, the first or the last era
+  over the one you are viewing and drag a divider across them to see what
+  moved.
+- Past names: Deep Time now names the landmasses and oceans of every era,
+  and a name follows its land through the history, so the continent that
+  drifts away from the supercontinent keeps its name from era to era and the
+  reassembled supercontinent gets a new one. Turn on Past names to see them
+  on the map; clicking the ground also says which landmass or ocean it lies
+  in.
+- Deep Time playback has Earlier and Later buttons that step one era at a
+  time, and a Kept era button that jumps straight back to the era your world
+  is built from.
+- Deep Time's Export animation can now replay the history in any of its
+  views: Climate, Rock age, Height or Plates, as a GIF, MP4 or WebM.
+- A fifth Deep Time view, Last shaped by, colours every piece of crust by
+  the last thing that shaped it (collision belts, sutures, island arcs,
+  subduction margins, rifts and hotspots), paler where it happened longer
+  ago, so the old mountain belts and the seams where continents joined read
+  as provinces long after the plates have moved on.
+- Deep Time's era readings (landmasses, dry land, climate, ice cover, sea
+  level and the rest), its events since the previous era, the era counter,
+  Play and Pause and the foundation button now follow the interface language
+  instead of staying in English.
 
 ## Imported and drawn worlds
 
@@ -866,6 +912,10 @@ This note grows as the work lands.
   Hearthmoon"), with any festival that falls on it.
 - Checks notes a scene set on a festival day of the local calendar, so you
   can make use of the feast or move the day.
+- A world built from a Deep Time era now remembers its deep past: its lore
+  timeline opens with the supercontinents its history held, by name, when
+  each gathered the land and when it broke apart, dated in millions of years
+  before the world's present.
 
 ## Campaigns and the tabletop
 
