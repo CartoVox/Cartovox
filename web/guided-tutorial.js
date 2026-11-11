@@ -100,7 +100,7 @@
         {
           id: 'sketch',
           title: 'Build a Sketch world',
-          text: 'Under What to make, choose Sketch world, then Generate world. A Sketch takes about 20 seconds.',
+          text: 'Under What to make, choose Sketch world, then Create Sketch world. A Sketch takes about 20 seconds.',
           tab: 'explorer',
           targets: probe => (probe.checked('#create-make-sketch')
             ? ['#btn-generate-full'] : ['#create-make-sketch', '#create-make']),
@@ -115,7 +115,7 @@
         {
           id: 'view',
           title: 'Switch the map view',
-          text: 'In World → Map, open Maps and choose another map: the climate, the biomes, the peoples.',
+          text: 'In World → Map, open Map layers and choose another map: the climate, the biomes, the peoples.',
           tab: 'studio',
           needsWorld: true,
           targets: ['#layer-bar', '.world-task-button[data-world-task="maps"]'],
@@ -142,7 +142,7 @@
         {
           id: 'sculpt',
           title: 'Sculpt a hill and rebuild',
-          text: 'Open Sculpt, choose Peak and click the land to raise a hill. Then choose Review & re-simulate and rebuild only the area around your edit.',
+          text: 'Open Sculpt terrain, choose Peak and click the land to raise a hill. Then choose Review & re-simulate, then Apply and re-simulate: only the area around your edit is rebuilt.',
           tab: 'studio',
           needsWorld: true,
           targets: probe => {
@@ -179,7 +179,7 @@
         {
           id: 'write',
           title: 'Write two lines with a link',
-          text: 'In Write → Manuscript, start a book if there is none, then write two lines in the chapter. Type [[ and choose a place to link it.',
+          text: 'In Write → Manuscript, start a book and add a chapter if there is none, then write two lines in the chapter. Type [[ and choose a place to link it.',
           tab: 'manuscript',
           needsWorld: true,
           targets: ['#manuscript-editor-pane', '[data-manuscript-empty-action]', '#manuscript-new-book'],
@@ -244,7 +244,7 @@
         {
           id: 'sheet',
           title: 'Print the session sheet',
-          text: 'Back in Campaign, choose Print the session sheet: one page with the date, the weather, supplies, secrets and encounters.',
+          text: 'Back in World → Campaign, under At the table, choose Print the session sheet: one page with the date, the weather, supplies, secrets and encounters.',
           tab: 'campaign',
           needsWorld: true,
           targets: ['#campaign-session-sheet', '#campaign-table-panel'],
@@ -260,10 +260,12 @@
         {
           id: 'book',
           title: 'Start a book',
-          text: 'In Write → Manuscript, choose New book and give it a title.',
+          text: 'In Write → Manuscript, choose New book (under Manage once you have a book) and give it a title.',
           tab: 'manuscript',
           needsWorld: true,
-          targets: ['#manuscript-new-book', '[data-manuscript-empty-action]'],
+          /* With a book open, New book waits behind the column's Manage. */
+          targets: ['#manuscript-new-book', '[data-manuscript-empty-action]',
+                    '#write-rail-book-menu > summary'],
           done: probe => probe.clicked('#manuscript-new-book, [data-manuscript-empty-action]'),
         },
         {
@@ -278,17 +280,18 @@
         {
           id: 'corkboard',
           title: 'Lay out the corkboard',
-          text: 'Open Outline and choose Corkboard: every scene as an index card you can move.',
+          text: 'Under Book tools, choose Outline, then Corkboard: every scene as an index card you can move.',
           tab: 'manuscript',
           needsWorld: true,
           targets: probe => (probe.visible('#manuscript-outline')
-            ? ['#manuscript-outline-corkboard'] : ['#manuscript-outline-toggle']),
+            ? ['#manuscript-outline-corkboard']
+            : ['#manuscript-outline-toggle', '#write-book-menu > summary']),
           done: probe => probe.attribute('#manuscript-outline-corkboard', 'aria-pressed') === 'true',
         },
         {
           id: 'book-map',
           title: 'Make a book map',
-          text: 'In the panel’s Style tab, Book map draws a black-and-white map sized to your trim. Place it in the chapter or download it.',
+          text: 'In the Style tab, Book map draws a black-and-white map sized to your trim. Place it in the chapter or download it.',
           tab: 'manuscript',
           needsWorld: true,
           targets: ['#manuscript-book-map', '#manuscript-side-tabs [data-side-tab="style"]'],
@@ -298,10 +301,10 @@
         {
           id: 'export',
           title: 'Export the book',
-          text: 'Choose a format under Export book: Word, EPUB, a web page and more.',
+          text: 'Under Book tools, choose a format in Export book: Word, EPUB, a web page and more.',
           tab: 'manuscript',
           needsWorld: true,
-          targets: ['#manuscript-export'],
+          targets: ['#manuscript-export', '#write-book-menu > summary'],
           done: probe => probe.changed('#manuscript-export'),
         },
       ]),
@@ -314,7 +317,7 @@
         {
           id: 'studio',
           title: 'Open Render Studio',
-          text: 'In World → Map, choose Render Studio. It changes how the world is drawn, never what it is.',
+          text: 'In World → Map, open Tools and choose Render Studio. It changes how the world is drawn, never what it is.',
           tab: 'studio',
           needsWorld: true,
           /* The map dock keeps Render Studio in its Tools menu. */
@@ -328,24 +331,31 @@
           text: 'Pick a Map recipe for a whole look at once, or name your own and choose Save recipe.',
           tab: 'studio',
           needsWorld: true,
-          targets: ['#render-recipe', '#render-studio'],
-          prepare: probe => probe.setOpen('#render-studio', true),
+          /* Render Studio opens on its Look tab, where the recipe is. */
+          targets: ['#render-recipe', '#render-task-look', '#render-studio'],
+          prepare: probe => {
+            probe.setOpen('#render-studio', true);
+            if (!probe.visible('#render-recipe')) probe.click('#render-task-look');
+          },
           done: probe => probe.changed('#render-recipe') || probe.clicked('#btn-render-save-recipe'),
         },
         {
           id: 'furniture',
           title: 'Add map furniture',
-          text: 'In the layer list, turn on the compass rose, scale bar, cartouche or legend, then drag it on the preview.',
+          text: 'In Render Studio’s Layers tab, turn on the compass rose, scale bar, cartouche or legend, then drag it on the preview.',
           tab: 'studio',
           needsWorld: true,
-          targets: ['#render-layers', '#render-studio'],
-          prepare: probe => probe.setOpen('#render-studio', true),
+          targets: ['#render-layers', '#render-task-layers', '#render-studio'],
+          prepare: probe => {
+            probe.setOpen('#render-studio', true);
+            if (!probe.visible('#render-layers')) probe.click('#render-task-layers');
+          },
           done: probe => probe.changed('#render-layers') || probe.clicked('[data-furniture-handle]'),
         },
         {
           id: 'large-map',
           title: 'Make a Large map',
-          text: 'In Export, choose Large map: the whole world at up to 16K, drawn tile by tile.',
+          text: 'Open Export and choose Large map: the whole world at up to 16K, drawn tile by tile.',
           tab: 'studio',
           needsWorld: true,
           targets: ['#btn-dl-large-map', '#btn-export-dropdown'],
@@ -355,7 +365,7 @@
         {
           id: 'cmyk',
           title: 'Bind a CMYK PDF',
-          text: 'In Export, choose Bound atlas and set Colour to Print (CMYK) for a print shop.',
+          text: 'Open Export, choose Bound atlas PDF and set Colour to Print (CMYK) for a print shop.',
           tab: 'studio',
           needsWorld: true,
           targets: ['#atlas-pdf-colour', '#btn-dl-atlas-pdf', '#btn-export-dropdown'],
