@@ -160,6 +160,10 @@ class MapEditor {
     this.brushKeepCoast = false;
     this.brushCliffFlip = false;   // a cliff raises its right-hand side
     this.brushPressure = 'strength';
+    // Mirror: each finished stroke painted again, reflected across the
+    // equator or a meridian, kept with it as one undo step.
+    this.brushMirror = 'off';
+    this.mirrorMeridian = 0;
     // How a brush is drawn: freehand, a straight line, or a filled polygon.
     this.strokeShape = 'freehand';
     this.toolMemory = {};
@@ -649,6 +653,8 @@ class MapEditor {
         this.brushCliffFlip = Boolean(event.target.checked);
         this.brushChanged();
       });
+    this.listen(document.getElementById('editor-mirror-select'),
+      'change', event => this.setBrushMirror(String(event.target.value || 'off')));
     this.listen(document.getElementById('editor-pressure-select'),
       'change', event => {
         this.brushPressure = String(event.target.value || 'strength');
@@ -1266,7 +1272,10 @@ class MapEditor {
     // until then it is a control that does nothing, which is the kind of
     // control a tester reports as broken.
     if (!this.penSeen) controls.delete('pressure');
-    if (profile.kind === 'paint') controls.add('stroke-shape');
+    if (profile.kind === 'paint') {
+      controls.add('stroke-shape');
+      controls.add('mirror');
+    }
     if (this.islandDrawsOutline()) {
       // A drawn outline has no stretch, turn or coast detail of its own.
       ['aspect', 'bearing', 'irregularity'].forEach(name => controls.delete(name));
@@ -1951,6 +1960,60 @@ class MapEditor {
       gesture.truncated ? ` · ${editorText('stopped at the stroke limit; lift and carry on')}` : '');
   }
 
+  /* ----- mirror ----------------------------------------------------- */
+
+  setBrushMirror(mode) {
+    this.brushMirror = ['equator', 'meridian'].includes(mode) ? mode : 'off';
+    const select = document.getElementById('editor-mirror-select');
+    if (select && select.value !== this.brushMirror) select.value = this.brushMirror;
+    if (this.brushMirror === 'meridian') {
+      // The meridian through the middle of the map as it is framed now:
+      // the line the author is looking at when they ask for it.
+      const box = document.getElementById('map-container')?.getBoundingClientRect?.();
+      const centre = box && this.mapCoordinate(
+        { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }, true);
+      this.mirrorMeridian = Math.round(Number(centre?.lon || 0) * 2) / 2;
+      const lon = this.mirrorMeridian;
+      this.flashFeedback(editorText('Mirroring each stroke across {meridian}', {
+        meridian: lon === 0 ? '0°' : `${Math.abs(lon)}° ${lon < 0 ? 'W' : 'E'}` }));
+    } else if (this.brushMirror === 'equator') {
+      this.flashFeedback(editorText('Mirroring each stroke across the equator'));
+    }
+    this.scheduleBrushCursor();
+  }
+
+  /** ``point`` reflected across the mirror line, or null with no mirror. */
+  mirrorPoint(point) {
+    if (!point) return null;
+    if (this.brushMirror === 'equator') return { lat: -Number(point.lat), lon: Number(point.lon) };
+    if (this.brushMirror === 'meridian') {
+      const lon = 2 * this.mirrorMeridian - Number(point.lon);
+      return { lat: Number(point.lat), lon: ((lon + 180) % 360 + 360) % 360 - 180 };
+    }
+    return null;
+  }
+
+  /* The stroke reflected, as a new edit: its path runs backwards, so a
+     cliff's raised side, which reflection swaps, is the mirror image's
+     own. None when there is no mirror, or the stroke lies on the line. */
+  mirroredStroke(record) {
+    if (this.brushMirror === 'off' || record?.mode !== 'stroke'
+        || !Array.isArray(record.path) || !record.path.length) return null;
+    const round = value => Math.round(value * 1000) / 1000;
+    const path = record.path.map(node => {
+      const point = this.mirrorPoint(node);
+      return { ...node, lat: round(point.lat), lon: round(point.lon) };
+    }).reverse();
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm();
+    const apart = path.some((node, index) => window.AtlasMapGeometry.greatCircleDistanceKm(
+      node, record.path[record.path.length - 1 - index], planet) > Number(record.radius_km || 0) * 0.5);
+    if (!apart) return null;
+    const copy = structuredClone(record);
+    delete copy.id;
+    copy.path = path;
+    return window.AtlasSculptPreview.prepareOperation('elevation_nudges', copy);
+  }
+
   /** A finished live stroke becomes a pending edit. */
   keepStroke(tool, record, note = '') {
     if (!record) {
@@ -1961,6 +2024,15 @@ class MapEditor {
       'elevation_nudges', record);
     this.live.adoptId(prepared);
     this.recordOperation('elevation_nudges', prepared);
+    const mirrored = this.mirroredStroke(prepared);
+    if (mirrored) {
+      // Both halves are one step: Undo takes the pair back together.
+      const kept = this.history.pop();
+      this.pendingEdits.elevation_nudges.push(mirrored);
+      this.history.push({ type: 'pending-group', bucket: 'elevation_nudges',
+        values: [kept.value, structuredClone(mirrored)] });
+      this.updateEditsBadge();
+    }
     const profile = window.AtlasSculptPreview.toolProfile(tool);
     const planet = this.live.grid.radiusKm;
     const length = window.AtlasMapGeometry.pathDistanceKm?.(
@@ -5064,7 +5136,12 @@ class MapEditor {
       ? editorDisplayUnit('distance-km', this.brushRadiusKm, 0)
       : (tool !== this.activeTool ? editorText(preview.toolProfile(tool).name) : '');
     const escaped = String(label).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    // The mirror's half: a dashed ring where the reflected stroke lands.
+    const twin = this.mirrorPoint(centre);
+    const ghost = twin ? this.pathMarkup(preview.footprintSegments(
+      { ...ring, lat: twin.lat, lon: twin.lon }, planet, 1), plate, 'sculpt-brush-ring is-mirror') : '';
     svg.innerHTML = `<g class="sculpt-brush is-${kind}">`
+      + ghost
       + this.pathMarkup(outer, plate, 'sculpt-brush-ring')
       + this.pathMarkup(inner, plate, 'sculpt-brush-core')
       + this.pointMark(point, '<circle class="sculpt-brush-dot" r="1.6"></circle>'
@@ -5145,9 +5222,22 @@ class MapEditor {
             operation => window.AtlasSculptPreview?.prepareOperation(
               bucket, operation) || operation);
         }
+        const prepare = (bucket, value) => window.AtlasSculptPreview?.prepareOperation(
+          bucket, value) || value;
         const restoreHistoryRecord = operation => {
           if (operation?.type === 'applied-change'
               || operation?.type === 'pending-toggle') return operation;
+          // A reshaped or moved edit keeps both its shapes, and a mirrored
+          // stroke both its halves, across a reload: read as a plain add,
+          // its undo took the last edit off the list instead.
+          if (operation?.type === 'pending-replace') {
+            return { ...operation, before: prepare(operation.bucket, operation.before),
+              after: prepare(operation.bucket, operation.after) };
+          }
+          if (operation?.type === 'pending-group') {
+            return { ...operation,
+              values: (operation.values || []).map(value => prepare(operation.bucket, value)) };
+          }
           return {
             ...operation,
             type: operation?.type === 'pending-remove'
@@ -7137,6 +7227,10 @@ class MapEditor {
       const rows = this.pendingEdits[operation.bucket] || [];
       const index = rows.findIndex(item => item.id === operation.id);
       if (index >= 0) rows[index] = structuredClone(operation.before);
+    } else if (operation.type === 'pending-group') {
+      const ids = new Set((operation.values || []).map(value => value.id));
+      this.pendingEdits[operation.bucket] = (this.pendingEdits[operation.bucket] || [])
+        .filter(row => !ids.has(row.id));
     } else {
       const bucket = this.pendingEdits[operation.bucket] || [];
       const id = operation.value?.id;
@@ -7148,7 +7242,39 @@ class MapEditor {
     this.updateEditsBadge();
     this.renderFeatureSelection();
     this.syncPreviewOverlay();
-    this.flashFeedback(editorText('Undid the last pending edit'));
+    this.flashFeedback(this.historyFeedback(operation, 'undo'));
+  }
+
+  /* What an undo or redo step did, named: "Undid Raise · 3 more to undo"
+     reads as the edit an author remembers making, where "the last pending
+     edit" left them counting clicks. */
+  historyFeedback(operation, direction) {
+    const value = operation?.value || operation?.values?.[0] || operation?.after
+      || operation?.before;
+    const kind = operation?.type;
+    let name = '';
+    if (kind === 'applied-change') name = editorText('applied edits');
+    else if (value?.mode === 'stroke') name = editorText(this.strokeToolName(value.tool));
+    else if (value?.feature_action_label) name = value.feature_action_label;
+    else if (value?.mode === 'island_move') name = editorText('Moved island');
+    else if (value?.mode === 'protect') name = editorText(value.protection_scope === 'terrain' ? 'Preserve' : 'Protect');
+    else if (operation?.bucket === 'region_briefs') name = editorText('Described region');
+    const what = kind === 'pending-toggle'
+      ? (direction === 'undo' ? editorText('Undid hiding or showing an edit') : editorText('Redid hiding or showing an edit'))
+      : '';
+    if (what) return what;
+    if (!name) {
+      return direction === 'undo' ? editorText('Undid the last pending edit')
+        : editorText('Restored the last pending edit');
+    }
+    const steps = direction === 'undo' ? this.history.length : this.redoStack.length;
+    const key = direction === 'undo'
+      ? (kind === 'pending-remove' ? 'Brought back {name}' : 'Undid {name}')
+      : (kind === 'pending-remove' ? 'Removed {name} again' : 'Redid {name}');
+    const tail = steps
+      ? ` · ${editorText(direction === 'undo' ? '{count} more to undo' : '{count} more to redo', { count: steps })}`
+      : '';
+    return editorText(key, { name }) + tail;
   }
 
   redo() {
@@ -7169,6 +7295,8 @@ class MapEditor {
       const rows = this.pendingEdits[operation.bucket] || [];
       const index = rows.findIndex(item => item.id === operation.id);
       if (index >= 0) rows[index] = structuredClone(operation.after);
+    } else if (operation.type === 'pending-group') {
+      this.pendingEdits[operation.bucket].push(...structuredClone(operation.values || []));
     } else {
       this.pendingEdits[operation.bucket].push(structuredClone(operation.value));
     }
@@ -7176,7 +7304,7 @@ class MapEditor {
     this.updateEditsBadge();
     this.renderFeatureSelection();
     this.syncPreviewOverlay();
-    this.flashFeedback(editorText('Restored the last pending edit'));
+    this.flashFeedback(this.historyFeedback(operation, 'redo'));
   }
 
   addElevationNudge(lat, lon, radiusKm, deltaM) {

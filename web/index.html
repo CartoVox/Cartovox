@@ -3345,6 +3345,14 @@
                           <input type="checkbox" id="editor-keep-coast"> <span data-i18n="Keep the coastline">Keep the coastline</span>
                         </label>
                       </fieldset>
+                      <label class="slider" data-sculpt-control="mirror" hidden>
+                        <span title="Paint every stroke a second time, reflected across a line on the globe, as one edit" data-i18n="Mirror" data-i18n-attrs="title">Mirror</span>
+                        <select id="editor-mirror-select">
+                          <option value="off" data-i18n="No mirror">No mirror</option>
+                          <option value="equator" data-i18n="Across the equator">Across the equator</option>
+                          <option value="meridian" data-i18n="Across the map's middle meridian">Across the map's middle meridian</option>
+                        </select>
+                      </label>
                       <label class="slider" data-sculpt-control="pressure" hidden>
                         <span title="What a pen's pressure changes. A mouse always presses fully." data-i18n="Pen" data-i18n-attrs="title">Pen</span>
                         <select id="editor-pressure-select">

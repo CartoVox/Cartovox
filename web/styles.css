@@ -3880,6 +3880,8 @@ input[type=range]::-moz-range-thumb {
   filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .95));
 }
 .sculpt-brush .sculpt-brush-ring { stroke-width: 1.7; }
+/* Where a mirrored stroke lands: the same ring, dashed and fainter. */
+.sculpt-brush .sculpt-brush-ring.is-mirror { stroke-width: 1.2; stroke-dasharray: 5 4; opacity: .7; }
 .sculpt-brush .sculpt-brush-core { stroke-width: 1; stroke-dasharray: 3 4; opacity: .8; }
 .sculpt-brush .sculpt-brush-dot { fill: currentColor; }
 #map-container.is-sculpt-brush { cursor: crosshair; }
