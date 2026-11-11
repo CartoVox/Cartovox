@@ -1811,6 +1811,137 @@ DEFINITIONS: Dict[str, str] = {
     "plate_width_region": "The delivered pixel width of a regional atlas plate.",
     "plate_max_continents": "The most continent plates the atlas will draw.",
     "plate_max_regions": "The most regional plates the atlas will draw.",
+    # --- plain words for settings that only had a code note -----------------
+    # These used to show the note from config.py as their explanation:
+    # "primary hearths", "one_family, related_cluster, varied_world",
+    # "quiet | balanced | reference", "sea level is solved to hit this".
+    "radius_km": "How big the planet is, from its centre to the surface; "
+                 "Earth's is 6,371 km. A smaller world has closer horizons "
+                 "and less room, and every distance on the maps follows it.",
+    "day_length_hours": "How many hours one turn of the planet takes. A "
+                        "shorter day spins it faster, which bends the winds "
+                        "harder and narrows the climate belts; a very long "
+                        "day gives hot days and cold nights.",
+    "year_length_days": "How many of the planet's own days one orbit of its "
+                        "star takes. It sets how long the seasons last.",
+    "star_luminosity_solar": "How bright the star is, where 1 is our Sun. A "
+                             "brighter star warms the planet unless the "
+                             "planet orbits further out.",
+    "orbital_distance_au": "How far the planet orbits from its star, where 1 "
+                           "is Earth's distance. Further out is colder and "
+                           "the year is longer.",
+    "orbital_eccentricity": "How oval the orbit is. 0 is a circle and Earth's "
+                            "is about 0.017. A larger value brings the planet "
+                            "close to its star for part of the year and far "
+                            "away for the rest, so one season is short and "
+                            "hot and another long and cold.",
+    "surface_pressure_bar": "How thick the air is, where 1 is Earth's. Thicker "
+                            "air holds heat, evens out day and night and "
+                            "pushes harder at the same wind speed.",
+    "ocean_salinity_ppt": "How salty the sea is, in grams of salt per "
+                          "kilogram of water; Earth's is about 35. Saltier "
+                          "water freezes colder, so sea ice forms later.",
+    "target_ice_fraction": "How much of the planet the ice should cover. -1 "
+                           "lets the climate decide; a value from 0 to 0.98 "
+                           "tunes the climate until the ice covers about "
+                           "that share.",
+    "moon_mass_lunar": "How heavy the moon is, where 1 is Earth's Moon. A "
+                       "heavier moon raises higher tides; 0 is a world "
+                       "without a moon.",
+    "tidal_amplification": "How much shallow shelves and funnel-shaped bays "
+                           "heighten the tide. Above 1 gives larger tidal "
+                           "ranges along the coasts.",
+    "target_land_fraction": "The share of the surface that is land. The sea "
+                            "is raised or lowered until the land covers this "
+                            "share.",
+    "glacial_sea_level_drop_m": "How far the sea is lowered because water is "
+                                "locked up in ice, as in an ice age. Shelves "
+                                "and land bridges come out of the water.",
+    "relief_scale": "How high the mountains and how deep the valleys are "
+                    "overall: 1 is the balanced default, 2 towering, 0.5 "
+                    "worn down.",
+    "volcanism": "How many and how large the volcanoes are: hotspot islands "
+                 "and the volcanic arcs where plates meet.",
+    "n_microcontinents": "How many small fragments break off the continents "
+                         "and drift as large islands.",
+    "max_orogeny_m": "How high the tallest mountain belts can grow where "
+                     "continents collide.",
+    "continental_crust_fraction": "How much of the globe is continental "
+                                  "crust, counting the shallow shelves round "
+                                  "the coasts. More crust gives more and "
+                                  "larger continents.",
+    "orographic_gain": "How much rain falls where wind is pushed up a "
+                       "mountainside. Higher gives wetter windward slopes "
+                       "and sharper rain shadows behind them.",
+    "global_mean_precip_mm": "The planet's whole water budget: the average "
+                             "rainfall over the surface in a year. Earth's "
+                             "is about 1,000 mm.",
+    "itcz_shift_deg": "How far the tropical rain belt moves north and south "
+                      "with the seasons. A larger swing gives stronger "
+                      "monsoons and wider wet-and-dry tropics.",
+    "thermal_pressure_gain": "How strongly land heated in summer draws in "
+                             "moist sea air. Higher gives stronger monsoons.",
+    "storm_wander_ms": "How far the storm tracks wander from their usual "
+                       "path. Higher spreads storms and their rain more "
+                       "widely.",
+    "hadley_edge_deg": "The latitude of the dry subtropical belt where the "
+                       "great deserts lie; Earth's is about 30 degrees.",
+    "n_cradles": "How many places the first civilisations rise. Each "
+                 "becomes a heartland with its own capital and people.",
+    "n_secondary": "How many second-rank centres grow up after the first "
+                   "civilisations, such as provincial cities.",
+    "n_towns": "How many smaller towns are placed among the larger centres.",
+    "irrigation_gain": "How much a river through dry land helps farming. "
+                       "Higher lets people settle along desert rivers, as "
+                       "along the Nile.",
+    "w_resources": "How strongly ore and other resources draw settlers. It "
+                   "always counts for less than food and water.",
+    "road_coarsen": "How coarse a grid the realms are worked out on. Higher "
+                    "is faster and rougher; the roads themselves still follow "
+                    "the full map.",
+    "road_max_link_km": "The longest gap between two places that one road "
+                        "may join.",
+    "road_wall_elev_m": "The height above which a road stops climbing "
+                        "straight over and looks for a pass.",
+    "wilderness_share": "How much land no realm claims. Higher leaves more "
+                        "wild country between the realms.",
+    "port_max_coast_km": "How close to the sea a settlement must be to "
+                         "become a port.",
+    "port_share": "Of the settlements close enough to the sea, the share "
+                  "that become ports; the better-sheltered come first.",
+    "name_max_syllables": "The longest a generated name may be, in "
+                          "syllables. Longer names are thrown away and drawn "
+                          "again.",
+    "name_apostrophe_policy": "Whether names may contain apostrophes. Rare "
+                              "keeps one where a language's rules call for "
+                              "it; None removes them all.",
+    "name_family_relation": "How alike the world's languages sound: one "
+                            "family, a cluster of related languages, or a "
+                            "varied world of unrelated ones.",
+    "name_allowed_families": "The language families names may come from. "
+                             "Empty allows the built-in families and any "
+                             "tongues of your own.",
+    "name_forbidden_families": "Language families names may never come "
+                               "from, taken out after the allowed list.",
+    "n_themes": "How many of the enabled themes the world's places of power "
+                "use. The others stay unused.",
+    "draw_leylines": "Whether lines of power are drawn between the places "
+                     "of power, as a layer you can show or hide.",
+    "palette": "The colours of the ground on the illustrated maps: Atlas "
+               "for printed-atlas colours, Parchment for an old paper look.",
+    "atlas_label_profile": "How many names the illustrated maps letter: "
+                           "quiet for few, balanced, or reference for as "
+                           "many as fit.",
+    "atlas_margin": "Whether the legend and scale bar sit on a paper margin "
+                    "round the map rather than over it.",
+    "atlas_supersample": "How many samples each pixel of an illustrated map "
+                         "is drawn from, along each side. Higher is smoother "
+                         "and slower.",
+    "data_map_detail_scale": "How much finer than the simulation grid the "
+                             "data maps are drawn, from 1 to 4 times.",
+    "atlas_village_label_density": "The share of villages and other small "
+                                   "places whose names the illustrated maps "
+                                   "try to letter.",
 }
 
 
