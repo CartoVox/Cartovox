@@ -757,7 +757,9 @@ export function planCity(raw){
   arterials:{nodes:net.nodes.map(n=>({...n,point:[round2(n.point[0]),round2(n.point[1])]})),edges:network,
    ports:parts.ports.map(p=>({id:p.id,arterial:p.arterial,s:p.s,point:[round2(p.point[0]),round2(p.point[1])],districts:p.districts}))},
   walls:net.walls.map(w=>({id:w.id,era:w.era,ring:roundPoints(w.ring),...(w.runs?{runs:w.runs.map(roundPoints)}:{}),gates:w.gates.map(g=>({point:[round2(g.point[0]),round2(g.point[1])],arterial:g.arterial})),length_m:w.length_m,demolished:w.demolished,arterial:w.arterial})),
-  bridges:net.bridges.map(b=>({id:b.id,a:[round2(b.a[0]),round2(b.a[1])],b:[round2(b.b[0]),round2(b.b[1])],width:b.width,arterial:b.arterial})),
+  // The high roads' bridges, and those a world road crosses on its way out of the town.
+  bridges:[...net.bridges,...country.filter(l=>l.kind==='bridge').map((l,k)=>({id:`arterials:bridge:${net.bridges.length+k}`,a:l.points[0],b:l.points.at(-1),width:l.width,arterial:l.id}))]
+   .map(b=>({id:b.id,a:[round2(b.a[0]),round2(b.a[1])],b:[round2(b.b[0]),round2(b.b[1])],width:b.width,arterial:b.arterial})),
   harbours,
   centres:[[0,0],...satellites.map(p=>[round2(p[0]),round2(p[1])])],
   grid:{cell_m:grid.cell,cols:grid.cols,rows:grid.rows},
