@@ -300,6 +300,12 @@ def build(world_dir):
     journals, scenes, assets, warnings = [], [], {}, []
     authored = {row['id']: row for row in catalog(str(root), text=True)['entries']}
     with bulk_world(str(root)) as world:
+        if world.scope is not None:
+            # The ground under every place, read in one batch before the
+            # dossiers ask for it one place at a time.
+            from .cell_inspector import prefetch_ground
+            prefetch_ground(world.scope, [(entry.get('lat'), entry.get('lon')) for entry in entries
+                                          if entry['id'] not in authored])
         for entry in entries:
             if entry['id'] in authored:
                 row = authored[entry['id']]

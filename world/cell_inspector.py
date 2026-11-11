@@ -763,21 +763,107 @@ def _ground_reading(data: Any, read: Any, world_dir: str, row: int, col: int,
     Derived here from the saved seasonal air, the world's sun and what the
     ground is made of; nothing about it is stored with the world.
     """
+    done, request = _ground_request(data, read, world_dir, row, col, shape, latitude,
+                                    longitude, biome_id, land, water_body)
+    if done is not None:
+        return done
+    from .desert_ground import cell_grounds
+    return _ground_answer(cell_grounds([request])[0])
+
+
+def _ground_answer(found: Any) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
+    """A day-and-night reading (or the error it raised) as the inspector says it."""
+    from .desert_ground import GroundCycleConvergenceError
+    from .ground_forcing import ground_status
+    if isinstance(found, GroundCycleConvergenceError):
+        return None, ground_status('nonconverged')
+    if isinstance(found, (TypeError, ValueError)):
+        return None, ground_status('invalid_inputs')
+    if isinstance(found, Exception):
+        raise found
+    return found, ground_status('available')
+
+
+def prefetch_ground(scope: Any, points: Any) -> None:
+    """Read the ground under many points in one batch, into ``scope``'s memo.
+
+    A book of dossiers (the Foundry module) reads the ground under each
+    place it describes, one place at a time. Asked here first for all their
+    points, every rotating world's day and night is stepped together
+    (``desert_ground.cell_grounds``), and each dossier then finds its
+    cell's reading already made, the same reading to the bit. A point no
+    dossier reads costs one cell's share of the batch; one not asked here
+    is read as before.
+    """
+    data, read, world_dir = scope.data, scope.json, scope.world_dir
+    memo = getattr(data, "memo", None)
+    if not isinstance(memo, dict) or "elevation" not in data.files or data["elevation"].ndim != 2:
+        return
+    shape = tuple(data["elevation"].shape)
+    land_field = data["land"] if "land" in data.files else None
+    if land_field is not None and land_field.shape != shape:
+        land_field = None
+    pending: dict[tuple, dict[str, Any]] = {}
+    for latitude, longitude in points:
+        try:
+            latitude, longitude = float(latitude), float(longitude)
+        except (TypeError, ValueError):
+            continue
+        if not (math.isfinite(latitude) and -90.0 <= latitude <= 90.0 and math.isfinite(longitude)):
+            continue
+        longitude = (longitude + 180.0) % 360.0 - 180.0
+        row, col, center_lat, center_lon = _cell_index(shape, latitude, longitude)
+        land = bool(land_field[row, col]) if land_field is not None else False
+        lake = land and bool(_cell(data, "lake", row, col, shape, False))
+        water_body = "lake" if lake else (None if land else "ocean")
+        biome_id = int(_cell(data, "biome_id", row, col, shape, -1))
+        key = ("ground_heat", row, col, center_lat, center_lon, biome_id, land, water_body)
+        if key in memo or key in pending:
+            continue
+        done, request = _ground_request(data, read, world_dir, row, col, shape, center_lat,
+                                        center_lon, biome_id, land, water_body)
+        if done is not None:
+            memo[key] = done
+        else:
+            pending[key] = request
+    if pending:
+        from .desert_ground import cell_grounds
+        for key, found in zip(pending, cell_grounds(list(pending.values()))):
+            memo[key] = _ground_answer(found)
+
+
+def _cell_index(shape: tuple[int, int], latitude: float,
+                longitude: float) -> tuple[int, int, float, float]:
+    """The saved cell under ``latitude/longitude`` (wrapped into [-180, 180))
+    and its centre."""
+    height, width = shape
+    row = min(height - 1, max(0, int((90.0 - latitude) / 180.0 * height)))
+    col = min(width - 1, max(0, int((longitude + 180.0) / 360.0 * width)))
+    return (row, col, 90.0 - (row + 0.5) * 180.0 / height,
+            -180.0 + (col + 0.5) * 360.0 / width)
+
+
+def _ground_request(data: Any, read: Any, world_dir: str, row: int, col: int,
+                    shape: tuple[int, int], latitude: float, longitude: float, biome_id: int,
+                    land: bool, water_body: Optional[str]) -> tuple[Optional[tuple], Optional[dict[str, Any]]]:
+    """What `_ground_reading` needs: its answer when no day need be stepped
+    (water, shade, a fixed star, unreadable inputs), else the keyword
+    arguments of ``desert_ground.cell_ground``."""
     from .ground_forcing import ground_status
     if not land or water_body:
-        return None, ground_status('water_surface')
+        return (None, ground_status('water_surface')), None
     from .biomes import BIOMES
-    from .desert_ground import cell_ground, material, OPEN_DRY_BIOMES, GroundCycleConvergenceError
+    from .desert_ground import material, OPEN_DRY_BIOMES, GroundCycleConvergenceError
     from .config import load_saved_config
     from .ground_forcing import saved_ground_forcing
     biome_key = BIOMES[biome_id][0] if 0 <= biome_id < len(BIOMES) else ""
     surface_id = int(_cell(data, "ground_surface", row, col, shape, 0) or 0)
     if material(surface_id) is None and biome_key not in OPEN_DRY_BIOMES:
-        return None, ground_status('shaded_or_wet')
+        return (None, ground_status('shaded_or_wet')), None
     warm = _cell(data, "temp_warmest", row, col, shape)
     cold = _cell(data, "temp_coldest", row, col, shape)
     if warm is None or cold is None:
-        return None, ground_status('missing_climate')
+        return (None, ground_status('missing_climate')), None
     orbit = (read(os.path.join(world_dir, "orbital_forcing.json")).get("orbital_state")
              or {})
     try:
@@ -796,19 +882,18 @@ def _ground_reading(data: Any, read: Any, world_dir: str, row: int, col: int,
                 warmest_c=warm, coldest_c=cold,
                 elevation_m=float(_cell(data, "elevation", row, col, shape, 0.0) or 0.0),
                 aridity=_cell(data, "aridity", row, col, shape), forcing=forcing)
-            return ground, ground_status('available')
-        ground = cell_ground(
+            return (ground, ground_status('available')), None
+        return None, dict(
             surface_id=surface_id,
             biome_key=biome_key, latitude_deg=latitude,
             warmest_c=warm, coldest_c=cold,
             elevation_m=float(_cell(data, "elevation", row, col, shape, 0.0) or 0.0),
             aridity=_cell(data, "aridity", row, col, shape),
             day_hours=config.day_length_hours, forcing=forcing)
-        return ground, ground_status('available')
     except GroundCycleConvergenceError:
-        return None, ground_status('nonconverged')
+        return (None, ground_status('nonconverged')), None
     except (TypeError, ValueError):
-        return None, ground_status('invalid_inputs')
+        return (None, ground_status('invalid_inputs')), None
 
 
 def _fixed_light(data: Any, read: Any, world_dir: str, row: int, col: int,
@@ -921,10 +1006,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             raise ValueError("world_data.npz has no two-dimensional elevation grid")
         height, width = data["elevation"].shape
         shape = (height, width)
-        row = min(height - 1, max(0, int((90.0 - latitude) / 180.0 * height)))
-        col = min(width - 1, max(0, int((longitude + 180.0) / 360.0 * width)))
-        center_lat = 90.0 - (row + 0.5) * 180.0 / height
-        center_lon = -180.0 + (col + 0.5) * 360.0 / width
+        row, col, center_lat, center_lon = _cell_index(shape, latitude, longitude)
 
         land_field = data["land"] if "land" in data.files else None
         if land_field is not None and land_field.shape != shape:

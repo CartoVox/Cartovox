@@ -236,6 +236,25 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
     air's own maximum and minimum, and the ground's peak in elapsed hours of
     this planet's day (not a normalized 24-hour clock).
     """
+    found = ground_day_nights([_cycle(
+        materials, latitude_deg, air_mean_c, declination_deg=declination_deg,
+        stellar_flux_wm2=stellar_flux_wm2, elevation_m=elevation_m, dryness=dryness,
+        day_hours=day_hours, surface_pressure_bar=surface_pressure_bar,
+        gravity_ms2=gravity_ms2)])[0]
+    if isinstance(found, Exception):
+        raise found
+    return found
+
+
+def _cycle(materials: Sequence[GroundMaterial], latitude_deg: Any, air_mean_c: Any, *,
+           declination_deg: Any, stellar_flux_wm2: Any, elevation_m: Any, dryness: Any,
+           day_hours: float, surface_pressure_bar: Any, gravity_ms2: Any) -> Dict[str, Any]:
+    """One reading's column, its time step and its day, ready to step.
+
+    Everything here is the reading's own: its stable step is the strictest
+    of its own points, so a reading steps exactly as it would alone, however
+    many are stepped beside it (:func:`ground_day_nights`).
+    """
     count = len(materials)
     shape = (count,)
 
@@ -318,6 +337,71 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
         lo = np.where(balance > 0, mid, lo)
         hi = np.where(balance > 0, hi, mid)
     column = np.repeat(((lo + hi) / 2.)[:, None], layers, axis=1)
+    return {
+        "count": count, "layers": layers, "steps": steps, "dt": dt, "day_s": day_s,
+        "hours": hours, "air": air, "atmosphere": atmosphere, "column": column,
+        "incoming": absorbed + back, "emissivity": emissivity,
+        "transfer_day": transfer_day, "transfer_night": transfer_night,
+        "conductivity": conductivity, "dz": dz, "capacity": capacity,
+        "mean_transfer": mean_transfer,
+    }
+
+
+def ground_day_nights(cycles: Sequence[Mapping[str, Any]]) -> List[Any]:
+    """Step many readings' columns together, each to its own repeating day.
+
+    Readings that share a time step and a day are stepped side by side in one
+    set of arrays; each leaves the set on the day its own cycle closes, so it
+    takes the same steps, the same warm-up days and the same shifts it would
+    alone, and every number in its result is bit-for-bit the same (a book of
+    dossiers reads hundreds of cells; numpy's per-call cost, not the
+    arithmetic, was the time). Returns each reading's result, or the
+    GroundCycleConvergenceError it raised, in order.
+    """
+    out: List[Any] = [None] * len(cycles)
+    groups: Dict[Tuple[int, float, float], List[int]] = {}
+    for index, cycle in enumerate(cycles):
+        groups.setdefault((cycle["steps"], cycle["dt"], cycle["day_s"]), []).append(index)
+    for members in groups.values():
+        for index, result in zip(members, _step_together([cycles[i] for i in members])):
+            out[index] = result
+    return out
+
+
+def _step_together(cycles: Sequence[Mapping[str, Any]]) -> List[Any]:
+    """Readings with one time step and one day, stepped in one set of arrays."""
+    first = cycles[0]
+    layers, steps, dt, day_s = first["layers"], first["steps"], first["dt"], first["day_s"]
+    hours = first["hours"]
+    sizes = [cycle["count"] for cycle in cycles]
+
+    def joined(key):
+        return np.concatenate([cycle[key] for cycle in cycles], axis=0)
+
+    column = joined("column")
+    incoming_all = joined("incoming")
+    air_all = joined("air")
+    emissivity_all = joined("emissivity")
+    transfer_day_all = joined("transfer_day")
+    transfer_night_all = joined("transfer_night")
+    conductivity_all = joined("conductivity")
+    dz_all = joined("dz")
+    capacity_all = joined("capacity")
+    mean_transfer_all = joined("mean_transfer")
+    results: List[Any] = [None] * len(cycles)
+    # The readings still stepping, and the rows of the arrays they own.
+    active = list(range(len(cycles)))
+    rows = np.arange(sum(sizes))
+
+    def pick(values):
+        return values[rows]
+
+    count = int(rows.size)
+    emissivity, transfer_day, transfer_night = (
+        pick(emissivity_all), pick(transfer_day_all), pick(transfer_night_all))
+    conductivity, dz, capacity = pick(conductivity_all), pick(dz_all), pick(capacity_all)
+    mean_transfer = pick(mean_transfer_all)
+    air = pick(air_all)
     surface = np.empty((count, steps))
     # The time step below runs thousands of times on a handful of points, so
     # its cost is numpy's per-call overhead, not arithmetic. Written plainly
@@ -332,16 +416,22 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
     # a sum's or a product's terms are exact in floating point, so every
     # reading is bit-for-bit the plain form's (a book of dossiers asks for
     # hundreds of cells; the plain form was most of a Foundry export).
-    incoming = (absorbed + back).T.copy()
-    air_by_step = air.T.copy()
-    radiating = emissivity * STEFAN_BOLTZMANN
-    conduct = conductivity[:, None]
-    top, upper, lower = column[:, 0], column[:, :-1], column[:, 1:]
-    # [-net, flux between layers..., 0 at the insulated base]
-    padded = np.zeros((count, layers + 1))
-    loss, flux = padded[:, 0], padded[:, 1:-1]
-    gain = np.empty_like(column)
-    padded_upper, padded_lower = padded[:, :-1], padded[:, 1:]
+    def views():
+        incoming = pick(incoming_all).T.copy()
+        air_by_step = air.T.copy()
+        radiating = emissivity * STEFAN_BOLTZMANN
+        conduct = conductivity[:, None]
+        top, upper, lower = column[:, 0], column[:, :-1], column[:, 1:]
+        # [-net, flux between layers..., 0 at the insulated base]
+        padded = np.zeros((count, layers + 1))
+        loss, flux = padded[:, 0], padded[:, 1:-1]
+        gain = np.empty_like(column)
+        padded_upper, padded_lower = padded[:, :-1], padded[:, 1:]
+        return (incoming, air_by_step, radiating, conduct, top, upper, lower,
+                loss, flux, gain, padded_upper, padded_lower)
+
+    (incoming, air_by_step, radiating, conduct, top, upper, lower,
+     loss, flux, gain, padded_upper, padded_lower) = views()
     for day in range(MAX_SPIN_UP_DAYS):
         start_column = column.copy()
         net_sum = np.zeros(count)
@@ -363,7 +453,23 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
         change = np.max(np.abs(column - start_column), axis=1)
         storage = np.sum(capacity * (column - start_column), axis=1)
         accounting_error = storage / day_s - residual
-        if day + 1 >= SPIN_UP_DAYS and np.all(change <= CYCLE_TOLERANCE_C) and np.all(np.abs(residual) <= ENERGY_TOLERANCE_WM2):
+        # Each reading closes on its own points alone, as it would stepped
+        # by itself, and leaves the set with this day's cycle.
+        offset, still, kept = 0, [], []
+        for reading in active:
+            size = sizes[reading]
+            own = slice(offset, offset + size)
+            offset += size
+            if (day + 1 >= SPIN_UP_DAYS and np.all(change[own] <= CYCLE_TOLERANCE_C)
+                    and np.all(np.abs(residual[own]) <= ENERGY_TOLERANCE_WM2)):
+                results[reading] = _cycle_result(
+                    cycles[reading], surface[own], change[own], residual[own],
+                    accounting_error[own], day + 1)
+            else:
+                still.append(reading)
+                kept.append(np.arange(own.start, own.stop))
+        if not still:
+            active = still
             break
         if day + 1 < MAX_SPIN_UP_DAYS:
             # A uniform mean shift accelerates only discarded warm-up cycles.
@@ -371,8 +477,29 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
             sensitivity = mean_transfer + 4 * emissivity * STEFAN_BOLTZMANN * surface.mean(axis=1)**3
             shift = residual / sensitivity
             column += np.maximum(shift, 1. - column.min(axis=1))[:, None]
-    else:
-        raise GroundCycleConvergenceError('Ground cycle did not converge; no periodic ground reading is available')
+        if len(still) < len(active):
+            local = np.concatenate(kept)
+            column = column[local]
+            rows = rows[local]
+            count = int(rows.size)
+            emissivity, transfer_day, transfer_night = (
+                pick(emissivity_all), pick(transfer_day_all), pick(transfer_night_all))
+            conductivity, dz, capacity = pick(conductivity_all), pick(dz_all), pick(capacity_all)
+            mean_transfer = pick(mean_transfer_all)
+            air = pick(air_all)
+            surface = np.empty((count, steps))
+            (incoming, air_by_step, radiating, conduct, top, upper, lower,
+             loss, flux, gain, padded_upper, padded_lower) = views()
+        active = still
+    for reading in active:
+        results[reading] = GroundCycleConvergenceError(
+            'Ground cycle did not converge; no periodic ground reading is available')
+    return results
+
+
+def _cycle_result(cycle: Mapping[str, Any], surface: np.ndarray, change: np.ndarray,
+                  residual: np.ndarray, accounting_error: np.ndarray, days: int) -> Dict[str, Any]:
+    air, hours, day_s = cycle["air"], cycle["hours"], cycle["day_s"]
     peak = surface.argmax(axis=1)
     return {
         "max_c": surface.max(axis=1) - 273.15,
@@ -381,8 +508,8 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
         "air_max_c": air.max(axis=1) - 273.15,
         "air_min_c": air.min(axis=1) - 273.15,
         "peak_hour": hours[peak] * (day_s / (24.0 * 3600.0)),
-        **atmosphere,
-        'spinup_days': np.full(count, day + 1),
+        **cycle["atmosphere"],
+        'spinup_days': np.full(cycle["count"], days),
         'cycle_change_c': change,
         'energy_residual_wm2': residual,
         'energy_accounting_error_wm2': accounting_error,
@@ -622,6 +749,50 @@ def cell_ground(*, surface_id: int, biome_key: str, latitude_deg: float,
     None where the ground is not open and dry (a forest floor is shaded and
     damp, and none of this applies), or where the climate is missing.
     """
+    found = cell_grounds([dict(
+        surface_id=surface_id, biome_key=biome_key, latitude_deg=latitude_deg,
+        warmest_c=warmest_c, coldest_c=coldest_c, elevation_m=elevation_m, aridity=aridity,
+        obliquity_deg=obliquity_deg, stellar_flux_wm2=stellar_flux_wm2,
+        day_hours=day_hours, forcing=forcing)])[0]
+    if isinstance(found, Exception):
+        raise found
+    return found
+
+
+def cell_grounds(requests: Sequence[Mapping[str, Any]]) -> List[Any]:
+    """:func:`cell_ground` for many cells at once, each request its keyword
+    arguments; each result is its reading, None, or the error it raised.
+
+    Every cell's summer and winter days are stepped together
+    (:func:`ground_day_nights`), so a book of dossiers pays numpy's per-call
+    cost once rather than once per cell, and each reading is bit-for-bit
+    the one :func:`cell_ground` makes alone.
+    """
+    plans: List[Any] = []
+    for request in requests:
+        try:
+            plans.append(_ground_plan(**request))
+        except Exception as error:  # noqa: BLE001 - given back as the reading's
+            plans.append(error)
+    cycles = [cycle for plan in plans if isinstance(plan, dict) for _season, cycle, _extra in plan["seasons"]]
+    solved = iter(ground_day_nights(cycles))
+    out: List[Any] = []
+    for plan in plans:
+        if not isinstance(plan, dict):
+            out.append(plan)
+            continue
+        results = [next(solved) for _ in plan["seasons"]]
+        failed = next((result for result in results if isinstance(result, Exception)), None)
+        out.append(failed if failed is not None else _ground_rows(plan, results))
+    return out
+
+
+def _ground_plan(*, surface_id: int, biome_key: str, latitude_deg: float,
+                 warmest_c: Optional[float], coldest_c: Optional[float],
+                 elevation_m: float, aridity: Optional[float],
+                 obliquity_deg: float = 23.44, stellar_flux_wm2: float = 1361.0,
+                 day_hours: float = 24.0, forcing=None) -> Optional[Dict[str, Any]]:
+    """One cell's two days, prepared to step (None: no reading here)."""
     found = material(surface_id)
     if found is None and biome_key not in OPEN_DRY_BIOMES:
         return None
@@ -631,19 +802,29 @@ def cell_ground(*, surface_id: int, biome_key: str, latitude_deg: float,
     summer, winter = season_declinations(latitude_deg, obliquity_deg)
     dryness = float(dryness_from_aridity(0.5 if aridity is None else aridity))
     both = [ground, REFERENCE] if found is not None else [ground]
-    rows = {}
+    seasons = []
     summer_phase = 0.5 if latitude_deg >= 0 else 0.0
     for season, decl, air in (("summer", summer, warmest_c), ("winter", winter, coldest_c)):
         phase = summer_phase if season == 'summer' else (summer_phase + 0.5) % 1.0
         flux = stellar_flux_wm2 if forcing is None else float(forcing.flux(phase))
         if forcing is not None:
             decl = float(forcing.declination_deg(phase))
-        result = ground_day_night(both, latitude_deg, air, declination_deg=decl,
-                                  stellar_flux_wm2=flux,
-                                  elevation_m=elevation_m, dryness=dryness,
-                                  day_hours=day_hours,
-                                  surface_pressure_bar=1. if forcing is None else forcing.surface_pressure_bar,
-                                  gravity_ms2=REFERENCE_GRAVITY_MS2 if forcing is None else forcing.gravity_ms2)
+        cycle = _cycle(both, latitude_deg, air, declination_deg=decl,
+                       stellar_flux_wm2=flux,
+                       elevation_m=elevation_m, dryness=dryness,
+                       day_hours=day_hours,
+                       surface_pressure_bar=1. if forcing is None else forcing.surface_pressure_bar,
+                       gravity_ms2=REFERENCE_GRAVITY_MS2 if forcing is None else forcing.gravity_ms2)
+        seasons.append((season, cycle, {"flux": flux, "decl": decl, "phase": phase}))
+    return {"ground": ground, "found": found, "forcing": forcing, "seasons": seasons}
+
+
+def _ground_rows(plan: Mapping[str, Any], results: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """A cell's reading from its two solved days."""
+    ground, found, forcing = plan["ground"], plan["found"], plan["forcing"]
+    rows = {}
+    for (season, _cycle_plan, extra), result in zip(plan["seasons"], results):
+        flux, decl, phase = extra["flux"], extra["decl"], extra["phase"]
         rows[season] = {
             "midday_c": round(float(result["max_c"][0]), 1),
             "predawn_c": round(float(result["min_c"][0]), 1),

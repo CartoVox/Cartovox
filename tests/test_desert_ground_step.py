@@ -156,3 +156,63 @@ def _plain_ground_day_night(materials, latitude_deg, air_mean_c, *, declination_
         'energy_residual_wm2': residual,
         'energy_accounting_error_wm2': accounting_error,
     }
+
+
+#: Cells as a book of dossiers asks for them: described sands and plain
+#: desert, both hemispheres, high and low, dry and damp, a long day.
+CELLS = [
+    dict(surface_id=1, biome_key="hot_desert", latitude_deg=23.0, warmest_c=34.0,
+         coldest_c=14.0, elevation_m=200.0, aridity=0.1),
+    dict(surface_id=0, biome_key="hot_desert", latitude_deg=-27.5, warmest_c=30.0,
+         coldest_c=9.0, elevation_m=900.0, aridity=0.3),
+    dict(surface_id=0, biome_key="cold_desert", latitude_deg=44.0, warmest_c=22.0,
+         coldest_c=-12.0, elevation_m=2600.0, aridity=None),
+    dict(surface_id=2, biome_key="semi_arid", latitude_deg=-8.0, warmest_c=29.0,
+         coldest_c=24.0, elevation_m=0.0, aridity=0.6, day_hours=31.0),
+    dict(surface_id=0, biome_key="taiga", latitude_deg=60.0, warmest_c=15.0,
+         coldest_c=-20.0, elevation_m=100.0, aridity=0.9),
+    dict(surface_id=0, biome_key="hot_desert", latitude_deg=12.0, warmest_c=None,
+         coldest_c=None, elevation_m=10.0, aridity=0.2),
+]
+
+
+def test_cells_read_together_are_each_the_reading_made_alone():
+    """The Foundry module reads every place's ground in one batch; each cell's
+    days still take their own steps and warm-up, to the bit."""
+    alone = []
+    for cell in CELLS:
+        try:
+            alone.append(ground.cell_ground(**cell))
+        except ValueError as error:
+            alone.append(error)
+    together = ground.cell_grounds(CELLS)
+    assert len(together) == len(CELLS)
+    for single, batched in zip(alone, together):
+        assert repr(single) == repr(batched)
+    assert together[4] is None and together[5] is None
+    assert together[0]["summer"]["ordinary_midday_c"] != together[0]["summer"]["midday_c"]
+
+
+def test_days_stepped_together_match_each_day_stepped_alone():
+    chosen = [[ground.MATERIALS[0], ground.REFERENCE], [ground.REFERENCE], [ground.MATERIALS[2]]]
+    calls = [dict(latitude_deg=24.0, air_mean_c=31.0, declination_deg=20.0, elevation_m=300.0,
+                  dryness=0.9, stellar_flux_wm2=1361.0, day_hours=24.0, surface_pressure_bar=1.0,
+                  gravity_ms2=ground.REFERENCE_GRAVITY_MS2),
+             dict(latitude_deg=-38.0, air_mean_c=12.0, declination_deg=-23.0, elevation_m=2400.0,
+                  dryness=0.4, stellar_flux_wm2=1361.0, day_hours=24.0, surface_pressure_bar=0.7,
+                  gravity_ms2=ground.REFERENCE_GRAVITY_MS2),
+             dict(latitude_deg=61.0, air_mean_c=-4.0, declination_deg=5.0, elevation_m=0.0,
+                  dryness=1.0, stellar_flux_wm2=1200.0, day_hours=24.0, surface_pressure_bar=1.0,
+                  gravity_ms2=ground.REFERENCE_GRAVITY_MS2)]
+    alone = [ground.ground_day_night(materials, **call) for materials, call in zip(chosen, calls)]
+    together = ground.ground_day_nights([
+        ground._cycle(materials, call["latitude_deg"], call["air_mean_c"],
+                      **{key: value for key, value in call.items()
+                         if key not in ("latitude_deg", "air_mean_c")})
+        for materials, call in zip(chosen, calls)])
+    # They warm up over different numbers of days, and still match.
+    assert len({int(result["spinup_days"][0]) for result in alone}) > 1
+    for single, batched in zip(alone, together):
+        assert single.keys() == batched.keys()
+        for key in single:
+            assert np.asarray(single[key]).tobytes() == np.asarray(batched[key]).tobytes(), key
