@@ -35,6 +35,7 @@ FEATURES = {"caves": "cave", "springs": "spring", "volcanoes": "volcano", "landm
 #: Walking and riding pace on open ground, km an hour, and how the ground
 #: slows it: a travel guide's rule of thumb, not a route solved on the map.
 FOOT_KMH, HORSE_KMH = 4.5, 8.0
+TRAVEL_HOURS = 8
 SLOW = (("marsh", .4), ("swamp", .4), ("bog", .4), ("mangrove", .35), ("rain", .45), ("forest", .6),
         ("taiga", .6), ("ice", .4), ("tundra", .7), ("desert", .7), ("dune", .5), ("alpine", .5))
 
@@ -199,7 +200,13 @@ def whats_here(world_dir: str, sheet: Mapping[str, Any]) -> Dict[str, List[str]]
             lines.append("A lake")
         if cell["land_share"] >= .5:
             hours = crossing_hours(float(sheet["size_km"]), cell["terrain"], cell["highest_m"])
-            lines.append(f"Crossing: about {hours['foot']:g} h on foot, {hours['horse']:g} h on horseback")
+            if hours["foot"] <= TRAVEL_HOURS:
+                lines.append(f"Crossing: about {hours['foot']:g} h on foot, {hours['horse']:g} h on horseback")
+            else:
+                # A big hex is crossed in days of travel, not hours.
+                lines.append(f"Crossing: about {math.ceil(hours['foot'] / TRAVEL_HOURS)} days on foot, "
+                             f"{math.ceil(hours['horse'] / TRAVEL_HOURS)} on horseback "
+                             f"({TRAVEL_HOURS} hours' travel a day)")
         if cell["terrain"] in tables:
             lines.append(f"Roll on: {tables[cell['terrain']]}")
         out[cell["hex"]] = lines
