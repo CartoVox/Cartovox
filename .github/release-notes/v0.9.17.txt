@@ -168,6 +168,19 @@ This note grows as the work lands.
   an imported lore record is lit for the Population that record gives. The
   rest glow brighter or dimmer within their kind by how well they were
   placed, ports a little brighter, and a large town never outshines a city.
+- Continent maps now hold their great rivers where the World map draws them,
+  as region maps already did, so a river keeps its course when you open its
+  continent. Continent maps you have built are built again.
+- Sharpen as I zoom and the HD region now carry every great river the World
+  map draws across them, along the World map's own course, instead of losing
+  some to the edge of the window or into a hollow that spilled the other
+  way.
+- Rivers crossing low, nearly flat ground on continent and region maps
+  gather and wind across it like real streams, instead of running in patches
+  of parallel diagonal lines.
+- Small streams in the HD region, in Sharpen as I zoom and in the continent
+  and region viewers are drawn as smooth curves like the World map's rivers,
+  not as little staircases of steps.
 
 ## Writing, lore and history
 

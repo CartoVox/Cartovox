@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 129
+GENERATOR_EPOCH = 131
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -448,6 +448,10 @@ GENERATOR_CHANGES = (
      "Landmasses that circle the world move by a shift; islands moved on region or continent maps keep their own rocks."),
     (129, "Delta V16",
      "Local rebuilds hold the ice calibration and wear ice-worn edits again; redrawn realms keep their province seats."),
+    (130, "Delta V16",
+     "Continent maps hold the World map's drawn river courses, so their great rivers lie where the World map draws them."),
+    (131, "Delta V16",
+     "Continent and region rivers cross lowlands and filled hollows down their own floors, not in parallel diagonals."),
 )
 
 
