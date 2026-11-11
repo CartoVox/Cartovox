@@ -537,8 +537,12 @@
         }
         recipes?.persist();
         documents?.changed();
-        // A live preview keeps up with the edit; any other goes stale and hides.
-        if (live?.active() && live.update() !== 'inactive') return;
+        // A live preview keeps up with the edit; any other goes stale and
+        // hides. One out of sight (behind another task, or a dismissed scene
+        // preview) is not redrawn on the server for every edit.
+        const image = doc.getElementById?.('render-preview-img');
+        const inSight = Boolean(image?.getClientRects?.().length) && !image.classList.contains('hidden');
+        if (live?.active() && live.update({ redraw: inSight }) !== 'inactive') return;
         if (recipes) doc.getElementById?.('render-preview-img')?.classList.add('hidden');
       }
       async function fetchPlan() {

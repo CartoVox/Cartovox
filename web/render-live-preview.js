@@ -394,19 +394,23 @@
       }
 
       /* After an edit: paint now what the layers in hand can show, and ask
-         the server, once the author pauses, for anything they cannot. */
-      function update() {
+         the server, once the author pauses, for anything they cannot. A
+         preview nobody can see is not redrawn: `redraw: false` lets the
+         preview go instead, as it did before it was live. */
+      function update({redraw = true} = {}) {
         if (!held) return 'inactive';
         const value = settings();
         if (held.world !== worldId()) { reset(); return 'inactive'; }
         const loose = geometryKey(value, held.info, false) === held.looseKey;
         const strict = loose && geometryKey(value, held.info, true) === held.strictKey;
+        if (!strict && !redraw) { reset(); return 'inactive'; }
         const painted = loose && paint(value);
         let only = null;
         if (strict && !painted) {
           const chosen = Array.isArray(value.layers) ? value.layers : held.info.layerIds;
           only = chosen.filter(id => !held.raw.has(id));
           if (!only.length) return 'instant';
+          if (!redraw) { reset(); return 'inactive'; }
         }
         if (strict && painted) {
           if (timer) { stopTimer(timer); timer = null; }

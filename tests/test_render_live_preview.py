@@ -151,6 +151,9 @@ def test_a_colour_tweak_is_painted_from_the_layers_in_hand(world, tmp_path):
         reshow: tweak(s => { s.layers.push('graticule'); }),
         settlementsHidden: tweak(s => { s.layers = s.layers.filter(id => id !== 'settlements'); }),
         width: tweak(s => { styles(s).coastline.width = 2; }),
+        waitingAfterWidth: preview.stats().waiting,
+        unseen: (settings = JSON.parse(JSON.stringify(settings)), styles(settings).coastline.width = 3,
+                 [preview.update({redraw: false}), preview.active()]),
         timers: timers.length, fetched,
         paint: preview.stats().paintMs >= 0, waiting: preview.stats().waiting,
       };
@@ -163,8 +166,10 @@ def test_a_colour_tweak_is_painted_from_the_layers_in_hand(world, tmp_path):
     # Labels read whether settlements are drawn: painted now, redrawn after.
     assert result["settlementsHidden"] == "instant-pending"
     assert result["width"] == "pending"
+    # A preview out of sight is let go rather than redrawn for every edit.
+    assert result["unseen"] == ["inactive", False]
     assert result["fetched"] == ["all"] and result["timers"] == 2 and result["paint"]
-    assert result["waiting"]
+    assert result["waitingAfterWidth"] and not result["waiting"]
 
 
 def test_the_split_finish_is_the_server_finish(world):
