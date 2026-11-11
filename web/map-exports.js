@@ -1174,6 +1174,65 @@
         }
       }
 
+      /* The polyhedral map's and the hexcrawl's last choices come back the
+         same way: each control by id, a box by its tick, a list only to a
+         value it still offers. The region is the world's, not a habit, and
+         the hexcrawl's players' copy is never ticked behind a GM's back. */
+      const POLYHEDRAL_CHOICES_KEY = 'cartovox.polyhedralMapChoices.v1';
+      const POLYHEDRAL_CHOICE_IDS = ['polyhedral-map-format', 'polyhedral-map-pixels', 'polyhedral-map-paper',
+        'polyhedral-map-land', 'polyhedral-map-hexes', 'polyhedral-map-orientation', 'polyhedral-map-hex-numbers',
+        'polyhedral-map-bands', 'polyhedral-map-names', 'polyhedral-map-tabs'];
+      const HEX_CHOICES_KEY = 'cartovox.hexcrawlChoices.v1';
+      const HEX_CHOICE_IDS = ['hexcrawl-size', 'hexcrawl-format', 'hexcrawl-poster-paper',
+        'hexcrawl-poster-orientation', 'hexcrawl-poster-scale', 'hexcrawl-poster-across', 'hexcrawl-poster-down',
+        'hexcrawl-grid', 'hexcrawl-numbering', 'hexcrawl-nest', 'hexcrawl-vtt-map', 'hexcrawl-vtt-pins',
+        'hexcrawl-pixels', 'hexcrawl-stamps', 'hexcrawl-names', 'hexcrawl-numbers', 'hexcrawl-borders',
+        'hexcrawl-compass', 'hexcrawl-pins', 'hexcrawl-pin-names', 'hexcrawl-world-material'];
+      function choicesOf(ids) {
+        const saved = {};
+        for (const id of ids) {
+          const control = node(id);
+          if (!control) continue;
+          saved[id] = control.type === 'checkbox' ? Boolean(control.checked) : String(control.value ?? '');
+        }
+        return JSON.stringify(saved);
+      }
+      function applyChoices(text, ids) {
+        let saved = null;
+        try { saved = JSON.parse(text || 'null'); } catch (_error) { saved = null; }
+        if (!saved || typeof saved !== 'object') return;
+        for (const id of ids) {
+          const control = node(id);
+          const value = saved[id];
+          if (!control || value === undefined) continue;
+          if (control.type === 'checkbox') {
+            if (typeof value === 'boolean') control.checked = value;
+          } else if (control.options) {
+            if ([...control.options].some(option => option.value === value)) control.value = value;
+          } else if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) {
+            control.value = value;
+          }
+        }
+      }
+      let polyhedralChoicesRestored = false;
+      let hexChoicesRestored = false;
+      function restorePolyhedralChoices() {
+        if (polyhedralChoicesRestored) return;
+        polyhedralChoicesRestored = true;
+        try { applyChoices(storage?.getItem(POLYHEDRAL_CHOICES_KEY), POLYHEDRAL_CHOICE_IDS); } catch (_error) { /* a blocked store */ }
+      }
+      function rememberPolyhedralChoices() {
+        try { storage?.setItem(POLYHEDRAL_CHOICES_KEY, choicesOf(POLYHEDRAL_CHOICE_IDS)); } catch (_error) { /* a full or blocked store just forgets */ }
+      }
+      function restoreHexChoices() {
+        if (hexChoicesRestored) return;
+        hexChoicesRestored = true;
+        try { applyChoices(storage?.getItem(HEX_CHOICES_KEY), HEX_CHOICE_IDS); } catch (_error) { /* a blocked store */ }
+      }
+      function rememberHexChoices() {
+        try { storage?.setItem(HEX_CHOICES_KEY, choicesOf(HEX_CHOICE_IDS)); } catch (_error) { /* a full or blocked store just forgets */ }
+      }
+
       /* The vector map starts from the view: its rivers ticked only while
          the map shows them, its graticule only while the Grid is on. Asked
          again only when the view changes, so the author's own ticks stand. */
@@ -1317,6 +1376,7 @@
         const modal = node('polyhedral-map-modal');
         if (!modal) return null;
         modal.dataset.worldId = worldId;
+        restorePolyhedralChoices();
         modal.classList.remove('hidden');
         closeMenu();
         const choices = renderPolyhedralSetup();
@@ -1345,6 +1405,7 @@
         const worldId = node('polyhedral-map-modal')?.dataset?.worldId || state.activeWorldId;
         const choices = renderPolyhedralSetup();
         if (!worldId || !choices.source) return false;
+        rememberPolyhedralChoices();
         exportWork('the polyhedral map', () => openExternal(
           `/api/worlds/${worldId}/export/polyhedral?${polyhedralQuery(choices)}`, '_blank'));
         closePolyhedralSetup();
@@ -1699,6 +1760,7 @@
         const modal = node('hexcrawl-modal');
         if (!modal) return null;
         modal.dataset.worldId = worldId;
+        restoreHexChoices();
         listChildMaps();
         if (options.projectId) {
           const select = node('hexcrawl-region');
@@ -1788,6 +1850,7 @@
         const worldId = node('hexcrawl-modal')?.dataset?.worldId || state.activeWorldId;
         const { plan, region, picture } = renderHexPlan();
         if (!worldId || (!hexReference() && (plan.error || !plan.within_limit || (picture && !picture.ok)))) return false;
+        rememberHexChoices();
         if (hexVtt()) return downloadVttMap(worldId, hexQuery(region));
         const url = `/api/worlds/${worldId}/export/hexcrawl?${hexQuery(region)}`;
         if (picture) {

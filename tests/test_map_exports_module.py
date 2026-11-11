@@ -849,6 +849,43 @@ def test_the_vector_setup_remembers_its_last_choices():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_polyhedral_setup_remembers_its_last_choices():
+    result = _run("""
+      function select(id,values){const node=control(id);node.options=values.map(value=>({value}));
+        node.value=values[0];nodes.set(id,node);return node;}
+      function box(id,checked){const node=control(id);node.type='checkbox';node.checked=checked;nodes.set(id,node);return node;}
+      for (const id of ['btn-dl-polyhedral-map','polyhedral-map-modal','polyhedral-map-note',
+        'btn-polyhedral-map-export','btn-polyhedral-map-close','btn-polyhedral-map-cancel']) nodes.set(id, control(id));
+      select('polyhedral-map-format',['png','svg','pdf']);select('polyhedral-map-land',['picture','bands','biomes']);
+      select('polyhedral-map-hexes',['0','10','20']);select('polyhedral-map-orientation',['pole','fewest-cuts']);
+      select('polyhedral-map-pixels',['4k','8k']);select('polyhedral-map-paper',['a3','a1']);
+      box('polyhedral-map-tabs',true);box('polyhedral-map-bands',true);
+      const saved=new Map();const storage={getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value)};
+      const event={preventDefault(){}};
+      const first=exportsModule.create({...base,storage});first.init();
+      first.showPolyhedralSetup(event);
+      nodes.get('polyhedral-map-format').value='pdf';nodes.get('polyhedral-map-land').value='biomes';
+      nodes.get('polyhedral-map-paper').value='a1';nodes.get('polyhedral-map-tabs').checked=false;
+      const started=first.startPolyhedralDownload(event);
+      first.dispose();
+      // A new session: everything at its defaults until the setup opens.
+      nodes.get('polyhedral-map-format').value='png';nodes.get('polyhedral-map-land').value='picture';
+      nodes.get('polyhedral-map-paper').value='a3';nodes.get('polyhedral-map-tabs').checked=true;
+      const kept=JSON.parse(saved.get('cartovox.polyhedralMapChoices.v1'));
+      saved.set('cartovox.polyhedralMapChoices.v1',JSON.stringify({...kept,'polyhedral-map-hexes':'99'}));
+      const second=exportsModule.create({...base,storage});second.init();
+      second.showPolyhedralSetup(event);
+      process.stdout.write(JSON.stringify({started,format:nodes.get('polyhedral-map-format').value,
+        land:nodes.get('polyhedral-map-land').value,paper:nodes.get('polyhedral-map-paper').value,
+        hexes:nodes.get('polyhedral-map-hexes').value,tabs:nodes.get('polyhedral-map-tabs').checked,
+        bands:nodes.get('polyhedral-map-bands').checked}));
+    """)
+    # A value the list no longer offers is left at its default.
+    assert result == {"started": True, "format": "pdf", "land": "biomes", "paper": "a1",
+                      "hexes": "0", "tabs": False, "bands": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_pdf_plan_names_the_gazetteer_when_the_book_carries_one():
     result = _run("""
       const plan={page:'a4',page_mm:[210,297],labelled:true,plates:6,pages:15,
