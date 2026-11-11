@@ -1306,7 +1306,11 @@ def _painted(plan) -> bool:
 
 def stamps(window, cache: Dict[str, Any]) -> Stamps:
     if "illustration_stamps" not in cache:
-        if _painted(window.plan):
+        if ((window.plan or {}).get("appearance") or {}).get("stamp_style") == "line_art":
+            # Pen and ink: the line-art symbol family (world/line_art_stamps.py).
+            from .line_art_stamps import LineArtStamps
+            cache["illustration_stamps"] = LineArtStamps(window.source.seed)
+        elif _painted(window.plan):
             from .map_painted_stamps import PaintedStamps, painted_colours
             cache["illustration_stamps"] = PaintedStamps(window.source.seed, painted_colours(window.plan))
         else:

@@ -44,7 +44,7 @@ from .biomes import BIOME_INDEX
 
 #: The stamp styles a sheet may choose. "drawn" is the Illustrated realm's
 #: inked artwork (the default); "painted" is this module's.
-STYLES = ("drawn", "painted")
+STYLES = ("drawn", "painted", "line_art")
 DEFAULT_STYLE = "drawn"
 
 #: Painted drawings per subject. More than the drawn style's four: painted

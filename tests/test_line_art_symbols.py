@@ -63,3 +63,22 @@ def test_the_route_draws_any_look_in_line_art(tmp_path):
     assert inked.body["revision"] == plain.body["revision"]
     assert json.dumps(inked.body["library"]["paint"]) != json.dumps(plain.body["library"]["paint"])
     assert get_map_symbols("w", str(root), {"set": ["crayon"]}, {}).status == 400
+
+
+def test_render_studio_stamps_in_line_art():
+    from types import SimpleNamespace
+    from world import map_illustration as ill
+    from world.line_art_stamps import LineArtStamps
+    from world.map_painted_stamps import clean_style
+    assert clean_style("line_art") == "line_art"
+    window = SimpleNamespace(plan={"appearance": {"stamp_style": "line_art"}}, source=SimpleNamespace(seed=4))
+    sprites = ill.stamps(window, {})
+    assert isinstance(sprites, LineArtStamps)
+    image, ax, ay = sprites.mountain(1, 80, 2, False)
+    flipped, fx, fy = sprites.mountain(1, 80, 2, True)
+    assert image.mode == "RGBA" and fy == ay and fx == image.width - 1 - ax
+    # The foot stands near the sprite's foot, inside the drawn stamps' reach.
+    assert image.height - 12 <= ay <= image.height and max(image.size) <= 80 * 1.3 * 2
+    for kind in range(5):
+        tree, _x, _y = sprites.tree(kind, 2, 30, False)
+        assert tree.getbbox() is not None

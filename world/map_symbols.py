@@ -630,47 +630,52 @@ def _scallop(cx: float, cy: float, r: float, bumps: int, rng) -> List[Point]:
     return points
 
 
+def _ink_tree(kind: str, x: float, foot: float, height: float, rng) -> List[Dict]:
+    """One pen tree standing at ``x``, ``foot``: a fir of stacked tiers, or a
+    scalloped crown on a short trunk."""
+    foot = foot + 0.08
+    if kind in ("conifer", "taiga"):
+        slim = 0.55 if kind == "taiga" else 0.8
+        top = foot - height
+        body = [(x, top)]
+        tiers = 3 if kind == "conifer" else 4
+        for index in range(1, tiers + 1):
+            y = top + height * 0.85 * index / tiers
+            w = height * 0.36 * slim * index / tiers
+            body += [(x + w, y), (x + w * 0.45, y - height * 0.05)] if index < tiers else [(x + w, y)]
+        left = [(2 * x - px, py) for px, py in body[1:]][::-1]
+        outline = body + left
+        trunk = [[(x, top + height * 0.85), (x, foot)]]
+        return [
+            _layer("paper", _poly(outline)),
+            _layer("ink", _poly(outline), 0, stroke=True, width=0.026),
+            _layer("ink", _lines(trunk), 1, stroke=True, width=0.022),
+            _layer("ink", _lines([[(x, top + height * 0.2), (x, top + height * 0.8)]]), 2,
+                   stroke=True, width=0.012),
+        ]
+    wide = 1.3 if kind == "jungle" else 1.0
+    r = height * 0.34 * wide
+    cy = foot - height + r
+    crown = _scallop(x, cy, r, 7 if kind == "broadleaf" else 9, rng)
+    trunk = [[(x, cy + r * 0.8), (x, foot)]]
+    shade = [[(x + r * 0.2, cy + r * 0.1), (x + r * 0.55, cy + r * 0.45)],
+             [(x + r * 0.4, cy - r * 0.15), (x + r * 0.7, cy + r * 0.15)]]
+    return [
+        _layer("paper", _poly(crown)),
+        _layer("ink", _poly(crown), 0, stroke=True, width=0.026),
+        _layer("ink", _lines(trunk), 0, stroke=True, width=0.022),
+        _layer("ink", _lines(shade), 2, stroke=True, width=0.012),
+    ]
+
+
 def _ink_forest(kind: str, variant: int) -> List[Dict]:
     rng = _rng(140 + KINDS.index(kind), variant)
     stand = _TAIGA_STAND if kind == "taiga" else _STAND
     layers: List[Dict] = []
     for x, foot, height in stand:
         x += rng.uniform(-0.03, 0.03)
-        foot = foot + 0.08
         height *= rng.uniform(0.92, 1.06)
-        if kind in ("conifer", "taiga"):
-            slim = 0.55 if kind == "taiga" else 0.8
-            top = foot - height
-            body = [(x, top)]
-            tiers = 3 if kind == "conifer" else 4
-            for index in range(1, tiers + 1):
-                y = top + height * 0.85 * index / tiers
-                w = height * 0.36 * slim * index / tiers
-                body += [(x + w, y), (x + w * 0.45, y - height * 0.05)] if index < tiers else [(x + w, y)]
-            left = [(2 * x - px, py) for px, py in body[1:]][::-1]
-            outline = body + left
-            trunk = [[(x, top + height * 0.85), (x, foot)]]
-            layers += [
-                _layer("paper", _poly(outline)),
-                _layer("ink", _poly(outline), 0, stroke=True, width=0.026),
-                _layer("ink", _lines(trunk), 1, stroke=True, width=0.022),
-                _layer("ink", _lines([[(x, top + height * 0.2), (x, top + height * 0.8)]]), 2,
-                       stroke=True, width=0.012),
-            ]
-        else:
-            wide = 1.3 if kind == "jungle" else 1.0
-            r = height * 0.34 * wide
-            cy = foot - height + r
-            crown = _scallop(x, cy, r, 7 if kind == "broadleaf" else 9, rng)
-            trunk = [[(x, cy + r * 0.8), (x, foot)]]
-            shade = [[(x + r * 0.2, cy + r * 0.1), (x + r * 0.55, cy + r * 0.45)],
-                     [(x + r * 0.4, cy - r * 0.15), (x + r * 0.7, cy + r * 0.15)]]
-            layers += [
-                _layer("paper", _poly(crown)),
-                _layer("ink", _poly(crown), 0, stroke=True, width=0.026),
-                _layer("ink", _lines(trunk), 0, stroke=True, width=0.022),
-                _layer("ink", _lines(shade), 2, stroke=True, width=0.012),
-            ]
+        layers += _ink_tree(kind, x, foot, height, rng)
     return layers
 
 

@@ -130,7 +130,7 @@
       throw new Error('Choose a supported relief depth.');
     }
     appearance.relief_depth = appearance.relief_depth || 'off';
-    if (!['drawn', 'painted'].includes(appearance.stamp_style || 'drawn')) throw new Error('Choose a supported stamp style.');
+    if (!['drawn', 'painted', 'line_art'].includes(appearance.stamp_style || 'drawn')) throw new Error('Choose a supported stamp style.');
     appearance.stamp_style = appearance.stamp_style || 'drawn';
     appearance.relief_depth_strength = number(
       appearance.relief_depth_strength === undefined
