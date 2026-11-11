@@ -11,10 +11,12 @@ NODE = shutil.which('node')
 HARNESS = """
 const source = (name, group) => ({dataset:{workspaceAsset:group},getAttribute:() => name});
 const sources = [source('first.js','write'), source('second.js','write'), source('world.js','world')];
-const appended = [], live = [];
+const appended = [], live = [], preloaded = [];
 const doc = {baseURI:'http://localhost:1234/', querySelectorAll:() => sources,
   createElement:() => ({remove(){this.removed=true;}}),
-  head:{appendChild(tag){appended.push(new URL(tag.src).pathname); live.push(tag);}}};
+  head:{appendChild(tag){
+    if (tag.rel === 'preload') { preloaded.push(new URL(tag.href).pathname); return; }
+    appended.push(new URL(tag.src).pathname); live.push(tag);}}};
 const assets = library.create({document:doc,tabGroups:{manuscript:'write'}});
 const tick = () => new Promise(resolve => setImmediate(resolve));
 """
@@ -150,3 +152,19 @@ def test_deferred_init_keeps_its_dom_mount_argument():
       return mounted;
     """)
     assert result == ['chapter','article']
+
+
+@pytest.mark.skipif(not NODE, reason='node is required for workspace loader checks')
+def test_a_workspace_asks_for_every_script_at_once_and_runs_them_in_order():
+    result = run("""
+      const ready = assets.ensure('write');
+      const before = {preloaded:[...preloaded], appended:[...appended]};
+      live[0].onload(); await tick(); live[1].onload(); await ready;
+      assets.ensure('write');
+      return {before, preloaded, appended};
+    """)
+    # Both downloads start before the first script has run; the scripts are
+    # still added one at a time, and nothing is asked for twice.
+    assert result['before'] == {'preloaded': ['/first.js', '/second.js'], 'appended': ['/first.js']}
+    assert result['preloaded'] == ['/first.js', '/second.js']
+    assert result['appended'] == ['/first.js', '/second.js']
