@@ -289,14 +289,19 @@
       function setActiveTask(taskId) {
         activeTask = taskId || null;
         const layout = node('tab-studio')?.querySelector('.studio-layout');
+        // Called on every panel change the map makes (a zoom refits its
+        // overlays each frame), nearly always with the task already shown:
+        // only differences are written, or each call restyles the rail.
         if (layout) {
-          if (activeTask) layout.dataset.worldTask = activeTask;
-          else delete layout.dataset.worldTask;
+          if (activeTask && layout.dataset.worldTask !== activeTask) layout.dataset.worldTask = activeTask;
+          else if (!activeTask && 'worldTask' in layout.dataset) delete layout.dataset.worldTask;
         }
         for (const button of rail?.querySelectorAll('[data-world-task]') || []) {
           const selected = button.dataset.worldTask === activeTask;
           button.classList.toggle('is-active', selected);
-          button.setAttribute('aria-pressed', String(selected));
+          if (button.getAttribute('aria-pressed') !== String(selected)) {
+            button.setAttribute('aria-pressed', String(selected));
+          }
         }
         // Sculpt has its own dock button. Only mark Tools for its own
         // inspectors, labs and workbenches, including beside pinned Sculpt.

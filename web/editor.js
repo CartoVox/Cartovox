@@ -5043,8 +5043,10 @@ class MapEditor {
       && document.getElementById('editor-toolbar')?.open && preview;
     const plate = show ? this.plateRect() : null;
     if (!plate) {
-      svg.classList.add('hidden');
-      svg.innerHTML = '';
+      // Asked on every frame of a zoom with no brush in hand: a class that
+      // is already there, or an empty ring emptied again, is not rewritten.
+      svg.classList.toggle('hidden', true);
+      if (svg.firstChild) svg.innerHTML = '';
       return;
     }
     this.fitOverlay(svg, plate);
