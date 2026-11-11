@@ -68,6 +68,7 @@
       editor.innerHTML = `${page}
         ${field('name', 'Name', value.name, 'maxlength="80" required')}
         <label>${escape(t('Description'))} <textarea id="bestiary-description" rows="3" maxlength="4000">${escape(value.description)}</textarea></label>
+        <label>${escape(t('Stat line, one per row as Name: value (any rules system)'))} <textarea id="bestiary-stats" rows="3" maxlength="6000" placeholder="${escape(t('Armour: 14'))}">${escape((value.stats || []).map(row => `${row.name}: ${row.value}`).join('\n'))}</textarea></label>
         <div class="btn-row"><label>${escape(t('Danger'))} <select id="bestiary-danger">${[1, 2, 3, 4, 5].map(n => `<option value="${n}"${value.danger === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
           <label>${escape(t('Lair'))} <select id="bestiary-lair">${Object.entries(LAIRS).map(([key, label]) => `<option value="${key}"${value.lair === key ? ' selected' : ''}>${escape(t(label))}</option>`).join('')}</select></label></div>
         ${limits}
@@ -102,13 +103,22 @@
       finally { busy = false; }
     }
 
+    /* "Armour: 14" rows as the bestiary keeps them; a row with no colon
+       is a name with no value. */
+    function statRows(text) {
+      return String(text || '').split('\n').map(line => line.trim()).filter(Boolean).map(line => {
+        const at = line.indexOf(':');
+        return at < 0 ? {name: line, value: ''} : {name: line.slice(0, at).trim(), value: line.slice(at + 1).trim()};
+      });
+    }
+
     function draft() {
       const number = id => (node(id).value === '' ? null : Number(node(id).value));
       const row = {id: selected || undefined, name: node('name').value, description: node('description').value,
         danger: Number(node('danger').value), lair: node('lair').value,
         biomes: Array.from(node('biomes').selectedOptions, option => option.value),
         near_volcanoes: node('near_volcanoes').checked, near_power: node('near_power').checked,
-        sea_km_max: number('sea_km_max')};
+        sea_km_max: number('sea_km_max'), stats: statRows(node('stats').value)};
       for (const [key] of LIMITS) { row[key + '_min'] = number(key + '_min'); row[key + '_max'] = number(key + '_max'); }
       if (!row.id) delete row.id;
       return row;

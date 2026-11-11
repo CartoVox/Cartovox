@@ -352,7 +352,14 @@ def _draw_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
     _write_novel_scaffold(novels_dir, world_name, lore)
     _ensure_continuity_log(codex_dir)
 
-    # 13a. What the last build wrote and this one did not.
+    # 13a. The Obsidian kit (world/obsidian_kit.py): the Leaflet map page,
+    #      Calendarium calendars and the bestiary's statblocks, kept as
+    #      pages this build wrote.
+    from .obsidian_kit import write_kit
+    for relative in write_kit(out_dir, fresh=True)["files"]:
+        _note_written(os.path.join(generated_dir, *relative.split("/")))
+
+    # 13b. What the last build wrote and this one did not.
     _take_away_unwritten(generated_dir)
 
 
@@ -428,6 +435,10 @@ def pack_codex_vault(world_dir: str, target: str | None = None) -> str:
     # of the author's lore is brought up to date as the vault leaves.
     from .lore_scope import write_vault_index
     write_vault_index(world_dir)
+    # Calendars and creatures change without a rebuild: the kit's files
+    # whose drawing changed are drawn again as the vault leaves.
+    from .obsidian_kit import write_kit
+    write_kit(world_dir)
     target = target or os.path.join(world_dir, VAULT_CACHE)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with replacing(target) as temporary:
@@ -487,6 +498,10 @@ def _collect_vault_media(out_dir: str, generated_dir: str, stats: dict) -> dict:
             lines.extend([f"## {title}", "", f"![{title}]({media[key]})", ""])
         else:
             lines.extend([f"{title}: not yet rendered.", ""])
+    if "relief" in media:
+        # world/obsidian_kit.py draws it on the relief.
+        lines.extend(["The [[World map]] pins every page with a location (Obsidian's Leaflet "
+                      "plugin).", ""])
     lines.extend(["Media contents and checksums: [manifest](media-manifest.json).", "", "[[Overview]]"])
     with _page(os.path.join(generated_dir, "Maps.md")) as handle:
         handle.write("\n".join(lines))

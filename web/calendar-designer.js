@@ -55,6 +55,7 @@
           <button type="button" class="btn btn-ghost btn-sm" data-calendar-file="pdf" data-i18n="Year sheet (PDF)">${escape(t('Year sheet (PDF)'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-calendar-file="svg" data-i18n="Year sheet (SVG)">${escape(t('Year sheet (SVG)'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-calendar-file="foundry" data-i18n="Simple Calendar (Foundry)">${escape(t('Simple Calendar (Foundry)'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-calendar-file="calendarium" data-i18n="Calendarium (Obsidian)">${escape(t('Calendarium (Obsidian)'))}</button>
         </span>
         <p id="calendar-designer-status" role="status" aria-live="polite"></p>
       </div>`;
@@ -278,18 +279,20 @@
     if (session.dirty) status(t('Downloading the saved calendar; save first to include your changes.'));
     else status(t('Preparing the download…'));
     const year = Math.round(Number(host.querySelector('#calendar-designer-year').value));
-    const query = kind === 'foundry'
+    const file = kind === 'foundry' || kind === 'calendarium';
+    const query = file
       ? `?calendar=${encodeURIComponent(session.chosen)}`
       : `?calendar=${encodeURIComponent(session.chosen)}&format=${kind}&lang=${encodeURIComponent(language())}${Number.isFinite(year) ? `&year=${year}` : ''}`;
     try {
-      const response = await session.fetch(url(kind === 'foundry' ? 'calendars/foundry' : 'calendars/sheet', query));
+      const response = await session.fetch(url(file ? `calendars/${kind}` : 'calendars/sheet', query));
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
         throw new Error(body.error || t('The download could not be made'));
       }
       const Helpers = globalThis.AtlasHelpers;
       const stem = Helpers.safeFilename(session.draft?.name || 'Calendar');
-      const name = kind === 'foundry' ? `${stem}.simple-calendar.json` : `${stem}-${year}.${kind}`;
+      const name = kind === 'foundry' ? `${stem}.simple-calendar.json`
+        : kind === 'calendarium' ? `${stem}.fantasy-calendar.json` : `${stem}-${year}.${kind}`;
       Helpers.saveBlob(await response.blob(), name, {document: host.ownerDocument});
       if (!session.dirty) status(t('Downloaded.'));
     } catch (error) { status(error.message); }

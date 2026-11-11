@@ -2,7 +2,8 @@
 
 ``GET /api/worlds/<id>/calendars`` lists every culture's calendar, saved or
 generated; ``PATCH`` saves one whole or forgets it. ``/calendars/sheet``
-answers a year of one calendar as SVG, PDF or PNG and ``/calendars/foundry``
+answers a year of one calendar as SVG, PDF or PNG, ``/calendars/calendarium`` as
+a fantasy-calendar.com file for Obsidian's Calendarium and ``/calendars/foundry``
 as a Simple Calendar import file. The reads write nothing.
 """
 from __future__ import annotations
@@ -78,6 +79,21 @@ def get_calendar_foundry(_world_id: str, world_dir: str, query: Query,
         design, world_cal = _calendar(world_dir, query)
         name = str((load_manifest(world_dir) or {}).get("name") or "")
         body = json.dumps(simple_calendar(design, world_cal, name), ensure_ascii=False, indent=2)
+        return BinaryResponse(body.encode("utf-8"), "application/json", cache_control="no-store")
+    except (OSError, LookupError, ValueError) as exc:
+        return _error(exc)
+
+
+def get_calendar_calendarium(_world_id: str, world_dir: str, query: Query,
+                             _params: Mapping[str, str]) -> RouteResponse:
+    """One calendar as a fantasy-calendar.com file, which Obsidian's
+    Calendarium imports."""
+    from world.calendar_export import fantasy_calendar
+    from world.manifest import load_manifest
+    try:
+        design, world_cal = _calendar(world_dir, query)
+        name = str((load_manifest(world_dir) or {}).get("name") or "")
+        body = json.dumps(fantasy_calendar(design, world_cal, name), ensure_ascii=False, indent=2)
         return BinaryResponse(body.encode("utf-8"), "application/json", cache_control="no-store")
     except (OSError, LookupError, ValueError) as exc:
         return _error(exc)

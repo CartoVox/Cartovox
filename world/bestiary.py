@@ -45,6 +45,10 @@ NUMBERS = {"temp_min": (-60.0, 60.0), "temp_max": (-60.0, 60.0), "rain_min": (0.
            "canopy_min": (0.0, 1.0), "canopy_max": (0.0, 1.0), "sea_km_max": (0.0, 5000.0)}
 #: How near a volcano or a place of power counts as near, in km.
 NEAR_KM = 300.0
+#: A creature's own stat line: at most this many rows, each a name the
+#: author chooses (Armour, Hit dice, Morale...) and its value, so it suits
+#: any rules system.
+MAX_STATS = 24
 
 
 class Conflict(ValueError):
@@ -57,6 +61,20 @@ def _text(value: Any, limit: int, what: str, required: bool = False) -> str:
     if required and not value.strip():
         raise ValueError(f"{what} must not be empty")
     return value.strip()
+
+
+def _stats(rows: Any) -> List[Dict[str, str]]:
+    """The author's stat line, checked: named rows of text, in order."""
+    if not isinstance(rows, list) or len(rows) > MAX_STATS:
+        raise ValueError(f"A stat line has at most {MAX_STATS} rows")
+    out = []
+    for row in rows:
+        if not isinstance(row, Mapping):
+            raise ValueError("Each stat is a name and a value")
+        name = _text(row.get("name", ""), 40, "A stat's name", True)
+        value = _text(row.get("value", ""), 200, "A stat's value")
+        out.append({"name": name, "value": value})
+    return out
 
 
 def clean(row: Any) -> Dict[str, Any]:
@@ -74,6 +92,7 @@ def clean(row: Any) -> Dict[str, Any]:
         "near_power": row.get("near_power", False),
         "biomes": row.get("biomes") or [],
     }
+    out["stats"] = _stats(row.get("stats") or [])
     if not IDENTITY.fullmatch(out["id"]):
         raise ValueError("Invalid creature identity")
     if type(out["danger"]) is not int or not 1 <= out["danger"] <= 5:
@@ -310,3 +329,47 @@ def encounter_rows(world_dir: str, mask: np.ndarray) -> List[Dict[str, Any]]:
             + (f": {creature['description'].splitlines()[0][:400]}" if creature["description"] else ".")
         rows.append({"text": text, "weight": max(1, min(100, round(held * 10)))})
     return rows
+
+
+#: The words a lair is shown by on a creature's statblock.
+LAIR_WORDS = {"cave": "A cave", "crag": "A high crag", "forest": "Deep forest",
+              "water": "Rivers and lakes"}
+
+
+def _yaml(value: Any) -> str:
+    """A value as YAML the Fantasy Statblocks plugin reads: JSON, which is
+    YAML, so names with colons and quotes stay one value."""
+    return json.dumps(value, ensure_ascii=False)
+
+
+def statblock(creature: Mapping[str, Any]) -> str:
+    """The creature as a Fantasy Statblocks (Obsidian) ``statblock`` block:
+    its name, its danger as its type, and its own stat line, lair and range
+    as traits, which every layout of the plugin shows. Nothing is invented:
+    a creature with no stat line shows only what the bestiary holds."""
+    traits = [{"name": row["name"], "desc": row["value"]} for row in creature.get("stats") or []]
+    if creature.get("lair"):
+        traits.append({"name": "Lair", "desc": LAIR_WORDS[creature["lair"]]})
+    if creature.get("range_share") is not None:
+        realms = creature.get("realms") or []
+        traits.append({"name": "Range", "desc": f"{creature['range_share'] * 100:.1f}% of the land"
+                       + (f"; met in {', '.join(realms)}" if realms else "")})
+    danger = f"creature, danger {creature['danger']} of 5"
+    lines = ["```statblock", f"name: {_yaml(creature['name'])}", f"type: {_yaml(danger)}"]
+    if traits:
+        lines.append(f"traits: {_yaml(traits)}")
+    lines.append("```")
+    return "\n".join(lines)
+
+
+def vault_page(creature: Mapping[str, Any]) -> str:
+    """A creature's page for the Obsidian vault: its description and its
+    statblock."""
+    from .codex import PAGE_ID, properties_lines
+    lines = properties_lines({"type": "creature", "tags": ["cartovox/creature"],
+                              "danger": str(creature["danger"]), PAGE_ID: creature["id"]})
+    lines += ["", f"# {creature['name']}", ""]
+    if creature.get("description"):
+        lines += [creature["description"], ""]
+    lines += [statblock(creature), ""]
+    return "\n".join(lines)

@@ -297,3 +297,93 @@ def simple_calendar(design: Mapping[str, Any], world_cal: Mapping[str, Any],
 def _escape(text: Any) -> str:
     import html
     return html.escape(str(text or ""))
+
+
+# ---------------------------------------------------------------------------
+# Fantasy Calendar (fantasy-calendar.com), which Calendarium imports
+# ---------------------------------------------------------------------------
+
+def fantasy_calendar(design: Mapping[str, Any], world_cal: Mapping[str, Any],
+                     world_name: str = "") -> Dict[str, Any]:
+    """The calendar as a fantasy-calendar.com export, the file Obsidian's
+    Calendarium plugin imports: its months (the days outside the months as
+    an intercalary month), weekdays, the leap day every so many years, the
+    moon, the era and a yearly event for every festival (a monthly one says
+    when it falls in its description, as Calendarium keeps no moon rule).
+
+    Whole days only, as Simple Calendar's (:func:`simple_calendar`): the
+    world's own day and year lengths ride along under ``cartovox``.
+    """
+    shape = layout(world_cal, (design.get("intercalation") or {}).get("rule", "outside_days"))
+    ordinary = next((index for index in range(12)
+                     if len(year_days(design, world_cal, index)) == shape["whole_days"]), 0)
+    sheet = sheet_days(design, world_cal, ordinary)
+    era = design.get("era") or {}
+    first_year = int(era.get("start_year", 1))
+    fraction = shape["leap_fraction"]
+    every = int(round(1.0 / fraction)) if fraction >= 0.01 else 0
+    timespans = [{"name": month["name"],
+                  "type": "month" if month["index"] is not None else "intercalary",
+                  "interval": 1, "offset": 0, "length": len(month["days"])}
+                 for month in sheet["months"]]
+    leap_days = ([{"name": "Leap day", "intercalary": False, "timespan": len(timespans) - 1,
+                   "adds_week_day": False, "day": 0, "week_day": "", "interval": str(every),
+                   "offset": 0}] if every else [])
+    moons = []
+    month = world_cal.get("month")
+    if month:
+        moons.append({"name": "Moon", "cycle": round(float(month["synodic_days"]), 4), "shift": 0,
+                      "granularity": 24, "color": "#ffffff", "shadow_color": "#292b4a",
+                      "hidden": False, "custom_phase": False})
+    events = []
+    for number, row in enumerate(design.get("festivals") or []):
+        date = civil_date({**design, "festivals": []}, world_cal, math.floor(float(row["day_of_year"])))
+        index = date["month_index"] if date["month_index"] is not None else len(timespans) - 1
+        monthly = row.get("recurrence") == "monthly"
+        notes = str(row.get("notes") or row.get("meaning") or "")
+        # A yearly festival repeats on its month and day; Fantasy Calendar
+        # counts months from 0 and days from 1.
+        conditions = ([] if monthly else
+                      [["Month", "0", [str(index)]], ["&&"], ["Day", "0", [str(date["day_of_month"])]]])
+        events.append({
+            "id": number, "name": row["name"],
+            "description": ("Every full moon. " if monthly else "") + notes,
+            "event_category_id": 0,
+            "data": {"has_duration": False, "duration": 0, "show_first_last": False,
+                     "limited_repeat": False, "limited_repeat_num": 0, "conditions": conditions,
+                     "connected_events": [], "date": [], "search_distance": 0},
+            "settings": {"color": "Dark-Solid", "text": "text", "hide": False, "hide_full": False,
+                         "print": False},
+        })
+    hours = float(world_cal["day"]["hours"])
+    return {
+        "name": design.get("name") or "Calendar",
+        "static_data": {
+            "year_data": {"first_day": 1, "overflow": True,
+                          "global_week": sheet["weekdays"] or ["Day"],
+                          "timespans": timespans, "leap_days": leap_days},
+            "moons": moons,
+            "clock": {"enabled": False, "hours": max(1, int(round(hours))), "minutes": 60,
+                      "offset": 0, "render": False},
+            "seasons": {"data": [], "locations": [], "global_settings": {}},
+            "eras": ([{"name": era.get("name") or "", "abbreviation": era.get("short") or "",
+                       "description": era.get("meaning") or "",
+                       "settings": {"use_custom_format": False, "show_as_event": False,
+                                    "starting_era": True, "event_category_id": -1,
+                                    "ends_year": False, "restart": False},
+                       "date": {"year": first_year, "timespan": 0, "day": 1, "epoch": 0}}]
+                     if era.get("name") else []),
+            "settings": {"show_era_abbreviation": bool(era.get("short")), "year_zero_exists": False,
+                         "hide_moons": False, "hide_events": False},
+            "cycles": {"format": "", "data": []},
+        },
+        "dynamic_data": {"year": first_year, "timespan": 0, "day": 1, "epoch": 0,
+                         "custom_location": False, "location": ""},
+        "events": events,
+        "categories": [{"id": 0, "name": "Festival", "category_settings": {"hide": False},
+                        "event_settings": {"color": "Dark-Solid", "text": "text", "hide": False}}],
+        "cartovox": {"world": world_name, "calendar": design.get("id"), "day_hours": hours,
+                     "year_days": world_cal["year"]["days"],
+                     "note": "Calendarium counts whole days; the world's day and year are "
+                             "given here as they are."},
+    }

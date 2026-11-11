@@ -57,6 +57,12 @@ def test_the_clock_reads_in_a_cultures_calendar_with_the_partys_weather(atlas_pa
     dialog.locator('#calendar-designer-status').filter(has_text='Saved.').wait_for(state='visible')
     kept = saved(atlas_page, 'calendars.json')['calendars']
     assert kept[0]['months'][0]['name'] == 'Hearthmoon'
+    # The calendar for Obsidian's Calendarium, as fantasy-calendar.com writes it.
+    with page.expect_download() as download:
+        dialog.get_by_role('button', name='Calendarium (Obsidian)', exact=True).click()
+    assert download.value.suggested_filename.endswith('.fantasy-calendar.json')
+    calendarium = json.loads(download.value.path().read_text())
+    assert calendarium['static_data']['year_data']['timespans'][0]['name'] == 'Hearthmoon'
     dialog.get_by_role('button', name='Close Calendars', exact=True).click()
     expect(dialog).to_be_hidden()
     expect(page.locator('#campaign-clock-label')).to_contain_text('1 Hearthmoon')
