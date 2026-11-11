@@ -115,7 +115,8 @@ def test_all_available_diagnostics_render_and_keep_saved_data(world):
     for spec in index['layers']:
         if spec['available']:
             image=Image.open(io.BytesIO(year.frame_png(str(world),spec['id'],6,12)))
-            assert image.size==(60,30)
+            # The 60 x 30 seasonal grid, drawn up to the radar (weather_year.display_factor).
+            assert image.size==(60*year.display_factor((30,60)),30*year.display_factor((30,60)))
     for layer in ('daylight','polar','aurora','eclipse','stars','impacts','craters'):
         result=sky.view(str(world),layer=layer)
         assert Image.open(io.BytesIO(base64.b64decode(result['image'].split(',')[1]))).size==(360,180)
