@@ -96,6 +96,8 @@
     road: { width: 1.4, dash: [], zoom: 2 },
     track: { width: 1, dash: [4, 3], zoom: 4 },
   });
+  // A region's roads at its whole zoom: this share of their width and ink.
+  const ROAD_FIT_WEIGHT = 0.55;
   /* A continent's routes laid on its fine ground (phase C6,
      world/continent_peoples.py): the world's road ranks, its railways and
      sea lanes, all of them from the whole continent's view. */
@@ -2464,16 +2466,23 @@
       let routes = 0;
       if (open.overlays.roads && lines.roads?.length) {
         // A region's roads: main roads first seen, tracks once zoomed in.
+        // At the whole region's zoom they are lighter and thinner, so the
+        // network does not cover the ground it runs over; they come to
+        // full weight by four times in.
+        const weight = Math.max(ROAD_FIT_WEIGHT, Math.min(1, ROAD_FIT_WEIGHT
+          + (1 - ROAD_FIT_WEIGHT) * Math.log2(zoom) / 2));
         ctx.strokeStyle = 'rgba(120, 82, 44, 0.85)';
+        ctx.globalAlpha = weight;
         for (const road of lines.roads) {
           const style = ROAD_STYLES[road.rank] || ROAD_STYLES.track;
           if (zoom < style.zoom) continue;
-          ctx.lineWidth = style.width;
+          ctx.lineWidth = style.width * weight;
           ctx.setLineDash(style.dash);
           polyline(ctx, road.points, toScreen);
           routes += 1;
         }
         ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
       }
       if (open.overlays.roads && lines.routes?.length) {
         // A continent's roads, railways and sea lanes on its fine ground,
