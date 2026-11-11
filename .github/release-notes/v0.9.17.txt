@@ -2907,6 +2907,26 @@ This note grows as the work lands.
   there instead of offering a second switch.
 - The theme picker's Follow system line ("Currently Parchment Light") now
   appears in your interface language.
+- New optional tutorial, "Your first world in ten minutes": a small card
+  walks you through describing a world, picking a candidate, building a
+  Sketch, switching the map view, clicking a place, sculpting a hill and
+  rebuilding the area around it, naming a town, writing two lines with a
+  [[link]] and exporting a PNG. It outlines the real control for each step
+  and moves on once you have done it. Show me takes you to the right place,
+  Skip step moves on, and you can close it at any time; Resume the tutorial
+  in Help, the command palette and the Help menu picks up where you left
+  off. The welcome's last page and Help offer it, it is translated into
+  every interface language, and the outline does not pulse when motion is
+  reduced.
+- Three short next-step tutorials follow it, each about five steps on the
+  world you have open: For game masters (a campaign, its calendar, the Today
+  card, a scene with a combat and the session sheet), For novelists (a book,
+  a chapter, the corkboard, a book map and the export) and For map-makers
+  (Render Studio, a recipe, map furniture, a Large map and a CMYK atlas
+  PDF). Start them from the end of the first tutorial, from Help or from the
+  command palette.
+- The welcome's last page, which asks whether to show Essentials or
+  Everything, now says you can change this later in App settings.
 
 ## Known limits
 
