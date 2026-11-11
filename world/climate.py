@@ -408,6 +408,25 @@ EARTH_EQUATOR_SUNLIGHT_WM2 = 418.0
 #: rain, and the subtropics came out as wet as the edge of the tropics
 #: (packet docs/scientific-evidence/subtropical-dry-belt-2026-10-15).
 SUBSIDENCE_REFERENCE_SHARE = 0.25
+#: The summer subtropical highs sink on their eastern flanks and rise on
+#: their western ones (packet docs/scientific-evidence/v16-climate-2026-11-10).
+#: The carrier's divergence is the boundary layer's: friction spreads the air
+#: out of every high alike, so the summer sea under a high's western flank
+#: sank as hard as under its eastern one. Above the boundary layer the summer
+#: highs keep the Sverdrup balance beta v = f dw/dz: the lower troposphere's
+#: geostrophic wind running equatorward is sinking air, poleward is rising
+#: air (Rodwell & Hoskins 2001, J. Climate 14:3192-3211). So the descent adds
+#: -(beta / f) v_g H, the ascent over the 3 km depth of the low-level flow
+#: (under 700 hPa), to the layer's divergence over its
+#: ``MIXED_LAYER_DEPTH_M``, by the summer's share of the sun's swing and
+#: beyond the inner tropics, where f is too small for the balance. Only the
+#: geostrophic wind counts: the Hadley and Ferrel cells' own meridional drift
+#: is frictional, and its zonal mean is nothing; read from the whole wind, the
+#: winter's westerly drift read as rising air everywhere at 30-35°. Read in
+#: winter too, the cold continents' highs turned the air poleward up their
+#: western coasts and wetted them: the west coasts at 25-35° rained 941 mm
+#: against 655, the east coasts 698 against 961.
+SVERDRUP_DESCENT_DEPTH_M = 3000.0
 
 #: Frontal lift in the storm tracks, per unit of convergence gain, where the
 #: surface westerlies reach ``STORM_TRACK_WESTERLY_MS`` (12 m/s since the
@@ -550,9 +569,22 @@ VAPOUR_SCALE_HEIGHT_KM = 3.0
 #: coast. Read from the raw surface temperature, as it was, every tropical
 #: upland stood under a high of some 2.8 hPa per kilometre of height, the
 #: carrier diverged over equatorial land above 800 m, and the fifth of
-#: equatorial land above 1,500 m got about 670 mm. Outside the tropics the free air is not level
-#: and the raw reading stands; read there too, the subtropical uplands drew
-#: the rain off the lowlands around them (25-35° lowlands lost two fifths).
+#: equatorial land above 1,500 m got about 670 mm. Outside the tropics the
+#: free air is not level and the raw reading stands, except in summer
+#: (``_summer_sea_level_lift``): a heated upland warms the air above it
+#: against the free air at its height, and the Iranian, Mexican and Tibetan
+#: uplands are summer heat lows. Read raw, the 25-35° land, some 900 m high
+#: on the Balanced worlds, stood 0.2-3.6 °C under its latitude's mean in
+#: summer, against 1.2-3.4 °C over it at sea level: a standing high over
+#: every subtropical continent whose air ran equatorward down the eastern
+#: coasts (packet docs/scientific-evidence/v16-climate-2026-11-10). In
+#: summer the reading runs to the Hadley cells' edge and fades out over
+#: ``SEA_LEVEL_READING_FADE_DEG`` beyond it. Read in every season, the
+#: equinox's heat lows over the 15-30° uplands drew the edge of the tropical
+#: rain belt off 10-15° (1,285 mm there on the rain-belt test's world against
+#: 1,318); read so before the summer highs' own sinking
+#: (``SVERDRUP_DESCENT_DEPTH_M``), the subtropical uplands drew the rain off
+#: the lowlands around them (25-35° lowlands lost two fifths).
 #:
 #: Where it rains, the latent heat its rain releases is a heat low (Gill
 #: 1980, QJRMS 106:447-462): the Amazon's, the Congo's and the Maritime
@@ -593,6 +625,7 @@ VAPOUR_SCALE_HEIGHT_KM = 3.0
 #: the solstices and equatorial land rained some 290 mm a year then.
 LATENT_LOW_HPA_PER_MM_DAY = 0.3
 LATENT_LOW_WAVE_SPEED_MS = 36.0
+SEA_LEVEL_READING_FADE_DEG = 10.0
 
 #: The summer monsoon trough (packet
 #: docs/scientific-evidence/subtropical-monsoon-2026-10-23). With the land
@@ -1215,6 +1248,9 @@ class Climate:
         # (the heat-low notes at ``LATENT_LOW_HPA_PER_MM_DAY``).
         warmth = temp + (_sea_level_lift if _sea_level_lift is not None
                          else self._sea_level_lift())
+        # Beyond the tropics a heated upland is a heat low in summer only.
+        warmth = warmth + self._summer_sea_level_lift() * np.clip(
+            sun * np.sign(lat), 0.0, 1.0)
         zonal_mean = warmth.mean(axis=1, keepdims=True)
         anom = g.smooth_km(warmth - zonal_mean, cfg.pressure_smoothing_km)
         weight = (_thermal_weight if _thermal_weight is not None else
@@ -2041,7 +2077,7 @@ class Climate:
     def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
                       _terrain_gradient=None, _pace=None, _cancel=None,
                       _initial=None, _window=None, sunlight=None,
-                      _land_evaporation=None, _barrier=None):
+                      _land_evaporation=None, _barrier=None, pressure=None, decl=0.0):
         """
         Moisture is picked up over warm water, carried by the wind, and
         dropped where the air is forced to rise: over mountains (orographic),
@@ -2066,6 +2102,11 @@ class Climate:
         ``sunlight`` is this sample's daily-mean sunlight, W/m2, which sets
         how much of its rain the land can evaporate (``_evaporative_demand``);
         without it the equinox's is read.
+
+        ``pressure`` is this sample's sea-level pressure, hPa, and ``decl``
+        its sun's declination: the summer highs sink on their eastern flanks
+        and rise on their western ones (``_sverdrup_descent``). Without the
+        pressure the sinking is the boundary layer's alone.
 
         ``_land_evaporation`` is this season's soil evaporation from an
         earlier solve (``soil_water.land_evaporation``): the land then
@@ -2185,6 +2226,8 @@ class Climate:
         subs = np.maximum(div, 0.0)
         subs_ref = _area_quantile(subs, g.cell_area_km2,
                                   1.0 - SUBSIDENCE_REFERENCE_SHARE)
+        if pressure is not None:
+            subs = np.maximum(div + self._sverdrup_descent(pressure, decl), 0.0)
         subs_n = np.clip(subs / max(subs_ref, 1e-12), 0.0, 1.0)
         suppress = 1.0 - cfg.subsidence_suppression * subs_n
 
@@ -2693,6 +2736,23 @@ class Climate:
                         edge - TROPICAL_CONVERGENCE_EDGE_DEG[0])
         return smoothstep(outer, inner, np.abs(self.belt_lat_deg))
 
+    def _sverdrup_descent(self, pressure, decl):
+        """The air's sinking in the vorticity balance of the summer
+        subtropical highs (``SVERDRUP_DESCENT_DEPTH_M``) under the sample's
+        sea-level ``pressure`` at the sun's declination ``decl`` (radians),
+        in the units of the carrier's divergence: positive where the
+        geostrophic wind runs equatorward, negative where it runs poleward,
+        nothing in the inner tropics or in winter."""
+        f_eff, _ = self._wind_constants()
+        east, _ = self.g.gradient(pressure * 100.0)
+        v_geo = east / 1000.0 / (self.air_density * f_eff)
+        descent = -self.beta / f_eff * v_geo * SVERDRUP_DESCENT_DEPTH_M
+        sun = (np.rad2deg(decl)
+               / max(effective_obliquity(self.orbit.obliquity_deg), 1e-6))
+        summer = np.clip(sun * np.sign(self.belt_lat_deg), 0.0, 1.0)
+        return (descent / MIXED_LAYER_DEPTH_M * MOISTURE_CARRIER_GAIN * 1000.0
+                * (1.0 - self._inner_tropics()) * summer)
+
     def _deep_convergence(self):
         """How much harder converging air rains inside the Hadley cells
         (``TROPICAL_CONVERGENCE_GAIN``): the gain inside, 1 beyond."""
@@ -2711,6 +2771,17 @@ class Climate:
         tropics, nothing beyond them (the heat-low notes at
         ``LATENT_LOW_HPA_PER_MM_DAY``)."""
         return self.surface_km * self.cfg.lapse_rate_c_per_km * self._inner_tropics()
+
+    def _summer_sea_level_lift(self):
+        """What the thermal pressure term adds back to the surface
+        temperature in summer beyond the tropics: the ground's height at the
+        lapse rate out to the Hadley cells' edge, fading out over
+        ``SEA_LEVEL_READING_FADE_DEG`` beyond it."""
+        edge = float(self.cfg.hadley_edge_deg)
+        reach = smoothstep(edge + SEA_LEVEL_READING_FADE_DEG, edge,
+                           np.abs(self.belt_lat_deg))
+        return self.surface_km * self.cfg.lapse_rate_c_per_km * np.maximum(
+            reach - self._inner_tropics(), 0.0)
 
     def _wave_length_deg(self):
         """(c / beta)^1/2 at the equator, degrees, for
@@ -3248,7 +3319,8 @@ class Climate:
                                           sunlight=worker.insolation(decl, ph),
                                           _window=window_inputs,
                                           _land_evaporation=season_evaporation(si),
-                                          _barrier=barrier)
+                                          _barrier=barrier,
+                                          pressure=p, decl=decl)
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])
                 diagnostic = worker._last_moisture_diagnostic

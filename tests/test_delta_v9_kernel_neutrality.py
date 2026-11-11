@@ -108,9 +108,12 @@ class UnsharedClimate(Climate):
         return super().winds(pressure, carrier=carrier)
 
     def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
-                      sunlight=None, **_kwargs):
+                      sunlight=None, pressure=None, decl=0.0, **_kwargs):
+        # The sample's pressure, whose highs sink, and its sun are its own
+        # inputs.
         return super().precipitation(u, v, temp, sst, sst_anomaly=sst_anomaly,
-                                     _wander=_wander, sunlight=sunlight)
+                                     _wander=_wander, sunlight=sunlight,
+                                     pressure=pressure, decl=decl)
 
 
 @pytest.mark.parametrize('terrain,samples,rotation,day', [
