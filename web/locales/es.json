@@ -21113,6 +21113,7 @@
     "{count} plates placed. Under painted plates a placed plate only lends its heading to the plate it stands on.": "{count} placas colocadas. Con placas pintadas, una placa colocada solo presta su rumbo a la placa sobre la que está.",
     "{count} plates removed": "{count} placas quitadas",
     "{count} plates. Click a plate's arrow to choose it, or drag its round head.": "{count} placas. Haz clic en la flecha de una placa para elegirla, o arrastra su cabeza redonda.",
+    "{count} plates; none chosen yet. Its speed and direction show here.": "{count} placas; ninguna elegida todavía. Su velocidad y dirección aparecen aquí.",
     "{count} plotlines": "{count} tramas",
     "{count} point": "{count} punto",
     "{count} points": "{count} puntos",

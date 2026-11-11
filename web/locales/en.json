@@ -21113,6 +21113,7 @@
     "{count} plates placed. Under painted plates a placed plate only lends its heading to the plate it stands on.": "{count} plates placed. Under painted plates a placed plate only lends its heading to the plate it stands on.",
     "{count} plates removed": "{count} plates removed",
     "{count} plates. Click a plate's arrow to choose it, or drag its round head.": "{count} plates. Click a plate's arrow to choose it, or drag its round head.",
+    "{count} plates; none chosen yet. Its speed and direction show here.": "{count} plates; none chosen yet. Its speed and direction show here.",
     "{count} plotlines": "{count} plotlines",
     "{count} point": "{count} point",
     "{count} points": "{count} points",

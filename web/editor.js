@@ -3287,7 +3287,8 @@ class MapEditor {
     if (held?.loading) text = editorText('Reading the tectonic plates…');
     else if (held?.error) text = held.error;
     else if (!plate) {
-      text = editorText('{count} plates. Click a plate\'s arrow to choose it, or drag its round head.',
+      // The gesture line above already says how to choose one.
+      text = editorText('{count} plates; none chosen yet. Its speed and direction show here.',
         { count: held?.plates?.length || 0 });
     } else {
       const shares = api.boundaryShares(plate);

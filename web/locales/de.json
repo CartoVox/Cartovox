@@ -21113,6 +21113,7 @@
     "{count} plates placed. Under painted plates a placed plate only lends its heading to the plate it stands on.": "{count} Platten gesetzt. Unter gemalten Platten leiht eine gesetzte Platte nur der Platte, auf der sie steht, ihre Richtung.",
     "{count} plates removed": "{count} Platten entfernt",
     "{count} plates. Click a plate's arrow to choose it, or drag its round head.": "{count} Platten. Klicke auf den Pfeil einer Platte, um sie zu wählen, oder ziehe seinen runden Kopf.",
+    "{count} plates; none chosen yet. Its speed and direction show here.": "{count} Platten; noch keine gewählt. Ihre Geschwindigkeit und Richtung erscheinen hier.",
     "{count} plotlines": "{count} Handlungsstränge",
     "{count} point": "{count} Punkt",
     "{count} points": "{count} Punkte",

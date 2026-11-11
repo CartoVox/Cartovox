@@ -21113,6 +21113,7 @@
     "{count} plates placed. Under painted plates a placed plate only lends its heading to the plate it stands on.": "Umieszczone płyty: {count}. Przy namalowanych płytach umieszczona płyta tylko przekazuje kierunek płycie, na której stoi.",
     "{count} plates removed": "Usunięte płyty: {count}",
     "{count} plates. Click a plate's arrow to choose it, or drag its round head.": "Płyt: {count}. Kliknij strzałkę płyty, aby ją wybrać, albo przeciągnij jej okrągły grot.",
+    "{count} plates; none chosen yet. Its speed and direction show here.": "{count} płyt; żadna jeszcze nie wybrana. Jej prędkość i kierunek pojawią się tutaj.",
     "{count} plotlines": "Wątki: {count}",
     "{count} point": "{count} punkt",
     "{count} points": "{count} pkt",
