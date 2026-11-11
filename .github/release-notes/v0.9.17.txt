@@ -1903,6 +1903,31 @@ This note grows as the work lands.
   panel.
 - On narrow windows the map's resolution line wraps beside the "Discover
   tools" strip instead of losing its first words under it.
+- A Game engine pack for Unity, Unreal Engine and Godot, from the World
+  map's Export menu and from a continent's or region's Export menu. It holds
+  a 16-bit RAW heightmap at a size the engine imports (Unity 513 to 4097,
+  Unreal 505 to 4033, Godot 1024 to 4096; Unreal's can be cut into 2 × 2 or
+  4 × 4 tiles with shared edges), splatmaps for rock, grass, sand and snow
+  drawn from the slopes, biomes, snow and coasts, a water mask, a tree-
+  density map, every river as a spline with its width, the towns and cities
+  as points, and a README with the scale and each engine's import steps. The
+  README says plainly that relief finer than the map's simulated cells is
+  drawn, not simulated.
+- The Compendium's Obsidian vault now works with the Fantasy plugins most
+  tabletop players use there. A World map page shows the relief as a Leaflet
+  map with every settlement, place of power, landmark and land pinned where
+  it lies; each culture's calendar comes as a file Calendarium imports (also
+  from the calendar designer as Calendarium (Obsidian)); and every bestiary
+  creature has its own page with a Fantasy Statblocks block. Creatures gain
+  a stat line of your own, one Name: value per row, so it fits any rules
+  system.
+- A city can be exported as a 3D model (GLB) from its Export dialog, for
+  game engines, 3D printing and tabletop tools that take models: every
+  building raised by its storeys under a gabled, hipped or flat roof as the
+  plan has it, the town walls with their towers and gatehouses, lakes and
+  the sea at their level, and the ground in relief, in metres. Each district
+  and each lot is a named part of the model, so a single house can be picked
+  out by its lot.
 
 ## Writing, lore and history
 
