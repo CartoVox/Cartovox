@@ -1754,7 +1754,7 @@
     "Changes not saved yet": "Modifications pas encore enregistrées",
     "Changes not saved yet · recovery draft kept": "Modifications pas encore enregistrées · brouillon de secours conservé",
     "Changes not saved yet · saving…": "Modifications pas encore enregistrées · enregistrement…",
-    "Changes save as you type": "Les modifications s’enregistrent pendant la saisie",
+    "Changes save when you leave a box": "Les modifications s’enregistrent quand vous quittez un champ",
     "Changes since": "Changements depuis",
     "Changes, conflicts, outputs and time, in one place.": "Changements, conflits, résultats et durée, au même endroit.",
     "Changing a door here affects this table's sight and picture. The saved map stays as authored.": "Modifier une porte ici affecte la vue et l’image de cette table. La carte enregistrée reste intacte.",

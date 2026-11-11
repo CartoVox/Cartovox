@@ -30,8 +30,12 @@
     /* Cards carry a paragraph each, so far fewer fit before the browser
        spends longer laying the page out than the author spends reading it. */
     const CARD_LIMIT = 40;
-    /* How long the author may pause before what they typed is saved. */
-    const AUTOSAVE_MS = 1500;
+    /* How long words may sit unsaved in a box the author is still in.
+       Leaving the box saves at once. Not shorter: every canon save records a
+       revision holding the world summary and lore (megabytes on a Full
+       world), so a save at every pause in a sentence would fill the disk
+       with near-identical revisions. */
+    const AUTOSAVE_MS = 20000;
     /* Separates bucket, entity and field in one DOM-safe key. Lore ids are
        `realm_1`-shaped and names are words, so neither contains it. */
     const KEY_SEP = '|';
@@ -759,7 +763,7 @@
         if (state === 'pending') {
           return say(count === 1 ? '{count} change not saved yet' : '{count} changes not saved yet', { count });
         }
-        return say(state === 'saved' ? 'All changes saved' : 'Changes save as you type');
+        return say(state === 'saved' ? 'All changes saved' : 'Changes save when you leave a box');
       }
 
       function saveButton() {
@@ -769,8 +773,8 @@
         return say(count === 1 ? 'Save {count} change now' : 'Save {count} changes now', { count });
       }
 
-      /* Words are saved a moment after the author stops typing, so nothing
-         is lost to a closed window or a forgotten button. */
+      /* Words are saved when the author leaves the box, or after a while in
+         it, so nothing is lost to a closed window or a forgotten button. */
       function scheduleSave() {
         clearTimer(autosaveTimer);
         autosaveTimer = edits.size ? setTimer(() => { autosaveTimer = null; apply({ quiet: true }); },
