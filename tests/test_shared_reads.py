@@ -120,3 +120,32 @@ def test_a_summary_is_parsed_once_between_scopes_and_threads_and_frozen(tmp_path
     assert manifest.read_shared_json(str(big)) == {"names": {}, "pad": "y" * 70001}
     # Outside a scope, an ordinary read is the reader's own.
     assert type(manifest.read_json(str(big))) is dict
+
+
+def test_a_named_scope_shares_only_its_files_and_hands_them_back_frozen(tmp_path):
+    graph = tmp_path / "hydrology_graph.json"
+    lore = tmp_path / "world_lore.json"
+    _write(graph, {"river_reaches": [{"id": i, "cells": [i, i + 1]} for i in range(4000)]})
+    _write(lore, {"pad": "x" * 70000})
+    with manifest.shared_reads(("hydrology_graph.json",), frozen=True):
+        first = manifest.load_json(graph)
+        assert manifest.load_json(graph) is first
+        assert isinstance(first["river_reaches"], manifest.FrozenList)
+        try:
+            first["river_reaches"][0]["id"] = 5
+        except TypeError:
+            pass
+        else:
+            raise AssertionError("a shared document took a change")
+        # Not named: every reader parses its own, and may change it.
+        assert manifest.load_json(lore) is not manifest.load_json(lore)
+    assert manifest.load_json(graph) is not first
+
+
+def test_the_saved_world_checks_read_their_documents_shared_and_read_only(tmp_path, monkeypatch):
+    from world import scientific_validation
+    seen = []
+    monkeypatch.setattr(scientific_validation, "_validate_saved_world", lambda root: seen.append(
+        (manifest._shared.names, manifest._shared.frozen)))
+    scientific_validation.validate_saved_world(tmp_path)
+    assert seen == [(frozenset(scientific_validation.SHARED_CHECK_DOCUMENTS), True)]

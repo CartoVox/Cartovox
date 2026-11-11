@@ -485,7 +485,7 @@ _shared = threading.local()
 
 
 @contextlib.contextmanager
-def shared_reads():
+def shared_reads(names: Optional[Iterable[str]] = None, *, frozen: bool = False):
     """While inside, a large saved JSON file read again is not parsed again.
 
     Building a world's map catalogue asked for world_summary.json (10 MB at
@@ -494,15 +494,23 @@ def shared_reads():
     modification time and inode) hands back the object it was parsed into,
     so the readers share it and must only read it. The scope is one thread's
     and ends with the block; nothing outlives it.
+
+    ``names`` shares only the files of those names; ``frozen`` hands them
+    back read-only (:class:`FrozenDict`), so a reader that tried to change
+    one would fail at once rather than change what the next reader reads.
     """
     if getattr(_shared, "cache", None) is not None:
         yield
         return
     _shared.cache = {}
+    _shared.names = None if names is None else frozenset(names)
+    _shared.frozen = bool(frozen)
     try:
         yield
     finally:
         _shared.cache = None
+        _shared.names = None
+        _shared.frozen = False
 
 
 def _read_only(*_args, **_kwargs):
@@ -627,11 +635,15 @@ def load_json(path: str | os.PathLike) -> Any:
         return json.loads(read_text(path))
     if stat.st_size < SHARED_READ_MIN_BYTES:
         return json.loads(read_text(path))
+    only = getattr(_shared, "names", None)
+    if only is not None and os.path.basename(path) not in only:
+        return json.loads(read_text(path))
     if os.path.basename(path) in SHARED_DOCUMENTS:
         return shared_document(path, stat)
     key = (os.path.realpath(path), stat.st_size, stat.st_mtime_ns, stat.st_ino)
     if key not in cache:
-        cache[key] = json.loads(read_text(path))
+        text = read_text(path)
+        cache[key] = frozen_loads(text) if getattr(_shared, "frozen", False) else json.loads(text)
     return cache[key]
 
 

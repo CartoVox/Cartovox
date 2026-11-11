@@ -1384,9 +1384,21 @@ def _json_check(path: Path, checker) -> InvariantResult:
             {"file": path.name, "reason": str(error)})
 
 
+#: The saved documents the checks share, each parsed once and read-only:
+#: a dozen checks read the summary and the hydrology graph (12 MB and 4 MB
+#: at Quick), and parsing each again cost a rebuild's checks 0.6 s.
+SHARED_CHECK_DOCUMENTS = ("world_summary.json", "hydrology_graph.json")
+
+
 def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
     """Validate a saved world directory: archive, moisture, hydrology, routes."""
 
+    from .manifest import shared_reads
+    with shared_reads(SHARED_CHECK_DOCUMENTS, frozen=True):
+        return _validate_saved_world(world_dir)
+
+
+def _validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
     from .manifest import load_json
 
     root = Path(world_dir)
