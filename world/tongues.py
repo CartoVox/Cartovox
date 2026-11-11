@@ -1117,15 +1117,42 @@ def specs_from_world_dir(world_dir: str) -> Dict[str, Dict[str, Any]]:
 # Preview
 # ---------------------------------------------------------------------------
 
+def _syllable_limit(value: Any) -> int:
+    """The brief's name length as the generator reads it (at least 2); the
+    generator's own default when the brief does not say."""
+    from .config import PlanetConfig
+    try:
+        return max(2, int(value))
+    except (TypeError, ValueError):
+        return max(2, int(PlanetConfig.name_max_syllables))
+
+
+def _cut_to(language: Any, made: Mapping[str, Any], limit: int) -> Dict[str, Any]:
+    """A name cut to its first ``limit`` syllables, the way the generator
+    cuts one it could not redraw (world/names.py)."""
+    from .names import _title
+    out = dict(made)
+    stem = str(out.get("stem") or "")
+    short = language.mark(_title("".join(language.syllables(stem)[:limit])))
+    out["name"] = str(out.get("name") or stem).replace(stem, short)
+    out["stem"] = short
+    out["say"], _ipa = language.say(short)
+    return out
+
+
 PREVIEW_KINDS = ("city", "city", "city", "river", "range", "realm", "forest",
                  "lake", "sea", "continent", "city", "bay")
 
 
 def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12,
-            kin: Optional[Iterable[Mapping[str, Any]]] = None) -> Dict[str, Any]:
+            kin: Optional[Iterable[Mapping[str, Any]]] = None,
+            max_syllables: Optional[int] = None) -> Dict[str, Any]:
     """A handful of names in this tongue, with what they mean and how to say them.
 
     ``kin`` is the brief's other tongues, for a daughter to descend from.
+    ``max_syllables`` is the brief's name length (naming.max_syllables): a
+    built world redraws a longer name and cuts one it cannot avoid, so the
+    preview passes over longer names and cuts the few it is left with.
     """
     from .names import Language, installed_tongues
     normalised = normalise_tongue(tongue)
@@ -1152,6 +1179,7 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12,
                         else "No flavour chosen; Latin stands in until one is.")
     names: List[Dict[str, Any]] = []
     example: Optional[Dict[str, Any]] = None
+    limit = _syllable_limit(max_syllables)
     with installed_tongues({key: spec}):
         language = Language(key, int(seed) * 7919 + 11)
         rng = np.random.default_rng(int(seed) * 104729 + 7)
@@ -1164,6 +1192,13 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12,
             stem = str(made.get("stem") or "")
             if not stem or stem.lower() in seen:
                 continue
+            if len(language.syllables(stem)) > limit:
+                if attempts < count * 3:
+                    continue
+                made = _cut_to(language, made, limit)
+                stem = str(made.get("stem") or "")
+                if stem.lower() in seen:
+                    continue
             seen.add(stem.lower())
             # The card shows where the stress falls on one word long enough
             # for every rule to fall somewhere different: three syllables.

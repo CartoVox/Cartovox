@@ -164,22 +164,29 @@ def _bare(text: str) -> str:
 
 def describe(rules: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     """Each rule in plain words, for the card and the tongue's page; each is a
-    sentence template with its letters apart so it can be translated."""
+    sentence template with its letters apart so it can be translated.
+
+    ``values`` holds the English sides ("a vowel + k"); ``sides`` holds each
+    side's pieces, so a reader in another language says "a vowel" in theirs
+    and keeps the letters as written."""
     out: List[Dict[str, Any]] = []
     for rule in rules:
         values = {"from": rule["source"], "to": rule["target"]}
+        sides: Dict[str, List[str]] = {}
         where = []
         before, after = list(rule["before"]), list(rule["after"])
         if before == ["#"]:
             where.append("start")
         elif before:
             where.append("after")
-            values["after"] = _say_side(before)
+            sides["after"] = side_pieces(before)
+            values["after"] = " + ".join(sides["after"])
         if after == ["#"]:
             where.append("end")
         elif after:
             where.append("before")
-            values["before"] = _say_side(after)
+            sides["before"] = side_pieces(after)
+            values["before"] = " + ".join(sides["before"])
         head = "{from} becomes {to}" if rule["target"] else "{from} is lost"
         tails = {
             (): "",
@@ -192,10 +199,18 @@ def describe(rules: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
             ("after", "before"): " between {after} and {before}",
             ("start", "end"): " when it is the whole root",
         }
-        out.append({"text": head + tails.get(tuple(where), "") + ".", "values": values})
+        row: Dict[str, Any] = {"text": head + tails.get(tuple(where), "") + ".", "values": values}
+        if sides:
+            row["sides"] = sides
+        out.append(row)
     return out
 
 
-def _say_side(tokens: Sequence[str]) -> str:
-    words = {"V": "a vowel", "C": "a consonant"}
-    return " + ".join(words.get(token, token) for token in tokens if token != "#")
+#: The words for a side's classes; each is a message of its own
+#: (tools/localisation/messages.tsv).
+SIDE_WORDS = {"V": "a vowel", "C": "a consonant"}
+
+
+def side_pieces(tokens: Sequence[str]) -> List[str]:
+    """A side's pieces in turn: "a vowel", "a consonant" or its letters."""
+    return [SIDE_WORDS.get(token, token) for token in tokens if token != "#"]

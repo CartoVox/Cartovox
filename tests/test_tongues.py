@@ -135,6 +135,25 @@ class DaughterTongueTests(unittest.TestCase):
         self.assertEqual(said, ["k becomes ch before i.", "h is lost at the start of a root.",
                                 "s becomes z between a vowel and a vowel.",
                                 "a becomes o at the end of a root."])
+        # Each side's pieces, so "a vowel" is said in the reader's language.
+        rows = sc.describe(sc.parse("k > ch / _VC; s > z / V_V")[0])
+        self.assertEqual(rows[0]["sides"], {"before": ["a vowel", "a consonant"]})
+        self.assertEqual(rows[1]["sides"], {"after": ["a vowel"], "before": ["a vowel"]})
+        self.assertNotIn("sides", sc.describe(sc.parse("h > / #_")[0])[0])
+
+    def test_the_card_names_are_no_longer_than_the_brief_allows(self):
+        """The preview cuts and redraws names to the brief's name length the
+        way a built world does, so the card never shows a name the world
+        could not give."""
+        from world.names import _syllables
+        tongue = {"id": "ostrevic", "name": "Ostrevic", "flavours": {"russian": 2, "norse": 1},
+                  "sounds": {"consonants": "k t v r s z m n l d g", "vowels": "a o e i u",
+                             "syllables": "CV CVC", "roots": [2, 3]}}
+        longest = lambda rows: max(len(_syllables(row["name"].split()[-1])) for row in rows)  # noqa: E731
+        self.assertGreater(longest(tg.preview(tongue, seed=1, max_syllables=8)["names"]), 3)
+        short = tg.preview(tongue, seed=1, max_syllables=2)["names"]
+        self.assertEqual(len(short), 12)
+        self.assertLessEqual(longest(short), 2)
 
     def test_a_daughter_holds_its_parents_roots_changed_by_its_rules(self):
         specs = tg.family_specs_for([OLD_VARIC, LOW_VARIC])

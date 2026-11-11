@@ -115,15 +115,21 @@
     return ruleList + letters;
   }
 
+  const SIDE_WORDS = Object.freeze(['a vowel', 'a consonant']);
+  const sideWord = piece => (SIDE_WORDS.includes(piece) ? t(piece) : piece);
+
   /* A daughter tongue's changes in plain sentences (world/sound_changes.py
      describe) and its words beside its parent's. */
   function lineNotes(family, escapeHtml = value => String(value)) {
     const changes = Array.isArray(family?.changes) ? family.changes : [];
     const cognates = Array.isArray(family?.cognates) ? family.cognates : [];
     if (!changes.length && !cognates.length) return '';
-    const said = value => (value === 'a vowel' || value === 'a consonant' ? t(value) : value);
     const rules = changes.length ? `<ul class="tongue-rules">${changes.map((row) => {
-      const values = Object.fromEntries(Object.entries(row.values || {}).map(([k, v]) => [k, said(v)]));
+      const values = { ...(row.values || {}) };
+      // A side is said piece by piece: "a vowel" in the reader's language, letters as written.
+      Object.entries(row.sides || {}).forEach(([key, pieces]) => {
+        values[key] = pieces.map(sideWord).join(' + ');
+      });
       return `<li>${escapeHtml(t(row.text, values))}</li>`;
     }).join('')}</ul>` : '';
     const pairs = cognates.length ? `<div class="tongue-cognates" role="list" aria-label="${escapeHtml(t('Words beside their parents'))}">${
@@ -437,7 +443,8 @@
           const answer = await request('/api/tongues/preview', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ tongue, seed: entry.seed, count: 12, tongues: tongues() }),
+            body: JSON.stringify({ tongue, seed: entry.seed, count: 12, tongues: tongues(),
+              max_syllables: naming().max_syllables ?? null }),
           });
           return { response: answer, data: await answer.json() };
         }, { region: previewList(tongue.id), notice: false });

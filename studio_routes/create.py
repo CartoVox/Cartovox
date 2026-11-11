@@ -88,7 +88,9 @@ def post_tongue_preview(body: Mapping[str, Any]) -> JsonResponse:
     # The brief's other tongues, for a daughter tongue to descend from.
     kin = body.get("tongues")
     kin = [row for row in kin if isinstance(row, dict)] if isinstance(kin, list) else None
-    return JsonResponse(preview(tongue, seed=int(seed), count=count, kin=kin))
+    # The brief's name length, so the card's names are as long as the world's.
+    return JsonResponse(preview(tongue, seed=int(seed), count=count, kin=kin,
+                                max_syllables=body.get("max_syllables")))
 
 
 def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
