@@ -1870,12 +1870,15 @@ HYPSOMETRIC_FOOTHILLS = 0.64
 
 def read_map_meaning(cleaned: Mapping[str, Any], land: np.ndarray,
                      kind: str,
-                     legend: Optional[Sequence[Mapping[str, Any]]] = None
-                     ) -> Dict[str, Any]:
+                     legend: Optional[Sequence[Mapping[str, Any]]] = None,
+                     drawn: bool = False) -> Dict[str, Any]:
     """What the colours say beyond the coastline, for a colour kind.
 
     A greyscale height, a numeric grid or a silhouette carries no classes,
-    and says so rather than inventing them.
+    and says so rather than inventing them. A picture whose land is one
+    colour (fewer than two land classes) is a land colour, not a cover: its
+    land is plain land, so a parchment fill does not make a desert world
+    nor a white one an ice world. The author's legend still names it.
     """
     from . import map_reading
     rgb = cleaned.get("rgb")
@@ -1899,10 +1902,19 @@ def read_map_meaning(cleaned: Mapping[str, Any], land: np.ndarray,
     reading = map_reading.read_classes(rgb, land, legend=legend)
     report = map_reading.json_safe(reading)
     report["summary"] = map_reading.describe(reading)
-    report["overlay_data_url"] = map_reading.overlay_png_data_url(
-        reading["class_index"])
+    class_index = reading["class_index"]
+    named = any(row.get("from_legend") for row in report.get("clusters") or ())
+    if not reading.get("readable") and not named and not drawn:
+        water = map_reading.CLASS_IDS.index("water")
+        plain = map_reading.CLASS_IDS.index("unknown")
+        class_index = np.where(class_index == water, water, plain).astype(class_index.dtype)
+        report["steers"] = False
+        report["summary"] = (
+            "One land colour only, read as plain land: it does not steer the "
+            "climate. Name it below if it means a forest, a desert or ice.")
+    report["overlay_data_url"] = map_reading.overlay_png_data_url(class_index)
     report["reading_shape"] = [int(height), int(width)]
-    report["_class_index"] = reading["class_index"]
+    report["_class_index"] = class_index
     return report
 
 
@@ -2164,7 +2176,7 @@ def inspect(data: bytes, filename: str = "",
                           operations, guides, legend=legend, crop_frame=crop_frame,
                           max_source_bytes=max_source_bytes, strict=False)
     reading = (guided["reading"] if guided["reading"] is not None
-               else read_map_meaning(cleaned, confirmed, resolved, legend))
+               else read_map_meaning(cleaned, confirmed, resolved, legend, drawn=bool(drawn)))
     class_index = reading.pop("_class_index", None)
     result["reading"] = reading
     if guided.get("tectonic_guide") is not None and "tectonic" in guided["reports"]:
@@ -3430,7 +3442,7 @@ def prepare_generation(data: bytes, filename: str = "",
     # The map's meaning at working resolution, kept as provenance and, for
     # colour maps, as the class raster generation will honour.
     reading = (guided["reading"] if guided["reading"] is not None
-               else read_map_meaning(cleaned, land, resolved, legend))
+               else read_map_meaning(cleaned, land, resolved, legend, drawn=bool(drawn)))
     class_index = reading.pop("_class_index", None)
     reading.pop("overlay_data_url", None)
     reading.pop("preview_data_url", None)

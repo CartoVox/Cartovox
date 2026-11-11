@@ -2513,9 +2513,9 @@
             </div>
             <div class="import-colour-pick" data-import-colour-pick role="group" aria-label="${escapeHtml(t('What this colour means'))}" hidden></div>
             ${pickable.length ? `<p class="side-note import-pick-hint" data-keep-note data-i18n="Click a colour on the picture to say what it means.">Click a colour on the picture to say what it means.</p>` : ''}
-            ${classChips && !koppen ? '' : `<p class="import-reading-summary">${escapeHtml(reading.summary || '')}</p>`}
-            ${reading.readable ? '' : '<p class="import-reading-summary"><em>Fewer than two land classes read.</em></p>'}
-            <div class="import-class-chips">${classChips}</div>
+            ${classChips && !koppen && reading.steers !== false ? '' : `<p class="import-reading-summary">${escapeHtml(reading.summary || '')}</p>`}
+            ${reading.readable || reading.steers === false ? '' : '<p class="import-reading-summary"><em>Fewer than two land classes read.</em></p>'}
+            <div class="import-class-chips">${reading.steers === false ? '' : classChips}</div>
             <details class="import-legend" data-import-legend ${cleanup.legend_open || rows.some(row => row.from_legend) ? 'open' : ''}>
               <summary><strong data-i18n="Legend">Legend</strong><span class="side-note" data-keep-note>${koppen
                 ? `${rows.length} zones · give any zone another cover` : `${rows.length} colours · correct any guess`}</span></summary>
