@@ -6,6 +6,9 @@
   if (root) root.AtlasRenderOblique = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const uiText = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const DEFAULTS = Object.freeze({pitch: 58, height: 1, shade: 38});
 
   function create(context = {}) {
@@ -50,14 +53,14 @@
       node('map').disabled = busy || stale || !active.report;
       node('download').hidden = busy || stale || !imageUrl;
       if (!busy) node('status').textContent = stale
-        ? 'Settings changed. Update the preview to see them.' : 'Preview is up to date.';
+        ? uiText('Settings changed. Update the preview to see them.') : uiText('Preview is up to date.');
     }
     async function draw() {
       if (!active || busy) return;
       const session = active, revision = generation, chosen = values();
       const current = () => matches(session, revision);
       busy = true; sync();
-      node('status').textContent = 'Drawing the tilted terrain…';
+      node('status').textContent = uiText('Drawing the tilted terrain…');
       node('stage').setAttribute('aria-busy', 'true');
       const work = async () => {
         if (!current()) return;
@@ -94,7 +97,7 @@
       } catch (error) {
         if (current()) {
           busy = false; sync();
-          node('status').textContent = `${error.message} Update preview to retry.`;
+          node('status').textContent = `${error.message} ${uiText('Update preview to retry.')}`;
         }
       } finally {
         if (current()) node('stage').setAttribute('aria-busy', 'false');

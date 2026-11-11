@@ -393,7 +393,7 @@
           strength.max = '1';
           strength.step = '0.05';
           strength.value = String(studio.textures[slot]?.strength ?? 0.5);
-          strength.title = 'How much of the texture replaces the fill colour';
+          strength.title = t('How much of the texture replaces the fill colour');
           strength.dataset.renderTextureStrength = slot;
           const readout = doc.createElement('output');
           readout.className = 'render-texture-strength';
@@ -419,7 +419,7 @@
       function showTextureStrength(slot, choose, strength, readout) {
         if (!choose || !strength || !readout) return;
         readout.textContent = choose.value
-          ? `${Math.round(Number(strength.value) * 100)}% texture`
+          ? t('{percent}% texture', {percent: Math.round(Number(strength.value) * 100)})
           : '—';
       }
 
@@ -478,7 +478,7 @@
         const resolution = doc.getElementById?.('render-resolution');
         if (resolution && studio.catalog) for (const option of resolution.options) {
           const entry = studio.catalog.resolutions.find(item => item.id === option.value);
-          if (entry) option.textContent = scene && !entry.print ? `${entry.id.toUpperCase()} long edge` : t(entry.label);
+          if (entry) option.textContent = scene && !entry.print ? t('{size} long edge', {size: entry.id.toUpperCase()}) : t(entry.label);
         }
         recipes?.persist();
         documents?.changed();
@@ -750,15 +750,15 @@
             if (!currentWorld(version, pollVersion, worldId)) return;
             if (job.status === 'running' || job.status === 'queued') {
               progress.textContent = job.status === 'queued'
-                ? `Queued — ${job.current_step}`
+                ? t('Queued — {step}', {step: job.current_step})
                 : `${job.progress}% — ${job.current_step}`;
               return;
             }
             stopPolling();
             bundleBusy(false);
             progress.textContent = job.status === 'completed'
-              ? `${job.current_step}. Written to renders/${job.name} beside this world.`
-              : (job.error || 'The render failed.');
+              ? t('{step}. Written to renders/{name} beside this world.', {step: job.current_step, name: job.name})
+              : (job.error || t('The render failed.'));
             const renders = await loadList(worldId);
             if (job.status === 'completed') {
               const finished = renders.find(entry => entry.name === job.name);
@@ -800,14 +800,13 @@
             strong.textContent = entry.name;
             label.appendChild(strong);
             const small = doc.createElement('small');
-            small.textContent = `${entry.layers.length} layers · `
-              + `${(entry.bytes / 1e6).toFixed(1)} MB`
-              + (entry.tiled ? ' · tiled' : '');
+            small.textContent = t('{count} layers · {size} MB', {count: entry.layers.length, size: (entry.bytes / 1e6).toFixed(1)})
+              + (entry.tiled ? ' · ' + t('tiled') : '');
             if (entry.showcase_review) {
               const brief = studio.catalog?.showcase_briefs?.find(
                 item => item.id === entry.showcase_review.brief);
-              small.textContent += ` · Reviewed ${brief?.label || entry.showcase_review.brief}`
-                + ` · ${entry.showcase_review.verdict === 'ready' ? 'ready' : 'needs work'}`;
+              small.textContent += ' · ' + t('Reviewed {brief}', {brief: brief?.label ? t(brief.label) : entry.showcase_review.brief})
+                + ' · ' + (entry.showcase_review.verdict === 'ready' ? t('ready') : t('needs work'));
             }
             label.appendChild(doc.createElement('br'));
             label.appendChild(small);
@@ -835,7 +834,7 @@
               tilt.type = 'button';
               tilt.className = 'btn btn-ghost btn-sm';
               tilt.textContent = t('Tilted view');
-              tilt.title = 'Adjust the tilt, relief height and side shading of this artwork.';
+              tilt.title = t('Adjust the tilt, relief height and side shading of this artwork.');
               tilt.setAttribute('aria-haspopup', 'dialog');
               tilt.setAttribute('aria-controls', 'oblique-dialog');
               tilt.dataset.renderOblique = entry.name;
@@ -1157,8 +1156,8 @@
           const output = doc.getElementById?.('render-detail-val');
           if (output) {
             output.textContent = studio.detail > 0
-              ? `${studio.detail.toFixed(2)} — invented grain`
-              : 'off';
+              ? t('{value} — invented grain', {value: studio.detail.toFixed(2)})
+              : t('off');
           }
         });
         listen(detail, 'change', () => {

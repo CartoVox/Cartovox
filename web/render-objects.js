@@ -265,6 +265,8 @@
 
   const say = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(values, name) ? String(values[name]) : match);
+  // The same, under the name the catalogue checker reads (tools/update_interface_languages.py).
+  const uiText = say;
 
   /* Why one object field cannot be applied, in words, or '' when it can.
      The browser's own refusal is a bubble the desktop window may never
@@ -746,18 +748,18 @@
       if (item.rings?.length) {
         const raw = [node('render-anchor-x').value, node('render-anchor-y').value];
         if (raw.some(v => !/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(v.trim())) || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) {
-          node('render-curve-status').textContent = 'Give the ring anchor finite decimal coordinates from 0 to 100% across and down the sheet.'; return;
+          node('render-curve-status').textContent = uiText('Give the ring anchor finite decimal coordinates from 0 to 100% across and down the sheet.'); return;
         }
         const edited = clone(item);
         try { curves.setRingAnchor(edited, activeRing, activeVertex, anchorFromSheet(item, x, y)); }
         catch (error) { node('render-curve-status').textContent = error.message; return; }
         if (change(() => { curves.commitRings(item,edited); }, 'move ring anchor')) {
-          fields(); draw(); node('render-curve-status').textContent = `Ring ${activeRing + 1} anchor ${activeVertex + 1} moved. Undo puts it back.`;
+          fields(); draw(); node('render-curve-status').textContent = uiText('Ring {ring} anchor {anchor} moved. Undo puts it back.', {ring: activeRing + 1, anchor: activeVertex + 1});
         }
         return;
       }
       if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) {
-        node('render-curve-status').textContent = 'Give the anchor a place from 0 to 100% across and down the sheet.';
+        node('render-curve-status').textContent = uiText('Give the anchor a place from 0 to 100% across and down the sheet.');
         return;
       }
       const wanted = anchorFromSheet(item, x, y), target = wanted.map(clampUnit);
@@ -770,8 +772,8 @@
       }, 'move drawing point')) {
         fields(); draw();
         node('render-curve-status').textContent = kept
-          ? 'Anchor moved as far as the drawing’s own frame allows. Resize the drawing to reach farther.'
-          : `Anchor ${index + 1} moved. Undo puts it back.`;
+          ? uiText('Anchor moved as far as the drawing’s own frame allows. Resize the drawing to reach farther.')
+          : uiText('Anchor {anchor} moved. Undo puts it back.', {anchor: index + 1});
       }
     }
 
@@ -780,23 +782,23 @@
       if (!host || node('render-curve-handle-fields')) return;
       const ringLabel = doc.createElement('label');
       ringLabel.id = 'render-curve-ring-label'; ringLabel.hidden = true;
-      ringLabel.innerHTML = 'Active ring <select id="render-curve-ring" aria-label="Active ring" data-i18n-attrs="aria-label"></select>';
+      ringLabel.innerHTML = '<span data-i18n="Active ring">Active ring</span> <select id="render-curve-ring" aria-label="Active ring" data-i18n-attrs="aria-label"></select>';
       host.insertAdjacentElement('beforebegin', ringLabel);
       const panel = doc.createElement('fieldset');
       panel.id = 'render-curve-handle-fields';
       panel.className = 'render-curve-handle-fields';
       panel.innerHTML = `<legend data-i18n="Cubic handles · local coordinates">Cubic handles · local coordinates</legend>
         <div class="render-curve-handle-pair">
-          <label>Incoming X <input id="render-handle-in-x" aria-label="Incoming handle X" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
-          <label>Incoming Y <input id="render-handle-in-y" aria-label="Incoming handle Y" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
+          <label data-i18n="Incoming X">Incoming X <input id="render-handle-in-x" aria-label="Incoming handle X" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
+          <label data-i18n="Incoming Y">Incoming Y <input id="render-handle-in-y" aria-label="Incoming handle Y" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
           <button id="btn-handle-in-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply incoming">Apply incoming</button>
         </div>
         <div class="render-curve-handle-pair">
-          <label>Outgoing X <input id="render-handle-out-x" aria-label="Outgoing handle X" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
-          <label>Outgoing Y <input id="render-handle-out-y" aria-label="Outgoing handle Y" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
+          <label data-i18n="Outgoing X">Outgoing X <input id="render-handle-out-x" aria-label="Outgoing handle X" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
+          <label data-i18n="Outgoing Y">Outgoing Y <input id="render-handle-out-y" aria-label="Outgoing handle Y" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
           <button id="btn-handle-out-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply outgoing">Apply outgoing</button>
         </div>
-        <label class="render-curve-link"><input id="render-handle-link" type="checkbox">Link future handle moves</label>
+        <label class="render-curve-link" data-i18n="Link future handle moves"><input id="render-handle-link" type="checkbox">Link future handle moves</label>
         <small data-i18n="Coordinates −1 to 1 in this drawing’s own frame. Linking keeps the opposite handle’s length. Zero-length moves leave the opposite handle unchanged. Open paths do not use their first incoming or last outgoing handle.">Coordinates −1 to 1 in this drawing’s own frame. Linking keeps the opposite handle’s length. Zero-length moves leave the opposite handle unchanged. Open paths do not use their first incoming or last outgoing handle.</small>`;
       host.insertAdjacentElement('afterend', panel);
     }
@@ -812,7 +814,7 @@
       catch (error) { node('render-curve-status').textContent = error.message; return; }
       if (change(() => { if(item.rings?.length)curves.commitRings(item,edited);else item.handles[activeVertex] = edited.handles[activeVertex]; }, 'move cubic handle')) {
         fields(); draw();
-        node('render-curve-status').textContent = `${side === 0 ? 'Incoming' : 'Outgoing'} handle moved. Undo puts it back.`;
+        node('render-curve-status').textContent = side === 0 ? uiText('Incoming handle moved. Undo puts it back.') : uiText('Outgoing handle moved. Undo puts it back.');
       }
     }
 
@@ -1239,7 +1241,7 @@
       sheet.end();
       if(drag?.vertex===null)drag.overlayOrigin={...drag.items.values().next().value};
       if (background && backgroundSettings !== JSON.stringify(backdropOptions())) {
-        node('render-object-bg-status').textContent = 'Map settings changed. Reload the background to update it.';
+        node('render-object-bg-status').textContent = uiText('Map settings changed. Reload the background to update it.');
       }
     }
 
@@ -1270,15 +1272,13 @@
       svg('circle', {'data-sight-origin': '', cx: sightOrigin.x, cy: sightOrigin.y, r: 7, fill: '#ffd58a',
         stroke: '#172033', 'stroke-width': 2, 'pointer-events': 'none'}, stage);
       const share = Math.round(sightTools.area(polygon) / (width * height) * 100);
-      node('render-drawing-status').textContent = `${share}% of the scene is in view from the marked point. `
-        + `${blockers.length} wall and door segments block sight: shapes at least ${sightTools.EYE_LEVEL_M} m tall `
-        + 'and every door that is not open. Click elsewhere to look from there.';
+      node('render-drawing-status').textContent = uiText('{share}% of the scene is in view from the marked point. {count} wall and door segments block sight: shapes at least {height} m tall and every door that is not open. Click elsewhere to look from there.',
+        {share, count: blockers.length, height: sightTools.EYE_LEVEL_M});
     }
     function sightModeChanged() {
       if (mode() === 'sight') {
-        node('render-drawing-status').textContent = 'Click the scene to see what can be seen from there: '
-          + `shapes at least ${sightTools.EYE_LEVEL_M} m tall and doors that are not open block sight, `
-          + 'as a virtual tabletop reads this scene.';
+        node('render-drawing-status').textContent = uiText('Click the scene to see what can be seen from there: shapes at least {height} m tall and doors that are not open block sight, as a virtual tabletop reads this scene.',
+          {height: sightTools.EYE_LEVEL_M});
       } else sightOrigin = null;
     }
 
@@ -1303,7 +1303,7 @@
       node('btn-group-root').disabled=!groupScope.length;
       renderGroupNavigator();
       const trail=groupTools.catalogue(objects()).find(row=>row.id===groupScope.at(-1))?.breadcrumb||'';
-      node('render-group-status').textContent=groupScope.length?`Editing group contents · level ${groupScope.length} of 8 · ${trail}. Select an object outside this group to return to the whole map.`:'Whole map. Selecting an object also selects its outer group.';
+      node('render-group-status').textContent=groupScope.length?uiText('Editing group contents · level {level} of 8 · {trail}. Select an object outside this group to return to the whole map.',{level:groupScope.length,trail}):uiText('Whole map. Selecting an object also selects its outer group.');
     }
     function selectedGroupId(){
       const keys=new Set(chosen().map(o=>groupTools.key(o,groupScope.length)));
@@ -1331,18 +1331,18 @@
         el.style.paddingInlineStart=(8+(search?0:row.path.length-1)*12)+'px';
         const toggle=doc.createElement('span');toggle.className='group-disclosure';toggle.setAttribute('aria-hidden','true');
         toggle.textContent=row.children&&!search?(collapsedGroups.has(row.id)?'▸':'▾'):'·';
-        if(row.children&&!search){toggle.dataset.groupToggle='';toggle.title=(collapsedGroups.has(row.id)?'Expand ':'Collapse ')+row.title;}
+        if(row.children&&!search){toggle.dataset.groupToggle='';toggle.title=collapsedGroups.has(row.id)?uiText('Expand {group}',{group:row.title}):uiText('Collapse {group}',{group:row.title});}
         const label=doc.createElement('span'),title=doc.createElement('strong'),detail=doc.createElement('span');
         title.textContent=search?`${row.index}. ${row.breadcrumb}`:row.name?`${row.index}. ${row.title}`:row.title;
         const hidden=row.items.filter(o=>!visible(o)).length,locks=row.items.filter(locked).length;
-        detail.textContent=`${row.items.length} objects${hidden?' · '+hidden+' hidden':''}${locks?' · '+locks+' locked':''}`;
+        detail.textContent=uiText('{count} objects',{count:row.items.length})+(hidden?' · '+uiText('{count} hidden',{count:hidden}):'')+(locks?' · '+uiText('{count} locked',{count:locks}):'');
         detail.className='group-row-detail';label.append(title,detail);el.append(toggle,label);el.title=row.breadcrumb;list.append(el);
       }
       node('btn-group-prev').disabled=groupPage===0;node('btn-group-next').disabled=(groupPage+1)*100>=matches.length;
       node('btn-group-expand').disabled=search||!rows.some(row=>row.children&&collapsedGroups.has(row.id));
       node('btn-group-collapse').disabled=search||!rows.some(row=>row.children&&!collapsedGroups.has(row.id));
       node('btn-group-reveal').disabled=!id;
-      node('render-group-list-status').textContent=matches.length?`${groupPage*100+1}–${Math.min((groupPage+1)*100,matches.length)} of ${matches.length} ${search?'matching':'shown'} groups · ${rows.length} total. ${search?'Search shows matching paths regardless of collapsed branches.':'Collapsing branches changes this list only.'}`:rows.length?'No matching groups. Clear the search to see all groups.':'No artwork groups yet. Select two objects and use Group selection.';
+      node('render-group-list-status').textContent=matches.length?uiText(search?'{first}–{last} of {count} matching groups · {total} total.':'{first}–{last} of {count} shown groups · {total} total.',{first:groupPage*100+1,last:Math.min((groupPage+1)*100,matches.length),count:matches.length,total:rows.length})+' '+(search?uiText('Search shows matching paths regardless of collapsed branches.'):uiText('Collapsing branches changes this list only.')):rows.length?uiText('No matching groups. Clear the search to see all groups.'):uiText('No artwork groups yet. Select two objects and use Group selection.');
       const row=rows.find(row=>row.id===id);node('render-group-name').disabled=!row;node('btn-group-name').disabled=!row;
       node('render-group-name').value=row?.name||'';
       const flags=row?groupFlags()[row.id]||{}:{};
@@ -1350,7 +1350,7 @@
       const opacityBox=node('render-group-opacity'),blendBox=node('render-group-blend');
       if(opacityBox){opacityBox.value=String(Math.round((flags.opacity??1)*100));opacityBox.disabled=!row;}
       if(blendBox){blendBox.value=flags.blend??'normal';blendBox.disabled=!row;}
-      node('render-group-selection-status').textContent=row?`Selected: ${row.breadcrumb} · ${row.items.length} objects · ${row.items.filter(o=>!visible(o)).length} hidden · ${row.items.filter(locked).length} locked.${page.some(r=>r.id===id)?'':' Use Show selected group to reveal this selection.'}`:'Select one complete group to rename it.';
+      node('render-group-selection-status').textContent=row?uiText('Selected: {group} · {count} objects · {hidden} hidden · {locked} locked.',{group:row.breadcrumb,count:row.items.length,hidden:row.items.filter(o=>!visible(o)).length,locked:row.items.filter(locked).length})+(page.some(r=>r.id===id)?'':' '+uiText('Use Show selected group to reveal this selection.')):uiText('Select one complete group to rename it.');
       renderGroupParents(rows,id);
       if(hadFocus){if(groupFocus)focusGroupRow(groupFocus);else list.focus({preventScroll:true});}
     }
@@ -1365,7 +1365,7 @@
       const done=change(()=>{const flags={...groupFlags()},entry={visible:true,locked:false,...(flags[id]||{})};
         entry[key]=value;flags[id]=entry;studio.appearance.object_groups=validateGroups(flags,objects());},
         key==='opacity'?'set artwork group opacity':'set artwork group blend');
-      if(done)node('render-group-name-status').textContent=`${row?.breadcrumb||'Group'} ${key==='opacity'?`drawn at ${Math.round(value*100)}% opacity`:`blended by ${value}`} as one picture, so its own objects do not darken where they overlap. Undo takes it back.`;
+      if(done)node('render-group-name-status').textContent=key==='opacity'?uiText('{group} drawn at {percent}% opacity as one picture, so its own objects do not darken where they overlap. Undo takes it back.',{group:row?.breadcrumb||uiText('Group'),percent:Math.round(value*100)}):uiText('{group} blended by {mode} as one picture, so its own objects do not darken where they overlap. Undo takes it back.',{group:row?.breadcrumb||uiText('Group'),mode:value});
     }
     function setGroupFlag(key,on){
       const id=selectedGroupId();if(!id)return;
@@ -1373,7 +1373,7 @@
       const done=change(()=>{const flags={...groupFlags()},entry={visible:true,locked:false,...(flags[id]||{})};
         entry[key]=key==='visible'?!on:on;flags[id]=entry;studio.appearance.object_groups=flags;},
         key==='visible'?(on?'hide artwork group':'show artwork group'):(on?'lock artwork group':'unlock artwork group'));
-      if(done)node('render-group-name-status').textContent=`${row?.breadcrumb||'Group'} ${key==='visible'?(on?'hidden':'shown'):(on?'locked':'unlocked')} as a whole. Its objects keep their own visibility and locks; Undo takes it back.`;
+      if(done)node('render-group-name-status').textContent=uiText(key==='visible'?(on?'{group} hidden as a whole. Its objects keep their own visibility and locks; Undo takes it back.':'{group} shown as a whole. Its objects keep their own visibility and locks; Undo takes it back.'):(on?'{group} locked as a whole. Its objects keep their own visibility and locks; Undo takes it back.':'{group} unlocked as a whole. Its objects keep their own visibility and locks; Undo takes it back.'),{group:row?.breadcrumb||uiText('Group')});
     }
     function renderGroupParents(rows=groupTools.catalogue(objects()),id=selectedGroupId()){
       const list=node('render-group-parent'),source=rows.find(row=>row.id===id);
@@ -1381,26 +1381,26 @@
       const previous=list.value,query=node('render-group-parent-search').value.trim().toLowerCase();
       const candidates=rows.filter(row=>!row.path.includes(id)&&row.breadcrumb.toLowerCase().includes(query));
       list.replaceChildren();
-      for(const [value,label]of [['','Choose a destination'],['root:','Top level (no parent)']]){const option=doc.createElement('option');option.value=value;option.textContent=label;list.append(option);}
+      for(const [value,label]of [['','Choose a destination'],['root:','Top level (no parent)']]){const option=doc.createElement('option');option.value=value;option.textContent=uiText(label);list.append(option);}
       for(const row of candidates.slice(0,100)){const option=doc.createElement('option');option.value='group:'+row.id;option.textContent=`${row.index}. ${row.breadcrumb}`;list.append(option);}
       list.value=[...list.options].some(o=>o.value===previous)?previous:'';list.disabled=!source;
       node('render-group-parent-search').disabled=!source;
       node('btn-group-move').disabled=!source||!list.value;
-      node('render-group-parent-status').textContent=source?`${Math.min(100,candidates.length)} of ${candidates.length} parent choices. Search to find other groups. Moving changes ancestry only; object positions and layers stay fixed.`:'Select a complete group to choose its parent.';
+      node('render-group-parent-status').textContent=source?uiText('{shown} of {count} parent choices. Search to find other groups. Moving changes ancestry only; object positions and layers stay fixed.',{shown:Math.min(100,candidates.length),count:candidates.length}):uiText('Select a complete group to choose its parent.');
     }
     function groupMoveValue(id,parent){
       const rows=groupTools.catalogue(objects()),source=rows.find(row=>row.id===id),target=rows.find(row=>row.id===parent);
-      if(source?.items.some(locked)||target?.items.some(locked))throw Error('Unlock the source and destination artwork or drawing layers before moving groups.');
+      if(source?.items.some(locked)||target?.items.some(locked))throw Error(uiText('Unlock the source and destination artwork or drawing layers before moving groups.'));
       return groupTools.reparent(objects(),id,parent);
     }
     function moveArtworkGroup(id,parent){
       try{
         const value=groupMoveValue(id,parent);
-        if(JSON.stringify(value)===JSON.stringify(objects())){node('render-group-move-status').textContent='Group already has that parent. No artwork changed.';return;}
+        if(JSON.stringify(value)===JSON.stringify(objects())){node('render-group-move-status').textContent=uiText('Group already has that parent. No artwork changed.');return;}
         const members=value.filter(o=>groupTools.path(o).includes(id)),path=groupTools.path(members[0]);
         if(change(()=>{studio.appearance.objects=value;groupScope=path.slice(0,path.indexOf(id));selection.clear();members.forEach(o=>selection.add(o.id));selected=members[0].id;},'move artwork group')){
           node('render-group-parent').value='';revealGroupRow(id);
-          node('render-group-move-status').textContent='Group moved. Positions, layers and inner groups are unchanged. Undo restores the previous parent.';
+          node('render-group-move-status').textContent=uiText('Group moved. Positions, layers and inner groups are unchanged. Undo restores the previous parent.');
         }
       }catch(error){node('render-group-move-status').textContent=error.message;}
     }
@@ -1409,24 +1409,24 @@
       const row=event.target.closest('[data-group-id]');
       if(!row||event.target.closest('[data-group-toggle]')){event.preventDefault();return;}
       const source=groupTools.catalogue(objects()).find(r=>r.id===row.dataset.groupId);
-      if(!source||source.items.some(locked)){event.preventDefault();node('render-group-move-status').textContent='Unlock the source artwork or drawing layer before moving this group.';return;}
+      if(!source||source.items.some(locked)){event.preventDefault();node('render-group-move-status').textContent=uiText('Unlock the source artwork or drawing layer before moving this group.');return;}
       groupMoveDrag={id:source.id,owner:studio.appearance,signature:fingerprint(),checks:new Map()};
       event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('application/x-atlas-artwork-group',source.id);
-      node('render-group-move-status').textContent='Drop on a group to make it the parent, or on Top level. Escape cancels.';
+      node('render-group-move-status').textContent=uiText('Drop on a group to make it the parent, or on Top level. Escape cancels.');
     }
     function groupDropTarget(event){return event.target.closest('[data-group-id],#render-group-root-drop');}
     function inspectGroupDrop(event){
       const target=groupDropTarget(event);if(!groupMoveDrag||!target)return null;
       const parent=target.dataset.groupId||'';
       let error='';
-      if(groupMoveDrag.owner!==studio.appearance||groupMoveDrag.signature!==fingerprint())error='Artwork changed during this drag. Start the move again.';
+      if(groupMoveDrag.owner!==studio.appearance||groupMoveDrag.signature!==fingerprint())error=uiText('Artwork changed during this drag. Start the move again.');
       else{
         if(!groupMoveDrag.checks.has(parent)){try{groupMoveValue(groupMoveDrag.id,parent);groupMoveDrag.checks.set(parent,'');}catch(e){groupMoveDrag.checks.set(parent,e.message);}}
         error=groupMoveDrag.checks.get(parent);
       }
       return {target,parent,error};
     }
-    function overGroupDrop(event){const result=inspectGroupDrop(event);if(!result)return;event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect=result.error?'none':'move';groupMoveDrag.lastError=result.error;clearGroupDrop();result.target.dataset.groupDrop=result.error?'invalid':'ready';node('render-group-move-status').textContent=result.error||'Release to move this group '+(result.parent?'inside the highlighted parent.':'to the top level.');}
+    function overGroupDrop(event){const result=inspectGroupDrop(event);if(!result)return;event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect=result.error?'none':'move';groupMoveDrag.lastError=result.error;clearGroupDrop();result.target.dataset.groupDrop=result.error?'invalid':'ready';node('render-group-move-status').textContent=result.error||(result.parent?uiText('Release to move this group inside the highlighted parent.'):uiText('Release to move this group to the top level.'));}
     function finishGroupDrop(event){const result=inspectGroupDrop(event);if(!result)return;event.preventDefault();event.stopPropagation();const id=groupMoveDrag.id;groupMoveDrag=null;clearGroupDrop();if(result.error)node('render-group-move-status').textContent=result.error;else moveArtworkGroup(id,result.parent);}
     function toggleGroupRow(id){
       const row=groupTreeView().rows.find(row=>row.id===id);
@@ -1456,14 +1456,14 @@
     function selectNamedGroup(id){
       const row=groupTools.catalogue(objects()).find(row=>row.id===id);if(!row)return;
       cancelReferenceAlignment(false);groupScope=row.path.slice(0,-1);select(row.items[0].id);render();
-      node('render-group-name-status').textContent='Selected '+row.breadcrumb+'.';
+      node('render-group-name-status').textContent=uiText('Selected {group}.',{group:row.breadcrumb});
     }
     function renameSelectedGroup(){
       const id=selectedGroupId();if(!id)return;
       try{
         const value=groupTools.rename(objects(),id,node('render-group-name').value);
-        if(JSON.stringify(value)===JSON.stringify(objects())){node('render-group-name-status').textContent='Group name unchanged.';return;}
-        if(change(()=>{studio.appearance.objects=value;},'rename artwork group'))node('render-group-name-status').textContent='Group renamed. Undo restores its previous name.';
+        if(JSON.stringify(value)===JSON.stringify(objects())){node('render-group-name-status').textContent=uiText('Group name unchanged.');return;}
+        if(change(()=>{studio.appearance.objects=value;},'rename artwork group'))node('render-group-name-status').textContent=uiText('Group renamed. Undo restores its previous name.');
       }catch(error){node('render-group-name-status').textContent=error.message;}
     }
     function enterGroup(){
@@ -1536,19 +1536,19 @@
       const anchor=transforms.worldPoint(frame,{x:frame.cx,y:frame.top});
       const rotation=transforms.worldPoint(frame,{x:frame.cx,y:frame.top-34/pixelScale});
       svg('line',{x1:fitX(anchor.x),y1:fitY(anchor.y),x2:fitX(rotation.x),y2:fitY(rotation.y),stroke:'#2879cd','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},overlay);
-      const handles=[['nw',frame.left,frame.top,'upper-left'],['ne',frame.right,frame.top,'upper-right'],
-        ['sw',frame.left,frame.bottom,'lower-left'],['se',frame.right,frame.bottom,'lower-right']];
-      if(frame.stretchable)handles.push(['n',frame.cx,frame.top,'height from top'],['s',frame.cx,frame.bottom,'height from bottom'],
-        ['w',frame.left,frame.cy,'width from left'],['e',frame.right,frame.cy,'width from right']);
+      const handles=[['nw',frame.left,frame.top,'Resize selection upper-left'],['ne',frame.right,frame.top,'Resize selection upper-right'],
+        ['sw',frame.left,frame.bottom,'Resize selection lower-left'],['se',frame.right,frame.bottom,'Resize selection lower-right']];
+      if(frame.stretchable)handles.push(['n',frame.cx,frame.top,'Resize selection height from top'],['s',frame.cx,frame.bottom,'Resize selection height from bottom'],
+        ['w',frame.left,frame.cy,'Resize selection width from left'],['e',frame.right,frame.cy,'Resize selection width from right']);
       handles.push(['rotate',frame.cx,frame.top-34/pixelScale,'rotation']);
       if(node('render-side-handle-help'))node('render-side-handle-help').textContent=frame.stretchable?
-        (customPivot?'Side handles stretch along an axis through the fixed pivot.':'Side handles change width or height along the selection axes. Opposite edges stay fixed.'):
-        values.some(transforms.sheared)?'This selection includes a sheared object. Corner handles resize it whole; set its shear with Shear across and Shear down.':
-        'This selection mixes rotations. Corner handles keep its proportions; side handles appear when objects share axes (including quarter turns).';
+        (customPivot?uiText('Side handles stretch along an axis through the fixed pivot.'):uiText('Side handles change width or height along the selection axes. Opposite edges stay fixed.')):
+        values.some(transforms.sheared)?uiText('This selection includes a sheared object. Corner handles resize it whole; set its shear with Shear across and Shear down.'):
+        uiText('This selection mixes rotations. Corner handles keep its proportions; side handles appear when objects share axes (including quarter turns).');
       for (const [handle,x,y,label] of handles) {
         const point=transforms.worldPoint(frame,{x,y});
         const grip=svg('g', {'data-transform-handle':handle,transform:`translate(${fitX(point.x)} ${fitY(point.y)})`,
-          'pointer-events':'all',tabindex:'0',role:'button','aria-label':handle==='rotate'?'Rotate selection':'Resize selection '+label,
+          'pointer-events':'all',tabindex:'0',role:'button','aria-label':handle==='rotate'?uiText('Rotate selection'):uiText(label),
           style:`cursor:${handle==='rotate'?'grab':['n','s'].includes(handle)?'ns-resize':['e','w'].includes(handle)?'ew-resize':handle==='nw'||handle==='se'?'nwse-resize':'nesw-resize'}`},overlay);
         svg('circle',{r:13/pixelScale,fill:'transparent'},grip);
         svg(handle==='rotate'?'circle':'rect',handle==='rotate'?{r:6/pixelScale,fill:'#2879cd',stroke:'#ffffff','stroke-width':1.5,'vector-effect':'non-scaling-stroke'}:
@@ -1558,7 +1558,7 @@
       if(customPivot){
         const point=pivotPoint(),outside=point.x<0||point.x>1000||point.y<0||point.y>canvasHeight();
         const marker=svg('g',{'data-transform-pivot':'',transform:`translate(${fitX(point.x)} ${fitY(point.y)})`,
-          role:'button',tabindex:'0','aria-label':outside?'Custom transform pivot, off the canvas':'Custom transform pivot','pointer-events':'all',style:'cursor:crosshair'},stage);
+          role:'button',tabindex:'0','aria-label':outside?uiText('Custom transform pivot, off the canvas'):uiText('Custom transform pivot'),'pointer-events':'all',style:'cursor:crosshair'},stage);
         if(outside)marker.setAttribute('data-off-canvas','');
         svg('circle',{r:12/pixelScale,fill:'#ffcc66',stroke:'#332b20','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},marker);
         svg('path',{d:`M ${-8/pixelScale} 0 H ${8/pixelScale} M 0 ${-8/pixelScale} V ${8/pixelScale}`,stroke:'#332b20','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},marker);
@@ -1618,7 +1618,7 @@
       node('render-object-lock').disabled = !item || chosen().some(o => layerOf(o)?.locked);
       node('render-object-lock').checked = !!item?.locked;
       for (const id of ['btn-object-delete', 'btn-object-copy', 'btn-object-up', 'btn-object-down']) node(id).disabled = !item || blocked();
-      node('render-mask-status').textContent = item ? `${item.masks.length} / 32 mask strokes on ${item.name}` : 'Select an object to paint its mask.';
+      node('render-mask-status').textContent = item ? uiText('{count} / 32 mask strokes on {name}', {count: item.masks.length, name: item.name}) : uiText('Select an object to paint its mask.');
       node('btn-mask-clear').disabled = !item || locked(item) || !item.masks.length;
       const compound = !!item?.rings?.length;
       activeRing = Math.min(activeRing, Math.max(0, (item?.rings?.length || 1) - 1));
@@ -1631,7 +1631,7 @@
         if (compound) item.rings.forEach((ring, i) => {
           const option = doc.createElement('option'); option.value = i;
           const depth = item.rings.filter((other, j) => i !== j && curves.insideRing(ring[0], other)).length;
-          option.textContent = `Ring ${i + 1} · ${depth % 2 ? 'Hole' : depth ? 'Island' : 'Outer'} · ${ring.length} anchors`; rings.append(option);
+          option.textContent = uiText(depth % 2 ? 'Ring {ring} · Hole · {count} anchors' : depth ? 'Ring {ring} · Island · {count} anchors' : 'Ring {ring} · Outer · {count} anchors', {ring: i + 1, count: ring.length}); rings.append(option);
         });
         rings.value = activeRing; rings.disabled = !compound || locked(item);
       }
@@ -1641,7 +1641,7 @@
         anchorPoints.forEach((_, i) => {
           const option = doc.createElement('option');
           option.value = i;
-          option.textContent = `Anchor ${i + 1}`;
+          option.textContent = uiText('Anchor {anchor}', {anchor: i + 1});
           anchors.append(option);
         });
       }
@@ -1679,9 +1679,13 @@
         || (item.kind === 'path' && activeVertex === item.points.length - 1);
       node('btn-curve-remove').disabled = !isDrawing || locked(item) || anchorPoints.length <= (item.kind === 'polygon' ? 3 : 2);
       node('render-curve-status').textContent = item?.rings?.length
-        ? `Compound polygon · ${item.rings.length} rings · Ring ${activeRing + 1}: ${activeDrawing.handles.length ? 'bounded Bézier handles' : 'straight anchors'}. Smooth applies to the active ring. Curves preserve holes and islands; Split and Remove keep them curved, while Boolean and clipping copies trace them as straight edges.${ringSplitFull ? ` Split limit reached (${curvedFull ? '64 per curved ring, 256 curved anchors per polygon' : '256 per ring, 1024 per polygon, 8192 per composition'}).` : ''}` : isDrawing
-        ? `${item.points.length} anchors · ${item.handles.length ? 'Bézier curve' : 'Straight segments'}`
-        : 'Select a drawn path or polygon.';
+        ? uiText(activeDrawing.handles.length
+          ? 'Compound polygon · {rings} rings · Ring {ring}: bounded Bézier handles. Smooth applies to the active ring. Curves preserve holes and islands; Split and Remove keep them curved, while Boolean and clipping copies trace them as straight edges.'
+          : 'Compound polygon · {rings} rings · Ring {ring}: straight anchors. Smooth applies to the active ring. Curves preserve holes and islands; Split and Remove keep them curved, while Boolean and clipping copies trace them as straight edges.',
+        {rings: item.rings.length, ring: activeRing + 1})
+          + (ringSplitFull ? ' ' + (curvedFull ? uiText('Split limit reached (64 per curved ring, 256 curved anchors per polygon).') : uiText('Split limit reached (256 per ring, 1024 per polygon, 8192 per composition).')) : '') : isDrawing
+        ? uiText(item.handles.length ? '{count} anchors · Bézier curve' : '{count} anchors · Straight segments', {count: item.points.length})
+        : uiText('Select a drawn path or polygon.');
       selectionChanged?.();
       if (!item) return;
       for (const key of numericKeys) node(`render-object-${key}`).value = item[key];
@@ -1776,7 +1780,7 @@
       const aspect = clamp(across / down, .25, 4);
       node('render-object-aspect').value = String(Math.round(aspect * 10000) / 10000);
       if (aspect !== across / down) {
-        message(`A shape is at most four times as wide as it is deep. This one is now ${roundSize(down * aspect)} ${units.unit} wide.`);
+        message(uiText('A shape is at most four times as wide as it is deep. This one is now {size} {unit} wide.', {size: roundSize(down * aspect), unit: units.unit}));
         if (changed === 'across') node('render-object-across').value = roundSize(down * aspect);
       }
     }
@@ -1789,7 +1793,7 @@
       for (const layer of [...drawingLayers()].reverse()) {
         const option = doc.createElement('option'); option.value = layer.id;
         const count = objects().filter(item => item.layer === layer.id).length;
-        option.textContent = `${layer.name} · ${count}${layer.visible ? '' : ' (hidden)'}${layer.locked ? ' (locked)' : ''}`
+        option.textContent = `${layer.name} · ${count}${layer.visible ? '' : ' ' + uiText('(hidden)')}${layer.locked ? ' ' + uiText('(locked)') : ''}`
           + (Number(layer.level || 0) ? ` · ${floorName(Number(layer.level))}` : '');
         list.append(option);
       }
@@ -1807,8 +1811,9 @@
       node('btn-layer-remove').disabled = layer.id === 'base' || layer.locked || drawingLayers().find(l => l.id === 'base').locked;
       node('btn-layer-move').disabled = !selection.size || blocked() || layer.locked;
       node('btn-layer-mask-clear').disabled = layer.locked || !layer.masks.length;
-      node('render-layer-mask-status').textContent = `${layer.masks.length} / 32 mask strokes on ${layer.name}. Erasers and masks affect only this layer.`;
-      node('render-layer-status').textContent = `${drawingLayers().length} / ${MAX_LAYERS} drawing layers. New artwork goes on ${layer.name}.${!layer.visible || layer.locked ? ' Show and unlock this layer to add artwork.' : ''}`;
+      node('render-layer-mask-status').textContent = uiText('{count} / 32 mask strokes on {name}. Erasers and masks affect only this layer.', {count: layer.masks.length, name: layer.name});
+      node('render-layer-status').textContent = uiText('{count} / {max} drawing layers. New artwork goes on {name}.', {count: drawingLayers().length, max: MAX_LAYERS, name: layer.name})
+        + (!layer.visible || layer.locked ? ' ' + uiText('Show and unlock this layer to add artwork.') : '');
     }
 
     function editLayer(fn, label = 'edit drawing layer') {
@@ -1859,7 +1864,7 @@
       listen('btn-layer-mask-clear', 'click', () => {
         const layer = drawingLayers().find(value => value.id === activeLayer);
         if (!layer || layer.locked || !layer.masks.length) return;
-        confirmThen({eyebrow: 'Render Studio', title: `Clear ${layer.masks.length} mask stroke${layer.masks.length === 1 ? '' : 's'} on “${layer.name}”?`,
+        confirmThen({eyebrow: 'Render Studio', title: layer.masks.length === 1 ? uiText('Clear 1 mask stroke on “{name}”?', {name: layer.name}) : uiText('Clear {count} mask strokes on “{name}”?', {count: layer.masks.length, name: layer.name}),
           description: 'The whole layer becomes visible again. Undo restores its mask.', confirmLabel: 'Clear layer mask'},
         () => editLayer(value => { value.masks = []; }, 'clear drawing layer mask'));
       });
@@ -1960,10 +1965,13 @@
       // height. Said here, where it is fixable.
       const block = standing.find(item => item.fill !== 'none' && Number(item.size) >= 25);
       node('render-scene-sun-status').textContent = !standing.length
-        ? `No shape has a height yet. Give one a height in ${scene.unit} under Draw and arrange, and it will cast a shadow.`
-        : `${sun.enabled ? 'On' : 'Off'} · ${standing.length} shape${standing.length === 1 ? '' : 's'} with a height, the tallest ${tallest} ${scene.unit}.`
-          + (sun.enabled ? '' : ' Turn it on to see them stand up.')
-          + (block ? ` ${block.name} is filled and covers most of the sheet, so it stands as one solid block ${block.height} ${scene.unit} high and hides whatever sits on it. Draw its walls as their own unfilled shape to have them cast alone.` : '');
+        ? uiText('No shape has a height yet. Give one a height in {unit} under Draw and arrange, and it will cast a shadow.', {unit: scene.unit})
+        : uiText(standing.length === 1
+          ? (sun.enabled ? 'On · 1 shape with a height, the tallest {height} {unit}.' : 'Off · 1 shape with a height, the tallest {height} {unit}.')
+          : (sun.enabled ? 'On · {count} shapes with a height, the tallest {height} {unit}.' : 'Off · {count} shapes with a height, the tallest {height} {unit}.'),
+        {count: standing.length, height: tallest, unit: scene.unit})
+          + (sun.enabled ? '' : ' ' + uiText('Turn it on to see them stand up.'))
+          + (block ? ' ' + uiText('{name} is filled and covers most of the sheet, so it stands as one solid block {height} {unit} high and hides whatever sits on it. Draw its walls as their own unfilled shape to have them cast alone.', {name: block.name, height: block.height, unit: scene.unit}) : '');
     }
 
     function editSceneSun(fn, label) {
@@ -1999,7 +2007,7 @@
       for (const item of spec.lights) {
         const option = doc.createElement('option'); option.value = item.id;
         const reach = radiusInScene(item.radius);
-        option.textContent = reach ? `${item.name} · ${reach}` : `${item.name} · ${item.radius}% radius`;
+        option.textContent = reach ? `${item.name} · ${reach}` : `${item.name} · ${uiText('{percent}% radius', {percent: item.radius})}`;
         list.append(option);
       }
       list.value = activeLight;
@@ -2012,9 +2020,10 @@
       node('btn-light-remove').disabled = !item;
       node('btn-light-apply').disabled = !item;
       node('btn-light-add').disabled = spec.lights.length >= lightingTools.maxLights;
-      const state = spec.enabled ? 'Lighting is on' : 'Lighting is off';
       const reach = item ? radiusInScene(item.radius) : '';
-      node('render-lighting-status').textContent = `${state} · ${spec.lights.length} / ${lightingTools.maxLights} light sources.${item ? ` Selected: ${item.name}${reach ? `, reaching ${reach}` : ''}.` : ' Add a light, or choose a mood that starts one for you.'} Choose Place or move a light under All canvas tools to work directly on the map.`;
+      node('render-lighting-status').textContent = uiText(spec.enabled ? 'Lighting is on · {count} / {max} light sources.' : 'Lighting is off · {count} / {max} light sources.', {count: spec.lights.length, max: lightingTools.maxLights})
+        + ' ' + (item ? (reach ? uiText('Selected: {name}, reaching {reach}.', {name: item.name, reach}) : uiText('Selected: {name}.', {name: item.name})) : uiText('Add a light, or choose a mood that starts one for you.'))
+        + ' ' + uiText('Choose Place or move a light under All canvas tools to work directly on the map.');
       if (node('render-light-kind-row')) node('render-light-kind-row').hidden = geographic();
     }
 
@@ -2051,7 +2060,7 @@
     }
     function addLightAt(x = 50, y = 50, label = 'add light source') {
       if (lighting().lights.length >= lightingTools.maxLights) {
-        message(`A lighting rig can contain up to ${lightingTools.maxLights} light sources.`);
+        message(uiText('A lighting rig can contain up to {count} light sources.', {count: lightingTools.maxLights}));
         return;
       }
       const id = crypto.randomUUID(), kind = lightOfKind();
@@ -2124,7 +2133,7 @@
         if (pack) {
           pack.replaceChildren();
           for (const name of ['', ...new Set(assets().map(asset => asset.pack).filter(Boolean))]) {
-            const option = doc.createElement('option'); option.value = name; option.textContent = name || 'All packs'; pack.append(option);
+            const option = doc.createElement('option'); option.value = name; option.textContent = name || uiText('All packs'); pack.append(option);
           }
           pack.value = [...pack.options].some(option => option.value === selectedPack) ? selectedPack : '';
         }
@@ -2134,7 +2143,7 @@
           && (!pack?.value || a.pack === pack.value) && (usage === 'all' || used.has(a.id) === (usage === 'used')))) {
           const option = doc.createElement('option');
           option.value = art.id;
-          option.textContent = (art.pack ? `${art.pack} / ${art.name}` : art.name) + (used.has(art.id) ? ' · used' : '');
+          option.textContent = (art.pack ? `${art.pack} / ${art.name}` : art.name) + (used.has(art.id) ? ' · ' + uiText('used') : '');
           list.append(option);
         }
         if (![...list.options].some(o => o.value === artId)) artId = list.options[0]?.value || '';
@@ -2159,7 +2168,7 @@
         node(`render-art-${key}`).disabled = !art;
       }
       for (const id of ['btn-art-update', 'btn-art-place', 'btn-art-delete']) node(id).disabled = !art;
-      if (node('render-art-capacity')) node('render-art-capacity').textContent = `${assets().length} / ${artTools.LIMITS.assets} assets · ${(artTools.bytes(assets()) / 1048576).toFixed(2)} / 8 MiB · ${list.options.length} shown`;
+      if (node('render-art-capacity')) node('render-art-capacity').textContent = uiText('{count} / {max} assets · {size} / 8 MiB · {shown} shown', {count: assets().length, max: artTools.LIMITS.assets, size: (artTools.bytes(assets()) / 1048576).toFixed(2), shown: list.options.length});
       artworkLibrary?.sync();
       if (node('btn-art-prune')) node('btn-art-prune').disabled = !assets().some(asset => !used.has(asset.id));
     }
@@ -2171,7 +2180,7 @@
 
     function useLibraryArtwork(asset, action) {
       if (action === 'texture' && !canTextureArtwork()) throw Error('Select visible, unlocked, filled shapes first.');
-      if (action === 'stamp' && objects().length >= MAX_OBJECTS) throw Error(`A composition can contain up to ${MAX_OBJECTS} objects.`);
+      if (action === 'stamp' && objects().length >= MAX_OBJECTS) throw Error(uiText('A composition can contain up to {count} objects.', {count: MAX_OBJECTS}));
       const previous = assets().find(value => value.data === asset.data);
       const incoming = previous || {...asset, id: crypto.randomUUID()};
       const next = previous ? assets() : [...assets(), incoming];
@@ -2256,11 +2265,13 @@
       });
       list.value = selected;
       if (node('render-object-page')) node('render-object-page').textContent = matches.length
-        ? `${start + 1}–${Math.min(start + PAGE_SIZE, matches.length)} of ${matches.length} matches · top object first`
-        : 'No matching objects';
+        ? uiText('{first}–{last} of {count} matches · top object first', {first: start + 1, last: Math.min(start + PAGE_SIZE, matches.length), count: matches.length})
+        : uiText('No matching objects');
       if (node('btn-object-prev')) node('btn-object-prev').disabled = listPage === 0;
       if (node('btn-object-next')) node('btn-object-next').disabled = start + PAGE_SIZE >= matches.length;
-      node('render-object-count').textContent = `${objects().length} / ${MAX_OBJECTS} objects · ${selection.size} selected`;
+      node('render-object-count').textContent = uiText('{count} / {max} objects · {selected} selected', {count: objects().length, max: MAX_OBJECTS, selected: selection.size});
+      // Scene Studio's inspector reads the number, not the words (scene-workspace.js).
+      node('render-object-count').dataset.selected = String(selection.size);
       if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
       structureLibrary?.sync(); artworkLibrary?.sync(); clipPanel?.sync(); layerTree?.sync(); paintingPanel?.sync(); structureLinks?.sync(); syncArrangement();
     }
@@ -2336,7 +2347,7 @@
         floorList.replaceChildren(...floors().map(level => {
           const option = doc.createElement('option'); option.value = String(level);
           const count = drawingLayers().filter(layer => Number(layer.level || 0) === level).length;
-          option.textContent = `${floorName(level)}${count ? '' : ' (empty)'}`;
+          option.textContent = `${floorName(level)}${count ? '' : ' ' + uiText('(empty)')}`;
           return option;
         }));
       }
@@ -2349,8 +2360,8 @@
         node('render-scene-ratio-label').hidden = named;
       }
       node('render-scene-status').textContent = studio.layers.includes('scene')
-        ? `${scene.canvas} canvas · ${scene.columns} columns · ${sceneTools.scaleLabel(scene)}. Author scale; no geographic coordinates.`
-        : 'Scene paper is not selected.';
+        ? uiText('{canvas} canvas · {columns} columns · {scale}. Author scale; no geographic coordinates.', {canvas: scene.canvas, columns: scene.columns, scale: sceneTools.scaleLabel(scene)})
+        : uiText('Scene paper is not selected.');
       if (!history) {
         node('btn-object-undo').disabled = !undo.length;
         node('btn-object-redo').disabled = !redo.length;
@@ -2437,7 +2448,7 @@
 
     function add(x = 50, y = 50) {
       if (objects().length >= MAX_OBJECTS) {
-        message(`A composition can contain up to ${MAX_OBJECTS} objects.`);
+        message(uiText('A composition can contain up to {count} objects.', {count: MAX_OBJECTS}));
         return;
       }
       const kind = node('render-object-kind').value;
@@ -2561,11 +2572,11 @@
 
     function finishDrawing() {
       if (draft.length < (draftBrush ? 1 : draftKind === 'polygon' ? 3 : 2)) {
-        message('Add at least two points for a path or three for a polygon.');
+        message(uiText('Add at least two points for a path or three for a polygon.'));
         return;
       }
       if (objects().length >= MAX_OBJECTS) {
-        message(`A composition can contain up to ${MAX_OBJECTS} objects.`);
+        message(uiText('A composition can contain up to {count} objects.', {count: MAX_OBJECTS}));
         return;
       }
       const xs = draft.map(p => p.x * 10), ys = draft.map(p => p.y * yScale());
@@ -2617,12 +2628,12 @@
       node('btn-style-clear').disabled=!copiedStyle;
       const ready=transformable()&&mode()==='select';
       node('btn-style-preview').disabled=!copiedStyle||!ready||!styleGroups().length;
-      node('render-style-source').textContent=!copiedStyle?'No style copied yet. Select a source object, then copy its style, or use a saved style below.'
-        :copiedStyle.saved?'Using saved style '+copiedStyle.name+'. Renaming or removing it in the library does not change this copy.'
-        :'Copied from '+copiedStyle.name+'. This snapshot stays unchanged if its source is edited.';
+      node('render-style-source').textContent=!copiedStyle?uiText('No style copied yet. Select a source object, then copy its style, or use a saved style below.')
+        :copiedStyle.saved?uiText('Using saved style {name}. Renaming or removing it in the library does not change this copy.',{name:copiedStyle.name})
+        :uiText('Copied from {name}. This snapshot stays unchanged if its source is edited.',{name:copiedStyle.name});
       styleLibrary?.sync();
       node('render-style-preview-controls').hidden=!stylePreview;
-      if(stylePreview)node('render-style-preview-status').textContent=`Preview only: ${stylePreview.count} of ${stylePreview.items.size} selected objects will change (${stylePreview.groups.map(key=>styleTools.LABELS[key]).join(', ')}). Apply or cancel.`;
+      if(stylePreview)node('render-style-preview-status').textContent=uiText('Preview only: {count} of {total} selected objects will change ({parts}). Apply or cancel.',{count:stylePreview.count,total:stylePreview.items.size,parts:stylePreview.groups.map(key=>uiText(styleTools.LABELS[key])).join(', ')});
       if(copiedStyle&&!ready&&!stylePreview)styleStatus('Choose complete visible, unlocked objects or groups in Select and move.');
     }
     function cancelStylePreview(){if(!stylePreview)return;stylePreview=null;styleStatus('Style preview cancelled. No style changes saved.');syncStyle();draw();}
@@ -2733,12 +2744,18 @@
        reports each point's miss, and a warp checks each point against the
        warp the others make. */
     const isSourcePick=index=>index<2||(index>=4&&index%2===0);
+    // How snapping guides line up, in words: "vertically and horizontally".
+    function guideDirections(guides){
+      return guides.map(g=>g.axis==='x'?uiText('vertically'):uiText('horizontally')).join(' '+uiText('and')+' ');
+    }
     function alignmentStep(session){
-      const n=session.points.length,destination=session.geographic?'world destination (click the map or enter coordinates)':'canvas destination';
-      if(n<2)return `Choose landmark ${n+1} on the reference image.`;
-      if(n<4)return `Choose the ${destination} for landmark ${n-1}.`;
-      if(n%2)return `Choose the ${destination} for landmark ${(n-5)/2+3}.`;
-      return session.adding?`Choose landmark ${n/2+1} on the reference image.`:'';
+      const n=session.points.length,destination=number=>session.geographic
+        ?uiText('Choose the world destination (click the map or enter coordinates) for landmark {number}.',{number})
+        :uiText('Choose the canvas destination for landmark {number}.',{number});
+      if(n<2)return uiText('Choose landmark {number} on the reference image.',{number:n+1});
+      if(n<4)return destination(n-1);
+      if(n%2)return destination((n-5)/2+3);
+      return session.adding?uiText('Choose landmark {number} on the reference image.',{number:n/2+1}):'';
     }
     function controlPairs(session){
       const p=session.points,pairs=p.length>=4?[[p[0],p[2]],[p[1],p[3]]]:[];
@@ -2780,15 +2797,15 @@
       const session=referenceAlignment,{points,preview,cursor}=session,step=alignmentStep(session),pairs=controlPairs(session).length;
       node('render-reference-geographic-inputs').hidden=!session.geographic||isSourcePick(points.length)||(points.length>=4&&!(points.length%2));
       if(node('render-reference-calibration-options'))node('render-reference-calibration-options').hidden=!session.geographic;
-      const drawn=preview&&referenceTools.warped(preview)?'Preview drawn from the control points.':preview?`Preview: ${preview.rotation.toFixed(2)}° clockwise, width ${preview.width_percent.toFixed(2)}% of sheet.`:'';
-      const short=session.short?` A warp bends the map through every point: add ${session.short} more control point${session.short===1?'':'s'} to warp it.`:' Apply to keep this alignment.';
+      const drawn=preview&&referenceTools.warped(preview)?uiText('Preview drawn from the control points.'):preview?uiText('Preview: {rotation}° clockwise, width {width}% of sheet.',{rotation:preview.rotation.toFixed(2),width:preview.width_percent.toFixed(2)}):'';
+      const short=' '+(session.short?(session.short===1?uiText('A warp bends the map through every point: add 1 more control point to warp it.'):uiText('A warp bends the map through every point: add {count} more control points to warp it.',{count:session.short})):uiText('Apply to keep this alignment.'));
       let described='';if(preview?.calibration){try{described=' '+calibrationText(preview);}catch(e){described=' '+e.message;}}
-      node('render-reference-alignment-status').textContent=error||(preview&&!session.adding?`${drawn}${short}${described}`:step||'Go back and choose different destination points.');
+      node('render-reference-alignment-status').textContent=error||(preview&&!session.adding?`${drawn}${short}${described}`:step||uiText('Go back and choose different destination points.'));
       node('btn-reference-align-back').disabled=!points.length;
       node('btn-reference-align-apply').disabled=!preview||session.adding||!!session.short;
       const add=node('btn-reference-align-add');
       if(add){add.hidden=!session.geographic;add.disabled=!preview||session.adding||pairs>=maxControlPoints();}
-      canvas().setAttribute('aria-description',`Reference alignment. ${step||'Preview ready.'} Crosshair ${ (cursor.x/10).toFixed(1)}% from left, ${(cursor.y/yScale()).toFixed(1)}% from top.`);
+      canvas().setAttribute('aria-description',uiText('Reference alignment. {step} Crosshair {x}% from left, {y}% from top.',{step:step||uiText('Preview ready.'),x:(cursor.x/10).toFixed(1),y:(cursor.y/yScale()).toFixed(1)}));
     }
     function addReferencePoint(){
       const session=referenceAlignment;if(!session?.geographic||!session.preview||controlPairs(session).length>=maxControlPoints())return;
@@ -3098,11 +3115,11 @@
       if(box)box.disabled=!list.length;
       if(!list.length||!box?.checked||!view?.Image)return;
       const wanted=list.filter(ref=>ref.visible&&!referenceLines.has(ref.data));if(!wanted.length)return;
-      const status=node('render-art-snap-status');if(status)status.textContent='Finding the lines of the reference map…';
+      const status=node('render-art-snap-status');if(status)status.textContent=uiText('Finding the lines of the reference map…');
       for(const ref of wanted){
         referenceLines.set(ref.data,null);
-        referenceSnap.load(ref,doc).then(field=>{if(!referenceLines.has(ref.data))return;referenceLines.set(ref.data,field);if(status&&![...referenceLines.values()].includes(null))status.textContent='Reference lines ready. Drawing points, vertices and moved objects settle on them; hold Alt to place freely.';})
-          .catch(()=>{if(referenceLines.get(ref.data)===null){referenceLines.delete(ref.data);if(status)status.textContent='The reference image could not be read for snapping.';}});
+        referenceSnap.load(ref,doc).then(field=>{if(!referenceLines.has(ref.data))return;referenceLines.set(ref.data,field);if(status&&![...referenceLines.values()].includes(null))status.textContent=uiText('Reference lines ready. Drawing points, vertices and moved objects settle on them; hold Alt to place freely.');})
+          .catch(()=>{if(referenceLines.get(ref.data)===null){referenceLines.delete(ref.data);if(status)status.textContent=uiText('The reference image could not be read for snapping.');}});
       }
     }
     /* A sheet point settled on the nearest reference line in reach, or null. */
@@ -3131,7 +3148,7 @@
       const list=referenceList(),busy=!!referenceAlignment;host.replaceChildren();host.hidden=!list.length;
       for(let index=list.length-1;index>=0;index--){
         const ref=list[index],row=doc.createElement('li');row.dataset.referenceRow=String(index);if(index===activeReference)row.className='is-selected';
-        const choose=doc.createElement('button');choose.type='button';choose.className='btn btn-ghost btn-sm';choose.dataset.referenceChoose=String(index);choose.textContent=ref.name;choose.setAttribute('aria-pressed',String(index===activeReference));choose.disabled=busy;choose.title='Edit this reference below';
+        const choose=doc.createElement('button');choose.type='button';choose.className='btn btn-ghost btn-sm';choose.dataset.referenceChoose=String(index);choose.textContent=ref.name;choose.setAttribute('aria-pressed',String(index===activeReference));choose.disabled=busy;choose.title=uiText('Edit this reference below');
         const summary=doc.createElement('span');summary.className='side-note';summary.textContent=referenceSummary(ref);
         const flag=(key,text,label)=>{const wrap=doc.createElement('label'),box=doc.createElement('input');box.type='checkbox';box.dataset.referenceFlag=key;box.dataset.referenceIndex=String(index);box.checked=!!ref[key];box.disabled=busy;box.setAttribute('aria-label',`${label} ${ref.name}`);wrap.append(box,' '+text);return wrap;};
         row.append(choose,' ',summary,' ',flag('visible','Show','Show'),' ',flag('locked','Lock','Lock'));
@@ -3169,8 +3186,8 @@
       node('render-reference-alignment').hidden=!referenceAlignment;
       node('btn-reference-geographic').disabled=busy||!ref||locked||!geographicSheet();
       node('btn-reference-clear-geographic').disabled=busy||locked||!ref?.calibration;
-      node('render-reference-geographic-info').textContent=ref?.calibration?savedCalibrationText(ref):geographicSheet()?'No geographic control points saved.':'Geographic calibration is available on whole-world geographic sheets. Use canvas landmark alignment for local scenes.';
-      node('render-reference-info').textContent=ref?`${list.length>1?`Reference ${activeReference+1} of ${list.length}: `:''}${ref.name} · ${ref.width} × ${ref.height} pixels retained. Normalized to PNG without resizing. Labels, layers and terrain remain image pixels; geographic control points are authored separately.${ref.metadata?' '+referenceTools.describeMetadata(ref.metadata):''}`:'No reference map. Import a still PNG or JPEG without reducing its pixel dimensions.';
+      node('render-reference-geographic-info').textContent=ref?.calibration?savedCalibrationText(ref):geographicSheet()?uiText('No geographic control points saved.'):uiText('Geographic calibration is available on whole-world geographic sheets. Use canvas landmark alignment for local scenes.');
+      node('render-reference-info').textContent=ref?(list.length>1?uiText('Reference {number} of {count}:',{number:activeReference+1,count:list.length})+' ':'')+uiText('{name} · {width} × {height} pixels retained. Normalized to PNG without resizing. Labels, layers and terrain remain image pixels; geographic control points are authored separately.',{name:ref.name,width:ref.width,height:ref.height})+(ref.metadata?' '+referenceTools.describeMetadata(ref.metadata):''):uiText('No reference map. Import a still PNG or JPEG without reducing its pixel dimensions.');
       if(!ref){placingReference=false;referenceAlignment=null;return;}
       for(const [id,key]of [['x','x'],['y','y'],['width','width_percent'],['rotation','rotation'],['opacity','opacity']])node('render-reference-'+id).value=ref[key]??0;
       node('render-reference-visible').checked=ref.visible;node('render-reference-export').checked=ref.export;
@@ -3218,10 +3235,10 @@
         if (background) urls.revokeObjectURL(background);
         background = null;
         draw();
-        status.textContent = 'No underlying layers selected; the editing surface is blank.';
+        status.textContent = uiText('No underlying layers selected; the editing surface is blank.');
         return;
       }
-      status.textContent = 'Drawing map background…';
+      status.textContent = uiText('Drawing map background…');
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/render-studio/preview`,
           {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(options)});
@@ -3234,7 +3251,7 @@
         if (background) urls.revokeObjectURL(background);
         background = urls.createObjectURL(blob);
         backgroundSettings = JSON.stringify(options);
-        status.textContent = 'Background loaded. Place or drag objects on the canvas.';
+        status.textContent = uiText('Background loaded. Place or drag objects on the canvas.');
         draw();
       } catch (error) {
         if (alive && id === loading && worldId === state.activeWorldId) status.textContent = error.message;
@@ -3438,12 +3455,12 @@
     function startMask(event, p, tool) {
       const item = current();
       if (!item || locked(item)) {
-        message('Select an unlocked object before painting its mask.');
+        message(uiText('Select an unlocked object before painting its mask.'));
         return;
       }
       const local = paintTools.local(item, p, canvasHeight());
       if (local.some(v => Math.abs(v) > 4)) {
-        message('Paint closer to the selected object.');
+        message(uiText('Paint closer to the selected object.'));
         return;
       }
       const width = Number(node('render-mask-width').value) / 50, softness = Number(node('render-mask-softness').value) / 100;
@@ -3492,7 +3509,7 @@
     function startLayerMask(event, p, tool) {
       const layer = drawingLayers().find(value => value.id === activeLayer);
       if (!layer || !layer.visible || layer.locked) {
-        message('Choose a visible, unlocked drawing layer before painting its mask.');
+        message(uiText('Choose a visible, unlocked drawing layer before painting its mask.'));
         return;
       }
       const width = Number(node('render-layer-mask-width').value);
@@ -3684,7 +3701,7 @@
       try { if(pending.handle!==null)curves.setRingHandle(edited,pending.ring,pending.vertex,pending.handle,step.wanted);else curves.setRingAnchor(edited, pending.ring, pending.vertex, step.wanted); pending.ringPreview.set(step.id, edited); pending.ringError = ''; }
       catch (error) { pending.ringPreview.clear(); pending.ringError = error.message; }
       if (drag !== pending) return;
-      node('render-curve-status').textContent = pending.ringError || 'Ring curve preview. Release to apply; Escape cancels.';
+      node('render-curve-status').textContent = pending.ringError || uiText('Ring curve preview. Release to apply; Escape cancels.');
       scheduleDraw();
     }
 
@@ -3735,14 +3752,14 @@
         if (drag.vertexTargets && node('render-object-art-snap').checked && !event.altKey) {
           const snapped = transforms.snapPoint(at, drag.vertexTargets, 6000 / canvas().getBoundingClientRect().width);
           at = snapped.point; drag.guides = snapped.guides;
-          node('render-art-snap-status').textContent = snapped.vertex ? 'On another vertex. Release to apply; hold Alt to place freely.'
-            : snapped.guides.length ? 'Aligned to artwork ' + snapped.guides.map(g => g.axis === 'x' ? 'vertically' : 'horizontally').join(' and ') + '. Hold Alt to place freely.' : '';
+          node('render-art-snap-status').textContent = snapped.vertex ? uiText('On another vertex. Release to apply; hold Alt to place freely.')
+            : snapped.guides.length ? uiText('Aligned to artwork {directions}. Hold Alt to place freely.', {directions: guideDirections(snapped.guides)}) : '';
         }
         // Another drawing's vertex wins; otherwise the reference map's lines.
         const traced = drag.handle === null && !drag.guides.some(g => g.kind === 'point') ? referenceHit({x: p.x * 10, y: p.y * yScale()}, event) : null;
         if (traced) {
           at = traced.point; drag.guides = traced.guides;
-          node('render-art-snap-status').textContent = 'On a line of the reference map. Release to apply; hold Alt to place freely.';
+          node('render-art-snap-status').textContent = uiText('On a line of the reference map. Release to apply; hold Alt to place freely.');
         }
         if (gridSnapping() && !event.altKey && !drag.guides.length) at = snapAt(at, event);
         const wanted = transforms.toLocal(item, at, canvasHeight());
@@ -3780,8 +3797,8 @@
         // On a scene's grid the grabbed object's centre settles on a cell's corner or centre.
         else if(lead&&gridSnapping()&&!event.altKey){const on=snapAt({x:lead.x*10+(p.x-drag.start.x)*10,y:lead.y*yScale()+(p.y-drag.start.y)*yScale()},event);result.dx=on.x-lead.x*10;result.dy=on.y-lead.y*yScale();drag.guides=[];}
         for(const original of drag.originals){const item=drag.items.get(original.id);item.x=clamp(original.x+result.dx/10,0,100);item.y=clamp(original.y+result.dy/yScale(),0,100);}
-        if(traced)node('render-art-snap-status').textContent='Centre on a line of the reference map. Release to apply; hold Alt to place freely.';
-        else node('render-art-snap-status').textContent=result.guides.length?'Aligned to artwork '+result.guides.map(g=>g.axis==='x'?'vertically':'horizontally').join(' and ')+'. Release to apply; Escape cancels.':enabled?'Drag near another object or group edge/center to align. Hold Alt to bypass.':'';
+        if(traced)node('render-art-snap-status').textContent=uiText('Centre on a line of the reference map. Release to apply; hold Alt to place freely.');
+        else node('render-art-snap-status').textContent=result.guides.length?uiText('Aligned to artwork {directions}. Release to apply; Escape cancels.',{directions:guideDirections(result.guides)}):enabled?uiText('Drag near another object or group edge/center to align. Hold Alt to bypass.'):'';
       }
       scheduleDraw();
     }
@@ -3824,7 +3841,7 @@
         // The last position may still be waiting for its frame.
         ringStep(pending);
         if (pending.ringError) {
-          fields(); draw(); node('render-curve-status').textContent = pending.ringError || 'Ring anchor move cancelled.'; return;
+          fields(); draw(); node('render-curve-status').textContent = pending.ringError || uiText('Ring anchor move cancelled.'); return;
         }
         const edited = pending.ringPreview.get(selected), item = current();
         if (!edited || !item || item.id !== edited.id || locked(item)) { fields(); draw(); return; }
@@ -3976,8 +3993,8 @@
         const button=node('btn-arrange-'+action);if(!button)continue;
         button.disabled=!ready || count<(/^(space|centers)-/.test(action)?3:action.startsWith('gap-')||action==='spread'?2:target==='canvas'?1:2);
       }
-      node('render-arrange-count').textContent=ready?`${count} selected items; each complete group counts as one. Alignment and a fixed gap need two items, or choose Canvas to align a single selection. Equal spacing needs three.`:
-        'Select visible, unlocked objects, including every member of their groups, to arrange them.';
+      node('render-arrange-count').textContent=ready?uiText('{count} selected items; each complete group counts as one. Alignment and a fixed gap need two items, or choose Canvas to align a single selection. Equal spacing needs three.',{count}):
+        uiText('Select visible, unlocked objects, including every member of their groups, to arrange them.');
     }
     function arrangeSelection(action) {
       finishTransform(true);
@@ -3986,23 +4003,23 @@
         const gap=Number(node('render-arrange-gap')?.value)*10;
         const items=chosen(),values=transforms.arrange(items,canvasHeight(),action,node('render-arrange-target').value,selected,groupScope.length,gap);
         const clean=validate(values,studio.catalog,assets());
-        if(JSON.stringify(clean)===JSON.stringify(items)){node('render-arrange-status').textContent='Already arranged. No changes made.';return;}
+        if(JSON.stringify(clean)===JSON.stringify(items)){node('render-arrange-status').textContent=uiText('Already arranged. No changes made.');return;}
         const targets=new Map(objects().map(item=>[item.id,item]));
-        if(change(()=>clean.forEach(value=>Object.assign(targets.get(value.id),value)),action==='spread'?'spread artwork apart':'arrange artwork'))node('render-arrange-status').textContent=action==='spread'?'Overlapping items moved apart; the rest stayed where they were. Undo restores the previous positions.':'Selection arranged. Undo restores the previous positions.';
+        if(change(()=>clean.forEach(value=>Object.assign(targets.get(value.id),value)),action==='spread'?'spread artwork apart':'arrange artwork'))node('render-arrange-status').textContent=action==='spread'?uiText('Overlapping items moved apart; the rest stayed where they were. Undo restores the previous positions.'):uiText('Selection arranged. Undo restores the previous positions.');
       } catch(error) {node('render-arrange-status').textContent=error.message;}
     }
 
     function transformSelection() {
       if (!selection.size || blocked() || (customPivot&&!transformable())) {
-        message('Select unlocked objects to transform.');
+        message(uiText('Select unlocked objects to transform.'));
         return;
       }
       const factor = Number(node('render-selection-scale').value), degrees = Number(node('render-selection-angle').value);
       if (!Number.isFinite(factor) || factor < .25 || factor > 4 || !Number.isFinite(degrees) || Math.abs(degrees) > 180) {
-        message('Use a scale from 0.25 to 4 and rotation from −180 to 180.');
+        message(uiText('Use a scale from 0.25 to 4 and rotation from −180 to 180.'));
         return;
       }
-      if(factor===1&&degrees===0){message('No transform applied.');return;}
+      if(factor===1&&degrees===0){message(uiText('No transform applied.'));return;}
       const items = chosen();
       const origin=pivotPoint();
       const cx = origin?.x ?? items.reduce((sum, o) => sum + o.x * 10, 0) / items.length;
@@ -4017,14 +4034,14 @@
         const clean = validate(updates, studio.catalog, assets());
         change(() => clean.forEach(value => Object.assign(objects().find(o => o.id === value.id), value)), 'transform selection');
       } catch (error) {
-        message(`Selection was not changed: ${error.message}`);
+        message(uiText('Selection was not changed: {reason}', {reason: error.message}));
       }
     }
 
     function copySelection() {
       if (!current() || blocked()) return;
       if (objects().length + selection.size > MAX_OBJECTS) {
-        message(`Copying this selection would exceed ${MAX_OBJECTS} objects.`); return;
+        message(uiText('Copying this selection would exceed {count} objects.', {count: MAX_OBJECTS})); return;
       }
       change(() => {
         const copies = groupTools.remap(clone(chosen()),()=>crypto.randomUUID(),groupScope.length).map(item => ({...item,id:crypto.randomUUID(),
@@ -4106,24 +4123,26 @@
         let current = '';
         for (const [index, file] of files.entries()) {
           current = file.name;
-          node('render-art-status').textContent = `Preparing artwork ${index + 1} of ${files.length}…`;
+          node('render-art-status').textContent = uiText('Preparing artwork {number} of {count}…', {number: index + 1, count: files.length});
           const asset = await artTools.importImage(file, doc, upload);
           if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
           if (known.has(asset.data)) continue;
           known.add(asset.data); incoming.push(asset); total += artTools.bytes([asset]);
-          if (assets().length + incoming.length > artTools.LIMITS.assets || total > artTools.LIMITS.totalBytes) throw Error(`This batch exceeds ${artTools.LIMITS.assets} assets or 8 MiB. No artwork was added; choose a smaller batch.`);
+          if (assets().length + incoming.length > artTools.LIMITS.assets || total > artTools.LIMITS.totalBytes) throw Error(uiText('This batch exceeds {count} assets or 8 MiB. No artwork was added; choose a smaller batch.', {count: artTools.LIMITS.assets}));
         }
         // Another import or metadata edit may have completed during decoding.
         const next = [...assets()];
         for (const asset of incoming) if (!next.some(existing => existing.data === asset.data)) next.push(asset);
         artTools.validate(next);
         const added = next.length - assets().length;
-        if (!added) { node('render-art-status').textContent = 'These images are already in the library.'; return; }
+        if (!added) { node('render-art-status').textContent = uiText('These images are already in the library.'); return; }
         change(() => {
           studio.appearance.assets = next;
           artId = next.at(-1).id;
         }, 'import artwork');
-        node('render-art-status').textContent = `Artwork imported: ${added} asset${added === 1 ? '' : 's'}. ${files.length - added} duplicate${files.length - added === 1 ? '' : 's'} reused. Undo removes this batch.${notes.length ? ' ' + notes.join(' ') : ''}`;
+        node('render-art-status').textContent = (added === 1 ? uiText('Artwork imported: 1 asset.') : uiText('Artwork imported: {count} assets.', {count: added}))
+          + ' ' + (files.length - added === 1 ? uiText('1 duplicate reused.') : uiText('{count} duplicates reused.', {count: files.length - added}))
+          + ' ' + uiText('Undo removes this batch.') + (notes.length ? ' ' + notes.join(' ') : '');
       } catch (error) {
         if (alive && owner === state.activeWorldId && appearance === studio.appearance) node('render-art-status').textContent = error.message;
       } finally {
@@ -4136,7 +4155,7 @@
       if (!file) return;
       const owner = state.activeWorldId, appearance = studio.appearance;
       try {
-        node('render-art-status').textContent = 'Reading art pack…';
+        node('render-art-status').textContent = uiText('Reading art pack…');
         if (file.size > artTools.LIMITS.fileBytes + artTools.PORTABLE.originalsBytes) throw Error('Art packs must be smaller than 16 MiB, plus 128 MiB of artwork originals.');
         const pack = JSON.parse(await file.text());
         if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
@@ -4153,7 +4172,9 @@
         }
         artTools.validate(next);
         change(() => { studio.appearance.assets = next; }, 'import artwork pack');
-        node('render-art-status').textContent = `Art pack imported. Identical images already in the library were reused.${kept ? ` ${kept} original${kept === 1 ? '' : 's'} came with it, for large stamps on big sheets.` : ''}${dropped ? ` ${dropped} image${dropped === 1 ? '' : 's'} arrived without ${dropped === 1 ? 'its' : 'their'} original and use${dropped === 1 ? 's' : ''} the working copy.` : ''}`;
+        node('render-art-status').textContent = uiText('Art pack imported. Identical images already in the library were reused.')
+          + (kept ? ' ' + (kept === 1 ? uiText('1 original came with it, for large stamps on big sheets.') : uiText('{count} originals came with it, for large stamps on big sheets.', {count: kept})) : '')
+          + (dropped ? ' ' + (dropped === 1 ? uiText('1 image arrived without its original and uses the working copy.') : uiText('{count} images arrived without their original and use the working copy.', {count: dropped})) : '');
       } catch (error) {
         if (alive && owner === state.activeWorldId && appearance === studio.appearance) node('render-art-status').textContent = error.message;
       } finally {
@@ -4189,7 +4210,7 @@
       grid.replaceChildren();
       for (const entry of entries) {
         const button=doc.createElement('button');button.type='button';button.className='render-kit-card';
-        button.dataset.kitId=entry.id;button.setAttribute('aria-label',`Load ${entry.name}`);
+        button.dataset.kitId=entry.id;button.setAttribute('aria-label',uiText('Load {name}',{name:entry.name}));
         const bounds=transforms.bounds(entry.structure.objects,1000), padding=20;
         const preview=svg('svg',{viewBox:`${bounds.left-padding} ${bounds.top-padding} ${bounds.right-bounds.left+padding*2} ${bounds.bottom-bounds.top+padding*2}`,
           'aria-hidden':'true',focusable:'false'},button);
@@ -4200,7 +4221,7 @@
             'stroke-width':item.width/(item.size*5),'stroke-linejoin':'round'},group);
         }
         const title=doc.createElement('strong');title.textContent=entry.name;button.append(title);
-        const detail=doc.createElement('span');detail.textContent=`${entry.description} ${entry.structure.objects.length} editable parts.`;button.append(detail);
+        const detail=doc.createElement('span');detail.textContent=`${entry.description} ${uiText('{count} editable parts.',{count:entry.structure.objects.length})}`;button.append(detail);
         grid.append(button);
       }
     }
@@ -4221,8 +4242,9 @@
     function structureStatus(note = '') {
       const status = node('render-structure-status');
       if (status) status.textContent = note || (structure
-        ? `${structure.name} · ${structure.objects.length} objects · ${structure.assets.length} images. ${mode() === 'structure' ? 'Click the canvas to place a copy. Escape exits placement.' : 'Ready to place.'}`
-        : 'Load a kit piece, saved structure or structure file. Loading does not change your map.');
+        ? uiText('{name} · {count} objects · {images} images.', {name: structure.name, count: structure.objects.length, images: structure.assets.length})
+          + ' ' + (mode() === 'structure' ? uiText('Click the canvas to place a copy. Escape exits placement.') : uiText('Ready to place.'))
+        : uiText('Load a kit piece, saved structure or structure file. Loading does not change your map.'));
       if (node('render-kit-status')) node('render-kit-status').textContent = status?.textContent || '';
       if (node('btn-structure-place')) node('btn-structure-place').disabled = !structure;
       if (node('btn-structure-center')) node('btn-structure-center').disabled = !structure;
@@ -4382,7 +4404,7 @@
         return;
       }
       if (objects().length + layout.length > MAX_OBJECTS) {
-        message(`This layout would exceed ${MAX_OBJECTS} objects.`);
+        message(uiText('This layout would exceed {count} objects.', {count: MAX_OBJECTS}));
         return;
       }
       const sceneLayers = ['scene', 'objects', ...(lighting().enabled ? ['lighting'] : []), 'scene_grid', 'captions'];
@@ -4505,7 +4527,7 @@
         const used = usedArt(), unused = assets().filter(asset => !used.has(asset.id));
         if (!unused.length) return;
         const candidates = new Set(unused.map(asset => asset.id)), owner = state.activeWorldId, appearance = studio.appearance;
-        confirmThen({title: `Remove ${unused.length} unused art assets?`, description: 'Used stamps and textures are kept, including hidden objects. Undo restores the removed library entries.', confirmLabel: 'Remove unused'},
+        confirmThen({title: unused.length === 1 ? uiText('Remove 1 unused art assets?') : uiText('Remove {count} unused art assets?', {count: unused.length}), description: 'Used stamps and textures are kept, including hidden objects. Undo restores the removed library entries.', confirmLabel: 'Remove unused'},
           () => { if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return; change(() => {
             const currentUsed = usedArt();
             studio.appearance.assets = assets().filter(asset => currentUsed.has(asset.id) || !candidates.has(asset.id));
@@ -4528,14 +4550,14 @@
       listen('render-art-import', 'change', importArtPack);
       listen('btn-art-delete', 'click', () => {
         if (objects().some(o => o.asset === artId || o.texture === artId)) {
-          node('render-art-status').textContent = 'This art is used by an object. Remove those objects or their texture before deleting it.';
+          node('render-art-status').textContent = uiText('This art is used by an object. Remove those objects or their texture before deleting it.');
           return;
         }
         const art = assets().find(a => a.id === artId);
         if (!art) return;
         confirmThen({
           eyebrow: 'Render Studio',
-          title: `Remove the art “${art.name || art.id}”?`,
+          title: uiText('Remove the art “{name}”?', {name: art.name || art.id}),
           description: 'It leaves this recipe. Import the file again to bring it back.',
           confirmLabel: 'Remove art',
         }, () => change(() => { studio.appearance.assets = assets().filter(a => a.id !== artId); }, 'remove artwork asset'));
@@ -4544,7 +4566,7 @@
         const art = assets().find(a => a.id === artId);
         if (!art) return;
         if (objects().length >= MAX_OBJECTS) {
-          message(`A composition can contain up to ${MAX_OBJECTS} objects.`); return;
+          message(uiText('A composition can contain up to {count} objects.', {count: MAX_OBJECTS})); return;
         }
         change(() => selectNewObject(newObject('art', {asset: art.id, name: art.name, size: 8})), 'place imported artwork');
       });
@@ -4587,7 +4609,7 @@
             whole = doc.createElement('option');
             whole.dataset.wholeSheet = '';
             whole.dataset.i18n = 'Whole sheet';
-            whole.textContent = 'Whole sheet';
+            whole.textContent = uiText('Whole sheet');
             zoom.prepend(whole);
           }
           if (!(Math.abs(Number(whole.value) - fit) <= .005)) {
@@ -4637,8 +4659,8 @@
         }, linked ? 'link future tangent moves' : 'unlink tangent moves')) {
           fields(); draw();
           node('render-curve-status').textContent = linked
-            ? 'Future moves link these tangents. Existing handles stay where they are.'
-            : 'Handles move independently. Existing handles stay where they are.';
+            ? uiText('Future moves link these tangents. Existing handles stay where they are.')
+            : uiText('Handles move independently. Existing handles stay where they are.');
         }
       });
       listen('render-curve-ring', 'change', event => {
@@ -4666,9 +4688,9 @@
                 activeVertex = action === 'split' ? anchor + 1 : Math.min(anchor, edited.rings[ring].length - 1);
                 node('render-object-mode').value = 'vertices'; fields(); draw();
                 node('render-curve-status').textContent = action === 'smooth' || action === 'straight'
-                  ? `Ring ${ring + 1} ${action==='smooth'?'bounded cubic handles enabled':'made straight'}. Undo restores the ring.` : action === 'split'
-                  ? `Ring ${ring + 1} segment after anchor ${anchor + 1} split at its ${curvedRing ? 'curve midpoint; both halves keep the curve' : 'straight midpoint'}. Undo restores the ring.`
-                  : `Ring ${ring + 1} anchor ${anchor + 1} removed${curvedRing ? '; one fitted curve now joins its neighbours' : ''}. Undo restores the ring.`;
+                  ? uiText(action==='smooth'?'Ring {ring} bounded cubic handles enabled. Undo restores the ring.':'Ring {ring} made straight. Undo restores the ring.', {ring: ring + 1}) : action === 'split'
+                  ? uiText(curvedRing ? 'Ring {ring} segment after anchor {anchor} split at its curve midpoint; both halves keep the curve. Undo restores the ring.' : 'Ring {ring} segment after anchor {anchor} split at its straight midpoint. Undo restores the ring.', {ring: ring + 1, anchor: anchor + 1})
+                  : uiText(curvedRing ? 'Ring {ring} anchor {anchor} removed; one fitted curve now joins its neighbours. Undo restores the ring.' : 'Ring {ring} anchor {anchor} removed. Undo restores the ring.', {ring: ring + 1, anchor: anchor + 1});
               }
             } catch (error) { node('render-curve-status').textContent = error.message; }
             return;
@@ -4691,17 +4713,17 @@
           const ids=new Set(values.map(item=>item.id));
           if((studio.appearance.structure_links||[]).some(link=>link.members.some(member=>ids.has(member.id))))throw Error('Unlink these polygons from their structure before combining them.');
           const operation=node('render-boolean-op').value,result=curves.booleanObjects(values,operation,canvasHeight());
-          if(objects().length-values.length+result.length>MAX_OBJECTS)throw Error('Boolean result exceeds the object limit.');
+          if(objects().length-values.length+result.length>MAX_OBJECTS)throw Error(uiText('Boolean result exceeds the object limit.'));
           const at=objects().findIndex(item=>ids.has(item.id));
           result.forEach(item=>{item.id=crypto.randomUUID();});
           if(change(()=>{
             const remaining=objects().filter(item=>!ids.has(item.id));remaining.splice(at,0,...result);studio.appearance.objects=remaining;
             selection.clear();result.forEach(item=>selection.add(item.id));selected=result[0]?.id||'';
           },'Boolean '+operation)){
-            const traced=values.some(item=>item.handles?.length||item.ring_handles?.some(h=>h.length))?' Curves were traced as short straight edges, so the result is straight-edged.':'';
-            fields();draw();node('render-curve-status').textContent=result.some(item=>item.rings?.length)
-              ? `${operation}: one compound polygon with ${result[0].rings.length} rings; holes stay transparent.${traced} Undo restores the originals.`
-              : `${operation}: ${result.length} polygon part(s).${traced} Undo restores the originals.`;
+            const traced=values.some(item=>item.handles?.length||item.ring_handles?.some(h=>h.length))?' '+uiText('Curves were traced as short straight edges, so the result is straight-edged.'):'';
+            fields();draw();node('render-curve-status').textContent=(result.some(item=>item.rings?.length)
+              ? uiText('{operation}: one compound polygon with {count} rings; holes stay transparent.',{operation,count:result[0].rings.length})
+              : uiText('{operation}: {count} polygon part(s).',{operation,count:result.length}))+traced+' '+uiText('Undo restores the originals.');
           }
         }catch(error){node('render-curve-status').textContent=error.message;}
       });
@@ -4710,7 +4732,7 @@
         if (!item || locked(item) || !item.masks.length) return;
         confirmThen({
           eyebrow: 'Render Studio',
-          title: `Clear ${item.masks.length} mask${item.masks.length === 1 ? '' : 's'} on this object?`,
+          title: item.masks.length === 1 ? uiText('Clear 1 mask on this object?') : uiText('Clear {count} masks on this object?', {count: item.masks.length}),
           description: 'The object shows whole again. Undo brings the masks back.',
           confirmLabel: 'Clear masks',
         }, () => change(() => { item.masks = []; }, 'clear object mask'));
@@ -4748,7 +4770,7 @@
       listen('render-group-controls','dragover',overGroupDrop);
       listen('render-group-controls','drop',finishGroupDrop);
       listen('render-group-controls','dragleave',event=>{const target=groupDropTarget(event);if(target&&!target.contains(event.relatedTarget))target.removeAttribute('data-group-drop');});
-      listen('render-group-controls','dragend',()=>{if(groupMoveDrag){const error=groupMoveDrag.lastError;groupMoveDrag=null;clearGroupDrop();node('render-group-move-status').textContent=error||'Group move cancelled. No artwork changed.';}});
+      listen('render-group-controls','dragend',()=>{if(groupMoveDrag){const error=groupMoveDrag.lastError;groupMoveDrag=null;clearGroupDrop();node('render-group-move-status').textContent=error||uiText('Group move cancelled. No artwork changed.');}});
       listen('btn-group-name','click',renameSelectedGroup);
       listen('render-group-hidden','change',event=>setGroupFlag('visible',event.target.checked));
       listen('render-group-locked','change',event=>setGroupFlag('locked',event.target.checked));
@@ -4766,7 +4788,7 @@
       listen('btn-group-parent','click',()=>leaveGroup());
       listen('btn-group-root','click',()=>leaveGroup(true));
       listen('btn-object-group', 'click', () => {
-        if(blocked()){message('Select unlocked objects to group.');return;}
+        if(blocked()){message(uiText('Select unlocked objects to group.'));return;}
         change(()=>{studio.appearance.objects=groupTools.group(objects(),chosen(),groupScope,crypto.randomUUID());},'group artwork');
       });
       listen('btn-object-ungroup', 'click', () => {
@@ -4817,7 +4839,7 @@
         const count = chosen().length;
         confirmThen({
           eyebrow: 'Render Studio',
-          title: `Delete ${count === 1 ? `“${current().name || 'this object'}”` : `${count} objects`}?`,
+          title: count === 1 ? uiText('Delete “{name}”?', {name: current().name || uiText('this object')}) : uiText('Delete {count} objects?', {count}),
           description: 'Undo brings them back.',
           confirmLabel: count === 1 ? 'Delete object' : 'Delete objects',
         }, deleteSelection);
@@ -4890,7 +4912,7 @@
       moveObject(id, dx, dy) {
         if (!objects().some(o => o.id === id) || !Number.isFinite(dx) || !Number.isFinite(dy)) return false;
         if (!selection.has(id)) select(id);
-        if (blocked()) { message('Locked artwork stays where it is. Unlock it in the plan to move it.'); return false; }
+        if (blocked()) { message(uiText('Locked artwork stays where it is. Unlock it in the plan to move it.')); return false; }
         const moved = change(() => {
           for (const item of chosen()) {
             item.x = Math.round(clamp(item.x + dx, 0, 100) * 10) / 10;

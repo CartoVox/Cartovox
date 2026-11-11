@@ -7,6 +7,9 @@
   'use strict';
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  // Interface text in the reader's language (web/interface-language.js).
+  const uiText = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const directionTools = typeof module !== 'undefined' && module.exports
     ? require('./render-art-directions.js') : globalThis.AtlasRenderArtDirections;
@@ -150,8 +153,9 @@
       const current = studio.appearance?.showcase_review;
       const saved = node('render-showcase-saved');
       if (saved) saved.textContent = matches.length
-        ? `${matches.length} retained ${brief.label} output${matches.length === 1 ? '' : 's'} for this map. Latest: ${matches[0].showcase_review.direction}, ${matches[0].showcase_review.verdict === 'ready' ? 'ready' : 'needs work'}.`
-        : `No retained ${brief.label} output for this map yet.`;
+        ? (matches.length === 1 ? uiText('1 retained {brief} output for this map.', {brief: brief.label}) : uiText('{count} retained {brief} outputs for this map.', {count: matches.length, brief: brief.label}))
+          + ' ' + uiText(matches[0].showcase_review.verdict === 'ready' ? 'Latest: {direction}, ready.' : 'Latest: {direction}, needs work.', {direction: matches[0].showcase_review.direction})
+        : uiText('No retained {brief} output for this map yet.', {brief: brief.label});
       if (current?.brief === brief.id) {
         node('render-showcase-verdict').value = current.verdict;
         node('render-showcase-notes').value = current.notes;
@@ -169,7 +173,8 @@
     function renderCohort(data) {
       const progress = data.progress || {};
       const summary = node('render-showcase-cohort-summary');
-      if (summary) summary.textContent = `${data.scope?.name || 'This cohort'}: ${progress.ready || 0} of ${progress.total || 6} ready · ${progress.needs_work || 0} need correction · ${progress.missing || 0} missing${data.truncated ? ' · older evidence omitted at the library limit' : ''}.`;
+      if (summary) summary.textContent = uiText(data.truncated ? '{scope}: {ready} of {total} ready · {fixes} need correction · {missing} missing · older evidence omitted at the library limit.' : '{scope}: {ready} of {total} ready · {fixes} need correction · {missing} missing.',
+        {scope: data.scope?.name || uiText('This cohort'), ready: progress.ready || 0, total: progress.total || 6, fixes: progress.needs_work || 0, missing: progress.missing || 0});
       const host = node('render-showcase-cohort-list');
       if (host) {
         host.replaceChildren();
@@ -182,7 +187,7 @@
           if (matchingContext) {
             title.type = 'button'; title.className = 'btn btn-ghost btn-sm';
             title.dataset.showcaseBrief = row.id;
-            title.title = `Review ${row.label} on this map`;
+            title.title = uiText('Review {brief} on this map', {brief: row.label});
           }
           title.textContent = row.label;
           const state = doc.createElement('span'); state.textContent = cohortState(row);
@@ -191,12 +196,13 @@
       }
       const next = node('render-showcase-next');
       if (next) {
-        if (!data.next) next.textContent = 'Cohort complete: all six briefs have at least one retained Ready output.';
+        if (!data.next) next.textContent = uiText('Cohort complete: all six briefs have at least one retained Ready output.');
         else {
           const here = (data.next.context === 'local') === Boolean(isLocal());
           const action = data.next.state === 'missing' ? 'Create and review' : 'Correct and review again';
-          next.textContent = `Next: ${action} ${data.next.label}${here ? ' in this workspace.' : data.next.context === 'local' ? ' in Scenes and encounter maps.' : ' in the linked World workspace.'}`;
-          if (data.next.evidence?.notes) next.textContent += ` Retained note: ${data.next.evidence.notes}`;
+          const where = here ? 'in this workspace.' : data.next.context === 'local' ? 'in Scenes and encounter maps.' : 'in the linked World workspace.';
+          next.textContent = uiText(`Next: ${action} {brief} ${where}`, {brief: data.next.label});
+          if (data.next.evidence?.notes) next.textContent += ' ' + uiText('Retained note: {note}', {note: data.next.evidence.notes});
         }
       }
       const gap = node('render-showcase-gap');
@@ -204,10 +210,11 @@
         const first = data.ranked_corrections?.[0];
         const weak = data.weakest_criterion;
         gap.textContent = first
-          ? `Evidence priority: ${first.label} (${first.count} unfinished review${first.count === 1 ? '' : 's'}).${weak ? ` Weakest shared score: ${weak.id} ${weak.average}/5.` : ''}`
+          ? (first.count === 1 ? uiText('Evidence priority: {area} (1 unfinished review).', {area: first.label}) : uiText('Evidence priority: {area} ({count} unfinished reviews).', {area: first.label, count: first.count}))
+            + (weak ? ' ' + uiText('Weakest shared score: {criterion} {average}/5.', {criterion: weak.id, average: weak.average}) : '')
           : progress.ready === progress.total
-            ? 'No unfinished correction area remains in the retained cohort.'
-            : 'Choose a main correction area when retaining each review; CartoVox will rank the repeated gap here.';
+            ? uiText('No unfinished correction area remains in the retained cohort.')
+            : uiText('Choose a main correction area when retaining each review; CartoVox will rank the repeated gap here.');
       }
     }
     async function loadCohort(force = false) {
@@ -219,7 +226,7 @@
       cohortOwner = key;
       const version = ++cohortVersion;
       const summary = node('render-showcase-cohort-summary');
-      if (summary) summary.textContent = 'Reading retained reviews across this showcase cohort…';
+      if (summary) summary.textContent = uiText('Reading retained reviews across this showcase cohort…');
       try {
         const parameter = kind === 'scene' ? 'scene_id' : 'world_id';
         const response = await request(`/api/showcase-cohort?${parameter}=${encodeURIComponent(identifier)}`);
@@ -227,7 +234,7 @@
         if (!response.ok) throw Error(data.error || 'Showcase progress could not be read.');
         if (alive && version === cohortVersion && cohortOwner === key) renderCohort(data);
       } catch (error) {
-        if (alive && version === cohortVersion && summary) summary.textContent = `${error.message} Refresh progress to retry.`;
+        if (alive && version === cohortVersion && summary) summary.textContent = `${error.message} ${uiText('Refresh progress to retry.')}`;
       }
     }
     function describe() {
@@ -238,11 +245,12 @@
       for (const text of brief.checklist) { const item = doc.createElement('li'); item.textContent = text; checklist.append(item); }
       const layers = brief.layers.map(id => studio.catalog.layers.find(item => item.id === id)?.label || id);
       node('render-showcase-scope').textContent = brief.context === 'local'
-        ? `Sets ${brief.scene.canvas} scene proportions, ${brief.scene.columns} ${brief.scene.grid}-grid columns, ${brief.scene.cell_size} ${brief.scene.unit} per cell, and enables ${layers.join(', ')}. Existing artwork, captions and lights stay editable; one starter light is added only when none exists.`
-        : `Uses ${brief.base} starting style and enables ${layers.join(', ')}. Saved geography, authored artwork, captions, textures and positions stay intact; unavailable saved-world ingredients are reported before export.`;
+        ? uiText('Sets {canvas} scene proportions, {columns} {grid}-grid columns, {cell} {unit} per cell, and enables {layers}. Existing artwork, captions and lights stay editable; one starter light is added only when none exists.',
+          {canvas: brief.scene.canvas, columns: brief.scene.columns, grid: brief.scene.grid, cell: brief.scene.cell_size, unit: brief.scene.unit, layers: layers.join(', ')})
+        : uiText('Uses {base} starting style and enables {layers}. Saved geography, authored artwork, captions, textures and positions stay intact; unavailable saved-world ingredients are reported before export.', {base: brief.base, layers: layers.join(', ')});
       if (!chosenDirection) chosenDirection = brief.recommended_direction;
       node('render-showcase-direction').value = chosenDirection;
-      node('render-showcase-recommendation').textContent = `Suggested starting direction: ${studio.catalog.art_directions.find(item => item.id === brief.recommended_direction)?.label || brief.recommended_direction}. Compare all three before deciding.`;
+      node('render-showcase-recommendation').textContent = uiText('Suggested starting direction: {direction}. Compare all three before deciding.', {direction: studio.catalog.art_directions.find(item => item.id === brief.recommended_direction)?.label || brief.recommended_direction});
       briefStatus();
     }
     function describeFocus() {
@@ -250,8 +258,8 @@
         item => item.id === node('render-showcase-focus')?.value);
       const help = node('render-showcase-focus-help');
       if (help) help.textContent = selected
-        ? `${selected.note} CartoVox ranks this choice with unfinished reviews across the six-map cohort.`
-        : 'Choose the one area that should drive the next editor improvement. The cohort ranks these choices across all six maps.';
+        ? `${selected.note} ${uiText('CartoVox ranks this choice with unfinished reviews across the six-map cohort.')}`
+        : uiText('Choose the one area that should drive the next editor improvement. The cohort ranks these choices across all six maps.');
     }
     function render() {
       const panel = node('render-showcase-review-panel');
@@ -296,7 +304,7 @@
       if (!brief || typeof previewBlob !== 'function' || !urls?.createObjectURL) return;
       const version = ++compareVersion;
       const snapshot = settings();
-      button.disabled = true; status.textContent = 'Drawing three comparable previews…'; revokePreviews();
+      button.disabled = true; status.textContent = uiText('Drawing three comparable previews…'); revokePreviews();
       try {
         const gallery = node('render-showcase-gallery');
         for (const direction of directionTools.validateCatalog(studio.catalog.art_directions)) {
@@ -313,7 +321,7 @@
           const note = doc.createElement('span'); note.textContent = direction.note;
           card.append(image, choice, title, note); gallery.append(card);
         }
-        status.textContent = 'Three temporary previews use the same content, brief and layers. Choose one below, score it, then retain the review.';
+        status.textContent = uiText('Three temporary previews use the same content, brief and layers. Choose one below, score it, then retain the review.');
       } catch (error) {
         if (alive && version === compareVersion) status.textContent = error.message;
       } finally { if (alive && version === compareVersion) button.disabled = false; }
@@ -322,7 +330,7 @@
       try {
         const brief = selectedBrief();
         apply(proposal(), `apply ${brief.label.toLowerCase()} brief`);
-        message(`${brief.label} setup applied. Undo restores the previous composition.`);
+        message(uiText('{brief} setup applied. Undo restores the previous composition.', {brief: brief.label}));
       } catch (error) { message(error.message); }
     }
     async function retain() {
@@ -341,7 +349,7 @@
         // The bundle's own progress line takes over once it has started.
         await Helpers.trackWork(() => renderSettings(value),
           {control: button, working: 'Starting the bundle…', notice: false}, doc);
-        node('render-showcase-status').textContent = 'Review saved with the map. The retained render bundle is being created; its manifest includes the scores and correction note.';
+        node('render-showcase-status').textContent = uiText('Review saved with the map. The retained render bundle is being created; its manifest includes the scores and correction note.');
       } catch (error) { message(error.message); }
       finally { if (alive) button.disabled = false; }
     }

@@ -14,6 +14,9 @@
   const MEMBER_KEYS='angle,fill,id,size,source,stroke,x,y';
   const ID=/^[a-zA-Z0-9_-]{1,80}$/,HEX=/^#[0-9a-fA-F]{6}$/,STRUCTURE=/^structure_[0-9a-f]{32}$/,DIGEST=/^[0-9a-f]{64}$/;
   const clone=Helpers.cloneJson;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
+    ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   function number(value,low,high,label){
     if(typeof value!=='number'||!Number.isFinite(value)||value<low||value>high)throw Error(`Linked copy ${label} must be a number from ${low} to ${high}.`);
     return value;
@@ -252,7 +255,7 @@
     function listen(id,event,fn){const el=node(id);if(!el)return;el.addEventListener(event,fn);listeners.push([el,event,fn]);}
     async function json(url,body){
       const response=await request(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
-      const value=await response.json();if(!response.ok)throw Error(value.error||'The structure library could not be reached.');return value;
+      const value=await response.json();if(!response.ok)throw Error(value.error||t('The structure library could not be reached.'));return value;
     }
     const track=(action,control)=>Helpers.trackWork(action,{control,region:node('structure-links-list'),
         notice:{title:'Still updating linked copies',detail:'Every saved map that holds a copy is read and saved again on this device; many maps take a moment.'}},doc);
@@ -275,15 +278,24 @@
       const missing=[...new Set(links().filter(link=>state(link).missing).map(link=>`“${link.name}”`))];
       if(missing.length&&noticed!==studio.appearance){
         noticed=studio.appearance;
-        message?.(`${missing.join(', ')} ${missing.length===1?'is':'are'} no longer in the structure library. Linked copies on this map keep drawing their last version; see Linked copies.`);
+        message?.(missing.length===1
+          ?t('{names} is no longer in the structure library. Linked copies on this map keep drawing their last version; see Linked copies.',{names:missing.join(', ')})
+          :t('{names} are no longer in the structure library. Linked copies on this map keep drawing their last version; see Linked copies.',{names:missing.join(', ')}));
       }
     }
     function state(link){
       const entry=library.get(link.structure);
-      if(!ready)return {text:'checking the library…',stale:false};
-      if(!entry)return {text:'no longer in the structure library; it keeps drawing its last version',missing:true};
-      if(entry.trashed)return {text:'in the library trash; it keeps drawing its last version',missing:true};
-      return entry.digest===link.digest?{text:'up to date'}:{text:'a newer version is in the library',stale:true};
+      if(!ready)return {text:t('checking the library…'),stale:false};
+      if(!entry)return {text:t('no longer in the structure library; it keeps drawing its last version'),missing:true};
+      if(entry.trashed)return {text:t('in the library trash; it keeps drawing its last version'),missing:true};
+      return entry.digest===link.digest?{text:t('up to date')}:{text:t('a newer version is in the library'),stale:true};
+    }
+    /* Which copies lost their library entry, in words. */
+    function missingText(missing){
+      const names=[...new Set(missing.map(item=>`“${item.name}”`))].join(', '),one=new Set(missing.map(item=>item.structure)).size===1;
+      return t(one
+        ?(missing.length===1?'{names} is no longer in the library; that copy keeps drawing its last version. Detach it to make a plain copy.':'{names} is no longer in the library; those copies keep drawing their last version. Detach them to make plain copies.')
+        :(missing.length===1?'{names} are no longer in the library; that copy keeps drawing its last version. Detach it to make a plain copy.':'{names} are no longer in the library; those copies keep drawing their last version. Detach them to make plain copies.'),{names});
     }
     function render(){
       if(!alive||!node('structure-links-panel'))return;
@@ -291,12 +303,14 @@
       if(!rows.some(link=>link.id===chosenLink))chosenLink=rows[0]?.id||'';
       list.replaceChildren();
       rows.forEach((link,index)=>{const option=doc.createElement('option');option.value=link.id;
-        option.textContent=`${link.name} · copy ${rows.filter((other,i)=>i<=index&&other.structure===link.structure).length} · ${state(link).text}`;list.append(option);});
+        option.textContent=`${link.name} · ${t('copy {number}',{number:rows.filter((other,i)=>i<=index&&other.structure===link.structure).length})} · ${state(link).text}`;list.append(option);});
       list.value=chosenLink;
       const link=current(),missing=rows.filter(item=>state(item).missing),stale=rows.filter(item=>state(item).stale);
       node('structure-links-info').textContent=!rows.length
-        ?'No linked copies on this map. Load a saved structure from the library below and place it to keep it linked.'
-        :`${rows.length} linked cop${rows.length===1?'y':'ies'} on this map${stale.length?` · ${stale.length} can be updated`:''}${missing.length?`. ${[...new Set(missing.map(item=>`“${item.name}”`))].join(', ')} ${new Set(missing.map(item=>item.structure)).size===1?'is':'are'} no longer in the library; ${missing.length===1?'that copy keeps':'those copies keep'} drawing ${missing.length===1?'its':'their'} last version. Detach ${missing.length===1?'it to make a plain copy':'them to make plain copies'}.`:'.'}`;
+        ?t('No linked copies on this map. Load a saved structure from the library below and place it to keep it linked.')
+        :(rows.length===1?t('1 linked copy on this map'):t('{count} linked copies on this map',{count:rows.length}))
+          +(stale.length?' · '+t('{count} can be updated',{count:stale.length}):'')
+          +(missing.length?'. '+missingText(missing):'.');
       const key=link?JSON.stringify([link.id,link.members.map(part=>objects().find(item=>item.id===part.id)).map(item=>item&&[item.x,item.y,item.size,item.angle]),link.tint,link.tint_strength]):'';
       if(key!==fieldsKey){
         fieldsKey=key;
@@ -344,7 +358,7 @@
       const before=studio.appearance,wanted=links().filter(link=>ids.includes(link.id));
       const specs=new Map();
       for(const link of wanted)if(!specs.has(link.structure))specs.set(link.structure,await latest(link));
-      if(!alive||before!==studio.appearance)throw Error('The map changed while the library was read. Choose Update again.');
+      if(!alive||before!==studio.appearance)throw Error(t('The map changed while the library was read. Choose Update again.'));
       let adjusted=0,count=0,skipped=[];
       const ok=change(()=>{
         for(const link of wanted){
@@ -355,7 +369,8 @@
           adjusted+=result.adjusted;count++;
         }
       },label);
-      if(ok)status(`Updated ${count} linked cop${count===1?'y':'ies'} on this map. Undo puts the earlier version back.${adjusted?' Some copies moved to stay on the sheet.':''}${skipped.length?` Skipped on a hidden or locked layer: ${skipped.join(', ')}.`:''}`);
+      if(ok)status((count===1?t('Updated 1 linked copy on this map. Undo puts the earlier version back.'):t('Updated {count} linked copies on this map. Undo puts the earlier version back.',{count}))
+        +(adjusted?' '+t('Some copies moved to stay on the sheet.'):'')+(skipped.length?' '+t('Skipped on a hidden or locked layer: {names}.',{names:skipped.join(', ')}):''));
       return ok;
     }
     /* Other saved maps: saved as new versions by the server, with an undo. */
@@ -364,17 +379,21 @@
       const result=await json('/api/structure-library',{action:'update-copies',id:structure,skip});
       const copies=result.changes.reduce((sum,row)=>sum+row.copies,0);
       remote=result.changes.length?result.changes:null;
-      return `${copies} cop${copies===1?'y':'ies'} in ${result.changes.length} other saved map${result.changes.length===1?'':'s'} updated${result.failed.length?`; not updated: ${result.failed.map(row=>`${row.name} (${row.error})`).join(', ')}`:''}.`;
+      const maps=result.changes.length,failed=result.failed.map(row=>`${row.name} (${row.error})`).join(', ');
+      const key=(copies===1?'1 copy':'{count} copies')+(maps===1?' in 1 other saved map updated':' in {maps} other saved maps updated')+(result.failed.length?'; not updated: {failed}.':'.');
+      return t(key,{count:copies,maps,failed});
     }
     async function offerEverywhere(structure,name){
       const here=links().filter(link=>link.structure===structure&&state(link).stale);
       const usage=await json('/api/structure-library',{action:'usage',id:structure,digest:library.get(structure)?.digest,skip:{owner:ownerId(),document:documentId()}});
       const elsewhere=usage.maps.filter(row=>row.stale);
       const copies=elsewhere.reduce((sum,row)=>sum+row.stale,0);
-      if(!here.length&&!elsewhere.length)return 'No other linked copies need updating.';
-      if(!confirm||!await confirm({eyebrow:'Linked copies',title:`Update copies of “${name}”?`,
-        description:`${here.length} other cop${here.length===1?'y':'ies'} on this map and ${copies} in ${elsewhere.length} other saved map${elsewhere.length===1?'':'s'} were placed from an earlier version. Updating keeps each copy's place, turn, size, tint and hand-picked colours; other changes to single parts are replaced. You can undo it.`,
-        confirmLabel:'Update copies'}))return 'Other linked copies were left as they are. Update them from Linked copies whenever you like.';
+      if(!here.length&&!elsewhere.length)return t('No other linked copies need updating.');
+      const offer=(here.length===1?'{here} other copy on this map':'{here} other copies on this map')+(elsewhere.length===1?' and {copies} in {maps} other saved map':' and {copies} in {maps} other saved maps')
+        +' were placed from an earlier version. Updating keeps each copy\'s place, turn, size, tint and hand-picked colours; other changes to single parts are replaced. You can undo it.';
+      if(!confirm||!await confirm({eyebrow:t('Linked copies'),title:t('Update copies of “{name}”?',{name}),
+        description:t(offer,{here:here.length,copies,maps:elsewhere.length}),
+        confirmLabel:t('Update copies')}))return t('Other linked copies were left as they are. Update them from Linked copies whenever you like.');
       if(!alive)return '';
       if(here.length)await updateHere(here.map(link=>link.id));
       return elsewhere.length?await updateElsewhere(structure):'';
@@ -387,34 +406,36 @@
         const result=transform(studio.appearance,link.id,{x:value('structure-link-x'),y:value('structure-link-y'),scale:value('structure-link-scale')/100,
           rotation:value('structure-link-rotation'),tint:node('structure-link-tint').value,strength:value('structure-link-tint-strength')/100},canvasHeight());
         if(change(()=>{studio.appearance.objects=result.objects;studio.appearance.structure_links=result.links;},'move linked structure copy'))
-          status(`Moved ${link.name}. The copy keeps this place, turn, size and tint when it is updated.`);
+          status(t('Moved {name}. The copy keeps this place, turn, size and tint when it is updated.',{name:link.name}));
       }catch(error){status(error.message);}
     }
     function detachChosen(){
       const link=current();if(!link)return;
       if(change(()=>{studio.appearance.structure_links=detach(links(),link.id);},'detach linked structure copy'))
-        status(`Detached ${link.name}. Its parts stay on the map as a plain copy that library changes no longer reach.`);
+        status(t('Detached {name}. Its parts stay on the map as a plain copy that library changes no longer reach.',{name:link.name}));
     }
     /* Save a copy's parts, and any selected objects, over its library entry. */
     function saveToLibrary(){return run(async()=>{
       const link=current();if(!link)return;
-      const entry=library.get(link.structure);if(!entry||entry.trashed)throw Error('That structure is not in the library to save over.');
+      const entry=library.get(link.structure);if(!entry||entry.trashed)throw Error(t('That structure is not in the library to save over.'));
       const members=new Set(link.members.map(part=>part.id));
       const extra=chosen().filter(item=>!members.has(item.id)&&!linkOf(links(),item.id));
       const items=objects().filter(item=>members.has(item.id)||extra.includes(item));
       const spec=validateStructure(capture(studio.appearance,link.id,items,canvasHeight()));
-      if(confirm&&!await confirm({eyebrow:'Structure library',title:`Save this copy over “${entry.name}”?`,
-        description:`The saved structure takes this copy's ${items.length} parts${extra.length?`, including ${extra.length} selected object${extra.length===1?'':'s'} that join it`:''}. Its name and tags stay. Other linked copies change only when you update them.`,
-        confirmLabel:'Save over the structure'}))return;
+      if(confirm&&!await confirm({eyebrow:t('Structure library'),title:t('Save this copy over “{name}”?',{name:entry.name}),
+        description:t(!extra.length?'The saved structure takes this copy\'s {count} parts. Its name and tags stay. Other linked copies change only when you update them.'
+          :extra.length===1?'The saved structure takes this copy\'s {count} parts, including 1 selected object that join it. Its name and tags stay. Other linked copies change only when you update them.'
+          :'The saved structure takes this copy\'s {count} parts, including {extra} selected objects that join it. Its name and tags stay. Other linked copies change only when you update them.',{count:items.length,extra:extra.length}),
+        confirmLabel:t('Save over the structure')}))return;
       if(!alive)return;
-      status('Saving the structure to the library…');
+      status(t('Saving the structure to the library…'));
       const saved=await json('/api/structure-library',{action:'replace',id:entry.id,revision:entry.revision,structure:spec,owner:ownerId()});
       library.set(entry.id,saved.entry);libraryChanged();
       const where=recentred(pose(link,objects(),canvasHeight()),spec,canvasHeight());
       const result=update(studio.appearance,link.id,validateStructure({...spec,name:saved.entry.name}),saved.entry.digest,{height:canvasHeight(),absorb:extra.map(item=>item.id),where});
       change(()=>{studio.appearance.objects=result.objects;studio.appearance.assets=result.assets;studio.appearance.structure_links=result.links;},'save linked copy to the library');
       const note=await offerEverywhere(entry.id,saved.entry.name);
-      status(`Saved over “${saved.entry.name}” in the library. ${note}`.trim());
+      status(`${t('Saved over “{name}” in the library.',{name:saved.entry.name})} ${note}`.trim());
     },node('btn-structure-link-save'));}
     function init(){
       if(!node('structure-links-panel'))return;
@@ -428,7 +449,7 @@
       listen('btn-structure-links-undo-remote','click',()=>run(async()=>{
         if(!remote)return;
         const result=await json('/api/structure-library',{action:'undo-copies',changes:remote});remote=null;
-        status(`Put back the earlier version in ${result.restored.length} saved map${result.restored.length===1?'':'s'}${result.kept.length?`; left alone because they were saved since: ${result.kept.join(', ')}`:''}.`);
+        status(t((result.restored.length===1?'Put back the earlier version in 1 saved map':'Put back the earlier version in {count} saved maps')+(result.kept.length?'; left alone because they were saved since: {names}.':'.'),{count:result.restored.length,names:result.kept.join(', ')}));
       },node('btn-structure-links-undo-remote')));
       render();
     }

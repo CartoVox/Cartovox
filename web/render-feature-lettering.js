@@ -1,6 +1,9 @@
 /* Guided, saved-world feature labels that become ordinary editable captions. */
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderFeatureLettering=api;}(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
+    ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   const lettering=typeof module!=='undefined'&&module.exports?require('./render-lettering.js'):globalThis.AtlasRenderLettering;
   const GROUPS=['regions','terrain','rivers','routes'];
   const IDENTIFIER=/^[a-zA-Z0-9:_-]{1,100}$/;
@@ -31,13 +34,13 @@
     function renderChoice(){
       const row=chosen(),input=node('render-feature-label-text'),evidence=node('render-feature-label-evidence');
       if(input)input.value=row?.caption.text||'';
-      if(evidence)evidence.textContent=row?`${row.description} This creates editable lettering only.`:'No saved feature is available in this group.';
+      if(evidence)evidence.textContent=row?`${row.description} ${t('This creates editable lettering only.')}`:t('No saved feature is available in this group.');
       renderAvailability();
     }
     function renderAvailability(){
       const row=chosen(),button=node('btn-render-feature-label');if(!button)return;
       button.disabled=!row;const copies=row?(studio.appearance?.page_labels||[]).filter(item=>item.source===row.id).length:0;
-      button.textContent=copies?`Add another label · ${copies} already on map`:'Add feature label';
+      button.textContent=copies?t('Add another label · {count} already on map',{count:copies}):t('Add feature label');
     }
     function renderCandidates(){
       const select=node('render-feature-label-select'),group=node('render-feature-label-group')?.value;if(!select)return;
@@ -52,7 +55,7 @@
       for(const row of data.groups){option(group,row.id,`${row.label} · ${row.count}`);group.lastElementChild.disabled=!row.count;}
       if([...group.options].some(item=>item.value===previous&&!item.disabled))group.value=previous;
       else group.value=data.groups.find(row=>row.count)?.id||data.groups[0]?.id||'';
-      const status=node('render-feature-label-status');if(status)status.textContent=data.total?`${data.total} saved feature paths are ready. Choose one, review its text, then add it as an editable label.`:'This world has no compatible saved feature paths.';
+      const status=node('render-feature-label-status');if(status)status.textContent=data.total?t('{count} saved feature paths are ready. Choose one, review its text, then add it as an editable label.',{count:data.total}):t('This world has no compatible saved feature paths.');
       renderCandidates();
     }
     async function load(force=false){
@@ -62,22 +65,22 @@
       if(!world){owner='';data=null;return;}
       if(!force&&owner===world&&data){renderAvailability();return;}
       owner=world;data=null;const current=++version,status=node('render-feature-label-status');
-      if(status)status.textContent='Reading saved regions, terrain, rivers and routes…';
+      if(status)status.textContent=t('Reading saved regions, terrain, rivers and routes…');
       try{
         const response=await request(`/api/worlds/${encodeURIComponent(world)}/render-studio/feature-labels`),raw=await response.json();
         if(!response.ok)throw Error(raw.error||'Saved feature lettering could not load.');
         if(!alive||current!==version||state.activeWorldId!==world)return;
         data=validate(raw);renderData();
-      }catch(error){if(alive&&current===version&&status)status.textContent=`${error.message} Reopen the map to retry.`;}
+      }catch(error){if(alive&&current===version&&status)status.textContent=`${error.message} ${t('Reopen the map to retry.')}`;}
     }
     function init(){
       node('render-feature-label-group')?.addEventListener('change',renderCandidates);
       node('render-feature-label-select')?.addEventListener('change',renderChoice);
       node('btn-render-feature-label')?.addEventListener('click',()=>{
         const row=chosen(),input=node('render-feature-label-text');if(!row||!input)return;
-        const text=input.value.trim();if(!text){input.setCustomValidity('Enter the label text.');input.reportValidity();input.setCustomValidity('');return;}
+        const text=input.value.trim();if(!text){input.setCustomValidity(t('Enter the label text.'));input.reportValidity();input.setCustomValidity('');return;}
         try{onAdd(lettering.validate([{...row.caption,text}])[0],row);renderAvailability();
-          node('render-feature-label-status').textContent=`Added “${text}” from ${row.label}. The saved feature and canonical name are unchanged.`;
+          node('render-feature-label-status').textContent=t('Added “{text}” from {feature}. The saved feature and canonical name are unchanged.',{text,feature:row.label});
         }catch(error){node('render-feature-label-status').textContent=error.message;}
       });
     }

@@ -4,6 +4,9 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderClips=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const uiText=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
+    ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   const MAX_MASKS=32,MAX_POINTS=256,MAX_RINGS=32,MAX_VERTICES=1024,MAX_COMPOUND_VERTICES=8192,LOW=-100,HIGH=200;
   const curves=typeof module!=='undefined'&&module.exports?require('./render-curves.js'):globalThis.AtlasRenderCurves;
   const IDENTIFIER=/^[a-zA-Z0-9_-]{1,80}$(?![\s\S])/;
@@ -95,7 +98,7 @@
     function sync(){
       const list=node('render-clip-mask');if(!list)return;
       if(!masks().some(m=>m.id===chosen))chosen=masks().at(-1)?.id||'';
-      list.replaceChildren(...masks().map(m=>{const o=doc.createElement('option');o.value=m.id;const n=users(m.id);o.textContent=`${m.name} · ${n?`clips ${n}`:'unused'}`;return o;}));
+      list.replaceChildren(...masks().map(m=>{const o=doc.createElement('option');o.value=m.id;const n=users(m.id);o.textContent=`${m.name} · ${n?uiText('clips {count}',{count:n}):uiText('unused')}`;return o;}));
       list.value=chosen;list.disabled=!masks().length;
       const item=ctx.current(),selected=ctx.chosen(),group=ctx.selectedGroupId(),blocked=ctx.blocked();
       node('btn-clip-save').disabled=!item||item.kind==='art'||masks().length>=MAX_MASKS;
@@ -110,7 +113,7 @@
         const geometry=ctx.geometry(item),id=ctx.uuid(),name=node('render-clip-name').value.trim()||`Mask ${masks().length+1}`;
         if(ctx.change(()=>{ctx.appearance().clip_masks=[...masks(),{id,name,...geometry}];},'save clipping mask')){
           chosen=id;node('render-clip-name').value='';sync();
-          status(`${name} saved from ${item.name}.${item.ring_handles?.some(h=>h.length)?' Its curves were traced as short straight edges, so the mask is straight-edged.':''} Clip objects or a group to it; the shape itself is unchanged and can be deleted.`);
+          status(uiText('{name} saved from {source}.',{name,source:item.name})+(item.ring_handles?.some(h=>h.length)?' '+uiText('Its curves were traced as short straight edges, so the mask is straight-edged.'):'')+' '+uiText('Clip objects or a group to it; the shape itself is unchanged and can be deleted.'));
         }
       }catch(error){status(error.message);}
     }
@@ -118,12 +121,12 @@
       const target=mask(),selected=ctx.chosen();if(!target||!selected.length)return;
       const ids=new Set(selected.map(o=>o.id));
       if(ctx.change(()=>ctx.objects().forEach(o=>{if(ids.has(o.id))o.clip=target.id;}),'clip artwork to a mask'))
-        status(`${selected.length} object${selected.length===1?'':'s'} cut to ${target.name}. Undo takes it back.`);
+        status(selected.length===1?uiText('1 object cut to {mask}. Undo takes it back.',{mask:target.name}):uiText('{count} objects cut to {mask}. Undo takes it back.',{count:selected.length,mask:target.name}));
     }
     function clipGroup(){
       const target=mask(),group=ctx.selectedGroupId();if(!target||!group)return;
       if(ctx.change(()=>{const flags={...(ctx.appearance().object_groups||{})};flags[group]={visible:true,locked:false,...(flags[group]||{}),clip:target.id};ctx.appearance().object_groups=flags;},'clip artwork group to a mask'))
-        status(`The selected group is drawn as one picture and cut to ${target.name}. Undo takes it back.`);
+        status(uiText('The selected group is drawn as one picture and cut to {mask}. Undo takes it back.',{mask:target.name}));
     }
     function release(){
       const selected=new Set(ctx.chosen().map(o=>o.id)),group=ctx.selectedGroupId();
@@ -132,12 +135,12 @@
         const flags={...(ctx.appearance().object_groups||{})};
         if(group&&flags[group]){const {clip,...rest}=flags[group];flags[group]=rest;}
         ctx.appearance().object_groups=flags;
-      },'remove clipping'))status('Clipping removed from the selection. The saved mask is kept for other artwork.');
+      },'remove clipping'))status(uiText('Clipping removed from the selection. The saved mask is kept for other artwork.'));
     }
     function rename(){
       const target=mask(),name=node('render-clip-name').value.trim();if(!target)return;
-      if(!name){status('Type the new name in Mask name first.');return;}
-      if(ctx.change(()=>{ctx.appearance().clip_masks=masks().map(m=>m.id===target.id?{...m,name}:m);},'rename clipping mask')){node('render-clip-name').value='';status(`Mask renamed ${name}.`);}
+      if(!name){status(uiText('Type the new name in Mask name first.'));return;}
+      if(ctx.change(()=>{ctx.appearance().clip_masks=masks().map(m=>m.id===target.id?{...m,name}:m);},'rename clipping mask')){node('render-clip-name').value='';status(uiText('Mask renamed {name}.',{name}));}
     }
     function remove(){
       const target=mask();if(!target)return;const count=users(target.id);
@@ -146,7 +149,7 @@
         ctx.objects().forEach(o=>{if(o.clip===target.id)o.clip='';});
         const flags={};for(const [id,f] of Object.entries(ctx.appearance().object_groups||{})){if(f.clip===target.id){const {clip,...rest}=f;flags[id]=rest;}else flags[id]=f;}
         ctx.appearance().object_groups=flags;
-      },'delete clipping mask'))status(`${target.name} deleted${count?`; ${count} clipped item${count===1?' is':'s are'} drawn whole again`:''}. Undo brings it back.`);
+      },'delete clipping mask'))status(!count?uiText('{mask} deleted. Undo brings it back.',{mask:target.name}):count===1?uiText('{mask} deleted; 1 clipped item is drawn whole again. Undo brings it back.',{mask:target.name}):uiText('{mask} deleted; {count} clipped items are drawn whole again. Undo brings it back.',{mask:target.name,count}));
     }
     /* An editor guide only: the chosen mask's outline, never saved or exported. */
     function overlay(svg,stage,height){

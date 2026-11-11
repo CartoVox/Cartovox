@@ -2,6 +2,9 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderGroups=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
+    ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   const MAX_DEPTH=8;
   const path=item=>item.group_path?.length?[...item.group_path]:item.group?[item.group]:[];
   const inside=(item,scope=[])=>scope.every((id,i)=>path(item)[i]===id);
@@ -66,7 +69,7 @@
   function catalogue(items){
     const rows=new Map(),children=new Map();
     for(const item of items)path(item).forEach((id,i)=>{if(!rows.has(id)){const chain=path(item).slice(0,i+1),row={id,path:chain,name:names(item)[i],index:rows.size+1,items:[]};rows.set(id,row);const parent=chain.at(-2)||'';if(!children.has(parent))children.set(parent,[]);children.get(parent).push(row);}rows.get(id).items.push(item);});
-    const result=[];function visit(parent){for(const row of children.get(parent)||[]){row.title=row.name||'Group '+row.index;row.breadcrumb=row.path.map(id=>rows.get(id).name||'Group '+rows.get(id).index).join(' › ');result.push(row);visit(row.id);}}visit('');return result;
+    const result=[];function visit(parent){for(const row of children.get(parent)||[]){row.title=row.name||t('Group {number}',{number:row.index});row.breadcrumb=row.path.map(id=>rows.get(id).name||t('Group {number}',{number:rows.get(id).index})).join(' › ');result.push(row);visit(row.id);}}visit('');return result;
   }
   function navigation(items,collapsed=new Set(),query='') {
     const rows=catalogue(items),siblings=new Map();

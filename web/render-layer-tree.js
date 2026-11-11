@@ -10,6 +10,9 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasLayerTree=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
+    ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   const MAX_DEPTH=8;
   const chainOf=item=>item.group_path?.length?[...item.group_path]:item.group?[item.group]:[];
   const layerOf=item=>item.layer??'base';
@@ -21,7 +24,7 @@
     const named=new Map(),number=new Map();
     for(const item of items)chainOf(item).forEach((id,i)=>{if(!number.has(id))number.set(id,number.size+1);const name=item.group_names?.[i];if(name&&!named.has(id))named.set(id,name);});
     for(const box of containers(groups)){if(!number.has(box.id))number.set(box.id,number.size+1);if(box.name)named.set(box.id,box.name);}
-    return {name:id=>named.get(id)||'',title:id=>named.get(id)||`Group ${number.get(id)}`};
+    return {name:id=>named.get(id)||'',title:id=>named.get(id)||t('Group {number}',{number:number.get(id)})};
   }
   function tree(items,layers,groups={}){
     const {title}=titles(items,groups),result=[];
@@ -56,26 +59,26 @@
   /* Where a row lands: `above` or `below` another row among its siblings, or
      `inside` a group or layer, on top of what is there. */
   function move({objects,groups={},layers},sourceKey,targetKey,where){
-    if(!['above','below','inside'].includes(where))throw Error('Choose above, below or inside a row.');
+    if(!['above','below','inside'].includes(where))throw Error(t('Choose above, below or inside a row.'));
     const nodes=tree(objects,layers,groups),source=find(nodes,sourceKey)?.node,target=find(nodes,targetKey)?.node;
-    if(!source||!target)throw Error('That row is no longer in the tree. Try the move again.');
+    if(!source||!target)throw Error(t('That row is no longer in the tree. Try the move again.'));
     if(source.key===target.key)return null;
     if(source.kind==='layer'){
-      if(target.kind!=='layer'||where==='inside')throw Error('Drop a layer above or below another layer.');
+      if(target.kind!=='layer'||where==='inside')throw Error(t('Drop a layer above or below another layer.'));
       const rest=layers.filter(layer=>layer.id!==source.id),at=rest.findIndex(layer=>layer.id===target.id);
       // The tree lists the top layer first, so above means later in the stack.
       rest.splice(where==='above'?at+1:at,0,layers.find(layer=>layer.id===source.id));
       return {objects,object_groups:groups,object_layers:rest};
     }
-    if(where==='inside'&&target.kind==='object')throw Error('Drop onto a group or a layer, or above or below an object.');
+    if(where==='inside'&&target.kind==='object')throw Error(t('Drop onto a group or a layer, or above or below an object.'));
     const into=where==='inside'||target.kind==='layer';
     const parent=into?target.path:target.kind==='object'?target.path:target.path.slice(0,-1),layer=target.layer;
-    if(source.kind==='group'&&parent.includes(source.id))throw Error('A group cannot move into itself or one of its own groups.');
+    if(source.kind==='group'&&parent.includes(source.id))throw Error(t('A group cannot move into itself or one of its own groups.'));
     const {name}=titles(objects,groups);
     if(source.kind==='group'&&source.empty){
       // An empty group moves as its own record, with the empty groups inside it.
       const flags={...groups},prefix=parent.length+1+[...containers(groups)].reduce((deepest,box)=>box.parents.includes(source.id)?Math.max(deepest,box.parents.length-box.parents.indexOf(source.id)):deepest,0);
-      if(prefix>MAX_DEPTH)throw Error('This move would go deeper than eight group levels.');
+      if(prefix>MAX_DEPTH)throw Error(t('This move would go deeper than eight group levels.'));
       flags[source.id]={...flags[source.id],parents:[...parent],layer};
       for(const box of containers(groups))if(box.parents.includes(source.id))flags[box.id]={...flags[box.id],parents:[...parent,...box.parents.slice(box.parents.indexOf(source.id))],layer};
       return {objects,object_groups:flags,object_layers:layers};
@@ -83,7 +86,7 @@
     const moving=new Set(leaves(source)),cut=source.kind==='group'?source.path.length-1:null;
     const place=item=>{
       const chain=cut===null?[...parent]:[...parent,...chainOf(item).slice(cut)];
-      if(chain.length>MAX_DEPTH)throw Error('This move would go deeper than eight group levels.');
+      if(chain.length>MAX_DEPTH)throw Error(t('This move would go deeper than eight group levels.'));
       const labels=chain.map(id=>name(id));
       return {...item,layer,group:chain[0]||'',group_path:chain.length>1?chain:[],group_names:labels.some(Boolean)?labels:[]};
     };
@@ -100,7 +103,7 @@
   /* The focused row one step up or down among its siblings. */
   function nudge(state,key,direction){
     const nodes=tree(state.objects,state.layers,state.groups||{}),hit=find(nodes,key);
-    if(!hit)throw Error('That row is no longer in the tree.');
+    if(!hit)throw Error(t('That row is no longer in the tree.'));
     const index=hit.siblings.indexOf(hit.node),next=hit.siblings[index+(direction<0?-1:1)];
     if(!next)return null;
     return move(state,key,next.key,direction<0?'above':'below');
@@ -149,9 +152,9 @@
     }
     function describe(row){
       const inside=members(row),hidden=inside.filter(item=>!ctx.visible(item)).length,locks=inside.filter(ctx.locked).length;
-      if(row.kind==='object')return `${ctx.symbol(row.item)}${hidden?' · hidden':''}${locks?' · locked':''}`;
-      if(row.empty)return 'Empty group';
-      return `${inside.length} object${inside.length===1?'':'s'}${hidden?` · ${hidden} hidden`:''}${locks?` · ${locks} locked`:''}`;
+      if(row.kind==='object')return `${ctx.symbol(row.item)}${hidden?' · '+t('hidden'):''}${locks?' · '+t('locked'):''}`;
+      if(row.empty)return t('Empty group');
+      return (inside.length===1?t('1 object'):t('{count} objects',{count:inside.length}))+(hidden?' · '+t('{count} hidden',{count:hidden}):'')+(locks?' · '+t('{count} locked',{count:locks}):'');
     }
     /* A row drawn as it was last time keeps its element: a long tree redraws
        its window on every selection, and new elements cost a restyle each. */
@@ -175,8 +178,8 @@
       const toggle=doc.createElement('span');toggle.className='group-disclosure';toggle.setAttribute('aria-hidden','true');
       toggle.textContent=row.children.length?(collapsed.has(row.key)?'▸':'▾'):'·';if(row.children.length)toggle.dataset.treeToggle='';
       const label=doc.createElement('span'),title=doc.createElement('strong'),more=doc.createElement('span');
-      title.textContent=row.kind==='layer'?`${row.title} (layer)`:row.title;more.className='group-row-detail';more.textContent=detail(row);
-      label.append(title,more);el.append(toggle,label);el.title=row.kind==='layer'?'Drawing layer':row.path.map(id=>model().names.title(id)).join(' › ')||'Top level';
+      title.textContent=row.kind==='layer'?t('{name} (layer)',{name:row.title}):row.title;more.className='group-row-detail';more.textContent=detail(row);
+      label.append(title,more);el.append(toggle,label);el.title=row.kind==='layer'?t('Drawing layer'):row.path.map(id=>model().names.title(id)).join(' › ')||t('Top level');
       return el;
     }
     function spacer(rows){const el=doc.createElement('div');el.dataset.treeSpacer='';el.setAttribute('aria-hidden','true');el.style.height=rows*ROW_HEIGHT+'px';return el;}
@@ -235,19 +238,19 @@
       const layer=id=>ctx.layers().find(value=>value.id===id);
       const items=node=>leaves(node).map(id=>ctx.objects().find(item=>item.id===id)).filter(Boolean);
       if(source.kind==='layer')return '';
-      if(items(source).some(ctx.locked)||layer(source.layer)?.locked)return 'Unlock the artwork and its drawing layer before moving it.';
-      if(layer(target.layer)?.locked||(target.kind!=='layer'&&items(target).some(ctx.locked)))return 'Unlock the destination group and its drawing layer first.';
+      if(items(source).some(ctx.locked)||layer(source.layer)?.locked)return t('Unlock the artwork and its drawing layer before moving it.');
+      if(layer(target.layer)?.locked||(target.kind!=='layer'&&items(target).some(ctx.locked)))return t('Unlock the destination group and its drawing layer first.');
       return '';
     }
     function apply(result,label,text){
-      if(!result){status('Already there. Nothing moved.');return;}
+      if(!result){status(t('Already there. Nothing moved.'));return;}
       if(ctx.change(()=>{const a=ctx.appearance();a.objects=result.objects;a.object_groups=result.object_groups;a.object_layers=result.object_layers;},label))status(text);
     }
     function moveRows(sourceKey,targetKey,where){
       const source=locate(sourceKey),target=locate(targetKey);if(!source||!target)return;
       const refused=refusal(source,target);if(refused){status(refused);return;}
       try{apply(move(state(),sourceKey,targetKey,where),source.kind==='layer'?'restack drawing layer':'move in layer tree',
-        `${source.title} moved ${where==='inside'?'into':where} ${target.title}. Undo puts it back.`);}
+        t({inside:'{name} moved into {target}. Undo puts it back.',above:'{name} moved above {target}. Undo puts it back.',below:'{name} moved below {target}. Undo puts it back.'}[where]||`${source.title} moved ${where} ${target.title}. Undo puts it back.`,{name:source.title,target:target.title}));}
       catch(error){status(error.message);}
     }
     function where(event,row){
@@ -260,10 +263,10 @@
     function over(event){
       const row=event.target.closest('[data-tree-key]');if(!dragging||!row)return;
       event.preventDefault();const place=where(event,row),source=locate(dragging),target=locate(row.dataset.treeKey);
-      let error=!source||!target?'That row is no longer in the tree.':refusal(source,target);
+      let error=!source||!target?t('That row is no longer in the tree.'):refusal(source,target);
       if(!error&&dragging!==row.dataset.treeKey){try{move(state(),dragging,row.dataset.treeKey,place);}catch(e){error=e.message;}}
       clearDrop();row.dataset.treeDrop=error?'invalid':place;event.dataTransfer.dropEffect=error?'none':'move';
-      status(error||`Release to move ${place==='inside'?'into':place} ${target.title}.`);holdStatus(true);
+      status(error||t({inside:'Release to move into {target}.',above:'Release to move above {target}.',below:'Release to move below {target}.'}[place]||`Release to move ${place} ${target.title}.`,{target:target.title}));holdStatus(true);
     }
     function drop(event){
       const row=event.target.closest('[data-tree-key]');if(!dragging||!row)return;
@@ -287,10 +290,10 @@
         event.preventDefault();event.stopPropagation();const source=locate(el.dataset.treeKey);
         try{
           const result=nudge(state(),el.dataset.treeKey,event.key==='ArrowUp'?-1:1);
-          if(!result){status(`${source.title} is already at the ${event.key==='ArrowUp'?'top':'bottom'} of its group.`);return;}
+          if(!result){status(event.key==='ArrowUp'?t('{name} is already at the top of its group.',{name:source.title}):t('{name} is already at the bottom of its group.',{name:source.title}));return;}
           const hit=find(tree(ctx.objects(),ctx.layers(),ctx.appearance().object_groups||{}),el.dataset.treeKey),next=hit.siblings[hit.siblings.indexOf(hit.node)+(event.key==='ArrowUp'?-1:1)];
           const refused=refusal(source,next);if(refused){status(refused);return;}
-          focus=el.dataset.treeKey;apply(result,source.kind==='layer'?'restack drawing layer':'move in layer tree',`${source.title} moved ${event.key==='ArrowUp'?'up':'down'}. Undo puts it back.`);
+          focus=el.dataset.treeKey;apply(result,source.kind==='layer'?'restack drawing layer':'move in layer tree',event.key==='ArrowUp'?t('{name} moved up. Undo puts it back.',{name:source.title}):t('{name} moved down. Undo puts it back.',{name:source.title}));
           node('render-layer-tree').querySelector(`[data-tree-key="${CSS.escape(focus)}"]`)?.focus();
         }catch(error){status(error.message);}
         return;
@@ -312,25 +315,25 @@
     function addGroup(){
       const row=locate(focus),inGroup=row&&row.kind==='group',layer=inGroup?row.layer:row?.layer||ctx.activeLayer();
       const target=ctx.layers().find(value=>value.id===layer);
-      if(!target||target.locked||!target.visible){status('Choose a visible, unlocked drawing layer for the new group.');return;}
+      if(!target||target.locked||!target.visible){status(t('Choose a visible, unlocked drawing layer for the new group.'));return;}
       const name=node('render-tree-group-name').value.trim(),id=ctx.uuid();
       if(ctx.change(()=>{ctx.appearance().object_groups=addEmpty(ctx.appearance().object_groups||{},{id,name,parents:inGroup?row.path:[],layer});},'add empty group')){
         focus=`group:${layer}:${id}`;node('render-tree-group-name').value='';sync();
-        status(`${name||'A new group'} added${inGroup?` inside ${row.title}`:` to ${target.name}`}. Drag objects or groups onto it to fill it.`);
+        status(inGroup?t('{name} added inside {target}. Drag objects or groups onto it to fill it.',{name:name||t('A new group'),target:row.title}):t('{name} added to {target}. Drag objects or groups onto it to fill it.',{name:name||t('A new group'),target:target.name}));
       }
     }
     function removeGroup(){
       const row=locate(focus);if(!(row?.kind==='group'&&row.empty))return;
       if(ctx.change(()=>{const flags={...(ctx.appearance().object_groups||{})};delete flags[row.id];
         for(const box of containers(flags))if(box.parents.includes(row.id))flags[box.id]={...flags[box.id],parents:box.parents.filter(id=>id!==row.id)};
-        ctx.appearance().object_groups=flags;},'remove empty group'))status(`${row.title} removed. Undo brings it back.`);
+        ctx.appearance().object_groups=flags;},'remove empty group'))status(t('{name} removed. Undo brings it back.',{name:row.title}));
     }
     function listen(id,type,fn){const el=node(id);if(!el)return;el.addEventListener(type,fn);listeners.push([el,type,fn]);}
     function init(){
       listen('render-layer-tree','click',click);listen('render-layer-tree','keydown',key);
-      listen('render-layer-tree','dragstart',event=>{const row=event.target.closest('[data-tree-key]');if(!row)return;dragging=row.dataset.treeKey;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('application/x-cartovox-tree-row',dragging);status('Drop above or below a row to restack, or onto a group or layer to put it inside. Escape cancels.');holdStatus(true);});
+      listen('render-layer-tree','dragstart',event=>{const row=event.target.closest('[data-tree-key]');if(!row)return;dragging=row.dataset.treeKey;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('application/x-cartovox-tree-row',dragging);status(t('Drop above or below a row to restack, or onto a group or layer to put it inside. Escape cancels.'));holdStatus(true);});
       listen('render-layer-tree','dragover',over);listen('render-layer-tree','drop',drop);
-      listen('render-layer-tree','dragend',()=>{if(dragging){dragging=null;clearDrop();status('Move cancelled. Nothing changed.');}holdStatus(false);});
+      listen('render-layer-tree','dragend',()=>{if(dragging){dragging=null;clearDrop();status(t('Move cancelled. Nothing changed.'));}holdStatus(false);});
       listen('btn-tree-group-add','click',addGroup);listen('btn-tree-group-remove','click',removeGroup);
       listen('render-layer-tree-controls','toggle',sync);
       listen('render-layer-tree','scroll',scrolled);

@@ -364,22 +364,22 @@
       try {
         const raw = JSON.parse(storage?.getItem(key) || '{}');
         return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-      } catch (_) { message('Saved recipes could not be read. You can still import a recipe file.'); return {}; }
+      } catch (_) { message(t('Saved recipes could not be read. You can still import a recipe file.')); return {}; }
     }
     function readStore() { return unpackStore(readJson(STORAGE_KEY), readJson(ART_KEY)); }
     function saveStore(data, {quiet = false} = {}) {
       const trimmed = trimStore(data, readJson(ART_KEY));
       if (!trimmed.fits) {
-        message(`Saved recipes and their artwork exceed the ${Math.round(STORE_LIMIT / 1048576 * 10) / 10} MB this browser can keep. Remove a saved recipe or its custom art, or export a recipe file.`);
+        message(t('Saved recipes and their artwork exceed the {size} MB this browser can keep. Remove a saved recipe or its custom art, or export a recipe file.', {size: Math.round(STORE_LIMIT / 1048576 * 10) / 10}));
         return false;
       }
       try {
         if (!storage) throw new Error();
         storage.setItem(STORAGE_KEY, JSON.stringify(trimmed.store));
         storage.setItem(ART_KEY, JSON.stringify(trimmed.art));
-        if (trimmed.dropped && !quiet) message(`${trimmed.dropped} older last-composition${trimmed.dropped === 1 ? '' : 's'} were dropped to stay within browser storage.`);
+        if (trimmed.dropped && !quiet) message(trimmed.dropped === 1 ? t('1 older last-composition were dropped to stay within browser storage.') : t('{count} older last-compositions were dropped to stay within browser storage.', {count: trimmed.dropped}));
         return true;
-      } catch (_) { message('Local storage is unavailable or full. Export a recipe file to keep these settings.'); return false; }
+      } catch (_) { message(t('Local storage is unavailable or full. Export a recipe file to keep these settings.')); return false; }
     }
     let persisted = '';
     function record(name) {
@@ -430,14 +430,14 @@
         const saved = readStore();
         recipes = [];
         for (const value of (Array.isArray(saved.recipes) ? saved.recipes : []).slice(0, 50)) {
-          try { recipes.push(checked(value, catalog)); } catch (_) { message('An incompatible saved recipe was skipped.'); }
+          try { recipes.push(checked(value, catalog)); } catch (_) { message(t('An incompatible saved recipe was skipped.')); }
         }
         const recent = (Array.isArray(saved.recent) ? saved.recent : []).find(x => x && x.world === loadedWorld);
         // Every world starts with its own last composition, or the full-color defaults.
         let settings = {base: 'full', layers: catalog.bases.find(x => x.id === 'full').layers,
           appearance: clone(catalog.appearance_defaults), layer_order: catalog.layers.map(x => x.id), detail: 0};
         if (recent) {
-          try { settings = checked(recent.recipe, catalog).settings; } catch (_) { message('The last composition could not be restored; using defaults.'); }
+          try { settings = checked(recent.recipe, catalog).settings; } catch (_) { message(t('The last composition could not be restored; using defaults.')); }
         }
         Object.assign(studio, {base: settings.base, layers: [...settings.layers], appearance: settings.appearance,
           layerOrder: settings.layer_order, detail: settings.detail, textures: {}});
@@ -458,7 +458,7 @@
       node('render-base').value = studio.base;
       node('render-base-note').textContent = catalog.bases.find(x => x.id === studio.base)?.note || '';
       node('render-detail').value = studio.detail;
-      node('render-detail-val').textContent = studio.detail ? `${studio.detail.toFixed(2)} — invented grain` : 'off';
+      node('render-detail-val').textContent = studio.detail ? t('{value} — invented grain', {value: studio.detail.toFixed(2)}) : t('off');
       directionEditor.render(); showcaseEditor.render(); featureLetteringEditor.render(); renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render(); rampEditor.render();
     }
     let landmarkCatalog = [];
@@ -474,7 +474,7 @@
     function divisionChoices() {
       if (divisionPicker) return divisionPicker;
       const picker = doc.createElement('select');
-      picker.setAttribute('aria-label', 'Individual region or division'); picker.dataset.i18nAttrs = 'aria-label';
+      picker.setAttribute('aria-label', t('Individual region or division')); picker.dataset.i18nAttrs = 'aria-label';
       let group = null;
       for (const record of divisionCatalog) {
         /* Grouped under the world's own word for each level (States,
@@ -619,7 +619,7 @@
         if (id === 'divisions' && divisionCatalog.length) {
           /* One saved described region or political division at a time, the
              way an individual landmark is styled above. */
-          const pickerLabel = doc.createElement('label'); pickerLabel.textContent = 'Individual region or division';
+          const pickerLabel = doc.createElement('label'); pickerLabel.textContent = t('Individual region or division');
           pickerLabel.dataset.i18n = 'Individual region or division';
           const picker = divisionChoices();
           if (!divisionCatalog.some(record => record.id === selectedDivision)) selectedDivision = divisionCatalog[0].id;
@@ -644,7 +644,7 @@
               else input.value = individual[key] ?? (key === 'color' ? spec.color || '#547d9b' : '#8fa2c8');
               label.append(input); fieldset.append(label);
             }
-            const resetOne = doc.createElement('button'); resetOne.type = 'button'; resetOne.textContent = 'Use layer style';
+            const resetOne = doc.createElement('button'); resetOne.type = 'button'; resetOne.textContent = t('Use layer style');
             resetOne.dataset.i18n = 'Use layer style';
             resetOne.addEventListener('click', () => { const before = settings(); delete studio.appearance.division_styles[record.id]; history.record('reset division style', before, settings()); renderLayers(); update(); });
             fieldset.append(resetOne); controls.append(fieldset);
@@ -720,12 +720,13 @@
         let refusal='';
         if(object&&(!compound||ring)){try{lettering.copyPath(object,studio.catalog,ring?.index);}catch(error){refusal=error.message;}}
         if(button){
-          const label=ring?`Use Ring ${ring.index+1} boundary`:compound?'Select Active ring in Draw':'Use drawing path';
-          button.textContent=label;button.setAttribute('aria-label',`Caption ${Number(index)+1} ${label.toLowerCase()}`);
+          const number=Number(index)+1;
+          button.textContent=ring?t('Use Ring {ring} boundary',{ring:ring.index+1}):compound?t('Select Active ring in Draw'):t('Use drawing path');
+          button.setAttribute('aria-label',ring?t('Caption {number} use ring {ring} boundary',{number,ring:ring.index+1}):compound?t('Caption {number} select active ring in draw',{number}):t('Caption {number} use drawing path',{number}));
           button.disabled=!paths.length||(compound&&!ring)||Boolean(refusal);
         }
         const note=host.querySelector(`[data-caption-path-source="${index}"]`);
-        if(note){note.hidden=!compound&&!refusal;note.textContent=refusal||(!compound?'':ring?`Copy Ring ${ring.index+1} of ${ring.count} from ${object.name}: ${ring.anchors} anchors and its closing segment. Change Active ring under Draw and arrange to choose another boundary.`:`Select ${object.name} under Draw and arrange, then choose its Active ring. Only that boundary will be copied.`);}
+        if(note){note.hidden=!compound&&!refusal;note.textContent=refusal||(!compound?'':ring?t('Copy Ring {ring} of {count} from {name}: {anchors} anchors and its closing segment. Change Active ring under Draw and arrange to choose another boundary.',{ring:ring.index+1,count:ring.count,name:object.name,anchors:ring.anchors}):t('Select {name} under Draw and arrange, then choose its Active ring. Only that boundary will be copied.',{name:object.name}));}
       });
       host.querySelectorAll('[data-caption-align-object]').forEach(select=>{
         offerChoices(select,aligned,'Choose artwork');
@@ -884,18 +885,18 @@
       option(target, 'inset', t('Place inset map center'));
       studio.appearance.page_labels.forEach((caption, index) => {
         const values = {...lettering.DEFAULT,...caption};
-        option(target, `caption:${index}`, `Place caption: ${caption.text}`);
+        option(target, `caption:${index}`, t('Place caption: {text}', {text: caption.text}));
         const row = doc.createElement('div'); row.className = 'render-caption-row';
         const heading=doc.createElement('div');heading.className='render-caption-heading';
-        const title=doc.createElement('strong');title.textContent=`${lettering.ROLES[values.role]?.label||'Caption'} · ${values.text}`;heading.append(title);row.append(heading);
+        const title=doc.createElement('strong');title.textContent=`${t(lettering.ROLES[values.role]?.label||'Caption')} · ${values.text}`;heading.append(title);row.append(heading);
         const core=doc.createElement('div');core.className='render-caption-core';
-        const purposeLabel=doc.createElement('label');purposeLabel.textContent='Label purpose';
-        const purpose=doc.createElement('select');purpose.dataset.captionIndex=index;purpose.dataset.captionKey='role';purpose.setAttribute('aria-label',`Caption ${index+1} label purpose`);
-        for(const [id,spec]of Object.entries(lettering.ROLES))option(purpose,id,spec.label);purpose.value=values.role;purposeLabel.append(purpose);core.append(purposeLabel);
+        const purposeLabel=doc.createElement('label');purposeLabel.textContent=t('Label purpose');
+        const purpose=doc.createElement('select');purpose.dataset.captionIndex=index;purpose.dataset.captionKey='role';purpose.setAttribute('aria-label',t('Caption {number} label purpose',{number:index+1}));
+        for(const [id,spec]of Object.entries(lettering.ROLES))option(purpose,id,t(spec.label));purpose.value=values.role;purposeLabel.append(purpose);core.append(purposeLabel);
         for (const [key, name] of [['text', 'Caption'], ['x', 'Horizontal (%)'], ['y', 'Vertical (%)'], ['size', 'Text size']]) {
-          const field = doc.createElement('label'); field.textContent = name;
+          const field = doc.createElement('label'); field.textContent = t(name);
           const input = doc.createElement('input'); input.dataset.captionIndex = index; input.dataset.captionKey = key;
-          input.setAttribute('aria-label', `Caption ${index+1} ${name.toLowerCase()}`);
+          input.setAttribute('aria-label', t(`Caption {number} ${name.toLowerCase()}`, {number: index+1}));
           input.type = key === 'text' ? 'text' : 'number'; input.value = values[key]; input.required = true;
           if (key === 'text') input.maxLength = 160;
           else {
@@ -904,47 +905,47 @@
           }
           field.append(input); core.append(field);
         }
-        const fontLabel=doc.createElement('label');fontLabel.textContent='Typeface';
-        const font=doc.createElement('select');font.dataset.captionIndex=index;font.dataset.captionKey='font';font.setAttribute('aria-label',`Caption ${index+1} typeface`);
-        for(const [id,name]of [['layer','Use caption layer'],['serif','Serif'],['italic','Italic'],['display','Display']])option(font,id,name);
+        const fontLabel=doc.createElement('label');fontLabel.textContent=t('Typeface');
+        const font=doc.createElement('select');font.dataset.captionIndex=index;font.dataset.captionKey='font';font.setAttribute('aria-label',t('Caption {number} typeface',{number:index+1}));
+        for(const [id,name]of [['layer','Use caption layer'],['serif','Serif'],['italic','Italic'],['display','Display']])option(font,id,t(name));
         font.value=values.font;fontLabel.append(font);core.append(fontLabel);row.append(core);
         // Sit the caption with a piece of artwork: its name above a castle,
         // a note centred on a region, without reading percentages off a frame.
         const align=doc.createElement('div');align.className='render-caption-align';
-        const alignLabel=doc.createElement('label');alignLabel.textContent='Align to artwork';
-        const alignObject=doc.createElement('select');alignObject.dataset.captionAlignObject=index;alignObject.setAttribute('aria-label',`Caption ${index+1} artwork to align to`);
-        offerChoices(alignObject,aligned,'Choose artwork');
+        const alignLabel=doc.createElement('label');alignLabel.textContent=t('Align to artwork');
+        const alignObject=doc.createElement('select');alignObject.dataset.captionAlignObject=index;alignObject.setAttribute('aria-label',t('Caption {number} artwork to align to',{number:index+1}));
+        offerChoices(alignObject,aligned,t('Choose artwork'));
         alignLabel.append(alignObject);align.append(alignLabel);
-        const where=doc.createElement('select');where.dataset.captionAlignPlacement=index;where.setAttribute('aria-label',`Caption ${index+1} placement beside the artwork`);
-        for(const [id,label]of Object.entries(lettering.ALIGNMENTS))option(where,id,label);where.value='above';align.append(where);
-        const alignButton=doc.createElement('button');alignButton.type='button';alignButton.className='btn btn-ghost btn-sm';alignButton.dataset.captionAlign=index;alignButton.textContent='Align';
-        alignButton.setAttribute('aria-label',`Caption ${index+1} align to the chosen artwork`);alignButton.disabled=!aligned.length;align.append(alignButton);
+        const where=doc.createElement('select');where.dataset.captionAlignPlacement=index;where.setAttribute('aria-label',t('Caption {number} placement beside the artwork',{number:index+1}));
+        for(const [id,label]of Object.entries(lettering.ALIGNMENTS))option(where,id,t(label));where.value='above';align.append(where);
+        const alignButton=doc.createElement('button');alignButton.type='button';alignButton.className='btn btn-ghost btn-sm';alignButton.dataset.captionAlign=index;alignButton.textContent=t('Align');
+        alignButton.setAttribute('aria-label',t('Caption {number} align to the chosen artwork',{number:index+1}));alignButton.disabled=!aligned.length;align.append(alignButton);
         row.append(align);
-        const roleHelp=doc.createElement('p');roleHelp.className='side-note';roleHelp.textContent=lettering.ROLES[values.role]?.description||'';row.append(roleHelp);
-        const recommended=doc.createElement('button');recommended.type='button';recommended.className='btn btn-ghost btn-sm';recommended.dataset.captionStyle=index;recommended.textContent='Apply recommended lettering';recommended.setAttribute('aria-label',`Caption ${index+1} apply recommended lettering`);row.append(recommended);
+        const roleHelp=doc.createElement('p');roleHelp.className='side-note';roleHelp.textContent=lettering.ROLES[values.role]?.description?t(lettering.ROLES[values.role].description):'';row.append(roleHelp);
+        const recommended=doc.createElement('button');recommended.type='button';recommended.className='btn btn-ghost btn-sm';recommended.dataset.captionStyle=index;recommended.textContent=t('Apply recommended lettering');recommended.setAttribute('aria-label',t('Caption {number} apply recommended lettering',{number:index+1}));row.append(recommended);
         const advanced=doc.createElement('details');advanced.className='render-caption-advanced';advanced.open=values.role==='caption'&&Boolean(values.angle||values.curve||values.spacing||values.path.length||values.path_shift||!values.upright);
-        const advancedSummary=doc.createElement('summary');advancedSummary.textContent=values.path.length?'Path and fine tuning · following a path':'Path and fine tuning';advancedSummary.setAttribute('aria-label',`Caption ${index+1} path and fine tuning`);advanced.append(advancedSummary);
+        const advancedSummary=doc.createElement('summary');advancedSummary.textContent=values.path.length?t('Path and fine tuning · following a path'):t('Path and fine tuning');advancedSummary.setAttribute('aria-label',t('Caption {number} path and fine tuning',{number:index+1}));advanced.append(advancedSummary);
         const advancedFields=doc.createElement('div');advancedFields.className='render-caption-fine-fields';
         for(const [key,name]of [['angle','Rotation (°)'],['curve','Curve (°)'],['spacing','Letter spacing (em)'],['path_offset','Along path (%)'],['path_shift','Distance from path (em)']]){
-          const field=doc.createElement('label');field.textContent=name;const input=doc.createElement('input');input.type='number';input.required=true;input.step='any';input.dataset.captionIndex=index;input.dataset.captionKey=key;input.setAttribute('aria-label',`Caption ${index+1} ${name.toLowerCase()}`);
+          const field=doc.createElement('label');field.textContent=t(name);const input=doc.createElement('input');input.type='number';input.required=true;input.step='any';input.dataset.captionIndex=index;input.dataset.captionKey=key;input.setAttribute('aria-label',t(`Caption {number} ${name.toLowerCase()}`,{number:index+1}));
           const limits={angle:[-180,180],curve:[-180,180],spacing:[0,1],path_offset:[0,100],path_shift:[-4,4]};[input.min,input.max]=limits[key];input.value=values[key];input.disabled=(key==='spacing'&&lettering.CONTEXTUAL.test(values.text))||(key==='curve'&&!!values.path.length)||(['path_offset','path_shift'].includes(key)&&!values.path.length);field.append(input);advancedFields.append(field);
         }
-        const uprightLabel=doc.createElement('label');const upright=doc.createElement('input');upright.type='checkbox';upright.checked=values.upright;upright.dataset.captionIndex=index;upright.dataset.captionKey='upright';upright.setAttribute('aria-label',`Caption ${index+1} keep path lettering upright`);uprightLabel.append(upright,doc.createTextNode(' Keep path lettering upright automatically'));advancedFields.append(uprightLabel);advanced.append(advancedFields);
-        const pathLabel=doc.createElement('label');pathLabel.textContent='Copy path from drawing';pathLabel.className='render-caption-path';
-        const path=doc.createElement('select');path.dataset.captionPath=index;path.setAttribute('aria-label',`Caption ${index+1} drawing path`);
-        offerChoices(path,paths,'Choose a drawing');
+        const uprightLabel=doc.createElement('label');const upright=doc.createElement('input');upright.type='checkbox';upright.checked=values.upright;upright.dataset.captionIndex=index;upright.dataset.captionKey='upright';upright.setAttribute('aria-label',t('Caption {number} keep path lettering upright',{number:index+1}));uprightLabel.append(upright,doc.createTextNode(' '+t('Keep path lettering upright automatically')));advancedFields.append(uprightLabel);advanced.append(advancedFields);
+        const pathLabel=doc.createElement('label');pathLabel.textContent=t('Copy path from drawing');pathLabel.className='render-caption-path';
+        const path=doc.createElement('select');path.dataset.captionPath=index;path.setAttribute('aria-label',t('Caption {number} drawing path',{number:index+1}));
+        offerChoices(path,paths,t('Choose a drawing'));
         pathLabel.append(path);advanced.append(pathLabel);
         const sourceNote=doc.createElement('p');sourceNote.className='side-note render-caption-path';sourceNote.dataset.captionPathSource=index;sourceNote.hidden=true;advanced.append(sourceNote);
         const actions=doc.createElement('div');actions.className='btn-row render-caption-path';
         for(const [action,label]of [['attach','Use drawing path'],['reverse','Reverse path'],['clear','Detach path']]){
-          const button=doc.createElement('button');button.type='button';button.className='btn btn-ghost btn-sm';button.dataset.captionPathAction=action;button.dataset.captionPathIndex=index;button.textContent=label;
-          button.setAttribute('aria-label',`Caption ${index+1} ${label.toLowerCase()}`);button.disabled=action==='attach'?!paths.length:!values.path.length;actions.append(button);
+          const button=doc.createElement('button');button.type='button';button.className='btn btn-ghost btn-sm';button.dataset.captionPathAction=action;button.dataset.captionPathIndex=index;button.textContent=t(label);
+          button.setAttribute('aria-label',t(`Caption {number} ${label.toLowerCase()}`,{number:index+1}));button.disabled=action==='attach'?!paths.length:!values.path.length;actions.append(button);
         }
         advanced.append(actions);
-        const status=doc.createElement('p');status.className='side-note render-caption-path';status.textContent=values.path.length?`Following a ${values.path.length}-point path${values.source?' from saved geography':''}. Distance moves the lettering beside the line; automatic upright orientation prevents upside-down names. Text shrinks only when the path is too short.`:'Positive curves arch upward; negative curves bend downward. Draw a path under Draw and arrange or use a saved feature above.';if(lettering.CONTEXTUAL.test(values.text))status.textContent+=' Contextual lettering keeps joined characters together; letter spacing stays at zero.';advanced.append(status);row.append(advanced);
+        const status=doc.createElement('p');status.className='side-note render-caption-path';status.textContent=values.path.length?t(values.source?'Following a {count}-point path from saved geography. Distance moves the lettering beside the line; automatic upright orientation prevents upside-down names. Text shrinks only when the path is too short.':'Following a {count}-point path. Distance moves the lettering beside the line; automatic upright orientation prevents upside-down names. Text shrinks only when the path is too short.',{count:values.path.length}):t('Positive curves arch upward; negative curves bend downward. Draw a path under Draw and arrange or use a saved feature above.');if(lettering.CONTEXTUAL.test(values.text))status.textContent+=' '+t('Contextual lettering keeps joined characters together; letter spacing stays at zero.');advanced.append(status);row.append(advanced);
         const remove = doc.createElement('button'); remove.type = 'button'; remove.className = 'text-btn';
-        remove.textContent = 'Remove caption'; remove.dataset.removeCaption = index;
-        remove.setAttribute('aria-label', `Remove caption ${index+1}`); row.append(remove); host.append(row);
+        remove.textContent = t('Remove caption'); remove.dataset.removeCaption = index;
+        remove.setAttribute('aria-label', t('Remove caption {number}', {number: index+1})); row.append(remove); host.append(row);
       });
       if ([...target.options].some(x => x.value === previous)) target.value = previous;
     }
@@ -954,7 +955,7 @@
       listen(doc.defaultView, 'atlas:interface-language-changed', () => { if (studio.catalog && node('render-layers')) renderLayers(); });
       listen(node('btn-render-add-caption'), 'click', () => {
         if (!studio.appearance) return;
-        if (studio.appearance.page_labels.length >= 50) { message('A composition can contain up to 50 captions.'); return; }
+        if (studio.appearance.page_labels.length >= 50) { message(t('A composition can contain up to 50 captions.')); return; }
         rememberCaptions();studio.appearance.page_labels.push({...lettering.DEFAULT,path:[]});captionsChanged('add caption');
         if (!studio.layers.includes('captions')) studio.layers.push('captions');
         renderCaptions(); renderLayers(); update();
@@ -963,7 +964,7 @@
       listen(node('render-captions'), 'change', e => {
         if(e.target.matches('[data-caption-path]')){refreshCaptionPaths();return;}
         const input = e.target.closest('[data-caption-index]'); if (!input) return;
-        if (!input.checkValidity() || (input.dataset.captionKey === 'text' && !input.value.trim())) { input.reportValidity(); message('Enter non-empty caption text and positions from 0 to 100%.'); return; }
+        if (!input.checkValidity() || (input.dataset.captionKey === 'text' && !input.value.trim())) { input.reportValidity(); message(t('Enter non-empty caption text and positions from 0 to 100%.')); return; }
         const caption = studio.appearance.page_labels[Number(input.dataset.captionIndex)];
         const next=input.type==='number'?Number(input.value):input.type==='checkbox'?input.checked:input.value.trim();
         const value={...caption,[input.dataset.captionKey]:next};
@@ -971,14 +972,14 @@
         try{const clean=lettering.validate([value])[0];rememberCaptions();Object.assign(caption,clean);captionsChanged('edit caption');}catch(error){input.value=({...lettering.DEFAULT,...caption})[input.dataset.captionKey];message(error.message);return;}
         if (input.dataset.captionKey === 'text') {
           const option = [...node('render-position-target').options].find(x => x.value === `caption:${input.dataset.captionIndex}`);
-          if (option) option.textContent = `Place caption: ${caption.text}`;
+          if (option) option.textContent = t('Place caption: {text}', {text: caption.text});
         }
         if(['role','upright','text'].includes(input.dataset.captionKey))renderCaptions();update();
       });
       listen(node('render-captions'), 'click', e => {
         const style=e.target.closest('[data-caption-style]');
         if(style){const index=Number(style.dataset.captionStyle),caption=studio.appearance.page_labels[index];if(!caption)return;
-          try{rememberCaptions();Object.assign(caption,lettering.preset(caption));captionsChanged('apply recommended lettering');renderCaptions();update();message('Recommended lettering applied. Position, wording and any attached feature path were preserved.');}catch(error){message(error.message);}return;}
+          try{rememberCaptions();Object.assign(caption,lettering.preset(caption));captionsChanged('apply recommended lettering');renderCaptions();update();message(t('Recommended lettering applied. Position, wording and any attached feature path were preserved.'));}catch(error){message(error.message);}return;}
         const alignButton=e.target.closest('[data-caption-align]');
         if(alignButton){
           const index=Number(alignButton.dataset.captionAlign),caption=studio.appearance.page_labels[index];if(!caption)return;
@@ -994,12 +995,12 @@
               extent=lettering.measured(caption,captionExtents[index]);
               // An edit the plan has not caught up with yet: measure it now.
               if(!extent&&refreshPlan){await refreshPlan();extent=lettering.measured(caption,captionExtents[index]);}
-              if(!extent)throw Error('The caption could not be measured. Preview the composition, then try again.');
+              if(!extent)throw Error(t('The caption could not be measured. Preview the composition, then try again.'));
             }
             const at=lettering.alignTo(objectEditor.frameOf(object.id),placement,caption.size,extent);
             const clean=lettering.validate([{...lettering.DEFAULT,...caption,...at}])[0];
             rememberCaptions();Object.assign(caption,clean);captionsChanged('align caption to artwork');renderCaptions();update();
-            message(`Caption placed ${lettering.ALIGNMENTS[placement].toLowerCase().replace(' it','')} ${object.name}. Undo takes it back.`);
+            message(t({center:'Caption placed centred on {name}. Undo takes it back.',above:'Caption placed above {name}. Undo takes it back.',below:'Caption placed below {name}. Undo takes it back.',left:'Caption placed left of {name}. Undo takes it back.',right:'Caption placed right of {name}. Undo takes it back.'}[placement],{name:object.name}));
           })().catch(error=>message(error.message));return;
         }
         const pathAction=e.target.closest('[data-caption-path-action]');
@@ -1012,14 +1013,14 @@
               const object=studio.appearance.objects.find(item=>item.id===id);copiedRing=object?.rings?.length?objectEditor.captionRing(id):null;copiedName=object?.name||'';
               value.path=lettering.copyPath(object,studio.catalog,copiedRing?.index);value.source='';value.x=object.x;value.y=object.y;value.angle=0;value.curve=0;value.path_offset=50;
             }else if(pathAction.dataset.captionPathAction==='reverse')value.path=[...value.path].reverse();else value.path=[];
-            const clean=lettering.validate([value])[0];rememberCaptions();Object.assign(caption,clean);captionsChanged('edit caption path');renderCaptions();update();message(copiedRing?`Caption copied Ring ${copiedRing.index+1} boundary from ${copiedName}, including its closing segment. The drawing stays unchanged. Preview composition to see the lettering.`:'Caption path updated. Preview composition to see the lettering.');
+            const clean=lettering.validate([value])[0];rememberCaptions();Object.assign(caption,clean);captionsChanged('edit caption path');renderCaptions();update();message(copiedRing?t('Caption copied Ring {ring} boundary from {name}, including its closing segment. The drawing stays unchanged. Preview composition to see the lettering.',{ring:copiedRing.index+1,name:copiedName}):t('Caption path updated. Preview composition to see the lettering.'));
           }catch(error){message(error.message);}return;
         }
         const button = e.target.closest('[data-remove-caption]'); if (!button) return;
         const caption = studio.appearance.page_labels[Number(button.dataset.removeCaption)];
         confirmThen({
           eyebrow: 'Map recipes',
-          title: `Remove the caption${caption?.text ? ` “${caption.text}”` : ''}?`,
+          title: caption?.text ? t('Remove the caption “{text}”?', {text: caption.text}) : t('Remove the caption?'),
           description: 'Undo brings it back.',
           confirmLabel: 'Remove caption',
         }, () => {
@@ -1055,7 +1056,7 @@
           history.record('move map ornament',before,settings());
         }
         renderCaptions(); renderLayers(); update();
-        message('Position updated. Preview composition to see it, or refine the percentage fields.');
+        message(t('Position updated. Preview composition to see it, or refine the percentage fields.'));
       });
       listen(node('render-recipe'), 'change', e => {
         const id = e.target.value;
@@ -1063,7 +1064,7 @@
         const definition = studio.catalog.recipes.find(x => x.id === id);
         const recipe = id.startsWith('saved:') ? recipes[Number(id.split(':')[1])]
           : {format: FORMAT, version: 1, name: definition.label, settings: definition};
-        try { apply(recipe); current = id; render(); message(definition?.note || `Loaded ${recipe.name}.`); }
+        try { apply(recipe); current = id; render(); message(definition?.note || t('Loaded {name}.', {name: recipe.name})); }
         catch (error) { message(error.message); }
       });
       for (const [id, key] of [['render-palette', 'map_style'], ['render-filter', 'filter'],
@@ -1139,27 +1140,27 @@
       });
       listen(node('btn-render-save-recipe'), 'click', () => {
         const name = node('render-recipe-name').value.trim();
-        if (!name) { message('Give your recipe a name first.'); node('render-recipe-name').focus(); return; }
+        if (!name) { message(t('Give your recipe a name first.')); node('render-recipe-name').focus(); return; }
         try {
           const recipe = checked(record(name));
           const next = [...recipes.filter(x => x.name !== name), recipe].slice(-50);
           if (!saveStore({...readStore(), recipes: next})) return;
-          recipes = next; current = `saved:${recipes.length - 1}`; render(); message(`Saved ${name} on this device. Custom art is embedded; map-layer texture files stay in your local library.`);
+          recipes = next; current = `saved:${recipes.length - 1}`; render(); message(t('Saved {name} on this device. Custom art is embedded; map-layer texture files stay in your local library.', {name}));
         } catch (error) { message(error.message); }
       });
       listen(node('btn-render-delete-recipe'), 'click', () => {
-        if (!current.startsWith('saved:')) { message('Select a saved recipe to remove it.'); return; }
+        if (!current.startsWith('saved:')) { message(t('Select a saved recipe to remove it.')); return; }
         const index = Number(current.split(':')[1]);
-        const name = recipes[index]?.name || 'this recipe';
+        const name = recipes[index]?.name || t('this recipe');
         confirmThen({
           eyebrow: 'Map recipes',
-          title: `Remove the saved recipe “${name}”?`,
+          title: t('Remove the saved recipe “{name}”?', {name}),
           description: 'It leaves this device. The current composition stays and can be saved or exported.',
           confirmLabel: 'Remove recipe',
         }, () => {
           const next = recipes.filter((_, i) => i !== index);
           if (!saveStore({...readStore(), recipes: next})) return;
-          recipes = next; current = 'custom'; render(); message('Recipe removed; the current composition is still available to save or export.');
+          recipes = next; current = 'custom'; render(); message(t('Recipe removed; the current composition is still available to save or export.'));
         });
       });
       listen(node('btn-render-export-recipe'), 'click', async () => {
@@ -1173,7 +1174,7 @@
           const url = urls.createObjectURL(new BlobType([text], {type: 'application/json'}));
           const link = doc.createElement('a'); link.href = url; link.download = 'atlas-map-style.json';
           doc.body.append(link); link.click(); link.remove(); setTimeout(() => urls.revokeObjectURL(url), 1000);
-          message('Recipe exported with custom artwork. Map-layer texture files remain in your local library.');
+          message(t('Recipe exported with custom artwork. Map-layer texture files remain in your local library.'));
         } catch (error) { message(error.message); }
       });
       listen(node('render-import-recipe'), 'change', async e => {
@@ -1186,15 +1187,15 @@
           await artTools.verifyImages(safe.settings.appearance.assets);
           for (const spec of [safe.settings.appearance.reference, ...(safe.settings.appearance.extra_references || [])]) await referenceTools.verify(spec);
           if (!alive) return;
-          if (state.activeWorldId !== worldId) { message('The active world changed; import the recipe again for this world.'); return; }
+          if (state.activeWorldId !== worldId) { message(t('The active world changed; import the recipe again for this world.')); return; }
           // Originals the recipe carries are kept with this project's maps.
           const kept = await artTools.keepOriginals(request, worldId, safe.settings.appearance.assets, raw.originals);
           if (!alive || state.activeWorldId !== worldId) return;
           if (raw.settings.appearance?.assets) raw.settings.appearance.assets = kept.assets;
           delete raw.originals;
           apply(raw); node('render-recipe-name').value = String(raw.name || '').slice(0, 80);
-          message('Recipe loaded. Save it to keep a named copy on this device.');
-        } catch (error) { message(`Recipe was not loaded: ${error.message}`); }
+          message(t('Recipe loaded. Save it to keep a named copy on this device.'));
+        } catch (error) { message(t('Recipe was not loaded: {reason}', {reason: error.message})); }
         finally { e.target.value = ''; }
       });
     }

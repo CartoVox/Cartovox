@@ -7,6 +7,9 @@
   'use strict';
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const layoutDefaults = {density: 'balanced'};
   const priorities = ['primary', 'secondary', 'supporting'];
@@ -134,9 +137,10 @@
     function showCatalogStatus() {
       const status = node('render-place-status');
       if (status) status.textContent = catalog
-        ? [catalog.note, `${catalog.placed || 0} placed · ${catalog.omitted_spacing || 0} omitted for spacing · ${catalog.omitted_density || 0} omitted by ${catalog.density} density · ${catalog.hidden || 0} hidden.`,
-          catalog.overlaps ? `${catalog.overlaps} manually placed or always-show label${catalog.overlaps === 1 ? '' : 's'} overlap another name.` : '',
-          `${catalog.places.length} of ${catalog.total} saved names available. Edits affect this composition only.`].filter(Boolean).join(' ')
+        ? [catalog.note, t('{placed} placed · {spacing} omitted for spacing · {sparse} omitted by {density} density · {hidden} hidden.',
+            {placed: catalog.placed || 0, spacing: catalog.omitted_spacing || 0, sparse: catalog.omitted_density || 0, density: catalog.density, hidden: catalog.hidden || 0}),
+          catalog.overlaps ? (catalog.overlaps === 1 ? t('1 manually placed or always-show label overlap another name.') : t('{count} manually placed or always-show labels overlap another name.', {count: catalog.overlaps})) : '',
+          t('{count} of {total} saved names available. Edits affect this composition only.', {count: catalog.places.length, total: catalog.total})].filter(Boolean).join(' ')
         : '';
     }
     function setCatalog(value) {
@@ -150,7 +154,7 @@
       showCatalogStatus();
     }
     function save(position) {
-      const place = selected(); if (!place) { message('Choose a saved place in Place label editing first.'); return; }
+      const place = selected(); if (!place) { message(t('Choose a saved place in Place label editing first.')); return; }
       const fieldset = node('render-place-fields');
       if (![...fieldset.querySelectorAll('input, select')].every(input => input.reportValidity())) return;
       const item = {id: place.id, token: place.token, text: node('render-place-text').value.trim(),
@@ -170,7 +174,7 @@
         studio.appearance.label_edits = validate({world: state.activeWorldId, items: [...edits().filter(e => e.id !== place.id), item]});
         if (!studio.layers.includes('labels')) studio.layers.push('labels');
         history?.record(position ? 'move place label' : 'edit place label', before, settings?.());
-        renderLayers(); form(); changed(); message('Place lettering updated. Preview composition to see it.');
+        renderLayers(); form(); changed(); message(t('Place lettering updated. Preview composition to see it.'));
       } catch (error) { message(error.message); }
     }
     function init() {
@@ -184,17 +188,17 @@
           const before = settings?.();
           studio.appearance.label_layout = validateLayout({density: event.target.value});
           history?.record('change place label density', before, settings?.());
-          changed(); message(`Label amount changed to ${event.target.selectedOptions[0].textContent}. The next preview will recalculate every automatic label.`);
+          changed(); message(t('Label amount changed to {amount}. The next preview will recalculate every automatic label.', {amount: event.target.selectedOptions[0].textContent}));
         } catch (error) { event.target.value = validateLayout(studio.appearance.label_layout).density; message(error.message); }
       });
       listen('btn-render-place-apply', 'click', () => save());
       listen('btn-render-place-preview-position', 'click', () => {
         const place = selected();
-        if (!place) { message('Choose a saved place before moving its label.'); return; }
+        if (!place) { message(t('Choose a saved place before moving its label.')); return; }
         const target = node('render-position-target');
         target.value = 'place';
         node('btn-render-preview').click();
-        message(`Previewing ${place.name}. Click the preview where its text centre should move; the settlement itself stays fixed.`);
+        message(t('Previewing {name}. Click the preview where its text centre should move; the settlement itself stays fixed.', {name: place.name}));
       });
       listen('btn-render-place-clear', 'click', () => {
         if (!studio.appearance) return;
@@ -202,12 +206,12 @@
           ? studio.appearance.label_edits.items.length : 0;
         if (!count) {
           showCatalogStatus();
-          message('No place label has been changed.');
+          message(t('No place label has been changed.'));
           return;
         }
         confirmThen({
           eyebrow: 'Place labels',
-          title: `Reset ${count} edited place label${count === 1 ? '' : 's'}?`,
+          title: count === 1 ? t('Reset 1 edited place label?') : t('Reset {count} edited place labels?', {count}),
           description: 'Every place returns to its saved name and automatic lettering.',
           confirmLabel: 'Reset all labels',
         }, () => {
@@ -215,22 +219,22 @@
           studio.appearance.label_edits = {world: state.activeWorldId, items: []};
           history?.record('reset all place labels', before, settings?.());
           form(); showCatalogStatus(); changed();
-          message('All place labels use their saved names and automatic lettering again.');
+          message(t('All place labels use their saved names and automatic lettering again.'));
         });
       });
       listen('btn-render-place-reset', 'click', () => {
         const place = selected(); if (!place) return;
-        if (!edits().some(e => e.id === place.id)) { message('This place has not been changed.'); return; }
+        if (!edits().some(e => e.id === place.id)) { message(t('This place has not been changed.')); return; }
         confirmThen({
           eyebrow: 'Place labels',
-          title: `Reset the label for “${place.name || place.id}”?`,
+          title: t('Reset the label for “{name}”?', {name: place.name || place.id}),
           description: 'It returns to its saved name and automatic lettering.',
           confirmLabel: 'Reset label',
         }, () => {
           const before = settings?.();
           studio.appearance.label_edits = {world: state.activeWorldId, items: edits().filter(e => e.id !== place.id)};
           history?.record('reset place label', before, settings?.());
-          form(); changed(); message('This place uses its saved name and automatic lettering again.');
+          form(); changed(); message(t('This place uses its saved name and automatic lettering again.'));
         });
       });
     }

@@ -7,6 +7,9 @@
   'use strict';
   /* Save PNG draws the view this many pixels across. */
   const PICTURE_WIDTH = 3840;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   function create({getWorld, fetch = root.fetch.bind(root)}) {
     const $ = id => document.getElementById(`voxel-${id}`);
     const dialog = $('dialog'), stage = $('stage');
@@ -282,7 +285,7 @@
           // against its own 0.86° clamp -- every meridian is underfoot and a
           // longitude would be invented from which way the camera drifted.
           readout.textContent = Math.abs(latitude) >= 89
-            ? `over the ${latitude > 0 ? 'north' : 'south'} pole`
+            ? (latitude > 0 ? t('over the north pole') : t('over the south pole'))
             : `${Math.abs(latitude).toFixed(0)}°${latitude >= 0 ? 'N' : 'S'} `
               + `${Math.abs(longitude).toFixed(0)}°${longitude >= 0 ? 'E' : 'W'}`;
         }
@@ -310,12 +313,12 @@
       $('step-label').hidden = !voxel; $('grid-label').hidden = !voxel;
       $('atmosphere-label').hidden = !planet;
       detailNote();
-      $('top').textContent = planet ? 'North pole' : 'Top view';
-      $('horizon').textContent = planet ? 'Horizon' : 'Low angle';
+      $('top').textContent = planet ? t('North pole') : t('Top view');
+      $('horizon').textContent = planet ? t('Horizon') : t('Low angle');
       // The style's name says what it looks like; the view shows it.
       $('surface-note').textContent = '';
       $('surface-note').hidden = true;
-      $('controls-help').textContent = `Drag to orbit · ${planet ? 'right-drag turns the globe' : 'right-drag pans'} · scroll zooms · Enter inspects · Home resets`;
+      $('controls-help').textContent = planet ? t('Drag to orbit · right-drag turns the globe · scroll zooms · Enter inspects · Home resets') : t('Drag to orbit · right-drag pans · scroll zooms · Enter inspects · Home resets');
     }
     function geometryEstimate(cells) {
       // Bytes per cell of GPU/worker geometry: continuous surfaces share
@@ -504,7 +507,9 @@
       if (reset) { stopFlight(); views.length = 0; syncFlight(); resetCamera(); }
       else if (isPlanet()) distance = Math.max(distance, result.radius + result.max + 2);
       if (selection) showSelection(selection);
-      $('stats').textContent = `${data.width} × ${data.height} samples · ${result.faces.toLocaleString()} ${result.surface === 'voxel' ? 'exposed faces' : 'triangles'}. Source: ${data.source_width} × ${data.source_height} cells. ${region ? 'Regional view.' : 'Whole world.'}`;
+      $('stats').textContent = t(result.surface === 'voxel' ? '{width} × {height} samples · {faces} exposed faces. Source: {sourceWidth} × {sourceHeight} cells.' : '{width} × {height} samples · {faces} triangles. Source: {sourceWidth} × {sourceHeight} cells.',
+        {width: data.width, height: data.height, faces: result.faces.toLocaleString(), sourceWidth: data.source_width, sourceHeight: data.source_height})
+        + ' ' + (region ? t('Regional view.') : t('Whole world.'));
       detailNote();
       $('legend').textContent = legends[$('mode').value] || '';
       $('legend').hidden = !$('legend').textContent;
@@ -521,7 +526,7 @@
       $('export').disabled = true;
       $('dialog').dataset.ready = 'false';
       if (data.width * data.height > 512 * 512 || meshData?.columns > 512 * 512) { discardTerrain(); invalidate(); }
-      status(`Building ${data.width.toLocaleString()} × ${data.height.toLocaleString()} terrain…`);
+      status(t('Building {width} × {height} terrain…', {width: data.width.toLocaleString(), height: data.height.toLocaleString()}));
       const current = () => token === generation && dialog.open && !contextLost;
       const finish = result => {
         if (!current()) return;
@@ -553,11 +558,11 @@
       if (!data || !dialog.open || contextLost) return;
       generation++;
       $('export').disabled = true; $('dialog').dataset.ready = 'false';
-      status('Building 3D terrain…');
+      status(t('Building 3D terrain…'));
       clearTimeout(debounce); debounce = setTimeout(() => build(), 130);
     }
     function fail(message) {
-      status(message || 'Could not load terrain. Choose lower detail or use Reload terrain to try again.');
+      status(message || t('Could not load terrain. Choose lower detail or use Reload terrain to try again.'));
       $('dialog').dataset.ready = 'false'; $('export').disabled = true;
     }
     async function load() {
@@ -570,10 +575,10 @@
       discardTerrain();
       $('region').disabled = true; $('export').disabled = true;
       $('dialog').dataset.ready = 'false';
-      $('inspection').textContent = 'Click terrain to read its cell.';
+      $('inspection').textContent = t('Click terrain to read its cell.');
       $('stats').textContent = '';
       $('whole').disabled = !region;
-      status('Loading saved terrain…'); invalidate();
+      status(t('Loading saved terrain…')); invalidate();
       try {
         initScene();
         syncControls();
@@ -600,11 +605,11 @@
       if (!group || !meshData) return;
       selection = cell;
       const f = data.fields, i = cell.index;
-      const waterKind = f.elevation[i] <= 0 ? 'Ocean' : f.lake[i] ? 'Lake' : f.is_river[i] ? 'River' : 'Land';
-      $('inspection').textContent = `${cell.lat.toFixed(2)}° latitude · ${cell.lon.toFixed(2)}° longitude\n`
+      const waterKind = t(f.elevation[i] <= 0 ? 'Ocean' : f.lake[i] ? 'Lake' : f.is_river[i] ? 'River' : 'Land');
+      $('inspection').textContent = t('{lat}° latitude · {lon}° longitude', {lat: cell.lat.toFixed(2), lon: cell.lon.toFixed(2)}) + '\n'
         + `${f.elevation[i].toLocaleString()} m · ${data.biomes[f.biome_id[i]].name}\n`
-        + `${f.temp_annual[i].toFixed(1)} °C · ${Math.round(f.precip_annual[i]).toLocaleString()} mm/year\n`
-        + `${waterKind}${f.realm[i] >= 0 ? ` · Territory ${f.realm[i] + 1}` : ''}`;
+        + t('{temperature} °C · {rain} mm/year', {temperature: f.temp_annual[i].toFixed(1), rain: Math.round(f.precip_annual[i]).toLocaleString()}) + '\n'
+        + `${waterKind}${f.realm[i] >= 0 ? ` · ${t('Territory {number}', {number: f.realm[i] + 1})}` : ''}`;
       $('region').disabled = false;
       disposeObject(marker);
       const size = isPlanet() ? Math.max(.22, Math.PI * meshData.radius / data.width * .7) : Math.max(.25, meshData.cell * .55);
@@ -730,7 +735,7 @@
       if (disposed || dialog.open || document.body.dataset.worldState !== 'saved') return;
       world = getWorld(); if (!world?.id) return;
       region = null;
-      $('world-name').textContent = world.name || 'Saved world';
+      $('world-name').textContent = world.name || t('Saved world');
       $('rotate').checked = false;
       syncControls(); syncFlight(); dialog.showModal(); load();
     });
@@ -751,7 +756,7 @@
       if ($('surface').value === 'planet' && region) {
         region = null;
         load();
-      } else if (data) { selection = null; $('region').disabled = true; $('inspection').textContent = 'Click terrain to read its cell.'; build(previous !== $('surface').value); }
+      } else if (data) { selection = null; $('region').disabled = true; $('inspection').textContent = t('Click terrain to read its cell.'); build(previous !== $('surface').value); }
       else load();
     });
     listen($('detail'), 'change', load);
@@ -812,12 +817,12 @@
         updateCamera(); renderer.render(scene, camera);
         const filename = `${world.id}-${meshData.surface}-${$('mode').value}.png`;
         canvas.toBlob(blob => {
-          if (!blob) { status('Could not create the PNG. Try again.'); return; }
+          if (!blob) { status(t('Could not create the PNG. Try again.')); return; }
           const link = document.createElement('a'), url = URL.createObjectURL(blob);
           link.href = url; link.download = filename;
           link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
         }, 'image/png');
-      } catch (_) { status('Could not save the PNG. Try reloading terrain.'); }
+      } catch (_) { status(t('Could not save the PNG. Try reloading terrain.')); }
       finally {
         renderer.setPixelRatio(ratio);
         renderer.setSize(wide, high, false);

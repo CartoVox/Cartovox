@@ -7,6 +7,9 @@
   'use strict';
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const clone = Helpers.cloneJson;
   const ids = ['adventure', 'engraved', 'tabletop'];
@@ -106,14 +109,14 @@
     const names = {adventure: 'Adventure', engraved: 'Engraved', tabletop: 'Tabletop'};
     container.classList.add('map-direction-cards');
     container.setAttribute('role', 'group');
-    container.setAttribute('aria-label', 'Illustrated art directions');
+    container.setAttribute('aria-label', t('Illustrated art directions'));
     const buttons = new Map();
     container.replaceChildren();
     for (const direction of directions) {
       const button = doc.createElement('button'); button.type = 'button';
       button.className = 'map-direction-card'; button.dataset.direction = direction.id;
       button.setAttribute('aria-label', direction.label);
-      button.title = `${direction.note} Illustrative palette sample.`;
+      button.title = `${direction.note} ${t('Illustrative palette sample.')}`;
       const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('viewBox', '0 0 160 85'); svg.setAttribute('aria-hidden', 'true');
       const [sea, water, green, sand, ink] = direction.swatches;
@@ -171,22 +174,22 @@
       const direction = selected(); if (!direction) return;
       if (chosen && chosen !== direction.id) {
         node('render-art-direction-preview')?.querySelector('img')?.classList.add('hidden');
-        node('render-art-direction-status').textContent = `${direction.label} selected. Preview or apply it.`;
+        node('render-art-direction-status').textContent = t('{direction} selected. Preview or apply it.', {direction: direction.label});
       }
       chosen = direction.id;
       node('render-art-direction-name').textContent = direction.label;
       node('render-art-direction-note').textContent = direction.note;
       picker?.select(direction.id);
-      node('render-art-direction-best').textContent = `Best for: ${direction.best_for}.`;
+      node('render-art-direction-best').textContent = t('Best for: {use}.', {use: direction.best_for});
       const swatches = node('render-art-direction-swatches'); swatches.replaceChildren();
       direction.swatches.forEach((color, index) => {
         const item = doc.createElement('span'); item.style.backgroundColor = color;
-        item.title = `${direction.label} color ${index + 1}: ${color}`; swatches.append(item);
+        item.title = t('{direction} color {number}: {color}', {direction: direction.label, number: index + 1, color}); swatches.append(item);
       });
       const local = context() === 'local';
       node('render-art-direction-scope').textContent = local
-        ? 'Changes scene paper, grid, caption styling, linework, vector colors and atmosphere. Keeps the canvas size, artwork geometry, text, layers, light sources and image assets.'
-        : 'Changes palette, depth treatment, linework, label hierarchy defaults, markers and decorative grain. Keeps map layers, world data, artwork geometry, text, textures and positions.';
+        ? t('Changes scene paper, grid, caption styling, linework, vector colors and atmosphere. Keeps the canvas size, artwork geometry, text, layers, light sources and image assets.')
+        : t('Changes palette, depth treatment, linework, label hierarchy defaults, markers and decorative grain. Keeps map layers, world data, artwork geometry, text, textures and positions.');
     }
     function render() {
       const select = node('render-art-direction'); if (!select || !studio.catalog) return;
@@ -214,8 +217,8 @@
       describe();
       const current = definitions.find(item => item.id === applied);
       node('render-art-direction-status').textContent = current
-        ? `Last applied direction: ${current.label}. Individual controls may refine it.`
-        : 'No coordinated direction has been applied to this composition yet.';
+        ? t('Last applied direction: {direction}. Individual controls may refine it.', {direction: current.label})
+        : t('No coordinated direction has been applied to this composition yet.');
     }
     function proposal(direction) {
       return compose(settings(), direction, context(), node('render-art-direction-objects').checked, {
@@ -231,7 +234,7 @@
           node('render-art-direction-preview')?.querySelector('img')?.classList.add('hidden');
           return;
         }
-        node('render-art-direction-status').textContent = `Temporary preview: ${direction.label}. Apply it to keep these settings.`;
+        node('render-art-direction-status').textContent = t('Temporary preview: {direction}. Apply it to keep these settings.', {direction: direction.label});
       } catch (error) { message(error.message); }
     }
     function applySelected() {
@@ -240,7 +243,7 @@
         apply(proposal(direction), `apply ${direction.label.toLowerCase()}`);
         chosen = direction.id;
         render();
-        message(`${direction.label} applied. Undo restores the previous composition.`);
+        message(t('{direction} applied. Undo restores the previous composition.', {direction: direction.label}));
       } catch (error) { message(error.message); }
     }
     function init() {

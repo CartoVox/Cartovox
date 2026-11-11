@@ -17,6 +17,9 @@
   'use strict';
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  // Interface text in the reader's language (web/interface-language.js).
+  const uiText = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const TOOLS = ['brush', 'erase', 'stamp'];
   const PRESSURE_MODES = ['both', 'size', 'opacity', 'none'];
@@ -601,7 +604,7 @@
     function usableLayer() {
       const layer = drawingLayers().find(item => item.id === activeLayer());
       if (!layer || !layer.visible || layer.locked || Number(layer.level || 0) !== shownFloor()) {
-        message('Choose a visible, unlocked drawing layer on this floor before painting.');
+        message(uiText('Choose a visible, unlocked drawing layer on this floor before painting.'));
         return null;
       }
       return layer;
@@ -625,7 +628,7 @@
       if (!usableLayer()) return;
       const used = painting().reduce((n, stroke) => n + stroke.points.length, 0);
       if (painting().length >= LIMITS.strokes || used >= LIMITS.points) {
-        message(`This sheet already holds as much painting as it can (${LIMITS.strokes} strokes, ${LIMITS.points} points). Clear a layer's painting or merge work into artwork first.`);
+        message(uiText('This sheet already holds as much painting as it can ({strokes} strokes, {points} points). Clear a layer\'s painting or merge work into artwork first.', {strokes: LIMITS.strokes, points: LIMITS.points}));
         return;
       }
       live = {id: event.pointerId, layer: activeLayer(), pieces: [], stroke: brush(pointOf(event))};
@@ -668,7 +671,9 @@
         node('render-paint-seed').value = String((done.stroke.seed + 1) % 2147483648);
       }
       const count = strokes.length;
-      status(`${done.stroke.tool === 'erase' ? 'Erased' : done.stroke.tool === 'stamp' ? 'Scattered stamps' : 'Painted'} on ${drawingLayers().find(l => l.id === done.layer)?.name || 'the layer'}${count > 1 ? ` as ${count} strokes (one stroke holds up to ${LIMITS.stroke_points} points, ${LIMITS.dabs} brush dabs or ${LIMITS.stamps} stamps)` : ''}. ${summary()}`);
+      const verb = done.stroke.tool === 'erase' ? 'Erased' : done.stroke.tool === 'stamp' ? 'Scattered stamps' : 'Painted';
+      status(uiText(count > 1 ? `${verb} on {layer} as {count} strokes (one stroke holds up to {points} points, {dabs} brush dabs or {stamps} stamps).` : `${verb} on {layer}.`,
+        {layer: drawingLayers().find(l => l.id === done.layer)?.name || uiText('the layer'), count, points: LIMITS.stroke_points, dabs: LIMITS.dabs, stamps: LIMITS.stamps}) + ' ' + summary());
     }
     function schedule() {
       if (frame !== null || !alive) return;
@@ -678,13 +683,14 @@
 
     function summary() {
       const strokes = painting(), points = strokes.reduce((n, stroke) => n + stroke.points.length, 0);
-      const count = strokes.length === 1 ? '1 stroke' : `${strokes.length.toLocaleString('en-US')} strokes`;
+      const count = strokes.length.toLocaleString('en-US'), one = strokes.length === 1;
       // The sheet's limits are said only when they come near; until then
       // "2 / 2000 strokes, 6 / 60000 points" read as a quota to watch.
       const near = strokes.length >= LIMITS.strokes * 0.8 || points >= LIMITS.points * 0.8;
       return near
-        ? `${count} on this sheet, near its limit of ${LIMITS.strokes.toLocaleString('en-US')} strokes and ${LIMITS.points.toLocaleString('en-US')} points.`
-        : `${count} on this sheet.`;
+        ? uiText(one ? '1 stroke on this sheet, near its limit of {strokes} strokes and {points} points.' : '{count} strokes on this sheet, near its limit of {strokes} strokes and {points} points.',
+          {count, strokes: LIMITS.strokes.toLocaleString('en-US'), points: LIMITS.points.toLocaleString('en-US')})
+        : one ? uiText('1 stroke on this sheet.') : uiText('{count} strokes on this sheet.', {count});
     }
 
     /* ----- cursor and colour picker ----- */
@@ -734,7 +740,7 @@
       if (node('render-paint-color')) node('render-paint-color').value = color;
       if (node('render-paint-tool')) node('render-paint-tool').value = 'brush';
       sync();
-      status(`Picked ${color} from the map. The brush paints with it now.`);
+      status(uiText('Picked {color} from the map. The brush paints with it now.', {color}));
     }
 
     /* ----- panel ----- */
@@ -750,7 +756,7 @@
       const here = painting().filter(stroke => stroke.layer === layer?.id).length;
       if (node('btn-paint-clear')) node('btn-paint-clear').disabled = !here || !layer || layer.locked;
       if (!live && node('render-paint-status')) {
-        status(`${here} painted stroke${here === 1 ? '' : 's'} on ${layer?.name || 'this layer'}. ${summary()}`);
+        status((here === 1 ? uiText('1 painted stroke on {layer}.', {layer: layer?.name || uiText('this layer')}) : uiText('{count} painted strokes on {layer}.', {count: here, layer: layer?.name || uiText('this layer')})) + ' ' + summary());
       }
     }
     /* The sheet's artwork, offered as a stamp; artwork brought in from the
@@ -771,7 +777,7 @@
         }));
         if (assets.some(asset => asset.id === chosen)) select.value = chosen;
       }
-      if (art && !assets.length) status('Add artwork to this map (Custom art library, or Saved artwork across maps) to scatter it.');
+      if (art && !assets.length) status(uiText('Add artwork to this map (Custom art library, or Saved artwork across maps) to scatter it.'));
     }
     /* Scatter one of this map's artwork assets (the shared artwork library's
        Scatter with the paint brush comes here). */
@@ -803,9 +809,9 @@
         const before = painting();
         const ok = change(() => { studio.appearance.painting = before.filter(stroke => stroke.layer !== layer.id); }, 'clear layer painting');
         if (!ok) studio.appearance.painting = before;
-        else status(`Cleared ${count} painted stroke${count === 1 ? '' : 's'} from ${layer.name}. Undo brings them back.`);
+        else status(count === 1 ? uiText('Cleared 1 painted stroke from {layer}. Undo brings them back.', {layer: layer.name}) : uiText('Cleared {count} painted strokes from {layer}. Undo brings them back.', {count, layer: layer.name}));
       };
-      Helpers.confirmThen(requestConfirmation, {eyebrow: 'Render Studio', title: `Clear ${count} painted stroke${count === 1 ? '' : 's'} on “${layer.name}”?`,
+      Helpers.confirmThen(requestConfirmation, {eyebrow: 'Render Studio', title: count === 1 ? uiText('Clear 1 painted stroke on “{layer}”?', {layer: layer.name}) : uiText('Clear {count} painted strokes on “{layer}”?', {count, layer: layer.name}),
         description: 'Brush strokes, erasing and scattered stamps on this layer are removed. Undo restores them.', confirmLabel: 'Clear painting'}, run);
     }
 
@@ -814,7 +820,7 @@
       listen(canvas(), 'pointerup', event => pointerUp(event));
       listen(canvas(), 'pointercancel', event => pointerUp(event, true));
       listen(canvas(), 'pointerleave', () => { cursor?.remove(); cursor = null; });
-      listen(canvas(), 'keydown', event => { if (event.key === 'Escape' && live) { event.preventDefault(); pointerUp({pointerId: live.id}, true); status('Stroke cancelled. Nothing was painted.'); } });
+      listen(canvas(), 'keydown', event => { if (event.key === 'Escape' && live) { event.preventDefault(); pointerUp({pointerId: live.id}, true); status(uiText('Stroke cancelled. Nothing was painted.')); } });
       listen(node('render-paint-tool'), 'change', () => { sync(); if (node('render-object-mode') && !isPaintMode()) { node('render-object-mode').value = 'paint'; node('render-object-mode').dispatchEvent(new view.Event('change')); } });
       listen(node('render-paint-stamp'), 'change', () => { stampDefaults(); sync(); });
       listen(node('render-object-mode'), 'change', () => {
