@@ -79,8 +79,12 @@
       title = BUILDS.has(job.kind || 'generation') ? t('Waiting to build') : `Waiting · ${labels[0].toLowerCase()}`;
     }
     if (status === 'completed' && atlas && deferred) title = 'Atlas partially ready';
+    /* A continent or region map is kept with its world, in Continents &
+       regions, not in the Library (a disc's map is a world of its own). */
+    const closer = job.kind === 'continent_map'
+      || (job.kind === 'region_map' && job.subject !== 'disc');
     return {
-      title, atlas, sheets,
+      title, atlas, sheets, closer,
       completed: atlas
         ? deferred
           ? `${deferred} atlas plate${deferred === 1 ? '' : 's'} remain deferred. Completed sheets are saved; render the rest later from Atlas.`
@@ -91,7 +95,9 @@
             ? 'Scrub the Chronicle\'s years to watch the borders move.'
             : job.kind === 'large_map_export'
               ? 'Download it from the Large map panel of the continent map.'
-              : 'Saved.',
+              : closer
+                ? 'Saved with this world. Open it now, or later from Tools › Continents & regions.'
+                : 'Saved.',
       /* A rebuild that failed after it began writing puts its world back
          (world/publication_rollback.py), so nothing needs recovering. */
       recovery: job.failure?.kind === 'world_unchanged' ? 'The world is as it was before this rebuild; nothing was lost.'

@@ -177,7 +177,7 @@
         : running
         ? 'Keeps running while you work elsewhere.'
         : job.status === 'completed'
-          ? copy.sheets ? copy.completed : 'Saved. Open it now, or later from the Library.'
+          ? copy.sheets || copy.closer ? copy.completed : 'Saved. Open it now, or later from the Library.'
           : job.status === 'failed'
             ? copy.recovery
             : 'Stopped at a safe point. Details shows any partial project kept.';

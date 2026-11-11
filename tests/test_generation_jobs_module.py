@@ -382,3 +382,23 @@ def test_a_queued_build_names_what_it_waits_behind_and_links_to_it():
     assert "9f1c" not in result["searchStep"] and "elapsed" not in result["searchClock"]
     assert result["buildStep"] == "Queued behind: Simulating the world (Vynatalan) · Climate · 30%"
     assert result["tabs"] == ["explorer"] and result["modalHidden"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_finished_continent_or_region_map_points_to_continents_and_regions():
+    """A region map is kept with its world, not in the Library (Delta V16);
+    a disc's map is a world of its own and keeps the Library line."""
+    module = (WEB / "job-presentation.js").as_posix()
+    script = (f"const p = require({json.dumps(module)});\n"
+              "process.stdout.write(JSON.stringify([\n"
+              "  p.describe({kind: 'region_map', status: 'completed'}),\n"
+              "  p.describe({kind: 'continent_map', status: 'completed'}),\n"
+              "  p.describe({kind: 'region_map', status: 'completed', subject: 'disc'})]));")
+    region, continent, disc = json.loads(subprocess.run(
+        [NODE, "-e", script], capture_output=True, text=True, check=True).stdout)
+    for copy in (region, continent):
+        assert copy["closer"] is True
+        assert "Tools › Continents & regions" in copy["completed"]
+    assert disc["closer"] is False
+    generation = (WEB / "generation-jobs.js").read_text(encoding="utf-8")
+    assert "copy.sheets || copy.closer ? copy.completed" in generation
