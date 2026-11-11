@@ -272,7 +272,7 @@
         const maps=document.createElement('details'); const title=document.createElement('summary'); title.textContent=uiText('Compare map thumbnails'); maps.append(title);
         for(const pair of row.report.images) {
           const group=document.createElement('div'); group.className='rebuild-draft-images';
-          for(const side of ['before','after']) {const figure=document.createElement('figure'); const img=document.createElement('img'); img.src=pair[side]; img.alt=`${pair.label} — ${side === 'before' ? 'original' : 'rebuilt draft'}`; const label=document.createElement('figcaption'); label.textContent=img.alt; figure.append(img,label); group.append(figure);}
+          for(const side of ['before','after']) {const figure=document.createElement('figure'); const img=document.createElement('img'); img.src=pair[side]; img.alt=side==='before'?uiText('{label} — original',{label:pair.label}):uiText('{label} — rebuilt draft',{label:pair.label}); const label=document.createElement('figcaption'); label.textContent=img.alt; figure.append(img,label); group.append(figure);}
           maps.append(group);
         }
         card.append(maps);

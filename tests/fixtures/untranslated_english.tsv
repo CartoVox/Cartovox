@@ -1,7 +1,53 @@
 # Visible English in web/*.js that is not yet in the interface catalogue
 # (tools/untranslated_english.py). Translate a line and delete it here
 # (--prune-baseline); never add one: new words go through t() or data-i18n.
-web/scene-animate.js	Error	This window cannot film the loop.
-web/scene-animate.js	Error	This window cannot film the loop.
-web/scene-animate.js	Error	This window cannot film the loop.
-web/scene-animate.js	Error	This window cannot film the loop.
+web/arms-editor.js	table LABELS	Per bend
+web/arms-editor.js	table LABELS	Per bend sinister
+web/arms-editor.js	table LABELS	Per chevron
+web/arms-editor.js	table LABELS	Per fess
+web/arms-editor.js	table LABELS	Per pale
+web/arms-editor.js	table LABELS	Per saltire
+web/arms-editor.js	table LABELS	Plain field
+web/cartovox-city-plan.js	notes.push	The ground carries terrain edits the city no longer lists; open the city with its saved ground to remove them.
+web/cartovox-settlement-conduits.js	warnings.push	Public water: of fountains or wells could be sited in the squares and street corners.
+web/cartovox-settlement-conduits.js	warnings.push	Public water: outlet could not be fed downhill from any source and the ground holds no water for a well.
+web/cartovox-settlement-faces.js	problems.push	component : bounded faces, Euler expects
+web/cartovox-settlement-town.js	notes.push	A plan cannot hold people; this settlement uses a plan instead. Reduce the population to keep the plan.
+web/cartovox-settlement-town.js	notes.push	This plan draws buildings, so roofs are drawn as simple masses. Generation stays quick, but a sheet this dense is slow to display and to open in other software.
+web/cartovox-settlement-water.js	notes.push	Fossil or weakly recharged groundwater is marked as a long-term risk.
+web/cartovox-settlement-water.js	notes.push	No visible water source supports this settlement; add or author one before treating the plan as viable.
+web/cartovox-settlement-water.js	notes.push	The estimated groundwater capacity is below the planning demand; add storage, surface supply or more supported wells.
+web/cartovox-settlement.js	landmark()	citadel
+web/cartovox-settlement.js	landmark()	hall
+web/cartovox-settlement.js	landmark()	market
+web/cartovox-settlement.js	landmark()	market
+web/cartovox-settlement.js	landmark()	temple
+web/cartovox-settlement.js	warnings.push	Building target: placed out of ; could not fit.
+web/cartovox-settlement.js	warnings.push	Estimated groundwater capacity is below the settlement water-demand assumption.
+web/cartovox-settlement.js	warnings.push	Granaries: of could be sited beside the main roads.
+web/cartovox-settlement.js	warnings.push	No block was prominent enough to reserve for a citadel.
+web/cartovox-settlement.js	warnings.push	No block was prominent enough to reserve for a temple.
+web/cartovox-settlement.js	warnings.push	No defensible site clear of the streets and the water could fit the castle.
+web/cartovox-settlement.js	warnings.push	No dry accessible site could fit .
+web/cartovox-settlement.js	warnings.push	No dry site could fit the requested .
+web/cartovox-settlement.js	warnings.push	No visible water source supports this settlement. Add a river, lake, pond, spring, well or cistern.
+web/cartovox-settlement.js	warnings.push	Railway
+web/cartovox-settlement.js	warnings.push	Railway
+web/cartovox-settlement.js	warnings.push	River position is an illustrative sketch from regional cells, not surveyed local banks.
+web/cartovox-settlement.js	warnings.push	The requested port has no usable shoreline near the settlement.
+web/cartovox-settlement.js	warnings.push	The saved aquifer is fossil or weakly recharged; long-term extraction is at risk.
+web/cartovox-settlement.js	warnings.push	The saved world cell is water. This local land plan is illustrative; check whether the settlement predates terrain changes.
+web/cartovox-settlement.js	warnings.push	This sheet draws ha of the ha annual land budget. The remaining fields lie beyond the map edge. Raise countryside depth to draw more of them.
+web/cartovox-settlement.js	warnings.push	This shore uses the explicitly requested local straight-coast approximation.
+web/cartovox-settlement.js	warnings.push	Water input has unknown units; it is not a measured survey.
+web/cartovox-settlement.js	warnings.push	crosses sea or lake on the world alignment; no local crossing is inferred.
+web/cartovox-settlement.js	warnings.push	keeps its world alignment through the fortified town; review wall crossings. No rail gate or station is inferred.
+web/generation-recipes.js	notes.push	" " is not a setting name.
+web/generation-recipes.js	notes.push	Balanced is used instead.
+web/generation-recipes.js	notes.push	Its preset " " is not one this CartoVox has, so
+web/generation-recipes.js	notes.push	was ignored: a setting cannot hold that.
+web/generation-recipes.js	problems.push	None of its settings could be read.
+web/generation-recipes.js	problems.push	That recipe has no settings in it.
+web/generation-recipes.js	problems.push	You already have recipes. Delete one first.
+web/map-catalog.js	table SEASON_LABELS	Annual
+web/map-exports.js	table labels	Gott double disk

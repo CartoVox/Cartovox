@@ -314,7 +314,7 @@
           const url = urls.createObjectURL(blob); previewUrls.set(direction.id, url);
           const card = doc.createElement('label'); card.className = 'render-showcase-card';
           const image = doc.createElement('img'); image.src = url;
-          image.alt = `${brief.label} preview in ${direction.label}`;
+          image.alt = uiText('{brief} preview in {direction}', { brief: brief.label, direction: direction.label });
           const choice = doc.createElement('input'); choice.type = 'radio'; choice.name = 'render-showcase-preview';
           choice.value = direction.id; choice.checked = direction.id === chosenDirection;
           const title = doc.createElement('strong'); title.textContent = direction.label;

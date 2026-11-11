@@ -65,6 +65,21 @@ def test_the_scan_leaves_catalogue_words_code_units_and_data_alone():
     """, keys=frozenset({'Start a new brief?'})) == []
 
 
+def test_the_scan_reads_alts_status_variables_line_lists_and_label_tables():
+    assert found("""
+      image.alt = `Seed ${seed}, drawn with your settings`;
+      message = 'Import history refreshed.';
+      let message = '';
+      notes.push('A theme with that id already existed.');
+      problems.push({kind: 'tip', text: t('Fine')}, 'mistake');
+      const labels = {manual: 'Manual pair', kept: 'Kept'};
+      const ROW_KINDS = {wall: {label: 'Wall', cap: 'square'}};
+    """, keys=frozenset({'Kept'})) == [('alt', 'Seed , drawn with your settings'),
+                                       ('message=', 'Import history refreshed.'),
+                                       ('notes.push', 'A theme with that id already existed.'),
+                                       ('table labels', 'Manual pair')]
+
+
 def test_a_page_paragraph_around_its_own_markup_is_one_message():
     page = scanner().scan_page(
         '<p data-i18n-html="Click a place for its {c1} or {c2}.">Click a place for its '

@@ -80,14 +80,14 @@
     let data=null,page=0;
     function draw(reset=false){
       if(reset)page=0;
-      const rows=(data?.rows||[]).filter(row=>(filter.value==='all'||filter.value==='attention'&&!['same_id','applied'].includes(row.status)||filter.value==='selected'&&row.selected||filter.value==='author_names'&&row.kind==='author_name'||row.status===filter.value)&&(!search.value.trim()||[row.owner,row.feature_id,row.original_name,row.target_name,row.author_name,kinds[row.kind]].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())));
+      const rows=(data?.rows||[]).filter(row=>(filter.value==='all'||filter.value==='attention'&&!['same_id','applied'].includes(row.status)||filter.value==='selected'&&row.selected||filter.value==='author_names'&&row.kind==='author_name'||row.status===filter.value)&&(!search.value.trim()||[row.owner,row.feature_id,row.original_name,row.target_name,row.author_name,uiText(kinds[row.kind])].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())));
       page=Math.max(0,Math.min(page,Math.ceil(rows.length/pageSize)-1));
       const opened=new Set([...list.children].filter(row=>row.open).map(row=>row.dataset.location));
       const namePanels=new Map([...list.children].map(row=>[row.dataset.location,{preview:row.querySelector('.name-transfer-preview')?.open,sources:row.querySelector('.name-transfer-sources')?.open,coverage:row.querySelector('.name-transfer-coverage')?.open}]));list.replaceChildren();
       count.textContent=rows.length?(rows.length===1?uiText('1 reference · {first}–{last} shown',{first:page*pageSize+1,last:Math.min(rows.length,(page+1)*pageSize)}):uiText('{count} references · {first}–{last} shown',{count:rows.length,first:page*pageSize+1,last:Math.min(rows.length,(page+1)*pageSize)})):data?.rows.length?uiText('No matching references. Try Every reference or clear the search.'):uiText('No references found in the checked fields. Other reference types may still need review.');
       for(const row of rows.slice(page*pageSize,(page+1)*pageSize)){
         const card=document.createElement('details');card.className='reference-result';card.dataset.location=row.location;card.open=opened.has(row.location);
-        text(card,'summary',`${row.canon_review?.label||row.owner} · ${row.original_name||row.feature_id} · ${kinds[row.kind]} · ${labels[row.status]}`);
+        text(card,'summary',`${row.canon_review?.label||row.owner} · ${row.original_name||row.feature_id} · ${uiText(kinds[row.kind])} · ${uiText(labels[row.status])}`);
         if(!(accepted&&row.kind==='scene'))text(card,'p',uiText('Original reference: {name} ({id})',{name:row.original_name||row.feature_id,id:row.feature_id}));
         if(!(accepted&&row.kind==='scene')&&row.target_feature_id&&row.name_resolution!=='release')text(card,'p',uiText('Confirmed destination: {name} ({id}) in the rebuilt copy.',{name:row.target_name,id:row.target_feature_id}));
         if(!(accepted&&row.kind==='scene'))text(card,'p',row.explanation);
@@ -281,7 +281,7 @@
       if(reset) page=0;
       countsText.textContent=Object.entries(labels).map(([key,label])=>`${label}: ${data.counts?.[key] || 0}`).join(' · ');
       const query=search.value.trim().toLowerCase();
-      const searchable=data.rows.map(row=>({row,search:JSON.stringify(row).toLowerCase()+' '+labels[row.status].toLowerCase()}));
+      const searchable=data.rows.map(row=>({row,search:JSON.stringify(row).toLowerCase()+' '+uiText(labels[row.status]).toLowerCase()}));
       const rows=searchable.filter(({row,search:haystack})=>(kind.value==='all'||row.category===kind.value) && (status.value==='all'||status.value==='changes'&&row.status!=='unchanged'||row.status===status.value||row.decision===status.value) && (!query||haystack.includes(query))).map(entry=>entry.row);
       mapBrowser?.update(data.location_maps,rows,saving);
       if(revealKey){const index=rows.findIndex(row=>row.review_key===revealKey);if(index>=0)page=Math.floor(index/pageSize);}
@@ -295,7 +295,7 @@
       for(const row of visible) {
         const card=document.createElement('details'); card.className='continuity-result'; card.dataset.key=row.review_key || '';card.open=opened.has(row.review_key);
         const name=row.before && row.after && row.before.name!==row.after.name ? `${row.before.name} → ${row.after.name}` : (row.after || row.before).name;
-        text(card,'summary',`${name} · ${labels[row.status]}`);
+        text(card,'summary',`${name} · ${uiText(labels[row.status])}`);
         text(card,'p',row.basis);
         if(row.source_identity?.registered) text(card,'p',uiText('The original record already has a saved identity.'));
         if(row.decision) text(card,'p',uiText('Your decision: {decision}',{decision:row.decision==='confirm'?uiText('confirmed identity'):row.decision==='reject'?uiText('rejected match'):uiText('not reviewed')}));

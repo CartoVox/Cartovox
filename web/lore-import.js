@@ -39,7 +39,7 @@
     async function api(body,world=owner){if(['preview','commit'].includes(body.action)&&sourceApp)body={...body,source_app:sourceApp};const response=await request(`/api/worlds/${encodeURIComponent(world)}/lore-import`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw Error(data.error||t('Lore import request failed.'));return data;}
     async function run(task){
       if(busy)return;
-      const ticket=++sequence,world=owner;busy=true;message='Working…';render();
+      const ticket=++sequence,world=owner;busy=true;message=t('Working…');render();
       try{const result=await task(world);if(ticket!==sequence||world!==state.activeWorldId)return;result?.();context.aliasesChanged?.();}
       catch(error){if(ticket===sequence&&world===state.activeWorldId)message=error.message;}
       finally{if(ticket===sequence&&world===state.activeWorldId){busy=false;render();}}
@@ -47,7 +47,7 @@
     function download(name,text,type='application/json'){
       Helpers.saveBlob(new Blob([text],{type}),name,{document:doc});
     }
-    function refresh(){return run(async world=>{const data=await api({action:'list'},world);return()=>{batches=data.batches;message='Import history refreshed.';};});}
+    function refresh(){return run(async world=>{const data=await api({action:'list'},world);return()=>{batches=data.batches;message=t('Import history refreshed.');};});}
     async function choose(event){
       const input=event.target,chosen=Array.from(input.files||[]);input.value='';if(!chosen.length)return;
       await run(async world=>{
@@ -64,7 +64,7 @@
         const suggested=suggestedConversion(data.pages);
         if(suggested)data=await api({action:'preview',files:payload,conversion:suggested},world);
         const untitled=(data.columns||[]).filter(row=>row.error).map(row=>row.name);
-        return()=>{files=payload;review=data;selected=new Set(data.pages.filter(p=>!p.error).map(p=>p.id));opened=null;pageView=null;message=untitled.length?`Review ready. Choose the column that holds each page’s title in ${untitled.join(', ')}. No pages have been saved.`:suggested?'Review ready. Record types and locations from the file are chosen; change any before importing. No pages have been saved.':'Review ready. No pages have been saved.';};
+        return()=>{files=payload;review=data;selected=new Set(data.pages.filter(p=>!p.error).map(p=>p.id));opened=null;pageView=null;message=untitled.length?t('Review ready. Choose the column that holds each page’s title in {files}. No pages have been saved.',{files:untitled.join(', ')}):suggested?t('Review ready. Record types and locations from the file are chosen; change any before importing. No pages have been saved.'):t('Review ready. No pages have been saved.');};
       });
     }
     function suggestedConversion(pages){
@@ -88,61 +88,61 @@
       const data=await api({action:'preview',files,columns},world);
       return()=>{review=data;selected=new Set(data.pages.filter(p=>!p.error).map(p=>p.id));pageView=null;reviewFocus=focusId;
         const waiting=(data.columns||[]).filter(item=>item.error).map(item=>item.name);
-        message=waiting.length?`Choose the column that holds each page’s title in ${waiting.join(', ')}.`:'Columns updated; every valid row is selected again and record types start as notes. No pages have been saved.';};
+        message=waiting.length?t('Choose the column that holds each page’s title in {files}.',{files:waiting.join(', ')}):t('Columns updated; every valid row is selected again and record types start as notes. No pages have been saved.');};
     });}
     function convert(pageId,type,coordinates,focusId,scope=review.conversion?.[pageId]?.scope){return run(async world=>{
       // A row's scope stays with it when its category changes, and back.
       const conversion={...review.conversion,[pageId]:{type,coordinates,...(scope?{scope}:{})}},keep=new Set(selected);
       const data=await api({action:'preview',files,conversion,columns:chosenColumns()},world);
-      return()=>{review=data;selected=new Set(data.pages.filter(p=>keep.has(p.id)&&!p.error).map(p=>p.id));pageView=null;reviewFocus=focusId;message='Conversion review updated. No records have been saved. Review the types, locations and selected rows before importing.';};
+      return()=>{review=data;selected=new Set(data.pages.filter(p=>keep.has(p.id)&&!p.error).map(p=>p.id));pageView=null;reviewFocus=focusId;message=t('Conversion review updated. No records have been saved. Review the types, locations and selected rows before importing.');};
     });}
     function commit(){return run(async world=>{
       const data=await api({action:'commit',files,token:review.token,selected:[...selected],conversion:review.conversion,columns:chosenColumns()},world);
       // Keep a successful commit visible even if the subsequent history refresh fails.
       let history;try{history=await api({action:'list'},world);}catch(_){}
-      return()=>{review=null;files=[];selected.clear();opened={...data,trash:false};relationshipEditor.clear();pageView=null;entityFilter='all';context.locationsChanged?.();if(history)batches=history.batches;message=data.already_imported?'This batch was already imported. No duplicate pages were created.':'Lore imported. Original files and the review report were retained. Your lore lists every page by category and by what it applies to.';};
+      return()=>{review=null;files=[];selected.clear();opened={...data,trash:false};relationshipEditor.clear();pageView=null;entityFilter='all';context.locationsChanged?.();if(history)batches=history.batches;message=data.already_imported?t('This batch was already imported. No duplicate pages were created.'):t('Lore imported. Original files and the review report were retained. Your lore lists every page by category and by what it applies to.');};
     });}
-    function openBatch(row){return run(async world=>{const data=await api({action:'read',id:row.id,trash:row.trash},world);return()=>{opened={...data,trash:row.trash};relationshipEditor.clear();pageView=null;entityFilter='all';message='Opened '+row.title+'.';};});}
-    function move(row){return run(async world=>{const data=await api({action:row.trash?'restore':'trash',id:row.id,revision:row.revision},world);return()=>{batches=data.batches;opened=null;pageView=null;context.locationsChanged?.();message=row.trash?'Lore batch restored.':'Lore batch moved to trash. Restore it from Import history.';};});}
-    function sourceDownload(){const saved=opened;return run(async world=>{const data=await api({action:'originals',id:saved.report.id,trash:saved.trash},world);return()=>{download('atlas-lore-originals.json',JSON.stringify({format:'atlas-lore-originals',version:1,files:data.files},null,2));message='Original files exported as a lossless JSON source package (base64 bytes).';};});}
+    function openBatch(row){return run(async world=>{const data=await api({action:'read',id:row.id,trash:row.trash},world);return()=>{opened={...data,trash:row.trash};relationshipEditor.clear();pageView=null;entityFilter='all';message=t('Opened {title}.',{title:row.title});};});}
+    function move(row){return run(async world=>{const data=await api({action:row.trash?'restore':'trash',id:row.id,revision:row.revision},world);return()=>{batches=data.batches;opened=null;pageView=null;context.locationsChanged?.();message=row.trash?t('Lore batch restored.'):t('Lore batch moved to trash. Restore it from Import history.');};});}
+    function sourceDownload(){const saved=opened;return run(async world=>{const data=await api({action:'originals',id:saved.report.id,trash:saved.trash},world);return()=>{download('atlas-lore-originals.json',JSON.stringify({format:'atlas-lore-originals',version:1,files:data.files},null,2));message=t('Original files exported as a lossless JSON source package (base64 bytes).');};});}
     function reviewRelationship(source,target,type,target_batch,details){const saved=opened;return run(async world=>{
       const value=await api({action:'relationship-preview',id:saved.report.id,revision:saved.revision,source,target,type,target_batch,details},world);
-      return()=>{relationshipEditor.accept(value);relationshipFocus=true;message='Relationship review ready. No link saved.';};
+      return()=>{relationshipEditor.accept(value);relationshipFocus=true;message=t('Relationship review ready. No link saved.');};
     });}
     function reviewMentions(source){const saved=opened;return run(async world=>{
       const value=await api({action:'relationship-links-preview',id:saved.report.id,revision:saved.revision,source},world);
-      return()=>{relationshipEditor.acceptMentions(value);message=value.targets.length?'Relationship review ready. No link saved.':'No mentioned record is left to relate.';};
+      return()=>{relationshipEditor.acceptMentions(value);message=value.targets.length?t('Relationship review ready. No link saved.'):t('No mentioned record is left to relate.');};
     });}
     function openRelated(other){return run(async world=>{
       const data=await api({action:'read',id:other.batch_id,trash:other.status==='trashed'},world);
-      return()=>{opened={...data,trash:other.status==='trashed'};relationshipEditor.clear();pageView={id:other.id,report:data.report};entityFilter='all';message='Opened related record '+other.name+'.';};
+      return()=>{opened={...data,trash:other.status==='trashed'};relationshipEditor.clear();pageView={id:other.id,report:data.report};entityFilter='all';message=t('Opened related record {name}.',{name:other.name});};
     });}
     function refreshRelationships(){const saved=opened,id=pageView?.id;return run(async world=>{
       const data=await api({action:'read',id:saved.report.id,trash:saved.trash},world);
-      return()=>{opened={...data,trash:saved.trash};relationshipEditor.clear();pageView=id?{id,report:data.report}:null;message='Relationship targets refreshed. Review again before saving.';};
+      return()=>{opened={...data,trash:saved.trash};relationshipEditor.clear();pageView=id?{id,report:data.report}:null;message=t('Relationship targets refreshed. Review again before saving.');};
     });}
     function saveRelationship(pageId,body){const saved=opened;return run(async world=>{
       const data=await api({action:'relationship',id:saved.report.id,revision:saved.revision,...body},world);
-      return()=>{opened={...data,trash:false};pageView={id:pageId,report:data.report};relationshipEditor.clear();const row=batches.find(b=>b.id===saved.report.id);if(row)row.revision=data.revision;message=data.already_saved?'This relationship was already saved. No duplicate link added.':'Relationships saved.';};
+      return()=>{opened={...data,trash:false};pageView={id:pageId,report:data.report};relationshipEditor.clear();const row=batches.find(b=>b.id===saved.report.id);if(row)row.revision=data.revision;message=data.already_saved?t('This relationship was already saved. No duplicate link added.'):t('Relationships saved.');};
     });}
     function savePage(pageId,operation,text){const id=opened.report.id,revision=opened.revision;return run(async world=>{
       const data=await api({action:'edit-page',id,revision,page_id:pageId,operation,markdown:text},world);
       return()=>{opened={...data,trash:false};const row=batches.find(b=>b.id===id);if(row)row.revision=data.revision;
-        if(operation==='set'){editing=null;editingText='';pageView={id:pageId,report:data.report};reviewFocus='lore-page-edit';message='Page text saved. Undo page edit takes it back; the original file stays with the import.';}
-        else{editing=null;message=operation==='undo'?'Page edit undone.':'Page edit redone.';}};
+        if(operation==='set'){editing=null;editingText='';pageView={id:pageId,report:data.report};reviewFocus='lore-page-edit';message=t('Page text saved. Undo page edit takes it back; the original file stays with the import.');}
+        else{editing=null;message=operation==='undo'?t('Page edit undone.'):t('Page edit redone.');}};
     });}
     /* Merging an imported page with the world's own place, people or person
        (world/lore_merges.py): suggestions by name, then the author's pick. */
     function findMatches(pageId){const id=opened.report.id;return run(async world=>{
       const data=await api({action:'merge-suggest',id,page_id:pageId},world);
       return()=>{mergeMatches={key:`${id}:${pageId}`,rows:data.suggestions||[]};pageView={id:pageId,report:opened.report};reviewFocus='lore-page-merge';
-        message=data.suggestions?.length?'Choose what this page is in the world.':'Nothing in the world has this page’s name or aliases.';};
+        message=data.suggestions?.length?t('Choose what this page is in the world.'):t('Nothing in the world has this page’s name or aliases.');};
     });}
     function saveMerge(pageId,entity){const id=opened.report.id;return run(async world=>{
       const data=await api({action:entity?'merge':'unmerge',id,page_id:pageId,entity},world);
       if(state.activeWorldId===world)context.locationsChanged?.();
       return()=>{opened={...data,trash:false};mergeMatches=null;pageView={id:pageId,report:data.report};reviewFocus='lore-page-merge';
-        const merged=data.merges?.[pageId];message=merged?`Merged with ${merged.name}: its dossier now carries this page.`:'Merge undone. The page and the world’s entry stand apart again.';};
+        const merged=data.merges?.[pageId];message=merged?t('Merged with {name}: its dossier now carries this page.',{name:merged.name}):t('Merge undone. The page and the world’s entry stand apart again.');};
     });}
     /* A record's type, aliases and fields, edited over its import report,
        and two records for one thing merged (world/lore_records.py). */
@@ -155,18 +155,18 @@
     function previewBulkMerge(){const id=opened.report.id;return run(async world=>{
       const data=await api({action:'merge-all-preview',id},world);
       return()=>{bulkMerge={id,...data,chosen:new Set(data.rows.map(row=>row.page_id))};reviewFocus='lore-merge-all-review';
-        message=data.rows.length?`${data.rows.length} page${data.rows.length===1?' names':'s name'} exactly one of the world’s own entries. Untick any that are not the same thing.`:'No page’s title or alias is the name of exactly one entry in the world.';};
+        message=data.rows.length?t(data.rows.length===1?'{count} page names exactly one of the world’s own entries. Untick any that are not the same thing.':'{count} pages name exactly one of the world’s own entries. Untick any that are not the same thing.',{count:data.rows.length}):t('No page’s title or alias is the name of exactly one entry in the world.');};
     });}
     function applyBulkMerge(){const id=bulkMerge.id,pages=[...bulkMerge.chosen],token=bulkMerge.token;return run(async world=>{
       const data=await api({action:'merge-all',id,token,pages},world);
       if(state.activeWorldId===world)context.locationsChanged?.();
       return()=>{opened={...data,trash:false};bulkMerge=null;lastBulk={id,group:data.bulk,count:pages.length};reviewFocus='lore-merge-all-undo';
-        message=`Merged ${pages.length} page${pages.length===1?'':'s'} with the world’s own entries; their dossiers carry them now.`;};
+        message=t(pages.length===1?'Merged {count} page with the world’s own entries; their dossiers carry them now.':'Merged {count} pages with the world’s own entries; their dossiers carry them now.',{count:pages.length});};
     });}
     function undoBulkMerge(){const {id,group}=lastBulk;return run(async world=>{
       const data=await api({action:'unmerge-all',id,bulk:group},world);
       if(state.activeWorldId===world)context.locationsChanged?.();
-      return()=>{opened={...data,trash:false};lastBulk=null;reviewFocus='lore-merge-all';message=`${data.unmerged} merge${data.unmerged===1?'':'s'} undone. The pages and the world’s entries stand apart again.`;};
+      return()=>{opened={...data,trash:false};lastBulk=null;reviewFocus='lore-merge-all';message=t(data.unmerged===1?'{count} merge undone. The pages and the world’s entries stand apart again.':'{count} merges undone. The pages and the world’s entries stand apart again.',{count:data.unmerged});};
     });}
     function bulkMergePanel(panel){
       if(opened.trash)return;
@@ -191,7 +191,7 @@
     function findDuplicates(pageId){const id=opened.report.id;return run(async world=>{
       const data=await api({action:'duplicates',id,page_id:pageId},world);
       return()=>{duplicateRows={key:`${id}:${pageId}`,rows:data.records||[]};pageView={id:pageId,report:opened.report};reviewFocus='lore-record-duplicates';
-        message=data.records?.some(row=>row.same_name)?'Records that share a name with this one are listed first.':'No other record shares this one’s name; any of the same type can still be merged.';};
+        message=data.records?.some(row=>row.same_name)?t('Records that share a name with this one are listed first.'):t('No other record shares this one’s name; any of the same type can still be merged.');};
     });}
     function recordFields(text){
       const out={};
@@ -440,7 +440,7 @@
       main.append(element('p',t('Originals are kept; generated lore is not changed.')));
       const sourceLabel=element('label',t('Source tool')+' '),source=element('select',null,{'aria-label':'Lore source tool',id:'lore-source-tool'});
       for(const [value,text]of [['','General files'],['world-anvil','World Anvil'],['kanka','Kanka'],['legendkeeper','LegendKeeper'],['campfire','Campfire']])source.append(element('option',value?text:t(text),{value}));
-      source.value=sourceApp;source.disabled=busy;source.addEventListener('change',()=>{sourceApp=source.value;files=[];review=null;selected.clear();message='Source changed. Choose its portable export to review.';render();});sourceLabel.append(source);main.append(sourceLabel);
+      source.value=sourceApp;source.disabled=busy;source.addEventListener('change',()=>{sourceApp=source.value;files=[];review=null;selected.clear();message=t('Source changed. Choose its portable export to review.');render();});sourceLabel.append(source);main.append(sourceLabel);
       if(sourceApp)main.append(element('p',({
         'world-anvil':t('Choose a world HTML export, article JSON or ZIP. BBCode is retained as text.'),
         kanka:t('Choose a campaign Markdown or JSON ZIP, or exported entries. Campaign settings stay in the original.'),

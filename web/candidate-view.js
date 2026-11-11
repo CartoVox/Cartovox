@@ -603,7 +603,7 @@
         const refining = shown.key === key && !sharp.hidden;
         shown = { key, width };
         sharp.src = data.thumbnail;
-        sharp.alt = node('create-choose-image')?.alt || 'Map of this seed';
+        sharp.alt = node('create-choose-image')?.alt || t('Map of this seed');
         sharp.hidden = false;
         if (!refining) {
           // From the soft image beneath, on the next frame; a larger pass of

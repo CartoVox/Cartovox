@@ -55,7 +55,15 @@ PAGE_NAMES = {'Vahlen', 'Aeloria', 'Qadir', 'Shen', 'Motu', 'Khorash', 'Mercator
               'Georgia', 'Palatino', 'Baskerville', 'Times', 'Charter', 'US Tabloid', 'English', 'Deutsch',
               'Polski', 'Universal VTT (.dd2vtt)'}
 
-ASSIGN_SINKS = {'textContent', 'innerText', 'title', 'placeholder', 'ariaLabel'}
+ASSIGN_SINKS = {'textContent', 'innerText', 'title', 'placeholder', 'ariaLabel', 'alt'}
+# A script's own status variable, written where the reader sees it when the
+# panel renders (web/lore-import.js: message = 'Working…').
+VARIABLE_SINKS = {'message'}
+# Lists of lines a script shows together (a theme check's notes and problems).
+LINE_LISTS = {'notes', 'problems', 'warnings'}
+# Lookup tables of the words a script shows for a code ({manual: 'Manual pair'}):
+# a value that is a catalogue message is said where it is looked up.
+TABLE = re.compile(r'^(?:labels|kinds|[A-Z][A-Z_]*_(?:LABELS|KINDS)|LABELS|KINDS)$')
 HTML_SINKS = {'innerHTML', 'outerHTML'}
 ATTRIBUTE_SINKS = {'title', 'aria-label', 'placeholder', 'aria-description', 'alt'}
 CALL_SINKS = {'alert', 'confirm', 'prompt', 'createTextNode'}
@@ -538,6 +546,25 @@ class Scan:
             if member and after is not None and after.kind == 'p' and after.value in ('=', '+=') \
                     and (name in ASSIGN_SINKS or name in HTML_SINKS):
                 self.value(_expression(tokens, i + 2), name, html_sink=name in HTML_SINKS)
+            elif not member and name in VARIABLE_SINKS and after is not None and after.kind == 'p' \
+                    and after.value == '=' and not (before is not None and before.value in ('let', 'const', 'var', ',')):
+                self.value(_expression(tokens, i + 2), name + '=')
+            elif TABLE.match(name) and not member and before is not None and before.value in ('const', 'let', 'var') \
+                    and after is not None and after.value == '=' and i + 2 < n and tokens[i + 2].value == '{':
+                start = i + 2
+                # Only a row that is its words; a row of settings is data.
+                for _key, expression in _pairs(tokens[start:_close(tokens, start) + 1]):
+                    if len(expression) == 1 and expression[0].kind in ('str', 'tpl') \
+                            and not (expression[0].kind == 'str' and expression[0].value in self.keys):
+                        self.value(expression, 'table ' + name)
+            elif name == 'push' and member and i >= 2 and tokens[i - 2].kind == 'id' \
+                    and tokens[i - 2].value in LINE_LISTS and after is not None and after.value == '(':
+                # A pushed record ({kind: 'tip', …}) is data; a lone code word is a code.
+                self.code_words = True
+                for arg in _arguments(tokens, i + 1):
+                    if arg and arg[0].value != '{':
+                        self.value(arg, tokens[i - 2].value + '.push')
+                self.code_words = False
             elif after is not None and after.kind == 'p' and after.value == '(':
                 args = _arguments(tokens, i + 1)
                 if name == 'setAttribute' and member and len(args) >= 2 and len(args[0]) == 1 \

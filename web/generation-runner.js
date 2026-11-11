@@ -111,8 +111,8 @@
              not exist. */
           const id = encodeURIComponent(worldId);
           image.src = `/api/worlds/${id}/file/${frame.file}?frame=${Date.now()}`;
-          image.alt = frame.label ? `${frame.label}, drawn while the world builds`
-            : 'The world as it is being built';
+          image.alt = frame.label ? t('{label}, drawn while the world builds', { label: frame.label })
+            : t('The world as it is being built');
         }
         const label = node('generation-preview-label');
         if (label) label.textContent = frame.label || '';

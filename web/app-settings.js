@@ -347,6 +347,11 @@
     return `custom-${index}`;
   }
 
+  // A theme check's lines in the reader's language (web/interface-language.js);
+  // English, with its values filled, under Node and before a catalogue loads.
+  const uiText = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   /* Validate an incoming theme. Returns the theme it is safe to keep, the
      problems that block saving, and the notes worth showing anyway. Never
      throws: a hostile file is an input, not an exception. */
@@ -357,22 +362,22 @@
     const notes = [];
 
     if (typeof raw === 'string' && raw.length > MAX_THEME_BYTES) {
-      return { theme: null, problems: [`That file is larger than the ${
-        Math.round(MAX_THEME_BYTES / 1024)} KB a theme may be.`], notes };
+      return { theme: null, problems: [uiText('That file is larger than the {size} KB a theme may be.',
+        { size: Math.round(MAX_THEME_BYTES / 1024) })], notes };
     }
     let source = raw;
     if (typeof raw === 'string') {
       try { source = JSON.parse(raw); }
       catch (_error) {
-        return { theme: null, problems: ['That file is not valid JSON.'], notes };
+        return { theme: null, problems: [uiText('That file is not valid JSON.')], notes };
       }
     }
     if (!isPlainObject(source)) {
-      return { theme: null, problems: ['A theme must be a JSON object.'], notes };
+      return { theme: null, problems: [uiText('A theme must be a JSON object.')], notes };
     }
     if (existing.length >= MAX_CUSTOM_THEMES && !settings.replacing) {
-      problems.push(`You already have ${MAX_CUSTOM_THEMES} custom themes. `
-        + 'Delete one before adding another.');
+      problems.push(uiText('You already have {count} custom themes. Delete one before adding another.',
+        { count: MAX_CUSTOM_THEMES }));
     }
 
     const base = source.base === 'light' ? 'light' : 'dark';
@@ -383,13 +388,13 @@
     Object.keys(rawTokens).forEach(key => {
       if (!CUSTOM_THEME_TOKENS.includes(key)) {
         // Ignored rather than rejected, and said out loud rather than silently.
-        notes.push(`${cleanThemeName(key) || 'An unnamed entry'} is not a theme `
-          + 'colour CartoVox knows, so it was ignored.');
+        notes.push(uiText('{name} is not a theme colour CartoVox knows, so it was ignored.',
+          { name: cleanThemeName(key) || uiText('An unnamed entry') }));
         return;
       }
       const parsed = parseHex(rawTokens[key]);
       if (!parsed) {
-        problems.push(`${key} is not a six- or eight-digit hex colour.`);
+        problems.push(uiText('{key} is not a six- or eight-digit hex colour.', { key }));
         return;
       }
       tokens[key] = parsed.value;
@@ -401,8 +406,8 @@
       const value = tokens[key] || inherited[key];
       if (value) resolved[key] = value;
       else if (!tokens[key]) {
-        notes.push(`${key} was not given, so the ${base === 'light'
-          ? 'Parchment Light' : 'CartoVox Dark'} value is used.`);
+        notes.push(uiText('{key} was not given, so the {theme} value is used.',
+          { key, theme: uiText(base === 'light' ? 'Parchment Light' : 'CartoVox Dark') }));
       }
     });
 
@@ -415,7 +420,7 @@
       if (!a || !b) return;
       const ratio = contrastRatio(a.rgb, b.rgb);
       if (ratio < 4.5) {
-        failures.push(`${description} is ${ratio.toFixed(2)}:1. It needs 4.5:1.`);
+        failures.push(uiText('{pair} is {ratio}:1. It needs 4.5:1.', { pair: uiText(description), ratio: ratio.toFixed(2) }));
       }
     });
     FOCUS_PAIRS.forEach(([ring, paper, description]) => {
@@ -424,8 +429,8 @@
       if (!a || !b) return;
       const ratio = contrastRatio(a.rgb, b.rgb);
       if (ratio < 3) {
-        notes.push(`${description} is ${ratio.toFixed(2)}:1, below the 3:1 a `
-          + 'focus indicator needs to be visible.');
+        notes.push(uiText('{pair} is {ratio}:1, below the 3:1 a focus indicator needs to be visible.',
+          { pair: uiText(description), ratio: ratio.toFixed(2) }));
       }
     });
     problems.push(...failures);
@@ -441,8 +446,7 @@
     // saved theme collides with itself, and reporting that as an overwrite
     // averted would be a warning about nothing.
     if (wanted && id !== wanted) {
-      notes.push('A theme with that id already existed, so this one was given '
-        + 'a new id. Nothing was overwritten.');
+      notes.push(uiText('A theme with that id already existed, so this one was given a new id. Nothing was overwritten.'));
     }
 
     return {

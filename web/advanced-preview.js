@@ -158,7 +158,8 @@
           if (image.getAttribute('src') !== data.thumbnail) image.setAttribute('src', data.thumbnail);
           image.hidden = false;
           const { seed } = subject();
-          image.alt = `Seed ${seed}, drawn with ${mode === 'yours' ? 'your settings' : 'the starting values'}`;
+          image.alt = mode === 'yours' ? t('Seed {seed}, drawn with your settings', { seed })
+            : t('Seed {seed}, drawn with the starting values', { seed });
         }
         shownKey = key;
         setState('');

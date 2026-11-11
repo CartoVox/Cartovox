@@ -15,6 +15,9 @@
   if (root) root.AtlasSceneAnimate = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const uiText = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const LOOP_SECONDS = 8;
   const FPS = 30;
   const RECORD_TYPES = Object.freeze(['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']);
@@ -124,7 +127,7 @@
     const type = recordingType(Recorder);
     const canvas = doc.createElement('canvas');
     if (!type || typeof canvas.captureStream !== 'function') {
-      return Promise.reject(new Error('This window cannot film the loop.'));
+      return Promise.reject(new Error(uiText('This window cannot film the loop.')));
     }
     canvas.width = Math.min(width, base.naturalWidth || base.width);
     canvas.height = Math.round(canvas.width * (base.naturalHeight || base.height) / (base.naturalWidth || base.width));
@@ -134,13 +137,13 @@
       let recorder;
       try {
         recorder = new Recorder(canvas.captureStream(FPS), {mimeType: type, videoBitsPerSecond: 4000000});
-      } catch (error) { reject(new Error('This window cannot film the loop.')); return; }
+      } catch (error) { reject(new Error(uiText('This window cannot film the loop.'))); return; }
       const chunks = [];
       let frame = null;
       recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
-      recorder.onerror = () => { if (frame !== null) win.cancelAnimationFrame(frame); reject(new Error('This window cannot film the loop.')); };
+      recorder.onerror = () => { if (frame !== null) win.cancelAnimationFrame(frame); reject(new Error(uiText('This window cannot film the loop.'))); };
       recorder.onstop = () => {
-        if (!chunks.length) { reject(new Error('This window cannot film the loop.')); return; }
+        if (!chunks.length) { reject(new Error(uiText('This window cannot film the loop.'))); return; }
         resolve({blob: new Blob(chunks, {type: type.split(';')[0]}), type: type.split(';')[0]});
       };
       const started = win.performance.now();
