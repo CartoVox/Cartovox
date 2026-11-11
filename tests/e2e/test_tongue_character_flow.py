@@ -1,6 +1,7 @@
 """A tongue's dossier offers given names for a character, and Add as
 character makes the page (its tongue set) and opens its dossier."""
 import json
+import re
 
 from compendium_helpers import open_compendium_section
 import pytest
@@ -36,6 +37,13 @@ def test_a_name_from_a_tongue_becomes_a_character(atlas_page, tmp_path):
     chosen = first.locator("b").inner_text()
     expect(first).to_contain_text("“")                       # what the name means
     names.screenshot(path=str(tmp_path / "tongue-names.png"))
+    # The tongue's page holds its phrasebook and a script drawn for it.
+    expect(page.locator('[data-ms-section="phrasebook"]')).to_contain_text("Hello.")
+    script = page.locator('[data-ms-section="tongue-script"]')
+    script.locator("summary").click()
+    image = script.locator("img")
+    expect(image).to_have_attribute("src", re.compile(r"tongues/figure\?tongue=vahlen&kind=script"))
+    page.wait_for_function("el => el.complete && el.naturalWidth > 0", arg=image.element_handle())
     first.get_by_role("button", name="Add as character").click()
 
     expect(page.locator(".gazetteer-article h3")).to_have_text(chosen)
