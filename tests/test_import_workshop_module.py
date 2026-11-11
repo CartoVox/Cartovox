@@ -960,3 +960,51 @@ def test_a_guide_reads_into_its_own_card_and_one_cover_map_replaces_the_other():
     assert result["cardState"] == "reading"
     assert ("Removed painted.png: the Köppen map you added says what grows where now."
             in result["html"])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_colour_answer_can_be_undone_one_at_a_time():
+    result = _run('''
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{
+          if(url.endsWith('/limits')) return {ok:true,json:async()=>({})};
+          const sent=JSON.parse(options.body);calls.push(sent);
+          return {ok:true,json:async()=>({using_kind:'colour-map',detected:{kind:'colour-map'},
+            after:{land_share:.3,landmasses:2},applied:[]})};}});
+      controller.init();
+      state.terrainImportUpload={name:'painted.png',size:1024,
+        data_url:'data:image/png;base64,AAAA',interpretation:null};
+      await controller.inspectImportSource();
+      nodes['import-workshop'].querySelectorAll=()=>[];
+      const panel=nodes['import-workshop'];
+      panel.listeners.change({target:{dataset:{importClass:'3'},value:'forest'}});
+      panel.listeners.change({target:{dataset:{importClass:'5'},value:'mountains'}});
+      const click=selector=>panel.listeners.click({target:{
+        closest:wanted=>wanted===selector ? node('button') : null}});
+      click('[data-import-legend-undo]');
+      await new Promise(resolve=>setImmediate(resolve));
+      const once=calls.at(-1).legend;
+      click('[data-import-legend-undo]');
+      await new Promise(resolve=>setImmediate(resolve));
+      process.stdout.write(JSON.stringify({once,twice:calls.at(-1).legend}));
+    ''')
+    assert result["once"] == [{"cluster": 3, "class": "forest"}]
+    assert result["twice"] == []
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("share,held", [(0.0, True), (1.0, True), (0.3, False)])
+def test_a_sheet_of_one_side_is_held_at_the_coastline(share, held):
+    result = _run('''
+      const controller=workshopModule.create({...base,
+        fetch:async()=>({ok:true,json:async()=>({using_kind:'land-water',
+          detected:{kind:'land-water'},after:{land_share:SHARE,landmasses:0},applied:[]})})});
+      state.terrainImportUpload={name:'sea.png',size:1024,
+        data_url:'data:image/png;base64,AAAA',interpretation:null};
+      await controller.inspectImportSource();
+      const html=nodes['import-workshop'].innerHTML;
+      const button=html.match(/<button[^>]*data-confirm-import[^>]*>/)[0];
+      process.stdout.write(JSON.stringify({disabled:/\\bdisabled\\b/.test(button),
+        swap:html.includes('data-import-swap-sides')}));
+    '''.replace("SHARE", json.dumps(share)))
+    assert result == {"disabled": held, "swap": held}

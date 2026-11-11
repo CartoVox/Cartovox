@@ -75,6 +75,10 @@
         request_id: 0,
       };
       const removeListeners = [];
+      // Colour picking and legend undo (openColourPick, setLegendClass).
+      let pickSets = [];
+      const legendHistory = [];
+      const pickCanvases = new WeakMap();
       let initialized = false;
       // The region Create › A region › Draw it opened the canvas for.
       let regionStart = null;
@@ -129,6 +133,7 @@
         cleanup.extent_chosen = false;
         cleanup.region_world = null;
         cleanup.legend = {};
+        legendHistory.length = 0;
         cleanup.request_id += 1;
         // Opened from Create › A region › Draw it: the map is that region
         // at its true size, already chosen.
@@ -1960,6 +1965,7 @@
 
       function renderImportWorkshop(panel, data) {
         const upload = state.terrainImportUpload;
+        pickSets = [];
         const after = data.after || {};
         const reading = (label, value) =>
           `<div class="cell-reading"><span>${escapeHtml(t(label))}</span>`
@@ -2353,6 +2359,104 @@
         unknown: 'Plain land (no class)',
       };
 
+      /* Colour picking. Each reading figure on screen keeps the colours it
+         can name (pickSets, indexed by its data-import-pick-figure); a click
+         samples the picture under the pointer and offers the nearest of
+         them a class, which is the same answer as its legend menu. Every
+         legend change can be undone, one at a time. */
+      function setLegendClass(cluster, klass) {
+        legendHistory.push({ ...(cleanup.legend || {}) });
+        if (legendHistory.length > 30) legendHistory.shift();
+        cleanup.legend = { ...(cleanup.legend || {}), [cluster]: klass };
+        if (state.terrainImportUpload?.interpretation) {
+          state.terrainImportUpload.interpretation.legend = importLegend();
+        }
+      }
+
+      function undoLegend() {
+        if (!legendHistory.length) return false;
+        cleanup.legend = legendHistory.pop();
+        if (state.terrainImportUpload?.interpretation) {
+          state.terrainImportUpload.interpretation.legend = importLegend();
+        }
+        return true;
+      }
+
+      function sampleColour(image, fx, fy) {
+        let canvas = pickCanvases.get(image);
+        if (!canvas || canvas.dataset.src !== image.src) {
+          canvas = doc.createElement('canvas');
+          const scale = Math.min(1, 1024 / Math.max(image.naturalWidth || 1, image.naturalHeight || 1));
+          canvas.width = Math.max(1, Math.round((image.naturalWidth || 1) * scale));
+          canvas.height = Math.max(1, Math.round((image.naturalHeight || 1) * scale));
+          canvas.dataset.src = image.src;
+          canvas.getContext('2d', { willReadFrequently: true })
+            .drawImage(image, 0, 0, canvas.width, canvas.height);
+          pickCanvases.set(image, canvas);
+        }
+        const x = Math.min(canvas.width - 1, Math.max(0, Math.floor(fx * canvas.width)));
+        const y = Math.min(canvas.height - 1, Math.max(0, Math.floor(fy * canvas.height)));
+        // A 3 x 3 average, so one speck of paper grain does not decide.
+        const data = canvas.getContext('2d', { willReadFrequently: true })
+          .getImageData(Math.max(0, x - 1), Math.max(0, y - 1), 3, 3).data;
+        const sum = [0, 0, 0];
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 8) continue;
+          sum[0] += data[i];
+          sum[1] += data[i + 1];
+          sum[2] += data[i + 2];
+          count += 1;
+        }
+        return count ? sum.map(value => value / count) : null;
+      }
+
+      function nearestColour(rows, rgb) {
+        let best = null;
+        rows.forEach(row => {
+          const hex = row.hex.slice(1);
+          const colour = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+          const distance = colour.reduce((total, value, i) => total + (value - rgb[i]) ** 2, 0);
+          if (!best || distance < best.distance) best = { ...row, distance };
+        });
+        return best;
+      }
+
+      function openColourPick(figure, event) {
+        const rows = pickSets[Number(figure.dataset.importPickFigure)] || [];
+        const base = figure.querySelector('[data-import-pick-base]');
+        const popover = figure.parentElement?.querySelector('[data-import-colour-pick]');
+        if (!rows.length || !base || !popover) return false;
+        const box = figure.getBoundingClientRect();
+        const fx = (event.clientX - box.left) / Math.max(box.width, 1);
+        const fy = (event.clientY - box.top) / Math.max(box.height, 1);
+        let rgb = null;
+        try {
+          rgb = sampleColour(base, fx, fy);
+        } catch (error) {
+          rgb = null;
+        }
+        const row = rgb && nearestColour(rows, rgb);
+        if (!row) return false;
+        const choices = Object.entries(CLASS_LABELS).map(([id, label]) =>
+          `<button type="button" class="import-colour-pick-choice ${id === row.class ? 'is-current' : ''}"
+            data-import-pick-class="${id}" data-import-pick-cluster="${row.cluster}"
+            aria-pressed="${id === row.class ? 'true' : 'false'}">${escapeHtml(t(label))}</button>`).join('');
+        popover.innerHTML = `<div class="import-colour-pick-head">${swatch(row.hex)}
+            <strong>${escapeHtml(t('This colour means'))}</strong>
+            <button type="button" class="text-btn" data-import-pick-close aria-label="${escapeHtml(t('Close colour picker'))}">×</button></div>
+          <div class="import-colour-pick-choices">${choices}</div>`;
+        // Under the picture, where it is never cut off by the column.
+        popover.hidden = false;
+        popover.scrollIntoView?.({ block: 'nearest' });
+        const block = figure.closest('.import-reading-block');
+        block?.querySelectorAll('.import-legend-row.is-picked')
+          .forEach(other => other.classList.remove('is-picked'));
+        block?.querySelector(`[data-import-legend-row="${row.cluster}"]`)?.classList.add('is-picked');
+        popover.querySelector('.import-colour-pick-choice.is-current')?.focus?.();
+        return true;
+      }
+
       /* What the colours mean, one row per palette cluster, each with the
          class CartoVox guessed and a select to correct it. For a Köppen map
          a row is a zone, read exactly, and the select gives it another
@@ -2370,6 +2474,9 @@
         const overlayOn = cleanup.show_reading !== false;
         const rows = (reading.clusters || []).filter(row =>
           (koppen ? row.share_of_land : row.share) >= 0.002).slice(0, koppen ? 32 : 18);
+        // What a click on the picture can name: the colours with a menu.
+        const pickable = rows.filter(row => !row.locked && /^#[0-9a-f]{6}$/i.test(row.hex || ''))
+          .map(row => ({ cluster: row.cluster, hex: row.hex, class: row.class }));
         const options_ = klass => Object.entries(CLASS_LABELS).map(([id, label]) =>
           `<option value="${id}" ${id === klass ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
         const legendRows = rows.map(row => `
@@ -2399,11 +2506,13 @@
                 <span class="switch-track"><span class="switch-thumb"></span></span>
                 <span class="switch-text"><strong data-i18n="Show on the map">Show on the map</strong></span></label>
             </div>
-            <div class="import-reading-figure">
-              <img src="${escapeHtml(options.base || upload?.data_url || '')}" alt="">
+            <div class="import-reading-figure" data-import-pick-figure="${pickSets.push(pickable) - 1}">
+              <img src="${escapeHtml(options.base || upload?.data_url || '')}" alt="" data-import-pick-base>
               <img class="import-reading-overlay ${overlayOn ? '' : 'hidden'}" data-import-reading-overlay
                    src="${reading.overlay_data_url || ''}" alt="Classes CartoVox read from the colours">
             </div>
+            <div class="import-colour-pick" data-import-colour-pick role="group" aria-label="${escapeHtml(t('What this colour means'))}" hidden></div>
+            ${pickable.length ? `<p class="side-note import-pick-hint" data-keep-note data-i18n="Click a colour on the picture to say what it means.">Click a colour on the picture to say what it means.</p>` : ''}
             ${classChips && !koppen ? '' : `<p class="import-reading-summary">${escapeHtml(reading.summary || '')}</p>`}
             ${reading.readable ? '' : '<p class="import-reading-summary"><em>Fewer than two land classes read.</em></p>'}
             <div class="import-class-chips">${classChips}</div>
@@ -2411,6 +2520,7 @@
               <summary><strong data-i18n="Legend">Legend</strong><span class="side-note" data-keep-note>${koppen
                 ? `${rows.length} zones · give any zone another cover` : `${rows.length} colours · correct any guess`}</span></summary>
               <div class="import-legend-rows">${legendRows}</div>
+              ${legendHistory.length ? `<button type="button" class="text-btn" data-import-legend-undo data-i18n="Undo last colour change">Undo last colour change</button>` : ''}
               <button type="button" class="text-btn" data-import-legend-reset>Reset to CartoVox's ${koppen ? 'covers' : 'guesses'}</button>
             </details>
           </div>`;
@@ -3722,11 +3832,7 @@
             return;
           }
           if (event.target.dataset.importClass !== undefined) {
-            cleanup.legend = { ...(cleanup.legend || {}),
-              [event.target.dataset.importClass]: event.target.value };
-            if (state.terrainImportUpload?.interpretation) {
-              state.terrainImportUpload.interpretation.legend = importLegend();
-            }
+            setLegendClass(event.target.dataset.importClass, event.target.value);
             scheduleInspection();
             return;
           }
@@ -4071,12 +4177,37 @@
               : { control: zoom, working: 'Opening…', notice: false });
             return;
           }
+          const picked = target.closest?.('[data-import-pick-class]');
+          if (picked) {
+            const popover = picked.closest('[data-import-colour-pick]');
+            if (popover) popover.hidden = true;
+            if (picked.getAttribute('aria-pressed') !== 'true') {
+              setLegendClass(picked.dataset.importPickCluster, picked.dataset.importPickClass);
+              inspectImportSource();
+            }
+            return;
+          }
+          if (target.closest?.('[data-import-pick-close]')) {
+            const popover = target.closest('[data-import-colour-pick]');
+            if (popover) popover.hidden = true;
+            return;
+          }
+          const pickFigure = target.closest?.('[data-import-pick-figure]');
+          if (pickFigure) {
+            openColourPick(pickFigure, event);
+            return;
+          }
+          if (target.closest?.('[data-import-legend-undo]')) {
+            if (undoLegend()) inspectImportSource();
+            return;
+          }
           if (target.closest?.('[data-import-swap-sides]')) {
             cleanup.invert = !cleanup.invert;
             inspectImportSource();
             return;
           }
           if (target.closest?.('[data-import-legend-reset]')) {
+            legendHistory.push({ ...(cleanup.legend || {}) });
             cleanup.legend = {};
             if (state.terrainImportUpload?.interpretation) {
               state.terrainImportUpload.interpretation.legend = [];

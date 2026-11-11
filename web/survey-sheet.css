@@ -2207,6 +2207,18 @@ body.cmdk-open .ui-tip { display: none; }
 #app .import-legend-row select { min-height: 26px; height: 26px; padding: 0 22px 0 var(--space-2); font-size: var(--text-sm); }
 #app .import-legend-why { color: var(--ink-3); font-size: var(--text-2xs); text-align: right; cursor: help; }
 #app .import-legend-row.is-set .import-legend-why { color: var(--accent-hi); font-weight: 600; }
+#app .import-legend-row.is-picked { outline: 1px solid var(--accent); outline-offset: -1px; }
+/* Click a colour on the picture to name it: a small menu at the click. */
+#app .import-reading-figure[data-import-pick-figure] { cursor: crosshair; }
+#app .import-colour-pick { margin-top: var(--space-2); padding: var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--bg-raised); }
+#app .import-colour-pick[hidden] { display: none; }
+#app .import-colour-pick-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+#app .import-colour-pick-head strong { flex: 1 1 auto; font-size: var(--text-sm); }
+#app .import-colour-pick-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-1); }
+#app .import-colour-pick-choice { padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-panel); color: var(--ink-2); font-size: var(--text-xs); text-align: left; white-space: normal; }
+#app .import-colour-pick-choice:hover, #app .import-colour-pick-choice:focus-visible { border-color: var(--accent); color: var(--ink); }
+#app .import-colour-pick-choice.is-current { border-color: var(--accent); background: var(--accent-dim); color: var(--ink); }
+#app .import-pick-hint { margin: var(--space-1) 0 0; }
 
 /* =========================================================================
    HD region (World map): a re-simulated rectangle laid over the plate.
