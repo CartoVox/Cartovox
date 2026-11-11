@@ -517,6 +517,17 @@
           }, homeClearance)
           : readoutClearance;
         layout.style.setProperty('--world-planet-clearance', `${planetClearance}px`);
+        // The "Discover N tools" strip shares the line's row on narrower
+        // windows: the line wraps short of the strip rather than run under
+        // it (at 1024 px it lost its first words there).
+        const strip = el('untried-tools')?.getBoundingClientRect();
+        const row = resolution?.getBoundingClientRect();
+        const room = strip && row && strip.width > 0 && strip.top < row.top + GAP && strip.bottom > row.top
+          ? `${Math.max(120, Math.floor(row.right - strip.right - GAP))}px` : '';
+        if (resolution && resolution.style.getPropertyValue('--map-resolution-room') !== room) {
+          if (room) resolution.style.setProperty('--map-resolution-room', room);
+          else resolution.style.removeProperty('--map-resolution-room');
+        }
         // The resolution line stands above the planet card's column; the
         // card starts under it (world-workspace.css).
         const line = resolution?.getBoundingClientRect();
@@ -690,6 +701,7 @@
         observer.observe(readout);
         observer.observe(corner);
         observer.observe(resolution);
+        if (el('untried-tools')) observer.observe(el('untried-tools'));
         // The time strip is created only when first opened.
         new win.MutationObserver(resize).observe(host, { childList: true });
       }

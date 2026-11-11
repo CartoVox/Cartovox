@@ -73,7 +73,8 @@
    the explanation on hover and opens it on a click. */
 #app #tab-studio #map-viewport > .map-dock-resolution {
   position: absolute; z-index: 5; top: var(--world-workspace-top, 8px); right: var(--world-workspace-inset, 8px);
-  display: flex; justify-content: flex-end; max-width: min(560px, calc(100% - 16px)); pointer-events: none;
+  display: flex; justify-content: flex-end; pointer-events: none;
+  max-width: min(560px, calc(100% - 16px), var(--map-resolution-room, 100%));
 }
 #app #tab-studio #map-viewport > .map-dock-resolution > #map-resolution-badge {
   position: relative; inset: auto; transform: none; display: block; height: auto; width: auto; max-width: none;

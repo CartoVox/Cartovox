@@ -994,7 +994,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 @layer workspaces {
 
   :where(body.world-workspace-ready) #tab-studio #map-viewport > .map-dock-resolution {
-    max-width: min(268px, calc(100% - 16px));
+    max-width: min(268px, calc(100% - 16px), var(--map-resolution-room, 100%));
   }
 }
 
