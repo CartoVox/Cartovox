@@ -584,6 +584,13 @@ This note grows as the work lands.
 - A small edit no longer redraws the whole illustrated atlas: atlas plates
   the edit does not reach are kept, so a sculpt on one region rebuilds in a
   fraction of the time.
+- Opening a world is quicker: the app asks the server for about a quarter of
+  what it used to (a Quick world's record fell from 12.7 MB to 3 MB, its
+  lore no longer sent twice), and a world's markets and trade are read the
+  first time the Compendium's trade page or the market editor opens.
+- The map lore, the gazetteer, the hotspots and the map list now load side
+  by side when a world opens instead of waiting for one another, so the
+  map's places, the World panel and the pins arrive sooner.
 
 ## Saving, updating and the Library
 
