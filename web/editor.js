@@ -8066,6 +8066,9 @@ class MapEditor {
       actions(item, index, 'feature_removals', true);
       list.appendChild(item);
     });
+    // With nothing pending, the review says so rather than show a bare list.
+    const empty = document.getElementById('sculpt-pending-empty');
+    if (empty) empty.hidden = list.children.length > 0;
   }
 
   strokeToolName(stroke) {

@@ -1655,7 +1655,11 @@
           if (!response.ok) throw new Error(data.error || 'the audit failed');
           if (!initialized || version !== auditVersion
               || state.activeWorldId !== worldId) return null;
-          summary.textContent = data.summary;
+          /* A world built without a plate plan has nothing to check against;
+             say what the panel shows instead, in the reader's language. */
+          summary.textContent = data.directed === false
+            ? t('No plate plan was set for this world, so there is nothing to check. These are the plates it grew.')
+            : data.summary;
           renderSavedTectonics(data.tectonics, worldId);
           (data.findings || []).forEach((finding) => {
             const item = doc.createElement('div');

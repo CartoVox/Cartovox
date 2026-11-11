@@ -99,7 +99,7 @@ window.AtlasSculptWorkspace = {mount() {
   const heading = document.createElement('h3');
   heading.textContent = t('Edits and rebuild plan'); heading.dataset.i18n = 'Edits and rebuild plan';
   edits.append(heading, node('editor-impact-preview'), node('sculpt-pending-list'),
-    node('applied-edits-panel'), node('editor-edit-plan'));
+    node('sculpt-pending-empty'), node('applied-edits-panel'), node('editor-edit-plan'));
   panes.get('edits').append(edits, compare, node('rebuild-drafts-panel'));
   heading.append(node('pending-edits-count'));
   const tabCount = document.createElement('span');
