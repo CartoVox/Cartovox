@@ -11,6 +11,8 @@
  * them, so the docks are furnished before the harbour planner lands.
  */
 import {LAYERS,hash32,darker,mix} from './cartovox-city-art-styles.js';
+import {treeOps} from './cartovox-city-art-ground.js';
+import {avenueTrees} from './cartovox-city-art-vegetation.js';
 
 const asPoint=p=>Array.isArray(p)?[+p[0],+p[1]]:p&&typeof p==='object'?(p.at||p.point||p.position?asPoint(p.at||p.point||p.position):[+p.x,+p.y]):null;
 const finite=p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
@@ -440,6 +442,15 @@ export function paintWorks(doc,style,lod,box,cache={}){
  if(!overview&&doc.field){
   const key='anchored',ships=cache[key]||(cache[key]=anchoredShips(header,doc.field));
   if(ships.hulls.length&&meets(ships.box,box))ops.push(...vesselOps(ships,style));
+ }
+
+ // Rows of trees down the avenues, the boulevards on old wall lines and the high roads
+ // out through the newer town (cartovox-city-art-vegetation.js avenueTrees).
+ if(!overview){
+  if(!cache.avenues)cache.avenues=avenueTrees(header,doc.field);
+  const all=cache.avenues,shown=[];
+  for(let k=0;k<all.length;k+=3)if(all[k]>=box[0]&&all[k]<=box[2]&&all[k+1]>=box[1]&&all[k+1]<=box[3])shown.push(all[k],all[k+1],all[k+2]);
+  if(shown.length)ops.push(...treeOps(style,Float32Array.from(shown),null,lod,doc.light,doc.mpp));
  }
 
  // Landmarks the author placed, as symbols.

@@ -119,7 +119,7 @@ export function updateDistrict(view,{districtId,bytes,sha256=null,header=null}){
   if(d)d.sha256=sha256;
  }
  view.chunks.set(districtId,indexChunk(decodeChunk(bytes)));
- delete view.cache.walls;delete view.cache.churches;delete view.cache.symbols;
+ delete view.cache.walls;delete view.cache.churches;delete view.cache.symbols;delete view.cache.avenues;
  view.cache.labels=new Map();
  view.labelCache={};
 }
@@ -147,7 +147,7 @@ export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=tr
  // Lines reach past a box's edge by their own width; look a little beyond it.
  const pad=Math.max(12,4*mpp),query=[box[0]-pad,box[1]-pad,box[2]+pad,box[3]+pad];
  const ops=paintGround(view.field,view.header.plan.footprint||[],style,lod,query,{mpp,header:view.header,cache:view.cache,chunks:view.chunks,relief,light:view.light});
- const doc={header:view.header,chunks:view.chunks,field:view.field,mpp};
+ const doc={header:view.header,chunks:view.chunks,field:view.field,mpp,light:view.light};
  ops.push(...paintWorks(doc,styleFor(style),lod,query,view.cache));
  for(const d of tileDistricts(view.header,query)){
   const chunk=view.chunks.get(d.id);

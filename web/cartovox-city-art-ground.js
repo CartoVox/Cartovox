@@ -277,7 +277,7 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
     const own=trees.filter(t=>(tints[t.kind]?t.kind:null)===kind);
     if(!own.length)continue;
     const points=Float32Array.from(own.flatMap(t=>Array.from(t.points)));
-    ops.push(...treeOps(kind?{...style,tree:tints[kind]}:style,points,null,lod,extra.light));
+    ops.push(...treeOps(kind?{...style,tree:tints[kind]}:style,points,null,lod,extra.light,mpp));
    }
   }
  }
@@ -350,8 +350,9 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
 }
 
 /** Tree canopies with shadows and, close up, a lit side. points: [x, y, r, ...]. `light`
-    (lightOf) sets the side the shadow falls and the crown is lit from. */
-export function treeOps(style,points,origin,lod,light=null){
+    (lightOf) sets the side the shadow falls and the crown is lit from; `mpp`, the scale
+    drawn at, keeps a shadow to a few pixels close up, as the houses' are. */
+export function treeOps(style,points,origin,lod,light=null,mpp=null){
  if(!points.length)return [];
  const src=pts=>origin?{points:pts,origin}:{points:pts};
  const ops=[];
@@ -360,7 +361,8 @@ export function treeOps(style,points,origin,lod,light=null){
   return ops;
  }
  const sun=lightOf(light),[castX,castY]=sun.cast;
- if(sun.shadows)ops.push({layer:LAYERS.shadows,kind:'circles',fill:style.shadow,offset:[1.2*castX,1.2*castY],source:src(points)});
+ const fall=Number.isFinite(mpp)?Math.min(1.2,3*mpp):1.2,fade=Number.isFinite(mpp)?Math.max(.55,Math.min(1,.55+.45*mpp)):1;
+ if(sun.shadows)ops.push({layer:LAYERS.shadows,kind:'circles',fill:style.shadow,offset:[fall*castX,fall*castY],...(fade<1?{alpha:fade}:{}),source:src(points)});
  ops.push({layer:LAYERS.trees,kind:'circles',fill:style.tree,stroke:style.family==='engraved'||style.family==='wash'||style.family==='survey'?style.treeDark:null,width:.25,minPx:.4,legend:'trees',source:src(points)});
  if(lod==='full'&&style.family!=='survey'){
   const lit=new Float32Array(points.length);

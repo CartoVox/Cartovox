@@ -24,7 +24,7 @@ import {query} from './cartovox-city-index.js';
 import {STYLES as ART_STYLES,STYLE_IDS as ART_STYLE_IDS,LAYERS as ART_LAYERS,styleFor,darker,mix} from './cartovox-city-art-styles.js';
 import {texture} from './cartovox-city-art-textures.js';
 import {paintBuildings} from './cartovox-city-art-roofs.js';
-import {blockGreenery} from './cartovox-city-art-vegetation.js';
+import {blockGreenery,yardTrees} from './cartovox-city-art-vegetation.js';
 import {treeOps} from './cartovox-city-art-ground.js';
 import {chunkHarbour,harbourOps} from './cartovox-city-art-works.js';
 export {paintGround} from './cartovox-city-art-ground.js';
@@ -156,7 +156,7 @@ export function paint(view,styleId,lod,box,extra={}){
     if(full&&style.textures.ground)ops.push({layer:LAYERS.blockDetail,kind:'lines',texture:'dirt',width:3,cap:'round',source:{rings:paths,origin}});
    }
    if(stones.length&&close)ops.push({layer:LAYERS.blockDetail,kind:'circles',fill:mix(style.stone,style.ink,.3),source:{points:Float32Array.from(stones),origin}});
-   ops.push(...treeOps(style,trees,origin,lod,extra.ctx?.light));
+   ops.push(...treeOps(style,trees,origin,lod,extra.ctx?.light,extra.mpp));
   }
  }
  if(close){
@@ -223,6 +223,16 @@ export function paint(view,styleId,lod,box,extra={}){
  }
  const buildings=close?items('buildings'):null;
  if(close&&buildings.length)ops.push(...paintBuildings(view,buildings,style,lod,extra.ctx||{climate:'temperate'},extra.mpp));
+ if(close){
+  // A tree in the yard behind some of the houses: most of the gentry's, few of the rows'.
+  if(!art.yards)art.yards=yardTrees(chunk);
+  const y=art.yards,inBox=[];
+  for(let k=0;k<y.length;k+=3){
+   const x=y[k]+origin[0],yy=y[k+1]+origin[1];
+   if(x>=x0&&x<=x1&&yy>=y0&&yy<=y1)inBox.push(y[k],y[k+1],y[k+2]);
+  }
+  if(inBox.length)ops.push(...treeOps(style,Float32Array.from(inBox),origin,lod,extra.ctx?.light,extra.mpp));
+ }
  if(lod==='blocks'){
   // Landmarks read at a distance: churches as solid masses (their symbols are placed for
   // the whole city at once, cartovox-city-art-works.js landmarkPoints).
@@ -241,7 +251,7 @@ export function paint(view,styleId,lod,box,extra={}){
    const x=chunk.props.coords[2*i],y=chunk.props.coords[2*i+1],r=Math.max(.5,(chunk.props.size[i]||4)/2);
    if(kinds[chunk.props.kind[i]]==='tree')trees.push(x,y,r);else if(close)wells.push(x,y,Math.min(r,1.2));
   }
-  ops.push(...treeOps(style,Float32Array.from(trees),origin,lod,extra.ctx?.light));
+  ops.push(...treeOps(style,Float32Array.from(trees),origin,lod,extra.ctx?.light,extra.mpp));
   if(wells.length)ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.water,stroke:style.ink,width:.25,minPx:.4,source:{points:Float32Array.from(wells),origin}});
  }
  return ops;

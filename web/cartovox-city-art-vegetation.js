@@ -39,6 +39,120 @@ export function ringArea(ring){
  return Math.abs(a)/2;
 }
 
+/* ---- trees in the yards ----------------------------------------------------------- */
+
+/* The share of a ward's house plots with a tree in the yard behind the house: most of a
+   manor's or a gentleman's garden, a few of the town's crowded rows, almost none of a
+   rookery's courts. Wards not listed (the market, the docks, the trades) have none. */
+const YARD_TREES={manor:.9,gentry:.8,suburb:.6,toft:.55,farm:.5,university:.45,temple:.35,residential:.35,civic:.25,craft:.2,townhouse:.12,slum:.04};
+
+function ringOfClass(chunk,cls,i){
+ const t=chunk[cls],ring=[];
+ for(let v=t.offsets[i];v<t.offsets[i+1];v++)ring.push([t.coords[2*v],t.coords[2*v+1]]);
+ return ring;
+}
+const centroid=ring=>{let x=0,y=0;for(const p of ring){x+=p[0];y+=p[1];}return [x/ring.length,y/ring.length];};
+
+/**
+ * A tree in the yard of some of a chunk's house plots, behind the house: on the far side
+ * of the plot from its building, clear of every building on it and of the plot's edge.
+ * Which plots have one, and how big it is, is a hash of the plot's serial, so the same
+ * trees stand on every tile and in every export. Chunk-relative [x, y, r, ...].
+ */
+export function yardTrees(chunk){
+ const lots=chunk.lots,b=chunk.buildings,wards=chunk.enums['blocks.ward'],NONE=0xffffffff,out=[];
+ if(!lots.count)return new Float32Array(0);
+ const houses=new Map();
+ for(let i=0;i<b.count;i++){const lot=b.lot[i];if(lot!==NONE)(houses.get(lot)||houses.set(lot,[]).get(lot)).push(ringOfClass(chunk,'buildings',i));}
+ for(let l=0;l<lots.count;l++){
+  const block=lots.block[l];
+  if(block===NONE)continue;
+  const share=YARD_TREES[wards[chunk.blocks.ward[block]]];
+  const h=hash32(lots.serial[l],0x7a2d);
+  if(!share||(h&0xffff)/65536>=share)continue;
+  const ring=ringOfClass(chunk,'lots',l);
+  if(ring.length<3||ringArea(ring)<45)continue;
+  const own=houses.get(l)||[],c=centroid(ring);
+  // The yard's far corner from the house: of the plot's corners and the middles of its
+  // sides, each drawn a third of the way in, the one standing furthest from any building.
+  let best=null;
+  ring.forEach((p,k)=>{
+   const q=ring[(k+1)%ring.length];
+   for(const s of [p,[(p[0]+q[0])/2,(p[1]+q[1])/2]]){
+    const x=s[0]+(c[0]-s[0])*.35,y=s[1]+(c[1]-s[1])*.35;
+    if(!pointInRing(x,y,ring)||own.some(house=>pointInRing(x,y,house)))continue;
+    const clear=own.length?Math.min(...own.map(house=>distanceToRing(x,y,house))):Infinity;
+    if(!best||clear>best.clear)best={x,y,clear,edge:distanceToRing(x,y,ring)};
+   }
+  });
+  if(!best)continue;
+  // A crown overhangs the yard's fence a little, never the house; a small tree where it is tight.
+  const r=Math.min(1.6+((h>>>16)&255)/255*1.8,best.clear*.95,best.edge*1.8);
+  if(r>=1.1)out.push(best.x,best.y,r);
+ }
+ return Float32Array.from(out);
+}
+
+/* ---- trees along the avenues ---------------------------------------------------- */
+
+/* How far apart an avenue's trees stand, and how far in from each end they start. */
+const AVENUE_STEP_M=12,AVENUE_END_M=16;
+
+/**
+ * Trees in rows down both sides of a city's avenues (header.plan.arterials): its planned
+ * avenues, the ring roads laid where a wall was taken down, and the high roads where they
+ * run out beyond the standing walls into the newer town, as boulevards were planted. In
+ * frame metres, [x, y, r, ...]: a row a step apart along each kerb, none where another
+ * road crosses or joins, on a bridge or over water, one in about eight missing.
+ * `field` (optional) is the ground, to keep them off the water.
+ */
+export function avenueTrees(header,field=null){
+ const plan=header?.plan||{},edges=(plan.arterials?.edges||[]).filter(e=>Array.isArray(e.points)&&e.points.length>=2);
+ const walls=plan.walls||[],standing=walls.filter(w=>!w.demolished&&Array.isArray(w.ring)&&w.ring.length>=3).map(w=>w.ring);
+ const downed=new Set(walls.filter(w=>w.demolished).map(w=>w.arterial));
+ // The old town, walled or not, keeps its narrow high streets bare.
+ const old=(plan.districts||[]).filter(d=>['old-town','market'].includes(d.type)&&Array.isArray(d.boundary)&&d.boundary.length>=3).map(d=>d.boundary);
+ const inside=p=>standing.some(ring=>pointInRing(p[0],p[1],ring))||old.some(ring=>pointInRing(p[0],p[1],ring));
+ const planted=e=>e.kind==='avenue'||(e.kind==='ring'&&downed.has(e.id))||(e.kind==='radial'&&e.width>=9);
+ // The other roads, bucketed by 40 m, to keep the rows off their junctions.
+ const CELL=40,buckets=new Map(),key=(i,j)=>`${i},${j}`;
+ edges.forEach((e,n)=>{
+  for(let k=1;k<e.points.length;k++){
+   const a=e.points[k-1],b=e.points[k];
+   for(let i=Math.floor(Math.min(a[0],b[0])/CELL)-1;i<=Math.floor(Math.max(a[0],b[0])/CELL)+1;i++)
+    for(let j=Math.floor(Math.min(a[1],b[1])/CELL)-1;j<=Math.floor(Math.max(a[1],b[1])/CELL)+1;j++)
+     (buckets.get(key(i,j))||buckets.set(key(i,j),[]).get(key(i,j))).push([n,a,b]);
+  }
+ });
+ const crossed=(p,own)=>(buckets.get(key(Math.floor(p[0]/CELL),Math.floor(p[1]/CELL)))||[]).some(([n,a,b])=>
+  n!==own&&distanceToRing(p[0],p[1],[a,b])<(edges[n].width||6)/2+3);
+ const out=[];
+ edges.forEach((e,n)=>{
+  if(!planted(e))return;
+  const set=Math.max(2.5,(e.width||12)/2-1.3),r=Math.min(2.6,set*.55);
+  let run=0,next=AVENUE_END_M;
+  const total=e.points.reduce((s,p,k)=>k?s+Math.hypot(p[0]-e.points[k-1][0],p[1]-e.points[k-1][1]):0,0);
+  for(let k=1;k<e.points.length;k++){
+   const a=e.points[k-1],b=e.points[k],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(!L)continue;
+   const u=[(b[0]-a[0])/L,(b[1]-a[1])/L],side=[-u[1],u[0]];
+   for(;next<=run+L&&next<=total-AVENUE_END_M;next+=AVENUE_STEP_M){
+    const t=next-run,p=[a[0]+u[0]*t,a[1]+u[1]*t];
+    // A high road is planted only where it has left the old walls behind.
+    if(e.kind==='radial'&&inside(p))continue;
+    for(const s of [1,-1]){
+     const q=[p[0]+side[0]*set*s,p[1]+side[1]*set*s];
+     if(hash32(Math.round(q[0]*4),Math.round(q[1]*4),0xa7e)%8===0)continue;
+     if(crossed(q,n)||field?.isWet?.(q))continue;
+     out.push(q[0],q[1],r);
+    }
+   }
+   run+=L;
+  }
+ });
+ return Float32Array.from(out);
+}
+
 /* ---- trees in the town's green blocks --------------------------------------- */
 
 const GREEN=new Set(['green','park','garden','cemetery']);

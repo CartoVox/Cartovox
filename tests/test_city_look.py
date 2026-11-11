@@ -33,3 +33,31 @@ out({nw,se,east,off:off.length,same,light:styles.lightOf(null)});
     assert result['off'] == 0
     # The default sun draws exactly as before.
     assert result['same'] and result['light']['cast'] == [1, 1] and result['light']['hill'] == [-.5, -.5]
+
+
+def test_trees_stand_in_the_yards_and_in_rows_down_the_avenues():
+    result = run(LOADED + """
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+let yards=0,inHouse=0;
+for(const [id,v] of view.chunks){
+ if(id==='arterials')continue;
+ const c=v.chunk,t=veg.yardTrees(c),houses=[];
+ for(let i=0;i<c.buildings.count;i++){const r=[];for(let k=c.buildings.offsets[i];k<c.buildings.offsets[i+1];k++)r.push([c.buildings.coords[2*k],c.buildings.coords[2*k+1]]);houses.push(r);}
+ for(let k=0;k<t.length;k+=3){yards++;if(houses.some(r=>veg.pointInRing(t[k],t[k+1],r)))inHouse++;}
+}
+// A city of 60,000 planned by districts: its high roads out through the newer town.
+const big=await city.generateCity(inputFor(60000,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}}));
+const bigField=(await import('./web/cartovox-city-terrain.js')).fieldFromDocument(big.header.terrain,big.terrainFiles.height,big.terrainFiles.water);
+const avenues=veg.avenueTrees(big.header,bigField);
+let wet=0,onOld=0;
+const old=big.header.plan.districts.filter(d=>d.type==='old-town'&&d.boundary).map(d=>d.boundary);
+for(let k=0;k<avenues.length;k+=3){
+ if(bigField.isWet([avenues[k],avenues[k+1]]))wet++;
+ if(old.some(r=>veg.pointInRing(avenues[k],avenues[k+1],r)))onOld++;
+}
+const treeLayer=closeOps().filter(o=>o.layer===styles.LAYERS.trees).length;
+out({yards,inHouse,avenues:avenues.length/3,wet,onOld,treeLayer});
+""")
+    assert result['yards'] > 100 and result['inHouse'] == 0, result
+    # The old town keeps its high streets bare.
+    assert result['avenues'] > 20 and result['wet'] == 0 and result['onOld'] == 0, result
