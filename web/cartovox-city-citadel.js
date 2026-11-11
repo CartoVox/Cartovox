@@ -134,6 +134,79 @@ export function siteCitadel({recipe,field,grid,owner,market,cityRadius,walls=[],
  return null;
 }
 
+/* A town's blocks no castle stands on: its market and greens, its church and manor. */
+const TOWN_KEEPS=new Set(['market','green','park','cemetery','temple','manor']);
+/* Streets a castle in a town planned whole keeps off: the roads in and out, the high
+   street and the bridges. The lanes under it are cleared (carveCitadel). */
+const keepsRoad=s=>s.role==='approach'||s.role==='bridge'||s.cls==='royal'||s.cls==='main';
+
+/**
+ * Choose the citadel of a town planned whole (WHOLE_TOWN_MAX people or fewer, one
+ * district: cartovox-city-fill.js), as the settlement maker places a lord's castle: at
+ * the town's edge, on its most defensible ground. It is sized to the town: a motte
+ * over a hamlet, a stone keep over a village or a market town (smaller the smaller the
+ * town), and a concentric castle over a realm's seat of 12,000 or more.
+ *  - town: planTown's plan (builtRadius, blocks, buildings); streets: the town's pieces;
+ *  - height(p): the ground the town stands on; wet(p): its water.
+ * Returns what siteCitadel returns, or null.
+ */
+export function siteTownCitadel(recipe,{town,streets,height=()=>0,wet=()=>false,seed=0}){
+ if(!wantsCitadel(recipe))return null;
+ const b=recipe.settlement,name=citadelName(b.name),population=Number(b.population)||0;
+ const radius=Math.max(60,town.builtRadius||0);
+ const style=b.capital&&population>=12000?'concentric':population<500?'motte':'keep';
+ const scale=Math.max(.7,Math.min(1,radius/300));
+ const R=planCastle({style,moat:'dry',seed,at:[0,0],facing:0,name,scale}).radius;
+ const kept=town.blocks.filter(x=>TOWN_KEEPS.has(x.ward)).map(x=>x.ring);
+ const locked=town.buildings.filter(x=>x.locked).map(x=>x.ring);
+ const roads=streets.filter(keepsRoad),ways=streets.filter(s=>s.role!=='bridge');
+ const middle=ring=>[ring.reduce((n,p)=>n+p[0],0)/ring.length,ring.reduce((n,p)=>n+p[1],0)/ring.length];
+ const houses=town.buildings.map(x=>({m:middle(x.ring),box:boxOf(x.ring)}));
+ const options=[];
+ for(const k of [.3,.5,.7,.9,1.1,1.35])for(let j=0;j<24;j++){
+  const a=(j+k*.37)/24*Math.PI*2,d=radius*k+R*.4,P=[Det.cos(a)*d,Det.sin(a)*d];
+  const facing=Det.atan2(-P[1],-P[0]);
+  const c=planCastle({style,moat:'dry',seed,at:P,facing,name,scale});
+  const clear=offsetConvex(c.footprint,GREEN_M),box=boxOf(clear);
+  // Dry under all of it: its corners, and a 10 m lattice across it.
+  let dry=clear.every(p=>!wet(p));
+  for(let x=box[0];dry&&x<=box[2];x+=10)for(let y=box[1];dry&&y<=box[3];y+=10)if(pointInRing([x,y],clear)&&wet([x,y]))dry=false;
+  if(!dry)continue;
+  if(kept.some(ring=>boxesMeet(boxOf(ring),box)&&ringsOverlap(ring,clear)))continue;
+  if(locked.some(ring=>boxesMeet(boxOf(ring),box)&&ringsOverlap(ring,clear)))continue;
+  if(roads.some(s=>s.points.some((p,i)=>i>0&&boxesMeet(boxOf([s.points[i-1],p]),box)&&segmentMeetsRing(s.points[i-1],p,clear))))continue;
+  // The castle road: a street the gate reaches, leaving away from the walls, that the
+  // castle's ground does not take.
+  const G=c.gate;let road=Infinity;
+  for(const s of ways){
+   if(s.points.some((p,i)=>i>0&&boxesMeet(boxOf([s.points[i-1],p]),box)&&segmentMeetsRing(s.points[i-1],p,clear)))continue;
+   for(let i=1;i<s.points.length;i++){
+    const p=s.points[i-1],q=s.points[i],dx=q[0]-p[0],dy=q[1]-p[1];
+    const t=Math.max(0,Math.min(1,((G[0]-p[0])*dx+(G[1]-p[1])*dy)/(dx*dx+dy*dy||1)));
+    const J=[p[0]+dx*t,p[1]+dy*t],dist=Det.hypot(J[0]-G[0],J[1]-G[1]);
+    if((J[0]-G[0])*c.out[0]+(J[1]-G[1])*c.out[1]<dist*.25)continue;
+    road=Math.min(road,dist);
+   }
+  }
+  if(!(road<R*3))continue;
+  const wetSides=Array.from({length:12},(_,i)=>[P[0]+Det.cos(i*Math.PI/6)*(R+30),P[1]+Det.sin(i*Math.PI/6)*(R+30)]).filter(wet).length;
+  const lost=houses.filter(h=>boxesMeet(h.box,box)&&pointInRing(h.m,clear)).length;
+  options.push({P,facing,h:height(P),wetSides,edge:Math.abs(Det.hypot(P[0],P[1])-radius),lost,road});
+ }
+ if(!options.length)return null;
+ const heights=options.map(o=>o.h),low=Math.min(...heights),span=Math.max(...heights)-low;
+ // High ground, then water round it, then the town's edge; and as few houses pulled
+ // down (a few cottages are a hamlet's whole street) and as short a road to the town
+ // as the ground allows.
+ const score=o=>(span>.5?2.2*(o.h-low)/span:0)+1.4*Math.min(6,o.wetSides)/6-.6*Math.abs(o.edge-R*.2)/R-.6*o.lost/Math.max(8,houses.length*.04)-.3*o.road/R;
+ let best=options[0];
+ for(const o of options)if(score(o)>score(best)+1e-9)best=o;
+ const sorted=[...heights].sort((p,q)=>p-q),median=sorted[Math.floor(sorted.length/2)];
+ const reason=best.wetSides>=4?'river-bend':best.h-median>=8?'hill':span>.5&&best.h-low>=.6*span?'high-point':'old-town';
+ const moat=reason==='river-bend'?'none':'dry';
+ return {name,style,moat,seed:seed>>>0,scale,at:roundPoint(best.P),facing:Math.round(best.facing*1000)/1000,reason,height_m:round2(best.h)};
+}
+
 /**
  * What the plan keeps of a citadel (header.plan.citadel): its record, the footprint, the
  * gate, and its dry ditches; and its curtain walls as plan walls (city-castle.js's form).
@@ -206,7 +279,7 @@ export function carveCitadel(citadel,{owner,streets,blocks,lots,buildings,roads=
   }
  }
  if(J&&bestD>.5&&bestD<castle.radius*3){
-  const road={points:[roundPoint(G),roundPoint(J)],cls:'town',role:'street',width:5,flags:0};
+  const road={points:[roundPoint(G),roundPoint(J)],cls:'town',role:'street',width:5,flags:0,castle:true};
   const [a,z]=road.points,reach=road.width/2+1;
   keepIf(buildings,b=>b.locked||!(segmentMeetsRing(a,z,b.ring)||b.ring.some(p=>distToSegment(p,a,z)<reach)));
   streets.push(road);
@@ -219,7 +292,7 @@ export function carveCitadel(citadel,{owner,streets,blocks,lots,buildings,roads=
   if(BLOCK_WARD[part.kind]&&part.polygon){
    blocks.push({id:`citadel:${i}`,ring:part.polygon,ward:BLOCK_WARD[part.kind]});
   }else if((part.kind==='road'||part.kind==='bridge')&&part.line){
-   streets.push({points:part.line,cls:'local',role:part.kind==='bridge'?'bridge':'lane',width:part.kind==='bridge'?4:3,flags:0});
+   streets.push({points:part.line,cls:'local',role:part.kind==='bridge'?'bridge':'lane',width:part.kind==='bridge'?4:3,flags:0,castle:true});
   }else if(BUILDING_KINDS.has(part.kind)&&part.polygon){
    const angle=Number(props.angle)||0;
    own.push({ring:part.polygon,ranges:[roofRange(part.polygon,angle)],angle,kind:part.kind,lot:null,castle:true,

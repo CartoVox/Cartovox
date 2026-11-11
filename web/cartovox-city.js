@@ -113,8 +113,11 @@ export function assembleCity(plan,fills){
   terrain:files.meta,
   recipe,
   intent,
-  plan:{footprint:fills.flatMap(f=>f.outline||[f.footprint]).filter(r=>r.length>=3),arterials:{nodes:[],edges:[],ports:[]},districts,walls:[],
-   bridges:fills.flatMap(f=>f.bridges),harbours:[],planned_from:recipeKey(recipe)},
+  // A realm's seat planned whole keeps its castle as a city planned by districts does:
+  // its record, and its curtain walls as the plan's walls (cartovox-city-citadel.js).
+  plan:{footprint:fills.flatMap(f=>f.outline||[f.footprint]).filter(r=>r.length>=3),arterials:{nodes:[],edges:[],ports:[]},districts,
+   walls:fills.flatMap(f=>f.citadel?.walls||[]),bridges:fills.flatMap(f=>f.bridges),harbours:[],planned_from:recipeKey(recipe),
+   ...(fills.find(f=>f.citadel)?{citadel:fills.find(f=>f.citadel).citadel.plan}:{})},
   index:tileIndex(districts),
   stats:{districts:districts.length,...counts,people:Math.min(population,people)},
   diagnostics:[...(plan.notes||[]),...fills.flatMap(f=>f.report.notes||[])],

@@ -25,7 +25,8 @@ import {buildingsFor} from './cartovox-settlement-buildings.js';
 import {isWetFace} from './cartovox-settlement-site.js';
 import {emptyChunk,packRings,encodeChunk,sha256Hex,specHash,chunkCounts,NONE,STREET_FLAGS,LOT_FLAGS} from './cartovox-city-doc.js';
 import {blankRoadAngles} from './cartovox-settlement-transport.js';
-import {carveCitadel} from './cartovox-city-citadel.js';
+import {carveCitadel,siteTownCitadel,citadelPlan} from './cartovox-city-citadel.js';
+import {siteTerrain} from './cartovox-settlement-terrain.js';
 import * as Det from './cartovox-settlement-math.js';
 
 /* generate()'s seeded draw (cartovox-settlement.js), so the plan axis it takes from the
@@ -227,9 +228,11 @@ export function townSheet(fabric){
    roads leave a village, three a town and four a larger one, on bearings fixed by the
    seed: each from the street end that stands furthest out that way, on over the fields
    to the sheet's edge (countryWay), never over the site's water. */
-function blankRoads(town,streets,core,recipe){
+function blankRoads(town,streets,core,recipe,castle=null){
  const sheet=townSheet(core),[sx,sy,sw,sh]=sheet,step=8;
  const bodies=(town.site?.bodies||[]).map(b=>b.ring).filter(r=>r&&r.length>=3);
+ // A town's castle stands in a road's way as its water does.
+ if(castle)bodies.push(castle);
  const field={extent:sheet,heightAt:()=>0,isWet:p=>bodies.some(ring=>pointInRing(p,ring))};
  const onSheet=p=>p[0]>sx+step&&p[1]>sy+step&&p[0]<sx+sw-step&&p[1]<sy+sh-step;
  const ends=streets.filter(s=>s.role!=='bridge'&&s.role!=='quay').flatMap(s=>[s.points[0],s.points.at(-1)]);
@@ -505,14 +508,38 @@ export function fillDistrict(spec){
  let streets=streetPieces(town,village);
  if(options.field)streets=extendApproaches(streets,options.field,town.builtRadius);
  keepLocked({streets,buildings:town.buildings},spec.locked);
- const fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...streets.map(s=>s.points)];
+ // The roads out of a town on open ground, first as the town alone would lay them.
+ const roadsOut=!options.field&&!streets.some(s=>s.role==='approach');
+ let fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...streets.map(s=>s.points)];
  // The town itself, before any road out over the fields: the sheet is laid round it.
- const core=boxOf(fabric);
- if(!options.field&&!streets.some(s=>s.role==='approach'))streets.push(...blankRoads(town,streets,core,recipe));
+ let core=boxOf(fabric);
+ let out=roadsOut?blankRoads(town,streets,core,recipe):[];
+ // A realm's seat (or a town that asks for one) raises its castle on the town's most
+ // defensible ground, clear of those roads, clearing the houses and lanes there
+ // (cartovox-city-citadel.js). The sheet takes it in, and the roads out are laid again
+ // round it, so they still reach the sheet's edge.
+ let citadel=null,castle=[];
+ {
+  const ground=siteTerrain(recipe,{radius:town.radius,archetype:town.archetype,hillRadius:Math.max(60,town.radius*1.5),field:options.field||null});
+  const bodies=(town.site?.bodies||[]).map(body=>body.ring).filter(ring=>ring?.length>=3);
+  const wet=options.field?p=>options.field.isWet(p):p=>bodies.some(ring=>pointInRing(p,ring))||options.obstacles.some(ring=>pointInRing(p,ring));
+  const site=siteTownCitadel(recipe,{town,streets:[...streets,...out],height:p=>ground.height(p),wet,seed:rngHash(recipe.seed^0xc17ade1)});
+  if(site){
+   castle=carveCitadel(site,{owner:true,streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings});
+   const {plan,walls}=citadelPlan(site);
+   citadel={plan:{...plan,district:spec.district},walls};
+   fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...castle.map(b=>b.ring),...streets.map(s=>s.points)];
+   core=boxOf(fabric);
+   if(roadsOut)out=blankRoads(town,streets.filter(s=>!s.castle),core,recipe,plan.footprint);
+  }
+ }
+ const homes=town.buildings.length;
+ town.buildings.push(...castle);
+ streets.push(...out);
  const bbox=boxOf([...fabric,...streets.map(s=>s.points)]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
  const chunk=chunkFrom(spec.district,origin,{streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings},
-  {kind:b=>b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.church?1:STOREYS[b.ward]||1});
+  {kind:b=>b.castle?b.kind:b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.castle?b.storeys:b.church?1:STOREYS[b.ward]||1});
 
  // The site water the plan stood beside, and water the author drew.
  const water=[];
@@ -527,8 +554,8 @@ export function fillDistrict(spec){
  const footprint=outline[0]||[];
  const density=recipe.settlement.urbanDensity||(village?4:8);
  return {
-  chunk,water,bridges,footprint,outline,bbox,core,
-  people:Math.min(recipe.settlement.population,Math.round(town.buildings.length*density)),
+  chunk,water,bridges,footprint,outline,bbox,core,...(citadel?{citadel}:{}),
+  people:Math.min(recipe.settlement.population,Math.round(homes*density)),
   report:{archetype:town.archetype,detail_band:town.band,plan_radius_m:town.radius,built_radius_m:Math.round(town.builtRadius),
    calibration:town.calibration,notes:town.notes||[],gardened_blocks:town.gardened||0},
  };

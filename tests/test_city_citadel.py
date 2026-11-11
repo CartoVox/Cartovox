@@ -47,3 +47,40 @@ out({citadel:{...c,footprint:c.footprint.length},kinds,under:under.length,walls:
     assert result['plainCitadel'] is None and result['plainWalls'] == 0
     assert 1 <= len(result['changed']) <= 4, result['changed']
     assert result['people'][0] == result['people'][1]
+
+
+def test_a_small_capital_planned_whole_raises_a_castle_sized_to_it_at_its_edge():
+    result = run("""
+const river={waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30,riverWidthM:20}};
+const made=async(population,capital,extra={})=>{
+ const input=inputFor(population,extra);
+ Object.assign(input.recipe.settlement,{walls:true,capital,citadel:capital});
+ return city.generateCity(input);
+};
+const inside=(p,ring)=>{let yes=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;}return yes;};
+const rows=[];
+for(const [population,extra] of [[300,{}],[2500,river],[14000,{}]]){
+ const seat=await made(population,true,extra),plain=await made(population,false,extra);
+ const c=seat.header.plan.citadel,chunk=doc.decodeChunk(seat.chunks.get('d1')),names=chunk.enums['buildings.kind'];
+ const kinds={};let under=0;
+ for(let i=0;i<chunk.buildings.count;i++){
+  const kind=names[chunk.buildings.kind[i]];kinds[kind]=(kinds[kind]||0)+1;
+  if(kind==='house'&&doc.ringOf(chunk,'buildings',i).some(p=>inside(p,c.footprint)))under++;
+ }
+ const [x,y,w,h]=seat.header.frame.extent;
+ rows.push({population,style:c.style,district:c.district,keep:kinds.keep||0,gatehouse:kinds.gatehouse||0,under,
+  curtain:seat.header.plan.walls.filter(w=>w.citadel).length,onSheet:c.footprint.every(p=>p[0]>x&&p[1]>y&&p[0]<x+w&&p[1]<y+h),
+  people:[seat.header.population.placed,plain.header.population.placed],plain:plain.header.plan.citadel??null,plainWalls:plain.header.plan.walls.length});
+}
+out(rows);
+""", timeout=300)
+    # A motte over a hamlet, a stone keep over a market town, a concentric castle over a
+    # realm's seat of 12,000 or more.
+    assert [r['style'] for r in result] == ['motte', 'keep', 'concentric']
+    for r in result:
+        assert r['district'] == 'd1' and r['keep'] >= 1 and r['gatehouse'] >= 1 and r['under'] == 0, r
+        assert r['curtain'] >= 1 and r['onSheet'], r
+        # A town that is no seat has none; the seat still houses its people.
+        assert r['plain'] is None and r['plainWalls'] == 0
+        assert r['people'][0] >= r['people'][1] * .95, r
+
