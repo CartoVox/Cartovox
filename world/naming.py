@@ -193,6 +193,62 @@ class _SimilarityScreen:
         del self.names[count:]
 
 
+def _stem_letters(value: str) -> str:
+    """The letters a reader compares, without a leading article: ``The
+    Hautai`` and ``Hautai`` are both ``hautai``. Callers pass stems."""
+    text = re.sub(r"^(the|of the|of)\s+", "", str(value or "").strip(), flags=re.I)
+    return _letters(text)
+
+
+class LookAlikes:
+    """Names a reader could take for one another, as the Naming studio flags
+    them, kept for the name forge to draw clear of.
+
+    ``high`` is the studio's own high-priority test: a phonetic similarity of
+    0.82 or more, or the same first five letters. ``strict`` adds what makes
+    a map's important names blur on a page: the same first letter with a
+    similar shape (similarity 0.72), or with the same three-letter ending at
+    nearly the same length (``Taipakihi`` beside ``Tanbokihi``).
+    """
+
+    def __init__(self) -> None:
+        self.screen = _SimilarityScreen()
+        self._openings: set = set()
+        self._shapes: set = set()
+        self._starts: Dict[str, List[str]] = {}
+
+    def add(self, name: str) -> None:
+        word = _stem_letters(name)
+        if not word:
+            return
+        self.screen.add(word)
+        if len(word) >= 5:
+            self._openings.add(word[:5])
+        if len(word) >= 4:
+            self._shapes.add((word[0], word[-3:], len(word)))
+        self._starts.setdefault(word[0], []).append(word)
+
+    def high(self, name: str) -> bool:
+        word = _stem_letters(name)
+        if not word:
+            return False
+        if len(word) >= 5 and word[:5] in self._openings:
+            return True
+        return self.screen.any_similar(word, 0.82)
+
+    def strict(self, name: str) -> bool:
+        if self.high(name):
+            return True
+        word = _stem_letters(name)
+        if len(word) < 4:
+            return False
+        if any((word[0], word[-3:], len(word) + step) in self._shapes
+               for step in (-1, 0, 1)):
+            return True
+        return any(similar_at_least(word, other, 0.72)
+                   for other in self._starts.get(word[0], ()))
+
+
 class _Taken:
     """The names a list of alternatives must differ from: exactly, and by
     the similarity screen.
@@ -455,6 +511,15 @@ def _draw_culture_alternatives(entity_id: str, language: str, seed: int,
     return output
 
 
+def _own_people(left: Dict[str, Any], right: Dict[str, Any]) -> bool:
+    """A people named from its own hearth city or realm (``Motuta``, ``The
+    Motuta``): one name in two forms, as Rome and the Romans, not two names
+    a reader could mix up."""
+    pair = {left["type"], right["type"]}
+    return (left["feature_id"] == right["feature_id"] and "cultures" in pair
+            and bool(pair & {"cities", "realms"}))
+
+
 def build_name_registry(named: Dict[str, Any], seed: int,
                         choices: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Create stable records and flag confusing pairs among important names."""
@@ -527,7 +592,10 @@ def build_name_registry(named: Dict[str, Any], seed: int,
     locked_conflicts = []
     # Compare the invented word, not generic map scaffolding. "The Sea of X"
     # and "The Sea of Y" do not confuse a reader; X and Y might.
-    words = [record.get("stem") or record["canonical"] for record in records]
+    # A people has no stem: "The Dainuese" and "The Daiwakoa" share their
+    # article, not their first five letters.
+    words = [record.get("stem") or re.sub(r"^the\s+", "", record["canonical"], flags=re.I)
+             for record in records]
     screen = _SimilarityScreen(words)
     openings: Dict[str, List[int]] = {}
     for index, word in enumerate(words):
@@ -541,6 +609,8 @@ def build_name_registry(named: Dict[str, Any], seed: int,
         partners.update(j for j in openings.get(_letters(words[i])[:5], ()) if j > i)
         for j in sorted(partners):
             right = records[j]
+            if _own_people(left, right):
+                continue
             left_word = words[i]
             right_word = words[j]
             same_opening = _letters(left_word)[:5] == _letters(right_word)[:5]

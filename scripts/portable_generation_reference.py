@@ -272,10 +272,12 @@ def build_name_registry(named: Dict[str, Any], seed: int,
     locked_conflicts = []
     for i, left in enumerate(records):
         for right in records[i + 1:]:
+            if _own_people(left, right):
+                continue
             # Compare the invented word, not generic map scaffolding. "The Sea
             # of X" and "The Sea of Y" do not confuse a reader; X and Y might.
-            left_word = left.get("stem") or left["canonical"]
-            right_word = right.get("stem") or right["canonical"]
+            left_word = left.get("stem") or re.sub(r"^the\s+", "", left["canonical"], flags=re.I)
+            right_word = right.get("stem") or re.sub(r"^the\s+", "", right["canonical"], flags=re.I)
             score = similarity(left_word, right_word)
             same_opening = _letters(left_word)[:5] == _letters(right_word)[:5]
             if score >= 0.72 or (same_opening and len(_letters(left_word)) >= 5):

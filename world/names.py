@@ -2526,6 +2526,12 @@ class NameForge:
         self._openings = set()
         self._names = set()
         self._heads = {}
+        # Look-alikes: every name drawn, and the important ones (realms,
+        # capitals, seas, continents, ranges, rivers...) on their own, so a
+        # name gives way to the more important names drawn before it.
+        from .naming import LookAlikes
+        self._alikes = LookAlikes()
+        self._major_alikes = LookAlikes()
 
     # ------------------------------------------------------------------
 
@@ -2550,6 +2556,24 @@ class NameForge:
             rec.get("stem") or rec.get("name") or "")
         return skeleton, opening
 
+    @staticmethod
+    def _is_major(key):
+        """Whether the name drawn under ``key`` is one the Naming studio
+        counts as major: everything but towns, secondary cities and natural
+        regions. Capitals are cities keyed ``C<n>``."""
+        if not isinstance(key, tuple) or not key:
+            return True
+        if key[0] == "continuity" and len(key) >= 3:
+            bucket, ident = key[1], key[2]
+            if bucket == "physiography":
+                return False
+            return bucket != "cities" or str(ident).startswith("C")
+        if key[0] == "city" and len(key) >= 2:
+            return str(key[1]).startswith("C")
+        if len(key) >= 2 and isinstance(key[1], tuple) and key[1][:1] == ("region",):
+            return False
+        return True
+
     def _fresh(self, lang, key, kind, tries=20):
         """
         Compose a name that does not sound like one this world already used.
@@ -2567,12 +2591,26 @@ class NameForge:
         But giving up means taking the *least* repetitive candidate seen, not
         the last one drawn — returning the last is how two places of power both
         came out `Karak'Skell`.
+
+        Worse than any repeat is a name a reader takes for a more important
+        one (:class:`world.naming.LookAlikes`): a major name stays clear of
+        the major names drawn before it, by the stricter test, and every
+        other name stays clear of them by the Naming studio's own. Last, a
+        name stays clear of every name before it by the studio's test.
         """
         best, best_score = None, None
         # Drafts are scored on their name, stem and lead root; the one kept
         # is recorded in full below.
         drafting = hasattr(lang, "draft") and hasattr(lang, "record")
-        for salt in range(tries):
+        major = self._is_major(key)
+        if major:
+            def clashes(word):
+                return self._major_alikes.strict(word) or self._alikes.high(word)
+        else:
+            clashes = self._major_alikes.high
+        # A major name has fewer of its own kind to avoid and more to lose
+        # by looking like one: it may draw twice as long.
+        for salt in range(tries * 2 if major else tries):
             rng = self._rng_for(key if salt == 0 else (key, salt))
             if drafting:
                 draft = lang.draft(rng, kind)
@@ -2591,14 +2629,19 @@ class NameForge:
                 or (apostrophe_policy in ("forbid", "never", "none")
                     and "'" in rec.get("name", ""))
             )
-            # Ranked, worst term first: the author's readability policy, then
-            # an outright repeat, a shared spine/opening, and an over-used root.
+            # Ranked, worst term first: the author's readability policy, a
+            # look-alike of a more important name, an outright repeat, a
+            # shared spine/opening, a look-alike of any name, and an
+            # over-used root.
+            word = rec.get("stem") or rec.get("name") or ""
             score = (1 if policy_bad else 0,
+                     1 if clashes(word) else 0,
                      1 if _unaccent(rec["name"]) in self._names else 0,
                      1 if spine in self._skeletons else 0,
                      1 if opening in self._openings else 0,
+                     1 if self._alikes.high(word) else 0,
                      seen_heads)
-            if score < (0, 0, 0, 0, _HEAD_CAP):
+            if score < (0, 0, 0, 0, 0, 0, _HEAD_CAP):
                 best = rec
                 break
             if best_score is None or score < best_score:
@@ -2653,6 +2696,10 @@ class NameForge:
             self._names.add(_unaccent(best["name"]))
             self._skeletons.add(spine)
             self._openings.add(opening)
+            word = best.get("stem") or best.get("name") or ""
+            self._alikes.add(word)
+            if major:
+                self._major_alikes.add(word)
             h = self._lead_root(best)
             self._heads[h] = self._heads.get(h, 0) + 1
         return best

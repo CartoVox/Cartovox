@@ -1475,6 +1475,9 @@ def forge_hands(forge: Any) -> Tuple[Callable[[Iterable[str]], None],
             spine, opening = forge._shape({"name": name, "stem": name})
             forge._skeletons.add(spine)
             forge._openings.add(opening)
+            alikes = getattr(forge, "_alikes", None)
+            if alikes is not None:
+                alikes.add(name)
 
     def redraw(bucket: str, key: str, draw: Any = None) -> Optional[Tuple[str, Mapping[str, Any]]]:
         record = (forge.etymology.get(bucket) or {}).get(key) or {}
