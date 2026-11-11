@@ -510,6 +510,25 @@ This note grows as the work lands.
   coasts at 2x and 4x.
 - A region's High and Ultra detail fades into Standard where its built tiles
   end, with no line in the shading.
+- The Compendium's web of relations now exports: as an Obsidian canvas (one
+  card per name, linked to its vault page, ties drawn and labelled), as
+  GraphML for Gephi, yEd or Cytoscape, or as an SVG drawing of the whole
+  web.
+- Family trees export as a GEDCOM 5.5.1 file for genealogy programs, from
+  the families the character pages write down: houses as surnames, birth and
+  death as written (fictional dates kept as date phrases), and people named
+  only on someone else's page included. Import GEDCOM… reads a family file
+  and says first what it would do: the character pages it would make and the
+  empty house, parents, spouses, born, died and pronoun fields it would fill
+  on pages you have. Nothing you have written is overwritten.
+- New Trade flows under World › Tools › Peoples: pick any good (iron, salt,
+  wine, furs…) and the map shows the towns that make it, the markets that
+  buy it from elsewhere and the roads and sea lanes it travels to reach
+  them, drawn thicker where it fetches more, in every projection. A panel
+  beside the map lists where it is sold and at what price word and where it
+  is made, and a commodity sheet lists every good with how many towns make
+  it and where it is cheapest and dearest. The map downloads as a PNG and
+  the sheet as CSV.
 
 ## Writing, lore and history
 
@@ -638,6 +657,27 @@ This note grows as the work lands.
 - In the city builder, Generate city on a world's place plans with the name,
   population and seed you set in the form, instead of quietly putting the
   place's own population back.
+- New Name forge under World › Tools › Peoples: twenty names at a time in
+  any of the world's own tongues (pick the tongue, or read off which realms
+  speak it) for given names, families and noble houses, towns and villages,
+  rivers, inns and taverns, and ships. Every name comes with how it is said
+  and what it means; an inn gets an English sign read from its roots ("The
+  Wolf and Raven") beside the tongue's own word. Filter by first letters,
+  letters it contains, a word its meaning holds or its length; keep the
+  names you like while drawing a new batch; copy the list, download it as
+  CSV, or make any given name a character page in one click. The same
+  choices always give the same names, and names the world already uses are
+  never offered.
+- Arms for noble houses, towns and provinces, under Arms of houses, towns
+  and provinces below the realm arms in the lore editor: every house named
+  on the character pages bears its realm's colour and a charge read from
+  what its name means (its own words, or the roots of the world's tongues it
+  is built from), and a cadet house (one whose name holds another's, such as
+  "Lesser Vane") bears its parent's arms differenced; every realm seat,
+  regional centre and province bears its realm's colour in chief with a
+  charge of its own (a crown for a seat, an anchor for a port, a mountain in
+  the highlands). Each comes with its blazon, downloads as SVG or PNG, and
+  is drawn into the world's arms folder beside the realms'.
 
 ## Campaigns and the tabletop
 
@@ -698,6 +738,30 @@ This note grows as the work lands.
   advantage and 2d20kl1 with disadvantage (any number of dice, modifier
   after), with two quick buttons for them. The log shows every die and the
   total that counts.
+- New Services and townsfolk on every settlement's action row (its map card,
+  the cell inspector and its dossier): what the place has, from its size,
+  goods, harbour, market and people — inns and taverns, smithies, temples of
+  the realm's faith (by name once you have written it, led by its own clergy
+  title), shrines, healers, a guild for each good the town makes, its watch
+  or garrison, its market and its harbour — each with the rule of thumb
+  behind the count. Its inns get signs and names in the town's tongue, its
+  smithies are known by their smiths, and its notable people (innkeeper,
+  smith, priest, guildmasters, captain of the watch, a merchant) each get a
+  name, a family, the realm's faith and a trait; Roll townsfolk draws six
+  more. Anyone on the sheet can become a character page in one click, and
+  the whole sheet downloads as Markdown.
+- New Coins and prices on every market in the lore editor's Markets: each
+  realm gets three or four coins struck from the metals its own markets work
+  (gold where it works gold, silver, copper or bronze, iron or tin), with
+  silver and copper bought in where it works none, each named in the realm's
+  tongue with its meaning and worth so many of the next. The market's price
+  list gives a cartload of every good it sells in those coins, with the
+  cheap-to-rare word and where it comes from, and what a traveller pays
+  there: a meal, ale and wine, a bed or a private room, stabling, a day's
+  wage, a riding horse and passage by ship to the ports it trades with. It
+  is an authoring scale tied to the market's own price of grain, not a
+  modelled economy, and downloads as Markdown or CSV.
+- The Name forge can also coin names for money.
 
 ## The living world
 
