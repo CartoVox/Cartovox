@@ -334,12 +334,13 @@ def self_check() -> dict[str, Any]:
     rivers = river_kernel.self_check()
     if rivers is not None:
         return {"ok": False, "path": _path, "reason": rivers}
-    # And the water routing's floods, the sphere's noise, the moisture step
-    # and the decision maps' searches (world/flood_kernel.py,
-    # world/grid_kernel.py, world/rain_kernel.py, world/route_kernel.py).
-    from . import flood_kernel, grid_kernel, rain_kernel, route_kernel
+    # And the water routing's floods, the sphere's noise, the moisture step,
+    # the decision maps' searches and the name forge's look-alike screen
+    # (world/flood_kernel.py, world/grid_kernel.py, world/rain_kernel.py,
+    # world/route_kernel.py, world/name_kernel.py).
+    from . import flood_kernel, grid_kernel, name_kernel, rain_kernel, route_kernel
     for check in (flood_kernel.self_check, grid_kernel.self_check, rain_kernel.self_check,
-                  route_kernel.self_check):
+                  route_kernel.self_check, name_kernel.self_check):
         reason = check()
         if reason is not None:
             return {"ok": False, "path": _path, "reason": reason}

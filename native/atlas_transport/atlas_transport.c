@@ -2939,3 +2939,46 @@ done:
     free(previous);
     return status;
 }
+
+/* ------------------------------------------------------------------ */
+/* Names: the look-alike screen of world/naming.py.                   */
+/* ------------------------------------------------------------------ */
+
+/* `_SimilarityScreen.candidates`: of the names `start` to `stop`, those a
+ * name of phonetic length `length` and letter counts `counts` (26) could
+ * pass `similar_at_least` against at `threshold`. Edit distance is at
+ * least the letters one word has that the other lacks, counted both ways;
+ * a name whose bound exceeds the distance it may have is skipped. The
+ * budget is NumPy's `floor((1.0 - threshold) * longest + 1e-9)` as int64,
+ * plus one, in the same double operations. `names_counts` is (names, 26)
+ * int32; the indices that pass go to `out` in order. Returns their count.
+ * world/name_kernel.py loads it; `cvx_names_version` lets the loader
+ * refuse a library built from other source. */
+
+#define CVX_NAMES_VERSION 1
+
+CVX_EXPORT int cvx_names_version(void) {
+    return CVX_NAMES_VERSION;
+}
+
+CVX_EXPORT int64_t cvx_names_screen(const int32_t *lengths, const int32_t *names_counts,
+                                    int64_t start, int64_t stop, int32_t length,
+                                    const int32_t *counts, double threshold, int64_t *out) {
+    int64_t i, found = 0;
+    double share = 1.0 - threshold;
+    for (i = start; i < stop; ++i) {
+        const int32_t *row = names_counts + i * 26;
+        int32_t longest = lengths[i] > length ? lengths[i] : length;
+        int64_t budget, more = 0, fewer = 0;
+        int k;
+        if (longest < 1) longest = 1;
+        budget = (int64_t)floor(share * (double)longest + 1e-9) + 1;
+        for (k = 0; k < 26; ++k) {
+            int32_t d = counts[k] - row[k];
+            if (d > 0) more += d;
+            else fewer -= d;
+        }
+        if ((more > fewer ? more : fewer) <= budget) out[found++] = i;
+    }
+    return found;
+}

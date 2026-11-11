@@ -180,6 +180,11 @@ class _SimilarityScreen:
         if start >= n:
             return []
         length, counts = _screen_key(name)
+        # The same bound compiled (world/name_kernel.py), when it is built.
+        from .name_kernel import screen
+        found = screen(self._lengths, self._counts, start, n, length, counts, threshold)
+        if found is not None:
+            return found
         longest = np.maximum(np.maximum(self._lengths[start:n], length), 1)
         budget = np.floor((1.0 - threshold) * longest + 1e-9).astype(np.int64) + 1
         diff = counts[None, :] - self._counts[start:n]
