@@ -26,6 +26,7 @@
     ['Ctrl/Cmd + F', 'Find in book'],
     ['Ctrl/Cmd + G', 'Find next in this chapter'],
     ['Ctrl/Cmd + Shift + F', 'Focus mode'],
+    ['Ctrl/Cmd + Shift + Enter', 'Full screen, only the page'],
     ['Ctrl/Cmd + Alt + N', 'Note on the selected words'],
     ['Ctrl/Cmd + Shift + D', 'Keep the selected passage for later'],
     ['Ctrl/Cmd + Shift + X', 'Mark a detail to revisit'],
@@ -43,6 +44,34 @@
 
   function dayKey(date) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+
+  /* The Session log across every book of the world: the words of each of
+     the last `days` days per book, the run of days with any words up to
+     today (a day not yet written today does not break it), and the words
+     by hour of the day. `pending` is what this sitting wrote and has not
+     saved yet: {book, words, hours}. */
+  function sessionLog(books, today, { days = 14, pending = null } = {}) {
+    const rows = (books || []).map(book => ({
+      id: book.id, title: book.title, log: { ...(book.goals?.log || {}) },
+      hours: Array.from({ length: 24 }, (_, hour) => Number(book.goals?.hours?.[hour] || 0)),
+    }));
+    const extra = pending && rows.find(row => row.id === pending.book);
+    if (extra) {
+      extra.log[today] = Number(extra.log[today] || 0) + Number(pending.words || 0);
+      for (const [hour, words] of Object.entries(pending.hours || {})) extra.hours[Number(hour)] += Number(words) || 0;
+    }
+    const start = new Date(`${today}T12:00:00`);
+    const dayAt = back => { const date = new Date(start); date.setDate(date.getDate() - back); return dayKey(date); };
+    const total = date => rows.reduce((sum, row) => sum + Number(row.log[date] || 0), 0);
+    const recent = Array.from({ length: days }, (_, back) => {
+      const date = dayAt(back);
+      return { date, total: total(date), books: rows.map(row => Number(row.log[date] || 0)) };
+    });
+    let streak = 0;
+    for (let back = total(today) ? 0 : 1; back < 800 && total(dayAt(back)) > 0; back += 1) streak += 1;
+    const hours = Array.from({ length: 24 }, (_, hour) => rows.reduce((sum, row) => sum + row.hours[hour], 0));
+    return { books: rows.map(row => ({ id: row.id, title: row.title })), days: recent, streak, hours };
   }
 
   /* Where the whole book stands against its target and finish date, the
@@ -175,6 +204,10 @@
     const renderReadState = (...args) => hub.renderReadState(...args);
 
     view.focusMode = false;
+    view.fullScreen = false;
+    // This sitting: when the first word was written and how many since.
+    view.sitting = { started: 0, words: 0 };
+    view.pendingHours = {};
     /* How strongly the paragraphs around the caret are dimmed: off, soft or
        strong, remembered on this device and independent of Focus. */
     const DIM_KEY = 'cartovox.manuscriptDim.v1';
@@ -536,6 +569,74 @@
       return view.focusMode;
     }
 
+    /* Full screen: Focus mode with the app's own bars hidden too, and the
+       window full screen where the system allows it. Escape, the shortcut
+       again or the corner button leaves it. */
+    function setFullScreen(flag) {
+      const on = Boolean(flag);
+      view.fullScreen = on;
+      if (on !== view.focusMode) setFocus(on);
+      document.body?.classList?.toggle?.('manuscript-fullscreen', on);
+      const toggle = el(ids.fullScreenToggle);
+      toggle?.setAttribute?.('aria-pressed', on ? 'true' : 'false');
+      toggle?.classList?.toggle?.('active', on);
+      const leave = el(ids.fullScreenExit);
+      if (leave) leave.hidden = !on;
+      const page = document.documentElement;
+      try {
+        if (on && !document.fullscreenElement) page?.requestFullscreen?.()?.catch?.(() => {});
+        else if (!on && document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {});
+      } catch (error) { /* the window stays as it is; the bars are hidden anyway */ }
+      if (on) editor.surface?.focus?.();
+      return on;
+    }
+
+    function onFullScreenChange() {
+      if (!document.fullscreenElement && view.fullScreen) setFullScreen(false);
+    }
+
+    // ------------------------------------------------------------------
+    // Session log
+    // ------------------------------------------------------------------
+
+    function renderSession() {
+      const body = el(ids.sessionBody);
+      if (!body) return;
+      const books = view.manuscript?.books || [];
+      const log = sessionLog(books, today(), {
+        pending: view.bookId ? { book: view.bookId, words: view.todayWritten, hours: view.pendingHours } : null });
+      const minutes = view.sitting.started
+        ? Math.max(1, Math.round(((deps.now ? deps.now() : Date.now()) - view.sitting.started) / 60000)) : 0;
+      const sitting = view.sitting.words
+        ? t('This sitting: {words} words in {minutes} min', { words: view.sitting.words.toLocaleString(), minutes })
+        : t('Nothing written yet this sitting');
+      const streak = log.streak ? t('{days}-day streak across every book', { days: log.streak }) : t('No streak yet: write today to start one');
+      const heads = log.books.map(book => `<th scope="col">${escapeHtml(book.title)}</th>`).join('');
+      const rows = log.days.map(day => `<tr${day.total ? '' : ' class="ms-session-quiet"'}><th scope="row">${escapeHtml(day.date)}</th>${
+        day.books.map(words => `<td>${words ? words.toLocaleString() : '·'}</td>`).join('')}<td><strong>${day.total.toLocaleString()}</strong></td></tr>`).join('');
+      const most = Math.max(1, ...log.hours);
+      const busiest = log.hours.indexOf(Math.max(...log.hours));
+      const bars = log.hours.map((words, hour) => `<span class="ms-session-hour" style="height:${words ? Math.max(4, Math.round((words / most) * 100)) : 0}%" title="${hour}:00 · ${words.toLocaleString()}"></span>`).join('');
+      const clock = log.hours.some(Boolean)
+        ? t('Most words are written at {hour}:00', { hour: busiest })
+        : t('The clock fills in as you write');
+      setHtml(body, `<p class="ms-session-line" role="status">${escapeHtml(sitting)} · ${escapeHtml(streak)}</p>
+        <h4>${escapeHtml(t('Words per day, by book'))}</h4>
+        <div class="ms-session-table"><table><thead><tr><th scope="col">${escapeHtml(t('Day'))}</th>${heads}<th scope="col">${escapeHtml(t('Total'))}</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <h4>${escapeHtml(t('Time of day'))}</h4>
+        <div class="ms-session-clock" role="img" aria-label="${escapeHtml(clock)}">${bars}</div>
+        <div class="ms-session-clock-axis" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
+        <p class="ms-history-caption">${escapeHtml(clock)}</p>`);
+    }
+
+    function openSession() {
+      const dialog = el(ids.sessionDialog);
+      if (!dialog?.showModal) return false;
+      renderSession();
+      if (!dialog.open) dialog.showModal();
+      return true;
+    }
+
     function setDim(level) {
       view.dim = DIM_LEVELS.includes(level) ? level : 'off';
       try { globalThis.localStorage?.setItem?.(DIM_KEY, view.dim); } catch (error) { /* kept for this session */ }
@@ -628,6 +729,10 @@
       const delta = count - previous;
       if (delta <= 0) return;
       view.todayWritten += delta;
+      const now = new Date(deps.now ? deps.now() : Date.now());
+      view.pendingHours[now.getHours()] = (view.pendingHours[now.getHours()] || 0) + delta;
+      if (!view.sitting.started) view.sitting.started = now.getTime();
+      view.sitting.words += delta;
       renderGoal();
       if (goalTimer) cancel(goalTimer);
       goalTimer = schedule(() => { goalTimer = null; logToday(); }, GOAL_DEBOUNCE_MS);
@@ -644,12 +749,18 @@
       const stored = Number((goals().log || {})[date] || 0);
       const words = stored + view.todayWritten;
       const written = view.todayWritten;
-      const result = await runCommand({ action: 'log_words', book: book.id, date, words }, { announceError: false });
+      const hours = view.pendingHours;
+      view.pendingHours = {};
+      const result = await runCommand({ action: 'log_words', book: book.id, date, words, hours }, { announceError: false });
       if (result?.goals && currentBook()?.id === book.id) {
         currentBook().goals = result.goals;
         view.todayWritten = Math.max(0, view.todayWritten - written);
         renderGoal();
+      } else {
+        // Not saved: these words are still to add to the clock next time.
+        for (const [hour, count] of Object.entries(hours)) view.pendingHours[hour] = (view.pendingHours[hour] || 0) + count;
       }
+      if (el(ids.sessionDialog)?.open) renderSession();
       return result;
     }
 
@@ -811,6 +922,15 @@
       return target.matches('input, textarea, select');
     }
 
+    /* Escape leaves full screen before anything else reads it (an open
+       dialog keeps its own Escape). */
+    function onFullScreenKey(event) {
+      if (event?.key !== 'Escape' || !view.fullScreen || document.querySelector?.('dialog[open]')) return;
+      event.preventDefault?.();
+      event.stopPropagation?.();
+      setFullScreen(false);
+    }
+
     function onShortcut(event) {
       if (event?.defaultPrevented || !view.chapter) return;
       if (typingInField(event.target)) return;
@@ -823,6 +943,7 @@
         return;
       }
       if (key === 'f' && event.shiftKey) { event.preventDefault?.(); setFocus(!view.focusMode); return; }
+      if (key === 'enter' && event.shiftKey) { event.preventDefault?.(); setFullScreen(!view.fullScreen); return; }
       if (key === 'f') { event.preventDefault?.(); setSideTab('search'); el(ids.bookSearch)?.focus?.(); return; }
       if (key === 'g') { event.preventDefault?.(); findNext(); return; }
       if (key === 'n' && event.altKey) { event.preventDefault?.(); addNote(); return; }
@@ -840,6 +961,8 @@
       renderSprint();
       const focus = el(ids.focusToggle);
       if (focus) focus.disabled = !view.chapter;
+      const full = el(ids.fullScreenToggle);
+      if (full) full.disabled = !view.chapter;
       const note = el(ids.noteAdd);
       if (note) note.disabled = !view.chapter;
     }
@@ -879,6 +1002,12 @@
         if (button) restoreParagraph(button.dataset.diffRestore);
       });
       listen(el(ids.focusToggle), 'click', () => { setFocus(!view.focusMode); });
+      listen(el(ids.fullScreenToggle), 'click', () => { setFullScreen(!view.fullScreen); });
+      listen(el(ids.fullScreenExit), 'click', () => { setFullScreen(false); });
+      listen(document, 'fullscreenchange', onFullScreenChange);
+      listen(document, 'keydown', onFullScreenKey, true);
+      listen(el(ids.sessionOpen), 'click', () => { openSession(); });
+      listen(el(ids.sessionClose), 'click', () => { el(ids.sessionDialog)?.close?.(); });
       for (const input of document.querySelectorAll?.('input[name="manuscript-dim"]') || []) {
         listen(input, 'change', () => { if (input.checked) setDim(input.value); });
       }
@@ -901,6 +1030,7 @@
       noteTimers = new Map();
       if (goalTimer) { cancel(goalTimer); goalTimer = null; }
       if (sprintTimer) { cancel(sprintTimer); sprintTimer = null; }
+      if (view.fullScreen) setFullScreen(false);
       if (view.focusMode) setFocus(false);
       lastCount = new Map();
     }
@@ -909,7 +1039,7 @@
       findPattern, findNext, replaceOne, replaceAllInChapterWithOptions, replaceInBook,
       addNote, deleteNote, saveNote, renderNotes,
       renderVersions, nameVersion, openDiff, setDiffOpen, renderDiffState, diffMarkdown,
-      setFocus, focusActive, setDim, dimActive, startSprint, stopSprint,
+      setFocus, focusActive, setFullScreen, setDim, dimActive, startSprint, stopSprint, openSession, renderSession,
       trackWords, resetTracking, setDailyGoal, setBookGoal, renderGoal, logToday,
       openShortcuts, renderTools, stepScene,
       bindTools: bind, disposeTools: dispose,
@@ -918,5 +1048,5 @@
     return tools;
   }
 
-  return Object.freeze({ create, diffTokens, diffMarkdown, bookPace, historyDays, SHORTCUTS });
+  return Object.freeze({ create, diffTokens, diffMarkdown, bookPace, historyDays, sessionLog, SHORTCUTS });
 }));

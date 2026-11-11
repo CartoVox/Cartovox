@@ -7305,6 +7305,7 @@
                 <button type="button" id="manuscript-darling-keep-toolbar" class="btn btn-ghost btn-sm" title="Keep selected prose for later (Ctrl/Cmd+Shift+D)" data-i18n="Keep passage" data-i18n-attrs="title">Keep passage</button>
                 <button type="button" id="manuscript-placeholder-toolbar" class="btn btn-ghost btn-sm" title="Mark a detail to revisit (Ctrl/Cmd+Shift+X)" data-i18n="Placeholder" data-i18n-attrs="title">Placeholder</button>
                 <button type="button" id="manuscript-focus-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Hide the panels around the page (Ctrl/Cmd+Shift+F). Dimming the other paragraphs is under Lenses." data-i18n="Focus" data-i18n-attrs="title">Focus</button>
+                <button type="button" id="manuscript-fullscreen-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Only the page, full screen (Ctrl/Cmd+Shift+Enter). Escape leaves it." data-i18n="Full screen" data-i18n-attrs="title">Full screen</button>
                 <button type="button" id="manuscript-sprint-toggle" class="btn btn-ghost btn-sm" title="Timed writing with a word goal" data-i18n="Sprint" data-i18n-attrs="title">Sprint</button>
                 <button type="button" id="manuscript-shortcuts-open" class="btn btn-ghost btn-sm" title="Keyboard shortcuts (Ctrl/Cmd+/)" data-i18n-attrs="title">?</button>
                 <details class="ms-lens-menu" id="manuscript-lens-menu"><summary data-i18n="Lenses">Lenses</summary><div>
@@ -7432,6 +7433,7 @@
                       </div>
                       <div id="manuscript-book-progress" class="manuscript-goal-progress manuscript-book-progress" role="status" aria-live="polite"></div>
                       <div id="manuscript-goal-history" class="manuscript-goal-history" hidden></div>
+                      <button type="button" id="manuscript-session-open" class="btn btn-ghost btn-sm" title="Words per day for every book, your streak and the hours you write in" data-i18n="Session log" data-i18n-attrs="title">Session log</button>
                     </div>
                     <div class="manuscript-plan-row">
                       <label><span data-i18n="Status">Status</span>
@@ -7922,6 +7924,15 @@
         </div>
       </section>
 
+      <dialog id="manuscript-session-dialog" class="manuscript-shortcuts manuscript-session" aria-labelledby="manuscript-session-title">
+        <header class="panel-title-row">
+          <h3 id="manuscript-session-title" data-i18n="Session log">Session log</h3>
+          <button type="button" id="manuscript-session-close" class="icon-btn" data-panel-close
+                  aria-label="Close session log" data-i18n-attrs="aria-label">&times;</button>
+        </header>
+        <div id="manuscript-session-body"></div>
+      </dialog>
+      <button type="button" id="manuscript-fullscreen-exit" class="btn btn-ghost btn-sm manuscript-fullscreen-exit" hidden title="Escape" data-i18n="Leave full screen">Leave full screen</button>
       <dialog id="manuscript-shortcuts-dialog" class="manuscript-shortcuts" aria-labelledby="manuscript-shortcuts-title">
         <header class="panel-title-row">
           <h3 id="manuscript-shortcuts-title" data-i18n="Keyboard shortcuts">Keyboard shortcuts</h3>

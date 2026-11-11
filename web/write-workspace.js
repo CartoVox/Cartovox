@@ -412,6 +412,8 @@
         if (lenses) views.appendChild(lenses);
         const focus = node('manuscript-focus-toggle');
         if (focus) views.appendChild(focus);
+        const fullScreen = node('manuscript-fullscreen-toggle');
+        if (fullScreen) views.appendChild(fullScreen);
         /* Text width stays in the Style panel. Every `[data-style-key]`
            control is run by one delegated `change` listener on the
            `#manuscript-side-style` form, so a select moved onto this line

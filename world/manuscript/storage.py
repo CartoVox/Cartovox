@@ -290,13 +290,16 @@ def _normalise_annotations(value: Any) -> list[dict[str, Any]]:
 
 MAX_GOAL_WORDS = 100_000
 MAX_GOAL_DAYS = 400
+#: The most words an hour of the day keeps over a book's whole life.
+MAX_HOUR_WORDS = 100_000_000
 _DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 
 def normalise_goals(value: Any) -> dict[str, Any]:
-    """The book's daily word goal, its whole-book target and finish date, and
-    the words written per calendar day."""
-    goals = {"daily_words": 0, "book_words": 0, "deadline": "", "log": {}}
+    """The book's daily word goal, its whole-book target and finish date,
+    the words written per calendar day, and the words written in each hour
+    of the day (0-23, the writer's own clock) since the book began."""
+    goals = {"daily_words": 0, "book_words": 0, "deadline": "", "log": {}, "hours": [0] * 24}
     if not isinstance(value, Mapping):
         return goals
     try:
@@ -321,6 +324,12 @@ def normalise_goals(value: Any) -> dict[str, Any]:
                 continue
         rows.sort()
         goals["log"] = dict(rows[-MAX_GOAL_DAYS:])
+    hours = value.get("hours")
+    if isinstance(hours, list) and len(hours) == 24:
+        try:
+            goals["hours"] = [max(0, min(MAX_HOUR_WORDS, int(words))) for words in hours]
+        except (TypeError, ValueError):
+            pass
     return goals
 
 

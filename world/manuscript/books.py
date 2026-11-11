@@ -854,8 +854,10 @@ def change_idea(world_dir: str, book: Any, action: str, idea: Any = None,
 
 
 @locked_write
-def log_words(world_dir: str, book: Any, date: Any, words: Any) -> dict[str, Any]:
-    """Record the words written on one calendar day (the client's local date)."""
+def log_words(world_dir: str, book: Any, date: Any, words: Any, hours: Any = None) -> dict[str, Any]:
+    """Record the words written on one calendar day (the client's local date),
+    and add ``hours`` -- words written since the last record, by the hour of
+    the day they were written in ({"21": 340}) -- to the book's clock."""
     from .storage import normalise_goals
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
@@ -863,6 +865,17 @@ def log_words(world_dir: str, book: Any, date: Any, words: Any) -> dict[str, Any
     log = dict(goals.get("log") or {})
     log[str(date or "")] = words
     goals["log"] = log
+    if isinstance(hours, Mapping):
+        clock = list(normalise_goals(goals)["hours"])
+        for hour, added in hours.items():
+            try:
+                at, count = int(hour), int(added)
+            except (TypeError, ValueError) as exc:
+                raise ManuscriptError("Hours are 0 to 23 with a whole number of words") from exc
+            if not 0 <= at <= 23 or count < 0:
+                raise ManuscriptError("Hours are 0 to 23 with a whole number of words")
+            clock[at] += count
+        goals["hours"] = clock
     normalised = normalise_goals(goals)
     if str(date or "") not in normalised["log"]:
         raise ManuscriptError("The date must be YYYY-MM-DD and the words a whole number")
@@ -1244,7 +1257,7 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
     elif action in ("add_idea", "set_idea", "delete_idea"):
         result = {"book": change_idea(world_dir, book, action, command.get("idea"), command.get("text"))}
     elif action == "log_words":
-        result = log_words(world_dir, book, command.get("date"), command.get("words"))
+        result = log_words(world_dir, book, command.get("date"), command.get("words"), command.get("hours"))
     elif action == "create_character":
         from .characters import create_character
         result = {"character": create_character(
