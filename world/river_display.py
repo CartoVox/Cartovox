@@ -276,7 +276,11 @@ def through_hidden_lakes(reaches: Iterable[Dict[str, Any]], *, cell: float,
     down the ground below its outlet, never over a ridge); a reach that
     carries none is joined by a curve leaving along its own last leg and
     arriving along the outlet reach's first, up to ``BRIDGE_MAX_CELLS``. A
-    join that would cross a lake the drawing shows or the sea is left out.
+    join that meets a lake the drawing shows ends there: the river runs on
+    through the hidden lake to the lake drawn below it (one that meets it
+    within ``SHOWN_WATER_NEAR_CELLS`` of the shore is the river entering a
+    lake the drawing shows, and is not joined). A join that would cross the
+    sea is left out.
 
     ``reaches`` are the reaches drawn, with ``geometry_xy`` in drawing
     units; ``cell`` is the drawing units of one simulation cell; the two
@@ -311,6 +315,33 @@ def through_hidden_lakes(reaches: Iterable[Dict[str, Any]], *, cell: float,
 #: hidden lake is small (under 24,000 km2 on a balanced map), so its inlet
 #: and outlet lie a few cells apart.
 BRIDGE_MAX_CELLS = 12.0
+#: A join meeting drawn water within this many simulation cells of where it
+#: starts is a river entering a lake the drawing shows: it is not joined.
+SHOWN_WATER_NEAR_CELLS = 1.0
+
+
+def _to_water(bridge, start, cell, shown_water, is_sea, width):
+    """``bridge`` (drawing units, from ``start``) up to the first point the
+    drawing paints as standing water, that point kept, so the river reaches
+    the lake drawn below a hidden one; the whole bridge where it meets none;
+    None where it meets water within ``SHOWN_WATER_NEAR_CELLS`` of
+    ``start`` (the river enters a lake the drawing shows) or crosses the
+    sea before it."""
+    probe = bridge.copy()
+    if width:
+        probe[:, 0] = np.mod(probe[:, 0], width)
+    wet = np.asarray(shown_water(probe), dtype=bool)
+    sea = (np.asarray(is_sea(probe), dtype=bool) if is_sea is not None
+           else np.zeros(len(probe), dtype=bool))
+    if not wet.any():
+        return None if sea.any() else (probe if width else bridge)
+    first = int(np.flatnonzero(wet)[0])
+    if sea[:first + 1].any():
+        return None
+    steps = np.linalg.norm(np.diff(np.vstack([start, bridge[:first + 1]]), axis=0), axis=1)
+    if first < 1 or float(steps.sum()) <= SHOWN_WATER_NEAR_CELLS * cell:
+        return None
+    return (probe if width else bridge)[:first + 1]
 
 
 def _lake_bridge(own, onward, cell, shown_water, is_sea, width):
@@ -340,14 +371,7 @@ def _lake_bridge(own, onward, cell, shown_water, is_sea, width):
     count = max(4, int(math.ceil(6.0 * span / cell)))
     bridge = _hermite(start, leaving / leaving_norm * span, end,
                       arriving / arriving_norm * span, count)
-    probe = bridge.copy()
-    if width:
-        probe[:, 0] = np.mod(probe[:, 0], width)
-    if np.asarray(shown_water(probe)).any():
-        return None
-    if is_sea is not None and np.asarray(is_sea(probe)).any():
-        return None
-    return probe if width else bridge
+    return _to_water(bridge, start, cell, shown_water, is_sea, width)
 
 
 def _crossing_bridge(own, onward, crossing, cell, shown_water, is_sea, width):
@@ -377,14 +401,7 @@ def _crossing_bridge(own, onward, crossing, cell, shown_water, is_sea, width):
         return None
     if gap > 1e-6:
         bridge = np.vstack([bridge, end])
-    probe = bridge.copy()
-    if width:
-        probe[:, 0] = np.mod(probe[:, 0], width)
-    if np.asarray(shown_water(probe)).any():
-        return None
-    if is_sea is not None and np.asarray(is_sea(probe)).any():
-        return None
-    return probe if width else bridge
+    return _to_water(bridge, path[0], cell, shown_water, is_sea, width)
 
 
 def ends_in_sea(reach: Dict[str, Any], land: Optional[np.ndarray]) -> bool:

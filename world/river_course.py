@@ -52,8 +52,10 @@ SAMPLES_PER_CELL = 6
 GEOMETRY_MODEL_VERSION = 8
 
 #: The longest course across a lake and down to the reach leaving it, in
-#: routed cells. Longer crossings are left undrawn.
-LAKE_CROSSING_MAX_CELLS = 40
+#: routed cells: a long thin lake the map hides is crossed whole (Full seed
+#: 60613 holds seven of 41-54 cells, almost all water). Longer crossings are
+#: left undrawn.
+LAKE_CROSSING_MAX_CELLS = 64
 #: How far beyond the two ends a crossing may search, in cells.
 LAKE_CROSSING_MARGIN_CELLS = 4
 #: What a crossing pays per metre it climbs between two dry cells, in

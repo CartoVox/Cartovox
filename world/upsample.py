@@ -55,7 +55,9 @@ SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
 #: 34: a river is drawn across a lake the sheet hides along the lake and the
 #: ground below its outlet, not over the hills beside it.
 #: 35: meanders as long as the river is wide, never finer than a sheet shows.
-SCALED_RENDER_VERSION = 35
+#: 36: a river through a hidden lake runs on to the lake drawn below it, and a
+#: long hidden lake is crossed (up to 64 cells).
+SCALED_RENDER_VERSION = 36
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 

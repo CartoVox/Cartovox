@@ -302,6 +302,28 @@ def test_a_river_is_carried_across_a_lake_the_map_hides():
         [inflow, far], cell=1.0, shown_water=rd.mask_sea(~hidden), is_sea=sea)[0]
 
 
+def test_a_river_through_a_hidden_lake_runs_on_to_the_lake_drawn_below_it():
+    # The bent lake is hidden, and a second lake, drawn, lies on the way to
+    # the outflow (column 20, rows 10-14): the river is drawn across the
+    # hidden lake to the drawn one's shore, not stopped short of both.
+    land, lake, elevation, inflow, outflow = _bent_lake()
+    height, width = lake.shape
+    rc.courses_for_reaches([inflow, outflow], width, height, land=land, water=lake,
+                           lake=lake, elevation=elevation)
+    drawn = np.zeros(lake.shape, dtype=bool)
+    drawn[10:15, 20] = True
+    joined = rd.through_hidden_lakes([inflow, outflow], cell=1.0,
+                                     shown_water=rd.mask_sea(~drawn), is_sea=rd.mask_sea(land),
+                                     width=width)
+    assert joined[0]["through_hidden_lake"]
+    bridge = np.asarray(joined[0]["geometry_xy"])[len(inflow["geometry_xy"]):]
+    rows = np.clip(np.floor(bridge[:, 1]).astype(int), 0, height - 1)
+    cols = np.floor(bridge[:, 0]).astype(int) % width
+    # It ends at the drawn lake, its last point the first on it.
+    assert drawn[rows[-1], cols[-1]] and not drawn[rows[:-1], cols[:-1]].any()
+    assert np.hypot(*(bridge[-1] - inflow["geometry_xy"][-1])) > 5.0
+
+
 def test_a_join_across_a_hidden_lake_follows_the_seam():
     inflow = {"id": 0, "geometry_xy": _straight(34.5, 38.5), "lake_outlet_reach": 1}
     outflow = {"id": 1, "geometry_xy": _straight(1.5, 6.5)}

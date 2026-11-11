@@ -45,7 +45,8 @@ BLEED = 2
 #: scale (``TILE_PX_PER_SCREEN_PX``).
 #: 9: never fewer than the six largest river systems.
 #: 10: meanders as long as the river is wide (world/river_course.py).
-VERSION = 10
+#: 11: a river through a hidden lake runs on to the lake drawn below it.
+VERSION = 11
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
