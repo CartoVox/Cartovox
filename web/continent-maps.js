@@ -627,6 +627,19 @@
       stage.innerHTML = `
         <canvas class="continent-canvas" id="continent-canvas" tabindex="0"
                 aria-label="${escapeHtml(t('Continent map: drag to pan, scroll to zoom, click for a reading'))}"></canvas>
+        <div class="continent-swipe" id="continent-swipe" hidden>
+          <div class="continent-swipe-line" aria-hidden="true"></div>
+          <div class="continent-swipe-chip" role="group" aria-label="${escapeHtml(t('Compare'))}">
+            <span class="continent-swipe-left" id="continent-swipe-left"></span>
+            <button type="button" class="continent-swipe-grip" id="continent-swipe-grip" role="slider"
+                    aria-label="${escapeHtml(t('Divider between the two views'))}" aria-valuemin="5" aria-valuemax="95"
+                    aria-valuenow="50">⟷</button>
+            <label><span class="sr-only">${escapeHtml(t('Compare with'))}</span>
+              <select id="continent-swipe-select"></select></label>
+            <button type="button" class="continent-swipe-close" id="continent-swipe-close" data-panel-close
+                    aria-label="${escapeHtml(t('Close Compare'))}">×</button>
+          </div>
+        </div>
         <div class="continent-bar" id="continent-bar">
           <div class="continent-scope" role="group" aria-label="${escapeHtml(t('Map scope'))}">
             <button type="button" class="continent-scope-world" id="continent-scope-world"
@@ -643,7 +656,8 @@
                      aria-controls="continent-find-results"></label>
           </div>
           <label class="continent-field"><span>${escapeHtml(t('View'))}</span>
-            <select id="continent-view-select"></select></label>
+            <select id="continent-view-select"
+                    title="${escapeHtml(t('Keys 1 to 9 open common views (1 relief, 3 biomes, 4 temperature, 7 realms); [ and ] step through the list'))}"></select></label>
           <label class="continent-field" id="continent-season-field" hidden><span>${escapeHtml(t('Season'))}</span>
             <select id="continent-season-select"></select></label>
           <label class="continent-field"><span>${escapeHtml(t('Projection'))}</span>
@@ -652,6 +666,9 @@
                 title="${escapeHtml(t('This view’s field is computed on the world and resampled; the coast, rivers and names are the map’s own'))}">${escapeHtml(t('Drawn at world detail'))}</span>
           <button type="button" class="btn btn-ghost btn-sm continent-sculpt-toggle" id="continent-sculpt-toggle"
                   aria-pressed="false">${escapeHtml(t('Sculpt'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm continent-compare-toggle" id="continent-compare-toggle"
+                  aria-pressed="false" aria-controls="continent-swipe"
+                  title="${escapeHtml(t('Compare two views side by side: drag the divider across the map'))}">${escapeHtml(t('Compare'))}</button>
           <button type="button" class="btn btn-ghost btn-sm continent-finer" id="continent-finer" hidden
                   title="${escapeHtml(t('Build finer detail for the place on screen, within the disk budget'))}">${escapeHtml(t('Finer detail here'))}</button>
           <fieldset class="continent-overlays">
@@ -1019,6 +1036,7 @@
       el('continent-projection-select').closest('label').hidden = Boolean(open.info.disc);
       el('continent-projection-select').innerHTML = (open.info.projections || [{ id: 'laea', title: 'Lambert azimuthal equal-area' }])
         .map(row => `<option value="${escapeHtml(row.id)}"${row.id === open.projection ? ' selected' : ''}>${escapeHtml(t(row.title))}</option>`).join('');
+      syncCompare();
       el('continent-season-select').innerHTML = [`<option value="">${escapeHtml(t('The year'))}</option>`,
         ...open.info.seasons.map(season => `<option value="${season}"${season === open.season ? ' selected' : ''}>${escapeHtml(t(SEASON_LABELS[season] || season))}</option>`)].join('');
     }
@@ -1032,6 +1050,93 @@
       markLibrary();
       win.renderMapLayerLegend?.(null);
       draw();
+    }
+
+    // -- Compare: two views either side of a divider ----------------------
+
+    /* Compare (as the swipe of a GIS viewer): the View list's view left of
+       a divider and a second view right of it, on the same ground and
+       under the same names, rivers and borders; the divider is dragged
+       across the map, or moved with the arrow keys. On the map's own frame
+       only: a reprojected sheet is one picture. */
+    function setCompare(on, view = null) {
+      if (!open) return;
+      if (!on) {
+        open.compare = null;
+      } else {
+        const fallback = open.view === 'relief' ? 'biomes' : 'relief';
+        const wanted = view || open.compare?.view || fallback;
+        const row = open.info.views.find(item => item.id === wanted)
+          || open.info.views.find(item => item.id !== open.view);
+        if (!row) return;
+        if (open.projection !== 'laea') setProjection('laea');
+        open.compare = { view: row.id, at: open.compare?.at ?? 0.5 };
+      }
+      syncCompare();
+      draw();
+    }
+
+    function syncCompare() {
+      const toggle = el('continent-compare-toggle');
+      const swipe = el('continent-swipe');
+      if (!toggle || !swipe) return;
+      const on = Boolean(open?.compare);
+      toggle.setAttribute('aria-pressed', String(on));
+      toggle.hidden = !open;
+      swipe.hidden = !on;
+      if (!on) return;
+      const left = open.info.views.find(row => row.id === open.view);
+      el('continent-swipe-left').textContent = left ? t(left.title) : '';
+      el('continent-swipe-select').innerHTML = viewOptions(open.info, open.compare.view);
+      el('continent-swipe-grip').setAttribute('aria-valuenow', String(Math.round(open.compare.at * 100)));
+    }
+
+    /* The divider where the split is; hidden on a reprojected sheet. */
+    function placeSwipe(width) {
+      const swipe = el('continent-swipe');
+      if (!swipe) return;
+      const on = Boolean(open?.compare) && open.projection === 'laea';
+      if (swipe.hidden === on) swipe.hidden = !on;
+      if (!on) return;
+      swipe.style.left = `${Math.round(open.compare.at * width)}px`;
+      fitSelect(el('continent-swipe-select'));
+    }
+
+    function moveSwipe(at) {
+      if (!open?.compare) return;
+      open.compare.at = Math.max(0.05, Math.min(0.95, at));
+      el('continent-swipe-grip')?.setAttribute('aria-valuenow', String(Math.round(open.compare.at * 100)));
+      draw();
+    }
+
+    function wireSwipe() {
+      const grip = stage.querySelector('#continent-swipe-grip');
+      let dragging = false;
+      grip.addEventListener('pointerdown', event => {
+        if (event.button !== 0) return;
+        dragging = true;
+        grip.setPointerCapture?.(event.pointerId);
+        event.preventDefault();
+      });
+      grip.addEventListener('pointermove', event => {
+        if (!dragging) return;
+        const box = canvas.getBoundingClientRect();
+        moveSwipe((event.clientX - box.left) / Math.max(1, box.width));
+      });
+      const end = () => { dragging = false; };
+      grip.addEventListener('pointerup', end);
+      grip.addEventListener('pointercancel', end);
+      grip.addEventListener('keydown', event => {
+        const step = { ArrowLeft: -0.02, ArrowRight: 0.02, PageDown: -0.1, PageUp: 0.1 }[event.key];
+        if (!step || !open?.compare) return;
+        event.preventDefault();
+        moveSwipe(open.compare.at + step);
+      });
+      stage.querySelector('#continent-swipe-select').addEventListener('change', event => {
+        setCompare(true, event.target.value);
+      });
+      stage.querySelector('#continent-swipe-close').addEventListener('click', () => setCompare(false));
+      stage.querySelector('#continent-compare-toggle').addEventListener('click', () => setCompare(!open?.compare));
     }
 
     function setProjection(projection) {
@@ -1271,6 +1376,8 @@
       sculptor?.reset();
       livingLayer?.reset();
       measurer?.reset();
+      releasePlanet();
+      if (el('continent-swipe')) el('continent-swipe').hidden = true;
       const wasHome = open.home;
       open = null;
       gridLayer?.sync();
@@ -1482,13 +1589,15 @@
         ? `&detail=${encodeURIComponent(info.detail.revision)}` : '';
     }
 
-    function tileUrl(tile, kind) {
+    function tileUrl(tile, kind, side = null) {
       const info = open.info;
       const base = subjectRoute(open, 'tile')
         + `&${open.region ? 'z' : 'level'}=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${info.revision}${detailQuery()}`;
       // The coast carries the look's ripple lines (Shallows), so a new look
       // is a new address for it too.
       if (kind === 'geography') return `${base}&kind=geography${appearanceQuery()}`;
+      // The right of Compare's divider: its own view, on its defaults.
+      if (side) return `${base}&view=${encodeURIComponent(side.view)}${appearanceQuery()}`;
       return `${base}&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}${choicesQuery()}${appearanceQuery()}`;
     }
 
@@ -1502,8 +1611,9 @@
     /* A tile's picture; until it comes, the last picture of the same tile
        drawn before the finer detail changed stands in (`shown`), so a tile
        never blanks while a finer one replaces it. */
-    function image(tile) {
-      const place = `${open.view}|${open.season || ''}|${choicesQuery()}${appearanceQuery()}|${tile.level}|${tile.x}|${tile.y}`;
+    function image(tile, side = null) {
+      const place = side ? `compare|${side.view}|${appearanceQuery()}|${tile.level}|${tile.x}|${tile.y}`
+        : `${open.view}|${open.season || ''}|${choicesQuery()}${appearanceQuery()}|${tile.level}|${tile.x}|${tile.y}`;
       const key = `${place}|${detailQuery()}`;
       let entry = open.images.get(key);
       if (!entry) {
@@ -1515,7 +1625,7 @@
           current.shown.set(place, entry);
           if (open === current) draw();
         };
-        picture.src = tileUrl(tile, 'raster');
+        picture.src = tileUrl(tile, 'raster', side);
         open.images.set(key, entry);
       }
       const stand = !entry.ready && open.shown.get(place);
@@ -1647,6 +1757,7 @@
       if (open.projection !== 'laea') {
         // A reprojected sheet: a whole picture, with no layers over it.
         const busy = paintSheet(ctx, width, height, ratio);
+        placeSwipe(width);
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
         placeBar();
         stage?.setAttribute('aria-busy', busy ? 'true' : 'false');
@@ -1666,6 +1777,27 @@
           ctx.drawImage(entry.picture, sx, sy, extent + 0.5, extent + 0.5);
         }
       }
+      // Compare: right of the divider, the second view's tiles.
+      if (open.compare) {
+        const split = Math.round(open.compare.at * width * ratio);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(split, 0, canvas.width - split, canvas.height);
+        ctx.clip();
+        for (let depth = 0; depth <= level; depth += 1) {
+          for (const tile of tilesFor(info, depth, left, top, right, bottom)) {
+            const sx = ((tile.cellX - camera.cx) * camera.scale + width / 2) * ratio;
+            const extent = tile.span * camera.scale * ratio;
+            if (sx + extent < split) continue;
+            const entry = image(tile, open.compare);
+            if (!entry.ready) { if (depth === level) waiting += 1; continue; }
+            const sy = ((tile.cellY - camera.cy) * camera.scale + height / 2) * ratio;
+            ctx.drawImage(entry.picture, sx, sy, extent + 0.5, extent + 0.5);
+          }
+        }
+        ctx.restore();
+      }
+      placeSwipe(width);
       // The weather year's frame (continent-weather.js), under the coast.
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       if (living()?.paintUnder(ctx, width, height)) waiting += 1;
@@ -1719,6 +1851,75 @@
       stage?.setAttribute('data-label-zoom', names.zoom === null ? '' : String(names.zoom));
       stage?.setAttribute('data-labels', names.complete ? 'ready' : 'loading');
       scheduleDetail();
+      schedulePlanet();
+    }
+
+    // -- the Planet follows the open map (globe.js showPlace) -------------
+
+    /* The Planet turns to the open map and outlines on its sphere the part
+       of the map on screen, so it says where on the world the author is
+       looking; a view smaller than a few pixels of the planet is ringed.
+       Asked at most ten times a second while the map moves. */
+    let planetKey = '';
+    let planetTimer = 0;
+    const PLANET_RING_DEG = 1.5;
+    function schedulePlanet() {
+      if (planetTimer) return;
+      planetTimer = win.setTimeout(() => {
+        planetTimer = 0;
+        syncPlanet();
+      }, 100);
+    }
+
+    function syncPlanet() {
+      const globe = win.planetGlobe;
+      if (!globe?.showPlace || !open?.camera || open.camera.pending || open.info.disc
+          || open.projection !== 'laea') return;
+      const view = screenView();
+      const frame = view.frame;
+      // The part of the screen the map covers.
+      const x0 = Math.max(0, frame.x);
+      const y0 = Math.max(0, frame.y);
+      const x1 = Math.min(view.width, frame.x + frame.width);
+      const y1 = Math.min(view.height, frame.y + frame.height);
+      if (!(x1 > x0 && y1 > y0)) return;
+      const key = [x0, y0, x1, y1, open.camera.cx * 100, open.camera.cy * 100, open.camera.scale * 1e4]
+        .map(Math.round).join(',');
+      if (key === planetKey) return;
+      const middle = view.unproject((x0 + x1) / 2, (y0 + y1) / 2);
+      if (!middle) return;
+      planetKey = key;
+      const ring = [];
+      const steps = 12;
+      const edge = (ax, ay, bx, by) => {
+        for (let k = 0; k < steps; k += 1) {
+          const at = view.unproject(ax + (bx - ax) * k / steps, ay + (by - ay) * k / steps);
+          if (at) ring.push([at.lat, at.lon]);
+        }
+      };
+      edge(x0, y0, x1, y0);
+      edge(x1, y0, x1, y1);
+      edge(x1, y1, x0, y1);
+      edge(x0, y1, x0, y0);
+      const cosine = Math.max(0.05, Math.cos(middle.lat * Math.PI / 180));
+      const reach = ring.reduce((most, [lat, lon]) => Math.max(most,
+        Math.hypot(lat - middle.lat, (((lon - middle.lon + 540) % 360) - 180) * cosine)), 0);
+      if (reach < PLANET_RING_DEG) {
+        ring.length = 0;
+        for (let k = 0; k < 32; k += 1) {
+          const angle = k / 32 * 2 * Math.PI;
+          ring.push([middle.lat + PLANET_RING_DEG * Math.cos(angle),
+            middle.lon + PLANET_RING_DEG * Math.sin(angle) / cosine]);
+        }
+      }
+      globe.showPlace(middle.lat, middle.lon, ring);
+    }
+
+    function releasePlanet() {
+      win.clearTimeout(planetTimer);
+      planetTimer = 0;
+      planetKey = '';
+      win.planetGlobe?.clearPlace?.();
     }
 
     // -- finer detail where the author looks (world/continent_detail.py) ---
@@ -2826,6 +3027,7 @@
       });
       stage.querySelector('#continent-scope-world').addEventListener('click', close);
       stage.querySelector('#continent-scope-continent').addEventListener('click', openParent);
+      wireSwipe();
       stage.querySelector('#continent-sculpt-toggle').addEventListener('click', () => sculpt()?.toggle());
       stage.querySelector('#continent-finer').addEventListener('click', () => addDetail());
       stage.querySelector('#continent-view-select').addEventListener('change', event => setView(event.target.value, null));
@@ -2898,6 +3100,50 @@
       if (factor) zoomBy(factor); else { fit(); draw(); }
     }
 
+    /* Map modes, as a strategy game's map has them (Crusader Kings' realm,
+       faith and culture keys): 1 to 9 open the views a map-maker turns to
+       most, where the open map has them, and [ and ] step through the View
+       list. Not while typing, in a dialog, or sculpting (its brush has
+       [ and ]). Taken before the World map's own keys, which an author may
+       have bound to a digit. */
+    const MAP_MODES = Object.freeze(['relief', 'natural_colour', 'biomes', 'temperature',
+      'precipitation', 'koppen', 'realms', 'rock_types', 'civilization']);
+
+    function listedViews() {
+      const groups = open.info.groups || [];
+      if (!groups.length) return open.info.views;
+      return groups.flatMap(group => open.info.views.filter(view => view.group === group.id));
+    }
+
+    function onModeKey(event) {
+      if (!open || stage?.hidden || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (doc.querySelector('dialog[open]') || sculptor?.active?.()) return;
+      const digit = /^Digit([1-9])$/.exec(event.code || '');
+      let view = null;
+      if (digit && !event.shiftKey) {
+        view = MAP_MODES[Number(digit[1]) - 1];
+      } else if (event.key === '[' || event.key === ']') {
+        const rows = listedViews();
+        const at = rows.findIndex(row => row.id === open.view);
+        view = rows[(at + (event.key === ']' ? 1 : -1) + rows.length) % rows.length]?.id;
+      } else {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      const row = open.info.views.find(item => item.id === view);
+      if (!row) {
+        note(t('This map has no {view} view', { view: t(MAP_MODE_TITLES[view] || view) }));
+        return;
+      }
+      setView(view, null);
+      note(t('Map mode: {view}', { view: t(row.title) }));
+    }
+
+    const MAP_MODE_TITLES = Object.freeze({ realms: 'Realm territories', civilization: 'Settlement',
+      rock_types: 'Rock types', koppen: 'Köppen climates', natural_colour: 'Natural colour' });
+
     function onKey(event) {
       if (!open || event.key !== 'Escape' || event.defaultPrevented) return;
       if (doc.querySelector('dialog[open], .map-dock-menu[open]')) return;
@@ -2909,6 +3155,7 @@
       if (gridLayer?.closeLines()) return;
       if (measurer?.isOn()) measurer.setOn(false);
       else if (sculptor?.active()) sculptor.hide();
+      else if (open.compare) setCompare(false);
       else if (!el('continent-export-items')?.hidden) closeExportMenu();
       else if (exporter?.isOpen()) exporter.close();
       else if (open.focus) leaveFocus();
@@ -3012,6 +3259,7 @@
       doc.addEventListener('click', onMapAidButton, true);
       doc.addEventListener('click', onLibraryClick, true);
       doc.addEventListener('keydown', onKey);
+      doc.addEventListener('keydown', onModeKey, true);
       // A continent's dossier, or any other door, opens its map.
       doc.addEventListener('click', event => {
         const door = event.target.closest?.('[data-open-continent-map]');

@@ -251,6 +251,8 @@ class PlanetGlobe {
     this.canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       this.isDragging = true;
+      // A drag takes the planet from a turn towards the open map's place.
+      this.placeTarget = null;
       this.pointerMoved = false;
       this.prevMousePos = { x: e.clientX, y: e.clientY };
       this.dragStart = { x: e.clientX, y: e.clientY };
@@ -657,6 +659,73 @@ class PlanetGlobe {
 
   /* Stop drawing for good and hand back the graphics memory: the title
      screen's planet, once the author has gone on into the app. */
+  /* A point of the sphere's own surface at `lat`, `lon` (three.js's
+     sphere: poles on local y, u = 0 at -x), `radius` from its centre. */
+  _surfacePoint(lat, lon, radius) {
+    const theta = (90 - lat) * Math.PI / 180;
+    const phi = (lon + 180) / 360 * 2 * Math.PI;
+    return new THREE.Vector3(-radius * Math.sin(theta) * Math.cos(phi), radius * Math.cos(theta),
+      radius * Math.sin(theta) * Math.sin(phi));
+  }
+
+  /* The place a continent or region map shows (continent-maps.js): the
+     planet turns to face `lat`, `lon`, north up, holds still while it is
+     shown, and outlines `outline` ([[lat, lon], ...], a closed ring) on its
+     surface, so the Planet says where the open map is. A drag still turns
+     it; the next move of the map turns it back. */
+  showPlace(lat, lon, outline = []) {
+    if (!this.sphere || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    if (!this.placeHeld) this.placeHeld = { rotating: this.isRotating };
+    this.isRotating = false;
+    // Turned about the pole until the place's meridian faces the viewer,
+    // then tipped about the horizontal until the place does.
+    const phi = (lon + 180) / 360 * 2 * Math.PI;
+    const tip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), lat * Math.PI / 180);
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - phi);
+    this.placeTarget = tip.multiply(turn);
+    if (!this.placeLine) {
+      this.placeLine = new THREE.Mesh(new THREE.BufferGeometry(),
+        new THREE.MeshBasicMaterial({ color: 0xffd666, side: THREE.DoubleSide }));
+      this.placeLine.renderOrder = 2;
+      this.sphere.add(this.placeLine);
+    }
+    const points = outline.filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b))
+      .map(([a, b]) => this._surfacePoint(a, b, 0.926));
+    this.placeLine.geometry.dispose();
+    this.placeLine.geometry = this._ribbon(points, 0.0045);
+    this.placeLine.visible = points.length > 2;
+  }
+
+  /* A closed ring of surface points as a thin band of triangles lying on
+     the sphere (the bundled three.js draws no lines). */
+  _ribbon(points, half) {
+    const geometry = new THREE.BufferGeometry();
+    const n = points.length;
+    if (n < 3) return geometry;
+    const positions = new Float32Array(n * 2 * 3);
+    const index = [];
+    for (let i = 0; i < n; i += 1) {
+      const p = points[i];
+      const along = points[(i + 1) % n].clone().sub(points[(i - 1 + n) % n]);
+      const side = p.clone().normalize().cross(along).normalize().multiplyScalar(half);
+      positions.set([p.x + side.x, p.y + side.y, p.z + side.z, p.x - side.x, p.y - side.y, p.z - side.z], i * 6);
+      const j = (i + 1) % n;
+      index.push(2 * i, 2 * i + 1, 2 * j, 2 * j, 2 * i + 1, 2 * j + 1);
+    }
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setIndex(index);
+    return geometry;
+  }
+
+  /* The open map closed: the outline goes and the planet spins again if it
+     did before. */
+  clearPlace() {
+    if (this.placeLine) this.placeLine.visible = false;
+    this.placeTarget = null;
+    if (this.placeHeld) this.isRotating = this.placeHeld.rotating;
+    this.placeHeld = null;
+  }
+
   dispose() {
     this.disposed = true;
     this.renderer?.dispose();
@@ -672,6 +741,16 @@ class PlanetGlobe {
        When the planet is put away, stop. */
     if (!this.canvas?.offsetParent) return;
     if (this.deferredTexture) this.updateTexture(...this.deferredTexture);
+    // Turning to the open map's place (showPlace), unless held by a drag.
+    if (this.placeTarget && this.sphere && !this.isDragging && this.mode !== 'disks') {
+      if (this.sphere.quaternion.angleTo(this.placeTarget) < 0.002) {
+        this.sphere.quaternion.copy(this.placeTarget);
+        this.placeTarget = null;
+      } else {
+        this.sphere.quaternion.slerp(this.placeTarget, 0.14);
+      }
+      this._updateHud();
+    }
     if (this.isRotating && this.sphere && !this.isDragging) {
       if (this.mode === 'disks') this._spinDisks(-0.0016);
       // About the planet's own axis, wherever a drag has left it pointing.

@@ -419,3 +419,39 @@ body.disc-world-open #app .export-disc-note { display: block; }
 #app .continent-plate-title { font-weight: 600; overflow-wrap: anywhere; }
 #app .continent-plate-subtitle { color: var(--dock-ink-3); overflow-wrap: anywhere; }
 }
+
+/* Compare: the View list's view left of the divider, a second view right
+   of it (continent-maps.js setCompare); the chip on the divider carries
+   the second view's list and the grip that drags it. */
+#app .continent-swipe {
+  position: absolute; top: 0; bottom: 0; width: 0;
+  pointer-events: none;
+}
+#app .continent-swipe[hidden] { display: none; }
+#app .continent-swipe-line {
+  position: absolute; top: 0; bottom: 0; left: -1px; width: 2px;
+  background: var(--dock-ink); box-shadow: var(--shadow-instrument);
+}
+#app .continent-swipe-chip {
+  position: absolute; top: 50%; left: 0; transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: var(--space-1);
+  padding: 2px var(--space-1);
+  border: 1px solid var(--dock-line); border-radius: var(--r-sm);
+  background: var(--dock-surface); color: var(--dock-ink);
+  font: 500 var(--text-xs)/1.3 var(--sans); white-space: nowrap;
+  box-shadow: var(--shadow-instrument);
+  pointer-events: auto;
+}
+#app .continent-swipe-left { color: var(--dock-ink-2); }
+#app .continent-swipe-grip {
+  padding: 0 var(--space-1); border: 1px solid var(--dock-line); border-radius: var(--r-sm);
+  background: none; color: var(--dock-ink); cursor: ew-resize; touch-action: none;
+  font: 600 var(--text-sm)/1.3 var(--sans);
+}
+#app .continent-swipe-grip:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: 1px; }
+#app .continent-swipe-close {
+  padding: 0 var(--space-1); border: 0; background: none; color: var(--dock-ink-2); cursor: pointer;
+  font: 600 var(--text-sm)/1.3 var(--sans);
+}
+#app .continent-swipe-close:hover { color: var(--dock-ink); }
+#app .continent-compare-toggle[aria-pressed="true"] { border-color: var(--dock-accent-hi); color: var(--dock-ink); }
