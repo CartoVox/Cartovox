@@ -40,7 +40,7 @@
     'btn-promote-era': 'Run Deep Time and select a completed era first.',
     'layer-scroll-prev': 'There are no earlier map views in this row.',
     'layer-scroll-next': 'There are no more map views in this row.',
-    'btn-undo-edit': 'Make or remove an author edit before undoing it.',
+    'btn-undo-edit': 'Nothing to undo here. To take back an applied edit, remove it under Edits, then re-simulate.',
     'btn-redo-edit': 'Undo an author edit before redoing it.',
     'travel-start': 'Open a committed world before choosing a journey start.',
     'travel-end': 'Open a committed world before choosing a journey destination.',
