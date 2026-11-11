@@ -336,6 +336,30 @@ This note grows as the work lands.
 - The description reader also understands "an old world", "a young world",
   "densely" or "sparsely populated", "few people", "big rivers", "nomadic"
   and "lots of lakes".
+- Click any ground in a Deep Time era and it now tells the whole story its
+  rock remembers, oldest first: every arc, rift, collision and plume it went
+  through and when, not only the last thing that happened to it.
+- Deep Time has two new views of each era: Fossils, showing where old seas
+  lay over the continents long enough to leave fossil beds and, where the
+  sea was warm, limestone; and Ore belts, showing the copper of old volcanic
+  arcs and rifts, the gold of old collision belts, the jade of old sutures
+  and the nickel and platinum of old plumes. Both can be exported as
+  animations too.
+- A world built from a kept Deep Time era inherits that history's ground:
+  its resource map and its mineral deposits now find copper, gold, jade and
+  limestone where the history left them, even where no plate boundary
+  remains today.
+- Each continent of a world built from a kept era is now offered the name
+  the Deep Time history gave that very landmass, alongside the names of the
+  supercontinents it was once part of.
+- The seams where the first supercontinent's pieces were welded together now
+  count as the history's oldest sutures, so worlds built from it have the
+  old suture belts their lore speaks of.
+- On a moon of a giant planet, Deep Time now moves the moon's orbit as its
+  tide would: a moon pushed outward was closer in the past, with more tidal
+  heat, more of the host's light, more eclipses and a shorter day, and the
+  history says where the orbit began and, for a close moon, how young it
+  must be.
 
 ## Imported and drawn worlds
 
