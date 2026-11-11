@@ -300,7 +300,7 @@ function codeFor(chunk,key,value){
  * lot, roof, angle}). `kind(b)` and `storeys(b)` name each building's kind and height.
  * Serials are given in this order, so the same fabric is always the same bytes.
  */
-export function chunkFrom(district,origin,{streets,blocks,lots,buildings},{kind,storeys}){
+export function chunkFrom(district,origin,{streets,blocks,lots,buildings,props=[]},{kind,storeys}){
  const chunk=emptyChunk(district,origin);
  // A feature the author locked keeps its serial (`serial`); the rest are numbered in order
  // round them, so no two share one.
@@ -345,6 +345,11 @@ export function chunkFrom(district,origin,{streets,blocks,lots,buildings},{kind,
    storeys:Uint8Array.from(list,b=>b.locked?b.storeys:storeys(b)),
    roof:Uint8Array.from(list,b=>codeFor(chunk,'buildings.roof',b.roof||'gable')),
    material:Uint8Array.from(list,b=>b.material?codeFor(chunk,'buildings.material',b.material):0),angle:Float32Array.from(list,b=>b.angle||0),range_offsets:rangeOffsets,ranges});
+ }
+ if(props.length){
+  // Wells and the like, each a point and a size.
+  Object.assign(chunk.props,{count:props.length,coords:Float32Array.from(props.flatMap(p=>[p.at[0]-origin[0],p.at[1]-origin[1]])),serial:serials(props),
+   kind:Uint8Array.from(props,p=>codeFor(chunk,'props.kind',p.kind)),size:Float32Array.from(props,p=>p.size||2)});
  }
  for(const cls of ['streets','blocks','lots','buildings','props']){
   const t=chunk[cls];
@@ -487,6 +492,52 @@ export function townOutline(rings){
  });
 }
 
+/* The point of a ring deepest inside it, on a 2 m lattice: {at, depth}. */
+function deepest(ring){
+ const [x0,y0,x1,y1]=boxOf([ring]);
+ let best=null;
+ for(let x=x0+1;x<x1;x+=2)for(let y=y0+1;y<y1;y+=2){
+  if(!pointInRing([x,y],ring))continue;
+  let d=Infinity;
+  for(let i=0;i<ring.length;i++)d=Math.min(d,distToSegment([x,y],ring[i],ring[(i+1)%ring.length]));
+  if(!best||d>best.depth)best={at:[x,y],depth:d};
+ }
+ return best;
+}
+
+/**
+ * A village's heart, as villages had them: a pond on the green where the green has
+ * room for one, else a well by the green or the market; and on a river or stream its
+ * mill, the house that stands nearest the water, turned to a mill (`mill: true`, kind
+ * 'mill'). Returns the props ({at, kind, size}: a pond's size is its width); marks the
+ * mill in `town.buildings`.
+ */
+function villageHeart(town,{rivers,wet}){
+ const props=[];
+ const greens=town.blocks.filter(b=>b.ward==='green'||b.ward==='market');
+ const heart=greens.map(b=>({b,in:deepest(b.ring)})).filter(g=>g.in)
+  .sort((p,q)=>Det.hypot(...p.in.at)-Det.hypot(...q.in.at)||p.b.id-q.b.id)[0];
+ if(heart){
+  const r=Math.min(10,heart.in.depth-6),[cx,cy]=heart.in.at;
+  const at=[Math.round(cx*100)/100,Math.round(cy*100)/100];
+  if(heart.b.ward==='green'&&r>=4&&!wet(at))props.push({at,kind:'pond',size:Math.round(r*20)/10});
+  else props.push({at,kind:'well',size:2.4});
+ }
+ if(rivers.length){
+  let mill=null,best=30;
+  for(const b of town.buildings){
+   if(b.church||b.castle||b.locked)continue;
+   const c=centroid(b.ring);
+   for(const ring of rivers)for(let i=0;i<ring.length;i++){
+    const d=distToSegment(c,ring[i],ring[(i+1)%ring.length]);
+    if(d<best){best=d;mill=b;}
+   }
+  }
+  if(mill){mill.mill=true;mill.kind='mill';}
+ }
+ return props;
+}
+
 export function fillDistrict(spec){
  if(spec.network)return fillNetwork(spec);
  if(spec.boundary)return fillBounded(spec);
@@ -518,11 +569,11 @@ export function fillDistrict(spec){
  // defensible ground, clear of those roads, clearing the houses and lanes there
  // (cartovox-city-citadel.js). The sheet takes it in, and the roads out are laid again
  // round it, so they still reach the sheet's edge.
+ const bodies=(town.site?.bodies||[]).map(body=>body.ring).filter(ring=>ring?.length>=3);
+ const wet=options.field?p=>options.field.isWet(p):p=>bodies.some(ring=>pointInRing(p,ring))||options.obstacles.some(ring=>pointInRing(p,ring));
  let citadel=null,castle=[];
  {
   const ground=siteTerrain(recipe,{radius:town.radius,archetype:town.archetype,hillRadius:Math.max(60,town.radius*1.5),field:options.field||null});
-  const bodies=(town.site?.bodies||[]).map(body=>body.ring).filter(ring=>ring?.length>=3);
-  const wet=options.field?p=>options.field.isWet(p):p=>bodies.some(ring=>pointInRing(p,ring))||options.obstacles.some(ring=>pointInRing(p,ring));
   const site=siteTownCitadel(recipe,{town,streets:[...streets,...out],height:p=>ground.height(p),wet,seed:rngHash(recipe.seed^0xc17ade1)});
   if(site){
    castle=carveCitadel(site,{owner:true,streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings});
@@ -534,12 +585,15 @@ export function fillDistrict(spec){
   }
  }
  const homes=town.buildings.length;
+ // A village's heart: its pond on the green, or its well; and its mill by the water.
+ const heart=village?villageHeart(town,{rivers:options.field?options.field.water.filter(w=>w.kind==='river'&&w.polygon).map(w=>w.polygon)
+  :(town.site?.bodies||[]).filter(body=>body.kind==='river'&&body.ring?.length>=3).map(body=>body.ring),wet}):[];
  town.buildings.push(...castle);
  streets.push(...out);
  const bbox=boxOf([...fabric,...streets.map(s=>s.points)]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
- const chunk=chunkFrom(spec.district,origin,{streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings},
-  {kind:b=>b.castle?b.kind:b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.castle?b.storeys:b.church?1:STOREYS[b.ward]||1});
+ const chunk=chunkFrom(spec.district,origin,{streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings,props:heart},
+  {kind:b=>b.castle||b.mill?b.kind:b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.castle?b.storeys:b.church?1:STOREYS[b.ward]||1});
 
  // The site water the plan stood beside, and water the author drew.
  const water=[];

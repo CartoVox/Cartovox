@@ -56,6 +56,13 @@ function candidates(view){
    const id=featureId(chunk.district,'blocks',bl.serial[i]);
    out.push({id,kind:'market',x:c.x+ox,y:c.y+oy,weight:400+Math.min(199,c.area/100),name:nameOf(id,'Market place')});
   }
+  // A village's mill.
+  const kindsOf=chunk.enums['buildings.kind']||[],mill=kindsOf.indexOf('mill');
+  if(mill>=0)for(let i=0;i<chunk.buildings.count;i++){
+   if(chunk.buildings.kind[i]!==mill)continue;
+   const c=centre(chunk.buildings,i),id=featureId(chunk.district,'buildings',chunk.buildings.serial[i]);
+   out.push({id,kind:'mill',x:c.x+ox,y:c.y+oy,weight:150,name:nameOf(id,'Mill')});
+  }
   // The churches, the largest first.
   const kinds=chunk.enums['buildings.kind']||[],church=kinds.indexOf('church'),b=chunk.buildings;
   if(church>=0)for(let i=0;i<b.count;i++){

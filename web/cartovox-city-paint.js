@@ -180,6 +180,12 @@ export function paint(view,styleId,lod,box,extra={}){
   const lots=items('lots');
   if(lots.length)ops.push({layer:LAYERS.lots,kind:'polygons',stroke:style.ink,width:.15,minPx:.3,alpha:.16,source:{chunk,cls:'lots',items:lots}});
  }
+ if(!overview){
+  // A village's crofts, the long back plots behind its farmhouses, are hedged as its
+  // fields are: without them a croft block read as an empty yard with a house in it.
+  const toft=chunk.enums['blocks.ward'].indexOf('toft'),lots=toft<0?[]:items('lots').filter(i=>{const b=chunk.lots.block[i];return b<chunk.blocks.count&&chunk.blocks.ward[b]===toft;});
+  if(lots.length)ops.push({layer:LAYERS.lots,kind:'polygons',stroke:style.hedge,width:1.1,minPx:.4,alpha:.7,source:{chunk,cls:'lots',items:Uint32Array.from(lots)}});
+ }
  const streets=items('streets');
  if(streets.length){
   const classes=chunk.enums['streets.class'],roles=chunk.enums['streets.role'];
@@ -289,12 +295,14 @@ export function paint(view,styleId,lod,box,extra={}){
  // Props the engine placed: trees and wells.
  const props=chunk.props.count?items('props'):[];
  if(props.length&&!overview){
-  const kinds=chunk.enums['props.kind'],trees=[],wells=[];
+  const kinds=chunk.enums['props.kind'],trees=[],wells=[],ponds=[];
   for(const i of props){
-   const x=chunk.props.coords[2*i],y=chunk.props.coords[2*i+1],r=Math.max(.5,(chunk.props.size[i]||4)/2);
-   if(kinds[chunk.props.kind[i]]==='tree')trees.push(x,y,r);else if(close)wells.push(x,y,Math.min(r,1.2));
+   const x=chunk.props.coords[2*i],y=chunk.props.coords[2*i+1],r=Math.max(.5,(chunk.props.size[i]||4)/2),kind=kinds[chunk.props.kind[i]];
+   if(kind==='tree')trees.push(x,y,r);else if(kind==='pond')ponds.push(x,y,r);else if(close)wells.push(x,y,Math.min(r,1.2));
   }
   ops.push(...treeOps(style,Float32Array.from(trees),origin,lod,extra.ctx?.light,extra.mpp));
+  // A village pond on its green, over the grass and under the trees round it.
+  if(ponds.length)ops.push({layer:LAYERS.blockDetail,kind:'circles',fill:style.water,stroke:style.waterEdge||style.ink,width:.35,minPx:.4,source:{points:Float32Array.from(ponds),origin}});
   if(wells.length)ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.water,stroke:style.ink,width:.25,minPx:.4,source:{points:Float32Array.from(wells),origin}});
  }
  return ops;

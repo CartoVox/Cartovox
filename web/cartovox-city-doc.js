@@ -63,7 +63,7 @@ export const ENUMS={
  'buildings.kind':['house','church','stall'],
  'buildings.roof':['gable','hip','flat'],
  'buildings.material':['default'],
- 'props.kind':['tree','well'],
+ 'props.kind':['tree','well','pond'],
 };
 
 /** The stable id of a feature: `district:class:serial`. A serial is given once and never

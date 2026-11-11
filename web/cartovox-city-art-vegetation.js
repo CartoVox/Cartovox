@@ -171,6 +171,10 @@ function blockRing(chunk,i){
 export function blockGreenery(chunk){
  const t=chunk.blocks,n=t.count,wards=chunk.enums['blocks.ward'];
  const offsets=new Uint32Array(n+1),trees=[],paths=new Map(),stones=new Map();
+ // A pond on a green (a chunk's props) keeps its trees back from its edge.
+ const pk=chunk.props?.count?chunk.enums['props.kind'].indexOf('pond'):-1,ponds=[];
+ if(pk>=0)for(let i=0;i<chunk.props.count;i++)if(chunk.props.kind[i]===pk)ponds.push([chunk.props.coords[2*i],chunk.props.coords[2*i+1],chunk.props.size[i]/2]);
+ const wet=(x,y,r)=>ponds.some(([px,py,pr])=>Math.hypot(x-px,y-py)<pr+r+1.5);
  for(let i=0;i<n;i++){
   offsets[i]=trees.length/3;
   const ward=wards[t.ward[i]];
@@ -213,7 +217,7 @@ export function blockGreenery(chunk){
    const px=x+(rnd()-.5)*step*.8,py=y+(rnd()-.5)*step*.8,r=2.6+rnd()*2.2;
    const clump=Math.sin(px*.021+t.serial[i])*Math.cos(py*.017)+rnd()*.6;
    if(clump<.05)continue;
-   if(inside(px,py,r*.6)&&!nearLane(px,py))trees.push(px,py,r);
+   if(inside(px,py,r*.6)&&!nearLane(px,py)&&!wet(px,py,r))trees.push(px,py,r);
   }
  }
  offsets[n]=trees.length/3;
@@ -490,6 +494,8 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
  // How far the farmland reaches: about half the town's width, at least 1.2 km.
  const area=footprint.reduce((sum,ring)=>sum+ringArea(ring),0);
  const R=Math.sqrt(area/Math.PI)||500,full=Math.max(1200,Math.min(3000,.45*R+800));
+ // A village's built ground is a disc of 250 m or less across.
+ const village=R<250;
  // A town small on its sheet (a village on its 2 km sheet) has its farmland end well
  // inside the sheet, so the farmland's edge is its own; with less than that room it was
  // the sheet's, cut to a square. A city that fills its sheet keeps its band of fields,
@@ -603,9 +609,16 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   // A small piece takes the use and colour of the quarter it was split from, so a field
   // frayed at the farmland's edge reads as one field worn away, not a mosaic of squares.
   const h=hash32(salt,...(small?key.slice(0,3):key)),u=(h&0xffff)/65536,rnd=seeded(h);
-  const near=d<Math.min(420,reach*.3),far=t>.65;
+  // A village's closes are a field or two deep behind its crofts; its open fields lie beyond.
+  const near=d<(village?120:Math.min(420,reach*.3)),far=t>.65;
   const slope=field.slopeAt?field.slopeAt(centre):0;
-  let kind=near?(u<.4?'allotments':u<.62?'orchard':'strips')
+  // A village farms its open fields in strips, furlong after furlong, up to the backs of
+  // its crofts, with a few closes and paddocks among them; a town has market gardens and
+  // orchards at its edge.
+  let kind=village?(near?(u<.25?'enclosure':u<.4?'pasture':u<.46?'orchard':'strips')
+   :far?(u<.45?'strips':u<.75?'pasture':'wood')
+   :(u<.78?'strips':u<.9?'pasture':u<.96?'enclosure':'wood'))
+   :near?(u<.4?'allotments':u<.62?'orchard':'strips')
    :far?(u<.3?'enclosure':u<.58?'pasture':u<.85?'wood':'strips')
    :(u<.55?'strips':u<.78?'enclosure':u<.9?'pasture':'wood');
   if(slope>.3)continue;
@@ -640,7 +653,7 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   }else if(kind==='strips'||kind==='enclosure'||kind==='allotments'||kind==='paddy'){
    // A small corner by the town is one strip or one garden plot, not a dozen slivers.
    // Paddies are a grid of level basins, each in its bund.
-   const n=small?1:kind==='strips'?5+Math.floor(rnd()*5):kind==='enclosure'?2:kind==='paddy'?4:6,m=small?1:kind==='allotments'?4:kind==='paddy'?3:1;
+   const n=small?1:kind==='strips'?(village?10:5)+Math.floor(rnd()*5):kind==='enclosure'?2:kind==='paddy'?4:6,m=small?1:kind==='allotments'?4:kind==='paddy'?3:1;
    for(let k=0;k<n;k++)for(let q=0;q<m;q++){
     const s0=k/n,s1=(k+1)/n,t0=q/m,t1=(q+1)/m;
     const P=(s,t)=>lerp(lerp(a0,a1,s),lerp(a3,a2,s),t);
