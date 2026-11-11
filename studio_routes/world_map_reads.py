@@ -443,10 +443,21 @@ def _kept_picture(world_dir: str, query: Query, view: str, parts: tuple,
 
 def get_dynamic_map(_world_id: str, world_dir: str, query: Query,
                     _params: Mapping[str, str]) -> RouteResponse:
+    from world.manifest import shared_reads
+
+    view = query_value(query, "view", "") or ""
+    # A view's controls, fields, sites and labels read the world summary
+    # and its neighbours again and again (a volcano map parsed them
+    # fourteen times); every reader only reads them, which drawing all 78
+    # dynamic views of a Quick world under the shared reads showed.
+    with shared_reads():
+        return _dynamic_map(world_dir, view, query)
+
+
+def _dynamic_map(world_dir: str, view: str, query: Query) -> RouteResponse:
     from world.dynamic_map_controls import dynamic_map_spec
     from world.dynamic_maps import render_dynamic_map
 
-    view = query_value(query, "view", "") or ""
     try:
         control_spec = dynamic_map_spec(world_dir, view) or {}
         options = _dynamic_map_options(query, control_spec)
