@@ -512,6 +512,7 @@
     "GET /api/worlds/{world_id}/nations": {"service": "world.nations", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/nations/field": {"service": "world.nations", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/observatory": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/observatory/eclipses": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/physiography": {"service": "world.physiography", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/physiography/{path}": {"service": "world.physiography", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/place-finder": {"service": "world.place_finder", "side_effect": "read-only"},

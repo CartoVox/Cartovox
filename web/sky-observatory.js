@@ -66,13 +66,16 @@
    +(body.rotation==='retrograde'?`<p class="side-note">${escape(t('This world turns backwards: its sun rises in the west.'))}</p>`:'')
    +`<p class="side-note">${escape(t('Earth’s figures: NASA’s Earth fact sheet and commonly cited means. This world’s are its settings and its saved climate.'))}</p>`;
  }
+ /* The year's eclipses (GET …/observatory/eclipses), as the almanac names them. */
+ const ECLIPSE_KINDS={solar_total:'Total eclipse of the sun',solar_annular:'Annular eclipse of the sun',solar_partial:'Partial eclipse of the sun',
+  lunar_total:'Total eclipse of the moon',lunar_partial:'Partial eclipse of the moon'};
  const SEASONS={spring:'Northern spring',summer:'Northern summer',autumn:'Northern autumn',winter:'Northern winter'};
  // A disc has no north: its year is the hub's, and a sun standing over the
  // hub brings no seasons at all.
  const DISC_SEASONS={spring:'Spring at the hub',summer:'Summer at the hub',autumn:'Autumn at the hub',winter:'Winter at the hub'};
  function create(context={}){
   const doc=context.document,request=context.fetch,state=context.state||{},win=context.window||doc?.defaultView;
-  let host,initialized=false,version=0,worldId=null,revision=null,draft=null,data=null,timer=null,returnFocus=null,playing=false,playEpoch=0,draftEpoch=0,saveVersion=0,stageObserver=null,calendar=null,calendarWorld=null,settle=null,earth=null,earthWorld=null;
+  let host,initialized=false,version=0,worldId=null,revision=null,draft=null,data=null,timer=null,returnFocus=null,playing=false,playEpoch=0,draftEpoch=0,saveVersion=0,stageObserver=null,calendar=null,calendarWorld=null,settle=null,earth=null,earthWorld=null,eclipses=null,eclipseWorld=null;
   const listeners=[];const node=id=>doc?.getElementById(id);
   function listen(el,type,fn){if(el?.addEventListener){el.addEventListener(type,fn);listeners.push([el,type,fn]);}}
   function status(text){const el=node('sky-status');if(el)el.textContent=text;}
@@ -150,7 +153,7 @@
   }
   function translate(){if(!host)return;
    for(const[selector,label]of [['#sky-title','Sky & planet'],['#sky-eyebrow','Weather'],['#sky-save','Save sky setup'],['#sky-refresh','Try again'],['#sky-export','Export'],
-    ['#sky-setup-section > summary','Sky setup'],['#sky-assumptions > summary','Model assumptions'],['#sky-position > summary','Exact position'],['#sky-earth > summary','Compared with Earth'],
+    ['#sky-setup-section > summary','Sky setup'],['#sky-assumptions > summary','Model assumptions'],['#sky-position > summary','Exact position'],['#sky-earth > summary','Compared with Earth'],['#sky-eclipses-title','This year’s eclipses'],
     ['#sky-layer-caption','Layer'],['#sky-day-caption','Date'],['#sky-observer-caption','Observer'],['#sky-lat-caption','Latitude'],['#sky-lon-caption','Longitude'],
     ['#sky-assumptions .side-note','Local solar time: midnight is 0; noon is half the day length.']])host.querySelector(selector).textContent=t(label);
    host.setAttribute('aria-label',t('Sky & planet'));
@@ -247,7 +250,7 @@
    const craters=data.impact_history;
    const history=!craters?'':reading('impacts',t('Impact history'),t('{count} craters from {size} km, {sea} under the sea',{count:craters.total,size:craters.counted_from_km,sea:craters.under_sea}),
     [['Fresh crater',craters.states.fresh],['Worn crater',craters.states.worn],['Eroded crater',craters.states.eroded]]);
-   report.innerHTML=metrics([['Daylight',`${data.local_daylight_hours} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+history+hostReading+
+   report.innerHTML=metrics([['Daylight',`${Number(data.local_daylight_hours).toFixed(1)} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+history+hostReading+
     data.moons.map((moon,index)=>moon.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(moon.name)}</strong><p>${escape(moon.note)}</p></article>`:
      reading(`moon-${index}`,moon.name,`${Math.round(moon.illuminated_fraction*100)}% ${t('illuminated')}`,[['Altitude',`${moon.altitude_deg}°`],['Angular diameter',`${moon.angular_diameter_deg}°`],['Orbital period',`${moon.period_local_days} ${t('local days')}`],['Apparent magnitude',moon.apparent_magnitude],['Solar eclipse',moon.local_solar_eclipse],['Lunar eclipse',moon.lunar_eclipse]])).join('')+
     data.planets.map((planet,index)=>planet.warning?`<article class="sky-body-reading"><strong>${escape(planet.name)}</strong><p>${escape(planet.warning)}</p></article>`:
@@ -271,6 +274,32 @@
     if(earthWorld!==id||state.activeWorldId!==id)return;if(!response.ok)throw Error(body.error||t('Could not compare with Earth'));
     earth=body;holder.innerHTML=earthTable(body);
    }catch(error){if(earthWorld===id){earthWorld=null;holder.textContent=error.message;}}
+  }
+  /* The year's eclipses beside the eclipse picture: each one's date and
+     kind, and Show, which stands the observer where it is seen best at its
+     greatest moment. Read once per world. */
+  function renderEclipses(){
+   const holder=node('sky-eclipses');if(!holder)return;
+   const shown=node('sky-layer').value==='eclipse';holder.hidden=!shown;if(!shown)return;
+   const list=node('sky-eclipse-list');
+   if(!eclipses){list.textContent=t('Loading…');return;}
+   if(!eclipses.events.length){list.textContent=t('No eclipse of the sun or the moon this year.');return;}
+   list.innerHTML=eclipses.events.map((row,index)=>`<li><span>${escape(dateText(row.day))}</span><strong>${escape(t(ECLIPSE_KINDS[row.kind]||row.kind))}</strong><button type="button" class="btn btn-ghost btn-sm" data-sky-eclipse="${index}">${escape(t('Show'))}</button></li>`).join('');
+  }
+  async function loadEclipses(){
+   const id=state.activeWorldId;if(!id)return;
+   if(eclipseWorld===id){renderEclipses();return;}
+   eclipseWorld=id;eclipses=null;renderEclipses();
+   try{const response=await request(`/api/worlds/${encodeURIComponent(id)}/observatory/eclipses`);const body=await response.json();
+    if(eclipseWorld!==id||state.activeWorldId!==id)return;if(!response.ok)throw Error(body.error||t('Could not find this year’s eclipses'));
+    eclipses=body;renderEclipses();
+   }catch(error){if(eclipseWorld===id){eclipseWorld=null;const list=node('sky-eclipse-list');if(list)list.textContent=error.message;}}
+  }
+  function showEclipse(index){
+   const row=eclipses?.events?.[index];if(!row)return;pause();
+   node('sky-day').value=String(row.day);node('sky-hour').value=String(row.hour);
+   node('sky-lat').value=String(row.at.lat);node('sky-lon').value=String(row.at.lon);
+   readouts();refresh();
   }
   async function refresh(first=false){if(!initialized||!host?.open)return;const id=state.activeWorldId;if(!id)return;
    if(settle!==null){win?.clearTimeout(settle);settle=null;}
@@ -320,6 +349,7 @@
    // The year's length arrives with the first view; until then the slider
    // must not clamp a late day of a long year.
    node('sky-day').max='100000';node('sky-day').value=String(Math.round(context.getDay?.()??0));node('sky-hour').value='0';
+   if(node('sky-layer').value==='eclipse')loadEclipses();else renderEclipses();
    draft=null;data=null;node('sky-report').textContent='';node('sky-warnings').textContent='';node('sky-setup').textContent='';
    translate();loadCalendar(state.activeWorldId);refresh(true);
   }
@@ -370,6 +400,7 @@
       <div class="sky-observer"><span class="sky-caption" id="sky-observer-caption">${escape(t('Observer'))}</span><strong id="sky-observer-readout"></strong><p id="sky-observer-hint" class="sky-hint"></p>
        <details id="sky-position"><summary>${escape(t('Exact position'))}</summary><div class="sky-fields"><label for="sky-lat"><span id="sky-lat-caption">${escape(t('Latitude'))}</span><input id="sky-lat" type="number" step="any" min="-90" max="90" value="0"></label><label for="sky-lon"><span id="sky-lon-caption">${escape(t('Longitude'))}</span><input id="sky-lon" type="number" step="any" min="-180" max="180" value="0"></label></div></details></div>
       <div id="sky-report"></div><p id="sky-warnings" class="side-note"></p>
+      <section id="sky-eclipses" class="sky-eclipses" hidden><h3 id="sky-eclipses-title">${escape(t('This year’s eclipses'))}</h3><ol id="sky-eclipse-list"></ol></section>
       <details id="sky-earth"><summary>${escape(t('Compared with Earth'))}</summary><div id="sky-earth-body" class="sky-earth"></div></details>
       <details id="sky-setup-section"><summary>${escape(t('Sky setup'))}</summary><div id="sky-setup"></div><button id="sky-save" type="button" class="btn btn-primary">${escape(t('Save sky setup'))}</button></details>
       <details id="sky-assumptions"><summary>${escape(t('Model assumptions'))}</summary><p class="side-note" data-i18n="Local solar time: midnight is 0; noon is half the day length.">${escape(t('Local solar time: midnight is 0; noon is half the day length.'))}</p><p id="sky-limits" class="side-note"></p></details>
@@ -385,7 +416,8 @@
    listen(node('sky-stage'),'click',placeObserver);
    if(win.ResizeObserver){stageObserver=new win.ResizeObserver(()=>{if(host.open&&node('sky-layer').value==='stars')drawStars();});stageObserver.observe(node('sky-stage'));}
    listen(node('sky-earth'),'toggle',()=>{if(node('sky-earth').open)loadEarth();});
-   listen(node('sky-play'),'click',togglePlay);listen(node('sky-refresh'),'click',()=>{pause();refresh();});listen(node('sky-layer'),'change',()=>{pause();key();refresh();});listen(node('sky-save'),'click',save);
+   listen(node('sky-play'),'click',togglePlay);listen(node('sky-refresh'),'click',()=>{pause();refresh();});listen(node('sky-layer'),'change',()=>{pause();key();refresh();if(node('sky-layer').value==='eclipse')loadEclipses();else renderEclipses();});
+   listen(node('sky-eclipses'),'click',event=>{const button=event.target.closest?.('[data-sky-eclipse]');if(button)showEclipse(Number(button.dataset.skyEclipse));});listen(node('sky-save'),'click',save);
    listen(node('sky-setup'),'input',event=>{if(!draft)return;draftEpoch++;const e=event.target;
     if(e.id==='sky-constellation-names'){draft.constellation_names=e.value.split('\n').slice(0,12);return;}
     if(e.dataset.skySetting)draft[e.dataset.skySetting]=Number(e.value);
@@ -398,11 +430,11 @@
    listen(node('sky-export'),'click',()=>{const what=node('sky-export-what')?.value||'catalogue';
     if(what!=='catalogue'){exportChart(what);return;}
     if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=doc.createElement('a');a.href=url;a.download='sky-catalogue.json';a.click();win.setTimeout(()=>URL.revokeObjectURL(url),1000);});
-   listen(win,'atlas:interface-language-changed',()=>{translate();if(data)render();if(earth&&node('sky-earth')?.open)node('sky-earth-body').innerHTML=earthTable(earth);});
+   listen(win,'atlas:interface-language-changed',()=>{translate();if(data)render();if(earth&&node('sky-earth')?.open)node('sky-earth-body').innerHTML=earthTable(earth);renderEclipses();});
    translate();
    return controller;
   }
-  function dispose(){close();stageObserver?.disconnect();stageObserver=null;initialized=false;while(listeners.length){const[e,k,f]=listeners.pop();e.removeEventListener(k,f);}data=draft=calendar=earth=null;calendarWorld=earthWorld=null;}
+  function dispose(){close();stageObserver?.disconnect();stageObserver=null;initialized=false;while(listeners.length){const[e,k,f]=listeners.pop();e.removeEventListener(k,f);}data=draft=calendar=earth=eclipses=null;calendarWorld=earthWorld=eclipseWorld=null;}
   const controller=Object.freeze({init,dispose,open,close,invalidate:close});return controller;
  }
  return{create,earthChange};

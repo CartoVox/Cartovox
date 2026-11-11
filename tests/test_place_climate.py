@@ -112,3 +112,19 @@ def test_routes_answer_json_and_files(world):
     assert table.status == 200 and table.body.startswith(b"row,")
     assert routes.get_almanac("w1", world, {"lat": ["x"]}, {}).status == 400
     assert routes.get_climograph_file("w1", world, {**query, "format": ["gif"]}, {}).status == 400
+
+
+def test_the_years_eclipses_are_seen_where_the_explorer_is_sent(world):
+    from world import sky_observatory as sky
+    calendar = sky.eclipse_calendar(world)
+    cfg, _setup = sky._saved_sky(world)
+    for event in calendar["events"]:
+        assert 0 <= event["day"] < cfg.year_length_days
+        assert 0 <= event["hour"] < cfg.day_length_hours
+        seen = sky.view(world, day=event["day"], hour=event["hour"], lat=event["at"]["lat"],
+                        lon=event["at"]["lon"], layer="eclipse")
+        moon = seen["moons"][0]
+        if event["kind"].startswith("solar"):
+            assert event["track"] and moon["local_solar_eclipse"] != "none"
+        else:
+            assert moon["lunar_eclipse"] != "none"

@@ -17,6 +17,18 @@ def get_observatory(_world_id: str, world_dir: str, query: QueryParams,
         return JsonResponse({'error':str(exc)},400)
 
 
+def get_eclipse_calendar(_world_id: str, world_dir: str, _query: QueryParams,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    """The year's eclipses with where each is seen best (world/sky_observatory.py)."""
+    from world.sky_observatory import eclipse_calendar
+    try:
+        return JsonResponse(eclipse_calendar(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({'error': str(exc)}, 404)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
 def get_impact_history(_world_id: str, world_dir: str, _query: QueryParams,
                        _params: Mapping[str, str]) -> JsonResponse:
     """The world's impact history (world/impact_history.py): its craters,

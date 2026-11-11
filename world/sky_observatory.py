@@ -6,6 +6,7 @@ catalogue. No N-body integration, atmospheric refraction or physics feedback.
 from __future__ import annotations
 
 import base64
+import functools
 import io
 import json
 import math
@@ -502,6 +503,116 @@ def _eclipse_tracks(cfg, setup, time, clock_fraction, fixed, star_radius):
                                lat=math.degrees(math.asin(float(surface[2] / cfg.radius_km))),
                                lon=math.degrees(math.atan2(surface[1], surface[0]))))
     return tracks
+
+
+def _elongation_extremes(cfg, setup, year, step=0.1):
+    """The dominant moon's conjunctions and oppositions in a year: the days
+    its angle from the sun is least (new moon) and greatest (full moon),
+    found on a coarse walk and refined (as place_almanac finds them)."""
+    def elongation(day):
+        sun, _dist, moons, *_rest = bodies(cfg, setup, day)
+        moon = moons[0]['position']
+        moon = moon / np.linalg.norm(moon)
+        return math.degrees(math.acos(float(np.clip(np.dot(sun, moon), -1.0, 1.0))))
+
+    samples = np.arange(0.0, year + step, step)
+    values = np.array([elongation(day) for day in samples])
+    found = []
+    for index in range(1, len(samples) - 1):
+        low = values[index] <= values[index - 1] and values[index] < values[index + 1]
+        high = values[index] >= values[index - 1] and values[index] > values[index + 1]
+        if not (low or high):
+            continue
+        a, b = samples[index - 1], samples[index + 1]
+        for _ in range(30):
+            m1, m2 = a + (b - a) / 3.0, b - (b - a) / 3.0
+            worse = (elongation(m1) > elongation(m2)) if low else (elongation(m1) < elongation(m2))
+            if worse:
+                a = m1
+            else:
+                b = m2
+        moment = (a + b) / 2.0
+        if moment < year:
+            found.append(('new' if low else 'full', float(moment)))
+    return found
+
+
+def _central_kind(cfg, setup, moment, point, star_radius):
+    """Total or annular where the shadow's axis meets the ground."""
+    sun, dist, moons, *_rest = bodies(cfg, setup, moment)
+    fraction = moment - math.floor(moment)
+    angle = (math.atan2(sun[1], sun[0])
+             + rotation_sign(cfg) * 2 * np.pi * (fraction - .5))
+    sun = rz(sun, -angle)
+    moon = rz(moons[0]['position'], -angle)
+    observer = unit(point['lat'], point['lon']) * cfg.radius_km
+    code = int(eclipse_class(observer, sun * dist, star_radius, moon, moons[0]['radius_km']))
+    return 'solar_total' if code == 3 else 'solar_annular' if code == 2 else 'solar_partial'
+
+
+@functools.lru_cache(maxsize=8)
+def _eclipse_calendar(world_dir, stamp):
+    cfg, setup = _saved_sky(world_dir)
+    year = float(cfg.year_length_days)
+    out = {'events': [], 'year_days': year, 'day_hours': float(cfg.day_length_hours)}
+    if cfg.illumination_mode == 'fixed' or not cfg.moon_mass_lunar or cfg.moon_mass_lunar <= 0:
+        return out
+    star_radius = setup['star_radius_solar'] * SUN_RADIUS_KM
+    moon_radius = float(setup['primary_radius_km'])
+    for phase, moment in _elongation_extremes(cfg, setup, year):
+        if phase == 'new':
+            fraction = moment - math.floor(moment)
+            track = [row for row in _eclipse_tracks(cfg, setup, moment, fraction, False, star_radius)
+                     if row['moon'] == 0]
+            if not track:
+                continue
+            middle = track[len(track) // 2]
+            out['events'].append(dict(
+                kind=_central_kind(cfg, setup, moment + middle['offset_local_days'], middle,
+                                   star_radius),
+                moment=round(moment + middle['offset_local_days'], 4),
+                at=dict(lat=round(middle['lat'], 2), lon=round(middle['lon'], 2)),
+                track=[dict(lat=round(row['lat'], 2), lon=round(row['lon'], 2)) for row in track]))
+            continue
+        # A lunar eclipse: the moon in the planet's shadow, seen from the
+        # whole night side; the place under the moon sees it highest.
+        sun, dist, moons, *_rest = bodies(cfg, setup, moment)
+        pos = moons[0]['position']
+        shadow = float(np.linalg.norm(pos - np.dot(pos, sun) * sun))
+        umbra = max(0.0, float(cfg.radius_km)
+                    - float(np.linalg.norm(pos)) * (star_radius - float(cfg.radius_km)) / dist)
+        if np.dot(pos, sun) >= 0 or shadow >= umbra + moon_radius:
+            continue
+        fraction = moment - math.floor(moment)
+        angle = (math.atan2(sun[1], sun[0]) + rotation_sign(cfg) * 2 * np.pi * (fraction - .5))
+        under = rz(pos, -angle)
+        under = under / np.linalg.norm(under)
+        out['events'].append(dict(
+            kind='lunar_total' if shadow + moon_radius < umbra else 'lunar_partial',
+            moment=round(moment, 4),
+            at=dict(lat=round(math.degrees(math.asin(float(np.clip(under[2], -1, 1)))), 2),
+                    lon=round(math.degrees(math.atan2(under[1], under[0])), 2)),
+            track=[]))
+    return out
+
+
+def eclipse_calendar(world_dir):
+    """The year's central solar eclipses, with their tracks, and its lunar
+    eclipses, each with where it is seen best and that place's day and
+    local hour, so the explorer can show it."""
+    stamp = revision(world_dir)
+    found = _eclipse_calendar(str(world_dir), stamp)
+    sign = rotation_sign(_saved_sky(world_dir)[0])
+    events = []
+    for row in found['events']:
+        # The explorer's clock: time = day + hour / day length - sign * lon / 360.
+        local = row['moment'] + sign * row['at']['lon'] / 360.0
+        day = int(math.floor(local)) % max(1, int(math.ceil(found['year_days'])))
+        hour = (local - math.floor(local)) * found['day_hours']
+        events.append({**row, 'day': day, 'hour': round(hour, 3)})
+    return {'events': events,
+            'note': ('Central eclipses of the dominant moon, from the explorer\'s circular '
+                     'orbits; partial-only eclipses of the sun are not listed.')}
 
 
 def _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, moon_count, disc=None,
