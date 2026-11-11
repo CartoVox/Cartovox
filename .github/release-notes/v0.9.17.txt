@@ -654,6 +654,7 @@ This note grows as the work lands.
   marked as unavailable; clicking it explains that it wears the ground with
   the whole planet's rivers, so it is painted on the World map, and the
   change reaches the finer maps like any other world edit.
+- An island moved out to sea on a region now stands where you set it down.
 
 ## Render Studio
 
@@ -1358,6 +1359,8 @@ This note grows as the work lands.
 - A region's Large map export no longer offers Peak heights, which did
   nothing there: a region's map names its realms and towns, not its summits.
   The World map and continents still offer it.
+- Building a continent or region no longer writes a deposits file into your
+  world.
 
 ## Writing, lore and history
 
@@ -1843,6 +1846,8 @@ This note grows as the work lands.
   one against the chapter now: pick each side from the chapter now, your
   named versions or any saved copy, and see them side by side with the
   removed and added words highlighted, or switch to a single column.
+- The Compendium's History page no longer shows "undefined" under an era
+  with no description.
 
 ## Campaigns and the tabletop
 

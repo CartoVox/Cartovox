@@ -75,7 +75,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 166
+GENERATOR_EPOCH = 167
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -524,6 +524,8 @@ GENERATOR_CHANGES = (
      "Deep Time worlds inherit their history's ore belts, old-sea limestone and continent names; default generation is unchanged."),
     (166, "Delta V16",
      "Deep Time worlds offer ocean names and mark supercontinent dates measured; a moon's plumes and tilt swing follow its drifting orbit."),
+    (167, "Delta V16",
+     "A moved island set down on a region's finer step stands at its new place instead of sinking."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -550,6 +552,7 @@ GROUND_KEEPING_EPOCHS = frozenset({
     163,  # colour-blind-safe class colours
     164,  # town populations and road network
     166,  # Deep Time names and moon history
+    167,  # region island moves stand on finer steps
 })
 
 
