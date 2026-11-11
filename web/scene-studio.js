@@ -54,15 +54,15 @@ let renderStudioDomain;
   let linkSaving = null;
   const linkStatus = text => { node('scene-link-status').textContent = text; };
   function choices(id, rows, selected = '', savedName = '') {
-    const select = node(id); select.replaceChildren(new Option('None', ''));
+    const select = node(id); select.replaceChildren(new Option(t('None'), ''));
     for (const row of rows) select.append(new Option(row.name, row.id));
-    if (selected && !rows.some(row => row.id === selected)) select.append(new Option('Unavailable: ' + (savedName || selected), selected));
+    if (selected && !rows.some(row => row.id === selected)) select.append(new Option(t('Unavailable: {name}', {name: savedName || selected}), selected));
     select.value = selected;
   }
   async function linkTargets(world, selection = {}, epoch = linkEpoch) {
     linkReady = false; node('scene-link-fields').disabled = true;
     node('scene-link-refresh').disabled = true; node('scene-region-create').hidden = true;
-    node('scene-region-help').textContent = world ? 'Reading saved working maps…' : 'Choose a world to see its saved working maps.';
+    speak('scene-region-help', world ? 'Reading saved working maps…' : 'Choose a world to see its saved working maps.');
     try {
       const data = world ? await json(`/api/scenes/targets?world_id=${encodeURIComponent(world)}`) : {regions: [], features: [], articles: []};
       if (epoch !== linkEpoch) return;
@@ -72,9 +72,10 @@ let renderStudioDomain;
       node('scene-link-region').disabled = !data.regions.length && !selection.region_id;
       node('scene-link-feature').disabled = !data.features.length && !selection.feature_id;
       node('scene-link-article').disabled = !(data.articles || []).length && !selection.article_id;
-      node('scene-region-help').textContent = !world ? 'Choose a world to see its saved working maps.'
-        : data.regions.length ? `${data.regions.length} saved working map${data.regions.length === 1 ? '' : 's'} available. Refresh choices after creating one in another tab.`
-        : 'No saved working maps in this world. Use Close-up on the world map, choose a location, then Open as working map. Generated realms and map layers are not saved working maps.';
+      if (!world) speak('scene-region-help', 'Choose a world to see its saved working maps.');
+      else if (data.regions.length === 1) speak('scene-region-help', '1 saved working map available. Refresh choices after creating one in another tab.');
+      else if (data.regions.length) speak('scene-region-help', '{count} saved working maps available. Refresh choices after creating one in another tab.', {count: data.regions.length});
+      else speak('scene-region-help', 'No saved working maps in this world. Use Close-up on the world map, choose a location, then Open as working map. Generated realms and map layers are not saved working maps.');
       const create = node('scene-region-create'); create.hidden = !world;
       if (world) create.href = '/?' + new URLSearchParams({scene_world: world, scene_create_region: '1'});
       linkReady = true;
@@ -83,7 +84,7 @@ let renderStudioDomain;
       choices('scene-link-region', [], selection.region_id, selection.region_name);
       choices('scene-link-feature', [], selection.feature_id, selection.feature_name);
       choices('scene-link-article', [], selection.article_id, selection.article_name);
-      linkStatus(error.message + '. Choose another world or None to unlink.');
+      linkStatus(t('{error}. Choose another world or None to unlink.', {error: error.message}));
       speak('scene-region-help', 'Working maps could not be read. Refresh choices to retry.');
       node('scene-link-region').disabled = node('scene-link-feature').disabled = node('scene-link-article').disabled = false;
       // Keep the world selector usable even when this target was removed.
@@ -92,8 +93,8 @@ let renderStudioDomain;
   function showLink(data) {
     linkRevision = data.revision; linkStatus(data.message);
     const source = node('scene-link-source'); source.hidden = !data.source_link;
-    source.textContent = data.source_link ? 'Original context: ' + [data.source_link.world_name,
-      data.source_link.region_name, data.source_link.feature_name, data.source_link.article_name].filter(Boolean).join(' → ') : '';
+    source.textContent = data.source_link ? t('Original context: {path}', {path: [data.source_link.world_name,
+      data.source_link.region_name, data.source_link.feature_name, data.source_link.article_name].filter(Boolean).join(' → ')}) : '';
     const open = node('scene-link-open'); open.hidden = data.status !== 'linked';
     if (data.status === 'linked') {
       const params = new URLSearchParams({scene_world: data.link.world_id,
@@ -158,10 +159,10 @@ let renderStudioDomain;
   }
   function sceneButton(scene, host) {
     const button=document.createElement('button');button.type='button';button.className='btn btn-ghost';
-    button.textContent=scene.name;button.setAttribute('aria-label','Open scene '+scene.name);
+    button.textContent=scene.name;button.setAttribute('aria-label',t('Open scene {name}',{name:scene.name}));
     button.addEventListener('click',async()=>{
       if(navigationBusy)return;
-      try{await trackWork(()=>openScene(scene),{control:button,working:'Opening…'});}catch(error){parentStatus(error.message);}
+      try{await trackWork(()=>openScene(scene),{control:button,working:t('Opening…')});}catch(error){parentStatus(error.message);}
     });host.append(button);
   }
   /* What a child takes from its parent (world/scene_inherit.py). */
@@ -177,13 +178,13 @@ let renderStudioDomain;
     try {
       await trackWork(async()=>{
         // Unsaved edits first, then the parent's values over them.
-        if(!await renderStudioDomain.flush())throw Error('Save the current map before following the parent scene.');
+        if(!await renderStudioDomain.flush())throw Error(t('Save the current map before following the parent scene.'));
         const data=await json(`/api/scenes/${identifier}/hierarchy`,{revision:hierarchyRevision,inherit});
         if(epoch!==hierarchyEpoch)return;
         showHierarchy(data);
         await renderStudioDomain.open();isometric?.refresh();
         await loadLink();
-        node('scene-inherit-status').textContent=inherit.length?'Following the parent scene’s '+inherit.map(part=>({place:'world and place',sun:'time of day',lighting:'lighting'})[part]).join(', ')+'.':'This scene keeps its own world, time and lighting.';
+        node('scene-inherit-status').textContent=inherit.length?t('Following the parent scene’s {parts}.',{parts:inherit.map(part=>({place:t('world and place'),sun:t('time of day'),lighting:t('lighting')})[part]).join(', ')}):t('This scene keeps its own world, time and lighting.');
       // A spinner beside the tickbox, which stays where it is.
       },{control,working:''});
     } catch(error){if(epoch===hierarchyEpoch){node('scene-inherit-status').textContent=error.message;await loadHierarchy();}}
@@ -194,7 +195,7 @@ let renderStudioDomain;
     choices('scene-parent',data.choices,data.parent?.id,data.parent?.name);
     parentStatus(data.message);
     const source=node('scene-parent-source');source.hidden=!data.source_parent;
-    source.textContent=data.source_parent?'Original parent: '+data.source_parent.name:'';
+    source.textContent=data.source_parent?t('Original parent: {name}',{name:data.source_parent.name}):'';
     const ancestors=node('scene-ancestors');ancestors.replaceChildren();
     for(const scene of data.ancestors)sceneButton(scene,ancestors);
     const current=document.createElement('span');current.textContent=node('scene-title').textContent;current.setAttribute('aria-current','page');ancestors.append(current);
@@ -408,7 +409,7 @@ let renderStudioDomain;
       const host = node(hostId); host.replaceChildren();
       const count = node(key === 'scenes' ? 'scene-library-count' : 'scene-trash-count');
       count.textContent = String(data[key].length);
-      count.setAttribute('aria-label', `${data[key].length} scene${data[key].length === 1 ? '' : 's'}`);
+      count.setAttribute('aria-label', data[key].length === 1 ? t('1 scene') : t('{count} scenes', {count: data[key].length}));
       const listed = [...data[key]].sort(recent);
       const rows=new Map(listed.map(scene=>[scene.id,scene])), ordered=[], visited=new Set();
       function parentInView(scene){const parent=rows.get(scene.parent?.id);return parent&&parent.created_at===scene.parent.created_at?parent:null;}
@@ -484,7 +485,7 @@ let renderStudioDomain;
       }
       if (!data[key].length) {
         const empty = document.createElement('p'); empty.className = 'scene-library-empty';
-        empty.textContent = key === 'scenes' ? 'No scenes yet. Create a canvas above.' : 'Scene trash is empty.';
+        empty.textContent = key === 'scenes' ? t('No scenes yet. Create a canvas above.') : t('Scene trash is empty.');
         host.append(empty);
       }
     }
@@ -663,8 +664,8 @@ let renderStudioDomain;
         const link = node(id);
         link.href = href;
         link.hidden = false;
-        link.textContent = scope.get('feature_id') ? 'Back to the place'
-          : scope.get('region_id') ? 'Back to the working map' : 'Back to the world';
+        link.textContent = scope.get('feature_id') ? t('Back to the place')
+          : scope.get('region_id') ? t('Back to the working map') : t('Back to the world');
         link.addEventListener('click', async event => {
           event.preventDefault();
           if (transferBusy) { status('Wait for scene transfer to finish.'); return; }

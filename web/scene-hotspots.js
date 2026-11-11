@@ -29,7 +29,7 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView
       <div class="scene-create">
         <label data-i18n="Hotspot label">Hotspot label<input id="hotspot-label" maxlength="80" required placeholder="Enter the tavern" data-i18n-attrs="placeholder"></label>
         <label data-i18n="Opens">Opens<select id="hotspot-kind" aria-label="What the hotspot opens" data-i18n-attrs="aria-label"></select></label>
-        <label data-i18n="Destination">Destination<select id="hotspot-target" aria-label="Destination scene" required></select></label>
+        <label data-i18n="Destination">Destination<select id="hotspot-target" aria-label="Destination scene" data-i18n-attrs="aria-label" required></select></label>
       </div>
       <button type="button" id="hotspot-place" class="btn btn-ghost" data-i18n="Place on preview">Place on preview</button>
       <details><summary data-i18n="Exact position (optional)">Exact position (optional)</summary><div class="scene-create">

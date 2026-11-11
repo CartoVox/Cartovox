@@ -2,14 +2,27 @@
 'use strict';
 window.AtlasSceneWorkspace = {init() {
   const node = id => document.getElementById(id);
-  const said = key => window.AtlasInterfaceLanguage?.t?.(key) ?? key;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => window.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const said = key => t(key);
+  /* Words that stand for the life of the page are written in English and
+     marked, as the markup's are, so the catalogue says them now and again
+     whenever the language changes. */
+  const marked = (element, key) => {element.textContent = key; element.dataset.i18n = key; return element;};
+  const named = (element, attribute, key) => {
+    const names = new Set((element.dataset.i18nAttrs || '').split(' ').filter(Boolean)).add(attribute);
+    element.dataset.i18nAttrs = [...names].join(' ');
+    element.setAttribute(attribute, key);
+    return element;
+  };
   const editor = node('scene-editor');
   const composition = node('render-composition-controls');
   const objects = editor.querySelector('.render-object-editor');
   function group(id, title, items, help = '') {
     const panel = document.createElement('details'); panel.id = id; panel.className = 'scene-task';
-    const summary = document.createElement('summary'); summary.textContent = title; panel.append(summary);
-    if (help) { const note = document.createElement('p'); note.className = 'scene-task-help'; note.textContent = help; panel.append(note); }
+    const summary = marked(document.createElement('summary'), title); panel.append(summary);
+    if (help) { const note = marked(document.createElement('p'), help); note.className = 'scene-task-help'; panel.append(note); }
     for (const item of items) if (item) panel.append(item);
     return panel;
   }
@@ -24,7 +37,7 @@ window.AtlasSceneWorkspace = {init() {
   scene.id = 'scene-canvas-settings';
   const canvasGuide = scene.querySelector('.side-note');
   wrap('scene-canvas-guide', 'How canvas proportions and units work', [canvasGuide]);
-  scene.querySelector('summary').textContent = 'Canvas, grid and starting layout';
+  marked(scene.querySelector('summary'), 'Canvas, grid and starting layout');
   composition.insertBefore(scene, objects);
   const layers = node('render-layers');
   const layerNotes = [];
@@ -122,12 +135,12 @@ window.AtlasSceneWorkspace = {init() {
   for (const [id, [name, text]] of Object.entries(helpText)) {
     const control = node(id); const label = control.closest('label');
     const oldText = [...label.childNodes].find(part => part.nodeType === Node.TEXT_NODE && part.textContent.trim());
-    if (oldText) oldText.textContent = name + ' ';
+    if (oldText) {oldText.textContent = name + ' '; label.dataset.i18n = name;}
     if (!text) continue;
     // On hover (this page has no hint layer, so a native title), and read
     // with the control for a screen reader.
-    label.title = text;
-    const note = document.createElement('span'); note.id = id + '-help'; note.className = 'sr-only'; note.textContent = text;
+    named(label, 'title', text);
+    const note = marked(document.createElement('span'), text); note.id = id + '-help'; note.className = 'sr-only';
     label.append(note);
     control.setAttribute('aria-describedby', [control.getAttribute('aria-describedby'), note.id].filter(Boolean).join(' '));
   }
@@ -166,11 +179,11 @@ window.AtlasSceneWorkspace = {init() {
   // editor listeners and saved data contracts remain authoritative.
   const authoring = document.createElement('section');
   authoring.id = 'scene-authoring-workspace'; authoring.className = 'scene-authoring-workspace';
-  authoring.setAttribute('aria-label', 'Scene canvas and contextual inspector');
+  named(authoring, 'aria-label', 'Scene canvas and contextual inspector');
   const canvasColumn = document.createElement('section');
-  canvasColumn.className = 'scene-canvas-column'; canvasColumn.setAttribute('aria-label', 'Scene canvas');
+  canvasColumn.className = 'scene-canvas-column'; named(canvasColumn, 'aria-label', 'Scene canvas');
   const toolRail = document.createElement('div'); toolRail.className = 'scene-tool-rail';
-  toolRail.setAttribute('role', 'toolbar'); toolRail.setAttribute('aria-label', 'Canvas tools');
+  toolRail.setAttribute('role', 'toolbar'); named(toolRail, 'aria-label', 'Canvas tools');
   const primaryModes = [
     ['select', 'Select', 'Select, move, resize or rotate artwork'],
     ['place', 'Stamp', 'Place the chosen stamp, shape or imported artwork'],
@@ -185,7 +198,9 @@ window.AtlasSceneWorkspace = {init() {
     const button = document.createElement('button'); button.type = 'button';
     button.className = 'scene-tool-button'; button.dataset.sceneMode = value;
     button.textContent = label; button.dataset.i18n = label;
-    button.setAttribute('aria-label', `${label}: ${description}`);
+    // The name says the tool and what it does; said again with the language.
+    const spoken = () => button.setAttribute('aria-label', t('{tool}: {description}', {tool: t(label), description: t(description)}));
+    spoken(); addEventListener('atlas:interface-language-changed', spoken);
     modeButtons.set(value, button); toolRail.append(button);
   }
   const modeRow = node('render-object-mode').closest('.render-row');
@@ -193,8 +208,8 @@ window.AtlasSceneWorkspace = {init() {
   const kindLabel = node('render-object-kind').closest('label');
   const authoringMarker = document.createTextNode(''); modeRow.before(authoringMarker);
   const modeText = [...modeLabel.childNodes].find(part => part.nodeType === Node.TEXT_NODE && part.textContent.trim());
-  if (modeText) modeText.textContent = 'All canvas tools ';
-  modeLabel.title = 'Also curves, masks and point editing';
+  if (modeText) {modeLabel.dataset.i18n = 'All canvas tools'; modeText.textContent = `${modeLabel.dataset.i18n} `;}
+  named(modeLabel, 'title', 'Also curves, masks and point editing');
   const canvasActions = node('btn-object-add').parentElement;
   canvasActions.classList.add('scene-canvas-actions');
   const canvasStatus = document.createElement('div'); canvasStatus.className = 'scene-canvas-status';
@@ -202,16 +217,16 @@ window.AtlasSceneWorkspace = {init() {
   canvasColumn.append(toolRail, modeRow, modeHelp, node('render-object-viewport'), canvasActions, canvasStatus);
 
   const inspector = document.createElement('aside'); inspector.id = 'scene-contextual-inspector';
-  inspector.className = 'scene-contextual-inspector'; inspector.setAttribute('aria-label', 'Contextual inspector');
+  inspector.className = 'scene-contextual-inspector'; named(inspector, 'aria-label', 'Contextual inspector');
   // The shared object panel's head: kind, name (here the open tab), one line
   // of detail (what is selected), and the close last.
-  const inspectorTitle = document.createElement('strong'); inspectorTitle.id = 'scene-inspector-title'; inspectorTitle.textContent = 'Selection';
+  const inspectorTitle = document.createElement('strong'); inspectorTitle.id = 'scene-inspector-title'; marked(inspectorTitle, 'Selection');
   const inspectorSummary = document.createElement('small'); inspectorSummary.id = 'scene-inspector-summary';
   inspectorSummary.className = 'scene-inspector-summary'; inspectorSummary.setAttribute('role', 'status');
   const inspectorHead = objectPanel.head(document, {panelName: 'Inspector', name: inspectorTitle,
     detail: inspectorSummary, className: 'scene-inspector-head'});
   const tabs = document.createElement('div'); tabs.className = 'scene-inspector-tabs'; tabs.setAttribute('role', 'tablist');
-  tabs.setAttribute('aria-label', 'Inspector context');
+  named(tabs, 'aria-label', 'Inspector context');
   const panelSpecs = [
     ['tool', 'Tool', 'Choose artwork and adjust the active drawing tool.'],
     ['selection', 'Objects', 'Find and select artwork, including hidden or locked objects.'],
@@ -222,11 +237,11 @@ window.AtlasSceneWorkspace = {init() {
   const inspectorPanels = new Map(), inspectorTabs = new Map();
   for (const [key, label, description] of panelSpecs) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'scene-inspector-tab';
-    button.dataset.sceneInspector = key; button.textContent = label; button.setAttribute('role', 'tab');
-    button.setAttribute('aria-controls', `scene-inspector-${key}`); button.title = description;
+    button.dataset.sceneInspector = key; marked(button, label); button.setAttribute('role', 'tab');
+    button.setAttribute('aria-controls', `scene-inspector-${key}`); named(button, 'title', description);
     const panel = document.createElement('section'); panel.id = `scene-inspector-${key}`;
     panel.className = 'scene-inspector-panel'; panel.dataset.sceneInspectorPanel = key;
-    panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-label', label);
+    panel.setAttribute('role', 'tabpanel'); named(panel, 'aria-label', label);
     tabs.append(button); inspector.append(panel);
     inspectorTabs.set(key, button); inspectorPanels.set(key, panel);
   }
@@ -245,7 +260,7 @@ window.AtlasSceneWorkspace = {init() {
       inspectorTabs.get(name).tabIndex = active ? 0 : -1;
     }
     const spec = panelSpecs.find(row => row[0] === key);
-    inspectorTitle.textContent = spec?.[1] || 'Inspector';
+    marked(inspectorTitle, spec?.[1] || 'Inspector');
     if (focus) inspectorPanels.get(key).querySelector('input:not(:disabled),select:not(:disabled),button:not(:disabled),summary')?.focus();
   }
   for (const [key, button] of inspectorTabs) button.addEventListener('click', () => activateInspector(key, {focus: true}));
@@ -297,10 +312,13 @@ window.AtlasSceneWorkspace = {init() {
     if (node('render-room-use-row')) node('render-room-use-row').hidden = currentMode !== 'room';
     if (node('render-dungeon-row')) node('render-dungeon-row').hidden = currentMode !== 'room';
     if (node('render-area-kind-row')) node('render-area-kind-row').hidden = !['polygon', 'curve-polygon'].includes(currentMode);
-    const selectedText = node('render-object-count').textContent.match(/\d+ selected/)?.[0] || 'No objects selected';
-    const selectedCount = Number(selectedText.match(/\d+/)?.[0] || 0);
+    // render-objects.js writes the count in the reader's language and the
+    // number selected beside it.
+    const selectedCount = Number(node('render-object-count').dataset.selected || 0);
     const activeName = selectedCount ? node('render-object-list').selectedOptions?.[0]?.textContent?.replace(/^✓\s*/, '').replace(/\s+\[[\s\S]*$/, '') || '' : '';
-    inspectorSummary.textContent = `${selectedText}${activeName ? ` · Active: ${activeName}` : ''}.`;
+    inspectorSummary.textContent = !selectedCount ? t('No objects selected.')
+      : activeName ? t('{count} selected · Active: {name}.', {count: selectedCount, name: activeName})
+        : t('{count} selected.', {count: selectedCount});
     if (switchPanel) {
       activateInspector(['select'].includes(currentMode) ? 'selection'
       : ['vertices', 'mask-erase', 'mask-restore'].includes(currentMode) ? 'look'
@@ -349,10 +367,10 @@ window.AtlasSceneWorkspace = {init() {
     if (previewRequested && !node('render-preview-img').classList.contains('hidden')) node('render-preview-img').scrollIntoView({block:'center'});
     previewRequested = false;
   });
-  const finder = document.createElement('section'); finder.className = 'scene-tool-finder'; finder.setAttribute('aria-label','Find scene tools');
-  finder.innerHTML = `<label for="scene-tool-search">Find a tool or setting</label>
-    <input id="scene-tool-search" type="search" placeholder="Try grid, shadows, import or hotspot">
-    <nav aria-label="Scene tasks" class="btn-row"></nav>
+  const finder = document.createElement('section'); finder.className = 'scene-tool-finder'; named(finder, 'aria-label', 'Find scene tools');
+  finder.innerHTML = `<label for="scene-tool-search" data-i18n="Find a tool or setting">Find a tool or setting</label>
+    <input id="scene-tool-search" type="search" placeholder="Try grid, shadows, import or hotspot" data-i18n-attrs="placeholder">
+    <nav aria-label="Scene tasks" class="btn-row" data-i18n-attrs="aria-label"></nav>
     <p id="scene-search-status" role="status"></p><div id="scene-search-results"></div>`;
   node('render-studio').before(finder);
   // The canvas is the scene editor's primary surface. Keep it inside Render
@@ -360,7 +378,7 @@ window.AtlasSceneWorkspace = {init() {
   // moving it ahead of document metadata and the less frequent task panels.
   node('render-studio').querySelector('.render-studio-body').prepend(authoring);
   const backToTools = document.createElement('button'); backToTools.type = 'button';
-  backToTools.className = 'btn btn-ghost'; backToTools.textContent = 'Back to scene tools';
+  backToTools.className = 'btn btn-ghost'; marked(backToTools, 'Back to scene tools');
   node('render-preview-img').closest('.hotspot-stage').after(backToTools);
   backToTools.addEventListener('click', () => {node('scene-tool-search').focus(); finder.scrollIntoView({block:'start'});});
   function reveal(target) {
@@ -385,7 +403,7 @@ window.AtlasSceneWorkspace = {init() {
     }
   }
   for (const [title, target] of [['Canvas & grid',scene],['Draw & arrange',inspector],['Text',caption],['Layers & style',look],['Connect scenes',navigation],['Export',exportPanel]]) {
-    const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost'; button.textContent = title;
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost'; marked(button, title);
     button.addEventListener('click', () => reveal(target)); finder.querySelector('nav').append(button);
   }
   function search() {
@@ -401,8 +419,8 @@ window.AtlasSceneWorkspace = {init() {
       const name = text(element);
       // A control in the inspector is under its tab there, not under a task.
       const panel = element.closest('[data-scene-inspector-panel]')?.dataset.sceneInspectorPanel;
-      const task = panel ? `Inspector · ${panelSpecs.find(row => row[0] === panel)?.[1] || panel}`
-        : element.closest('.scene-task')?.querySelector(':scope > summary')?.textContent || 'Saved maps';
+      const task = panel ? `${t('Inspector')} · ${t(panelSpecs.find(row => row[0] === panel)?.[1] || panel)}`
+        : element.closest('.scene-task')?.querySelector(':scope > summary')?.textContent || t('Saved maps');
       if (!name || !query.split(/\s+/).every(word => (name + ' ' + task).toLowerCase().includes(word))) continue;
       // One control is listed once, however many labels lead to it.
       const control = element.tagName === 'LABEL' ? element.control || element.querySelector('input,select,textarea') : null;
@@ -433,7 +451,8 @@ window.AtlasSceneWorkspace = {init() {
       } else listed.set(task + '\n' + name, entry);
       entries.push(entry);
     }
-    node('scene-search-status').textContent = entries.length ? `${entries.length} matches${entries.length > 12 ? '; showing 12.' : '.'}` : 'No matching tool.';
+    node('scene-search-status').textContent = !entries.length ? t('No matching tool.')
+      : entries.length > 12 ? t('{count} matches; showing 12.', {count: entries.length}) : t('{count} matches.', {count: entries.length});
     for (const {element, name, task, where, kind} of entries.slice(0,12)) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost'; button.textContent = [task, where && where !== name ? where : '', kind ? `${name} (${kind})` : name].filter(Boolean).join(' → ');
       button.addEventListener('click', () => reveal(element.tagName === 'SUMMARY' ? element.parentElement : element)); results.append(button);

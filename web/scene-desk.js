@@ -124,7 +124,7 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   // away with the inspector. The saved-map selector also stays in plain sight.
   const history = documents.querySelector('.render-command-history');
   const commands = make('div', 'scene-document-commands btn-row');
-  commands.setAttribute('aria-label', 'Save and edit history');
+  commands.setAttribute('aria-label', t('Save and edit history'));
   commands.append(node('btn-object-undo'), node('btn-object-redo'),
     node('btn-map-document-save'), previewButton);
   header.append(commands);
@@ -134,14 +134,14 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   finder.prepend(node('map-document-select').closest('label'));
   const searchLabel = finder.querySelector('label[for="scene-tool-search"]');
   searchLabel.classList.add('sr-only');
-  node('scene-tool-search').placeholder = 'Find a tool or setting';
+  node('scene-tool-search').placeholder = t('Find a tool or setting');
   const searchResults = make('div', 'scene-search-popover');
   searchResults.append(node('scene-search-status'), node('scene-search-results'));
   finder.append(searchResults);
 
   const sidebar = make('aside', 'scene-task-sidebar');
   sidebar.id = 'scene-task-sidebar';
-  sidebar.setAttribute('aria-label', 'Scene tools and settings');
+  sidebar.setAttribute('aria-label', t('Scene tools and settings'));
   sidebar.append(inspector, composition);
   // A single sidebar can scroll independently of the drawing. The existing
   // task shortcuts reveal their actual fields, without another modal or tab.
@@ -149,7 +149,7 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   authoring.append(sidebar);
   const inspectorToggle = make('button', 'btn btn-ghost scene-inspector-toggle');
   inspectorToggle.type = 'button'; inspectorToggle.id = 'scene-inspector-toggle';
-  inspectorToggle.textContent = 'Inspector';
+  inspectorToggle.textContent = t('Inspector');
   inspectorToggle.setAttribute('aria-controls', `${sidebar.id} ${inspector.id}`);
   function showInspector(show) {
     sidebar.hidden = !show;
@@ -175,13 +175,13 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   const savedMaps = make('details', 'scene-task');
   savedMaps.id = 'scene-saved-maps';
   const savedTitle = document.createElement('summary');
-  savedTitle.textContent = 'Saved maps and versions';
+  savedTitle.textContent = t('Saved maps and versions');
   savedMaps.append(savedTitle, documents);
   composition.append(savedMaps);
   const savedButton = make('button', 'btn btn-ghost');
   savedButton.type = 'button';
   savedButton.setAttribute('aria-controls', savedMaps.id);
-  savedButton.textContent = 'Saved maps';
+  savedButton.textContent = t('Saved maps');
   savedButton.addEventListener('click', () => reveal(savedMaps));
   finder.querySelector('nav').append(savedButton);
   searchResults.addEventListener('click', event => {
@@ -196,7 +196,7 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   canvasActions.prepend(zoom);
   const fullscreen = mountCanvasView({authoring, canvasActions, zoomGroup: zoom});
   const footer = make('footer', 'scene-document-status');
-  footer.setAttribute('aria-label', 'Document status');
+  footer.setAttribute('aria-label', t('Document status'));
   footer.append(node('map-document-status'), node('render-command-history-status'),
     node('render-progress'));
   history.remove(); // Empty presentation wrapper; its controls now live above.
@@ -205,11 +205,11 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   // Preview shares the main drawing space. Connections, fog and export controls
   // remain usable beside it, and the existing preview image still owns its pins.
   const preview = make('section', 'scene-preview-surface');
-  preview.setAttribute('aria-label', 'Scene composition preview');
+  preview.setAttribute('aria-label', t('Scene composition preview'));
   preview.hidden = true;
   const previewHead = make('div', 'scene-preview-head');
   const previewTitle = document.createElement('strong');
-  previewTitle.textContent = 'Composition preview';
+  previewTitle.textContent = t('Composition preview');
   previewHead.append(previewTitle, backToTools);
   const previewBody = make('div', 'scene-preview-body');
   const position = node('render-position-target').closest('label');
