@@ -3876,6 +3876,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 .vector-map-content .atlas-pdf-fields output { color: var(--ink-2); line-height: 1.35; }
 .vector-map-content .atlas-pdf-fields label { min-width: 0; }
 .vector-map-content .atlas-pdf-fields select { width: 100%; min-width: 0; }
+.vector-map-content .vector-map-wait { display: block; margin-top: var(--space-1); color: var(--ink-3); font-size: var(--text-xs); line-height: 1.35; }
+.vector-map-content .vector-map-wait[hidden] { display: none; }
 .vector-map-content #vector-map-intro { margin: 0; }
 .vector-map-layers {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px;

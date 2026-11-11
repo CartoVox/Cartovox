@@ -1109,6 +1109,12 @@
         if (season) season.disabled = !choices.layers?.includes('winds');
         const edges = node('vector-map-edges');
         if (edges) edges.disabled = choices.format !== 'pdf';
+        // A choice that waits on another says which, under it, not only
+        // in a tip a disabled control may never raise.
+        for (const control of [season, edges]) {
+          const why = control && node(`${control.id}-wait`);
+          if (why) why.hidden = !control.disabled;
+        }
         const button = node('btn-vector-map-export');
         const empty = Array.isArray(choices.layers) && !choices.layers.length;
         if (button) {

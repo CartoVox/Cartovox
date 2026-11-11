@@ -183,6 +183,7 @@
     'scene-start-confirm': 'Wait for the place and its history to be read.',
     'terrain-foundation-apply': 'Choose a PNG or JPEG and review its plate regions first.',
     'vector-map-wind-season': 'Tick the winds layer first.',
+    'vector-map-edges': 'Page edges are for PDF: choose PDF as the format to set them.',
     'voxel-whole': 'You are already viewing the whole world.',
     'voxel-region': 'Click the terrain to pick a place first.',
   });

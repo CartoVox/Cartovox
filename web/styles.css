@@ -12915,6 +12915,16 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
     text-decoration: none;
     cursor: not-allowed;
   }
+  /* A disabled select keeps its chevron, in the disabled ink, so it still
+     reads as a choice that waits rather than a box of text (the Vector
+     map dialog's Page edges and Winds, fresh-eyes walkthrough). */
+  #app select:not([multiple]):disabled {
+    background-image: linear-gradient(45deg, transparent 50%, var(--state-disabled-ink) 50%),
+      linear-gradient(135deg, var(--state-disabled-ink) 50%, transparent 50%);
+    background-position: right 14px center, right 10px center;
+    background-size: 4px 4px, 4px 4px;
+    background-repeat: no-repeat;
+  }
   /* A text button has no padding of its own; given the disabled edge it
      needs room inside it, or its words touch the border ("Edit this era"). */
   .text-btn:disabled { padding: 0 var(--space-1); border-radius: var(--r-sm); }
