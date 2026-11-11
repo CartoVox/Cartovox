@@ -75,6 +75,25 @@ This note grows as the work lands.
 - Continent and region maps: an edit nearby that only nudges how rugged the
   map's ground reads no longer rebuilds the whole map; only the parts the
   edit reaches are built again.
+- A stroke painted inside a small region now builds again only the finest
+  tiles it reaches and the rivers it turns, not the whole region: a small
+  stroke near the edge of a 50-mile region updates in about 5 seconds
+  instead of 11, and the rest of the region stays exactly as it was.
+- A landmass that reaches all the way round the world, a band round the
+  planet or a cap over a pole, can now be picked up with Move island and
+  moved north, south, east or west. Moving it east or west keeps it exactly.
+- A kept area on a moved island is now drawn where the island took it, not
+  where it was first drawn.
+- An island moved on a continent or region map now takes its own rocks with
+  it, instead of taking those of the sea floor it is set down on.
+- Sculpting ground under ice, or ground the last ice age's glaciers wore,
+  now rebuilds just the area around the edit instead of the whole world,
+  unless the edit changes the climate over a fjord the glaciers cut. The ice
+  and the glaciers' wear on the edited ground come out within metres of a
+  whole rebuild.
+- A realm redrawn by a local rebuild now keeps the towns its provinces were
+  seated in, so its province borders stay where they were away from the
+  edit.
 
 ## Render Studio
 
