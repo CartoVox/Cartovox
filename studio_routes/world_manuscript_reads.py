@@ -6,6 +6,7 @@ import os
 from collections.abc import Mapping
 
 from studio_routes.parsers import (
+    BinaryResponse,
     FileResponse,
     JsonResponse,
     RouteResponse,
@@ -124,6 +125,25 @@ def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc).strip("'\"")}, 404)
     except (OSError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_tongue_figure(_world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str]) -> RouteResponse:
+    """A tongue's script sheet or the world's tree of tongues, as SVG in the
+    reader's language (world/tongue_script.py figure)."""
+    from world.tongue_script import figure
+    from world.ui_text import language
+
+    tongue = query_value(query, "tongue", "") or ""
+    kind = query_value(query, "kind", "script") or "script"
+    try:
+        body = figure(world_dir, tongue, kind, language(query_value(query, "lang", "en")))
+        return BinaryResponse(body.encode("utf-8"), "image/svg+xml; charset=utf-8",
+                              cache_control="no-store")
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc).strip("'\"")}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": error_text(exc)}, 400)
 
 
 def get_manuscript_links(_world_id: str, world_dir: str, _query: Query,

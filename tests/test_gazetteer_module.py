@@ -346,3 +346,20 @@ def test_a_realms_arms_stand_beside_its_name():
                  named: armed.includes('<h3>Zhargundbar</h3>') };
     """)
     assert result == {"plain": False, "armed": True, "named": True}
+
+
+def test_a_tongue_page_shows_its_script_and_tree_with_a_download():
+    result = _run("""
+        const draw = gazetteer.renderers({ tongueFigureSrc: (kind, tongue) => gazetteer.tongueFigureUrl('w 1', kind, tongue) });
+        const html = draw.dossierHtml({ name: 'Vahlen', sections: [], tongue_figures: [
+          { kind: 'script', tongue: 'tongue:low-varic', title: 'A script for Low Varic', note: 'Invented.', file: 'low-varic-script.svg' },
+          { kind: 'tree', tongue: 'tongue:low-varic', title: 'The family of tongues', note: 'Kin.', file: 'family-of-tongues.svg' },
+          { kind: 'map', tongue: 'tongue:low-varic', title: 'Not a figure' }] });
+        const none = gazetteer.renderers({}).dossierHtml({ name: 'Vahlen', sections: [], tongue_figures: [{ kind: 'tree', tongue: 'x' }] });
+        return { html, none };
+    """)
+    html = result["html"]
+    assert '/api/worlds/w%201/tongues/figure?tongue=tongue%3Alow-varic&amp;kind=script&amp;lang=en' in html
+    assert 'data-ms-section="tongue-script"><summary>A script for Low Varic' in html
+    assert 'data-ms-section="tongue-tree" open>' in html and 'download="family-of-tongues.svg"' in html
+    assert 'Not a figure' not in html and 'tongue-tree' not in result["none"]

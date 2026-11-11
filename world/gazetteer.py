@@ -497,6 +497,15 @@ class _World:
         return self._json("world_summary.json", {}) or {}
 
     @cached_property
+    def tongue_specs(self) -> Dict[str, Any]:
+        """Every family as the generator spells it now, with this world's
+        own tongues and the Lexicon's changes in."""
+        from .names import family_specs, installed_tongues
+        from .tongues import specs_from_world_dir
+        with installed_tongues(specs_from_world_dir(self.dir)):
+            return dict(family_specs())
+
+    @cached_property
     def author_lore(self) -> List[dict]:
         """The author's lore, read once however many dossiers are built."""
         try:
@@ -1397,10 +1406,31 @@ def _person_names(world: _World, language: str, count: int = 8) -> Tuple[List[di
 
 def _tongue_spec(world: _World, language: str) -> Optional[Mapping[str, Any]]:
     """The tongue as the generator spells it now, the Lexicon's changes in."""
-    from .names import family_specs, installed_tongues
-    from .tongues import specs_from_world_dir
-    with installed_tongues(specs_from_world_dir(world.dir)):
-        return family_specs().get(language)
+    return world.tongue_specs.get(language)
+
+
+def _name_build_section(world: _World, bucket: str, fid: str,
+                        lat: Any = None, lon: Any = None) -> Optional[dict]:
+    """How the name was built (world/name_explainer.py): its tongue and the
+    dialect of the hearth nearest the place, each root and where it came
+    from, and how the roots were put together."""
+    from .name_explainer import dialect_near, explain
+    record = (world.etymology.get(bucket) or {}).get(fid) or {}
+    if not isinstance(record, Mapping) or not record.get("lang") or record.get("renamed"):
+        return None
+    lang = str(record["lang"])
+    positions = {sid: (row["lat"], row["lon"]) for sid, row in world.settlements_by_id.items()
+                 if _num(row.get("lat")) is not None and _num(row.get("lon")) is not None}
+    intent = world.names.get("language_intent") or {}
+    near = dialect_near(intent.get("assignments") if isinstance(intent, Mapping) else None,
+                        positions, lang, _num(lat), _num(lon),
+                        lambda a, b, c, d: _haversine_km(a, b, c, d, world.radius_km))
+    dialect = None
+    if near and world.settlements_by_id.get(near["hearth_id"]):
+        dialect = {"hearth": world.settlements_by_id[near["hearth_id"]]["name"],
+                   "loan_from": near.get("loan_from")}
+    steps = explain(record, world.tongue_specs.get(lang), world.tongue_specs, dialect)
+    return _section("name_built", Text("How the name was built"), items=steps, status=DERIVED)
 
 
 def _sound_change_sentences(raw: Any) -> List[Any]:
@@ -1421,17 +1451,33 @@ def _sound_change_sentences(raw: Any) -> List[Any]:
 
 
 def _phrasebook_section(spec: Mapping[str, Any], language: str,
-                        tongue: Mapping[str, Any]) -> Optional[dict]:
+                        tongue: Mapping[str, Any], specs: Mapping[str, Any]) -> Optional[dict]:
     """The tongue's phrasebook (world/phrasebook.py): each phrase in the
     reader's language beside what is said, word for word beneath it. The
     place phrases name the tongue's first hearth."""
     from .phrasebook import phrasebook
     hearths = [str(name) for name in tongue.get("hearth_names") or [] if name]
     place = hearths[0] if hearths else ""
-    book = phrasebook(spec, language, place)
+    book = phrasebook(spec, language, place, specs)
     facts = [_fact(Text(row["key"], place=place), row["phrase"], SUGGESTION, row["gloss"])
              for row in book["phrases"]]
     return _section("phrasebook", Text("Phrasebook"), facts)
+
+
+def _tongue_figures(world: _World, language: str, tongue: Mapping[str, Any]) -> List[dict]:
+    """The pictures a tongue's page shows (GET tongues/figure): a script for
+    flavour, and the family of tongues when it has kin or neighbours."""
+    label = str(tongue.get("label") or language.split(":")[-1].title())
+    slug = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-") or "tongue"
+    rows = [{"kind": "script", "tongue": language, "file": f"{slug}-script.svg",
+             "title": Text("A script for {tongue}", tongue=label),
+             "note": Text("An invented script for flavour, one sign for each of the tongue's sounds.")}]
+    spoken = world.names.get("tongues") or {}
+    if tongue.get("parent") or tongue.get("loans") or len(spoken) > 1:
+        rows.append({"kind": "tree", "tongue": language, "file": "family-of-tongues.svg",
+                     "title": Text("The family of tongues"),
+                     "note": Text("Who descends from whom, and who borrows words from whom.")})
+    return rows
 
 
 def _polar_line_note(biome: str, warmest: Optional[float]) -> str:
@@ -2997,6 +3043,7 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     name_section, pronunciation = _name_section(world, "cities", fid, name)
     dossier["pronunciation"] = pronunciation
     dossier["sections"].append(name_section)
+    dossier["sections"].append(_name_build_section(world, "cities", fid, settlement["lat"], settlement["lon"]))
     dossier["sections"].extend(_climate_sections(world, cell, settlement["lat"], settlement["lon"], data))
 
     # Livelihood
@@ -3539,6 +3586,7 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     name_section, pronunciation = _name_section(world, "realms", fid, str(name))
     dossier["pronunciation"] = pronunciation
     dossier["sections"].append(name_section)
+    dossier["sections"].append(_name_build_section(world, "realms", fid, lat, lon))
     if lore.get("id"):
         dossier["edit"] = {"bucket": "realms", "id": str(lore["id"])}
     facts = []
@@ -3847,7 +3895,8 @@ def _tongue_dossier(world: _World, fid: str) -> Dict[str, Any]:
         "and check it against the sound-alike list of any place it will share a page with.")], status=PROMPT))
     spec = _tongue_spec(world, fid)
     if spec:
-        dossier["sections"].append(_phrasebook_section(spec, fid, tongue))
+        dossier["sections"].append(_phrasebook_section(spec, fid, tongue, world.tongue_specs))
+    dossier["tongue_figures"] = _tongue_figures(world, fid, tongue) if spec else []
     dossier["person_names"], dossier["tongue_label"] = _person_names(world, fid)
     page = world.page_for("root", "Tongues")
     if page:
@@ -3863,6 +3912,7 @@ def _landmark_common(world: _World, dossier: Dict[str, Any], lat: Any, lon: Any,
         name_section, pronunciation = _name_section(world, bucket, fid, name)
         dossier["pronunciation"] = pronunciation
         dossier["sections"].append(name_section)
+        dossier["sections"].append(_name_build_section(world, bucket, fid, lat, lon))
     dossier["sections"].extend(_climate_sections(world, cell, lat, lon))
     dossier["seasons"] = _seasons(world, lat, lon, cell)
     dossier["senses"] = _senses(world, cell, {})

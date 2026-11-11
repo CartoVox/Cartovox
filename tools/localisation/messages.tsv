@@ -16254,3 +16254,23 @@ How much gold?	Wie viel Gold?	Combien d’or ?	¿Cuánto oro?	Quanto ouro?	Ile z
 Go home.	Geht nach Hause.	Rentrez chez vous.	Volved a casa.	Voltem para casa.	Wracajcie do domu.
 Welcome to {place}.	Willkommen in {place}.	Bienvenue à {place}.	Bienvenidos a {place}.	Bem-vindos a {place}.	Witajcie w {place}.
 Long live the lord of {place}!	Lang lebe der Herr von {place}!	Longue vie au seigneur de {place} !	¡Larga vida al señor de {place}!	Viva o senhor de {place}!	Niech żyje władca {place}!
+The {tongue} script	Die Schrift des {tongue}	L’écriture du {tongue}	La escritura del {tongue}	A escrita do {tongue}	Pismo języka {tongue}
+An invented script for flavour, one sign for each of the tongue's sounds.	Eine erfundene Schrift für die Stimmung, ein Zeichen für jeden Laut der Sprache.	Une écriture inventée pour l’ambiance, un signe pour chaque son de la langue.	Una escritura inventada para dar ambiente, un signo por cada sonido de la lengua.	Uma escrita inventada para dar ambiente, um sinal para cada som da língua.	Wymyślone pismo dla klimatu, jeden znak na każdy dźwięk języka.
+Written in it	Darin geschrieben	Écrit avec elle	Escrito en ella	Escrito nela	Zapisane nim
+The family of tongues	Die Familie der Sprachen	La famille des langues	La familia de lenguas	A família de línguas	Rodzina języków
+not spoken here	hier nicht gesprochen	pas parlée ici	no se habla aquí	não falada aqui	nie mówi się nim tutaj
+descends from	stammt ab von	descend de	desciende de	descende de	wywodzi się od
+borrows words from	entlehnt Wörter von	emprunte des mots à	toma palabras de	empresta palavras de	zapożycza słowa od
+A script for {tongue}	Eine Schrift für {tongue}	Une écriture pour {tongue}	Una escritura para {tongue}	Uma escrita para {tongue}	Pismo dla języka {tongue}
+Who descends from whom, and who borrows words from whom.	Wer von wem abstammt und wer von wem Wörter entlehnt.	Qui descend de qui, et qui emprunte des mots à qui.	Quién desciende de quién y quién toma palabras de quién.	Quem descende de quem e quem empresta palavras de quem.	Kto od kogo się wywodzi i kto od kogo zapożycza słowa.
+How the name was built	Wie der Name gebildet wurde	Comment le nom a été formé	Cómo se formó el nombre	Como o nome foi formado	Jak powstała nazwa
+In {tongue}, as it is spoken around {hearth}.	Auf {tongue}, wie es um {hearth} gesprochen wird.	En {tongue}, tel qu’on le parle autour de {hearth}.	En {tongue}, tal como se habla en torno a {hearth}.	Em {tongue}, tal como se fala em torno de {hearth}.	W języku {tongue}, w odmianie z okolic {hearth}.
+In {tongue}.	Auf {tongue}.	En {tongue}.	En {tongue}.	Em {tongue}.	W języku {tongue}.
+That dialect borrows words from {lender}.	Diese Mundart entlehnt Wörter aus dem {lender}.	Ce dialecte emprunte des mots au {lender}.	Ese dialecto toma palabras del {lender}.	Esse dialeto empresta palavras do {lender}.	Ta odmiana zapożycza słowa z języka {lender}.
+{form} “{meaning}” is {parent}’s {was}, changed by {changes}.	{form} „{meaning}“ ist {was} aus dem {parent}, verändert durch {changes}.	{form} « {meaning} » est le {was} du {parent}, changé par {changes}.	{form} «{meaning}» es el {was} del {parent}, cambiado por {changes}.	{form} “{meaning}” é o {was} do {parent}, mudado por {changes}.	{form} „{meaning}” to {was} z języka {parent}, zmienione przez {changes}.
+{form} “{meaning}” is a root of {tongue}.	{form} „{meaning}“ ist eine Wurzel des {tongue}.	{form} « {meaning} » est une racine du {tongue}.	{form} «{meaning}» es una raíz del {tongue}.	{form} “{meaning}” é uma raiz do {tongue}.	{form} „{meaning}” to rdzeń języka {tongue}.
+{form} “{meaning}” is a loanword from {lender}.	{form} „{meaning}“ ist ein Lehnwort aus dem {lender}.	{form} « {meaning} » est un mot emprunté au {lender}.	{form} «{meaning}» es un préstamo del {lender}.	{form} “{meaning}” é um empréstimo do {lender}.	{form} „{meaning}” to zapożyczenie z języka {lender}.
+{form} “{meaning}”.	{form} „{meaning}“.	{form} « {meaning} ».	{form} «{meaning}».	{form} “{meaning}”.	{form} „{meaning}”.
+Put together: {parts} make {stem}.	Zusammengesetzt: {parts} ergeben {stem}.	Assemblés : {parts} donnent {stem}.	Juntas: {parts} forman {stem}.	Juntas: {parts} formam {stem}.	Razem: {parts} dają {stem}.
+{root} is written {stem}.	{root} wird {stem} geschrieben.	{root} s’écrit {stem}.	{root} se escribe {stem}.	{root} escreve-se {stem}.	{root} zapisuje się jako {stem}.
+On the map: {name}.	Auf der Karte: {name}.	Sur la carte : {name}.	En el mapa: {name}.	No mapa: {name}.	Na mapie: {name}.

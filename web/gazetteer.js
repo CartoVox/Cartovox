@@ -62,6 +62,15 @@
     return `/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(String(path).trim())}`;
   }
 
+  /* A tongue's script sheet or the tree of tongues (GET tongues/figure),
+     drawn in the reader's language. */
+  function tongueFigureUrl(worldId, kind, tongue) {
+    if (!worldId || !tongue || !['script', 'tree'].includes(kind)) return null;
+    const language = globalThis.AtlasInterfaceLanguage?.language?.() || 'en';
+    return `/api/worlds/${encodeURIComponent(worldId)}/tongues/figure?tongue=${encodeURIComponent(tongue)}`
+      + `&kind=${kind}&lang=${encodeURIComponent(language)}`;
+  }
+
   /* A region world's own towns and divisions lead: they are the places a
      writer of that region names, not the host planet's. */
   const GAZETTEER_RANK = Object.freeze({
@@ -171,8 +180,8 @@
 
   /* HTML for a dossier and its surroundings. `escapeHtml` is the host's
      escaper; `figureSrc` maps a figure path to a URL or null. */
-  function renderers({ escapeHtml, figureSrc = () => null, canInsertFigure = false, openAll = false,
-                      canAddCharacter = false } = {}) {
+  function renderers({ escapeHtml, figureSrc = () => null, tongueFigureSrc = () => null,
+                      canInsertFigure = false, openAll = false, canAddCharacter = false } = {}) {
     const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
 
     function badgeHtml(status, statuses) {
@@ -248,6 +257,14 @@
       const rows = (figures || []).map(row => ({ ...row, src: figureSrc(row.path) })).filter(row => row.src);
       if (!rows.length) return '';
       return `<details class="ms-section" data-ms-section="figures" open><summary data-i18n="Figures">Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)}${row.kind === 'arms' && !row.insert_path ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.insert_path || row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'} data-i18n="Insert figure">Insert figure</button>`}</figcaption></figure>`).join('')}</details>`;
+    }
+
+    /* A tongue's pictures: its script, folded away until wanted, and the
+       family of tongues it belongs to. Each downloads as SVG for a handout. */
+    function tongueFiguresHtml(rows) {
+      const items = (rows || []).map(row => ({ ...row, src: tongueFigureSrc(row.kind, row.tongue) }))
+        .filter(row => row.src);
+      return items.map(row => `<details class="ms-section" data-ms-section="tongue-${esc(row.kind)}"${row.kind === 'tree' ? ' open' : ''}><summary>${esc(row.title)}</summary><figure class="ms-figure ms-tongue-figure"><img src="${esc(row.src)}" alt="${esc(row.title)}" loading="lazy"><figcaption>${esc(row.note || '')} <a class="btn btn-ghost btn-sm" href="${esc(row.src)}" download="${esc(row.file || 'tongue.svg')}" data-i18n="Download SVG">Download SVG</a></figcaption></figure></details>`).join('');
     }
 
     /* A character's family (world/family.py) as a ladder of generations,
@@ -343,6 +360,7 @@
       parts.push(chipsSectionHtml('connected', t('Connected'), dossier.related, row => row.relation || '', true));
       parts.push(lexiconHtml(dossier.lexicon));
       parts.push(personNamesHtml(dossier));
+      parts.push(tongueFiguresHtml(dossier.tongue_figures));
       parts.push(figuresHtml(dossier.figures));
       parts.push(pagesHtml(dossier.pages));
       for (const text of dossier.caveats || []) parts.push(`<p class="ms-caveat">${esc(text)}</p>`);
@@ -722,6 +740,7 @@
     function paint() {
       return renderers({
         escapeHtml, figureSrc: path => figureUrl(view.worldId, path), canInsertFigure: false, openAll: true,
+        tongueFigureSrc: (kind, tongue) => tongueFigureUrl(view.worldId, kind, tongue),
         canAddCharacter: typeof request === 'function',
       });
     }
@@ -1030,6 +1049,6 @@
     return controller;
   }
 
-  return { create, renderers, searchWorld, gazetteerIdFor, figureUrl, encodePath, revealScrollTop, scrollParent,
+  return { create, renderers, searchWorld, gazetteerIdFor, figureUrl, tongueFigureUrl, encodePath, revealScrollTop, scrollParent,
            revealNode, jumpToSection, GROUPS, STATUS_BADGES };
 }));

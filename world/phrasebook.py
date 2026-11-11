@@ -21,6 +21,7 @@ import re
 from collections import Counter
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from . import sound_changes
 from .tongue_sounds import natural, spell, word_ok
 
 #: (English, the ideas in it, its closing mark). ``{place}`` is a place of
@@ -109,33 +110,50 @@ def invented_word(spec: Mapping[str, Any], key: str, idea: str,
     return word
 
 
-def words(spec: Mapping[str, Any], key: str) -> Dict[str, Dict[str, Any]]:
+def words(spec: Mapping[str, Any], key: str,
+          specs: Optional[Mapping[str, Mapping[str, Any]]] = None) -> Dict[str, Dict[str, Any]]:
     """Every idea the phrasebook uses, with its word and whether it is one
-    of the tongue's roots or invented for the phrasebook."""
+    of the tongue's roots or invented for the phrasebook.
+
+    A daughter tongue (``specs`` holding its parent) says an invented word
+    as its parent's word worn by its own sound changes, so the two
+    phrasebooks are cognate the way their dictionaries are."""
     out: Dict[str, Dict[str, Any]] = {}
     taken = set()
     ideas = [idea for _english, row, _mark in PHRASES for idea in row if not idea.startswith("{")]
+    inherited: Dict[str, Dict[str, Any]] = {}
+    parent = spec.get("parent")
+    if specs and parent in specs and parent != key and spec.get("changes"):
+        inherited = words(specs[parent], parent, specs)
     # The tongue's own roots first, so an invented word never takes one's spelling.
     for idea in ideas:
         own = _own_word(spec, idea)
         if own and idea not in out:
             out[idea] = {"word": own, "root": True}
             taken.add(own)
+    vowels = list((spec.get("sounds") or {}).get("vowels") or sound_changes.DEFAULT_VOWELS)
     for idea in ideas:
-        if idea not in out:
-            out[idea] = {"word": invented_word(spec, key, idea, taken), "root": False}
-            taken.add(out[idea]["word"])
+        if idea in out:
+            continue
+        word = ""
+        if idea in inherited:
+            word = sound_changes.apply(inherited[idea]["word"], spec["changes"], vowels)
+        if len(word) < 2 or word in taken:
+            word = invented_word(spec, key, idea, taken)
+        out[idea] = {"word": word, "root": False}
+        taken.add(word)
     order = list(dict.fromkeys(ideas))
     return {idea: out[idea] for idea in order}
 
 
-def phrasebook(spec: Mapping[str, Any], key: str, place: str = "") -> Dict[str, Any]:
+def phrasebook(spec: Mapping[str, Any], key: str, place: str = "",
+               specs: Optional[Mapping[str, Mapping[str, Any]]] = None) -> Dict[str, Any]:
     """The tongue's phrases and the words they are made of.
 
     ``place`` stands in for ``{place}`` (a capital, say); without one, those
     phrases are left out.
     """
-    vocabulary = words(spec, key)
+    vocabulary = words(spec, key, specs)
     rows: List[Dict[str, Any]] = []
     for english, ideas, mark in PHRASES:
         if "{place}" in ideas and not place:
@@ -153,9 +171,10 @@ def phrasebook(spec: Mapping[str, Any], key: str, place: str = "") -> Dict[str, 
             "meaning_scope": "invented"}
 
 
-def markdown(spec: Mapping[str, Any], key: str, label: str, place: str = "") -> List[str]:
+def markdown(spec: Mapping[str, Any], key: str, label: str, place: str = "",
+             specs: Optional[Mapping[str, Mapping[str, Any]]] = None) -> List[str]:
     """The phrasebook as Markdown lines, for the dictionary export."""
-    book = phrasebook(spec, key, place)
+    book = phrasebook(spec, key, place, specs)
     lines = [f"### Phrases in {label}", "",
              "Word for word, in English order: a sound of the tongue for the table, "
              "not its grammar. Words marked * are the tongue's own roots.", "",

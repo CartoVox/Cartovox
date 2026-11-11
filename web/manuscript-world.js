@@ -205,6 +205,7 @@
       return kit.renderers({
         escapeHtml,
         figureSrc: path => figureSrc(view.worldId, path),
+        tongueFigureSrc: (kind, tongue) => kit.tongueFigureUrl?.(view.worldId, kind, tongue) ?? null,
         canInsertFigure: Boolean(view.chapter),
         canAddCharacter: Boolean(view.worldId),
       });

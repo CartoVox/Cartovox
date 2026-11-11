@@ -713,7 +713,7 @@ def _dictionary_page(view: Mapping[str, Any],
         if spec:
             hearths = family.get("hearths") or []
             lines += phrasebook_lines(spec, family["id"], family["label"],
-                                      str(hearths[0]) if hearths else "")
+                                      str(hearths[0]) if hearths else "", specs)
     return "\n".join(lines).rstrip() + "\n"
 
 

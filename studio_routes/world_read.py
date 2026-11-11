@@ -82,6 +82,7 @@ from studio_routes.world_climate_reads import (
 from studio_routes.world_manuscript_reads import (
     get_gazetteer,
     get_gazetteer_entry,
+    get_tongue_figure,
     get_manuscript,
     get_manuscript_chapter,
     get_manuscript_chapter_figure,
@@ -489,6 +490,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/gazetteer/entry", "gazetteer/entry",
                  get_gazetteer_entry),
     _world_route("/api/worlds/{world_id}/gazetteer", "gazetteer", get_gazetteer),
+    # A tongue's script sheet and the tree of tongues (world/tongue_script.py).
+    _world_route("/api/worlds/{world_id}/tongues/figure", "tongues/figure", get_tongue_figure),
     _world_route("/api/worlds/{world_id}/manuscript/chapter",
                  "manuscript/chapter", get_manuscript_chapter),
     _world_route("/api/worlds/{world_id}/manuscript/history",
