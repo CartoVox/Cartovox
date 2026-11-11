@@ -888,6 +888,13 @@ function saveRealmGrowth() {
   return growthSaves;
 }
 
+/* The era scrubber and its legend, shown only once there is an era to scrub. */
+function showEraControls(el, shown) {
+  el.position?.parentElement?.classList.toggle('hidden', !shown);
+  el.timeline?.classList.toggle('hidden', !shown);
+  el.legend?.closest('section')?.classList.toggle('hidden', !shown);
+}
+
 function renderChronicle() {
   connections?.reconcile();
   dateViews?.render();
@@ -916,6 +923,10 @@ function renderChronicle() {
     el.compare?.closest('.chronicle-compare')?.classList.add('hidden');
     el.changesPanel?.classList.add('hidden');
     el.position.textContent = 'Era 0 of 0'; el.year.textContent = 'Undated';
+    // With no era there is nothing to read along: no "Era 0 of 0" over an
+    // empty slider, no empty legend, and "Edit this era" says why it waits.
+    showEraControls(el, false);
+    if (el.editEra) el.editEra.disabled = true;
     el.events.innerHTML = '';
     if (el.eventsHeading) el.eventsHeading.textContent = 'Events in this era';
     renderReadLine(null);
@@ -927,6 +938,7 @@ function renderChronicle() {
   }
   el.editor?.classList.remove('hidden');
   el.addEra.disabled = false;
+  showEraControls(el, true);
   renderChronicleBranches();
   el.initialize.classList.add('hidden');
   el.sync.classList.remove('hidden');
