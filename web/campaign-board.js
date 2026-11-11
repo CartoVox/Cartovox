@@ -29,6 +29,9 @@
   const LINK_KINDS = [['place', 'Place'], ['pin', 'Story pin'], ['realm', 'Realm'], ['force', 'Regiment or fleet'],
     ['journey', 'Journey'], ['event', 'Chronicle event'], ['scene', 'Manuscript scene']];
   const MAX_LANES = 12, MAX_CARDS = 400, MAX_LINKS = 24;
+  // A progress clock's sizes (world/campaign_board.py CLOCK_SEGMENTS).
+  const CLOCK_SEGMENTS = [4, 6, 8, 12];
+  const SVG_NS = 'http://www.w3.org/2000/svg';
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -43,6 +46,20 @@
     const value = clone(board || {lanes: [], cards: []});
     value.cards = (value.cards || []).map(({date_label: _date, ...card}) => card);
     return value;
+  }
+
+  /* A progress clock drawn as a pie of segments, the filled ones inked. */
+  function clockPie(clock, size = 30) {
+    const segments = Number(clock?.segments) || 0, filled = Number(clock?.filled) || 0;
+    if (!segments) return '';
+    const r = size / 2 - 1.5, c = size / 2;
+    const point = turn => [c + r * Math.sin(turn * 2 * Math.PI), c - r * Math.cos(turn * 2 * Math.PI)];
+    const slices = Array.from({length: segments}, (_, index) => {
+      const [x0, y0] = point(index / segments), [x1, y1] = point((index + 1) / segments);
+      return `<path d="M${c} ${c} L${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z"
+        class="${index < filled ? 'is-filled' : ''}"/>`;
+    }).join('');
+    return `<svg class="campaign-board-clock-pie" xmlns="${SVG_NS}" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true">${slices}</svg>`;
   }
 
   /* The board's cards lane by lane, in each lane's order. */
@@ -197,6 +214,13 @@
           aria-label="${escapeHtml(card.title)}, ${escapeHtml(facts.join(', '))}${author ? `, ${card.player_visible ? t('shown to players') : t('GM only')}` : ''}">
         <span class="campaign-board-card-kind">${escapeHtml(facts.join(' · '))}</span>
         <strong>${escapeHtml(card.title)}</strong>
+        ${card.clock ? `<span class="campaign-board-clock" aria-label="${escapeHtml(t('Clock: {filled} of {segments}', card.clock))}">
+          ${clockPie(card.clock)}<span>${card.clock.filled}/${card.clock.segments}</span>
+          ${author ? `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-clock-back" data-clock-tick="-1" data-clock-card="${escapeHtml(card.id)}"
+              aria-label="${escapeHtml(t('Turn back the clock on {name}', {name: card.title}))}"${card.clock.filled <= 0 ? ' disabled' : ''}>−</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-clock-on" data-clock-tick="1" data-clock-card="${escapeHtml(card.id)}"
+              aria-label="${escapeHtml(t('Advance the clock on {name}', {name: card.title}))}"${card.clock.filled >= card.clock.segments ? ' disabled' : ''}>+</button>` : ''}
+        </span>` : ''}
         ${author ? `<span class="campaign-board-card-meta">${card.player_visible ? t('Shown to players') : t('GM only')}${links ? ` · ${links === 1 ? t('1 link') : t('{count} links', {count: links})}` : ''}</span>
           ${released ? `<span class="campaign-board-card-meta is-released">${released === 1 ? t('A linked place was not found when the world was rebuilt')
             : t('{count} linked places were not found when the world was rebuilt', {count: released})}</span>` : ''}` : ''}
@@ -247,7 +271,8 @@
       if (!author) {
         return `<div class="campaign-board-editor-head"><strong>${escapeHtml(card.title)}</strong>
             <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-done" data-card-done data-i18n="Done">Done</button></div>
-          <p class="side-note" data-keep-note>${escapeHtml([kindLabel(CARD_KINDS, card.kind), card.date_label || ''].filter(Boolean).join(' · '))}</p>
+          <p class="side-note" data-keep-note>${escapeHtml([kindLabel(CARD_KINDS, card.kind), card.date_label || '',
+            card.clock ? t('Clock: {filled} of {segments}', card.clock) : ''].filter(Boolean).join(' · '))}</p>
           <p class="campaign-board-body-text">${escapeHtml(card.body || '')}</p>`;
       }
       const board = current.board;
@@ -272,6 +297,13 @@
         </div>
         <p class="side-note" data-keep-note data-card-date>${escapeHtml(card.date_label || t('No date yet.'))}</p>
         <label class="campaign-table-line"><input type="checkbox" data-card-field="player_visible"${card.player_visible ? ' checked' : ''}> <span data-i18n="Players see this card">Players see this card</span></label>
+        <div class="campaign-board-editor-row">
+          <label class="travel-field"><span data-i18n="Progress clock">Progress clock</span><select data-card-field="clock_segments">
+            <option value=""${card.clock ? '' : ' selected'}>${escapeHtml(t('None'))}</option>${CLOCK_SEGMENTS.map(count =>
+              `<option value="${count}"${card.clock?.segments === count ? ' selected' : ''}>${escapeHtml(t('{count} segments', {count}))}</option>`).join('')}</select></label>
+        </div>
+        ${card.clock ? `<label class="campaign-table-line"><input type="checkbox" data-card-field="clock_session_end"${card.clock.session_end ? ' checked' : ''}>
+          <span data-i18n="Tick at the end of each session">Tick at the end of each session</span></label>` : ''}
         <label class="travel-field"><span data-i18n="Notes">Notes</span>
           <textarea rows="7" maxlength="8000" data-card-field="body" placeholder="Plain text or Markdown. Players read it only if they see the card." data-i18n-attrs="placeholder">${escapeHtml(card.body || '')}</textarea></label>
         <section class="campaign-board-links" aria-label="Linked things" data-i18n-attrs="aria-label">
@@ -528,6 +560,16 @@
       });
 
       lanesHost.addEventListener('click', async event => {
+        const tick = event.target.closest('[data-clock-tick]');
+        if (tick) {
+          const step = Number(tick.dataset.clockTick);
+          const name = active()?.board?.cards.find(row => row.id === tick.dataset.clockCard)?.title || t('The card');
+          editCard(tick.dataset.clockCard, card => {
+            if (!card.clock) return;
+            card.clock.filled = Math.max(0, Math.min(card.clock.segments, card.clock.filled + step));
+          }, step > 0 ? t('The clock on {name} moves on.', {name}) : t('The clock on {name} turns back.', {name}));
+          return;
+        }
         const add = event.target.closest('[data-card-add]');
         if (add) {
           const board = active()?.board;
@@ -651,6 +693,19 @@
           value = value === '' || !Number.isFinite(day) ? null : Math.max(0, day - 1);
         }
         if (field === 'title' && !String(value).trim()) { render(); return; }
+        if (field === 'clock_segments') {
+          const segments = Number(value);
+          editCard(editing, card => {
+            card.clock = segments ? {segments, filled: Math.min(card.clock?.filled || 0, segments),
+              session_end: Boolean(card.clock?.session_end)} : null;
+          }, segments ? t('The card keeps a clock of {count} segments.', {count: segments}) : t('The clock is removed.'));
+          return;
+        }
+        if (field === 'clock_session_end') {
+          editCard(editing, card => { if (card.clock) card.clock.session_end = Boolean(value); },
+            value ? t('The clock ticks at the end of each session.') : t('The clock moves only by hand.'));
+          return;
+        }
         editCard(editing, card => { card[field] = value; },
           field === 'player_visible' ? (value ? t('Players see this card now.') : t('This card is kept from the players.')) : t('Saved.'));
       });
@@ -715,5 +770,5 @@
     return Object.freeze({mount, render, open: () => setOpen(true), close: () => setOpen(false)});
   }
 
-  return {create, moveCard, rebase, playerView, stored, CARD_KINDS, LINK_KINDS};
+  return {create, moveCard, rebase, playerView, stored, clockPie, CARD_KINDS, LINK_KINDS};
 }));

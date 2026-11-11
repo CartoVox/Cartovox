@@ -148,6 +148,20 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-board-card.is-drop-before { box-shadow: 0 -3px 0 var(--accent-hi); }
 .campaign-board-card-kind,
 .campaign-board-card-meta { font-size: var(--text-xs); color: var(--ink-3); }
+/* The campaign's day where the party stands (web/campaign-table.js). */
+.campaign-calendar-line { flex-wrap: wrap; align-items: end; }
+.campaign-today { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.campaign-today:empty { display: none; }
+.campaign-today p { margin: 0; overflow-wrap: anywhere; }
+.campaign-today-feast { color: var(--accent); font-weight: 600; }
+.campaign-today-warning { color: var(--warning); font-weight: 600; }
+.campaign-today-outlook ol { margin: var(--space-1) 0 0; padding-left: var(--space-4); display: grid; gap: var(--space-1); }
+.campaign-today-outlook span { color: var(--ink-3); margin-right: var(--space-1); }
+/* A card's progress clock: a pie of segments and its count. */
+.campaign-board-clock { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--ink-2); }
+.campaign-board-clock .btn { min-width: 0; padding-inline: var(--space-2); }
+.campaign-board-clock-pie path { fill: var(--bg-panel); stroke: var(--ink-3); stroke-width: 1; }
+.campaign-board-clock-pie path.is-filled { fill: var(--accent); }
 .campaign-board-lane-foot { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); }
 .campaign-board-lane-menu > summary { list-style: none; cursor: pointer; }
 .campaign-board-lane-menu > summary::-webkit-details-marker { display: none; }

@@ -272,6 +272,7 @@
   <link rel="stylesheet" href="/map-appearance.css">
   <link rel="stylesheet" href="/place-climate.css">
   <link rel="stylesheet" href="/society.css">
+  <link rel="stylesheet" href="/calendar-designer.css">
   <link rel="stylesheet" href="/map-dock.css">
   <!-- The World map is a fixed creative workspace: a task rail, one bounded
        workbench, and a stable canvas. Loaded after the legacy map chrome so
@@ -6722,6 +6723,7 @@
                 <label>Event view <select id="chronicle-date-view"><option value="timeline" data-i18n="Timeline">Timeline</option><option value="gantt" data-i18n="Gantt">Gantt</option><option value="calendar" data-i18n="Calendar">Calendar</option></select></label>
                 <label>Find events <input id="chronicle-date-search" type="search" placeholder="Title, era, participant" data-i18n-attrs="placeholder"></label>
                 <label id="chronicle-calendar-year-field" hidden>Calendar year <input id="chronicle-calendar-year" type="number" step="1" value="0"></label>
+                <button type="button" id="chronicle-calendars" class="btn btn-ghost btn-sm" data-i18n="Design calendars">Design calendars</button>
               </div>
               <div id="chronicle-date-content"></div>
             </details>
@@ -9976,6 +9978,7 @@
   <script src="name-forge.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="town-services.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="trade-flows.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="calendar-designer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="prose-analysis.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-text.js" defer></script>
   <script src="manuscript-store.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>

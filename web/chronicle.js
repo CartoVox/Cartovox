@@ -1637,6 +1637,11 @@ function setupChronicle() {
   listen(el.growthStart, 'change', saveRealmGrowth);
   listen(el.growthEnd, 'change', saveRealmGrowth);
   listen(el.play, 'click', toggleChroniclePlayback);
+  // The cultures' calendars (web/calendar-designer.js), months and festivals.
+  listen(document.getElementById('chronicle-calendars'), 'click', () => {
+    if (!state.activeWorldId) return;
+    globalThis.AtlasCalendarDesigner?.open({document, fetch: request, worldId: state.activeWorldId, requestConfirmation});
+  });
   listen(el.events, 'click', async event => {
     const connect = event.target?.closest?.('[data-chronicle-connect-event]');
     if (connect) { await connections?.open(connect.dataset.chronicleConnectEvent); return; }

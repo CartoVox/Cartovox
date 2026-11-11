@@ -128,6 +128,14 @@
           </div>
           <button type="button" id="campaign-session-start" class="btn btn-ghost btn-sm"
                   title="Snapshots what the party knows, then opens a new session" data-i18n="Start the next session" data-i18n-attrs="title">Start the next session</button>
+          <div class="campaign-table-line campaign-calendar-line">
+            <label class="campaign-clock-days"><span data-i18n="Calendar">Calendar</span>
+              <select id="campaign-calendar" aria-label="Calendar the clock is read in" data-i18n-attrs="aria-label">
+                <option value="" data-i18n="The world’s own days">The world’s own days</option></select></label>
+            <button type="button" id="campaign-calendar-design" class="btn btn-ghost btn-sm" data-i18n="Design calendars">Design calendars</button>
+          </div>
+          <section id="campaign-today" class="campaign-today" aria-live="polite"></section>
+          <label class="campaign-table-line" data-i18n="Players see today’s weather"><input type="checkbox" id="campaign-weather-shown"> Players see today’s weather</label>
         </div>
         <details class="campaign-disclosure"><summary data-i18n="Sessions">Sessions</summary>
           <div id="campaign-sessions" class="campaign-table-list"></div></details>
@@ -496,6 +504,8 @@
       node('campaign-fog-undo').disabled = !current || !fogHistory.length;
       renderMilitary();
       syncMoveUndo(current);
+      renderCalendars(current);
+      renderToday(current);
     }
 
     function syncMoveUndo(current) {
@@ -602,6 +612,103 @@
 
     const field = input => (input.type === 'checkbox' ? input.checked
       : input.dataset.tokenField === 'supplies_days' ? (input.value === '' ? null : Number(input.value)) : input.value);
+    /* Today on the clock where the party stands (world/campaign_today.py). */
+    const today = {key: '', data: null, pending: null};
+    const calendars = {worldId: null, rows: [], pending: null};
+    const weatherWord = word => (word ? t(word) : '');
+    const temperature = value => `${Number(value).toFixed(0)} °C`;
+
+    function todayKey(current) {
+      const party = (current?.tokens || []).find(row => row.kind === 'party') || (current?.tokens || [])[0];
+      return JSON.stringify([state.activeWorldId, current?.id, current?.clock?.day, current?.clock?.start_day_of_year,
+        current?.calendar || '', party ? [party.lat, party.lon] : null]);
+    }
+
+    function weatherLine(weather) {
+      return t('{sky}, {water}, {temperature}, {wind} from the {direction}', {
+        sky: weatherWord(weather.sky), water: weatherWord(weather.water), temperature: temperature(weather.temperature_c),
+        wind: weatherWord(weather.wind), direction: t(weather.wind_from)});
+    }
+
+    function todayMarkup(data, current) {
+      const author = !playerMode();
+      const parts = [];
+      if (data.festivals?.length) parts.push(`<p class="campaign-today-feast">${escapeHtml(t('Festival today: {names}', {names: data.festivals.join(', ')}))}</p>`);
+      if (!data.weather) {
+        if (author && data.note) parts.push(`<p class="side-note" data-keep-note>${escapeHtml(t(data.note))}</p>`);
+        return parts.join('');
+      }
+      const name = shownName(data.place?.name || '') || t('The party');
+      parts.push(`<p><strong>${escapeHtml(t('Where {name} stands', {name}))}:</strong> ${escapeHtml(weatherLine(data.weather))}</p>`);
+      for (const storm of data.weather.storms || []) {
+        parts.push(`<p class="campaign-today-warning">${escapeHtml(t('Storm warning: {name}, {distance} km away, winds of {speed} m/s.', {
+          name: storm.name || t(storm.kind === 'frontal' ? 'a storm front' : storm.kind), distance: storm.distance_km, speed: storm.wind}))}</p>`);
+      }
+      if (!author) return parts.join('');
+      const outlook = data.outlook || [];
+      if (outlook.length) {
+        const summary = data.outlook_summary;
+        parts.push(`<details class="campaign-today-outlook"><summary>${escapeHtml(t('The next {count} days: {low} to {high}, {wet} wet, {storms} stormy', {
+          count: outlook.length, low: temperature(summary.low_c), high: temperature(summary.high_c), wet: summary.wet_days, storms: summary.storm_days}))}</summary>
+          <ol>${outlook.map(row => `<li><span>${escapeHtml(row.date || t('In {count} days', {count: row.in_days}))}</span>
+            ${escapeHtml(weatherLine(row))}${row.storms?.length ? ` · ${escapeHtml(t('storm near'))}` : ''}</li>`).join('')}</ol></details>`);
+      }
+      if (data.festivals_ahead?.length) {
+        parts.push(`<p class="side-note" data-keep-note>${escapeHtml(data.festivals_ahead.slice(0, 4).map(row =>
+          t('{name} in {count} days', {name: row.name, count: row.in_days})).join(' · '))}</p>`);
+      }
+      parts.push(`<p class="side-note" data-keep-note>${escapeHtml(t('The saved year’s weather for this day at this place, and the seeded year’s storms: never a forecast.'))}</p>`);
+      return parts.join('');
+    }
+
+    function renderToday(current) {
+      const host = node('campaign-today');
+      if (!host) return;
+      const shown = node('campaign-weather-shown');
+      if (shown) { shown.checked = Boolean(current?.clock?.weather_shown); shown.disabled = !current; shown.closest('label').hidden = playerMode(); }
+      if (!current || !state.activeWorldId || (playerMode() && !current.clock?.weather_shown)) { host.innerHTML = ''; return; }
+      const key = todayKey(current);
+      if (today.key === key && today.data) { host.innerHTML = todayMarkup(today.data, current); return; }
+      if (today.pending === key) return;
+      today.pending = key;
+      request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/campaigns/today?campaign_id=${encodeURIComponent(current.id)}&days=7`)
+        .then(response => response.json().then(body => ({ok: response.ok, body})))
+        .then(({ok, body}) => {
+          if (today.pending !== key) return;
+          today.pending = null;
+          if (!ok) { host.textContent = body.error || ''; return; }
+          Object.assign(today, {key, data: body});
+          if (todayKey(active()) === key) host.innerHTML = todayMarkup(body, active());
+        })
+        .catch(() => { if (today.pending === key) today.pending = null; });
+    }
+
+    /* The calendars the clock may be read in, one per culture. */
+    function renderCalendars(current) {
+      const select = node('campaign-calendar');
+      if (!select) return;
+      select.closest('.campaign-calendar-line').hidden = playerMode();
+      const fill = () => {
+        const chosen = current?.calendar || '';
+        select.innerHTML = `<option value="">${escapeHtml(t('The world’s own days'))}</option>` + calendars.rows.map(row =>
+          `<option value="${escapeHtml(row.id)}"${row.id === chosen ? ' selected' : ''}>${escapeHtml(row.label)}</option>`).join('');
+        select.value = chosen;
+        select.disabled = !current;
+      };
+      fill();
+      if (calendars.worldId === state.activeWorldId || calendars.pending === state.activeWorldId || !state.activeWorldId) return;
+      const worldId = calendars.pending = state.activeWorldId;
+      request(`/api/worlds/${encodeURIComponent(worldId)}/calendars`).then(response => response.json()).then(body => {
+        if (calendars.pending !== worldId) return;
+        const say = globalThis.AtlasInterfaceLanguage?.say;
+        Object.assign(calendars, {worldId, pending: null, rows: (body.calendars || []).map(row => {
+          const name = say ? say(row.i18n?.name, row.name) : row.name;
+          return {id: row.id, label: row.culture_name ? `${row.culture_name} · ${name}` : name};
+        })});
+        if (state.activeWorldId === worldId) renderCalendars(active());
+      }).catch(() => { calendars.pending = null; });
+    }
+
     /* After the clock moves: name whoever has run out of supplies. */
     function suppliesNote(result, said) {
       if (!result) return;
@@ -627,6 +734,30 @@
         const values = {number: session?.number, day: current?.clock_label, previous: (session?.number || 0) - 1};
         if (session) status(session.number > 1 ? t('Session {number} begins on {day}. Session {previous} was kept as a snapshot.', values)
           : t('Session {number} begins on {day}.', values));
+        if (result?.clocks_ticked?.length) {
+          node('campaign-table-status').textContent += ` ${t('Clocks moved on: {names}.', {names: result.clocks_ticked.join(', ')})}`;
+        }
+      });
+      node('campaign-calendar').addEventListener('change', event => {
+        const label = event.target.selectedOptions?.[0]?.textContent || '';
+        command({action: 'set_calendar', calendar: event.target.value},
+          event.target.value ? t('The clock reads in {calendar}.', {calendar: label}) : t('The clock counts the world’s own days.'));
+      });
+      node('campaign-calendar-design').addEventListener('click', () => {
+        const designer = globalThis.AtlasCalendarDesigner;
+        if (!designer || !state.activeWorldId) return;
+        designer.open({document: doc, fetch: request, worldId: state.activeWorldId, requestConfirmation,
+          calendarId: active()?.calendar || calendars.rows[0]?.id || ''});
+      });
+      node('campaign-weather-shown').addEventListener('change', event => {
+        command({action: 'set_clock', weather_shown: event.target.checked},
+          event.target.checked ? t('The players see today’s weather.') : t('Today’s weather is kept from the players.'));
+      });
+      // A saved calendar renames the clock's dates: read the calendars and the campaign again.
+      doc.addEventListener('atlas:calendars-changed', () => {
+        calendars.worldId = null;
+        today.key = '';
+        campaign.load?.({force: true}).catch(() => {}).finally?.(() => render());
       });
       node('campaign-token-add').addEventListener('click', () => {militaryPick = null; arm('token');});
       node('campaign-military-source').addEventListener('change', () => {militaryPick = null; if (tool === 'military') tool = null; syncMilitary(); renderLayer(active());});

@@ -996,6 +996,7 @@
     "id:chronicle-branch-adopt": "button",
     "id:chronicle-branch-delete": "button",
     "id:chronicle-calendar-year": "input",
+    "id:chronicle-calendars": "button",
     "id:chronicle-cancel-event": "button",
     "id:chronicle-compare": "input",
     "id:chronicle-compare-branch": "select",

@@ -1,0 +1,47 @@
+/* The cultures' calendars (web/calendar-designer.js): a dialog of months,
+   weekdays, era and festivals over a footer of saves and downloads. Rows
+   wrap on a narrow window rather than clip their names. */
+.calendar-designer {
+  width: min(980px, calc(100vw - 48px)); max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0; box-sizing: border-box; overflow: hidden;
+  color: var(--ink); background: var(--bg-raised);
+  border: 1px solid var(--line-strong); border-radius: 0;
+  box-shadow: 0 0 0 100vmax var(--overlay-scrim), var(--shadow-3);
+}
+.calendar-designer[open] { display: flex; flex-direction: column; }
+.calendar-designer::backdrop { background: transparent; }
+.calendar-designer .modal-head h2 { margin: 0; }
+.calendar-designer-pick { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); padding: 0 var(--space-4); }
+.calendar-designer-pick label,
+.calendar-designer-name,
+.calendar-designer-grid label,
+.calendar-designer-files label { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
+.calendar-designer-pick p { margin: 0; }
+.calendar-designer-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; align-content: start; gap: var(--space-3);
+}
+.calendar-designer-body h3 { margin: 0 0 var(--space-2); font-size: var(--text-md); }
+.calendar-designer-months,
+.calendar-designer-weekdays { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+.calendar-designer-months li { display: grid; gap: var(--space-1); }
+.calendar-designer-months input,
+.calendar-designer-weekdays input { width: 100%; min-width: 0; box-sizing: border-box; }
+.calendar-designer-months small,
+.calendar-designer-festival small { color: var(--ink-3); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.calendar-designer-weekdays { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
+.calendar-designer-grid { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
+.calendar-designer-grid h3 { flex-basis: 100%; }
+.calendar-designer-grid p { flex-basis: 100%; margin: 0; }
+.calendar-designer-festivals { margin: 0 0 var(--space-2); padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+.calendar-designer-festival { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.calendar-designer-festival input[data-festival-field="name"] { flex: 1 1 12rem; min-width: 0; }
+.calendar-designer-festival input[type="number"] { width: 5rem; }
+.calendar-designer-festival-notes { flex: 1 1 100%; min-width: 0; }
+.calendar-designer-foot { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.calendar-designer-files { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.calendar-designer-files input { width: 6rem; }
+.calendar-designer-foot p { flex-basis: 100%; margin: 0; color: var(--ink-2); font-size: var(--text-sm); }

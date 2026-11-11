@@ -14564,3 +14564,109 @@ Replay	Wiedergabe	Rejouer	Reproducir	Reproduzir	Odtwórz
 Realm growth	Wachstum der Reiche	Croissance des royaumes	Crecimiento de los reinos	Crescimento dos reinos	Wzrost królestw
 Chronicle borders	Grenzen der Chronik	Frontières de la Chronique	Fronteras de la Crónica	Fronteiras da Crónica	Granice Kroniki
 Replay the realms’ growth from their seats over Chronicle’s saved growth years, or the borders this history branch records year by year: its accepted Living History run and its dated conquests, with each year’s events beneath.	Gib das Wachstum der Reiche von ihren Sitzen über die gespeicherten Wachstumsjahre der Chronik wieder, oder die Grenzen, die dieser Geschichtszweig Jahr für Jahr festhält: seinen angenommenen Lauf der Lebendigen Geschichte und seine datierten Eroberungen, mit den Ereignissen jedes Jahres darunter.	Rejouez la croissance des royaumes depuis leurs sièges sur les années de croissance enregistrées de la Chronique, ou les frontières que cette branche d’histoire consigne année après année : son déroulé d’Histoire vivante accepté et ses conquêtes datées, avec les événements de chaque année en dessous.	Reproduce el crecimiento de los reinos desde sus sedes a lo largo de los años de crecimiento guardados en la Crónica, o las fronteras que esta rama de la historia registra año a año: su ejecución aceptada de Historia viva y sus conquistas fechadas, con los sucesos de cada año debajo.	Reproduza o crescimento dos reinos a partir das suas sedes ao longo dos anos de crescimento guardados na Crónica, ou as fronteiras que este ramo da história regista ano a ano: a sua execução aceite de História viva e as suas conquistas datadas, com os acontecimentos de cada ano por baixo.	Odtwórz wzrost królestw od ich siedzib przez zapisane lata wzrostu w Kronice albo granice, które ta gałąź historii zapisuje rok po roku: jej przyjęty przebieg Żywej historii i datowane podboje, z wydarzeniami każdego roku poniżej.
+A change here takes effect when the calendar is saved.	Eine Änderung hier wirkt, sobald der Kalender gespeichert ist.	Une modification ici prend effet à l’enregistrement du calendrier.	Un cambio aquí se aplica al guardar el calendario.	Uma alteração aqui aplica-se ao guardar o calendário.	Zmiana tutaj zadziała po zapisaniu kalendarza.
+Add a festival	Fest hinzufügen	Ajouter une fête	Añadir una festividad	Adicionar uma festividade	Dodaj święto
+Advance the clock on {name}	Uhr von {name} vorrücken	Avancer l’horloge de {name}	Avanzar el reloj de {name}	Avançar o relógio de {name}	Przesuń zegar karty {name} naprzód
+As days outside the months	Als Tage außerhalb der Monate	Comme jours hors des mois	Como días fuera de los meses	Como dias fora dos meses	Jako dni poza miesiącami
+Calendars	Kalender	Calendriers	Calendarios	Calendários	Kalendarze
+Clock: {filled} of {segments}	Uhr: {filled} von {segments}	Horloge : {filled} sur {segments}	Reloj: {filled} de {segments}	Relógio: {filled} de {segments}	Zegar: {filled} z {segments}
+Clocks moved on: {names}.	Weitergerückte Uhren: {names}.	Horloges avancées : {names}.	Relojes que avanzan: {names}.	Relógios que avançaram: {names}.	Zegary przesunięte: {names}.
+Close Calendars	Kalender schließen	Fermer les calendriers	Cerrar los calendarios	Fechar os calendários	Zamknij kalendarze
+Close without saving	Ohne Speichern schließen	Fermer sans enregistrer	Cerrar sin guardar	Fechar sem guardar	Zamknij bez zapisywania
+Close without saving?	Ohne Speichern schließen?	Fermer sans enregistrer ?	¿Cerrar sin guardar?	Fechar sem guardar?	Zamknąć bez zapisywania?
+Day of {name}	Tag von {name}	Jour de {name}	Día de {name}	Dia de {name}	Dzień święta {name}
+Days outside	Tage außerhalb	Jours hors des mois	Días fuera	Dias de fora	Dni poza miesiącami
+Days the months leave over	Tage, die die Monate übrig lassen	Jours que les mois laissent	Días que sobran de los meses	Dias que os meses deixam	Dni, które zostają poza miesiącami
+Design calendars	Kalender gestalten	Concevoir les calendriers	Diseñar calendarios	Desenhar calendários	Projektuj kalendarze
+Downloading the saved calendar; save first to include your changes.	Der gespeicherte Kalender wird heruntergeladen; speichere zuerst, um deine Änderungen aufzunehmen.	Téléchargement du calendrier enregistré ; enregistrez d’abord pour inclure vos modifications.	Se descarga el calendario guardado; guarda primero para incluir tus cambios.	A transferir o calendário guardado; guarde primeiro para incluir as suas alterações.	Pobierany jest zapisany kalendarz; najpierw zapisz, aby uwzględnić zmiany.
+Every month	Jeden Monat	Chaque mois	Cada mes	Todos os meses	Co miesiąc
+Every year	Jedes Jahr	Chaque année	Cada año	Todos os anos	Co roku
+Festival name	Name des Festes	Nom de la fête	Nombre de la festividad	Nome da festividade	Nazwa święta
+Festival today: {names}	Heute ist Fest: {names}	Fête aujourd’hui : {names}	Festividad hoy: {names}	Festividade hoje: {names}	Dziś święto: {names}
+First year	Erstes Jahr	Première année	Primer año	Primeiro ano	Pierwszy rok
+How often {name} is kept	Wie oft {name} begangen wird	Fréquence de {name}	Con qué frecuencia se celebra {name}	Com que frequência se celebra {name}	Jak często obchodzi się {name}
+In the last month	Im letzten Monat	Dans le dernier mois	En el último mes	No último mês	W ostatnim miesiącu
+In {count} days	In {count} Tagen	Dans {count} jours	Dentro de {count} días	Daqui a {count} dias	Za {count} dni
+Kind of festival	Art des Festes	Type de fête	Tipo de festividad	Tipo de festividade	Rodzaj święta
+Made again from the tongue.	Neu aus der Sprache erstellt.	Refait à partir de la langue.	Rehecho a partir de la lengua.	Refeito a partir da língua.	Utworzono ponownie z języka.
+Made from the {tongue} tongue and the year at the culture’s hearth. Change anything and save it to keep it.	Aus der Sprache {tongue} und dem Jahr am Herd des Volkes erstellt. Ändere etwas und speichere, um es zu behalten.	Fait à partir de la langue {tongue} et de l’année au foyer du peuple. Modifiez ce que vous voulez et enregistrez pour le garder.	Hecho a partir de la lengua {tongue} y del año en el hogar del pueblo. Cambia lo que quieras y guárdalo para conservarlo.	Feito a partir da língua {tongue} e do ano no lar do povo. Altere o que quiser e guarde para o manter.	Utworzony z języka {tongue} i roku w ognisku ludu. Zmień, co chcesz, i zapisz, aby zachować.
+Make it again	Neu erstellen	Refaire	Rehacer	Refazer	Utwórz ponownie
+Make it again from the tongue	Neu aus der Sprache erstellen	Refaire à partir de la langue	Rehacer a partir de la lengua	Refazer a partir da língua	Utwórz ponownie z języka
+Make {name} again from the tongue?	{name} neu aus der Sprache erstellen?	Refaire {name} à partir de la langue ?	¿Rehacer {name} a partir de la lengua?	Refazer {name} a partir da língua?	Utworzyć {name} ponownie z języka?
+Means “{meaning}”	Bedeutet „{meaning}“	Signifie « {meaning} »	Significa «{meaning}»	Significa «{meaning}»	Znaczy „{meaning}”
+Month of {name}	Monat von {name}	Mois de {name}	Mes de {name}	Mês de {name}	Miesiąc święta {name}
+Month {number}	Monat {number}	Mois {number}	Mes {number}	Mês {number}	Miesiąc {number}
+Months	Monate	Mois	Meses	Meses	Miesiące
+New festival	Neues Fest	Nouvelle fête	Nueva festividad	Nova festividade	Nowe święto
+Not saved yet.	Noch nicht gespeichert.	Pas encore enregistré.	Aún no guardado.	Ainda não guardado.	Jeszcze nie zapisano.
+Notes on {name}	Notizen zu {name}	Notes sur {name}	Notas sobre {name}	Notas sobre {name}	Notatki o {name}
+Players see today’s weather	Spieler sehen das heutige Wetter	Les joueurs voient la météo du jour	Los jugadores ven el tiempo de hoy	Os jogadores veem o tempo de hoje	Gracze widzą dzisiejszą pogodę
+Progress clock	Fortschrittsuhr	Horloge de progression	Reloj de progreso	Relógio de progresso	Zegar postępu
+Reading the calendars…	Kalender werden gelesen…	Lecture des calendriers…	Leyendo los calendarios…	A ler os calendários…	Wczytywanie kalendarzy…
+Save calendar	Kalender speichern	Enregistrer le calendrier	Guardar calendario	Guardar calendário	Zapisz kalendarz
+Saved. The campaign clock and the year sheet read it now.	Gespeichert. Die Kampagnenuhr und das Jahresblatt lesen ihn jetzt.	Enregistré. L’horloge de campagne et la feuille de l’année le lisent désormais.	Guardado. El reloj de campaña y la hoja del año ya lo leen.	Guardado. O relógio da campanha e a folha do ano já o leem.	Zapisano. Zegar kampanii i arkusz roku już go odczytują.
+Short form	Kurzform	Forme courte	Forma corta	Forma curta	Skrót
+Simple Calendar (Foundry)	Simple Calendar (Foundry)	Simple Calendar (Foundry)	Simple Calendar (Foundry)	Simple Calendar (Foundry)	Simple Calendar (Foundry)
+Storm warning: {name}, {distance} km away, winds of {speed} m/s.	Sturmwarnung: {name}, {distance} km entfernt, Wind {speed} m/s.	Alerte de tempête : {name}, à {distance} km, vents de {speed} m/s.	Aviso de tormenta: {name}, a {distance} km, vientos de {speed} m/s.	Aviso de tempestade: {name}, a {distance} km, ventos de {speed} m/s.	Ostrzeżenie przed burzą: {name}, {distance} km stąd, wiatr {speed} m/s.
+The calendar could not be reset.	Der Kalender konnte nicht zurückgesetzt werden.	Le calendrier n’a pas pu être réinitialisé.	No se pudo restablecer el calendario.	Não foi possível repor o calendário.	Nie udało się przywrócić kalendarza.
+The calendar could not be saved.	Der Kalender konnte nicht gespeichert werden.	Le calendrier n’a pas pu être enregistré.	No se pudo guardar el calendario.	Não foi possível guardar o calendário.	Nie udało się zapisać kalendarza.
+The calendars could not be read.	Die Kalender konnten nicht gelesen werden.	Les calendriers n’ont pas pu être lus.	No se pudieron leer los calendarios.	Não foi possível ler os calendários.	Nie udało się wczytać kalendarzy.
+The card keeps a clock of {count} segments.	Die Karte führt eine Uhr mit {count} Segmenten.	La carte tient une horloge de {count} segments.	La tarjeta lleva un reloj de {count} segmentos.	O cartão tem um relógio de {count} segmentos.	Karta ma zegar o {count} segmentach.
+The clock counts the world’s own days.	Die Uhr zählt die Tage der Welt.	L’horloge compte les jours du monde.	El reloj cuenta los días del mundo.	O relógio conta os dias do mundo.	Zegar liczy dni świata.
+The clock is removed.	Die Uhr ist entfernt.	L’horloge est retirée.	Se quita el reloj.	O relógio foi removido.	Zegar usunięto.
+The clock moves only by hand.	Die Uhr bewegt sich nur von Hand.	L’horloge n’avance qu’à la main.	El reloj solo avanza a mano.	O relógio só avança à mão.	Zegar przesuwa się tylko ręcznie.
+The clock on {name} moves on.	Die Uhr von {name} rückt vor.	L’horloge de {name} avance.	El reloj de {name} avanza.	O relógio de {name} avança.	Zegar karty {name} przesuwa się naprzód.
+The clock on {name} turns back.	Die Uhr von {name} wird zurückgedreht.	L’horloge de {name} recule.	El reloj de {name} retrocede.	O relógio de {name} recua.	Zegar karty {name} cofa się.
+The clock reads in {calendar}.	Die Uhr zählt nach {calendar}.	L’horloge se lit dans {calendar}.	El reloj se lee en {calendar}.	O relógio lê-se em {calendar}.	Zegar liczy według: {calendar}.
+The clock ticks at the end of each session.	Die Uhr rückt am Ende jeder Sitzung vor.	L’horloge avance à la fin de chaque séance.	El reloj avanza al final de cada sesión.	O relógio avança no fim de cada sessão.	Zegar przesuwa się na końcu każdej sesji.
+The next {count} days: {low} to {high}, {wet} wet, {storms} stormy	Die nächsten {count} Tage: {low} bis {high}, {wet} nass, {storms} stürmisch	Les {count} prochains jours : {low} à {high}, {wet} humides, {storms} orageux	Los próximos {count} días: de {low} a {high}, {wet} húmedos, {storms} con tormenta	Os próximos {count} dias: de {low} a {high}, {wet} húmidos, {storms} com tempestade	Następne {count} dni: od {low} do {high}, mokrych {wet}, burzowych {storms}
+The players see today’s weather.	Die Spieler sehen das heutige Wetter.	Les joueurs voient la météo du jour.	Los jugadores ven el tiempo de hoy.	Os jogadores veem o tempo de hoje.	Gracze widzą dzisiejszą pogodę.
+The saved year’s weather for this day at this place, and the seeded year’s storms: never a forecast.	Das Wetter des gespeicherten Jahres für diesen Tag an diesem Ort und die Stürme des gesetzten Jahres: nie eine Vorhersage.	La météo de l’année enregistrée pour ce jour en ce lieu, et les tempêtes de l’année tirée : jamais une prévision.	El tiempo del año guardado para este día en este lugar y las tormentas del año sembrado: nunca un pronóstico.	O tempo do ano guardado para este dia neste lugar e as tempestades do ano semeado: nunca uma previsão.	Pogoda zapisanego roku na ten dzień w tym miejscu i burze wylosowanego roku: nigdy prognoza.
+The world’s own days	Die Tage der Welt	Les jours du monde	Los días del mundo	Os dias do mundo	Dni świata
+Their name	Ihr Name	Leur nom	Su nombre	O seu nome	Ich nazwa
+Tick at the end of each session	Am Ende jeder Sitzung vorrücken	Avancer à la fin de chaque séance	Avanzar al final de cada sesión	Avançar no fim de cada sessão	Przesuń na końcu każdej sesji
+Today’s weather is kept from the players.	Das heutige Wetter bleibt den Spielern verborgen.	La météo du jour est cachée aux joueurs.	El tiempo de hoy se oculta a los jugadores.	O tempo de hoje fica oculto aos jogadores.	Dzisiejsza pogoda jest ukryta przed graczami.
+Turn back the clock on {name}	Uhr von {name} zurückdrehen	Reculer l’horloge de {name}	Retroceder el reloj de {name}	Recuar o relógio de {name}	Cofnij zegar karty {name}
+Weekday {number}	Wochentag {number}	Jour de la semaine {number}	Día de la semana {number}	Dia da semana {number}	Dzień tygodnia {number}
+Weekdays	Wochentage	Jours de la semaine	Días de la semana	Dias da semana	Dni tygodnia
+What is done on this day	Was an diesem Tag getan wird	Ce que l’on fait ce jour-là	Qué se hace ese día	O que se faz neste dia	Co robi się tego dnia
+Where {name} stands	Wo {name} steht	Là où se tient {name}	Donde está {name}	Onde está {name}	Tam, gdzie stoi {name}
+Year sheet (PDF)	Jahresblatt (PDF)	Feuille de l’année (PDF)	Hoja del año (PDF)	Folha do ano (PDF)	Arkusz roku (PDF)
+Year sheet (SVG)	Jahresblatt (SVG)	Feuille de l’année (SVG)	Hoja del año (SVG)	Folha do ano (SVG)	Arkusz roku (SVG)
+Your calendar, kept with the world through rebuilds.	Dein Kalender, bei Neuaufbauten mit der Welt behalten.	Votre calendrier, conservé avec le monde à chaque reconstruction.	Tu calendario, que se conserva con el mundo al reconstruirlo.	O seu calendário, mantido com o mundo nas reconstruções.	Twój kalendarz, zachowywany ze światem przy przebudowach.
+Your changes to this calendar are not saved.	Deine Änderungen an diesem Kalender sind nicht gespeichert.	Vos modifications de ce calendrier ne sont pas enregistrées.	Tus cambios en este calendario no están guardados.	As suas alterações a este calendário não estão guardadas.	Zmiany w tym kalendarzu nie są zapisane.
+Your names, era and festivals for this calendar are forgotten, and it is made again from the culture’s tongue and hearth.	Deine Namen, Ära und Feste dieses Kalenders werden vergessen, und er wird neu aus Sprache und Herd des Volkes erstellt.	Vos noms, ère et fêtes de ce calendrier sont oubliés, et il est refait à partir de la langue et du foyer du peuple.	Se olvidan tus nombres, era y festividades de este calendario, y se rehace a partir de la lengua y el hogar del pueblo.	Os seus nomes, era e festividades deste calendário são esquecidos, e ele é refeito a partir da língua e do lar do povo.	Twoje nazwy, era i święta tego kalendarza zostaną zapomniane, a kalendarz zostanie utworzony ponownie z języka i ogniska ludu.
+a leap day about every {years} years	ein Schalttag etwa alle {years} Jahre	un jour bissextile environ tous les {years} ans	un día bisiesto cada {years} años más o menos	um dia bissexto a cada {years} anos, aproximadamente	dzień przestępny mniej więcej co {years} lata
+storm near	Sturm in der Nähe	tempête proche	tormenta cerca	tempestade perto	burza w pobliżu
+{count} days outside the months	{count} Tage außerhalb der Monate	{count} jours hors des mois	{count} días fuera de los meses	{count} dias fora dos meses	{count} dni poza miesiącami
+{count} months of {days} days, by agreement	{count} Monate zu {days} Tagen, nach Übereinkunft	{count} mois de {days} jours, par convention	{count} meses de {days} días, por acuerdo	{count} meses de {days} dias, por acordo	{count} miesięcy po {days} dni, umownie
+{count} months, each the moon’s {days} days	{count} Monate, jeder die {days} Tage des Mondes	{count} mois, chacun les {days} jours de la lune	{count} meses, cada uno los {days} días de la luna	{count} meses, cada um os {days} dias da lua	{count} miesięcy, każdy po {days} dni księżyca
+{count} segments	{count} Segmente	{count} segments	{count} segmentos	{count} segmentos	{count} segmentów
+{name} in {count} days	{name} in {count} Tagen	{name} dans {count} jours	{name} dentro de {count} días	{name} daqui a {count} dias	{name} za {count} dni
+{sky}, {water}, {temperature}, {wind} from the {direction}	{sky}, {water}, {temperature}, {wind} aus {direction}	{sky}, {water}, {temperature}, {wind} du {direction}	{sky}, {water}, {temperature}, {wind} del {direction}	{sky}, {water}, {temperature}, {wind} de {direction}	{sky}, {water}, {temperature}, {wind} z kierunku {direction}
+Solstice	Sonnenwende	Solstice	Solsticio	Solstício	Przesilenie
+Equinox	Tagundnachtgleiche	Équinoxe	Equinoccio	Equinócio	Równonoc
+New year	Neujahr	Nouvel an	Año nuevo	Ano novo	Nowy rok
+Sowing	Aussaat	Semailles	Siembra	Sementeira	Siew
+Harvest	Ernte	Moisson	Cosecha	Colheita	Żniwa
+Founding	Gründung	Fondation	Fundación	Fundação	Założenie
+Other	Anderes	Autre	Otra	Outra	Inne
+summer	Sommer	été	verano	verão	lato
+winter	Winter	hiver	invierno	inverno	zima
+Calendar the clock is read in	Kalender, nach dem die Uhr zählt	Calendrier dans lequel se lit l’horloge	Calendario en que se lee el reloj	Calendário em que se lê o relógio	Kalendarz, według którego liczy zegar
+a storm front	eine Sturmfront	un front orageux	un frente de tormenta	uma frente de tempestade	front burzowy
+Place a party token on the map to read the weather where it stands.	Setze einen Gruppenmarker auf die Karte, um das Wetter an seinem Ort zu lesen.	Placez un jeton de groupe sur la carte pour lire la météo là où il se tient.	Coloca una ficha del grupo en el mapa para leer el tiempo donde está.	Coloque uma ficha do grupo no mapa para ler o tempo onde está.	Postaw na mapie żeton drużyny, aby odczytać pogodę w jego miejscu.
+This world has no saved orbit to keep days by.	Diese Welt hat keine gespeicherte Umlaufbahn, nach der Tage gezählt werden.	Ce monde n’a pas d’orbite enregistrée pour compter les jours.	Este mundo no tiene una órbita guardada para contar los días.	Este mundo não tem uma órbita guardada para contar os dias.	Ten świat nie ma zapisanej orbity, według której liczyć dni.
+clear and blustery	klar und böig	clair et venteux	despejado y ventoso	limpo e ventoso	pogodnie i porywiście
+broken cloud	aufgelockerte Bewölkung	nuages épars	nubes dispersas	nuvens dispersas	rozproszone chmury
+overcast	bedeckt	couvert	cubierto	encoberto	pochmurno
+low heavy cloud	tiefe, dichte Wolken	nuages bas et lourds	nubes bajas y densas	nuvens baixas e densas	niskie, ciężkie chmury
+showers	Schauer	averses	chubascos	aguaceiros	przelotne opady
+heavy rain	Starkregen	forte pluie	lluvia intensa	chuva forte	ulewny deszcz
+snow showers	Schneeschauer	averses de neige	chubascos de nieve	aguaceiros de neve	przelotny śnieg
+heavy snow	starker Schneefall	fortes chutes de neige	nevada intensa	neve forte	obfity śnieg
+sleet	Schneeregen	neige fondue	aguanieve	água-neve	deszcz ze śniegiem
+a light breeze	eine leichte Brise	une brise légère	una brisa ligera	uma brisa leve	lekka bryza
+a fresh wind	ein frischer Wind	un vent frais	un viento fresco	um vento fresco	świeży wiatr
+a strong wind	ein starker Wind	un vent fort	un viento fuerte	um vento forte	silny wiatr
+a gale	ein Sturm	un coup de vent	un temporal	um vendaval	wichura
