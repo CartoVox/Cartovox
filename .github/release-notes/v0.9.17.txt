@@ -122,6 +122,10 @@ This note grows as the work lands.
 - Loading a recipe or sharing code into Create on a first visit puts away
   the "How do you want to begin?" question instead of leaving it over the
   loaded sheet.
+- A disc world speaks of its disc throughout: the build dock says the disc
+  map is building or ready, and the Climate Lab's notes describe the disc
+  and its mean rather than a globe's grid. While its globe is being built,
+  Back and Another disc wait until it finishes or is cancelled.
 
 ## Imported and drawn worlds
 
@@ -194,6 +198,13 @@ This note grows as the work lands.
 - At Sketch, where rebuilding the whole world takes no longer than
   rebuilding around the edit, the rebuild review says so and its other
   button reads "Rebuild the whole world, just as fast here".
+- After an edit, a region map's towns, villages and hamlets beyond the
+  edit's reach keep their places and names, even where the region's finer
+  rivers and lakes settle a little differently; only those near the stroke
+  are settled again.
+- Move island picks up an island when pressed on its dry ground below sea
+  level, and carries such hollows with it instead of leaving them behind as
+  sea.
 
 ## Render Studio
 
@@ -488,6 +499,9 @@ This note grows as the work lands.
   stippled dunes. Choose Symbol drawing › Line art under the World map's
   Text and symbols to draw any map look's symbols this way; the choice is
   kept per world.
+- The spaced capitals of region, realm and continent names on continent and
+  region maps are evenly spaced: a narrow I no longer stands in a wide gap,
+  and a broad M or W no longer crowds the letters beside it.
 
 ## Writing, lore and history
 
@@ -613,6 +627,9 @@ This note grows as the work lands.
 - A long dossier, such as a town's, now opens with a row of its section
   titles (The place, Climate, Market, Roads out and so on); click one to
   open that section and jump to it.
+- In the city builder, Generate city on a world's place plans with the name,
+  population and seed you set in the form, instead of quietly putting the
+  place's own population back.
 
 ## Campaigns and the tabletop
 
@@ -715,6 +732,9 @@ This note grows as the work lands.
 - The first piece of finer detail on a continent arrives sooner: about 7
   seconds instead of 9 on a Sketch world, as each tile's ground is built in
   about half the time.
+- A rebuild's time left during the atlas plates counts only the plates it
+  draws again, at the pace this computer drew its own, so a local edit's
+  rebuild no longer quotes many minutes for plates it keeps.
 
 ## Saving, updating and the Library
 
@@ -757,6 +777,10 @@ This note grows as the work lands.
   releases behind hears what this version changed before the older history.
 - The World overview names the version you have open by the day it was saved
   ("Current version, saved 11 Nov") instead of an internal revision code.
+- After an update, edits keep rebuilding just the area they reach whenever
+  the update did not change how CartoVox makes the ground. When it did, the
+  rebuild review says so once ("CartoVox was updated"): the next rebuild
+  solves the whole world, and edits after it are local again.
 
 ## Settings and the app
 

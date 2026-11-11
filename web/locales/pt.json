@@ -5803,6 +5803,7 @@
     "Move {name} to the Trash?": "Mover {name} para o lixo?",
     "Move, zoom and fit the map (when it has focus)": "Mover, ampliar e ajustar o mapa (quando tem o foco)",
     "Moved island": "Ilha mudada",
+    "Moved islands carry their dry ground below sea level with them, and can be picked up there.": "As ilhas deslocadas levam consigo o seu chão seco abaixo do nível do mar e podem ser agarradas aí.",
     "Moved the built island": "Ilha construída movida",
     "Moved to {lane}.": "Movido para {lane}.",
     "Moved {distance}": "Mudada {distance}",
