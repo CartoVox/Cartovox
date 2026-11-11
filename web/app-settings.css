@@ -142,7 +142,9 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
 }
 .app-settings-find-count { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
 .app-settings-find-count:empty { display: none; }
-.app-settings.is-finding .app-settings-tab:not(.has-find-match) { opacity: 0.55; }
+/* Faded by its ink, not its opacity: a section without a match is still a
+   button, and its name must stay readable. */
+.app-settings.is-finding .app-settings-tab:not(.has-find-match) { color: var(--ink-3); }
 .app-settings-tab.has-find-match { color: var(--ink); }
 .app-settings.is-finding .app-settings-panel > :not(h3, .settings-field),
 .app-settings.is-finding .settings-field.is-find-miss { display: none; }
