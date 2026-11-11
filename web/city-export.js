@@ -3,7 +3,8 @@
  * chosen scale (streamed past the browser's canvas limit, or a zip of tiles past 32,768
  * pixels), an SVG drawing, a PDF sheet or A-series poster, a printed city key or street
  * directory (city-key-sheet.js), a Universal VTT battle map with walls and doors, a
- * square battle map picture named with its grid, or GeoJSON.
+ * square battle map picture named with its grid, GeoJSON, or a 3D model (GLB) of its
+ * buildings, walls and ground (cartovox-city-glb.js).
  *
  * Everything is drawn by the tile workers from the same paint operations the map shows
  * (cartovox-city-tiles.js), so an export looks like the screen at its own scale. The
@@ -231,6 +232,14 @@ export function shift(op,dx,dy){
  return {...op,source:{...s,rings:s.rings.map(r=>r.map(([x,y])=>[x+dx,y+dy]))}};
 }
 
+/** A 3D model of `area` (cartovox-city-glb.js): buildings by their storeys and roofs,
+    walls and towers, water and ground, its districts and lots as named nodes. */
+export async function exportGlb(view,{area}){
+ const model=await view.pool.run('glb',{box:area},{priority:5});
+ return {parts:[model.bytes],type:'model/gltf-binary',ext:'glb',label:t('3D model'),
+  buildings:model.buildings,lots:model.lots,triangles:model.triangles};
+}
+
 /* ---- the dialog --------------------------------------------------------------- */
 
 function el(tag,attrs={},...children){
@@ -271,7 +280,7 @@ export function openExportDialog(view,{opener=null}={}){
  dialog?.remove();
  const format=el('select',{id:'city-export-format'},
   option('png','PNG image'),option('svg','SVG drawing'),option('pdf','PDF for print'),option('city-key','City key (PDF)'),option('street-directory','Street directory (PDF)'),
-  option('dd2vtt','Universal VTT battle map'),option('battle-png','Battle map picture (Owlbear, Roll20)'),option('geojson','GeoJSON data'));
+  option('dd2vtt','Universal VTT battle map'),option('battle-png','Battle map picture (Owlbear, Roll20)'),option('geojson','GeoJSON data'),option('glb','3D model (GLB)'));
  for(const added of ADDED.values())format.append(option(added.id,added.label));
  const choice=el('select',{id:'city-export-choice'});
  const choiceName=el('span');
@@ -323,7 +332,7 @@ export function openExportDialog(view,{opener=null}={}){
   const battle=kind==='dd2vtt'||kind==='battle-png';
   rows.grid.hidden=!battle;
   rows.choice.hidden=!added?.choices;
-  rows.furniture.hidden=battle||kind==='geojson'||sheetsOf||!!added;
+  rows.furniture.hidden=battle||kind==='geojson'||kind==='glb'||sheetsOf||!!added;
   area.disabled=battle||sheetsOf;
   if(battle)area.value='view';
   if(sheetsOf)area.value='city';
@@ -353,6 +362,8 @@ export function openExportDialog(view,{opener=null}={}){
    note.textContent=t('The middle of the screen, up to 200 squares a side, with walls from every building and a door on the side facing the street.');
   }else if(kind==='battle-png'){
    note.textContent=t('The middle of the screen in whole squares, up to 200 a side. The file name ends in its columns and rows (as in 49x28), which Owlbear Rodeo and Roll20 read to lay their grid on it.');
+  }else if(kind==='glb'){
+   note.textContent=t('Every building raised by its storeys under its own roof, the town walls and towers, water and the ground, in metres. Districts and lots are named parts of the model.');
   }else note.textContent=t('Water, blocks, streets and buildings in metres, with their ids and names.');
  };
  // Only a value a select still offers comes back.
@@ -394,6 +405,7 @@ export function openExportDialog(view,{opener=null}={}){
    }
    else if(kind==='dd2vtt')out=await exportVtt(view,{area:box,grid:grid.value,signal});
    else if(kind==='battle-png')out=await exportBattlePng(view,{area:box,grid:grid.value,signal});
+   else if(kind==='glb')out=await exportGlb(view,{area:box});
    else if(ADDED.has(kind))out=await ADDED.get(kind).run(view,{area:box,which:area.value,choice:choice.value});
    else out=await exportGeojson(view,{area:box});
    const blob=new Blob(out.parts,{type:out.type}),filename=kind==='battle-png'?`${battleMapName(name,out.squares)}.${out.ext}`:`${name} (${out.label||t(styleFor(view.style).label)}).${out.ext}`;

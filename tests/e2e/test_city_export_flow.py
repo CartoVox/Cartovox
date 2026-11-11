@@ -235,3 +235,29 @@ def test_a_city_key_and_a_street_directory_print_the_plan_with_its_lists(atlas_p
         assert pages == info['pages'] and pages >= 2, (fmt, pages, info)
         assert info['download_name'].endswith(f'({label}).pdf'), info['download_name']
     assert info['streets'] > 10
+
+
+@pytest.mark.viewports('desktop', reason='one real model is the point; one viewport is enough')
+def test_a_walled_city_exports_as_a_3d_model(atlas_page):
+    """Export › 3D model (GLB): the city's buildings, walls and ground as one binary glTF
+    whose districts and lots are named nodes (web/cartovox-city-glb.js, Delta V16)."""
+    import struct
+    page = atlas_page.page
+    base = atlas_page.server.url.rstrip('/')
+    with navigating(atlas_page):
+        page.goto(base + '/city-builder.html')
+    page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-population').fill('8000')
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    status(page, 'Planned ')
+    tiles_settled(page)
+    data, info = export(page, 'glb', area='city')
+    magic, version, length = struct.unpack_from('<III', data, 0)
+    assert magic == 0x46546C67 and version == 2 and length == len(data)
+    size, kind = struct.unpack_from('<II', data, 12)
+    gltf = json.loads(data[20:20 + size])
+    assert kind == 0x4E4F534A and gltf['asset']['version'] == '2.0'
+    names = [node['name'] for node in gltf['nodes']]
+    assert 'Ground' in names and 'Districts' in names
+    assert any(': lot ' in name for name in names)
+    assert info['download_name'].endswith('(3D model).glb') and info['buildings'] > 50, info

@@ -22,6 +22,8 @@
  * {action: 'features', payload: {box, doors, classes}} → GeoJSON FeatureCollection
  * {action: 'oblique', payload: {area, width, height, style, part, labels}} → {pixels, ground, lift, kind},
  *   one part of the tilted view's sheet (cartovox-city-oblique.js sheetPart), transferred
+ * {action: 'glb', payload: {box}} → {bytes, buildings, lots, triangles}: the area as a 3D model
+ *   (cartovox-city-glb.js cityGlb), its bytes transferred
  */
 import {placesWithInset} from './cartovox-city-places.js';
 import {cityKey} from './cartovox-city-key.js';
@@ -30,6 +32,7 @@ import {pick} from './cartovox-city-index.js';
 import {featureId} from './cartovox-city-doc.js';
 import {joinBytes} from './cartovox-city-art-png.js';
 import {sheetPart} from './cartovox-city-oblique.js';
+import {cityGlb} from './cartovox-city-glb.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 let view=null;
@@ -115,6 +118,11 @@ self.onmessage=async event=>{
   if(action==='oblique'){
    const part=sheetPart(view,payload);
    self.postMessage({id,result:part},[part.pixels.buffer,part.ground.buffer,part.lift.buffer,part.kind.buffer]);
+   return;
+  }
+  if(action==='glb'){
+   const model=cityGlb(view,payload);
+   self.postMessage({id,result:model},[model.bytes.buffer]);
    return;
   }
   throw Error('Unknown tile operation.');
