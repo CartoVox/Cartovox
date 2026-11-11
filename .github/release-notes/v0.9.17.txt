@@ -59,6 +59,9 @@ This note grows as the work lands.
   hundred orbits and warns when the set would not last: a moon thrown out,
   pulled away by the sun, torn apart by the planet or colliding with
   another.
+- Installed copies of CartoVox show Low memory's measured memory use when
+  one was recorded for their release, instead of always saying it has not
+  been measured.
 
 ## Imported and drawn worlds
 
@@ -218,6 +221,10 @@ This note grows as the work lands.
   the icosahedron and a turned Stretched map. The finer ground is bent to
   the projection exactly as the map is, and a view across one of the map's
   cuts is drawn on both sides of it.
+- The bound atlas PDF has a Colour choice: Print (CMYK) separates every map
+  and ink for offset printing on coated paper and tells the press which
+  colour profile it was made for, so a print shop can take the file as it
+  is.
 
 ## Writing, lore and history
 
@@ -235,6 +242,12 @@ This note grows as the work lands.
 - A new book's empty page says "Begin the first chapter", and greyed-out
   controls in Write, Atlas and Candidates say which step they are waiting
   for.
+- A place renamed in the Naming studio can be given the year it took its new
+  name, and your books then flag scenes set before that year that already
+  use it, as they do for renames in the Chronicle.
+- After a rebuild, the Naming studio lists the chapters that name a town or
+  place of power the rebuild moved a long way or could not find, under
+  Mentions to check, with the sentence and a button that opens the chapter.
 
 ## Campaigns and the tabletop
 
@@ -298,6 +311,11 @@ This note grows as the work lands.
 - A world opened again after the app restarts shows its World map sooner:
   the drawn courses of its rivers are kept with the world instead of being
   worked out again.
+
+## Saving, updating and the Library
+
+- The Library no longer offers to adopt old folders from before worlds kept
+  a save record; it lists only saved worlds.
 
 ## Settings and the app
 
