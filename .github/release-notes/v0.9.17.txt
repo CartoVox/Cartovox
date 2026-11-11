@@ -2296,6 +2296,34 @@ This note grows as the work lands.
 - The session sheet adds the news the party's town has heard (marked when
   you've told the players), its rumours, its market's price changes and the
   "Since the last session" summary.
+- Borders you redraw in a campaign now change the world around the table. A
+  town inside a territory change belongs to the realm you gave it to, for
+  its news, its harvests and its market's prices. Taking towns from a realm
+  starts a war with it. That war ends half a year after the conquest, or
+  sooner if you hand the land back. A realm that has lost every town fights
+  no more. Conquests, hand-backs and the end of a war all become news that
+  travels like any other.
+- Blockades follow the fleets. A port is blockaded only while an enemy fleet
+  lies off it: your campaign's own fleets where you have placed them,
+  otherwise the fleets' harbours in the world's military lore. Ports are no
+  longer blockaded just because their realm is at war.
+- News you tell the players now shows in each player's own language in
+  player mode.
+- The living world reads much faster once a campaign is open. The Today
+  card's news, prices and rumours, and the "Since the last session" summary,
+  now come back almost at once.
+- A book can follow a campaign's weather. In the Write tab's Style panel,
+  "Weather from a campaign" ties a book to one of the world's campaigns. Its
+  scene cards and chapter weather sheets then meet the storms of that
+  campaign's own years: the scene's year, or the year the campaign's clock
+  stands in.
+- "Write the campaign into the Chronicle", beside the Today card's news,
+  turns your play into history. It adds one Chronicle era named for the
+  campaign. That era holds every battle you applied, every border you redrew
+  and every piece of news you told the players, each dated in the world's
+  calendar and placed on the map. Writing again adds only what is new and
+  keeps any edits you made in the Chronicle. The Chronicle's Undo takes a
+  writing back.
 
 ## The living world
 
