@@ -2939,6 +2939,37 @@ def _drains_text(world: _World, area: Mapping[str, Any], lat: Any, place: str,
     return Joined(parts, "")
 
 
+#: A river this large (m^3 a year, about 1,000 m^3/s) is a great river to a
+#: town on its bank: a highway for boats and a moat.
+GREAT_RIVER_M3YR = 3.15e10
+
+
+def why_here(data: Mapping[str, Any], roads: int = 0) -> List[Text]:
+    """The reasons the ground gives for a town standing where it does,
+    read from its own record as a geographer would: water, harbour,
+    crossroads, soil, farmland and minerals, then how good its ground scores."""
+    reasons: List[Text] = []
+    flow = _num(data.get("discharge_m3yr")) or 0.0
+    if data.get("site_on") == "river":
+        reasons.append(Text("on the bank of a great river") if flow >= GREAT_RIVER_M3YR
+                       else Text("on a river"))
+    if data.get("port"):
+        reasons.append(Text("a sheltered harbour"))
+    elif data.get("coastal"):
+        reasons.append(Text("on the coast"))
+    if roads >= 3:
+        reasons.append(Text("where {count} roads meet", count=roads))
+    if (_num(data.get("soil_fertility")) or 0.0) >= 0.7:
+        reasons.append(Text("fertile soil"))
+    if _num(data.get("hinterland_people")):
+        reasons.append(Text("farmland that feeds about {count} people", count=_fmt(data.get("hinterland_people"))))
+    if (_num(data.get("resource_prospectivity")) or 0.0) >= 0.6:
+        reasons.append(Text("minerals within reach"))
+    if _num(data.get("suitability")) is not None:
+        reasons.append(Text("{share} of the best ground the model scores", share=_pct(data.get("suitability"))))
+    return reasons
+
+
 def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     settlement = world.settlements_by_id.get(fid)
     if not settlement:
@@ -3021,9 +3052,14 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
         facts.append(_fact(Text("Drains"), _drains_text(world, built, settlement["lat"], place, coastal), DERIVED,
                            Text("built ground you described; drains sized for a design storm over it, "
                                 "set against the season's average flow, so overflow is a flooding risk, not a forecast")))
-    if _num(data.get("suitability")) is not None:
-        facts.append(_fact(Text("Why people settled here"), Text("{share} of the best ground the model scores",
-                                                                  share=_pct(data.get("suitability"))), DERIVED))
+    if _num(data.get("population")):
+        facts.append(_fact(Text("People"), Text("about {count}", count=_fmt(data.get("population"))), SUGGESTION,
+                           Text("sized from the farmland nearer to it than to any other place, its market "
+                                "and its trade; a pre-industrial reference, not a census")))
+    roads_here = sum(1 for row in world.routes_by_endpoint.get(fid, []) if row.get("kind") == "road")
+    reasons = why_here(data, roads_here)
+    if reasons:
+        facts.append(_fact(Text("Why people settled here"), Joined(reasons, "; "), DERIVED))
     plan = world.city_plans.get(fid)
     if plan:
         why = str(plan.get("why") or "").rstrip("; ")
