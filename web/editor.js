@@ -967,6 +967,8 @@ class MapEditor {
       this.selectedOperationIndex = this.selectedOperationIndex === index
         ? null : index;
       this.renderPendingList();
+      this.syncLiveCompare();
+      this.renderPreviewSummary();
       this.refreshImmediatePreview();
     });
     this.listen(pendingList, 'mouseover', event => {
@@ -5055,7 +5057,16 @@ class MapEditor {
   syncLive() {
     if (!this.live) return;
     this.live.setOperations(this.liveOperations());
+    this.syncLiveCompare();
     this.layoutLive();
+  }
+
+  /* The Change view with an edit selected in the Edits list shades that
+     edit's own change, before against after (sculpt-live compareEdit). */
+  syncLiveCompare() {
+    const index = this.liveView === 'change' && Number.isInteger(this.selectedOperationIndex)
+      ? this.selectedOperationIndex : null;
+    this.live?.compareEdit?.(index);
   }
 
   liveChanged(state) {
@@ -5416,6 +5427,7 @@ class MapEditor {
       button.setAttribute('aria-pressed',
         String(button.dataset.sculptView === this.liveView));
     });
+    this.syncLiveCompare();
     this.layoutLive();
     this.renderPreviewSummary();
     this.flashFeedback(({
@@ -8554,6 +8566,10 @@ class MapEditor {
       ? editorText('Drawn on the saved map, terrain only. {generator}, so applying re-simulates different ground from its seed and replays your edits onto it.',
         { generator: generator.title })
       : editorText('Drawn on the saved map, terrain only.');
+    if (this.live?.compare) {
+      // The Change view is showing one edit, before against after.
+      statement.textContent = `${editorText('Change shows the selected edit alone: its ground before it against after it. Select it again to see every edit.')} ${statement.textContent}`;
+    }
     if (this.previewApplying) {
       summary.textContent = previewCount === 1
         ? editorText('Applying {count} reviewed change… the live terrain stays until it finishes.', { count: previewCount })

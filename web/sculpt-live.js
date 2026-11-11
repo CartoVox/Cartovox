@@ -201,6 +201,8 @@
       this.ops = [];
       this.opKeys = [];
       this.stroke = null;
+      // One edit's change for the Change view (compareEdit), or null.
+      this.compare = null;
       this.view = 'terrain';
       this.colour = null;
       this.lut = null;
@@ -290,6 +292,7 @@
       this.cancelWater();
       this.committed = null;
       this.stroke = null;
+      this.compare = null;
       this.lut = null;
       this.colour = null;
       this.cells = null;
@@ -341,6 +344,30 @@
         this.recompute();
       }
       this.summaryCache = null;
+    }
+
+    /* One edit's own change, for the Change view: the field after the edit
+       at ``index`` of the pending list less the field before it, so the
+       shading shows what that stroke did and not every edit against the
+       saved ground. Null shows every edit again. Measured again whenever
+       the list changes; an edit no longer in it drops the comparison. */
+    compareEdit(index) {
+      const wanted = Number.isInteger(index) && index >= 0 && index < this.ops.length
+        && this.grid ? this.opKeys[index] : null;
+      if (!wanted && !this.compare) return;
+      if (wanted && this.compare?.key === wanted && this.compare.index === index
+          && this.compare.list === this.opKeys.join('|')) return;
+      if (!wanted) {
+        this.compare = null;
+      } else {
+        const lead = [...this.protections, ...this.ops.slice(0, index)];
+        const before = this.engine.applyOperations(this.grid, this.saved, lead).field;
+        const after = this.engine.applyOperations(this.grid, this.saved,
+          [...lead, this.ops[index]]).field;
+        this.compare = { index, key: wanted, list: this.opKeys.join('|'), before, after };
+      }
+      this.colour = null;
+      this.markDirty(0, this.grid.h - 1);
     }
 
     recompute() {
@@ -781,7 +808,8 @@
           lowWet[i] = wet(i, -1) ? 1 : 0;
           share[i] = woodland ? this.woodlandShare(i) : 0;
           if (change) {
-            const delta = value - this.saved[i];
+            const delta = this.compare ? this.compare.after[i] - this.compare.before[i]
+              : value - this.saved[i];
             const magnitude = Math.abs(delta);
             if (magnitude <= CHANGE_EPSILON_M) colour[o + 3] = 0;
             else {

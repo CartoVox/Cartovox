@@ -110,3 +110,36 @@ def test_the_flood_waits_for_the_field_to_rest(tmp_path):
       setTimeout(() => console.log(JSON.stringify({waiting, code: live.water?.[90 * 360 + 180] ?? null})), 80);
     """)
     assert out == {"waiting": True, "code": 2}
+
+
+def test_the_change_view_can_shade_one_edit_before_against_after(tmp_path):
+    """With an edit selected, the Change view shades that edit's own change
+    (the field after it less the field before it), not every edit against
+    the saved ground; an undone edit drops the comparison."""
+    field = base64.b64encode(field_payload(str(_continent(tmp_path)))).decode()
+    raise_ = {"mode": "stroke", "tool": "raise", "id": "edit_a", "hardness": 1, "strength": 1,
+              "delta_m": 600, "path": [{"lat": 0, "lon": 0}], "radius_km": 300}
+    lower = {**raise_, "id": "edit_b", "tool": "lower", "delta_m": 400,
+             "path": [{"lat": 0, "lon": 20}]}
+    out = _browser({"field": field, "operations": [raise_, lower]}, """
+      const bytes = Buffer.from(data.field, 'base64');
+      const decoded = decodeField(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+      const live = new LiveSculpt({engine});
+      live.adopt(decoded.header, decoded.elevation);
+      live.cancelWater();
+      live.setView('change');
+      live.setOperations(data.operations);
+      const alpha = (r, c) => live.colour[(r * 360 + c) * 4 + 3];
+      live.colourRows(0, live.grid.h - 1);
+      const every = [alpha(90, 180), alpha(90, 200)];
+      live.compareEdit(1);
+      live.colourRows(0, live.grid.h - 1);
+      const one = [alpha(90, 180), alpha(90, 200)];
+      live.setOperations([data.operations[0]]);
+      live.compareEdit(1);
+      console.log(JSON.stringify({every, one, dropped: live.compare === null}));
+      clearTimeout(live.waterTimer);
+    """)
+    assert out["every"][0] > 0 and out["every"][1] > 0
+    assert out["one"][0] == 0 and out["one"][1] > 0
+    assert out["dropped"]
