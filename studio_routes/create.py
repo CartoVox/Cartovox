@@ -53,7 +53,9 @@ def get_briefs() -> JsonResponse:
     """Return every starter brief without changing its response envelope."""
 
     from world.region_effects import catalog as effect_catalog
-    return JsonResponse({"briefs": list_starter_briefs(), "area_effects": effect_catalog()})
+    from world.brief import GENRE_STARTS
+    return JsonResponse({"briefs": list_starter_briefs(), "area_effects": effect_catalog(),
+                         "genres": [dict(row) for row in GENRE_STARTS]})
 
 
 def get_variation_controls() -> JsonResponse:

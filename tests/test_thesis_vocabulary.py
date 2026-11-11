@@ -694,3 +694,24 @@ def test_each_land_shape_example_suggests_its_own_shape():
         shapes = [cue["value"] for cue in reading["cues"]
                   if cue["field"] == "topology.archetype"]
         assert preset in shapes, f"{preset}: read {shapes}"
+
+
+# --- genres to start from -----------------------------------------------------
+
+@pytest.mark.parametrize("genre", B.GENRE_STARTS, ids=lambda row: row["id"])
+def test_a_genre_start_is_written_in_words_the_reader_acts_on(genre):
+    """A genre is a description, so everything it asks for is a suggestion
+    the author sees; one that read as nothing, or argued with itself, would
+    start the author from a world that is not the genre."""
+    reading = B.read_thesis(genre["thesis"])
+    assert reading["strength"] == "strong", genre["id"]
+    assert len(reading["cues"]) >= 5, genre["id"]
+    assert not [echo for echo in reading["echoes"] if not echo["same"]], (
+        f"{genre['id']} contradicts itself")
+
+
+def test_every_genre_start_asks_for_a_different_world():
+    readings = {genre["id"]: frozenset((cue["field"], str(cue["value"]))
+                                       for cue in B.read_thesis(genre["thesis"])["cues"])
+                for genre in B.GENRE_STARTS}
+    assert len(set(readings.values())) == len(readings)

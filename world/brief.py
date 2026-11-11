@@ -3397,6 +3397,44 @@ def compile_brief(raw: Optional[Dict[str, Any]], *, seed: int,
     return cfg, brief, validate_brief(raw)
 
 
+#: Genres to start from. A genre is a mood, not a landform, so each one is a
+#: description written in words the reader acts on: choosing one writes it
+#: into the description and applies its reading, the way "Use an example"
+#: does, and every suggestion it makes is one the author can see and undo.
+GENRE_STARTS: Tuple[Dict[str, str], ...] = (
+    {"id": "high_fantasy", "name": "High fantasy",
+     "thesis": ("Twin continents under towering young mountains, with great "
+                "forests in the west and old, dense river kingdoms in the "
+                "east. Magic is regional, held in places of power. The map "
+                "must show the one pass through the mountains.")},
+    {"id": "sword_and_sandal", "name": "Sword and sandal",
+     "thesis": ("A warm inner sea ringed by city-states, olive groves and "
+                "rugged coastlines, with seafaring fleets on every shore. The "
+                "interior is dry hill country. The map must show the "
+                "straits.")},
+    {"id": "frozen_north", "name": "Frozen north",
+     "thesis": ("A cold world of taiga, fjords and long winters, where "
+                "longships raid along the coasts and sparse holdfasts cling "
+                "to the valleys. The map must show where the ice ends.")},
+    {"id": "archipelago", "name": "Archipelago",
+     "thesis": ("A shattered archipelago of volcanic islands on a warm, "
+                "endless sea, with coral reefs and island traders. Seafaring "
+                "is everything. The map must show which islands can see each "
+                "other.")},
+    {"id": "desert_empire", "name": "Desert empire",
+     "thesis": ("One great continent with a vast arid interior of dunes and "
+                "salt lakes, crossed by caravans between oases. One great "
+                "river feeds an old empire. The map must show how far the "
+                "desert reaches.")},
+    {"id": "alien_world", "name": "Alien world",
+     "thesis": ("A tidally locked world under a red dwarf, wrapped in thick "
+                "air, its seas briny and its land lush with jungles and many "
+                "rivers. Storms circle the day side, and sparse frontier "
+                "peoples settle the twilight. The map must show the twilight "
+                "ring.")},
+)
+
+
 def list_starter_briefs() -> List[Dict[str, Any]]:
     """Every preset's starter brief and example thesis.
 

@@ -1127,6 +1127,13 @@
                 <span data-i18n="Your world in a few sentences">Your world in a few sentences</span>
                 <textarea id="brief-thesis" rows="7" data-create-autofocus placeholder="What the world is, what is scarce or contested, and what the map must show. A warm inner sea binds rival shores; the north is glaciated and difficult. Seafaring cities ring the sea. The map must show the narrow mouth to the ocean." data-i18n-attrs="placeholder"></textarea>
               </label>
+              <!-- Genres to start from (world/brief.py GENRE_STARTS): each
+                   writes a description in words the reader acts on. -->
+              <div id="brief-genres" class="brief-genres" role="group"
+                   aria-labelledby="brief-genres-label" hidden>
+                <span id="brief-genres-label" class="brief-genres-label" data-i18n="Start from a genre">Start from a genre</span>
+                <div id="brief-genre-list" class="brief-genre-list"></div>
+              </div>
               <!-- The vocabulary is a table in the source, so it can print
                    itself. -->
               <div id="brief-vocabulary" class="thesis-vocabulary hidden" aria-live="polite"></div>

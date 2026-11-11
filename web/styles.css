@@ -6339,6 +6339,13 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .brief-field textarea { min-height: 84px; resize: vertical; }
 .brief-thesis-tools { display: flex; justify-content: flex-end; margin: -8px 0 var(--space-2); }
 .brief-thesis-tools .text-btn { padding: 0; }
+/* Start from a genre: one row of quiet chips under the description. */
+.brief-genres { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0 var(--space-3); }
+.brief-genres[hidden] { display: none; }
+.brief-genres-label { font-size: var(--text-sm); color: var(--ink-3); }
+.brief-genre-list { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+.brief-genre-chip { font: inherit; font-size: var(--text-sm); padding: var(--space-1) var(--space-3); border-radius: var(--r-pill); border: 1px solid var(--line); background: transparent; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.brief-genre-chip:hover, .brief-genre-chip:focus-visible { border-color: var(--accent-line); color: var(--accent-hi); }
 .thesis-reading { margin-bottom: var(--space-3); font-size: var(--text-sm); line-height: 1.45; color: var(--ink-3); }
 .thesis-reading:empty { display: none; }
 .thesis-search-contract { margin-top: var(--space-3); padding: 10px; border: 1px solid var(--line); border-radius: 0; font-size: var(--text-base); color: var(--ink-2); }

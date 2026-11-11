@@ -1207,6 +1207,8 @@
           if (!initialized || version !== loadVersion) return null;
           state.briefStarters = data.briefs || [];
           state.briefAreaEffects = data.area_effects || [];
+          state.briefGenres = data.genres || [];
+          renderGenres();
           await context.prepareRestore?.();
           if (!initialized || version !== loadVersion) return null;
           let saved = null;
@@ -2190,10 +2192,7 @@
         const written = String(thesisNode?.value || '').trim();
         const example = exampleThesis(written);
         if (!thesisNode || !example) return false;
-        // Replacing one example with another loses nothing the author wrote.
-        const anExample = (state.briefStarters || [])
-          .some(item => item.example_thesis === written);
-        if (written && !anExample) {
+        if (written && !writtenByApp(written)) {
           const confirmed = await requestConfirmation({
             eyebrow: 'Your world in a few sentences',
             title: 'Replace what you wrote with the example?',
@@ -2204,6 +2203,55 @@
           });
           if (!confirmed) return false;
         }
+        return writeDescription(thesisNode, example);
+      }
+
+      /* Replacing one example or genre with another loses nothing the
+         author wrote. */
+      function writtenByApp(written) {
+        return (state.briefStarters || []).some(item => item.example_thesis === written)
+          || (state.briefGenres || []).some(item => item.thesis === written);
+      }
+
+      /* Start from a genre: its description, written in words the reader
+         acts on, goes into the box and its reading is applied, as an
+         example's is. */
+      async function useGenre(id) {
+        const thesisNode = doc.getElementById?.('brief-thesis');
+        const genre = (state.briefGenres || []).find(item => item.id === id);
+        if (!thesisNode || !genre) return false;
+        const written = String(thesisNode.value || '').trim();
+        if (written && !writtenByApp(written)) {
+          const confirmed = await requestConfirmation({
+            eyebrow: 'Start from a genre',
+            title: 'Replace what you wrote with this genre?',
+            description: 'Its description goes into the box and its '
+              + 'suggestions are applied. What you have written here will be '
+              + 'replaced.',
+            confirmLabel: 'Use this genre',
+          });
+          if (!confirmed) return false;
+        }
+        return writeDescription(thesisNode, genre.thesis);
+      }
+
+      function renderGenres() {
+        const holder = doc.getElementById?.('brief-genres');
+        const list = doc.getElementById?.('brief-genre-list');
+        const genres = state.briefGenres || [];
+        if (!holder || !list) return;
+        holder.hidden = !genres.length;
+        list.innerHTML = genres.map(genre => `<button type="button" class="brief-genre-chip"
+            data-brief-genre="${escapeHtml(genre.id)}" data-tip="${escapeHtml(genre.thesis)}">${
+            escapeHtml(t(genre.name))}</button>`).join('');
+      }
+
+      function onGenreClick(event) {
+        const button = event.target?.closest?.('[data-brief-genre]');
+        if (button) useGenre(button.dataset.briefGenre);
+      }
+
+      async function writeDescription(thesisNode, example) {
         thesisNode.value = example;
         collect();
         updateOverrideCount();
@@ -2330,6 +2378,8 @@
         listen(doc.getElementById?.('brief-thesis-reading'), 'toggle',
           onReadingToggle, true);
         listen(doc.getElementById?.('btn-brief-example'), 'click', useExample);
+        listen(doc.getElementById?.('brief-genre-list'), 'click', onGenreClick);
+        listen(doc.defaultView, 'atlas:interface-language-changed', renderGenres);
         listen(doc.getElementById?.('btn-brief-vocabulary'), 'click', toggleVocabulary);
         listen(doc.getElementById?.('brief-vocabulary'), 'click', onKeywordClick);
         listen(doc.getElementById?.('brief-domestication-hearths'), 'change',
