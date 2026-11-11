@@ -56,6 +56,10 @@
     // (world/craters.py); Size is its rim's radius.
     { id: 'crater', label: 'Crater', crater: true },
   ]);
+  /* The drawn tools Mirror makes again reflected: a range and an island
+     are shapes of the ground; a wall, a river and a built island are one
+     named thing each. */
+  const MIRRORED_DRAWINGS = Object.freeze(['range', 'island']);
   /* How far past its rim a crater reaches (world/craters.py REACH). */
   const CRATER_REACH = 1.6;
   /* The world's own records, placed from the continent: points to click
@@ -239,7 +243,10 @@
     let tool = 'raise';
     const settings = { size: 50, height: 300, target: 200, strength: 0.8,
       craterKind: 'caldera', depthShare: 0.3, keepLake: true,
-      islandShape: 'round', crisp: false, planetRadiusKm: 6371 };
+      islandShape: 'round', crisp: false, planetRadiusKm: 6371,
+      // Mirror (the World map's Sculptor's): off, the equator, or the
+      // meridian through the middle of the map when it was chosen.
+      mirror: 'off', mirrorLon: 0 };
     // Pending edits, in the order made: { bucket, record, preview?, picture?, contours?, summary? }.
     let pending = [];
     let gesture = null;
@@ -376,6 +383,13 @@
           <label class="sculpt-inline-check" id="continent-sculpt-crisp-field" hidden
                  title="${escapeHtml(t("The coast follows the shape exactly, straight sides and sharp corners at every zoom, with none of the natural coast's bays and headlands"))}">
             <input type="checkbox" id="continent-sculpt-crisp"> <span>${escapeHtml(t('Crisp edge'))}</span></label>
+          <label class="continent-field" id="continent-sculpt-mirror-field"
+                 title="${escapeHtml(t('Paint every stroke a second time, reflected across a line on the globe, as one edit'))}"><span>${escapeHtml(t('Mirror'))}</span>
+            <select id="continent-sculpt-mirror">
+              <option value="off">${escapeHtml(t('No mirror'))}</option>
+              <option value="equator">${escapeHtml(t('Across the equator'))}</option>
+              <option value="meridian">${escapeHtml(t("Across the map's middle meridian"))}</option>
+            </select></label>
         </div>
         <p class="continent-sculpt-hint" id="continent-sculpt-hint"></p>
         <div class="continent-sculpt-shape" id="continent-sculpt-shape" hidden>
@@ -525,6 +539,7 @@
         return;
       }
       if (id === 'continent-sculpt-crisp') { settings.crisp = event.target.checked; return; }
+      if (id === 'continent-sculpt-mirror') { setMirror(event.target.value); return; }
       const value = Number(event.target?.value);
       if (!Number.isFinite(value)) return;
       if (id === 'continent-sculpt-depth') {
@@ -537,6 +552,35 @@
       else if (id === 'continent-sculpt-target') settings.target = clamp(value, -6000, 6000);
       else if (id === 'continent-sculpt-strength') settings.strength = clamp(value, 0.05, 1);
       viewer.draw();
+    }
+
+    /* The meridian is the one through the middle of the map as it is
+       framed when Mirror is chosen: the line the author is looking at. */
+    function setMirror(mode) {
+      settings.mirror = ['equator', 'meridian'].includes(mode) ? mode : 'off';
+      if (settings.mirror === 'meridian') {
+        const rect = viewer.canvas()?.getBoundingClientRect?.();
+        const middle = rect && viewer.screenToPlace(rect.width / 2, rect.height / 2);
+        settings.mirrorLon = Math.round(Number(middle?.lon || 0) * 2) / 2;
+      }
+      viewer.draw();
+    }
+
+    /* A point reflected across the mirror's line. */
+    function mirrored(place) {
+      if (settings.mirror === 'equator') return { lat: -place.lat, lon: place.lon };
+      const lon = 2 * settings.mirrorLon - place.lon;
+      return { lat: place.lat, lon: ((lon + 180) % 360 + 360) % 360 - 180 };
+    }
+
+    /* The points reflected, or null with no mirror or when the reflection
+       lies on the line (a stroke along the equator mirrors onto itself). */
+    function mirrorPoints(points) {
+      if (settings.mirror === 'off' || !points?.length) return null;
+      const reflected = points.map(mirrored);
+      const far = reflected.some((place, index) => Math.abs(place.lat - points[index].lat)
+        + Math.abs(place.lon - points[index].lon) > 0.25);
+      return far ? reflected : null;
     }
 
     function onClick(event) {
@@ -677,7 +721,9 @@
       return true;
     }
 
-    async function paintStroke(strokeTool, points) {
+    /* ``twin``: this is the mirror image of the stroke just measured; it
+       joins that stroke's undo step, and falling off the map only says so. */
+    async function paintStroke(strokeTool, points, twin = false) {
       const open = current();
       if (!open) return;
       const edit = toolSpec(strokeTool)?.crater ? {
@@ -692,6 +738,7 @@
         delta_m: settings.height, target_m: settings.target,
       };
       busy = true;
+      let measured = false;
       sync();
       say(words(open).measuring);
       const folds = pending.filter(row => row.record.mode === 'fold').map(row => row.record);
@@ -702,6 +749,10 @@
             step: regionStep(open.info, open.camera.scale, edit.radius_km) })
           : post(route(open, 'continent-sculpt'), { number: open.number, edit, pending: folds }));
         if (current() !== open) return;
+        if (!ok && twin) {
+          say(t('The mirror image falls off this map; only the stroke you painted is kept.'));
+          return;
+        }
         if (!ok) { say(body.error || t('The stroke could not be measured.')); return; }
         const record = prepare('elevation_nudges', body.record);
         const preview = { ...body.preview, delta: decodeDelta(body.preview.delta_f32, body.preview.rows * body.preview.cols) };
@@ -711,7 +762,8 @@
             new Float32Array(preview.delta.length), preview.delta)
           : [];
         pending.push({ bucket: 'elevation_nudges', record, preview, contours, summary: body.summary,
-          picture: changePicture(doc, preview, inks) });
+          picture: changePicture(doc, preview, inks), ...(twin ? { twin: true } : {}) });
+        measured = true;
         const counts = {
           fine: grouped(Math.max(body.summary.fine_raised_m, body.summary.fine_lowered_m)),
           world: grouped(Math.max(body.summary.world_raised_m, body.summary.world_lowered_m), 1),
@@ -729,6 +781,10 @@
         sync();
         viewer.draw();
       }
+      // The reflection runs backwards, as on the World map, so a stroke's
+      // left and right are the mirror image's own.
+      const reflected = measured && !twin && mirrorPoints(points);
+      if (reflected) await paintStroke(strokeTool, reflected.reverse(), true);
     }
 
     // -- moving an island --------------------------------------------------
@@ -1054,6 +1110,12 @@
       } else {
         const { bucket, record } = drawnRecord(drawn, points, settings);
         pending.push({ bucket, record: prepare(bucket, record), points });
+        const reflected = MIRRORED_DRAWINGS.includes(drawn) && mirrorPoints(points);
+        if (reflected) {
+          const twin = drawnRecord(drawn, reflected, settings);
+          pending.push({ bucket: twin.bucket, record: prepare(twin.bucket, twin.record),
+            points: reflected, twin: true });
+        }
         say(words().staged);
       }
       sync();
@@ -1234,7 +1296,8 @@
       if (gesture) { gesture = null; sync(); viewer.draw(); return; }
       if (held && held.row < 0) { held = null; sync(); viewer.draw(); return; }
       if (pending.length) {
-        pending.pop();
+        // A mirrored pair is one step.
+        if (pending.pop().twin && pending.length) pending.pop();
         if (held && held.row >= pending.length) held = null;
         say(t('The last pending edit was taken back.'));
         sync();

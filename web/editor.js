@@ -130,6 +130,10 @@ const SCULPT_TOOL_KEYS = Object.freeze({
 
 // Saved brushes (editor.js saveBrushPreset): kept for every world.
 const BRUSH_PRESETS_KEY = 'cartovox.sculptBrushPresets.v1';
+// The edits Mirror reflects (editor.js mirroredRecord): strokes, peaks,
+// ridges, plateaus, basins, ranges, drawn islands and kept areas.
+const MIRRORED_MODES = Object.freeze(['stroke', 'delta', 'plateau', 'basin', 'range',
+  'island', 'protect']);
 const BRUSH_PRESET_LIMIT = 12;
 
 class MapEditor {
@@ -671,10 +675,8 @@ class MapEditor {
       const chip = event.target?.closest?.('[data-preset]');
       if (chip) this.applyBrushPreset(Number(chip.dataset.preset));
     });
-    this.listen(document.getElementById('editor-steady-select'), 'change', event => {
-      const value = Number(event.target.value);
-      this.brushSteady = Number.isFinite(value) ? Math.max(0, Math.min(0.9, value)) : 0;
-    });
+    this.listen(document.getElementById('editor-steady-select'), 'change',
+      event => this.setBrushSteady(Number(event.target.value)));
     this.listen(document.getElementById('editor-mirror-select'),
       'change', event => this.setBrushMirror(String(event.target.value || 'off')));
     this.listen(document.getElementById('editor-pressure-select'),
@@ -1306,6 +1308,11 @@ class MapEditor {
       controls.add('presets');
       this.renderBrushPresets();
     }
+    // Mirror reflects the shaped edits too: a peak, a range, a plateau, a
+    // drawn island, a kept area, a described region. A built island keeps
+    // its one name, so it has no mirror.
+    if (['shape', 'path', 'region'].includes(profile.kind)) controls.add('mirror');
+    if (profile.built) controls.delete('mirror');
     if (this.islandDrawsOutline()) {
       // A drawn outline has no stretch, turn or coast detail of its own.
       ['aspect', 'bearing', 'irregularity'].forEach(name => controls.delete(name));
@@ -2020,6 +2027,8 @@ class MapEditor {
     if (controls.includes('intensity')) parts.push(editorDisplayUnit('length-m', Number(preset.intensityM), 0));
     else if (controls.includes('target')) parts.push(editorText('to {height}', {
       height: editorDisplayUnit('length-m', Number(preset.targetM), 0) }));
+    if (preset.mirror === 'equator' || preset.mirror === 'meridian') parts.push(editorText('mirrored'));
+    if (Number(preset.steady) > 0) parts.push(editorText('steady'));
     return parts.join(' · ');
   }
 
@@ -2030,7 +2039,11 @@ class MapEditor {
     const preset = { tool, radiusKm: state.radiusKm, intensityM: state.intensityM,
       strength: state.strength, hardness: state.hardness, targetM: state.targetM,
       stepM: state.stepM, scaleKm: state.scaleKm, affect: state.affect,
-      keepCoast: Boolean(state.keepCoast) };
+      keepCoast: Boolean(state.keepCoast), mirror: this.brushMirror,
+      steady: this.brushSteady };
+    // A meridian mirror keeps its own line: the brush paints back across
+    // the meridian it was saved with, wherever the map is framed then.
+    if (this.brushMirror === 'meridian') preset.mirrorLon = this.mirrorMeridian;
     const same = row => JSON.stringify(row) === JSON.stringify(preset);
     const rows = this.readBrushPresets().filter(row => !same(row));
     this.writeBrushPresets([preset, ...rows]);
@@ -2061,6 +2074,12 @@ class MapEditor {
     this.brushKeepCoast = Boolean(preset.keepCoast);
     const keep = document.getElementById('editor-keep-coast');
     if (keep) keep.checked = this.brushKeepCoast;
+    // A brush saved before mirror and steady hand were kept leaves them as
+    // they are; one saved with them sets both.
+    if (typeof preset.mirror === 'string') {
+      this.setBrushMirror(preset.mirror, { meridian: preset.mirrorLon, quiet: true });
+    }
+    if (Number.isFinite(Number(preset.steady))) this.setBrushSteady(Number(preset.steady));
     this.brushChanged();
     this.updateToolControls();
     this.flashFeedback(editorText('Painting with {name}', { name: this.brushPresetName(preset) }));
@@ -2096,24 +2115,46 @@ class MapEditor {
 
   /* ----- mirror ----------------------------------------------------- */
 
-  setBrushMirror(mode) {
+  /* ``options.meridian``: the line a saved brush mirrors across, instead of
+     the middle of the map as it is framed now; ``options.quiet`` says
+     nothing (the saved brush's own message names it). */
+  setBrushMirror(mode, options = {}) {
     this.brushMirror = ['equator', 'meridian'].includes(mode) ? mode : 'off';
     const select = document.getElementById('editor-mirror-select');
     if (select && select.value !== this.brushMirror) select.value = this.brushMirror;
     if (this.brushMirror === 'meridian') {
-      // The meridian through the middle of the map as it is framed now:
-      // the line the author is looking at when they ask for it.
-      const box = document.getElementById('map-container')?.getBoundingClientRect?.();
-      const centre = box && this.mapCoordinate(
-        { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }, true);
-      this.mirrorMeridian = Math.round(Number(centre?.lon || 0) * 2) / 2;
+      const saved = Number(options.meridian);
+      if (options.meridian != null && Number.isFinite(saved)) {
+        this.mirrorMeridian = Math.max(-180, Math.min(180, saved));
+      } else {
+        // The meridian through the middle of the map as it is framed now:
+        // the line the author is looking at when they ask for it.
+        const box = document.getElementById('map-container')?.getBoundingClientRect?.();
+        const centre = box && this.mapCoordinate(
+          { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }, true);
+        this.mirrorMeridian = Math.round(Number(centre?.lon || 0) * 2) / 2;
+      }
       const lon = this.mirrorMeridian;
-      this.flashFeedback(editorText('Mirroring each stroke across {meridian}', {
-        meridian: lon === 0 ? '0°' : `${Math.abs(lon)}° ${lon < 0 ? 'W' : 'E'}` }));
-    } else if (this.brushMirror === 'equator') {
+      if (!options.quiet) {
+        this.flashFeedback(editorText('Mirroring each stroke across {meridian}', {
+          meridian: lon === 0 ? '0°' : `${Math.abs(lon)}° ${lon < 0 ? 'W' : 'E'}` }));
+      }
+    } else if (this.brushMirror === 'equator' && !options.quiet) {
       this.flashFeedback(editorText('Mirroring each stroke across the equator'));
     }
     this.scheduleBrushCursor();
+  }
+
+  setBrushSteady(value) {
+    this.brushSteady = Number.isFinite(value) ? Math.max(0, Math.min(0.9, value)) : 0;
+    const select = document.getElementById('editor-steady-select');
+    if (!select) return;
+    // The nearest of the offered settings shows; the saved share is kept.
+    const options = Array.from(select.options || []);
+    const nearest = options.reduce((best, option) => (
+      Math.abs(Number(option.value) - this.brushSteady)
+        < Math.abs(Number(best?.value) - this.brushSteady) ? option : best), options[0]);
+    if (nearest && select.value !== nearest.value) select.value = nearest.value;
   }
 
   /** ``point`` reflected across the mirror line, or null with no mirror. */
@@ -2127,25 +2168,69 @@ class MapEditor {
     return null;
   }
 
-  /* The stroke reflected, as a new edit: its path runs backwards, so a
-     cliff's raised side, which reflection swaps, is the mirror image's
-     own. None when there is no mirror, or the stroke lies on the line. */
-  mirroredStroke(record) {
-    if (this.brushMirror === 'off' || record?.mode !== 'stroke'
-        || !Array.isArray(record.path) || !record.path.length) return null;
-    const round = value => Math.round(value * 1000) / 1000;
-    const path = record.path.map(node => {
+  /* The edit reflected, as a new edit: its centre, its path, its corners
+     and its direction, whatever the tool drew. A stroke's path runs
+     backwards, so a cliff's raised side, which reflection swaps, is the
+     mirror image's own. None when there is no mirror, the tool has nothing
+     to reflect (a built island keeps its name, a moved island its one
+     landmass), or the edit lies on the line. */
+  mirroredRecord(bucket, record) {
+    if (this.brushMirror === 'off' || !record) return null;
+    if (bucket !== 'elevation_nudges' && bucket !== 'region_briefs') return null;
+    if (bucket === 'elevation_nudges'
+        && !MIRRORED_MODES.includes(record.mode)) return null;
+    const round = value => Math.round(value * 10000) / 10000;
+    const reflect = node => {
       const point = this.mirrorPoint(node);
       return { ...node, lat: round(point.lat), lon: round(point.lon) };
-    }).reverse();
-    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm();
-    const apart = path.some((node, index) => window.AtlasMapGeometry.greatCircleDistanceKm(
-      node, record.path[record.path.length - 1 - index], planet) > Number(record.radius_km || 0) * 0.5);
-    if (!apart) return null;
+    };
     const copy = structuredClone(record);
     delete copy.id;
-    copy.path = path;
-    return window.AtlasSculptPreview.prepareOperation('elevation_nudges', copy);
+    const moved = [];
+    if (Number.isFinite(Number(record.lat)) && Number.isFinite(Number(record.lon))) {
+      Object.assign(copy, reflect({ lat: Number(record.lat), lon: Number(record.lon) }));
+      moved.push([record, copy]);
+    }
+    for (const key of ['path', 'polygon', 'points']) {
+      if (!Array.isArray(record[key]) || !record[key].length) continue;
+      const rows = record[key].map(reflect);
+      const backwards = key === 'path' && record.mode === 'stroke';
+      if (backwards) rows.reverse();
+      copy[key] = rows;
+      const reflected = backwards ? [...rows].reverse() : rows;
+      record[key].forEach((node, index) => moved.push([node, reflected[index]]));
+    }
+    // A range is anchored on its first peak.
+    if (record.mode === 'range' && copy.path?.length) Object.assign(copy, {
+      lat: copy.path[0].lat, lon: copy.path[0].lon });
+    if (Number.isFinite(Number(record.bearing_deg))) {
+      // Across the equator north and south swap; across a meridian east and west.
+      const bearing = this.brushMirror === 'equator'
+        ? 180 - Number(record.bearing_deg) : -Number(record.bearing_deg);
+      copy.bearing_deg = Math.round((((bearing % 360) + 360) % 360) * 100) / 100;
+    }
+    // A described region's name is the author's own for the one they drew;
+    // its twin is named by what CartoVox reads it as.
+    if (bucket === 'region_briefs') copy.name = '';
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371;
+    const reach = Math.max(25, Number(record.radius_km || 0) * 0.5);
+    const apart = moved.some(([a, b]) => window.AtlasMapGeometry.greatCircleDistanceKm(
+      a, b, planet) > reach);
+    if (!apart) return null;
+    return window.AtlasSculptPreview.prepareOperation(bucket, copy);
+  }
+
+  /* The edit just recorded, made again in the mirror when one is set:
+     both halves are one step, so Undo takes the pair back together. */
+  keepMirrored(bucket, prepared) {
+    const mirrored = this.mirroredRecord(bucket, prepared);
+    if (!mirrored) return null;
+    const kept = this.history.pop();
+    this.pendingEdits[bucket].push(mirrored);
+    this.history.push({ type: 'pending-group', bucket,
+      values: [kept.value, structuredClone(mirrored)] });
+    this.updateEditsBadge();
+    return mirrored;
   }
 
   /** A finished live stroke becomes a pending edit. */
@@ -2158,15 +2243,7 @@ class MapEditor {
       'elevation_nudges', record);
     this.live.adoptId(prepared);
     this.recordOperation('elevation_nudges', prepared);
-    const mirrored = this.mirroredStroke(prepared);
-    if (mirrored) {
-      // Both halves are one step: Undo takes the pair back together.
-      const kept = this.history.pop();
-      this.pendingEdits.elevation_nudges.push(mirrored);
-      this.history.push({ type: 'pending-group', bucket: 'elevation_nudges',
-        values: [kept.value, structuredClone(mirrored)] });
-      this.updateEditsBadge();
-    }
+    this.keepMirrored('elevation_nudges', prepared);
     const profile = window.AtlasSculptPreview.toolProfile(tool);
     const planet = this.live.grid.radiusKm;
     const length = window.AtlasMapGeometry.pathDistanceKm?.(
@@ -2348,6 +2425,7 @@ class MapEditor {
     delete template.pressure;
     const record = { ...template, fill: 'polygon', polygon_falloff: 'inward-v1', path: corners };
     this._lastFill = { tool: gesture.tool, record: this.recordOperation('elevation_nudges', record) };
+    this.keepMirrored('elevation_nudges', this._lastFill.record);
     const profile = window.AtlasSculptPreview.toolProfile(gesture.tool);
     // The limit, if any, was beside the pointer while the shape was drawn
     // and stays in the panel; the message over the map keeps to the record.
@@ -2487,6 +2565,7 @@ class MapEditor {
       return null;
     }
     const prepared = this.recordOperation('elevation_nudges', record);
+    this.keepMirrored('elevation_nudges', prepared);
     this.flashFeedback(record.crisp
       ? editorText('Island · {count} corners · crisp edge', { count: record.polygon.length })
       : editorText('Island · {count} corners', { count: record.polygon.length }));
@@ -7570,8 +7649,11 @@ class MapEditor {
     }
     const label = operation.label || operation.mode || 'terrain edit';
     delete operation.label;
-    this.recordOperation('elevation_nudges', operation);
-    this.flashFeedback(editorText('Added pending {label} at {lat}°, {lon}°', { label, lat, lon }));
+    const prepared = this.recordOperation('elevation_nudges', operation);
+    const mirrored = this.keepMirrored('elevation_nudges', prepared);
+    this.flashFeedback(mirrored
+      ? editorText('Added pending {label} at {lat}°, {lon}° and its mirror image', { label, lat, lon })
+      : editorText('Added pending {label} at {lat}°, {lon}°', { label, lat, lon }));
   }
 
   currentPlanetRadiusKm() {
@@ -10212,6 +10294,16 @@ class MapEditor {
         this.regionTerrain.set(prepared.id, reading.terrain_operations);
       }
       this.recordOperation('region_briefs', prepared);
+      const twin = this.keepMirrored('region_briefs', prepared);
+      if (twin && reading.terrain_operations?.length) {
+        // The ground the twin moves is read for its own place: a desert
+        // mirrored across the equator dries the latitudes it lands in.
+        const mirrored = await this.readRegionDescription(text, twin);
+        if (!this.isCurrent(lifecycle)) return;
+        if (mirrored?.terrain_operations?.length) {
+          this.regionTerrain.set(twin.id, mirrored.terrain_operations);
+        }
+      }
       const regionName = described.name || reading.kind || editorText('unnamed');
       const understood = reading.understood?.length || 0;
       this.flashFeedback(reading.terrain_operations?.length
