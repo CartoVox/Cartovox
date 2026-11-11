@@ -119,6 +119,58 @@ def get_travel_distances_file(_world_id: str, world_dir: str, query: Query,
         return _error(exc)
 
 
+def _pointcrawl(world_dir: str, query: Query):
+    from world import pointcrawl
+    result = pointcrawl.pointcrawl(world_dir, realm=(query_value(query, "realm", "") or "").strip(),
+                                   mode=(query_value(query, "mode", "foot") or "foot"),
+                                   season=(query_value(query, "season", "annual") or "annual"))
+    return pointcrawl.players_or_gm(world_dir, result, (query_value(query, "audience", "gm") or "gm"),
+                                    (query_value(query, "campaign", "") or "").strip())
+
+
+def get_travel_pointcrawl(_world_id: str, world_dir: str, query: Query,
+                          _params: Mapping[str, str]) -> JsonResponse:
+    """A realm's towns and sites as points, its roads and lanes as numbered links."""
+    try:
+        return JsonResponse(_pointcrawl(world_dir, query))
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+#: The pointcrawl's downloads, by format.
+POINTCRAWL_FORMATS = {
+    "svg": "image/svg+xml",
+    "pdf": "application/pdf",
+    "png": "image/png",
+    "md": "text/markdown; charset=utf-8",
+    "json": "application/json",
+    "foundry": "application/zip",
+}
+
+
+def get_travel_pointcrawl_file(_world_id: str, world_dir: str, query: Query,
+                               _params: Mapping[str, str]) -> RouteResponse:
+    """The pointcrawl as a sheet (SVG, PDF, PNG), its key, JSON or a Foundry scene."""
+    import json
+    from world import pointcrawl
+    try:
+        fmt = (query_value(query, "format", "pdf") or "pdf").lower()
+        if fmt not in POINTCRAWL_FORMATS:
+            raise ValueError("The pointcrawl downloads as SVG, PDF, PNG, Markdown, JSON or a Foundry scene")
+        result = _pointcrawl(world_dir, query)
+        if fmt == "md":
+            body = pointcrawl.key_markdown(result).encode("utf-8")
+        elif fmt == "json":
+            body = json.dumps(result, ensure_ascii=False, indent=2).encode("utf-8")
+        elif fmt == "foundry":
+            body = pointcrawl.foundry_zip(result)
+        else:
+            body = pointcrawl.draw(result, fmt)
+        return BinaryResponse(body, POINTCRAWL_FORMATS[fmt], cache_control="no-store")
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
 def _news_args(query: Query):
     origin = (query_value(query, "origin", "") or "").strip()
     if not origin:

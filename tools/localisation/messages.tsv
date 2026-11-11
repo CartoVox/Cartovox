@@ -15423,3 +15423,21 @@ Distance chart	Entfernungstabelle	Tableau des distances	Tabla de distancias	Tabe
 Each square: the distance, then days {modes}.	Jedes Feld: die Entfernung, dann die Tage {modes}.	Chaque case : la distance, puis les jours {modes}.	Cada casilla: la distancia y luego los días {modes}.	Cada casa: a distância e depois os dias {modes}.	Każde pole: odległość, potem dni {modes}.
 Tables as Markdown	Tabellen als Markdown	Tableaux en Markdown	Tablas en Markdown	Tabelas em Markdown	Tabele jako Markdown
 The world’s capitals	Die Hauptstädte der Welt	Les capitales du monde	Las capitales del mundo	As capitais do mundo	Stolice świata
+A realm’s towns and sites as points and its roads and sea lanes as numbered links with days and hazards, to print or take to Foundry	Die Städte und Orte eines Reiches als Punkte, seine Straßen und Seewege als nummerierte Verbindungen mit Tagen und Gefahren, zum Drucken oder für Foundry	Les villes et sites d’un royaume en points, ses routes et voies maritimes en liens numérotés avec jours et dangers, à imprimer ou à emporter dans Foundry	Las ciudades y lugares de un reino como puntos, y sus caminos y rutas marítimas como enlaces numerados con días y peligros, para imprimir o llevar a Foundry	As cidades e locais de um reino como pontos, e as suas estradas e rotas marítimas como ligações numeradas com dias e perigos, para imprimir ou levar para o Foundry	Miasta i miejsca królestwa jako punkty, a jego drogi i szlaki morskie jako numerowane połączenia z dniami i zagrożeniami, do druku lub do Foundry
+For	Für	Pour	Para	Para	Dla
+Foundry scene	Foundry-Szene	Scène Foundry	Escena de Foundry	Cena do Foundry	Scena Foundry
+JSON	JSON	JSON	JSON	JSON	JSON
+Key as Markdown	Legende als Markdown	Légende en Markdown	Leyenda en Markdown	Legenda em Markdown	Legenda jako Markdown
+No recorded road or sea lane touches this realm.	Keine erfasste Straße und kein Seeweg berührt dieses Reich.	Aucune route ni voie maritime enregistrée ne touche ce royaume.	Ningún camino ni ruta marítima registrados tocan este reino.	Nenhuma estrada ou rota marítima registada toca este reino.	Żadna zapisana droga ani szlak morski nie dotyka tego królestwa.
+Pointcrawl	Pointcrawl	Pointcrawl	Pointcrawl	Pointcrawl	Pointcrawl
+Pointcrawl of {realm}	Pointcrawl von {realm}	Pointcrawl de {realm}	Pointcrawl de {realm}	Pointcrawl de {realm}	Pointcrawl: {realm}
+Sheet as PDF	Blatt als PDF	Feuille en PDF	Hoja en PDF	Folha em PDF	Arkusz jako PDF
+Sheet as SVG	Blatt als SVG	Feuille en SVG	Hoja en SVG	Folha em SVG	Arkusz jako SVG
+The game master	Die Spielleitung	Le meneur de jeu	El director de juego	O mestre de jogo	Mistrz gry
+The players	Die Spielenden	Les joueurs	Los jugadores	Os jogadores	Gracze
+a border	eine Grenze	une frontière	una frontera	uma fronteira	granica
+bitter cold	bittere Kälte	froid mordant	frío glacial	frio cortante	przenikliwy chłód
+desert heat	Wüstenhitze	chaleur du désert	calor del desierto	calor do deserto	pustynny upał
+swamp	Sumpf	marécage	ciénaga	pântano	bagno
+wild magic	wilde Magie	magie sauvage	magia salvaje	magia selvagem	dzika magia
+{points} points and {links} numbered links in {realm}; days {mode} on roads and tracks, by ship on sea lanes.	{points} Punkte und {links} nummerierte Verbindungen in {realm}; Tage {mode} auf Straßen und Pfaden, per Schiff auf Seewegen.	{points} points et {links} liens numérotés dans {realm} ; jours {mode} sur routes et pistes, par navire sur les voies maritimes.	{points} puntos y {links} enlaces numerados en {realm}; días {mode} por caminos y sendas, en barco por rutas marítimas.	{points} pontos e {links} ligações numeradas em {realm}; dias {mode} em estradas e trilhos, de navio nas rotas marítimas.	Punkty: {points}, numerowane połączenia: {links} w {realm}; dni {mode} drogami i ścieżkami, statkiem szlakami morskimi.

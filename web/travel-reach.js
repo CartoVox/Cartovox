@@ -26,7 +26,9 @@
   const appState = () => (typeof state !== 'undefined' ? state : globalThis.state) || {};
   const km = value => globalThis.AtlasUnits?.format?.('distance-km', value, { digits: 0 }) ?? `${Math.round(value)} km`;
 
-  const SHEETS = Object.freeze(['reach', 'news', 'chart']);
+  const SHEETS = Object.freeze(['reach', 'news', 'chart', 'pointcrawl']);
+  // A pointcrawl walks or rides its roads (world/travel_settings.py LAND_COSTS).
+  const OVERLAND = Object.freeze(['foot', 'horse', 'caravan', 'wagon', 'courier', 'march']);
   const COUNTS = Object.freeze([6, 8, 10, 12, 16, 20]);
   const DAYS = Object.freeze([3, 7, 14, 30, 60]);
   // Band fills, nearest first (world/travel_reach.py BAND_COLOURS).
@@ -77,17 +79,20 @@
         <button type="button" role="tab" data-travel-sheet-tab="reach" data-i18n="Reach">${escape(t('Reach'))}</button>
         <button type="button" role="tab" data-travel-sheet-tab="news" data-i18n="News spread">${escape(t('News spread'))}</button>
         <button type="button" role="tab" data-travel-sheet-tab="chart" data-i18n="Distance chart">${escape(t('Distance chart'))}</button>
+        <button type="button" role="tab" data-travel-sheet-tab="pointcrawl" data-i18n="Pointcrawl">${escape(t('Pointcrawl'))}</button>
       </div>
       <div class="modal-body society-body">
         <div class="society-controls">
           <label data-travel-sheet-only="reach news"><span data-i18n="Town">${escape(t('Town'))}</span><select id="travel-sheet-origin"></select></label>
-          <label data-travel-sheet-only="chart"><span data-i18n="Realm">${escape(t('Realm'))}</span><select id="travel-sheet-realm"></select></label>
+          <label data-travel-sheet-only="chart pointcrawl"><span data-i18n="Realm">${escape(t('Realm'))}</span><select id="travel-sheet-realm"></select></label>
           <label data-travel-sheet-only="chart"><span data-i18n="Towns">${escape(t('Towns'))}</span><select id="travel-sheet-count">${COUNTS.map(value =>
             `<option value="${value}" ${value === 10 ? 'selected' : ''}>${value}</option>`).join('')}</select></label>
-          <label data-travel-sheet-only="reach"><span data-i18n="Mode">${escape(t('Mode'))}</span><select id="travel-sheet-mode"></select></label>
+          <label data-travel-sheet-only="reach pointcrawl"><span data-i18n="Mode">${escape(t('Mode'))}</span><select id="travel-sheet-mode"></select></label>
           <label><span data-i18n="Season">${escape(t('Season'))}</span><select id="travel-sheet-season"></select></label>
           <label data-travel-sheet-only="reach"><span data-i18n="Days">${escape(t('Days'))}</span><select id="travel-sheet-days">${DAYS.map(value =>
             `<option value="${value}" ${value === 30 ? 'selected' : ''}>${escape(t('{days} days', { days: value }))}</option>`).join('')}</select></label>
+          <label data-travel-sheet-only="pointcrawl"><span data-i18n="For">${escape(t('For'))}</span><select id="travel-sheet-audience">
+            <option value="gm">${escape(t('The game master'))}</option><option value="players">${escape(t('The players'))}</option></select></label>
           <label data-travel-sheet-only="news"><span data-i18n="Starting day">${escape(t('Starting day'))}</span>
             <input id="travel-sheet-start" type="number" min="0" max="100000" step="1" value="0"></label>
         </div>
@@ -98,7 +103,12 @@
         <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="pdf" data-travel-sheet-only="chart" data-i18n="Chart as PDF">${escape(t('Chart as PDF'))}</button>
         <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="svg" data-travel-sheet-only="chart" data-i18n="Chart as SVG">${escape(t('Chart as SVG'))}</button>
         <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="md" data-travel-sheet-only="chart" data-i18n="Tables as Markdown">${escape(t('Tables as Markdown'))}</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="csv" data-i18n="Table as CSV">${escape(t('Table as CSV'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="pdf" data-travel-sheet-only="pointcrawl" data-i18n="Sheet as PDF">${escape(t('Sheet as PDF'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="svg" data-travel-sheet-only="pointcrawl" data-i18n="Sheet as SVG">${escape(t('Sheet as SVG'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="md" data-travel-sheet-only="pointcrawl" data-i18n="Key as Markdown">${escape(t('Key as Markdown'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="json" data-travel-sheet-only="pointcrawl" data-i18n="JSON">${escape(t('JSON'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="foundry" data-travel-sheet-only="pointcrawl" data-i18n="Foundry scene">${escape(t('Foundry scene'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="csv" data-travel-sheet-only="reach news chart" data-i18n="Table as CSV">${escape(t('Table as CSV'))}</button>
         <p id="travel-sheet-status" role="status" aria-live="polite"></p></div>`;
     (doc.getElementById('app') || doc.body).append(panel);
     panel.querySelector('[data-panel-close]').addEventListener('click', close);
@@ -140,7 +150,9 @@
     const place = data.places.find(row => row.id === node('travel-sheet-origin').value);
     const select = node('travel-sheet-mode');
     const prior = select.value || doc.getElementById('travel-mode')?.value || 'foot';
-    const modes = (data.modes || []).filter(mode => place?.modes?.includes(mode.id));
+    const modes = view?.sheet === 'pointcrawl'
+      ? (data.modes || []).filter(mode => OVERLAND.includes(mode.id))
+      : (data.modes || []).filter(mode => place?.modes?.includes(mode.id));
     select.innerHTML = modes.map(mode => `<option value="${escape(mode.id)}">${escape(t(mode.label))}</option>`).join('');
     select.value = modes.some(mode => mode.id === prior) ? prior : (modes[0]?.id || '');
   }
@@ -154,6 +166,7 @@
       start_day: Math.max(0, Number.parseInt(node('travel-sheet-start')?.value || '0', 10) || 0),
       realm: node('travel-sheet-realm')?.value || '',
       count: node('travel-sheet-count')?.value || '10',
+      audience: node('travel-sheet-audience')?.value || 'gm',
     };
   }
 
@@ -162,6 +175,10 @@
     if (kind === 'reach') {
       const values = { origin: value.origin, mode: value.mode, season: value.season, days: value.days, format };
       return `${base(view.worldId)}/reach${format ? '/file' : ''}?${query(values)}`;
+    }
+    if (kind === 'pointcrawl') {
+      const values = { realm: value.realm, mode: value.mode, season: value.season, audience: value.audience, format };
+      return `${base(view.worldId)}/pointcrawl${format ? '/file' : ''}?${query(values)}`;
     }
     if (kind === 'chart') {
       const values = { realm: value.realm, count: value.count, season: value.season, format };
@@ -178,6 +195,14 @@
       element.hidden = !element.dataset.travelSheetOnly.split(' ').includes(view.sheet);
     });
     if (view.sheet !== 'reach') hideLayer();
+    // A pointcrawl is one realm's: the world's capitals are the chart's alone.
+    const realm = node('travel-sheet-realm');
+    const everyone = realm?.querySelector('option[value=""]');
+    if (everyone) everyone.disabled = view.sheet === 'pointcrawl';
+    if (realm && view.sheet === 'pointcrawl' && !realm.value) {
+      realm.value = [...realm.options].find(option => option.value)?.value || '';
+    }
+    fillModes();
     show();
   }
 
@@ -266,6 +291,20 @@
         `<th scope="col">${escape(town.name)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
+  function pointcrawlMarkup(data) {
+    const names = new Map(data.nodes.map(node => [node.id, node.name]));
+    const players = Boolean(data.players);
+    const rows = data.edges.map(edge => `<tr><td class="society-num">${edge.n}</td><td>${escape(names.get(edge.a))} – ${escape(names.get(edge.b))}</td>
+      <td class="society-num">${escape(t('{days} days', { days: edge.days }))}</td>${players ? '' : `<td>${edge.dangerous
+        ? `<strong>${escape(t('dangerous'))}</strong> ` : ''}<span class="side-note">${escape((edge.hazards || []).map(word => t(word)).join(', '))}</span></td>`}</tr>`).join('');
+    return `<p class="side-note">${escape(t('{points} points and {links} numbered links in {realm}; days {mode} on roads and tracks, by ship on sea lanes.', {
+      points: data.nodes.length, links: data.edges.length, realm: data.realm, mode: t(data.mode_label) }))}</p>
+      <figure class="society-figure"><img alt="${escape(t('Pointcrawl'))}" src="${escape(sheetUrl('pointcrawl', 'png'))}"></figure>
+      ${data.edges.length ? `<div class="society-table"><table><thead><tr><th>#</th><th data-i18n="Link">${escape(t('Link'))}</th><th data-i18n="Days">${escape(t('Days'))}</th>${players ? ''
+        : `<th data-i18n="Hazards">${escape(t('Hazards'))}</th>`}</tr></thead><tbody>${rows}</tbody></table></div>`
+        : `<p>${escape(t('No recorded road or sea lane touches this realm.'))}</p>`}`;
+  }
+
   async function show() {
     if (!view || !panel?.open) return;
     const value = inputs();
@@ -280,7 +319,7 @@
       if (!response.ok) throw new Error(body.error || t('The travel sheet could not be made'));
       view.data = body;
       node('travel-sheet-body').innerHTML = kind === 'reach' ? reachMarkup(body)
-        : kind === 'chart' ? chartMarkup(body) : newsMarkup(body);
+        : kind === 'chart' ? chartMarkup(body) : kind === 'pointcrawl' ? pointcrawlMarkup(body) : newsMarkup(body);
       if (kind === 'reach') showLayer(sheetUrl('reach', 'layer'));
       status('');
     } catch (error) {
@@ -303,8 +342,11 @@
       const Helpers = globalThis.AtlasHelpers;
       const town = view.data?.origin?.name || inputs().origin;
       const stem = view.sheet === 'reach' ? t('Reach from {town}', { town })
-        : view.sheet === 'chart' ? t('Distance chart') : t('News from {town}', { town });
-      Helpers.saveBlob(await response.blob(), `${Helpers.safeFilename(stem)}.${format}`, { document: doc });
+        : view.sheet === 'chart' ? t('Distance chart')
+          : view.sheet === 'pointcrawl' ? t('Pointcrawl of {realm}', { realm: view.data?.realm || inputs().realm })
+            : t('News from {town}', { town });
+      const extension = format === 'foundry' ? 'zip' : format;
+      Helpers.saveBlob(await response.blob(), `${Helpers.safeFilename(stem)}.${extension}`, { document: doc });
       status(t('Downloaded.'));
     } catch (error) {
       status(error.message);

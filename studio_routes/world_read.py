@@ -52,7 +52,8 @@ from studio_routes.calendars import (
 )
 from studio_routes.map_measurements import get_map_measurements
 from studio_routes.travel_sheets import (
-    get_travel_distances, get_travel_distances_file, get_travel_news, get_travel_reach, get_travel_reach_file,
+    get_travel_distances, get_travel_distances_file, get_travel_news, get_travel_pointcrawl,
+    get_travel_pointcrawl_file, get_travel_reach, get_travel_reach_file,
 )
 from studio_routes.mountain_guide_reads import get_mountain_guide
 from studio_routes.plate_motion_reads import get_plate_motions
@@ -440,6 +441,9 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/travel/distances/file", "travel/distances/file",
                  get_travel_distances_file),
     _world_route("/api/worlds/{world_id}/travel/distances", "travel/distances", get_travel_distances),
+    _world_route("/api/worlds/{world_id}/travel/pointcrawl/file", "travel/pointcrawl/file",
+                 get_travel_pointcrawl_file),
+    _world_route("/api/worlds/{world_id}/travel/pointcrawl", "travel/pointcrawl", get_travel_pointcrawl),
     _world_route("/api/worlds/{world_id}/trade-flows/file", "trade-flows/file", get_trade_flows_file),
     _world_route("/api/worlds/{world_id}/trade-flows", "trade-flows", get_trade_flows),
     _world_route("/api/worlds/{world_id}/arms/more/file", "arms/more/file", get_more_arms_file),
