@@ -356,6 +356,17 @@ function burgageFront(block){
  return {front:best.front,depth};
 }
 
+/* The longest edge of a block on a ring town's market place (its ring street), at least
+   12 m of it, or -1. */
+function marketRingFront(block){
+ let best=-1,length=12;
+ block.ring.forEach((p,k)=>{
+  const l=dist(p,block.ring[(k+1)%block.ring.length]);
+  if(block.streets[k]?.role==='market-ring'&&l>=length){best=k;length=l;}
+ });
+ return best;
+}
+
 /**
  * Assign wards. Priority with quotas, then a majority smoothing pass so districts are
  * contiguous rather than salt-and-pepper.
@@ -390,6 +401,14 @@ export function assignWards(blocks,context={}){
  // junction: a small one in the middle left the big block beside it a churchyard.
  // So is a market town's market place: a coastal town of 3,500 had its market on a
  // 20 m square at a junction.
+ // A ring town's is the open middle inside its own ring street (cartovox-settlement-plan.js).
+ const onRing=b=>{
+  let ring=0,all=0;
+  b.ring.forEach((p,k)=>{const l=dist(p,b.ring[(k+1)%b.ring.length]);all+=l;if(b.streets[k]?.role==='market-ring')ring+=l;});
+  return all>0&&ring>=all*.6;
+ };
+ const ringMarket=village?null:byCore.find(b=>b.ward==='residential'&&onRing(b));
+ if(ringMarket&&opened<openCount){ringMarket.ward='market';opened++;}
  const floor=village?median*.8:population<=BURGAGE_TOWN_MAX&&context.burgage!==false?Math.min(median*.8,1200+.4*population):120;
  for(const b of byCore){
   if(opened>=openCount)break;
@@ -435,7 +454,10 @@ export function assignWards(blocks,context={}){
   // street deep enough to run a plot back to the lane behind. Built round every street
   // like a city's blocks, a town of three thousand was a grid of courtyard blocks.
   // (A city's districts, which the city builder fills, are not market towns: burgage:false.)
-  const high=context.burgage!==false&&population<=BURGAGE_TOWN_MAX&&b.dCore<.85?burgageFront(b):null;
+  // A block on a ring town's market place is built round, so it has houses fronting the
+  // market too: cut in strips from a spoke, it turned its plots' ends to the market.
+  const onMarket=marketRingFront(b)>=0;
+  const high=!onMarket&&context.burgage!==false&&population<=BURGAGE_TOWN_MAX&&b.dCore<.85?burgageFront(b):null;
   if(high&&high.depth>=BURGAGE_MIN_DEPTH_M){b.ward='townhouse';b.burgage={front:high.front};continue;}
   if(b.access>=CLASS.TOWN&&b.dCore<.45){b.ward='craft';continue;}
   if(b.dCore<.35&&b.area>median*1.6){b.ward='gentry';continue;}
@@ -501,6 +523,9 @@ const MARKET_GROUND=new Set(['townhouse','residential','craft']);
 function marketStreet(blocks){
  const square=blocks.find(b=>b.ward==='market');
  if(!square)return;
+ // A ring town's market place is already its open middle, its ring street's houses
+ // fronting it (cartovox-settlement-plan.js).
+ if(square.streets.some(s=>s.role==='market-ring'))return;
  // The market block itself where it runs deep enough from its high street, else the
  // nearest block to the middle on a high street that does: the old square is then built.
  const deep=b=>{if(!convexRing(b.ring))return null;const high=burgageFront(b);return high&&high.depth>=48?high:null;};

@@ -36,3 +36,26 @@ out({street:await look(2000,{roadBearings:[10,190]}),coast:await look(3500,{road
         # Its coaching inns, and its market house beside the guild halls.
         assert v['inns'] >= 1 and v['halls'] >= 1, result
     assert coast['inns'] >= 2, coast
+
+
+def test_a_ring_town_has_its_market_place_in_its_middle_with_the_houses_on_its_ring_fronting_it():
+    result = run("""
+const town=await import('./web/cartovox-settlement-town.js');
+const rows=[];
+for(const [population,seed] of [[1800,22],[3000,21]]){
+ const recipe=recipeFor(population,{seed,layout:'radial'});
+ const plan=town.planTown(recipe,fill.townOptions(recipe));
+ const market=plan.blocks.find(b=>b.ward==='market');
+ const ids=new Set(plan.lots.filter(l=>l.frontage?.street.role==='market-ring').map(l=>l.id));
+ rows.push({market:Math.round(market.area),ring:market.ring.reduce((n,p,k)=>n+(market.streets[k].role==='market-ring'?Math.hypot(...market.ring[(k+1)%market.ring.length].map((q,j)=>q-p[j])):0),0)/market.ring.reduce((n,p,k)=>n+Math.hypot(...market.ring[(k+1)%market.ring.length].map((q,j)=>q-p[j])),0),
+  middle:Math.round(Math.hypot(...market.centroid)),fronting:plan.buildings.filter(b=>ids.has(b.lot)).length});
+}
+out(rows);
+""", timeout=300)
+    for row in result:
+        # One open place in the middle inside its own ring street, of a market town's size,
+        # not a wedge between two spokes; the houses round it front it. (Where two spokes
+        # meet the ring close together the place may take in the corner between them.)
+        assert row['ring'] >= .6 and row['middle'] < 15, row
+        assert row['market'] >= 1400, row
+        assert row['fronting'] >= 6, row

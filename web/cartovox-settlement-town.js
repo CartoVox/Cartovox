@@ -154,7 +154,14 @@ function attempt(archetype,radius,seed,context){
  graph=pruned.graph;
  if(!graph.edgeCount)return {graph,blocks:[],lots:[],buildings:[],spurs:[],bridges:[],shore:[],site,anchors,axis,diagnostics:['The street plan produced no streets.']};
  const skip=wetRings.length?face=>isWetFace(face.ring,wetRings):null;
- const {faces,diagnostics}=densifyBlocks(graph,context.targetBlockArea??1700,s.stream('street.densify'),9,{skip});
+ // A ring town's market place, inside its own ring street, is never cut into lanes. (Its
+ // face may take in a corner beyond the ring where two spokes meet it close together.)
+ const marketFace=face=>{
+  let ring=0,all=0;
+  for(const h of face.half){const e=h>>>1,l=Det.hypot(graph.x[graph.ea[e]]-graph.x[graph.eb[e]],graph.y[graph.ea[e]]-graph.y[graph.eb[e]]);all+=l;if(graph.emeta[e]?.role==='market-ring')ring+=l;}
+  return ring>=all*.6;
+ };
+ const {faces,diagnostics}=densifyBlocks(graph,context.targetBlockArea??1700,s.stream('street.densify'),9,{skip:skip?face=>skip(face)||marketFace(face):marketFace});
  markSteppedLanes(graph,ground);
  const built=buildBlocks(graph,faces,{skip});
  // Dangling fixed streets have no face boundary; reserve their full width as well.

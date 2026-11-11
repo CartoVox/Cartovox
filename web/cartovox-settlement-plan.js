@@ -192,15 +192,36 @@ export function planSeed(archetype,radius,rng,context={}){
   anchors.push({kind:'market',pt:[0,0],importance:1});
  }else if(archetype==='radial'||archetype==='hilltop'){
   const rings=archetype==='hilltop'?4:3+Math.floor(rng()*2);
-  for(let k=1;k<=rings;k++){
+  // A ring town's market place is the open middle inside its own ring street, its size
+  // a market town's (as cartovox-settlement-blocks.js asks of a high street's market)
+  // inside the 5 m its street and verge take, the houses on that ring fronting it and
+  // only its main spokes ending at it. Before, the spokes ran on to the middle and cut it
+  // in wedges, and the market was one of them, a sliver of 800 m2 with streets on every
+  // side.
+  const people=(context.lots??60)*8;
+  const market=archetype==='radial'?Math.min(radius/rings*.62,Math.sqrt(Math.max(1500,Math.min(6000,1200+.4*people))/Math.PI)+5):0;
+  // A lane a plot's depth behind the market's ring makes a row of blocks round the market
+  // place, each built along it. Without it the spokes' blocks met the market only at
+  // their tips, and lanes cut through them toward it made more tips. The first ring is
+  // let go where it would stand within a block's depth of that lane.
+  const row=market?market+34:0;
+  const first=market&&radius/rings<row+40?2:1;
+  for(let k=first;k<=rings;k++){
    const r=radius*Det.pow(.97,0)*(k/rings);
    add2(ringPath(r,rng,8+k*3,archetype==='hilltop'?.09:.13),k===rings?3:4,k===rings?5:6,'ring');
+  }
+  if(market){
+   add2(ringPath(market,rng,8,.06),5,7,'market-ring');
+   add2(ringPath(row,rng,12,.05),3,4.5,'market-back');
   }
   const spokes=6+Math.floor(rng()*4);
   for(let i=0;i<spokes;i++){
    const a=i/spokes*TAU+rng()*.18;
    // not every spoke reaches the centre, which is what stops a wheel pattern
-   const from=rng()<.45?radius/rings*.85:0;
+   let from=rng()<.45?radius/rings*first*.85:0;
+   // Round a market place only the main spokes reach it, each stopping just inside its
+   // ring (the stub past the ring is pruned), so the houses between them front it.
+   if(market)from=i%2?radius/rings*first*.85:market*.9-8;
    add2([[Det.cos(a)*from,Det.sin(a)*from],[Det.cos(a)*radius*1.16,Det.sin(a)*radius*1.16]],i%2?3:4,i%2?5:7,'spoke');
   }
   anchors.push({kind:archetype==='hilltop'?'citadel':'market',pt:[0,0],importance:1});
