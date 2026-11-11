@@ -197,6 +197,7 @@
       }
       let initialized = false;
       let displayVersion = 0;
+      let pictureListeners = null;
       let catalogVersion = 0;
       // The world whose home view (the author's own imported picture, when
       // they chose to keep it as the map) has already been opened once; after
@@ -1369,6 +1370,13 @@
         }
         setMapFiltering(image, (Boolean(view.dynamic) || view.render_state === 'deferred') && !pictures.has(shownUrl));
         if(view.render_state === 'deferred' && elements.activeMapViewDescription)elements.activeMapViewDescription.textContent=t('Drawing {map} from saved world fields. The finished style is kept for later visits.',{map:t(view.title)});
+        // One answer is heard per picture shown. The pair left on the image
+        // by an earlier view (its load answered, its error never would)
+        // goes now: they could only return early, and each view added two
+        // more that the map image held for the rest of the session.
+        pictureListeners?.abort();
+        pictureListeners = new AbortController();
+        const listening = { once: true, signal: pictureListeners.signal };
         image.addEventListener('error', async () => {
           if (displayTicket !== displayVersion || state.activeWorldId !== worldId
               || state.activeLayer !== view.id
@@ -1393,7 +1401,7 @@
               } catch (_error) { /* The connection failure message remains readable. */ }
             }
           }
-        }, { once: true });
+        }, listening);
         image.addEventListener('load', () => {
           if (displayTicket !== displayVersion || state.activeWorldId !== worldId
               || state.activeLayer !== view.id
@@ -1411,7 +1419,7 @@
           else if (selectedDetail !== 'original' && !state.mapDetailPending) {
             context.requestMapDetail?.(view);
           }
-        }, { once: true });
+        }, listening);
         image.src = shownUrl;
 
         const relief = state.mapCatalog.find(
