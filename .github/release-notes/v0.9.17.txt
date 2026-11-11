@@ -113,6 +113,15 @@ This note grows as the work lands.
   two did the same thing.
 - The summary beside the candidates no longer shows a range like "Land
   30–30%" when every world rounds to the same figure. It shows "30%".
+- With four or fewer ideas waiting, the description panel shows one Choose
+  several to apply button instead of a checkbox on every idea and a row of
+  selection tools; each idea keeps its own Apply.
+- Continue with your chosen world, Search again, the seed's Copy button, the
+  Candidates side panel's figures and the recipe loading messages and
+  confirmations now appear in your interface language.
+- Loading a recipe or sharing code into Create on a first visit puts away
+  the "How do you want to begin?" question instead of leaving it over the
+  loaded sheet.
 
 ## Imported and drawn worlds
 
@@ -733,6 +742,21 @@ This note grows as the work lands.
   same map again.
 - After loading a world recipe, the notice now says "Complete" instead of
   "Nothing here yet".
+- Replicate this world works again for every world: CartoVox copies the
+  world's ground itself instead of sending it through the page, which even
+  small worlds had outgrown. A world without saved rivers, settlements and
+  lore is copied as terrain, and the confirmation says those are simulated
+  again.
+- A Library card keeps Open, Update, More and Delete on one row; Rename,
+  Duplicate, Archive, Build another like this and Show folder are in its
+  More menu, which works from the keyboard.
+- In the World collection, the action that packs a world into a verified
+  backup and moves it to the Trash is now called Back up and remove, so
+  Archive only ever means the Library's Archived shelf.
+- Update to this version lists the newest changes first, so a world several
+  releases behind hears what this version changed before the older history.
+- The World overview names the version you have open by the day it was saved
+  ("Current version, saved 11 Nov") instead of an internal revision code.
 
 ## Settings and the app
 
