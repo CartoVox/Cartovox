@@ -296,6 +296,23 @@ class PreviewAndBriefTests(unittest.TestCase):
         server, _ = ts.normalise_sounds({"groups": groups, "consonants": text, "vowels": "a ei"})
         self.assertEqual(server["groups"], {"N": ["m", "n"]})
 
+    def test_the_chart_toggles_letters_and_the_card_reads_the_rules(self):
+        sounds = tg.normalise_tongue(OSTREVIC)["sounds"]
+        family = {"rules": ts.rules(sounds), "guide": ts.guide(sounds)}
+        script = (
+            "const t=require(%s); const f=%s;"
+            "process.stdout.write(JSON.stringify([t.toggleLetter('k str t','str'),t.toggleLetter('k','sh'),"
+            "t.hasLetter('k sh','s'),t.soundNotes(f),"
+            "t.SOUND_CHART.every(([label, field]) => ['consonants','vowels'].includes(field))]));"
+        ) % (json.dumps(os.path.join(ROOT, "web", "tongues.js")), json.dumps(family))
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        removed, added, partial, notes, fields = json.loads(result.stdout)
+        self.assertEqual((removed, added, partial, fields), ("k t", "k sh", False, True))
+        for line in ts.rule_lines(sounds):
+            self.assertIn(line, notes)
+        self.assertIn("as in kite", notes)
+
 
 if __name__ == "__main__":
     unittest.main()

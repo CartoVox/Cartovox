@@ -16,6 +16,8 @@
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const MAX_TONGUES = 8;
   const MAX_WEIGHT = 3;
   const PREVIEW_DELAY_MS = 420;
@@ -75,6 +77,44 @@
     weight: 'The second-to-last syllable when it is heavy (a long vowel or a closing consonant), otherwise the third-to-last.',
     free: 'Each word has a stress of its own, the same wherever the word appears.',
   });
+  /* The sound chart: common letters by how they are made, each a button
+     that puts the letter in (or takes it out of) the consonants or vowels.
+     Typing stays the way to add anything the chart does not hold. */
+  const SOUND_CHART = Object.freeze([
+    ['Stops', 'consonants', ['p', 'b', 't', 'd', 'k', 'g', 'q']],
+    ['Hissing and rushing sounds', 'consonants', ['f', 'v', 's', 'z', 'sh', 'zh', 'th', 'dh', 'h', 'kh', 'gh']],
+    ['Humming and flowing sounds', 'consonants', ['m', 'n', 'ng', 'l', 'r', 'w', 'y']],
+    ['Paired sounds', 'consonants', ['ch', 'j', 'ts', 'tr', 'st', 'kr', 'pl']],
+    ['Vowels', 'vowels', ['a', 'e', 'i', 'o', 'u', 'y', 'aa', 'ee', 'oo', 'ai', 'au', 'ei', 'oi']],
+  ]);
+
+  /* A sound field (as text) with a letter put in or taken out, the rest of
+     what was typed kept in its order. */
+  function toggleLetter(text, letter) {
+    const units = String(text || '').split(/[\s,;/]+/).filter(Boolean);
+    const at = units.indexOf(letter);
+    if (at >= 0) units.splice(at, 1); else units.push(letter);
+    return units.join(' ');
+  }
+
+  function hasLetter(text, letter) {
+    return String(text || '').split(/[\s,;/]+/).includes(letter);
+  }
+
+  /* The tongue's sound rules (world/tongue_sounds.rules) and how each of its
+     letters is said, from its last preview. */
+  function soundNotes(family, escapeHtml = value => String(value)) {
+    const rules = Array.isArray(family?.rules) ? family.rules : [];
+    const guide = Array.isArray(family?.guide) ? family.guide : [];
+    if (!rules.length && !guide.length) return '';
+    const ruleList = rules.length ? `<ul class="tongue-rules">${rules.map(row =>
+      `<li>${escapeHtml(t(row.text, row.values || {}))}</li>`).join('')}</ul>` : '';
+    const letters = guide.length ? `<div class="tongue-guide" role="list" aria-label="${escapeHtml(t('How each letter is said'))}">${
+      guide.map(row => `<span class="tongue-guide-letter${row.vowel ? ' is-vowel' : ''}" role="listitem"><b data-i18n-ignore>${escapeHtml(row.letter)}</b><span class="tongue-guide-ipa" data-i18n-ignore>/${escapeHtml(row.ipa)}/</span>${
+        row.as_in ? `<small>${escapeHtml(t('as in {word}', { word: row.as_in }))}</small>` : ''}</span>`).join('')}</div>` : '';
+    return ruleList + letters;
+  }
+
   /* Ready-made syllable shapes, offered as the shape field is typed in. */
   const SHAPE_PRESETS = Object.freeze(['CV', 'CV CVC', '(C)V(C)', 'CV CCV CVC', '(C)(C)V(C)(C)']);
 
@@ -248,8 +288,21 @@
               ${choice('stress', 'Stress', STRESS_CHOICES, sounds.stress || '')}
               <label class="tongue-sound-check" title="Every name this tongue gives, on the map and in the text, carries the mark" data-i18n-attrs="title"><input type="checkbox" data-tongue-sound="accent"${sounds.accent ? ' checked' : ''}>
                 <span data-i18n="Show stress with an accent mark">Show stress with an accent mark</span></label>
+              <label class="tongue-sound-check" title="Let consonants stand together in any order the shapes allow, as a harsh or alien tongue might" data-i18n-attrs="title"><input type="checkbox" data-tongue-sound="clusters"${sounds.clusters === 'any' ? ' checked' : ''}>
+                <span data-i18n="Allow any consonant cluster">Allow any consonant cluster</span></label>
               <p class="tongue-stress-line side-note" data-keep-note data-tongue-stress-line>${stressLine(tongue, preview.family, escapeHtml)}</p>
             </div>
+            <div class="tongue-chart">
+              <button type="button" class="text-btn" data-tongue-chart-toggle aria-expanded="false" data-i18n="Pick sounds from a chart">Pick sounds from a chart</button>
+              <div class="tongue-chart-rows" hidden>
+              ${SOUND_CHART.map(([label, field, letters]) => `
+              <div class="tongue-chart-row"><span data-i18n="${label}">${label}</span><div class="tongue-chart-letters">${letters.map((letter) => {
+                const on = hasLetter(soundText(sounds, field), letter);
+                return `<button type="button" class="tongue-chart-letter${on ? ' is-on' : ''}" data-tongue-pick="${letter}" data-tongue-pick-field="${field}" aria-pressed="${on}" data-i18n-ignore>${letter}</button>`;
+              }).join('')}</div></div>`).join('')}
+              </div>
+            </div>
+            <div class="tongue-sound-notes" data-tongue-sound-notes>${soundNotes(preview.family, escapeHtml)}</div>
           </details>
           <div class="tongue-preview">
             <div class="tongue-preview-head">
@@ -358,6 +411,8 @@
       const tongue = tongueById(id);
       if (head && tongue) head.textContent = describeWeights(tongue, flavours);
       paintStressLine(id);
+      const notes = host.querySelector('[data-tongue-sound-notes]');
+      if (notes) notes.innerHTML = soundNotes(entry.family, escapeHtml);
     }
 
     function paintStressLine(id) {
@@ -389,6 +444,25 @@
         chip.setAttribute('aria-pressed', String(next > 0));
         chip.querySelector('i').textContent = '●'.repeat(next) + '○'.repeat(MAX_WEIGHT - next);
         commit(tongue);
+        return;
+      }
+      const toggle = target.closest('[data-tongue-chart-toggle]');
+      if (toggle) {
+        const rows = toggle.parentElement?.querySelector('.tongue-chart-rows');
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        toggle.setAttribute('aria-expanded', String(open));
+        if (rows) rows.hidden = !open;
+        return;
+      }
+      const pick = target.closest('[data-tongue-pick]');
+      if (pick) {
+        const input = cardNode.querySelector(`[data-tongue-sound="${pick.dataset.tonguePickField}"]`);
+        if (!input) return;
+        input.value = toggleLetter(input.value, pick.dataset.tonguePick);
+        const on = hasLetter(input.value, pick.dataset.tonguePick);
+        pick.classList.toggle('is-on', on);
+        pick.setAttribute('aria-pressed', String(on));
+        onSoundInput(input);
         return;
       }
       if (target.closest('[data-tongue-reroll]')) {
@@ -430,10 +504,19 @@
         sounds.roots = String(target.value).split('-').map(Number);
       } else if (field === 'accent') {
         if (target.checked) sounds.accent = true; else delete sounds.accent;
+      } else if (field === 'clusters') {
+        if (target.checked) sounds.clusters = 'any'; else delete sounds.clusters;
       } else {
         sounds[field] = target.value;
       }
       tongue.sounds = sounds;
+      // The chart shows what the field holds, typed or picked.
+      target.closest('.tongue-card')?.querySelectorAll?.(`[data-tongue-pick-field="${field}"]`)
+        .forEach((button) => {
+          const on = hasLetter(target.value, button.dataset.tonguePick);
+          button.classList.toggle('is-on', on);
+          button.setAttribute('aria-pressed', String(on));
+        });
       commit(tongue);
       if (field === 'stress') paintStressLine(tongue.id);
     }
@@ -537,5 +620,5 @@
   }
 
   return { create, nextWeight, slug, flavoursFromText, samplesFromText, describeWeights, soundText,
-    hasSounds, stressLine, STRESS_CHOICES, STRESS_LINES, MAX_TONGUES, MAX_WEIGHT, LEVELS };
+    hasSounds, stressLine, soundNotes, toggleLetter, hasLetter, SOUND_CHART, STRESS_CHOICES, STRESS_LINES, MAX_TONGUES, MAX_WEIGHT, LEVELS };
 }));
