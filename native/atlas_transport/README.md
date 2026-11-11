@@ -231,6 +231,21 @@ lines on every cell and ran ten times slower than NumPy. `ATLAS_RAIN_KERNEL=0`
 forces NumPy; `tests/test_rain_kernel.py` compares a build's two climate
 solves (the second warm-started and fed the soil's store) both ways.
 
+## The decision maps' searches (Delta V16, second round)
+
+`world/route_kernel.py` (`cvx_route_version`) carries the two Dijkstra
+searches of `world/decision_routing.py`: `cvx_route_spread` (`spread_proxy`)
+and `cvx_route_sailing` (`sailing_cost_surface`, the maritime map's sailing
+cost, wind and current from a port, either way). The router's step order,
+seam and corner rules and distances are the Python's; Python's `min`/`max`
+are written out; the bearings come from a table filled by calling
+`TravelGrid.bearing` itself (a step's bearing depends on its two rows and on
+the difference of its columns' longitudes, a few dozen values), so neither
+libm nor CPython's `math.hypot` is reproduced. Every heap key is unique, so
+cells leave the heap in heapq's order. Fields that are not float64 (the
+Python would read them in float32) take the Python. `ATLAS_ROUTE_KERNEL=0`
+forces the Python; `tests/test_route_kernel.py` compares both ways.
+
 ## Build
 
 `desktop/build/build.py` compiles it for the build host before freezing, into

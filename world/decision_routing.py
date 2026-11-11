@@ -8,6 +8,7 @@ import math
 
 import numpy as np
 
+from . import route_kernel
 from .progress import checkpoint
 from .transport_routing import NativeRouter
 from .travel_geometry import TravelGrid
@@ -35,8 +36,11 @@ def spread_proxy(values, passable, radius_km, *, decay_km, floor=.01):
         score = -math.log(float(flat[node]))
         distance[node] = score
         queue.append((score,int(node)))
-    heapq.heapify(queue)
     limit,width,expanded = -math.log(floor),passable.shape[1],0
+    # The same search, compiled (world/route_kernel.py), when it takes it.
+    if route_kernel.spread(router, distance, [node for _score, node in queue], decay_km, limit):
+        queue = []
+    heapq.heapify(queue)
     while queue:
         score,node = heapq.heappop(queue)
         if score != distance[node]:
@@ -100,6 +104,13 @@ def sailing_cost_surface(passable, cell_cost, wind_u, wind_v, current_u,
     heapq.heapify(queue)
     speeds = np.hypot(current_u[passable], current_v[passable])
     current_scale = max(float(np.percentile(speeds, 90.)) if speeds.size else 0., .05)
+    # The same search, compiled (world/route_kernel.py), when it takes it.
+    searched = route_kernel.sailing(
+        router, grid, (cell_cost, wind_u, wind_v, current_u, current_v),
+        [node for _score, node in queue], direction, current_scale)
+    if searched is not None:
+        distance, physical, wind_total, current_total = searched
+        queue = []
     expanded = 0
     while queue:
         score, node = heapq.heappop(queue)

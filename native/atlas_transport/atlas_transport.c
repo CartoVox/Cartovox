@@ -2324,3 +2324,220 @@ CVX_EXPORT int cvx_native_flats(const int64_t *adjacent, int64_t degree, const d
     return 0;
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Routes: the decision maps' searches over native cells.             */
+/* ------------------------------------------------------------------ */
+
+/* world/decision_routing.py's `spread_proxy` and `sailing_cost_surface`
+ * are Dijkstra searches in Python over a NativeRouter's cells
+ * (world/transport_routing.py): a heap of (score, cell), each popped cell
+ * relaxing its eight neighbours. The routines below are those loops line
+ * for line in double arithmetic: the router's step order, seam and corner
+ * rules, its distances handed in; Python's min/max; and the bearings of
+ * `TravelGrid.bearing` handed in as a table the Python fills by calling
+ * it, so no libm or CPython hypot is reproduced here. Every heap key
+ * (score, cell) is unique, so cells leave the heap in heapq's order
+ * whatever its layout. world/route_kernel.py loads them;
+ * tests/test_route_kernel.py compares both ways. They keep no state and
+ * run on the calling thread. `cvx_route_version` lets the loader refuse a
+ * library built from other source. */
+
+#define CVX_ROUTE_VERSION 1
+
+CVX_EXPORT int cvx_route_version(void) {
+    return CVX_ROUTE_VERSION;
+}
+
+typedef struct {
+    double score;
+    int64_t cell;
+} cvx_route_entry;
+
+typedef struct {
+    cvx_route_entry *items;
+    int64_t size;
+    int64_t capacity;
+} cvx_route_heap;
+
+static int cvx_route_before(const cvx_route_entry *a, const cvx_route_entry *b) {
+    return a->score < b->score || (a->score == b->score && a->cell < b->cell);
+}
+
+static int cvx_route_push(cvx_route_heap *heap, double score, int64_t cell) {
+    int64_t at;
+    if (heap->size == heap->capacity) {
+        int64_t grown = heap->capacity ? heap->capacity * 2 : 1024;
+        cvx_route_entry *items = (cvx_route_entry *)realloc(
+            heap->items, (size_t)grown * sizeof(cvx_route_entry));
+        if (items == NULL) return 2;
+        heap->items = items;
+        heap->capacity = grown;
+    }
+    at = heap->size++;
+    heap->items[at].score = score;
+    heap->items[at].cell = cell;
+    while (at > 0) {
+        int64_t parent = (at - 1) / 2;
+        cvx_route_entry swap;
+        if (!cvx_route_before(&heap->items[at], &heap->items[parent])) break;
+        swap = heap->items[at];
+        heap->items[at] = heap->items[parent];
+        heap->items[parent] = swap;
+        at = parent;
+    }
+    return 0;
+}
+
+static cvx_route_entry cvx_route_pop(cvx_route_heap *heap) {
+    cvx_route_entry top = heap->items[0];
+    int64_t at = 0;
+    heap->items[0] = heap->items[--heap->size];
+    for (;;) {
+        int64_t left = 2 * at + 1, right = left + 1, least = at;
+        cvx_route_entry swap;
+        if (left < heap->size && cvx_route_before(&heap->items[left], &heap->items[least])) least = left;
+        if (right < heap->size && cvx_route_before(&heap->items[right], &heap->items[least])) least = right;
+        if (least == at) break;
+        swap = heap->items[at];
+        heap->items[at] = heap->items[least];
+        heap->items[least] = swap;
+        at = least;
+    }
+    return top;
+}
+
+/* NativeRouter.neighbours of (row, col): up to eight (cell, km, dr, dc),
+ * in STEPS order. `links` is diagonal_links or NULL. Returns the count. */
+static const int cvx_route_steps[8][2] = {
+    {-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
+
+static int cvx_route_neighbours(int64_t row, int64_t col, int64_t h, int64_t w,
+                                const uint8_t *mask, const uint8_t *links, double vertical,
+                                const double *horizontal, const double *diagonal,
+                                int64_t *cells, double *km, int *drs, int *dcs) {
+    int s, n = 0;
+    for (s = 0; s < 8; ++s) {
+        int dr = cvx_route_steps[s][0], dc = cvx_route_steps[s][1];
+        int64_t rr = row + dr, cc = ((col + dc) % w + w) % w;
+        if (rr < 0 || rr >= h || !mask[rr * w + cc]) continue;
+        if (dr && dc) {
+            int explicit_link = links != NULL && links[row * w + col] && links[rr * w + cc];
+            if (!explicit_link && (!mask[row * w + cc] || !mask[rr * w + col])) continue;
+            km[n] = diagonal[row < rr ? row : rr];
+        } else {
+            km[n] = dr ? vertical : horizontal[row];
+        }
+        cells[n] = rr * w + cc;
+        drs[n] = dr;
+        dcs[n] = dc;
+        ++n;
+    }
+    return n;
+}
+
+/* spread_proxy's search: from the seeds already in `distance` (their
+ * scores, -log of their strength, in `seed_cells` order), each step costs
+ * km / decay_km and nothing past `limit` is kept. Returns 0, or 2 when
+ * memory ran out (`distance` is then incomplete). */
+CVX_EXPORT int cvx_route_spread(int64_t h, int64_t w, const uint8_t *mask, const uint8_t *links,
+                                double vertical, const double *horizontal,
+                                const double *diagonal, const int64_t *seed_cells,
+                                int64_t seeds, double decay_km, double limit,
+                                double *distance) {
+    cvx_route_heap heap = {NULL, 0, 0};
+    int64_t i;
+    int status = 0;
+    for (i = 0; i < seeds && status == 0; ++i) {
+        status = cvx_route_push(&heap, distance[seed_cells[i]], seed_cells[i]);
+    }
+    while (status == 0 && heap.size > 0) {
+        cvx_route_entry top = cvx_route_pop(&heap);
+        int64_t cells[8];
+        double km[8];
+        int drs[8], dcs[8], n, k;
+        if (top.score != distance[top.cell]) continue;
+        n = cvx_route_neighbours(top.cell / w, top.cell % w, h, w, mask, links, vertical,
+                                 horizontal, diagonal, cells, km, drs, dcs);
+        for (k = 0; k < n; ++k) {
+            double candidate = top.score + km[k] / decay_km;
+            if (candidate <= limit && candidate < distance[cells[k]]) {
+                distance[cells[k]] = candidate;
+                status = cvx_route_push(&heap, candidate, cells[k]);
+                if (status) break;
+            }
+        }
+    }
+    free(heap.items);
+    return status;
+}
+
+/* Python's min(hi, max(lo, ...)) as written: max(lo, min(hi, x)). */
+static inline double cvx_route_clamp(double lo, double hi, double x) {
+    double m = x < hi ? x : hi;
+    return m > lo ? m : lo;
+}
+
+/* sailing_cost_surface's search from `starts` (score 0, ascending). The
+ * bearing of a step from (r, c) to (r + dr, c + dc) is
+ * (east, north)[(r * 3 + dr + 1) * kinds + bearing_kind[c * 3 + dc + 1]];
+ * `inbound` reads each step from the neighbour to the cell, as the Python
+ * swaps them. The four planes start at inf, inf, 0, 0 and are filled as
+ * the Python fills them. Returns 0, or 2 when memory ran out. */
+CVX_EXPORT int cvx_route_sailing(int64_t h, int64_t w, const uint8_t *mask, const uint8_t *links,
+                                 double vertical, const double *horizontal,
+                                 const double *diagonal, const double *cost,
+                                 const double *wind_u, const double *wind_v,
+                                 const double *current_u, const double *current_v,
+                                 const double *east, const double *north,
+                                 const int32_t *bearing_kind, int64_t kinds,
+                                 double current_scale, int inbound,
+                                 const int64_t *starts, int64_t start_count,
+                                 double *distance, double *physical,
+                                 double *wind_total, double *current_total) {
+    cvx_route_heap heap = {NULL, 0, 0};
+    int64_t i;
+    int status = 0;
+    for (i = 0; i < start_count && status == 0; ++i) {
+        distance[starts[i]] = physical[starts[i]] = 0.0;
+        status = cvx_route_push(&heap, 0.0, starts[i]);
+    }
+    while (status == 0 && heap.size > 0) {
+        cvx_route_entry top = cvx_route_pop(&heap);
+        int64_t cells[8], row, col;
+        double km[8];
+        int drs[8], dcs[8], n, k;
+        if (top.score != distance[top.cell]) continue;
+        row = top.cell / w;
+        col = top.cell % w;
+        n = cvx_route_neighbours(row, col, h, w, mask, links, vertical, horizontal, diagonal,
+                                 cells, km, drs, dcs);
+        for (k = 0; k < n; ++k) {
+            int64_t other = cells[k], left = inbound ? other : top.cell;
+            int64_t right = inbound ? top.cell : other;
+            int64_t start_row = inbound ? other / w : row;
+            int64_t start_col = inbound ? other % w : col;
+            int dr = inbound ? -drs[k] : drs[k], dc = inbound ? -dcs[k] : dcs[k];
+            int64_t at = (start_row * 3 + dr + 1) * kinds + bearing_kind[start_col * 3 + dc + 1];
+            double e = east[at], nn = north[at];
+            double wind = cvx_route_clamp(-1.0, 1.0,
+                (0.5 * (wind_u[left] + wind_u[right]) * e
+                 + 0.5 * (wind_v[left] + wind_v[right]) * nn) / 12.0);
+            double current = cvx_route_clamp(-1.0, 1.0,
+                (0.5 * (current_u[left] + current_u[right]) * e
+                 + 0.5 * (current_v[left] + current_v[right]) * nn) / current_scale);
+            double factor = cvx_route_clamp(0.55, 1.75, 1.0 - 0.28 * wind - 0.22 * current);
+            double candidate = top.score + km[k] * 0.5 * (cost[left] + cost[right]) * factor;
+            if (candidate < distance[other]) {
+                distance[other] = candidate;
+                physical[other] = physical[top.cell] + km[k];
+                wind_total[other] = wind_total[top.cell] + wind * km[k];
+                current_total[other] = current_total[top.cell] + current * km[k];
+                status = cvx_route_push(&heap, candidate, other);
+                if (status) break;
+            }
+        }
+    }
+    free(heap.items);
+    return status;
+}
