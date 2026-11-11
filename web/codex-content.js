@@ -618,6 +618,24 @@ function governmentDesignMarkdown(realm) {
       .replace(/\n/g, '<br>')]))}`;
 }
 
+// A culture's prompt asks about the life its own hearth gives it, so seven
+// cultures do not all ask the same question (world/lore.py KIND_LABEL keys).
+const CULTURE_PROMPTS = {
+  'river-valley irrigation': 'Who opens the sluices when the flood comes, and how do these people bury their dead where every dry field is precious?',
+  'rain-fed agrarian heartland': 'What does a bad harvest cost here, who goes hungry first, and what is sworn over the furrow at sowing?',
+  'maritime / archipelagic': 'What do these people owe the sea, how do they mourn the drowned, and who may captain a ship?',
+  'steppe margin / pastoral': 'How is a herd counted and inherited, where do the moving camps winter, and who settles quarrels over grazing?',
+  'highland basin': 'What do the passes mean to these clans, how do they keep a feud, and what is built to last a mountain winter?',
+  'monsoon delta': 'How do these people live with the river moving under their houses, and what is done when the floods come late?',
+  'cold margin / hunting and herding': 'How do these people get through the dark months, what is shared and what is hoarded, and how is a hunter honoured?',
+};
+
+function culturePrompt(culture) {
+  const kind = String(culture?.environment || '');
+  return CULTURE_PROMPTS[kind]
+    || 'How do this culture\'s measured climate and terrain shape daily life, warfare, and burial?';
+}
+
 function generateCulturesMarkdown(lore) {
   return `
 # Cultures
@@ -632,7 +650,7 @@ ${(lore.cultures || []).map(c => {
       [label, loreFieldValue(c, field)]).filter(([, value]) => value !== null);
     const societyBlock = society.length
       ? kv(society)
-      : authorPrompt('How do this culture\'s measured climate and terrain shape daily life, warfare, and burial?');
+      : authorPrompt(culturePrompt(c));
     return `
 ## [[${c.name}]]
 
