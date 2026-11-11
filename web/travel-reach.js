@@ -320,7 +320,12 @@
       view.data = body;
       node('travel-sheet-body').innerHTML = kind === 'reach' ? reachMarkup(body)
         : kind === 'chart' ? chartMarkup(body) : kind === 'pointcrawl' ? pointcrawlMarkup(body) : newsMarkup(body);
-      if (kind === 'reach') showLayer(sheetUrl('reach', 'layer'));
+      if (kind === 'reach') {
+        // The Journey Lab draws its map in the world's projection without
+        // the data sheets' caption (travel.js presentedQuery); so is the layer.
+        const projection = String(appState().mapPresentation?.projection || 'equal-earth');
+        showLayer(`${sheetUrl('reach', 'layer')}&projection=${encodeURIComponent(projection)}&caption=0`);
+      }
       status('');
     } catch (error) {
       if (token === version) {

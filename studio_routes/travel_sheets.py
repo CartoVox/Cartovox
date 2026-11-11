@@ -57,8 +57,11 @@ def get_travel_reach_file(_world_id: str, world_dir: str, query: Query,
         origin, mode, season, days = _reach_args(query)
         fmt = (query_value(query, "format", "png") or "png").lower()
         if fmt == "layer":
+            # In the projection the Journey Lab's map is drawn in, so the
+            # bands land on the ground beneath them.
+            from studio_routes.world_map_reads import _projected
             body = travel_reach.overlay_png(world_dir, origin, mode, season, days)
-            return BinaryResponse(body, "image/png", cache_control="no-store")
+            return _projected(BinaryResponse(body, "image/png", cache_control="no-store"), world_dir, query)
         if fmt == "png":
             body = travel_reach.draw_png(world_dir, origin, mode, season, days)
             return BinaryResponse(body, "image/png", cache_control="no-store")
