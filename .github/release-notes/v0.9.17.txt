@@ -1135,6 +1135,78 @@ This note grows as the work lands.
   region's own ground at its finest detail (up to 8,192 pixels across), for
   terrain and game-engine tools, with the heights it stands for written into
   the file. Before, the only heightmap was the whole planet's.
+- Several World map views now show their whole range instead of one even
+  wash of colour: Drainage area traces each river system from its smallest
+  streams to its great trunk rivers (the sea is no longer coloured as the
+  smallest catchment), Mean annual insolation runs from the poles' little
+  sunlight to the equator's most, Ocean-only bathymetry is scaled to your
+  own world's deepest sea, Oceanic biodiversity to its richest water, Mantle
+  activity leaves the ground and coasts visible where there is nothing to
+  show, and Bird migration candidates no longer colour the open sea.
+- Annual temperature's colours now turn from blue to red at freezing, as
+  Temperature & isotherms does, and Aridity's turn from brown to green at
+  the arid line (1), where the map says the desert begins; before, their
+  pale middles sat at −5 °C and 1.5.
+- Hovering a data map reads its value as you would write it ("2,260 million
+  years", "1,966 m") instead of "2.26e+03" or "2.6e-08", names an empty
+  place by the map's own title, and the Sea-level scenario explorer's
+  coastline and exposed/submerged properties now key and read their classes
+  by name (sea, land in both, newly exposed, newly flooded) instead of as
+  numbers on a ramp.
+- The World map's map search understands everyday words: "rain" finds Annual
+  rainfall and Seasonal precipitation, "earthquake" Seismic hazard, "height"
+  Physical relief, "depth" the bathymetry, "geyser" or "caldera" Volcanoes,
+  and it works in the language the app is set to. A word now has to start a
+  word, so "rain" no longer lists every terrain map.
+- Every World map data view now offers its related maps under "How this map
+  was made": open Annual temperature and one click takes you on to
+  Temperature & isotherms, Seasonal temperature, Seasonal range, Köppen or
+  Snow season; Drainage area leads to Watersheds, River hierarchy and River
+  permanence; Biomes to Vegetation types, Biodiversity and Biogeographic
+  realms.
+- A World map data view's key now carries a histogram strip over its colour
+  ramp, showing how much of the map lies in each step of the scale (so you
+  can see at a glance that most land drains a small catchment, or where your
+  world's temperatures really end), and Annual temperature, Drainage area,
+  Aridity and the other single-scale maps show their colour ramp and its
+  numbers again; in Delta V15 the Colour gradient choice crowded them out of
+  the folded key.
+- Volcanoes & hot springs, Seafloor landforms, Peaks, waterfalls & oases,
+  Marine zones, Biogeographic realms, Rock families and Sand seas & dunes
+  are recoloured so that no two of their classes look alike to red-green
+  colour-blind readers (a fissure field and a stratovolcano, or the
+  continental rise and its canyons, were the same colour to them); each
+  class keeps its meaning, and the ocean floor's igneous rock on Rock
+  families is a quieter rose.
+- Nine World map descriptions now say what the map shows rather than which
+  controls it has, in plain words: Soils, Soil properties, Bedrock,
+  Watersheds, Realm territories, Agricultural calendar, Maritime access,
+  Human migration and the Sea-level scenario explorer ("What the coast would
+  look like if the sea rose or fell, and how much land it would expose or
+  drown").
+- The World map can now compare two of its views side by side, as the
+  continent viewer can: choose a map under "Compare with" in the Maps list
+  and it is laid over the map shown, cut at a divider you slide across, so
+  rainfall can be read against biomes or temperature against snow, place by
+  place, at any zoom.
+- Four World map views are renamed so the list names the same thing the same
+  way: Seasonal rainfall (was Seasonal precipitation, beside Annual
+  rainfall), Annual sunlight (Mean annual insolation), Annual evaporation
+  (Mean annual evaporation) and Ocean depth (Ocean-only bathymetry).
+  Searching for the old words still finds them.
+- Maps by question's Climate & seasons list now offers Aridity, for where
+  desert and steppe begin, in place of the specialist Moisture provenance
+  map, which stays in the full list.
+- In the Satellite look, Physical relief's key now names what the picture
+  shows, the sea's depth from your world's deepest water to the shore and a
+  swatch for each kind of ground (forest, grassland and savanna, desert
+  sand, rocky desert, tundra and bare rock, snow and ice, lakes), instead of
+  an elevation scale the satellite colours do not follow; continent and
+  region maps do the same.
+- The Stone Age, Bronze Age and Iron Age scenario maps now read relative to
+  the best ground your chosen starting settlement can reach, so the
+  strongest places show at the top of the key; the Iron Age map used only
+  the palest tenth of its colours before.
 
 ## Writing, lore and history
 

@@ -10841,6 +10841,7 @@
     "Temperature checks could not run": "Las comprobaciones de temperatura no pudieron ejecutarse",
     "Temperature difference between the locally coldest and warmest seasons.": "Diferencia de temperatura entre las estaciones localmente más fría y más cálida.",
     "Temperature in each of the four seasons": "La temperatura en cada una de las cuatro estaciones",
+    "Temperature maps centre on freezing; aridity maps are keyed 0 to 2 with the arid line in the middle.": "Los mapas de temperatura se centran en la congelación; los de aridez van de 0 a 2 con el límite árido en el centro.",
     "Temperature, rain, light and hazards": "Temperatura, lluvia, luz y peligros",
     "Temperatures are read on the region’s own ground; the seasons and storms are the planet’s.": "Las temperaturas se leen sobre el propio terreno de la región; las estaciones y las tormentas son las del planeta.",
     "Temperatures go past what the model is built for": "Las temperaturas superan aquello para lo que está hecho el modelo",
