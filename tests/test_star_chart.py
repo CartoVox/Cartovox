@@ -55,3 +55,16 @@ def test_the_route_answers_a_file_or_a_reason(world):
     assert ok.status == 200 and ok.content_type == "image/svg+xml"
     assert get_star_chart("w1", world, {"kind": ["east"]}, {}).status == 400
     assert get_star_chart("w1", world, {"format": ["gif"]}, {}).status == 400
+
+
+def test_unnamed_figures_take_names_from_the_worlds_tongues(world):
+    from world import sky_observatory as sky
+    cfg, setup = sky._saved_sky(world)
+    named = sky.named_setup(world, cfg, {**setup, "constellation_names": ["The River Treaty"]})
+    names = named["constellation_names"]
+    # The author's own name stays first; every other figure has one.
+    assert names[0] == "The River Treaty" and len(names) == sky.FIGURE_COUNT
+    assert len(set(names)) == len(names)
+    seen = sky.view(world, layer="stars")
+    assert [row["name"] for row in seen["constellations"]] == list(
+        sky.named_setup(world, cfg, setup)["constellation_names"])

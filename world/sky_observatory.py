@@ -687,6 +687,37 @@ def _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, moon_count, di
     return buf.getvalue()
 
 
+#: How many of the brightest stars anchor a named figure (_star_chart).
+FIGURE_COUNT = 12
+
+
+@functools.lru_cache(maxsize=16)
+def _figure_names(world_dir, seed, stamp):
+    """Names for the sky's figures in the world's own tongues, as its storms
+    are named (weather_events.StormNamer): figures of people, as the
+    constellations of a sky so often are. Plain counts on a world without
+    tongues."""
+    from .weather_events import StormNamer
+    namer = StormNamer(world_dir, seed)
+    try:
+        return tuple(namer.compose_name(index, "person") or f'Figure {index + 1}'
+                     for index in range(FIGURE_COUNT))
+    finally:
+        namer.close()
+
+
+def named_setup(world_dir, cfg, setup):
+    """The setup with every figure the author has not named given a name
+    in the world's tongues."""
+    names = list(setup.get('constellation_names') or [])
+    if len(names) >= FIGURE_COUNT:
+        return setup
+    names_file = Path(world_dir) / 'world_names.generated.json'
+    stamp = names_file.stat().st_mtime_ns if names_file.exists() else 0
+    found = _figure_names(str(world_dir), int(cfg.seed or 0) + int(setup.get('star_seed') or 0), stamp)
+    return {**setup, 'constellation_names': names + list(found[len(names):])}
+
+
 def _star_chart(cfg, setup, theta, lat, lon):
     """The fictional catalogue, the stars above the observer and their figures."""
     rng = np.random.default_rng((int(cfg.seed) + setup['star_seed'] + 7283) % (2 ** 64))
@@ -705,7 +736,7 @@ def _star_chart(cfg, setup, theta, lat, lon):
     constellations = []
     bright = np.argsort(mags)[:60]
     names = setup['constellation_names']
-    for i, anchor in enumerate(bright[:12]):
+    for i, anchor in enumerate(bright[:FIGURE_COUNT]):
         nearest = [int(k) for k in bright[np.argsort(-(stars[bright] @ stars[anchor]))[1:5]]
                    if stars[k] @ stars[anchor] > .7]
         constellations.append(dict(name=names[i] if i < len(names) else f'Figure {i + 1}',
@@ -788,7 +819,8 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         from .impact_history import impact_history
         found = impact_history(world_dir)
         history = {key: found[key] for key in ('total', 'under_sea', 'states', 'counted_from_km')}
-    points, constellations, catalogue, zenith = _star_chart(cfg, setup, theta, lat, lon)
+    points, constellations, catalogue, zenith = _star_chart(
+        cfg, named_setup(world_dir, cfg, setup), theta, lat, lon)
     companions = _companions(cfg, setup, time, solar_lon, dist)
     if revision(world_dir) != stamp:
         raise ValueError('Sky inputs changed while reading; reopen the explorer')

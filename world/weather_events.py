@@ -299,18 +299,23 @@ class StormNamer:
             self._token = None
 
     def name(self, index: int) -> str:
+        return self.compose_name(index, "sea") or f"Storm {index + 1}"
+
+    def compose_name(self, index: int, kind: str) -> Optional[str]:
+        """A new name of ``kind`` in the world's tongues, taking them in
+        turn; None when the world has none to name in."""
         if self._languages:
             language = self._languages[index % len(self._languages)]
             for _attempt in range(6):
                 try:
-                    made = language.compose(self.rng, "sea")
+                    made = language.compose(self.rng, kind)
                     stem = str(made.get("stem") or "").strip()
                 except Exception:  # noqa: BLE001
                     break
                 if stem and stem.lower() not in self._seen:
                     self._seen.add(stem.lower())
                     return stem[:1].upper() + stem[1:]
-        return f"Storm {index + 1}"
+        return None
 
 
 # ---------------------------------------------------------------------------

@@ -77,3 +77,20 @@ def test_the_change_column_reads_plainly():
     result = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == ["As Earth", "×2.00", "−2.5", "No moon"]
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_the_night_skys_dome_brightens_through_twilight():
+    module = (ROOT / "web" / "sky-observatory.js").as_posix()
+    script = textwrap.dedent(f"""
+        const sky = require({json.dumps(module)});
+        const level = ink => ink.match(/\\d+/g).map(Number).reduce((a, b) => a + b, 0);
+        process.stdout.write(JSON.stringify([-40, -18, -9, -3, 0, 20].map(
+          altitude => sky.domeColours(altitude).map(level))));
+    """)
+    result = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    zenith = [row[0] for row in json.loads(result.stdout)]
+    # Deep night is one colour; from there the sky only grows lighter.
+    assert zenith[0] == zenith[1]
+    assert zenith == sorted(zenith) and zenith[-1] > zenith[1]

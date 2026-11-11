@@ -36,6 +36,17 @@
   deepest_m:['Deepest point (m)',0],moon_mass:['Moon mass (Moons)',2],moon_distance_km:['Moon distance (km)',0],
   month_local_days:['Month (its own days)',2],longest_river_km:['Longest river (km)',0]};
  const formatNumber=(value,digits)=>Number(value).toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits});
+ /* The night sky's dome at a sun height, zenith then horizon: night below
+    18 degrees down, blending through astronomical, nautical and civil
+    twilight to a day sky. Exported for tests. */
+ const DOME_STOPS=[[-18,[8,15,33],[14,24,46]],[-12,[12,22,46],[30,44,78]],[-6,[22,36,70],[66,84,120]],[0,[44,70,118],[150,150,150]],[8,[70,120,180],[170,200,225]]];
+ function domeColours(altitude){
+  const value=Number(altitude),a=Math.max(-18,Math.min(8,Number.isFinite(value)?value:-90));
+  let i=0;while(i<DOME_STOPS.length-2&&a>DOME_STOPS[i+1][0])i++;
+  const[lo,z0,h0]=DOME_STOPS[i],[hi,z1,h1]=DOME_STOPS[i+1],k=Math.max(0,Math.min(1,(a-lo)/(hi-lo)));
+  const mix=(p,q)=>`rgb(${p.map((v,j)=>Math.round(v+(q[j]-v)*k)).join(',')})`;
+  return[mix(z0,z1),mix(h0,h1)];
+ }
  /* How a row differs from Earth's, in a few characters. Exported for tests. */
  function earthChange(row){
   if(row.world===null||row.world===undefined)return row.moonless?t('No moon'):'—';
@@ -175,12 +186,21 @@
    const font=Math.max(12,parseFloat(win.getComputedStyle(canvas).fontSize)||12);
    const r=Math.max(1,Math.min(width,height)/2-font*1.5),cx=width/2,cy=height/2;
    const point=s=>{const d=(1-s.altitude/(Math.PI/2))*r;return[cx+Math.sin(s.azimuth)*d,cy-Math.cos(s.azimuth)*d];};
-   ctx.fillStyle='#080f21';ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.fill();
+   // The dome takes the sky's colour from the sun's height, as Stellarium's
+   // atmosphere does: night, the three twilights, day, paler at the horizon.
+   const sunAlt=Number.isFinite(Number(data.local_sun_altitude_deg))?Number(data.local_sun_altitude_deg):-90,[zenithInk,horizonInk]=domeColours(sunAlt);
+   const dome=ctx.createRadialGradient?.(cx,cy,0,cx,cy,r);
+   if(dome){dome.addColorStop(0,zenithInk);dome.addColorStop(1,horizonInk);ctx.fillStyle=dome;}else ctx.fillStyle=zenithInk;
+   ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.fill();
+   const starLight=sunAlt>0?.35:sunAlt>-6?.7:1;
    const stars=new Map(data.stars.map(star=>[star.id,star]));ctx.strokeStyle='#548694';ctx.lineWidth=.6;
    for(const figure of data.constellations){ctx.beginPath();for(const[a,b]of figure.edges){if(!stars.has(a)||!stars.has(b))continue;ctx.moveTo(...point(stars.get(a)));ctx.lineTo(...point(stars.get(b)));}ctx.stroke();}
+   ctx.globalAlpha=starLight;
    for(const star of stars.values()){ctx.fillStyle='#e3eafa';ctx.beginPath();ctx.arc(...point(star),Math.max(.5,2.9-star.magnitude*.32),0,2*Math.PI);ctx.fill();}
+   ctx.globalAlpha=1;
    ctx.font=`${font}px sans-serif`;
-   const occupied=[];
+   // The compass letters are placed first, so no figure's name covers one.
+   const occupied=[[cx,cy-r-5],[cx,cy+r+font],[cx+r+font,cy+font/3],[cx-r-font,cy+font/3]].map(([x,y])=>({x:x-font,y:y-font,w:font*2,h:font+4}));
    function label(text,x,y,colour,maxWidth) {
     let name=text;while(name.length>1&&ctx.measureText(name).width>maxWidth)name=name.slice(0,-2)+'…';
     const w=ctx.measureText(name).width;
@@ -439,5 +459,5 @@
   function dispose(){close();stageObserver?.disconnect();stageObserver=null;initialized=false;while(listeners.length){const[e,k,f]=listeners.pop();e.removeEventListener(k,f);}data=draft=calendar=earth=eclipses=null;calendarWorld=earthWorld=eclipseWorld=null;}
   const controller=Object.freeze({init,dispose,open,close,invalidate:close});return controller;
  }
- return{create,earthChange};
+ return{create,earthChange,domeColours};
 }));
