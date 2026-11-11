@@ -1178,6 +1178,8 @@ MAP_FIELD_UNITS = {
     "substellar_lat_deg": "degrees", "substellar_lon_deg": "degrees",
     "elevation": "m", "land": "boolean mask", "is_river": "boolean mask", "salt_pan": "boolean mask",
     "geologic_crust_age_myr": "million years", "continental_crust": "boolean mask",
+    "geologic_event_mask": "bit field of deep-time events",
+    "geologic_warm_shelf_myr": "million years",
     "orbital_obliquity_deg": "degrees", "orbital_eccentricity": "dimensionless",
     "orbital_precession_deg": "degrees", "orbital_distance_au": "AU",
     "discharge_mean_m3s": "m³/s", "discharge_min_m3s": "m³/s",
