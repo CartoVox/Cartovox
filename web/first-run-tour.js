@@ -123,7 +123,7 @@
       {
         id: 'seeds',
         title: 'Look before you commit',
-        text: 'Preview seeds in seconds and keep a shortlist. Only the one '
+        text: 'Preview a dozen candidate worlds in seconds and keep a shortlist. Only the one '
           + 'you like is simulated in full.',
         art: plate('seeds',
           'Two candidate worlds shown side by side as globes'),
@@ -239,7 +239,12 @@
           const [code, name] = String(text).split(' · ');
           return name === undefined ? t(code) : `${code} · ${t(name)}`;
         };
-        const where = [names[cell.g], names[cell.k] && named(names[cell.k]), names[cell.b] && named(names[cell.b])]
+        const climate = names[cell.k] && named(names[cell.k]);
+        const biome = names[cell.b] && named(names[cell.b]);
+        // A dry cell read "BWk · Cold desert · Cold desert": the biome is
+        // said once when the climate class already names it.
+        const sameName = climate && biome && climate.endsWith(` · ${biome}`);
+        const where = [names[cell.g], climate, sameName ? '' : biome]
           .filter(Boolean).map(escapeText).join(' · ');
         return `<span class="tour-why-ask">${escapeText(dry
             ? t('Why is it dry here?') : t('Why is it wet here?'))}</span>

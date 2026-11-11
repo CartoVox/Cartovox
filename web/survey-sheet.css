@@ -4463,7 +4463,7 @@ body { --graticule: none; }
   #tour-modal .tour-content {
     display: grid;
     grid-template-columns: 420px minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto;
     width: min(840px, 92vw);
     max-width: none;
     height: auto;
@@ -4512,6 +4512,10 @@ body { --graticule: none; }
   #tour-modal .tour-tools-shown { grid-column: 2; grid-row: 4; align-self: end; margin: var(--space-3) var(--space-5) 0 var(--space-5); }
   #tour-modal .tour-dots { grid-column: 2; grid-row: 5; align-self: end; margin: var(--space-4) var(--space-5) 0 var(--space-5); }
   #tour-modal .tour-actions { grid-column: 2; grid-row: 6; margin: 10px var(--space-5) 20px var(--space-5); padding: 0; border: 0; }
+  /* The guided-tutorial offer reads under the actions, in the margin column;
+     left to auto-placement it fell under the plate, against the card's edge. */
+  #tour-modal .tour-tutorial-offer { grid-column: 2; grid-row: 7; margin: 0 var(--space-5) 18px var(--space-5); }
+  #tour-modal .tour-content:has(#tour-tutorial-offer:not(.hidden)) .tour-actions { margin-bottom: var(--space-2); }
   #tour-modal .tour-actions .btn { height: var(--control-h-sm); }
 }
 
