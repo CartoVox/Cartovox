@@ -11,6 +11,8 @@
  *   with labels false the tile carries no names (the live view draws them over it)
  * {action: 'labels', payload: {z, style, box, avoid}} → {labels, mpp}: the names the live
  *   view draws over its tiles in `box`, kept from under its furniture (liveLabels)
+ * {action: 'sheet-labels', payload: {area, mpp, avoid}} → [label]: the names of the illustrated
+ *   sheet of `area` at `mpp`, kept off its furniture and its walls (placeLabels)
  * {action: 'pick', payload: {point, reach}}    → {id, district, cls, serial} or null
  * {action: 'legend', payload: {area, mpp, style}} → [legend key]
  * {action: 'places', payload: {area}}           → {places: [{n, id, kind, x, y, name}], inset}: the numbered places
@@ -29,6 +31,7 @@ import {placesWithInset} from './cartovox-city-places.js';
 import {cityKey} from './cartovox-city-key.js';
 import {loadDocView,renderTile,liveLabels,setNames,setLight,updateDistrict,renderPagePart,legendFor,areaSvg,areaPdf,areaFeatures} from './cartovox-city-tiles.js';
 import {pick} from './cartovox-city-index.js';
+import {placeLabels,labelsIn} from './cartovox-city-labels.js';
 import {featureId} from './cartovox-city-doc.js';
 import {joinBytes} from './cartovox-city-art-png.js';
 import {sheetPart} from './cartovox-city-oblique.js';
@@ -73,6 +76,10 @@ self.onmessage=async event=>{
   }
   if(action==='labels'){
    self.postMessage({id,result:liveLabels(view,payload)});
+   return;
+  }
+  if(action==='sheet-labels'){
+   self.postMessage({id,result:labelsIn(placeLabels(view,payload.mpp,'plan',{avoid:payload.avoid||[],offWalls:true}),payload.area)});
    return;
   }
   if(action==='pick'){

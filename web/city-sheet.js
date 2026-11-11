@@ -13,6 +13,8 @@
  *
  *  - cityFeatures(doc, box, options) → the features ({id, type, geometry, properties});
  *  - illustratedScene / illustratedSvg → the illustrated sheet of a box;
+ *  - sheetStyle, sheetLegendKeys, sheetLabels, sheetOverlay → its title cartouche, key,
+ *    scale, compass and names, laid out as the city's other exports lay theirs;
  *  - settlementSource → the {svg, geojson} a Scene Studio scene keeps of its city.
  *
  * Nothing here changes the city: the features are a reading of it, made again whenever
@@ -20,7 +22,9 @@
  */
 import {decodeChunk} from './cartovox-city-doc.js';
 import {countryside,fieldRoads,farmingFor} from './cartovox-city-art-vegetation.js';
-import {renderScene,VERSION as SETTLEMENT_VERSION,PALETTES} from './cartovox-settlement.js';
+import {renderScene,paintFor,VERSION as SETTLEMENT_VERSION,PALETTES} from './cartovox-settlement.js';
+import {styleFor,mix,LAYERS} from './cartovox-city-art-styles.js';
+import {opsToSvg} from './cartovox-city-art-svg.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /** Features a sheet or a scene may hold (the settlement maker's own cap). */
@@ -233,12 +237,82 @@ export function illustratedScene(doc,box,{palette='adventure',...options}={}){
   bounds:{x:round(square[0]),y:round(square[1]),width:round(square[2]-square[0]),height:round(square[3]-square[1])}};
 }
 
-/** The illustrated sheet of `box` as an SVG string, `pxPerMetre` pixels a metre wide. */
-export function illustratedSvg(doc,box,{palette='adventure',pxPerMetre=null,limits=null,...options}={}){
- const scene=illustratedScene(doc,box,{palette,...options,...(limits?{limit:limits.features}:{})});
+/** A scene as the illustrated sheet's SVG, `pxPerMetre` pixels a metre wide, with
+    `overlay` (sheetOverlay's furniture and names, in the scene's metres) drawn on top. */
+export function sceneSvg(scene,{palette='adventure',pxPerMetre=null,limits=null,overlay=''}={}){
  let svg=renderScene(scene,{palette,...(limits?{limits}:{})});
  if(pxPerMetre)svg=svg.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/,(m,head)=>`<svg${head} width="${Math.round(scene.bounds.width*pxPerMetre)}" height="${Math.round(scene.bounds.height*pxPerMetre)}"`);
- return {svg,scene};
+ if(overlay)svg=svg.replace(/<\/svg>\s*$/,`${overlay}</svg>`);
+ return svg;
+}
+
+/** The illustrated sheet of `box` as an SVG string, `pxPerMetre` pixels a metre wide. */
+export function illustratedSvg(doc,box,{palette='adventure',pxPerMetre=null,limits=null,overlay='',...options}={}){
+ const scene=illustratedScene(doc,box,{palette,...options,...(limits?{limit:limits.features}:{})});
+ return {svg:sceneSvg(scene,{palette,pxPerMetre,limits,overlay}),scene};
+}
+
+/* ---- the sheet's furniture and names ------------------------------------------ */
+
+/** The pixels a side the illustrated sheet of a square `side` metres across is drawn at:
+    two a metre, from 1,024 to 16,384. Its furniture is laid out on a page that size. */
+export function sheetPixels(side){return Math.max(1024,Math.min(16384,Math.round(side*2)));}
+
+/* The settlement palette's colours for `palette`, as the sheet is drawn in them. */
+const sheetPaint=palette=>paintFor({palette:Object.hasOwn(PALETTES,palette)?palette:'adventure',settlement:{}});
+
+/**
+ * The furniture's style for the illustrated sheet: the city maps' cartouche, key, scale
+ * and compass (cartovox-city-furniture.js), in the sheet's own paper, ink and colours, so
+ * a key's swatch is the colour the sheet draws that thing in.
+ */
+export function sheetStyle(palette){
+ const p=sheetPaint(palette),plan=styleFor('plan'),green=mix(p.land,p.road,.25);
+ const type=Object.fromEntries(Object.entries(plan.type).map(([k,v])=>[k,v&&typeof v==='object'?{...v,fill:p.ink,...(v.halo?{halo:p.paper}:{})}:v]));
+ return {...plan,id:'illustrated',border:null,paper:p.paper,land:p.land,ink:p.ink,road:p.road,roadEdge:mix(p.road,p.ink,.42),
+  roof:p.roof,mass:p.roof,buildings:'roofs',wall:mix(p.road,p.ink,.3),wallInk:p.ink,stone:mix(p.road,p.ink,.2),timber:mix(p.roof,p.ink,.35),
+  water:p.water,waterDeep:p.water,waterEdge:mix(p.water,p.ink,.4),tree:mix(p.land,p.ink,.25),treeDark:mix(p.land,p.ink,.5),
+  fields:[p.land,p.land,mix(p.land,p.road,.35)],hedge:p.road,lot:p.land,
+  wards:{market:p.road,green,cemetery:green,garden:p.land},type};
+}
+
+/* What the sheet draws, by the map key's entries (cartovox-city-furniture.js LEGEND_ORDER). */
+const SHEET_KEY={house:'buildings',shanty:'buildings',hall:'buildings',temple:'buildings',road:'streets',wall:'walls',gatehouse:'gates',
+ bridge:'bridges',quay:'quays',dock:'quays',jetty:'quays',water:'water',tree:'trees',woodland:'trees',field:'fields',market:'ward:market'};
+const SHEET_ROLE_KEY={'village-green':'ward:green',churchyard:'ward:cemetery','town-garden':'ward:garden'};
+
+/** The map key's entries a scene draws, in the key's order. */
+export function sheetLegendKeys(scene){
+ const used=new Set();
+ for(const f of scene.features){
+  const props=f.properties||{};
+  if(props.hidden)continue;
+  const key=SHEET_ROLE_KEY[props.role]||SHEET_KEY[props.kind];
+  if(key)used.add(key);
+ }
+ // The key's own order, the city maps' (the trees before the fields, the grounds last).
+ const order=['arterials','streets','buildings','walls','gates','bridges','quays','water','trees','fields','ward:market','ward:green','ward:garden','ward:cemetery'];
+ return order.filter(k=>used.has(k));
+}
+
+/** The city's names (placeLabels, frame metres) lettered as the illustrated sheet letters
+    its own: its serif in its ink on a halo of its paper, water in its blue. */
+export function sheetLabels(labels,palette){
+ const p=sheetPaint(palette),halo=mix(p.paper,p.land,.3);
+ return labels.map(l=>({...l,fill:l.kind==='water'?mix(p.water,p.ink,.72):l.kind==='district'?mix(p.ink,p.paper,.12):p.ink,halo}));
+}
+
+/**
+ * The names and furniture over the illustrated sheet of `square` (frame metres), as an
+ * SVG group in the scene's metres. `furniture` is laid out on a page `size` pixels a side
+ * (furnitureOps with sheetStyle), `labels` are in frame metres.
+ */
+export async function sheetOverlay({square,size,labels=[],furniture=[]}){
+ const side=square[2]-square[0];
+ const ops=labels.length?[{layer:LAYERS.labels,kind:'text',items:labels,source:{rings:[]}}]:[];
+ const body=await opsToSvg(ops,{box:square,width:size,height:size,pageOps:furniture,fragment:true});
+ const k=Math.round(side/size*1e6)/1e6;
+ return `<g data-sheet-furniture="true" transform="translate(${round(square[0])} ${round(square[1])}) scale(${k})">${body}</g>`;
 }
 
 /**

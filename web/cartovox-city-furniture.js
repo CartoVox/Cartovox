@@ -313,10 +313,11 @@ export function mapBorder({width,height,style,unit=1}){
  * All the furniture for a page of `width` × `height` pixels showing the map at `mpp`.
  * spec: {show: {title, legend, scale, compass, places, border}, title, subtitle, legend: [{key, label}],
  * legendHeading, places: [{n, name, px, py}] (page units), placesHeading, units, northRad,
- * north, unit}.
+ * north, unit}. styleId: a city style's id or a style object of that shape.
  */
 export function furnitureOps(spec,styleId,width,height,mpp){
- const style=styleFor(styleId),family=style.type.family,unit=spec.unit||1,ops=[],show=spec.show||{};
+ // A style's id, or a style of its own (the illustrated sheet's, city-sheet.js sheetStyle).
+ const style=typeof styleId==='object'?styleId:styleFor(styleId),family=style.type.family,unit=spec.unit||1,ops=[],show=spec.show||{};
  // A style drawn in a frame (the old map) has it round every page and view, and the
  // rest of the furniture stands inside it.
  const framed=style.border&&show.border!==false?mapBorder({width,height,style,unit}):null;

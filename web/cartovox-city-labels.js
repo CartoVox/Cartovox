@@ -298,9 +298,10 @@ export function quarters(view){
  *
  * options: avoid (furniture, [x0, y0, x1, y1] in frame metres, that no name sits under);
  * fixed (labels already standing, which nothing placed now may overlap) and only (a set of
- * labelKey()s: just these names are placed) re-place a few names around the others.
+ * labelKey()s: just these names are placed) re-place a few names around the others;
+ * offWalls keeps every name but a gate's off the town walls, not only the streets'.
  */
-export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null}={}){
+export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWalls=false}={}){
  const style=styleFor(styleId),type=style.type,names=doc.names||{},header=doc.header;
  const lod=mpp>=3?'overview':mpp>=1?'blocks':mpp>=.3?'buildings':'full';
  const collider=new Collider(Math.max(40,260*mpp)),placed=[];
@@ -335,7 +336,9 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null}={}){
  const tryPlace=label=>{
   if(only&&!only.has(labelKey(label)))return false;
   if(!inFrame(label.corners)||!collider.free(label.corners))return false;
-  if(label.kind==='street'&&!walled.free(label.corners))return false;
+  // With `offWalls` (the illustrated sheet, whose walls are drawn in towers and stone),
+  // no name but a gate's sits on a wall.
+  if((label.kind==='street'||offWalls&&label.kind!=='gate')&&!walled.free(label.corners))return false;
   collider.add(label.corners);placed.push(label);return true;
  };
  const nameOf=(id,fallback)=>typeof names[id]==='string'&&names[id].trim()?names[id].trim().slice(0,80):fallback;

@@ -171,3 +171,42 @@ out({land:food.land,grain:food.food,fields:food.fields.length,report:water.repor
     assert report['outlets_needed'] >= 1 and report['fountains'] + report['square_wells'] == report['outlets_needed']
     assert report['fountains'] == result['kinds'].get('fountain:public-fountain', 0)
     assert report['conduits'] == sum(v for k, v in result['kinds'].items() if k.startswith('conduit:'))
+
+
+def test_the_illustrated_sheet_carries_its_title_key_scale_and_names_off_the_key_and_walls():
+    result = run(PANELS + """
+const tiles=await import('./web/cartovox-city-tiles.js');
+const labels=await import('./web/cartovox-city-labels.js');
+const furniture=await import('./web/cartovox-city-furniture.js');
+const works=await import('./web/cartovox-city-art-works.js');
+const town=await city.generateCity(inputFor(4000,{settlement:{name:'Testford',population:4000,temple:true,plaza:true,walls:true}}));
+const square=sheet.squareBox(extentBox(town.header)),size=sheet.sheetPixels(square[2]-square[0]),mpp=(square[2]-square[0])/size;
+const scene=sheet.illustratedScene(town,square,{palette:'engraved'});
+const keys=sheet.sheetLegendKeys(scene),style=sheet.sheetStyle('engraved');
+const ops=furniture.furnitureOps({show:{title:true,legend:true,scale:true,compass:true},title:'Testford',subtitle:'4,000 people',
+ legend:keys.map(key=>({key,label:key})),legendHeading:'Map key',units:'metric',north:'N',unit:Math.max(1,size/1100)},style,size,size,mpp);
+const avoid=furniture.furnitureBoxes(ops).map(([x0,y0,x1,y1])=>[square[0]+x0*mpp,square[1]+y0*mpp,square[0]+x1*mpp,square[1]+y1*mpp]);
+const view=tiles.loadDocView(town.header,{terrain:{height:town.terrainFiles.height,water:town.terrainFiles.water},chunks:Object.fromEntries(town.chunks)});
+const placed=labels.labelsIn(labels.placeLabels(view,mpp,'plan',{avoid,offWalls:true}),square);
+const overlay=await sheet.sheetOverlay({square,size,labels:sheet.sheetLabels(placed,'engraved'),furniture:ops});
+const svg=sheet.sceneSvg(scene,{palette:'engraved',overlay});
+// No two names overlap, none lies under the furniture, none but a gate's on a wall.
+const overlapping=placed.filter((a,i)=>placed.some((b,j)=>j>i&&labels.boxesOverlap(a.corners,b.corners))).length;
+const covered=placed.filter(l=>labels.labelCovered(l,avoid)).length;
+const near=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+const walls=works.wallLines(town.header);
+const onWall=placed.filter(l=>l.kind!=='gate'&&walls.some(w=>{const pts=w.closed?[...w.points,w.points[0]]:w.points;
+ return pts.slice(1).some((b,k)=>near([l.x,l.y],pts[k],b)<w.width/2+1);})).length;
+out({keys,kinds:[...new Set(placed.map(l=>l.kind))],count:placed.length,overlapping,covered,onWall,walls:walls.length,
+ svg,overlayAt:svg.indexOf('data-sheet-furniture'),ink:style.ink,roof:style.roof});
+""")
+    svg = result['svg']
+    ElementTree.fromstring(svg)
+    assert 0 < result['overlayAt'] < len(svg)
+    # The cartouche, the key's heading and the scale bar's figures are on the sheet.
+    assert 'TESTFORD' in svg and 'MAP KEY' in svg and '>0</text>' in svg
+    assert {'buildings', 'streets'} <= set(result['keys']), result['keys']
+    # The key's swatch for buildings is the sheet's own roof colour.
+    assert result['roof'] in svg
+    assert result['count'] >= 5 and 'street' in result['kinds'], result['kinds']
+    assert result['overlapping'] == 0 and result['covered'] == 0 and result['onWall'] == 0, result

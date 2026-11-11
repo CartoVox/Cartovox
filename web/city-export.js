@@ -258,8 +258,9 @@ function option(value,label,values){const o=el('option',{value});o.textContent=t
 let dialog=null;
 
 /* Formats another module adds to the dialog (the page's illustrated sheet, city-panels.js):
-   {id, label, choiceLabel, choices: [{value, label}], note() → text,
-    run(view, {area, which, choice}) → {parts, type, ext, label?}}. */
+   {id, label, choiceLabel, choices: [{value, label}], note() → text, furniture (it carries
+    the title, key, scale, compass and places the dialog's "On the map" asks for),
+    run(view, {area, which, choice, show}) → {parts, type, ext, label?}}. */
 const ADDED=new Map();
 /** Offer a format of another module's in the export dialog; the last one of an id counts. */
 export function addExportFormat(format){ADDED.set(format.id,format);}
@@ -332,7 +333,7 @@ export function openExportDialog(view,{opener=null}={}){
   const battle=kind==='dd2vtt'||kind==='battle-png';
   rows.grid.hidden=!battle;
   rows.choice.hidden=!added?.choices;
-  rows.furniture.hidden=battle||kind==='geojson'||kind==='glb'||sheetsOf||!!added;
+  rows.furniture.hidden=battle||kind==='geojson'||kind==='glb'||sheetsOf||!!added&&!added.furniture;
   area.disabled=battle||sheetsOf;
   if(battle)area.value='view';
   if(sheetsOf)area.value='city';
@@ -406,7 +407,7 @@ export function openExportDialog(view,{opener=null}={}){
    else if(kind==='dd2vtt')out=await exportVtt(view,{area:box,grid:grid.value,signal});
    else if(kind==='battle-png')out=await exportBattlePng(view,{area:box,grid:grid.value,signal});
    else if(kind==='glb')out=await exportGlb(view,{area:box});
-   else if(ADDED.has(kind))out=await ADDED.get(kind).run(view,{area:box,which:area.value,choice:choice.value});
+   else if(ADDED.has(kind))out=await ADDED.get(kind).run(view,{area:box,which:area.value,choice:choice.value,show});
    else out=await exportGeojson(view,{area:box});
    const blob=new Blob(out.parts,{type:out.type}),filename=kind==='battle-png'?`${battleMapName(name,out.squares)}.${out.ext}`:`${name} (${out.label||t(styleFor(view.style).label)}).${out.ext}`;
    saveBlob(blob,filename);

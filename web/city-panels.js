@@ -17,18 +17,24 @@
  * document changes, food and water on a worker of their own (city-supply-worker.js) so
  * a million-person city's map keeps moving; nothing here is saved in the city.
  */
-import {SHEET_PALETTES,EXPORT_LIMITS,illustratedSvg,settlementSource,squareBox,scenePercent,sceneSheetMetres} from './city-sheet.js';
+import {SHEET_PALETTES,EXPORT_LIMITS,illustratedScene,sceneSvg,sheetPixels,sheetStyle,sheetLegendKeys,sheetLabels,sheetOverlay,
+ settlementSource,squareBox,scenePercent,sceneSheetMetres} from './city-sheet.js';
+import {furnitureOps} from './cartovox-city-furniture.js';
+import {legendEntries} from './city-view.js';
 import {growthSteps,GrowthMask} from './city-growth.js';
 import {SupplyLayer} from './city-layers.js';
 import {isCastleDoc,isSketch} from './city-editor.js';
-import {addExportFormat} from './city-export.js';
+import {addExportFormat,furnitureAvoid} from './city-export.js';
 import {pngWriter} from './cartovox-city-art-png.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 const PALETTE_LABELS={adventure:'Adventure',engraved:'Engraved',tabletop:'Tabletop',default:'Default',classic:'Classic',parchment:'Parchment',
  blueprint:'Blueprint',bw:'Black and white',ink:'Ink',night:'Night',ancient:'Ancient',colour:'Colour',simple:'Simple'};
-/** The longest side of an illustrated PNG, and of a scene's picture. */
-const PNG_MAX_PX=16384,SCENE_PX=2048;
+/** The side of a scene's picture. */
+const SCENE_PX=2048;
+/** What the illustrated sheet carries when the side panel draws it: the export dialog's
+    own first choices. */
+const SHEET_SHOW={title:true,legend:true,scale:true,compass:true,places:false};
 /** Past this a side, the illustrated PNG is drawn a band of rows at a time: a 16K square
     canvas is a gigabyte, more than WebKit will give one picture. */
 const ONE_CANVAS_PX=4096,BAND_PX=1024;
@@ -123,15 +129,31 @@ export function createPanels(ctx){
   }
   return castleParts.parts;
  }
+ /* The illustrated sheet's title cartouche, key, scale, compass, numbered places and names,
+    laid out as the map's own exports lay theirs (city-export.js furnitureFor) on its page
+    of `size` pixels, in its palette. The names keep off the furniture and the walls. */
+ async function sheetFurniture(scene,square,size,paletteId,show){
+  const mpp=(square[2]-square[0])/size,unit=Math.max(1,size/1100);
+  let places=[],inset=null;
+  if(show.places){try{({places,inset}=await view.pool.run('places',{area:square},{priority:5}));}catch{places=[];}}
+  const project=p=>[(p[0]-square[0])/mpp,(p[1]-square[1])/mpp];
+  const spec={...view.furnitureSpec({unit,show,places,inset,project}),legend:show.legend?legendEntries(sheetLegendKeys(scene)):[]};
+  const furniture=furnitureOps(spec,sheetStyle(paletteId),size,size,mpp);
+  let labels=[];
+  try{labels=await view.pool.run('sheet-labels',{area:square,mpp,avoid:furnitureAvoid(furniture,square,mpp)},{priority:5});}catch{labels=[];}
+  state.lastSheetFurniture={labels:labels.length,pieces:furniture.length};
+  return sheetOverlay({square,size,labels:sheetLabels(labels,paletteId),furniture});
+ }
  /* The illustrated sheet of `box` (made square) as an SVG or PNG file: {blob, size}. */
- async function drawSheet(kind,box,paletteId,onBand){
+ async function drawSheet(kind,box,paletteId,onBand,show=SHEET_SHOW){
   const doc=editor.doc;
   if(!doc||isSketch(doc))throw Error(t('Generate the city first.'));
-  const square=squareBox(box),side=square[2]-square[0];
-  const {svg}=illustratedSvg(doc,square,{palette:paletteId,names:names(),castle:await castleOf(doc),cache,limits:EXPORT_LIMITS});
+  const square=squareBox(box),size=sheetPixels(square[2]-square[0]);
+  const scene=illustratedScene(doc,square,{palette:paletteId,names:names(),castle:await castleOf(doc),cache,limit:EXPORT_LIMITS.features});
+  const overlay=Object.values(show).some(Boolean)?await sheetFurniture(scene,square,size,paletteId,show):'';
+  const svg=sceneSvg(scene,{palette:paletteId,limits:EXPORT_LIMITS,overlay});
   state.lastSheet={kind,bytes:svg.length};
   if(kind==='svg')return {blob:new Blob([svg],{type:'image/svg+xml'}),size:null};
-  const size=Math.max(1024,Math.min(PNG_MAX_PX,Math.round(side*2)));
   return {blob:await sheetPng(svg,size,onBand),size};
  }
  async function sheet(kind){
@@ -155,8 +177,9 @@ export function createPanels(ctx){
    choiceLabel:'Illustrated style',choices:SHEET_PALETTES.map(id=>({value:id,label:PALETTE_LABELS[id]||id})),
    get choice(){return palette.value;},
    note:()=>t('The illustrated sheet of the area, drawn square as a printed town plan.'),
-   run:async(_view,{area:box,choice})=>{
-    const {blob}=await drawSheet(kind,box,choice);
+   furniture:true,
+   run:async(_view,{area:box,choice,show})=>{
+    const {blob}=await drawSheet(kind,box,choice,undefined,show);
     return {parts:[blob],type:blob.type,ext:kind,label:t('Illustrated')};
    }});
  }
