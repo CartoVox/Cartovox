@@ -95,3 +95,30 @@ def test_erode_wears_the_ground_under_the_brush_with_the_worlds_erosion():
     worn = eroded_ground(grid, before)
     centre = (np.abs(grid.lat2d) < np.radians(2)) & (np.abs(grid.lon2d) < np.radians(2))
     np.testing.assert_allclose(after[centre], worn[centre])
+
+
+def test_smooth_coast_smooths_the_shore_and_leaves_hills_and_sea_floor():
+    """Smooth coast is Smooth only near sea level: a ragged coast's land and
+    sea cells move toward the smoothed ground, while ground more than
+    SHORE_BAND_M above or below the sea does not move at all."""
+    from world.sculpt_stroke import SHORE_BAND_M
+    grid = Grid(360, 180, 6371)
+    _rows, cols = np.indices((grid.h, grid.w))
+    # A coast of teeth: land and sea alternate every two columns near the
+    # shore, with hills inland and deep sea offshore.
+    before = np.where(cols < 176, 1500.0, np.where(cols > 184, -3000.0,
+                      np.where(cols % 4 < 2, 120.0, -120.0)))
+    after = before.copy()
+    apply_stroke(grid, after, dict(mode="stroke", tool="shore", radius_km=900, hardness=.6,
+                                  strength=1, path=[{"lat": -5, "lon": 0}, {"lat": 5, "lon": 0}]))
+    far = np.abs(before) >= SHORE_BAND_M
+    np.testing.assert_array_equal(after[far], before[far])
+    # The coast is crossed fewer times along each row under the brush.
+    middle = np.abs(grid.lat2d[:, 0]) < np.radians(3)
+    band = slice(170, 191)
+
+    def crossings(field):
+        land = field[middle][:, band] > 0
+        return int(np.count_nonzero(land[:, 1:] != land[:, :-1]))
+
+    assert crossings(after) < 0.7 * crossings(before)

@@ -188,6 +188,14 @@
       instruction: 'Drag the river\'s course, from its source or toward the sea. Size sets the valley\'s width and Depth how deep it is cut. Apply re-runs the water and everything after it.',
       defaults: { intensity: 250 },
     },
+    // Smooth only near sea level (world/sculpt_stroke.shore_share).
+    'smooth-coast': {
+      name: 'Smooth coast', kind: 'paint', stroke: 'shore',
+      controls: ['radius', 'strength', 'hardness', 'pressure'],
+      description: 'Smooths a ragged shoreline: the ground is smoothed only near sea level, fully on the shore and fading out a few hundred metres above and below it, so the coast is drawn smoother while the hills behind it and the sea floor keep their shape.',
+      instruction: 'Drag along the coast you want smoother; a low strength tidies it, a high one rounds it off.',
+      defaults: { strength: 0.8 },
+    },
     weather: {
       name: 'Weather', kind: 'paint', stroke: 'weather',
       controls: ['radius', 'strength', ...PAINT_CONTROLS.slice(1)],
@@ -655,8 +663,8 @@
     if (mode === 'fold') {
       const tool = String(operation?.tool || 'raise');
       return ['lower', 'canyon', 'coast', 'sea'].includes(tool) ? 'lower'
-        : ['flatten', 'smooth', 'terrace', 'weather'].includes(tool)
-          ? ({ terrace: 'flatten', weather: 'smooth' })[tool] || tool : 'raise';
+        : ['flatten', 'smooth', 'terrace', 'weather', 'shore'].includes(tool)
+          ? ({ terrace: 'flatten', weather: 'smooth', shore: 'smooth' })[tool] || tool : 'raise';
     }
     if (mode === 'footprint_target') return operation?.action === 'remove'
       ? 'lower' : 'flatten';

@@ -437,7 +437,7 @@
   const STROKE_TOOLS = Object.freeze([
     'raise', 'lower', 'smooth', 'flatten', 'noise', 'mountains', 'coast',
     'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing', 'canyon', 'mesa', 'weather',
-    'crater', 'erode',
+    'crater', 'erode', 'shore',
   ]);
   /* Erode routes the whole planet's water (world/sculpt_stroke.eroded_ground),
      which the browser does not run under the pointer: the server measures
@@ -650,6 +650,14 @@
   }
 
   const WEATHER_FILL = 0.35;
+  /* Smooth coast (world/sculpt_stroke.SHORE_BAND_M, shore_share): Smooth at
+     full share on the shoreline, none this far above or below it. */
+  const SHORE_BAND_M = 400.0;
+
+  function shoreShare(height) {
+    const t = Math.min(1, Math.max(0, Math.abs(height) / SHORE_BAND_M));
+    return 0.5 * (1.0 + Math.cos(Math.PI * t));
+  }
 
   function smoothLengthKm(grid, radiusKm) {
     const cellKm = Math.PI * grid.radiusKm / grid.h;
@@ -687,6 +695,9 @@
     if (tool === 'raise') next = base + weight * amount;
     else if (tool === 'lower') next = base - weight * amount;
     else if (tool === 'smooth') next = base + (soft[index] - base) * weight * strength;
+    else if (tool === 'shore') {
+      next = base + (soft[index] - base) * weight * strength * shoreShare(base);
+    }
     else if (tool === 'weather') {
       // Crests worn to the smoothed ground, hollows filled toward it at a
       // share (world/sculpt_stroke.WEATHER_FILL).
@@ -736,7 +747,7 @@
 
   function strokeExtras(grid, params, field) {
     const extras = { soft: null, noise: null, freq: 0, offset: 0 };
-    if (params.tool === 'smooth' || params.tool === 'weather') {
+    if (params.tool === 'smooth' || params.tool === 'weather' || params.tool === 'shore') {
       extras.soft = smoothKm(grid, field, smoothLengthKm(grid, params.radiusKm));
     }
     if (params.tool === 'noise' || params.tool === 'mountains') {

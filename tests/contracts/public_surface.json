@@ -240,6 +240,7 @@
     "data:button:data-tool=select": "button",
     "data:button:data-tool=settlement": "button",
     "data:button:data-tool=smooth": "button",
+    "data:button:data-tool=smooth-coast": "button",
     "data:button:data-tool=terrace": "button",
     "data:button:data-tool=view": "button",
     "data:button:data-tool=wall": "button",

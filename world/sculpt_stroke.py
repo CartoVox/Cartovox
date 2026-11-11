@@ -41,12 +41,17 @@ import numpy as np
 STROKE_TOOLS = (
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
     "land", "sea", "terrace", "cliff", "forest", "clearing", "canyon", "mesa",
-    "crater", "weather", "erode",
+    "crater", "weather", "erode", "shore",
 )
 #: Weather wears crests down to the smoothed ground at full strength and
 #: fills hollows toward it at this share: material comes off the heights
 #: faster than it settles in the low ground, as a slope's weathering takes it.
 WEATHER_FILL = 0.35
+#: Smooth coast (``shore``) smooths the ground only near sea level: at full
+#: share on the shoreline, fading to nothing this far above or below it, so a
+#: ragged coast is drawn smooth while the hills behind it and the sea floor
+#: keep their shape.
+SHORE_BAND_M = 400.0
 #: Erode runs the world's own erosion (world/hydrology.erosion_increment,
 #: routed by world/erosion_flow.erosion_routing) this many passes over the
 #: whole planet, so the rivers that reach the brush bring their catchment
@@ -582,6 +587,13 @@ def smooth_length_km(grid, radius_km: float) -> float:
     return min(radius_km * SMOOTH_LENGTH_SHARE, cell_km * max(1, grid.h // 4))
 
 
+def shore_share(height):
+    """How much of Smooth a Smooth coast stroke applies at ``height``: all of
+    it at sea level, none ``SHORE_BAND_M`` above or below, a cosine between."""
+    t = np.clip(np.abs(np.asarray(height, dtype=np.float64)) / SHORE_BAND_M, 0.0, 1.0)
+    return 0.5 * (1.0 + np.cos(np.pi * t))
+
+
 def eroded_ground(grid, elevation: np.ndarray) -> np.ndarray:
     """``elevation`` after ``ERODE_PASSES`` passes of the world's erosion.
 
@@ -653,12 +665,17 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
         new = h + w * abs(delta)
     elif tool == "lower":
         new = h - w * abs(delta)
-    elif tool in ("smooth", "weather"):
+    elif tool in ("smooth", "weather", "shore"):
         # Smoothed from the whole grid so the band's edges read their true
         # neighbours; the same cascade the browser runs.
         soft = grid.smooth_km(out, smooth_length_km(grid, params["radius_km"]))
         soft = soft[first:last + 1][selected]
-        share = 1.0 if tool == "smooth" else np.where(soft < h, 1.0, WEATHER_FILL)
+        if tool == "smooth":
+            share = 1.0
+        elif tool == "weather":
+            share = np.where(soft < h, 1.0, WEATHER_FILL)
+        else:
+            share = shore_share(h)
         new = h + (soft - h) * w * strength * share
     elif tool == "erode":
         # Water's work on the whole planet, kept under the brush only.
