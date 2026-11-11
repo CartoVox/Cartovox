@@ -46,7 +46,8 @@ import numpy as np
 #: map's own range (STRETCHED), a region's settlements from its own places.
 #: 5: lakes traced from their water's level (:func:`lake_sign`).
 #: 6: relief's sea in the World map's Shallows choice, and its ripple lines.
-VERSION = 6
+#: 7: plates in the World map's colours (world/render.py PLATE_COLOURS).
+VERSION = 7
 TILE_SIZE = 512
 #: The deepest level shows a fine cell this many pixels across.
 MAX_PIXELS_PER_CELL = 16.0
@@ -761,9 +762,11 @@ def _class_rgb(values: np.ndarray, table: np.ndarray) -> np.ndarray:
 
 
 def _plate_rgb(ids: np.ndarray) -> np.ndarray:
-    from matplotlib import colormaps
-    palette = colormaps["tab20"](np.arange(20))[:, :3].astype(np.float32) * 255.0
-    return palette[np.mod(np.asarray(ids, dtype=np.int64) * 7, 20)]
+    from matplotlib.colors import to_rgb
+    from .render import PLATE_COLOURS
+    palette = np.array([to_rgb(colour) for colour in PLATE_COLOURS],
+                       dtype=np.float32) * 255.0
+    return palette[np.mod(np.asarray(ids, dtype=np.int64), len(PLATE_COLOURS))]
 
 
 def koppen_table() -> np.ndarray:

@@ -22,14 +22,14 @@
       // Mirrors world/resources.py RESOURCES. The module contract fails if the
       // colours drift: a legend that disagrees with the map is worse than none.
       resources: Object.freeze([
-        ['#4c453a', 'Hydrocarbons'], ['#6a5b48', 'Coal'],
+        ['#40362a', 'Hydrocarbons'], ['#726450', 'Coal'],
         ['#a54837', 'Iron'], ['#7a2e3e', 'Banded iron formation'],
         ['#438f7d', 'Copper / base metals'],
         ['#cda741', 'Precious metals'], ['#dfcdaa', 'Salt / evaporites'],
-        ['#755997', 'Strategic minerals'], ['#d2469d', 'Geothermal'],
+        ['#6b4b8a', 'Strategic minerals'], ['#d2469d', 'Geothermal'],
         ['#b8d634', 'Uranium'], ['#6ec4de', 'Lithium'],
         ['#3654b2', 'Rare earths'], ['#e29678', 'Bauxite'],
-        ['#608c24', 'Phosphate'], ['#c8e8f4', 'Diamonds'],
+        ['#588120', 'Phosphate'], ['#c8e8f4', 'Diamonds'],
         ['#e8781e', 'Offshore oil and gas'],
       ]),
     });

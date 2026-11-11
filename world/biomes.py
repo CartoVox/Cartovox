@@ -12,7 +12,8 @@ import numpy as np
 
 from .sphere import smoothstep
 
-# id, name, rgb, short description
+# id, name, rgb, short description. No two swatches are near-twins: every
+# pair stays at least dE 9.5 apart (tests/test_map_colour_vision.py).
 BIOMES = [
     ("ocean",              "Open ocean",              (24, 52, 98)),
     ("shelf",              "Shelf sea",               (46, 96, 152)),
@@ -32,21 +33,21 @@ BIOMES = [
     ("temperate_grass",    "Temperate grassland",     (154, 172, 88)),
     ("mediterranean",      "Mediterranean woodland",  (132, 146, 74)),
     ("hot_desert",         "Subtropical desert",      (232, 202, 132)),
-    ("semi_arid",          "Semi-arid scrub",         (196, 176, 104)),
+    ("semi_arid",          "Semi-arid scrub",         (197, 179, 106)),
     ("savanna",            "Tropical savanna",        (176, 172, 76)),
     ("monsoon_forest",     "Monsoon forest",          (96, 146, 62)),
     ("tropical_rain",      "Tropical rainforest",     (30, 104, 52)),
     ("marsh",              "Marsh",                   (96, 132, 112)),
-    ("mangrove",           "Mangrove coast",          (68, 118, 92)),
+    ("mangrove",           "Mangrove coast",          (74, 139, 113)),
     # Appended, never inserted: saved worlds, palettes and every reader index
     # this table by position. See `wetland_classes` for what decides each.
-    ("swamp",              "Swamp forest",            (58, 96, 78)),
+    ("swamp",              "Swamp forest",            (74, 108, 82)),
     ("bog",                "Bog and fen",             (116, 100, 104)),
     ("salt_marsh",         "Salt marsh",              (122, 152, 140)),
     # Append only: older worlds persist every earlier biome's numeric id.
-    ("sand_dunes",         "Sand dune desert",         (224, 193, 123)),
-    ("tall_grass_prairie",  "Tall-grass prairie",       (130, 170, 76)),
-    ("short_grass_prairie", "Short-grass prairie",      (182, 178, 114)),
+    ("sand_dunes",         "Sand dune desert",         (217, 175, 108)),
+    ("tall_grass_prairie",  "Tall-grass prairie",       (137, 179, 84)),
+    ("short_grass_prairie", "Short-grass prairie",      (172, 173, 109)),
     ("flooded_grassland",   "Flooded grassland",        (112, 160, 128)),
     ("montane_grassland",   "Montane grassland",        (144, 166, 118)),
     # Paved stone an author built (world/built_islands.py): never classified

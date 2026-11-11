@@ -257,13 +257,12 @@ def _precipitation_categories() -> list[dict]:
 def _view_categories(world_dir: str, view_id: str,
                      data: np.lib.npyio.NpzFile) -> list[dict]:
     if view_id=='tectonics':
-        from matplotlib import colormaps
-        from matplotlib.colors import to_hex
+        from .render import plate_colour
         from .tectonic_intent import region_names
         # A plate map's regions under the names the author gave them.
         names = region_names(world_dir)
         return [_category(str(int(value)),names.get(int(value)) or f'Plate {int(value)+1}',
-                          to_hex(colormaps['tab20'](int(value)%20)),int(value))
+                          plate_colour(value),int(value))
                 for value in np.unique(data['plate_id']) if value>=0]
     if SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode") in {
             "scalar", "variants", "natural"}:

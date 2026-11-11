@@ -49,27 +49,28 @@ from .biomes import BIOME_INDEX
 from .manifest import saved_world_stamp
 
 #: key, label, colour, value (0 is "not vegetation": sea, lakes).
+#: No two colours are near-twins (tests/test_map_colour_vision.py).
 VEGETATION_CLASSES = (
     ("needleleaf_evergreen", "Needleleaf evergreen forest", (46, 92, 76), 1),
-    ("needleleaf_deciduous", "Larch forest (needleleaf deciduous)", (122, 140, 82), 2),
-    ("mixed", "Mixed forest", (72, 118, 74), 3),
+    ("needleleaf_deciduous", "Larch forest (needleleaf deciduous)", (118, 137, 80), 2),
+    ("mixed", "Mixed forest", (79, 121, 77), 3),
     ("broadleaf_deciduous", "Broadleaf deciduous forest", (104, 150, 62), 4),
     ("broadleaf_evergreen_temperate", "Temperate broadleaf evergreen forest", (54, 128, 92), 5),
     ("broadleaf_evergreen_tropical", "Tropical broadleaf evergreen forest", (24, 98, 56), 6),
     ("tropical_seasonal", "Tropical dry-season deciduous forest", (128, 150, 58), 7),
-    ("sclerophyll", "Sclerophyll woodland", (142, 146, 86), 8),
+    ("sclerophyll", "Sclerophyll woodland", (150, 151, 90), 8),
     ("tree_savanna", "Tree savanna", (168, 162, 70), 9),
     ("grass_savanna", "Grass savanna", (206, 190, 104), 10),
     ("tall_grass", "Tall-grass prairie", (150, 182, 88), 11),
     ("humid_grassland", "Humid grassland (pampas)", (120, 172, 116), 12),
     ("short_grass", "Short-grass steppe", (190, 186, 122), 13),
-    ("shrub_steppe", "Shrub steppe", (172, 164, 138), 14),
+    ("shrub_steppe", "Shrub steppe", (187, 171, 144), 14),
     ("thorn_scrub", "Thorn scrub", (196, 166, 106), 15),
     ("desert", "Desert", (230, 206, 150), 16),
     ("tundra", "Tundra", (156, 162, 140), 17),
     ("alpine", "Alpine meadow and fell", (184, 176, 172), 18),
     ("wetland", "Marsh, fen and bog", (118, 146, 136), 19),
-    ("swamp_forest", "Swamp forest", (60, 100, 84), 20),
+    ("swamp_forest", "Swamp forest", (53, 75, 66), 20),
     ("mangrove", "Mangrove", (72, 120, 96), 21),
     ("ice", "Ice and polar desert", (236, 241, 246), 22),
     ("salt_pan", "Salt pan", (214, 208, 194), 23),

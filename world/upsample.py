@@ -113,7 +113,8 @@ GEOSITE_DEPENDENCIES = ("world_brief.json", "lexicon.json", "world_features.geoj
 SCALED_VIEW_REGISTRY = MappingProxyType({
     'tectonics': {'output':'__dynamic_tectonics.png','renderer':'dynamic',
         'required_fields':('elevation','land','plate_id'),'primary_field':'plate_id',
-        'dynamic_filter':True,'recipe_version':1,
+        # 2: plates recoloured for colour-blind readers (render.PLATE_COLOURS).
+        'dynamic_filter':True,'recipe_version':2,
         'optional_fields':('boundary_type','plate_velocity_east','plate_velocity_north'),
         # The key names a plate map's regions as the author did.
         'cache_dependencies':('tectonic_intent.json',)},
@@ -188,6 +189,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "02_biomes.png", "renderer": "biomes",
         "required_fields": ("elevation", "land", "biome_id"),
         "primary_field": "biome_id", "dynamic_filter": True,
+        # 1: near-twin swatches (dunes, swamp, mangrove, prairies) told apart.
+        "recipe_version": 1,
         "cache_dependencies": ("hydrology_graph.json",),
     },
     "crust_history": {
@@ -277,7 +280,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_geological_survey.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "bedrock_id"),
         "primary_field": "bedrock_id", "dynamic_filter": True,
-        "recipe_version": 1,
+        # 2: units and traces recoloured for colour-blind readers.
+        "recipe_version": 2,
     },
     "rock_types": {
         "output": "__scaled_rock_types.png", "renderer": "dynamic",
@@ -299,6 +303,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_resources.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land"),
         "field_prefix": "resource_", "dynamic_filter": True,
+        # 1: four families recoloured for colour-blind readers.
+        "recipe_version": 1,
     },
     "natural_regions": {
         "output": "__scaled_natural_regions.png", "renderer": "dynamic",
@@ -1181,7 +1187,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "primary_field": "vegetation_class", "dynamic_filter": True,
         # 2: the seasonal rain grown as the Agricultural calendar, Köppen and
         #    the storm map grow it (convex, never below zero).
-        "computed": "vegetation_types", "recipe_version": 2,
+        # 3: near-twin swatches told apart.
+        "computed": "vegetation_types", "recipe_version": 3,
     },
     # Habitat richness and island endemism (world/biodiversity.py).
     "biodiversity": {

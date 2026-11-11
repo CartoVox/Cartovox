@@ -19,9 +19,9 @@ from .tectonics import ARC, COLLIDE, RIFT, SUBDUCT
 RESOURCES = [
     ("none", "No dominant mapped prospect", (166, 158, 139),
      "No deposit family clears the map's prospectivity threshold."),
-    ("hydrocarbons", "Hydrocarbon basin", (76, 69, 58),
+    ("hydrocarbons", "Hydrocarbon basin", (64, 54, 42),
      "Organic-rich sediment, suitable burial, maturity and structural traps."),
-    ("coal", "Coal-bearing basin", (106, 91, 72),
+    ("coal", "Coal-bearing basin", (114, 100, 80),
      "Productive lowland organic burial preserved in sedimentary ground."),
     ("iron", "Iron province", (165, 72, 55),
      "Ancient shield or strongly weathered iron-rich parent material."),
@@ -34,7 +34,7 @@ RESOURCES = [
      "Orogenic, volcanic and reworked placer settings favourable to gold-group deposits."),
     ("evaporites", "Salt and evaporite basin", (223, 205, 170),
      "Dry enclosed sedimentary basin favourable to salt, potash or gypsum."),
-    ("strategic", "Strategic-mineral province", (117, 89, 151),
+    ("strategic", "Strategic-mineral province", (107, 75, 138),
      "Rift, alkaline, pegmatitic or old-crust setting favourable to uncommon elements."),
     # Keep this deliberately far from iron's rust-red. The dashboard can now
     # isolate either class, but a readable all-resources sheet should not make
@@ -52,7 +52,7 @@ RESOURCES = [
      "Carbonatite and alkaline intrusions of rifts and mantle plumes in thick old crust."),
     ("bauxite", "Bauxite laterite", (226, 150, 120),
      "Aluminium ore left by deep tropical weathering of stable, well-drained ground."),
-    ("phosphate", "Phosphate province", (96, 140, 36),
+    ("phosphate", "Phosphate province", (88, 129, 32),
      "Marine sediment on a coast where cold, nutrient-rich water wells up."),
     ("diamonds", "Diamond province", (200, 232, 244),
      "Kimberlite country: cratons older than about 2.4 billion years, far from active margins."),

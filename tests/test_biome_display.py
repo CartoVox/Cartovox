@@ -86,7 +86,7 @@ class BiomeDisplayTests(unittest.TestCase):
         handles = ax.legend.call_args.kwargs["handles"]
         self.assertEqual([handle.get_label() for handle in handles],
                          ["Open ocean", "Swamp forest",
-                          "Tall-grass prairie", "Temperate grassland"])
+                          "Temperate grassland", "Tall-grass prairie"])
         np.testing.assert_array_equal(biome_id, before)
 
 

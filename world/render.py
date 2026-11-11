@@ -1245,12 +1245,30 @@ BOUNDARY_STYLES = {
 }
 
 
+#: One colour per plate, plate ``i`` taking ``PLATE_COLOURS[i % 20]``: the
+#: plate sheet, the World map's plate view and its key, and the continent's
+#: plates all share it. Kept close to matplotlib's tab20, but every pair stays
+#: at least dE 9 apart for red-green colour-blind readers, both as the key
+#: swatch and in the map's paler tint (tests/test_map_colour_vision.py).
+PLATE_COLOURS = (
+    "#0966a0", "#aacfff", "#fd7e03", "#eca664", "#34aa3e",
+    "#9fe893", "#cd171f", "#f99e96", "#9f72cc", "#bda1d2",
+    "#8a5448", "#b6888a", "#d063a2", "#f3b0d0", "#6e6a6c",
+    "#d4d1bf", "#c1c22f", "#e0e27a", "#009aa7", "#a2e8f6",
+)
+
+
+def plate_colour(plate_id):
+    """The hex colour of one plate (see :data:`PLATE_COLOURS`)."""
+    return PLATE_COLOURS[int(plate_id) % len(PLATE_COLOURS)]
+
+
 def render_plates(grid, tec, land, out_path):
     fig, ax = _base_fig(grid)
     n = len(tec.plates)
-    cmap = plt.get_cmap("tab20", n)
+    cmap = ListedColormap([plate_colour(index) for index in range(n)])
     ax.pcolormesh(grid.lon_deg, grid.lat_deg, tec.plate_id, cmap=cmap, alpha=0.55,
-                  shading="auto", vmin=0, vmax=n - 1)
+                  shading="auto", vmin=-0.5, vmax=n - 0.5)
 
     for bt, (col, lw, lab) in BOUNDARY_STYLES.items():
         m = tec.btype == bt

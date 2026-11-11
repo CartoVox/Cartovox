@@ -12,22 +12,24 @@ from .tectonics import ARC, COLLIDE, RIDGE, RIFT, SUBDUCT, TRANSFORM
 
 
 # Stable cartographic symbols, not Earth chronostratigraphic abbreviations.
+# Units and boundary traces stay apart for red-green colour-blind readers
+# (tests/test_map_colour_vision.py).
 UNIT_STYLES = {
-    "ancient_shield": ("Sh", "#bf879d"),
-    "sedimentary_basin": ("Sb", "#a9cbd4"),
-    "continental": ("Cr", "#d6b9bb"),
-    "young_orogen": ("Or", "#92bcb4"),
-    "volcanic_arc": ("Va", "#c87e66"),
+    "ancient_shield": ("Sh", "#ba8392"),
+    "sedimentary_basin": ("Sb", "#accfda"),
+    "continental": ("Cr", "#dfc3c3"),
+    "young_orogen": ("Or", "#89b1af"),
+    "volcanic_arc": ("Va", "#d48976"),
     "rift_basalt": ("Rb", "#a294bb"),
     "carbonate_platform": ("Cp", "#ded19a"),
-    "flood_basalt": ("Fb", "#9a8199"),
+    "flood_basalt": ("Fb", "#927790"),
 }
 STRUCTURES = (
-    (COLLIDE, "Collision boundary", "#825447"),
-    (SUBDUCT, "Subduction boundary", "#ac514b"),
-    (ARC, "Arc boundary", "#a86543"),
+    (COLLIDE, "Collision boundary", "#78473d"),
+    (SUBDUCT, "Subduction boundary", "#af5651"),
+    (ARC, "Arc boundary", "#a05e39"),
     (RIFT, "Continental rift", "#825393"),
-    (RIDGE, "Spreading ridge", "#aa7855"),
+    (RIDGE, "Spreading ridge", "#ae7d56"),
     (TRANSFORM, "Transform boundary", "#55535d"),
 )
 READING_NOTE = (
