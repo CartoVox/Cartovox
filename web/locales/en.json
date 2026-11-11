@@ -10042,6 +10042,8 @@
     "This file is not an SVG drawing CartoVox can read.": "This file is not an SVG drawing CartoVox can read.",
     "This frees {size} and cannot be undone.": "This frees {size} and cannot be undone.",
     "This ground was built by the author as a built island: paved stone standing at its own height behind a sea wall. It is not classified from the climate; whatever the climate here, its cells are Built ground.": "This ground was built by the author as a built island: paved stone standing at its own height behind a sea wall. It is not classified from the climate; whatever the climate here, its cells are Built ground.",
+    "This history ran as a moon of its giant host: its tide heats the moon by {heat} W/m² and keeps {plumes} more volcanic plumes alight, and its day of {hours} hours is the host’s.": "This history ran as a moon of its giant host: its tide heats the moon by {heat} W/m² and keeps {plumes} more volcanic plumes alight, and its day of {hours} hours is the host’s.",
+    "This history ran before the world orbited a giant host. Run it again to follow the host’s tide, light and day.": "This history ran before the world orbited a giant host. Run it again to follow the host’s tide, light and day.",
     "This hollow's water ({flow}) spills over its rim without deepening into a lake.": "This hollow's water ({flow}) spills over its rim without deepening into a lake.",
     "This installation": "This installation",
     "This is a Photoshop Large Document (.psb). Save a copy as a .psd, or export its layers as PNG files.": "This is a Photoshop Large Document (.psb). Save a copy as a .psd, or export its layers as PNG files.",

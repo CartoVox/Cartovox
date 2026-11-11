@@ -361,6 +361,16 @@ def post_history_run(worlds_root: str, _query: Query,
                 substellar_lon_deg=substellar_lon)
         cfg = with_tectonic_tempo(
             cfg, str(body.get("tectonic_tempo", "measured")))
+        host = body.get("giant_host")
+        if isinstance(host, Mapping):
+            # A moon of a giant planet: its host's tide, light, eclipses,
+            # day and tilt (world/exomoon.py), round the star and orbit
+            # this run asked for.
+            from world.exomoon import deep_time_terms
+            cfg = dataclasses.replace(cfg, **deep_time_terms({
+                **host, "exomoon_enabled": True,
+                "star_luminosity_solar": star_luminosity,
+                "orbital_distance_au": orbital_distance}))
         feedback_model = str(body.get("feedback_model") or "ice_isostasy_v1").strip()
         hints = _plate_hints(body)
         cfg = dataclasses.replace(

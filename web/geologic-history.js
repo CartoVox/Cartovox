@@ -9,6 +9,9 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     /* One colour per painted plate, readable over white crust and dark sea
        at the overlay's opacity. Plates past the list wrap round it. */
@@ -451,6 +454,23 @@
         }
       }
 
+      /* A moon of a giant planet (Planet & climate › Giant host): the
+         settings its host's tide, light, day and tilt are worked from
+         (world/exomoon.py deep_time_terms), or null for a planet. */
+      const HOST_RUN_SETTINGS = Object.freeze([
+        'host_mass_jupiter', 'host_radius_jupiter', 'host_internal_temperature_k',
+        'host_obliquity_deg', 'exomoon_distance_km', 'exomoon_inclination_deg',
+        'exomoon_eccentricity', 'exomoon_sub_host_lon_deg', 'radius_km', 'gravity',
+        'star_mass_solar', 'orbital_eccentricity', 'solar_constant', 'precession_year']);
+      function giantHost() {
+        const values = state.settingsValues || {};
+        if (values.exomoon_enabled !== true) return null;
+        return Object.fromEntries(HOST_RUN_SETTINGS
+          .filter(name => values[name] != null && values[name] !== ''
+            && Number.isFinite(Number(values[name])))
+          .map(name => [name, Number(values[name])]));
+      }
+
       function showGeologicHistory(history) {
         stopHistoryPlayback();
         state.activeGeologicHistory = history;
@@ -471,6 +491,20 @@
             ? 'This history ran under a star that never moves: warmth spreads from the point beneath it, and ice gathers on the night side.'
             : 'This history ran under a rotating sun. Run it again to follow Permanent day/night.';
           forcingNote.hidden = !ranFixed && !worldFixed;
+          // A moon of a giant planet: what its host gave the history, or
+          // that it ran before the world had one.
+          const ranHost = history.giant_host;
+          if (ranHost) {
+            forcingNote.textContent = t('This history ran as a moon of its giant host: its tide heats the moon by {heat} W/m² and keeps {plumes} more volcanic plumes alight, and its day of {hours} hours is the host’s.', {
+              heat: Number(ranHost.tidal_heating_wm2).toFixed(2),
+              plumes: Number(ranHost.tidal_plumes) || 0,
+              hours: Math.round(Number(ranHost.day_length_hours)),
+            });
+            forcingNote.hidden = false;
+          } else if (giantHost()) {
+            forcingNote.textContent = t('This history ran before the world orbited a giant host. Run it again to follow the host’s tide, light and day.');
+            forcingNote.hidden = false;
+          }
         }
         elements.historyEditorClosed.classList.add('hidden');
         elements.historyEmpty.classList.add('hidden');
@@ -1773,6 +1807,8 @@
               doc.getElementById('history-feedback-model')?.value || 'ice_isostasy_v1',
             plate_hints: platePayload(),
           };
+          const host = giantHost();
+          if (host) payload.giant_host = host;
           if (state.historyMaskDirty) {
             payload.initial_mask = canvas.toDataURL('image/png');
           }

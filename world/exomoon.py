@@ -161,8 +161,12 @@ APPROXIMATIONS = (
     "integration; the resonances that would keep the eccentricity are not "
     "modelled.",
     "The Weather year marks the eclipse seasons on its dates; its frames are "
-    "seasonal means. Deep Time runs before a host is chosen and knows nothing "
-    "of it.",
+    "seasonal means.",
+    "Deep Time holds today's orbit round the host through its whole run: the "
+    "tide's heat and plumes, the host's light and eclipses, the host-locked "
+    "day and the tilt's swing. Over hundreds of millions of years a real "
+    "orbit would migrate and its eccentricity damp; neither is modelled, and "
+    "the tide does not move the plates.",
 )
 
 REFERENCES = (
@@ -879,6 +883,43 @@ def tide_terms(cfg) -> Dict[str, float]:
     return {"static_range_m": 2.0 * height,
             "periodic_range_m": 6.0 * orbit.eccentricity * height,
             "period_hours": orbit.orbit_days * 24.0}
+
+
+def deep_time_terms(source: Mapping[str, Any] | object) -> Dict[str, Any]:
+    """What a moon's host gives its Deep Time history
+    (world/geologic_history.py ``CycleConfig``), or {} for a planet.
+
+    The orbit is today's held through the run, as the history holds its
+    star: the tide's heat (at most Io's, as the climate takes it), the
+    plumes it raises and the longitude they gather round, the host's light
+    and the year's eclipses in the heat budget, the host-locked synodic
+    day the circulation turns with, and the tilt the node's turn swings
+    between, as the history's obliquity cycle. A node period of decades
+    is far shorter than a history's step, as Earth's 41,000 years are."""
+    if not enabled(source):
+        return {}
+    orbit = _Orbit(source)
+    heat = orbit.tidal_heating()
+    light = host_light_wm2(orbit.stellar_flux, orbit.shadow_ratio,
+                           orbit.host_temperature_k)
+    low, high = orbit.node_precession()["tilt_range_deg"]
+    period = orbit.node_period_days / EARTH_YEAR_DAYS / 1.0e6
+    return {
+        "host_tidal_heating_wm2": round(min(heat, IO_HEAT_FLOW_WM2), 6),
+        "host_tidal_plumes": tidal_plume_count_for(heat, orbit.radius_km),
+        "host_sub_lon_deg": round(orbit.sub_host_lon_deg, 6),
+        # As starlight would add to it (``HostLight.mean_flux``): the host's
+        # light at the point under it falls off over the near side as the
+        # star's does over the day side.
+        "host_light_wm2": round(light["total_wm2"], 6),
+        "host_eclipse_share": round(annual_eclipse_fraction(orbit.shadow_ratio,
+                                                            orbit.tilt_deg), 6),
+        "day_length_hours": orbit.derived()["day_length_hours"],
+        "obliquity_mean_deg": round((low + high) / 2.0, 6),
+        "obliquity_amplitude_deg": round((high - low) / 2.0, 6),
+        **({"obliquity_period_myr": round(period, 9)}
+           if math.isfinite(period) and period > 0.0 else {}),
+    }
 
 
 def sky_host(cfg) -> Dict[str, Any]:

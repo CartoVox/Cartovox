@@ -99,6 +99,21 @@ class CycleConfig:
     illumination_mode: str = "rotating"
     substellar_lat_deg: float = 0.0
     substellar_lon_deg: float = 0.0
+    # A moon of a giant planet (world/exomoon.py ``deep_time_terms``): the
+    # host's tide heats it (W/m^2 through its surface, at most Io's) and
+    # raises this many more plumes, fixed in the moon's frame round the
+    # meridians under and opposite the host's longitude; the host's light
+    # (as starlight would add, W/m^2) and the year's share in its shadow
+    # enter the heat budget. The day is the solar day the circulation turns
+    # with: a host-locked moon's is its orbit, days long, and a slow
+    # rotator's Hadley cells reach toward its poles (``_climate``). The
+    # defaults are a planet, and run every history as before.
+    host_tidal_heating_wm2: float = 0.0
+    host_tidal_plumes: int = 0
+    host_sub_lon_deg: float = 0.0
+    host_light_wm2: float = 0.0
+    host_eclipse_share: float = 0.0
+    day_length_hours: float = 24.0
     width: int = 240
     height: int = 120
     radius_km: float = 6100.0
@@ -336,6 +351,15 @@ class CycleConfig:
             raise ValueError("continental_plate_share must be between 0 and 0.95")
         if self.n_hotspots < 0:
             raise ValueError("n_hotspots cannot be negative")
+        if not 0 <= self.host_tidal_plumes <= 30:
+            raise ValueError("a host's tide raises between 0 and 30 plumes")
+        if not (0.0 <= self.host_tidal_heating_wm2 <= 2.5
+                and self.host_light_wm2 >= 0.0 and 0.0 <= self.host_eclipse_share < 1.0):
+            raise ValueError("a host's tidal heat, light and eclipses are out of range")
+        if not -180.0 <= self.host_sub_lon_deg <= 180.0:
+            raise ValueError("the longitude under the host is in degrees")
+        if not 1.0 <= self.day_length_hours <= 2000.0:
+            raise ValueError("day_length_hours must be between 1 and 2,000")
         if not 0.0 <= self.collision_escape_share <= 1.0:
             raise ValueError("collision_escape_share must be between 0 and 1")
         if self.collision_escape_reach_deg < 0:
@@ -524,6 +548,22 @@ DEGASSING_AMPLITUDE = 0.3
 #: rain's response to warmth (``GeologicCycle._climate``).
 DEEP_TIME_SENSITIVITY_C = 3.0
 DEEP_TIME_RAIN_PER_C = 0.012
+#: A slowly turning world's circulation (``GeologicCycle._climate``), from
+#: the finished climate's own reach (world/climate.py): nothing below a
+#: 48-hour day, all of it from 480. Its Hadley cells reach toward the poles
+#: (Held & Hou 1980, J. Atmos. Sci. 37:515), so they carry more heat out of
+#: the tropics and the equator-to-pole contrast falls (Kaspi & Showman 2015,
+#: ApJ 804:60, about halving from Earth's rotation to a tenth of it); the
+#: subtropical dry belt follows the cells' edge poleward, and the storm
+#: tracks weaken as the subpolar trough does in the finished climate.
+SLOW_DAY_HOURS = (48.0, 480.0)
+SLOW_CONTRAST_CUT = 0.45
+SLOW_DRY_BELT_SHIFT_DEG = 15.0
+SLOW_STORM_CUT = 0.5
+#: A moon's tidal heat as the starlight that would warm it as much
+#: (world/exomoon.py ``HostLight.mean_flux``): absorbed sunlight is
+#: S (1 - A) / 4 with an Earth-like Bond albedo.
+TIDAL_HEAT_ALBEDO = 0.3
 #: Silicate weathering, the carbon cycle's long-term thermostat (Walker, Hays
 #: and Kasting 1981; the weathering terms of Berner's GEOCARB III, Berner and
 #: Kothavala 2001). On each land cell it rises with temperature as
@@ -929,6 +969,7 @@ class GeologicCycle:
             self._marker_ref = np.zeros(0, dtype=np.int64)
             self._marker_lip = np.zeros(0, dtype=bool)
             self._marker_myr = np.zeros(0)
+        self.plumes += self._tidal_plumes(len(self.plumes))
         self.state = self._initial_state()
 
     # -- initial state -------------------------------------------------
@@ -1369,12 +1410,37 @@ class GeologicCycle:
             })
         return plumes
 
+    def _tidal_plumes(self, first_id: int) -> List[Dict[str, object]]:
+        """A moon's plumes the host's tide keeps hot (world/exomoon.py).
+
+        The tide flexes the moon in its own frame, which turns with the
+        moon and not with its plates, so these stand where the flexing is
+        strongest, round the meridians under and opposite the host, as the
+        mantle's do, and erupt through the whole run: the orbit is held as
+        the star is. They come and go with no mantle, carry no head, and
+        draw on their own stream, so a planet's history is as it was.
+        """
+        count = int(self.cfg.host_tidal_plumes)
+        if count <= 0:
+            return []
+        from .exomoon import tidal_plume_sites
+        rng = np.random.default_rng([self.cfg.seed, 8819])
+        sites = tidal_plume_sites({"exomoon_sub_host_lon_deg": self.cfg.host_sub_lon_deg},
+                                  count, rng)
+        return [{"xyz": np.asarray(site, dtype=np.float64),
+                 "strength": float(rng.uniform(0.62, 1.45)),
+                 "plateau": False,
+                 "radius_km": float(self.cfg.hotspot_radius_km * rng.uniform(0.72, 1.35)),
+                 "id": first_id + index, "born_myr": 0.0, "tidal": True}
+                for index, site in enumerate(sites)]
+
     def _live_plumes(self, time_myr: float) -> List[Dict[str, object]]:
-        """The plumes erupting at a time: all of them, without the mantle."""
+        """The plumes erupting at a time: all of them, without the mantle;
+        a host's tidal plumes always."""
         if self.mantle is None:
             return self.plumes
         return [plume for plume in self.plumes
-                if plume["born_myr"] <= time_myr + 1e-9
+                if plume.get("tidal") or plume["born_myr"] <= time_myr + 1e-9
                 < plume["born_myr"] + plume["life_myr"]]
 
     def _spawn_plumes(self, time_myr: float, dt_myr: float) -> None:
@@ -1392,7 +1458,8 @@ class GeologicCycle:
         if cfg.n_hotspots <= 0:
             return
         rng = self._plume_life_rng
-        for _ in range(max(0, int(cfg.n_hotspots) - len(self._live_plumes(time_myr)))):
+        mantle_live = [plume for plume in self._live_plumes(time_myr) if not plume.get("tidal")]
+        for _ in range(max(0, int(cfg.n_hotspots) - len(mantle_live))):
             candidates = rng.normal(size=(64, 3))
             candidates /= np.linalg.norm(candidates, axis=1, keepdims=True)
             heat = np.maximum(self.mantle.temperature(candidates), 0.0) ** 2
@@ -2933,6 +3000,12 @@ class GeologicCycle:
             pattern = 30.0 - 42.0 * (1.0 - np.sqrt(beam))
         else:
             pattern = 30.0 - 42.0 * np.sin(np.deg2rad(latitude)) ** 1.35
+        # A slow rotator's Hadley cells carry more heat poleward: the
+        # contrast round the planet's mean falls (``SLOW_CONTRAST_CUT``).
+        slow = 0.0 if fixed else float(smoothstep(*SLOW_DAY_HOURS, float(cfg.day_length_hours)))
+        if slow > 0.0:
+            mean = float(np.average(pattern, weights=g.cell_area_km2))
+            pattern = mean + (pattern - mean) * (1.0 - SLOW_CONTRAST_CUT * slow)
         temperature = pattern.copy()
 
         # Luminosity, orbital distance, and eccentricity now change the heat
@@ -2950,8 +3023,14 @@ class GeologicCycle:
             star_mass_solar=cfg.star_mass_solar,
             solar_constant_wm2=REFERENCE_SOLAR_CONSTANT_WM2,
             milankovitch_enabled=False)
-        flux_ratio = annual_mean_stellar_flux(orbit) / max(
-            annual_mean_stellar_flux(reference), 1e-9)
+        stellar = annual_mean_stellar_flux(orbit)
+        if cfg.host_eclipse_share or cfg.host_light_wm2 or cfg.host_tidal_heating_wm2:
+            # A moon's heat budget (world/exomoon.py ``HostLight.mean_flux``):
+            # the star less the year's eclipses, the host's light, and the
+            # tide's heat as the starlight that would match it.
+            stellar = (stellar * (1.0 - cfg.host_eclipse_share) + cfg.host_light_wm2
+                       + 4.0 * cfg.host_tidal_heating_wm2 / (1.0 - TIDAL_HEAT_ALBEDO))
+        flux_ratio = stellar / max(annual_mean_stellar_flux(reference), 1e-9)
         radiative_delta = 288.0 * (flux_ratio ** 0.25 - 1.0)
         q_orbit = annual_insolation_by_latitude(g.lat2d, orbit, samples=24)
         q_reference = annual_insolation_by_latitude(
@@ -2971,6 +3050,12 @@ class GeologicCycle:
         tropical = np.exp(-((latitude / 15.0) ** 2))
         storm_tracks = np.exp(-(((latitude - 52.0) / 13.0) ** 2))
         subtropical_dry = np.exp(-(((latitude - 27.0) / 9.0) ** 2))
+        if slow > 0.0:
+            # The dry belt sits under the cells' poleward edge, and the
+            # storms beyond them are fewer.
+            edge = 27.0 + SLOW_DRY_BELT_SHIFT_DEG * slow
+            subtropical_dry = np.exp(-(((latitude - edge) / 9.0) ** 2))
+            storm_tracks = storm_tracks * (1.0 - SLOW_STORM_CUT * slow)
         precipitation = 260.0 + 1900.0 * tropical + 850.0 * storm_tracks
         precipitation -= 720.0 * subtropical_dry
         precipitation *= np.where(land, 0.38 + 0.62 * moisture_reach, 1.0)
@@ -4118,6 +4203,27 @@ def most_distinct_era_myr(history: GeologicHistory) -> float:
     return float(max(candidates, key=distinctness).age_myr)
 
 
+def host_forcing(config: CycleConfig) -> Optional[Dict[str, object]]:
+    """What a moon's giant host gave its history, as the author reads it;
+    None for a planet's."""
+    if not (config.host_tidal_heating_wm2 or config.host_tidal_plumes
+            or config.host_light_wm2 or config.host_eclipse_share):
+        return None
+    return {"tidal_heating_wm2": config.host_tidal_heating_wm2,
+            "tidal_plumes": int(config.host_tidal_plumes),
+            "sub_host_lon_deg": config.host_sub_lon_deg,
+            "host_light_wm2": config.host_light_wm2,
+            "eclipse_share": config.host_eclipse_share,
+            "day_length_hours": config.day_length_hours,
+            "slow_rotation": round(float(smoothstep(*SLOW_DAY_HOURS,
+                                                    float(config.day_length_hours))), 4),
+            "scope": ("Today's orbit round the host held through the run: tidal "
+                      "heat in the heat budget and its plumes fixed in the moon's "
+                      "frame, the host's light and eclipses, and a host-locked day "
+                      "whose slow turning widens the Hadley cells. The orbit does "
+                      "not evolve, and the tide does not move the plates.")}
+
+
 def save_history(history: GeologicHistory, output_dir: str,
                  selected_age_myr: Optional[float] = None,
                  render_frames: bool = True, *, progress_callback=None,
@@ -4183,6 +4289,7 @@ def save_history(history: GeologicHistory, output_dir: str,
                             {"illumination_mode": history.config.illumination_mode,
                              "fixed_illumination_supported": False,
                              "scope": "Rotating terrestrial thermal-history proxy; not qualification of fixed-illumination climate history."}),
+        **({"giant_host": host_forcing(history.config)} if host_forcing(history.config) else {}),
         "config": _config_dict(history.config),
         **({"painted_plate_motion": history.snapshots[0].painted_plate_motion}
            if history.snapshots[0].painted_plate_motion else {}),
