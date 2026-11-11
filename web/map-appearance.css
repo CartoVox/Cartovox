@@ -29,6 +29,12 @@
    at the size they are seen, above the terrain tiles and under the labels. */
 .map-symbol-layer { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; }
 .map-symbol-layer > svg { position: absolute; left: 0; top: 0; overflow: visible; }
+/* Geographic names (web/map-names.js): over the symbols, under the lore
+   overlay's marks; each letter stands on its own halo. */
+.map-name-layer { position: absolute; z-index: 2; overflow: hidden; pointer-events: none; }
+.map-name-layer > svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.map-name-layer text { paint-order: stroke fill; stroke-linejoin: round; text-anchor: middle; dominant-baseline: central; }
+.map-lettering-controls .map-lettering-names { grid-column: 1 / -1; }
 }
 
 @media (max-width: 760px) {

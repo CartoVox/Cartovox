@@ -111,6 +111,7 @@ STATE_OWNERSHIP = {
     "cartovox.manuscriptLenses.v1": ("manuscript-insights.js", CLEAR, ""),
     "cartovox.manuscriptDim.v1": ("manuscript-tools.js", CLEAR, ""),
     "cartovox.mapMinimap": ("map-extras.js", CLEAR, ""),
+    "cartovox.mapNames": ("map-names.js", CLEAR, "whether the World map letters its seas, lands, ranges and rivers"),
     "cartovox.mapSharpen": (
         "map-sharpen.js", CLEAR,
         "whether zooming in past the saved cells lays finer ground over the "

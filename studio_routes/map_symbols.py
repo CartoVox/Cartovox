@@ -6,6 +6,9 @@ the default): the symbol drawings in the world's map style's set (or the
 the browser needs to ask for tiles. With ``kind=tile`` and ``level``, ``x``,
 ``y`` (and ``rev``) it answers the symbols placed in that tile
 (world/symbol_placement.py). Neither writes the world.
+
+``GET /api/worlds/<id>/map-names?z=<zoom>`` answers the names the World map
+letters at one label zoom (world/world_labels.py). It writes nothing either.
 """
 from __future__ import annotations
 
@@ -47,3 +50,15 @@ def get_map_symbols(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
     except OSError as exc:
         return JsonResponse({"error": str(exc)}, 409)
+
+
+def get_map_names(_world_id: str, world_dir: str, query: Query,
+                  _params: Mapping[str, str]) -> RouteResponse:
+    from world import world_labels
+    try:
+        zoom = _integer_query(query, "z", "0")
+        return JsonResponse(world_labels.labels_at(world_dir, zoom))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (ValueError, TypeError, KeyError, EOFError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)

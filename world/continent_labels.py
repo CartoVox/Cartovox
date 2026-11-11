@@ -54,6 +54,9 @@ BUCKET_PX = 64
 #: weight, italic, its priority, and the shallowest zoom it may show at.
 STYLES = {
     # kind:          placement, size, upper, track, bold, italic, priority, zoom
+    # An ocean, in widely spaced capitals on the open water (the World map's
+    # names, world/world_labels.py).
+    "ocean":        ("water", 15, True, 0.32, False, True, 98, 0),
     "continent":    ("area", 24, True, 0.55, True, False, 100, 0),
     "sea":          ("water", 16, False, 0.30, False, True, 92, 0),
     "realm":        ("area", 15, True, 0.35, True, False, 90, 0),
@@ -221,6 +224,9 @@ def candidates(features: Iterable[Mapping[str, Any]], places: Iterable[Mapping[s
 def _extent_cells(feature: Mapping[str, Any], shape) -> float:
     """How far across a feature is, in cells: along its long axis."""
     from .continent_features import _axis, path_length_cells
+    if feature.get("extent_cells"):
+        # A body known by its size, not its cells (an ocean, a lake).
+        return float(feature["extent_cells"])
     if feature.get("path"):
         return path_length_cells(feature["path"])
     cells = feature.get("cells")
@@ -369,7 +375,7 @@ def _size_zoom(candidate, shape, zooms) -> int:
 def _leaves(candidate, shape, zooms) -> int:
     """The deepest zoom a label shows at."""
     first, last = zooms
-    if candidate["kind"] not in ("continent", "realm", "sea"):
+    if candidate["kind"] not in ("continent", "realm", "sea", "ocean"):
         return last
     zoom = last
     while zoom > first and candidate["extent_cells"] * cell_px(shape[0], shape[1], zoom) > LEAVES_BEYOND_PX:

@@ -1,0 +1,290 @@
+"""The names on the World map, set as vectors at every zoom.
+
+The continent and region viewers letter their maps from
+``world/continent_labels.py``: each name ranked, placed once for every zoom,
+clear of every other name at each zoom it shows at, curved names set along
+their own river or range. The World map had no such names; its looks were
+pictures, and only the political maps carried realm and town names (the lore
+overlay). This module gives the World map the same lettering, from what a
+saved world already holds:
+
+* oceans and the seas and bays the coast encloses (``ocean_sites``,
+  ``water_sites``), lettered on the water;
+* continents, in spaced capitals over their land;
+* mountain ranges, along the crest of the range (the high ground the atlas
+  plates name, numbered the same way);
+* rivers, along their lower course, where the atlas names them;
+* lakes and deserts, over their own ground.
+
+Places are left to the lore overlay (Landmarks), which draws their marks.
+The names are the world's current ones: the summary's, with the name
+registry's canonical form laid over it, so an author's rename shows.
+
+Nothing of the world is written; the placement is held in memory per
+world and revision.
+"""
+from __future__ import annotations
+
+from collections import OrderedDict
+import hashlib
+import json
+import math
+import os
+import threading
+from typing import Any, Dict, List, Mapping, Optional, Tuple
+
+import numpy as np
+
+from . import continent_labels
+
+#: Bumped whenever the features or their placement change.
+VERSION = 1
+#: Every saved file the names are read from.
+DEPENDENCIES = ("world_data.npz", "world_summary.json", "hydrology_graph.json",
+                "name_registry.json")
+#: Rivers named on the World map, largest first (the atlas plates' limit).
+RIVER_LIMIT = 60
+#: Ranges: the high ground the atlas plates name (world/atlas._draw_labels).
+RANGE_FLOOR_M = 1800.0
+RANGE_MIN_KM2 = 25000.0
+RANGE_LIMIT = 40
+#: A lake smaller than this is not lettered on the World map.
+LAKE_MIN_KM2 = 4000.0
+#: How the water bodies' own kinds are lettered.
+WATER_KINDS = {"sea": "sea", "bay": "bay", "gulf": "bay", "bight": "bay",
+               "strait": "strait", "sound": "sound", "cove": "cove"}
+_LOCK = threading.Lock()
+_PLACED: "OrderedDict[Tuple[str, str], Dict[str, Any]]" = OrderedDict()
+_HELD = 4
+
+
+def revision(world_dir: str) -> str:
+    """The identity of what the names are placed from."""
+    from .freshness import input_stamp
+    records = input_stamp(world_dir, DEPENDENCIES)
+    return hashlib.sha256(json.dumps((VERSION, continent_labels.STYLES.get("ocean"), records),
+                                     default=str).encode()).hexdigest()[:24]
+
+
+def current_names(world_dir: str, summary: Mapping[str, Any]) -> Dict[str, Any]:
+    """The summary's names with the registry's canonical forms over them."""
+    from .manifest import read_json
+    names = json.loads(json.dumps(summary.get("names") or {}))
+    registry = read_json(os.path.join(world_dir, "name_registry.json"), {}) or {}
+    for record in (registry.get("records") or []) if isinstance(registry, dict) else []:
+        if not isinstance(record, dict):
+            continue
+        bucket, ident = str(record.get("type") or ""), str(record.get("feature_id") or "")
+        canonical = record.get("canonical")
+        if canonical and isinstance(names.get(bucket), dict) and ident in names[bucket]:
+            names[bucket][ident] = str(canonical)
+    # The sites carry their names too: follow the registry there as well.
+    for bucket, sites in (("oceans", "ocean_sites"), ("waters", "water_sites"),
+                          ("lakes", "lake_sites")):
+        table = names.get(bucket) or {}
+        prefix = {"oceans": "O", "waters": "W", "lakes": "K"}[bucket]
+        for index, site in enumerate(names.get(sites) or [], 1):
+            if isinstance(site, dict) and f"{prefix}{index}" in table:
+                site["name"] = table[f"{prefix}{index}"]
+    return names
+
+
+def _flat(rows, cols, width: int) -> np.ndarray:
+    return (np.asarray(rows, dtype=np.int64) * width + np.asarray(cols, dtype=np.int64))
+
+
+def _cell_of(lat: float, lon: float, shape: Tuple[int, int]) -> Tuple[float, float]:
+    height, width = shape
+    row = (90.0 - float(lat)) / 180.0 * height - 0.5
+    col = (float(lon) + 180.0) / 360.0 * width - 0.5
+    return (float(np.clip(row, 0, height - 1)), float(np.clip(col, 0, width - 1)))
+
+
+def _feature(fid: str, kind: str, name: str, anchor, *, rank: int, cells=None, path=None,
+             extent: Optional[float] = None, size_cells: int = 0) -> Dict[str, Any]:
+    feature = {"id": fid, "kind": kind, "name": {"name": str(name)}, "rank": int(rank),
+               "anchor": [float(anchor[0]), float(anchor[1])], "size_cells": int(size_cells)}
+    if cells is not None:
+        feature["cells"] = np.asarray(cells, dtype=np.int64)
+    if path is not None:
+        feature["path"] = [[round(float(r), 2), round(float(c), 2)] for r, c in path]
+    if extent is not None:
+        feature["extent_cells"] = float(extent)
+    return feature
+
+
+def _river_run(path, shape: Tuple[int, int], culvert=None) -> List[Tuple[float, float]]:
+    """The lower three quarters of a river's longest unbroken run, as cells.
+
+    A run breaks where the river crosses the date line or goes under built
+    ground; the name is set on the lower river, where the eye follows it to
+    the sea (world/atlas._draw_labels)."""
+    height, width = shape
+    runs, current, last = [], [], None
+    for flat in np.asarray(path, dtype=np.int64).reshape(-1):
+        row, col = divmod(int(flat), width)
+        if culvert is not None and culvert[row, col]:
+            if current:
+                runs.append(current)
+            current, last = [], None
+            continue
+        if last is not None and abs(col - last) > width // 2:
+            runs.append(current)
+            current = []
+        current.append((float(row), float(col)))
+        last = col
+    if current:
+        runs.append(current)
+    if not runs:
+        return []
+    run = max(runs, key=len)
+    run = run[len(run) // 4:]
+    from .labels import _smooth_polyline
+    return [(float(r), float(c)) for r, c in _smooth_polyline(run, window=5)]
+
+
+def world_features(world_dir: str) -> Tuple[List[Dict[str, Any]], np.ndarray]:
+    """Every named physical feature of a saved world as a label candidate
+    feature (``continent_labels.candidates``), and the land mask."""
+    from types import SimpleNamespace
+    from .analysis import CONTINENT_MIN_AREA_KM2, label_components, numbered
+    from .continent_features import spine_path
+    from .hydrology_export import saved_main_rivers
+    from .labels import component_interior_points
+    from .manifest import read_json
+    from .river_courses import course_stretches, numbered_courses
+    from .sphere import Grid
+
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    names = current_names(world_dir, summary)
+    with np.load(os.path.join(world_dir, "world_data.npz")) as data:
+        elevation = np.asarray(data["elevation"], dtype=np.float32)
+        land = np.asarray(data["land"], dtype=bool)
+        culvert = (np.asarray(data["channel_exclusion_mask"], dtype=bool)
+                   if "channel_exclusion_mask" in data.files else None)
+    shape = land.shape
+    height, width = shape
+    grid = Grid(width, height, float(config.get("radius_km", 6371.0)))
+    cell_km = float(grid.dlat_km)
+    order = names.get("feature_order") or {}
+    out: List[Dict[str, Any]] = []
+
+    # Oceans: as far across as their open water reaches from the shore.
+    for index, site in enumerate(names.get("ocean_sites") or [], 1):
+        if not site.get("name"):
+            continue
+        reach = float(site.get("shore_distance_km") or 1000.0)
+        out.append(_feature(f"O{index}", "ocean", site["name"], (site["row"], site["col"]),
+                            rank=index, extent=2.0 * reach / cell_km))
+    for index, site in enumerate(names.get("water_sites") or [], 1):
+        if not site.get("name"):
+            continue
+        across = math.sqrt(max(float(site.get("area_km2") or 0.0), 1.0)) / cell_km
+        kind = WATER_KINDS.get(str(site.get("kind") or "bay"), "bay")
+        out.append(_feature(f"W{index}", kind, site["name"], (site["row"], site["col"]),
+                            rank=index, extent=across * 1.2))
+    for index, site in enumerate(names.get("lake_sites") or [], 1):
+        area = float(site.get("area_km2") or 0.0)
+        if not site.get("name") or area < LAKE_MIN_KM2:
+            continue
+        out.append(_feature(f"K{index}", "lake", site["name"], (site["row"], site["col"]),
+                            rank=index, extent=math.sqrt(area) / cell_km * 1.4))
+
+    # Continents, numbered as every reader numbers them.
+    _labels, comps = label_components(grid, land, min_area_km2=CONTINENT_MIN_AREA_KM2)
+    for number, comp in numbered(comps, order.get("continents"), 8):
+        name = (names.get("continents") or {}).get(f"L{number}")
+        if not name:
+            continue
+        cells = np.asarray(comp["cells"])
+        points = component_interior_points(cells, shape, n=1)
+        if not points:
+            continue
+        out.append(_feature(f"L{number}", "continent", name, points[0][:2], rank=number,
+                            cells=_flat(cells[:, 0], cells[:, 1], width),
+                            size_cells=len(cells)))
+
+    # Ranges, along the crest of the high ground.
+    range_names = names.get("ranges") or {}
+    if range_names:
+        _labels, ranges = label_components(grid, land & (elevation > RANGE_FLOOR_M),
+                                           min_area_km2=RANGE_MIN_KM2)
+        for number, comp in numbered(ranges, order.get("ranges"), RANGE_LIMIT):
+            name = range_names.get(f"M{number}")
+            cells = np.asarray(comp["cells"])
+            if not name or len(cells) < 8:
+                continue
+            flat = _flat(cells[:, 0], cells[:, 1], width)
+            line = spine_path(flat, shape)
+            points = component_interior_points(cells, shape, n=1)
+            anchor = points[0][:2] if points else (cells[0][0], cells[0][1])
+            out.append(_feature(f"M{number}", "range", name, anchor, rank=number,
+                                cells=flat, path=line if len(line) >= 2 else None,
+                                size_cells=len(cells)))
+
+    # Rivers, on their lower course.
+    river_names = names.get("rivers") or {}
+    rivers = saved_main_rivers(world_dir) if river_names else []
+    if rivers:
+        hydro = SimpleNamespace(rivers=rivers, land=land)
+        for number, course in numbered_courses(hydro, order.get("rivers"), RIVER_LIMIT):
+            name = river_names.get(f"R{number}")
+            if not name:
+                continue
+            stretches = course_stretches(hydro, course)
+            run = _river_run(stretches[0], shape, culvert) if stretches else []
+            if len(run) < 4:
+                continue
+            middle = run[len(run) // 2]
+            out.append(_feature(f"R{number}", "river", name, middle, rank=number, path=run))
+
+    # Deserts, over their own ground.
+    desert_sites = ((read_json(os.path.join(world_dir, "name_sites.json"), {}) or {})
+                    .get("sites") or {}).get("deserts") or {}
+    areas = {int(row.get("rank", 0)): float(row.get("area_km2") or 0.0)
+             for row in summary.get("deserts") or [] if isinstance(row, dict)}
+    for ident, name in (names.get("deserts") or {}).items():
+        site = desert_sites.get(ident)
+        if not name or not isinstance(site, (list, tuple)) or len(site) < 2:
+            continue
+        number = int(str(ident).lstrip("D") or 0)
+        area = areas.get(number, 0.0)
+        if area <= 0.0:
+            continue
+        out.append(_feature(ident, "desert", name, _cell_of(site[0], site[1], shape),
+                            rank=number, extent=math.sqrt(area) / cell_km))
+    return out, land
+
+
+def placed_names(world_dir: str) -> Dict[str, Any]:
+    """The world's names placed for every label zoom, held per revision."""
+    stamp = revision(world_dir)
+    key = (os.path.realpath(world_dir), stamp)
+    with _LOCK:
+        if key in _PLACED:
+            _PLACED.move_to_end(key)
+            return _PLACED[key]
+    features, land = world_features(world_dir)
+    shape = land.shape
+    candidates = continent_labels.candidates(features, [], shape)
+    placed = continent_labels.place(candidates, shape, land)
+    placed = {**placed, "revision": stamp, "shape": list(shape)}
+    with _LOCK:
+        _PLACED[key] = placed
+        while len(_PLACED) > _HELD:
+            _PLACED.popitem(last=False)
+    return placed
+
+
+def labels_at(world_dir: str, zoom: int) -> Dict[str, Any]:
+    """What the World map draws at one label zoom: every name shown there,
+    positioned as fractions of the whole world (x across from 180° W, y down
+    from the north pole)."""
+    if isinstance(zoom, bool) or not isinstance(zoom, int) or not 0 <= zoom <= continent_labels.MAX_ZOOM:
+        raise ValueError(f"label zoom must be an integer from 0 to {continent_labels.MAX_ZOOM}")
+    placed = placed_names(world_dir)
+    shape = tuple(placed["shape"])
+    labels = continent_labels.tile_labels(placed, shape, zoom)
+    return {"revision": placed["revision"], "zooms": placed["zooms"], "zoom": zoom,
+            "frame": {"width": shape[1], "height": shape[0]}, "labels": labels}

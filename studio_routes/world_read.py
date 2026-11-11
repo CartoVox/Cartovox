@@ -33,7 +33,7 @@ from studio_routes.continent_reads import (
     get_continent_cell, get_continent_map, get_continent_overlays, get_continent_tile,
     get_continent_weather,
 )
-from studio_routes.map_symbols import get_map_symbols
+from studio_routes.map_symbols import get_map_names, get_map_symbols
 from studio_routes.large_maps import get_large_map_download, get_large_map_plan
 from studio_routes.observatory import (
     get_eclipse_calendar, get_impact_history, get_observatory, get_planet_comparison,
@@ -280,6 +280,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/satellite-edge", "satellite-edge",
                  get_satellite_edge),
     _world_route("/api/worlds/{world_id}/map-symbols", "map-symbols", get_map_symbols),
+    _world_route("/api/worlds/{world_id}/map-names", "map-names", get_map_names),
     _world_route("/api/worlds/{world_id}/cartographer-packs",
                  "cartographer-packs", get_cartographer_packs),
     _world_route("/api/worlds/{world_id}/health", "health", get_health),
