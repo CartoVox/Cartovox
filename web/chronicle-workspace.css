@@ -1,4 +1,5 @@
 @layer workspaces {
+#app .chronicle-undo-controls { display: inline-flex; gap: var(--space-1); }
 #app #chronicle-date-views > summary {
   padding-block: var(--space-2);
   color: var(--ink-2);

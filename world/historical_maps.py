@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import math
 import os
 import re
@@ -15,6 +17,13 @@ from .manifest import atomic_write_json, read_json
 
 
 HISTORY_FILE = "historical_map.json"
+# The author's recent Chronicle edits, each with the document it replaced, so
+# Undo can put an era or an event back. A convenience beside the Chronicle,
+# not part of the world: it is not copied into revisions.
+UNDO_FILE = "historical_map.undo.json"
+UNDO_LIMIT = 20
+# Choices of what to read, not edits: they are never undone.
+_UNRECORDED = frozenset({"activate_era", "set_base_map", "activate_branch"})
 SCHEMA_VERSION = 1
 EVENT_TYPES = {
     "war": {"label": "War or battle", "geometry": "area", "colour": "#dc6c63"},
@@ -425,6 +434,7 @@ def load_historical_map(world_dir: str, branch: str | None = None) -> Dict[str, 
             "route and lore data, then reload. Existing event details are preserved."
         )
     result["state_actions"] = [{"id": key, "label": label} for key, label in STATE_ACTIONS.items()]
+    result["undo"] = undo_summary(world_dir)
     return result
 
 
@@ -534,10 +544,134 @@ def _find_era(data: Dict[str, Any], era_id: str) -> Dict[str, Any]:
     return era
 
 
+def _fingerprint(document: Any) -> str:
+    text = json.dumps(document, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _read_undo(world_dir: str) -> Dict[str, Any]:
+    raw = read_json(os.path.join(world_dir, UNDO_FILE), {}) or {}
+    stacks = {name: [row for row in raw.get(name) or []
+                     if isinstance(row, Mapping) and "doc" in row]
+              for name in ("undo", "redo")}
+    return stacks
+
+
+def _write_undo(world_dir: str, stacks: Mapping[str, Any]) -> None:
+    atomic_write_json(os.path.join(world_dir, UNDO_FILE),
+                      {"undo": list(stacks["undo"])[-UNDO_LIMIT:],
+                       "redo": list(stacks["redo"])[-UNDO_LIMIT:]})
+
+
+def _stored(world_dir: str) -> Any:
+    return read_json(os.path.join(world_dir, HISTORY_FILE), None)
+
+
+def _current(stacks: Mapping[str, Any], stored: Any) -> bool:
+    """Whether the steps still describe the Chronicle on disk. A history run
+    or a rebuild that rewrote it since leaves them describing another
+    document, and putting one of those back would undo that work too."""
+    top = (stacks["undo"] or stacks["redo"] or [None])[-1]
+    return top is None or top.get("after") == _fingerprint(stored)
+
+
+def undo_summary(world_dir: str) -> Dict[str, Any]:
+    """What Undo and Redo would take back or put again, by label."""
+    stacks = _read_undo(world_dir)
+    if not _current(stacks, _stored(world_dir)):
+        return {"undo": None, "redo": None}
+    return {name: (stacks[name][-1].get("label") or "the last Chronicle edit") if stacks[name] else None
+            for name in ("undo", "redo")}
+
+
+def _quoted(text: Any) -> str:
+    return f"“{_text(text, 120) or 'untitled'}”"
+
+
+def _edit_label(data: Mapping[str, Any], action: str, command: Mapping[str, Any]) -> str:
+    """The edit as Undo names it, from the Chronicle as it stood before it."""
+    eras = {row["id"]: row for row in data.get("eras") or []}
+    era = eras.get(_text(command.get("era_id"), 100)) or {}
+    event_id = _text(command.get("event_id"), 100)
+    event = next((row for row in era.get("events") or [] if row.get("id") == event_id), {})
+    branches = {row["id"]: row for row in data.get("branches") or []}
+    branch = branches.get(_text(command.get("branch_id"), 100)) or {}
+    if action == "save_event":
+        return f"the event {_quoted((command.get('event') or {}).get('title'))}"
+    if action == "delete_event":
+        return f"deleting the event {_quoted(event.get('title'))}"
+    if action == "accept_proposal":
+        return f"accepting {_quoted(event.get('title'))}"
+    if action == "add_era":
+        return f"adding the era {_quoted((command.get('era') or {}).get('title'))}"
+    if action == "update_era":
+        return f"the era {_quoted(era.get('title'))}"
+    if action == "delete_era":
+        return f"deleting the era {_quoted(era.get('title'))}"
+    if action == "initialize":
+        return "starting the Chronicle from the lore"
+    if action == "sync_lore":
+        return "syncing the lore's events"
+    if action == "set_realm_growth":
+        return "the realm growth"
+    if action == "create_branch":
+        return f"making the branch {_quoted(command.get('title'))}"
+    if action == "delete_branch":
+        return f"deleting the branch {_quoted(branch.get('title'))}"
+    if action == "adopt_branch":
+        return f"making {_quoted(branch.get('title'))} canon"
+    if action == "update_branch":
+        return f"the branch {_quoted(branch.get('title'))}"
+    return "the last Chronicle edit"
+
+
+def _step(world_dir: str, action: str) -> Dict[str, Any]:
+    """Put the Chronicle back as it was before the last edit, or forward."""
+    stacks = _read_undo(world_dir)
+    stored = _stored(world_dir)
+    if not _current(stacks, stored):
+        _write_undo(world_dir, {"undo": [], "redo": []})
+        raise ValueError("The Chronicle has changed since (a history run or a rebuild), "
+                         "so there is nothing left to undo.")
+    source, target = ((stacks["undo"], stacks["redo"]) if action == "undo"
+                      else (stacks["redo"], stacks["undo"]))
+    if not source:
+        raise ValueError("Nothing to undo" if action == "undo" else "Nothing to redo")
+    entry = source.pop()
+    document = entry.get("doc")
+    target.append({"label": entry.get("label"), "doc": stored, "after": _fingerprint(document)})
+    atomic_write_json(os.path.join(world_dir, HISTORY_FILE),
+                      document if isinstance(document, Mapping) else {})
+    _write_undo(world_dir, stacks)
+    result = load_historical_map(world_dir)
+    result["stepped"] = {"action": action, "label": entry.get("label")}
+    return result
+
+
 def update_historical_map(world_dir: str,
                           command: Mapping[str, Any]) -> Dict[str, Any]:
-    data = load_historical_map(world_dir)
     action = str(command.get("action") or "update_era")
+    if action in {"undo", "redo"}:
+        return _step(world_dir, action)
+    before = _stored(world_dir)
+    data = load_historical_map(world_dir)
+    label = _edit_label(data, action, command)
+    result = _apply_command(world_dir, data, action, command)
+    if action not in _UNRECORDED:
+        after = _stored(world_dir)
+        if after != before:
+            stacks = _read_undo(world_dir)
+            if not _current(stacks, before):
+                stacks = {"undo": [], "redo": []}
+            stacks["undo"].append({"label": label, "doc": before, "after": _fingerprint(after)})
+            stacks["redo"] = []
+            _write_undo(world_dir, stacks)
+            result["undo"] = undo_summary(world_dir)
+    return result
+
+
+def _apply_command(world_dir: str, data: Dict[str, Any], action: str,
+                   command: Mapping[str, Any]) -> Dict[str, Any]:
     if action in {"create_branch", "activate_branch", "update_branch", "delete_branch", "adopt_branch"}:
         _branch_action(data, action, command)
     elif action in {"initialize", "sync_lore"}:

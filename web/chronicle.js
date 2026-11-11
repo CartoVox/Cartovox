@@ -901,6 +901,7 @@ function renderChronicle() {
   connections?.reconcile();
   dateViews?.render();
   history?.render();
+  renderChronicleUndo();
   const data = state.historicalMapData;
   // Read by year, the era shown is the one the year falls in.
   if (byYear()) {
@@ -1035,6 +1036,36 @@ function renderChronicle() {
   renderChronicleMap();
   const eventCount = data.eras.reduce((sum, row) => sum + row.events.length, 0);
   setChronicleStatus(`${data.eras.length} era${data.eras.length === 1 ? '' : 's'} · ${eventCount} mapped or recorded event${eventCount === 1 ? '' : 's'}${skippedRecordNote(data)}`);
+}
+
+/* Undo and Redo name the Chronicle edit they would take back or put again
+   (world/historical_maps.py keeps the steps beside the Chronicle). */
+function renderChronicleUndo() {
+  const steps = state.historicalMapData?.undo || {};
+  const name = (button, verb, label) => {
+    if (!button) return;
+    button.disabled = !label || !state.activeWorldId;
+    const text = label ? `${verb} ${label}` : `Nothing to ${verb.toLowerCase()}`;
+    button.title = text;
+    button.setAttribute('aria-description', text);
+  };
+  name(document.getElementById('chronicle-undo'), 'Undo', steps.undo);
+  name(document.getElementById('chronicle-redo'), 'Redo', steps.redo);
+}
+
+/* Unsaved work in the editor is asked about first: the step replaces the
+   era or event it was being written against. */
+async function stepChronicle(direction) {
+  if (!await mayDiscardEvent() || !await mayDiscardEra()) return;
+  state.chronicleEraDraftId = null;
+  const control = document.getElementById(direction === 'undo' ? 'chronicle-undo' : 'chronicle-redo');
+  try {
+    const result = await historicalMapCommand({ action: direction },
+      { control, working: direction === 'undo' ? 'Undoing…' : 'Redoing…' });
+    clearChronicleEventForm();
+    const label = result?.stepped?.label || 'the last Chronicle edit';
+    setChronicleStatus(`${direction === 'undo' ? 'Undid' : 'Redid'} ${label}.`);
+  } catch (error) { setChronicleStatus(error.message, true); }
 }
 
 /* Which history is being read, and which era of it. */
@@ -1344,6 +1375,8 @@ function setupChronicle() {
     renderChronicle();
   });
   listen(el.addEra, 'click', addChronicleEra);
+  listen(document.getElementById('chronicle-undo'), 'click', () => stepChronicle('undo'));
+  listen(document.getElementById('chronicle-redo'), 'click', () => stepChronicle('redo'));
   listen(el.emptyAddEra, 'click', addChronicleEra);
   listen(document.getElementById('chronicle-empty-run-history'), 'click', () => {
     setChronicleContext('run', {focus: document.getElementById('chronicle-history-title'),
@@ -1483,7 +1516,8 @@ function setupChronicle() {
     state.historicalDrawPoints = [];
     state.historicalDrawing = true;
     el.saveEvent.disabled = true;
-    el.drawStatus.textContent = `Click the map to draw a ${el.eventGeometry.value}. Escape stops drawing.`;
+    const shape = el.eventGeometry.value;
+    el.drawStatus.textContent = `Click the map to draw ${shape === 'area' ? 'an' : 'a'} ${shape}. Escape stops drawing.`;
     markEventDraft();
     renderChronicleMap();
   });
