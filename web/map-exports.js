@@ -395,6 +395,7 @@
         listen(node('btn-dl-gpkg'), 'click', exportGeoPackage);
         listen(node('btn-dl-interactive'), 'click', exportInteractive);
         listen(node('btn-dl-foundry-module'), 'click', exportFoundryModule);
+        listen(node('btn-dl-treasure-map'), 'click', showTreasureSetup);
         listen(node('btn-dl-mbtiles'), 'click', exportTiles);
         listen(node('btn-dl-xyz-tiles'), 'click', exportTileFolders);
         listen(node('btn-dl-map-pack'), 'click', exportMapPack);
@@ -1935,6 +1936,160 @@
         if (worldId) {
           exportWork('the GeoPackage', () => openExternal(`/api/worlds/${worldId}/export/gpkg`, '_blank'));
         }
+      }
+
+      /* A treasure map handout (world/treasure_map.py): a hoard or a named
+         place, a trail from the nearest landmark, clues from what is really
+         there. Built here on first use, so the page carries no markup for it. */
+      let treasureDialog = null;
+      function treasureControl(label, control) {
+        const wrap = doc.createElement('label');
+        const caption = doc.createElement('span');
+        caption.textContent = label;
+        wrap.append(caption, control);
+        return wrap;
+      }
+      function treasureSelect(id, rows) {
+        const select = doc.createElement('select');
+        select.id = id;
+        for (const [value, label] of rows) {
+          const option = doc.createElement('option');
+          option.value = value;
+          option.textContent = label;
+          select.append(option);
+        }
+        return select;
+      }
+      function treasureCheck(id, label, checked) {
+        const input = doc.createElement('input');
+        input.type = 'checkbox';
+        input.id = id;
+        input.checked = checked;
+        const wrap = doc.createElement('label');
+        const caption = doc.createElement('span');
+        caption.textContent = label;
+        wrap.append(input, caption);
+        return wrap;
+      }
+      function buildTreasureDialog() {
+        const dialog = doc.createElement('dialog');
+        dialog.id = 'treasure-map-dialog';
+        dialog.className = 'treasure-map-dialog';
+        dialog.setAttribute('aria-labelledby', 'treasure-map-title');
+        const heading = doc.createElement('h2');
+        heading.id = 'treasure-map-title';
+        heading.textContent = t('Treasure map');
+        const intro = doc.createElement('p');
+        intro.className = 'side-note';
+        intro.textContent = t('A small torn map with a trail from the nearest named place to an X, and clues written from what is really there. The players\' copy leaves out the spot\'s coordinates and what is buried there.');
+        const spot = doc.createElement('select');
+        spot.id = 'treasure-map-spot';
+        const variation = doc.createElement('input');
+        variation.type = 'number';
+        variation.id = 'treasure-map-seed';
+        variation.min = '1';
+        variation.max = '9999';
+        variation.value = '1';
+        const status = doc.createElement('p');
+        status.id = 'treasure-map-status';
+        status.setAttribute('role', 'status');
+        const download = doc.createElement('button');
+        download.type = 'button';
+        download.className = 'btn btn-primary';
+        download.id = 'treasure-map-download';
+        download.textContent = t('Download treasure map');
+        const close = doc.createElement('button');
+        close.type = 'button';
+        close.className = 'btn btn-ghost';
+        close.textContent = t('Close');
+        close.setAttribute('data-panel-close', '');
+        close.setAttribute('aria-label', t('Close Treasure map'));
+        const row = doc.createElement('div');
+        row.className = 'btn-row';
+        row.append(download, close);
+        const fields = doc.createElement('div');
+        fields.className = 'treasure-map-fields';
+        fields.append(
+          treasureControl(t('Mark'), spot),
+          treasureControl(t('Look'), treasureSelect('treasure-map-style', [['paper', t('Old paper')], ['ink', t('Clean ink')]])),
+          treasureControl(t('Edges'), treasureSelect('treasure-map-edges', [['torn', t('Torn')], ['burnt', t('Burnt')], ['clean', t('Clean')]])),
+          treasureControl(t('File'), treasureSelect('treasure-map-format', [['png', 'PNG'], ['pdf', 'PDF']])),
+          treasureControl(t('Variation'), variation),
+          treasureCheck('treasure-map-stains', t('Stains'), true),
+          treasureCheck('treasure-map-script', t('Title in a tongue\'s script'), true),
+          treasureCheck('treasure-map-players', t('Players\' copy'), false));
+        dialog.append(heading, intro, fields, status, row);
+        close.addEventListener('click', () => dialog.close());
+        download.addEventListener('click', downloadTreasureMap);
+        doc.body.append(dialog);
+        return dialog;
+      }
+      async function showTreasureSetup(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld('A treasure map needs a saved world',
+          'Open or generate a committed world before drawing a treasure map.');
+        if (!worldId) return;
+        closeMenu();
+        treasureDialog ||= buildTreasureDialog();
+        treasureDialog.dataset.worldId = worldId;
+        const spot = node('treasure-map-spot'), status = node('treasure-map-status');
+        spot.replaceChildren();
+        status.textContent = t('Reading the hoards and places…');
+        if (!treasureDialog.open) treasureDialog.showModal?.();
+        try {
+          const response = await request(`/api/worlds/${worldId}/treasure-map?spots=1`);
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || t('The treasure map could not be drawn.'));
+          if (treasureDialog.dataset.worldId !== worldId) return;
+          for (const [label, rows] of [[t('Hoards'), data.hoards], [t('Places'), data.places]]) {
+            if (!rows.length) continue;
+            const group = doc.createElement('optgroup');
+            group.label = label;
+            for (const row of rows) {
+              const option = doc.createElement('option');
+              option.value = row.id;
+              option.textContent = row.name;
+              group.append(option);
+            }
+            spot.append(group);
+          }
+          const script = node('treasure-map-script');
+          script.disabled = !data.script;
+          if (!data.script) script.checked = false;
+          status.textContent = data.hoards.length
+            ? t('{count} hoards from the landmarks overlay, then every named place.', {count: data.hoards.length})
+            : t('This world has no hoards yet; mark a named place instead.');
+          node('treasure-map-download').disabled = !spot.options.length;
+        } catch (error) { status.textContent = error.message; }
+      }
+      async function downloadTreasureMap() {
+        const worldId = treasureDialog.dataset.worldId;
+        const value = id => node(id).value;
+        const flag = id => (node(id).checked ? '1' : '0');
+        const query = new URLSearchParams({site: value('treasure-map-spot'), style: value('treasure-map-style'),
+          edges: value('treasure-map-edges'), format: value('treasure-map-format'), seed: value('treasure-map-seed') || '1',
+          stains: flag('treasure-map-stains'), script: flag('treasure-map-script'), players: flag('treasure-map-players')});
+        const status = node('treasure-map-status');
+        status.textContent = t('Drawing the treasure map…');
+        try {
+          await trackWork(async () => {
+            const response = await request(`/api/worlds/${worldId}/treasure-map?${query}`);
+            if (!response.ok) {
+              let message = t('The treasure map could not be drawn.');
+              try { message = (await response.json()).error || message; } catch (_) {}
+              throw new Error(message);
+            }
+            const blob = await response.blob();
+            const href = urlApi.createObjectURL(blob);
+            try {
+              const link = doc.createElement('a');
+              link.href = href;
+              link.download = `treasure-map${query.get('players') === '1' ? '-players' : ''}.${query.get('format')}`;
+              link.click?.();
+            } finally { urlApi.revokeObjectURL?.(href); }
+          }, {control: node('treasure-map-download'), working: t('Drawing…')});
+          status.textContent = t('Treasure map downloaded.');
+        } catch (error) { status.textContent = error.message; }
       }
 
       async function exportFoundryModule(event) {
