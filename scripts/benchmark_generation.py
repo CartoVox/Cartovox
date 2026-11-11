@@ -133,8 +133,11 @@ def worker(args):
         if phase and phase != current_phase:
             current_phase = phase
         with (output / 'progress.jsonl').open('a', encoding='utf-8') as stream:
+            # Process CPU (all threads) at each step: on a shared machine it
+            # moves far less with load than the wall clock does.
             stream.write(json.dumps({'at_monotonic': time.monotonic(), 'fraction': fraction,
-                                     'label': label, 'process_peak_rss_mib': peak}) + '\n')
+                                     'label': label, 'process_cpu_seconds': time.process_time(),
+                                     'process_peak_rss_mib': peak}) + '\n')
 
     profiler = None
     if args.profile:
@@ -203,6 +206,7 @@ def worker(args):
             profiler.disable()
             profiler.dump_stats(str(output / 'generation.prof'))
         result.update(build_call_seconds=round(time.perf_counter() - started, 3),
+                      process_cpu_seconds=round(time.process_time(), 3),
                       peak_rss_mib=round(peak_rss_mb(), 2),
                       process_high_water_at_phase_end_mib=phase_peaks,
                       output_bytes=directory_size(str(world_dir)),
