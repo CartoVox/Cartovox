@@ -1294,14 +1294,24 @@ def overlays(world_dir: str, number: int) -> Dict[str, Any]:
     lanes laid on the fine ground, in fractions of the frame, with their
     river crossings), laid on first read for a continent generated before
     them. The world's realm borders stand in only while they cannot be."""
+    from .continent_generation import reaches_path
     from .continent_peoples import read as read_places
     from .continents import analyse, _find
     continent = _find(analyse(world_dir), number)
-    out = {"number": int(number), **overlays_near(world_dir, continent["frames"]["standard"].frame)}
+    frame = continent["frames"]["standard"].frame
+    out = {"number": int(number), **overlays_near(world_dir, frame)}
+    # The continent's own rivers, routed on its fine ground, as a region's
+    # are: the world's run on cells ten times as wide, beside the valleys
+    # the continent cut and over its finer ridges.
+    rivers = own_rivers(reaches_path(world_dir, number), frame)
+    if rivers is not None:
+        out["rivers"] = []
+        out["settled"] = {"rivers": rivers}
     places = read_places(world_dir, number)
     if places is not None:
         out["borders"] = []
         out["settled"] = {
+            **out.get("settled", {}),
             "borders": places["borders"],
             "routes": [{"id": row["id"], "name": row["name"], "category": row["category"],
                         "kind": row["kind"], "rank": row["rank"], "path": row["path"]}
@@ -1315,6 +1325,51 @@ def overlays(world_dir: str, number: int) -> Dict[str, Any]:
 #: The screen pixels a continent or region map is seen whole across, on a
 #: laptop: its world rivers are the ones that scale draws.
 OVERLAY_VIEW_PX = 1400
+#: The zooms (over the map seen whole) at which a map's own rivers are
+#: chosen again for the scale (world/river_display.py drawn_lines). A river
+#: first drawn at none of them is left out.
+OWN_RIVER_ZOOMS = (1, 2, 4, 8, 16, 32)
+
+
+def own_rivers(path: str, frame) -> Optional[List[Dict[str, Any]]]:
+    """A continent's or region's own reach graph (world/continent_hydrology
+    ``reach_graph``) as lines in fractions of ``frame``, or None without
+    one. Each carries its stroke weight and ``zoom``, the least zoom over
+    the map seen whole (``OVERLAY_VIEW_PX`` across) whose scale draws it:
+    seen whole the map shows its great rivers, and their tributaries come
+    in as it is zoomed, as the World map's do."""
+    from .river_display import drawn_lines
+    if not path or not os.path.isfile(path):
+        return None
+    names = ("points_km", "reach_start", "reach_count", "reach_order",
+             "reach_discharge_m3s", "reach_drainage_km2", "reach_downstream")
+    with np.load(path, allow_pickle=False) as data:
+        if not all(name in data.files for name in names):
+            return None
+        arrays = {name: np.asarray(data[name]) for name in names}
+    points = arrays["points_km"].astype(float)
+    whole_km_per_px = max(frame.w, frame.h) * float(frame.cell_km) / OVERLAY_VIEW_PX
+    zoom = np.zeros(arrays["reach_start"].size)
+    for level in reversed(OWN_RIVER_ZOOMS):
+        zoom[drawn_lines(arrays, whole_km_per_px / level)] = level
+    fx = (points[:, 0] - frame.x_min_km) / (frame.cell_km * frame.w)
+    fy = (frame.y_max_km - points[:, 1]) / (frame.cell_km * frame.h)
+    rivers = []
+    for start, count, order, flow, level in zip(
+            arrays["reach_start"].tolist(), arrays["reach_count"].tolist(),
+            arrays["reach_order"].tolist(), arrays["reach_discharge_m3s"].tolist(),
+            zoom.tolist()):
+        if count < 2 or level <= 0:
+            continue
+        span = slice(start, start + count)
+        q = max(float(flow), 0.01)
+        rivers.append({
+            "points": [[round(a, 5), round(b, 5)] for a, b in zip(fx[span].tolist(), fy[span].tolist())],
+            "weight": round(float(np.clip(0.48 + 0.18 * max(int(order), 1) + 0.16 * np.log10(q + 1),
+                                          0.62, 2.8)), 2),
+            "zoom": int(level),
+        })
+    return rivers
 
 
 def overlays_near(world_dir: str, frame) -> Dict[str, Any]:

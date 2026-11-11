@@ -1484,10 +1484,11 @@
       // (C6), in place of the world's borders projected through the frame.
       const settled = lines.ok ? lines.body.settled || null : null;
       current.lines = {
-        // A region's own rivers, routed on its fine ground; else the world's.
+        // A continent's or region's own rivers, routed on its fine ground,
+        // each from the zoom its scale draws it at; else the world's.
         rivers: [
           ...(lines.ok ? lines.body.rivers || [] : []).map(row => ({ weight: row.weight, points: line(row.points) })),
-          ...(settled?.rivers || []).map(row => ({ weight: row.weight, points: onFrame(row.points) })),
+          ...(settled?.rivers || []).map(row => ({ weight: row.weight, zoom: row.zoom || 1, points: onFrame(row.points) })),
         ],
         borders: (lines.ok ? lines.body.borders || [] : []).map(points => ({ points: line(points) })),
         levels: Object.keys(BORDER_STYLES).map(level => ({
@@ -1921,6 +1922,7 @@
       if (open.overlays.rivers) {
         ctx.strokeStyle = 'rgba(54, 118, 178, 0.9)';
         for (const river of lines.rivers) {
+          if (river.zoom && zoom < river.zoom) continue;
           ctx.lineWidth = Math.min(4, river.weight * (0.7 + 0.25 * Math.log2(zoom)));
           polyline(ctx, river.points, toScreen);
         }

@@ -213,9 +213,15 @@ def test_views_draw_tiles_coasts_readings_and_overlays_and_leave_the_world_alone
         cv.read_cell(str(world), 1, 1.5, 0.5)
     lines = cv.overlays(str(world), 1)
     assert set(lines) == {"number", "rivers", "borders", "settled"}
-    # The continent's own borders and routes (C6) stand in for the world's.
+    # The continent's own borders, routes (C6) and rivers stand in for the
+    # world's; its great rivers are drawn seen whole, the rest as it zooms.
     assert lines["borders"] == []
-    assert set(lines["settled"]) == {"borders", "routes", "crossings"}
+    assert lines["rivers"] == []
+    assert set(lines["settled"]) == {"borders", "routes", "crossings", "rivers"}
+    own = lines["settled"]["rivers"]
+    assert own and all(river["zoom"] in cv.OWN_RIVER_ZOOMS for river in own)
+    assert any(river["zoom"] == 1 for river in own)
+    assert all(0.62 <= river["weight"] <= 2.8 and len(river["points"]) >= 2 for river in own)
     # Viewing writes nothing of the world's.
     assert _hashes(world) == before
 
