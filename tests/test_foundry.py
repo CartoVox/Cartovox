@@ -268,23 +268,6 @@ class ManifestTests(unittest.TestCase):
             restore_revision_files(root, "r0001")
             self.assertFalse(os.path.exists(os.path.join(root, "overrides.json")))
 
-    def test_legacy_migration_backs_up_before_adoption(self):
-        with tempfile.TemporaryDirectory() as root:
-            worlds = os.path.join(root, "worlds")
-            legacy = os.path.join(worlds, "world_legacy")
-            os.makedirs(legacy)
-            with open(os.path.join(legacy, "world_config.json"), "w") as handle:
-                json.dump({"seed": 17, "target_land_fraction": .3}, handle)
-            with open(os.path.join(legacy, "world_summary.json"), "w") as handle:
-                json.dump({"names": {"world": "Eld"}, "planet": {}}, handle)
-            with patch("world.paths.worlds_root", lambda: Path(worlds)):
-                migrated = manager.migrate_legacy_world("world_legacy")
-            self.assertFalse(migrated["legacy"])
-            self.assertEqual(migrated["active_revision"], "r0001")
-            backups = os.listdir(os.path.join(legacy, ".migration-backup"))
-            self.assertTrue(os.path.exists(os.path.join(
-                legacy, ".migration-backup", backups[0], "world_config.json")))
-
     def test_new_world_job_cancels_at_reported_boundary(self):
         job_id = "world_cancel_test"
         studio.JOBS[job_id] = jobs.new_job(

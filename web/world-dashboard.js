@@ -337,7 +337,7 @@
           state.activeWorldId && savedResolution.reduced
           && world.has_numerical_archive && !regionWorld);
         const simulationUpgradeAvailable = Boolean(
-          state.activeWorldId && savedResolution.reduced && !world.legacy
+          state.activeWorldId && savedResolution.reduced
           && world.seed != null && !regionWorld);
         const bestDrawingEnabled = bestDrawingAvailable
           && context.bestMapDrawingsPreferred?.();
@@ -353,11 +353,6 @@
           : t('{tier} world complete · publication plates are optional', { tier: t(Helpers?.BUILD_TIERS?.[builtTier] || 'Full') });
         const bestDrawingWidth = Number(savedResolution.width || 0) * 4;
         const bestDrawingHeight = Number(savedResolution.height || 0) * 4;
-        if (world.legacy) {
-          warnings.push({
-            title: 'Legacy project', detail: 'No revision manifest yet.',
-          });
-        }
         if (projectHealth.maps_stale) {
           const canRefreshAtlas = (summary.atlas_plates || []).some(
             plate => String(plate.variant || 'named') !== 'unlabelled'
@@ -473,7 +468,7 @@
           <span class="eyebrow">${world.active_revision ? `Active ${escapeHtml(world.active_revision)}` : 'Active world'}</span>
           <div class="dashboard-title-row">
             <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
-            ${state.activeWorldId && !world.legacy ? `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="rename-world" data-world-id="${escapeHtml(state.activeWorldId)}">${escapeHtml(t('Rename'))}</button>` : ''}
+            ${state.activeWorldId ? `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="rename-world" data-world-id="${escapeHtml(state.activeWorldId)}">${escapeHtml(t('Rename'))}</button>` : ''}
           </div>
           ${thesis ? renderDesignBrief(thesis, regionWorld ? null : world.brief_ledger)
             : `<p>${escapeHtml('No description of this world yet. Add a few sentences in Create to guide future variations.')}</p>`}
@@ -525,7 +520,7 @@
               : 'Higher-detail maps are generated and cached when you open them.'}</span>` : ''}
           </div>` : ''}
           ${state.activeWorldId ? '<details class="build-record-panel"><summary data-i18n="How this world was built">How this world was built</summary><div id="world-build-record"></div></details>' : ''}
-          ${state.activeWorldId && !world.legacy ? '<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-ui-action="create-checkpoint" data-i18n="Create named checkpoint">Create named checkpoint</button>' : ''}
+          ${state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-ui-action="create-checkpoint" data-i18n="Create named checkpoint">Create named checkpoint</button>' : ''}
           ${revisions.length ? `<details class="revision-picker">
             <summary data-i18n="Revision history">Revision history</summary>
             <div>${revisions.map(revision => {

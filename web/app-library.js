@@ -130,10 +130,6 @@
         return services.libraryDomain.renderArchiveGrid(worlds);
       }
 
-      async function migrateLegacyWorld(worldId) {
-        return services.libraryDomain.migrateLegacyWorld(worldId);
-      }
-
       /* One open of a world at a time. The app reopens the last world as it
          starts, with no button and so a held "Still opening" notice of its
          own; an author who clicks Resume meanwhile asked for the same world,
@@ -187,7 +183,7 @@
             const res = await fetch(`/api/worlds/${worldId}`);
             const world = await res.json();
             if (!res.ok) throw new Error(world.error || 'Could not open that world');
-            if (world.ready === false && !world.legacy) {
+            if (world.ready === false) {
               throw new Error(world.project_status === 'generating'
                 ? 'This world is still generating. It can be opened after its first save completes.'
                 : 'This world has no completed save and cannot be opened safely.');
@@ -386,9 +382,10 @@
       function updateActiveWorldBadge(world) {
         services.voxelViewer.syncWorld(world);
         if (!world || !elements.activeWorldBadge) return;
-        elements.activeWorldBadge.hidden = !world.legacy;
-        elements.activeWorldBadge.textContent = world.legacy ? 'Legacy world' : '';
-        elements.activeWorldBadge.style.color = 'var(--accent)';
+        // Only an unsaved candidate preview wears the badge; a saved world
+        // clears whatever the preview left there.
+        elements.activeWorldBadge.hidden = true;
+        elements.activeWorldBadge.textContent = '';
       }
 
       async function toggleFavorite(worldId, isFavorite) {
@@ -418,7 +415,6 @@
         trashCommand,
         setupTrash,
         renderArchiveGrid,
-        migrateLegacyWorld,
         loadWorldIntoStudio,
         updateActiveWorldBadge,
         toggleFavorite,

@@ -30,15 +30,13 @@ class WorldActionRoute:
     pattern: str
     expression: re.Pattern[str]
     adapter: RouteAdapter
-    requires_world: bool = True
 
 
-def _world_route(pattern: str, suffix: str, adapter: RouteAdapter, *,
-                 requires_world: bool = True) -> WorldActionRoute:
+def _world_route(pattern: str, suffix: str, adapter: RouteAdapter) -> WorldActionRoute:
     return WorldActionRoute(
         pattern,
         re.compile(rf"^/api/worlds/(?P<world_id>[^/]+)/{re.escape(suffix)}$"),
-        adapter, requires_world)
+        adapter)
 
 
 def post_flags_preview(_world_id: str, _world_dir: str, body: Body,
@@ -750,26 +748,14 @@ def post_tester_report_write(_world_id: str, world_dir: str, body: Body,
         "folder": f"{tester_report_mod.REPORTS_DIRNAME}/{written['name']}"})
 
 
-def post_migrate(world_id: str, _world_dir: str, _body: Body,
-                 _context: Context) -> JsonResponse:
-    from world.manager import migrate_legacy_world
-
-    migrated = migrate_legacy_world(world_id)
-    if migrated:
-        return JsonResponse({"world": migrated})
-    return JsonResponse(error_body(Text("World not found")), 404)
-
-
 def post_checkpoint(world_id: str, world_dir: str, body: Body,
                     _context: Context) -> JsonResponse:
     from world.manager import get_world, rebuild_index
     from world.manifest import record_revision
 
     world = get_world(world_id)
-    if not world or world.get("legacy"):
-        return JsonResponse(
-            error_body(Text("Open or safely adopt this world before checkpointing")),
-            404)
+    if not world or not world.get("manifest"):
+        return JsonResponse(error_body(Text("World not found")), 404)
     label = str(body.get("label") or "Author checkpoint").strip()[:120]
     revision = record_revision(
         world_dir, kind="checkpoint", label=label,
@@ -1312,10 +1298,6 @@ WORLD_ACTION_ROUTES = (
                  "tester-report/preview", post_tester_report_preview),
     _world_route("/api/worlds/{world_id}/tester-report/write",
                  "tester-report/write", post_tester_report_write),
-    # Migration adopts a legacy folder, so it validates through the manager
-    # rather than requiring an already-adopted world directory.
-    _world_route("/api/worlds/{world_id}/migrate", "migrate", post_migrate,
-                 requires_world=False),
     _world_route("/api/worlds/{world_id}/checkpoint", "checkpoint",
                  post_checkpoint),
     _world_route("/api/worlds/{world_id}/erosion-lab/preview",
@@ -1372,16 +1354,9 @@ def dispatch_world_action_route(
         if match is None:
             continue
         world_id = match.group("world_id")
-        if route.requires_world:
-            world_dir, error = resolve_world_directory(worlds_root, world_id)
-            if error:
-                return JsonResponse(error.body, error.status)
-            assert world_dir is not None
-        else:
-            # A route that may name a folder the library does not list yet
-            # (a legacy world to migrate) still names one inside it.
-            world_dir, error = resolve_world_directory(worlds_root, world_id, must_exist=False)
-            if error:
-                return JsonResponse(error.body, error.status)
+        world_dir, error = resolve_world_directory(worlds_root, world_id)
+        if error:
+            return JsonResponse(error.body, error.status)
+        assert world_dir is not None
         return route.adapter(world_id, world_dir, body or {}, context or {})
     return None

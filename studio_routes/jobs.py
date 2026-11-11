@@ -2504,7 +2504,7 @@ def post_version_update(world_id: str, world_dir: str, body: Body,
             error, reason = ("This is a previous version kept by an update; "
                              "it stays as it is."), "kept_version"
         elif not manifest:
-            error, reason = "Adopt this world first.", "legacy"
+            error, reason = "This folder is not a saved world.", "not_a_world"
         else:
             error, reason = ("This world is already made with this "
                              "version's generator."), "current"

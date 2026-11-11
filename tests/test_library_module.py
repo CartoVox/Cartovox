@@ -142,7 +142,7 @@ def test_library_composition_passes_dependencies_and_forwards_commands():
       }});
       const replies=[];
       for(const [name,args] of [['loadArchive',[]],['loadTrash',[]],
-        ['renderArchiveGrid',[['world-a']]],['migrateLegacyWorld',['world-a']],
+        ['renderArchiveGrid',[['world-a']]],
         ['toggleFavorite',['world-a',true]],['deleteArchivedWorld',['world-b']]]){
         replies.push(await section[name](...args));
       }
@@ -155,7 +155,7 @@ def test_library_composition_passes_dependencies_and_forwards_commands():
                                ["travel"], ["maps", "No world open"], ["codex"]]
     assert result["forwarded"] == [
         ["loadArchive"], ["loadTrash"], ["renderArchiveGrid", ["world-a"]],
-        ["migrateLegacyWorld", "world-a"], ["toggleFavorite", "world-a", True],
+        ["toggleFavorite", "world-a", True],
         ["deleteArchivedWorld", "world-b"],
     ]
     assert result["replies"] == [row[0] for row in result["forwarded"]]

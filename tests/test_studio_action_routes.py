@@ -55,7 +55,8 @@ def test_registries_are_unique_governed_and_match_examples():
     # region-world candidates (R2), a region world's campaign table (R5) and
     # continent sculpting (C9) make 46; region sculpting 47. A world city's
     # names in its tongue and its Refresh ground from the map (333a45ca4) 49.
-    assert len(world_patterns) == len(set(world_patterns)) == 49
+    # Delta V16 retired the legacy-world migrate route: 48.
+    assert len(world_patterns) == len(set(world_patterns)) == 48
     assert "/api/worlds/{world_id}/city-names" in world_patterns
     assert "/api/worlds/{world_id}/city-ground" in world_patterns
     assert "/api/worlds/{world_id}/region-sculpt" in world_patterns
@@ -281,9 +282,6 @@ def test_world_actions_validate_the_world_and_keep_error_contracts(tmp_path):
             "brief": {"realms": []}, "revision": roster_revision(str(world))})
     assert response.body["saved"] is True
 
-    with patch("world.manager.migrate_legacy_world", return_value=None):
-        response = _world_action(tmp_path, "migrate")
-    assert response.status == 404
 
 
 def test_render_studio_and_tester_report_sync_actions(tmp_path):

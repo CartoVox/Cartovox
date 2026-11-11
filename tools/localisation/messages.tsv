@@ -5527,7 +5527,6 @@ Previous version	Vorherige Version	Version précédente	Versión anterior	Versã
 New	Neu	Nouveau	Nuevo	Novo	Nowy
 Rebuild saved world	Gespeicherte Welt neu aufbauen	Reconstruire le monde enregistré	Reconstruir mundo guardado	Reconstruir mundo guardado	Przebuduj zapisany świat
 Unavailable until committed	Erst nach Übernahme verfügbar	Indisponible avant validation	No disponible hasta confirmar	Indisponível até confirmar	Niedostępne do zatwierdzenia
-Adopt safely	Sicher übernehmen	Adopter en sécurité	Adoptar con seguridad	Adotar em segurança	Przejmij bezpiecznie
 Update	Aktualisieren	Mettre à jour	Actualizar	Atualizar	Aktualizuj
 Trash is empty.	Der Papierkorb ist leer.	La corbeille est vide.	La papelera está vacía.	O lixo está vazio.	Kosz jest pusty.
 Delete permanently	Endgültig löschen	Supprimer définitivement	Eliminar para siempre	Eliminar definitivamente	Usuń trwale
@@ -5828,7 +5827,6 @@ Choose one showcase project	Wähle ein Vorzeigeprojekt	Choisissez un projet vitr
 Choose one world or scene for the showcase cohort	Wähle eine Welt oder Szene für die Vorzeigegruppe	Choisissez un monde ou une scène pour le groupe vitrine	Elige un mundo o una escena para el grupo de exhibición	Escolha um mundo ou uma cena para o grupo de exibição	Wybierz jeden świat lub scenę do grupy pokazowej
 Preview the cleanup before removing anything.	Sieh dir die Bereinigung in der Vorschau an, bevor du etwas entfernst.	Prévisualisez le nettoyage avant de retirer quoi que ce soit.	Previsualiza la limpieza antes de quitar nada.	Pré-visualize a limpeza antes de remover o que quer que seja.	Przed usunięciem czegokolwiek obejrzyj podgląd porządkowania.
 Wait for this world's build to finish before editing rocks.	Warte, bis diese Welt fertig aufgebaut ist, bevor du Gestein bearbeitest.	Attendez la fin de la génération de ce monde avant de modifier les roches.	Espera a que termine la generación de este mundo antes de editar las rocas.	Aguarde que a geração deste mundo termine antes de editar as rochas.	Zanim zaczniesz edytować skały, poczekaj, aż ten świat się zbuduje.
-Open or safely adopt this world before checkpointing	Öffne oder übernimm diese Welt sicher, bevor du einen Prüfpunkt setzt	Ouvrez ou adoptez ce monde en toute sécurité avant de créer un point de reprise	Abre o adopta este mundo de forma segura antes de crear un punto de control	Abra ou adote este mundo em segurança antes de criar um ponto de controlo	Otwórz lub bezpiecznie przejmij ten świat przed utworzeniem punktu kontrolnego
 Saved geology could not be read or written.	Die gespeicherte Geologie konnte nicht gelesen oder geschrieben werden.	La géologie enregistrée n’a pas pu être lue ni écrite.	No se pudo leer ni escribir la geología guardada.	Não foi possível ler nem escrever a geologia guardada.	Nie udało się odczytać ani zapisać zapisanej geologii.
 Could not bind the player atlas: {error}	Der Spieleratlas konnte nicht gebunden werden: {error}	Impossible de relier l’atlas des joueurs : {error}	No se pudo encuadernar el atlas de jugadores: {error}	Não foi possível encadernar o atlas dos jogadores: {error}	Nie udało się oprawić atlasu graczy: {error}
 Could not build the interactive map: {error}	Die interaktive Karte konnte nicht erstellt werden: {error}	Impossible de créer la carte interactive : {error}	No se pudo crear el mapa interactivo: {error}	Não foi possível criar o mapa interativo: {error}	Nie udało się utworzyć interaktywnej mapy: {error}
@@ -5966,8 +5964,6 @@ Zoom the map	Karte zoomen	Zoomer sur la carte	Hacer zoom en el mapa	Ampliar ou r
 1 deleted project · {size} recoverable	1 gelöschtes Projekt · {size} wiederherstellbar	1 projet supprimé · {size} récupérables	1 proyecto eliminado · {size} recuperables	1 projeto eliminado · {size} recuperáveis	Usunięte projekty: 1 · do odzyskania: {size}
 About {name}	Über {name}	À propos de {name}	Acerca de {name}	Sobre {name}	Informacje: {name}
 Add to favourites	Zu Favoriten hinzufügen	Ajouter aux favoris	Añadir a favoritos	Adicionar aos favoritos	Dodaj do ulubionych
-Adopt this legacy world into the current saved-world format?	Diese alte Welt ins aktuelle Format gespeicherter Welten übernehmen?	Adopter ce monde ancien dans le format actuel des mondes enregistrés ?	¿Adoptar este mundo antiguo al formato actual de mundos guardados?	Adotar este mundo antigo no formato atual de mundos guardados?	Przejąć ten starszy świat do bieżącego formatu zapisanych światów?
-Adopt world	Welt übernehmen	Adopter le monde	Adoptar mundo	Adotar mundo	Przejmij świat
 Adopting…	Wird übernommen…	Adoption…	Adoptando…	A adotar…	Przejmowanie…
 Another world is being rebuilt.	Eine andere Welt wird gerade neu aufgebaut.	Un autre monde est en cours de régénération.	Se está regenerando otro mundo.	Outro mundo está a ser regenerado.	Trwa przebudowa innego świata.
 Another world is updating.	Eine andere Welt wird gerade aktualisiert.	Un autre monde est en cours de mise à jour.	Se está actualizando otro mundo.	Outro mundo está a ser atualizado.	Trwa aktualizacja innego świata.
@@ -5982,18 +5978,15 @@ Generation in progress	Erzeugung läuft	Génération en cours	Generación en cur
 Generation interrupted	Erzeugung unterbrochen	Génération interrompue	Generación interrumpida	Geração interrompida	Generowanie przerwane
 Incomplete project	Unfertiges Projekt	Projet inachevé	Proyecto sin terminar	Projeto por acabar	Niedokończony projekt
 It is still in the Library.	Es ist noch in der Bibliothek.	Il est toujours dans la Bibliothèque.	Sigue en la Biblioteca.	Continua na Biblioteca.	Nadal jest w Bibliotece.
-It opens when the rewrite finishes.	Es öffnet sich, sobald die Umstellung fertig ist.	Il s’ouvre à la fin de la réécriture.	Se abre cuando termine la reescritura.	Abre quando a reescrita terminar.	Otworzy się po zakończeniu przepisywania.
 It stopped during “{stage}”: {error}	Es hat bei „{stage}“ angehalten: {error}	Il s’est arrêté pendant « {stage} » : {error}	Se detuvo durante «{stage}»: {error}	Parou durante «{stage}»: {error}	Zatrzymało się na etapie „{stage}”: {error}
 It stopped: {error}	Es hat angehalten: {error}	Il s’est arrêté : {error}	Se detuvo: {error}	Parou: {error}	Zatrzymało się: {error}
 Its maps update when the rebuild finishes.	Seine Karten werden aktualisiert, sobald der Neuaufbau fertig ist.	Ses cartes se mettent à jour à la fin de la régénération.	Sus mapas se actualizan cuando termine la regeneración.	Os seus mapas são atualizados quando a regeneração terminar.	Jego mapy zaktualizują się po zakończeniu przebudowy.
 Its path is shown instead.	Stattdessen wird sein Pfad angezeigt.	Son chemin est affiché à la place.	En su lugar se muestra su ruta.	Em vez disso, é mostrado o caminho.	Zamiast tego pokazano jego ścieżkę.
-Its source files are backed up inside the world folder first, and rendered maps are not changed.	Seine Quelldateien werden zuerst im Weltordner gesichert, und gerenderte Karten bleiben unverändert.	Ses fichiers sources sont d’abord sauvegardés dans le dossier du monde, et les cartes rendues ne sont pas modifiées.	Primero se hace copia de sus archivos de origen dentro de la carpeta del mundo, y los mapas renderizados no cambian.	Primeiro é feita uma cópia dos ficheiros de origem dentro da pasta do mundo, e os mapas renderizados não são alterados.	Jego pliki źródłowe są najpierw kopiowane do folderu świata, a wyrenderowane mapy się nie zmieniają.
 Kept as it was when {name} was updated to {version}.	So belassen, wie es war, als {name} auf {version} aktualisiert wurde.	Conservé tel quel lors de la mise à jour de {name} vers {version}.	Conservado tal como estaba cuando {name} se actualizó a {version}.	Mantido tal como estava quando {name} foi atualizado para {version}.	Zachowany w stanie z chwili, gdy {name} zaktualizowano do {version}.
 Kept {days} days; unfinished generations {unfinished}.	Aufbewahrung: {days} Tage; unfertige Erzeugungen: {unfinished} Tage.	Conservation : {days} jours ; générations inachevées : {unfinished} jours.	Se conservan {days} días; las generaciones sin terminar, {unfinished} días.	Guardados durante {days} dias; gerações por acabar, {unfinished} dias.	Przechowywane: {days} dni; niedokończone generowania: {unfinished} dni.
 Large folders take a moment.	Große Ordner brauchen einen Moment.	Les gros dossiers prennent un moment.	Las carpetas grandes tardan un momento.	As pastas grandes demoram um momento.	Duże foldery wymagają chwili.
 Last saved {when}	Zuletzt gespeichert {when}	Dernier enregistrement {when}	Guardado por última vez {when}	Guardado pela última vez {when}	Ostatni zapis: {when}
 Made with {version}	Erstellt mit {version}	Créé avec {version}	Creado con {version}	Criado com {version}	Utworzono w {version}
-Migration ready	Bereit zur Übernahme	Prêt à adopter	Listo para adoptar	Pronto a adotar	Gotowy do przejęcia
 Move this project to trash?	Dieses Projekt in den Papierkorb verschieben?	Mettre ce projet à la corbeille ?	¿Mover este proyecto a la papelera?	Mover este projeto para o lixo?	Przenieść ten projekt do kosza?
 Open now	Gerade geöffnet	Ouvert en ce moment	Abierto ahora	Aberto agora	Otwarty teraz
 Permanent deletion	Endgültiges Löschen	Suppression définitive	Eliminación definitiva	Eliminação definitiva	Trwałe usunięcie
@@ -6017,7 +6010,6 @@ Restored; listing the library again…	Wiederhergestellt; die Bibliothek wird ne
 Resume {name}	{name} fortsetzen	Reprendre {name}	Reanudar {name}	Retomar {name}	Wznów: {name}
 Show folder {folder}	Ordner {folder} anzeigen	Afficher le dossier {folder}	Mostrar la carpeta {folder}	Mostrar a pasta {folder}	Pokaż folder {folder}
 Show the folder of {name}	Ordner von {name} anzeigen	Afficher le dossier de {name}	Mostrar la carpeta de {name}	Mostrar a pasta de {name}	Pokaż folder: {name}
-Still adopting the world	Die Welt wird noch übernommen	Adoption du monde en cours	Aún adoptando el mundo	Ainda a adotar o mundo	Wciąż trwa przejmowanie świata
 Still deleting the project	Das Projekt wird noch gelöscht	Suppression du projet en cours	Aún eliminando el proyecto	Ainda a eliminar o projeto	Wciąż trwa usuwanie projektu
 Still emptying the trash	Der Papierkorb wird noch geleert	Vidage de la corbeille en cours	Aún vaciando la papelera	Ainda a esvaziar o lixo	Wciąż trwa opróżnianie kosza
 Still moving the project to Trash	Das Projekt wird noch in den Papierkorb verschoben	Mise à la corbeille du projet en cours	Aún moviendo el proyecto a la papelera	Ainda a mover o projeto para o lixo	Wciąż trwa przenoszenie projektu do kosza
@@ -6032,7 +6024,6 @@ The path was not copied	Der Pfad wurde nicht kopiert	Le chemin n’a pas été c
 The project could not be moved to trash	Das Projekt konnte nicht in den Papierkorb verschoben werden	Impossible de mettre le projet à la corbeille	No se pudo mover el proyecto a la papelera	Não foi possível mover o projeto para o lixo	Nie udało się przenieść projektu do kosza
 The rebuild did not start	Der Neuaufbau hat nicht begonnen	La régénération n’a pas démarré	La regeneración no empezó	A regeneração não começou	Przebudowa się nie rozpoczęła
 The saved outputs could not be verified as a finished world.	Die gespeicherten Ergebnisse konnten nicht als fertige Welt bestätigt werden.	Les résultats enregistrés n’ont pas pu être vérifiés comme un monde terminé.	No se pudo verificar que los resultados guardados formen un mundo terminado.	Não foi possível verificar que os resultados guardados formam um mundo acabado.	Nie udało się potwierdzić, że zapisane wyniki tworzą gotowy świat.
-The source project remains recoverable and no committed world was replaced.	Das Quellprojekt bleibt wiederherstellbar, und keine festgeschriebene Welt wurde ersetzt.	Le projet source reste récupérable et aucun monde enregistré n’a été remplacé.	El proyecto de origen sigue siendo recuperable y no se reemplazó ningún mundo guardado.	O projeto de origem continua recuperável e nenhum mundo guardado foi substituído.	Projekt źródłowy nadal można odzyskać i żaden zapisany świat nie został zastąpiony.
 The update could not be planned	Die Aktualisierung konnte nicht geplant werden	Impossible de planifier la mise à jour	No se pudo planificar la actualización	Não foi possível planear a atualização	Nie udało się zaplanować aktualizacji
 The update did not start	Die Aktualisierung hat nicht begonnen	La mise à jour n’a pas démarré	La actualización no empezó	A atualização não começou	Aktualizacja się nie rozpoczęła
 This browser would not let CartoVox use the clipboard.	Dieser Browser hat CartoVox den Zugriff auf die Zwischenablage verweigert.	Ce navigateur n’a pas autorisé CartoVox à utiliser le presse-papiers.	Este navegador no dejó que CartoVox usara el portapapeles.	Este navegador não deixou o CartoVox usar a área de transferência.	Ta przeglądarka nie pozwoliła CartoVox użyć schowka.
@@ -6042,11 +6033,9 @@ Updating to this version	Wird auf diese Version aktualisiert	Mise à jour vers c
 Updating to {version}	Wird auf {version} aktualisiert	Mise à jour vers {version}	Actualizando a {version}	A atualizar para {version}	Aktualizacja do {version}
 Updating {name}	{name} wird aktualisiert	Mise à jour de {name}	Actualizando {name}	A atualizar {name}	Aktualizacja: {name}
 Updating {position} of {total} · {name}	Aktualisierung {position} von {total} · {name}	Mise à jour {position} sur {total} · {name}	Actualizando {position} de {total} · {name}	A atualizar {position} de {total} · {name}	Aktualizacja {position} z {total} · {name}
-World could not be adopted	Die Welt konnte nicht übernommen werden	Impossible d’adopter le monde	No se pudo adoptar el mundo	Não foi possível adotar o mundo	Nie udało się przejąć świata
 World folder	Weltordner	Dossier du monde	Carpeta del mundo	Pasta do mundo	Folder świata
 a newer version	eine neuere Version	une version plus récente	una versión más reciente	uma versão mais recente	nowszej wersji
 its world	seine Welt	son monde	su mundo	o seu mundo	jego świat
-migration failed	Übernahme fehlgeschlagen	échec de l’adoption	falló la adopción	a adoção falhou	przejęcie nie powiodło się
 status unavailable	Status nicht verfügbar	état indisponible	estado no disponible	estado indisponível	stan niedostępny
 {count} continent	{count} Kontinent	{count} continent	{count} continente	{count} continente	Kontynenty: {count}
 {count} continents	{count} Kontinente	{count} continents	{count} continentes	{count} continentes	Kontynenty: {count}

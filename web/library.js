@@ -256,7 +256,7 @@
         : w.project_status === 'failed' ? t('Generation failed')
         : w.project_status === 'cancelled' ? t('Generation cancelled')
         : w.project_status === 'incomplete' ? t('Incomplete project')
-        : w.legacy ? t('Migration ready') : t('Saved');
+        : t('Saved');
     }
 
     /* A date in the device's own clock, so a shelf of worlds reads in order,
@@ -303,7 +303,7 @@
        had open, else the one most recently saved. A run still generating has
        nothing to resume yet. */
     function continueWorld(worlds) {
-      const usable = (worlds || []).filter(w => !isPending(w) && (w.ready || w.legacy));
+      const usable = (worlds || []).filter(w => !isPending(w) && w.ready);
       if (!usable.length) return null;
       let stored = null;
       try { stored = globalThis.localStorage?.getItem?.('fantasymap.activeWorldId') || null; } catch (_error) { stored = null; }
@@ -508,7 +508,7 @@
           ${facts.figures ? `<dl class="library-continue-figures" aria-labelledby="library-continue-name">${facts.figures}</dl>` : ''}
           <div class="library-continue-actions">
             <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">${escapeHtml(t('Resume'))}</button>
-            ${world.legacy ? '' : `<button type="button" class="btn btn-ghost" data-ui-action="rename-world" data-world-id="${worldId}">${escapeHtml(t('Rename'))}</button>`}
+            <button type="button" class="btn btn-ghost" data-ui-action="rename-world" data-world-id="${worldId}">${escapeHtml(t('Rename'))}</button>
           </div>
           ${facts.record ? `<section id="library-continue-details" class="library-continue-details" aria-labelledby="library-continue-details-heading">
             <h3 id="library-continue-details-heading">${escapeHtml(t('World details'))}</h3>
@@ -662,9 +662,8 @@
                   ? `<button class="btn btn-primary btn-sm" data-ui-action="rebuild-world" data-world-id="${worldId}"${updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is being rebuilt.'))}"` : ''}>${escapeHtml(t('Rebuild saved world'))}</button>`
                   : `<button class="btn btn-primary" disabled>${escapeHtml(t('Unavailable until committed'))}</button>`
                   : `<button class="btn btn-ghost" data-ui-action="open-world" data-world-id="${worldId}" data-i18n="Open">Open</button>`}
-                ${w.legacy && !pending ? `<button class="btn btn-ghost" data-ui-action="migrate-world" data-world-id="${worldId}">${escapeHtml(t('Adopt safely'))}</button>` : ''}
                 ${updateOffered ? `<button class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is updating.'))}"` : ''}>${escapeHtml(t('Update'))}</button>` : ''}
-                ${pending || w.legacy ? '' : `<button class="icon-btn" title="${escapeHtml(t('Rename {name}', { name: w.name }))}"
+                ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(t('Rename {name}', { name: w.name }))}"
                         aria-label="${escapeHtml(t('Rename {name}', { name: w.name }))}"
                         data-ui-action="rename-world" data-world-id="${worldId}">
                       <svg class="icon"><use href="#i-rename"/></svg>
@@ -1298,38 +1297,6 @@
       initialized = false;
     }
 
-    async function migrateLegacyWorld(worldId) {
-      const entry = (state.savedWorlds || []).find(w => w.id === worldId);
-      const platesCaveat = entry && entry.has_atlas_source === false
-        ? ' This world has no saved atlas source, so illustrated plates will still '
-          + 'need one re-simulation; everything else works immediately.'
-        : '';
-      if (!await context.requestConfirmation({
-        eyebrow: t('Adopt world'),
-        title: t('Adopt this legacy world into the current saved-world format?'),
-        description: t('Its source files are backed up inside the world folder first, and rendered maps are not changed.') + platesCaveat,
-        confirmLabel: t('Adopt safely'),
-      })) return;
-      try {
-        await trackWork(async () => {
-          const response = await request(`/api/worlds/${worldId}/migrate`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
-          });
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.error || t('migration failed'));
-          await loadArchive();
-          await context.openWorld(worldId);
-        }, {
-          control: cardControl('migrate-world', worldId), working: t('Adopting…'),
-          notice: { title: t('Still adopting the world'), detail: t('It opens when the rewrite finishes.') },
-        });
-      } catch (error) {
-        context.announce(
-          'failed', t('World could not be adopted'), error.message,
-          t('The source project remains recoverable and no committed world was replaced.'));
-      }
-    }
-
     /* Show folder: the world's folder in Finder or Explorer from the
        desktop app; in a browser, which cannot open one, its full path with
        a button that copies it. */
@@ -1827,7 +1794,6 @@
       loadTrash,
       loadArchive,
       trashCommand,
-      migrateLegacyWorld,
       toggleFavorite,
       deleteArchivedWorld,
       renameWorld,

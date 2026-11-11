@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import os
-import shutil
 import time
 from typing import Any, Dict, List, Optional
 
-from .manifest import (AUTHORITATIVE_FILES, atomic_write_json, ensure_manifest,
+from .manifest import (atomic_write_json, ensure_manifest,
                        load_manifest, load_world_brief, new_world_id, read_json,
                        record_revision, update_manifest)
 from . import paths
@@ -229,7 +228,9 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
             # one as incomplete so the Library cannot expose broken actions.
             project_status = "incomplete"
     else:
-        project_status = "legacy"
+        # A folder with no manifest is not a saved world: the Library does
+        # not list it (rebuild_index), and nothing adopts it.
+        project_status = "incomplete"
     ready = project_status == "completed" and bool(
         (manifest or {}).get("active_revision"))
     from .manuscript import book_showcase
@@ -259,7 +260,6 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         # rather than only when they go looking for a plate.
         "has_atlas_source": os.path.exists(
             os.path.join(world_dir, "atlas_source.json")),
-        "legacy": manifest is None,
         "project_status": project_status,
         "ready": ready,
     }
@@ -295,7 +295,11 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
 
 
 def rebuild_index() -> Dict[str, Any]:
-    """Rebuild the cache from manifests and legacy world folders."""
+    """Rebuild the cache from the world folders that carry a manifest.
+
+    Every world this version makes records its manifest before its first
+    simulation, so a folder without one is not a saved world.
+    """
     _ensure_dir()
     previous = {item.get("id"): item for item in get_index().get("worlds", [])}
     entries = []
@@ -303,7 +307,7 @@ def rebuild_index() -> Dict[str, Any]:
         if name.startswith(".") or name == "index.json":
             continue
         path = os.path.join(worlds_dir(), name)
-        if os.path.isdir(path):
+        if os.path.isdir(path) and load_manifest(path):
             entries.append(_entry_from_dir(name, previous.get(name)))
     data = {"schema_version": 1, "rebuilt_at": int(time.time()), "worlds": entries}
     save_index(data)
@@ -556,80 +560,6 @@ def update_world(world_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, A
     if incomplete:
         result["incomplete"] = incomplete
     return result
-
-
-def migrate_legacy_world(world_id: str) -> Optional[Dict[str, Any]]:
-    """Adopt a pre-manifest world without moving or rewriting its outputs."""
-    world_dir = os.path.realpath(os.path.join(worlds_dir(), world_id))
-    if os.path.dirname(world_dir) != os.path.realpath(worlds_dir()) or \
-            not os.path.isdir(world_dir):
-        return None
-    if load_manifest(world_dir):
-        return _entry_from_dir(world_id)
-
-    cached = next((item for item in get_index().get("worlds", [])
-                   if item.get("id") == world_id), {})
-    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    facts = _summary_facts(world_dir)
-    seed = _saved_seed(world_dir)
-    if seed is None:
-        seed = cached.get("seed")
-    preset = cached.get("preset", "balanced")
-    name = facts.get("name") or cached.get("name") or _placeholder_name(seed)
-
-    # Keep a byte-for-byte copy of the small source-of-truth files before
-    # adding modern metadata. Rendered images are left untouched in place.
-    backup_dir = os.path.join(world_dir, ".migration-backup", str(int(time.time())))
-    os.makedirs(backup_dir, exist_ok=False)
-    for filename in AUTHORITATIVE_FILES:
-        source = os.path.join(world_dir, filename)
-        if os.path.isfile(source):
-            shutil.copy2(source, os.path.join(backup_dir, filename))
-
-    ensure_manifest(world_dir, world_id=world_id, seed=seed, preset=preset,
-                    name=name, resolved_config=config or None)
-    record_revision(world_dir, kind="migration", label="Imported legacy baseline",
-                    resolved_config=config or None,
-                    extra={"backup": os.path.relpath(backup_dir, world_dir)})
-    rebuild_index()
-    invalidate_search_index()
-    entry = _entry_from_dir(world_id)
-    entry["adoption"] = {
-        "backup": os.path.relpath(backup_dir, world_dir),
-        "limits": adoption_limits(world_dir),
-    }
-    return entry
-
-
-def adoption_limits(world_dir: str) -> List[Dict[str, str]]:
-    """What an adopted world still cannot do, said at the moment of adopting.
-
-    A world built outside Studio — `generate.py` writes to a scratch `out/`
-    directory and never registers anything — has no `atlas_source.json`, so
-    the cheap later-plate path is closed to it and only a re-simulation opens
-    it. The map catalog already says so, but not until the author has gone
-    looking for a plate and found the entry greyed out. Adoption is the moment
-    they are asking what this world can do.
-    """
-    limits: List[Dict[str, str]] = []
-    if not os.path.isfile(os.path.join(world_dir, "atlas_source.json")):
-        limits.append({
-            "id": "no_atlas_source",
-            "title": "Publication plates need one re-simulation",
-            "text": ("This world was not built by Studio, so it did not save "
-                     "the source that lets illustrated plates be drawn later "
-                     "from the finished world. Everything else works now; "
-                     "plates need one re-simulation first."),
-        })
-    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
-        limits.append({
-            "id": "no_numerical_archive",
-            "title": "No saved numerical fields",
-            "text": ("Without world_data.npz the high-density map views and "
-                     "the Regional Lens cannot redraw this world from its "
-                     "own measurements."),
-        })
-    return limits
 
 
 def delete_world(world_id: str) -> bool:

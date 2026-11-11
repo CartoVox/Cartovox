@@ -105,6 +105,12 @@ RETIRED_SINCE_BASELINE: dict[str, dict[str, str]] = {
     "storage_keys": {
         "cartovox.dismissedUpdateVersion": "remembered a dismissed banner",
     },
+    # Delta V16: no backward compatibility before 1.0. Every world records its
+    # manifest before its first simulation, so a folder without one is not a
+    # saved world and nothing adopts it into one.
+    "api_routes": {
+        "POST /api/worlds/{world_id}/migrate": "adopted pre-manifest world folders",
+    },
     "desktop_bridge_methods": {
         "check_for_updates": "polled the retired repository",
         "download_update": "downloaded from the retired repository",

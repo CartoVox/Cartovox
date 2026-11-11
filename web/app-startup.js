@@ -152,7 +152,7 @@
         const remembered = sceneWorld || localStorage.getItem('fantasymap.activeWorldId');
         const priorWorldId = remembered && folders ? folders.current(remembered) : remembered;
         if (priorWorldId && state.savedWorlds.some(world =>
-          world.id === priorWorldId && (world.ready || world.legacy))) {
+          world.id === priorWorldId && world.ready)) {
           await actions.loadWorldIntoStudio(priorWorldId, { restoreTab: false, fresh: true });
         }
 

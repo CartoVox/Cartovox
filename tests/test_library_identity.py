@@ -6,15 +6,13 @@ Both were reproduced live against four worlds in an isolated library.
   out of `world_summary.json` but took the seed only from a manifest or from
   the cache, so every world generated from the command line sat in the library
   with `seed: None` and a bare `#` on its card — while `world_config.json` in
-  the same folder held the value. `migrate_legacy_world` had always read it
-  from there; the index path simply did not.
+  the same folder held the value; the index path simply did not read it.
 
 * **Name** could be poisoned permanently. Indexing a world whose summary is
   not written yet — opening the Library while a build runs is enough — cached
   this module's own `World` placeholder. From then on the cached value
   outranked the real name, and `rebuild_index` could never repair it because
-  it feeds itself its previous answer. Only adoption fixed it, because
-  `migrate_legacy_world` uses the opposite precedence.
+  it feeds itself its previous answer.
 
 The rule these tests hold is the one `list_worlds` already documents:
 *manifests/summary outrank stale cache data* — while still preserving a name
@@ -69,8 +67,11 @@ class LibraryIdentityTests(unittest.TestCase):
         entry = _entry_from_dir("world_cli")
         self.assertEqual(entry["seed"], 424242)
         self.assertEqual(entry["name"], "Ikataone")
-        # Still legacy — recovering the seed is not the same as adopting it.
-        self.assertEqual(entry["project_status"], "legacy")
+        # A folder without a manifest is not a saved world, so it never
+        # reads as one that can be opened.
+        self.assertEqual(entry["project_status"], "incomplete")
+        self.assertFalse(entry["ready"])
+        self.assertNotIn("legacy", entry)
 
     def test_a_saved_seed_of_zero_is_a_seed_and_not_a_missing_value(self):
         from world.manager import _entry_from_dir
@@ -126,37 +127,25 @@ class LibraryIdentityTests(unittest.TestCase):
 
     # -- the loop that made it permanent ---------------------------------
 
-    def test_indexing_during_a_build_does_not_poison_the_name_forever(self):
-        """The exact live reproduction, start to finish."""
-        from world.manager import rebuild_index, list_worlds
+    def test_a_folder_without_a_manifest_is_not_listed(self):
+        """No backward compatibility before 1.0: nothing adopts such a folder.
 
-        # 1. The build has begun: config exists, the summary does not yet.
-        folder = self._world("world_racing", seed=20260827, summary=False)
-        rebuild_index()
-        self.assertEqual(list_worlds()[0]["name"], "World 20260827")
+        Every world this version makes records its manifest before its first
+        simulation, so the Library lists exactly the folders that have one.
+        """
+        from world.manager import list_worlds
+        from world.manifest import ensure_manifest
 
-        # 2. The build finishes and writes its summary.
-        (folder / "world_summary.json").write_text(
-            json.dumps({"names": {"world": "Amunis"},
-                        "planet": {}, "landmasses": []}), encoding="utf-8")
-
-        # 3. Rebuilding the library must now repair itself, rather than
-        #    feeding itself the placeholder it cached a moment ago.
-        rebuild_index()
-        entry = list_worlds()[0]
-        self.assertEqual(entry["name"], "Amunis")
-        self.assertEqual(entry["seed"], 20260827)
+        folder = self._world("world_racing", seed=20260827)
+        self.assertEqual(list_worlds(), [])
+        ensure_manifest(str(folder), world_id="world_racing", seed=20260827,
+                        name="Amunis", project_status="generating")
+        (entry,) = list_worlds()
+        self.assertEqual((entry["id"], entry["seed"]), ("world_racing", 20260827))
 
 
-class AdoptionLimitsTests(LibraryIdentityTests):
-    """What a world cannot do is said when the author asks to adopt it.
-
-    `generate.py` writes to a scratch `out/` directory and never registers a
-    world, so a world that reaches the library from outside Studio has no
-    `atlas_source.json` and cannot draw illustrated plates without one
-    re-simulation. The map catalog already reported that, but not until the
-    author had gone looking for a plate and found the entry greyed out.
-    """
+class AtlasSourceTests(LibraryIdentityTests):
+    """Whether illustrated plates can be drawn later is on the entry itself."""
 
     def test_a_world_without_an_atlas_source_says_so_on_its_entry(self):
         from world.manager import _entry_from_dir
@@ -171,44 +160,12 @@ class AdoptionLimitsTests(LibraryIdentityTests):
         (folder / "atlas_source.json").write_text("{}", encoding="utf-8")
         self.assertIs(_entry_from_dir("world_cli")["has_atlas_source"], True)
 
-    def test_adoption_names_the_limit_it_cannot_lift(self):
-        from world.manager import adoption_limits
-
-        folder = self._world()
-        limits = {row["id"] for row in adoption_limits(str(folder))}
-        self.assertIn("no_atlas_source", limits)
-        self.assertIn("no_numerical_archive", limits)
-
-        (folder / "atlas_source.json").write_text("{}", encoding="utf-8")
-        (folder / "world_data.npz").write_bytes(b"fields")
-        self.assertEqual(adoption_limits(str(folder)), [])
-
-    def test_adopting_reports_both_the_backup_and_the_limits(self):
-        from world.manager import migrate_legacy_world
-
-        self._world()
-        adopted = migrate_legacy_world("world_cli")
-        self.assertEqual(adopted["seed"], 424242)
-        self.assertEqual(adopted["name"], "Ikataone")
-        self.assertIn(".migration-backup", adopted["adoption"]["backup"])
-        self.assertIn("no_atlas_source",
-                      {row["id"] for row in adopted["adoption"]["limits"]})
-
-    def test_the_client_warns_before_the_author_commits_to_adopting(self):
-        root = Path(__file__).resolve().parents[1]
-        source = (root / "web" / "library.js").read_text(encoding="utf-8")
-        block = source.split("async function migrateLegacyWorld")[1]
-        block = block.split("\n};")[0]
-        self.assertIn("has_atlas_source === false", block)
-        self.assertIn("one re-simulation", block)
-
 
 class WorldCardTests(unittest.TestCase):
     """The card says what each figure promises.
 
-    Reproduced live: an adopted world showed `REVISION=1  STATUS=r0001`, so
-    the figure labelled Status displayed a revision identifier, while a legacy
-    world in the same slot correctly said "Migration ready". A world with no
+    Reproduced live: a world showed `REVISION=1  STATUS=r0001`, so the
+    figure labelled Status displayed a revision identifier. A world with no
     recoverable seed also rendered a bare `#` with nothing after it.
     """
 
@@ -222,7 +179,8 @@ class WorldCardTests(unittest.TestCase):
         # One status helper serves the cards and Continue.
         self.assertIn("const statusLabel = statusLabelFor(w);", self.block)
         helper = self.source.split("function statusLabelFor")[1].split("\n    }\n")[0]
-        self.assertIn("w.legacy ? t('Migration ready') : t('Saved')", helper)
+        self.assertIn(": t('Saved');", helper)
+        self.assertNotIn("legacy", helper)
         self.assertNotIn("(w.active_revision || 'Committed')", self.block)
 
     def test_revision_metadata_is_not_repeated_on_library_cards(self):

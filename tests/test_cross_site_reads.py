@@ -80,11 +80,10 @@ def test_world_files_are_sandboxed_and_web_pages_are_downloads(server):
 
 
 def test_a_route_for_an_unlisted_world_still_stays_inside_the_library(tmp_path):
-    # /migrate may name a folder the library does not list yet, so it skips
-    # the existence check, but never the containment check.
+    # A world action names a folder inside the library, never beside it.
     from studio_routes.world_actions import dispatch_world_action_route
     response = dispatch_world_action_route(
-        "/api/worlds/../migrate", body={}, worlds_root=str(tmp_path / "worlds"))
+        "/api/worlds/../checkpoint", body={}, worlds_root=str(tmp_path / "worlds"))
     assert response is not None and response.status == 400
 
 

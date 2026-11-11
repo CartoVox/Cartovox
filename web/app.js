@@ -695,12 +695,12 @@ window.addEventListener('atlas:preferences-changed', event => {
 });;
 
 // ---------------------------------------------------------------------------
-// Persistent generation dock — compatibility shims
+// The app bridge (AtlasEditorBridge) and the generation dock's controls
 // ---------------------------------------------------------------------------
-const CONFLICTING_CONTROLS = window.AtlasGenerationJobs.CONFLICTING_CONTROLS;;
+const CONFLICTING_CONTROLS = window.AtlasGenerationJobs.CONFLICTING_CONTROLS;
 // editor.js is loaded before this file, so its app dependencies are resolved
 // lazily through one explicit bridge rather than a collection of ad-hoc
-// globals. The state reference stays live; the compatibility contract does not.
+// globals. The state reference stays live.
 //
 // It kept the editor's name because the editor was the first caller, but it is
 // the one published surface now: app-settings.js, rebuild-drafts.js and

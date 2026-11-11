@@ -335,7 +335,7 @@ class InlineHandlerEscapingTests(unittest.TestCase):
             "candidate-compare", "candidate-curate", "restore-revision", "health-focus",
             "health-repair", "open-codex-view",
             "create-checkpoint", "open-world",
-            "favorite-world", "migrate-world", "delete-world",
+            "favorite-world", "delete-world",
         ):
             self.assertIn(f'data-ui-action="{action}"', generated)
         # Codex actions cross the untrusted Markdown boundary out of band and

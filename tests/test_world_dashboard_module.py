@@ -271,20 +271,16 @@ def test_app_commands_use_injected_controllers():
     ])
 
 
-def test_map_header_badge_only_reports_exceptional_world_state():
+def test_opening_a_saved_world_clears_the_preview_badge():
     result = run_app_section('library', """
-      const calls=[];elements.activeWorldBadge={hidden:true,textContent:'',style:{}};
+      const calls=[];elements.activeWorldBadge={hidden:false,textContent:'Approximate Preview',style:{}};
       services.voxelViewer={syncWorld:world=>calls.push(world?.id??null)};
-      const snapshots=[];for(const legacy of [false,true,false]){
-        section.updateActiveWorldBadge({id:'saved',legacy,active_revision:'r5',revision_count:7});
-        snapshots.push({...elements.activeWorldBadge,style:{...elements.activeWorldBadge.style}});
-      }
-      section.updateActiveWorldBadge(null);return {calls,snapshots};
+      section.updateActiveWorldBadge({id:'saved',active_revision:'r5',revision_count:7});
+      const snapshot={...elements.activeWorldBadge};
+      section.updateActiveWorldBadge(null);return {calls,snapshot};
     """)
-    assert result == {'calls': ['saved', 'saved', 'saved', None], 'snapshots': [
-        {'hidden': True, 'textContent': '', 'style': {'color': 'var(--accent)'}},
-        {'hidden': False, 'textContent': 'Legacy world', 'style': {'color': 'var(--accent)'}},
-        {'hidden': True, 'textContent': '', 'style': {'color': 'var(--accent)'}}]}
+    assert result == {'calls': ['saved', None],
+                      'snapshot': {'hidden': True, 'textContent': '', 'style': {}}}
 
 
 def _findings_for(world_json):

@@ -426,9 +426,6 @@
               actions.toggleFavorite(
                 control.dataset.worldId, control.dataset.favorite === 'true');
               break;
-            case 'migrate-world':
-              actions.migrateLegacyWorld(control.dataset.worldId);
-              break;
             case 'delete-world':
               actions.deleteArchivedWorld(control.dataset.worldId);
               break;

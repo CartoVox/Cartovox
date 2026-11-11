@@ -292,7 +292,6 @@ def test_injected_transport_aliases_keep_extracted_domains_visible_to_governance
         "GET /api/worlds",
         "GET /api/trash",
         "POST /api/trash/{entry_id}",
-        "POST /api/worlds/{world_id}/migrate",
         "PATCH /api/worlds/{world_id}",
         "DELETE /api/worlds/{world_id}",
     } <= {action["id"] for action in library_actions}
