@@ -146,6 +146,20 @@ class InteractionStateModuleTests(unittest.TestCase):
         self.assertEqual(result["enabled"]["title"], "Original action title")
         self.assertIsNone(result["enabled"]["reason"])
 
+    def test_a_book_less_manuscript_says_how_to_start_a_book(self):
+        result = run_node("""
+          const attrs = new Map();
+          const control = {
+            id: 'manuscript-new-chapter', disabled: false, dataset: {}, textContent: 'Add chapter',
+            setAttribute(name, value) { attrs.set(name, String(value)); },
+            getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
+            removeAttribute(name) { attrs.delete(name); }
+          };
+          states.setDisabled(control, true);
+          return control.dataset.disabledReason;
+        """)
+        self.assertEqual(result, "Start a book with New book first.")
+
     def test_reobserving_a_control_does_not_preserve_a_generated_title(self):
         result = run_node("""
           const attrs = new Map();
