@@ -707,10 +707,7 @@ function districtWards(blocks,spec,centre,water){
  }
  // The trades' quarters the plan placed city-wide (tannery, smithy, shambles, guild).
  if(spec.trades?.length)tradeQuarters(blocks,spec.trades,water);
- for(const plaza of spec.plazas||[]){
-  const h=plaza.size/2;
-  for(const b of blocks)if(Math.abs(b.centroid[0]-plaza.point[0])<=h&&Math.abs(b.centroid[1]-plaza.point[1])<=h)b.ward='market';
- }
+ for(const plaza of spec.plazas||[])for(const b of blocks)if(pointInRing(b.centroid,plaza.ring))b.ward='market';
  for(const mark of spec.landmarks||[]){
   let best=null,bestD=Infinity;
   for(const b of blocks){const d=pointInRing(mark.point,b.ring)?0:Det.hypot(b.centroid[0]-mark.point[0],b.centroid[1]-mark.point[1]);if(d<bestD){bestD=d;best=b;}}
@@ -755,6 +752,42 @@ function housePeople(buildings,spec){
  return {storeys,people,placed:sum};
 }
 
+/* The district types that open a market square where their streets meet. */
+const SQUARED=new Set(['old-town','market']);
+
+/**
+ * A square's outline: an irregular five to seven sided place about `point`, `half`
+ * metres to its sides on the whole, each corner pushed in or out and turned a little, as
+ * a square grew where streets met and was built round piecemeal, never laid out by line.
+ */
+export function squareRing(point,half,rng,angle=0){
+ const n=5+Math.floor(rng()*3),step=2*Math.PI/n,ring=[];
+ for(let k=0;k<n;k++){
+  const a=angle+step*(k+(rng()-.5)*.6),r=half*(.78+rng()*.36);
+  ring.push([Math.round((point[0]+Det.cos(a)*r)*100)/100,Math.round((point[1]+Det.sin(a)*r)*100)/100]);
+ }
+ return ring;
+}
+
+/**
+ * The squares a district opens: the author's (each `size` across) and, in an old town or
+ * a market quarter the author gave none, a market square at the district's centre where
+ * its streets meet, larger in a larger city and never more than a third of the district
+ * across. Each is {id, point, size, ring}.
+ */
+function districtSquares(spec,boundary,centre,angle,s){
+ const out=(spec.plazas||[]).map(p=>({...p,ring:squareRing(p.point,p.size/2,s.stream('district.square:'+p.id),angle)}));
+ if(out.length||!SQUARED.has(spec.type)||!pointInRing(centre,boundary))return out;
+ if((spec.water||[]).some(ring=>pointInRing(centre,ring)))return out;
+ const population=spec.recipe?.settlement?.population||spec.people||1000;
+ const half=Math.min(Math.max(14,10+3.2*Det.log2(Math.max(1,population/1000))),36,Math.sqrt(area(boundary))/6);
+ if(half<12)return out;
+ const ring=squareRing(centre,half,s.stream('district.square'),angle);
+ // Clear of the district's edge, so the square opens on its own streets.
+ if(!ring.every(p=>pointInRing(p,boundary)))return out;
+ return [{id:'market',point:centre,size:half*2,ring}];
+}
+
 const BUILDING_KIND={industry:'works',warehouse:'warehouse',civic:'hall',university:'hall',barracks:'hall',market:'stall',tannery:'works',guild:'hall'};
 
 /**
@@ -775,6 +808,7 @@ function fillBounded(spec){
  let R=0;for(const p of boundary)R=Math.max(R,Det.hypot(p[0]-centre[0],p[1]-centre[1]));
  R*=1.05;
  const angle=Number.isFinite(spec.angle)?spec.angle:frontAngle(boundary,edges);
+ const squares=districtSquares(spec,boundary,centre,angle,s);
  const wet=(spec.water||[]).filter(ring=>{const b=ringBox(ring);return b.x0<=box.x1&&b.x1>=box.x0&&b.y0<=box.y1&&b.y1>=box.y0;});
  const front=frontIndex(boundary,edges);
  const margin=Math.max(14,Math.min(45,.55*Math.sqrt(blockM2)));
@@ -803,7 +837,9 @@ function fillBounded(spec){
    });
    flush();
   }
-  for(const line of patternLines(spec.pattern,{centre,angle,R,blockM2,rng:s.stream('district.pattern'),uphill:spec.uphill}))lines.push(...trimLine(line,inset?front:null,margin*(inset?.6:0),[],boundary));
+  // The district's streets stop at the edge of its squares, which they open on to.
+  const openOn=line=>squares.length?partitionPathByPolygons(line.pts,squares.map(q=>q.ring)).dry.filter(pts=>pathLength(pts)>=4).map(pts=>({...line,pts:overhang(pts)})):[line];
+  for(const line of patternLines(spec.pattern,{centre,angle,R,blockM2,rng:s.stream('district.pattern'),uphill:spec.uphill}))lines.push(...trimLine(line,inset?front:null,margin*(inset?.6:0),[],boundary).flatMap(openOn));
   // Ports: where the local streets meet the roads.
   const depth=margin+.8*Math.sqrt(blockM2);
   for(const port of spec.ports||[]){
@@ -822,12 +858,7 @@ function fillBounded(spec){
   const quay=onStream.has(ring)?quayLine(ring,QUAY_SET_BACK_M):ring;
   lines.push({pts:[...quay,quay[0]],cls:CLASS.TOWN,width:6,role:'quay',locked_id:'water'});
  }
- for(const p of spec.plazas||[]){
-  const h=p.size/2,u=[Det.cos(angle),Det.sin(angle)],v=[-u[1],u[0]];
-  const corner=(i,j)=>[p.point[0]+u[0]*h*i+v[0]*h*j,p.point[1]+u[1]*h*i+v[1]*h*j];
-  const ring=[corner(-1,-1),corner(1,-1),corner(1,1),corner(-1,1)];
-  lines.push({pts:[...ring,ring[0]],cls:CLASS.TOWN,width:8,role:'street',plaza:p.id});
- }
+ for(const p of squares)lines.push({pts:[...p.ring,p.ring[0]],cls:CLASS.TOWN,width:6,role:'street',plaza:p.id});
  // Snap within a metre or two: the long pattern lines would otherwise set a snapping
  // distance of tens of metres and fold the outline's short sides together.
  const wetAt=p=>wet.some(ring=>pointInRing(p,ring));
@@ -847,7 +878,7 @@ function fillBounded(spec){
  const {faces,diagnostics}=densifyBlocks(graph,blockM2,s.stream('street.densify'),open?2:9,{skip});
  const blocks=buildBlocks(graph,faces,{skip}).blocks;
  const shore=wet.flatMap(ring=>ring);
- districtWards(blocks,spec,centre,shore);
+ districtWards(blocks,{...spec,plazas:squares},centre,shore);
  if(!open)fringeGardens(blocks,boundary,edges,wet,spec);
  const wards=tunedWards(spec.recipe?.townPlan||{});
  const dense=open?0:spec.type==='suburb'||spec.type==='farm'?.2:DENSE_BY_ERA[Math.min(DENSE_BY_ERA.length-1,spec.era??0)];

@@ -65,6 +65,29 @@ function stepRungs(chunk){
 }
 
 /**
+ * What stands in the middle of each market square of a chunk: a fountain or a market
+ * cross, chosen by the block's serial so it never changes between tiles, at the square's
+ * centre (its vertices' mean, when that lies inside it). [{block, at, kind}], chunk-relative.
+ */
+function squareMonuments(chunk){
+ const t=chunk.blocks,market=chunk.enums['blocks.ward'].indexOf('market'),out=[];
+ if(market<0)return out;
+ for(let i=0;i<t.count;i++){
+  if(t.ward[i]!==market)continue;
+  const a=t.offsets[i],b=t.offsets[i+1],ring=[];
+  for(let v=a;v<b;v++)ring.push([t.coords[2*v],t.coords[2*v+1]]);
+  let s=0;for(let k=0;k<ring.length;k++){const p=ring[k],q=ring[(k+1)%ring.length];s+=p[0]*q[1]-q[0]*p[1];}
+  if(Math.abs(s)/2<150)continue;
+  const at=[ring.reduce((n,p)=>n+p[0],0)/ring.length,ring.reduce((n,p)=>n+p[1],0)/ring.length];
+  let inside=false;
+  for(let k=0,j=ring.length-1;k<ring.length;j=k++){const p=ring[k],q=ring[j];if((p[1]>at[1])!==(q[1]>at[1])&&at[0]<(q[0]-p[0])*(at[1]-p[1])/(q[1]-p[1])+p[0])inside=!inside;}
+  if(!inside)continue;
+  out.push({block:i,at,kind:(Math.imul(t.serial[i]+1,0x9e3779b1)>>>16)%2?'fountain':'cross'});
+ }
+ return out;
+}
+
+/**
  * The operations for one district inside `box` [x0, y0, x1, y1] (frame metres).
  * view is an indexed chunk (cartovox-city-index.js). extra (optional): {field, ctx:
  * {climate, core, reach}, mpp, planned} for docks against the water, roof materials by
@@ -94,6 +117,26 @@ export function paint(view,styleId,lod,box,extra={}){
   }
   for(const [tex,list] of detail)ops.push({layer:LAYERS.blockDetail,kind:'polygons',texture:tex,alpha:tex==='dirt'?.5:1,source:{chunk,cls:'blocks',items:Uint32Array.from(list)}});
   if(style.textures.hatch&&!close)ops.push({layer:LAYERS.blockDetail,kind:'polygons',texture:'hatch-coarse',source:{chunk,cls:'blocks',items:blocks}});
+  if(close){
+   // A fountain or a market cross in the middle of each market square.
+   if(!art.monuments)art.monuments=squareMonuments(chunk);
+   const m=art.monuments,inBox=new Set(blocks),basins=[],spouts=[],steps=[],shafts=[];
+   for(const s of m)if(inBox.has(s.block)){
+    const [x,y]=s.at;
+    if(s.kind==='fountain'){basins.push(x,y,2.4);spouts.push(x,y,.7);continue;}
+    for(const h of [1.6,1.05])steps.push([[x-h,y-h],[x+h,y-h],[x+h,y+h],[x-h,y+h]]);
+    shafts.push([[x,y-1.5],[x,y+1.5]],[[x-1,y-.6],[x+1,y-.6]]);
+   }
+   if(basins.length){
+    ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.stone,stroke:style.ink,width:.3,minPx:.4,source:{points:Float32Array.from(basins),origin}});
+    ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.water,stroke:style.ink,width:.15,minPx:.3,source:{points:Float32Array.from(basins.map((v,i)=>i%3===2?v-.55:v)),origin}});
+    ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.stone,stroke:style.ink,width:.12,minPx:.3,source:{points:Float32Array.from(spouts),origin}});
+   }
+   if(steps.length){
+    ops.push({layer:LAYERS.symbols,kind:'polygons',fill:style.stone,stroke:style.ink,width:.15,minPx:.3,source:{rings:steps,origin}});
+    ops.push({layer:LAYERS.symbols,kind:'lines',stroke:style.ink,width:.35,minPx:.6,cap:'round',source:{rings:shafts,origin}});
+   }
+  }
   if(!overview){
    // Park paths, trees, orchards and headstones in the green blocks.
    if(!art.green)art.green=blockGreenery(chunk);
