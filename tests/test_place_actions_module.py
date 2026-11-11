@@ -191,7 +191,10 @@ def test_every_tool_says_what_it_operates_on():
     # Inspect on the owner's word on 24 October 2026, and Continents, in
     # Geography since continent maps (62e2a09b); its panel is a view; and
     # Climate, in Simulation since the Climate panel (Delta V15); and the
-    # Name forge and Trade flows, in Peoples (Delta V16).
+    # Name forge and Trade flows, in Peoples (Delta V16). Inspect had grown
+    # to eleven, so the tools that open a closer map and the ones that turn
+    # or light the sheet have headings of their own (Delta V16).
     assert result["grouped"] == result["toolIds"]
     assert len(set(result["grouped"])) == result["tools"] == 25
-    assert result["groups"] == ["Inspect", "Geography", "Peoples", "Simulation", "Artwork"]
+    assert result["groups"] == ["Inspect", "Viewing", "Closer maps", "Geography",
+                                "Peoples", "Simulation", "Artwork"]

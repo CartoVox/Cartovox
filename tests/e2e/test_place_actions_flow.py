@@ -79,7 +79,7 @@ def test_tools_are_grouped_by_task_and_a_pin_keeps_one_beside_the_next(atlas_pag
     menu = page.locator("#map-tools-menu > .map-dock-popover")
     # Peoples holds the nations and the political hierarchy (0ded011b).
     assert menu.locator(".world-tool-group").all_text_contents() == [
-        "Inspect", "Geography", "Peoples", "Simulation", "Artwork"]
+        "Inspect", "Viewing", "Closer maps", "Geography", "Peoples", "Simulation", "Artwork"]
     expect(page.locator("#btn-open-sculptor")).to_contain_text("Sculpt terrain")
     expect(page.locator("#btn-open-render")).to_contain_text("Render Studio")
     page.locator("#btn-climate-lab").click()

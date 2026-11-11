@@ -3150,6 +3150,12 @@ body.cmdk-open .ui-tip { display: none; }
 #app[data-surface="essentials"]:not([data-depth-open~="codex"]) [data-depth-scope="codex"] {
   display: none !important;
 }
+
+/* A Tools heading whose every tool is held back goes with them, so
+   Essentials never shows a heading over nothing. */
+#app[data-surface="essentials"]:not([data-depth-open~="tools"]) .world-tool-section:not(:has(> .world-task-action:not([data-depth-scope="tools"]))) {
+  display: none !important;
+}
 }
 
 @layer components {

@@ -232,14 +232,16 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     assert page.locator("#map-tools-menu #btn-open-sculptor").count() == 0
     assert page.locator(".map-hud-tools > #btn-open-sculptor").count() == 1
     assert page.locator("[data-world-edit-map]").count() == 1
-    # The groups read as two columns: Inspect, then the four short groups
-    # (Peoples is the Nations panel, nations.js).
+    # The groups read as two columns: Inspect, Viewing and Closer maps,
+    # then the four short groups (Peoples is the Nations panel, nations.js).
+    # Inspect had grown to eleven by Delta V16 and is split three ways.
     columns = page.evaluate("""() => [...document.querySelectorAll(
         '#map-tools-menu .world-tool-group')].map(group => [
           group.textContent.trim(), Math.round(group.getBoundingClientRect().x)])""")
     assert [name for name, _ in columns] == [
-        "Inspect", "Geography", "Peoples", "Simulation", "Artwork"]
-    assert columns[0][1] < columns[1][1] == columns[2][1] == columns[3][1] == columns[4][1]
+        "Inspect", "Viewing", "Closer maps", "Geography", "Peoples", "Simulation", "Artwork"]
+    assert columns[0][1] == columns[1][1] == columns[2][1]
+    assert columns[2][1] < columns[3][1] == columns[4][1] == columns[5][1] == columns[6][1]
     assert page.locator("#map-tools-menu > .map-dock-popover #btn-nations").count() == 1
     # Sized to its grid, not to the viewport (the second column's twelve
     # tiles since Climate joined Simulation, Delta V15, and fourteen since

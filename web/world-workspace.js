@@ -33,23 +33,18 @@
       Object.freeze({ id: 'maps', label: 'Map layers', icon: 'i-atlas',
         title: 'Choose which generated map is shown' }),
     ]);
-    /* The Tools menu grouped by task
-       (design audit, 2026-10-02): Inspect reads the map, Geography is the
-       ground itself, Simulation asks the model questions, Artwork draws on
-       it. Sculpt terrain, the one tool that changes the saved world, is its
-       own dock button, in one place only (a tester asked for that).
-       Inspect fills one column; the shorter groups share the second.
-       Peoples is the nations panel and the political hierarchy, once in
-       Map appearance, which only changes the look (the owner, 16 October
-       2026). World facts reads the whole map, so it is in Inspect;
-       Continents opens each continent as its own map, in Geography. */
+    /* The Tools menu grouped by task (design audit, 2026-10-02; Viewing
+       and Closer maps split from Inspect, Delta V16). The first three fill
+       one column, the rest the second. Sculpt terrain, the one tool that
+       changes the saved world, is its own dock button (a tester asked). */
     const TOOL_GROUPS = Object.freeze([
       { title: 'Inspect', ids: [
-        'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain', 'btn-world-facts', 'btn-day-night',
-        'btn-region-lens', 'btn-atlas-rectangle', 'btn-saved-child-maps', 'btn-turn-world',
-        'btn-open-voxels', 'btn-report-map',
+        'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain', 'btn-world-facts', 'btn-report-map',
       ] },
-      { title: 'Geography', ids: ['btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab', 'btn-continents'] },
+      { title: 'Viewing', ids: ['btn-day-night', 'btn-turn-world', 'btn-open-voxels'] },
+      { title: 'Closer maps', ids: ['btn-continents', 'btn-region-lens', 'btn-atlas-rectangle',
+        'btn-saved-child-maps'] },
+      { title: 'Geography', ids: ['btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab'] },
       { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy', 'btn-name-forge', 'btn-trade-flows'] },
       { title: 'Simulation', ids: ['btn-climate-adjust', 'btn-climate-lab', 'btn-weather-year',
         'btn-planet-advisor'] },
@@ -652,7 +647,7 @@
           section.setAttribute('role', 'group');
           section.setAttribute('aria-labelledby', heading.id);
           section.appendChild(heading);
-          columns[index === 0 ? 0 : 1].appendChild(section);
+          columns[index < 3 ? 0 : 1].appendChild(section);
           for (const control of controls) {
             control.classList.add('world-task-action');
             section.appendChild(control);
