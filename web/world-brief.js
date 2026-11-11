@@ -1478,6 +1478,8 @@
           strong: 'Strong description' }[data.strength] || 'Description';
         const filtered=all.filter(cue=>ReviewTools.matches(cue,reviewFilter));
         const filtering=ReviewTools.active(reviewFilter);
+        // One group's "Select this group" is "Select all suggestions" again.
+        const groupCount=new Set(filtered.map(cue=>cue.kind || 'brief')).size;
         const groups = CUE_GROUPS.map(group => {
           const rows = filtered.filter(cue => (cue.kind || 'brief') === group.kind)
             .sort((a, b) => Number(Boolean(a.dismissed)) - Number(Boolean(b.dismissed))
@@ -1491,7 +1493,7 @@
           const limit=filtering?rows.length:VISIBLE_CUES;
           const rest = rows.slice(limit);
           return `<li class="thesis-cue-group"><strong data-i18n="${escapeHtml(group.title)}">${
-            escapeHtml(group.title)}</strong>${rows.some(cue=>!cue.agrees && !cue.dismissed && !cue.overrides)?`<button type="button" class="btn btn-ghost btn-sm thesis-select-group" data-thesis-select-group="${group.kind}" data-i18n="Select this group">Select this group</button>`:''}<ul class="thesis-cues">${
+            escapeHtml(group.title)}</strong>${groupCount>1 && rows.some(cue=>!cue.agrees && !cue.dismissed && !cue.overrides)?`<button type="button" class="btn btn-ghost btn-sm thesis-select-group" data-thesis-select-group="${group.kind}" data-i18n="Select this group">Select this group</button>`:''}<ul class="thesis-cues">${
             rows.slice(0, limit).map(renderCue).join('')}</ul>${
             rest.length ? `<details class="thesis-cue-more"${
               foldAttr(`more-${group.kind}`, false)}><summary>${
