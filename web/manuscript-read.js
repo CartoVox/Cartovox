@@ -202,7 +202,14 @@
       for (const block of String(text).split(/\n\s*\n/)) {
         if (!block.trim()) continue;
         const paragraph = document.createElement('p');
-        paragraph.textContent = block;
+        // A line in bold (a name on the Dramatis personae page) stays bold.
+        block.split('\n').forEach((line, index) => {
+          if (index) paragraph.appendChild(document.createElement('br'));
+          const bold = /^\*\*(.+)\*\*$/.exec(line.trim());
+          const part = bold ? document.createElement('strong') : document.createTextNode(line);
+          if (bold) part.textContent = bold[1];
+          paragraph.appendChild(part);
+        });
         article.appendChild(paragraph);
       }
       return article;
@@ -313,6 +320,9 @@
         article.appendChild(article.querySelector('.ms-running-footer') || document.createTextNode(''));
         pagesHost.appendChild(article);
       });
+      // The cast as the book ends (manuscript-planning.js), then the back pages.
+      const cast = style.dramatis_personae ? hub.dramatisText?.() : '';
+      if (cast) pagesHost.appendChild(matterPage('dramatis', 'Dramatis personae', cast, say));
       for (const [key, heading] of matterText(style, 'back', say)) pagesHost.appendChild(matterPage(key, heading, matterPageText(style, key, say), say));
       if (printButton) printButton.disabled = false;
       if (info) info.textContent = `${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${formatWords(texts.reduce((sum, text) => sum + wordCount(text), 0))} · Print: ${size.label}`;

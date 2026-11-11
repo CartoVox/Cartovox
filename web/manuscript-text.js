@@ -79,7 +79,7 @@
     line_height: '1.65', measure: 'normal', paragraphs: 'spaced', page_margin: 'normal', header: 'author-title',
     footer: 'page', page_size: 'letter', page_gutter: 'none', keep_lines: '2', chapter_numbers: true, opening: 'plain', scene_break: 'stars',
     copyright: '', dedication: '', acknowledgements: '', about_author: '', contents_page: false,
-    copyright_notice: false, language: 'auto',
+    copyright_notice: false, language: 'auto', dramatis_personae: false,
     ...Design.defaults,
   });
   /* Front and back matter pages, in print order (world/manuscript/base.py

@@ -51,14 +51,19 @@
     return FILTER_KEYS.some(key => String(filter?.[key] || '').trim());
   }
 
-  /* Each character's facts as they stand at chapter `file`: for every
-     character and fact the value set at the latest chapter up to this one
+  /* Each character's facts as they stand at chapter `file` (the book's
+     last with null): for every character and fact the value set at the
+     latest chapter up to this one, over what the earlier books of the
+     series leave standing (`series_facts`, each naming its `book`)
      (world/manuscript/planning.py facts_at). An empty value clears it. */
   function factsAt(book, file) {
     const order = new Map((book?.chapters || []).map((row, index) => [row.file, index]));
-    const here = order.get(file);
+    const here = file === null ? order.size - 1 : order.get(file);
     if (here === undefined) return [];
     const standing = new Map();
+    (book?.series_facts || []).forEach((row, position) => {
+      standing.set(`${fold(row.character)}\u0000${fold(row.fact)}`, { at: -1, position: position - 1e6, row });
+    });
     (book?.character_facts || []).forEach((row, position) => {
       const at = order.get(row.from);
       if (at === undefined || at > here) return;
@@ -69,6 +74,24 @@
     return [...standing.values()].filter(entry => entry.row.value)
       .sort((a, b) => a.row.character.localeCompare(b.row.character) || a.position - b.position)
       .map(entry => ({ ...entry.row, at: entry.at, here: entry.at === here }));
+  }
+
+  /* The Dramatis personae page (world/manuscript/planning.py
+     dramatis_text): each character's facts as the book ends, both in
+     alphabetical order. */
+  function dramatisText(book) {
+    const cast = new Map();
+    const key = row => [fold(row.character), fold(row.fact)];
+    const rows = factsAt(book, null).sort((a, b) => {
+      const [left, right] = [key(a), key(b)];
+      return left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : left[1] < right[1] ? -1 : left[1] > right[1] ? 1 : 0;
+    });
+    for (const row of rows) {
+      const key = fold(row.character);
+      if (!cast.has(key)) cast.set(key, { name: row.character, facts: [] });
+      cast.get(key).facts.push(`${row.fact}: ${row.value}`);
+    }
+    return [...cast.values()].map(entry => `**${entry.name}**\n${entry.facts.join(' · ')}`).join('\n\n');
   }
 
   function create(ctx) {
@@ -364,11 +387,13 @@
       const all = factsAt(book, file);
       const shown = focus ? all.filter(row => fold(row.character) === focus) : all;
       const chapterTitle = row => book.chapters[row.at]?.title || '';
+      const since = row => (row.here ? t('set in this chapter')
+        : row.at < 0 ? t('from {book}', { book: row.book || '' }) : t('since {chapter}', { chapter: chapterTitle(row) }));
       const rows = shown.map(row => `<li>
           <span class="ms-fact-name">${escapeHtml(row.character)}</span>
           <span class="ms-fact-kind">${escapeHtml(row.fact)}</span>
           <strong>${escapeHtml(row.value)}</strong>
-          <span class="ms-fact-since">${escapeHtml(row.here ? t('set in this chapter') : t('since {chapter}', { chapter: chapterTitle(row) }))}</span>
+          <span class="ms-fact-since">${escapeHtml(since(row))}</span>
           ${row.here ? `<button type="button" class="btn btn-ghost btn-sm" data-fact-remove="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('Remove {name}', { name: `${row.character} · ${row.fact}` }))}">×</button>` : ''}
         </li>`).join('');
       const typing = box.contains?.(deps.document?.activeElement);
@@ -383,7 +408,27 @@
             <datalist id="manuscript-fact-kinds">${[...new Set(['Age', 'Title', 'Allegiance', ...(book.character_facts || []).map(row => row.fact)])].map(name => `<option value="${escapeHtml(name)}">`).join('')}</datalist>
             <button type="button" class="btn btn-ghost btn-sm" id="manuscript-fact-add">${escapeHtml(t('Set from this chapter'))}</button>
           </div>
+          ${seriesControl(book)}
         </details>`);
+    }
+
+    /* Which book this one follows in a series: its facts as it ends hold
+       here from the first chapter until this book changes them. */
+    function seriesControl(book) {
+      const others = (view.manuscript?.books || []).filter(row => row.id !== book.id);
+      if (!others.length) return '';
+      const chosen = book.series_follows || '';
+      return `<label class="ms-fact-series" title="${escapeHtml(t('The facts an earlier book of the series ends with hold here from the first chapter'))}"><span>${escapeHtml(t('Follows in the series'))}</span>
+          <select id="manuscript-fact-series">
+            <option value="">${escapeHtml(t('No earlier book'))}</option>
+            ${others.map(row => `<option value="${escapeHtml(row.id)}"${row.id === chosen ? ' selected' : ''}>${escapeHtml(row.title)}</option>`).join('')}
+          </select></label>`;
+    }
+
+    async function setSeriesFollows(id) {
+      const result = await savePlanning({ series_follows: String(id || '') });
+      renderCharacterFacts();
+      return result;
     }
 
     async function addFact() {
@@ -444,6 +489,9 @@
         const remove = event?.target?.closest?.('[data-fact-remove]');
         if (remove) removeFact(remove.dataset.factRemove);
       });
+      listen(el('manuscript-side-facts'), 'change', event => {
+        if (event?.target?.id === 'manuscript-fact-series') setSeriesFollows(event.target.value);
+      });
       listen(el('manuscript-side-facts'), 'keydown', event => {
         if (event?.key === 'Enter' && event.target?.closest?.('.ms-fact-form input')) { event.preventDefault?.(); addFact(); }
       });
@@ -452,11 +500,11 @@
     const planning = {
       colourOf, labelName, renderScenePlanning, renderPlanningEditor, renderOutlineFilters, outlineMatches,
       outlineFiltering, sceneFieldChips, renderCharacterFacts, savePlanning, setChapterColour, setSceneDetails,
-      bindPlanning: bind,
+      setSeriesFollows, dramatisText: () => dramatisText(currentBook()), bindPlanning: bind,
     };
     Object.assign(hub, planning);
     return planning;
   }
 
-  return Object.freeze({ create, matches, filtering, factsAt, LABEL_COLOURS });
+  return Object.freeze({ create, matches, filtering, factsAt, dramatisText, LABEL_COLOURS });
 }));

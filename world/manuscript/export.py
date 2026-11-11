@@ -143,6 +143,10 @@ def _matter(style: dict[str, Any], where: str) -> list[tuple[str, str, str]]:
     pages carry no heading; the copyright page may carry the standard notice."""
     code = book_language(style)
     rows = []
+    # The cast as the book ends comes first after the chapters, when the
+    # export was given one (export_book reads it from the character facts).
+    if where == "back" and style.get("_dramatis"):
+        rows.append(("dramatis", words("Dramatis personae", code), style["_dramatis"]))
     for key, heading, place in MATTER_PAGES:
         if place != where:
             continue
@@ -934,7 +938,8 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
             spine.append(f'<itemref idref="{ident}"/>')
 
         epub_types = {"copyright": "copyright-page", "dedication": "dedication",
-                      "acknowledgements": "acknowledgments", "about_author": "appendix"}
+                      "acknowledgements": "acknowledgments", "about_author": "appendix",
+                      "dramatis": "appendix"}
         # The cover's picture is the book's cover image, the one an e-reader
         # and a store show on the shelf, and the first page of the book.
         cover_path = str(style.get("cover_image") or "") if style.get("cover_enabled", True) else ""
@@ -1013,6 +1018,18 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
     return buffer.getvalue()
 
 
+def dramatis(book_dir: str, manifest: dict[str, Any], inherited: Any = None) -> str:
+    """The Dramatis personae page's text when the book prints one: each
+    character's facts as they hold at the book's end, over what earlier
+    books of its series left standing (or ``inherited``, for an omnibus)."""
+    if not manifest["style"].get("dramatis_personae"):
+        return ""
+    from .planning import dramatis_text, facts_at_end
+    from .storage import book_series_facts
+    earlier = book_series_facts(book_dir, manifest) if inherited is None else inherited
+    return dramatis_text(facts_at_end(manifest, earlier))
+
+
 def export_book(world_dir: str, book: Any, fmt: Any, preset: Any = None,
                 lang: Any = None) -> dict[str, Any]:
     """The book in chapter order as one document, kept under renders/.
@@ -1037,7 +1054,8 @@ def export_book(world_dir: str, book: Any, fmt: Any, preset: Any = None,
         fmt = fmt or chosen["format"]
         manifest["style"] = normalise_style(chosen["style"], base=manifest["style"])
         stem = f"{stem}-{slug(chosen['name'])}"
-    manifest["style"] = {**manifest["style"], "language": book_language(manifest["style"], lang)}
+    manifest["style"] = {**manifest["style"], "language": book_language(manifest["style"], lang),
+                         "_dramatis": dramatis(book_dir, manifest)}
     form = str(fmt or "").strip().lower()
     if form not in EXPORT_FORMATS:
         raise ManuscriptError("Export format must be one of " + ", ".join(EXPORT_FORMATS))

@@ -262,6 +262,7 @@
     "data:input:data-style-key=cover_shade": "input",
     "data:input:data-style-key=cover_title": "input",
     "data:input:data-style-key=cover_title_size": "input",
+    "data:input:data-style-key=dramatis_personae": "input",
     "data:input:data-style-key=font_size": "input",
     "data:input:data-style-key=footer_text": "input",
     "data:input:data-style-key=header_text": "input",

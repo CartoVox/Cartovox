@@ -11,7 +11,7 @@ none, so removing a label never rewrites the chapters that wore it.
 from __future__ import annotations
 
 import re
-from typing import Any, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from .base import ManuscriptError
 
@@ -154,10 +154,12 @@ def clean_scene_fields(value: Any, *, strict: bool = False) -> dict[str, str]:
 def set_planning(manifest: dict[str, Any], updates: Any) -> None:
     """Replace the planning lists ``updates`` names; the rest are kept.
 
-    Character facts must start at a chapter of this book.
+    Character facts must start at a chapter of this book. ``series_follows``
+    names the book this one follows in a series (checked by the caller,
+    which can see the other books), or "" for none.
     """
-    if not isinstance(updates, Mapping) or not any(key in updates for key in PLANNING_KEYS):
-        raise ManuscriptError("Send colour_labels, scene_fields, collections or character_facts")
+    if not isinstance(updates, Mapping) or not any(key in updates for key in PLANNING_KEYS + ("series_follows",)):
+        raise ManuscriptError("Send colour_labels, scene_fields, collections, character_facts or series_follows")
     cleaned = normalise_planning({key: updates[key] for key in PLANNING_KEYS if key in updates}, strict=True)
     if "character_facts" in updates:
         files = {row["file"] for row in manifest["chapters"]}
@@ -166,26 +168,93 @@ def set_planning(manifest: dict[str, Any], updates: Any) -> None:
     for key in PLANNING_KEYS:
         if key in updates:
             manifest[key] = cleaned[key]
+    if "series_follows" in updates:
+        manifest["series_follows"] = clean_follows(updates["series_follows"])
 
 
-def facts_at(manifest: Mapping[str, Any], chapter: str) -> dict[str, dict[str, str]]:
+def clean_follows(value: Any) -> str:
+    """The id of the book a book follows in a series, or ""."""
+    return _text(value, 200)
+
+
+def _standing(manifest: Mapping[str, Any], chapter: str | None,
+              inherited: Iterable[Mapping[str, Any]] = ()) -> list[dict[str, Any]] | None:
+    """Every fact as it stands at ``chapter`` (the book's last with None),
+    starting from ``inherited`` (an earlier book's, at its end): for each
+    character and fact the value set at the latest chapter up to this one,
+    in the order they were first set. None for a chapter not in the book."""
+    order = {row["file"]: index for index, row in enumerate(manifest.get("chapters") or [])}
+    here = len(order) - 1 if chapter is None else order.get(chapter)
+    if here is None:
+        return None
+    standing: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in inherited:
+        standing[(row["character"].casefold(), row["fact"].casefold())] = dict(row)
+    own = sorted((order[row["from"]], position, row)
+                 for position, row in enumerate(manifest.get("character_facts") or [])
+                 if order.get(row["from"]) is not None and order[row["from"]] <= here)
+    for at, _position, row in own:
+        standing[(row["character"].casefold(), row["fact"].casefold())] = {
+            "character": row["character"], "fact": row["fact"], "value": row["value"], "at": at}
+    return list(standing.values())
+
+
+def facts_at(manifest: Mapping[str, Any], chapter: str,
+             inherited: Iterable[Mapping[str, Any]] = ()) -> dict[str, dict[str, str]]:
     """Each character's facts as they stand at ``chapter``: for every
     character and fact, the value set at the latest chapter up to and
-    including this one. An empty value clears an earlier one."""
-    order = {row["file"]: index for index, row in enumerate(manifest.get("chapters") or [])}
-    here = order.get(chapter)
-    if here is None:
-        return {}
-    standing: dict[tuple[str, str], tuple[int, int, dict[str, Any]]] = {}
-    for position, row in enumerate(manifest.get("character_facts") or []):
-        at = order.get(row["from"])
-        if at is None or at > here:
-            continue
-        key = (row["character"].casefold(), row["fact"].casefold())
-        if key not in standing or (at, position) >= standing[key][:2]:
-            standing[key] = (at, position, row)
+    including this one, over what an earlier book in the series left
+    (``inherited``). An empty value clears an earlier one."""
     out: dict[str, dict[str, str]] = {}
-    for _at, _position, row in sorted(standing.values(), key=lambda item: item[1]):
+    for row in _standing(manifest, chapter, inherited) or []:
         if row["value"]:
             out.setdefault(row["character"], {})[row["fact"]] = row["value"]
     return out
+
+
+def facts_at_end(manifest: Mapping[str, Any],
+                 inherited: Iterable[Mapping[str, Any]] = ()) -> list[dict[str, str]]:
+    """The facts that hold as the book ends, each with a value."""
+    return [{"character": row["character"], "fact": row["fact"], "value": row["value"]}
+            for row in _standing(manifest, None, inherited) or [] if row["value"]]
+
+
+#: The longest chain of books a series reads back through.
+MAX_SERIES_BOOKS = 100
+
+
+def series_facts(manifest: Mapping[str, Any], load: Callable[[str], Mapping[str, Any] | None],
+                 book_id: str = "") -> list[dict[str, str]]:
+    """The facts an earlier book of the series leaves standing when this
+    one opens: the chain of ``series_follows`` read back to its first book,
+    then each book's facts at its end laid over the one before. ``load``
+    reads a book's manifest by id (None when it is gone). Each row names
+    the ``book`` that last set it."""
+    chain: list[Mapping[str, Any]] = []
+    seen = {book_id} if book_id else set()
+    follows = str(manifest.get("series_follows") or "")
+    while follows and follows not in seen and len(chain) < MAX_SERIES_BOOKS:
+        seen.add(follows)
+        earlier = load(follows)
+        if earlier is None:
+            break
+        chain.append(earlier)
+        follows = str(earlier.get("series_follows") or "")
+    standing: list[dict[str, Any]] = []
+    for earlier in reversed(chain):
+        rows = _standing(earlier, None, standing) or []
+        standing = [{"character": row["character"], "fact": row["fact"], "value": row["value"],
+                     "book": row.get("book") if "at" not in row else earlier.get("title", "")}
+                    for row in rows]
+    return [row for row in standing if row["value"]]
+
+
+def dramatis_text(rows: Iterable[Mapping[str, str]]) -> str:
+    """A Dramatis personae page: one paragraph per character, the name in
+    bold and the facts that hold beneath it, both in alphabetical order
+    (web/manuscript-planning.js dramatisText is the same page)."""
+    cast: dict[str, tuple[str, list[str]]] = {}
+    for row in sorted(rows, key=lambda row: (row["character"].casefold(), row["fact"].casefold())):
+        _name, facts = cast.setdefault(row["character"].casefold(), (row["character"], []))
+        facts.append(f"{row['fact']}: {row['value']}")
+    return "\n\n".join(f"**{name}**\n" + " · ".join(facts) for name, facts in cast.values())

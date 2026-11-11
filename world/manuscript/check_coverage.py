@@ -26,6 +26,7 @@ LABELS = {
     "distance": "Distances in prose", "realms": "Realm claims",
     "kinds": "Place kinds", "renames": "Renamed places",
     "removed_places": "Removed places in prose",
+    "facts": "Character facts in prose",
     "canon": "Author canon", "accepted": "Accepted findings",
     "historical_state": "Dated map state",
 }

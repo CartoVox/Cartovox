@@ -64,7 +64,7 @@ from .base import (
     _UNSAFE_RE,
 )
 from .figures import is_figure_path
-from .planning import PLANNING_KEYS, clean_colour, normalise_planning
+from .planning import PLANNING_KEYS, clean_colour, clean_follows, normalise_planning, series_facts
 from .presets import normalise_presets, preset_rows
 from .metrics import count_words
 
@@ -375,7 +375,7 @@ def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[s
         if size < MIN_FONT_SIZE or size > MAX_FONT_SIZE:
             raise ManuscriptError(f"Font size must be between {MIN_FONT_SIZE} and {MAX_FONT_SIZE}")
         style["font_size"] = size
-    for key in ("chapter_numbers", "cover_enabled", "contents_page", "copyright_notice"):
+    for key in ("chapter_numbers", "cover_enabled", "contents_page", "copyright_notice", "dramatis_personae"):
         if key in incoming:
             style[key] = bool(incoming.get(key))
     # Matter pages keep their line breaks: a copyright page is several short
@@ -463,6 +463,8 @@ def _load_manifest(book_dir: str, *, include_missing: bool = False) -> dict[str,
         "goals": normalise_goals(data.get("goals")),
         "ideas": normalise_ideas(data.get("ideas")),
         **normalise_planning(data),
+        # The book this one follows in a series, whose facts carry on here.
+        "series_follows": clean_follows(data.get("series_follows")),
         "export_presets": normalise_presets(data.get("export_presets")),
         "chapters": chapters,
     }
@@ -553,6 +555,9 @@ def _book_summary(book_dir: str) -> dict[str, Any]:
         "goals": normalise_goals(manifest.get("goals")),
         "ideas": manifest.get("ideas") or [],
         **{key: manifest.get(key) or [] for key in PLANNING_KEYS},
+        "series_follows": manifest.get("series_follows", ""),
+        # The character facts earlier books of the series leave standing.
+        "series_facts": book_series_facts(book_dir, manifest),
         # The built-in export presets and the author's own (presets.py).
         "export_presets": preset_rows(manifest),
         "darlings": list_darlings(book_dir),
@@ -561,6 +566,22 @@ def _book_summary(book_dir: str) -> dict[str, Any]:
         "target_words": sum(row["target_words"] for row in chapters),
         "insights_report": _saved_report(book_dir),
     }
+
+
+def sibling_manifest(book_dir: str, book_id: str) -> dict[str, Any] | None:
+    """Another book of the same world by its id, or None when it is gone."""
+    if not book_id or book_id != os.path.basename(book_id) or book_id.startswith((".", "_")):
+        return None
+    try:
+        return _load_manifest(os.path.join(os.path.dirname(book_dir), book_id))
+    except (ManuscriptNotFound, ManuscriptError, OSError):
+        return None
+
+
+def book_series_facts(book_dir: str, manifest: Mapping[str, Any]) -> list[dict[str, str]]:
+    """The facts the earlier books of this book's series leave standing."""
+    return series_facts(manifest, lambda book_id: sibling_manifest(book_dir, book_id),
+                        os.path.basename(book_dir))
 
 
 def _saved_report(book_dir: str) -> dict[str, Any] | None:

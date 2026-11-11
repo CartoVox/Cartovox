@@ -14,6 +14,8 @@ from typing import Any
 from .base import EXPORT_DIR, MANIFEST_NAME, ManuscriptError
 from .storage import _book_dir, _load_manifest, clean_title
 from .book_language import book_language, words
+from .planning import dramatis_text, facts_at_end
+from .storage import book_series_facts
 from .figures import figure_file, is_figure_path
 from .export import _book_pages, _book_docx, _book_markdown, _book_html, _book_epub
 
@@ -83,7 +85,15 @@ def export_omnibus(world_dir: str, books: Any, fmt: Any, title: Any = 'Omnibus',
                     figure_shas[figure] = hashlib.sha256(data).hexdigest()
     # The first book's copyright page and author note serve the collection;
     # its dedication and thanks belong to that book alone.
+    # The collection's cast reads its books as one series, in the order chosen.
+    cast = ''
+    if sources[0][1]['style'].get('dramatis_personae'):
+        standing = None
+        for folder, manifest, _sha in sources:
+            standing = facts_at_end(manifest, book_series_facts(folder, manifest) if standing is None else standing)
+        cast = dramatis_text(standing)
     combined = {'title': title, 'style': {**sources[0][1]['style'], 'chapter_numbers': False, 'language': code,
+                                        '_dramatis': cast,
                                         'subtitle': '', 'author': '',
                                         'dedication': '', 'acknowledgements': ''}}
     record = json.dumps({'format': 'cartovox-omnibus-v1', 'title': title, 'books': metadata,

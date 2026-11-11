@@ -204,6 +204,7 @@ def rename_book(world_dir: str, book: Any, title: Any) -> dict[str, Any]:
     stem = _portable(clean_title(title, what="Book"), "Book")
     target = _book_dir(world_dir, stem, must_exist=False)
     manifest = _load_manifest(book_dir)
+    old_id = os.path.basename(book_dir)
     if os.path.realpath(target) != os.path.realpath(book_dir):
         # On a disk that ignores case (Windows, macOS) the new name of a
         # change of case only already "exists": it is this book.
@@ -211,6 +212,18 @@ def rename_book(world_dir: str, book: Any, title: Any) -> dict[str, Any]:
             raise ManuscriptError("A book with that name already exists")
         rename_path(book_dir, target)
         book_dir = target
+        # A later book of the series follows the book by its new name.
+        root = os.path.dirname(book_dir)
+        for name in sorted(os.listdir(root)):
+            if name == os.path.basename(book_dir) or not os.path.isfile(os.path.join(root, name, MANIFEST_NAME)):
+                continue
+            try:
+                other = _load_manifest(os.path.join(root, name))
+            except (ManuscriptNotFound, ManuscriptError, OSError):
+                continue
+            if other.get("series_follows") == old_id:
+                other["series_follows"] = os.path.basename(book_dir)
+                _save_manifest(os.path.join(root, name), other)
     manifest["title"] = stem
     _save_manifest(book_dir, manifest)
     showcase_path = os.path.join(_novels_root(world_dir), SHOWCASE_FILE)
@@ -1106,6 +1119,27 @@ def place_scene(world_dir: str, book: Any, chapter: Any, scene: Any, *, to_chapt
             "chapters": chapters}
 
 
+def _check_follows(book_dir: str, follows: str) -> None:
+    """A book may follow another book of the world, never itself or a book
+    that already comes after it in the series."""
+    from .planning import MAX_SERIES_BOOKS
+    from .storage import sibling_manifest
+    own = os.path.basename(book_dir)
+    if follows == own:
+        raise ManuscriptError("A book cannot follow itself in a series")
+    current, seen = follows, set()
+    while current and current not in seen and len(seen) < MAX_SERIES_BOOKS:
+        seen.add(current)
+        earlier = sibling_manifest(book_dir, current)
+        if earlier is None:
+            if current == follows:
+                raise ManuscriptError("Choose one of this world's books for the series")
+            return
+        current = str(earlier.get("series_follows") or "")
+        if current == own:
+            raise ManuscriptError("That book already follows this one in the series")
+
+
 @locked_write
 def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, Any]:
     """Apply one authored command and return the whole manuscript listing."""
@@ -1184,7 +1218,10 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         from .planning import set_planning
         book_dir = _book_dir(world_dir, book)
         manifest = _load_manifest(book_dir)
-        set_planning(manifest, command.get("planning"))
+        planning = command.get("planning")
+        if isinstance(planning, Mapping) and planning.get("series_follows"):
+            _check_follows(book_dir, str(planning["series_follows"]))
+        set_planning(manifest, planning)
         _save_manifest(book_dir, manifest)
         result = {"book": _book_summary(book_dir)}
     elif action == "place_scene":

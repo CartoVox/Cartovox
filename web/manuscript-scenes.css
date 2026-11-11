@@ -135,6 +135,7 @@
 .ms-fact-kind, .ms-fact-since { color: var(--ink-3); }
 .ms-fact-since { font-size: var(--text-xs); }
 .ms-fact-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
+.ms-fact-series { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
 
 /* Place picker and the world card under the scene form. */
 .manuscript-scene-place { position: relative; }

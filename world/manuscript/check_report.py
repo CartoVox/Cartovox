@@ -31,6 +31,8 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     from .impact import renamed
     from .journeys import RouteReader, evaluate, predecessors
     from .removed_places import released_places, removed_place_issues
+    from .fact_checks import fact_issues
+    from .storage import book_series_facts
 
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir, include_missing=True)
@@ -169,6 +171,9 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     book_people.update(str(scene.get("pov") or "").strip() for scenes in scene_lists.values() for scene in scenes)
     readings['history_states'] = history_states
     route_reader = RouteReader(world_dir, world)
+    # Character facts the earlier books of the series leave standing.
+    series, series_error = _read(lambda: book_series_facts(book_dir, manifest), [])
+    has_facts = bool(manifest.get("character_facts") or series)
     world_summary, _ = _read(lambda: world.summary, {})
     day_hours = (gz._num((world_summary.get('planet') or {}).get('day_length_hours'))
                  or gz._num(world_config.get('day_length_hours')) or 24.0)
@@ -280,6 +285,9 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
                     or shared_error or targets_error, default=[])
         if not released_error:
             coverage.rows[-1]["reason"] = (coverage.rows[-1]["reason"] + ' ' + removed_scope).strip()
+        issues += coverage.run("facts", 1 if text_error else passages if has_facts else 0,
+            lambda: fact_issues(manifest, row["file"], segments, labels, series),
+            blocked=text_error or series_error, default=[])
         coverage.run("canon", 1, lambda: canon, blocked=canon_error)
         coverage.run("accepted", 1, lambda: accepted, blocked=accepted_error)
         journey_context = []
