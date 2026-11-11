@@ -378,13 +378,12 @@
       gradient.addColorStop(.62, colours[1]);
       gradient.addColorStop(1, colours[1]);
       context.fillStyle = gradient; context.fillRect(0, 0, 2, 256);
-      sky = new T.Texture(picture);
+      sky = new T.CanvasTexture(picture);
       sky.colorSpace = T.SRGBColorSpace;
-      sky.needsUpdate = true;
       scene.background = sky;
-      // Linear fog as three.js reads it (isFog, colour, near, far): the
-      // bundled build leaves the Fog class out, and this is all it holds.
-      scene.fog = {isFog: true, name: '', color: new T.Color(colours[1]), near: distance * .95, far: distance * 3.2};
+      // Distant ground fades into the horizon; place() moves near and far
+      // with the camera.
+      scene.fog = new T.Fog(colours[1], distance * .95, distance * 3.2);
     }
     function initScene() {
       if (renderer) return;
