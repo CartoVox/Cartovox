@@ -244,12 +244,26 @@ class DerivedFields(Fixture):
 
 
 class Frames(Fixture):
-    def test_a_frame_is_a_half_resolution_png(self):
+    def test_a_frame_is_drawn_up_to_the_radar_from_the_half_resolution_grid(self):
         from PIL import Image
         png = wy.frame_png(self.world, "rain", 3, 12)
         image = Image.open(io.BytesIO(png))
-        self.assertEqual(image.size, (60, 30))
+        # The 60 x 30 frame grid, four times larger: the radar's 240 x 120
+        # is the most a frame cell is blown up (MAX_DISPLAY_FACTOR).
+        self.assertEqual(wy.display_factor((30, 60)), 4)
+        self.assertEqual(image.size, (240, 120))
         self.assertEqual(image.mode, "RGB")
+
+    def test_a_display_frame_blends_cells_and_keeps_the_readings(self):
+        year = wy.load_year(self.world)
+        coarse = wy.paint_frame(year, "temperature", 2, 12)
+        fine = wy.paint_frame(year, "temperature", 2, 12, factor=2)
+        self.assertEqual(fine.shape[:2], (coarse.shape[0] * 2, coarse.shape[1] * 2))
+        # Blended, not repeated: a 2 x 2 block is not one colour everywhere.
+        blocks = fine.reshape(coarse.shape[0], 2, coarse.shape[1], 2, 3)
+        self.assertGreater(float(np.ptp(blocks, axis=(1, 3)).mean()), 0.0)
+        # The coast is inked at the finer grid, in the coast's colour.
+        self.assertTrue((fine == np.array(wy.COAST_RGB, dtype=np.uint8)).all(axis=2).any())
 
     def test_ice_can_be_left_off_a_frame(self):
         with_ice = wy.frame_png(self.world, "temperature", 0, 12, ice=True)

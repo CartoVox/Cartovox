@@ -148,11 +148,12 @@ def source_frames(spec):
                 yield caption(image, spec.width, f"Deep Time | {row['age_myr']:g} Myr | kept era {index + 1}/{spec.frames}")
         return
     if spec.kind == "weather-year":
-        from .weather_year import LAYERS, load_year, paint_frame, step_date
+        from .weather_year import LAYERS, display_factor, load_year, paint_frame, step_date
         year = load_year(spec.source_dir)
         layer = spec.options["layer"]
         for index in range(spec.frames):
-            rgb = paint_frame(year, layer, index, spec.frames, ice=spec.options["ice"])
+            rgb = paint_frame(year, layer, index, spec.frames, ice=spec.options["ice"],
+                              factor=display_factor(year.shape))
             date = step_date(year, index, spec.frames)
             yield caption(Image.fromarray(rgb), spec.width,
                           f"{LAYERS[layer]['label']} | day {date['day_of_year'] + 1:g} | saved seasonal blend {index + 1}/{spec.frames}")

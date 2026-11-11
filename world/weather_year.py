@@ -222,6 +222,9 @@ class YearData:
     rotation_sign: float = 1.
     radius_km: float = 6100.
     diagnostics: dict = field(default_factory=dict)
+    #: The saved land at the simulation's own grid: the coast a display
+    #: frame inks, finer than the seasonal frames' (paint_frame ``factor``).
+    land_native: Optional[np.ndarray] = None
     #: Heatwave, gust and polar-vortex climatology, read once on first use
     #: (world/weather_extremes.py).
     extremes: Optional[dict] = field(default=None, repr=False)
@@ -455,6 +458,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         world_seed=int(cfg.seed or 0), rotation_sign=rotation_sign(cfg),
         radius_km=float(cfg.radius_km),
         diagnostics=diagnostic_inputs,
+        land_native=land_full,
     )
 
 
@@ -753,9 +757,61 @@ def _base_image(year: YearData) -> np.ndarray:
     return rgb
 
 
+#: The width a display frame aims at: the radar's canvas. A frame grid
+#: narrower than this is drawn at a whole multiple of its size, the colours
+#: blended between cells and the coast inked from the finest saved land, so
+#: the loop shows a coastline rather than stair-stepped cells.
+DISPLAY_WIDTH = 720
+MAX_DISPLAY_FACTOR = 4
+
+
+def display_factor(shape: Tuple[int, int]) -> int:
+    """How many display pixels a frame cell becomes along each side."""
+    return int(max(1, min(MAX_DISPLAY_FACTOR, DISPLAY_WIDTH // max(int(shape[1]), 1))))
+
+
+def _bilinear(values: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
+    """Cell-centred bilinear resampling to a larger grid, wrapping east to
+    west; works on a (rows, columns) or a (rows, columns, channels) array."""
+    height, width = values.shape[:2]
+    rows = np.clip((np.arange(shape[0]) + 0.5) * height / shape[0] - 0.5, 0.0, height - 1.0)
+    top = np.floor(rows).astype(int)
+    bottom = np.minimum(top + 1, height - 1)
+    down = (rows - top).astype(np.float32)
+    columns = (np.arange(shape[1]) + 0.5) * width / shape[1] - 0.5
+    left = np.floor(columns).astype(int)
+    across = (columns - left).astype(np.float32)
+    right = (left + 1) % width
+    left = left % width
+    extra = (None,) * (values.ndim - 2)
+    upper = values[top][:, left] * (1 - across)[(None, slice(None)) + extra] \
+        + values[top][:, right] * across[(None, slice(None)) + extra]
+    lower = values[bottom][:, left] * (1 - across)[(None, slice(None)) + extra] \
+        + values[bottom][:, right] * across[(None, slice(None)) + extra]
+    weight = down[(slice(None), None) + extra]
+    return upper * (1 - weight) + lower * weight
+
+
+def _display_land(year: YearData, shape: Tuple[int, int]) -> np.ndarray:
+    """Land at a display grid, from the finest land the world saved."""
+    source = year.land_native if year.land_native is not None else year.land
+    source = np.asarray(source, dtype=np.float32)
+    if source.shape == tuple(shape):
+        return source > 0.5
+    if source.shape[0] > shape[0]:
+        from .grid_sampling import box_grid
+        return box_grid(source, shape) > 0.5
+    return _bilinear(source, shape) > 0.5
+
+
 def paint_frame(year: YearData, layer: str, step: int, steps: int,
-                ice: bool = True) -> np.ndarray:
-    """RGB bytes for one frame of one layer."""
+                ice: bool = True, factor: int = 1) -> np.ndarray:
+    """RGB bytes for one frame of one layer.
+
+    ``factor`` above 1 paints a display frame that many times larger along
+    each side: the frame's colours blended between cells and the coast
+    inked from the world's finest land. The readings are the frame's own.
+    """
     spec = LAYERS[layer]
     values = scalar_field(year, layer, step, steps)
     lo, hi = year.bounds[layer]
@@ -789,6 +845,8 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
         ice_alpha = np.where(edge, ICE_ALPHA, 0.0)[..., None]
         rgb = rgb * (1.0 - ice_alpha) + np.array(ICE_RGB, dtype=np.float32) * ice_alpha
 
+    if factor > 1:
+        return _display_frame(year, layer, step, steps, rgb, mask, covers, int(factor))
     # The coastline is inked last so it reads through every layer, except
     # where a coast-only layer has just painted those very cells.
     ink = year.coast & ~mask if covers == "shelf" else year.coast
@@ -804,12 +862,45 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
     return np.clip(rgb + 0.5, 0, 255).astype(np.uint8)
 
 
+def _display_frame(year: YearData, layer: str, step: int, steps: int,
+                   rgb: np.ndarray, mask: np.ndarray, covers: str,
+                   factor: int) -> np.ndarray:
+    """The painted frame blended up ``factor`` times, with a fine coast."""
+    values = None
+    if layer == 'hydrography':
+        values = scalar_field(year, layer, step, steps)
+        rgb = np.empty(rgb.shape, dtype=np.float32)
+        rgb[:] = (229, 231, 232)
+        rgb[values == 3] = (108, 165, 202)
+        rgb[values == 2] = (52, 130, 192)
+        rgb[values == 1] = (19, 101, 180)
+    if layer == 'circulation' and year.orbit.get('illumination_mode') != 'fixed':
+        from .year_diagnostics import draw_belts
+        rgb = draw_belts(np.clip(rgb, 0, 255).astype(np.uint8), year,
+                         step_phase(step, steps)).astype(np.float32)
+    height, width = year.shape
+    shape = (height * factor, width * factor)
+    fine = _bilinear(np.asarray(rgb, dtype=np.float32), shape)
+    if layer != 'hydrography':
+        land = _display_land(year, shape)
+        # Both sides of the shore, so the line keeps the weight the
+        # cell-sized coast had at the radar's size.
+        coast = _coast_mask(land) | _coast_mask(~land)
+        if covers == "shelf":
+            # A coast-only layer keeps the coast cells it painted.
+            painted = _bilinear(mask.astype(np.float32), shape) > 0.5
+            coast &= ~painted
+        fine[coast] = COAST_RGB
+    return np.clip(fine + 0.5, 0, 255).astype(np.uint8)
+
+
 @functools.lru_cache(maxsize=192)
 def _frame_png_cached(path: str, source_stamp: tuple, layer: str, step: int,
                       steps: int, ice: bool) -> bytes:
     year = _year_data(path, source_stamp)
     from PIL import Image
-    rgb = paint_frame(year, layer, step, steps, ice=ice)
+    rgb = paint_frame(year, layer, step, steps, ice=ice,
+                      factor=display_factor(year.shape))
     buffer = io.BytesIO()
     Image.fromarray(rgb, mode="RGB").save(buffer, format="PNG",
                                           optimize=False, compress_level=6)
