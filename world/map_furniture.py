@@ -1346,6 +1346,8 @@ def inset(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str, Any
     sea = tuple(int(v * .35 + p * .65) for v, p in zip(water_inks(plan.get("map_style"), plan)["lake"], paper[:3])) + (255,)
     land_ink = tuple(int(i * .55 + p * .45) for i, p in zip(ink[:3], paper[:3])) + (255,)
     shapes = land_rings(source, cache)
+    # A whole-world sheet has no smaller ground to point at.
+    whole = (degrees["east"] - degrees["west"] >= 359.0 and degrees["north"] - degrees["south"] >= 179.0)
     ops: List[Dict[str, Any]] = []
     if look.design == "globe":
         r = 6.5 * u
@@ -1380,8 +1382,14 @@ def inset(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str, Any
                     run = []
             if len(run) > 1:
                 ops.append(line(run, _alpha(ink, .35), weight * .5))
-        box = _on_globe(_densify_box(degrees), x, y, r, lon0, lat0)
-        ops.append(poly(box, _alpha(LOCATOR_INK, .18), LOCATOR_INK, weight * 1.6))
+        if not whole:
+            box = _on_globe(_densify_box(degrees), x, y, r, lon0, lat0)
+            xs, ys = [p[0] for p in box], [p[1] for p in box]
+            if max(xs) - min(xs) < u * .6 and max(ys) - min(ys) < u * .6:
+                # A window too small to see on the globe is still marked.
+                ops.append(circle(x, y, u * .45, None, LOCATOR_INK, weight * 1.6))
+            else:
+                ops.append(poly(box, _alpha(LOCATOR_INK, .18), LOCATOR_INK, weight * 1.6))
         ops.append(circle(x, y, r, None, ink, weight * 1.2))
     else:
         w, h = 16 * u, 8 * u
@@ -1402,7 +1410,8 @@ def inset(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str, Any
             bx0, bx1 = (bx0 + bx1) / 2 - u * .3, (bx0 + bx1) / 2 + u * .3
         if by1 - by0 < u * .6:
             by0, by1 = (by0 + by1) / 2 - u * .3, (by0 + by1) / 2 + u * .3
-        ops.append(rect(bx0, by0, bx1, by1, _alpha(LOCATOR_INK, .18), LOCATOR_INK, weight * 1.6))
+        if not whole:
+            ops.append(rect(bx0, by0, bx1, by1, _alpha(LOCATOR_INK, .18), LOCATOR_INK, weight * 1.6))
         ops.append(rect(x0, y0, x0 + w, y0 + h, None, ink, weight * .8))
     return ops
 

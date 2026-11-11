@@ -74,6 +74,20 @@ def test_legend_lists_only_what_the_sheet_shows(world):
     assert "Road" not in labels and "Lake" not in labels
 
 
+@pytest.mark.parametrize("design", mf.DESIGNS["inset"])
+def test_inset_outlines_the_sheet_only_when_it_shows_part_of_the_world(world, design):
+    source = rs.Source(world)
+
+    def marked(window):
+        plan = rs.plan(world, resolution=512, layers=["inset"], window=window,
+                       appearance={"layer_styles": {"inset": {"design": design}}})
+        return any(op.get("stroke") == mf.LOCATOR_INK for op in mf.operations(plan, source, "inset", {}))
+
+    assert not marked(None)
+    assert marked(NORTH)
+    assert marked({"north": 51, "south": 50, "west": 10, "east": 11})
+
+
 def test_cartouche_takes_the_world_name_and_the_authors_words(world):
     source = rs.Source(world)
     plan = rs.plan(world, resolution=512, layers=["cartouche"], appearance={"layer_styles": {
