@@ -151,6 +151,13 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
                     "vmin": 0.0, "vmax": 3.0,
                 },
                 "gradient": ("#16334f", "#b9a66d", "#55c7a5", "#e26b5f"),
+                # Drawn as classes, so its key and reading name them.
+                "classes": (
+                    {"value": 0, "label": "Sea", "color": "#16334f"},
+                    {"value": 1, "label": "Land in both", "color": "#b9a66d"},
+                    {"value": 2, "label": "Newly exposed land", "color": "#55c7a5"},
+                    {"value": 3, "label": "Newly flooded land", "color": "#e26b5f"},
+                ),
             },
             {
                 "key": "coastline_change", "label": "Exposed / submerged",
@@ -160,6 +167,11 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
                     "vmin": -1.0, "vmax": 1.0,
                 },
                 "gradient": ("#e26b5f", "#d8d1c3", "#55c7a5"),
+                "classes": (
+                    {"value": -1, "label": "Flooded", "color": "#e26b5f"},
+                    {"value": 0, "label": "Unchanged", "color": "#d8d1c3"},
+                    {"value": 1, "label": "Exposed", "color": "#55c7a5"},
+                ),
             },
             {
                 "key": "relative_elevation",

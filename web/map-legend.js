@@ -510,7 +510,7 @@
           target.innerHTML = `
             <div class="map-property-head">
               <strong data-i18n="Property">Property</strong>
-              <span>${escape(active.label)} · ${escape(range)} ${escape(display.unit)}</span>
+              <span>${escape(active.label)}${active.classes?.length ? '' : ` · ${escape(range)} ${escape(display.unit)}`}</span>
             </div>
             <div class="map-property-controls">
               ${parameters.length ? `
@@ -550,11 +550,16 @@
                   </label>`).join('')}
               </div>
             </div>
+            ${active.classes?.length ? active.classes.map(row => `
+              <span class="map-property-swatch">
+                <i style="--map-property-swatch:${escape(row.color)}" aria-hidden="true"></i>
+                <span>${escape(row.label)}</span>
+              </span>`).join('') : `
             <div class="map-property-scale" aria-label="${escape(active.label)} colour scale">
               <span>${number(active.minimum)}</span>
               <i style="--map-property-gradient:${escape(gradient)}"></i>
               <span>${number(active.maximum)} ${escape(display.unit)}</span>
-            </div>
+            </div>`}
             ${view.dynamic.reading_note ? `<p class="map-reading-note">${escape(view.dynamic.reading_note)}</p>` : ''}`;
           target.classList.add('is-interactive', 'is-variant');
           target.classList.remove('hidden');

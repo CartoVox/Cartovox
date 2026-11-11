@@ -119,10 +119,14 @@ def describe(spec: Mapping[str, Any], title: str, *, variant: Optional[str] = No
         if active:
             if len(rows) > 1 and not (active.get("key") == "suitability" and any(p.get("key") == "compare_species" for p in spec.get("parameters") or [])):
                 choices.append(str(active.get("label")))
-            scale = {"label": str(active.get("label")), "unit": str(active.get("unit") or ""),
-                     "log": bool(active.get("log")),
-                     "minimum": active.get("minimum"), "maximum": active.get("maximum"),
-                     "gradient": list(active.get("gradient") or [])}
+            if active.get("classes"):
+                # A property drawn as classes keys them by name, as on screen.
+                swatches = [(str(row["label"]), str(row["color"])) for row in active["classes"]]
+            else:
+                scale = {"label": str(active.get("label")), "unit": str(active.get("unit") or ""),
+                         "log": bool(active.get("log")),
+                         "minimum": active.get("minimum"), "maximum": active.get("maximum"),
+                         "gradient": list(active.get("gradient") or [])}
     elif spec.get("value_scale"):
         value = spec["value_scale"]
         scale = {"label": str(value.get("label") or ""), "unit": str(value.get("unit") or ""),

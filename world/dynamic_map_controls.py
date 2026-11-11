@@ -701,6 +701,8 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                             "vmax", 1.0)),
                     }),
                     "gradient": list(row.get("gradient") or ()),
+                    **({"classes": [dict(item) for item in row["classes"]]}
+                       if row.get("classes") else {}),
                     "default": index == 0,
                     **({"description": str(row["description"])}
                        if row.get("description") else {}),
@@ -946,6 +948,8 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     for scale in [spec.get("value_scale")] + list(spec.get("variants", [])):
         if scale and scale.get("gradient"):
             scale["gradient"] = [grade_hex(color, style) for color in scale["gradient"]]
+        for row in (scale or {}).get("classes") or ():
+            row["color"] = grade_hex(row["color"], style)
     for parameter in spec.get('parameters',[]):
         if parameter['key']=='palette':
             for option in parameter['options']:

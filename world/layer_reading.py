@@ -69,9 +69,49 @@ def reading(directory, view, row, col, parameters=None):
     if category:
         return dict(value=value, line=category["label"])
     if spec.get("mode") in {"scalar", "variants"}:
-        label = scale.get("label") or view.replace("_", " ").title()
-        return dict(value=value, line=f"{label}: {value:.3g} {scale.get('unit', '')}".strip())
-    return dict(value=value, line=f'{view.replace("_", " ").title()}: no mapped class at this cell')
+        label = scale.get("label") or _view_title(view)
+        # A property drawn as classes (the sea-level scenario's) names the
+        # class under the pointer, as its key does, not its number.
+        named = next((row for row in scale.get("classes") or ()
+                      if float(row.get("value")) == value), None)
+        if named:
+            return dict(value=value, line=f"{label}: {named['label']}")
+        return dict(value=value, line=f"{label}: {_reading_value(value, scale.get('unit', ''))}")
+    return dict(value=value, line=f"{_view_title(view)}: nothing drawn here")
+
+
+def _view_title(view):
+    """The view's own title, as the map list names it."""
+    from .map_catalog import STATIC_MAP_VIEWS
+    return next((row["title"] for row in STATIC_MAP_VIEWS if row["id"] == view),
+                view.replace("_", " ").capitalize())
+
+
+def plain_number(value):
+    """A reading's number as a person writes it: thousands grouped, a few
+    decimals where they matter, and never 2.6e-08 or 1.97e+03."""
+    value = float(value)
+    size = abs(value)
+    if size < 0.0005:
+        return "0"
+    if size >= 1000:
+        return f"{value:,.0f}"
+    if size >= 100:
+        return f"{value:.0f}"
+    text = f"{value:.1f}" if size >= 10 else f"{value:.2f}" if size >= 0.1 else f"{value:.3f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def _reading_value(value, unit):
+    """``value`` with its unit; a range written as a unit ("0 to 1") is
+    bracketed so it does not read as part of the number."""
+    unit = str(unit or "").strip()
+    number = plain_number(value)
+    if not unit:
+        return number
+    if unit[0].isdigit() or unit[0] in "-−":
+        return f"{number} ({unit})"
+    return f"{number} {unit}"
 
 
 def plate_reading(directory, fields, row, col, shape):
