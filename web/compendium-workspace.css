@@ -161,7 +161,8 @@
   margin: 0; color: var(--ink); font: 500 var(--text-xl)/1.3 var(--serif);
   letter-spacing: 0; text-transform: none;
 }
-.realm-design > summary { padding: var(--space-1) 0; }
+/* The left inset clears the shared disclosure chevron over "Flag maker". */
+.realm-design > summary { padding: var(--space-1) 0 var(--space-1) var(--space-5); }
 .realm-design > .authoring-tool-body { gap: var(--space-3); padding: 0; }
 .realm-design .realm-design-preview {
   display: grid; margin: 0; padding: var(--space-3); gap: var(--space-3);

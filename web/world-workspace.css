@@ -6,8 +6,10 @@
     border-top: 1px solid var(--line);
     font-size: var(--text-sm);
   }
+  /* The left inset clears the shared disclosure chevron, which otherwise
+     sat over "Rebuild settings". */
   #app #tab-studio #world-rebuild-settings > summary {
-    padding: var(--space-2) 0;
+    padding: var(--space-2) 0 var(--space-2) var(--space-5);
     cursor: pointer;
     color: var(--ink-2);
     overflow-wrap: anywhere;
@@ -2378,7 +2380,9 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #app #tab-studio #render-studio > .workbench-close { position: absolute; top: var(--space-1); right: var(--space-2); width: 24px; height: 24px; min-height: 24px; z-index: 3; transform: none; }
 #app #tab-studio .render-task-workspace .render-studio-body { position: absolute; inset: var(--render-task-head, 76px) 0 0; display: flex; flex-direction: column; min-height: 0; padding: 0; }
 .render-document-details { flex: none; margin: 0; border-bottom: 1px solid var(--line); }
-.render-document-details > summary { padding: var(--space-2) var(--space-3); color: var(--ink-2); font-size: var(--text-sm); cursor: pointer; }
+/* The left inset clears the shared disclosure chevron (survey-sheet.css),
+   which otherwise sat over the summary's first letter. */
+.render-document-details > summary { padding: var(--space-2) var(--space-3) var(--space-2) var(--space-5); color: var(--ink-2); font-size: var(--text-sm); cursor: pointer; }
 .render-document-details .map-document-controls { max-height: 24vh; overflow: auto; padding: var(--space-3); }
 /* Undo, Redo and Save, lifted out of the document disclosure (render-studio.js
    setupTasks). Labels like "Undo erase paint" wrap rather than being cut. */
