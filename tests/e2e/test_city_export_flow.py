@@ -172,3 +172,36 @@ def test_city_styles_furniture_and_exports(atlas_page):
         tiles_settled(page)
         probe = page.evaluate(PROBE, 1.0)
         assert probe['frames'] > 20 and probe['drawP95'] < 16.7, (factor, probe)
+
+
+def test_places_number_the_city_s_sights_on_the_map_and_in_an_export(atlas_page):
+    """Places numbers a city's sights on the map, with their key and the greatest church's
+    inset plan, and an SVG export with Numbered places carries the same key (Delta V16)."""
+    page = atlas_page.page
+    base = atlas_page.server.url.rstrip('/')
+    with navigating(atlas_page):
+        page.goto(base + '/city-builder.html')
+    page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-population').fill('20000')
+    page.locator('#city-water').select_option('river')
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    status(page, 'Planned ')
+    tiles_settled(page)
+    page.locator('#city-places-toggle').click()
+    assert page.locator('#city-places-toggle').get_attribute('aria-pressed') == 'true'
+    page.wait_for_function(f'{BUILDER}.view.places.length>=5')
+    places = page.evaluate(f'{BUILDER}.view.places')
+    assert [p['n'] for p in places] == list(range(1, len(places) + 1))
+    assert page.evaluate(f'{BUILDER}.view.inset?.ring?.length') >= 4
+    assert scan(page) == [], format_rows(scan(page))
+    page.locator('#city-export-open').click()
+    page.locator('#city-export').wait_for()
+    page.locator('#city-export-format').select_option('svg')
+    page.locator('#city-export-area').select_option('city')
+    page.locator('#city-export-places').check()
+    assert scan(page) == [], format_rows(scan(page))
+    with page.expect_download(timeout=120000) as event:
+        page.locator('#city-export-go').click()
+    text = event.value.path().read_text()
+    # The key's heading and a keyed place's name are on the sheet.
+    assert '>PLACES<' in text and places[0]['name'][:5] in text
