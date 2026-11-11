@@ -232,6 +232,23 @@
       } catch (_error) { /* private mode: the view lasts this session */ }
     }
     const shelfView = Object.assign({ query: '', filter: 'all' }, readView());
+    /* When the newest world the shelf has held was made, so the "New" stamp
+       stays with that world and goes when it is deleted. */
+    const NEWEST_KEY = 'cartovox.libraryNewestSeen.v1';
+    let newestSeenMemory = 0;
+    function newestSeen() {
+      try {
+        return Math.max(newestSeenMemory, Number(globalThis.localStorage?.getItem(NEWEST_KEY)) || 0);
+      } catch (_error) {
+        return newestSeenMemory;
+      }
+    }
+    function rememberNewest(stamp) {
+      newestSeenMemory = Math.max(newestSeenMemory, stamp);
+      try {
+        globalThis.localStorage?.setItem(NEWEST_KEY, String(newestSeenMemory));
+      } catch (_error) { /* private mode: remembered this session */ }
+    }
     function syncShelfControls() {
       const sort = doc?.getElementById?.('library-sort');
       if (sort && sort.value !== shelfView.order) sort.value = shelfView.order;
@@ -667,10 +684,14 @@
       const bands = ['name', 'size'].includes(shelfView.order) || shelfView.layout !== 'list' ? []
         : worlds.map(w => whenBand(stampOf(w), now));
       const banded = new Set(bands).size > 1;
-      // The newest generation wears a stamp.
-      const newestCreated = Math.max(0, ...allWorlds
+      // The newest generation wears a stamp, but only while it is the newest
+      // the shelf has held: deleting it must not pass the stamp to an older
+      // world.
+      let newestCreated = Math.max(0, ...allWorlds
         .filter(w => !isPending(w))
         .map(w => Number(w.created_at) || 0));
+      if (newestCreated < newestSeen()) newestCreated = 0;
+      else rememberNewest(newestCreated);
       elements.archiveGrid.innerHTML = worlds.map((w, index) => {
         // A first build has measured nothing yet, whatever a cache holds.
         const stats = w.project_status === 'generating' ? {} : (w.stats || {});

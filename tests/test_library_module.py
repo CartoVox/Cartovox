@@ -686,6 +686,29 @@ def test_library_views_search_filter_and_sort_without_changing_the_source():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_deleting_the_newest_world_does_not_stamp_an_older_one_new():
+    result = _run_library("""
+        const older = {id:'older',name:'Older',ready:true,created_at:100,updated_at:100,stats:{}};
+        const newer = {id:'newer',name:'Newer',ready:true,created_at:200,updated_at:200,stats:{}};
+        const grid = { innerHTML: '', setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [] };
+        const controller = library.create({
+          document: { getElementById: () => null, dispatchEvent() {} },
+          state: {}, elements: { archiveGrid: grid },
+          value: String, figure: String, displayUnit: (unit, value) => String(value),
+        });
+        const stamped = () => (grid.innerHTML.match(/card-new/g) || []).length;
+        controller.render([older, newer]);
+        const both = stamped() === 1 && /Newer <span class="card-new">/.test(grid.innerHTML);
+        controller.render([older]);
+        const afterDelete = stamped();
+        const brandNew = {id:'brand',name:'Brand',ready:true,created_at:300,updated_at:300,stats:{}};
+        controller.render([older, brandNew]);
+        return {both, afterDelete, again: /Brand <span class="card-new">/.test(grid.innerHTML)};
+    """)
+    assert result == {'both': True, 'afterDelete': 0, 'again': True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_an_archived_world_is_only_on_the_archived_shelf_and_offers_restore():
     result = _run_library("""
         const worlds = [

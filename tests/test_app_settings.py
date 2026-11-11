@@ -247,6 +247,10 @@ STATE_OWNERSHIP = {
         "drawing saved since in another window"),
     "fantasymap.activeWorldId": (
         "app-startup.js", RETAIN, "which world is open, not how the app looks"),
+    "cartovox.libraryNewestSeen.v1": (
+        "library.js", RETAIN,
+        "when the newest world the shelf has held was made, so deleting it "
+        "does not stamp an older world New; not how the app looks"),
     "cartovox.movedWorlds.v1": (
         "world-folder.js", RETAIN,
         "where each world whose folder followed its name went, so a draft an "

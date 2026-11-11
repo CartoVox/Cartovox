@@ -2630,6 +2630,7 @@
     "cartovox.largeMapChoices.v1",
     "cartovox.lastJob",
     "cartovox.layoutPreferences.v1",
+    "cartovox.libraryNewestSeen.v1",
     "cartovox.libraryView.v1",
     "cartovox.localDiagnostics.v1",
     "cartovox.localDiagnosticsEnabled.v1",
