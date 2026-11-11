@@ -152,12 +152,16 @@ def _languages(summary: Mapping[str, Any]) -> Dict[str, str]:
     return {str(k): str(v) for k, v in (names.get("languages") or {}).items() if v}
 
 
-def read_world(world_dir: str, *, fingerprint_only=False) -> Dict[str, Any]:
+def read_world(world_dir: str, *, fingerprint_only=False,
+               summary: Optional[Dict[str, Any]] = None,
+               lore: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """One input snapshot for the engine and its freshness proof.
 
     ``fingerprint_only`` remains accepted for callers of the older API, but
     cannot omit fields the engine uses. The saved fingerprint is memoized by
-    all its input file stamps instead.
+    all its input file stamps instead. A caller already holding the saved
+    summary or lore (a lore save, world/population.saved_reference) passes
+    it rather than have 15 MB of JSON read again.
     """
     path = os.path.join(world_dir, "world_data.npz")
     arrays: Dict[str, np.ndarray] = {}
@@ -168,8 +172,10 @@ def read_world(world_dir: str, *, fingerprint_only=False) -> Dict[str, Any]:
                 arrays[key] = np.asarray(data[key])
     if "land" not in arrays or "realm" not in arrays:
         raise ValueError("This world has no saved realms to run history over; rebuild it once first.")
-    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
-    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    if summary is None:
+        summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    if lore is None:
+        lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
     from .manager import saved_world_seed
     from .tongues import specs_from_world_dir
     from .decision_maps import season_weights_for

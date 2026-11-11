@@ -1,6 +1,8 @@
 """A shared agrarian reference population, not a census or a historical claim."""
 from __future__ import annotations
 
+import os
+
 import numpy as np
 
 LABOUR_YIELD = 1.15
@@ -243,12 +245,43 @@ def saved_reference(world_dir, summary, lore):
         # A world saved without realm owners cannot recompute residents;
         # keep its labelled snapshot rather than block a lore or name edit.
         return saved_snapshot('saved reference; archive has no realm owners to recompute from')
-    state = read_world(world_dir)
+    # Reapply may begin with a renamed/pristine lore base. These rows carry
+    # the same physical owners and provide the identities for this save.
+    state = read_world(world_dir, summary=summary, lore=lore)
     if state.get('seed') is None:
         # Old imports may contain fields but no reproducible parcel seed.
         # Do not invent one or prevent an author from editing their lore.
         return None
-    # Reapply may begin with a renamed/pristine lore base. These rows carry
-    # the same physical owners and provide the identities for this save.
-    state.update(summary=summary, lore=lore)
-    return world_reference(state, saved_provinces(world_dir))
+    provinces = saved_provinces(world_dir)
+    # A lore save changes no ground: the reference residents come out as
+    # last time, so the same inputs are not grown from the ground again.
+    # The fingerprint covers the ground, towns, owners and routes; the stamps
+    # cover what else the ground is read from (the wild realms, the farming
+    # cradles), less the three files every lore save writes again.
+    from .freshness import input_stamp
+    from .history_ground import HISTORY_INPUT_FILES
+    beside = tuple(name for name in HISTORY_INPUT_FILES
+                   if name not in ('world_summary.json', 'world_lore.json', 'world.json'))
+    root = os.path.abspath(str(world_dir))
+    key = (root, input_stamp(root, beside), source_fingerprint(state), _provinces_key(provinces))
+    if key not in _REFERENCES:
+        _REFERENCES[key] = world_reference(state, provinces)
+        while len(_REFERENCES) > 4:
+            _REFERENCES.pop(next(iter(_REFERENCES)))
+    return deepcopy(_REFERENCES[key])
+
+
+#: The last few reference residents, by world, ground fingerprint and provinces.
+_REFERENCES: dict = {}
+
+
+def _provinces_key(provinces):
+    import hashlib
+    import json
+    if provinces is None:
+        return None
+    raster, rows = provinces
+    digest = hashlib.sha256(np.ascontiguousarray(raster).tobytes())
+    digest.update(str((raster.shape, raster.dtype)).encode())
+    digest.update(json.dumps(rows, sort_keys=True, default=str).encode())
+    return digest.hexdigest()

@@ -1010,7 +1010,7 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
                           if rename_source_names is not None else names)
     subs = _apply_renames(out, substitution_names, renames)
     if names is not None and substitution_names is not names:
-        _apply_renames(copy.deepcopy(out), names, renames)
+        _apply_renames(out, names, renames)  # reads the lore, renames ``names``
 
     # --- timeline ------------------------------------------------------
     timeline = out.setdefault("timeline", [])
@@ -1264,7 +1264,6 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     # substitution map afterwards silently lost their old export labels.
     names = summary.get("names") or {}
     previous_names = copy.deepcopy(names)
-    generated_for_subs = copy.deepcopy(lore)
     pristine_names = copy.deepcopy(baseline['generated_names'] if baseline['status'] == 'verified'
                                    else load_generated_names(world_dir, summary))
     # Lore was forged AFTER name choices. Raw generated labels cannot find a
@@ -1273,7 +1272,6 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     if baseline["status"] == "verified":
         from .name_reconciliation import apply as reconcile_names
         lore, pristine_names = reconcile_names(world_dir, lore, baseline)
-        generated_for_subs = copy.deepcopy(lore)
 
     # The provinces are the world's division as written beside it (divided
     # again here if the author asked for another size); the armies stand at
@@ -1302,13 +1300,18 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     lore["market_counts"] = (summary.get("lore") or {}).get("market_counts")
     lore["markets"] = generated_markets(lore, summary, division.get("realms") or {}, summary.get("names") or {},
                                         _planet_radius_km(world_dir), world_dir=world_dir)
-    generated_for_subs = copy.deepcopy(lore)
+    # The renames are resolved against the lore as generated, before the
+    # overrides. _canonical_renames and _apply_renames only read a lore (they
+    # rename the registry they are handed), and apply_lore_overrides works on
+    # its own copy, so this lore and the saved one are read as they stand:
+    # each copy of them cost a 6 MB deep copy on every save.
+    generated_for_subs = lore
 
     generated_renames = _canonical_renames(generated_for_subs, ov)
     subs = _apply_renames(generated_for_subs, copy.deepcopy(pristine_names), generated_renames)
     # Export files already carry the previous edit, unlike immutable lore.
     # Include their current labels so a second rename refreshes them as well.
-    current_lore = copy.deepcopy(summary.get("lore") or {})
+    current_lore = summary.get("lore") or {}
     # Resolve aliases once against immutable lore. Looking up an old-name
     # alias in already-renamed lore can otherwise match another realm.
     current_subs = _apply_renames(current_lore, copy.deepcopy(names), generated_renames)
