@@ -592,6 +592,23 @@ def _realm_powers_digest(out_dir: str) -> Optional[str]:
     return _digest_bytes(_canonical(powers).encode()) if powers else None
 
 
+def _sky_moons_digest(out_dir: str) -> Optional[str]:
+    """The extra moons of the world's sky as the tides read them
+    (world/tides.py ``extra_moon_ranges``); None with none."""
+    if not os.path.isfile(os.path.join(out_dir, "sky_scenario.json")):
+        return None
+    from .sky_observatory import load
+    try:
+        moons = load(out_dir)["moons"]
+    except (OSError, ValueError):
+        return None
+    if not moons:
+        return None
+    read = [{key: moon[key] for key in ("name", "mass_lunar", "distance_km", "inclination_deg")}
+            for moon in moons]
+    return _digest_bytes(_canonical(read).encode())
+
+
 def _protection_digest(protection: Any) -> Optional[str]:
     if protection is None:
         return None
@@ -665,6 +682,7 @@ def head_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
         "protection": _protection_digest(protection),
         "files": {name: _author_digest(ctx.out_dir, name) for name in AUTHOR_FILES},
         "realm_powers": _realm_powers_digest(ctx.out_dir),
+        "sky_moons": _sky_moons_digest(ctx.out_dir),
         "referenced": _referenced_files(cfg),
         "continuity": _digest_bytes(_canonical(_continuity_inputs(
             names_before, ctx.story_seed, name_continuity)).encode()),

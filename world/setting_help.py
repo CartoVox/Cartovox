@@ -298,6 +298,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Sky & planet, opened from the Weather drawer: the saved star, orbit
     # and moon drawn as a sky; it saves nothing.
     "sky_observatory": "climate_lab",
+    "moon_stability": "climate_lab",
     # The impact history the sky tool and World facts read; it saves nothing.
     "impact_history": "climate_lab",
     "erosion_lab": "erosion_lab",

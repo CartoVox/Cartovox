@@ -9,6 +9,9 @@ range and intertidal footprint rather than a tide table for a particular day.
 
 from __future__ import annotations
 
+import math
+import os
+
 import numpy as np
 
 from .calendar import is_moonless
@@ -102,6 +105,33 @@ class Tides:
         lunar_amplitude *= 0.75 + 0.25 * abs(np.cos(inclination))
         return float(2.0 * lunar_amplitude), float(2.0 * stellar_amplitude)
 
+    def extra_moon_ranges(self):
+        """The equilibrium range each extra moon of the world's sky raises
+        (``sky_scenario.json``, world/sky_observatory.py), by name: the same
+        tide-raising law as the dominant moon's, R (m / M) (R / d)^3, each
+        doubled from mean sea level to a range and projected by its orbit's
+        inclination. A world whose sky has no extra moons has none."""
+        out_dir = getattr(self.cfg, "out_dir", None)
+        if not out_dir or not os.path.isfile(os.path.join(out_dir, "sky_scenario.json")):
+            return {}
+        from .sky_observatory import load
+        try:
+            moons = load(out_dir)["moons"]
+        except (OSError, ValueError):
+            return {}
+        radius_km = float(self.cfg.radius_km)
+        planet_mass_earth = max(float(self.cfg.gravity) / EARTH_GRAVITY_MS2
+                                * (radius_km / EARTH_RADIUS_KM) ** 2, 1e-9)
+        ranges = {}
+        for moon in moons:
+            distance = max(float(moon["distance_km"]), radius_km * 1.01)
+            amplitude = (radius_km * 1000.0
+                         * (float(moon["mass_lunar"]) * LUNAR_MASS_EARTH / planet_mass_earth)
+                         * (radius_km / distance) ** 3)
+            amplitude *= 0.75 + 0.25 * abs(math.cos(math.radians(float(moon["inclination_deg"]))))
+            ranges[str(moon["name"])] = float(2.0 * amplitude)
+        return ranges
+
     def _moon_mass(self):
         return max(float(getattr(self.cfg, "moon_mass_lunar", 0.0)), 0.0)
 
@@ -156,7 +186,11 @@ class Tides:
             # rise/fall. This layer reports intertidal forcing only.
             stellar_range = 0.0
         host_range = self.host["periodic_range_m"] if self.host else 0.0
-        equilibrium = lunar_range + stellar_range + host_range
+        # Extra moons the author placed in the sky raise tides of their own,
+        # which come into step with the others at springs.
+        extra = self.extra_moon_ranges()
+        extra_range = float(sum(extra.values()))
+        equilibrium = lunar_range + stellar_range + host_range + extra_range
         if not self.enabled:
             equilibrium = 0.0
 
@@ -259,8 +293,16 @@ class Tides:
             # the star's twice-a-day one, as a moon's does on a planet.
             spring = host_range + stellar_range
             neap = abs(host_range - stellar_range)
+        if extra:
+            # Every tide in step at springs; at neaps as far out of step as
+            # they can fall, the largest against all the rest.
+            parts = [host_range if self.host else lunar_range, stellar_range, *extra.values()]
+            spring = float(sum(parts))
+            neap = max(2.0 * max(parts) - spring, 0.0)
         if not self.enabled:
             spring_to_neap = 0.0
+        elif extra:
+            spring_to_neap = float(spring / max(neap, 1e-9)) if neap > 0.0 else None
         elif self.host:
             spring_to_neap = (float(spring / max(neap, 1e-9))
                               if host_range > 0.0 else None)
@@ -292,6 +334,11 @@ class Tides:
             # Enclosed seas the ocean's tide cannot reach, each with its own.
             "inland_seas": closed_basins,
         }
+        if extra:
+            # Said only where the sky holds extra moons, so a world without
+            # them records its tides as it always did.
+            self.stats["extra_moon_equilibrium_range_m"] = {
+                name: (value if self.enabled else 0.0) for name, value in extra.items()}
         if self.host:
             self.stats.update({
                 "host_static_bulge_m": self.host["static_range_m"],

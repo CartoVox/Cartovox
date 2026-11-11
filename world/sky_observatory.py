@@ -41,7 +41,8 @@ OVERVIEW_SHAPE = (180, 360)
 DISC_PIXELS = 360
 STAR_COUNT = 480
 LIMITS = ('Geometric test-body sky; circular moon/companion orbits, no refraction, atmospheric '
-          'extinction, nodal precession, N-body stability or climate/tide changes. Aurora and '
+          'extinction or nodal precession. Moon stability is a short N-body run, and extra moons '
+          'change the tides of the next full build but not the climate. Aurora and '
           'impact zones are authored scenarios, not forecasts. The impact history is drawn from a '
           'size-frequency law and the world\'s air and erosion, not a record of this world\'s past.')
 
@@ -206,9 +207,24 @@ def screen(cfg, moons, mass):
         if b['distance_km'] - a['distance_km'] < 4 * mutual:
             warnings.append(a['name'] + ' / ' + b['name']
                             + ': closely spaced orbits need dynamical analysis')
-    return dict(hill_radius_km=round(hill), warnings=warnings, stability_verified=False,
-                basis='Roche/Hill/mutual-spacing screens only; no long-term stability '
-                      'certification or climate/tide feedback.')
+    # The moons run together, pulling on one another, with the star's tide
+    # (world/moon_stability.py): what the screens cannot see one moon at a time.
+    from .moon_stability import run
+    nbody = run(moons, planet_mass_earth=mass, planet_radius_km=float(cfg.radius_km),
+                star_mass_solar=float(cfg.star_mass_solar), orbit_au=float(cfg.orbital_distance_au),
+                year_days=float(cfg.year_length_days) * float(cfg.day_length_hours) / 24.0,
+                tilt_deg=float(cfg.axial_tilt_deg), hill_km=hill)
+    for event in nbody['events']:
+        warnings.append(f"Unstable set of moons: {event} within "
+                        f"{max(nbody['simulated_days'], 0.1):g} days in an N-body run")
+    return dict(hill_radius_km=round(hill), warnings=warnings,
+                stability_verified=bool(moons) and nbody['stable'] and nbody['complete'],
+                n_body=nbody,
+                basis=f"Roche/Hill/mutual-spacing screens and an N-body run over "
+                      f"{nbody['outer_orbits']:g} orbits of the outermost moon "
+                      f"({nbody['simulated_days']:g} Earth days); not a proof of stability over "
+                      f"the system's age. Extra moons raise the tides of the next full build, "
+                      f"not its climate.")
 
 
 def local_angles(position, observer):
