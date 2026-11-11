@@ -225,6 +225,9 @@
       // What is on screen, for the honesty line.
       host.appState().mapSharpened = entry
         ? { source: entry.source, scale: entry.scale, name: entry.name || '' } : null;
+      // A finer plate asked for: the line says it is coming, since the
+      // first one can take several seconds to re-simulate.
+      host.appState().mapSharpening = state === 'loading';
       if (layer) layer.dataset.state = state;
       if (changed) {
         win.updateMapResolutionBadge?.();

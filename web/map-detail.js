@@ -252,6 +252,8 @@
             ? t(sharpened.source === 'continent' ? 'One cell = {pixels} px, continent map ground'
               : sharpened.source === 'region' ? 'One cell = {pixels} px, region map ground'
                 : 'One cell = {pixels} px, sharpened {scale}×', values)
+            : cellPixels >= 2 && state.mapSharpening
+              ? t('One cell = {pixels} px, sharpening…', values)
             : cellPixels >= 2
               ? t(drawn.classEdges ? 'One cell = {pixels} px, magnified, edges smoothed'
                 : 'One cell = {pixels} px, magnified', values)

@@ -113,6 +113,25 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
 
     # The whole world on screen is not a close look.
     _aim(page, 0.42, 0.45, 1, wanted='unavailable')
+    # While a plate is being made, the resolution line says it is coming.
+    held, released = [], []
+
+    def hold(route):
+        if released:
+            route.continue_()
+        else:
+            held.append(route)
+
+    page.route('**/downscale/sharpen?*', hold)
+    page.evaluate(CENTRE, [0.42, 0.45, 6])
+    page.wait_for_function("() => ['loading', 'unavailable'].includes(AtlasMapSharpen.instance.status().state)"
+                           " && AtlasMapSharpen.instance.status().reason !== 'coarse'", timeout=60_000)
+    if page.evaluate('AtlasMapSharpen.instance.status().state') == 'loading':
+        expect(page.locator('#map-resolution-summary')).to_contain_text('sharpening')
+    released.append(True)
+    for route in held:
+        route.continue_()
+    page.unroute('**/downscale/sharpen?*', hold)
     # Zoomed in, the view is sharpened without anything to click, and the
     # card has nothing to offer.
     zoom = _sharpened(page, 0.42, 0.45, 6)

@@ -6253,6 +6253,7 @@
     "One cell = {pixels} px, magnified, edges smoothed": "Une case = {pixels} px, agrandie, bords lissés",
     "One cell = {pixels} px, region map ground": "Une case = {pixels} px, terrain de la carte de région",
     "One cell = {pixels} px, sharpened {scale}×": "Une case = {pixels} px, affinée {scale}×",
+    "One cell = {pixels} px, sharpening…": "Une case = {pixels} px, affinage…",
     "One colour per plate; unpainted ground joins the nearest.": "Une couleur par plaque ; le sol non peint rejoint la plus proche.",
     "One compact continent leaves fewer separate seas for rival sea powers.": "Un continent compact laisse moins de mers séparées pour des puissances maritimes rivales.",
     "One conservative Smooth stroke through the densest hairpins is drawn for you; the rebuild reroutes the whole drainage network.": "Un trait Lisser mesuré à travers les épingles les plus denses est tracé pour vous ; la régénération retrace tout le réseau de drainage.",

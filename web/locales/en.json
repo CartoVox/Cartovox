@@ -6253,6 +6253,7 @@
     "One cell = {pixels} px, magnified, edges smoothed": "One cell = {pixels} px, magnified, edges smoothed",
     "One cell = {pixels} px, region map ground": "One cell = {pixels} px, region map ground",
     "One cell = {pixels} px, sharpened {scale}×": "One cell = {pixels} px, sharpened {scale}×",
+    "One cell = {pixels} px, sharpening…": "One cell = {pixels} px, sharpening…",
     "One colour per plate; unpainted ground joins the nearest.": "One colour per plate; unpainted ground joins the nearest.",
     "One compact continent leaves fewer separate seas for rival sea powers.": "One compact continent leaves fewer separate seas for rival sea powers.",
     "One conservative Smooth stroke through the densest hairpins is drawn for you; the rebuild reroutes the whole drainage network.": "One conservative Smooth stroke through the densest hairpins is drawn for you; the rebuild reroutes the whole drainage network.",
