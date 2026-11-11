@@ -173,8 +173,12 @@ def test_matching_filters_survive_readings_and_include_previously_folded_suggest
 @pytest.mark.viewports('desktop',reason='All viewports share review filtering and the language runtime.')
 def test_completion_review_translates_filter_controls_and_setup_guidance(atlas_page,tmp_path):
     page=_describe(atlas_page)
-    page.locator('#brief-thesis').fill('tides off, moon mass 2 lunar masses')
+    # The filters show once the reading holds more ideas than it shows at once
+    # (2f40a13b1), so this reading has five.
+    page.locator('#brief-thesis').fill('tides off, moon mass 2 lunar masses, day length 30 hours, '
+                                       'town spacing 100 miles, mountain height 26,000 ft')
     page.locator('[data-setup-check="tides_disabled"]').wait_for()
+    page.locator('#brief-suggestion-search').wait_for()
     messages=json.loads((Path(__file__).parents[2]/'web/locales/de.json').read_text())['messages']
     page.locator('[data-app-settings-launcher]:visible').click();page.locator('#interface-language').select_option('de')
     page.wait_for_function('document.documentElement.lang==="de"');page.locator('[data-app-settings-close]').click()
