@@ -216,7 +216,9 @@ def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
     cell of the edit and the channels below it); outside it the ground is the
     saved ground to the byte. Returns the ground, a record (None when the
     world has no erosion passes) and the river lines' valley cut when there
-    are lines (``saved_cut`` outside the footprint).
+    are lines (``saved_cut`` outside the footprint). ``land`` is one mask
+    for both runs, or (the saved world's, the edited world's) when the edit
+    moves the coast.
     """
     from .feature_edits import configure_hydrology_feature_removals
     from .hydrology import Hydrology
@@ -228,16 +230,17 @@ def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
     # world's (a crater that keeps its lake is held only in the edited one).
     saved_held, edited_held = (protection if isinstance(protection, tuple)
                                else (protection, protection))
+    saved_land, edited_land = land if isinstance(land, tuple) else (land, land)
 
-    def run(height, operations, held):
+    def run(height, operations, held, land):
         water = Hydrology(grid, cfg, height, land, None, None, sealed=sealed,
                           terrain_protection=held)
         configure_hydrology_feature_removals(grid, water, operations)
         water.run(erosion_passes=passes, water=False)
         return water.elev, getattr(water, "line_valley_cut_m", None)
 
-    before, _cut = run(unworn, removals[0], saved_held)
-    after, edited_cut = run(unworn + delta, removals[1], edited_held)
+    before, _cut = run(unworn, removals[0], saved_held, saved_land)
+    after, edited_cut = run(unworn + delta, removals[1], edited_held, edited_land)
     footprint = np.asarray(footprint, dtype=bool)
     change = after - before
     kept = np.where(footprint, change, 0.0)
@@ -285,8 +288,11 @@ def glaciate_again(grid, cfg, glacial, unworn: np.ndarray, delta: np.ndarray,
     The edit takes the difference inside ``footprint``; so do the ice's own
     fields. Returns (the edit as the passes then read it, the ice age's
     fields, a record), or ``LocalUnavailable`` when the glaciers would cut
-    or fill a fjord the saved world does not have."""
+    or fill a fjord the saved world does not have. ``land`` is one mask for
+    both runs, or (the saved world's, the edited world's) when the edit
+    moves the coast."""
     from .glaciation import Glaciation
+    land_before, land_after = land if isinstance(land, tuple) else (land, land)
     footprint = np.asarray(footprint, dtype=bool)
     if (glacial is None or not np.any(delta)
             or not bool(getattr(cfg, "glaciation_enabled", True))
@@ -304,9 +310,9 @@ def glaciate_again(grid, cfg, glacial, unworn: np.ndarray, delta: np.ndarray,
         ice_fraction=getattr(climate, "ice_fraction", None))
     if edited.ice_fraction is None:
         del edited.ice_fraction
-    before = Glaciation(grid, cfg, pre, land, climate, tectonics=tectonics,
+    before = Glaciation(grid, cfg, pre, land_before, climate, tectonics=tectonics,
                         terrain_protection=protection[0], held=held).run()
-    after = Glaciation(grid, cfg, pre + delta, land, edited, tectonics=tectonics,
+    after = Glaciation(grid, cfg, pre + delta, land_after, edited, tectonics=tectonics,
                        terrain_protection=protection[1], held=held)
     after.held_flux_scale = getattr(before, "flux_scale", None)
     after.run()
@@ -969,6 +975,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # and on the saved ground for the saved one, whose craters were held so.
     from .craters import hold_kept
     from .crisp_coasts import hold as hold_crisp_edges
+    from .edit_influence import coast_moved
     wear_protection = hold_crisp_edges(
         grid, nudges, unworn + worn_delta,
         hold_kept(grid, nudges, unworn + worn_delta, ctx.terrain_protection))
@@ -980,6 +987,24 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # The land the full rebuild's erosion and repair read: before the fans
     # were built and before the sea drowned its valleys.
     read_land = (land & ~fan & ~built_up) | formed
+    # A coast the edit moves (world/edit_influence.py lets it through when
+    # no landmass, strait or sea is made or closed): the land the edited
+    # world's ice, erosion and repair read is the saved land with the cells
+    # the edit raises out of the sea or sinks under it, read on the ground
+    # those passes read, as a full rebuild reads the land straight after
+    # the sculpt (override.py). The saved world's own runs keep the saved
+    # land. Sea floor under a delta or a barrier is left to the refusal below.
+    saved_read_land = read_land
+    hidden = fan | built_up
+
+    def coast_after(ground_edit):
+        near = _dilate(ground_edit != 0, 1) & ~hidden
+        gained, lost = coast_moved(grid, unworn, ground_edit)
+        return gained & near, lost & near
+
+    gained, lost = coast_after(worn_delta)
+    read_land = (saved_read_land | gained) & ~lost
+    edited_land = (land | gained) & ~lost
     if np.any((unworn + worn_delta > 0.0) & (worn_delta != 0) & ~read_land):
         # A delta or a barrier stands on the sea floor it was built on.
         # Raised out of the sea, that floor is new coast under it, and the
@@ -993,15 +1018,21 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     stage(0.07, "the last ice age and erosion wear the edit")
     glacial = saved.glacial
     worn_delta, glacial, record_ice = glaciate_again(
-        grid, cfg, saved.glacial, unworn, worn_delta, land,
+        grid, cfg, saved.glacial, unworn, worn_delta, (land, edited_land),
         on_first_climate(saved.clim, getattr(hyd_saved, "first_climate", None)), masks["water"],
         tectonics=saved.tec, protection=(saved_protection, wear_protection),
         held=None if sealed is None else np.asarray(sealed, dtype=bool))
     if record_ice is not None and record_ice["cells_worn"]:
         step(f"  ice age: the edited ground worn again on {record_ice['cells_worn']} cells "
              f"(down by up to {record_ice['lowered_m']:,.0f} m)")
+    if gained.any() or lost.any():
+        # The coast as the ice left the edit.
+        gained, lost = coast_after(worn_delta)
+        read_land = (saved_read_land | gained) & ~lost
+        edited_land = (land | gained) & ~lost
     before, record_wear, line_cut = wear(
-        grid, cfg, unworn, worn_delta, saved_before, read_land, masks["water"],
+        grid, cfg, unworn, worn_delta, saved_before, (saved_read_land, read_land),
+        masks["water"],
         sealed=sealed, protection=(saved_protection, wear_protection),
         removals=(stored.get("feature_removals", []), feature_removals),
         saved_cut=getattr(hyd_saved, "line_valley_cut_m", None))
@@ -1109,7 +1140,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # mouths there, as a full rebuild builds them (world/delta_building.py);
     # the water is routed on that ground once, as the full rebuild routes
     # the mouths its deltas and drowned valleys are read from.
-    saved_land = land
+    saved_land, land = land, edited_land
     saved_cut_ground = (saved_repaired + saved_incision).astype(np.float32)
     built_deltas, fans_now, fans_record = saved_fans, fan, None
     delta_published = (saved.published or {}).get("delta_building")
@@ -1122,10 +1153,11 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     routed = None
     references = []
 
-    def mouths_routing(height):
+    def mouths_routing(height, ground_land=None):
         # Read for its mouths and channels only (override.py routes the
         # same way): its rivers are not drawn.
-        water = hydrology(height, read_land, saved.clim, [])
+        water = hydrology(height, read_land if ground_land is None else ground_land,
+                          saved.clim, [])
         water.draw_courses = False
         return water.run(erosion_passes=0)
 
@@ -1134,7 +1166,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         # climate: what the edit changed of them. Routed once, for the deltas
         # and the coastal deposits.
         if not references:
-            references.append(mouths_routing(saved_cut_ground.astype(np.float64)))
+            references.append(mouths_routing(saved_cut_ground.astype(np.float64),
+                                             saved_read_land))
         return references[0]
 
     stage(0.55, "routing the rivers to the deltas at their mouths")
@@ -1220,7 +1253,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         ground = np.where(formed, old_elev, ground)
         forms_published = (saved.published or {}).get("coastal_forms")
         if fans_now is not fan:
-            land = (saved_land & ~fan) | fans_now
+            land = (edited_land & ~fan) | fans_now
             if np.array_equal(land, saved_land):
                 land = saved_land
     # The barriers, lagoons, spits and reefs are laid out again on the coast
@@ -1283,7 +1316,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                                          for key in ("last_land", "mouth"))]
             before_rise = old_elev - saved_change - saved_form
             drowned_saved = drown_again(
-                cfg, grid, reference_routing(), before_rise, read_land | fan, old_elev,
+                cfg, grid, reference_routing(), before_rise, saved_read_land | fan, old_elev,
                 saved_form, region, taken, blocked=saved_protected, built_deltas=saved_fans,
                 glacial_intensity=getattr(glacial, "intensity", None))
             reference_coast = SimpleNamespace(

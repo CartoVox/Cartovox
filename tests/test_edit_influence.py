@@ -150,10 +150,20 @@ def test_the_sea_floor_a_sculpt_moves_is_in_the_water_footprint(world):
     assert not (result.masks["height"] & ~result.masks["water"]).any()
 
 
-def test_an_edit_that_moves_the_coast_is_full(world):
-    result = _influence(world, _hill(16, 45, delta=-2500.0, radius=150.0))
+def test_an_edit_that_moves_the_coast_far_is_full(world):
+    result = _influence(world, _hill(16, 45, delta=-2500.0, radius=700.0))
     assert result.report["decision"] == "full"
     assert "coast" in [row["code"] for row in result.report["blockers"]]
+
+
+def test_a_bay_cut_into_the_coast_does_not_need_the_whole_planet(world):
+    # The coast moves on a cell or two and no landmass or sea is made or
+    # closed: the ocean currents a local rebuild holds stand
+    # (docs/scientific-evidence/local-coasts-2-2026-11-11).
+    result = _influence(world, _hill(16, 45, delta=-2500.0, radius=150.0))
+    assert "coast" not in [row["code"] for row in result.report["blockers"]]
+    assert any("the coast moves on" in reason
+               for reason in result.report["components"]["water"]["reasons"])
 
 
 def test_an_earlier_terrain_edit_changed_is_full(world):

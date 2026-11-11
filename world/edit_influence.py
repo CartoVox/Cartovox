@@ -35,9 +35,12 @@ can carry it:
 
 The decision is "local" when the footprint covers less than
 :data:`LOCAL_LAND_SHARE` of the land and nothing in the batch reaches the
-whole planet (a coast moved, ice grown or melted, ground the ice age's
-glaciers wore, a placed climate, an earlier edit changed, a world whose
-saved ground cannot be read back).
+whole planet (a coast moved far, or into a new or joined landmass or an
+opened or closed strait, ice grown or melted, ground the ice age's
+glaciers wore beside a fjord, a placed climate, an earlier edit changed, a
+world whose saved ground cannot be read back). A coast moved a little along
+its length is rebuilt locally on the land a full rebuild reads after the
+sculpt (:func:`coast_reason`, world/local_rebuild.py).
 """
 
 from __future__ import annotations
@@ -69,6 +72,45 @@ FJORD_TROUGH_DENSITY = 0.5
 FJORD_TROUGH_REACH_KM = 200.0
 #: The smallest height change a cell counts as changed (world/sculpt_preview).
 CHANGE_EPSILON_M = 0.05
+#: The most coast an edit may move and still be rebuilt locally, km² of
+#: cells raised out of the sea or sunk under it (:func:`coast_reason`).
+COAST_LOCAL_MAX_KM2 = 150_000.0
+
+
+def coast_moved(grid, elevation: np.ndarray, delta: np.ndarray
+                ) -> Tuple[np.ndarray, np.ndarray]:
+    """The cells ``delta`` raises out of the sea and sinks under it: (gained, lost)."""
+    from .sea_basins import land_mask
+    before = land_mask(grid, elevation)
+    after = land_mask(grid, np.asarray(elevation, dtype=np.float64) + delta)
+    return after & ~before, before & ~after
+
+
+def coast_reason(grid, before: np.ndarray, gained: np.ndarray,
+                 lost: np.ndarray) -> Optional[Text]:
+    """Why a coast the edit moves needs the whole planet solved, or None.
+
+    The ocean's currents are solved over the whole sea, and a local rebuild
+    holds the saved ones (world/local_climate.py). A coast moved a little
+    along its length leaves them as they were within the far field a full
+    rebuild moves anyway; a new or joined landmass, or a strait or sea opened
+    or closed, routes the currents another way, and so does a coast moved
+    over more than :data:`COAST_LOCAL_MAX_KM2`
+    (docs/scientific-evidence/local-coasts-2-2026-11-11)."""
+    from .sea_basins import water_components
+    if float(grid.cell_area_km2[gained | lost].sum()) > COAST_LOCAL_MAX_KM2:
+        return Text("the edit moves the coast, which reaches the ocean currents "
+                    "and the planet's air")
+    after = (before | gained) & ~lost
+    for mask_before, mask_after, text in (
+            (before, after, "the edit makes, joins or splits a landmass, which the ocean "
+                            "currents and the planet's air answer"),
+            (~before, ~after, "the edit opens or closes a strait or a sea, which the ocean "
+                              "currents answer")):
+        if (len(water_components(grid, mask_before)[1])
+                != len(water_components(grid, mask_after)[1])):
+            return Text(text)
+    return None
 
 
 def _changes(stored: Mapping[str, Any], effective: Mapping[str, Any]
@@ -347,11 +389,14 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
     reasons = {"water": [], "climate": [], "ground": []}
     if height.any():
         reasons["water"].append(f"{int(height.sum())} cells change height")
-        before_land = land_mask(grid, elevation)
-        after_land = land_mask(grid, new_elevation)
-        if not np.array_equal(before_land, after_land):
-            block("coast", Text("the edit moves the coast, which reaches the ocean currents "
-                                "and the planet's air"))
+        gained, lost = coast_moved(grid, elevation, delta)
+        if gained.any() or lost.any():
+            reason = coast_reason(grid, land_mask(grid, elevation), gained, lost)
+            if reason is not None:
+                block("coast", reason)
+            else:
+                reasons["water"].append(
+                    f"the coast moves on {int(gained.sum() + lost.sum())} cells")
     removals = changes["feature_removals"]
     for op in removals["added"] + removals["changed"] + removals["removed"]:
         if str(op.get("domain") or "") not in ("hydrology", "ecology"):

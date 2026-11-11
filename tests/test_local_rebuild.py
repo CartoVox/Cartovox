@@ -247,6 +247,91 @@ def test_a_new_river_line_rebuilds_locally_and_cuts_its_valley(worlds):
     assert float(np.mean((saved - local)[cells])) > 5.0
 
 
+def _coast_edit(built: Path):
+    """A coastal lowland sunk 250 m, moving the coast without making or
+    closing a landmass or a sea, that the analysis rebuilds locally."""
+    from world.edit_influence import analyse
+    with np.load(built / "world_data.npz") as saved:
+        land = saved["land"].astype(bool)
+        elevation = saved["elevation"].astype(float)
+        # Ground the ice age wore can rebuild whole for its fjords.
+        ice = (saved["ice_fraction"] > 0) | (saved["glacial_intensity"] > 0.01)
+    h, w = land.shape
+    sea = ~land
+    coast = land & (np.roll(sea, 1, 0) | np.roll(sea, -1, 0)
+                    | np.roll(sea, 1, 1) | np.roll(sea, -1, 1))
+    rows, cols = np.nonzero(coast & (elevation < 400) & ~ice)
+    for row, col in zip(rows[::7], cols[::7]):
+        lat = 90.0 - (row + 0.5) * 180.0 / h
+        if abs(lat) > 62:
+            continue
+        edits = {"elevation_nudges": [{
+            "id": "edit_local_coast", "lat": lat, "lon": -180.0 + (col + 0.5) * 360.0 / w,
+            "radius_km": 160.0, "mode": "delta", "delta_m": -250.0, "strength": 1.0,
+            "aspect": 1.0, "bearing_deg": 0.0}]}
+        report = analyse(str(built), {}, edits, check_saved_ground=False).report
+        moved = [int(found.group(1)) for reason in report["components"]["water"]["reasons"]
+                 for found in [re.search(r"the coast moves on (\d+) cells", reason)] if found]
+        if report["decision"] == "local" and moved and moved[0] >= 2:
+            return edits
+    pytest.skip("no coastal lowland on this world moves the coast locally")
+
+
+def test_an_edit_that_moves_the_coast_rebuilds_locally_on_a_full_rebuilds_land(worlds):
+    """Edits beside the sea used to rebuild the whole world because the coast
+    moved; a coast moved without making or closing a landmass or a sea is
+    rebuilt around the edit, on the land a full rebuild reads after it."""
+    edits = _coast_edit(worlds.built)
+    world, log, captured = _rebuild(worlds.built, worlds.root / "coast", edits, True)
+    assert "solves that area again" in log and "not possible" not in log, log[-2000:]
+    full, _full_log, _ = _rebuild(worlds.built, worlds.root / "coast-full", edits, False)
+    names = ("land", "precip_annual", "elevation")
+    saved, local, whole = (_fields(w, *names) for w in (worlds.built, world, full))
+    assert not np.array_equal(saved["land"], whole["land"])
+    assert np.array_equal(local["land"], whole["land"])
+    outside = ~_footprint(worlds.built, edits, captured).masks["ground"]
+    for name in names:
+        assert np.array_equal(saved[name][outside], local[name][outside]), name
+    from world.scientific_validation import validate_saved_world
+    checked = validate_saved_world(world)
+    assert checked["passed"] and checked["integrity_passed"]
+    assert checked["counts"]["error"] == 0
+
+
+def test_a_coast_moved_into_a_new_landmass_or_strait_rebuilds_the_whole_world():
+    from world.edit_influence import COAST_LOCAL_MAX_KM2, coast_reason
+    from world.sphere import Grid
+    grid = Grid(360, 180, 6371.0)
+    land = np.zeros((180, 360), dtype=bool)
+    land[40:80, 50:100] = True
+    land[40:80, 110:150] = True
+    none = np.zeros_like(land)
+    # A bay cut into a coast: no landmass or sea made or closed.
+    bay = none.copy()
+    bay[40, 60] = True
+    assert coast_reason(grid, land, none, bay) is None
+    # Ground raised between two landmasses joins them.
+    isthmus = none.copy()
+    isthmus[60, 100:110] = True
+    assert "landmass" in coast_reason(grid, land, isthmus, none)
+    # An island raised out of the open sea is a landmass of its own.
+    island = none.copy()
+    island[15, 200] = True
+    assert "landmass" in coast_reason(grid, land, island, none)
+    # A channel cut through the ring round an inland sea opens a strait.
+    ringed = land.copy()
+    ringed[100:130, 200:240] = True
+    ringed[105:125, 205:235] = False
+    strait = none.copy()
+    strait[110, 200:205] = True
+    assert "strait" in coast_reason(grid, ringed, none, strait)
+    # A coast moved over more than the far field holds is solved whole.
+    wide = none.copy()
+    wide[40:80, 50] = True
+    assert float(grid.cell_area_km2[wide].sum()) > COAST_LOCAL_MAX_KM2
+    assert "ocean currents" in coast_reason(grid, land, none, wide)
+
+
 def test_a_stroke_from_a_finer_map_keeps_its_mean_where_it_was_painted(worlds):
     """A stroke painted on a region map folds into the world as its mean over
     its world cell. The world's wear leaves it (the region erodes its
