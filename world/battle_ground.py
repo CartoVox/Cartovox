@@ -10,8 +10,9 @@ spring, and the houses of a settlement along its road. It reads the world
 The sheet stands for a few hundred feet, far smaller than a world cell, so
 this is a reading of what such a place is like rather than a survey of it:
 a river 170 metres wide is drawn as a broad river, not at its true width.
-In a region world the region map's own finer cell under the place is read
-for its biome, tree cover, rock and temperatures where it has been built.
+Where a region map built in the world covers the place (a region world's
+home region or any other), the finest one's own cell under the place is
+read for its biome, tree cover, rock and temperatures.
 A season can be chosen: winter brings snow and ice where the place is cold
 enough, spring mud, autumn turning leaves. The same scene, place and season
 always give the same layout.
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import random
 from typing import Any, Dict, List
 
@@ -305,21 +307,43 @@ def layout(ground: Dict[str, Any], seed: str, season: Any = None) -> Dict[str, A
     return {"background": background, "objects": sheet.objects, "reading": said}
 
 
+def _built_regions(folder: Any) -> List[tuple]:
+    """Every (region, level) of the world whose region map has been built."""
+    from . import region_maps as rm
+    from .region_generation import build_path
+    root = rm.regions_dir(str(folder))
+    out = []
+    for rid in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        for level in rm.LEVEL_ORDER:
+            if os.path.isfile(build_path(str(folder), rid, level)):
+                out.append((rid, level))
+    return out
+
+
 def _finer(folder: Any, lat: float, lon: float) -> Dict[str, Any] | None:
-    """The region map's own cell under the place, in a region world whose
-    region has been built; None anywhere else."""
-    from . import region_worlds
+    """The finest region map's own cell under the place: of every region of
+    the world built at any level whose ground covers it (a region world's
+    home region, or any other region map built in the world), the one with
+    the smallest cells. None where no built region map covers it."""
+    from . import region_maps as rm
     from .region_views import _plan, read_cell
-    try:
-        home = region_worlds.home(str(folder))
-        plan, _record = _plan(str(folder), home["region"], home.get("level") or "standard")
-    except (FileNotFoundError, ValueError, KeyError):
-        return None
-    fx, fy = plan["steps"][-1].frame.fractions(lat, lon)
-    fx, fy = float(fx), float(fy)
-    if not (0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0):
-        return None
-    return read_cell(str(folder), home["region"], home.get("level") or "standard", fx, fy)
+    best = None
+    for rid, level in _built_regions(folder):
+        try:
+            plan, _record = _plan(str(folder), rid, level)
+            fx, fy = (float(v) for v in plan["steps"][-1].frame.fractions(lat, lon))
+            if not (0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0):
+                continue
+            cell = read_cell(str(folder), rid, level, fx, fy)
+        except (OSError, ValueError, KeyError, IndexError, rm.RegionError):
+            # A frame's corner outside the region's tiles, or a level
+            # whose build is incomplete: it does not cover the place.
+            continue
+        if cell.get("edge"):
+            continue
+        if best is None or float(cell.get("cell_km") or 1e9) < float(best.get("cell_km") or 1e9):
+            best = cell
+    return best
 
 
 def refine(ground: Dict[str, Any], fine: Dict[str, Any] | None) -> Dict[str, Any]:

@@ -90,3 +90,30 @@ def test_a_region_maps_finer_cell_overrides_the_world_cell():
     assert any(row["kind"] == "tree" for row in objects_of(result))
     assert battle_ground.refine(ground, {"land": False}) is ground
     assert battle_ground.refine(ground, None) is ground
+
+
+def test_the_finest_region_map_covering_the_place_is_read_whichever_region_it_is(monkeypatch, tmp_path):
+    """Not only a region world's home region: any region map built in the
+    world that covers the place, the finest first."""
+    from world import region_views
+
+    class Frame:
+        def __init__(self, west, east):
+            self.west, self.east = west, east
+
+        def fractions(self, lat, lon):
+            return (lon - self.west) / (self.east - self.west), 0.5
+
+    frames = {"home": Frame(0, 10), "coast": Frame(20, 30), "valley": Frame(22, 24)}
+    sizes = {("home", "standard"): 2.0, ("coast", "standard"): 1.0, ("valley", "high"): 0.25}
+    monkeypatch.setattr(battle_ground, "_built_regions", lambda _folder: list(sizes))
+    monkeypatch.setattr(region_views, "_plan", lambda _folder, rid, _level: (
+        {"steps": [type("Step", (), {"frame": frames[rid]})()]}, {}))
+    monkeypatch.setattr(region_views, "read_cell", lambda _folder, rid, level, fx, fy: {
+        "region": rid, "land": True, "cell_km": sizes[(rid, level)]})
+    assert battle_ground._finer(tmp_path, 0, 23)["region"] == "valley"
+    assert battle_ground._finer(tmp_path, 0, 27)["region"] == "coast"
+    assert battle_ground._finer(tmp_path, 0, 5)["region"] == "home"
+    assert battle_ground._finer(tmp_path, 0, 15) is None
+    monkeypatch.undo()
+    assert battle_ground._built_regions(tmp_path) == []
