@@ -1916,7 +1916,37 @@ def drawn_rivers(result: Mapping[str, Any]) -> Optional[np.ndarray]:
     gy, gx = np.gradient(np.asarray(filled, dtype=float))
     flat = np.hypot(gx, gy) < FLAT_M_PER_CELL
     threshold = max(float(result.get("channel_threshold_km2") or 1.0), 1e-6)
-    return rivers & ~(flat & (np.asarray(flow, dtype=float) < SHEET_FLOW_RIVER * threshold))
+    kept = rivers & ~(flat & (np.asarray(flow, dtype=float) < SHEET_FLOW_RIVER * threshold))
+    receiver = result.get("receiver")
+    if receiver is None:
+        return kept
+    # A river drawn above a flat runs on across it, and one drawn below a
+    # flat comes down its largest channel across it: left out cell by cell,
+    # a river crossing a low coast's flats was drawn as pieces with gaps.
+    out = kept.ravel().copy()
+    river = rivers.ravel()
+    target = np.asarray(receiver).ravel()
+    gathered = np.asarray(flow, dtype=float).ravel()
+    donors = np.flatnonzero(river & (target >= 0))
+    donors = donors[river[target[donors]]]
+    donors = donors[np.lexsort((gathered[donors], target[donors]))]
+    largest = np.full(river.size, -1, dtype=np.int64)
+    largest[target[donors]] = donors
+    hidden_above = np.zeros(river.size, dtype=bool)
+    hidden_above[target[donors]] = ~out[donors]
+    for foot in np.flatnonzero(out & hidden_above).tolist():
+        if out[largest[foot]]:
+            continue
+        cursor = int(largest[foot])
+        while cursor >= 0 and not out[cursor]:
+            out[cursor] = True
+            cursor = int(largest[cursor])
+    for head in np.flatnonzero(out).tolist():
+        cursor = int(target[head])
+        while cursor >= 0 and river[cursor] and not out[cursor]:
+            out[cursor] = True
+            cursor = int(target[cursor])
+    return out.reshape(rivers.shape)
 
 
 def river_lines(result: Mapping[str, Any], threshold_km2: float = 0.0) -> list:

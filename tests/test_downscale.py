@@ -579,6 +579,36 @@ def test_a_windows_lakes_are_the_worlds_with_their_own_shores_and_no_rivers_in_t
     assert not ds.drawn_rivers(result)[lake].any()
 
 
+def test_a_river_drawn_above_a_flat_runs_on_across_it_and_sheets_stay_hidden():
+    # West of column 5 the ground falls, lies level on rows 5-6 and falls
+    # again to the sea on row 11; east of it, it lies level from row 4 to
+    # the sea. A river down column 2 crosses the flat; one down column 3
+    # starts on it; a sheet channel down column 7 never leaves it.
+    shape = (12, 12)
+    row = np.arange(12)[:, None].astype(float)
+    falling = np.where(row < 4, 100.0 - 10.0 * row,
+                       np.where(row < 8, 60.0, 60.0 - 10.0 * (row - 7)))
+    level = np.where(row < 4, 100.0 - 10.0 * row, 60.0)
+    filled = np.where(np.arange(12)[None, :] < 5, falling, level)
+    land = np.ones(shape, dtype=bool)
+    land[11, :] = False
+    rivers = np.zeros(shape, dtype=bool)
+    receiver = np.full(shape, -1, dtype=np.int64)
+    for col, top in ((2, 0), (3, 5), (7, 5)):
+        for r in range(top, 11):
+            rivers[r, col] = True
+            receiver[r, col] = (r + 1) * 12 + col
+    result = {"is_river": rivers, "lake": np.zeros(shape, dtype=bool), "land": land,
+              "filled_elevation": filled, "flow_accumulation_km2": np.where(rivers, 1.0, 0.0),
+              "channel_threshold_km2": 1.0, "receiver": receiver}
+    drawn = ds.drawn_rivers(result)
+    # The river is whole from its source to the sea, and the one below the
+    # flat comes down its channel across it.
+    assert drawn[:11, 2].all() and drawn[5:11, 3].all()
+    # A sheet channel on the flat stays hidden.
+    assert not drawn[:, 7].any()
+
+
 def _basin_window(seed=23):
     """A plain round a wide shallow basin, re-simulated at 8x: the fill
     floods the basin's floor into one level hollow."""
