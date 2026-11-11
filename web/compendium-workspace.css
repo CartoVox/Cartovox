@@ -565,3 +565,16 @@
   #compendium-print-root :is(.ms-section, .gazetteer-az-letter) { break-inside: avoid-page; }
 }
 }
+
+/* "Main page:" under each entry of a long category page (gazetteer.js hatnotes). */
+@layer workspaces {
+  #app #tab-dossier .codex-hatnote {
+    margin: calc(0px - var(--space-2)) 0 var(--space-3); padding-left: var(--space-3);
+    color: var(--ink-3); font: italic var(--text-sm)/1.5 var(--serif);
+  }
+  .codex-hatnote-link {
+    padding: 0; border: 0; border-bottom: 1px solid var(--accent-dim); background: none;
+    color: var(--accent); font: inherit; font-style: normal; cursor: pointer;
+  }
+  .codex-hatnote-link:hover { color: var(--ink); }
+}

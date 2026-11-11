@@ -519,6 +519,8 @@
   /* A–Z pages above this many entries are a list, not a book: the print
      of every page of a kind stops here. */
   const PRINT_KIND_LIMIT = 80;
+  /* How long a print waits for its pictures. */
+  const PRINT_WAIT_MS = 4000;
 
   /* The first section, when it is facts alone, moves into the infobox. */
   function infoboxSection(dossier) {
@@ -1250,7 +1252,13 @@
         win.removeEventListener?.('afterprint', finish);
       };
       win.addEventListener?.('afterprint', finish);
-      await Promise.all([...root.querySelectorAll('img')].map(img => img.decode?.().catch(() => {})));
+      // A lazy picture in a hidden copy never loads: load them all now, and
+      // print after a few seconds whatever has not arrived.
+      const pictures = [...root.querySelectorAll('img')].map(img => {
+        img.loading = 'eager';
+        return img.decode?.().catch(() => {});
+      });
+      await Promise.race([Promise.all(pictures), new Promise(done => win.setTimeout(done, PRINT_WAIT_MS))]);
       win.print?.();
       return root;
     }
@@ -1459,10 +1467,40 @@
       return `${map}<div class="compendium-home-side">${featuredHtml}${recent}${browse}</div>`;
     }
 
+    /* The long category pages (every realm on one page) point each entry at
+       its own page, as an encyclopedia's "Main article" line does. */
+    const HATNOTE_KINDS = Object.freeze({ realms: 'realms', cultures: 'cultures', places_of_power: 'powers' });
+
+    function hatnotes(target, name) {
+      const rows = (view.index?.entries || []).filter(row => row.kind === HATNOTE_KINDS[name]);
+      if (!rows.length) return;
+      for (const heading of target.querySelectorAll?.('h2') || []) {
+        if (heading.nextElementSibling?.classList?.contains?.('codex-hatnote')) continue;
+        const text = String(heading.textContent || '').trim();
+        const row = rows.filter(item => item.name && text.startsWith(item.name))
+          .sort((a, b) => b.name.length - a.name.length)[0];
+        if (!row) continue;
+        const note = doc.createElement('p');
+        note.className = 'codex-hatnote';
+        note.innerHTML = `${escapeHtml(t('Main page:'))} <button type="button" class="codex-hatnote-link" data-compendium-open="${escapeHtml(row.id)}">${escapeHtml(row.name)}</button>`;
+        heading.after(note);
+      }
+    }
+
     function decoratePage(target, name) {
-      if (name !== 'overview' || state.codexSearchQuery || !target) return;
+      if (state.codexSearchQuery || !target) return;
       const worldId = forWorld();
       if (!worldId) return;
+      if (HATNOTE_KINDS[name]) {
+        if (!indexStale(worldId)) hatnotes(target, name);
+        else {
+          loadIndex().then(() => {
+            if (state.activeCodexView === name && state.activeWorldId === worldId && target.isConnected) hatnotes(target, name);
+          });
+        }
+        return;
+      }
+      if (name !== 'overview') return;
       target.querySelector?.('.compendium-home')?.remove?.();
       if (indexStale(worldId)) {
         loadIndex().then(() => {
