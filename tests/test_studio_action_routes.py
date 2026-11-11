@@ -55,8 +55,10 @@ def test_registries_are_unique_governed_and_match_examples():
     # region-world candidates (R2), a region world's campaign table (R5) and
     # continent sculpting (C9) make 46; region sculpting 47. A world city's
     # names in its tongue and its Refresh ground from the map (333a45ca4) 49.
-    # Delta V16 retired the legacy-world migrate route: 48.
-    assert len(world_patterns) == len(set(world_patterns)) == 48
+    # Delta V16 retired the legacy-world migrate route: 48; the world tour
+    # of saved views (4b906d548) is 49.
+    assert len(world_patterns) == len(set(world_patterns)) == 49
+    assert "/api/worlds/{world_id}/world-tour" in world_patterns
     assert "/api/worlds/{world_id}/city-names" in world_patterns
     assert "/api/worlds/{world_id}/city-ground" in world_patterns
     assert "/api/worlds/{world_id}/region-sculpt" in world_patterns
@@ -76,7 +78,9 @@ def test_registries_are_unique_governed_and_match_examples():
     history = [(route.method, route.pattern) for route in HISTORY_ROUTES]
     # 6 before the editor could show the plates a run would seed.
     # A terminal checkpoint can now continue without restarting its solver.
-    assert len(history) == len(set(history)) == 10
+    # Deep Time reading its eras back (an era, and an era's view) makes 12.
+    assert len(history) == len(set(history)) == 12
+    assert ("GET", "/api/geologic-history/{history_id}/era/{index}") in history
     assert ("POST", "/api/geologic-history/{history_id}/continue") in history
     inventory = {(row["method"], row["pattern"]) for row in route_inventory()}
     assert {("POST", p) for p in patterns + world_patterns} <= inventory
