@@ -235,6 +235,20 @@
       incomplete: 'Incomplete project',
     });
     const pendingStatus = world => PENDING_STATUS[world?.project_status] || null;
+    /* A saved world as the Library's card says it: when it was last saved
+       and its seed ("Saved 11 Nov 2026 · #4242"). It said its starter
+       preset's id ("balanced"), a word no screen shows. */
+    function worldSummary(world) {
+      const stamp = Number(world?.updated_at) || Number(world?.created_at) || 0;
+      let saved = '';
+      if (stamp) {
+        try {
+          saved = `${uiText('Saved')} ${new Date(stamp * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' })}`;
+        } catch (_error) { saved = ''; }
+      }
+      const seed = world?.seed === null || world?.seed === undefined ? '' : `#${world.seed}`;
+      return [saved, seed].filter(Boolean).join(' · ');
+    }
 
     async function ensureWorlds({ refresh = false } = {}) {
       if (worlds().length && !refresh) return worlds();
@@ -294,7 +308,7 @@
         id: `world:${world.id}`, group: 'Open world',
         label: world.name || world.id,
         hint: pendingStatus(world)
-          || [world.preset, world.seed ? `seed ${world.seed}` : ''].filter(Boolean).join(' · '),
+          || worldSummary(world),
         run: () => { g('loadWorldIntoStudio')?.(world.id, { fresh: true }); after(() => go('studio'), 60); },
       }));
     }
@@ -966,7 +980,7 @@
         const name = doc.createElement('strong');
         name.textContent = world.name || world.id;
         const meta = doc.createElement('small');
-        meta.textContent = [world.preset, world.seed ? `seed ${world.seed}` : ''].filter(Boolean).join(' · ');
+        meta.textContent = pendingStatus(world) ? uiText(pendingStatus(world)) : worldSummary(world);
         text.append(name, meta);
         row.append(thumb, text);
         if (world.id === current) {
