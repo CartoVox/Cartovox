@@ -81,6 +81,14 @@ def run_workspace_boot_probe(script: str, *, initialize: str = ''):
         return {insertAdjacentHTML:(position,html)=>calls.push(['placeholder',position,html])};
       };
       Object.setPrototypeOf(services,new Proxy({}, {get:(_target,name)=>({init:()=>calls.push(['init',name])})}));
+      // Create's sheet registers with the workspace loader and is set up
+      // once the Library has painted (app-startup.js bootCreateSheet).
+      const sheet={boots:[],loaded:false};
+      window.requestAnimationFrame=callback=>callback();window.setTimeout=callback=>callback();
+      services.workspaceAssets={register:(group,boot)=>group==='brief'&&sheet.boots.push(boot),
+        ready:async()=>{},isLoaded:group=>group==='brief'&&sheet.loaded,
+        ensure:async group=>{if(group!=='brief'||sheet.loaded)return;
+          for(const boot of sheet.boots)await boot();sheet.loaded=true;}};
       const boot=async()=>{section.installWorkspaceBoot();await listeners.DOMContentLoaded();};
     """ + script, initialize=initialize)
 

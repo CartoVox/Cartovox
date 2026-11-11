@@ -262,8 +262,9 @@ class MapDensityDashboardContractTests(unittest.TestCase):
           Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,key)=>(...args)=>calls.push([key,...args])}));
           section.installCreateBoot();ready();return calls;
         """)
+        # The run details are set up with Create's sheet (bootCreateSheet).
         self.assertEqual(calls, [[name] for name in ('setupCreateRoute', 'setupCapabilityTour', 'loadCreateRoute',
-                                                  'setupCreationChecklist', 'setupGenerationDock', 'setupMapResolutionBadge')])
+                                                  'setupGenerationDock', 'setupMapResolutionBadge')])
         # Reading the badge must not toggle the disclosure underneath its control.
         self.assertIn("mapResolutionBadge?.addEventListener?.", MAP_DETAIL)
         self.assertIn("event.preventDefault()", setup)

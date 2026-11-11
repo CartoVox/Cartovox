@@ -611,8 +611,17 @@ def test_workspace_boot_starts_the_library_before_create_requests():
         calls.push(name);return Promise.resolve();
       }}));
       Object.setPrototypeOf(services,new Proxy({}, {get:()=>({init(){}})}));
+      // Create's sheet registers to load once the Library has painted.
+      const registered=[];let sheetLoaded=false;
+      window.requestAnimationFrame=callback=>callback();window.setTimeout=callback=>callback();
+      services.workspaceAssets={register:(group,boot)=>group==='brief'&&registered.push(boot),
+        ready:async()=>{},isLoaded:group=>group==='brief'&&sheetLoaded,
+        ensure:async group=>{if(group!=='brief'||sheetLoaded)return;
+          for(const boot of registered)await boot();sheetLoaded=true;}};
       section.installWorkspaceBoot();await listeners.DOMContentLoaded();return calls;
     """)
+    # The Library's list is asked for before any of Create's sheet is set up.
+    assert calls.index("loadArchive") < calls.index("setupBriefComposer")
     assert calls.index("loadArchive") < calls.index("loadPresets")
     assert calls.index("loadPresets") < calls.index("loadBriefStarters")
     assert "loadSettingsSchema" in calls

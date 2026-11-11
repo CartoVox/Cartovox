@@ -17,8 +17,11 @@ def test_library_script_budget_and_deferred_workspaces(atlas_page, request):
     page = atlas_page.page
     page.wait_for_function("performance.getEntriesByName('cartovox.library.paint').length === 1")
     report = page.evaluate("""() => {
+      // What the Library asked for before it painted: Create's sheet is
+      // fetched once it has, while the page is idle.
+      const paint = performance.getEntriesByName('cartovox.library.paint')[0].startTime;
       const scripts = performance.getEntriesByType('resource')
-        .filter(r=>new URL(r.name).pathname.endsWith('.js'))
+        .filter(r=>new URL(r.name).pathname.endsWith('.js') && r.startTime < paint)
         .map(r=>({path:new URL(r.name).pathname, bytes:r.decodedBodySize}));
       return {scripts, bytes:scripts.reduce((n,r)=>n+r.bytes,0),
         paint_ms:performance.getEntriesByName('cartovox.library.paint')[0].startTime,
@@ -37,5 +40,6 @@ def test_library_script_budget_and_deferred_workspaces(atlas_page, request):
                   'render-studio.js', 'world-canvas.js', 'editor.js', 'voxels.js',
                   'vendor/three.min.js', 'travel.js', 'campaign.js', 'lore-import.js',
                   'geologic-history.js', 'import-viewer.js', 'import-mosaic.js',
-                  'map-exports.js', 'map-view-picture.js'):
+                  'map-exports.js', 'map-view-picture.js', 'world-brief.js',
+                  'advanced-settings.js', 'candidate-results.js', 'tectonic-director.js'):
         assert '/' + asset not in paths, f"Library eagerly loaded {asset}: {target}"

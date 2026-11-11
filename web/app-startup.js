@@ -29,7 +29,92 @@
         }
       });
     }
+    // Until startup knows whether it reopens the last world, the draft waits:
+    // until it is restored nothing writes it, so that world's reset of the
+    // sheet cannot overwrite it. Whichever of the two finishes last restores it.
+    let startupSettled = false;
+    let sheetBooted = false;
+
+    /* Create's sheet, set up and restored as its scripts arrive (the
+       `brief` group: app.js). It used to run here at every start, before the
+       Library could paint; now it runs once the Library has painted and the
+       page is idle, or sooner when Create, a world or anything else needs it.
+       Its order is the order these ran in at startup. */
+    async function bootCreateSheet() {
+      await services.workspaceAssets.ready();
+      actions.restoreCandidateWorkspace();
+      actions.restoreGenerationPreferences();
+      actions.setupTectonicDirector();
+      actions.setupNationBrief();
+      actions.setupCreatePresets();
+      actions.setupCelestialSettings();
+      actions.setupActions();
+      services.worldRecipeDomain.init();
+      actions.setupBriefComposer();
+      actions.setupCandidateWorkspace();
+      actions.setupCandidateResults();
+      services.candidateViewDomain.init();
+      services.candidateChoiceDomain.init();
+      actions.setupCandidatePreview();
+      actions.setupCreationChecklist();
+
+      await actions.loadPresets();
+      await actions.loadBriefStarters();
+      await actions.loadSettingsSchema();
+
+      /* Don't burn a dozen tectonics scans on every page load.
+
+         Measured on a fast Apple Silicon Mac against this sandbox: a Quick search
+         is 19.1s and a Thorough one 44-46s. So the last result set is restored
+         instead, which makes every visit after the first open on real candidates
+         at no cost. Only a genuinely first run is empty, and it cannot honestly be
+         filled: sample pictures are not candidates -- they carry no seed to build
+         and no score against this author's brief -- and spending 45s unasked is
+         the thing this comment already refused. */
+      if (elements.seedGrid && state.candidateWorlds.length) {
+        actions.renderSeedGrid(state.candidateWorlds);
+        actions.renderCompareGrid();
+      } else if (elements.seedGrid) {
+        /* What the old copy said was "choose your starting conditions, then find
+           six strong matches" — instructions for controls already on screen, 40px
+           above. It never said why the space was empty, what filling it costs, or
+           that the answer is kept.
+
+           It carries no action of its own. It used to offer a second "Find
+           strong matches" under the real one, and with variations and filters
+           beside them that was four next steps for an empty box (design audit,
+           2026-10-02). Before there are results the search above is the one
+           action here; variations and filters arrive with the results. */
+        actions.renderSeedGrid([]);
+        const emptyGrid = elements.seedGrid.firstElementChild;
+        /* The shape of what a search returns -- twelve worlds, each with a map
+           and a fit against the brief -- drawn as empty slots rather than sample
+           pictures, which would be candidates that are not candidates. */
+        emptyGrid?.insertAdjacentHTML?.('afterbegin',
+          '<div class="candidate-ghosts" aria-hidden="true">'
+          + Array.from({ length: 12 }, (_, i) => i + 1).map(n => '<span class="candidate-ghost">'
+            + `<span class="candidate-ghost-map"><b>${String(n).padStart(2, '0')}</b></span>`
+            + '<span class="candidate-ghost-fit"></span></span>').join('')
+          + '</div>');
+      }
+      sheetBooted = true;
+      if (startupSettled) await actions.restoreSettingsDraft();
+      if (services.creationChecklistAsked) actions.loadCreationChecklist();
+    }
+
+    /* After the Library's first paint, when the page has a moment: the first
+       open of Create then finds its sheet already restored. */
+    function whenIdleAfterPaint() {
+      return new Promise(resolve => {
+        const later = window.requestIdleCallback
+          || (callback => window.setTimeout(callback, 50));
+        window.requestAnimationFrame(() => window.requestAnimationFrame(
+          () => later(() => resolve(), { timeout: 1000 })));
+      });
+    }
+
     function installWorkspaceBoot() {
+      services.workspaceAssets.register('brief', bootCreateSheet);
       document.addEventListener('DOMContentLoaded', async () => {
         document.addEventListener('click', async event => {
           const link = event.target.closest?.('a[href^="/scene-studio.html"], a[href^="/city-builder.html"]');
@@ -42,8 +127,6 @@
         });
         actions.setWorldUIState('empty');
         InteractionState?.setupDisabledExplanations(document);
-        actions.restoreCandidateWorkspace();
-        actions.restoreGenerationPreferences();
         actions.setupDelegatedActions();
         actions.setupWorkspaceNavigation();
         actions.setupPlanetClassification();
@@ -53,8 +136,6 @@
         services.coastLabDomain.init();
         actions.setupRenderStudio();
         actions.setupTesterReports();
-        actions.setupTectonicDirector();
-        actions.setupNationBrief();
         services.createRememberedDomain.init();
         actions.setupTravelLab();
         actions.setupCampaignStudio();
@@ -82,67 +163,17 @@
         actions.setupCodexBrowser();
         services.gazetteerDomain.init();
         actions.setupTrash();
-        actions.setupCreatePresets();
-        actions.setupCelestialSettings();
         actions.setupGenerationRunner();
         actions.setupWorldDashboard();
-        actions.setupActions();
         actions.setupImportWorkshop();
         services.importCandidatesDomain.init();
-        services.worldRecipeDomain.init();
         actions.setupLoreEditor();
         actions.setupAtlasViewer();
-        actions.setupBriefComposer();
-        actions.setupCandidateWorkspace();
-        actions.setupCandidateResults();
-        services.candidateViewDomain.init();
-        services.candidateChoiceDomain.init();
-        actions.setupCandidatePreview();
         actions.setupGeologicHistory();
 
-        // The Library is the first screen and stays blank until its list is read,
-        // so the list is asked for first rather than after Create's presets.
-        const archiveLoaded = actions.loadArchive();
-        await actions.loadPresets();
-        await actions.loadBriefStarters();
-        await archiveLoaded;
-        await actions.loadSettingsSchema();
-
-        /* Don't burn a dozen tectonics scans on every page load.
-
-           Measured on a fast Apple Silicon Mac against this sandbox: a Quick search
-           is 19.1s and a Thorough one 44-46s. So the last result set is restored
-           instead, which makes every visit after the first open on real candidates
-           at no cost. Only a genuinely first run is empty, and it cannot honestly be
-           filled: sample pictures are not candidates -- they carry no seed to build
-           and no score against this author's brief -- and spending 45s unasked is
-           the thing this comment already refused. */
-        if (elements.seedGrid && state.candidateWorlds.length) {
-          actions.renderSeedGrid(state.candidateWorlds);
-          actions.renderCompareGrid();
-        } else if (elements.seedGrid) {
-          /* What the old copy said was "choose your starting conditions, then find
-             six strong matches" — instructions for controls already on screen, 40px
-             above. It never said why the space was empty, what filling it costs, or
-             that the answer is kept.
-
-             It carries no action of its own. It used to offer a second "Find
-             strong matches" under the real one, and with variations and filters
-             beside them that was four next steps for an empty box (design audit,
-             2026-10-02). Before there are results the search above is the one
-             action here; variations and filters arrive with the results. */
-          actions.renderSeedGrid([]);
-          const emptyGrid = elements.seedGrid.firstElementChild;
-          /* The shape of what a search returns -- twelve worlds, each with a map
-             and a fit against the brief -- drawn as empty slots rather than sample
-             pictures, which would be candidates that are not candidates. */
-          emptyGrid?.insertAdjacentHTML?.('afterbegin',
-            '<div class="candidate-ghosts" aria-hidden="true">'
-            + Array.from({ length: 12 }, (_, i) => i + 1).map(n => '<span class="candidate-ghost">'
-              + `<span class="candidate-ghost-map"><b>${String(n).padStart(2, '0')}</b></span>`
-              + '<span class="candidate-ghost-fit"></span></span>').join('')
-            + '</div>');
-        }
+        // The Library is the first screen and stays blank until its list is
+        // read; Create's sheet waits for it (bootCreateSheet).
+        await actions.loadArchive();
 
         const sceneNavigation = new URLSearchParams(location.search);
         const sceneWorld = sceneNavigation.get('scene_world');
@@ -155,15 +186,19 @@
           world.id === priorWorldId && world.ready)) {
           await actions.loadWorldIntoStudio(priorWorldId, { restoreTab: false, fresh: true });
         }
-
         // Last, deliberately: opening a prior world resets the sheet, so anything
-        // restored before this point would be silently thrown away again.
-        await actions.restoreSettingsDraft();
+        // restored before this point would be silently thrown away again. A
+        // sheet still to load restores it as it loads.
+        startupSettled = true;
+        if (sheetBooted) await actions.restoreSettingsDraft();
         if (sceneWorld && state.activeWorldId === priorWorldId) {
           await actions.followSceneLink(sceneNavigation);
           for (const key of ['scene_world', 'scene_feature', 'scene_article', 'scene_page', 'scene_region', 'scene_create_region']) sceneNavigation.delete(key);
           history.replaceState(null, '', location.pathname + (sceneNavigation.size ? '?' + sceneNavigation : '') + location.hash);
         }
+        // Ready means the sheet is restored too, as it always did.
+        await whenIdleAfterPaint();
+        await services.workspaceAssets.ensure('brief');
         window.dispatchEvent(new Event('atlas:ready'));
       });
     }
@@ -259,7 +294,6 @@
         actions.setupCreateRoute();
         actions.setupCapabilityTour();
         actions.loadCreateRoute();
-        actions.setupCreationChecklist();
         actions.setupGenerationDock();
         actions.setupMapResolutionBadge();
       });

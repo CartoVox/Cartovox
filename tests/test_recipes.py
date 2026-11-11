@@ -489,8 +489,16 @@ class SettingsDraftTests(unittest.TestCase):
             calls.push([name,...args]);return Promise.resolve();
           }}));
           Object.setPrototypeOf(services,new Proxy({}, {get:()=>({init(){}})}));
-          actions.loadWorldIntoStudio=(id,options)=>{
-            calls.push(['open',id,options]);return new Promise(resolve=>finishOpen=()=>{calls.push(['opened']);resolve();});
+          // Opening a world loads Create's sheet first, as the world group does.
+          const registered=[];let sheetLoaded=false;
+          window.requestAnimationFrame=callback=>callback();window.setTimeout=callback=>callback();
+          services.workspaceAssets={register:(group,boot)=>group==='brief'&&registered.push(boot),
+            ready:async()=>{},isLoaded:group=>group==='brief'&&sheetLoaded,
+            ensure:async group=>{if(group!=='brief'||sheetLoaded)return;
+              for(const boot of registered)await boot();sheetLoaded=true;}};
+          actions.loadWorldIntoStudio=async(id,options)=>{
+            calls.push(['open',id,options]);await services.workspaceAssets.ensure('brief');
+            return new Promise(resolve=>finishOpen=()=>{calls.push(['opened']);resolve();});
           };
           section.installWorkspaceBoot();const boot=listeners.DOMContentLoaded();
           while(!finishOpen)await new Promise(resolve=>setImmediate(resolve));
@@ -503,6 +511,35 @@ class SettingsDraftTests(unittest.TestCase):
         self.assertLess(names.index('restoreSettingsDraft'), names.index('event'))
         self.assertEqual(names.count('restoreSettingsDraft'), 1)
         self.assertIn(['open', 'saved', {'restoreTab': False, 'fresh': True}], calls['calls'])
+
+    def test_without_a_prior_world_the_sheet_restores_the_draft_as_it_loads(self):
+        # Create's sheet loads after the Library has painted; the draft is
+        # restored once, by the sheet, before the app says it is ready.
+        calls = run_app_section('startup', """
+          const listeners={},calls=[];
+          document.addEventListener=(event,callback)=>listeners[event]=callback;
+          document.getElementById=()=>null;window.dispatchEvent=event=>calls.push(['event',event.type]);
+          global.location={search:'',pathname:'/',hash:''};
+          global.localStorage={getItem:()=>null};
+          state.savedWorlds=[];state.candidateWorlds=[];
+          Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,name)=>(...args)=>{
+            calls.push([name,...args]);return Promise.resolve();
+          }}));
+          Object.setPrototypeOf(services,new Proxy({}, {get:()=>({init(){}})}));
+          const registered=[];let sheetLoaded=false;
+          window.requestAnimationFrame=callback=>callback();window.setTimeout=callback=>callback();
+          services.workspaceAssets={register:(group,boot)=>group==='brief'&&registered.push(boot),
+            ready:async()=>{},isLoaded:group=>group==='brief'&&sheetLoaded,
+            ensure:async group=>{if(group!=='brief'||sheetLoaded)return;
+              calls.push(['sheet']);for(const boot of registered)await boot();sheetLoaded=true;}};
+          section.installWorkspaceBoot();await listeners.DOMContentLoaded();
+          return calls;
+        """)
+        names = [call[0] for call in calls]
+        self.assertLess(names.index('loadArchive'), names.index('sheet'))
+        self.assertLess(names.index('sheet'), names.index('restoreSettingsDraft'))
+        self.assertLess(names.index('restoreSettingsDraft'), names.index('event'))
+        self.assertEqual(names.count('restoreSettingsDraft'), 1)
 
     def test_nothing_is_written_before_boot_has_had_its_say(self):
         # The empty sheet on screen during boot is not the author's answer

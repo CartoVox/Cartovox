@@ -15,7 +15,9 @@
             explorer: 'create', settings: 'create', studio: 'world',
             atlas: 'world', travel: 'world', campaign: 'world', dossier: 'world',
             history: 'history', 'region-project': 'world'},
-          dependencies: {create: ['planet'], world: ['planet', 'art'], render: ['art']},
+          // Create's sheet (`brief`) comes before Create and before a world:
+          // opening one reads and resets the sheet the next world starts from.
+          dependencies: {create: ['planet', 'brief'], world: ['planet', 'art', 'brief'], render: ['art']},
         });
       }
 

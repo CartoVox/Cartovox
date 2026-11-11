@@ -186,6 +186,7 @@ Object.defineProperties(appServices, {
   tracingDraftsDomain: { get: () => tracingDraftsDomain },
   createRoutingDomain: { get: () => createRoutingDomain },
   creationChecklistDomain: { get: () => creationChecklistDomain },
+  creationChecklistAsked: { get: () => creationChecklistAsked },
   generationRecipesDomain: { get: () => generationRecipesDomain },
   createPresetsDomain: { get: () => createPresetsDomain },
   climateLabDomain: { get: () => climateLabDomain },
@@ -452,14 +453,21 @@ exampleWorldDomain.init();
 
 const planetClassificationDomain = appActions.composePlanetClassificationDomain();
 
+/* Create's sheet -- the description, plates, realms, tongues, candidates and
+   Advanced settings -- loads as the `brief` group: once the Library has
+   painted and the page is idle, or as soon as Create, a world or anything
+   else asks for it first (app-startup.js restores the draft as it loads).
+   Until then nothing reads the sheet, and the few calls that may come
+   before it are answered as an empty sheet would answer them. */
 let celestialSettingsDomain = null;
-const advancedSettingsDomain = appActions.composeAdvancedSettingsDomain();
+const advancedSettingsDomain = workspaceAssets.defer('brief', () => appActions.composeAdvancedSettingsDomain(),
+  { rebase: () => false });
 
 /* While Describe's Advanced section is open, "Your world so far" shows what
    the settings do: a quick map of one seed, what changed, what a build
    costs. create-workspace.js says when the section opens and closes. */
 let advancedPreviewDomain = null;
-advancedPreviewDomain = window.AtlasAdvancedPreview.create({
+advancedPreviewDomain = workspaceAssets.defer('brief', () => window.AtlasAdvancedPreview.create({
   document,
   window,
   state,
@@ -472,7 +480,7 @@ advancedPreviewDomain = window.AtlasAdvancedPreview.create({
   refreshCost: () => scheduleChecklistRefresh(),
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeout: timer => window.clearTimeout(timer),
-}).init();
+}), { settingsChanged: () => {} }).init();
 
 document.getElementById('tab-explorer')?.addEventListener('cartovox:advanced', event => {
   const open = Boolean(event.detail?.open);
@@ -482,7 +490,7 @@ document.getElementById('tab-explorer')?.addEventListener('cartovox:advanced', e
   advancedPreviewDomain.setActive(open);
 });
 
-celestialSettingsDomain = window.AtlasCelestialSettings.create({
+celestialSettingsDomain = workspaceAssets.defer('brief', () => window.AtlasCelestialSettings.create({
   document,
   state,
   fetch: (...args) => window.fetch(...args),
@@ -495,7 +503,7 @@ celestialSettingsDomain = window.AtlasCelestialSettings.create({
   keepYearInStep: name => advancedSettingsDomain.keepYearInStep(name),
   applySettings: values => advancedSettingsDomain.applyValues(values, 'moving permanent day/night'),
   openAdvanced: () => openAdvancedSettings({ group: 'THE PLANET' }),
-});
+}), { syncFromState: () => {} });
 
 const importViewerDomain = workspaceAssets.defer('create', () => appActions.composeImportViewerDomain());
 
@@ -525,7 +533,15 @@ tracingDraftsDomain.init();
 
 const createRoutingDomain = appActions.composeCreateRoutingDomain();
 
-const creationChecklistDomain = appActions.composeCreationChecklistDomain();
+/* The run details belong to the sheet. A route that resolves before the
+   sheet has loaded asks for them; the sheet fetches them once it is set up. */
+let creationChecklistAsked = false;
+const creationChecklistDomain = workspaceAssets.defer('brief', () => appActions.composeCreationChecklistDomain(), {
+  loadCreationChecklist: async () => { creationChecklistAsked = true; },
+  scheduleChecklistRefresh: () => {},
+  refreshForInputs: () => {},
+  syncChecklistChip: () => {},
+});
 
 const generationRecipesDomain = appActions.composeGenerationRecipesDomain();
 
@@ -543,20 +559,23 @@ const renderStudioDomain = appActions.composeRenderStudioDomain();
 
 const testerReportsDomain = workspaceAssets.defer('world', () => appActions.composeTesterReportsDomain());
 
-const tectonicDirectorDomain = appActions.composeTectonicDirectorDomain();
+const tectonicDirectorDomain = workspaceAssets.defer('brief', () => appActions.composeTectonicDirectorDomain(),
+  { isInitialized: () => false });
 
 const createRememberedDomain = workspaceAssets.defer('create', () => appActions.composeCreateRememberedDomain(),
   { render: () => [], isEarlier: () => false, markEdited: () => {}, pause: () => {}, resume: () => {} });
 
-const nationBriefDomain = appActions.composeNationBriefDomain();
+const nationBriefDomain = workspaceAssets.defer('brief', () => appActions.composeNationBriefDomain(),
+  { isInitialized: () => false });
 
 /* The brief's language families as one row each (Allowed / Any / Never),
    written into its two select fields (web/family-rules.js). */
-const briefFamilyRulesDomain = appActions.composeBriefFamilyRulesDomain();
+const briefFamilyRulesDomain = workspaceAssets.defer('brief', () => appActions.composeBriefFamilyRulesDomain());
 
-const tonguesDomain = appActions.composeTonguesDomain();
+const tonguesDomain = workspaceAssets.defer('brief', () => appActions.composeTonguesDomain());
 
-const worldBriefDomain = appActions.composeWorldBriefDomain();
+const worldBriefDomain = workspaceAssets.defer('brief', () => appActions.composeWorldBriefDomain(),
+  { refreshReading: () => {}, applyPlanetStarter: () => {} });
 
 const createGenerationControlsDomain =
   appActions.composeCreateGenerationControlsDomain();
@@ -608,19 +627,23 @@ const mapWrapDomain = appActions.composeMapWrapDomain();
 
 const mapInteractionsDomain = appActions.composeMapInteractionsDomain();
 
-const candidateWorkspaceDomain = appActions.composeCandidateWorkspaceDomain();
+const candidateWorkspaceDomain = workspaceAssets.defer('brief', () => appActions.composeCandidateWorkspaceDomain());
 
-const candidateResultsDomain = appActions.composeCandidateResultsDomain();
+const candidateResultsDomain = workspaceAssets.defer('brief', () => appActions.composeCandidateResultsDomain(),
+  { variationChoices: () => null, findCandidate: () => null });
 
 /* What steps 2 and 3 show beside the choice: the spread, the chosen
    world's detail, the larger look at a card, Choose's sharp map, its globe
    and its neighbours. */
-const candidateViewDomain = appActions.composeCandidateViewDomain();
+const candidateViewDomain = workspaceAssets.defer('brief', () => appActions.composeCandidateViewDomain(),
+  { detailFor: () => null });
 
 /* Choosing on Create's steps 2 and 3: the selection, the rail, Choose. */
-const candidateChoiceDomain = appActions.composeCandidateChoiceDomain();
+const candidateChoiceDomain = workspaceAssets.defer('brief', () => appActions.composeCandidateChoiceDomain(),
+  { sync: () => {}, closeCompare: () => {} });
 
-const candidatePreviewDomain = appActions.composeCandidatePreviewDomain();
+const candidatePreviewDomain = workspaceAssets.defer('brief', () => appActions.composeCandidatePreviewDomain(),
+  { cancel: () => {} });
 
 const storageManagerDomain = appActions.composeStorageManagerDomain();
 storageManagerDomain.init();
