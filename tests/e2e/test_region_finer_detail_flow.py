@@ -75,8 +75,13 @@ def _journey(atlas_page, world_dir, rid):
     assert finer.is_visible()
     assert page.locator("#world-planet").is_visible()
     _nothing_clipped(page, "#continent-bar")
+    # Rows by the middles of what is in them: the bar centres a short badge
+    # and a tall button in one row, so their tops differ.
     rows = page.evaluate("""() => new Set([...document.getElementById('continent-bar').children]
-      .filter(node => node.offsetParent).map(node => Math.round(node.getBoundingClientRect().top / 8))).size""")
+      .filter(node => node.offsetParent).map(node => {
+        const box = node.getBoundingClientRect();
+        return Math.round((box.top + box.height / 2) / 8);
+      })).size""")
     assert rows <= 3
 
     # Zoomed in on the middle, Finer detail here builds High under the view.

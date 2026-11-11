@@ -656,7 +656,7 @@
             <button type="button" class="continent-scope-here" id="continent-scope-here" aria-current="page"></button>
           </div>
           <div class="continent-find" role="search">
-            <label class="continent-field"><span>${escapeHtml(t('Find'))}</span>
+            <label class="continent-field"><span class="sr-only">${escapeHtml(t('Find'))}</span>
               <input type="search" id="continent-find-input" autocomplete="off" spellcheck="false"
                      placeholder="${escapeHtml(t('A name on this continent'))}"
                      aria-controls="continent-find-results"></label>
@@ -666,7 +666,7 @@
                     title="${escapeHtml(t('Keys 1 to 9 open common views (1 relief, 3 biomes, 4 temperature, 7 realms); [ and ] step through the list'))}"></select></label>
           <label class="continent-field" id="continent-season-field" hidden><span>${escapeHtml(t('Season'))}</span>
             <select id="continent-season-select"></select></label>
-          <label class="continent-field"><span>${escapeHtml(t('Projection'))}</span>
+          <label class="continent-field"><span class="sr-only">${escapeHtml(t('Projection'))}</span>
             <select id="continent-projection-select"></select></label>
           <span class="continent-detail continent-cells" id="continent-cells" hidden></span>
           <span class="continent-detail" id="continent-detail" hidden

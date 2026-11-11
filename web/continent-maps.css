@@ -97,6 +97,10 @@
   padding: 0 var(--space-1); border: 1px solid var(--dock-line);
   border-radius: var(--r-sm); color: var(--dock-ink-3); white-space: nowrap;
 }
+/* The cells badge stands as tall as the row it sits in, its words in the
+   middle, so it lines up with the fields and buttons beside it. */
+#app .continent-cells { display: inline-flex; align-items: center; align-self: stretch; }
+#app .continent-cells[hidden] { display: none; }
 #app .continent-detail[hidden] { display: none; }
 #app .continent-overlays {
   display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2);
