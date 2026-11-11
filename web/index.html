@@ -2686,6 +2686,7 @@
                   <button type="button" class="pill-btn" role="radio" data-history-view="rock-age" aria-checked="false" data-i18n="Rock age">Rock age</button>
                   <button type="button" class="pill-btn" role="radio" data-history-view="elevation" aria-checked="false" data-i18n="Height">Height</button>
                   <button type="button" class="pill-btn" role="radio" data-history-view="plates" aria-checked="false" data-i18n="Plates">Plates</button>
+                  <button type="button" class="pill-btn" role="radio" data-history-view="shaped-by" aria-checked="false" data-i18n="Last shaped by">Last shaped by</button>
                 </div>
                 <label class="history-tool-toggle"><input type="checkbox" id="history-show-motions"> <span data-i18n="Plate motions">Plate motions</span></label>
                 <label class="history-tool-toggle"><input type="checkbox" id="history-show-names"> <span data-i18n="Past names">Past names</span></label>
@@ -2727,7 +2728,7 @@
                 <p class="side-note" data-i18n="Replay the kept Deep Time eras. If fewer eras exist than requested frames, every kept era is used. Large histories sample across the full span.">Replay the kept Deep Time eras. If fewer eras exist than requested frames, every kept era is used. Large histories sample across the full span.</p>
                 <div class="animation-export-options">
                   <label data-i18n="Format">Format <select id="history-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
-                  <label data-i18n="Map">Map <select id="history-animation-export-view"><option value="climate" data-i18n="Climate">Climate</option><option value="rock-age" data-i18n="Rock age">Rock age</option><option value="elevation" data-i18n="Height">Height</option><option value="plates" data-i18n="Plates">Plates</option></select></label>
+                  <label data-i18n="Map">Map <select id="history-animation-export-view"><option value="climate" data-i18n="Climate">Climate</option><option value="rock-age" data-i18n="Rock age">Rock age</option><option value="elevation" data-i18n="Height">Height</option><option value="plates" data-i18n="Plates">Plates</option><option value="shaped-by" data-i18n="Last shaped by">Last shaped by</option></select></label>
                   <label data-i18n="Width">Width <select id="history-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
                   <label>Frames <input id="history-animation-export-frames" data-animation-frames type="number" min="4" max="96" value="24" step="1"></label>
                   <label>Frames / second <input id="history-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="6" step="1"></label>

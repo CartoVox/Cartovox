@@ -1716,6 +1716,8 @@ a { color: inherit; text-decoration: none; }
 .history-key-swatch.is-lowland { background: #4e8e4c; }
 .history-key-swatch.is-upland { background: #ccaa70; }
 .history-key-swatch.is-peak { background: #f0f0f0; }
+.history-key-swatch.is-craton { background: #76706a; }
+.history-key-swatch.is-faded { background: linear-gradient(90deg, #ee4b3e, #a8605a); }
 .history-key-swatch.is-plates { background: linear-gradient(90deg, #e6194b, #3cb44b, #4363d8, #f58231); }
 .history-key-swatch.is-assembled { background: rgba(214, 160, 70, .55); }
 .history-key-swatch.is-breakup { background: rgba(220, 96, 70, .45); }

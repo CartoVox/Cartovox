@@ -34,7 +34,7 @@
        band (HISTORY_FRAME_RENDER_SCALE and HISTORY_FRAME_BANNER_HEIGHT). */
     const FRAME_SCALE = 5;
     const FRAME_BANNER = 64;
-    const VIEWS = ['climate', 'rock-age', 'elevation', 'plates'];
+    const VIEWS = ['climate', 'rock-age', 'elevation', 'plates', 'shaped-by'];
     const SVG = 'http://www.w3.org/2000/svg';
 
     /* Where an era stands in the supercontinent cycle, from the measured
@@ -303,6 +303,11 @@
           ['upland', 'Upland'], ['peak', 'High mountains'],
         ],
         plates: [['plates', 'One colour per plate; continents paler']],
+        'shaped-by': [
+          ['collision', 'Collision belt'], ['suture', 'Suture'], ['arc', 'Island arc'],
+          ['subduction', 'Subduction margin'], ['rifting', 'Rift'], ['hotspot', 'Hotspot'],
+          ['craton', 'Untouched continent'], ['faded', 'Paler is longer ago'],
+        ],
       };
       function drawKey() {
         const key = byId('history-frame-key');

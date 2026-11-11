@@ -21,13 +21,15 @@ from PIL.PngImagePlugin import PngInfo
 
 from .analysis import label_components
 from .geologic_history import (
-    CONTINENTAL, EVENT_NAMES, EVENT_STABLE, HISTORY_FRAME_BANNER_HEIGHT,
+    CONTINENTAL, EVENT_ARC, EVENT_COLLISION, EVENT_HOTSPOT, EVENT_NAMES,
+    EVENT_RIFTING, EVENT_STABLE, EVENT_SUBDUCTION, EVENT_SUTURE,
+    HISTORY_FRAME_BANNER_HEIGHT,
     HISTORY_FRAME_RENDER_SCALE, _history_frame_font, history_from_json)
 from .sphere import Grid
 from .windows_safe import replacing
 
 #: The views a saved era can be drawn as, besides its climate frame.
-ERA_VIEWS = ("rock-age", "elevation", "plates")
+ERA_VIEWS = ("rock-age", "elevation", "plates", "shaped-by")
 ERA_VIEW_VERSION = "2"
 
 #: One colour per plate, as the painting editor shows them
@@ -363,6 +365,56 @@ def era_geography(era: Dict[str, object], index: int) -> Dict[str, object]:
     return {"landmasses": landmasses, "oceans": oceans, "named": named}
 
 
+def past_geography(history_dir: str, kept_age_myr: float) -> Dict[str, object]:
+    """The supercontinents a history held before its kept era, named as the
+    viewer names them, for the world built from that era to remember.
+
+    Each run of eras with at least 75% of the land in one mass is one
+    supercontinent; it is dated by its first era and by the first era after
+    the run, and every date is also given relative to the kept era (the
+    world's present). Only eras up to the kept one count: the look-ahead is
+    a future the world has not had.
+    """
+    manifest = _manifest(history_dir)
+    rows = manifest.get("snapshots") or []
+    kept = float(kept_age_myr)
+    shares = []
+    for row in rows:
+        metrics = row.get("metrics") or {}
+        share = metrics.get("largest_land_component_share",
+                            metrics.get("largest_continental_component_share"))
+        shares.append(float(share) if isinstance(share, (int, float)) else None)
+    supercontinents = []
+    index = 0
+    while index < len(rows) and float(rows[index].get("age_myr") or 0.0) <= kept + 1e-6:
+        if shares[index] is None or shares[index] < 0.75:
+            index += 1
+            continue
+        start = index
+        while (index < len(rows) and shares[index] is not None and shares[index] >= 0.75
+               and float(rows[index].get("age_myr") or 0.0) <= kept + 1e-6):
+            index += 1
+        era = load_era(history_dir, start)
+        land = era_geography(era, start)["landmasses"]
+        name = next((row["name"] for row in land if row["supercontinent"]), None)
+        if not name:
+            continue
+        assembled = float(rows[start].get("age_myr") or 0.0)
+        broke = (float(rows[index].get("age_myr") or 0.0)
+                 if index < len(rows) and float(rows[index].get("age_myr") or 0.0) <= kept + 1e-6
+                 else None)
+        supercontinents.append({
+            "name": name,
+            "share_of_land": round(float(shares[start]), 4),
+            "assembled_myr": assembled,
+            "assembled_before_present_myr": round(kept - assembled, 3),
+            "broke_apart_myr": broke,
+            "broke_apart_before_present_myr": (round(kept - broke, 3)
+                                               if broke is not None else None),
+        })
+    return {"kept_age_myr": kept, "supercontinents": supercontinents}
+
+
 def _ramp(values: np.ndarray, stops) -> np.ndarray:
     """Piecewise-linear colours through ``stops`` of (value, (r, g, b))."""
     keys = np.array([value for value, _ in stops], dtype=np.float32)
@@ -398,6 +450,28 @@ def _view_colours(era: Dict[str, object], view: str) -> np.ndarray:
         image = palette[plate_id % len(palette)]
         # Continents a shade lighter, so the crust each plate carries reads.
         image = np.where(continental[..., None], image * 0.55 + 255 * 0.45, image * 0.8)
+    elif view == "shaped-by":
+        # Every piece of crust in the colour of the last event that shaped
+        # it, which it carries as it drifts: the belts of old collisions,
+        # arcs and rifts read as provinces long after their boundary has
+        # gone. Paler is longer ago; untouched crust stays grey or dark sea.
+        # Ocean floor is all made at ridges, so spreading is its background.
+        palette = {
+            EVENT_RIFTING: (255, 195, 74),
+            EVENT_SUBDUCTION: (112, 71, 170), EVENT_ARC: (255, 128, 46),
+            EVENT_HOTSPOT: (255, 92, 138), EVENT_COLLISION: (238, 75, 62),
+            EVENT_SUTURE: (255, 236, 168),
+        }
+        event = arrays["last_event"]
+        before = np.clip((era["age_myr"] - arrays["last_event_myr"]) / 300.0, 0.0, 1.0)
+        image = np.where(continental[..., None],
+                         np.array([118, 112, 106], dtype=np.float32),
+                         np.array([22, 40, 66], dtype=np.float32))
+        for code, colour in palette.items():
+            mask = (event == code) & (arrays["last_event_myr"] >= 0.0)
+            faded = (np.array(colour, dtype=np.float32) * (1.0 - 0.55 * before[..., None])
+                     + image * 0.55 * before[..., None])
+            image = np.where(mask[..., None], faded, image)
     else:
         raise ValueError(f"unknown era view: {view}")
     return np.clip(image, 0, 255).astype(np.uint8)
@@ -414,7 +488,7 @@ def render_era_view(era: Dict[str, object], view: str, output_path: str) -> str:
     canvas = Image.new("RGB", (raster.width, raster.height + banner), "#11151b")
     canvas.paste(raster, (0, banner))
     label = {"rock-age": "rock age", "elevation": "height",
-             "plates": "plates"}[view]
+             "plates": "plates", "shaped-by": "last shaped by"}[view]
     ImageDraw.Draw(canvas).text(
         (18, 18), f"{era['age_myr']:.0f} Myr  |  {label}",
         fill="#e8edf3", font=_history_frame_font())
