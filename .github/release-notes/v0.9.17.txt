@@ -2362,6 +2362,17 @@ This note grows as the work lands.
 - A faith the world only asks about is now called a "Faith question"
   everywhere: in the Compendium list, its hover card, its page and the
   religion tree, until you write it.
+- Your lore can now start from a set of pages. The writer's bible gives
+  three main characters living in real towns, with names in their people's
+  language, a page for each era of the world's history and a themes page.
+  The GM's world book gives a faction for each of the first realms, with
+  their friends and enemies, plus a page of rumours and a page of secrets.
+  Every page links to the world's real names. You see every page before
+  anything is made and can untick the ones you don't want, and pages you
+  already have are never made again or overwritten.
+- Add several makes one page for each name in a list you paste, one name per
+  line: character pages for people, or places, factions, creatures, items,
+  events, faiths or notes.
 
 ## Campaigns and the tabletop
 
@@ -2849,6 +2860,15 @@ This note grows as the work lands.
   water on the floor shimmers and, if you tick it, mist drifts across. It
   downloads as WebM (MP4 where the window can only film that), and a Foundry
   module exported after it plays the loop as the scene's background.
+- A world with no campaign now offers five starting points: a sandbox
+  hexcrawl from a frontier town, intrigue in a capital, a quest across a
+  realm, a sea voyage between two ports and a one-shot by a place of power.
+  Each is built from the world itself: the party starts at a real town, the
+  first session comes with an opening scene and secrets about that town, the
+  quests come from the world's story hooks, wars, creatures and places of
+  power, and the clock starts in the right season in the local people's
+  calendar. Once made it is an ordinary campaign, and all of it can be
+  edited.
 
 ## The living world
 
