@@ -6,7 +6,10 @@ Run with the application's Python environment, for example::
 
 Each invocation creates a fresh process and refuses an existing output folder.
 OS file caches are not flushed. Peak RSS is the child's process high-water mark,
-including imports; it is neither a sampled peak nor a per-phase memory delta.
+including imports. ``rss-by-step.json`` also holds the memory sampled every
+50 ms (the larger of resident size and, on macOS, the physical footprint)
+against the progress step running at the time: the highest sample of each
+step, and the step that held the whole build's highest sample.
 """
 from __future__ import annotations
 
@@ -44,6 +47,28 @@ def arguments():
                         help='benchmark the previous portable implementation with identical settings')
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     return parser.parse_args()
+
+
+def footprint_bytes():
+    """``(now, peak)`` physical footprint on macOS, else ``(0, 0)``.
+
+    The footprint counts pages the memory compressor holds, which resident
+    size does not: on a Mac short of memory a build's resident size falls
+    while it still needs every byte. The peak is the kernel's own ledger.
+    """
+    if sys.platform != 'darwin':
+        return 0, 0
+    import ctypes
+    import struct
+    lib = ctypes.CDLL('/usr/lib/libSystem.B.dylib')
+    lib.mach_task_self.restype = ctypes.c_uint32
+    buffer = (ctypes.c_uint64 * 64)()
+    count = ctypes.c_uint32(128)
+    # TASK_VM_INFO: phys_footprint at byte 144, ledger_phys_footprint_peak at 168.
+    if lib.task_info(lib.mach_task_self(), 22, ctypes.byref(buffer), ctypes.byref(count)) != 0:
+        return 0, 0
+    raw = bytes(buffer)
+    return struct.unpack_from('<Q', raw, 144)[0], struct.unpack_from('<q', raw, 168)[0]
 
 
 def write_json(path, data):
@@ -122,9 +147,29 @@ def worker(args):
     phase_peaks = {}
     current_phase = None
     worker_allocator = {}
+    import threading
+    from world.process_memory import current_rss_bytes
+    sampled = {'label': 'start', 'steps': {}, 'order': [], 'timeline': []}
+    sampling = threading.Event()
+
+    def sample_rss():
+        # Resident memory now, every 50 ms, filed under the step running: the
+        # high-water mark alone says how much a build needed, not where.
+        last_kept = 0.0
+        while not sampling.wait(0.05):
+            rss = max(current_rss_bytes(), footprint_bytes()[0])
+            label = sampled['label']
+            if label not in sampled['steps']:
+                sampled['order'].append(label)
+            sampled['steps'][label] = max(rss, sampled['steps'].get(label, 0))
+            now = time.perf_counter()
+            if now - last_kept >= 0.5:
+                sampled['timeline'].append((round(now - started, 2), rss // 1024 ** 2, label))
+                last_kept = now
 
     def progress(fraction, label):
         nonlocal current_phase
+        sampled['label'] = str(label)
         worker_allocator.update(allocator.stats())
         phase = next((key for key, title, _weight in FULL_PIPELINE if label.startswith(title)), None)
         peak = round(peak_rss_mb(), 2)
@@ -146,6 +191,8 @@ def worker(args):
     from world.styles import STYLE_RENDERERS
     expected_styles = sorted(f'style_{key}.png' for key in STYLE_RENDERERS)
     started = time.perf_counter()
+    sampler = threading.Thread(target=sample_rss, daemon=True)
+    sampler.start()
     result = {'status': 'failed', 'tier': args.tier, 'seed': args.seed,
               'preset': args.preset, 'memory_profile': args.memory_profile,
               'experiment': args.experiment, 'profiled': args.profile,
@@ -202,12 +249,20 @@ def worker(args):
         result['error'] = f'{type(exc).__name__}: {exc}'
         traceback.print_exc()
     finally:
+        sampling.set()
+        sampler.join()
+        steps = [{'step': label, 'max_rss_mib': round(sampled['steps'][label] / 1024 ** 2, 1)}
+                 for label in sampled['order']]
+        top = max(steps, key=lambda row: row['max_rss_mib'], default=None)
+        write_json(output / 'rss-by-step.json', {'sample_seconds': 0.05, 'peak_step': top,
+                                                  'steps': steps, 'timeline': sampled['timeline']})
         if profiler:
             profiler.disable()
             profiler.dump_stats(str(output / 'generation.prof'))
         result.update(build_call_seconds=round(time.perf_counter() - started, 3),
                       process_cpu_seconds=round(time.process_time(), 3),
                       peak_rss_mib=round(peak_rss_mb(), 2),
+                      peak_footprint_mib=round(footprint_bytes()[1] / 1024 ** 2, 2),
                       process_high_water_at_phase_end_mib=phase_peaks,
                       output_bytes=directory_size(str(world_dir)),
                       worker_allocator=worker_allocator)
