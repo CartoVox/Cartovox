@@ -1270,6 +1270,14 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
             for ch, advance in zip(label["text"], advances):
                 glyphs.append((ch, x + advance / 2.0, (y0 + y1) / 2.0, 0.0, advance))
                 x += advance
+            if label["kind"] in ARCHED_KINDS:
+                glyphs = arched(glyphs, size)
+                if not geographic:
+                    boxes = [(x - size * 0.45, y - size * 0.55, x + size * 0.45, y + size * 0.55)
+                             for ch, x, y, _angle, _advance in glyphs if not ch.isspace()]
+                    if any(b[0] < 0 or b[1] < 0 or b[2] > layout.width or b[3] > layout.height
+                           for b in boxes) or any(_overlaps(b, k) for b in boxes for k in keep_out):
+                        continue
         if geographic:
             glyphs = _projected_glyphs(glyphs, ppc * ratio, shape, layout, size)
             if glyphs is None:
@@ -1290,6 +1298,33 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
                     "face": _face(label, satellite), "bold": bool(label.get("bold")),
                     "group": _group(label), "mark": mark, "priority": label["priority"]})
     return out, zoom
+
+
+#: Names an atlas arches gently across their water (web/map-names.js ARCHED).
+ARCHED_KINDS = ("ocean", "sea")
+
+
+def arched(glyphs, size: float):
+    """A straight name's letters bowed upward, highest at its middle, as the
+    World map arches an ocean's name across its water (web/map-names.js
+    ``namePath``): the bow is 4% of the name's width, at most 0.6 of its type
+    size, so it stays within the room the placement kept round its box.
+    Each letter turns with the curve. ``glyphs`` are (ch, x, y, angle,
+    advance), y down; angles counter-clockwise in degrees."""
+    if len(glyphs) < 3:
+        return glyphs
+    x0, x1 = glyphs[0][1], glyphs[-1][1]
+    span = x1 - x0
+    if span <= 0:
+        return glyphs
+    width = sum(g[4] for g in glyphs)
+    bow = min(width * 0.04, size * 0.6)
+    out = []
+    for ch, x, y, _angle, advance in glyphs:
+        t = (x - x0) / span * 2.0 - 1.0
+        slope = 4.0 * bow * t / span
+        out.append((ch, x, y - bow * (1.0 - t * t), math.degrees(math.atan(-slope)), advance))
+    return out
 
 
 def _projected_glyphs(glyphs, cell_px: float, shape: Tuple[int, int], layout: "Layout",

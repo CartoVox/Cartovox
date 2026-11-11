@@ -419,3 +419,21 @@ def test_narrow_letters_keep_their_ink_at_the_smallest_plate_size(face):
             columns = slice(int(math.floor(left)), int(math.ceil(right)))
             drawn, wanted = small[columns].sum(), reference[columns].sum()
             assert drawn >= 0.9 * wanted, (face, ch, step, drawn, wanted)
+
+
+def test_an_ocean_name_arches_across_its_water_in_an_export():
+    """Large maps arch an ocean's or a sea's straight name as the World map
+    does on screen: highest at its middle, its ends where they were, each
+    letter turned with the curve, and the bow kept within its type size."""
+    size = 20.0
+    glyphs = [(ch, 100.0 + 15.0 * i, 50.0, 0.0, 15.0) for i, ch in enumerate("THE LONG SEA")]
+    bowed = lm.arched(glyphs, size)
+    ys = [g[2] for g in bowed]
+    angles = [g[3] for g in bowed]
+    assert ys[0] == ys[-1] == 50.0
+    middle = min(ys)
+    assert 50.0 - size * 0.6 - 1e-9 <= middle < 50.0
+    assert angles[0] > 0 > angles[-1] and abs(angles[0] + angles[-1]) < 1e-9
+    assert [g[0] for g in bowed] == [g[0] for g in glyphs]
+    # Too short to arch.
+    assert lm.arched(glyphs[:2], size) == glyphs[:2]
