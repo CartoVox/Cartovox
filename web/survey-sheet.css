@@ -2859,7 +2859,7 @@ body.cmdk-open .ui-tip { display: none; }
   #app .wc-strip { min-height: calc(48px + 30px + var(--space-1)); }
   #app .wc-options { min-height: calc(1.5 * var(--text-xs) + 30px + 4 * var(--space-1) + 1px); }
   #app .wc-brush.is-active::before { content: ''; order: 1; flex: 0 0 100%; height: 0; }
-  #app .wc-brush.is-active > :is(.wc-relief-only, .world-canvas-keep-coast) { order: 2; min-height: 30px; }
+  #app .wc-brush.is-active > :is(.wc-relief-only, .world-canvas-keep-coast, .world-canvas-mirror) { order: 2; min-height: 30px; }
 }
 
 }
@@ -2887,6 +2887,11 @@ body.cmdk-open .ui-tip { display: none; }
   /* At 125% Relief, Cover and World take a third row at the narrow end:
      the strip keeps three here, the third as tall as the second. */
   :root[data-text-scale="1.25"] #app .wc-strip { min-height: calc(48px + 2 * (30px + var(--space-1))); }
+  /* Flatten's switch row with the Mirror ran 35 px past the bar at 761 px
+     and wrapped a third: its Level takes the rough edge's place among the
+     sliders instead, at their height. */
+  :root[data-text-scale="1.25"] #app .wc-brush.is-active.is-flatten > .wc-flatten-only { order: 0; min-height: 0; }
+  :root[data-text-scale="1.25"] #app .wc-brush.is-active.is-flatten > .wc-flatten-only > select { height: 20px; min-height: 0; padding-block: 0; }
 }
 
 }
@@ -2896,9 +2901,11 @@ body.cmdk-open .ui-tip { display: none; }
   /* Neither bar fits one row here at 110% or 125%: both keep the narrow
      desk's two rows, as above. */
   :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-strip { min-height: calc(48px + 30px + var(--space-1)); }
-  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-options { min-height: calc(1.5 * var(--text-xs) + 30px + 4 * var(--space-1) + 1px); }
-  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active::before { content: ''; order: 1; flex: 0 0 100%; height: 0; }
-  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active > :is(.wc-relief-only, .world-canvas-keep-coast) { order: 2; min-height: 30px; }
+  /* Nor do a relief brush's settings at any text size since the Mirror
+     joined them (3bd15808e), below. */
+  #app .wc-options { min-height: calc(1.5 * var(--text-xs) + 30px + 4 * var(--space-1) + 1px); }
+  #app .wc-brush.is-active::before { content: ''; order: 1; flex: 0 0 100%; height: 0; }
+  #app .wc-brush.is-active > :is(.wc-relief-only, .world-canvas-keep-coast, .world-canvas-mirror) { order: 2; min-height: 30px; }
 }
 
 }
@@ -2907,9 +2914,9 @@ body.cmdk-open .ui-tip { display: none; }
 
   /* Nor at 125% up to 1280 px. */
   :root[data-text-scale="1.25"] #app .wc-strip { min-height: calc(48px + 30px + var(--space-1)); }
-  :root[data-text-scale="1.25"] #app .wc-options { min-height: calc(1.5 * var(--text-xs) + 30px + 4 * var(--space-1) + 1px); }
-  :root[data-text-scale="1.25"] #app .wc-brush.is-active::before { content: ''; order: 1; flex: 0 0 100%; height: 0; }
-  :root[data-text-scale="1.25"] #app .wc-brush.is-active > :is(.wc-relief-only, .world-canvas-keep-coast) { order: 2; min-height: 30px; }
+  #app .wc-options { min-height: calc(1.5 * var(--text-xs) + 30px + 4 * var(--space-1) + 1px); }
+  #app .wc-brush.is-active::before { content: ''; order: 1; flex: 0 0 100%; height: 0; }
+  #app .wc-brush.is-active > :is(.wc-relief-only, .world-canvas-keep-coast, .world-canvas-mirror) { order: 2; min-height: 30px; }
 }
 
 }
@@ -2919,6 +2926,11 @@ body.cmdk-open .ui-tip { display: none; }
   /* Above 1280 px at 125% the options fit one row and Relief's tools came
      up to 8 px short of it: the narrower buttons fit them with 44 to spare. */
   :root[data-text-scale="1.25"] #app .wc-strip .btn-sm { padding-inline: 6px; }
+  /* At 110% and 125% a relief brush's settings with the Mirror need 1233
+     and 1317 px on one row, so up to 1400 px they keep the two rows. */
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-options { min-height: calc(1.5 * var(--text-xs) + 30px + 4 * var(--space-1) + 1px); }
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active::before { content: ''; order: 1; flex: 0 0 100%; height: 0; }
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active > :is(.wc-relief-only, .world-canvas-keep-coast, .world-canvas-mirror) { order: 2; min-height: 30px; }
 }
 
 }
@@ -2938,15 +2950,25 @@ body.cmdk-open .ui-tip { display: none; }
      to each slider, and with Relief's tools above them a 360 x 740 phone
      at 125% held the stage at its 240 px floor and pushed the foot 30 px
      past the window's edge. The sliders share each row half and half
-     there, their tracks taking what their names leave. */
-  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active { flex: 1 1 100%; }
-  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active > .world-canvas-slider:has(> input[type="range"]) { flex: 0 0 calc(50% - 5px); min-width: 0; }
-  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active > .world-canvas-slider > input[type="range"] { flex: 1 1 0; min-width: 0; }
-  /* Flatten's Level takes the rough edge's half of the sliders' rows, at
-     their height. */
-  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active.is-flatten > :is(.wc-relief-only, .world-canvas-keep-coast) { order: 1; }
-  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active.is-flatten > .wc-flatten-only { order: 0; flex: 0 0 calc(50% - 5px); min-width: 0; min-height: 0; }
-  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active.is-flatten > .wc-flatten-only > select { flex: 1 1 0; min-width: 0; height: 21px; min-height: 0; padding-block: 0; }
+     there, their tracks taking what their names leave. Flatten's Level
+     takes the rough edge's half of the sliders' rows, at their height.
+     The Mirror (3bd15808e) then took a full row under every brush's
+     settings, its label and its widest choice side by side, and pushed
+     that foot up to 38 px past the edge again. It follows the sliders now
+     at their height, as wide as its widest choice; its choices ("No
+     mirror", "East and west"...) name it, and its label stays for
+     assistive technology. Affect takes the sliders' height too. All of it
+     holds at every text size. */
+  #app .wc-brush.is-active { flex: 1 1 100%; }
+  #app .wc-brush.is-active > * { order: 1; }
+  #app .wc-brush.is-active > .world-canvas-slider:has(> input[type="range"]) { order: 0; flex: 0 0 calc(50% - 5px); min-width: 0; }
+  #app .wc-brush.is-active > .world-canvas-slider > input[type="range"] { flex: 1 1 0; min-width: 0; }
+  #app .wc-brush.is-active.is-flatten > .wc-flatten-only { order: 0; flex: 0 0 calc(50% - 5px); min-width: 0; min-height: 0; }
+  #app .wc-brush.is-active.is-flatten > .wc-flatten-only > select { flex: 1 1 0; min-width: 0; height: 21px; min-height: 0; padding-block: 0; }
+  #app .wc-brush.is-active > .world-canvas-mirror { order: 0; min-height: 0; max-width: 100%; }
+  #app .wc-brush.is-active > .world-canvas-mirror > span { display: none; }
+  #app .wc-brush.is-active > .world-canvas-mirror > select { max-width: 100%; height: 21px; min-height: 0; padding-block: 0; }
+  #app .wc-brush.is-active #world-canvas-affect { height: 21px; min-height: 0; padding-block: 0; }
 }
 
 }

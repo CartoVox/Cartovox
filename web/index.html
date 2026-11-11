@@ -9616,15 +9616,6 @@
                 <span data-i18n="Rough edge">Rough edge</span>
                 <input type="range" id="world-canvas-rough" min="0" max="1" step="0.05" value="0" aria-label="Brush edge roughness" data-i18n-attrs="aria-label">
               </label>
-              <label class="world-canvas-slider" title="Paint every stroke again, reflected across the middle of the drawing" data-i18n-attrs="title">
-                <span data-i18n="Mirror">Mirror</span>
-                <select id="world-canvas-mirror" aria-label="Mirror strokes" data-i18n-attrs="aria-label">
-                  <option value="off" data-i18n="No mirror">No mirror</option>
-                  <option value="x" data-i18n="East and west">East and west</option>
-                  <option value="y" data-i18n="North and south">North and south</option>
-                  <option value="xy" data-i18n="All four quarters">All four quarters</option>
-                </select>
-              </label>
               <label class="world-canvas-slider wc-relief-only">
                 <span data-i18n="Affect">Affect</span>
                 <select id="world-canvas-affect" aria-label="Which ground the brush changes" data-i18n-attrs="aria-label">
@@ -9645,6 +9636,15 @@
                   <option value="0.80" data-i18n="Mountains">Mountains</option>
                   <option value="0.92" data-i18n="High peaks">High peaks</option>
                   <option value="start" data-i18n="Stroke start">Stroke start</option>
+                </select>
+              </label>
+              <label class="world-canvas-slider world-canvas-mirror" title="Paint every stroke again, reflected across the middle of the drawing" data-i18n-attrs="title">
+                <span data-i18n="Mirror">Mirror</span>
+                <select id="world-canvas-mirror" aria-label="Mirror strokes" data-i18n-attrs="aria-label">
+                  <option value="off" data-i18n="No mirror">No mirror</option>
+                  <option value="x" data-i18n="East and west">East and west</option>
+                  <option value="y" data-i18n="North and south">North and south</option>
+                  <option value="xy" data-i18n="All four quarters">All four quarters</option>
                 </select>
               </label>
               <label class="world-canvas-keep-coast">
