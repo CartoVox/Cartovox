@@ -50,7 +50,9 @@ from studio_routes.society import (
 from studio_routes.calendars import (
     get_calendar_foundry, get_calendar_sheet, get_calendars, get_campaign_today,
 )
-from studio_routes.map_measurements import get_map_measurements
+from studio_routes.map_measurements import (
+    get_beacon_chain, get_map_measurements, get_terrain_profile, get_viewshed,
+)
 from studio_routes.travel_sheets import (
     get_manuscript_book_paths, get_manuscript_book_paths_figure,
     get_travel_distances, get_travel_distances_file, get_travel_news, get_travel_pointcrawl,
@@ -208,6 +210,10 @@ def _world_route(pattern: str, suffix: str,
 WORLD_READ_ROUTES = (
     _world_route('/api/worlds/{world_id}/campaigns/invite', 'campaigns/invite', get_campaign_invite),
     _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', get_map_measurements),
+    # The ground along a measured line, and what a tower on it sees.
+    _world_route('/api/worlds/{world_id}/terrain-profile', 'terrain-profile', get_terrain_profile),
+    _world_route('/api/worlds/{world_id}/viewshed', 'viewshed', get_viewshed),
+    _world_route('/api/worlds/{world_id}/beacon-chain', 'beacon-chain', get_beacon_chain),
     _world_route('/api/worlds/{world_id}/plate-motions', 'plate-motions', get_plate_motions),
     _world_route('/api/worlds/{world_id}/mountain-guide', 'mountain-guide', get_mountain_guide),
     _world_route('/api/worlds/{world_id}/place-finder', 'place-finder', get_place_finder),
