@@ -64,7 +64,14 @@
   }
   function controls() {
     const disabled = busy || loading || !data;
-    document.querySelectorAll('#tabletop-inspector button,#tabletop-inspector input,#tabletop-inspector select,#tabletop-inspector textarea,#tabletop-tools [data-tool]').forEach(el => {el.disabled = disabled;});
+    // With no map open, a greyed tool says why on hover instead of nothing.
+    const waiting = !data && !busy && !loading ? t('Choose a saved scene above.') : '';
+    const said = t('Choose a saved scene above.');
+    document.querySelectorAll('#tabletop-inspector button,#tabletop-inspector input,#tabletop-inspector select,#tabletop-inspector textarea,#tabletop-tools [data-tool],#tabletop-players,#tabletop-snap').forEach(el => {
+      el.disabled = disabled;
+      if (waiting) el.title = waiting;
+      else if (el.title === said) el.removeAttribute('title');
+    });
     node('tabletop-players').disabled = disabled;
     node('tabletop-invite-open').disabled = disabled && !invite?.open;
     node('tabletop-snap').disabled = disabled;
