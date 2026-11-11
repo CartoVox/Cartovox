@@ -63,7 +63,7 @@ def test_each_hex_is_read_from_the_world(world):
 def test_the_archive_holds_the_table_the_map_and_how_it_was_read(world):
     data, sheet = hexcrawl.archive(str(world), 600, {"north": 40, "south": -20, "west": -20, "east": 80})
     with zipfile.ZipFile(io.BytesIO(data)) as bundle:
-        assert sorted(bundle.namelist()) == ["README.txt", "hexes.csv", "hexes.json", "hexmap.svg"]
+        assert sorted(bundle.namelist()) == ["README.txt", "hexes.csv", "hexes.json", "hexmap.svg", "key-players.md", "key.md"]
         rows = list(csv.DictReader(io.StringIO(bundle.read("hexes.csv").decode())))
         svg = bundle.read("hexmap.svg").decode()
         note = bundle.read("README.txt").decode()
@@ -139,3 +139,34 @@ def test_letters_number_columns_and_a_nested_sheet_keys_fine_hexes_to_their_hex(
     assert "flat-top hexes" in note and "by column letter" in note and "Nested:" in note
     with pytest.raises(ValueError):
         hexcrawl.archive(str(world), 900, bounds, grid="triangle")
+
+
+def test_the_hex_key_booklet_keeps_the_authors_notes_and_a_players_copy(world):
+    from world import hex_key
+    bounds = {"north": 40, "south": -20, "west": -20, "east": 80}
+    sheet = hexcrawl.build(str(world), 600, bounds)
+    town = next(cell for cell in sheet["hexes"] if cell["settlements"])
+    sea = next(cell for cell in sheet["hexes"] if cell["land_share"] < .5)
+    saved = hex_key.update(str(world), {"revision": 0, "key": hex_key.key_of("pointy", 600, town["column"], town["row"]),
+                                        "title": "The Old Mill", "notes": "The miller hides the ledger.", "gm_only": False})
+    hex_key.update(str(world), {"revision": saved["revision"], "key": hex_key.key_of("pointy", 600, sea["column"], sea["row"]),
+                                "title": "Wreck", "notes": "A drowned bell.", "gm_only": True})
+    with pytest.raises(hex_key.Conflict):
+        hex_key.update(str(world), {"revision": 0, "key": "pointy:600:1:1", "title": "Late"})
+    here = hex_key.whats_here(str(world), sheet)
+    assert "Towns: Hightown" in here[town["hex"]]
+    assert any(line.startswith("Crossing: about") for line in here[town["hex"]])
+    gm = hex_key.booklet(str(world), sheet, here=here)
+    players = hex_key.booklet(str(world), sheet, players=True, here=here)
+    assert f"## {town['hex']}" in gm and "The Old Mill" in gm and "A drowned bell. *(GM only)*" in gm
+    assert "The Old Mill" in players and "Wreck" not in players and "drowned bell" not in players
+    data, _sheet = hexcrawl.archive(str(world), 600, bounds)
+    with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+        assert "The Old Mill" in bundle.read("key.md").decode()
+        assert "Wreck" not in bundle.read("key-players.md").decode()
+    # An empty key removes it.
+    current = hex_key.read(str(world))
+    hex_key.update(str(world), {"revision": current["revision"], "key": hex_key.key_of("pointy", 600, sea["column"], sea["row"]),
+                                "title": "", "notes": ""})
+    assert len(hex_key.read(str(world))["keys"]) == 1
+    assert hex_key.crossing_hours(24, "Temperate rainforest", 300)["foot"] > hex_key.crossing_hours(24, "Grassland", 300)["foot"]

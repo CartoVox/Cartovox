@@ -257,6 +257,16 @@ def get_roll_tables(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({'error': str(exc)}, 400)
 
 
+def get_hex_keys(_world_id: str, world_dir: str, _query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    """The game master's notes on hexcrawl hexes (world/hex_key.py)."""
+    from world.hex_key import read
+    try:
+        return JsonResponse(read(world_dir))
+    except (OSError, ValueError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
 def get_campaigns(_world_id: str, world_dir: str, _query: Query,
                   _params: Mapping[str, str]) -> JsonResponse:
     from world.campaign import load_campaigns

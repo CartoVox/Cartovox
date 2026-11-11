@@ -8524,6 +8524,16 @@
             <label><input id="hexcrawl-world-material" type="checkbox" checked> Include world maps, places and lore (GM)</label>
             <p class="side-note">Includes saved maps, atlas plates, city plans, linked notes, original structured records and a restorable CartoVox project. Cultures, politics and history are reference notes in Atlas. Keep the original ZIP to restore the source project; Atlas edits are separate. Players' copies omit this GM material.</p>
           </div>
+          <details id="hexcrawl-key" class="atlas-pdf-fields">
+            <summary data-i18n="Hex key: your notes on a hex">Hex key: your notes on a hex</summary>
+            <p class="side-note" data-i18n="The sheet's key.md lists every hex with your notes and what the world puts there; key-players.md leaves out the keys marked GM only. Notes also go with the Foundry and Atlas hex notes.">The sheet's key.md lists every hex with your notes and what the world puts there; key-players.md leaves out the keys marked GM only. Notes also go with the Foundry and Atlas hex notes.</p>
+            <label><span data-i18n="Hex number">Hex number</span><input id="hexcrawl-key-hex" maxlength="12" placeholder="0712" autocomplete="off"></label>
+            <label><span data-i18n="Title">Title</span><input id="hexcrawl-key-title" maxlength="120"></label>
+            <label><span data-i18n="Notes">Notes</span><textarea id="hexcrawl-key-notes" rows="3" maxlength="8000"></textarea></label>
+            <label class="check-row"><input id="hexcrawl-key-gm" type="checkbox"> <span data-i18n="GM only">GM only</span></label>
+            <button type="button" id="btn-hexcrawl-key-save" class="btn btn-secondary btn-sm" data-i18n="Save the hex's key">Save the hex's key</button>
+            <p id="hexcrawl-key-status" class="side-note" role="status"></p>
+          </details>
           <p id="hexcrawl-plan" class="atlas-pdf-status" role="status" aria-live="polite" data-panel-status></p>
         </div>
         <div class="modal-foot">

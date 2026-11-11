@@ -404,6 +404,9 @@
           listen(node(id), 'change', renderHexPlan);
         }
         listen(node('btn-hexcrawl-export'), 'click', startHexDownload);
+        listen(node('btn-hexcrawl-key-save'), 'click', saveHexKey);
+        listen(node('hexcrawl-key-hex'), 'change', loadHexKey);
+        listen(node('hexcrawl-key'), 'toggle', loadHexKey);
         listen(node('btn-hexcrawl-close'), 'click', closeHexSetup);
         listen(node('btn-hexcrawl-cancel'), 'click', closeHexSetup);
         for (const id of ['print-stl-width', 'print-stl-relief', 'print-stl-base', 'print-stl-sea',
@@ -1624,6 +1627,54 @@
         node('hexcrawl-modal')?.classList?.add('hidden');
         hexPreviewVersion += 1;
         if (hexPreviewTimer) { clearTimeoutFn(hexPreviewTimer); hexPreviewTimer = null; }
+      }
+
+      /* The game master's key for one hex (world/hex_key.py), keyed by the
+         sheet's grid and size and the hex's column and row, so it survives
+         a change of numbering. */
+      let hexKeys = null;
+      const keyText = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values) ?? key;
+      function hexKeyAddress() {
+        const text = String(node('hexcrawl-key-hex')?.value || '').trim().toUpperCase();
+        const lettered = /^([A-Z]{1,3})(\d{1,5})$/.exec(text);
+        let column, row;
+        if (lettered) {
+          column = [...lettered[1]].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0);
+          row = Number(lettered[2]);
+        } else if (/^\d{4,10}$/.test(text) && text.length % 2 === 0) {
+          column = Number(text.slice(0, text.length / 2)); row = Number(text.slice(text.length / 2));
+        } else return null;
+        if (!(column >= 1 && row >= 1)) return null;
+        const grid = node('hexcrawl-format')?.value === 'sheet' ? node('hexcrawl-grid')?.value || 'pointy' : 'pointy';
+        return `${grid}:${String(Number(node('hexcrawl-size')?.value))}:${column}:${row}`;
+      }
+      async function loadHexKey() {
+        const worldId = node('hexcrawl-modal')?.dataset?.worldId || state.activeWorldId;
+        if (!worldId || !node('hexcrawl-key')?.open) return;
+        try {
+          const response = await request(`/api/worlds/${worldId}/hex-keys`);
+          hexKeys = await response.json();
+          if (!response.ok) throw Error(hexKeys.error || 'The hex key could not be read.');
+          const row = hexKeys.keys[hexKeyAddress()] || {title: '', notes: '', gm_only: false};
+          node('hexcrawl-key-title').value = row.title; node('hexcrawl-key-notes').value = row.notes;
+          node('hexcrawl-key-gm').checked = row.gm_only;
+          node('hexcrawl-key-status').textContent = keyText('{count} hexes have a key in this world.', {count: Object.keys(hexKeys.keys).length});
+        } catch (error) { node('hexcrawl-key-status').textContent = error.message; }
+      }
+      async function saveHexKey() {
+        const worldId = node('hexcrawl-modal')?.dataset?.worldId || state.activeWorldId;
+        const key = hexKeyAddress();
+        if (!key) { node('hexcrawl-key-status').textContent = keyText('Type a hex number as the sheet numbers it, such as 0712 or G12.'); return; }
+        if (!hexKeys) await loadHexKey();
+        try {
+          const response = await request(`/api/worlds/${worldId}/hex-keys`, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({revision: hexKeys?.revision ?? 0, key, title: node('hexcrawl-key-title').value,
+              notes: node('hexcrawl-key-notes').value, gm_only: node('hexcrawl-key-gm').checked})});
+          const value = await response.json();
+          if (!response.ok) throw Error(value.error || 'The hex key could not be saved.');
+          hexKeys = value;
+          node('hexcrawl-key-status').textContent = keyText('Saved. The next sheet you download carries it.');
+        } catch (error) { node('hexcrawl-key-status').textContent = error.message; }
       }
 
       function startHexDownload(event) {

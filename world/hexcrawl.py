@@ -525,11 +525,19 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
     if sheet.get("rivers_from") == "cells":
         note += ("This sheet is laid straight from the cells, so a hex is flagged for a river wherever a river "
                  "cell lies in it. The illustrated hex map and the VTT bundles are drawn as pointy-top hexes.\n")
+    # The keyed booklet: the author's notes on each hex and what the world
+    # puts there (world/hex_key.py), and a copy safe to hand to players.
+    from .hex_key import booklet, whats_here
+    here = whats_here(world_dir, sheet)
+    note += ("key.md is the keyed booklet: each hex's notes and what the world puts in it; key-players.md "
+             "leaves out the keys marked GM only and keeps towns, ground and crossing times.\n")
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr("hexes.csv", table.getvalue())
         bundle.writestr("hexes.json", json.dumps(sheet, ensure_ascii=False, indent=1))
         bundle.writestr("hexmap.svg", svg(sheet))
+        bundle.writestr("key.md", booklet(world_dir, sheet, here=here))
+        bundle.writestr("key-players.md", booklet(world_dir, sheet, players=True, here=here))
         if fine is not None:
             rows = io.StringIO()
             writer = csv.writer(rows, lineterminator="\r\n")

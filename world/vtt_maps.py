@@ -185,13 +185,22 @@ def _hexes(root, size_km, bounds, options, kind):
     journals, pins = [], []
     if kind in ('foundry', 'atlas'):
         cells = reading.sheet['hexes']
+        # The game master's hex key goes with each hex's notes; a players'
+        # copy carries only the keys not marked GM only.
+        from .hex_key import keys_for
+        keyed = keys_for(str(root), reading.sheet)
         group_size = max(1, math.ceil(len(cells) / HEX_NOTE_TARGET))
         for offset in range(0, len(cells), group_size):
             group = cells[offset:offset + group_size]
             key = 'hex:' + group[0]['hex']
             bodies = []
             for cell in group:
-                bodies.append('<h3>' + _text(cell['hex']) + '</h3>' + _hex_facts(cell))
+                own = keyed.get(cell['hex'])
+                if own and options.get('players') and own['gm_only']:
+                    own = None
+                author = ('<p><strong>' + _text(own['title']) + '</strong></p>' if own and own['title'] else '') \
+                    + ('<p>' + _text(own['notes']).replace('\n', '<br>') + '</p>' if own and own['notes'] else '')
+                bodies.append('<h3>' + _text(cell['hex']) + '</h3>' + author + _hex_facts(cell))
             title = group[0]['hex'] + (' – ' + group[-1]['hex'] if len(group) > 1 else ' · ' + group[0]['terrain'])
             journals.append(_journal(key, title, ''.join(bodies)))
             for cell in group:
