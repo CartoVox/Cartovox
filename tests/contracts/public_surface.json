@@ -502,6 +502,7 @@
     "id:btn-create-run-details": "button",
     "id:btn-create-run-open": "button",
     "id:btn-create-seed-exit": "button",
+    "id:btn-create-surprise": "button",
     "id:btn-create-to-candidates": "button",
     "id:btn-create-to-choose": "button",
     "id:btn-curve-remove": "button",

@@ -95,6 +95,7 @@
       "btn-create-run-details": "MODE:build",
       "btn-create-run-open": "MODE:build",
       "btn-create-seed-exit": "MODE:build",
+      "btn-create-surprise": "MODE:brief",
       "btn-create-to-candidates": "MODE:brief",
       "btn-create-to-choose": "MODE:candidates",
       "btn-define-tongue": "NESTED:nation-brief-panel",

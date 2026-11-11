@@ -730,6 +730,8 @@ window.AtlasEditorBridge = Object.freeze({
   // Create's Mark your mountains sheet writes its marks onto the brief, then
   // the brief is read and saved like any change on the sheet.
   collectBrief: () => worldBriefDomain.collect(),
+  // Create's Surprise me keeps every brief menu the author has set.
+  briefTouched: () => worldBriefDomain.state().touched,
   // Generate chosen with a map still attached: keep it, or start clean.
   leaveImportDraft: () => leaveImportForGenerate(),
   // A rebuilt draft adopted in place (or put back) changes the open world's

@@ -644,6 +644,14 @@ body.create-workspace-ready {
   color: var(--ink-2);
   font-size: var(--text-sm);
 }
+/* What Surprise me rolled: one quiet line under the intro, in the brass
+   of the sheet's own marks, gone when there is nothing to say. */
+:where(body.create-workspace-ready) #tab-explorer .create-stage-intro .create-surprise-note {
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--brass);
+  font-size: var(--text-xs);
+}
+:where(body.create-workspace-ready) #tab-explorer .create-surprise-note:empty { display: none; }
 
 :where(body.create-workspace-ready) #tab-explorer .brief-index-tab {
   display: grid;

@@ -936,7 +936,7 @@
                        is theirs and is kept (region-create.js surprise). -->
                   <div class="region-surprise">
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-region-surprise"
-                            title="Picks a value for every menu on Any. Menus you set yourself are kept." data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span data-i18n="Surprise me">Surprise me</span></button>
+                            title="Picks a value for every menu on Any. Menus you set yourself are kept." data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg><span data-i18n="Surprise me">Surprise me</span></button>
                     <p class="side-note" id="region-surprise-note" role="status" aria-live="polite"></p>
                   </div>
                 </fieldset>
@@ -1020,6 +1020,8 @@
             <div class="create-stage-intro">
               <h1 id="create-describe-title" tabindex="-1" data-i18n="Describe your world">Describe your world</h1>
               <p data-i18n="Start with your idea. Keep the defaults or refine any section.">Start with your idea. Keep the defaults or refine any section.</p>
+              <!-- What Surprise me rolled (create-surprise.js). -->
+              <p id="create-surprise-note" class="create-surprise-note" role="status" aria-live="polite"></p>
             </div>
             <div class="create-stage-tools create-describe-actions">
               <button type="button" id="btn-create-back-describe" class="btn btn-ghost btn-sm create-stage-back"
@@ -1029,6 +1031,9 @@
                       title="Clear every Create input, including what Create remembers from earlier sessions"
                       aria-label="Start a new brief"
                data-i18n-attrs="title aria-label"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="New brief">New brief</span></button>
+              <button type="button" id="btn-create-surprise" class="btn btn-ghost btn-sm"
+                      title="Rolls a land shape, a planet and a climate. Anything you set yourself is kept."
+                      data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg><span data-i18n="Surprise me">Surprise me</span></button>
               <button type="button" id="btn-create-to-candidates" class="btn btn-primary btn-sm create-stage-next"
                       data-create-go="candidates"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>Search candidates</button>
             </div>
@@ -9977,6 +9982,7 @@
   <script src="create-remembered.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="region-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="create-mountain-sketch.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="create-surprise.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="tracing-drafts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="coastline-detection.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="geography-checks.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
