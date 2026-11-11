@@ -2065,6 +2065,32 @@ This note grows as the work lands.
   writing sprint, drafts, Insights, the plotline grid and timeline, Read and
   the scene-start review now appear in German, French, Spanish, Portuguese
   and Polish, with counts worded properly for one and for many.
+- Every page in the Compendium's gazetteer now reads like an encyclopedia
+  article: a trail above the title (Gazetteer › Peoples › Realm › the page),
+  an infobox beside the text with the place's own picture (a town's plan),
+  the arms, a small world map marking where the place lies and its key
+  facts, a text column kept to a comfortable reading width, and Previous and
+  Next links to the neighbouring entries of the same kind.
+- The gazetteer can be browsed by kind (realms, settlements, rivers,
+  volcanoes and the rest, with how many of each), any kind can be listed A
+  to Z under its letters, a Random page button opens somewhere unexpected,
+  and the pages read in this session are listed to return to.
+- Pointing at a link in the Compendium ([[links]], related places, the
+  Previous and Next links) shows a small card with the entry's name, kind,
+  one-line summary and, once read, its arms and first facts, so a reader can
+  check a name without leaving the page.
+- The Compendium's Overview now opens on a map of the world with every
+  realm's seat to click, a featured realm, the world's recent changes and
+  the kinds of page to browse.
+- Any Compendium page can be printed or saved as a PDF from its page tools;
+  a kind's A-to-Z list prints on its own, and every page of a kind (up to
+  80) prints as one document, each page on its own sheet.
+- The long Realms & geopolitics, Cultures and Places of power pages put a
+  "Main page:" link under each entry that opens its full page.
+- History and faith pages set each event's details (status, participants,
+  cause and the rest) as small print close under the event, so an era fits
+  on far fewer screens.
+- A long page's row of section links is now headed Contents.
 
 ## Campaigns and the tabletop
 
