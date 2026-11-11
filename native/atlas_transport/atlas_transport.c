@@ -62,6 +62,29 @@
 #include <pthread.h>
 #endif
 
+/* No contraction, whatever the command line says. The build passes
+ * -ffp-contract=off (MSVC: /fp:precise), but a hand build without it
+ * contracts on arm64 (GCC's default is "fast", clang's "on"), and MSVC
+ * before Visual Studio 2022 contracted under /fp:precise too. The explicit
+ * fma() calls of the river kernel are unaffected. */
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#elif defined(__GNUC__)
+#pragma GCC optimize("fp-contract=off")
+#elif defined(_MSC_VER)
+#pragma fp_contract(off)
+#endif
+
+/* Every double operation must round to double as NumPy's do. x87 code
+ * (32-bit x86 without SSE2) keeps intermediates wider, so such a build is
+ * refused and the app takes its NumPy path. */
+#if defined(__FLT_EVAL_METHOD__) && (__FLT_EVAL_METHOD__ == 1 || __FLT_EVAL_METHOD__ == 2)
+#error "the kernel needs double arithmetic evaluated in double (SSE2 or better)"
+#endif
+#if defined(_M_IX86) && (!defined(_M_IX86_FP) || _M_IX86_FP < 2)
+#error "the kernel needs /arch:SSE2 or better on 32-bit x86"
+#endif
+
 /* The entry points world/transport_kernel.py looks up by name. MSVC
  * exports nothing from a DLL unless told to, and a library without them
  * cannot be used at all. */
