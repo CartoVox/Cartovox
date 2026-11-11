@@ -217,6 +217,36 @@ This note grows as the work lands.
   terraced rows or a row of warehouses on the quay.
 - Settlement Studio no longer leaves out most of a small place's scenery
   (hay, gardens, woodpiles, beehives) when one kind finds no room.
+- A village's houses are now cottages, each standing apart in its own garden
+  and set back from the lane on a loose line, instead of rows of houses
+  built wall to wall round every block. They face the village's streets and
+  its green, not the back lanes behind their gardens. This holds in
+  Settlement Studio too.
+- A village's crofts now run long and narrow from the street right back to a
+  back lane, about 90 metres behind it, with the farmhouse at the front, its
+  barn across the yard behind it and often a byre down one side.
+- A village's green is a proper open green by its middle, grass with a few
+  old trees round its edge, and its church stands in a churchyard on the
+  street with the parson's croft and house behind it.
+- A hamlet of fewer than 100 people is now a cluster of farmsteads along its
+  road, each farmhouse with its barns in its own hedged close and a well by
+  the lane, with no church, green or ring of lanes of its own.
+- A village in the forest now stands in its clearing: its fields end at a
+  ragged edge of woods that run on to the edge of the map, with a few small
+  fields cut out of the woods beyond. On open ground, choose Farming ›
+  Fields cleared from the forest; a world's village in thick woodland gets
+  it from its world.
+- A village within a day's ride of its faith's holy site (the sacred site
+  the world's lore names) now has an abbey just outside it: a walled
+  precinct with its abbey church, the cloister round its garth, an
+  infirmary, a great barn and a gatehouse, a lane to the village, and the
+  abbey's name on the map.
+- A village's roads now run on to the edge of the map instead of stopping in
+  a field short of it, a village in desert or steppe has a well rather than
+  a pond on its green, and a large village is farmed in open strips like a
+  small one.
+- A hill village's road no longer runs through houses where it climbs past
+  the edge of a block.
 
 ## Create
 
