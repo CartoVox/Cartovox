@@ -1204,6 +1204,13 @@ This note grows as the work lands.
   drawing only while that happens. In Delta V15 every one of these changes
   hid the preview until you pressed Preview and waited about a second.
   Exports are drawn exactly as before.
+- Changing a layer's line width, symbol size or other drawing setting
+  redraws only that layer (and the legend or names that depend on it) on the
+  live preview, so the preview catches up sooner.
+- Typing or stepping a layer's opacity, or dragging its colour, now paints
+  on the preview as you go instead of waiting until you leave the field.
+  Widths and sizes redraw once you pause, and the whole change is one step
+  to undo.
 
 ## Maps and exports
 
@@ -3248,6 +3255,13 @@ This note grows as the work lands.
 - Compendium pages open faster: a realm's page takes about 0.2 seconds on a
   Sketch world instead of about 0.35, and the index about 0.25 seconds
   instead of 0.6 the first time it is opened.
+- Saving a lore edit is about two and a half times faster: a new
+  description, a note or a timeline entry no longer makes the app work out
+  every market's goods and prices again, rewrite every page of the world's
+  Obsidian vault, or redraw the city plans. Only the vault pages whose words
+  changed are written.
+- Renaming a town is faster, and renaming a town, river or sea that has no
+  city plan no longer redraws every city plan.
 
 ## Saving, updating and the Library
 
