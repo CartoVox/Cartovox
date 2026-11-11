@@ -324,6 +324,30 @@ function quayLine(ring,d){
  });
 }
 
+/* The stretches of a closed ring that lie outside the water (`wet`), each an open line
+   ending where the ring meets the water; [] when it never comes out of it, and the
+   whole ring, opened at a corner, when it never goes in. */
+function dryRuns(ring,wet){
+ const pts=[],step=3;
+ for(let k=0;k<ring.length;k++){
+  const a=ring[k],b=ring[(k+1)%ring.length],n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/step));
+  for(let s=0;s<n;s++)pts.push({p:[a[0]+(b[0]-a[0])*s/n,a[1]+(b[1]-a[1])*s/n],corner:s===0,wet:wet([a[0]+(b[0]-a[0])*s/n,a[1]+(b[1]-a[1])*s/n])});
+ }
+ const start=pts.findIndex((x,i)=>!x.wet&&pts[(i-1+pts.length)%pts.length].wet);
+ if(start<0)return pts.some(x=>!x.wet)?[[...ring,ring[0]]]:[];
+ const runs=[];let run=null;
+ for(let i=0;i<pts.length;i++){
+  const x=pts[(start+i)%pts.length];
+  if(x.wet){if(run){runs.push(run);run=null;}continue;}
+  if(!run)run=[x.p];
+  else if(x.corner)run.push(x.p);
+  const next=pts[(start+i+1)%pts.length];
+  if(next.wet&&run.at(-1)!==x.p)run.push(x.p);
+ }
+ if(run)runs.push(run);
+ return runs.filter(r=>r.length>=2);
+}
+
 /* Storeys by ward until the city engine accounts for people per building (Phase 1). */
 const STOREYS={townhouse:3,craft:2,docks:2,gentry:2,manor:2,residential:2,slum:1,toft:1,temple:1,market:1,tannery:1,smithy:2,shambles:2,guild:2};
 
@@ -878,9 +902,50 @@ export function fillDistrict(spec){
  // whole had no wall at all, a capital of 14,000 among them, only its castle's curtain.
  const walls=[];
  if(recipe.settlement.walls===true&&!village&&!town.hamlet&&town.blocks.length){
-  const R=town.radius;
-  const ring=wallCircuit(town.blocks.map(b=>b.ring),{cell:Math.max(2.5,R/110),close:Math.max(22,Math.min(48,R*.09)),standoff:Math.max(12,R*.05)});
-  if(ring&&ring.length>=3)walls.push({id:`${spec.district}:town-wall`,ring:ring.map(([x,y])=>[Math.round(x*100)/100,Math.round(y*100)/100]),width_m:3,era:null,name:'Town wall'});
+  const R=town.radius,round=([x,y])=>[Math.round(x*100)/100,Math.round(y*100)/100];
+  // The wall hugs the built town: the blocks with houses on them and its open places,
+  // not blocks left empty round the castle's site or gardened at the outskirts, which
+  // drew a capital's wall out round its castle and a field beside it.
+  const homes=new Set(town.buildings.filter(b=>!b.castle&&!b.abbey).map(b=>b.lot));
+  const built=new Set(town.lots.filter(l=>homes.has(l.id)).map(l=>l.block));
+  let walled=town.blocks.filter(b=>built.has(b.id)||['market','temple','green'].includes(b.ward));
+  if(!walled.length)walled=town.blocks;
+  // By a river, as Settlement Studio builds it: a town built on both banks (or a quarter of
+  // its blocks across the river) is walled round both, the river let in only along the
+  // reach between them; one built on one bank is walled round that bank, and the river is
+  // its defence on that side. Before, a town on one bank had its wall carried over the
+  // river and round a strip of the far bank's fields.
+  const site=town.site,river=(site?.bodies||[]).find(body=>body.kind==='river'&&body.ring?.length>=3);
+  let fill=[],fillWithin=null,clear=null,oneBank=false;
+  if(river&&site.side){
+   const across=walled.filter(b=>site.side(b.centroid)<0).length;
+   if(site.straddle||across>=walled.length*.25){
+    const hull=convexHull(walled.flatMap(b=>b.ring));
+    fill=[river.ring];fillWithin=p=>pointInRing(p,hull);
+   }else{
+    walled=walled.filter(b=>site.side(b.centroid)>0);
+    clear=p=>site.side(p)<0;oneBank=true;
+   }
+  }
+  const ring=walled.length?wallCircuit(walled.map(b=>b.ring),{cell:Math.max(2.5,R/110),close:Math.max(22,Math.min(48,R*.09)),standoff:Math.max(12,R*.05),fill,fillWithin,clear}):null;
+  if(ring&&ring.length>=3){
+   const wall={id:`${spec.district}:town-wall`,ring:ring.map(round),width_m:3,era:null,name:'Town wall'};
+   // A one-bank town's circuit closes along the river: only its runs on dry ground are
+   // built, each ending at the bank.
+   if(oneBank){
+    const runs=dryRuns(ring,p=>pointInRing(p,river.ring));
+    if(runs.length)wall.runs=runs.map(run=>run.map(round));
+    // Where a bridge leaves the town over the river, a gate stands at its foot.
+    for(const [k,bridge] of (town.bridges||[]).entries()){
+     const foot=site.side(bridge.a)>0?bridge.a:bridge.b,far=foot===bridge.a?bridge.b:bridge.a;
+     const l=Det.hypot(far[0]-foot[0],far[1]-foot[1]);
+     if(!l||site.side(foot)<=0)continue;
+     const n=[-(far[1]-foot[1])/l,(far[0]-foot[0])/l],half=(bridge.width||6)/2+5;
+     walls.push({id:`${spec.district}:bridge-gate-${k+1}`,line:[[foot[0]-n[0]*half,foot[1]-n[1]*half],[foot[0]+n[0]*half,foot[1]+n[1]*half]].map(round),gates:[round(foot)],width_m:3,era:null,name:'Bridge gate',towers:false});
+    }
+   }
+   walls.unshift(wall);
+  }
  }
  const density=recipe.settlement.urbanDensity||(town.hamlet?FARMSTEAD_PEOPLE:village?4:8);
  return {

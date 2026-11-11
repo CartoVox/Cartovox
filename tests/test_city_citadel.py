@@ -70,7 +70,7 @@ for(const [population,extra] of [[300,{}],[2500,river],[14000,{}]]){
  const [x,y,w,h]=seat.header.frame.extent;
  rows.push({population,style:c.style,district:c.district,keep:kinds.keep||0,gatehouse:kinds.gatehouse||0,under,
   curtain:seat.header.plan.walls.filter(w=>w.citadel).length,onSheet:c.footprint.every(p=>p[0]>x&&p[1]>y&&p[0]<x+w&&p[1]<y+h),
-  people:[seat.header.population.placed,plain.header.population.placed],plain:plain.header.plan.citadel??null,plainWalls:plain.header.plan.walls.filter(w=>w.citadel).length,townWalls:plain.header.plan.walls.filter(w=>!w.citadel).length});
+  people:[seat.header.population.placed,plain.header.population.placed],plain:plain.header.plan.citadel??null,plainWalls:plain.header.plan.walls.filter(w=>w.citadel).length,townWalls:plain.header.plan.walls.filter(w=>!w.citadel&&w.name==='Town wall').length});
 }
 out(rows);
 """, timeout=300)

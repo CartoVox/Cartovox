@@ -178,3 +178,36 @@ out(rows);
         assert row['jetties'] >= 8, row
         assert row['leastWet'] >= .8, row
         assert row['closest'] >= 20, row
+
+
+def test_a_river_towns_wall_hugs_it_and_takes_the_river_for_its_defence_where_it_bounds_it():
+    result = run("""
+const geom=await import('./web/cartovox-settlement-geom.js'),tiles=await import('./web/cartovox-city-tiles.js');
+const rows=[];
+for(const [name,population,seed,width,bearings,capital] of [['one bank',8000,31,30,[0,90,180,270],true],['both banks',14000,75,30,[10,100,190,280],true]]){
+ const recipe=recipeFor(population,{seed,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:name==='one bank'?100:40,riverWidthM:width}});
+ Object.assign(recipe.settlement,{walls:true,capital,roadBearings:bearings});
+ const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
+ const wall=g.header.plan.walls.find(w=>w.name==='Town wall'),gates=g.header.plan.walls.filter(w=>w.name==='Bridge gate');
+ const blocks=[];for(let i=0;i<chunk.blocks.count;i++)blocks.push(doc.ringOf(chunk,'blocks',i));
+ // Inside the wall's circuit, on dry ground, the share more than 40 m from any block.
+ const box=geom.bbox(wall.ring);let dry=0,empty=0;
+ for(let x=box.x0;x<box.x1;x+=10)for(let y=box.y0;y<box.y1;y+=10){
+  const p=[x,y];if(!geom.pointInRing(p,wall.ring)||view.field.isWet(p))continue;dry++;
+  if(!blocks.some(b=>geom.pointInRing(p,b)||b.some((a,i)=>{const q=b[(i+1)%b.length],dx=q[0]-a[0],dy=q[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)<40;})))empty++;
+ }
+ const built=(wall.runs||[[...wall.ring,wall.ring[0]]]).flat();
+ rows.push({name,empty:empty/dry,runs:wall.runs?.length??0,wetPoints:built.filter(p=>view.field.isWet(p)).length,bridgeGates:gates.length,bridges:g.header.plan.bridges.length});
+}
+out(rows);
+""", timeout=300)
+    one, both = result
+    # The wall stands off the built town, not round fields: a capital's took in the empty
+    # ground round its castle and across the river.
+    for row in result:
+        assert row['empty'] < .05, row
+    # On one bank the wall is built on dry ground only, ending at the river, with a gate at
+    # the foot of each bridge; round both banks it is one circuit.
+    assert one['runs'] >= 1 and one['wetPoints'] == 0 and one['bridgeGates'] == one['bridges'] >= 1, one
+    assert both['runs'] == 0 and both['bridgeGates'] == 0, both
