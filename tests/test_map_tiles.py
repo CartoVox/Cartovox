@@ -516,3 +516,31 @@ def test_ripple_lines_follow_the_coast_out_to_sea_each_fainter(world, projection
     opacities = sorted({p["opacity"] for p in ripples}, reverse=True)
     assert len(opacities) >= 2 and opacities[0] == map_tiles.RIPPLE_OPACITY
     assert all(a > b for a, b in zip(opacities, opacities[1:]))
+
+
+def test_ripple_lines_run_beside_the_drawn_coast_at_deep_zoom(drawn_world):
+    """Deep in, the first water line keeps its spacing from the edge the
+    author drew, not from the cells' staircase."""
+    root, corners = drawn_world
+    (root / "presentation.json").write_text('{"shallows":"ripples"}')
+    level = 5
+    columns, rows = 2 ** (level + 1), 2 ** level
+    lon, lat = 25.66, 15.66
+    x, y = int((lon + 180) / 360 * columns), int((90 - lat) / 180 * rows)
+    with map_tiles._LOCK:
+        source = map_tiles._source(str(root), map_tiles.revision(str(root)))
+        bounds = map_tiles.tile_bounds(level, x, y)
+        _png, vectors = map_tiles._draw(source, "relief", bounds, _options())
+    polygon = np.array([((c["lon"] + 180) / 360 * bounds["width"] - bounds["x"],
+                         (90 - c["lat"]) / 180 * bounds["height"] - bounds["y"])
+                        for c in corners])
+    first = [p for p in vectors["paths"]
+             if p["kind"] == "ripples" and p["opacity"] == map_tiles.RIPPLE_OPACITY]
+    assert first
+    points = np.array([[float(v) for v in token[1:].split(",")]
+                       for path in first for token in path["d"].split()])
+    inside = (points[:, 0] > 20) & (points[:, 0] < 492) & (points[:, 1] > 20) & (points[:, 1] < 492)
+    assert inside.sum() > 30
+    distance = _edge_distance(points[inside], polygon)
+    assert abs(float(np.median(distance)) - map_tiles.RIPPLE_SPACING_PX) < 1.0
+    assert distance.max() - distance.min() < 2.0

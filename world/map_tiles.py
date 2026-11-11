@@ -48,7 +48,8 @@ BLEED = 2
 #: 11: a river through a hidden lake runs on to the lake drawn below it.
 #: 12: the sea's colour read from its floor softened by SEA_SOFTENING_CELLS.
 #: 13: ripple lines along the coast (Shallows: Ripple lines).
-VERSION = 13
+#: 14: ripple lines follow an author's drawn edge where the coast does.
+VERSION = 14
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -678,14 +679,23 @@ def _padded_shore(source, bounds: dict, pad: int, projection: str) -> tuple:
     """The coast's sign over the tile and ``pad`` pixels round it, and where
     the projection holds the sphere: the same sampling the tile's own coast
     is drawn from, carried far enough out for lines a few pixels offshore to
-    meet their neighbours' at the seams."""
+    meet their neighbours' at the seams. Along a shape the author drew, the
+    coast is the line they drew (``_drawn_edges``), as the tile's own coast
+    is, so the lines run beside it at deep zoom."""
     from .render_studio import sample_continuous
     size = TILE_SIZE + 2 * pad
     if projection == 'equirectangular':
         scale = bounds["width"] / source.columns
         box = ((bounds["x"] - pad) / scale, (bounds["y"] - pad) / scale,
                (bounds["x"] + TILE_SIZE + pad) / scale, (bounds["y"] + TILE_SIZE + pad) / scale)
-        return sample_continuous(source.coast_sign, box, (size, size)), np.ones((size, size), dtype=bool)
+        shore = sample_continuous(source.coast_sign, box, (size, size))
+        if scale >= 1:
+            # Pixel centres as cell indices, a centre at a whole number.
+            sx = box[0] - .5 + (np.arange(size) + .5) * (box[2] - box[0]) / size
+            sy = box[1] - .5 + (np.arange(size) + .5) * (box[3] - box[1]) / size
+            sx, sy = np.meshgrid(sx, sy)
+            shore = _drawn_edges(shore, source, bounds, pad, scale, sx, sy)
+        return shore, np.ones((size, size), dtype=bool)
     from .presentation import inverse_fraction
     fx = (bounds['x'] - pad + np.arange(size) + .5) / bounds['width']
     fy = (bounds['y'] - pad + np.arange(size) + .5) / bounds['height']
