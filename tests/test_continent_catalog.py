@@ -122,11 +122,14 @@ def test_every_view_and_style_draws_on_the_continent_where_the_world_does(built)
 def test_a_fine_view_reads_the_continents_own_fields(built):
     world, number = built["world"], built["number"]
     target = cc.continent_target(world, number)
-    own = target.source.fields(("drainage_km2",))
+    own = target.source.fields(("drainage_km2", "land"))
     made = cc.bundle(target, "drainage")
     assert made["detail"] == cc.FINE
-    assert np.array_equal(np.asarray(made["fields"]["drainage_km2"], dtype=float),
-                          np.asarray(own["drainage_km2"], dtype=float))
+    # Catchment is drawn on land only: the sea is left to the base map.
+    land = np.asarray(own["land"], dtype=bool)
+    drawn = np.asarray(made["fields"]["drainage_km2"], dtype=float)
+    assert np.array_equal(drawn[land], np.asarray(own["drainage_km2"], dtype=float)[land])
+    assert np.isnan(drawn[~land]).all()
     # A field the tiles do not keep is offered at world detail.
     assert "sst_anomaly" in target.source.world_detail_fields
     assert "sst_anomaly" in target.source.available()
