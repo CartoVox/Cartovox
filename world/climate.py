@@ -816,16 +816,18 @@ def _area_quantile(field, cell_area_km2, share):
     return float(values[order][min(index, values.size - 1)])
 
 
-def stress_equivalent_wind(weights, u, v):
+def stress_equivalent_wind(weights, u, v, gust=0.0):
     """The steady wind whose stress is the seasons' mean stress.
 
     Stress goes with the square of the wind, so the year's stress is the
     mean of each season's |U| U, not the stress of the year's mean wind:
     winds that turn or weaken through the year still push the sea in every
-    season they blow. Returned as a wind so the currents and the upwelling
-    read it as they read any wind.
+    season they blow. ``gust`` (m/s) is the weather's wind about each
+    season's mean (``Climate._stress_gust``): the stress is
+    (|U|^2 + gust^2)^1/2 U. Returned as a wind so the currents and the
+    upwelling read it as they read any wind.
     """
-    speed = np.hypot(u, v)
+    speed = np.sqrt(u ** 2 + v ** 2 + np.asarray(gust, dtype=float) ** 2)
     tau_e = np.tensordot(weights, speed * u, axes=(0, 0))
     tau_n = np.tensordot(weights, speed * v, axes=(0, 0))
     magnitude = np.sqrt(np.hypot(tau_e, tau_n))
@@ -1594,6 +1596,14 @@ class Climate:
         cv -= nn * dot * near_coast
 
         return cu * wet, cv * wet
+
+    def _stress_gust(self):
+        """The weather's wind about the seasons' mean wind, m/s, that the
+        sea's stress feels: the sea's gusts and the storms' (``SEA_GUST_MS``,
+        ``STORM_GUST_MS`` by the year's eddy activity), as its evaporation
+        feels them."""
+        eddies = self._eddy_activity(self._annual_mean_raw, STORM_TRACK_SMOOTHING_KM)
+        return np.sqrt(SEA_GUST_MS ** 2 + (STORM_GUST_MS * eddies) ** 2)
 
     def _sverdrup_stommel(self, forcing, beta, dx, width, bound):
         """Stommel's (1948) gyre on each row: the Sverdrup streamfunction
@@ -3012,7 +3022,8 @@ class Climate:
             beat(5)
         else:
             u_ann, v_ann = stress_equivalent_wind(
-                season_weights, np.stack(prelim_u), np.stack(prelim_v))
+                season_weights, np.stack(prelim_u), np.stack(prelim_v),
+                gust=self._stress_gust())
             self.current_u, self.current_v = self.ocean_currents(u_ann, v_ann)
 
             t_ref = self._annual_mean_raw

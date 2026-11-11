@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from world.climate import Climate
+from world.climate import Climate, stress_equivalent_wind
 from world.config import CONFIG
 from world.sphere import Grid
 from world.reference_worlds import wind_driven_basin
@@ -67,6 +67,29 @@ def test_subtropical_basin_closes_gyre_and_carries_heat(shape):
     reverse_u, reverse_v = c.ocean_currents(-u, -v)
     np.testing.assert_allclose(reverse_u, -cu, atol=1e-12)
     np.testing.assert_allclose(reverse_v, -cv, atol=1e-12)
+
+
+def test_the_weathers_gusts_keep_the_subtropical_ridge_driving_the_gyre():
+    # Under the ridge the seasons' mean wind is calm, and |U| U has no
+    # gradient there: the gyre lost its forcing at the very latitude where
+    # the trades turn into the westerlies. The weather's gusts keep the
+    # stress linear in the mean wind there, so the ridge rows drive the gyre.
+    c = make_climate()
+    reference = wind_driven_basin(144, 72)
+    u, v = reference.fields["wind_u"], reference.fields["wind_v"]
+    weights = np.ones(1)
+    calm_u, calm_v = stress_equivalent_wind(weights, u[None], v[None])
+    np.testing.assert_allclose(calm_u, u, atol=1e-12)
+    gusty_u, gusty_v = stress_equivalent_wind(weights, u[None], v[None], gust=4.0)
+    np.testing.assert_allclose(np.abs(gusty_u) * gusty_u, np.hypot(u, 4.0) * u, rtol=1e-9)
+    lat, lon = c.g.lat2d_deg, c.g.lon2d_deg
+    ridge = (lat > 26) & (lat < 34) & (lon > -70) & (lon < -55)
+
+    def boundary_speed(wind_u, wind_v):
+        _, cv = c.ocean_currents(wind_u, wind_v)
+        return cv[ridge].max() * c.current_reference_ms
+
+    assert boundary_speed(gusty_u, gusty_v) > 1.2 * boundary_speed(calm_u, calm_v)
 
 
 def test_the_gyre_closes_against_both_shores_and_a_retrograde_world_mirrors_it():
