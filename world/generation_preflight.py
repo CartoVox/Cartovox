@@ -147,6 +147,12 @@ PUBLICATION_REFERENCE_SECONDS = (720, 1380)
 # plate is sized to the memory free when it is drawn, and deferred if even the
 # smallest does not fit, so a run with an atlas peaks no higher than this plus
 # what the plate budget allows.
+# Checked on 2026-11-11 (Delta V16 memory round, docs/PERFORMANCE.md; seed
+# 20260914, the physical footprint's peak, four seasons at once): Sketch 1.25,
+# Quick 2.42-2.52, Full 6.32 GB and Low memory 1.72 GB, each under the figure
+# quoted from this table with its margin. Before that round's cuts Full's
+# footprint was 7.32 GB, over the 7.05 GB quoted; the table is kept as the
+# cautious side rather than lowered to one seed on a loaded machine.
 MEASURED_PEAK_BYTES = (
     # cells, one season at a time, MEASURED_SEASONS at once
     (360 * 180, 948_273_152, 1_157_496_832),       # Sketch
