@@ -224,30 +224,96 @@
        A hidden overlay measures nothing, so this runs again once shown.
        Kept names are filed in 96 px screen cells, so each name is tested
        against its neighbours rather than every name already kept, and a
-       name's class is written only when its answer changes. */
+       name's class is written only when its answer changes.
+       An area's name (a realm's, a province's, a faith's) also steps clear
+       of the towns' symbols: where it would print over one, it moves up or
+       down by a line or two to the nearest place that covers none, and
+       stays on its land when no such place is free. */
     const DECLUTTER_CELL = 96;
+    // The places a name may step to, in its own widths and lines, nearest first.
+    const NAME_STEPS = [[0, -1], [0, 1], [-.25, 0], [.25, 0], [-.25, -1], [.25, -1], [-.25, 1], [.25, 1],
+      [0, -2], [0, 2], [-.25, -2], [.25, -2], [-.25, 2], [.25, 2]];
     function declutterProvinceNames() {
       win.clearTimeout?.(declutterTimer);
       declutterTimer = null;
-      const labels = [...(elements.loreMapOverlay?.querySelectorAll(
+      const overlay = elements.loreMapOverlay;
+      const labels = [...(overlay?.querySelectorAll(
         '.lore-label.is-province, .lore-label.is-division, .lore-label.is-realm, '
         + '.lore-label.is-religion, .lore-label.is-culture, .lore-place-name') || [])];
       const cells = new Map();
+      const symbols = new Map();
       const crowded = new Set();
+      const steps = new Map();
       const span = (low, high) => [Math.floor(low / DECLUTTER_CELL), Math.floor(high / DECLUTTER_CELL)];
+      const near = box => {
+        const [x0, x1] = span(box.left, box.right);
+        const [y0, y1] = span(box.top, box.bottom);
+        const keys = [];
+        for (let x = x0; x <= x1; x += 1) for (let y = y0; y <= y1; y += 1) keys.push(`${x},${y}`);
+        return keys;
+      };
+      const file = (index, box) => near(box).forEach(key => {
+        if (index.has(key)) index.get(key).push(box); else index.set(key, [box]);
+      });
+      const meets = (box, other) => box.left < other.right && box.right > other.left
+        && box.top < other.bottom && box.bottom > other.top;
+      const hits = (index, box) => near(box).some(key => index.get(key)?.some(other => meets(box, other)));
+      // A symbol filed in two cells is one symbol.
+      const covered = box => new Set(near(box).flatMap(key =>
+        (symbols.get(key) || []).filter(other => meets(box, other)))).size;
+      // Each name is measured where it stands on its land, not where it
+      // last stepped to.
+      labels.forEach(label => {
+        if (label.dataset.nameStep) label.querySelector('.lore-label-text')?.removeAttribute('transform');
+      });
+      // A name steps only within the map's window, never off its edge.
+      const frame = doc.getElementById?.('map-viewport')?.getBoundingClientRect?.();
+      const inside = box => !frame || (box.left >= frame.left && box.right <= frame.right
+        && box.top >= frame.top && box.bottom <= frame.bottom);
+      overlay?.querySelectorAll('.lore-marker:not(.lore-label) .lore-marker-ring').forEach(ring => {
+        const box = ring.getBoundingClientRect();
+        if (box.width) file(symbols, box);
+      });
       labels.sort((a, b) => Number(b.dataset.rank || 0) - Number(a.dataset.rank || 0)).forEach(label => {
         const box = label.getBoundingClientRect();
         if (!box.width) return;
-        const [x0, x1] = span(box.left, box.right);
-        const [y0, y1] = span(box.top, box.bottom);
-        const near = [];
-        for (let x = x0; x <= x1; x += 1) for (let y = y0; y <= y1; y += 1) near.push(`${x},${y}`);
-        if (near.some(key => cells.get(key)?.some(other => box.left < other.right && box.right > other.left
-            && box.top < other.bottom && box.bottom > other.top))) { crowded.add(label); return; }
-        near.forEach(key => { if (cells.has(key)) cells.get(key).push(box); else cells.set(key, [box]); });
+        let placed = box;
+        let cover = label.classList.contains('lore-label') ? covered(box) : 0;
+        // Where the towns are too thick for any clear line, the name takes
+        // the line that covers the fewest of them.
+        for (const [across, down] of cover ? NAME_STEPS : []) {
+          const dx = across * box.width;
+          const dy = down * box.height;
+          const moved = { left: box.left + dx, right: box.right + dx, top: box.top + dy, bottom: box.bottom + dy };
+          const count = covered(moved);
+          if (count < cover && !hits(cells, moved) && inside(moved)) {
+            placed = moved;
+            cover = count;
+            steps.set(label, [dx, dy]);
+            if (!count) break;
+          }
+        }
+        if (hits(cells, placed)) {
+          crowded.add(label);
+          steps.delete(label);
+          return;
+        }
+        file(cells, placed);
       });
       labels.forEach(label => {
         if (label.classList.contains('is-crowded') !== crowded.has(label)) label.classList.toggle('is-crowded');
+        const text = label.classList.contains('lore-label') ? label.querySelector('.lore-label-text') : null;
+        const shift = steps.get(label);
+        if (!text || !shift) {
+          delete label.dataset.nameStep;
+          return;
+        }
+        // The step is in screen pixels; the name is drawn in its mark's own
+        // units, which the zoom and the lettering size scale.
+        const screen = text.getBoundingClientRect().height;
+        const ratio = screen ? text.getBBox().height / screen : 0;
+        text.setAttribute('transform', `translate(${(shift[0] * ratio).toFixed(2)} ${(shift[1] * ratio).toFixed(2)})`);
+        label.dataset.nameStep = shift.join(' ');
       });
     }
 

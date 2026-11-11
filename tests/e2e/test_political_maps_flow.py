@@ -91,3 +91,31 @@ def test_opening_a_world_fills_missing_states_and_counties_without_an_editor_sav
     show_layer(province_page, "states")
     show_layer(province_page, "counties")
     assert all((world / name).read_bytes() == data for name, data in saved.items())
+
+
+def test_a_realm_name_steps_off_a_town_symbol(province_page):
+    """A realm's name printed over a town's symbol moves to a clear line
+    beside its land (world-exploration.js declutterProvinceNames)."""
+    page = province_page.page
+    page.get_by_role("button", name="Open Province Test World", exact=True).click()
+    page.wait_for_function("() => state.activeWorldId === 'world_provinces_fixture'")
+    province_page.wait_for_map_ready()
+    show_layer(province_page, "realms")
+    page.locator(".lore-label.is-realm:not(.is-crowded)").first.wait_for(state="attached")
+    # A town set down exactly where the first realm's name stands.
+    town = page.evaluate("""() => {
+      const label = document.querySelector('.lore-label.is-realm:not(.is-crowded)');
+      const town = state.loreMapData.features.find(row => ['settlements', 'capitals'].includes(row.category));
+      town.lat = Number(label.dataset.lat);
+      town.lon = Number(label.dataset.lon);
+      renderLoreOverlay();
+      return { town: town.id, realm: label.dataset.loreFeature };
+    }""")
+    page.wait_for_function("""({ town, realm }) => {
+      const label = document.querySelector(`.lore-label[data-lore-feature="${realm}"]`);
+      const ring = document.querySelector(`.lore-marker[data-lore-feature="${town}"] .lore-marker-ring`);
+      if (!label?.dataset.nameStep || !ring) return false;
+      const a = label.getBoundingClientRect();
+      const b = ring.getBoundingClientRect();
+      return !(a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+    }""", arg=town)
