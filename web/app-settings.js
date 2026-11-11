@@ -566,6 +566,25 @@
     watch('(prefers-reduced-motion: reduce)',
       () => current.appearance.motion === 'system');
 
+    /* A smooth scroll asked for in script is motion the stylesheet's
+       reduced-motion rule cannot reach: with motion reduced it jumps to
+       where it was going instead of gliding there. */
+    const calm = options => (options && typeof options === 'object' && options.behavior === 'smooth'
+      && doc.documentElement.getAttribute('data-motion') === 'reduced'
+      ? { ...options, behavior: 'auto' } : options);
+    const elementProto = win.Element && win.Element.prototype;
+    [[elementProto, 'scrollIntoView'], [elementProto, 'scrollBy'], [elementProto, 'scrollTo'],
+      [win, 'scrollBy'], [win, 'scrollTo']].forEach(([owner, name]) => {
+      const original = owner && owner[name];
+      if (typeof original !== 'function' || original.cartovoxCalm) return;
+      const calmed = function calmedScroll(...args) {
+        if (args.length === 1) args[0] = calm(args[0]);
+        return original.apply(this, args);
+      };
+      calmed.cartovoxCalm = true;
+      owner[name] = calmed;
+    });
+
     /* Keys the "reset all app settings" action clears. This is the first table
        in section 4.4 of the plan, and `tests/test_app_settings.py` asserts it
        against the set of keys the client actually persists — a key added later
