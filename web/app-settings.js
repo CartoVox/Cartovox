@@ -631,6 +631,7 @@
       'cartovox.manuscriptScreenFont.v1',
       'cartovox.manuscriptLenses.v1',
       'cartovox.manuscriptDim.v1',
+      'cartovox.manuscriptReadAloud.v1',
       'cartovox.mapMinimap',
       'cartovox.mapNames',
       'cartovox.mapNames.heights',

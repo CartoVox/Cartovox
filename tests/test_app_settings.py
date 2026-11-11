@@ -116,6 +116,9 @@ STATE_OWNERSHIP = {
     "cartovox.manuscriptScreenFont.v1": ("manuscript-store.js", CLEAR, ""),
     "cartovox.manuscriptLenses.v1": ("manuscript-insights.js", CLEAR, ""),
     "cartovox.manuscriptDim.v1": ("manuscript-tools.js", CLEAR, ""),
+    "cartovox.manuscriptReadAloud.v1": (
+        "manuscript-read.js", CLEAR,
+        "the voice and speed Read aloud uses; a preference, so a reset clears it"),
     "cartovox.mapMinimap": ("map-extras.js", CLEAR, ""),
     "cartovox.mapNames": ("map-names.js", CLEAR, "whether the World map letters its seas, lands, ranges and rivers"),
     "cartovox.mapNames.heights": ("map-names.js", CLEAR, "whether the World map writes each summit's height after its name"),

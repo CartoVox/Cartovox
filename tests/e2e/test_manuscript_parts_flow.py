@@ -107,6 +107,11 @@ def test_parts_facing_heads_glossary_and_dialogue_lens(atlas_page):
     pages.locator('.manuscript-read-chapter p', has_text='They reached').click()
     expect(speaking).to_contain_text('They reached Brinemoor')
     assert page.evaluate('window.__spoken.at(-1).lang') == 'en'
+    # A new speed reads on from the same paragraph, and is kept.
+    page.locator('#manuscript-read-rate').select_option('1.5')
+    page.wait_for_function('window.__spoken.at(-1).rate === 1.5')
+    expect(speaking).to_contain_text('They reached Brinemoor')
+    assert page.evaluate("JSON.parse(localStorage.getItem('cartovox.manuscriptReadAloud.v1')).rate") == 1.5
     aloud.click()
     expect(aloud).to_have_attribute('aria-pressed', 'false')
     expect(speaking).to_have_count(0)

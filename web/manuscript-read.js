@@ -28,7 +28,7 @@
 
   function create(ctx) {
     const { view, editor, ids, hub, deps, el, listen } = ctx;
-    const { document, announceInteraction, renderMarkdown, printPage, window } = deps;
+    const { document, announceInteraction, renderMarkdown, printPage, window, storage } = deps;
 
     const api = (...args) => hub.api(...args);
     const manuscriptUrl = (...args) => hub.manuscriptUrl(...args);
@@ -51,6 +51,8 @@
       view.reading = Boolean(flag);
       if (!view.reading) { readSequence += 1; stopAloud(); }
       renderReadState();
+      // The voices that speak this book's language come first.
+      if (view.reading) renderVoices();
       if (view.reading) {
         const ready = await buildReadView();
         if (ready && el(ids.readPages)) el(ids.readPages).scrollTop = 0;
@@ -374,6 +376,51 @@
        language; nothing leaves the computer. */
     let aloud = null;
     const speech = () => (window?.speechSynthesis && window?.SpeechSynthesisUtterance ? window.speechSynthesis : null);
+    /* The voice and the speed it reads at, chosen in the Read bar and kept
+       for the next time: a voice by its system name, '' for the one that
+       speaks the book's language; a speed from RATES. */
+    const ALOUD_KEY = 'cartovox.manuscriptReadAloud.v1';
+    const RATES = [0.75, 1, 1.25, 1.5, 2];
+    function aloudChoice() {
+      try {
+        const saved = JSON.parse(storage?.getItem?.(ALOUD_KEY) || '{}');
+        return { voice: typeof saved.voice === 'string' ? saved.voice : '',
+                 rate: RATES.includes(saved.rate) ? saved.rate : 1 };
+      } catch (error) {
+        return { voice: '', rate: 1 };
+      }
+    }
+    function keepAloudChoice(choice) {
+      try { storage?.setItem?.(ALOUD_KEY, JSON.stringify(choice)); } catch (error) { /* ignore */ }
+    }
+    const voices = () => Array.from(speech()?.getVoices?.() || []);
+    /* The system's voices, those that speak the book's language first. */
+    function renderVoices() {
+      const select = el(ids.readVoice);
+      if (!select || typeof document.createElement !== 'function') return;
+      const lang = String(bookLanguage(currentStyle(), globalThis.__atlasInterfaceLanguage?.language?.()) || '').split('-')[0].toLowerCase();
+      const speaks = voice => String(voice.lang || '').toLowerCase().startsWith(lang);
+      const rows = voices().sort((a, b) => Number(speaks(b)) - Number(speaks(a)) || String(a.name).localeCompare(String(b.name)));
+      const chosen = aloudChoice().voice;
+      const first = document.createElement('option');
+      first.value = '';
+      first.textContent = t('Book language');
+      const options = [first, ...rows.map(voice => {
+        const option = document.createElement('option');
+        option.value = voice.voiceURI || voice.name;
+        option.textContent = voice.lang ? `${voice.name} (${voice.lang})` : voice.name;
+        return option;
+      })];
+      select.replaceChildren(...options);
+      select.value = options.some(option => option.value === chosen) ? chosen : '';
+      const rate = el(ids.readRate);
+      if (rate) rate.value = String(aloudChoice().rate);
+    }
+    function chooseAloud(change) {
+      keepAloudChoice({ ...aloudChoice(), ...change });
+      // Reading now: carry on from the paragraph it is on, in the new voice.
+      if (aloud?.block) startAloud(aloud.block);
+    }
     const SPOKEN = '.manuscript-read-chapter .manuscript-page-chapter, .manuscript-read-chapter .manuscript-page-body :is(p, li, h1, h2, h3, h4, h5, h6)';
 
     function spokenBlocks() {
@@ -415,6 +462,8 @@
       run.block.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
       const utterance = new window.SpeechSynthesisUtterance(words);
       utterance.lang = run.lang;
+      utterance.rate = run.rate;
+      if (run.voice) { utterance.voice = run.voice; utterance.lang = run.voice.lang || run.lang; }
       utterance.onend = () => {
         if (aloud !== run) return;
         run.index += 1;
@@ -443,7 +492,9 @@
       aloud = null;
       previous?.block?.classList?.remove('ms-speaking');
       synth.cancel();
-      aloud = { blocks, index, block: null, lang: bookLanguage(currentStyle(), globalThis.__atlasInterfaceLanguage?.language?.()) };
+      const choice = aloudChoice();
+      aloud = { blocks, index, block: null, lang: bookLanguage(currentStyle(), globalThis.__atlasInterfaceLanguage?.language?.()),
+                rate: choice.rate, voice: voices().find(voice => (voice.voiceURI || voice.name) === choice.voice) || null };
       renderAloud();
       sayBlock(aloud);
       return true;
@@ -623,8 +674,20 @@
       listen(el(ids.readPrint), 'click', () => { printBook(); });
       listen(el(ids.readDevice), 'change', event => { setReadDevice(event?.target?.value); });
       listen(el(ids.readLens), 'change', event => { setReadLens(event?.target?.value); });
-      // A computer without a voice has no Read aloud.
+      // A computer without a voice has no Read aloud, nor a voice to choose.
       if (el(ids.readAloud) && !speech()) el(ids.readAloud).hidden = true;
+      for (const id of [ids.readVoice, ids.readRate]) {
+        const label = el(id)?.closest?.('label');
+        if (label && !speech()) label.hidden = true;
+      }
+      renderVoices();
+      // The system lists its voices late, and again when one is installed.
+      if (speech()?.addEventListener) listen(speech(), 'voiceschanged', renderVoices);
+      listen(el(ids.readVoice), 'change', event => chooseAloud({ voice: String(event?.target?.value || '') }));
+      listen(el(ids.readRate), 'change', event => {
+        const rate = Number(event?.target?.value);
+        if (RATES.includes(rate)) chooseAloud({ rate });
+      });
       listen(el(ids.readAloud), 'click', () => { if (aloud) stopAloud(); else startAloud(); });
       listen(el(ids.readPages), 'click', event => {
         const jump = event?.target?.closest?.('[data-read-jump]');
