@@ -31,7 +31,7 @@ def catalog_body(language,messages):
     body=json.dumps(dict(locale=language,messages=messages),ensure_ascii=False,sort_keys=True,indent=2)+'\n'
     # The loader bounds response.text().length before parsing, not just each
     # individual message. Large individually valid entries can exceed it.
-    if utf16_units(body)>2*1024*1024:
+    if utf16_units(body)>4*1024*1024:
         raise ValueError(f'Interface language catalog is too large: {language}')
     return body
 
@@ -61,7 +61,7 @@ def catalogs(source_bytes=None):
             validate_row(row)
             if row[0] in result['en']:raise ValueError('Duplicate locale message: '+repr(row[0]))
             for language,text in zip(LANGUAGES,row):result[language][row[0]]=text
-    if len(result['en'])>20000:raise ValueError('Interface language catalog is too large')
+    if len(result["en"])>40000:raise ValueError('Interface language catalog is too large')
     # Validate every locale before a normal build writes its first file.
     for language,messages in result.items():catalog_body(language,messages)
     return result

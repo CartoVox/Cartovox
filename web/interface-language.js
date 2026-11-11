@@ -11,7 +11,7 @@
   function catalog(value,language) {
     if(!value || value.locale!==language || !value.messages || typeof value.messages!=='object' || Array.isArray(value.messages)) throw Error('Unsupported interface language catalog');
     const messages=Object.create(null),entries=Object.entries(value.messages);
-    if(entries.length>20000) throw Error('Interface language catalog is too large');
+    if(entries.length>40000) throw Error('Interface language catalog is too large');
     for(const [key,text] of entries) {
       if(typeof text!=='string' || !key || key.length>2000 || text.length>4000 || /[<>\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text) || tokens(key)!==tokens(text)) throw Error('Invalid interface message');
       messages[key]=text;
@@ -77,7 +77,7 @@
       if(!cache.has(chosen)) cache.set(chosen,(async()=>{
         const response=await win.fetch('/locales/'+chosen+'.json');
         if(!response.ok) throw Error('Interface language could not load');
-        const source=await response.text();if(source.length>2*1024*1024) throw Error('Interface catalog is too large');
+        const source=await response.text();if(source.length>4*1024*1024) throw Error('Interface catalog is too large');
         return catalog(JSON.parse(source),chosen);
       })());
       return cache.get(chosen);
