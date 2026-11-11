@@ -5949,6 +5949,27 @@
                   <button id="btn-turn-world" class="hud-action" type="button"
                           aria-pressed="false"
                           title="Drag sideways to move where the sheet is cut" data-i18n="Turn world" data-i18n-attrs="title">Turn world</button>
+                  <!-- The map aids. map-extras.js loads with the World
+                       workspace and binds them; they stand here so the dock
+                       and the View menu gather them at startup. -->
+                  <button id="btn-map-minimap" class="hud-action" type="button" aria-pressed="false"
+                          data-tip="The whole world with your view on it" aria-label="Minimap"
+                          data-i18n="Minimap" data-i18n-attrs="aria-label">Minimap</button>
+                  <button id="btn-map-split" class="hud-action" type="button" aria-pressed="false"
+                          data-tip="A second map view, divided where you drag" aria-label="Split view"
+                          data-i18n="Split view" data-i18n-attrs="aria-label">Split view</button>
+                  <button id="btn-map-timeline" class="hud-action" type="button" aria-pressed="false"
+                          data-tip="Scrub Chronicle eras and Deep Time frames" aria-label="Time strip"
+                          data-i18n="Time strip" data-i18n-attrs="aria-label">Time strip</button>
+                  <button id="btn-map-hd" class="hud-action" type="button" aria-pressed="false"
+                          data-tip="Re-simulate a rectangle at up to 8× the saved grid" aria-label="HD region"
+                          data-i18n="HD region" data-i18n-attrs="aria-label">HD region</button>
+                  <button id="btn-map-grid" class="hud-action" type="button" aria-pressed="false"
+                          data-tip="Square graticule, hex grid in kilometres, or none" aria-label="Grid"
+                          data-i18n="Grid" data-i18n-attrs="aria-label">Grid</button>
+                  <button id="btn-map-rivers" class="hud-action" type="button" aria-pressed="true"
+                          data-tip="Show or hide the rivers on every map of this world. Lakes and the sea stay; the rivers stay in the world."
+                          aria-label="Rivers" data-i18n="Rivers" data-i18n-attrs="aria-label">Rivers</button>
                   <div class="zoom-controls">
                     <button id="btn-zoom-out" title="Zoom out" aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
                     <button id="btn-zoom-reset" title="Fit the world and restore its original meridian (0)" aria-label="Fit and recentre the world" data-i18n="Fit" data-i18n-attrs="title aria-label">Fit</button>
@@ -10470,7 +10491,6 @@
   <script src="continent-weather.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="region-maps.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="large-map-export.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
-  <script src="map-sharpen.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="persistent-undo.js" defer></script>
   <script src="render-command-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="render-scenes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
@@ -10796,7 +10816,9 @@
        readings bind to the World map's static markup, so they load with the
        World workspace; the HD region card is attached when it is built. -->
   <script src="map-panel-move.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
-  <script src="map-extras.js" defer></script>
+  <script src="map-extras.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <!-- Sharpen as I zoom reads the map through map-extras.js when it loads. -->
+  <script src="map-sharpen.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-hover-reading.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-satellite.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-scale.js" defer></script>

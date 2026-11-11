@@ -736,6 +736,9 @@
     }
 
     /* ------------------------------------------------------------ toolbar */
+    /* The page's own aids stand in web/index.html, so the dock gathers them
+       before this module loads with the World workspace; one missing (a
+       bare test page) is made here. */
     function hudButton(id, label, tip) {
       const existing = el(id);
       if (existing) return existing;

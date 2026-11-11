@@ -55,19 +55,9 @@ def page(browser):
       hover.id = 'map-hover-reading';
       hover.textContent = 'Open ocean · sea floor −3529 m';
       viewport.appendChild(hover);
-      // The map aids are created by map-extras.js before the dock composes
-      // its menus; the fixture stands them up the same way.
+      // The map aids stand in the markup (map-extras.js binds them when the
+      // World workspace loads), so the dock gathers them from the page.
       const tools = viewport.querySelector('.map-hud-tools');
-      for (const [id, label] of [
-        ['btn-map-minimap', 'Minimap'], ['btn-map-split', 'Split view'],
-        ['btn-map-timeline', 'Time strip'], ['btn-map-hd', 'HD region'],
-        ['btn-map-grid', 'Grid'],
-      ]) {
-        const button = document.createElement('button');
-        button.id = id; button.type = 'button'; button.className = 'hud-action';
-        button.setAttribute('aria-pressed', 'false'); button.textContent = label;
-        tools.insertBefore(button, tools.querySelector('.zoom-controls'));
-      }
       const fullscreen = document.createElement('button');
       fullscreen.type = 'button'; fullscreen.className = 'map-fullscreen-toggle hud-action';
       fullscreen.textContent = 'Fullscreen';
