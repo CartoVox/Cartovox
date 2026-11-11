@@ -503,6 +503,8 @@
 #sculpt-change-before[aria-pressed="true"] { color: var(--dock-accent-hi); }
 }
 
+@layer workspaces {
+
 /* Saved brushes: a wrapping row of chips over the brush's settings, each a
    tool with its size and height, and a small remove mark beside it. */
 #editor-toolbar .sculpt-brush-presets {
@@ -528,3 +530,5 @@
   padding-inline: var(--space-1); border-left: 1px solid var(--dock-line); color: var(--ink-3);
 }
 #editor-toolbar #btn-sculpt-save-brush { justify-self: start; }
+
+}

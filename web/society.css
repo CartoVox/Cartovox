@@ -2,6 +2,8 @@
    a town's services and townsfolk (web/town-services.js) and the trade
    flows of one good (web/trade-flows.js). One frame for all three; lists
    wrap rather than clip. */
+@layer workspaces {
+
 .society-dialog {
   width: min(880px, calc(100vw - 48px)); max-width: none;
   max-height: calc(100dvh - 48px);
@@ -68,3 +70,5 @@
 .le-arms-more-card { margin: 0; display: grid; justify-items: start; gap: var(--space-1); }
 .le-arms-more-card svg { width: 72px; height: auto; }
 .le-arms-more-card figcaption { display: grid; gap: var(--space-1); font-size: var(--text-sm); overflow-wrap: anywhere; }
+
+}

@@ -1,6 +1,8 @@
 /* Pin icons (web/pin-icons.js): the chooser in the story-pin and child-map
    pin dialogs, and the icon drawn white on a pin's coloured disc. The glyph
    is a map mark, white on any pin colour in every theme. */
+@layer workspaces {
+
 .pin-style-form,
 .story-pin-symbol { display: grid; gap: var(--space-2); min-width: 0; border: 0; padding: 0; margin: 0; }
 .story-pin-symbol legend { font-size: var(--text-sm); color: var(--ink-2); padding: 0; margin-bottom: var(--space-1); }
@@ -20,3 +22,5 @@
 .regional-pin-symbol svg { width: 1.1rem; height: 1.1rem; }
 .regional-pin-symbol svg circle { fill: var(--pin-colour); stroke: none; }
 .regional-pin-symbol svg path { fill: none; stroke: #fff; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+
+}

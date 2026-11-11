@@ -1,5 +1,7 @@
 /* The world tour (web/world-tour.js): the stops dialog, and the caption card
    over the map while the tour plays. Rows wrap rather than clip. */
+@layer workspaces {
+
 .world-tour {
   width: min(900px, calc(100vw - 48px)); max-width: none;
   max-height: calc(100dvh - 48px);
@@ -40,3 +42,5 @@
 .world-tour-card p:empty { display: none; }
 .world-tour-card-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
 .world-tour-card-bar span { margin-left: auto; color: var(--ink-3); font-size: var(--text-xs); }
+
+}

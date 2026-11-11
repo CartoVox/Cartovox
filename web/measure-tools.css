@@ -1,6 +1,8 @@
 /* Measure's instruments (web/measure-tools.js): the row under the selected
    measurement, the sight and beacon layers on the map, and the profile
    dialog. Rows wrap on a narrow window rather than clip their words. */
+@layer workspaces {
+
 .map-measure-instruments { flex: 1 0 100%; min-width: 0; display: grid; gap: var(--space-1); }
 .map-measure-instruments[hidden] { display: none; }
 .map-measure-instrument-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
@@ -43,3 +45,5 @@
 .terrain-profile-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
   padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
 .terrain-profile-foot label { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+
+}

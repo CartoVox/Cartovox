@@ -1,6 +1,8 @@
 /* A place's climate chart and almanac (web/place-climate.js): a dialog with
    the chart's picture over its table, the tables scrolling sideways on a
    narrow window rather than squeezing their figures. */
+@layer workspaces {
+
 .place-climate {
   width: min(960px, calc(100vw - 48px)); max-width: none;
   max-height: calc(100dvh - 48px);
@@ -33,3 +35,5 @@
 .cell-place-year { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 /* Write › Style › Book map: its buttons wrap rather than overflow the panel. */
 .manuscript-book-map-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+}

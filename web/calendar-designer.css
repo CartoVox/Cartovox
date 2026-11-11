@@ -1,6 +1,8 @@
 /* The cultures' calendars (web/calendar-designer.js): a dialog of months,
    weekdays, era and festivals over a footer of saves and downloads. Rows
    wrap on a narrow window rather than clip their names. */
+@layer workspaces {
+
 .calendar-designer {
   width: min(980px, calc(100vw - 48px)); max-width: none;
   max-height: calc(100dvh - 48px);
@@ -45,3 +47,5 @@
 .calendar-designer-files { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .calendar-designer-files input { width: 6rem; }
 .calendar-designer-foot p { flex-basis: 100%; margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
+
+}
