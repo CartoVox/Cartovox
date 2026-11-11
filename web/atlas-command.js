@@ -205,8 +205,7 @@
   /* A command's standing for a query. A tool or feature answering to its
      own name or one of its other names comes before every caption that only
      mentions the words, so a direct name always leads to the thing named.
-     A tool's own name outranks the same words as another tool's other name:
-     "Weather" is the Sculptor's Weather brush, before Weather year. */
+     A tool's own name outranks the same words as another tool's other name. */
   function rank(query, cmd) {
     const names = [cmd.label, ...(cmd.aliases || [])];
     const named = Math.max(

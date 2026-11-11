@@ -197,7 +197,7 @@
       defaults: { strength: 0.8 },
     },
     weather: {
-      name: 'Weather', kind: 'paint', stroke: 'weather',
+      name: 'Wear', kind: 'paint', stroke: 'weather',
       controls: ['radius', 'strength', ...PAINT_CONTROLS.slice(1)],
       description: 'Wears crests and sharp ridges down and lets a little of them settle in the hollows below, as weathering does: older, softer ground without losing the valleys.',
       instruction: 'Drag over ground that looks too new or too sharp; lower strength for a lighter wear.',

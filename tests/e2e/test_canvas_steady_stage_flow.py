@@ -357,7 +357,7 @@ def test_a_desk_just_wide_enough_for_one_row_holds_the_drawing_still_too(atlas_p
     first = page.locator("#world-canvas-tool-raise").bounding_box()
     last = page.locator("#world-canvas-weather").bounding_box()
     assert abs(last["y"] - first["y"]) < 0.5, \
-        f"Relief's tools wrapped at {width}x{height}: Raise at {first}, Weather at {last}"
+        f"Relief's tools wrapped at {width}x{height}: Raise at {first}, Wear at {last}"
 
 
 def test_larger_text_holds_the_drawing_still_too(atlas_page):

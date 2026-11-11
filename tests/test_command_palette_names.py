@@ -98,6 +98,10 @@ def test_every_tool_is_found_first_by_its_own_name(app_page):
     ('Built island', 'sculpt:built-island'),
     ('Wall', 'sculpt:wall'),
     ('find places', 'tool:btn-place-finder'),
+    # The Sculptor's brush is Wear; Weather is the weather year alone.
+    ('Wear', 'sculpt:weather'),
+    ('weathering', 'sculpt:weather'),
+    ('Weather', 'tool:btn-weather-year'),
 ])
 def test_natural_names_lead_to_their_tool(app_page, query, wanted):
     assert _first(app_page, query)['id'] == wanted

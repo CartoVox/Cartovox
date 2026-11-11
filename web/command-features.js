@@ -62,6 +62,7 @@
     'tool:btn-open-render': ['map art', 'artwork', 'map styles'],
     'tool:btn-weather-year': ['weather', 'storms', 'seasons'],
     'tool:btn-place-finder': ['place finder', 'find a place', 'search places'],
+    'sculpt:weather': ['weathering', 'age the ground'],
     'sculpt:built-island': ['artificial island', 'reclaimed land', 'man-made island'],
     'sculpt:move-island': ['relocate island', 'move continent', 'drag island'],
     'sculpt:wall': ['city wall', 'sea wall', 'rampart'],

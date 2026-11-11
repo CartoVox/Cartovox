@@ -1059,6 +1059,12 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "Delta V5 (design audit): the button carries the Sculptor's own "
         "header name. Since the tester round it is the dock button itself "
         "(no second Sculpt tile in the Tools menu)."),
+    "sculpt-tool:weather": (
+        "Weather", "Wear",
+        "Delta V16 fresh-eyes walkthrough: the Sculptor's weathering brush "
+        "and the Tools menu's weather year were both \"Weather\". The brush "
+        "keeps data-tool=\"weather\" and key E; \"weathering\" still finds "
+        "it in the palette. The blank canvas's whole-coast action follows."),
     "btn-focus-map": (
         "Focus map", "Focus",
         "Delta V5: Focus and the World map's Fullscreen were two dock "
