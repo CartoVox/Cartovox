@@ -537,6 +537,9 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                 pins = [dict(id=pin['id'], label=pin['label'], x=pin['x'], y=pin['y'],
                              text=(pin.get('destination') or pin.get('target') or pin.get('source_target') or {}).get('name') or '')
                         for pin in read_hotspots(folder)['pins'] if pin['document'] == 'composition']
+                # Each numbered room of the room key, as a note opening its entry.
+                from world.room_key import foundry_pins
+                pins += foundry_pins(folder.name)
                 from world.vtt_export import scene_regions
                 document = foundry_scene(geojson, name=name, grid=grid, pixels_per_grid=int(pixels),
                                          extent=extent, lights_m=lights, pins=pins,

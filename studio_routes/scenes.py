@@ -24,7 +24,7 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('POST', '/api/scenes/import-atlas'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'thumbnail', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/invite', 'tabletop/npc', 'ground']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite', 'tabletop/npc'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'thumbnail', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/invite', 'tabletop/npc', 'ground', 'room-key', 'room-key/export']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite', 'tabletop/npc', 'room-key'])] for suffix in suffixes]
 
 #: Thumbnails drawn this session, by (scene, map, saved version). A version
 #: never changes once saved, so a picture of it never goes stale.
@@ -166,6 +166,17 @@ def dispatch_scene_route(
             from world import scene_fog
             if method == 'GET': return JsonResponse(scene_fog.read(identifier, (query.get('document') or ['composition'])[0]))
             if method == 'POST': return JsonResponse(scene_fog.save(identifier, body))
+        if suffix.startswith('room-key'):
+            # A dungeon's numbered rooms and the game master's key (world/room_key.py).
+            from world import room_key
+            if suffix == 'room-key/export' and method == 'GET':
+                players = (query.get('players') or ['0'])[0] == '1'
+                if (query.get('format') or ['md'])[0] == 'pdf':
+                    return BinaryResponse(room_key.pdf(identifier, players), content_type='application/pdf')
+                return BinaryResponse(room_key.markdown(identifier, players).encode(),
+                                      content_type='text/markdown; charset=utf-8')
+            if suffix == 'room-key' and method == 'GET': return JsonResponse(room_key.read(identifier))
+            if suffix == 'room-key' and method == 'POST': return JsonResponse(room_key.save(identifier, body))
         if suffix == 'views':
             # The isometric picture's settings and the saved viewpoints.
             from world import scene_views

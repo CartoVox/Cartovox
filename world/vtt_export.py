@@ -453,7 +453,8 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
         "y": round(min(height - 1, pin["y"] / 100 * height), 2),
         "text": str(pin["label"])[:80], "entryId": None,
         "texture": {"src": "icons/svg/book.svg"}, "iconSize": 32, "fontSize": 24,
-        "flags": {"cartovox": {"hotspot": pin.get("id", ""), "leads_to": str(pin.get("text") or "")}},
+        "flags": {"cartovox": {"hotspot": pin.get("id", ""), "leads_to": str(pin.get("text") or ""),
+                               **({"body": str(pin["body"])} if pin.get("body") else {})}},
     } for pin in pins]
     origin = extent if extent is not None else _extent(_features(geojson))
     regions = foundry_regions(regions_m, _shift(None, metres, origin[0], origin[1]), scale, width, height)
@@ -771,8 +772,12 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
         if any(row["key"] == key for row in journals):
             key += f"-{index}"
         leads = flags.get("leads_to") or ""
-        journals.append(_journal(key, note["text"] or "Hotspot", "<p>" + _text(
-            f"Leads to {leads} in CartoVox." if leads else "A hotspot on this map.") + "</p>"))
+        if flags.get("body"):
+            # A room of the room key: its entry, a paragraph at a time.
+            page = "".join("<p>" + _text(part) + "</p>" for part in str(flags["body"]).split("\n\n"))
+        else:
+            page = "<p>" + _text(f"Leads to {leads} in CartoVox." if leads else "A hotspot on this map.") + "</p>"
+        journals.append(_journal(key, note["text"] or "Hotspot", page))
         notes.append({"key": key, "journal": key, "x": note["x"], "y": note["y"], "text": note["text"],
                       "texture": note["texture"], "iconSize": note["iconSize"], "fontSize": note["fontSize"]})
     scene["notes"] = notes

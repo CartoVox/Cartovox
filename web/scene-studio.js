@@ -756,6 +756,88 @@ let renderStudioDomain;
       } catch (e) { vttStatus(e.message); }
       finally { for (const id of buttons) node(id).disabled = false; }
     }
+    /* The room key (world/room_key.py): the scene's numbered rooms, each
+       entry editable, its numbers on the map at a tick. Read from the
+       saved map, so the scene is saved first. */
+    const roomKeyStatus = (text, values) => speak('scene-room-key-status', text, values);
+    let roomKey = null;
+    function showRoomKey(value) {
+      roomKey = value;
+      node('scene-room-key-numbers').checked = value.numbers_shown;
+      const list = node('scene-room-key-rooms');
+      list.replaceChildren();
+      for (const room of value.rooms) {
+        const item = document.createElement('li');
+        item.dataset.room = room.id;
+        const field = (kind, label, text) => {
+          const wrap = document.createElement('label'), caption = document.createElement('span');
+          caption.textContent = label;
+          const input = document.createElement(kind === 'title' ? 'input' : 'textarea');
+          if (kind === 'title') input.type = 'text'; else input.rows = 2;
+          input.value = text;
+          input.dataset.field = kind;
+          wrap.append(caption, input);
+          return wrap;
+        };
+        const save = document.createElement('button');
+        save.type = 'button'; save.className = 'btn btn-ghost'; save.dataset.roomSave = room.id;
+        save.textContent = t('Save room {number}', {number: room.number});
+        const row = document.createElement('div');
+        row.className = 'btn-row';
+        row.append(save);
+        if (room.edited.length) {
+          const revert = document.createElement('button');
+          revert.type = 'button'; revert.className = 'btn btn-ghost'; revert.dataset.roomRevert = room.id;
+          revert.textContent = t('Back to the drawn entry');
+          row.append(revert);
+        }
+        item.append(field('title', t('Room {number}', {number: room.number}), room.title),
+          field('text', t('What the players see'), room.text), field('gm', t('Game master only'), room.gm), row);
+        list.append(item);
+      }
+      if (!value.rooms.length) roomKeyStatus('This scene has no rooms yet. Lay rooms with the room tool, or generate a dungeon.');
+      else if (value.tables.length) roomKeyStatus('{count} rooms. Game-master lines are drawn from {tables}.', {count: value.rooms.length, tables: value.tables.join(', ')});
+      else roomKeyStatus('{count} rooms. Link the scene to a world with encounter, loot and hazard roll tables to draw from them; until then the lines are dungeon prompts.', {count: value.rooms.length});
+    }
+    async function roomKeyCommand(command) {
+      const identifier = state.activeWorldId;
+      try {
+        const value = await trackWork(async () => {
+          if (!await renderStudioDomain.flush()) throw Error(t('Save the scene to read its rooms.'));
+          const url = `/api/scenes/${identifier}/room-key`;
+          return command ? json(url, {...command, revision: roomKey?.revision ?? 0}) : json(url);
+        }, {control: node('scene-room-key-reroll'), working: t('Reading…')});
+        if (identifier !== state.activeWorldId) return;
+        // Numbers are captions on the saved map: open it again to show them.
+        if (command?.action === 'numbers') await renderStudioDomain.open();
+        showRoomKey(value);
+      } catch (e) { roomKeyStatus(e.message); }
+    }
+    node('scene-room-key').addEventListener('toggle', () => { if (node('scene-room-key').open) roomKeyCommand(); });
+    node('scene-room-key-numbers').addEventListener('change', event => roomKeyCommand({action: 'numbers', show: event.target.checked}));
+    node('scene-room-key-reroll').addEventListener('click', () => roomKeyCommand({action: 'reroll'}));
+    node('scene-room-key-rooms').addEventListener('click', event => {
+      const saved = event.target.closest('[data-room-save]'), reverted = event.target.closest('[data-room-revert]');
+      if (reverted) { roomKeyCommand({action: 'revert', room: reverted.dataset.roomRevert}); return; }
+      if (!saved) return;
+      const item = saved.closest('li'), room = roomKey.rooms.find(row => row.id === saved.dataset.roomSave);
+      const entry = {};
+      for (const input of item.querySelectorAll('[data-field]')) if (input.value !== room[input.dataset.field]) entry[input.dataset.field] = input.value;
+      if (!Object.keys(entry).length) { roomKeyStatus('Nothing changed in room {number}.', {number: room.number}); return; }
+      roomKeyCommand({action: 'save', room: room.id, entry});
+    });
+    for (const [id, format, players] of [['scene-room-key-md', 'md', false], ['scene-room-key-pdf', 'pdf', false], ['scene-room-key-players', 'md', true]]) {
+      node(id).addEventListener('click', async () => {
+        const identifier = state.activeWorldId;
+        try {
+          const response = await request(`/api/scenes/${identifier}/room-key/export?format=${format}&players=${players ? 1 : 0}`);
+          if (!response.ok) throw Error((await response.json()).error);
+          const title = (node('scene-title').textContent || 'scene').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'scene';
+          download(await response.blob(), `${title}${players ? '-players' : '-room-key'}.${format}`);
+          roomKeyStatus(players ? 'Players\' copy downloaded: each room\'s number, title and description, without the game-master lines.' : 'Room key downloaded.');
+        } catch (e) { roomKeyStatus(e.message); }
+      });
+    }
     node('scene-vtt').addEventListener('toggle', () => { if (node('scene-vtt').open) vttPlan(); });
     node('scene-vtt-dd2vtt').addEventListener('click', () => exportTabletop('dd2vtt'));
     node('scene-vtt-foundry').addEventListener('click', () => exportTabletop('foundry'));

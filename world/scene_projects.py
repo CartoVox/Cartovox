@@ -341,6 +341,10 @@ def _export_folder(world_dir):
     if (folder / tabletop.FILENAME).exists():
         tabletop.read_folder(folder)
         paths.append(folder / tabletop.FILENAME)
+    from . import room_key
+    if (folder / room_key.FILENAME).exists():
+        room_key.read_folder(folder)
+        paths.append(folder / room_key.FILENAME)
     from .settlement_source import read as read_settlement
     settlement = read_settlement(folder)
     if bool(metadata(folder).get('settlement_source')) != (settlement is not None):
@@ -401,7 +405,7 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
                 raise ValueError('Scene backup exceeds its supported contents')
             for item in items:
                 name = item.filename
-                valid = name in ('scene.json', 'hotspots.json', 'views.json', 'tabletop.json', 'settlement-source.json', 'cave-source.json', 'atlas-vtt-source.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document|original)-[0-9a-f]{64}\.png)', name)
+                valid = name in ('scene.json', 'hotspots.json', 'views.json', 'tabletop.json', 'room_key.json', 'settlement-source.json', 'cave-source.json', 'atlas-vtt-source.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document|original)-[0-9a-f]{64}\.png)', name)
                 if not valid or (item.external_attr >> 16) & 0o170000 == 0o120000:
                     raise ValueError('Scene backup contains an unsafe path or link')
                 target = staged / name
@@ -435,6 +439,8 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
         scene_views.read_folder(staged)
         from . import tabletop
         table = tabletop.read_folder(staged)
+        from . import room_key
+        room_key.read_folder(staged)
         item.update(id='scene_' + uuid4().hex, name=(item['name'][:69] + ' (Imported)'))
         if item.get('link') and elsewhere is not None and world_rebind:
             # ``elsewhere``: a world backup carries this scene, linked to
