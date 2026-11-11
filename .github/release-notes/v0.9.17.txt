@@ -1564,6 +1564,42 @@ This note grows as the work lands.
 - Each tongue has Grammar notes for word order, plurals and the like; they
   appear on the tongue's page in the Compendium and in its dictionary
   export.
+- Describe everything saves on its own: as soon as you leave a box, or after
+  a short while in one. Its bar says whether your words are waiting, saving,
+  saved or refused, words typed while a save is on its way are no longer
+  lost, and edits left behind when you open another world are saved into the
+  world they belong to.
+- Undo canon edit in the Lore editor now takes back descriptions, notes
+  filed from a Compendium page and canon decisions kept from the map, not
+  only edits made in the editor itself.
+- The Arms, Diplomacy, Armies & fleets and Markets sections of the Lore
+  editor show their own realm picker, so you can switch realm without going
+  back to Realm details.
+- The Chronicle has Undo and Redo: an event saved or deleted, an era changed
+  or deleted with all its events, a branch made or adopted can be put back,
+  and each button names the edit it would undo. A history run or rebuild
+  that rewrites the Chronicle clears the steps rather than being undone with
+  them.
+- A Chronicle event's participants can be picked from the world's realms,
+  peoples, rulers and named faiths instead of typed, so a war's sides match
+  the names in the Compendium.
+- Every faith, people, realm, place and town in Describe everything has
+  "Earlier versions": what you wrote for it at each save, with dates, and a
+  button to restore any of them. Restoring is an ordinary edit, so Undo
+  canon edit takes it back.
+- Typing [[ in a lore box (a faith's doctrine, a people's customs, a realm's
+  history, a Chronicle event or era, a story hook or an author note) lists
+  the world's names beneath it; pick one to finish the link, spelled as the
+  Compendium spells it.
+- Realm details in the Lore editor shows the chosen realm's current motto
+  and ruler to edit, instead of empty boxes, and emptying one clears it.
+- Timeline events and story hooks you add in the Lore editor can be removed
+  again from its lists, and its forms empty after a successful Add instead
+  of offering to add the same thing twice.
+- A Chronicle event can be saved with just a title and drawn on the map
+  later; until then it is listed as unplaced.
+- Arms you are designing but have not kept stay as you left them when you
+  look at another realm, house or town and come back.
 
 ## Campaigns and the tabletop
 
