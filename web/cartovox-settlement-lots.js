@@ -77,6 +77,45 @@ function combSubdivide(block,params,rng){
 }
 
 /* Plot depth off the street, by ward: how far a house and its yard run back. */
+/**
+ * The band `depth` deep along edge k of `ring` (k to k+1), cut at each end on the
+ * bisector of the corner there, or null where either corner turns against the ring (a
+ * reflex corner leaves no mitre) or the band would leave the block.
+ */
+function mitredBand(ring,k,depth){
+ const n=ring.length,a=ring[k],b=ring[(k+1)%n],prev=ring[(k-1+n)%n],next=ring[(k+2)%n];
+ const e=unit(sub(b,a)),turn=Math.sign(area2(ring));
+ if(!turn||cross(sub(a,prev),e)*turn<=0||cross(e,sub(next,b))*turn<=0)return null;
+ const inward=turn>0?[-e[1],e[0]]:[e[1],-e[0]];
+ let band=[a,b,add(b,[inward[0]*depth,inward[1]*depth]),add(a,[inward[0]*depth,inward[1]*depth])];
+ // On each corner's bisector, the side toward the edge's other end.
+ for(const [p,q,other] of [[a,prev,b],[b,next,a]]){
+  const bis=unit(add(unit(sub(q,p)),unit(sub(other,p)))),normal=[-bis[1],bis[0]];
+  const side=dot(sub(other,p),normal)>=0?normal:[-normal[0],-normal[1]];
+  band=band&&clipByLine(band,{p,n:side})[0];
+ }
+ if(!band||area(band)<1)return null;
+ return band.every(q=>pointInRing(q,ring)||ring.some((r,j)=>distTo(q,r,ring[(j+1)%n])<1e-6))?band:null;
+}
+
+/* A ring without its corners that hardly turn (under about four degrees). */
+function straightened(ring){
+ let out=ring;
+ for(let pass=0;pass<4;pass++){
+  const keep=out.filter((p,i)=>{
+   const a=out[(i-1+out.length)%out.length],b=out[(i+1)%out.length];
+   const u=unit(sub(p,a)),v=unit(sub(b,p));
+   return Math.abs(cross(u,v))>.07||dot(u,v)<0;
+  });
+  if(keep.length===out.length||keep.length<3)break;
+  out=keep;
+ }
+ return out;
+}
+
+/* Twice the signed area of a ring (positive when counter-clockwise). */
+function area2(ring){let s=0;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];s+=a[0]*b[1]-b[0]*a[1];}return s;}
+
 const PLOT_DEPTH={townhouse:17,craft:21,docks:23,residential:23,slum:13,smithy:22,shambles:16,tannery:28};
 
 /**
@@ -92,15 +131,24 @@ const PLOT_DEPTH={townhouse:17,craft:21,docks:23,residential:23,slum:13,smithy:2
  * band all round, and the comb serves instead.
  */
 function perimeterSubdivide(block,ward,params,rng){
- const ring=block.ring,n=ring.length;
- if(n<3||block.area<700)return null;
+ // A street that runs straight on past a junction is one frontage: the inset folds the
+ // two pieces of it into one edge and left the other without a plot, so a third of a
+ // block's side could stand blank.
+ // The close-built quarters (town houses, a poor quarter's cottages, the shambles) are
+ // built round the whole block, its corners and small closes too; a street of detached
+ // houses keeps its yards.
+ const rows=(PLOT_DEPTH[ward]||22)<=17;
+ const ring=rows?straightened(block.ring):block.ring,n=ring.length;
+ if(n<3||block.area<(rows?350:700))return null;
  // As deep as the ward's plots run, but never past four tenths of the block's short
  // side: a small block keeps a strip of backland rather than collapsing to nothing.
  // In the core the plots run deeper and the backland closes up.
  const core=block.core||0;
  const base=Math.min((PLOT_DEPTH[ward]||22)*(.9+rng()*.2)*(1+.35*core),(block.box?.short??orientedBox(ring).short)*(.42+.03*core));
  if(base<params.minWidth*1.6)return null;
- for(const depth of [base,base*.8]){
+ // Shallower bands where the full depth folds the block's inset: a narrow or pointed
+ // block was otherwise cut from one street only and stood blank on its other sides.
+ for(const depth of [base,base*.8,base*.62,base*.48].filter((d,i)=>i<2||rows&&d>=Math.max(7,params.minWidth*1.6))){
   const offset=insetVariable(ring,ring.map(()=>depth),Math.max(12,params.minArea*.3));
   if(!offset)continue;
   // A clean band: each inner edge runs along one street edge, in the ring's own order.
@@ -115,19 +163,33 @@ function perimeterSubdivide(block,ward,params,rng){
    // The band along this street must be a band: its inner corners about one plot depth
    // back and not run far past the street's ends (a hairpin corner's offsets meet far
    // off, and a plot to there would be a sliver seventy metres long).
+   let band=[a,b,c,d];
    {const e=unit(sub(b,a)),back=q=>Math.abs(cross(e,sub(q,a))),along=q=>dot(e,sub(q,a));
-    if([c,d].some(q=>back(q)>depth*1.35||along(q)<-depth*1.2||along(q)>edge+depth*1.2))continue;}
+    if([c,d].some(q=>back(q)>depth*1.35||along(q)<-depth*1.2||along(q)>edge+depth*1.2)){
+     // At a sharp corner the offsets meet far off; the street is still built up. Its band
+     // is then the strip one plot deep, mitred on the corners' bisectors, where both
+     // corners turn the block's own way.
+     band=rows?mitredBand(ring,k,depth):null;
+     if(!band)continue;
+    }}
    // Widths re-tiled to the exact edge, so there is no runt plot at the corner.
    const widths=[];let used=0;
    while(edge-used>params.minWidth){let w=Math.max(params.minWidth,Math.min(params.maxWidth,vary(rng,plotWidth,params.sigma)));if(edge-used-w<params.minWidth)w=edge-used;widths.push(w);used+=w;}
    const total=widths.reduce((s,w)=>s+w,0)||1,u=unit(sub(b,a));
    // Cut square to the street, not toward the inner edge, so every plot but the two at
    // the corners is a true rectangle; the corner plots take the band's own ends.
-   let piece=[a,b,c,d],s0=0;
+   let piece=band,s0=0;
    for(let i=0;i<widths.length&&piece;i++){
     s0+=widths[i]/total*edge;
     let plot=piece;
-    if(i<widths.length-1){const [rest,front]=clipByLine(piece,{p:[a[0]+u[0]*s0,a[1]+u[1]*s0],n:u});plot=front;piece=rest;}
+    // A corner's mitre leaves the end plots small; one too small to keep is part of its
+    // neighbour, so the corner is built rather than left as a notch of open ground.
+    if(i<widths.length-1){
+     const [rest,front]=clipByLine(piece,{p:[a[0]+u[0]*s0,a[1]+u[1]*s0],n:u}),small=q=>!q||area(q)<params.minArea*.6;
+     if(rows&&small(front))continue;
+     if(rows&&i===widths.length-2&&small(rest))piece=null;
+     else{plot=front;piece=rest;}
+    }
     else piece=null;
     if(plot&&area(plot)>=params.minArea*.6)lots.push(plot);
    }

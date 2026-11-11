@@ -13,7 +13,7 @@
  * one box. That yields L, U and T plans, and it lets the renderer draw a roof from the
  * ranges instead of stretching a 64x64 symbol to fit whatever rectangle it was given.
  */
-import {area, centroid, orientedBox, dist, sub, add, unit, dot, lerp, pointInRing, distToSegment, crossesProperly} from './cartovox-settlement-geom.js';
+import {area, centroid, orientedBox, clipByLine, dist, sub, add, unit, dot, lerp, pointInRing, distToSegment, crossesProperly} from './cartovox-settlement-geom.js';
 import {vary, gauss, pick} from './cartovox-settlement-rng.js';
 import {WARDS} from './cartovox-settlement-blocks.js';
 import * as Det from './cartovox-settlement-math.js';
@@ -97,6 +97,34 @@ function roomFor(ring,origin,u,v,from,to,centre){
   lo=Math.max(lo,piece[0]);hi=Math.min(hi,piece[1]);
  }
  return hi>lo?[lo,hi]:null;
+}
+
+/* Is a ring convex (no turn against the others)? */
+function convex(ring){
+ let sign=0;
+ for(let i=0;i<ring.length;i++){
+  const a=ring[i],b=ring[(i+1)%ring.length],c=ring[(i+2)%ring.length];
+  const z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);
+  if(Math.abs(z)<1e-9)continue;
+  if(sign&&Math.sign(z)!==sign)return false;
+  sign=Math.sign(z);
+ }
+ return true;
+}
+
+/* A ring's longest side over its shortest. */
+function aspect(ring){
+ const sides=ring.map((p,i)=>dist(p,ring[(i+1)%ring.length]));
+ return Math.max(...sides)/Math.max(.1,Math.min(...sides));
+}
+
+/* A ring without the stubs a clip leaves where a corner sits near the line: points
+   closer than `near` to the last kept are dropped. */
+function tidy(ring,near=.6){
+ const out=[];
+ for(const p of ring)if(!out.length||dist(p,out.at(-1))>near)out.push(p);
+ while(out.length>3&&dist(out[0],out.at(-1))<=near)out.pop();
+ return out.length>=3?out:ring;
 }
 
 const rectRing=(cx,cy,w,d,u,v)=>{
@@ -290,6 +318,20 @@ export function buildingsFor(lots,streams,options={}){
    built=compose(form,cx,cy,w,d,u,v,rng);
   }
   if(!built.ring||built.ring.length<3)continue;
+  // A terraced house is built to its plot's own side lines, not to a square inside them:
+  // its party walls are its neighbours'. Fitted as the largest square box, a plot cut on
+  // the slant at a block's corner or on a bending street kept a wedge of open ground at
+  // each side, and half an old town's frontage stood open. The footprint is the plot's
+  // strip between the building line and the back of the house; the roof keeps the box.
+  if(row&&ward.terrace&&built.ranges.length===1&&convex(lot.ring)){
+   const at=s=>[origin[0]+v[0]*s,origin[1]+v[1]*s];
+   const back=clipByLine(lot.ring,{p:at(fit.base+d),n:[-v[0],-v[1]]})[0];
+   const strip=back&&clipByLine(back,{p:at(fit.base),n:v})[0];
+   const ring=strip&&tidy(strip);
+   // Not where the strip would be a wedge with a stub of a side, drawn as a sliver: the
+   // box reads better there.
+   if(ring&&area(ring)>=area(built.ring)*.98&&aspect(ring)<=Math.max(3.3,aspect(built.ring)))built={...built,ring};
+  }
   // A shed of a few square metres left in the corner of a plot is not a building a town
   // map shows: it read as litter at the inner corners of every block.
   if(area(built.ring)<(front?9:4))continue;
