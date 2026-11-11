@@ -356,3 +356,18 @@ for(const goods of [null,['hides','dyes','purple_dye']]){
 out(rows);
 """, timeout=300)
     assert result['goods'] > 0 and result['none'] == 0, result
+
+
+def test_a_river_city_has_more_than_one_bridge_each_with_its_roads_on():
+    result = run("""
+const input=inputFor(50000,{seed:103,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:80,riverWidthM:50}});
+input.recipe.settlement.roadBearings=[0,90,180,270];
+const g=await city.generateCity(input),bridges=g.header.plan.bridges.filter(b=>String(b.id).startsWith('arterials:bridge'));
+const lines=g.header.plan.arterials.edges||[];
+out({bridges:bridges.length,gap:Math.min(...bridges.flatMap((b,i)=>bridges.filter((_,j)=>j>i).map(c=>Math.hypot(b.a[0]-c.a[0],b.a[1]-c.a[1])))),
+ people:g.header.population.placed});
+""", timeout=300)
+    # A city of 50,000 astride a river had one bridge, every road from the far bank
+    # brought back to it; now one more for about every 25,000 people, far apart.
+    assert result['bridges'] >= 2 and result['gap'] >= 500, result
+    assert result['people'] >= 45000, result

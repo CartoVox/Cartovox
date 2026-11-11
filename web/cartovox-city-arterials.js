@@ -71,7 +71,7 @@ function shore(grid,a,b){
  *  - walls: [{id, era, ring, gates: [{point, arterial}], length_m, demolished}];
  *  - bridges: [{id, a, b, width, arterial}].
  */
-export function planArterials(grid,foot,{centre,satellites=[],population,eras,recipe,intent,harbour:harbourAt=null,links=[],keep=null}){
+export function planArterials(grid,foot,{centre,satellites=[],population,eras,recipe,intent,harbour:harbourAt=null,links=[],keep=null,crossings=[]}){
  const cells=[],scale=roadScale(population);
  for(let i=0;i<grid.n;i++)if(foot.inside[i])cells.push(i);
  const root=nearestBuildable(grid,centre);
@@ -198,6 +198,48 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
   const smooth=smoothLoop(points,grid.cell,{closed:false});
   const id=`r${Math.min(chain[0],chain.at(-1)).toString(36)}-${Math.max(chain[0],chain.at(-1)).toString(36)}`;
   lines.push({id,points:smooth,class:'royal',width:Math.round(ARTERIAL_CLASS.high.width*scale),kind:'radial'});
+ }
+ // A river city has more than the one bridge its roads all came back over: the high
+ // roads ran from the whole far bank to the bridge the growth first found, and a city of
+ // 50,000 astride a river had one bridge. One more for about every 25,000 people (up to
+ // six), at the cheapest crossings (`crossings`, cartovox-city-water.js bridgeSites) with
+ // the city on both banks, at least 500 m from another bridge, each with a road on from
+ // either landing to the high roads on its own bank.
+ if(!keep&&crossings.length){
+  const network=new Set([root,...used.keys(),...used.values()]);
+  // From a cell to the network over its own bank: its way back to the centre, cut where it
+  // meets a high road; null where that way would cross water first.
+  const toNetwork=i=>{
+   const chain=[i];let at=i;
+   while(!network.has(at)){
+    const next=tree.pred[at];
+    if(next<0||tree.bridge.get(at)?.from===next||chain.length>600)return null;
+    chain.push(next);at=next;
+   }
+   return chain;
+  };
+  const far=(p,q)=>Det.hypot(p[0]-q[0],p[1]-q[1])>=500;
+  let more=Math.min(6,Math.floor(population/25000));
+  for(const site of crossings){
+   if(more<=0)break;
+   const ia=cellOf(grid,site.a),ib=cellOf(grid,site.b);
+   if(ia<0||ib<0||!foot.inside[ia]||!foot.inside[ib])continue;
+   if(!bridges.every(b=>far(b.a,site.a)&&far(b.b,site.a)&&far(b.a,site.b)&&far(b.b,site.b)))continue;
+   const ways=[toNetwork(ia),toNetwork(ib)];
+   if(ways.some(way=>!way))continue;
+   const a=cellCentre(grid,ia),b=cellCentre(grid,ib),pa=shore(grid,a,b),pb=shore(grid,b,a);
+   const id=`b${Math.min(ia,ib).toString(36)}-${Math.max(ia,ib).toString(36)}`,width=Math.round(ARTERIAL_CLASS.high.width*scale);
+   lines.push({id,points:[pa,pb],class:'royal',width,kind:'bridge',bridge:true});
+   bridges.push({id:`arterials:bridge:${bridges.length}`,a:pa,b:pb,width,arterial:id});
+   for(const [way,landing] of [[ways[0],pa],[ways[1],pb]]){
+    if(way.length<2)continue;
+    const points=smoothLoop(way.map(i=>cellCentre(grid,i)),grid.cell,{closed:false});
+    points[0]=landing;
+    lines.push({id:`r${Math.min(way[0],way.at(-1)).toString(36)}-${Math.max(way[0],way.at(-1)).toString(36)}`,points,class:'royal',width,kind:'radial'});
+    for(const i of way)network.add(i);
+   }
+   more--;
+  }
  }
  // A road that ends at a bridge stops on the bank, where the bridge lands.
  for(const line of lines){

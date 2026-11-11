@@ -639,7 +639,9 @@ export function planCity(raw){
  const harbours=planHarbours(field,grid,foot,population);
  // A replan keeps the high roads the city has, re-routing only those the changed edits reach.
  const roads=kept&&Array.isArray(input.state?.roads?.lines)?{lines:input.state.roads.lines,nodes:input.state.roads.nodes,boxes:reground}:null;
- const net=planArterials(grid,foot,{centre:[0,0],satellites,population,eras,recipe,intent,harbour:harbours[0]?.shore??null,links,keep:roads});
+ // The crossings a river city may bridge again past its first bridge (planArterials).
+ const crossings=population>=50000&&field.water.some(b=>b.kind==='river'||b.kind==='canal')?bridgeSites(field,{maxSpan:bridgeSpan(population),kinds:['river','canal'],spacing:500}):[];
+ const net=planArterials(grid,foot,{centre:[0,0],satellites,population,eras,recipe,intent,harbour:harbours[0]?.shore??null,links,keep:roads,crossings});
  const quayable=quayCells(field,grid);
  const parts=planDistricts(grid,foot,net,{eras,population,intent,centre:[0,0],satellites,field,recipe,quay:quayable,relief:kept?.relief});
  const rawPeople=parts.districts.reduce((sum,d)=>sum+d.raw,0)||1;
