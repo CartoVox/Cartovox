@@ -635,7 +635,9 @@ def test_world_open_waits_for_assets_and_respects_navigation_during_loading():
       state.primaryNavigationRevision++;ready();await pending;
       return {before,calls,id:state.activeWorldId};
     """)
-    assert result['before'] == {'calls':[['assets','world']],'id':None}
+    # The world's record is asked for while its workspace scripts load
+    # (66bfdc768); nothing of it is applied until they have.
+    assert result['before'] == {'calls':[['fetch','/api/worlds/saved'],['assets','world']],'id':None}
     assert result['id'] == 'saved'
     assert ['fetch','/api/worlds/saved'] in result['calls']
     assert ['editor','saved'] in result['calls']
