@@ -2420,6 +2420,15 @@ This note grows as the work lands.
   zoom and key, now load once the Library is on screen instead of before it.
   Your unsaved Advanced changes are restored exactly as before, and Create
   opens on them straight away.
+- A new world is ready a little sooner again: on the machine we measure on,
+  a Quick build of the starter brief takes about 33 seconds, against about
+  36 seconds before this round. City maps are drawn while the data maps are,
+  the checks on a finished world run while it is being saved for the next
+  rebuild, and the dunes' wind table is worked out while the climate is
+  solved. Coats of arms are saved about eight times faster, as slightly
+  larger pictures that look exactly the same. Every world comes out exactly
+  as before, and the most memory a Quick build needs is no higher; Low
+  memory still does one thing at a time.
 
 ## Saving, updating and the Library
 
