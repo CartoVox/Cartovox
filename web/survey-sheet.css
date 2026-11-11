@@ -3105,6 +3105,20 @@ body.cmdk-open .ui-tip { display: none; }
 }
 #app .bulk-describe-overflow { margin: var(--space-3) 0 0; color: var(--ink-3); font-size: var(--text-base); }
 #app .bulk-describe-history-toggle { margin-left: auto; }
+/* [[ link names under a lore box (web/link-suggest.js); on the body, so
+   no panel's overflow clips it. */
+.link-suggest {
+  position: fixed; z-index: 1000; max-width: 360px; max-height: 16rem; overflow-y: auto;
+  margin: 0; padding: var(--space-1) 0; list-style: none;
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm);
+  background: var(--bg-panel); box-shadow: var(--shadow-instrument); font-size: var(--text-sm);
+}
+.link-suggest li {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-1) var(--space-2); color: var(--ink); cursor: pointer;
+}
+.link-suggest li[aria-selected="true"], .link-suggest li:hover { background: var(--bg-sunken); }
+.link-suggest small { color: var(--ink-3); font-size: var(--text-xs); }
 #app .bulk-describe-history {
   margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-panel);
