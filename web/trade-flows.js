@@ -258,6 +258,10 @@
     try {
       if (fresh || !view.sheet) await loadSheet();
       const good = options.good || view.good || view.sheet?.goods?.[0]?.id || '';
+      if (!good) {
+        status(t('No market in this world trades anything yet.'));
+        return panel;
+      }
       node('trade-flows-good').value = good;
       await show(good);
     } catch (error) {

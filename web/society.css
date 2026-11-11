@@ -16,6 +16,9 @@
 .society-body {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   display: grid; align-content: start; gap: var(--space-3);
+  /* A table that scrolls sideways is a scroll container, whose automatic
+     minimum height is nothing: without this the grid squeezed it shut. */
+  grid-auto-rows: max-content;
 }
 .society-body h3 { margin: var(--space-2) 0 0; font-size: var(--text-md); }
 .society-body p { margin: 0; }

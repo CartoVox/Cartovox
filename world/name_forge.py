@@ -98,6 +98,11 @@ def world_tongues(world_dir: str, summary: Optional[Mapping[str, Any]] = None,
         if row["tongue"] and row["tongue"] not in order:
             order.append(row["tongue"])
     with installed_tongues(specs_from_world_dir(world_dir)):
+        if not order:
+            # A world that recorded no tongues (an import, a hand-made
+            # fixture) still names with the built-in families.
+            from .names import default_family_order
+            order = list(default_family_order())
         return [{"id": key, "label": str((spoken.get(key) or {}).get("label") or family_label(key)),
                  "realms": [{"id": row["id"], "name": row["name"]} for row in realms if row["tongue"] == key]}
                 for key in order]
@@ -225,6 +230,10 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
                 row["house"] = f"House {stem}"
             elif kind == "inn":
                 row.update(_inn(speaker, rng, record, parts or []))
+                # Two inns may share a word but never a sign.
+                if row["name"].casefold() in taken:
+                    continue
+                taken.add(row["name"].casefold())
             elif kind in ("ship", "coin"):
                 row["name"] = stem
             if record.get("meaning_scope") == "invented":
