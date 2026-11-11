@@ -103,7 +103,10 @@ class PublicationReuse:
                 return True
             else:
                 reason = 'a saved output is missing or changed'
-        self.log(f'  drawing {product}: {reason}')
+        # A first build has no record to compare with: every product is drawn,
+        # and saying so once per product only buries the log's real steps.
+        if self.old:
+            self.log(f'  drawing {product}: {reason}')
         return False
 
     def record(self, product, key, files):

@@ -22,6 +22,18 @@ def test_a_matching_key_requires_every_original_output_byte(tmp_path):
     assert not reopened.can_keep('sheet',key,['map.png'])
 
 
+def test_a_first_build_does_not_explain_drawing_each_product(tmp_path):
+    said = []
+    first = PublicationReuse(tmp_path, log=said.append)
+    assert not first.can_keep('sheet', 'key', ['map.png'])
+    assert said == []
+    (tmp_path / 'map.png').write_bytes(b'sheet')
+    first.record('sheet', 'key', ['map.png']); first.save()
+    again = PublicationReuse(tmp_path, log=said.append)
+    assert not again.can_keep('sheet', 'other key', ['map.png'])
+    assert said == ['  drawing sheet: its inputs or renderer changed']
+
+
 @pytest.mark.parametrize('payload', ['broken json', '[]', '{"schema":1,"products":[]}',
                                          '{"schema":1,"products":{"sheet":{"files":null}}}'])
 def test_damaged_cache_is_a_miss(tmp_path,payload):
