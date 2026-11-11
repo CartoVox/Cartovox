@@ -43,7 +43,8 @@ from studio_routes.almanac import (
 )
 from studio_routes.book_map import get_book_map
 from studio_routes.society import (
-    get_name_forge, get_name_forge_file, get_town_services, get_town_services_file,
+    get_coinage, get_name_forge, get_name_forge_file, get_price_list, get_price_list_file,
+    get_town_services, get_town_services_file,
 )
 from studio_routes.map_measurements import get_map_measurements
 from studio_routes.mountain_guide_reads import get_mountain_guide
@@ -409,6 +410,9 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/name-forge", "name-forge", get_name_forge),
     _world_route("/api/worlds/{world_id}/town-services/file", "town-services/file", get_town_services_file),
     _world_route("/api/worlds/{world_id}/town-services", "town-services", get_town_services),
+    _world_route("/api/worlds/{world_id}/price-list/file", "price-list/file", get_price_list_file),
+    _world_route("/api/worlds/{world_id}/price-list", "price-list", get_price_list),
+    _world_route("/api/worlds/{world_id}/coinage", "coinage", get_coinage),
     _world_route("/api/worlds/{world_id}/book-map", "book-map", get_book_map),
     _world_route("/api/worlds/{world_id}/weather-year/frame",
                  "weather-year/frame", get_weather_year_frame),

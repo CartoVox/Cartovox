@@ -229,6 +229,12 @@
         changed();
       });
       group.addEventListener('click', event => {
+        const prices = event.target.closest('[data-market-price-list]');
+        if (prices) {
+          globalThis.AtlasPriceList?.open({ document: doc, market: prices.dataset.marketPriceList,
+            name: prices.closest('.le-market')?.querySelector('h4')?.textContent || '' });
+          return;
+        }
         const strike = event.target.closest('[data-good-remove]');
         if (!strike) return;
         const item = strike.closest('.le-market'), good = strike.closest('[data-good]').dataset.good;
@@ -359,7 +365,9 @@
         return `<div class="le-market" data-market="${escapeHtml(row.id)}" data-world="${escapeHtml(world.join(' '))}"
                      data-generated-famous="${escapeHtml(row.generated_famous_for || '')}">
           <header class="le-market-head"><h4>${escapeHtml(row.name)}</h4>
-            <span class="le-market-meta">${row.authored ? 'Modelled · includes your edits' : 'Modelled potential'}</span></header>
+            <span class="le-market-meta">${row.authored ? 'Modelled · includes your edits' : 'Modelled potential'}</span>
+            ${globalThis.AtlasPriceList ? `<button type="button" class="btn btn-ghost btn-sm" data-market-price-list="${escapeHtml(row.id)}"
+              title="This market's goods and a traveller's costs in the realm's own coins" data-i18n="Coins and prices" data-i18n-attrs="title">Coins and prices</button>` : ''}</header>
           <p class="le-market-meta">${escapeHtml(row.tier || 'market')} · ${(row.towns || []).length} towns</p>
           <label class="le-market-famous">Famous for <input type="text" maxlength="200" data-market-famous value="${escapeHtml(row.famous_for || '')}"
                  aria-label="What ${escapeHtml(row.name)} is famous for"></label>

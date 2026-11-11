@@ -101,3 +101,52 @@ def get_town_services_file(_world_id: str, world_dir: str, query: Query,
         return BinaryResponse(body.encode("utf-8"), "text/markdown; charset=utf-8", cache_control="no-store")
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
+
+
+def _market(query: Query) -> str:
+    market = (query_value(query, "market", "") or "").strip()
+    if not market:
+        raise ValueError("Choose a market")
+    return market
+
+
+def get_price_list(_world_id: str, world_dir: str, query: Query,
+                   _params: Mapping[str, str]) -> JsonResponse:
+    """A market's goods and a traveller's costs in its realm's own coins."""
+    from world.coinage import price_list
+    try:
+        return JsonResponse(price_list(world_dir, _market(query)))
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+def get_price_list_file(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> RouteResponse:
+    """The price list as Markdown to print, or a CSV table."""
+    from world.coinage import price_list, price_list_csv, price_list_markdown
+    try:
+        market = _market(query)
+        fmt = (query_value(query, "format", "md") or "md").lower()
+        if fmt not in ("md", "csv"):
+            raise ValueError("A price list downloads as Markdown or CSV")
+        sheet = price_list(world_dir, market)
+        if fmt == "csv":
+            return BinaryResponse(price_list_csv(sheet).encode("utf-8"), "text/csv; charset=utf-8",
+                                  cache_control="no-store")
+        return BinaryResponse(price_list_markdown(sheet).encode("utf-8"), "text/markdown; charset=utf-8",
+                              cache_control="no-store")
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+def get_coinage(_world_id: str, world_dir: str, query: Query,
+                _params: Mapping[str, str]) -> JsonResponse:
+    """A realm's coins, or every realm's when none is named."""
+    from world.coinage import coinage
+    try:
+        summary, lore = _world(world_dir)
+        realm = (query_value(query, "realm", "") or "").strip()
+        ids = [realm] if realm else [str(row.get("id")) for row in lore.get("realms") or [] if row.get("id")]
+        return JsonResponse({"realms": [coinage(world_dir, rid, summary=summary, lore=lore) for rid in ids]})
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)

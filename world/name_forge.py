@@ -4,7 +4,7 @@ A tongue already names every place on the map and eight given names on its
 dossier; the forge is the same engine (world/names.py ``Language``) asked for
 more, and for kinds the map never names: a family or noble house, an inn's
 sign, a ship. Every name is built from the tongue's own roots, so it carries
-its meaning and how it is said, and the same world, tongue, kind and batch
+its meaning and how it is said (a coin too, for world/coinage.py), and the same world, tongue, kind and batch
 always give the same names. Names the world already holds (its places and
 its character pages) are passed over, as are any the caller says it has.
 
@@ -26,6 +26,7 @@ KINDS: Dict[str, tuple] = {
     "river": ("River", "river"),
     "inn": ("Inn or tavern", "city"),
     "ship": ("Ship", "sea"),
+    "coin": ("Coin", "realm"),
 }
 DEFAULT_COUNT = 20
 MAX_COUNT = 60
@@ -212,7 +213,7 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
                 continue
             if max_letters and len(letters) > max_letters:
                 continue
-            gloss = str(record.get("gloss") or "")
+            gloss = re.sub(r"\bof of\b", "of", str(record.get("gloss") or ""))
             if meaning_fold and meaning_fold not in gloss.casefold():
                 continue
             taken.add(stem.casefold())
@@ -224,7 +225,7 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
                 row["house"] = f"House {stem}"
             elif kind == "inn":
                 row.update(_inn(speaker, rng, record, parts or []))
-            elif kind == "ship":
+            elif kind in ("ship", "coin"):
                 row["name"] = stem
             if record.get("meaning_scope") == "invented":
                 row["meaning_scope"] = "invented"
