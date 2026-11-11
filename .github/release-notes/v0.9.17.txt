@@ -365,6 +365,24 @@ This note grows as the work lands.
   basins, coasts, rivers, lakes, climate tuning, ice ages and atlas drawing,
   now say what they change, and these explanations are translated into
   German, French, Spanish, Portuguese and Polish.
+- In the lore of a world built from a kept Deep Time era, the dates and
+  landmasses of its supercontinents are now marked as measured, as they are,
+  rather than as suggestions.
+- A world built from a kept Deep Time era now offers each of its oceans the
+  name its history gave that water, alongside the names of the great world
+  oceans that once surrounded its supercontinents, just as its continents
+  are offered theirs.
+- On a moon of a giant planet, Deep Time's volcanic plumes now rise and die
+  out as the tide's heat changes with the drifting orbit, and the swing of
+  the moon's tilt keeps the pace each distance gives; the history says how
+  many plumes its tide kept alight at the start and at the present.
+- Print the history: any Deep Time history now downloads as a short
+  illustrated booklet (PDF, A4 or Letter, in your interface language) to
+  hand out at the table or keep beside a manuscript: the world drawn as an
+  old atlas plate with its lands and seas named, the supercontinent cycle as
+  a chart, up to six era maps dated from the world's present, every name the
+  history gave, and its key events from the first supercontinent to the era
+  your world was built from.
 
 ## Imported and drawn worlds
 
