@@ -1245,7 +1245,8 @@
         node.replaceWith(words);
       });
       root.querySelectorAll('button, a.btn, .manuscript-side-page-actions, .place-actions, .ms-jump, '
-        + '.gazetteer-pager, .gazetteer-crumbs, .gazetteer-az-letters, .gazetteer-az-actions, #gazetteer-page:empty')
+        + '.gazetteer-pager, .gazetteer-crumbs, .gazetteer-az-letters, .gazetteer-az-actions, #gazetteer-page:empty, '
+        + '.codex-page-actions, .gazetteer-head, input, select, textarea')
         .forEach(node => node.remove());
       doc.body.appendChild(root);
       doc.body.classList.add('compendium-printing');
@@ -1276,6 +1277,17 @@
       const list = host()?.querySelector?.('.gazetteer-az');
       if (!list) return null;
       return printHtml(list.outerHTML, view.index?.world || '');
+    }
+
+    /* Whatever the Compendium shows, on paper: a gazetteer page or list as
+       above, any other page (History, Realms & geopolitics, the Overview)
+       as it reads, without its controls. */
+    function printView() {
+      if (active() && host()?.querySelector?.('.gazetteer-article')) return printArticle();
+      if (active() && host()?.querySelector?.('.gazetteer-az')) return printList();
+      const target = host();
+      if (!target) return null;
+      return printHtml(target.innerHTML);
     }
 
     /* Every page of one kind, each on its own sheet. Read a few at a time;
@@ -1472,7 +1484,8 @@
 
     /* The long category pages (every realm on one page) point each entry at
        its own page, as an encyclopedia's "Main article" line does. */
-    const HATNOTE_KINDS = Object.freeze({ realms: 'realms', cultures: 'cultures', places_of_power: 'powers' });
+    const HATNOTE_KINDS = Object.freeze({ realms: 'realms', cultures: 'cultures', places_of_power: 'powers',
+      religions: 'religions' });
 
     function hatnotes(target, name) {
       const rows = (view.index?.entries || []).filter(row => row.kind === HATNOTE_KINDS[name]);
@@ -1611,6 +1624,8 @@
       listen(elements.dossierContent, 'focusout', onPreviewOut);
       listen(elements.dossierContent, 'scroll', hidePreview);
       listen(elements.dossierContent, 'keydown', onPreviewKey);
+      // The Compendium's page tools ask for a print (compendium-workspace.js).
+      listen(doc, 'cartovox:compendium-print', () => { printView(); });
       return controller;
     }
 
@@ -1627,7 +1642,7 @@
 
     const controller = Object.freeze({
       init, dispose, render, open, show, showName, resolveName, prime, loadIndex, back, copyBrief, view,
-      decoratePage, browseKind, openRandom, printArticle, printList, printKind,
+      decoratePage, browseKind, openRandom, printArticle, printList, printKind, printView,
     });
     return controller;
   }

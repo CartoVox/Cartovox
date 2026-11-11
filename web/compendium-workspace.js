@@ -293,7 +293,15 @@
     current.setAttribute('aria-live', 'polite');
     search.querySelector('input').placeholder = 'Search text in this view';
     search.querySelector('input').setAttribute('aria-label', 'Search text in the current Compendium view');
-    content.before(desk); head.append(current, search); desk.append(head, content);
+    // Any page on paper, or saved as a PDF from the print dialog (web/gazetteer.js printView).
+    const print = make('button', 'btn btn-ghost btn-sm compendium-print');
+    print.type = 'button';
+    print.textContent = 'Print or PDF';
+    print.dataset.i18n = 'Print or PDF';
+    print.title = 'Print this page, or save it as a PDF from the print dialog';
+    print.dataset.i18nAttrs = 'title';
+    print.addEventListener('click', () => doc.dispatchEvent(new win.CustomEvent('cartovox:compendium-print')));
+    content.before(desk); head.append(current, print, search); desk.append(head, content);
     let lastView = null;
     function selected() {
       const link = tab.querySelector('.codex-nav-link.active');
