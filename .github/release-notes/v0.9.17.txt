@@ -733,6 +733,59 @@ This note grows as the work lands.
 - A lake on terraced ground that used to keep trading water with a hollow
   beside its shore, never quite settling, now fills that hollow first and
   becomes one steady lake.
+- New "Compared with Earth" in Sky & planet, also opened from the Planet
+  card's new Against Earth figure: this world and Earth drawn side by side
+  to scale over a table of both planets' radius, surface area, gravity, day,
+  year (in its own days and in Earth days), axial tilt, eccentricity,
+  starlight, air pressure, mean temperature, rain, land, ice sheets, mean
+  land height, highest and deepest points, moon, month and longest river,
+  each with how many times Earth's it is or how far above or below.
+- The Weather year can show the whole year's storms at once, as a hurricane
+  season's summary map does: tick Whole year beside Show storms to draw
+  every cyclone's full track, each stretch in the colour of its strength
+  there (tropical storm to category 5), where each was born, the gales faint
+  beneath, and the strongest named at their peak on the enlarged map. Season
+  map downloads that picture over the layer shown, with its colour key and
+  the year's count of cyclones, fronts and landfalls.
+- The Weather year's maps now draw a clean coastline and smooth colours
+  instead of large square cells, in the panel and in the exported animation.
+- The Weather year's Export animation can now record the live loop: Record
+  the live loop plays the year once from its first step and films the radar
+  as you see it, with the wind and current particles, clouds and storms
+  moving and the date beneath, and downloads it as a WebM video (MP4 in the
+  macOS app). Stop recording keeps what has been filmed so far.
+- The Weather year now plays over the World map itself: tick On the map in
+  the Weather panel to lay the rain, temperature, wind or any other layer
+  over the map, with the wind and current particles flowing across it and
+  the storms drawn on their tracks, in whatever projection and turn the map
+  is in, following every pan and zoom. Play and the slider drive it as they
+  drive the panel's own map.
+- The Weather year's rainfall key now reads in millimetres a day instead of
+  a bare number without a unit.
+- Sky & planet now lists the year's eclipses beside the Solar eclipse
+  footprint picture: every total and annular eclipse of the sun and every
+  eclipse of the moon, by date in the world's own calendar. Show moves the
+  date, the hour and the observer to where and when each is seen best, so
+  the shadow and its track are drawn on the map. The daylight reading is
+  rounded to a tenth of an hour.
+- The Weather year's pressure layer now reads like a weather chart: isobars
+  every 4 hPa (2 hPa on a calm world) and an H or an L over each high and
+  low, in the panel, over the World map and in the exported animation.
+- Clicking any place on the map now offers Night sky here beside its climate
+  chart and almanac: it opens Sky & planet on that place's night sky, with
+  the observer standing there.
+- The night sky's constellations are now named in the world's own languages
+  instead of Figure 1 to Figure 12, in Sky & planet, the sky catalogue and
+  the printed star charts; names you type in Sky setup still take their
+  place.
+- The night sky view now takes the colour of the sky at that hour: dark at
+  night, deepening blue through dusk and dawn, pale by day with the stars
+  dimmed, and the compass letters are no longer covered by a constellation's
+  name.
+- Hovering the Weather year's map now reads the layer itself at the pointer
+  (for example "Temperature 14.2 °C" or "Rainfall 3.1 mm/d") as well as the
+  wind, and with On the map the same reading follows the pointer over the
+  World map.
 
 ## Speed and memory
 
