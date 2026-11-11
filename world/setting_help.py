@@ -1942,6 +1942,50 @@ DEFINITIONS: Dict[str, str] = {
     "atlas_village_label_density": "The share of villages and other small "
                                    "places whose names the illustrated maps "
                                    "try to letter.",
+    "convergence_gain": "How much rain falls where winds meet: the tropical "
+                        "rain belt and the storm tracks. Higher makes both "
+                        "wetter.",
+    "convective_gain": "How much rain comes from heat and humidity alone, as "
+                       "afternoon thunderstorms do. Higher wets the warm, "
+                       "humid lands most.",
+    "land_recycle": "How much of the rain on land is breathed back by plants "
+                    "and falls again further inland. Higher carries rain "
+                    "deeper into the continents.",
+    "continentality_gain": "How much further summer and winter drift apart "
+                           "far from the sea. Higher gives hotter summers and "
+                           "colder winters in continental interiors.",
+    "temp_profile_exponent": "How quickly it cools from the equator towards "
+                             "the poles. Lower keeps the middle latitudes "
+                             "warmer for longer.",
+    "river_threshold_km2": "How much land must drain into a stream before it "
+                           "is drawn as a river. Lower draws more, smaller "
+                           "rivers.",
+    "lake_min_depth_m": "How deep a hollow must be at its deepest point "
+                        "before it is kept as a lake. Lower keeps more, "
+                        "shallower lakes.",
+    "delta_reach_km": "How far the delta of the largest rivers fans out into "
+                      "the sea.",
+    "erosion_passes": "How many rounds of river cutting and slope wearing "
+                      "the land goes through. More gives deeper valleys and "
+                      "softer hills, and takes longer.",
+    "glacial_history_strength": "How strongly past ice ages have left their "
+                                "mark: carved valleys, moraines and lake "
+                                "country. 0 leaves no glacial history.",
+    "resource_abundance": "How rich the ground is in ore and other deposits "
+                          "overall. Higher marks more and larger mining "
+                          "provinces.",
+    "treeline_fall_m_per_deg": "How fast the tree line drops towards the "
+                               "poles, in metres for each degree of "
+                               "latitude.",
+    "n_assemblies": "How many groups the ancient continental cores gather "
+                    "into. Fewer groups give fewer, larger continents.",
+    "craton_radius_km": "The usual size of an ancient continental core. "
+                        "Larger cores grow larger continents.",
+    "coastal_rise_m_per_km": "How fast the land climbs inland from a quiet "
+                             "coast. Higher gives coasts that rise steeply "
+                             "rather than wide lowlands.",
+    "hotspot_chain_length": "How many islands a mature hotspot chain holds, "
+                            "like the Hawaiian islands.",
 }
 
 
