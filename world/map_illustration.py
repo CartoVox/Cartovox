@@ -1345,6 +1345,12 @@ def stamps(window, cache: Dict[str, Any]) -> Stamps:
             cache["illustration_stamps"] = PaintedStamps(window.source.seed, painted_colours(window.plan))
         else:
             cache["illustration_stamps"] = Stamps(window.source.seed, _colours(window, cache))
+        pack = ((window.plan or {}).get("appearance") or {}).get("symbol_pack")
+        if pack:
+            # The author's own pictures where their pack has that subject.
+            from .symbol_packs import PackStamps
+            cache["illustration_stamps"] = PackStamps(pack, cache["illustration_stamps"],
+                                                      window.plan.get("map_style"))
     return cache["illustration_stamps"]
 
 

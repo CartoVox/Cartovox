@@ -1021,6 +1021,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             json_limit = MAX_WRITING_IMPORT_BODY_BYTES
         if path == "/api/structure-library":
             json_limit = MAX_STRUCTURE_LIBRARY_BODY_BYTES
+        if path == "/api/symbol-packs":
+            # A pack's zip arrives whole, as base64 (world/symbol_packs.py).
+            from world.symbol_packs import MAX_ZIP_BYTES
+            json_limit = MAX_ZIP_BYTES * 4 // 3 + 1024 * 1024
         if path in ('/api/scenes/import', '/api/scenes/import-tree'):
             json_limit = MAX_SCENE_BACKUP_BODY_BYTES
         if path == '/api/scenes/import-atlas':

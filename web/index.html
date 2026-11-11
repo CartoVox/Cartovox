@@ -4041,6 +4041,7 @@
                     <label>Ocean depth bands (0 = smooth) <input id="render-ocean-bands" type="number" min="0" max="24" step="1" value="0"></label>
                     <label title="Cast shadows and sky openness measured from the saved elevation. The hillshade alone knows the angle of each slope and nothing about what stands in front of it." data-i18n-attrs="title">Relief depth <select id="render-relief-depth"><option value="off" data-i18n="Hillshade only">Hillshade only</option><option value="subtle" data-i18n="Shadows, subtle">Shadows, subtle</option><option value="full" data-i18n="Shadows and sky">Shadows and sky</option></select></label>
                     <label title="How the Illustrated mountains, forests and painting stamps are made: inked glyphs, or small paintings lit from the west with soft edges and brush marks." data-i18n-attrs="title" data-i18n="Stamp style">Stamp style <select id="render-stamp-style"><option value="drawn" data-i18n="Drawn (ink outlines)">Drawn (ink outlines)</option><option value="painted" data-i18n="Painted">Painted</option><option value="line_art" data-i18n="Line art (pen and ink)">Line art (pen and ink)</option></select></label>
+                    <label title="Draw the mountains and forests with one of your own symbol packs, wherever it has pictures of them. Import packs under Shared artwork across maps." data-i18n-attrs="title"><span data-i18n="Symbol pack">Symbol pack</span> <select id="render-symbol-pack"><option value="" data-i18n="None (the stamp style's own)">None (the stamp style's own)</option></select></label>
                     <label>Contour interval (m) <input id="render-contour-interval" type="number" min="100" max="5000" step="100" value="500"></label>
                     <label>Coordinate grid spacing (°) <input id="render-grid-step" type="number" min="5" max="90" step="5" value="30"></label>
                     <label>Scale bar units <select id="render-scale-unit"><option value="km" data-i18n="Kilometres">Kilometres</option><option value="mi" data-i18n="Miles">Miles</option><option value="nmi" data-i18n="Nautical miles">Nautical miles</option></select></label>
@@ -4206,6 +4207,20 @@
                       <label>Import artwork library file <input id="artwork-library-import" type="file" accept=".json,application/json"></label>
                       <p class="side-note" data-i18n="Textures need visible, unlocked, filled shapes. 96 images / 8 MiB per map.">Textures need visible, unlocked, filled shapes. 96 images / 8 MiB per map.</p>
                       <p class="side-note" data-i18n="500 entries / 128 MiB including trash. Backups carry map copies, not this library.">500 entries / 128 MiB including trash. Backups carry map copies, not this library.</p>
+                    </details>
+                    <details id="symbol-packs-panel" class="structure-library symbol-packs"><summary data-i18n="Your symbol packs">Your symbol packs</summary>
+                      <p class="side-note" data-i18n="Bring in a folder or zip of PNG or SVG pictures. Folders named mountains, hills, volcanoes, trees, towns and symbols say what each picture is; a name with _tint takes the ground's colour. Packs stay on this computer.">Bring in a folder or zip of PNG or SVG pictures. Folders named mountains, hills, volcanoes, trees, towns and symbols say what each picture is; a name with _tint takes the ground's colour. Packs stay on this computer.</p>
+                      <label><span data-i18n="Import a pack folder">Import a pack folder</span> <input id="symbol-pack-folder" type="file" webkitdirectory multiple></label>
+                      <label><span data-i18n="Import a pack zip">Import a pack zip</span> <input id="symbol-pack-zip" type="file" accept=".zip,application/zip"></label>
+                      <label><span data-i18n="Symbol pack">Symbol pack</span> <select id="symbol-pack-list"></select></label>
+                      <label><span data-i18n="Pictures in the pack">Pictures in the pack</span> <select id="symbol-pack-symbols" size="5"></select></label>
+                      <img id="symbol-pack-preview" alt="Symbol preview" data-i18n-attrs="alt" hidden>
+                      <div class="btn-row">
+                        <button id="symbol-pack-scatter" type="button" class="btn btn-ghost btn-sm" data-i18n="Scatter with the paint brush">Scatter with the paint brush</button>
+                        <button id="symbol-pack-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add artwork to this map">Add artwork to this map</button>
+                        <button id="symbol-pack-delete" type="button" class="text-btn" data-i18n="Remove this symbol pack">Remove this symbol pack</button>
+                      </div>
+                      <p id="symbol-pack-status" role="status"></p>
                     </details>
                   </details>
                   <div class="render-row">

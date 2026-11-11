@@ -363,6 +363,10 @@ DEFAULTS = {
     # or "painted" (world/map_painted_stamps.py). Applies to the mountains
     # and forests layers and to the painting brushes' stamps.
     "stamp_style": "drawn",
+    # One of the author's own symbol packs (world/symbol_packs.py) drawing
+    # the mountains and forests where it has pictures; None draws the
+    # stamp style's own. A pack this computer lacks draws the stamp style.
+    "symbol_pack": None,
     # The author's own land and sea colours by height; None uses the palette.
     "custom_ramp": None,
     # `landmark_styles` styles one saved wonder, pass or story pin by its id.
@@ -521,6 +525,10 @@ def clean_appearance(value, layer_ids):
         raise ValueError("unknown scale unit")
     from .map_painted_stamps import clean_style as clean_stamp_style
     result["stamp_style"] = clean_stamp_style(result["stamp_style"])
+    if result["symbol_pack"] is not None:
+        from .symbol_packs import PACK_ID
+        if not isinstance(result["symbol_pack"], str) or not PACK_ID.fullmatch(result["symbol_pack"]):
+            raise ValueError("unknown symbol pack")
     from .relief_depth import QUALITY as RELIEF_DEPTH_QUALITY
     if result["relief_depth"] not in RELIEF_DEPTH_QUALITY:
         raise ValueError("unknown relief depth")

@@ -32,6 +32,9 @@
   // How the symbols are drawn, per world: the look's own set, or line art.
   const DRAWING_PREFIX = 'cartovox.mapSymbolDrawing.';
   const DRAWINGS = Object.freeze(['', 'line_art']);
+  // Or one of the author's own symbol packs (world/symbol_packs.py).
+  const PACK_DRAWING = /^pack:pack_[0-9a-f]{16}$/;
+  const drawable = value => DRAWINGS.includes(value) || PACK_DRAWING.test(String(value || ''));
   // A level is shown once its candidate cells are this many CSS pixels wide
   // (a level's symbols are about a cell across): at the whole world's fit a
   // few hundred small symbols, each zoom past twice adding a finer level.
@@ -128,7 +131,7 @@
       enabled = saved === '1';
       let chosen = '';
       try { chosen = storage?.getItem?.(`${DRAWING_PREFIX}${state.activeWorldId || 'none'}`) || ''; } catch (_) { chosen = ''; }
-      drawing = DRAWINGS.includes(chosen) ? chosen : '';
+      drawing = drawable(chosen) ? chosen : '';
     }
 
     function save() {
@@ -159,10 +162,32 @@
         stale = false;
         clearDefs();
         if (!explicit) enabled = Boolean(capability.shown_by_default);
+        await listPacks();
         updateControl();
         return capability;
       }).catch(() => null).finally(() => { if (version === loadVersion) loading = null; });
       return loading;
+    }
+
+    /* The author's symbol packs, offered beside the look's own drawings and
+       line art. Read once; a pack imported later is offered next session. */
+    let packsListed = false;
+    async function listPacks() {
+      const select = node('map-symbols-drawing');
+      if (packsListed || !select) return;
+      packsListed = true;
+      try {
+        const response = await request('/api/symbol-packs');
+        const body = await response.json();
+        if (!response.ok) return;
+        for (const pack of body.packs || []) {
+          const option = doc.createElement('option');
+          option.value = `pack:${pack.id}`;
+          option.textContent = pack.name;
+          option.dataset.i18nIgnore = '';
+          select.appendChild(option);
+        }
+      } catch (_) { /* the built-in drawings stay */ }
     }
 
     function updateControl() {
@@ -181,7 +206,7 @@
     /* The look's own drawings or line art: the library is asked again in
        the chosen family, and choosing a drawing shows the symbols. */
     function setDrawing(value) {
-      drawing = DRAWINGS.includes(value) ? value : '';
+      drawing = drawable(value) ? value : '';
       if (state.activeWorldId) {
         try { storage?.setItem?.(`${DRAWING_PREFIX}${state.activeWorldId}`, drawing); } catch (_) { /* local only */ }
       }
@@ -238,6 +263,17 @@
       group.id = key;
       for (const part of drawing.layers) {
         if (part.lod > lod) continue;
+        if (part.href) {
+          // A picture from the author's symbol pack, centred on its place.
+          const picture = doc.createElementNS(SVG, 'image');
+          picture.setAttribute('href', part.href);
+          picture.setAttribute('x', String(-part.w / 2));
+          picture.setAttribute('y', String(-part.h / 2));
+          picture.setAttribute('width', String(part.w));
+          picture.setAttribute('height', String(part.h));
+          group.appendChild(picture);
+          continue;
+        }
         const path = doc.createElementNS(SVG, 'path');
         path.setAttribute('d', part.d);
         const colour = paint[part.role] || '#555';

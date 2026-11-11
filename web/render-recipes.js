@@ -135,6 +135,9 @@
     appearance.relief_depth = appearance.relief_depth || 'off';
     if (!['drawn', 'painted', 'line_art'].includes(appearance.stamp_style || 'drawn')) throw new Error('Choose a supported stamp style.');
     appearance.stamp_style = appearance.stamp_style || 'drawn';
+    // The author's own symbol pack (world/symbol_packs.py), or none.
+    if (appearance.symbol_pack != null && !/^pack_[0-9a-f]{16}$/.test(String(appearance.symbol_pack))) throw new Error('Choose a symbol pack on this computer.');
+    appearance.symbol_pack = appearance.symbol_pack ?? null;
     appearance.relief_depth_strength = number(
       appearance.relief_depth_strength === undefined
         ? 1 : appearance.relief_depth_strength, 0, 1);
@@ -462,6 +465,8 @@
         ['render-relief-depth', 'relief_depth'], ['render-stamp-style', 'stamp_style'],
         ['render-grid-step', 'graticule_step'], ['render-scale-unit', 'scale_unit'],
         ['render-settlement-density', 'settlement_density']]) node(id).value = studio.appearance[key];
+      // The packs are listed by the symbol pack panel (render-artwork-library.js).
+      if (node('render-symbol-pack')) node('render-symbol-pack').value = studio.appearance.symbol_pack || '';
       node('render-base').value = studio.base;
       node('render-base-note').textContent = catalog.bases.find(x => x.id === studio.base)?.note || '';
       node('render-detail').value = studio.detail;
@@ -1083,6 +1088,11 @@
           : {format: FORMAT, version: 1, name: definition.label, settings: definition};
         try { apply(recipe); current = id; render(); message(definition?.note || t('Loaded {name}.', {name: recipe.name})); }
         catch (error) { message(error.message); }
+      });
+      listen(node('render-symbol-pack'), 'change', e => {
+        const before = settings();
+        studio.appearance.symbol_pack = e.target.value || null; update();
+        history.record('change map appearance', before, settings());
       });
       for (const [id, key] of [['render-palette', 'map_style'], ['render-filter', 'filter'],
         ['render-ocean-bands', 'ocean_bands'], ['render-contour-interval', 'contour_interval'],

@@ -204,5 +204,174 @@
     }
     return {init,sync,dispose(){alive=false;listeners.splice(0).forEach(([el,event,fn])=>el.removeEventListener(event,fn));}};
   }
-  return {create};
+  /* The author's own symbol packs (world/symbol_packs.py): a folder or zip
+     of pictures, kept on this device, drawn as Render Studio's mountains and
+     forests, offered to the World map and scattered with the paint brush.
+     SVG drawings are drawn to pictures here, where the browser's image
+     sandbox runs no script in them, and go up as PNGs. */
+  function createSymbolPacks({document:doc,request,onUse,confirm,current=()=>null,onChange=()=>{}}){
+    const node=id=>doc.getElementById(id),listeners=[];
+    let packs=[],pack=null,limits={batch:400,file_bytes:8*1048576},busy=false,alive=true,ready=false;
+    const BATCH_BYTES=24*1024*1024,DRAWN_SIDE=512;
+    const status=text=>{if(alive&&node('symbol-pack-status'))node('symbol-pack-status').textContent=text;};
+    function listen(id,event,fn){const el=node(id);if(el){el.addEventListener(event,fn);listeners.push([el,event,fn]);}}
+    async function json(url,body){
+      const response=await request(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+      const value=await response.json();
+      // The page's fetch says a server's error in the reader's language (interface-language.js).
+      if(!response.ok)throw Error(value.error||t('Symbol pack request failed.'));
+      return value;
+    }
+    function sync(){
+      if(!node('symbol-packs-panel'))return;
+      for(const id of ['folder','zip','list','symbols'])node('symbol-pack-'+id).disabled=busy;
+      const chosen=node('symbol-pack-symbols').value;
+      for(const id of ['scatter','add'])node('symbol-pack-'+id).disabled=busy||!pack||!chosen;
+      node('symbol-pack-delete').disabled=busy||!pack;
+    }
+    function fillChoices(){
+      // Render Studio's own choice of pack for the mountains and forests.
+      const select=node('render-symbol-pack');if(!select)return;
+      const keep=current()||'';
+      [...select.options].slice(1).forEach(option=>option.remove());
+      for(const entry of packs){const option=doc.createElement('option');option.value=entry.id;option.textContent=entry.name;option.dataset.i18nIgnore='';select.append(option);}
+      select.value=packs.some(entry=>entry.id===keep)?keep:'';
+    }
+    function renderPacks(){
+      const list=node('symbol-pack-list');list.replaceChildren();
+      for(const entry of packs){const option=doc.createElement('option');option.value=entry.id;option.dataset.i18nIgnore='';
+        option.textContent=`${entry.name} (${t(entry.count===1?'1 picture':'{count} pictures',{count:entry.count})})`;list.append(option);}
+      list.value=pack?.id||'';
+      const symbols=node('symbol-pack-symbols');symbols.replaceChildren();
+      for(const symbol of pack?.symbols||[]){const option=doc.createElement('option');option.value=symbol.id;option.dataset.i18nIgnore='';
+        option.textContent=[symbol.kind,symbol.group,symbol.name].filter(Boolean).join(' / ');symbols.append(option);}
+      if(pack?.symbols?.length)symbols.value=pack.symbols[0].id;
+      preview();fillChoices();sync();
+    }
+    function preview(){
+      const image=node('symbol-pack-preview'),chosen=node('symbol-pack-symbols').value;
+      image.hidden=!pack||!chosen;
+      if(pack&&chosen)image.src=`/api/symbol-packs/picture?pack=${encodeURIComponent(pack.id)}&id=${encodeURIComponent(chosen)}`;
+      else image.removeAttribute('src');
+      sync();
+    }
+    async function refresh(preferred=''){
+      const result=await json('/api/symbol-packs');if(!alive)return;
+      packs=result.packs;limits=result.limits||limits;ready=true;
+      const id=preferred||pack?.id||packs[0]?.id||'';
+      pack=packs.some(entry=>entry.id===id)?await json(`/api/symbol-packs?id=${encodeURIComponent(id)}`):null;
+      if(!alive)return;renderPacks();
+      status(t('{count} packs · {symbols} of {max} pictures on this device.',{count:packs.length,symbols:result.symbols,max:limits.symbols}));
+    }
+    async function run(action){
+      if(busy||!alive)return;busy=true;sync();
+      try{await action();}catch(error){status(error.message);}
+      finally{busy=false;if(alive)sync();}
+    }
+    const base64=buffer=>{let text='';const bytes=new Uint8Array(buffer);for(let i=0;i<bytes.length;i+=32768)text+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(text);};
+    /* An SVG drawing as a PNG, at most DRAWN_SIDE pixels a side. */
+    async function drawSvg(text){
+      const url=URL.createObjectURL(new Blob([text],{type:'image/svg+xml'}));
+      try{
+        const image=new Image();image.src=url;await image.decode();
+        const width=image.naturalWidth||DRAWN_SIDE,height=image.naturalHeight||DRAWN_SIDE,scale=DRAWN_SIDE/Math.max(width,height);
+        const canvas=doc.createElement('canvas');canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+        canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+        return canvas.toDataURL('image/png').split(',')[1];
+      }finally{URL.revokeObjectURL(url);}
+    }
+    const asPng=path=>path.replace(/\.svg$/i,'.png');
+    /* Pictures go up in batches the server accepts: the first makes the
+       pack, the rest are added to it. */
+    async function upload(items,name,packId=''){
+      let id=packId,added=0;const skipped=[];let batch=[],bytes=0;
+      const send=async()=>{
+        if(!batch.length)return;
+        const result=id?await json('/api/symbol-packs',{action:'add',id,files:batch})
+          :await json('/api/symbol-packs',{action:'import',name,files:batch});
+        id=result.pack.id;added+=result.added;skipped.push(...result.skipped);batch=[];bytes=0;
+        status(t('Imported {count} pictures…',{count:added}));
+      };
+      for(const item of items){
+        if(batch.length>=limits.batch||bytes+item.data.length>BATCH_BYTES)await send();
+        batch.push(item);bytes+=item.data.length;
+      }
+      await send();
+      return {id,added,skipped};
+    }
+    function report(added,skipped){
+      status(t(added===1?'Imported 1 picture.':'Imported {count} pictures.',{count:added})
+        +(skipped.length?' '+t('{count} files were left out, such as {example}.',{count:skipped.length,example:skipped[0]}):''));
+    }
+    function importFolder(event){
+      const files=[...(event.target.files||[])];event.target.value='';if(!files.length)return;
+      return run(async()=>{
+        const name=(files[0].webkitRelativePath||'').split('/')[0]||t('My symbols');
+        const items=[];const skipped=[];
+        for(const file of files){
+          // The chosen folder's own name is the pack's, not a kind.
+          const path=(file.webkitRelativePath||file.name).split('/').slice(1).join('/')||file.name;
+          if(/(^|\/)\./.test(path))continue;
+          if(!/\.(png|webp|svg)$/i.test(path)){skipped.push(path);continue;}
+          if(file.size>limits.file_bytes){skipped.push(path);continue;}
+          status(t('Reading {name}…',{name:path}));
+          try{
+            items.push(/\.svg$/i.test(path)?{path:asPng(path),data:await drawSvg(await file.text())}
+              :{path,data:base64(await file.arrayBuffer())});
+          }catch(_){skipped.push(path);}
+          if(!alive)return;
+        }
+        if(!items.length)throw Error(t('No PNG, WebP or SVG pictures were found'));
+        const result=await upload(items,name);if(!alive)return;
+        await refresh(result.id);report(result.added,[...skipped,...result.skipped]);onChange();
+      });
+    }
+    function importZip(event){
+      const file=event.target.files?.[0];event.target.value='';if(!file)return;
+      return run(async()=>{
+        if(file.size>(limits.zip_bytes||Infinity))throw Error(t('A symbol pack zip can be at most {size} MiB',{size:Math.round(limits.zip_bytes/1048576)}));
+        status(t('Reading {name}…',{name:file.name}));
+        const name=file.name.replace(/\.zip$/i,'');
+        const result=await json('/api/symbol-packs',{action:'import',name,zip:base64(await file.arrayBuffer())});if(!alive)return;
+        let added=result.added;const skipped=[...result.skipped];
+        if(result.to_draw?.length){
+          const drawn=[];
+          for(const entry of result.to_draw){
+            try{drawn.push({path:asPng(entry.path),data:await drawSvg(entry.svg)});}catch(_){skipped.push(entry.path);}
+            if(!alive)return;
+          }
+          const more=await upload(drawn,name,result.pack.id);added+=more.added;skipped.push(...more.skipped);
+        }
+        await refresh(result.pack.id);report(added,skipped);onChange();
+      });
+    }
+    function use(mode){return run(async()=>{
+      const chosen=node('symbol-pack-symbols').value;if(!pack||!chosen)return;
+      const result=await json(`/api/symbol-packs/artwork?pack=${encodeURIComponent(pack.id)}&id=${encodeURIComponent(chosen)}`);
+      const assets=globalThis.AtlasRenderArt.validate([result.artwork]);
+      await globalThis.AtlasRenderArt.verifyImages(assets);if(!alive)return;
+      status(onUse(assets[0],mode));
+    });}
+    function remove(){return run(async()=>{
+      if(!pack)return;const name=pack.name;
+      if(!confirm||!await confirm({eyebrow:t('Your symbol packs'),title:t('Remove the symbol pack “{name}”?',{name}),
+        description:t('Its pictures leave this device. Maps that used it draw their own symbols again; artwork already added to a map stays.'),
+        confirmLabel:t('Remove this symbol pack')}))return;
+      await json('/api/symbol-packs',{action:'delete',id:pack.id});if(!alive)return;
+      pack=null;await refresh();status(t('Removed {name}.',{name}));onChange();
+    });}
+    function init(){
+      if(!node('symbol-packs-panel'))return;
+      listen('symbol-packs-panel','toggle',()=>{if(node('symbol-packs-panel').open&&!ready)run(()=>refresh());});
+      listen('symbol-pack-folder','change',importFolder);listen('symbol-pack-zip','change',importZip);
+      listen('symbol-pack-list','change',event=>run(()=>refresh(event.target.value)));
+      listen('symbol-pack-symbols','change',preview);
+      listen('symbol-pack-scatter','click',()=>use('scatter'));listen('symbol-pack-add','click',()=>use('add'));
+      listen('symbol-pack-delete','click',remove);
+      // The sheet's pack choice needs the list, so it is read once at start.
+      run(()=>refresh());
+    }
+    return {init,refresh:()=>run(()=>refresh()),dispose(){alive=false;listeners.splice(0).forEach(([el,event,fn])=>el.removeEventListener(event,fn));}};
+  }
+  return {create,createSymbolPacks};
 }));

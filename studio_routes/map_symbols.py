@@ -32,6 +32,15 @@ def get_map_symbols(_world_id: str, world_dir: str, query: Query,
             # The author may draw the symbols in another family than the
             # look's own: line art on any look (``set=line_art``).
             chosen = query_value(query, "set", "") or ""
+            if chosen.startswith("pack:"):
+                # The author's own symbol pack (world/symbol_packs.py) over
+                # the look's own set, wherever the pack has that subject.
+                from world import symbol_packs
+                from world.presentation import load_presentation
+                library = symbol_packs.world_library(
+                    map_symbols.library(capability["set"]), chosen[5:],
+                    load_presentation(world_dir).get("map_style"))
+                return JsonResponse({**capability, "set": chosen, "library": library})
             if chosen:
                 if chosen not in map_symbols.SETS:
                     raise ValueError("unknown map symbol set")
