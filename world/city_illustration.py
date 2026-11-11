@@ -5,12 +5,24 @@ building heights. No street, parcel, water body or world feature is moved.
 """
 from __future__ import annotations
 
+import functools
 import math
 from .city_fabric import clip_halfplane
 
 
 def blend(a, b, amount):
+    # A sheet blends the same few dozen colour pairs some 300,000 times.
+    try:
+        return _blend(a, b, amount)
+    except TypeError:  # a colour given as a list
+        return _mixed(a, b, amount)
+
+
+def _mixed(a, b, amount):
     return tuple(round(x*(1-amount)+y*amount) for x,y in zip(a,b))
+
+
+_blend = functools.lru_cache(maxsize=4096)(_mixed)
 
 
 def house(draw, polygon, roof, ink, *, storeys=1, scale=1, chimney=False):
