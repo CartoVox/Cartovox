@@ -25,9 +25,10 @@ def run(body):
         return nodes.get(id);
       };
       const state={activeWorldId:'one',activeLayer:'relief',mapCatalog:[{id:'relief',title:'Relief'}]};
-      let request;
+      let request, mapCaption=null;
       const controller=create({document:{getElementById:node},state,
-        fetch:(...args)=>request(...args),capture:()=>({camera:{zoom:1}}),restore:async()=>{},escapeHtml:String});
+        fetch:(...args)=>request(...args),capture:()=>({camera:{zoom:1}}),restore:async()=>{},escapeHtml:String,
+        caption:()=>mapCaption});
       controller.init();
     '''.replace('MODULE', json.dumps(str(MODULE)))
     result = subprocess.run([NODE, '-e', script + '\n(async()=>{\n' + body + '\n})().catch(e=>{console.error(e);process.exit(1);});'],
@@ -77,4 +78,16 @@ def test_conflicting_save_preserves_name_and_offers_reload():
       assert.equal(node('saved-map-name').value,'The coast');
       assert.equal(node('saved-map-save').disabled,false);
       assert.equal(node('saved-map-reload').disabled,false);
+    ''')
+
+
+def test_caption_names_the_open_continent_or_region_map_not_the_world_layer():
+    run('''
+      request=async()=>({ok:true,json:async()=>({revision:1,views:[]})});
+      await controller.open();
+      assert.equal(node('saved-map-caption').textContent,'Relief');
+      node('saved-map-close').listeners.get('click')();
+      mapCaption='Skjoldoy · Biomes';
+      await controller.open();
+      assert.equal(node('saved-map-caption').textContent,'Skjoldoy · Biomes');
     ''')

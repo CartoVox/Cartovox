@@ -206,6 +206,13 @@
         });
       }
 
+      /* A continent or region map's saved view is listed, and the dialog
+         captioned, by the map and its view ("Skjoldoy · Biomes"). */
+      function mapCaption(maps, map, fallback) {
+        const name = map.name || (map.kind === 'region' ? 'Region' : 'Continent');
+        return `${name} · ${maps.viewTitle() || fallback}`.slice(0, 120);
+      }
+
       function composeSavedMapViewsDomain() {
         const savedState = window.AtlasMapSavedState.create({
           state, catalog: services.mapCatalogDomain, interactions: services.mapInteractionsDomain,
@@ -239,8 +246,7 @@
             const maps = window.AtlasContinentMaps?.instance;
             const map = maps?.isOpen() ? maps.captureMap() : null;
             if (!map) return view;
-            return { ...view, map,
-              layer_title: `${map.name || (map.kind === 'region' ? 'Region' : 'Continent')} · ${maps.viewTitle() || view.layer_title}`.slice(0, 120) };
+            return { ...view, map, layer_title: mapCaption(maps, map, view.layer_title) };
           },
           restore: async (view, isCurrent) => {
             const maps = window.AtlasContinentMaps?.instance;
@@ -255,6 +261,11 @@
             }
           },
           preview: () => window.AtlasContinentMaps?.instance?.canvas?.() || null,
+          caption: () => {
+            const maps = window.AtlasContinentMaps?.instance;
+            const map = maps?.isOpen() ? maps.captureMap() : null;
+            return map ? mapCaption(maps, map, '') : null;
+          },
         });
       }
 

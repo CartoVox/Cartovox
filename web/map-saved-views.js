@@ -7,7 +7,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   function create({document: doc, state, fetch: request, capture, restore, escapeHtml: escape, interactionState,
-    preview: ownPreview = () => null}) {
+    preview: ownPreview = () => null, caption: ownCaption = () => null}) {
     const node = id => doc.getElementById(id);
     const listeners = [];
     let world = null, data = null, busy = false, generation = 0, renaming = null, deleting = null;
@@ -73,7 +73,10 @@
       if (world && previewUrl) preview.src = previewUrl;
       else preview.removeAttribute('src');
       preview.hidden = !world;
-      node('saved-map-caption').textContent = state.mapCatalog.find(row => row.id === state.activeLayer)?.title || 'World map';
+      // A continent or region map names its own map and view, as its saved
+      // view will be listed.
+      node('saved-map-caption').textContent = ownCaption()
+        || state.mapCatalog.find(row => row.id === state.activeLayer)?.title || 'World map';
       if (!world) { busy = false; render(); status('Open a saved world to keep a map view.'); return; }
       await reload();
       if (dialog().open) node('saved-map-name').focus();
