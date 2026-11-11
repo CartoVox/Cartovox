@@ -6483,9 +6483,7 @@ Place names from the world's own registry.	Ortsnamen aus dem eigenen Register de
 Settlement symbols	Siedlungssymbole	Symboles de localités	Símbolos de asentamientos	Símbolos de povoações	Symbole osad
 Squares for hearths and circles for towns at their saved positions.	Quadrate für Siedlungskerne und Kreise für Städte an ihren gespeicherten Positionen.	Carrés pour les foyers et cercles pour les villes, à leurs positions enregistrées.	Cuadrados para los focos y círculos para las ciudades en sus posiciones guardadas.	Quadrados para os focos e círculos para as cidades nas suas posições guardadas.	Kwadraty dla ognisk osadnictwa i koła dla miast w ich zapisanych położeniach.
 Scale bar	Maßstabsleiste	Barre d’échelle	Barra de escala	Barra de escala	Podziałka liniowa
-An equatorial distance reference using this world's radius.	Eine Entfernungsreferenz am Äquator mit dem Radius dieser Welt.	Une référence de distance équatoriale fondée sur le rayon de ce monde.	Una referencia de distancia ecuatorial con el radio de este mundo.	Uma referência de distância equatorial com o raio deste mundo.	Odniesienie odległości na równiku według promienia tego świata.
 Compass rose	Windrose	Rose des vents	Rosa de los vientos	Rosa dos ventos	Róża wiatrów
-North-up compass rose.	Windrose mit Norden oben.	Rose des vents, nord en haut.	Rosa de los vientos con el norte arriba.	Rosa dos ventos com o norte em cima.	Róża wiatrów z północą u góry.
 Positioned text saved with this composition recipe.	Platzierter Text, gespeichert mit diesem Kompositionsrezept.	Texte positionné enregistré avec cette recette de composition.	Texto posicionado guardado con esta receta de composición.	Texto posicionado guardado com esta receita de composição.	Umieszczony tekst zapisany z tą recepturą kompozycji.
 Flat scene background; author scale, not world geography.	Flacher Szenenhintergrund; Maßstab des Autors, nicht Geografie der Welt.	Fond de scène uni ; échelle de l’auteur, pas la géographie du monde.	Fondo de escena plano; escala del autor, no geografía del mundo.	Fundo de cena plano; escala do autor, não geografia do mundo.	Płaskie tło sceny; skala autora, nie geografia świata.
 Stamps and shapes	Stempel und Formen	Tampons et formes	Sellos y formas	Carimbos e formas	Stemple i kształty
@@ -13847,3 +13845,43 @@ The world was not restored	Die Welt wurde nicht zurückgestellt	Le monde n’a p
 Rebuild the whole world, just as fast here	Die ganze Welt neu aufbauen, hier genauso schnell	Reconstruire le monde entier, aussi rapide ici	Reconstruir el mundo entero, igual de rápido aquí	Reconstruir o mundo inteiro, igualmente rápido aqui	Przebuduj cały świat, tu równie szybko
 A whole rebuild takes about as long at this size ({time}).	Ein vollständiger Neuaufbau dauert bei dieser Größe etwa genauso lange ({time}).	Une reconstruction complète prend à peu près autant de temps à cette taille ({time}).	Una reconstrucción completa tarda más o menos lo mismo a este tamaño ({time}).	Uma reconstrução completa demora mais ou menos o mesmo a este tamanho ({time}).	Pełna przebudowa trwa przy tym rozmiarze mniej więcej tyle samo ({time}).
 Region finest streams hold ponds or fill the hollows they cross, never cut trenches, and never cross.	Die feinsten Bäche einer Region halten Teiche oder füllen die Senken, die sie queren, schneiden keine Gräben und kreuzen sich nie.	Les ruisseaux les plus fins d’une région gardent des mares ou comblent les creux qu’ils traversent, sans creuser de tranchées ni se croiser.	Los arroyos más finos de una región forman charcas o rellenan las hondonadas que cruzan, sin cavar zanjas ni cruzarse.	Os ribeiros mais finos de uma região formam charcos ou enchem as depressões que atravessam, sem cavar valas nem se cruzarem.	Najdrobniejsze strumienie regionu tworzą stawy lub wypełniają mijane zagłębienia, nie żłobią rowów i nigdy się nie krzyżują.
+Simple eight-point	Einfach, acht Strahlen	Simple à huit pointes	Sencilla de ocho puntas	Simples de oito pontas	Prosta, ośmiopromienna
+Sixteen-point	Sechzehn Strahlen	À seize pointes	De dieciséis puntas	De dezasseis pontas	Szesnastopromienna
+Fleur-de-lis	Lilie	Fleur de lys	Flor de lis	Flor-de-lis	Lilia
+Nautical with rhumb lines	Nautisch mit Loxodromen	Nautique avec lignes de rhumb	Náutica con líneas de rumbo	Náutica com linhas de rumo	Nawigacyjna z loksodromami
+Minimal arrow	Schlichter Pfeil	Flèche minimale	Flecha mínima	Seta mínima	Prosta strzałka
+Four-point star	Vierstrahliger Stern	Étoile à quatre pointes	Estrella de cuatro puntas	Estrela de quatro pontas	Gwiazda czteroramienna
+Ruled line	Linie	Ligne simple	Línea simple	Linha simples	Linia
+Alternating blocks	Abwechselnde Felder	Blocs alternés	Bloques alternos	Blocos alternados	Naprzemienne pola
+Graduated ticks	Feine Teilstriche	Graduations	Marcas graduadas	Marcas graduadas	Podziałka kreskowa
+Two units	Zwei Einheiten	Deux unités	Dos unidades	Duas unidades	Dwie jednostki
+Scroll	Schriftrolle	Parchemin roulé	Pergamino enrollado	Pergaminho enrolado	Zwój
+Ribbon banner	Schriftband	Banderole	Cinta	Faixa	Wstęga
+Framed box	Gerahmter Kasten	Encadré	Recuadro	Caixa com moldura	Ramka
+Plain	Schlicht	Sobre	Sencillo	Simples	Bez ramki
+Single rule	Einfache Linie	Filet simple	Filete simple	Filete simples	Pojedyncza linia
+Double rule	Doppellinie	Double filet	Filete doble	Filete duplo	Podwójna linia
+Rope	Seil	Corde	Cuerda	Corda	Lina
+Greek key	Mäander	Grecque	Greca	Grega	Meander
+Corner ornaments	Eckornamente	Ornements d’angle	Ornamentos en las esquinas	Ornamentos nos cantos	Ozdobne narożniki
+Neatline and border	Kartenrahmen	Cadre et bordure	Marco y borde	Moldura e margem	Ramka mapy
+Inset locator map	Übersichtskarte	Carte de situation	Mapa de situación	Mapa de localização	Mapka lokalizacyjna
+Cartouche	Kartusche	Cartouche	Cartela	Cartela	Kartusz
+A ruled, graduated, rope, Greek key or ornamented frame with a paper margin.	Ein linierter, graduierter, Seil-, Mäander- oder verzierter Rahmen mit Papierrand.	Un cadre à filets, gradué, en corde, à la grecque ou orné, avec une marge de papier.	Un marco de filetes, graduado, de cuerda, de greca u ornamentado, con margen de papel.	Uma moldura de filetes, graduada, de corda, grega ou ornamentada, com margem de papel.	Ramka liniowa, z podziałką, linowa, meandrowa lub zdobiona, z marginesem papieru.
+A distance reference using this world's radius, true at the sheet's centre latitude.	Ein Entfernungsmaß nach dem Radius dieser Welt, gültig auf der mittleren Breite des Blatts.	Une référence de distance selon le rayon de ce monde, exacte à la latitude centrale de la feuille.	Una referencia de distancia con el radio de este mundo, exacta en la latitud central de la hoja.	Uma referência de distância com o raio deste mundo, exata na latitude central da folha.	Wzorzec odległości według promienia tego świata, dokładny na środkowej szerokości arkusza.
+North-up compass rose in a choice of designs.	Windrose mit Norden oben, in mehreren Gestaltungen.	Rose des vents, nord en haut, en plusieurs styles.	Rosa de los vientos con el norte arriba, en varios diseños.	Rosa dos ventos com o norte em cima, em vários desenhos.	Róża wiatrów z północą u góry, w kilku wzorach.
+A small globe or world map with this sheet's ground outlined.	Ein kleiner Globus oder eine Weltkarte mit dem Gebiet dieses Blatts umrissen.	Un petit globe ou une carte du monde où le terrain de cette feuille est entouré.	Un pequeño globo o mapamundi con el terreno de esta hoja señalado.	Um pequeno globo ou mapa-múndi com o terreno desta folha assinalado.	Mały glob lub mapa świata z zaznaczonym obszarem tego arkusza.
+A key built from the layers this sheet shows.	Eine Legende aus den Ebenen, die dieses Blatt zeigt.	Une légende construite à partir des calques que montre cette feuille.	Una leyenda construida con las capas que muestra esta hoja.	Uma legenda construída a partir das camadas que esta folha mostra.	Legenda zbudowana z warstw widocznych na tym arkuszu.
+A framed title block with title, subtitle, author and date.	Ein gerahmter Titelblock mit Titel, Untertitel, Autor und Datum.	Un cartouche encadré avec titre, sous-titre, auteur et date.	Un bloque de título enmarcado con título, subtítulo, autor y fecha.	Um bloco de título emoldurado com título, subtítulo, autor e data.	Ramka tytułowa z tytułem, podtytułem, autorem i datą.
+Paper color	Papierfarbe	Couleur du papier	Color del papel	Cor do papel	Kolor papieru
+Design	Gestaltung	Style	Diseño	Desenho	Wzór
+Columns	Spalten	Colonnes	Columnas	Colunas	Kolumny
+Margin (%)	Rand (%)	Marge (%)	Margen (%)	Margem (%)	Margines (%)
+One column	Eine Spalte	Une colonne	Una columna	Uma coluna	Jedna kolumna
+Two columns	Zwei Spalten	Deux colonnes	Dos columnas	Duas colunas	Dwie kolumny
+The world’s name	Der Name der Welt	Le nom du monde	El nombre del mundo	O nome do mundo	Nazwa świata
+Place compass center	Windrose mittig setzen	Placer le centre de la rose des vents	Colocar el centro de la rosa de los vientos	Colocar o centro da rosa dos ventos	Umieść środek róży wiatrów
+Place scale bar start	Anfang der Maßstabsleiste setzen	Placer le début de l’échelle	Colocar el inicio de la barra de escala	Colocar o início da barra de escala	Umieść początek podziałki
+Place cartouche center	Kartusche mittig setzen	Placer le centre du cartouche	Colocar el centro de la cartela	Colocar o centro da cartela	Umieść środek kartusza
+Place legend center	Legende mittig setzen	Placer le centre de la légende	Colocar el centro de la leyenda	Colocar o centro da legenda	Umieść środek legendy
+Place inset map center	Übersichtskarte mittig setzen	Placer le centre de la carte de situation	Colocar el centro del mapa de situación	Colocar o centro do mapa de localização	Umieść środek mapki lokalizacyjnej

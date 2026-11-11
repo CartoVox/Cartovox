@@ -156,6 +156,20 @@
           clean[key] = number(value, 0, 100);
         } else if (['opacity', 'width', 'size', 'density', 'halo_width'].includes(key)) {
           clean[key] = number(value, ['opacity', 'halo_width'].includes(key) ? 0 : .25, key === 'opacity' ? 1 : 4);
+        } else if (key === 'design') {
+          // Map furniture designs (world/map_furniture.py), as the catalogue lists them.
+          const designs = catalog.furniture?.designs?.[id] || [];
+          if (!designs.some(design => design.id === value)) throw new Error('Unknown map furniture design.');
+          clean[key] = value;
+        } else if (id === 'cartouche' && ['title', 'subtitle', 'author', 'date'].includes(key)) {
+          const limit = catalog.furniture?.cartouche_text?.[key] || 120;
+          if (typeof value !== 'string' || value.length > limit || /[\u0000-\u001f]/.test(value)) throw new Error('Cartouche text must be one line of printable characters.');
+          clean[key] = value.split(/\s+/).filter(Boolean).join(' ');
+        } else if (id === 'legend' && key === 'columns') {
+          if (value !== 1 && value !== 2) throw new Error('A legend has one or two columns.');
+          clean[key] = value;
+        } else if (id === 'border' && key === 'inset') {
+          clean[key] = number(value, catalog.furniture?.border_inset?.min ?? 0, catalog.furniture?.border_inset?.max ?? 12);
         } else throw new Error('Unknown layer style option.');
       }
       appearance.layer_styles[id] = clean;
@@ -485,29 +499,45 @@
         const keys = ['opacity'];
         if (id !== 'lighting') keys.push('color');
         if (['coastline', 'borders', 'contours', 'graticule', 'rivers', 'roads', 'sea_lanes', 'divisions'].includes(id)) keys.push('width');
-        if (['labels', 'settlements', 'compass', 'scale_bar', 'landmarks', 'captions'].includes(id)) keys.push('size');
+        const furniture = studio.catalog.furniture || {designs: {}, positions: {}};
+        const placed = Object.hasOwn(furniture.positions, id);
+        if (furniture.designs[id]) keys.unshift('design');
+        if (['labels', 'settlements', 'landmarks', 'captions', ...Object.keys(furniture.designs)].includes(id)) keys.push('size');
         if (['mountains', 'forests'].includes(id)) keys.push('size', 'density');
-        if (['labels', 'compass', 'scale_bar', 'captions'].includes(id)) keys.push('halo_color', 'halo_width', 'font');
+        if (['labels', 'captions', ...Object.keys(furniture.designs)].includes(id)) keys.push('halo_color', 'halo_width', 'font');
         if (['settlements', 'landmarks'].includes(id)) keys.push('symbol');
-        if (['compass', 'scale_bar'].includes(id)) keys.push('x', 'y');
+        if (placed) keys.push('x', 'y');
+        if (id === 'legend') keys.push('columns');
+        if (id === 'border') keys.push('inset');
+        if (id === 'cartouche') keys.push('title', 'subtitle', 'author', 'date');
         keys.forEach(key => {
-          const field = doc.createElement('label'); field.textContent = {opacity: t('Opacity'), color: t('Color override'), width: t('Line width'), size: t('Size'), density: t('Density'), halo_color: t('Halo color'), halo_width: t('Halo width'), font: t('Typeface'), symbol: t('Symbol'), x: t('Horizontal position (%)'), y: t('Vertical position (%)')}[key];
-          const input = doc.createElement(['font', 'symbol'].includes(key) ? 'select' : 'input'); input.dataset.layerStyle = id; input.dataset.styleKey = key;
+          const field = doc.createElement('label'); field.textContent = {opacity: t('Opacity'), color: t('Color override'), width: t('Line width'), size: t('Size'), density: t('Density'), halo_color: id in furniture.designs ? t('Paper color') : t('Halo color'), halo_width: t('Halo width'), font: t('Typeface'), symbol: t('Symbol'), x: t('Horizontal position (%)'), y: t('Vertical position (%)'),
+            design: t('Design'), columns: t('Columns'), inset: t('Margin (%)'), title: t('Title'), subtitle: t('Subtitle'), author: t('Author'), date: t('Date')}[key];
+          const select = ['font', 'symbol', 'design', 'columns'].includes(key);
+          const input = doc.createElement(select ? 'select' : 'input'); input.dataset.layerStyle = id; input.dataset.styleKey = key;
           // German nouns keep their capitals.
           input.setAttribute('aria-label', `${named} ${doc.documentElement?.lang === 'de' ? field.textContent : field.textContent.toLowerCase()}`);
-          if (key === 'font' || key === 'symbol') {
+          if (select) {
             const choices = key === 'font' ? [['serif', t('Serif')], ['italic', t('Italic serif')], ['display', t('Display capitals')]]
+              : key === 'design' ? furniture.designs[id].map(design => [design.id, t(design.label)])
+              : key === 'columns' ? [['1', t('One column')], ['2', t('Two columns')]]
               : symbols();
             choices.forEach(([value, text]) => option(input, value, text));
-            input.value = spec[key] || (key === 'symbol' ? 'default' : id === 'captions' ? 'display' : 'serif');
+            input.value = key === 'columns' ? String(spec.columns || 1)
+              : spec[key] || (key === 'symbol' ? 'default' : key === 'design' ? choices[0][0] : id === 'captions' ? 'display' : 'serif');
+          } else if (['title', 'subtitle', 'author', 'date'].includes(key)) {
+            input.type = 'text'; input.value = spec[key] || '';
+            input.maxLength = furniture.cartouche_text?.[key] || 120;
+            if (key === 'title') input.placeholder = t('The world’s name');
           } else {
             input.type = key.includes('color') ? 'color' : 'number';
             const position = key === 'x' || key === 'y';
-            const fallback = position ? (id === 'compass' ? {x: 92, y: 14} : {x: 5, y: 92})[key] : 1;
+            const fallback = position ? furniture.positions[id]?.[key] ?? 50 : key === 'inset' ? furniture.border_inset?.default ?? 2 : 1;
             input.value = spec[key] ?? (key === 'color' ? '#333333' : key === 'halo_color' ? '#ffffff' : fallback);
             if (input.type !== 'color') {
-              input.min = position || ['opacity', 'halo_width'].includes(key) ? 0 : .25;
-              input.max = position ? 100 : key === 'opacity' ? 1 : 4; input.step = position ? .1 : .05;
+              input.min = position || ['opacity', 'halo_width', 'inset'].includes(key) ? 0 : .25;
+              input.max = position ? 100 : key === 'opacity' ? 1 : key === 'inset' ? furniture.border_inset?.max ?? 12 : 4;
+              input.step = position || key === 'inset' ? .1 : .05;
             }
           }
           field.append(input); controls.append(field);
@@ -680,7 +710,9 @@
       const target = node('render-position-target'); const previous = target.value;
       target.replaceChildren(); option(target, '', 'Preview only');
       option(target, 'place', 'Place selected place label');
-      option(target, 'compass', 'Place compass center'); option(target, 'scale_bar', 'Place scale bar start');
+      option(target, 'compass', t('Place compass center')); option(target, 'scale_bar', t('Place scale bar start'));
+      option(target, 'cartouche', t('Place cartouche center')); option(target, 'legend', t('Place legend center'));
+      option(target, 'inset', t('Place inset map center'));
       studio.appearance.page_labels.forEach((caption, index) => {
         const values = {...lettering.DEFAULT,...caption};
         option(target, `caption:${index}`, `Place caption: ${caption.text}`);
@@ -914,7 +946,10 @@
         if (!input.checkValidity()) { input.reportValidity(); return; }
         const before = settings();
         const spec = studio.appearance.layer_styles[input.dataset.layerStyle] ||= {};
-        spec[input.dataset.styleKey] = input.type === 'number' ? Number(input.value) : input.value;
+        const key = input.dataset.styleKey;
+        const value = input.type === 'number' || key === 'columns' ? Number(input.value) : input.value;
+        // An emptied cartouche line is left out, so the title falls back to the world's name.
+        if (input.type === 'text' && !value.trim()) delete spec[key]; else spec[key] = value;
         history.record('change layer style',before,settings());update();
       });
       listen(node('btn-render-save-recipe'), 'click', () => {

@@ -31,7 +31,7 @@ from PIL import Image, ImageChops, ImageColor, ImageDraw
 #: The designs each piece of furniture offers, the first being the default.
 DESIGNS: Dict[str, Tuple[str, ...]] = {
     "compass": ("simple", "sixteen", "fleur", "nautical", "arrow", "star", "engraved"),
-    "scale_bar": ("line", "blocks", "ticks", "double"),
+    "scale_bar": ("line", "blocks", "ticks", "dual"),
     "cartouche": ("atlas", "engraved", "scroll", "ribbon", "shield"),
     "legend": ("box", "plain", "engraved"),
     "border": ("single", "double", "atlas", "rope", "greek_key", "corners"),
@@ -44,7 +44,7 @@ DESIGN_LABELS: Dict[str, str] = {
     "nautical": "Nautical with rhumb lines", "arrow": "Minimal arrow", "star": "Four-point star",
     "engraved": "Engraved",
     "line": "Ruled line", "blocks": "Alternating blocks", "ticks": "Graduated ticks",
-    "double": "Two units",
+    "dual": "Two units", "double": "Double rule",
     "atlas": "Atlas", "scroll": "Scroll", "ribbon": "Ribbon banner", "shield": "Shield",
     "box": "Framed box", "plain": "Plain",
     "single": "Single rule", "rope": "Rope", "greek_key": "Greek key",
@@ -747,7 +747,7 @@ def scale_bar(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str,
         for part in (0, 2, 4):
             label(x + length * part / 4, distance * part / 4, lift=6.0)
         unit_word(end, unit)
-    else:  # double: the chosen unit above, another below
+    else:  # dual: the chosen unit above, another below
         other = "mi" if unit == "km" else "km"
         second, second_length = scale_length(plan, radius, other, target)
         reach = max(end, x + second_length)
