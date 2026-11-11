@@ -179,6 +179,11 @@ def about(value: Any) -> str:
 #: How many of a market's goods prose names before "and N more".
 GOODS_IN_PROSE = 5
 
+#: A Deep Time supercontinent event's date and landmass are measured by the
+#: history (world/geologic_history_eras.py past_geography); lore_status
+#: marks the event's other fields of a measured foundation.
+DEEP_PAST_MEASURED = {"year": "measured", "participants": "measured"}
+
 
 def few_goods(names: Any) -> str:
     """A market's goods as prose names them: the first few, then a count.
@@ -1206,6 +1211,9 @@ class LoreForge:
                 "result": f"{name} is the world's one great landmass.",
                 "persistent_consequence": "Old sutures and mountain belts mark where its pieces met.",
                 "canon_status": "measured_foundation",
+                # The date and the landmass are the history's measurements,
+                # not suggestions (lore_status marks the rest).
+                "field_status": dict(DEEP_PAST_MEASURED),
             })
             broke = row.get("broke_apart_before_present_myr")
             if isinstance(broke, (int, float)):
@@ -1220,6 +1228,7 @@ class LoreForge:
                     "result": f"The pieces of {name} begin to drift toward the continents of {world_name}.",
                     "persistent_consequence": "Matching coasts and rocks lie on opposite shores of the young oceans.",
                     "canon_status": "measured_foundation",
+                    "field_status": dict(DEEP_PAST_MEASURED),
                 })
         return events
 
