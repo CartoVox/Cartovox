@@ -100,9 +100,9 @@
     ['btn-toggle-world-panel', 'World details panel', 'w'],
     ['btn-export-dropdown', 'Export menu', 'x'],
     ['btn-map-minimap', 'Minimap', 'i'],
-    ['btn-map-split', 'Split view', 'v'],
+    ['btn-map-split', 'Split view', 'v', 'compare two maps side by side swipe'],
     ['btn-map-timeline', 'Time strip', 'h'],
-    ['btn-map-hd', 'HD region', 'd'],
+    ['btn-map-hd', 'HD region', 'd', 'add terrain detail finer'],
     ['btn-map-grid', 'Map grid', 'g'],
     // R is the Regional lens; U was the free letter nearest at hand.
     ['btn-map-rivers', 'Rivers shown or hidden', 'u', 'hide rivers show rivers streams'],
