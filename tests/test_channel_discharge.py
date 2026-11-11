@@ -508,6 +508,30 @@ def test_lakes_touching_at_one_level_settle_as_one_body(seed, monkeypatch):
     assert not terraced_world(seed)[0].lake_routing["channel_routing"]["agreed"]
 
 
+# Seed 892 was the one terrain among 1,501 that never agreed: a body at 250 m
+# with two hollows below its level ground, each fed by the body's overflow.
+# Its water left before the hollow it passed filled, and the channels drawn
+# over each state sent the water so that the next solve filled the other
+# hollow instead (stepped-lake-fill-order-2026-11-11). Filled first, both
+# join the body, in the last pass.
+def test_a_level_body_fills_the_hollows_beside_it_before_its_water_leaves(monkeypatch):
+    import world.settled_water as settled_water
+    model, fields, graph, cfg = terraced_world(892)
+    routing = model.lake_routing["channel_routing"]
+    assert routing["agreed"] and not routing["storage_change_lakes"]
+    assert routing["solves"] > 3 * settled_water.ROUTING_ROUNDS
+    for node in model.lake_nodes:
+        scale = max(node.inflow_m3yr + node.precipitation_m3yr, 1.)
+        assert abs(node.storage_change_m3yr) <= 1e-9 * scale
+    assert discharge_continuity(fields, graph).status == "pass"
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
+    # Its water leaving first, it never agrees.
+    solve = settled_water.solve_with_author_constraints
+    monkeypatch.setattr(settled_water, "solve_with_author_constraints",
+                        lambda *args, fill_beside=False, **kwargs: solve(*args, **kwargs))
+    assert not terraced_world(892)[0].lake_routing["channel_routing"]["agreed"]
+
+
 def test_overflow_sent_into_a_lake_at_its_level_never_comes_round(lakes_apart):
     # The held pass sends overflow the forest carries into a full lake at the
     # same saddle there, but not into one whose own overflow comes this way:

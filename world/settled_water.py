@@ -95,7 +95,8 @@ def _members_holding(hierarchy, members, cells):
 
 
 def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, spill_targets=None,
-                                  memo=None, prefer=(), level_targets=False, exits=None):
+                                  memo=None, prefer=(), level_targets=False, exits=None,
+                                  fills=(), fill_beside=False):
     """Equilibrium where authored dry ground or removed lakes hold no water.
 
     Like the model 1 veto replay, a hollow whose standing water would cover a
@@ -117,11 +118,12 @@ def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, s
     for _ in range(len(geometry.hierarchy.nodes) + 1):
         result = solve_equilibrium(geometry, forcing, pass_through=pass_through, receiver=receiver,
                                    spill_targets=spill_targets, memo=memo, prefer=prefer,
-                                   level_targets=level_targets, exits=exits)
+                                   level_targets=level_targets, exits=exits, fills=fills,
+                                   fill_beside=fill_beside)
         if level_targets and _spills_round(result):
             result = solve_equilibrium(geometry, forcing, pass_through=pass_through, receiver=receiver,
                                        spill_targets=spill_targets, memo=memo, prefer=prefer,
-                                       exits=exits)
+                                       exits=exits, fills=fills, fill_beside=fill_beside)
         hits = set()
         for pool in result.pools:
             if pool.pass_through:
@@ -952,9 +954,14 @@ def settle(hydrology):
     # first two passes never meet either hold. Full lakes that touch at one
     # level are solved as one body (``solve_equilibrium``), which keeps the
     # way out it was given in the solve before (``exits``), so most such
-    # trades no longer start.
+    # trades no longer start. Where all three passes fail, a last pass lets a
+    # body fill the hollows beside its level ground before its water leaves
+    # (``solve_equilibrium``: ``fill_beside``): a hollow that only the body's
+    # overflow reaches then fills and joins the body, where otherwise the
+    # body's lakes traded which of two such hollows they held.
     unheld = None
-    for brims, hold in ((None, False), (z, False), (z, True)):
+    for brims, hold, filling in ((None, False, False), (z, False, False), (z, True, False),
+                                 (z, False, True)):
         if hold:
             # Held and still not agreeing, the second pass's last solve stands.
             unheld = (result, authored, down, outlets, overrides, conflicts, entries, courses,
@@ -965,13 +972,13 @@ def settle(hydrology):
         prefer: set = set()
         spills: set = set()
         ground, kept, history = dry, delta_cells, []
-        exits = None
+        exits, fills = None, ()
         for _round in range(ROUTING_ROUNDS):
             solves += 1
             result, authored = solve_with_author_constraints(
                 hydrology, geometry, forcing, receiver=routing, spill_targets=targets, memo=memo,
-                prefer=prefer, level_targets=hold, exits=exits)
-            exits = result.exits
+                prefer=prefer, level_targets=hold, exits=exits, fills=fills, fill_beside=filling)
+            exits, fills = result.exits, result.fills
             try:
                 drawn = _channel_forest(result, ground, land, z, adjacent, entries, owner, kept)
             except ValueError:
@@ -1033,9 +1040,9 @@ def settle(hydrology):
         (result, authored, down, outlets, overrides, conflicts, entries, courses,
          hydrology.lake_exclusion_counts) = unheld
     # Rarely the solve and the forest keep trading a saddle between lakes at
-    # one level even so (none of the 301 stepped test terrains since lakes
-    # touching at one level are one body, ``solve_equilibrium``; 1 of 1,501, 892).
-    # The last solve then stands, everything is still routed on the forest, and each lake's
+    # one level even so (none of the 1,501 stepped test terrains since bodies
+    # fill the hollows beside them, stepped-lake-fill-order-2026-11-11).
+    # The second pass's last solve then stands, everything is still routed on the forest, and each lake's
     # difference between what reaches it and what its level was solved for
     # is recorded as its storage change.
     names, seasonal = seasonal_forcing(cycle)

@@ -120,6 +120,8 @@ class LakeEquilibrium:
     model_version: int = MODEL_VERSION
     # Level bodies' ways out, by lake: (lake it leaves from, path, end).
     exits: dict = field(default_factory=dict)
+    # Hollows level bodies fill before their water leaves (``solve_equilibrium``).
+    fills: frozenset = frozenset()
 
     def pool(self, node):
         for pool in self.pools:
@@ -303,7 +305,8 @@ def _level_bodies(pools, ground):
 
 def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                       pass_through=(), receiver=None, spill_targets=None,
-                      memo=None, prefer=(), level_targets=False, exits=None) -> LakeEquilibrium:
+                      memo=None, prefer=(), level_targets=False, exits=None,
+                      fills=(), fill_beside=False) -> LakeEquilibrium:
     """Steady annual pools reached from dry on a prepared StorageGeometry.
 
     Demand of a wet cell is (evaporation + seepage - liquid) x area, plus the
@@ -339,6 +342,13 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
 
     ``exits`` is an earlier solve's ``LakeEquilibrium.exits``: level bodies
     that still hold the lake they left from leave the same way.
+
+    With ``fill_beside``, a level body's water fills the hollows still
+    filling beside its level ground before any of it leaves (``passed_by``),
+    so a hollow fed only by the body's overflow fills and joins it. ``fills``
+    is an earlier solve's ``LakeEquilibrium.fills``: the hollows found so,
+    which are filled first again. ``settle`` asks for it only where lakes and
+    channels have not agreed without it.
     """
     runoff, liquid, evaporation, seepage = _check_forcing(geometry, forcing)
     hierarchy = geometry.hierarchy
@@ -408,6 +418,61 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
             found[node_id] = _level_ground(geometry, node_id, dry, stretch_of)
         return found[node_id]
 
+    levels_of: dict = {}
+
+    def by_level():
+        """Hierarchy nodes by spill level, worked out when first asked."""
+        if not levels_of:
+            for node in nodes:
+                if node.spill_m is not None:
+                    levels_of.setdefault(float(node.spill_m), []).append(node.id)
+        return levels_of
+
+    def active_in(node_id, full):
+        """The pool a node's water stands in: its highest ancestor whose
+        children are all full."""
+        while nodes[node_id - 1].parent > 0:
+            parent = nodes[node_id - 1].parent
+            if not all(full[child] for child in nodes[parent - 1].children):
+                break
+            node_id = parent
+        return node_id
+
+    def hollows_beside(lakes, full, visited=()):
+        """Hollows still filling that full ``lakes`` at one level, or full
+        lakes joined to them across ground at that level, have spill paths
+        into: (lake, path, hollow, target cell), lakes and paths in order,
+        and the stretches of that ground."""
+        level = nodes[lakes[0] - 1].spill_m
+        same = [node_id for node_id in by_level().get(level, ())
+                if node_id not in lakes and full[node_id] and active_in(node_id, full) == node_id
+                and not dry[hierarchy.cells(node_id)].any()]
+        body, shared = list(lakes), set()
+        for node_id in lakes:
+            shared |= ground(node_id)
+        grown = bool(shared)
+        while grown:
+            grown = False
+            for node_id in same:
+                if node_id not in body and shared & ground(node_id):
+                    body.append(node_id)
+                    shared |= ground(node_id)
+                    grown = True
+        found = []
+        if not shared:
+            return found, shared
+        order = list(lakes) + sorted(body[len(lakes):])
+        for given in ((spill_targets, None) if spill_targets else (None,)):
+            for member in order:
+                for path in geometry.spill_routes(member):
+                    target = int((given or {}).get(path.cells, path.terminal))
+                    if not land[target]:
+                        continue
+                    hollow = active_in(int(owner[target]), full)
+                    if not full[hollow] and hollow not in visited:
+                        found.append((member, path, hollow, target))
+        return found, shared
+
     def flood(designate=None):
         """Pour every catchment from dry; ``designate`` maps a lake of a
         level body to (the lake it leaves from, that lake's way out)."""
@@ -437,12 +502,7 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
             return False
 
         def active_pool(node_id):
-            while nodes[node_id - 1].parent > 0:
-                parent = nodes[node_id - 1].parent
-                if not all(full[child] for child in nodes[parent - 1].children):
-                    break
-                node_id = parent
-            return node_id
+            return active_in(node_id, full)
 
         def accept(node_id, value):
             while node_id > 0:
@@ -481,6 +541,16 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                 node_id = nodes[node_id - 1].parent
             return 0
 
+        def fill_first(current, visited):
+            """A hollow of ``fills`` beside the level ground ``current``
+            brims at: (lake, path, hollow, target cell), or None."""
+            if not fills:
+                return None
+            for found in hollows_beside((current,), full, visited)[0]:
+                if found[2] in fills:
+                    return found
+            return None
+
         def pour(current, volume, visited, resumed=False):
             nonlocal ocean_spill
             while volume > 0:
@@ -517,6 +587,18 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                     # until every catchment has been poured.
                     waiting.append((current, volume, visited))
                     return
+                filling = (fill_first(current, visited)
+                           if plan is not None and (plan[0] == current or resumed) else None)
+                if filling is not None:
+                    # A lower hollow beside the body's level ground fills
+                    # before the body lets any water out (``passed_by``).
+                    member, path, hollow, target = filling
+                    if member != current:
+                        events.append((current, None, volume, member, None))
+                        visited.add(member)
+                    events.append((member, path, volume, hollow, target))
+                    current = hollow
+                    continue
                 # The given routing's ends first; where they lead nowhere new,
                 # the paths' own ends.
                 for given in ((spill_targets, None) if spill_targets else (None,)):
@@ -640,10 +722,49 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
             head = pool_map(trial_members)
             failed = {plan[source][0] for source, path, _rate, receiving, _target in trial[2]
                       if path is None and head[source] != head[receiving]}
-            if not failed:
+            if failed:
+                plan = {member: way for member, way in plan.items() if way[0] not in failed}
+                continue
+            more = passed_by(trial, trial_members, head) - fills if fill_beside else ()
+            if not more:
                 return trial, trial_members, plan
-            plan = {member: way for member, way in plan.items() if way[0] not in failed}
+            fills.update(more)
         return None
+
+    def passed_by(trial, members, head):
+        """Hollows a level body's outflow passed by, still filling beside its
+        level ground.
+
+        Water on a body's level ground runs down into a lower hollow beside
+        it before any leaves at that level. Poured the other way, a hollow
+        fed only by the body's overflow never filled to join the body, and
+        the channels drawn over the two states sent the water so that each
+        solve made the other (stepped-lake-fill-order-2026-11-11).
+        """
+        full, events = trial[1], trial[2]
+        leaving = sorted({int(head[source]) for source, path, _rate, receiving, _target in events
+                          if path is not None and (receiving == 0 or head[receiving] != head[source])})
+        found = set()
+        for body in leaving:
+            group = members.get(body, ())
+            if len(group) < 2:
+                continue
+            level = nodes[group[0] - 1].spill_m
+            reached, shared = hollows_beside(group, full)
+            for _lake, _path, hollow, _target in reached:
+                # Filled, the hollow (or the parent it completes) brims at the
+                # body's level beside its ground, so it joins the body.
+                top = hollow
+                while nodes[top - 1].spill_m == level and not shared & ground(top):
+                    parent = nodes[top - 1].parent
+                    if parent <= 0 or not all(full[child] for child in nodes[parent - 1].children
+                                              if child != top):
+                        break
+                    top = parent
+                if nodes[top - 1].spill_m != level or not shared & ground(top):
+                    continue
+                found.add(hollow)
+        return found
 
     # Which lake of a level body lets its water out is set by which filled
     # first, so by the order the catchments' water arrives, and that follows
@@ -653,6 +774,7 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     # it was given in the solve before (``exits``) while the lake it leaves
     # from is still one of its lakes; a new body takes the first of its
     # lakes' paths out (``_body_exits``).
+    fills = set(fills)  # hollows a body fills before its water leaves (``passed_by``)
     standing: dict = {}  # the plan the standing pour was made with
     remembered = dict(exits or {})  # every way out a body has held
     poured = designed(dict(exits)) if exits else None
@@ -798,4 +920,5 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     return LakeEquilibrium(
         tuple(pools), tuple(transfers), depth.reshape(shape), pool_node.reshape(shape),
         wet_fraction.reshape(shape), total, ocean_runoff, ocean_spill,
-        consumed_total, unresolved_sum, pool_of, exits=remembered)
+        consumed_total, unresolved_sum, pool_of, exits=remembered,
+        fills=frozenset(fills))
