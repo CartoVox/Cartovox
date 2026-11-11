@@ -124,8 +124,22 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
 
 /* Find a setting: the field heads the rail, and while it holds words every
    section with a match stands in one column and the rest step aside. */
-.app-settings-find { display: grid; gap: var(--space-1); margin-bottom: var(--space-2); }
-.app-settings-find input { width: 100%; min-height: var(--control-h-sm); }
+.app-settings-find { position: relative; display: grid; gap: var(--space-1); margin-bottom: var(--space-2); }
+.app-settings-find input { width: 100%; min-height: var(--control-h-sm); --field-pad-left: 28px; }
+/* The lens every other search field in the app wears. */
+.app-settings-find::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--control-h-sm) / 2 - 7px);
+  left: 9px;
+  width: 14px;
+  height: 14px;
+  background: var(--ink-3);
+  -webkit-mask: var(--icn-lens) center / contain no-repeat;
+  mask: var(--icn-lens) center / contain no-repeat;
+  pointer-events: none;
+  z-index: 1;
+}
 .app-settings-find-count { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
 .app-settings-find-count:empty { display: none; }
 .app-settings.is-finding .app-settings-tab:not(.has-find-match) { opacity: 0.55; }
