@@ -168,7 +168,7 @@
           const designs = (id === 'paper' ? catalog.paper?.designs : catalog.furniture?.designs?.[id]) || [];
           if (!designs.some(design => design.id === value)) throw new Error('Unknown map furniture design.');
           clean[key] = value;
-        } else if (id === 'cartouche' && ['title', 'subtitle', 'author', 'date'].includes(key)) {
+        } else if ((id === 'cartouche' && ['title', 'subtitle', 'author', 'date'].includes(key)) || (id === 'legend' && key === 'title')) {
           const limit = catalog.furniture?.cartouche_text?.[key] || 120;
           if (typeof value !== 'string' || value.length > limit || /[\u0000-\u001f]/.test(value)) throw new Error('Cartouche text must be one line of printable characters.');
           clean[key] = value.split(/\s+/).filter(Boolean).join(' ');
@@ -521,7 +521,7 @@
         if (['settlements', 'landmarks'].includes(id)) keys.push('symbol');
         if (id === 'labels') keys.push('water_color');
         if (placed) keys.push('x', 'y');
-        if (id === 'legend') keys.push('columns');
+        if (id === 'legend') keys.push('columns', 'title');
         if (id === 'border') keys.push('inset');
         if (id === 'cartouche') keys.push('title', 'subtitle', 'author', 'date');
         keys.forEach(key => {
@@ -544,7 +544,7 @@
           } else if (['title', 'subtitle', 'author', 'date'].includes(key)) {
             input.type = 'text'; input.value = spec[key] || '';
             input.maxLength = furniture.cartouche_text?.[key] || 120;
-            if (key === 'title') input.placeholder = t('The world’s name');
+            if (key === 'title') input.placeholder = id === 'legend' ? t('Legend') : t('The world’s name');
           } else {
             input.type = key.includes('color') ? 'color' : 'number';
             const position = key === 'x' || key === 'y';

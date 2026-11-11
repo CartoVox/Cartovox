@@ -101,7 +101,8 @@ def clean_style(layer: str, spec: Mapping[str, Any]) -> Dict[str, Any]:
         if key not in spec:
             continue
         value = spec[key]
-        if layer != "cartouche":
+        # A legend may be given its own heading ("Key", "Explanation").
+        if layer != "cartouche" and not (layer == "legend" and key == "title"):
             raise ValueError(f"only the cartouche carries a {key}")
         if (not isinstance(value, str) or len(value) > limit
                 or any(ord(character) < 32 for character in value)):
@@ -1123,7 +1124,7 @@ def legend(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str, An
                 for c in range(columns)]
     pad = 1.1 * u
     w = sum(column_w) + 1.6 * u * (columns - 1) + 2 * pad
-    title = look.words(Text("Legend"))
+    title = look.spec.get("title") or look.words(Text("Legend"))
     w = max(w, text_width(cache, title, title_size, "display") + 2 * pad)
     h = pad * 2 + title_size * 1.5 + row_h * per
     look.settle(-w / 2, -h / 2, w / 2, h / 2)

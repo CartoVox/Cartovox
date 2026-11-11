@@ -183,3 +183,14 @@ def test_the_sheet_letters_its_own_words_in_the_interface_language(world):
     assert grouped, "a scale this wide has a figure in the thousands"
     assert {word.replace(",", ".") for word in grouped} <= german
     assert words("xx") == english, "an unknown language letters the sheet in English"
+
+
+def test_a_legend_takes_the_authors_own_heading(world):
+    plan = rs.plan(world, resolution=1024, layers=["land", "rivers", "legend"],
+                   appearance={"layer_styles": {"legend": {"title": "Key to the  Map"}}})
+    words = {op["text"] for op in mf.operations(plan, rs.Source(world), "legend", {})
+             if op["kind"] == "text"}
+    assert "Key to the Map" in words and "Legend" not in words
+    with pytest.raises(ValueError, match="cartouche"):
+        rs.plan(world, resolution=1024, layers=["legend"],
+                appearance={"layer_styles": {"legend": {"subtitle": "No"}}})
