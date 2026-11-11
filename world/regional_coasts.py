@@ -365,6 +365,191 @@ def _side_to_side(band):
     return out
 
 
+# ---------------------------------------------------------------------------
+# A finer step's own coast
+# ---------------------------------------------------------------------------
+
+#: How far the finer heights' detail moves a finer step's coast, in the
+#: step above's cells: where the ground stands higher the land reaches
+#: further out.
+SHORE_HEIGHT_WEIGHT = 0.5
+#: How far the coast's own noise moves it, in the step above's cells.
+SHORE_NOISE_WEIGHT = 1.0
+#: The coast's own noise's longest wave, in the step above's cells: its
+#: bays and headlands are a few cells across, not one.
+SHORE_NOISE_CELLS = 4
+#: The step above's land is read between its cells' middles blurred over
+#: this many of its cells (a Gaussian's sigma), so a corner of its cells is
+#: rounded and a straight run of them is a coast the noise can move.
+SHORE_BLUR_CELLS = 1.0
+#: Passes putting the step above's land back over each 3 x 3 of its cells.
+SHORE_AREA_PASSES = 3
+#: How far each 3 x 3 of the step above's cells may hold more or less land
+#: than it does before a pass moves the coast back, as a share of a cell
+#: (averaged over the nine).
+SHORE_AREA_TOLERANCE = 0.1
+#: How strongly each pass moves the coast towards the step above's land,
+#: per cell of land too many or too few over a 3 x 3 of its cells.
+SHORE_AREA_GAIN = 1.0
+
+
+def shore_skeleton(coarse_land, factor):
+    """The fine cells of a finer step whose land or sea is the step above's,
+    and that kind: ``(forced, land)``, fine-shaped.
+
+    Each cell of the step above keeps a fine cell of its own kind (its
+    anchor: at its middle, or pushed to its side away from the cells of
+    the other kind round it), a line of them from it to each side
+    neighbour of its own kind (meeting the neighbour's along the edge they
+    share), and where four of its cells meet as a checkerboard (a saddle:
+    land corner to corner, sea corner to corner) a stair from it to that
+    corner. So the fine land of each of its islands is joined side to side
+    as its cells are, the fine sea of each of its seas likewise, and
+    neither crosses the other: what is one island or one sea on the step
+    above is one on the finer step, and what is two is two. Along a coast
+    the lines keep to the side away from it, so the coast is free to move
+    most of a cell either way. ``factor`` fine cells to a cell, blocks
+    aligned."""
+    land = np.asarray(coarse_land, dtype=bool)
+    f = int(factor)
+    mid = (f - 1) // 2
+    rows, cols = land.shape
+    padded = np.pad(land, 1, mode="edge")
+
+    def beside(dy, dx):
+        return padded[1 + dy:1 + dy + rows, 1 + dx:1 + dx + cols]
+
+    # The anchor, pushed away from the other kind round the cell.
+    push_y = np.zeros(land.shape, dtype=int)
+    push_x = np.zeros(land.shape, dtype=int)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy or dx:
+                other = beside(dy, dx) != land
+                push_y += dy * other
+                push_x += dx * other
+    places = np.array([f - 1, mid, 0])
+    anchor_row = places[np.sign(push_y) + 1]
+    anchor_col = places[np.sign(push_x) + 1]
+
+    def template(cells):
+        out = np.zeros((f, f), dtype=np.uint8)
+        for row, col in cells:
+            out[row, col] = 1
+        return out
+
+    forced = np.zeros((rows * f, cols * f), dtype=bool)
+
+    def lay(where, cells):
+        if where.any():
+            forced[...] |= np.kron(where.astype(np.uint8), template(cells)).astype(bool)
+
+    def line(a, b):
+        """Fine cells from ``a`` to ``b`` (row, col), side to side: along
+        the row first, then the column."""
+        (r0, c0), (r1, c1) = a, b
+        cells = [(r0, c) for c in range(min(c0, c1), max(c0, c1) + 1)]
+        cells += [(r, c1) for r in range(min(r0, r1), max(r0, r1) + 1)]
+        return cells
+
+    same = {name: np.zeros(land.shape, dtype=bool) for name in ("east", "south", "west", "north")}
+    same["east"][:, :-1] = land[:, :-1] == land[:, 1:]
+    same["south"][:-1, :] = land[:-1, :] == land[1:, :]
+    same["west"][:, 1:] = same["east"][:, :-1]
+    same["north"][1:, :] = same["south"][:-1, :]
+    east_row = np.zeros(land.shape, dtype=int)
+    east_row[:, :-1] = anchor_row[:, 1:]
+    south_col = np.zeros(land.shape, dtype=int)
+    south_col[:-1, :] = anchor_col[1:, :]
+    # Saddles: the corner between rows i, i+1 and columns j, j+1, from
+    # each of its four cells.
+    corners = []
+    if rows > 1 and cols > 1:
+        saddle = ((land[:-1, :-1] == land[1:, 1:]) & (land[:-1, 1:] == land[1:, :-1])
+                  & (land[:-1, :-1] != land[:-1, 1:]))
+        for (dy, dx), end in (((0, 0), (f - 1, f - 1)), ((0, 1), (f - 1, 0)),
+                              ((1, 0), (0, f - 1)), ((1, 1), (0, 0))):
+            where = np.zeros(land.shape, dtype=bool)
+            where[dy:dy + saddle.shape[0], dx:dx + saddle.shape[1]] |= saddle
+            if where.any():
+                corners.append((where, end))
+    for ar in sorted(set(places.tolist())):
+        for ac in sorted(set(places.tolist())):
+            here = (anchor_row == ar) & (anchor_col == ac)
+            lay(here, [(ar, ac)])
+            lay(here & same["west"], line((ar, ac), (ar, 0)))
+            lay(here & same["north"], line((ar, ac), (0, ac)))
+            for other in sorted(set(places.tolist())):
+                # To the east and south neighbours' anchors' rows and
+                # columns, along this cell's own edge.
+                lay(here & same["east"] & (east_row == other), line((ar, ac), (other, f - 1)))
+                lay(here & same["south"] & (south_col == other),
+                    [(r, ac) for r in range(ar, f)] + [(f - 1, c) for c in
+                                                       range(min(ac, other), max(ac, other) + 1)])
+            for corner, end in corners:
+                lay(here & corner, _stair((ar, ac), end))
+    return forced, ds._expand(land, f).astype(bool)
+
+
+def _stair(start, end):
+    """Fine cells from ``start`` to ``end`` (row, col), side to side, one
+    step across and one down in turn."""
+    row, col = start
+    cells = [(row, col)]
+    while (row, col) != end:
+        if col != end[1]:
+            col += 1 if end[1] > col else -1
+            cells.append((row, col))
+        if row != end[0]:
+            row += 1 if end[0] > row else -1
+            cells.append((row, col))
+    return cells
+
+
+def free_shore(coarse_land, factor, wander):
+    """A finer step's own land: its coast drawn where the fine ground puts
+    it, not along the step above's cell edges.
+
+    The step above's land, blurred over :data:`SHORE_BLUR_CELLS` of its
+    cells and read smoothly between their middles (half way is the coast),
+    is moved by ``wander`` (fine-shaped, in the step above's cells: the
+    finer heights' detail and the coast's own noise), so the coast cuts
+    across the step above's cells as the ground runs. Over
+    each 3 x 3 of the step above's cells the land is kept to its land
+    (:data:`SHORE_AREA_PASSES` passes moving the coast towards it), the
+    fine cells :func:`shore_skeleton` names keep their kind, so islands and
+    straits join as the step above's do, and a speck of land or water the
+    wandering left apart from any is given back to what is round it."""
+    import cv2
+    land = np.asarray(coarse_land, dtype=bool)
+    f = int(factor)
+    forced, kind = shore_skeleton(land, f)
+    read = cv2.GaussianBlur(land.astype(np.float32), (0, 0), SHORE_BLUR_CELLS,
+                            borderType=cv2.BORDER_REPLICATE).astype(float)
+    score = ds._bilinear(read, f) - 0.5 + np.asarray(wander, dtype=float)
+
+    def draw():
+        return np.where(forced, kind, score > 0.0)
+
+    shore = draw()
+    for _ in range(SHORE_AREA_PASSES):
+        error = _neighbourhood(ds._block_mean(shore.astype(float), f) - land, np.mean)
+        excess = np.sign(error) * np.maximum(np.abs(error) - SHORE_AREA_TOLERANCE, 0.0)
+        score = score - SHORE_AREA_GAIN * ds._bilinear(excess, f)
+        shore = draw()
+    # Specks: fine land holding none of the step above's land (and fine
+    # water none of its water) that the window's edge does not cut.
+    for kind_of in (True, False):
+        mine = shore == kind_of
+        count, labels = cv2.connectedComponents(mine.astype(np.uint8), connectivity=4)
+        held = np.zeros(count, dtype=bool)
+        held[np.unique(labels[forced & (kind == kind_of)])] = True
+        held[np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))] = True
+        held[0] = True
+        shore = np.where(held[labels], shore, not kind_of)
+    return shore
+
+
 def block_links(coarse_land, factor):
     """:func:`narrow_links` on a window refined ``factor`` times in plain
     blocks (a child map, the HD region)."""
@@ -380,7 +565,7 @@ def block_links(coarse_land, factor):
 
 
 def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, coarse_land,
-           margin=GUARD_MARGIN_M, conserve=None, floor=None, links=None):
+           margin=GUARD_MARGIN_M, conserve=None, floor=None, links=None, own_coast=False):
     """The finished ground: each parent cell's mean put back exactly
     (``target``) with the coast guard kept, and the coast tidied at the
     parent's scale. Rounds, each ending exact
@@ -410,7 +595,11 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
     ``links`` (:func:`block_links`, sea and land) keep the parent's narrow
     straits sea and its narrow land bridges land: a fjord or drowned valley
     across a bridge is not drawn there; what the sea built stands, its
-    lagoons open to the sea by their own ways."""
+    lagoons open to the sea by their own ways.
+
+    ``own_coast``: the coast guard holds a finer step's own coast
+    (:func:`free_shore`), whose land over a parent sea cell is its own, so
+    no parent sea cell's land is sunk to :data:`MAX_SEA_BLOCK_LAND`."""
     import cv2
     from .regional_deposits import _open_lagoons
     from .regional_refinement_geometry import conserve_within, release_pinned
@@ -530,10 +719,12 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
             report["sea_cells_joined"] += int((theirs & ~stranded).sum())
             report["channel_cells_opened"] += int(opened.sum())
         # Land over a parent sea cell's ceiling, nearest the open sea first.
-        counts = np.bincount(block_of[land], minlength=rows * cols)
-        over = (parent_sea & (counts[block_of] > ceiling) & land & free & ~held
-                & ~np.isfinite(low) & ~cut)
         sink = np.zeros(z.shape, dtype=bool)
+        over = sink
+        if not own_coast:
+            counts = np.bincount(block_of[land], minlength=rows * cols)
+            over = (parent_sea & (counts[block_of] > ceiling) & land & free & ~held
+                    & ~np.isfinite(low) & ~cut)
         if over.any():
             reach = cv2.distanceTransform((closed | land).astype(np.uint8), cv2.DIST_L1, 3)
             cells = np.flatnonzero(over)

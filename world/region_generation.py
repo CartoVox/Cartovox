@@ -130,7 +130,10 @@ from .windows_safe import rename_path
 #: region-tiles-27: a procedural step's own streams hold ponds in the hollows
 #: they cross or fill them, never cut trenches through them, and no stream
 #: crosses another (region_steps.stream_ponds, uncrossed).
-TILE_ALGORITHM = "region-tiles-27"
+#: region-tiles-28: a finer step draws its own coast across the step above's
+#: cells (regional_coasts.free_shore), its land kept per 3 x 3 of them and
+#: its islands and straits joined as theirs are; no staircase.
+TILE_ALGORITHM = "region-tiles-28"
 BUILD_NAME = "build.json"
 
 

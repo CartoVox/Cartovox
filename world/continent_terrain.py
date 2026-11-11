@@ -34,6 +34,14 @@ generalised to the continent's equal-area frame:
   a staircase. A low plain a metre or so above the sea has its mean lifted
   a few metres towards the ground round it (:func:`low_plain_lift`), so it
   is not a flat block; nothing else moves.
+* **A finer step's own coast.** A region's or continent's finer step
+  (a ``crop`` that is the step above, ``nested``) does not keep the step
+  above's land cell by cell: its coast is drawn across those cells where
+  its own heights and the coast's noise put it
+  (regional_coasts.free_shore), with the step above's land kept over each
+  3 x 3 of its cells and its islands and straits joined as they are, and
+  the guard, the settle and :func:`world_coast` hold that coast instead.
+  Each cell's mean height is still put back exactly.
 * **The world's deepest sea kept.** No fine cell's sea floor goes more
   than its margin below the deepest world cell round it
   (:func:`sea_floor_bound`): :data:`SEA_FLOOR_MARGIN_M`, and up to
@@ -84,6 +92,7 @@ DETAIL_SALT = 0xC0_0D17A1
 WARP_ROW_SALT = 0xC0_0A11
 WARP_COL_SALT = 0xC0_0A12
 WEAR_SALT = 0xC0_0EA5
+SHORE_SALT = 0xC0_5407E
 
 #: The world's fields a tile's ground reads, and how a parent block reads
 #: each: smoothly between world cells, or the world cell under its centre.
@@ -747,7 +756,8 @@ def guard_by_room(values: np.ndarray, low: np.ndarray, high: np.ndarray) -> np.n
 def world_coast(window: TileWindow, crop: WorldCrop, land: np.ndarray, z: np.ndarray, *,
                 held: np.ndarray, built: np.ndarray, shaped,
                 set_down: Optional[np.ndarray] = None,
-                links: Optional[tuple] = None) -> np.ndarray:
+                links: Optional[tuple] = None,
+                shore: Optional[np.ndarray] = None) -> np.ndarray:
     """The fine land with the world's coast kept at the world's own cells.
 
     The parent blocks' coast guard (its keep-land and keep-sea bands) is
@@ -770,12 +780,22 @@ def world_coast(window: TileWindow, crop: WorldCrop, land: np.ndarray, z: np.nda
     narrow land bridges land, so a strait one world cell wide stays open
     and a bridge stays whole. Returns the land the world's means are then
     put back on.
+
+    A finer step passes its own coast (``shore``,
+    regional_coasts.free_shore): it stands in for the step above's cells,
+    inside the coastal band as well as outside it, with no share of land
+    kept per cell; the coast forms, what the sea built and the links are
+    kept on it as above.
     """
     from .regional_deposits import MAX_SEA_BLOCK_LAND
     world_land = np.asarray(crop.fields["land"], dtype=bool)
     row, col = crop.cell_of(window.lat, window.lon)
-    interior = crop.neighbourhood(world_land, np.min)[row, col]
-    open_sea = ~crop.neighbourhood(world_land, np.max)[row, col]
+    if shore is None:
+        interior = crop.neighbourhood(world_land, np.min)[row, col]
+        open_sea = ~crop.neighbourhood(world_land, np.max)[row, col]
+    else:
+        interior = np.asarray(shore, dtype=bool)
+        open_sea = ~interior
     water = np.zeros(land.shape, dtype=bool)
     raised = np.zeros(land.shape, dtype=bool)
     if shaped is not None:
@@ -788,6 +808,8 @@ def world_coast(window: TileWindow, crop: WorldCrop, land: np.ndarray, z: np.nda
     land = np.asarray(land, dtype=bool).copy()
     land |= interior & ~water & ~built & reached
     land &= ~(open_sea & ~raised & ~held & ~built & reached)
+    if shore is not None:
+        return _with_links(land, links, built, held, raised, reached)
 
     blocks = crop.shape[0] * crop.shape[1]
     block = np.where(reached, row * crop.shape[1] + col, blocks).ravel()
@@ -818,15 +840,20 @@ def world_coast(window: TileWindow, crop: WorldCrop, land: np.ndarray, z: np.nda
                   & reached.ravel())
     flat_land[flip(candidates & (over[block] > 0), over, heights)] = False
     land = flat_land.reshape(land.shape)
-    if links is not None:
-        # The world's narrow straits stay open and its land bridges whole
-        # (regional_coasts.narrow_links): each link only adds its own world
-        # cell's kind, so the counts above still hold.
-        # What the sea built stands (its lagoons keep their own ways out).
-        sea_link, land_link = links
-        land = (land | (land_link & ~built & reached)) & ~(sea_link & ~built & ~held & ~raised
-                                                            & reached)
-    return land
+    # Each link only adds its own world cell's kind, so the counts above
+    # still hold.
+    return _with_links(land, links, built, held, raised, reached)
+
+
+def _with_links(land, links, built, held, raised, reached):
+    """``land`` with the world's narrow straits open and its land bridges
+    whole (regional_coasts.narrow_links). What the sea built stands (its
+    lagoons keep their own ways out)."""
+    if links is None:
+        return land
+    sea_link, land_link = links
+    return (land | (land_link & ~built & reached)) & ~(sea_link & ~built & ~held & ~raised
+                                                       & reached)
 
 
 def world_links(window: TileWindow, crop: WorldCrop):
@@ -1067,6 +1094,24 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
               & coarse_land & window.coarse_reached)
     held = keep_land & ds._expand(_neighbourhood(hollow, np.max), factor).astype(bool)
     smooth_z = ds._bilinear(coarse_z, factor)
+    # A finer fjord reaches in across the step above's coastal band only.
+    inland = keep_land
+    shore = None
+    if getattr(crop, "nested", False):
+        # A finer step draws its own coast (regional_coasts.free_shore):
+        # where its ground stands higher, and its coast's own noise, take
+        # the coast across the step above's cells, with the step above's
+        # land and islands kept. The guard, the settle and the world's
+        # cells then hold this coast rather than the step above's cells.
+        scale = relief * ds.DETAIL_FRACTION / ds._FBM_RANGE
+        lift = np.where(scale > 0.0, detail / np.maximum(scale, 1e-9), 0.0)
+        longer = int(round(math.log2(coasts.SHORE_NOISE_CELLS)))
+        own = noise(SHORE_SALT, octaves + longer, world_km * coasts.SHORE_NOISE_CELLS)
+        wander = (coasts.SHORE_HEIGHT_WEIGHT * np.clip(lift / ds._FBM_RANGE, -1.0, 1.0)
+                  + coasts.SHORE_NOISE_WEIGHT * np.clip(own / ds._FBM_RANGE, -1.0, 1.0))
+        shore = coasts.free_shore(coarse_land, factor, wander)
+        keep_land = shore
+        keep_sea = ~shore
     detail = within_room(detail, smooth_z, held, factor, coarse_land, sea_level, SHORE_MARGIN_M)
     z = conserve(smooth_z + detail, coarse_z, factor)
     detail_amplitude = ds._bilinear(ds._block_mean(np.abs(detail), factor), factor)
@@ -1114,6 +1159,7 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         if set_down.any():
             keep_sea = keep_sea & ~set_down
             keep_land = keep_land | set_down
+            inland = inland | set_down
         else:
             set_down = None
         z = guard(z)
@@ -1185,7 +1231,7 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                               sea_level=sea_level, receiver=coast_receiver,
                               drainage=coast_drainage, dy_km=cell_km, dx_km=dx_km,
                               keep_sea=keep_sea, protected=protected, rng=rng,
-                              fjord_reach=~keep_land if fjords_in_band else None)
+                              fjord_reach=~inland if fjords_in_band else None)
         if shaped is not None:
             z = shaped.elevation
     lap("coast")
@@ -1195,7 +1241,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                                held=held, sea_level=sea_level, shaped=shaped,
                                coarse_land=coarse_land, margin=SHORE_MARGIN_M,
                                conserve=conserve_within_room,
-                               floor=tile_floor(window, crop, stroke_cut))
+                               floor=tile_floor(window, crop, stroke_cut),
+                               own_coast=shore is not None)
     # A late stroke that leaves every cell on its side of the sea is laid on
     # the finished ground, after the world's means are put back (``after``):
     # the means are then kept on ground built as it was without it, and the
@@ -1237,7 +1284,7 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                    & window.reached)
     links = world_links(window, crop)
     land = world_coast(window, crop, land | held, z, held=held, built=fine_built, shaped=shaped,
-                       set_down=set_down, links=links)
+                       set_down=set_down, links=links, shore=shore)
     low = np.where(land & ~held, sea_level + SHORE_MARGIN_M, -np.inf)
     high = np.where(land, np.inf, sea_level - SHORE_MARGIN_M)
     fixed = fine_built.copy()
