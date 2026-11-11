@@ -201,7 +201,6 @@
      palette's tool icons, and the map takes the room back. */
   #tab-studio .studio-layout {
     --sculpt-workbench-width: clamp(620px, 47vw, 720px);
-    --sculpt-compact-width: clamp(300px, 25vw, 340px);
     --sculpt-rail-width: 56px;
     --sculpt-dock-width: var(--sculpt-workbench-width);
     --sculpt-dock-start: var(--world-workspace-inset);
@@ -218,37 +217,10 @@
   #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready.is-minimized) {
     --sculpt-dock-width: var(--sculpt-rail-width);
   }
-  /* A tool whose pane is one line (Explore, Select with nothing chosen,
-     Story pin) needs no settings column: the palette, its picker on one row,
-     and under it that line stack in one narrow column, and the map takes the
-     rest. Beside a pinned panel the column keeps the width the two share. */
-  #tab-studio .studio-layout:not([data-world-pinned]):has(#editor-toolbar.sculpt-workspace-ready.is-compact-tool:not(.is-minimized)) {
-    --sculpt-dock-width: var(--sculpt-compact-width);
-  }
-  .studio-layout:not([data-world-pinned]) #editor-toolbar.is-compact-tool:not(.is-minimized) .sculpt-workarea {
-    grid-template-columns: minmax(0, 1fr);
-    /* The palette keeps room for its picker and a row of tools; the tool's
-       line scrolls on its own when the window is short. */
-    grid-template-rows: minmax(170px, 1fr) fit-content(40%);
-  }
-  .studio-layout:not([data-world-pinned]) #editor-toolbar.is-compact-tool:not(.is-minimized) .sculpt-palette {
-    border-right: 0;
-  }
-  .studio-layout:not([data-world-pinned]) #editor-toolbar.is-compact-tool:not(.is-minimized) .sculpt-tool-picker {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-  .studio-layout:not([data-world-pinned]) #editor-toolbar.is-compact-tool:not(.is-minimized) #sculpt-browse-tools {
-    grid-column: auto;
-  }
-  .studio-layout:not([data-world-pinned]) #editor-toolbar.is-compact-tool:not(.is-minimized) .sculpt-inspector {
-    min-height: 0; border-top: 1px solid var(--dock-line);
-  }
-  .studio-layout:not([data-world-pinned]) #editor-toolbar.is-compact-tool:not(.is-minimized) .sculpt-scroll-content {
-    padding: var(--space-3);
-  }
-  .studio-layout:not([data-world-pinned]) #editor-toolbar.is-compact-tool:not(.is-minimized) #sculpt-tool-catalogue .tool-group {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  /* The column keeps one width whichever tool is chosen: it used to
+     narrow for a one-line tool (Explore, Story pin) and widen again for a
+     brush, and the map, which starts at its edge, moved under the pointer
+     just as a stroke began (fresh-eyes walkthrough, Delta V16). */
   /* A pinned rail keeps its companion beside it rather than a workbench away. */
   #tab-studio .studio-layout[data-world-pinned]:has(#editor-toolbar.sculpt-workspace-ready.is-world-pinned.is-minimized[open]) {
     --world-pinned-slot-width: var(--sculpt-rail-width);

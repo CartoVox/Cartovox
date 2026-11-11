@@ -256,9 +256,6 @@ window.AtlasSculptWorkspace = {mount() {
     observer.disconnect();
   }, showSettings() {
     if (!disposed) showTask('settings');
-  }, syncRoom() {
-    // The column changed width: keep the chosen tool in sight in it.
-    if (!disposed) revealSelection();
   }, syncCount(count) {
     if (disposed) return;
     tabCount.textContent = Number(count).toLocaleString();

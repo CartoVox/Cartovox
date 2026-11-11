@@ -1446,24 +1446,7 @@ class MapEditor {
     if (!this.settlementFitShown()) {
       document.getElementById('settlement-fit-overlay')?.classList.add('hidden');
     }
-    this.syncToolRoom(controls);
     this.updateWorkflow();
-  }
-
-  /* A tool whose pane is one line of instruction -- Explore, Select with
-     nothing chosen, Story pin -- needs no settings column: the column
-     narrows to its palette and that line, and the map takes the room
-     (sculpt-workspace.css). A tool with settings, or a selected feature's
-     panel, has the whole column. */
-  syncToolRoom(controls = null) {
-    const toolbar = document.getElementById('editor-toolbar');
-    if (!toolbar) return;
-    const shown = controls || new Set(
-      window.AtlasSculptPreview?.toolProfile(this.activeTool)?.controls || []);
-    const plain = shown.size === 0 && !this.selectedFeature && !this.relocatingFeature;
-    if (toolbar.classList.contains('is-compact-tool') === plain) return;
-    toolbar.classList.toggle('is-compact-tool', plain);
-    this.workspace?.syncRoom?.();
   }
 
   /** One status line in place of the old four-step strip: what is happening
@@ -5804,8 +5787,6 @@ class MapEditor {
   renderFeatureSelection() {
     if (this.featurePanel) this.featurePanel.keepFocus(() => this.drawFeatureSelection());
     else this.drawFeatureSelection();
-    // A selected feature's panel needs the whole column.
-    this.syncToolRoom();
   }
 
   drawFeatureSelection() {
