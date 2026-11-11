@@ -1745,6 +1745,16 @@ This note grows as the work lands.
 - Words still waiting to be saved in Describe everything are saved when you
   close the CartoVox window, close the browser tab or leave the page,
   instead of being lost if you closed it before the next save.
+- Read aloud lets you choose the voice (those that speak the book's language
+  come first) and the speed, from 0.75× to 2×; changing either while it
+  reads carries on from the same paragraph, and your choice is remembered.
+- Suggest mode: turn on Suggest on the Write strip and what you type is
+  underlined as a suggestion and what you delete stays struck through,
+  instead of changing the text outright. A bar under the strip counts the
+  chapter's suggestions and steps through them; accept or reject them one at
+  a time or all at once. Suggestions are saved with the chapter, are never
+  included in an export until you accept them, and Read shows the book as it
+  would be with them accepted, with Show suggestions to see them marked.
 
 ## Campaigns and the tabletop
 
@@ -2067,6 +2077,21 @@ This note grows as the work lands.
   go: "Universal VTT, every floor" downloads a ZIP with one map per floor
   (cellar, ground, upper floors), each with its own picture, walls, doors
   and lights.
+- The dungeon-from-a-sentence reader counts the rooms you name: "three
+  bedrooms, two cells, a kitchen and a pantry" lays seven rooms furnished
+  for those uses, and "a keep with a throne room and two damp cells" lays
+  the throne room and both cells.
+- The Foundry export from Scene Studio is now a Foundry module holding the
+  one scene: unzip it into Foundry's Data/modules folder, enable it in your
+  world and import the scene from Module Settings. It arrives with its
+  picture as the background, its walls, doors, lights, tokens and areas, and
+  a journal behind each hotspot note; exporting the same scene again updates
+  the same module.
+- Stairs and trapdoors can link the floors of a scene: select one, choose
+  under "Leads to" the stairs on another floor it joins, and the pair stay
+  linked. On the tabletop, a token moved onto a linked stair goes to the
+  other floor and stands on its partner, keeping its hit points, conditions
+  and initiative, and you are told which floor it went to.
 
 ## The living world
 
