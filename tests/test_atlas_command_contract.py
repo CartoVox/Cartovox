@@ -246,3 +246,16 @@ def test_the_title_names_the_open_world_and_workspace(palette):
     }""")
     palette.wait_for_function("document.title === 'Relief · Write — CartoVox'", timeout=5000)
     assert palette.evaluate('window.__titles.at(-1)') == 'Relief · Write'
+
+
+def test_a_running_build_leads_the_title(palette):
+    palette.evaluate("""() => {
+      document.body.dataset.activeWorkspace = 'world';
+      state.activeWorldId = 'two';
+      document.body.classList.add('has-generation-dock');
+      document.body.insertAdjacentHTML('beforeend', '<div id="generation-dock"><span id="dock-spinner"></span>'
+        + '<div aria-valuenow="62"><span id="dock-progress-bar"></span></div></div>');
+    }""")
+    palette.wait_for_function("document.title === '62% Relief · World — CartoVox'", timeout=5000)
+    palette.evaluate("document.getElementById('generation-dock').classList.add('is-done')")
+    palette.wait_for_function("document.title === '✓ Relief · World — CartoVox'", timeout=5000)

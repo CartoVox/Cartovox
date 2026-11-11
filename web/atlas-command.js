@@ -1375,11 +1375,24 @@
       const world = worlds().find(row => row.id === id);
       const name = world?.name || '';
       const space = WORKSPACES[doc.body?.dataset?.activeWorkspace] || '';
-      const label = [name, space ? uiText(space) : ''].filter(Boolean).join(' · ');
+      // A build in the dock leads the title, so a tab or a window in the
+      // background says how far it has got, and a tick when it is done.
+      const base = [name, space ? uiText(space) : ''].filter(Boolean).join(' · ');
+      const mark = buildMark();
+      const label = mark && base ? `${mark} ${base}` : (mark || base);
       if (label === lastTitle) return;
       lastTitle = label;
       doc.title = label ? `${label} — CartoVox` : 'CartoVox';
       win.pywebview?.api?.set_window_title?.(label)?.catch?.(() => {});
+    }
+    function buildMark() {
+      if (!doc.body?.classList.contains('has-generation-dock')) return '';
+      const dock = doc.getElementById('generation-dock');
+      if (!dock || dock.hidden) return '';
+      if (dock.classList.contains('is-done')) return '✓';
+      if (doc.getElementById('dock-spinner')?.classList.contains('hidden')) return '';
+      const percent = Number(doc.getElementById('dock-progress-bar')?.parentElement?.getAttribute('aria-valuenow'));
+      return Number.isFinite(percent) ? `${Math.round(percent)}%` : '';
     }
 
     function tick() {
