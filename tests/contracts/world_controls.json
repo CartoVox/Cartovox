@@ -535,6 +535,7 @@
     "render-layer-opacity": "MODE:render",
     "render-layer-tree-controls": "MODE:render",
     "render-layer-visible": "MODE:render",
+    "render-layers-in-use": "MODE:render",
     "render-light-color": "MODE:render",
     "render-light-details": "MODE:render",
     "render-light-intensity": "MODE:render",

@@ -249,7 +249,11 @@
                    previewSettings, previewBlob, renderSettings, refreshPlan, redrawPreview,
                    durable = false, sceneOnly = false}) {
     const localLayer = id => ['scene', 'objects', 'lighting', 'scene_grid', 'captions', 'paper'].includes(id);
-    const visibleOrder = () => studio.layerOrder.filter(id => !sceneOnly || localLayer(id));
+    // "Only layers in use" lists the checked layers alone: a sheet uses a
+    // dozen of the thirty, and the rest are a long scroll between them.
+    const inUseOnly = () => Boolean(doc.getElementById?.('render-layers-in-use')?.checked);
+    const visibleOrder = () => studio.layerOrder.filter(id => (!sceneOnly || localLayer(id))
+      && (!inUseOnly() || studio.layers?.includes(id)));
     function checked(raw, catalog = studio.catalog, keep = null) {
       const safe = validate(raw, catalog, keep);
       if (sceneOnly && (safe.settings.appearance.scene.space !== 'local' || !safe.settings.layers.length ||
@@ -736,7 +740,7 @@
         handle.className = 'render-furniture-handle'; handle.dataset.furnitureHandle = id;
         const named = furnitureName(id);
         handle.setAttribute('aria-label', t('Move {piece}', {piece: named}));
-        handle.title = t('Drag to move {piece}; drag its corner to resize it. Arrow keys move it, + and − resize it.', {piece: named});
+        handle.title = t('Drag to move {piece}; drag its corner to resize it. It settles on the centre lines or level with another piece; hold Alt to drop it exactly. Arrow keys move it, + and − resize it.', {piece: named});
         Object.assign(handle.style, {left: `${left}%`, top: `${top}%`,
           width: `${Math.max(right - left, 1)}%`, height: `${Math.max(bottom - top, 1)}%`});
         const corner = doc.createElement('span'); corner.className = 'render-furniture-resize';
@@ -745,7 +749,19 @@
         return handle;
       }));
     }
-    function moveFurniture(id, dx, dy, scale) {
+    /* A dropped piece settles on the sheet's centre lines, or level with
+       another piece, when it lands within a whisker of one; Alt drops it
+       exactly where it was let go. */
+    const SNAP_PERCENT = 1.2;
+    function snapped(id, value, axis) {
+      const targets = [50, ...Object.entries(furnitureExtents)
+        .filter(([other]) => other !== id && studio.layers?.includes(other))
+        .map(([, extent]) => extent.anchor[axis])];
+      const near = targets.filter(target => Math.abs(target - value) <= SNAP_PERCENT)
+        .sort((a, b) => Math.abs(a - value) - Math.abs(b - value))[0];
+      return near ?? value;
+    }
+    function moveFurniture(id, dx, dy, scale, snap = false) {
       const extent = furnitureExtents[id];
       if (!extent || !studio.appearance) return;
       const before = settings();
@@ -754,8 +770,11 @@
       if (scale && scale !== 1) {
         spec.size = Math.round(Math.max(.25, Math.min(4, (spec.size ?? 1) * scale)) * 20) / 20;
       } else {
-        spec.x = round(Math.max(0, Math.min(100, extent.anchor[0] + dx)));
-        spec.y = round(Math.max(0, Math.min(100, extent.anchor[1] + dy)));
+        let x = Math.max(0, Math.min(100, extent.anchor[0] + dx));
+        let y = Math.max(0, Math.min(100, extent.anchor[1] + dy));
+        if (snap) { x = snapped(id, x, 0); y = snapped(id, y, 1); }
+        dx = x - extent.anchor[0]; dy = y - extent.anchor[1];
+        spec.x = round(x); spec.y = round(y);
         // Stand where it was dropped until the next plan says where it settled.
         const [left, top, right, bottom] = extent.box;
         furnitureExtents[id] = {box: [left + dx, top + dy, right + dx, bottom + dy], anchor: [spec.x, spec.y]};
@@ -805,7 +824,7 @@
       const dy = (event.clientY - drag.y) / Math.max(drag.rect.height, 1) * 100;
       if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 3) return;
       if (drag.resize) moveFurniture(drag.id, 0, 0, dragScale(drag, event));
-      else moveFurniture(drag.id, dx, dy);
+      else moveFurniture(drag.id, dx, dy, 1, !event.altKey);
     }
     function nudgeFurniture(event) {
       const handle = event.target.closest?.('[data-furniture-handle]');
@@ -982,6 +1001,7 @@
           node('render-position-target').value = ''; renderCaptions(); update();
         });
       });
+      listen(node('render-layers-in-use'), 'change', () => renderLayers());
       listen(node('render-preview-img'), 'load', drawFurnitureHandles);
       listen(doc.defaultView, 'resize', drawFurnitureHandles);
       listen(doc, 'pointerdown', startFurnitureDrag);

@@ -9033,6 +9033,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .render-row input[type="range"] { width: 150px; }
 .render-studio h5 { margin: 14px 0 6px; font-size: var(--text-md); }
 .render-layer-help { margin: -1px 0 var(--space-2); line-height: 1.45; }
+.render-layer-filter { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--text-base); }
 .render-layers { display: flex; flex-wrap: wrap; gap: 6px var(--space-4); }
 .render-layer { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-base); }
 .render-recipes { padding: 10px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: var(--r-sm); }

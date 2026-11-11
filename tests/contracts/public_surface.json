@@ -1771,6 +1771,7 @@
     "id:render-layer-name": "input",
     "id:render-layer-opacity": "input",
     "id:render-layer-visible": "input",
+    "id:render-layers-in-use": "input",
     "id:render-light-color": "input",
     "id:render-light-intensity": "input",
     "id:render-light-list": "select",
