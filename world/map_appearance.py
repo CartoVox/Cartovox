@@ -175,6 +175,29 @@ MAP_STYLES = {
         "land": ["#425430", "#4e5c36", "#646842", "#7c7450", "#86765a", "#807466", "#827c76", "#b0b0b0", "#e8ecf0", "#f6f8fa"],
         "sea": ["#051028", "#081a3c", "#0b244c", "#0e305a", "#124066", "#165270", "#1e6478", "#2c7680"],
     },
+    # Four looks after the atlas traditions an author asks for by name: the
+    # hand-tinted school atlas, East Asian ink and wash, the pale reference
+    # basemap of a modern web map, and its dark night-mode counterpart.
+    "vintage": {
+        "label": "Vintage atlas", "note": "Hand-tinted greens, buff uplands and terracotta ranges over soft powder-blue seas.",
+        "land": ["#a9bf8e", "#b9c795", "#d2d0a0", "#e0cf9c", "#d9b783", "#c99a6e", "#b48668", "#b9a59a", "#e8e0d8", "#f6f2ea"],
+        "sea": ["#5f8aa0", "#6f97aa", "#82a6b5", "#97b7c2", "#adc8cf", "#bfd5d8", "#cfe0df", "#dde9e5"],
+    },
+    "ink_wash": {
+        "label": "Ink and wash", "note": "Rice-paper lowlands darkening to ink-grey peaks, with a pale grey wash for the sea.",
+        "land": ["#efe9da", "#e8e2d2", "#dcd6c6", "#c9c3b3", "#ada79a", "#8d887d", "#6f6b63", "#57544f", "#6b6862", "#8b8882"],
+        "sea": ["#a9b0b2", "#b4babb", "#c0c5c4", "#cdd1ce", "#d8dad5", "#e1e2dc", "#e8e8e1", "#eeede5"],
+    },
+    "minimal": {
+        "label": "Modern minimal", "note": "Quiet warm-grey land and pale blue-grey water that leave the names and lines to speak.",
+        "land": ["#f4f2ee", "#f0eee9", "#ebe8e2", "#e4e0d9", "#dbd6ce", "#d0cbc2", "#c5c0b8", "#bdb9b3", "#e6e5e2", "#f7f7f6"],
+        "sea": ["#9fb3c2", "#a9bccb", "#b3c4d1", "#bfcdd8", "#cad6df", "#d3dde4", "#dbe3e9", "#e2e8ed"],
+    },
+    "night": {
+        "label": "Night atlas", "note": "Slate land on near-black water, for dark rooms and bright names.",
+        "land": ["#2e3238", "#343840", "#3b3f47", "#43474f", "#4c5058", "#565a62", "#61656c", "#6d7178", "#8c9096", "#b4b7bb"],
+        "sea": ["#07090d", "#0a0d12", "#0d1117", "#10151c", "#141a22", "#182029", "#1d2631", "#232d39"],
+    },
     "blueprint": {
         "label": "Blueprint", "note": "Deep navy water and cool blue terrain for pale survey linework.",
         "land": ["#234b65", "#29546e", "#315e78", "#3b6a83", "#46768d", "#528098", "#608da1", "#769caf", "#9db9c7", "#d8e8ed"],
@@ -405,6 +428,10 @@ def grade_colors(colors, style=DEFAULT_MAP_STYLE):
         "fantasy": ((246, 244, 223), .82, (2, 4, 4)),
         "paper": ((239, 224, 185), .48, (9, 2, -9)),
         "blueprint": ((124, 167, 192), .6, (-10, 0, 12)),
+        "vintage": ((236, 224, 196), .7, (6, 2, -6)),
+        "ink_wash": ((240, 234, 220), .18, (4, 2, -4)),
+        "minimal": ((244, 243, 240), .45, (0, 0, 0)),
+        "night": ((40, 46, 56), .55, (-6, -4, 4)),
         "illustrated": ((226, 244, 220), 1.08, (-2, 4, 0)),
     }[style]
     luminance = np.sum(colors * [0.2126, 0.7152, 0.0722], axis=-1, keepdims=True)

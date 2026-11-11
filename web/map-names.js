@@ -39,7 +39,7 @@
      names realms and towns there) and the cartographers' sheets. */
   const OWN_LETTERING = new Set(['realms', 'states', 'counties', 'vector_sheet']);
   /* Looks whose ground is dark: the names are set light on a dark halo. */
-  const DARK_LOOKS = new Set(['satellite', 'graphical', 'blueprint']);
+  const DARK_LOOKS = new Set(['satellite', 'graphical', 'blueprint', 'night']);
   const DARK = Object.freeze({ ink: 'rgb(246, 242, 232)', water: 'rgb(196, 226, 246)', halo: 'rgba(12, 18, 26, 0.82)' });
   /* Names set on the open water (oceans, seas, bays, straits): on a map
      whose deep sea is dark they are lettered pale on a soft dark halo, as a
@@ -47,7 +47,7 @@
   const ON_WATER = new Set(['ocean', 'sea', 'bay', 'sound', 'cove', 'strait']);
   const SEA_SHADED_VIEWS = new Set(['relief', 'natural_colour', 'biomes', 'bathymetry', 'seafloor']);
   /* Looks whose open sea is pale: their water names stay dark. */
-  const PALE_SEA_LOOKS = new Set(['paper', 'parchment', 'fantasy']);
+  const PALE_SEA_LOOKS = new Set(['paper', 'parchment', 'fantasy', 'vintage', 'ink_wash', 'minimal']);
   const OPEN_WATER = Object.freeze({ ink: 'rgb(218, 234, 244)', halo: 'rgba(8, 28, 48, 0.55)' });
   const SERIF_ITALIC = 'Newsreader, Georgia, serif';
 
@@ -253,7 +253,8 @@
         const shape = lettering.geometry?.(label, view);
         if (!shape || !shape.glyphs.length || broken(shape)) continue;
         shape.width = shape.glyphs.reduce((sum, glyph) => sum + (glyph.advance || 0), 0);
-        const face = lettering.letteringFor?.(label, {}) || {};
+        // An ocean is lettered as the continent maps letter a sea.
+        const face = lettering.letteringFor?.(label.kind === 'ocean' ? { ...label, kind: 'sea' } : label, {}) || {};
         const water = face.group === 'water';
         const open = sea && ON_WATER.has(label.kind);
         const ink = open ? OPEN_WATER.ink : dark ? (water ? DARK.water : DARK.ink) : face.ink;

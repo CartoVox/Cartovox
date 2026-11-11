@@ -68,8 +68,8 @@ STYLE_LOOKS = {
     "default": "natural", "light": "natural", "clean": "natural",
     "ancient": "paper", "ink": "parchment", "atlas": "classic",
     "watercolor": "illustrated", "pale": "fantasy", "darkseas": "dusk",
-    "gloom": "dusk", "night": "dusk", "cyberpunk": "aurora",
-    "monochrome": "blueprint", "cinderwood": "ember", "frostbite": "aurora",
+    "gloom": "night", "night": "night", "cyberpunk": "aurora",
+    "monochrome": "ink_wash", "cinderwood": "ember", "frostbite": "aurora",
 }
 
 
