@@ -421,19 +421,22 @@ def choose_names(world_dir: str, selections: Iterable[Dict[str, Any]],
 
 def _alternative_records(entity_id: str, etymology: Dict[str, Any], seed: int,
                          existing: Iterable[str], count: int = 8, *,
-                         taken: Optional[_Taken] = None) -> List[Dict[str, Any]]:
+                         taken: Optional[_Taken] = None,
+                         tried: Optional[List[list]] = None) -> List[Dict[str, Any]]:
     """Alternatives clear of ``existing``, or of ``taken`` when a registry
-    holds those names for every record (:class:`_Taken`)."""
+    holds those names for every record (:class:`_Taken`). ``tried`` takes
+    each draft and whether it was kept (:class:`AlternativesMemo`)."""
     taken = _Taken(existing) if taken is None else taken
     mark = taken.mark()
     try:
-        return _draw_alternatives(entity_id, etymology, seed, count, taken)
+        return _draw_alternatives(entity_id, etymology, seed, count, taken, tried)
     finally:
         taken.release(mark)
 
 
 def _draw_alternatives(entity_id: str, etymology: Dict[str, Any], seed: int,
-                       count: int, taken: _Taken) -> List[Dict[str, Any]]:
+                       count: int, taken: _Taken,
+                       tried: Optional[List[list]] = None) -> List[Dict[str, Any]]:
     language = etymology.get("lang") or "khorash"
     kind = etymology.get("kind") or "continent"
     used, screen = taken.used, taken.screen
@@ -451,7 +454,11 @@ def _draw_alternatives(entity_id: str, etymology: Dict[str, Any], seed: int,
         draft = generator.draft(rng, kind)
         name = draft[0] or ""
         if not name or name in used or screen.any_similar(name, 0.78):
+            if tried is not None:
+                tried.append([name, False])
             continue
+        if tried is not None:
+            tried.append([name, True])
         candidate = generator.record(kind, draft)
         taken.add(name)
         output.append({
@@ -471,18 +478,20 @@ def _draw_alternatives(entity_id: str, etymology: Dict[str, Any], seed: int,
 def _culture_alternative_records(entity_id: str, language: str, seed: int,
                                  existing: Iterable[str],
                                  count: int = 8, *,
-                                 taken: Optional[_Taken] = None) -> List[Dict[str, Any]]:
+                                 taken: Optional[_Taken] = None,
+                                 tried: Optional[List[list]] = None) -> List[Dict[str, Any]]:
     """Generate people-name alternatives instead of unrelated place labels."""
     taken = _Taken(existing) if taken is None else taken
     mark = taken.mark()
     try:
-        return _draw_culture_alternatives(entity_id, language, seed, count, taken)
+        return _draw_culture_alternatives(entity_id, language, seed, count, taken, tried)
     finally:
         taken.release(mark)
 
 
 def _draw_culture_alternatives(entity_id: str, language: str, seed: int,
-                               count: int, taken: _Taken) -> List[Dict[str, Any]]:
+                               count: int, taken: _Taken,
+                               tried: Optional[List[list]] = None) -> List[Dict[str, Any]]:
     import numpy as np
     used, screen = taken.used, taken.screen
     output = []
@@ -496,7 +505,11 @@ def _draw_culture_alternatives(entity_id: str, language: str, seed: int,
         city = generator.compose(rng, "city")
         name = f"The {generator.demonym(city.get('name'))}"
         if (not name or name in used or screen.any_similar(name, 0.78)):
+            if tried is not None:
+                tried.append([name, False])
             continue
+        if tried is not None:
+            tried.append([name, True])
         taken.add(name)
         output.append({
             "name": name,
@@ -522,9 +535,125 @@ def _own_people(left: Dict[str, Any], right: Dict[str, Any]) -> bool:
             and bool(pair & {"cities", "realms"}))
 
 
+#: The alternatives a registry drew, beside the world's checkpoints
+#: (world/stage_checkpoint.py), for the next registry to take back.
+ALTERNATIVES_MEMO = "name-alternatives.json"
+ALTERNATIVES_MEMO_SCHEMA = 1
+
+
+class AlternativesMemo:
+    """Alternatives an earlier registry drew, given back without drawing them.
+
+    A record's alternatives are drafted from its own seed (its id, language,
+    kind and count), and each draft is kept or turned down by one test: is
+    it a name already taken, or as like one as 0.78 (``_draw_alternatives``)?
+    The names taken are this record's and every record's before it, and the
+    alternatives kept before it in the same draw. With the same seed and
+    the same answers, the drafts and the alternatives are the same.
+
+    Where the names before a record are the earlier registry's, every answer
+    is. Where a rebuild renamed, added or lost a place before it, each saved
+    draft is tested against only the names that came or went: a kept draft
+    stays kept unless a name that came is it or is like it; a turned-down
+    draft stays turned down unless a name that went is it or is like it, and
+    then it is tested again against every name. All the same, the saved
+    alternatives are the alternatives; one different, they are drawn again.
+    """
+
+    def __init__(self, identity: str, saved: Optional[Dict[str, Any]] = None):
+        self.identity = identity
+        held = saved if isinstance(saved, dict) and saved.get("identity") == identity else {}
+        self.order_before = list(held.get("order") or [])
+        self.held = held.get("entities") if isinstance(held.get("entities"), dict) else {}
+        self.entities: Dict[str, Any] = {}
+        self.order: List[str] = []
+        self.recalled = 0
+
+    @classmethod
+    def read(cls, path: str, identity: str) -> "AlternativesMemo":
+        try:
+            with open(path, encoding="utf-8") as handle:
+                saved = json.load(handle)
+        except (OSError, ValueError):
+            saved = None
+        return cls(identity, saved)
+
+    def save(self, path: str) -> None:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        atomic_write_json(path, {"identity": self.identity, "order": self.order,
+                                 "entities": self.entities}, compact=True)
+
+    def draw(self, entity_id: str, key: list, taken: "_Taken", draw):
+        """The alternatives of ``entity_id``; ``draw(tried)`` draws them,
+        noting each draft and whether it was kept in ``tried``."""
+        mark = taken.mark()
+        held = self.held.get(entity_id)
+        if (isinstance(held, dict) and held.get("key") == key
+                and self._same_answers(held, taken, mark)):
+            output = copy.deepcopy(held["output"])
+            self.entities[entity_id] = dict(held, at=mark)
+            self.recalled += 1
+            return output
+        tried: List[list] = []
+        output = draw(tried)
+        self.entities[entity_id] = {"key": key, "at": mark, "tried": tried,
+                                    "output": copy.deepcopy(output)}
+        return output
+
+    def _same_answers(self, held: Mapping[str, Any], taken: "_Taken", mark: int) -> bool:
+        try:
+            at = int(held["at"])
+            tried = [(str(name), bool(kept)) for name, kept in held["tried"]]
+        except (KeyError, TypeError, ValueError):
+            return False
+        now = taken._added[:mark]
+        if at == mark and self.order_before[:at] == now:
+            return True
+        before, after = set(self.order_before[:at]), set(now)
+        came, went = after - before, before - after
+        kept_now: List[str] = []
+
+        def like_any(name: str, others) -> bool:
+            return any(similar_at_least(name, other, 0.78) for other in others)
+
+        for name, kept in tried:
+            if kept:
+                if name in came or like_any(name, came):
+                    return False
+                kept_now.append(name)
+            elif name in went or like_any(name, went):
+                # Its refusal may have been a name that went: asked again.
+                if not (not name or name in taken.used or name in kept_now
+                        or taken.screen.any_similar(name, 0.78) or like_any(name, kept_now)):
+                    return False
+        return True
+
+
+def _alternatives_memo_path(world_dir: str) -> str:
+    from .stage_checkpoint import cache_dir
+    return os.path.join(cache_dir(world_dir), ALTERNATIVES_MEMO)
+
+
+def _alternatives_memo(world_dir: str, seed: int, specs: Any) -> Optional[AlternativesMemo]:
+    """The alternatives the world's last registry drew, for this one to take
+    back (:class:`AlternativesMemo`): drawn with the same code, seed and
+    tongues, or not taken at all."""
+    try:
+        from .stage_checkpoint import _code_fingerprint
+        identity = json.dumps([ALTERNATIVES_MEMO_SCHEMA, _code_fingerprint(), int(seed), specs],
+                              sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        return None
+    return AlternativesMemo.read(_alternatives_memo_path(world_dir), identity)
+
+
 def build_name_registry(named: Dict[str, Any], seed: int,
-                        choices: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Create stable records and flag confusing pairs among important names."""
+                        choices: Optional[Dict[str, Any]] = None, *,
+                        memo: Optional[AlternativesMemo] = None) -> Dict[str, Any]:
+    """Create stable records and flag confusing pairs among important names.
+
+    ``memo`` gives back the alternatives an earlier registry drew where
+    every answer they rest on is the same (:class:`AlternativesMemo`)."""
     choices = choices or {"entities": {}, "banned": []}
     etymologies = named.get("etymology") or {}
     records: List[Dict[str, Any]] = []
@@ -581,16 +710,27 @@ def build_name_registry(named: Dict[str, Any], seed: int,
             # Clear of this name and every name before it.
             taken.add(str(canonical))
             if bucket == "cultures":
-                record["alternatives"] = _culture_alternative_records(
-                    entity_id, (named.get("languages") or {}).get(key, "khorash"),
-                    seed, (), count=8, taken=taken)
+                language = (named.get("languages") or {}).get(key, "khorash")
+                memo_key = ["people", language, 8]
+
+                def draw(tried, entity_id=entity_id, language=language):
+                    return _culture_alternative_records(
+                        entity_id, language, seed, (), count=8, taken=taken, tried=tried)
             else:
-                record["alternatives"] = _alternative_records(
-                    entity_id, etymology, seed, (),
-                    count=8 if major else 2, taken=taken)
+                count = 8 if major else 2
+                memo_key = ["place", etymology.get("lang") or "khorash",
+                            etymology.get("kind") or "continent", count]
+
+                def draw(tried, entity_id=entity_id, etymology=etymology, count=count):
+                    return _alternative_records(
+                        entity_id, etymology, seed, (), count=count, taken=taken, tried=tried)
+            record["alternatives"] = (draw(None) if memo is None
+                                      else memo.draw(entity_id, memo_key, taken, draw))
             records.append(record)
             all_primary.append(canonical)
 
+    if memo is not None:
+        memo.order = list(taken._added)
     locked_conflicts = []
     # Compare the invented word, not generic map scaffolding. "The Sea of X"
     # and "The Sea of Y" do not confuse a reader; X and Y might.
@@ -691,8 +831,15 @@ def write_name_registry(world_dir: str, named: Dict[str, Any], seed: int, *,
                 entity_id = f'{bucket}:{key}'
                 if value != (named.get(bucket) or {}).get(key) or entity_id in entities:
                     entities.setdefault(entity_id, {})['selected'] = value
-    with installed_tongues(specs_from_world_dir(world_dir)):
-        registry = build_name_registry(named, seed, choices)
+    specs = specs_from_world_dir(world_dir)
+    memo = _alternatives_memo(world_dir, seed, specs)
+    with installed_tongues(specs):
+        registry = build_name_registry(named, seed, choices, memo=memo)
+    if memo is not None:
+        try:
+            memo.save(_alternatives_memo_path(world_dir))
+        except OSError:
+            pass  # a cache must never cost a save
     offer_past_names(world_dir, registry)
     atomic_write_json(os.path.join(world_dir, REGISTRY_FILE), registry)
     return registry
