@@ -695,6 +695,7 @@
     "id:btn-mountain-sketch-undo": "button",
     "id:btn-mountain-sketch-wipe": "button",
     "id:btn-move-region-lens": "button",
+    "id:btn-name-forge": "button",
     "id:btn-nations": "button",
     "id:btn-object-add": "button",
     "id:btn-object-apply": "button",

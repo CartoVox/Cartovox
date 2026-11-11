@@ -42,6 +42,7 @@ from studio_routes.almanac import (
     get_almanac, get_almanac_file, get_climograph, get_climograph_file,
 )
 from studio_routes.book_map import get_book_map
+from studio_routes.society import get_name_forge, get_name_forge_file
 from studio_routes.map_measurements import get_map_measurements
 from studio_routes.mountain_guide_reads import get_mountain_guide
 from studio_routes.plate_motion_reads import get_plate_motions
@@ -402,6 +403,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/climograph", "climograph", get_climograph),
     _world_route("/api/worlds/{world_id}/almanac/file", "almanac/file", get_almanac_file),
     _world_route("/api/worlds/{world_id}/almanac", "almanac", get_almanac),
+    _world_route("/api/worlds/{world_id}/name-forge/file", "name-forge/file", get_name_forge_file),
+    _world_route("/api/worlds/{world_id}/name-forge", "name-forge", get_name_forge),
     _world_route("/api/worlds/{world_id}/book-map", "book-map", get_book_map),
     _world_route("/api/worlds/{world_id}/weather-year/frame",
                  "weather-year/frame", get_weather_year_frame),

@@ -506,6 +506,8 @@
     "GET /api/worlds/{world_id}/maps": {"service": "world.map_catalog", "side_effect": "derived-artifact-write"},
     "GET /api/worlds/{world_id}/meaning": {"service": "world.world_meaning", "side_effect": "read-only-computation"},
     "GET /api/worlds/{world_id}/mountain-guide": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/name-forge": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/name-forge/file": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/names": {"service": "world.names", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/names/by-meaning": {"service": "world.names", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/nation-brief": {"service": "world.nation_brief", "side_effect": "read-only"},

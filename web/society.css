@@ -1,0 +1,44 @@
+/* Society, trade and story dialogs: the name forge (web/name-forge.js),
+   a town's services and townsfolk (web/town-services.js) and the trade
+   flows of one good (web/trade-flows.js). One frame for all three; lists
+   wrap rather than clip. */
+.society-dialog {
+  width: min(880px, calc(100vw - 48px)); max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0; box-sizing: border-box; overflow: hidden;
+  color: var(--ink); background: var(--bg-raised);
+  border: 1px solid var(--line-strong); border-radius: 0;
+  box-shadow: 0 0 0 100vmax var(--overlay-scrim), var(--shadow-3);
+}
+.society-dialog[open] { display: flex; flex-direction: column; }
+.society-dialog::backdrop { background: transparent; }
+.society-dialog .modal-head h2 { margin: 0; }
+.society-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; align-content: start; gap: var(--space-3);
+}
+.society-body h3 { margin: var(--space-2) 0 0; font-size: var(--text-md); }
+.society-body p { margin: 0; }
+.society-controls { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.society-controls label { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
+.society-controls input { width: 8rem; }
+.society-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.society-dialog .modal-foot p { margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
+.name-forge-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+.name-forge-list li {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3);
+  padding: var(--space-1) 0; border-bottom: 1px solid var(--line);
+}
+.name-forge-list li.is-locked { background: var(--control-bg-selected); }
+.name-forge-name { font-weight: 600; }
+.name-forge-native, .name-forge-say { color: var(--ink-2); font-size: var(--text-sm); }
+.name-forge-meaning { flex: 1 1 12rem; font-size: var(--text-sm); }
+.society-table { overflow-x: auto; border: 1px solid var(--line); }
+.society-table table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.society-table th, .society-table td { padding: var(--space-1) var(--space-2); text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.society-table td.society-num { text-align: right; white-space: nowrap; }
+.society-people { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+.society-people li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.society-people .society-person { font-weight: 600; }
+.society-figure { margin: 0; background: var(--page-paper); border: 1px solid var(--line); }
+.society-figure img { display: block; width: 100%; height: auto; }

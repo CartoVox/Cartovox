@@ -14408,3 +14408,36 @@ Move between worlds	Zwischen Welten wechseln	Passer d’un monde à l’autre	Mo
 Keyboard	Tastatur	Clavier	Teclado	Teclado	Klawiatura
 Every key CartoVox answers to, grouped by where it works. Press ? at any time.	Jede Taste, auf die CartoVox reagiert, nach ihrem Wirkungsort gruppiert. Drücken Sie jederzeit ?.	Toutes les touches auxquelles CartoVox répond, groupées selon l’endroit où elles agissent. Appuyez sur ? à tout moment.	Todas las teclas a las que responde CartoVox, agrupadas según dónde funcionan. Pulse ? en cualquier momento.	Todas as teclas a que o CartoVox responde, agrupadas pelo sítio onde funcionam. Prima ? a qualquer momento.	Każdy klawisz, na który reaguje CartoVox, pogrupowany według miejsca działania. Naciśnij ? w dowolnej chwili.
 Show keyboard shortcuts	Tastenkürzel anzeigen	Afficher les raccourcis clavier	Mostrar los atajos de teclado	Mostrar os atalhos de teclado	Pokaż skróty klawiszowe
+Name forge	Namensschmiede	Forge à noms	Forja de nombres	Forja de nomes	Kuźnia imion
+Close name forge	Namensschmiede schließen	Fermer la forge à noms	Cerrar la forja de nombres	Fechar a forja de nomes	Zamknij kuźnię imion
+Names from this world’s own tongues, each with how it is said and what it means. The same choices always give the same names; names the world already holds are passed over.	Namen aus den eigenen Sprachen dieser Welt, jeder mit Aussprache und Bedeutung. Dieselbe Auswahl ergibt immer dieselben Namen; Namen, die die Welt schon trägt, werden übersprungen.	Des noms tirés des langues propres à ce monde, chacun avec sa prononciation et son sens. Les mêmes choix donnent toujours les mêmes noms ; les noms que le monde porte déjà sont écartés.	Nombres de las propias lenguas de este mundo, cada uno con su pronunciación y su significado. Las mismas opciones dan siempre los mismos nombres; se omiten los que el mundo ya tiene.	Nomes das próprias línguas deste mundo, cada um com a sua pronúncia e o seu significado. As mesmas escolhas dão sempre os mesmos nomes; os que o mundo já tem são ignorados.	Imiona z własnych języków tego świata, każde z wymową i znaczeniem. Te same wybory dają zawsze te same imiona; imiona, które świat już nosi, są pomijane.
+Starts with	Beginnt mit	Commence par	Empieza por	Começa por	Zaczyna się od
+Contains	Enthält	Contient	Contiene	Contém	Zawiera
+Meaning holds	Bedeutung enthält	Le sens contient	El significado incluye	O significado inclui	Znaczenie zawiera
+Longest	Höchstens	Au plus	Como máximo	No máximo	Najwyżej
+Any length	Beliebige Länge	Toute longueur	Cualquier longitud	Qualquer comprimento	Dowolna długość
+{count} letters	{count} Buchstaben	{count} lettres	{count} letras	{count} letras	{count} liter
+Forge names	Namen schmieden	Forger des noms	Forjar nombres	Forjar nomes	Wykuj imiona
+New batch, keep locked	Neue Reihe, behaltene bleiben	Nouvelle série, garder les retenus	Nueva tanda, conservar los fijados	Novo lote, manter os fixados	Nowa partia, zachowaj przypięte
+Download CSV	CSV herunterladen	Télécharger le CSV	Descargar CSV	Descarregar CSV	Pobierz CSV
+Keep this name when drawing a new batch	Diesen Namen bei einer neuen Reihe behalten	Garder ce nom lors d’une nouvelle série	Conservar este nombre al sacar una nueva tanda	Manter este nome ao tirar um novo lote	Zachowaj to imię przy nowej partii
+Kept	Behalten	Retenu	Fijado	Fixado	Przypięte
+Keep	Behalten	Garder	Conservar	Manter	Zachowaj
+Make a character page with this name in the Compendium	Mit diesem Namen eine Figurenseite im Kompendium anlegen	Créer une page de personnage à ce nom dans le Compendium	Crear una página de personaje con este nombre en el Compendio	Criar uma página de personagem com este nome no Compêndio	Utwórz stronę postaci o tym imieniu w Kompendium
+Make a character page	Figurenseite anlegen	Créer une page de personnage	Crear una página de personaje	Criar uma página de personagem	Utwórz stronę postaci
+Forging names…	Namen werden geschmiedet …	Forge des noms…	Forjando nombres…	A forjar nomes…	Wykuwanie imion…
+The names could not be made	Die Namen konnten nicht gebildet werden	Les noms n’ont pas pu être formés	No se pudieron crear los nombres	Não foi possível criar os nomes	Nie udało się utworzyć imion
+Fewer names than asked for: the filters leave this tongue few words to build from.	Weniger Namen als gewünscht: Die Filter lassen dieser Sprache wenige Wörter zum Bilden.	Moins de noms que demandé : les filtres laissent peu de mots à cette langue.	Menos nombres de los pedidos: los filtros dejan a esta lengua pocas palabras con que formarlos.	Menos nomes do que os pedidos: os filtros deixam a esta língua poucas palavras para os formar.	Mniej imion, niż chciano: filtry zostawiają temu językowi niewiele słów.
+{count} names in {tongue}.	{count} Namen auf {tongue}.	{count} noms en {tongue}.	{count} nombres en {tongue}.	{count} nomes em {tongue}.	{count} imion w języku {tongue}.
+Copied.	Kopiert.	Copié.	Copiado.	Copiado.	Skopiowano.
+The names could not be copied here; download them as CSV instead.	Die Namen ließen sich hier nicht kopieren; lade sie stattdessen als CSV herunter.	Les noms n’ont pas pu être copiés ici ; téléchargez-les plutôt en CSV.	No se pudieron copiar aquí los nombres; descárgalos en CSV.	Não foi possível copiar os nomes aqui; descarregue-os em CSV.	Nie udało się tu skopiować imion; pobierz je jako CSV.
+The character page could not be made.	Die Figurenseite konnte nicht angelegt werden.	La page de personnage n’a pas pu être créée.	No se pudo crear la página de personaje.	Não foi possível criar a página de personagem.	Nie udało się utworzyć strony postaci.
+{name} now has a character page in the Compendium.	{name} hat jetzt eine Figurenseite im Kompendium.	{name} a désormais une page de personnage dans le Compendium.	{name} tiene ahora una página de personaje en el Compendio.	{name} tem agora uma página de personagem no Compêndio.	{name} ma teraz stronę postaci w Kompendium.
+Page made	Seite angelegt	Page créée	Página creada	Página criada	Strona utworzona
+Given name	Vorname	Prénom	Nombre de pila	Nome próprio	Imię
+Family or house	Familie oder Haus	Famille ou maison	Familia o casa	Família ou casa	Ród lub dom
+Town or village	Stadt oder Dorf	Ville ou village	Pueblo o aldea	Vila ou aldeia	Miasto lub wieś
+Inn or tavern	Gasthaus oder Schenke	Auberge ou taverne	Posada o taberna	Estalagem ou taberna	Gospoda lub karczma
+Ship	Schiff	Navire	Barco	Navio	Statek
+Names for people, houses, towns, rivers, inns and ships in this world’s tongues, with their meanings	Namen für Menschen, Häuser, Städte, Flüsse, Gasthäuser und Schiffe in den Sprachen dieser Welt, mit ihren Bedeutungen	Des noms de personnes, de maisons, de villes, de fleuves, d’auberges et de navires dans les langues de ce monde, avec leur sens	Nombres de personas, casas, pueblos, ríos, posadas y barcos en las lenguas de este mundo, con su significado	Nomes de pessoas, casas, vilas, rios, estalagens e navios nas línguas deste mundo, com o seu significado	Imiona ludzi, rodów, miast, rzek, gospód i statków w językach tego świata, z ich znaczeniem
+Name forge: names in this world's tongues	Namensschmiede: Namen in den Sprachen dieser Welt	Forge à noms : des noms dans les langues de ce monde	Forja de nombres: nombres en las lenguas de este mundo	Forja de nomes: nomes nas línguas deste mundo	Kuźnia imion: imiona w językach tego świata

@@ -208,6 +208,7 @@
     "btn-minimize-sculptor": "NESTED:btn-open-sculptor",
     "btn-mountain-guide-clear": "MODE:sculpt",
     "btn-move-region-lens": "NESTED:btn-region-lens",
+    "btn-name-forge": "MODE:tools",
     "btn-nations": "MODE:tools",
     "btn-object-add": "MODE:render",
     "btn-object-apply": "MODE:render",
