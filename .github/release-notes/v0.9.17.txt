@@ -221,7 +221,7 @@ This note grows as the work lands.
 - On the Build step, "Discover a world" is greyed out with the reason once
   you have chosen a candidate or imported a map, instead of being quietly
   unticked when you press Build.
-- Choosing "A region of my own" or "A disc world" opens its own sheet
+- Choosing Region world or A disc world in Create opens its own sheet
   straight away. It no longer asks "What is this world for?", a question
   neither of them uses, beside the whole-world description they don't use
   either.
@@ -233,7 +233,7 @@ This note grows as the work lands.
   picked. It never picks a flat world. Rivers and forests follow the climate
   it rolled. Your story, peoples, tongues, plates, rules and Advanced
   settings are never changed.
-- A region's and a disc world's sheet have a "Surprise me" button too. It
+- The Region world and disc world sheets have a "Surprise me" button too. It
   picks a value for every menu still on Any and keeps the ones you chose. It
   tries for a set of choices that don't contradict each other, such as
   Fjords with Inland.
@@ -520,6 +520,10 @@ This note grows as the work lands.
   before.
 - The import report no longer says "nothing uncertain" for a map read as all
   sea or all land; it lists Land and sea as something to check.
+- On the blank canvas, the whole-coast Weather button is now Wear, so
+  Weather names only the weather year, and HD region is now Sculpt finer: it
+  sculpts the zoomed patch at up to 8× detail and folds it back into the
+  drawing when you are done.
 
 ## Editing a built world
 
@@ -605,7 +609,7 @@ This note grows as the work lands.
   it. Up to twelve are kept.
 - The rebuild review lists how much coast an edit moves, for example "Coast:
   7,689 km² sunk under the sea", beside the area and height it changes.
-- A new Weather brush (key E) in the Sculptor, and on continent and region
+- A new Wear brush (key E) in the Sculptor, and on continent and region
   maps: it wears crests and sharp ridges down and lets a little of them
   settle in the hollows below, so new-looking ground reads older and softer
   without losing its valleys.
@@ -613,10 +617,10 @@ This note grows as the work lands.
   lets the brush trail the pointer on a short leash, so a shaky mouse still
   paints a smooth coast or ridge. The stroke still ends exactly where you
   let go.
-- Story pins and child-map pins can wear one of 42 new pin icons (castle,
+- Story pins and working-map pins can wear one of 42 new pin icons (castle,
   tower, skull, crossed swords, tavern, temple, ship, cave, star, question
   mark and more) in a colour you pick: choose it when adding a story pin, or
-  change it any time from the pin's panel or the child map's pin list,
+  change it any time from the pin's panel or the working map's pin list,
   without a rebuild.
 - An island moved on a region map leaves open sea where it stood; before, a
   few cells of its old shore could be left standing.
@@ -714,8 +718,8 @@ This note grows as the work lands.
 - The World map's Tools menu is regrouped: Inspect keeps the readings
   (Measure, Landmarks, Explain climate, World facts, Report), a new Viewing
   heading holds Day & night, Turn world and 3D terrain, and a new Closer
-  maps heading gathers Continents & regions, Regional lens, Child maps and
-  Atlas rectangle. Every tool fits on screen at once, and in Essentials a
+  maps heading gathers Continents & regions, Close-up, Working maps and
+  Atlas plate frame. Every tool fits on screen at once, and in Essentials a
   heading with nothing left under it is hidden.
 - With a continent or region map open, Sculpt terrain in the bar at the foot
   of the map now opens that map's own Sculpt, the same as the Sculpt button
@@ -729,14 +733,10 @@ This note grows as the work lands.
   map as well as on its hidden globe: a new Tried on the disc's map column
   measures the tried coast inside the rim beside the disc's coast as built,
   and the depth view of a try shows the disc's own ground and shore.
-- The Sculptor's brush that wears crests down into the hollows is now called
-  Wear (key E, as before), so "Weather" means only the weather year; the
-  blank canvas's matching button is Wear too.
 - Choosing a Sculpt tool no longer widens the Sculptor and moves the map, so
   a stroke started straight after lands where you aimed.
 - The Sculptor's header has one pair of controls, Hide controls and close,
   in place of four.
-- On the blank canvas, HD region is now called Sculpt finer.
 
 ## Render Studio
 
@@ -794,15 +794,15 @@ This note grows as the work lands.
   black-and-white pen drawings, the same line-art symbols the World map and
   the book map use.
 - A regional Render Studio sheet now draws, marks and names only what is
-  inside it. In Delta V15 a close-up could show towns and names from beyond
-  its west edge in the middle of the sheet, often out at sea, and it chose
-  and named its towns as if it were the whole world. Now it picks among the
-  towns inside its window, spaces them for its own scale and fills its room
-  for names from them, so a close-up is no longer mostly unnamed dots, and
-  no name runs off its left or right edge.
+  inside it. In Delta V15 such a sheet could show towns and names from
+  beyond its west edge in the middle of the sheet, often out at sea, and it
+  chose and named its towns as if it were the whole world. Now it picks
+  among the towns inside its window, spaces them for its own scale and fills
+  its room for names from them, so a regional sheet is no longer mostly
+  unnamed dots, and no name runs off its left or right edge.
 - A regional sheet in the Illustrated style now draws its mountains, hills,
   volcanoes, forests and coastal dunes on the ground it actually shows. In
-  Delta V15 a close-up drew the whole world's artwork squeezed into the
+  Delta V15 such a sheet drew the whole world's artwork squeezed into the
   window, so peaks and woods stood in the open sea while its own ranges were
   bare, and its tilted view showed the same.
 - The Old paper look (and the Antique parchment recipe) now draws lakes and
@@ -906,18 +906,19 @@ This note grows as the work lands.
   that flowed into it, instead of narrowing and widening again.
 - A generated continent map now draws its own rivers, along the valleys it
   carved, instead of the world map's coarser rivers laid beside them, while
-  its great rivers hold the course the World map draws, as region maps' do,
-  so a river keeps its course when you open its continent. Its great rivers
+  its great rivers hold the course the World map draws, so a river keeps its
+  course when you open its continent; a region map's great rivers now follow
+  the World map too, its smaller streams still its own. Its great rivers
   show when the map is seen whole and their tributaries come in as you zoom,
   as a region map's now do too. Continent maps you have built are built
   again.
-- Sharpen as I zoom and the HD region carry every great river the World map
-  draws across them, along the World map's own course and as the trunk river
-  the World map shows: a river flowing in from beyond the view, or across a
-  lake on its way in, brings its water with it instead of starting as a
-  brook at the edge or being lost to the edge of the window or a hollow that
-  spilled the other way, and it bends and meanders as wide rivers do rather
-  than running dead straight.
+- Sharpen as I zoom and a detail preview carry every great river the World
+  map draws across them, along the World map's own course and as the trunk
+  river the World map shows: a river flowing in from beyond the view, or
+  across a lake on its way in, brings its water with it instead of starting
+  as a brook at the edge or being lost to the edge of the window or a hollow
+  that spilled the other way, and it bends and meanders as wide rivers do
+  rather than running dead straight.
 - Rivers no longer read as a fine, even squiggle on large maps and when
   zoomed in. Their bends now grow with the river: small streams wind in
   tight, uneven bends and great rivers sweep in broad loops, and no bend is
@@ -940,9 +941,9 @@ This note grows as the work lands.
   gather and wind across it like real streams, and streams on even slopes
   wander with the ground and join one another as real drainage does, instead
   of running in patches of parallel diagonal lines straight down the grid.
-- Small streams in the HD region, in Sharpen as I zoom and in the continent
-  and region viewers are drawn as smooth curves like the World map's rivers,
-  not as little staircases of steps.
+- Small streams in a detail preview, in Sharpen as I zoom and in the
+  continent and region viewers are drawn as smooth curves like the World
+  map's rivers, not as little staircases of steps.
 - A town on a river now stands on the river's bank, and a town on the sea or
   a lake stands on its shore, wherever the World map, the atlas plates,
   Render Studio, the SVG and PDF exports, GeoJSON and the gazetteer draw it.
@@ -1033,8 +1034,8 @@ This note grows as the work lands.
   gorges where they leave a hollow: a hollow a stream crosses now holds a
   pond with its outlet at the lowest point of its rim, or is filled in, and
   two streams never cross each other.
-- Sharpen as I zoom and the HD region draw rivers whole across low coastal
-  flats, instead of as short pieces floating on the land.
+- Sharpen as I zoom and a detail preview draw rivers whole across low
+  coastal flats, instead of as short pieces floating on the land.
 - The Stream order and River regimes maps draw their rivers as bending lines
   at 2x-4x detail, coloured by class, instead of broken staircases of
   squares; every class map draws its lakes with rounded shores, and the
@@ -1204,9 +1205,8 @@ This note grows as the work lands.
 - Large map exports have a Peak heights choice: names only, or each summit's
   height after its name in metres or feet, on whole-world and continent
   maps.
-- The Foundry world module exports in about a third of the time it took,
-  with the same journals and pages: on a Quick world about 26 seconds
-  instead of 80.
+- The Foundry world module exports about five times faster, with the same
+  journals and pages: on a Quick world about 15 seconds instead of 80.
 - Foundry modules and battle-map downloads no longer leave a hidden copy of
   themselves in the world's folder after every export.
 - Story pins appear on the vector map (SVG and PDF), each with the icon and
@@ -1214,7 +1214,7 @@ This note grows as the work lands.
   them off.
 - The vector map's setup now has Railways and Walls boxes; before, railways
   and walls never reached a vector map exported from the app.
-- In the Foundry world module, a child-map pin or story pin with an icon
+- In the Foundry world module, a working-map pin or story pin with an icon
   shows that icon, in its colour, as its note on the scene instead of the
   plain book.
 - The GeoJSON and GeoPackage exports now carry each realm as a shape with
@@ -1378,11 +1378,10 @@ This note grows as the work lands.
   Human migration and the Sea-level scenario explorer ("What the coast would
   look like if the sea rose or fell, and how much land it would expose or
   drown").
-- The World map can now compare two of its views side by side, as the
-  continent viewer can: choose a map under "Compare with" in the Maps list
-  and it is laid over the map shown, cut at a divider you slide across, so
-  rainfall can be read against biomes or temperature against snow, place by
-  place, at any zoom.
+- The World map can compare two of its views from its Maps list: choose a
+  map under "Compare with" and Split view opens with it beside the map
+  shown, cut at a divider you slide across, so rainfall can be read against
+  biomes or temperature against snow, place by place, at any zoom.
 - Four World map views are renamed so the list names the same thing the same
   way: Seasonal rainfall (was Seasonal precipitation, beside Annual
   rainfall), Annual sunlight (Mean annual insolation), Annual evaporation
@@ -1438,18 +1437,11 @@ This note grows as the work lands.
 - The map key now has rows for capitals, regional centres and towns, and for
   trunk roads, roads and tracks, each drawn at its size on the map. You can
   leave any of them out of the key.
-- A region's Large map export no longer offers Peak heights, which did
-  nothing there: a region's map names its realms and towns, not its summits.
-  The World map and continents still offer it.
 - Building a continent or region no longer writes a deposits file into your
   world.
 - Measure on the World map no longer squeezes its distance reading into a
   column one word wide when the profile, viewshed and beacon tools appear:
   they now sit on their own line under it.
-- The World map has one way to compare two of its views: choosing a map
-  under Compare with in the Maps list now opens Split view with that map,
-  instead of laying a second, separate divider over the map beside Split
-  view's own.
 - When a continent or region map finishes building, Open the map in the
   build notice now opens that map, instead of taking you back to the World
   map it was built from, and the region list says the region map is ready.
@@ -1470,8 +1462,10 @@ This note grows as the work lands.
   Working map (was Child map: your notes, pins and routes on one area),
   Close-up (was Regional lens: a quick look, nothing kept), Detail preview
   (was HD region: finer ground while you look, nothing kept), Atlas plate
-  frame (was Atlas rectangle) and, in Create, Region world. The manual has a
-  new section, "Which closer map do I want?", comparing them.
+  frame (was Atlas rectangle: illustrated plates, no new terrain) and, in
+  Create, Region world (was A region). The command palette still finds a
+  tool by its old name: HD region, Regional lens or Child map. The manual
+  has a new section, "Which closer map do I want?", comparing them.
 - Region map here no longer frames open ocean at the whole world's zoom:
   there it asks you to click the land the region should frame. Its size
   choices and the region's card now use the units you chose in Settings.
@@ -1936,16 +1930,19 @@ This note grows as the work lands.
   a time or all at once. Suggestions are saved with the chapter, are never
   included in an export until you accept them, and Read shows the book as it
   would be with them accepted, with Show suggestions to see them marked.
-- Suggest mode now tracks more than typing and deleting: pressing Enter
-  proposes a new paragraph, Backspace or Delete across a paragraph break
-  proposes joining the two, wrapping paragraphs in a list proposes the list,
-  and words typed with an input method (Japanese, Chinese, Korean and
-  others) become a suggestion once you have chosen them. Accept and Reject
-  carry each one out or put it back.
-- Each suggestion remembers who made it and when. Type your name in the new
-  "Suggesting as" field on the Suggest bar (the book's author is used when
+- Suggest mode tracks more than typing and deleting: pressing Enter proposes
+  a new paragraph, Backspace or Delete across a paragraph break proposes
+  joining the two, wrapping paragraphs in a list or taking one out of a list
+  proposes that change, pasting paragraphs that hold a list proposes the
+  list too (so rejecting the paste takes it all away), and words typed with
+  an input method (Japanese, Chinese, Korean and others) become a suggestion
+  once you have chosen them. Accept and Reject carry each one out or put it
+  back.
+- Each suggestion remembers who made it and when, to the second. Type your
+  name in "Suggesting as" on the Suggest bar (the book's author is used when
   it is empty), and hover any suggestion to see what it is, who suggested it
-  and when.
+  and when; for a proposed paragraph the hover note shows only on its ¶ mark
+  and its proposed words.
 - Word counts, Insights and Checks no longer count text that is only
   suggested. Text proposed for removal is left out, and proposed new words
   are shown apart as "N suggested" in the status bar, on the Insights words
@@ -1953,12 +1950,6 @@ This note grows as the work lands.
 - The chapter list shows how many suggestions each chapter holds, and a
   Suggestions filter above it keeps only the chapters with suggestions to
   review.
-- In Suggest mode, taking a paragraph out of a list is now a suggestion you
-  can accept or reject, and pasting paragraphs that contain a list proposes
-  the list too, so rejecting the paste takes it all away.
-- Suggestions now record the time to the second, and hovering shows it. The
-  hover note for a proposed paragraph appears only on its ¶ mark and on the
-  proposed words, not anywhere in the paragraph.
 - Notes on the selected words are now comments: each says who wrote it and
   when, takes a thread of replies, and can be resolved (it folds away and
   its highlight goes) and reopened. Comments stay with the chapter, never
@@ -2032,10 +2023,6 @@ This note grows as the work lands.
   keeper") until you rename the token. Each press gives someone new, and
   Keep as a character page writes theirs into the linked world's Compendium;
   the token then opens that page.
-- A scene's Foundry export now brings its tabletop along: every token at its
-  place and size (still hidden if you kept it hidden, the party friendly and
-  other creatures hostile) and every area you placed, as Foundry's own
-  circle, cone, line and rectangle templates.
 - A token on the campaign table (the party, an army, a fleet) can carry days
   of supplies. Each day the clock moves on uses one; when someone runs out,
   the clock says who and their supplies turn red. Leave it blank not to
@@ -2105,8 +2092,6 @@ This note grows as the work lands.
   place, the finest one first.
 - A starting scene layout no longer selects every object it adds, so you can
   see the result at once.
-- A scene's Foundry download now carries its hotspots as map notes under
-  their labels, ready to link to journals.
 - Scene Studio's status messages (saving, importing, exporting for a
   tabletop, scene links) now follow your interface language.
 - Open tabletop no longer seems to sit over the bottom of the campaign
@@ -2267,8 +2252,6 @@ This note grows as the work lands.
   wall, A area, B brush, E erase, L light.
 - "Light every fire" puts a light of the right kind and reach on every
   campfire, brazier and fireplace in a scene that has none yet.
-- Exporting a Foundry module takes about half as long, with the same
-  contents.
 - Scene lights stop at walls: a torch lights its own room and not the one
   behind the wall, a closed door keeps its light in and an open one lets it
   through, in Scene Studio, the rendered picture and every export.
@@ -2278,9 +2261,6 @@ This note grows as the work lands.
   grid so floors drawn side by side meet without a seam. The Brush can paint
   with any of these textures, and any texture on a shape can now repeat at a
   size you choose instead of stretching once across it.
-- The Foundry export from Scene Studio comes as a ZIP holding the scene and
-  its picture: unpack it into Foundry's Data folder, import the scene, and
-  it opens with its map already set as the background.
 - Moving or deleting a door by hand redraws the room's walls: the old
   doorway closes and a door set across another wall opens it, in one undo
   step.
@@ -2305,27 +2285,27 @@ This note grows as the work lands.
   bedrooms, two cells, a kitchen and a pantry" lays seven rooms furnished
   for those uses, and "a keep with a throne room and two damp cells" lays
   the throne room and both cells.
-- The Foundry export from Scene Studio is now a Foundry module holding the
-  one scene: unzip it into Foundry's Data/modules folder, enable it in your
-  world and import the scene from Module Settings. It arrives with its
-  picture as the background, its walls, doors, lights, tokens and areas, and
-  a journal behind each hotspot note; exporting the same scene again updates
-  the same module.
+- The Foundry export from Scene Studio is a Foundry module holding the one
+  scene: unzip it into Foundry's Data/modules folder, enable it in your
+  world and choose Import CartoVox scene in Module Settings. The scene opens
+  with its picture as the background and brings its walls, doors and lights,
+  every token at its place and size (still hidden if you kept it hidden, the
+  party friendly and other creatures hostile), every area as Foundry's own
+  circle, cone, line or rectangle template, and each hotspot as a map note
+  under its label with a journal behind it. Exporting the same scene again
+  updates the same module.
 - Stairs and trapdoors can link the floors of a scene: select one, choose
   under "Leads to" the stairs on another floor it joins, and the pair stay
   linked. On the tabletop, a token moved onto a linked stair goes to the
   other floor and stands on its partner, keeping its hit points, conditions
   and initiative, and you are told which floor it went to.
-- A one-scene Foundry module's import menu and dialog now say "Import
-  CartoVox scene" and "Import scene" instead of the world module's wording,
-  and its read-me names the same menu.
 - The campaign's Today card and session prep now say "Where the party
   stands" rather than "Where The party stands".
 - On the tabletop, Add token puts each new token in the next free square
   beside the middle of the map, so a second token no longer hides exactly
   under the first.
 - A tabletop opened from a campaign keeps its world when you follow Create
-  or import a scene or Scene library, so Scene maps offers that world's own
+  or import a scene or All scenes, so Scene maps offers that world's own
   settlements and scenes.
 - The tabletop's drop-down lists now show the same arrow as the rest of
   CartoVox.
@@ -2414,8 +2394,6 @@ This note grows as the work lands.
   rainforest's rain now runs off, as on Earth, against two fifths before,
   and rainforest rivers run fuller. The deep interiors' rain is about 5%
   lower.
-- A region map's great rivers now run where the World map draws them, while
-  its smaller streams are still the region's own.
 - Warm ocean currents along the western shores of the oceans, like the Gulf
   Stream and the Kuroshio, no longer fade where the trade winds turn into
   the westerlies, around 30–35°. They now run as strongly there as either
@@ -2516,18 +2494,16 @@ This note grows as the work lands.
 ## Speed and memory
 
 - Worlds build faster at every size, with every map and number they save
-  exactly as before: the land's noise, the climate's smoothing, its look-
-  ahead over mountains and its ocean-current tracing, and the sweeps that
-  find lakes and basins for the rivers now run as compiled code, and the
-  search that sizes the continents no longer repeats its distance work.
+  exactly as before: the land's noise, the climate's smoothing, its rain,
+  the mixing of its air, its look-ahead over mountains and its ocean-current
+  tracing, and the sweeps that find lakes and basins for the rivers now run
+  as compiled code; the search that sizes the continents no longer repeats
+  its distance work, the soil's water year does less work, and the two
+  caches that let a later rebuild start part-way are written side by side at
+  the end of a build.
 - The city builder names a large city's streets and quarters sooner: each
   request reads the world once instead of three times, and the names'
   pronunciations are worked out faster.
-- Worlds build faster again, with every map and number they save exactly as
-  before: the climate's rain and the mixing of its air now run as compiled
-  code, the soil's water year does less work, and the two caches that let a
-  later rebuild start part-way are written side by side at the end of a
-  build.
 - A small sculpt stroke's local rebuild finishes sooner: the climate around
   the edit is now solved with the same compiled code as the whole planet's.
 - Switching the World map to Maritime accessibility no longer waits seconds
@@ -2555,12 +2531,8 @@ This note grows as the work lands.
 - Panning and zooming the World map do less work on every frame: the
   tooltips, the layout choices and the World panel's tools now look again
   only when something they show has changed.
-- The Library opens with less of the app frozen at start-up.
 - A long session of switching map views no longer leaves more and more work
   attached to the map picture.
-- A small edit no longer redraws the whole illustrated atlas: atlas plates
-  the edit does not reach are kept, so a sculpt on one region rebuilds in a
-  fraction of the time.
 - Opening a world is quicker: the app asks the server for about a quarter of
   what it used to (a Quick world's record fell from 12.7 MB to 3 MB, its
   lore no longer sent twice), and a world's markets and trade are read the
@@ -2602,36 +2574,30 @@ This note grows as the work lands.
   from the last build wherever the edit did not reach, and the final checks
   read the world's summary and river network once instead of a dozen times.
   What every rebuild saves is exactly what it saved before.
-- The Library loads less at startup: the map aids, the map catalogue, the
-  Compendium's pages and the Write and Compendium layouts now load when you
-  first open the World, the Compendium or Write, so the app starts with
-  about 375 KB less script and room to grow before 1.0.
+- The Library opens with less of the app frozen at start-up: the map aids,
+  the map catalogue, the Compendium's pages and the Write and Compendium
+  layouts now load when you first open the World, the Compendium or Write,
+  so the app starts with about 375 KB less script.
 - The app's local service is ready sooner at launch: it no longer prepares
   every part of itself before answering, only what the first screen asks
   for, and the rest the first time you use it.
 - A new world is ready sooner: on the machine we measure on, a Quick build
-  of the starter brief takes about 34 seconds, against about 37 seconds
-  before this round and 46 seconds in Delta V15, and a Full build about 112
-  seconds against 115 (Delta V15: about 2½ minutes). Roads, sea lanes and
-  mountain-pass detours are found several times faster, landmasses, ranges
-  and lakes are counted faster, the check that keeps a new name from looking
-  like an older one is quicker, and the coats of arms are painted while the
-  city maps are drawn instead of afterwards. Every world comes out exactly
-  as before.
+  of the starter brief takes about 33 seconds against 46 in Delta V15, and a
+  Full build about 112 seconds against about 2½ minutes. Roads, sea lanes
+  and mountain-pass detours are found several times faster, landmasses,
+  ranges and lakes are counted faster, the check that keeps a new name from
+  looking like an older one is quicker, city maps and coats of arms are
+  drawn while the data maps are, the checks on a finished world run while it
+  is saved for the next rebuild, and the dunes' wind table is worked out
+  while the climate is solved. Coats of arms are saved about eight times
+  faster, as slightly larger pictures that look exactly the same. Every
+  world comes out exactly as before, the most memory a Quick build needs is
+  no higher, and Low memory still does one thing at a time.
 - The Library appears sooner when CartoVox starts, about a fifth faster:
   Create's description, candidates and Advanced settings, and the map's pan,
   zoom and key, now load once the Library is on screen instead of before it.
   Your unsaved Advanced changes are restored exactly as before, and Create
   opens on them straight away.
-- A new world is ready a little sooner again: on the machine we measure on,
-  a Quick build of the starter brief takes about 33 seconds, against about
-  36 seconds before this round. City maps are drawn while the data maps are,
-  the checks on a finished world run while it is being saved for the next
-  rebuild, and the dunes' wind table is worked out while the climate is
-  solved. Coats of arms are saved about eight times faster, as slightly
-  larger pictures that look exactly the same. Every world comes out exactly
-  as before, and the most memory a Quick build needs is no higher; Low
-  memory still does one thing at a time.
 - Rivers are drawn in about half the time when a world is built: the fine
   arithmetic of every bend now runs in the app's compiled helper, and every
   river comes out exactly as before.
@@ -2646,22 +2612,20 @@ This note grows as the work lands.
 - Moving a world to the Trash names the world in the question and says, in
   your language, that it can be restored for 30 days; the Trash says plainly
   how long it keeps worlds and unfinished builds.
-- Renaming a world from its Library card shows a small spinner on the pencil
-  button instead of "Renaming…" spilling over the buttons beside it.
-- Library cards can be duplicated: Duplicate makes a full copy of the world,
+- Duplicate, in a Library card's More menu, makes a full copy of the world,
   every map, book and edit, as "Name (copy)", a world of its own that you
   can rename and change without touching the original.
-- Library cards can be archived: an archived world leaves the main list and
-  Continue but keeps every file, and Show › Archived lists it with a Restore
-  button beside Open that puts it back. Unlike the Trash, nothing is ever
-  removed from the archive.
-- The Library's ways to start now include "A region of my own" and "A disc
-  world" beside Generate, Import, Draw and Deep Time, so you no longer have
-  to find them inside Create.
-- Every world card in the Library has a new "Build another like this". It
-  loads that world's land shape, planet, description and settings into
-  Create, without its seed, so your next search finds new worlds built the
-  same way. For an imported or drawn world it brings the same map again.
+- Archive, in the same menu, puts a world on the Archived shelf: it leaves
+  the main list and Continue but keeps every file, and Show › Archived lists
+  it with a Restore button beside Open that puts it back. Unlike the Trash,
+  nothing is ever removed from the archive.
+- The Library's ways to start now include "A region as its own world" and "A
+  disc world" beside Generate, Import, Draw and Deep Time, so you no longer
+  have to find them inside Create.
+- Build another like this, in every Library card's More menu, loads that
+  world's land shape, planet, description and settings into Create, without
+  its seed, so your next search finds new worlds built the same way. For an
+  imported or drawn world it brings the same map again.
 - After loading a world recipe, the notice now says "Complete" instead of
   "Nothing here yet".
 - Replicate this world works again for every world: CartoVox copies the
@@ -2669,9 +2633,9 @@ This note grows as the work lands.
   small worlds had outgrown. A world without saved rivers, settlements and
   lore is copied as terrain, and the confirmation says those are simulated
   again.
-- A Library card keeps Open, Update, More and Delete on one row; Rename,
-  Duplicate, Archive, Build another like this and Show folder are in its
-  More menu, which works from the keyboard.
+- A Library card keeps Open, Update, More and Delete on one row, so nothing
+  spills onto a second line; Rename, Duplicate, Archive, Build another like
+  this and Show folder are in its More menu, which works from the keyboard.
 - In the World collection, the action that packs a world into a verified
   backup and moves it to the Trash is now called Back up and remove, so
   Archive only ever means the Library's Archived shelf.
@@ -2790,8 +2754,8 @@ This note grows as the work lands.
   another window or tab now sends a system notification; clicking it brings
   CartoVox back. The desktop app keeps showing the build's progress in its
   window title instead.
-- Go anywhere finds a tool first by its own name: "Weather" opens the
-  Sculptor's Weather brush, "Weather year" the weather year.
+- The command palette finds a tool first by its own name: "Wear" opens the
+  Sculptor's Wear brush (so does "weathering"), "Weather" the weather year.
 - The Name forge and Trade flows show their own icons in the map's Tools
   grid.
 - Simulation health and the Planet Advisor name every finding in plain
@@ -2866,12 +2830,13 @@ This note grows as the work lands.
   command palette and on Ctrl (or Cmd) with +, − and 0 on Windows, Linux and
   Mac alike, not only in the Mac menu bar.
 - Searching the command palette for "compare" now finds Split view, the
-  World map's side-by-side comparison, and "terrain detail" finds HD region.
+  World map's side-by-side comparison, and "terrain detail" finds Detail
+  preview.
 - In Settings, CartoVox Dark and Parchment Light now name their colours
   under their titles, as the other themes do.
-- Tools shown (Essentials or Everything) is chosen in one place, App
-  settings › Workspace & layout; the Layout panel says which is on and takes
-  you there.
+- Tools shown (Essentials or Everything) has one home, App settings ›
+  Workspace & layout: the Layout panel now says which is on and takes you
+  there instead of offering a second switch.
 - The theme picker's Follow system line ("Currently Parchment Light") now
   appears in your interface language.
 
