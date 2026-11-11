@@ -2256,6 +2256,23 @@ def _cells_in(path: Any, reach: np.ndarray) -> Optional[np.ndarray]:
     return cells if reach[rows, cells[:, 1] % reach.shape[1]].any() else None
 
 
+def _rivers_in(hydro: Any, names: Mapping[str, Any], reach: np.ndarray) -> List[Any]:
+    """The named rivers a plate over ``reach`` can letter: each course that
+    touches it, its number (world/river_courses.py ``numbered_courses``, with
+    the kept ``feature_order``) and its names on both banks."""
+    from .river_courses import course_stretches, numbered_courses
+    order = (names.get("feature_order") or {}).get("rivers")
+    named = names.get("rivers") or {}
+    far = names.get("rivers_far") or {}
+    rows = []
+    for number, course in numbered_courses(hydro, order):
+        cells = [np.asarray(path, dtype=np.int64).reshape(-1) for path in course_stretches(hydro, course)]
+        cells = np.concatenate(cells) if cells else np.zeros(0, dtype=np.int64)
+        if cells.size and reach.ravel()[np.clip(cells, 0, reach.size - 1)].any():
+            rows.append([number, named.get(f"R{number}"), far.get(f"R{number}")])
+    return rows
+
+
 def plate_reach_digest(plate: Mapping[str, Any], grid: Any, cfg: Any, sim: Any,
                        names: Mapping[str, Any], shown_lakes: Any) -> str:
     """What one plate is drawn from inside its widened frame, as a digest.
@@ -2325,8 +2342,15 @@ def plate_reach_digest(plate: Mapping[str, Any], grid: Any, cfg: Any, sim: Any,
                   for site in names.get("lake_sites") or []
                   if isinstance(site, Mapping) and at(site.get("row"), site.get("col"))],
         **{kind: names.get(kind) for kind in (
-            "world", "continents", "ranges", "rivers", "rivers_far", "ocean_sites",
-            "water_sites", "feature_order")},
+            "world", "continents", "ranges", "ocean_sites", "water_sites")},
+        # A river's name only where the plate can letter it: the courses that
+        # touch it, by the number each is named under now. Fed whole, the
+        # renumbering a local rebuild makes round its edit (two ranks
+        # swapped, a lake's order) reached every plate, and no plate was
+        # ever kept: a small sculpt redrew the whole atlas.
+        "rivers": _rivers_in(hyd, names, reach),
+        "feature_order": {bucket: order for bucket, order in (names.get("feature_order") or {}).items()
+                          if bucket not in ("rivers", "lakes")},
     }
     powers = names.get("powers") or {}
     reaches = []

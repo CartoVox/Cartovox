@@ -511,6 +511,27 @@ def test_a_local_rebuild_keeps_a_plate_only_while_its_own_ground_and_names_hold(
     assert digest() != base
 
 
+def test_a_river_renumbered_away_from_a_plate_keeps_it():
+    """A local rebuild renumbers the rivers round its edit (two ranks swap,
+    feature_order says so): a plate those rivers never cross is kept, and a
+    river it letters, renamed or renumbered, draws it again."""
+    grid, cfg, region, world, names, _fantasy = _plates_world()
+    sim = _reach_world(grid)
+    flat = lambda cells: [r * grid.w + c for r, c in cells]  # noqa: E731
+    # One river across the coast's sheet, two far from it.
+    sim.hyd.rivers = [{"path": flat([(70, 226), (70, 230), (70, 234)]), "drainage_km2": 9000.0},
+                      {"path": flat([(150, 5), (150, 9)]), "drainage_km2": 5000.0},
+                      {"path": flat([(140, 5), (140, 9)]), "drainage_km2": 4000.0}]
+    names = dict(names, rivers={"R1": "Coastwater", "R2": "Farwater", "R3": "Fenwater"})
+    digest = lambda n: checkpoint.plate_reach_digest(region, grid, cfg, sim, n, None)  # noqa: E731
+    base = digest(names)
+    swapped = dict(names, rivers={"R1": "Coastwater", "R2": "Fenwater", "R3": "Farwater"},
+                   feature_order={"rivers": [0, 2, 1], "lakes": [1, 0]})
+    assert digest(swapped) == base
+    assert digest(dict(names, rivers={"R1": "Shorewater", "R2": "Farwater", "R3": "Fenwater"})) != base
+    assert digest(dict(names, feature_order={"rivers": [1, 0, 2]})) != base
+
+
 def test_a_plate_reads_only_the_story_inside_it():
     grid, cfg, region, world, names, fantasy = _plates_world()
     fingerprint = lambda plate, n, f: checkpoint.plate_fingerprint(plate, grid, n, f)  # noqa: E731
