@@ -257,6 +257,20 @@ orders those tuples; the estimate is the Python's haversine written out, with
 libm's `sqrt` and `asin`, the functions CPython's `math` module calls. A
 search with an edge multiplier stays in Python.
 
+## Labels and the name screen (Delta V16, third round)
+
+Flood version 2 adds `cvx_label4`, the stack fill of
+`analysis._label_components` that numbers a mask's four-connected pieces
+(landmasses, ranges, lakes, deserts): starts in flat order, cells listed and
+their areas added in pop order, neighbours pushed south, north, east, west,
+longitude wrapping and latitude not. A separate family, `cvx_names_version`
+(`world/name_kernel.py`, `ATLAS_NAME_KERNEL=0` forces NumPy), carries
+`cvx_names_screen`, the name forge's look-alike screen
+(`naming._SimilarityScreen.candidates`): the letter-count bound on the edit
+distance and the double budget `floor((1 - t) * longest + 1e-9) + 1`, so the
+same names pass. `tests/test_flood_kernel.py` and `tests/test_name_kernel.py`
+compare both ways; both are in the library's self-check.
+
 ## Build
 
 `desktop/build/build.py` compiles it for the build host before freezing, into
