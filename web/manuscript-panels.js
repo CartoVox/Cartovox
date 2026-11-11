@@ -125,7 +125,7 @@
 
     function renderPlan() {
       const chapter = view.chapter;
-      for (const id of [ids.planPov, ids.planSetting, ids.planLabels, ids.planSynopsis,
+      for (const id of [ids.planPov, ids.planSetting, ids.planLabels, ids.planPart, ids.planSynopsis,
                         ids.planNotes, ids.chapterStatus, ids.target,
                         ids.duplicateChapter]) {
         const control = el(id);
@@ -139,6 +139,7 @@
         setControlValue(ids.planPov, chapter.pov || '');
         setControlValue(ids.planSetting, chapter.setting || '');
         setControlValue(ids.planLabels, (chapter.labels || []).join(', '));
+        setControlValue(ids.planPart, chapter.part || '');
         setControlValue(ids.planSynopsis, chapter.synopsis || '');
         setControlValue(ids.planNotes, chapter.notes || '');
       }
@@ -178,6 +179,7 @@
         pov: String(el(ids.planPov)?.value || ''),
         setting: String(el(ids.planSetting)?.value || ''),
         labels: String(el(ids.planLabels)?.value || '').split(',').map(row => row.trim()).filter(Boolean),
+        part: String(el(ids.planPart)?.value || '').trim(),
         synopsis: String(el(ids.planSynopsis)?.value || ''),
         notes: String(el(ids.planNotes)?.value || ''),
       };
@@ -889,7 +891,7 @@
       listen(el(ids.target), 'change', event => {
         setChapterTarget(event?.target?.value);
       });
-      for (const id of [ids.planPov, ids.planSetting, ids.planLabels, ids.planSynopsis, ids.planNotes]) {
+      for (const id of [ids.planPov, ids.planSetting, ids.planLabels, ids.planPart, ids.planSynopsis, ids.planNotes]) {
         listen(el(id), 'input', () => { scheduleDetailsSave(); });
       }
       listen(el('manuscript-edit-cover'), 'click', async () => {

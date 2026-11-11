@@ -79,7 +79,7 @@
     line_height: '1.65', measure: 'normal', paragraphs: 'spaced', page_margin: 'normal', header: 'author-title',
     footer: 'page', page_size: 'letter', page_gutter: 'none', keep_lines: '2', chapter_numbers: true, opening: 'plain', scene_break: 'stars',
     copyright: '', dedication: '', acknowledgements: '', about_author: '', contents_page: false,
-    copyright_notice: false, language: 'auto', dramatis_personae: false,
+    copyright_notice: false, publication_date: '', language: 'auto', dramatis_personae: false,
     ...Design.defaults,
   });
   /* Front and back matter pages, in print order (world/manuscript/base.py
@@ -454,13 +454,50 @@
     return BOOK_LANGUAGES.includes(interfaceLanguage) ? interfaceLanguage : 'en';
   }
 
+  /* The book's fixed publication date (YYYY-MM-DD), or null for "the day
+     it is printed"; book_language.publication_day is the same rule. */
+  function publicationDay(style) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(style?.publication_date || ''));
+    if (!match) return null;
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  function roman(number) {
+    let out = '';
+    let rest = Math.max(0, Math.floor(Number(number) || 0));
+    for (const [value, letters] of [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'],
+      [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]) {
+      while (rest >= value) { out += letters; rest -= value; }
+    }
+    return out;
+  }
+
+  /* For each chapter the Part it opens ({ number, label, title }) or null.
+     A chapter row's `part` is the title of a Part beginning there; Parts
+     are numbered in book order, "Part II" in the book's language
+     (book_language.book_parts is the same rule). */
+  function bookParts(chapters, say = english) {
+    let number = 0;
+    return (chapters || []).map(row => {
+      const title = String(row?.part || '').trim();
+      if (!title) return null;
+      number += 1;
+      return { number, label: say('Part {number}', { number: roman(number) }), title };
+    });
+  }
+
+  function partLine(part) {
+    return part.title ? `${part.label}: ${part.title}` : part.label;
+  }
+
   function longDate(date, say = english) {
     return say(MONTH_KEYS[date.getMonth()], { day: date.getDate(), year: date.getFullYear() });
   }
 
   /* The copyright page: the standard notice when the book asks for it,
      then the author's own lines. */
-  function copyrightText(style, say = english, date = new Date()) {
+  function copyrightText(style, say = english, date = publicationDay(style) || new Date()) {
     const own = String(style?.copyright || '').trim();
     if (!style?.copyright_notice) return own;
     const author = String(style.author || '').trim();
@@ -548,7 +585,9 @@
     // the first chapter page reads the "start at" number however many of
     // them come first, as the Word export's own front section does.
     const rules = [page('atlas-ms-title', 'none', 'none', `counter-increment: page ${start - 1};`),
-      page('atlas-ms-matter', 'none', 'none', 'counter-increment: page 0;')];
+      page('atlas-ms-matter', 'none', 'none', 'counter-increment: page 0;'),
+      // A Part's title page counts but prints no furniture.
+      page('atlas-ms-part', 'none', 'none')];
     book.chapters.forEach((row, index) => {
       const chapter = chapterHeading(row, index, style, say);
       const values = runningText(book, style, chapter);
@@ -624,6 +663,10 @@
     frontPageNames,
     bookLanguage,
     copyrightText,
+    publicationDay,
+    roman,
+    bookParts,
+    partLine,
     matterText,
     longDate,
     BOOK_LANGUAGES,

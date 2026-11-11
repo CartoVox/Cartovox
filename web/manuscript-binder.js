@@ -12,7 +12,11 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptBinderModule(Text) {
   'use strict';
 
-  const { wordCount, formatWords, STATUS_LABELS } = Text;
+  const { wordCount, formatWords, STATUS_LABELS, bookParts, partLine } = Text;
+  // The interface's words where a catalogue is loaded: a Part divider's
+  // "Part II" reads in the app's language.
+  const say = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   function create(ctx) {
     const { view, ids, hub, deps, el, listen, setHtml } = ctx;
@@ -741,7 +745,11 @@
       // The active row is the pane being written in; the chapter open in
       // the other pane is marked too, and offers no second copy of itself.
       const beside = hub.otherChapterFile ? hub.otherChapterFile() : null;
+      const parts = bookParts(rows, say);
       setHtml(list, rows.map((row, index) => {
+        // A chapter that opens a Part has the Part's divider above it.
+        const divider = parts[index]
+          ? `<li class="manuscript-part-divider" role="presentation">${escapeHtml(partLine(parts[index]))}</li>` : '';
         const active = view.chapter && view.chapter.chapter === row.file;
         const inOther = beside === row.file;
         const live = hub.liveWordCount ? hub.liveWordCount(row.file) : null;
@@ -749,7 +757,7 @@
         const target = Number(row.target_words || 0);
         const progress = target ? Math.min(100, Math.round(words / target * 100)) : 0;
         const labels = (row.labels || []).slice(0, 3);
-        return `<li data-chapter-row="${escapeHtml(row.file)}" data-colour="${escapeHtml(hub.colourOf?.(row.colour) || '')}"><button type="button" class="manuscript-chapter${active ? ' active' : ''}${inOther ? ' beside' : ''}"
+        return `${divider}<li data-chapter-row="${escapeHtml(row.file)}" data-colour="${escapeHtml(hub.colourOf?.(row.colour) || '')}"><button type="button" class="manuscript-chapter${active ? ' active' : ''}${inOther ? ' beside' : ''}"
             data-chapter="${escapeHtml(row.file)}" aria-current="${active ? 'true' : 'false'}" draggable="true"
             title="${inOther ? 'Open beside the chapter you are writing; click to write in it' : 'Drag to reorder, or Alt+Up / Alt+Down'}">
           <span class="manuscript-chapter-index">${index + 1}</span>

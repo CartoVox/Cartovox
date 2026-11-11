@@ -482,7 +482,7 @@ def test_planning_search_replace_scene_and_style_share_the_open_chapter():
     """)
     assert result["details"] == {
         "pov": "Mara", "setting": "Salt Gate", "labels": ["Act I", "reveal"],
-        "synopsis": "The gate opens.", "notes": "Check the tide.",
+        "synopsis": "The gate opens.", "notes": "Check the tide.", "part": "",
     }
     assert result["found"] == 2 and 'data-search-chapter="One"' in result["searchMarkup"]
     assert result["replacements"] == 2

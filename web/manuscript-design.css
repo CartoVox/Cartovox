@@ -22,12 +22,19 @@
 .manuscript-matter-dedication p { margin: 6em auto 0; max-width: 28em; text-align: center; font-style: italic; }
 .manuscript-matter-contents ol { margin: 0 auto; padding: 0; max-width: 30em; list-style: none; }
 .manuscript-matter-contents li { margin: 0 0 0.55em; }
+.manuscript-matter-contents .ms-contents-part { margin-top: 1.2em; font-weight: 600; }
+/* A Part's title page: its label and title alone, a third of the way down. */
+.manuscript-part-page { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 24em; text-align: center; }
+.manuscript-part-page .manuscript-part-label { margin: 0; font-family: var(--ms-heading-font, Georgia, serif); letter-spacing: .08em; }
+.manuscript-part-page .manuscript-part-title { margin: 1em 0 0; font-style: italic; font-size: 1.25em; text-indent: 0; overflow-wrap: anywhere; }
 #manuscript-read-pages .ms-contents-link, #manuscript-print-content .ms-contents-link { min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 #manuscript-read-pages .ms-contents-link:hover { text-decoration: underline; text-underline-offset: .15em; }
 .manuscript-page-title > .ms-cover { position: absolute; inset: 0; }
 .manuscript-page-body, .manuscript-prose { text-align: var(--ms-align, left); }
 .manuscript-page .manuscript-page-chapter { text-align: var(--ms-heading-align, center); }
 .ms-running-preview { font: 12px/1.4 Georgia, serif; color: var(--page-ink-3); overflow-wrap: anywhere; }
+.ms-running-facing { display: flex; justify-content: space-between; gap: var(--space-4); }
+.ms-running-facing > span { min-width: 0; }
 .ms-running-header { border-bottom: 1px solid var(--page-rule); padding-bottom: var(--space-3); margin-bottom: var(--space-5); }
 .ms-running-footer { border-top: 1px solid var(--page-rule); padding-top: var(--space-3); margin-top: 36px; }
 .manuscript-page-break { display: block; text-align: center; border-top: 1px dashed var(--line-strong); margin: 2em 0; padding-top: .5em; color: var(--ink-3); font: var(--text-sm)/1.4 var(--sans); user-select: none; }
@@ -64,6 +71,7 @@
 
   #manuscript-print-content .ms-running-preview { display: none; }
   #manuscript-print-content .manuscript-matter { break-before: page; }
+  #manuscript-print-content .manuscript-part-page { break-before: page; break-after: page; min-height: calc(var(--ms-page-height) - 2 * var(--ms-page-margin) - 2px); }
   #manuscript-print-content .manuscript-page-title { position: relative; padding: 0; height: calc(var(--ms-page-height) - 2 * var(--ms-page-margin) - 2px); min-height: 0; }
   #manuscript-print-content .ms-cover { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   #manuscript-print-content .manuscript-page-break { break-before: page; border: 0; margin: 0; padding: 0; height: 0; font-size: 0; }

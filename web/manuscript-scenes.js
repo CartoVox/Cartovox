@@ -19,7 +19,11 @@
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
-  const { chapterScenes, nextSceneId, sceneLabel, formatWords, STATUS_LABELS } = Text;
+  const { chapterScenes, nextSceneId, sceneLabel, formatWords, STATUS_LABELS, bookParts, partLine } = Text;
+  // The interface's words where a catalogue is loaded: a Part divider's
+  // "Part II" reads in the app's language.
+  const say = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const SCENE_FIELDS = Object.freeze(['title', 'pov', 'plotlines', 'characters', 'location', 'when', 'summary', 'day', 'hour', 'year', 'history_branch', 'travel_mode', 'travel_profile', 'travel_party_size', 'travel_season', 'chronology', 'journey_from_id']);
   const JOURNEY_DEFAULTS = Object.freeze({ travel_profile: 'balanced', travel_party_size: 4, travel_season: '', history_branch:'canon' });
   const searchWorld = World && World.searchWorld ? World.searchWorld : () => [];
@@ -650,14 +654,19 @@
       // The Outline's filter or saved collection (manuscript-planning.js):
       // a chapter with no scene left to show is left out while it is on.
       const filtered = Boolean(hub.outlineFiltering?.());
+      const parts = bookParts(book.chapters, say);
       const cards = book.chapters.map((row, chapterIndex) => {
+        // A Part's divider stands above the chapter that opens it, even
+        // when a filter leaves that chapter out.
+        const divider = parts[chapterIndex]
+          ? `<h3 class="ms-outline-part" data-outline-part="${escapeHtml(row.file)}">${escapeHtml(partLine(parts[chapterIndex]))}</h3>` : '';
         const active = view.chapter?.chapter === row.file;
         const all = (active ? scenes() : (Array.isArray(row.scenes) ? row.scenes : []))
           .map((scene, index) => ({ scene, index }));
         sceneCount += all.length;
         const kept = filtered ? all.filter(({ scene }) => hub.outlineMatches(scene, row)) : all;
         shownCount += kept.length;
-        if (filtered && !kept.length) return '';
+        if (filtered && !kept.length) return divider;
         const words = active ? Text.wordCount(view.text) : row.words;
         // A card's summary is written on the card itself, as on an index
         // card; the button above it still opens the scene.
@@ -669,7 +678,7 @@
             </button>
             <textarea class="ms-outline-note" rows="3" maxlength="4000" data-outline-summary="${escapeHtml(scene.id)}" data-outline-file="${escapeHtml(row.file)}" aria-label="Summary" placeholder="What happens, in a line or two" data-i18n-attrs="aria-label placeholder">${escapeHtml(scene.summary || '')}</textarea>
           </li>`).join('');
-        return `<section class="ms-outline-chapter${active ? ' active' : ''}" data-outline-section="${escapeHtml(row.file)}" data-colour="${escapeHtml(hub.colourOf?.(row.colour) || '')}">
+        return `${divider}<section class="ms-outline-chapter${active ? ' active' : ''}" data-outline-section="${escapeHtml(row.file)}" data-colour="${escapeHtml(hub.colourOf?.(row.colour) || '')}">
           <header>
             <button type="button" class="ms-outline-chapter-open" data-outline-chapter="${escapeHtml(row.file)}" draggable="true" title="Open the chapter, or drag it to move it" data-i18n-attrs="title">
               <span class="manuscript-chapter-index">${chapterIndex + 1}</span>

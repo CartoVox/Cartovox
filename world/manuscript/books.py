@@ -398,6 +398,11 @@ def set_chapter_details(world_dir: str, book: Any, chapter: Any,
             details.get("notes"), limit=MAX_NOTES_CHARS, multiline=True)
     if "labels" in details:
         row["labels"] = _normalise_labels(details.get("labels"))
+    if "part" in details:
+        # The chapter opens a Part of the book: a divider in the chapter
+        # list and the Outline, and a Part title page in Read and exports.
+        from .storage import clean_part
+        row["part"] = clean_part(details.get("part"))
     if "colour" in details:
         from .planning import clean_colour
         row["colour"] = clean_colour(details.get("colour"))

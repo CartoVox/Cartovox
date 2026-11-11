@@ -50,6 +50,49 @@ def chapter_heading(title: str, number: int, code: str) -> str:
     return words("Chapter {number}: {title}", code, number=number, title=title)
 
 
+def roman(number: int) -> str:
+    """``number`` in Roman numerals, as a Part is numbered: 4 is "IV"."""
+    out = ""
+    for value, letters in ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
+                           (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
+        count, number = divmod(number, value)
+        out += letters * count
+    return out
+
+
+def part_label(number: int, code: str) -> str:
+    """A Part's label in the book's language: "Part II", "Teil II"…"""
+    return words("Part {number}", code, number=roman(number))
+
+
+def book_parts(chapters: list[Mapping[str, Any]], code: str) -> list[dict[str, str] | None]:
+    """For each chapter, the Part it opens -- its label and title -- or None.
+
+    A chapter row's ``part`` is the title of a Part that begins there; the
+    Parts are numbered in book order. web/manuscript-text.js `bookParts` is
+    the same rule for the Read view.
+    """
+    out: list[dict[str, str] | None] = []
+    number = 0
+    for row in chapters:
+        title = str(row.get("part") or "").strip()
+        if not title:
+            out.append(None)
+            continue
+        number += 1
+        out.append({"label": part_label(number, code), "title": title})
+    return out
+
+
+def publication_day(style: Mapping[str, Any]) -> time.struct_time | None:
+    """The book's fixed publication date, when the author set one."""
+    value = str(style.get("publication_date") or "")
+    try:
+        return time.strptime(value, "%Y-%m-%d") if value else None
+    except ValueError:
+        return None
+
+
 def long_date(when: time.struct_time, code: str) -> str:
     """A date as a book prints it: "11 November 2026", "11. November 2026"…"""
     return words(_MONTHS[when.tm_mon - 1], code, day=when.tm_mday, year=when.tm_year)
@@ -61,7 +104,9 @@ def copyright_text(style: Mapping[str, Any], code: str, when: time.struct_time |
     own = str(style.get("copyright") or "").strip()
     if not style.get("copyright_notice"):
         return own
-    when = when or time.localtime()
+    # The edition's date is the book's own publication date when it has
+    # one, so every export of that edition prints the same notice.
+    when = when or publication_day(style) or time.localtime()
     author = str(style.get("author") or "").strip()
     first = (words("Copyright © {year} {author}", code, year=when.tm_year, author=author) if author
              else words("Copyright © {year}", code, year=when.tm_year))

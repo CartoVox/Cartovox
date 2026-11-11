@@ -208,6 +208,11 @@ def _normalise_labels(value: Any) -> list[str]:
 # Manifest
 # --------------------------------------------------------------------------
 
+def clean_part(value: Any) -> str:
+    """A Part's title as a chapter row keeps it: one line, bounded."""
+    return _clean_detail(value, limit=MAX_TITLE_CHARS)
+
+
 def _normalise_chapter(row: Mapping[str, Any]) -> dict[str, Any]:
     file = clean_title(row.get("file") or row.get("title"), what="Chapter")
     status = str(row.get("status") or DEFAULT_STATUS).strip().lower()
@@ -234,6 +239,8 @@ def _normalise_chapter(row: Mapping[str, Any]) -> dict[str, Any]:
         "notes": _clean_detail(
             row.get("notes"), limit=MAX_NOTES_CHARS, multiline=True),
         "labels": _normalise_labels(row.get("labels")),
+        # The title of the Part this chapter opens, "" when it opens none.
+        "part": clean_part(row.get("part")),
         # An author colour label's id (planning.py), "" for none.
         "colour": clean_colour(row.get("colour")),
         "scenes": normalise_scenes(row.get("scenes")),
@@ -405,6 +412,14 @@ def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[s
             if not low <= number <= high:
                 raise ManuscriptError(f"{key} must be between {low} and {high}")
             style[key] = number
+    if "publication_date" in incoming:
+        when = str(incoming.get("publication_date") or "").strip()
+        if when:
+            try:
+                time.strptime(when, "%Y-%m-%d")
+            except ValueError as exc:
+                raise ManuscriptError("Publication date must be a date like 2026-11-11") from exc
+        style["publication_date"] = when
     if "cover_image" in incoming:
         path = str(incoming["cover_image"] or "").strip()
         if path and not is_figure_path(path):

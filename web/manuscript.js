@@ -260,6 +260,7 @@
       planPov: 'manuscript-plan-pov',
       planSetting: 'manuscript-plan-setting',
       planLabels: 'manuscript-plan-labels',
+      planPart: 'manuscript-plan-part',
       planSynopsis: 'manuscript-plan-synopsis',
       planNotes: 'manuscript-plan-notes',
       planSave: 'manuscript-plan-save',

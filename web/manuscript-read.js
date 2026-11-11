@@ -15,7 +15,7 @@
 
   const { wordCount, formatWords, figureSrc, figureEmbeds, styleToCss, printStyles,
           chapterHeading, withoutTitleHeading, runningText, frontPageNames, PAGE_SIZES, SCENE_BREAK_MARKS, MATTER_PAGES,
-          bookLanguage, matterText: matterPageText } = Text;
+          bookLanguage, bookParts, partLine, matterText: matterPageText } = Text;
 
   // The reader's language where a catalogue is loaded (web/interface-language.js):
   // the Read view's own words, and the headings of the pages it adds.
@@ -223,7 +223,14 @@
       title.className = 'manuscript-page-chapter';
       title.textContent = say ? say('Contents') : 'Contents';
       const list = document.createElement('ol');
+      const parts = bookParts(book.chapters, say);
       book.chapters.forEach((row, index) => {
+        if (parts[index]) {
+          const part = document.createElement('li');
+          part.className = 'ms-contents-part';
+          part.textContent = partLine(parts[index]);
+          list.appendChild(part);
+        }
         const item = document.createElement('li');
         const link = document.createElement('button');
         link.type = 'button';
@@ -235,6 +242,48 @@
       });
       article.append(title, list);
       return article;
+    }
+
+    /* A Part's title page: its label and title alone, before the chapter
+       that opens it, as every export prints it. */
+    function partPage(part) {
+      const article = document.createElement('article');
+      article.className = 'manuscript-page manuscript-part-page';
+      article.style.page = 'atlas-ms-part';
+      const label = document.createElement('h2');
+      label.className = 'manuscript-part-label';
+      label.textContent = part.label;
+      article.appendChild(label);
+      if (part.title) {
+        const title = document.createElement('p');
+        title.className = 'manuscript-part-title';
+        title.textContent = part.title;
+        article.appendChild(title);
+      }
+      return article;
+    }
+
+    /* The header preview of a chapter page. A paperback's heads differ on
+       facing pages, so both are shown: the left-hand page's (the author)
+       and the right-hand page's. */
+    function runningLine(where, running, style) {
+      const line = document.createElement('div');
+      line.className = `ms-running-preview ms-running-${where}`;
+      line.style.textAlign = style[where + '_align'];
+      const shown = value => String(value || '').replaceAll('{page}', t('Page number'));
+      if (where !== 'header' || !running.verso) {
+        line.textContent = shown(running[where]);
+        return line;
+      }
+      line.classList.add('ms-running-facing');
+      for (const [side, value, name] of [['verso', running.verso, 'Left-hand pages'], ['recto', running.header, 'Right-hand pages']]) {
+        const half = document.createElement('span');
+        half.className = `ms-running-${side}`;
+        half.title = t(name);
+        half.textContent = shown(value);
+        line.appendChild(half);
+      }
+      return line;
     }
 
     function matterText(style, where, say) {
@@ -293,7 +342,9 @@
       if (style.contents_page && book.chapters.length) front.push(contentsPage(book, style, say));
       const names = frontPageNames(book, style);
       front.forEach((page, index) => { page.style.page = names[index] || 'atlas-ms-matter'; pagesHost.appendChild(page); });
+      const parts = bookParts(book.chapters, say);
       book.chapters.forEach((row, index) => {
+        if (parts[index]) pagesHost.appendChild(partPage(parts[index]));
         const article = document.createElement('article');
         article.className = 'manuscript-page manuscript-read-chapter';
         article.dataset.chapter = row.file;
@@ -306,12 +357,7 @@
         heading.textContent = chapterHeading(row, index, style, say);
         const running = runningText(book, style, heading.textContent);
         for (const where of ['header', 'footer']) {
-          if (!running[where]) continue;
-          const line = document.createElement('div');
-          line.className = `ms-running-preview ms-running-${where}`;
-          line.style.textAlign = style[where + '_align'];
-          line.textContent = running[where].replaceAll('{page}', t('Page number'));
-          article.appendChild(line);
+          if (running[where] || (where === 'header' && running.verso)) article.appendChild(runningLine(where, running, style));
         }
         article.appendChild(heading);
         const body = renderChapterBody(

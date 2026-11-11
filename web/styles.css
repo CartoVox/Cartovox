@@ -11641,6 +11641,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 #app .manuscript-chapter[draggable="true"] { cursor: grab; }
 #app .manuscript-chapter[draggable="true"]:active { cursor: grabbing; }
 .manuscript-chapter-empty { padding: var(--space-3); color: var(--ink-3); font-size: var(--text-sm); }
+.manuscript-part-divider { margin: var(--space-3) 0 var(--space-1); padding: 0 10px var(--space-1); border-bottom: 1px solid var(--line-strong); color: var(--ink-2); font-size: var(--text-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; overflow-wrap: anywhere; }
 .manuscript-chapter {
   width: 100%; display: grid; grid-template-columns: 24px minmax(0, 1fr);
   gap: 2px var(--space-2); align-items: center; text-align: left;

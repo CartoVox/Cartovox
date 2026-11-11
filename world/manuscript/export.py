@@ -27,7 +27,7 @@ from .base import (
 from ..sheet_files import png_bytes, png_name
 from ..writing_interchange import INLINE_MARKDOWN_RE, inline_markdown
 from .figures import figure_file, figure_options, is_figure_path
-from .book_language import book_language, chapter_heading, copyright_text, words
+from .book_language import book_language, book_parts, chapter_heading, copyright_text, words
 from . import storage
 from .storage import _book_dir, _inside, _load_manifest, _novels_root
 
@@ -92,6 +92,7 @@ def without_title_heading(markdown: str, titles: Iterable[str]) -> str:
 
 def _book_pages(book_dir: str, manifest: dict[str, Any]) -> list[dict[str, Any]]:
     pages = []
+    parts = book_parts(manifest["chapters"], book_language(manifest["style"]))
     for index, row in enumerate(manifest["chapters"], 1):
         path = os.path.join(book_dir, row["file"] + ".md")
         text = storage._read_text(path)
@@ -99,8 +100,18 @@ def _book_pages(book_dir: str, manifest: dict[str, Any]) -> list[dict[str, Any]]
         if manifest["style"].get("chapter_numbers"):
             title = chapter_heading(title, index, book_language(manifest["style"]))
         text = without_title_heading(text.strip(), (row["title"], title))
-        pages.append({"source": f"{row['file']}.md", "title": title, "markdown": text.strip() + "\n"})
+        page = {"source": f"{row['file']}.md", "title": title, "markdown": text.strip() + "\n"}
+        # A chapter that opens a Part carries it: every export prints the
+        # Part's title page before the chapter, and lists it in Contents.
+        if parts[index - 1]:
+            page["part"] = parts[index - 1]
+        pages.append(page)
     return pages
+
+
+def _part_line(part: dict[str, str]) -> str:
+    """A Part as one line, for a contents list: "Part II: The Road"."""
+    return f"{part['label']}: {part['title']}" if part.get("title") else part["label"]
 
 
 #: Kept under its old name for the package surface; the one definition lives
@@ -170,7 +181,9 @@ def _matter_html(key: str, heading: str, text: str) -> str:
 
 
 def _contents_html(pages: list[dict[str, Any]], href, code: str = "en") -> str:
-    rows = "".join(f'<li><a href="{href(index)}">{html.escape(page["title"], quote=False)}</a></li>'
+    rows = "".join((f'<li class="part">{html.escape(_part_line(page["part"]), quote=False)}</li>'
+                    if page.get("part") else "")
+                   + f'<li><a href="{href(index)}">{html.escape(page["title"], quote=False)}</a></li>'
                    for index, page in enumerate(pages, 1))
     heading = html.escape(words("Contents", code), quote=False)
     return f'<nav class="matter matter-contents"><h2>{heading}</h2><ol>{rows}</ol></nav>'
@@ -395,6 +408,8 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         front_pages.append(len(body))
         body.append(_docx_para(words("Contents", book_language(style)), "Heading1", f'<w:jc w:val="{style.get("heading_align", "center")}"/>'))
         for page in pages:
+            if page.get("part"):
+                body.append(_docx_para(_part_line(page["part"]), "", '<w:spacing w:before="240" w:after="120"/>'))
             body.append(_docx_para(page["title"], "", '<w:spacing w:after="120"/>'))
     # Each front page after the cover (or after the first, with no cover)
     # starts a new page; the section break then ends the last of them.
@@ -410,6 +425,13 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         notes = note_ids[index]
         opened = opening == "plain"
         if index:
+            body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
+        if page.get("part"):
+            # A Part's title page: its label and title alone on the page.
+            part = page["part"]
+            body.append(_docx_para(part["label"], "Title", '<w:jc w:val="center"/><w:spacing w:before="3600"/>'))
+            if part.get("title"):
+                body.append(_docx_para(part["title"], "Subtitle", '<w:jc w:val="center"/>'))
             body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
         body.append(_docx_para(page["title"], "Heading1", f'<w:jc w:val="{style.get("heading_align", "center")}"/>'))
         first = True
@@ -668,8 +690,14 @@ def _book_markdown(manifest: dict[str, Any], pages: Iterable[dict[str, Any]]) ->
     for _key, _heading, text in _matter(style, "front"):
         parts.extend(["", text])
     if style.get("contents_page") and pages:
-        parts.extend(["", "## " + words("Contents", code), ""] + [f"{index}. {page['title']}" for index, page in enumerate(pages, 1)])
+        parts.extend(["", "## " + words("Contents", code), ""])
+        for index, page in enumerate(pages, 1):
+            if page.get("part"):
+                parts.append(f"**{_part_line(page['part'])}**")
+            parts.append(f"{index}. {page['title']}")
     for page in pages:
+        if page.get("part"):
+            parts.extend(["", f"# {_part_line(page['part'])}"])
         parts.append("")
         parts.append(f"## {page['title']}")
         parts.append("")
@@ -862,6 +890,9 @@ aside.footnotes hr { border: 0; border-top: 1px solid #ccc; width: 30%; margin: 
 aside.footnotes li { margin-bottom: 0.5em; text-indent: 0; } a.fn-back { text-decoration: none; }
 .page-break { page-break-after: always; }
 p.scene-space { margin: 0.75em 0; }
+section.part { text-align: center; margin: 30vh 0 0; page-break-before: always; page-break-after: always; }
+section.part h1 { font-size: 1.6em; letter-spacing: 0.08em; } section.part p.part-title { text-indent: 0; font-size: 1.3em; font-style: italic; }
+nav.matter-contents li.part { font-weight: 600; margin-top: 1em; }
 section.cover { margin: 0; text-align: center; } section.cover img { max-width: 100%; max-height: 100vh; }
 section.matter, nav.matter { margin-top: 4em; } section.matter p, nav.matter li { text-indent: 0; }
 section.matter-copyright p { font-size: 0.85em; margin-bottom: 0.6em; }
@@ -871,6 +902,13 @@ nav.matter-contents ol { list-style: none; padding: 0; } nav.matter-contents li 
 section.opening-drop-cap p.opening::first-letter, section.opening-both p.opening::first-letter { float: left; font-size: 3.4em; line-height: 0.85; margin: 0.06em 0.08em 0 0; }
 section.opening-small-caps p.opening::first-line, section.opening-both p.opening::first-line { font-variant: small-caps; letter-spacing: 0.04em; }
 """
+
+
+def _part_html(part: dict[str, str], epub: bool = False) -> str:
+    """A Part's title page as XHTML."""
+    kind = ' epub:type="part"' if epub else ""
+    title = f'<p class="part-title">{html.escape(part["title"], quote=False)}</p>' if part.get("title") else ""
+    return f'<section class="part"{kind}><h1>{html.escape(part["label"], quote=False)}</h1>{title}</section>'
 
 
 def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_prefix: str = "../../") -> tuple[str, list[str]]:
@@ -898,6 +936,8 @@ def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_
         if style.get("chapter_numbers", True):
             chapter_title = chapter_heading(chapter_title, index, code)
         chapter_title = html.escape(chapter_title, quote=False)
+        if page.get("part"):
+            sections.append(_part_html(page["part"]))
         sections.append(f'<section class="chapter opening-{opening}" id="chapter-{index}"><h2>{chapter_title}</h2>\n{body}\n</section>')
     document = (f'<!DOCTYPE html>\n<html lang="{code}"><head><meta charset="utf-8"/>'
                 f'<title>{title}</title><style>{BOOK_CSS}</style></head><body>\n'
@@ -973,6 +1013,11 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
                 chapter_title = chapter_heading(chapter_title, index, code)
             chapter_title = html.escape(chapter_title, quote=False)
             name = f"chapter-{index:03d}.xhtml"
+            if page.get("part"):
+                part_name = f"part-{index:03d}.xhtml"
+                part_line = html.escape(_part_line(page["part"]), quote=False)
+                xhtml(part_name, part_line, _part_html(page["part"], epub=True))
+                nav.append(f'<li><a href="{part_name}">{part_line}</a></li>')
             archive.writestr(f"OEBPS/{name}", (
                 '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
                 + opens +

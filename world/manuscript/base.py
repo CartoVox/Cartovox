@@ -97,6 +97,9 @@ STYLE_DEFAULTS: dict[str, Any] = {
     # Front and back matter: pages around the chapters, written in Style.
     "copyright": "", "dedication": "", "acknowledgements": "", "about_author": "",
     "contents_page": False, "copyright_notice": False,
+    # The edition's fixed publication date (YYYY-MM-DD) for the copyright
+    # notice; "" prints the day of the export.
+    "publication_date": "",
     # A Dramatis personae page after the chapters: the character facts at the end.
     "dramatis_personae": False,
     "language": "auto",
