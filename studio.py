@@ -33,13 +33,14 @@ from studio_routes.transport import (
     vary_accept_encoding,
 )
 
-from studio_routes.actions import import_project_backup_upload
 from studio_routes.parsers import (
     BinaryResponse, FileResponse, JsonResponse,
 )
+# Route modules load on their first request (studio_routes/registry.py).
 from studio_routes.registry import (
-    dispatch_action_route, dispatch_exact_route, dispatch_history_route,
-    dispatch_job_route, dispatch_library_route, dispatch_world_action_route,
+    dispatch_action_route, dispatch_city_route, dispatch_collection_route,
+    dispatch_exact_route, dispatch_history_route, dispatch_job_route,
+    dispatch_library_route, dispatch_scene_route, dispatch_world_action_route,
     dispatch_world_export_route, dispatch_world_mutation_route,
     dispatch_world_read_route, dispatch_world_tool_route,
 )
@@ -890,18 +891,15 @@ class StudioHandler(BaseHTTPRequestHandler):
         if response is not None:
             return self._send_registered_response(response)
 
-        from studio_routes.collection import dispatch_collection_route
         response = dispatch_collection_route('GET', path)
         if response is not None:
             return self._send_registered_response(response)
 
-        from studio_routes.scenes import dispatch_scene_route
         response = dispatch_scene_route('GET', path, query=query,
                                         context={'render_job': render_job_snapshot})
         if response is not None:
             return self._send_registered_response(response)
 
-        from studio_routes.cities import dispatch_city_route
         response = dispatch_city_route('GET', path, query=query, worlds_root=worlds_dir())
         if response is not None:
             return self._send_registered_response(response)
@@ -990,6 +988,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             except OSError:
                 pass
             return self._send_json({"error": str(exc)}, 400)
+        from studio_routes.actions import import_project_backup_upload
         try:
             return self._send_registered_response(
                 import_project_backup_upload(upload_path, worlds_dir()))
@@ -1072,18 +1071,15 @@ class StudioHandler(BaseHTTPRequestHandler):
         return result
 
     def _post_adapters(self, path, body):
-        from studio_routes.collection import dispatch_collection_route
         response = dispatch_collection_route('POST', path, body=body, context={'with_idle': collection_if_idle})
         if response is not None:
             return self._send_registered_response(response)
 
-        from studio_routes.scenes import dispatch_scene_route
         response = dispatch_scene_route('POST', path, body=body,
             context={'render_job': render_job_snapshot, 'launch_render': _launch_render_job})
         if response is not None:
             return self._send_registered_response(response)
 
-        from studio_routes.cities import dispatch_city_route
         response = dispatch_city_route('POST', path, body=body, worlds_root=worlds_dir())
         if response is not None:
             return self._send_registered_response(response)

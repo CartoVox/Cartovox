@@ -118,3 +118,36 @@ def test_compatibility_handler_delegates_transport_policy_and_registry():
     assert "parse_content_length(self.headers)" in source
     assert "decode_json_object(self.rfile.read(content_len))" in source
     assert "resolve_world_directory(" in source
+
+
+def test_every_family_route_lies_under_the_prefixes_that_load_it():
+    import re
+    from studio_routes import registry
+    for family in registry.FAMILIES.values():
+        for table in family.tables:
+            for route in getattr(registry, table):
+                pattern = route[1] if isinstance(route, tuple) else route.pattern
+                literal = re.split(r"[{<(\[\\]", pattern)[0]
+                assert family.owns(literal), (family.module, pattern)
+    # Every exact adapter resolves.
+    assert all(callable(route.adapter) for route in EXACT_ROUTES)
+
+
+def test_the_server_imports_no_route_module_until_a_request_needs_it():
+    import subprocess
+    import sys
+    script = (
+        "import sys, studio\n"
+        "from studio_routes.registry import FAMILIES, EXACT_ROUTES, dispatch_exact_route\n"
+        "modules = {f'studio_routes.{f.module}' for f in FAMILIES.values()}\n"
+        "modules |= {'studio_routes.' + r.target.split(':')[0] for r in EXACT_ROUTES}\n"
+        "modules.discard('studio_routes.registry')\n"
+        "print(sorted(m for m in modules if m in sys.modules))\n"
+        "dispatch_exact_route('GET', '/api/health')\n"
+        "print('studio_routes.read' in sys.modules, 'studio_routes.jobs' in sys.modules)\n")
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True,
+                            cwd=Path(__file__).resolve().parents[1], timeout=120)
+    assert result.returncode == 0, result.stderr
+    loaded, after = result.stdout.strip().splitlines()
+    assert loaded == "[]"
+    assert after == "True False"
