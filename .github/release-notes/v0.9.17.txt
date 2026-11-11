@@ -753,6 +753,35 @@ This note grows as the work lands.
   equinoxes, festivals and the eclipses seen at the culture's homeland.
 - Every animated export (Deep Time, realm growth, Chronicle borders and the
   weather year) can now be saved as WebM as well as GIF and MP4.
+- The World map names the summits of its high ranges, each in the tongue
+  spoken there ("Mount Isazqar", "Tholgath Peak"), beside a small peak mark,
+  as you zoom in among the other names. A new "Peak heights" switch under
+  Text and symbols writes each summit's height after its name, in your
+  units. Whole-world large maps carry the summits and their marks too.
+- The World map also names its largest natural regions, the plains, forests
+  and uplands between the ranges, in spaced capitals, wherever the other
+  names leave room.
+- Names on the World map are sized by importance: the greatest ocean, river
+  or range is set larger than the lesser ones of its kind.
+- Names near the 180th meridian are no longer lost: a sea or land whose
+  middle lies on the map's edge has its name moved along until it is clear,
+  and names either side of the line keep apart.
+- Continent and region maps follow the World map's Shallows choice: soft
+  shallows, a flat sea or Ripple lines, with the ripples along every coast
+  as on the World map.
+- Ripple lines follow the coast you drew at deep zoom, keeping their spacing
+  from your line rather than the cells beneath it.
+- Large-map exports end shallow seas in the same soft shelf as the World
+  map, and follow the Shallows choice.
+- Ocean and sea names arch across their water in large-map exports as they
+  do on screen, set in the italic water lettering.
+- Each look letters its names on its own paper: Old paper, Parchment,
+  Vintage atlas and Ink and wash no longer set names on a cream sticker, and
+  exports of the dark looks letter pale names on a dark halo as the screen
+  does.
+- The relief key shows the sea as your Shallows choice paints it.
+- The Natural look's shallowest water is a shade deeper, so broad shelves
+  read as sea rather than a pale blotch.
 
 ## Writing, lore and history
 
