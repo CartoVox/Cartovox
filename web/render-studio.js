@@ -134,6 +134,8 @@
       let catalogPromise = null;
       let planVersion = 0;
       let previewVersion = 0;
+      // Where the preview stood before the larger preview borrowed it.
+      let previewHome = null;
       let renderVersion = 0;
       let listVersion = 0;
       let pollVersion = 0;
@@ -548,6 +550,39 @@
         return line;
       }
 
+      /* The larger preview: the same picture, moved beside the panel at the
+         size of the map stage, so the panel's controls stay in reach and the
+         furniture frames (render-recipes.js) follow it there. */
+      function previewStageOpen() {
+        const stage = doc.getElementById?.('render-preview-stage');
+        return Boolean(stage && !stage.hidden);
+      }
+
+      function openPreviewStage() {
+        const stage = doc.getElementById?.('render-preview-stage');
+        const body = doc.getElementById?.('render-preview-stage-body');
+        const image = doc.getElementById?.('render-preview-img');
+        if (!stage || !body || !image || image.classList.contains('hidden')) return;
+        previewHome = image.parentElement;
+        const panel = doc.getElementById('render-studio')?.getBoundingClientRect?.();
+        stage.style.left = panel?.right ? `${Math.round(panel.right + 12)}px` : '';
+        stage.hidden = false;
+        body.append(image);
+        recipes?.refreshFurnitureHandles?.();
+        doc.getElementById('btn-render-preview-stage-close')?.focus();
+      }
+
+      function closePreviewStage() {
+        const stage = doc.getElementById?.('render-preview-stage');
+        const image = doc.getElementById?.('render-preview-img');
+        if (!stage || stage.hidden) return;
+        stage.hidden = true;
+        const home = previewHome?.isConnected ? previewHome : doc.getElementById('render-task-view-export');
+        if (image && home) home.prepend(image);
+        recipes?.refreshFurnitureHandles?.();
+        doc.getElementById('btn-render-preview-large')?.focus();
+      }
+
       function revokePreview() {
         if (studio.previewUrl && objectUrl?.revokeObjectURL) {
           objectUrl.revokeObjectURL(studio.previewUrl);
@@ -593,7 +628,11 @@
           image.dataset.objectUrl = url;
           image.src = url;
           image.classList.remove('hidden');
-          if (!context.sceneOnly) {
+          doc.getElementById?.('btn-render-preview-large')?.classList.remove('hidden');
+          if (!context.sceneOnly && previewStageOpen()) {
+            // The larger preview keeps the picture it is showing.
+            doc.getElementById('render-preview-stage-body')?.append(image);
+          } else if (!context.sceneOnly) {
             const target = doc.getElementById(destination === 'look' ? 'render-art-direction-preview' : 'render-task-view-export');
             if (target) target.prepend(image);
           }
@@ -1058,6 +1097,8 @@
         setupTasks(panel);
         listen(panel, 'toggle', () => {
           if (panel.open) open();
+          // Render Studio closing takes its larger preview with it.
+          else closePreviewStage();
         });
         listen(doc.getElementById?.('render-resolution'), 'change', event => {
           const before = payload();
@@ -1092,6 +1133,8 @@
           record('change decorative detail', before);
         });
         listen(doc.getElementById?.('btn-render-preview'), 'click', () => runPreview());
+        listen(doc.getElementById?.('btn-render-preview-large'), 'click', openPreviewStage);
+        listen(doc.getElementById?.('btn-render-preview-stage-close'), 'click', closePreviewStage);
         listen(doc.getElementById?.('btn-render-bundle'), 'click', () => startBundle());
         listen(doc.getElementById?.('btn-render-map-detail'), 'click', () => {
           setWorkbenchOpen(null, false);

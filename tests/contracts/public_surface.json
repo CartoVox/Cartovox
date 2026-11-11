@@ -794,6 +794,8 @@
     "id:btn-render-place-preview-position": "button",
     "id:btn-render-place-reset": "button",
     "id:btn-render-preview": "button",
+    "id:btn-render-preview-large": "button",
+    "id:btn-render-preview-stage-close": "button",
     "id:btn-render-save-recipe": "button",
     "id:btn-render-showcase-apply": "button",
     "id:btn-render-showcase-compare": "button",

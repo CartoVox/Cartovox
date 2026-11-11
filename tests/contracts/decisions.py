@@ -264,6 +264,8 @@ WORLD = {
         # --- the two workbenches -----------------------------------------------
         "#editor-toolbar": "MODE:sculpt",
         "#render-studio": "MODE:render",
+        # Render Studio's larger preview, opened by its Larger preview button.
+        "#render-preview-stage": "NESTED:btn-render-preview-large",
         # --- docked tools, each opened by its button in the Tools menu -------
         "#climate-lab-panel": "NESTED:btn-climate-lab",
         # The whole planet's rain and warmth on a built world (climate-adjust.js).

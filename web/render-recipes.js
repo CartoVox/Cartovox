@@ -1162,6 +1162,7 @@
       setLandmarkCatalog(value) { const next = Array.isArray(value) ? value.filter(record => !['__proto__', 'constructor', 'prototype'].includes(record.id)) : []; if (JSON.stringify(next) !== JSON.stringify(landmarkCatalog)) { landmarkCatalog = next; renderLayers(); } },
       setDivisionCatalog(value) { const next = Array.isArray(value) ? value.filter(record => record && !['__proto__', 'constructor', 'prototype'].includes(record.id)) : []; if (JSON.stringify(next) !== JSON.stringify(divisionCatalog)) { divisionCatalog = next; divisionPicker = null; renderLayers(); } },
       setCaptionExtents: list => { captionExtents = Array.isArray(list) ? list : []; },
+      refreshFurnitureHandles: () => drawFurnitureHandles(),
       setFurnitureExtents(value) {
         furnitureExtents = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
         if (!furnitureDrag) drawFurnitureHandles();

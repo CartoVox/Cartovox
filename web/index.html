@@ -3689,6 +3689,19 @@
             <!-- Render Studio: composition, not simulation. Everything here
                  changes how the world is drawn and nothing about what it is,
                  which is why the panel states both resolutions at all times. -->
+            <!-- A larger look at the Render Studio preview, beside the panel,
+                 where the map furniture can be dragged at a size that can be
+                 judged while the panel stays open for the next change. -->
+            <section id="render-preview-stage" class="render-preview-stage" data-panel="floating"
+                     role="dialog" aria-labelledby="render-preview-stage-title" hidden>
+              <div class="render-preview-stage-head">
+                <strong id="render-preview-stage-title" data-i18n="Composition preview">Composition preview</strong>
+                <button type="button" id="btn-render-preview-stage-close" class="icon-btn"
+                        data-panel-close aria-label="Close Composition preview" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+              </div>
+              <div id="render-preview-stage-body" class="render-preview-stage-body"></div>
+            </section>
+
             <details class="render-studio" id="render-studio">
               <summary id="render-studio-summary">
                 <svg class="icon"><use href="#i-download"/></svg>
@@ -4613,6 +4626,8 @@
                   <select id="render-position-target" title="Choose an element, then click the preview to place it." data-i18n-attrs="title"><option value="" data-i18n="Preview only">Preview only</option></select>
                 </label>
                 <img id="render-preview-img" class="render-preview-img hidden" alt="Render preview">
+                <button type="button" id="btn-render-preview-large" class="btn btn-ghost btn-sm hidden"
+                        aria-controls="render-preview-stage" data-i18n="Larger preview">Larger preview</button>
                 <div id="render-list" class="render-list"></div>
                 </fieldset>
               </div>

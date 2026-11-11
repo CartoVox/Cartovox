@@ -280,6 +280,8 @@
     "btn-render-place-preview-position": "MODE:render",
     "btn-render-place-reset": "MODE:render",
     "btn-render-preview": "MODE:render",
+    "btn-render-preview-large": "MODE:render",
+    "btn-render-preview-stage-close": "NESTED:btn-render-preview-large",
     "btn-render-save-recipe": "MODE:render",
     "btn-render-showcase-apply": "MODE:render",
     "btn-render-showcase-compare": "MODE:render",
