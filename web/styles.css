@@ -1504,6 +1504,7 @@ a { color: inherit; text-decoration: none; }
 .history-frame-caption #history-relative { text-transform: none; }
 .history-playback {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding: 10px var(--space-3);

@@ -286,6 +286,10 @@
           const count = Number(events[key] || 0);
           return `<span class="history-event ${count ? 'is-active' : ''}">${label} · ${count.toLocaleString()}</span>`;
         }).join('');
+        const earlier = doc.getElementById?.('history-step-earlier');
+        if (earlier) earlier.disabled = state.activeGeologicSnapshot <= 0;
+        const later = doc.getElementById?.('history-step-later');
+        if (later) later.disabled = state.activeGeologicSnapshot >= history.snapshots.length - 1;
         if (elements.historyPlayPosition) {
           elements.historyPlayPosition.textContent =
             `Era ${state.activeGeologicSnapshot + 1} of ${history.snapshots.length}`;
@@ -1778,6 +1782,24 @@
           findStage(doc.getElementById('history-stage-target')?.value);
         });
         listen(elements.historyPlayToggle, 'click', toggleHistoryPlayback);
+        /* One era at a time, as GPlates steps its reconstruction time, and
+           straight back to the era the world is built from. */
+        const stepTo = target => {
+          stopHistoryPlayback();
+          renderGeologicSnapshot(target);
+        };
+        listen(doc.getElementById('history-step-earlier'), 'click',
+          () => stepTo(state.activeGeologicSnapshot - 1));
+        listen(doc.getElementById('history-step-later'), 'click',
+          () => stepTo(state.activeGeologicSnapshot + 1));
+        listen(doc.getElementById('history-step-kept'), 'click', () => {
+          const snapshots = state.activeGeologicHistory?.snapshots || [];
+          const kept = Number(state.activeGeologicHistory?.selected_foundation?.selected_age_myr);
+          if (!snapshots.length || !Number.isFinite(kept)) return;
+          stepTo(snapshots.reduce((best, row, index) =>
+            Math.abs(Number(row.age_myr) - kept) < Math.abs(Number(snapshots[best].age_myr) - kept)
+              ? index : best, 0));
+        });
         listen(elements.historyPlaySpeed, 'change', () => {
           if (state.historyPlaybackTimer) startHistoryPlayback();
         });
