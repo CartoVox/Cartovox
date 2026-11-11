@@ -113,7 +113,7 @@ def test_season_loading_preserves_layer_route_and_metric_rendering():
         "/api/worlds/world%201/climate-seasons?layer=temperature"
     ]
     assert "<strong>Summer</strong>" in result["readout"]
-    assert "mean 16.50 c" in result["readout"]
+    assert "mean 16.5 c" in result["readout"]
     assert "Seasonal diagnostic." in result["readout"]
     assert result["max"] == "1"
     assert result["disabled"] is False
@@ -382,13 +382,16 @@ def test_each_field_starts_from_the_worlds_value_and_temperature_is_a_change():
     """)
     assert result["temperature"] == {
         "value": "", "placeholder": "e.g. +5 or −5", "label": "Change in global temperature, °C",
-        "note": "A change from this world as built: +5 is warmer, −5 colder."}
+        "note": "A change from this world as built: +5 is warmer, −5 colder. "
+                "Warms or cools every place by about this much before the winds, rain and ice settle again."}
     assert result["tilt"]["value"] == "23.44"
     assert result["tilt"]["label"] == "New climate value"
-    assert result["tilt"]["note"] == "This world now: 23.44°. Type the new value."
+    # Earth's value stands beside the world's, with what the setting does.
+    assert result["tilt"]["note"].startswith("This world now: 23.44°. Type the new value. Earth: 23.4°. How strong the seasons are")
     # Comparing the world's own value would change nothing, and is not run.
     assert "That is this world’s value now" in result["same"] and result["calls"] == 2
     assert result["switched"]["value"] == "23.44"
-    assert result["day"]["value"] == "24" and result["day"]["note"] == "This world now: 24 h. Type the new value."
+    assert result["day"]["value"] == "24"
+    assert result["day"]["note"].startswith("This world now: 24 h. Type the new value. Earth: 24 h.")
     # Reading another layer keeps what the author typed.
     assert result["kept"] == "30"

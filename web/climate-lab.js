@@ -35,6 +35,26 @@
       solar_constant: ' W/m²', orbital_eccentricity: '',
     });
 
+    // Earth's own value of each parameter, the yardstick every worldbuilding
+    // guide teaches with, and one plain sentence of what the parameter does
+    // to a climate. Round reference figures: Earth's obliquity, sidereal-ish
+    // day, sea-level pressure, total solar irradiance (about 1361 W/m²) and
+    // orbital eccentricity.
+    const EARTH = Object.freeze({
+      axial_tilt_deg: 23.4, day_length_hours: 24, surface_pressure_bar: 1,
+      solar_constant: 1361, orbital_eccentricity: 0.017,
+    });
+    const MEANING = Object.freeze({
+      [TEMPERATURE]: 'Warms or cools every place by about this much before the winds, rain and ice settle again.',
+      axial_tilt_deg: 'How strong the seasons are: more tilt gives hotter summers and colder winters; past about 54° the poles take more sun in a year than the equator.',
+      day_length_hours: 'How fast the planet spins: a shorter day narrows the wind belts and storm tracks, a longer one widens them.',
+      surface_pressure_bar: 'How thick the air is: thicker air carries more heat, so poles and equator, summer and winter grow more alike.',
+      solar_constant: 'How much sunlight reaches the planet: more is warmer everywhere, less is colder.',
+      orbital_eccentricity: 'How oval the orbit is: a more oval orbit makes the half of the year near the star warmer than the other.',
+    });
+    //: Earth's mean surface temperature, the yardstick for the result.
+    const EARTH_MEAN_C = 15;
+
     const trackWork = (task, options) => Helpers.trackWork(task, options);
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -83,7 +103,7 @@
         if (!worldId || !readout) return;
         const version = ++seasonsVersion;
         const layer = layerSelect?.value || 'temperature';
-        if (!readout.textContent) readout.textContent = 'Reading the year…';
+        if (!readout.textContent) readout.textContent = t('Reading the year…');
         try {
           // The readout keeps the previous layer's words while the next one
           // is read, so it dims rather than going blank.
@@ -92,9 +112,9 @@
               `/api/worlds/${encodeURIComponent(worldId)}/climate-seasons`
               + `?layer=${encodeURIComponent(layer)}`);
             return { response: answer, data: await answer.json() };
-          }, { region: readout, notice: { title: 'Still reading the year',
-            detail: 'The seasonal frames are being sampled from this world.' } });
-          if (!response.ok) throw new Error(data.error || 'could not read the year');
+          }, { region: readout, notice: { title: t('Still reading the year'),
+            detail: t('The seasonal frames are being sampled from this world.') } });
+          if (!response.ok) throw new Error(data.error || t('could not read the year'));
           if (!currentWorld(version, seasonsVersion, worldId)) return;
           climate.frames = data;
           const known = Boolean(climate.settings);
@@ -113,7 +133,7 @@
           }
           if (layerSelect && !layerSelect.options.length) {
             layerSelect.innerHTML = (data.layers || []).map(row =>
-              `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`
+              `<option value="${escapeHtml(row.id)}">${escapeHtml(t(row.label))}</option>`
             ).join('');
             layerSelect.value = layer;
           }
@@ -135,18 +155,22 @@
         if (!readout || !data?.available) return;
         const frame = (data.frames || [])[Number(slider?.value || 0)];
         if (!frame) return;
-        readout.innerHTML = `<strong>${escapeHtml(frame.season)}</strong> — `
-          + `${escapeHtml(displayMetricUnit(frame.min, data.unit, 2))} to `
-          + `${escapeHtml(displayMetricUnit(frame.max, data.unit, 2))}, `
-          + `${escapeHtml(data.disc ? t('mean over the disc') : 'global mean')} ${escapeHtml(displayMetricUnit(frame.mean, data.unit, 2))}. `
-          + `<em>${escapeHtml(data.resolution_note || '')}</em>`;
+        // A season's name leads its line, so it starts with a capital.
+        const season = t(String(frame.season || ''));
+        readout.innerHTML = `<strong>${escapeHtml(season.charAt(0).toUpperCase() + season.slice(1))}</strong> — `
+          + escapeHtml(t('{low} to {high}, {where} {mean}.', {
+            low: displayMetricUnit(frame.min, data.unit, 1),
+            high: displayMetricUnit(frame.max, data.unit, 1),
+            where: data.disc ? t('mean over the disc') : t('global mean'),
+            mean: displayMetricUnit(frame.mean, data.unit, 1) }))
+          + ` <em>${escapeHtml(data.resolution_note || '')}</em>`;
       }
 
       function comparisonMaps(row) {
         const maps = row.maps;
         const unavailable = note => `<p class="side-note climate-comparison-unavailable">${escapeHtml(note)}</p>`;
         if (!maps) return '';
-        if (!maps.available) return unavailable(maps.note || 'Map previews are unavailable for this comparison.');
+        if (!maps.available) return unavailable(maps.note || t('Map previews are unavailable for this comparison.'));
         const validScale = scale => scale && Number.isFinite(scale.min)
           && Number.isFinite(scale.max) && scale.max >= scale.min
           && Array.isArray(scale.colours) && scale.colours.length === 3
@@ -156,26 +180,26 @@
           || !validScale(maps.scale) || !validScale(maps.difference_scale)
           || !Number.isInteger(maps.width) || maps.width < 1
           || !Number.isInteger(maps.height) || maps.height < 1) {
-          return unavailable('Map previews could not be read. Compare again; the summary remains available.');
+          return unavailable(t('Map previews could not be read. Compare again; the summary remains available.'));
         }
-        const label = row.label || 'Climate';
+        const label = t(row.label || 'Climate');
         const unit = maps.unit || row.unit || '';
-        const value = number => `${Number(number).toLocaleString(undefined, {maximumFractionDigits: 2})} ${unit}`;
+        const value = number => `${Number(number).toLocaleString(undefined, {maximumFractionDigits: 1})} ${unit}`;
         const legend = (scale, difference = false) => `<div class="climate-comparison-legend">
           <span class="climate-comparison-ramp" aria-hidden="true" style="background:linear-gradient(to right,${scale.colours.join(',')})"></span>
           <div><span>${escapeHtml(value(scale.min))}</span>${difference ? `<span>${escapeHtml(value(0))}</span>` : ''}<span>${escapeHtml(value(scale.max))}</span></div>
         </div>`;
         return `<details class="climate-comparison-maps"${row.field === 'temp_annual' ? ' open' : ''}>
-          <summary>${escapeHtml(label)} maps</summary>
-          <p class="side-note">Current and scenario share this scale (${escapeHtml(unit)}):</p>
+          <summary>${escapeHtml(t('{label} maps', { label }))}</summary>
+          <p class="side-note">${escapeHtml(t('Current and scenario share this scale ({unit}):', { unit }))}</p>
           ${legend(maps.scale)}
           <div class="climate-comparison-pair">${[
-            ['Current', maps.before_png], ['Scenario', maps.after_png],
-          ].map(([name, url]) => `<figure><figcaption>${name}</figcaption><img src="${escapeHtml(url)}" width="${maps.width}" height="${maps.height}" alt="${escapeHtml(`${label}: ${name.toLowerCase()}, full globe`)}"></figure>`).join('')}</div>
-          <figure class="climate-comparison-difference"><figcaption>Difference · scenario − current</figcaption>
+            [t('Current'), maps.before_png, 'current'], [t('Scenario'), maps.after_png, 'scenario'],
+          ].map(([name, url, which]) => `<figure><figcaption>${escapeHtml(name)}</figcaption><img src="${escapeHtml(url)}" width="${maps.width}" height="${maps.height}" alt="${escapeHtml(`${label}: ${which}, full globe`)}"></figure>`).join('')}</div>
+          <figure class="climate-comparison-difference"><figcaption>${escapeHtml(t('Difference · scenario − current'))}</figcaption>
             <img src="${escapeHtml(maps.difference_png)}" width="${maps.width}" height="${maps.height}" alt="${escapeHtml(`${label}: scenario minus current, full globe`)}">
             ${legend(maps.difference_scale, true)}</figure>
-          <p class="side-note">${escapeHtml(maps.note || '')}${worldDisc() ? '' : ` Comparison grid: ${maps.width} × ${maps.height}; current is recalculated at this resolution.`}</p>
+          <p class="side-note">${escapeHtml(maps.note || '')}${worldDisc() ? '' : ` ${escapeHtml(t('Comparison grid: {width} × {height}; current is recalculated at this resolution.', { width: maps.width, height: maps.height }))}`}</p>
         </details>`;
       }
 
@@ -210,7 +234,7 @@
         const worldId = state.activeWorldId;
         if (!host || !worldId) return;
         if (!parameter || raw === '') {
-          host.innerHTML = '<p class="side-note">Pick a parameter and a value.</p>';
+          host.innerHTML = `<p class="side-note">${escapeHtml(t('Pick a parameter and a value.'))}</p>`;
           return;
         }
         if (parameter !== TEMPERATURE && worldValue(parameter) === Number(raw)) {
@@ -219,7 +243,7 @@
         }
         const version = ++comparisonVersion;
         forgetComparison();
-        host.innerHTML = '<p class="side-note">Solving the climate twice…</p>';
+        host.innerHTML = `<p class="side-note">${escapeHtml(t('Solving the climate twice, as it is and with your change, on a coarser grid. This takes a few seconds…'))}</p>`;
         try {
           const { response, data } = await trackWork(async () => {
             const answer = await request(
@@ -227,19 +251,20 @@
               { method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ changes: { [parameter]: Number(raw) } }) });
             return { response: answer, data: await answer.json() };
-          }, { control: doc.getElementById?.('btn-climate-compare'), working: 'Comparing…',
-            notice: { title: 'Still comparing climates',
-              detail: 'Both climates are solved over the whole world before the difference shows.' } });
-          if (!response.ok) throw new Error(data.error || 'could not compare');
+          }, { control: doc.getElementById?.('btn-climate-compare'), working: t('Comparing…'),
+            notice: { title: t('Still comparing climates'),
+              detail: t('Both climates are solved over the whole world before the difference shows.') } });
+          if (!response.ok) throw new Error(data.error || t('could not compare'));
           if (!currentWorld(version, comparisonVersion, worldId)) return;
           const changed = Object.values(data.changed || {})[0];
           host.innerHTML = `<p class="side-note">${escapeHtml(changeText(parameter, changed))}</p>`
             + (data.comparisons || []).map(row => `
-              <div class="cell-reading"><span>${escapeHtml(row.label)}</span>
-                <strong>${escapeHtml(displayMetricUnit(row.before_mean, row.unit, 2))} → ${escapeHtml(displayMetricUnit(row.after_mean, row.unit, 2))}</strong>
+              <div class="cell-reading"><span>${escapeHtml(t(row.label))}</span>
+                <strong>${escapeHtml(comparedValue(row.before_mean, row.unit))} → ${escapeHtml(comparedValue(row.after_mean, row.unit))}</strong>
               </div>${comparisonMaps(row)}`).join('')
+            + comparisonReading(data.comparisons || [])
             + (!(data.comparisons || []).some(row => row.maps)
-              ? '<p class="side-note climate-comparison-unavailable">This comparison has summary values only. Compare again with a version that provides map previews.</p>' : '')
+              ? `<p class="side-note climate-comparison-unavailable">${escapeHtml(t('This comparison has summary values only. Compare again with a version that provides map previews.'))}</p>` : '')
             + `<p class="side-note">${escapeHtml(data.note || '')}</p>`;
           climate.compared = { worldId, changes: { [parameter]: Number(raw) } };
           layDiscPictures(host);
@@ -251,6 +276,37 @@
         }
       }
 
+      /* A compared mean as an author reads it: an ice cover as a share of
+         the globe, a temperature and a rainfall to one decimal. */
+      function comparedValue(value, unit) {
+        if (unit === 'share') {
+          return t('{percent}% of the globe', {
+            percent: (Number(value) * 100).toLocaleString(undefined, { maximumFractionDigits: 1 }) });
+        }
+        return displayMetricUnit(value, unit, 1);
+      }
+
+      /* What the comparison means, in a sentence or two: the result set
+         beside Earth's mean, and why the rain's total does not move. */
+      function comparisonReading(rows) {
+        const lines = [];
+        const temperature = rows.find(row => row.field === 'temp_annual');
+        if (temperature && Number.isFinite(temperature.after_mean)) {
+          const gap = Number(temperature.after_mean) - EARTH_MEAN_C;
+          lines.push(Math.abs(gap) < 1
+            ? t('With this change the planet’s mean is close to Earth’s, about {earth}.', {
+              earth: displayMetricUnit(EARTH_MEAN_C, 'C', 0) })
+            : t(gap > 0 ? 'With this change the planet’s mean is {gap} warmer than Earth’s, about {earth}.'
+              : 'With this change the planet’s mean is {gap} colder than Earth’s, about {earth}.', {
+              gap: displayMetricUnit(Math.abs(gap), 'C', 1), earth: displayMetricUnit(EARTH_MEAN_C, 'C', 0) }));
+        }
+        const rain = rows.find(row => row.field === 'precip_annual');
+        if (rain && Math.abs(Number(rain.mean_change) || 0) < 0.5) {
+          lines.push(t('The planet’s total rain is a setting of its own (the Climate panel’s rainfall): a change here moves the rain about without changing its total, so open the rainfall maps to see where it went.'));
+        }
+        return lines.length ? `<p class="side-note climate-comparison-reading" data-keep-note>${escapeHtml(lines.join(' '))}</p>` : '';
+      }
+
       /* "Global temperature +5 °C (greenhouse warming 0 → 5)", or
          "Axial tilt 24.5 → 30". */
       function changeText(parameter, changed) {
@@ -259,7 +315,7 @@
           return t('Global temperature {change} °C (greenhouse warming {from} → {to})', {
             change: `${step < 0 ? '−' : '+'}${Math.abs(step)}`, from: changed.from, to: changed.to });
         }
-        return `${changed?.label || parameter} ${changed?.from} → ${changed?.to}`;
+        return `${t(changed?.label || parameter)} ${changed?.from} → ${changed?.to}`;
       }
 
       /* A parameter's value as this world has it, short enough for a field. */
@@ -285,11 +341,18 @@
           if (prefill) input.value = value === null ? '' : String(value);
         }
         if (note) {
-          note.textContent = change
+          const earth = EARTH[parameter];
+          const now = change
             ? t('A change from this world as built: +5 is warmer, −5 colder.')
             : value === null ? ''
               : t('This world now: {value}. Type the new value.', {
                 value: `${value.toLocaleString(undefined, { maximumFractionDigits: 6 })}${UNITS[parameter] ?? ''}` });
+          note.textContent = [
+            now,
+            earth === undefined ? '' : t('Earth: {value}.', {
+              value: `${earth.toLocaleString(undefined, { maximumFractionDigits: 3 })}${UNITS[parameter] ?? ''}` }),
+            MEANING[parameter] ? t(MEANING[parameter]) : '',
+          ].filter(Boolean).join(' ');
         }
       }
 
@@ -399,7 +462,7 @@
         const worldId = state.activeWorldId;
         if (!host || !worldId) return;
         const version = ++reviewVersion;
-        host.textContent = 'Gathering the evidence…';
+        host.textContent = t('Gathering the evidence…');
         try {
           const { response, data } = await trackWork(async () => {
             const answer = await request(
@@ -407,14 +470,14 @@
               { method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ locations: [], note: '' }) });
             return { response: answer, data: await answer.json() };
-          }, { control: doc.getElementById?.('btn-climate-review'), working: 'Writing…',
-            notice: { title: 'Still writing the climate review',
-              detail: 'The checks and the fitted response are being gathered beside this world.' } });
-          if (!response.ok) throw new Error(data.error || 'could not write the bundle');
+          }, { control: doc.getElementById?.('btn-climate-review'), working: t('Writing…'),
+            notice: { title: t('Still writing the climate review'),
+              detail: t('The checks and the fitted response are being gathered beside this world.') } });
+          if (!response.ok) throw new Error(data.error || t('could not write the bundle'));
           if (!currentWorld(version, reviewVersion, worldId)) return;
           const checks = data.review?.plausibility?.checks?.length || 0;
-          host.textContent = `Written as ${data.written} beside this world — `
-            + `${checks} checks and the fitted response. It stays on this machine.`;
+          host.textContent = t('Written as {file} beside this world — {checks} checks and the fitted response. It stays on this machine.', {
+            file: data.written, checks });
         } catch (error) {
           if (currentWorld(version, reviewVersion, worldId)) {
             host.textContent = error.message;
