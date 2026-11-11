@@ -253,6 +253,16 @@ const ADDED=new Map();
 /** Offer a format of another module's in the export dialog; the last one of an id counts. */
 export function addExportFormat(format){ADDED.set(format.id,format);}
 
+/* The dialog's last choices come back the next time, as the vector map's do. */
+const CHOICES_KEY='cartovox.cityExportChoices.v1';
+function savedChoices(){
+ try{const saved=JSON.parse(globalThis.localStorage?.getItem(CHOICES_KEY)||'null');return saved&&typeof saved==='object'?saved:null;}
+ catch{return null;}
+}
+function rememberChoices(choices){
+ try{globalThis.localStorage?.setItem(CHOICES_KEY,JSON.stringify(choices));}catch{/* a full or blocked store just forgets */}
+}
+
 /** Open the export dialog for a city view. */
 export function openExportDialog(view,{opener=null}={}){
  if(!view.header)return null;
@@ -333,6 +343,14 @@ export function openExportDialog(view,{opener=null}={}){
    note.textContent=t('The middle of the screen in whole squares, up to 200 a side. The file name ends in its columns and rows (as in 49x28), which Owlbear Rodeo and Roll20 read to lay their grid on it.');
   }else note.textContent=t('Water, blocks, streets and buildings in metres, with their ids and names.');
  };
+ // Only a value a select still offers comes back.
+ const saved=savedChoices();
+ if(saved){
+  for(const [select,value] of [[format,saved.format],[detail,saved.detail],[paper,saved.paper],[orientation,saved.orientation],[sheets,saved.sheets],[grid,saved.grid]]){
+   if(typeof value==='string'&&[...select.options].some(o=>o.value===value))select.value=value;
+  }
+  for(const [key,box] of Object.entries(checks))if(typeof saved.show?.[key]==='boolean')box.checked=saved.show[key];
+ }
  for(const control of [format,area,detail,paper,orientation,sheets,grid,choice])control.addEventListener('change',describe);
  describe();
 
@@ -348,6 +366,7 @@ export function openExportDialog(view,{opener=null}={}){
   progress.hidden=false;progress.value=0;
   const kind=format.value,box=exportArea(view,area.value),mpp=Number(detail.value);
   const show={title:checks.title.checked,legend:checks.legend.checked,scale:checks.scale.checked,compass:checks.compass.checked,places:checks.places.checked};
+  rememberChoices({format:kind,detail:detail.value,paper:paper.value,orientation:orientation.value,sheets:sheets.value,grid:grid.value,show});
   const name=safeName(view.header.name);
   const started=performance.now();
   try{

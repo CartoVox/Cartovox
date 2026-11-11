@@ -589,6 +589,8 @@
       'cartovox.mapDiscovery.v1',
       'cartovox.mapTaskChoice.v1',
       'cartovox.vectorMapChoices.v1',
+      'cartovox.largeMapChoices.v1',
+      'cartovox.cityExportChoices.v1',
       'cartovox.worldPlanetVisible',
       'cartovox.worldPlanetFolded',
       'cartovox.sculptFolded',

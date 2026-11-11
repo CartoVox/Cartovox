@@ -54,6 +54,7 @@
   ]);
   const MIN_PX = 1024;
   const MAX_PX = 16384;
+  const CHOICES_KEY = 'cartovox.largeMapChoices.v1';
   /* Each summit's height after its name, as the World map's Peak heights
      switch writes it (world/world_labels.py clean_heights). */
   const PEAK_HEIGHTS = Object.freeze([
@@ -230,7 +231,53 @@
           </div>
           <p class="continent-export-result" id="large-map-result" role="status" aria-live="polite"></p>
         </div>`;
+      restore();
       syncFields();
+    }
+
+    /* The last choices (size, format, lettering, peak heights and the
+       layers ticked) come back the next time, as the vector map's do; the
+       graticule keeps following the viewer's grid. */
+    function storage() {
+      try { return win?.localStorage || globalThis.localStorage || null; } catch (_error) { return null; }
+    }
+    function remember(picked) {
+      try {
+        const named = SIZES.some(row => row.value === picked.size);
+        const layers = {};
+        for (const box of panel.querySelectorAll?.('[data-large-map-layer]') || []) {
+          if (box.value !== 'graticule') layers[box.value] = Boolean(box.checked);
+        }
+        const store = storage();
+        store?.setItem(CHOICES_KEY, JSON.stringify({
+          size: named ? picked.size : 'custom',
+          custom: named ? null : Number(picked.size),
+          format: picked.format, text_scale: picked.text_scale, peak_heights: picked.peak_heights, layers,
+        }));
+      } catch (_error) { /* a full or blocked store just forgets */ }
+    }
+    function restore() {
+      let saved = null;
+      const store = storage();
+      try { saved = JSON.parse(store?.getItem(CHOICES_KEY) || 'null'); } catch (_error) { saved = null; }
+      if (!saved || typeof saved !== 'object') return;
+      for (const [id, value] of [['#large-map-size', saved.size], ['#large-map-format', saved.format],
+        ['#large-map-lettering', saved.text_scale], ['#large-map-peak-heights', saved.peak_heights]]) {
+        const select = el(id);
+        // Only a value the select still offers.
+        if (select && typeof value === 'string' && [...(select.options || [])].some(option => option.value === value)) {
+          select.value = value;
+        }
+      }
+      const custom = el('#large-map-custom');
+      if (custom && Number.isFinite(saved.custom) && saved.custom >= MIN_PX && saved.custom <= MAX_PX) {
+        custom.value = String(Math.round(saved.custom));
+      }
+      if (saved.layers && typeof saved.layers === 'object') {
+        for (const box of panel.querySelectorAll?.('[data-large-map-layer]') || []) {
+          if (typeof saved.layers[box.value] === 'boolean') box.checked = saved.layers[box.value];
+        }
+      }
     }
 
     function syncFields() {
@@ -280,6 +327,7 @@
       if (!current) return;
       const asked = current;
       const picked = choice();
+      remember(picked);
       const result = el('#large-map-result');
       const button = el('#large-map-start');
       button.disabled = true;

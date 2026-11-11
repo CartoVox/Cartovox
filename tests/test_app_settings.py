@@ -80,6 +80,8 @@ STATE_OWNERSHIP = {
     "cartovox.mapDiscovery.v1": ("map-discovery.js", CLEAR, ""),
     "cartovox.mapTaskChoice.v1": ("map-tasks.js", CLEAR, ""),
     "cartovox.vectorMapChoices.v1": ("map-exports.js", CLEAR, ""),
+    "cartovox.largeMapChoices.v1": ("large-map-export.js", CLEAR, ""),
+    "cartovox.cityExportChoices.v1": ("city-export.js", CLEAR, ""),
     "cartovox.advancedGroup.v1": ("advanced-settings.js", CLEAR, ""),
     "cartovox.generationOptions": (
         "create-generation-controls.js", CLEAR, ""),
