@@ -64,6 +64,9 @@ LOCAL_LAND_SHARE = 0.15
 #: Sea cells whose fjords stand at this density or more are troughs the ice
 #: age cut below the sea (world/glaciation.py ``_fjords``).
 FJORD_TROUGH_DENSITY = 0.5
+#: How near the edited ground a trough must lie for the edit's climate to
+#: decide whether the ice cuts it.
+FJORD_TROUGH_REACH_KM = 200.0
 #: The smallest height change a cell counts as changed (world/sculpt_preview).
 CHANGE_EPSILON_M = 0.05
 
@@ -462,22 +465,27 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
     # again by them inside the footprint (world/local_rebuild.glaciate_again),
     # on the first climate cooled or warmed by the lapse rate where the edit
     # moved the ground and with the ice's flux scale held at the saved world's.
-    # A trough the outlet glaciers cut below the sea, where the edit changes
-    # the climate, is cut or left by the whole first climate, which only a
-    # full rebuild solves: a hollow lowered 1,100 km away left one uncut and
-    # 940 m above the local rebuild's (docs/scientific-evidence/
-    # local-ice-2026-11-10).
+    # A trough the outlet glaciers cut below the sea beside the edit is cut
+    # or left by the first climate there, which only a full rebuild solves.
+    # Farther off, the glaciation the local rebuild runs again over the
+    # whole planet answers for the edit's own ice, and refuses if a trough
+    # anywhere is cut or filled; the edit's rain and shadow downwind moved
+    # the full rebuild's temperature at the troughs by 0.01 C or less,
+    # 155 to 712 km away, and local and full troughs agreed within 2.5 m
+    # (docs/scientific-evidence/local-ice-troughs-2026-11-11).
     glacial = fields.get("glacial_intensity")
     fjords = fields.get("fjord_density")
     if glacial is not None and fjords is not None and height.any():
         from .glaciation import ICE_COVER_INTENSITY
         worn = _dilate(height, 1) & land & (np.asarray(glacial) > ICE_COVER_INTENSITY)
         troughs = (np.asarray(fjords) >= FJORD_TROUGH_DENSITY) & ~land
-        if worn.any() and np.any(_dilate(climate | height, 1) & troughs):
+        cell_km = math.pi * grid.radius_km / grid.h
+        reach = max(1, int(round(FJORD_TROUGH_REACH_KM / cell_km)))
+        if worn.any() and np.any(_dilate(height, reach) & troughs):
             block("glacial_history", Text("the edit reshapes ground the glaciers of the last ice age "
-                                          "wore or would grow on, and how they wear it follows the "
-                                          "climate the edit changes, which only a full rebuild "
-                                          "solves first"))
+                                          "wore beside a fjord they cut below the sea, and whether "
+                                          "they cut it follows the climate the edit changes, which "
+                                          "only a full rebuild solves first"))
 
     # Water: whole basins, through open lakes to their outlet.
     basin_id = fields["drainage_basin_id"].astype(np.int64)

@@ -620,18 +620,20 @@ def test_a_full_rebuild_keeps_the_climate_its_first_outlet_pass_read(worlds):
                for row in lakes)
 
 
-def _ice_edit(world: Path, near_fjords: bool):
+def _ice_edit(world: Path, near_fjords: bool, ring=None):
     """A hollow on ground the ice age wore (and no ice stands on now), far
-    from the troughs it cut below the sea, or beside one; None when the
-    world has no such ground."""
+    from the troughs it cut below the sea, or beside one, or ``ring`` (from,
+    to) cells from the nearest; None when the world has no such ground."""
     from world.edit_influence import _dilate
     saved = _fields(world, "glacial_intensity", "land", "ice_fraction", "fjord_density")
     land = saved["land"].astype(bool)
     worn = (saved["glacial_intensity"] > 0.2) & land & (saved["ice_fraction"] <= 0)
     h, w = land.shape
     troughs = (saved["fjord_density"] >= 0.5) & ~land
-    if near_fjords:
-        cells = np.argwhere(worn & _dilate(troughs, 2))
+    if ring is not None:
+        cells = np.argwhere(worn & _dilate(troughs, ring[1]) & ~_dilate(troughs, ring[0]))
+    elif near_fjords:
+        cells = np.argwhere(worn & _dilate(troughs, 1))
     else:
         cells = np.argwhere(worn & ~_dilate(troughs, 12))
     if not len(cells):
@@ -660,6 +662,23 @@ def test_a_hollow_on_ground_the_ice_age_wore_rebuilds_locally_away_from_fjords(w
     if near is not None:
         report = analyse(str(worlds.built), {}, near, check_saved_ground=False).report
         assert "glacial_history" in {row["code"] for row in report["blockers"]}
+
+
+def test_ice_worn_ground_a_few_hundred_km_from_a_fjord_rebuilds_locally(worlds):
+    """A trough decides an edit only beside it (edit_influence
+    ``FJORD_TROUGH_REACH_KM``): ice-worn ground three or four cells past
+    that reach from the nearest, where the edit's rain downwind may still
+    reach it, no longer rebuilds the whole world (docs/scientific-evidence/
+    local-ice-troughs-2026-11-11)."""
+    from world.edit_influence import FJORD_TROUGH_REACH_KM, analyse
+    with np.load(worlds.built / "world_data.npz") as saved:
+        cell_km = np.pi * 6371.0 / saved["land"].shape[0]
+    reach = int(round(FJORD_TROUGH_REACH_KM / cell_km))
+    edit = _ice_edit(worlds.built, near_fjords=False, ring=(reach + 3, reach + 4))
+    if edit is None:
+        pytest.skip("the test world has no ice-worn ground a few hundred km from a trough")
+    report = analyse(str(worlds.built), {}, edit, check_saved_ground=False).report
+    assert "glacial_history" not in {row["code"] for row in report["blockers"]}
 
 
 def test_a_climate_window_holds_the_saved_ice_calibration():
