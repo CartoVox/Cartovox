@@ -188,7 +188,7 @@ def test_every_menu_item_is_wired_to_something_that_exists():
             elif action.startswith("page:"):
                 assert f"id: '{action[5:]}'" in command_source, action
             elif action.startswith("shell:"):
-                assert f'"{action}"' in launcher_source, action
+                assert f'"{action}"' in launcher_source or action in app_menu.ZOOM_ACTIONS, action
             else:
                 assert action.startswith("sel:") and action.endswith(":"), action
     # Every label is offered for translation, and every one is in the catalogue.
@@ -202,6 +202,39 @@ def test_zoom_steps_like_a_browser():
     assert app_menu.next_zoom(2.0, 1) == 2.0 and app_menu.next_zoom(0.67, -1) == 0.67
     assert app_menu.next_zoom(1.5, 0) == 1.0
     assert app_menu.supported("darwin") and not app_menu.supported("win32")
+
+
+def test_the_zoom_is_remembered_between_launches(tmp_path, monkeypatch):
+    from desktop import window_geometry
+    from desktop.launcher import DesktopShell
+    applied = []
+    monkeypatch.setattr(app_menu, "set_page_zoom",
+                        lambda _window, zoom, _platform=None: applied.append(zoom) or True)
+    shell, window, api = make_shell(tmp_path)
+    tracker = window_geometry.GeometryTracker(tmp_path, {"width": 1200, "height": 800})
+    shell._zoom_noted = tracker.zoomed
+    # The palette and Ctrl +, -, 0 reach the shell through the bridge.
+    assert api.zoom_page("in") == {"ok": True, "zoom": 1.1}
+    assert api.zoom_page("in")["zoom"] == 1.25
+    assert api.zoom_page("sideways")["ok"] is False
+    shell.dispatch("shell:zoom-out")
+    assert shell.zoom == 1.1 and applied == [1.1, 1.25, 1.1]
+    tracker.save()
+    # The next launch opens at that zoom and puts it back on the loaded page.
+    saved = window_geometry.read(tmp_path)
+    assert app_menu.saved_zoom(saved.get("zoom")) == 1.1
+    again = DesktopShell(window, shell.session, api, platform="win32", zoom=saved["zoom"])
+    assert api.zoom_page("restore") == {"ok": True, "zoom": 1.1} and again.zoom == 1.1
+    assert api.zoom_page("reset")["zoom"] == 1.0
+    # Nonsense on disk opens at actual size; an odd Ctrl+wheel zoom is kept in range.
+    assert app_menu.saved_zoom("big") == 1.0 and app_menu.saved_zoom(True) == 1.0
+    assert app_menu.saved_zoom(9) == 2.0 and app_menu.saved_zoom(1.0471) == 1.047
+
+
+def test_a_window_that_cannot_zoom_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_menu, "set_page_zoom", lambda *_args: False)
+    shell, _window, api = make_shell(tmp_path)
+    assert api.zoom_page("in")["ok"] is False and shell.zoom == 1.0
 
 
 def test_an_opened_project_is_imported_by_its_token_and_only_once(tmp_path, monkeypatch):
@@ -231,7 +264,8 @@ def _node(script):
     module = (ROOT / "web" / "desktop-shell.js").as_posix()
     source = textwrap.dedent(f"""
         const shell = require({json.dumps(module)});
-        process.stdout.write(JSON.stringify((() => {{ {script} }})()));
+        Promise.resolve((() => {{ {script} }})())
+          .then(value => process.stdout.write(JSON.stringify(value)));
     """)
     result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
     if result.returncode:
@@ -266,3 +300,40 @@ def test_the_open_recent_menu_lists_worlds_that_open_newest_first():
     """)
     assert result == [{"id": "new", "name": "New"}, {"id": "made", "name": "made"},
                       {"id": "old", "name": "Old"}]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_ctrl_or_cmd_plus_minus_and_zero_zoom_the_page_and_the_palette_lists_them():
+    result = _node("""
+      const calls = [];
+      const listeners = {};
+      const win = {
+        navigator: { platform: 'Win32' }, setInterval: () => 0, clearInterval() {},
+        setTimeout: (fn) => fn(), addEventListener: (type, fn) => { listeners[type] = fn; },
+        removeEventListener() {},
+      };
+      const doc = { getElementById: () => null, body: null };
+      const call = (name, arg) => { calls.push([name, arg ?? null]); return Promise.resolve({}); };
+      const made = shell.create({ document: doc, window: win, call });
+      made.start();
+      // start() waits on the bridge once before it listens.
+      return new Promise(resolve => setImmediate(resolve)).then(() => {
+      const press = (key, extra = {}) => {
+        let stopped = false;
+        const event = { key, ctrlKey: true, metaKey: false, altKey: false, ...extra,
+          preventDefault() {}, stopPropagation() { stopped = true; } };
+        listeners.keydown(event);
+        return stopped;
+      };
+      const stopped = [press('='), press('-'), press('0'), press('+', { ctrlKey: false, metaKey: true }),
+        press('=', { altKey: true }), press('=', { ctrlKey: false })];
+      const rows = made.commands().map(row => [row.id, row.group, row.label, row.hint]);
+      return { calls: calls.filter(row => row[0] === 'zoom_page'), stopped, rows };
+      });
+    """)
+    assert result["calls"] == [["zoom_page", "restore"], ["zoom_page", "in"], ["zoom_page", "out"],
+                               ["zoom_page", "reset"], ["zoom_page", "in"]]
+    assert result["stopped"] == [True, True, True, True, False, False]
+    assert result["rows"] == [["zoom:in", "View", "Zoom In", "Ctrl++"],
+                              ["zoom:out", "View", "Zoom Out", "Ctrl+−"],
+                              ["zoom:reset", "View", "Actual Size", "Ctrl+0"]]

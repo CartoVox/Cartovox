@@ -18,7 +18,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from desktop.api import DesktopApi, FEEDBACK_URL, _open_folder
 from desktop.delta_access import (
@@ -1154,12 +1154,15 @@ class DesktopShell:
     """
 
     def __init__(self, window, session: DesktopSession, api: DesktopApi, *,
-                 menu_bar=None, platform: Optional[str] = None):
+                 menu_bar=None, platform: Optional[str] = None, zoom: float = 1.0,
+                 zoom_noted: Optional[Callable[[float], object]] = None):
         self.window = window
         self.session = session
         self.api = api
         self.platform = platform or sys.platform
-        self.zoom = 1.0
+        # The zoom the window was left at (window.json), and who keeps it.
+        self.zoom = app_menu.saved_zoom(zoom)
+        self._zoom_noted = zoom_noted
         self.minimized = False
         self.handoff = Handoff(session.app_data_dir)
         # Tokens an earlier run handed out are never imported now.
@@ -1168,6 +1171,7 @@ class DesktopShell:
             menu_bar = app_menu.MacMenuBar(self.dispatch)
         self.menu_bar = menu_bar
         api._shell_update = self.update_menu
+        api._zoom = self.zoom_page
 
     def start(self) -> None:
         """Once the window exists: build the bar and answer second launches."""
@@ -1177,6 +1181,9 @@ class DesktopShell:
             events.restored += self._note_restored
         if self.menu_bar is not None:
             self.menu_bar.update({}, [])
+        if self.zoom != 1.0:
+            app_menu.set_page_zoom(self.window, self.zoom, self.platform)
+        app_menu.watch_native_zoom(self.window, self._note_zoom, self.platform)
         self.handoff.watch(self.answer)
 
     def stop(self) -> None:
@@ -1187,6 +1194,26 @@ class DesktopShell:
 
     def _note_restored(self, *_args) -> None:
         self.minimized = False
+
+    def _note_zoom(self, zoom: float) -> None:
+        self.zoom = app_menu.saved_zoom(zoom)
+        if self._zoom_noted is not None:
+            self._zoom_noted(self.zoom)
+
+    def zoom_page(self, action: str) -> Optional[float]:
+        """Zoom In, Zoom Out or Actual Size (``shell:zoom-*``), from the menu
+        bar, the palette or Ctrl/Cmd +/-/0; ``restore`` puts the remembered
+        zoom back on a freshly loaded page. The zoom it is now, or None."""
+        if action == "restore":
+            zoom = self.zoom
+        elif action in app_menu.ZOOM_ACTIONS:
+            zoom = app_menu.next_zoom(self.zoom, app_menu.ZOOM_ACTIONS[action])
+        else:
+            return None
+        if not app_menu.set_page_zoom(self.window, zoom, self.platform):
+            return None
+        self._note_zoom(zoom)
+        return self.zoom
 
     def update_menu(self, change: dict) -> None:
         if self.menu_bar is not None:
@@ -1235,11 +1262,8 @@ class DesktopShell:
         """One menu choice (desktop/app_menu.py MENU)."""
         if action.startswith("page:"):
             self.page(f"globalThis.CartoVoxDesktopShell?.run({json.dumps(action[5:])})")
-        elif action in ("shell:zoom-in", "shell:zoom-out", "shell:zoom-reset"):
-            step = {"shell:zoom-in": 1, "shell:zoom-out": -1}.get(action, 0)
-            zoom = app_menu.next_zoom(self.zoom, step)
-            if app_menu.set_page_zoom(self.window, zoom):
-                self.zoom = zoom
+        elif action in app_menu.ZOOM_ACTIONS:
+            self.zoom_page(action)
         elif action == "shell:about":
             app_menu.show_about_panel(APP_TITLE, RELEASE_NAME, APP_VERSION)
         elif action == "shell:open-project":
@@ -1436,9 +1460,10 @@ def main() -> int:
                 screens = list(webview.screens)
             except Exception:
                 screens = []
+        saved_geometry = window_geometry.read(session.app_data_dir)
         geometry = window_geometry.window_options(
-            window_geometry.read(session.app_data_dir), screens,
-            default=(1440, 900), minimum=(960, 640))
+            saved_geometry, screens, default=(1440, 900), minimum=(960, 640))
+        saved_zoom = app_menu.saved_zoom(saved_geometry.get("zoom"))
         window_options = {
             "js_api": desktop_api,
             **geometry,
@@ -1453,7 +1478,8 @@ def main() -> int:
         else:
             window_options["html"] = _splash_html()
         window = webview.create_window(WINDOW_TITLE, **window_options)
-        geometry_tracker = window_geometry.GeometryTracker(session.app_data_dir, geometry)
+        geometry_tracker = window_geometry.GeometryTracker(
+            session.app_data_dir, geometry, zoom=saved_zoom)
         geometry_tracker.attach(window)
         # pywebview event arguments vary by backend; capture our one window
         # explicitly instead of depending on optional callback injection.
@@ -1470,7 +1496,8 @@ def main() -> int:
             finally:
                 session.stop()
         window.events.closed += app_closed
-        shell = DesktopShell(window, session, desktop_api)
+        shell = DesktopShell(window, session, desktop_api, zoom=saved_zoom,
+                             zoom_noted=geometry_tracker.zoomed)
         window.events.closed += shell.stop
         # Files Finder or the Dock hands the app; the launch's own on Windows/Linux.
         if sys.platform == "darwin":

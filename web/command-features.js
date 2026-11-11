@@ -113,7 +113,9 @@
         after(() => doc.querySelector(`[data-make-guide="${guide.id}"]`)?.click(), 80);
       },
     }));
-    return [...pages, ...sculpt, ...guides];
+    // The desktop app's View commands (web/desktop-shell.js): page zoom.
+    const desktop = win.CartoVoxDesktopShell?.commands?.() || [];
+    return [...pages, ...sculpt, ...guides, ...desktop];
   }
 
   return { PAGES, ALIASES, aliases, commands };

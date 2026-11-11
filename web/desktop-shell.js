@@ -2,11 +2,13 @@
 
    Loaded only in the installed app, once the native bridge has answered
    (desktop-integration.js), so a browser and the Library's first paint
-   never carry it. It does four things, each through controls that exist:
+   never carry it. It does five things, each through controls that exist:
 
      * tells the shell what the page shows -- the open world, any build in
        it, the recent worlds and the menu bar's words in the reader's
        language -- and runs what the menu bar asks for;
+     * zooms the whole page (Ctrl/Cmd +, − and 0, the palette's View
+       commands), which the shell remembers between launches;
      * imports project files the system opened (double-click, the Dock);
      * after CartoVox closed without being quit, offers to reopen the world
        that was open and says what was still running;
@@ -32,6 +34,11 @@
   /* The menu bar's own words where a menu says it differently from a
      button ("Ansicht", not "Ansehen"). */
   const MENU_KEY = label => `Menu: ${label}`;
+  // Ctrl/Cmd with these keys zooms the page (= and + share a key, as - and _).
+  const ZOOM_KEYS = Object.freeze({ '=': 'in', '+': 'in', '-': 'out', '_': 'out', '0': 'reset' });
+  const ZOOM_COMMANDS = Object.freeze([
+    ['in', 'Zoom In', '+'], ['out', 'Zoom Out', '−'], ['reset', 'Actual Size', '0'],
+  ]);
 
   /* 'project', 'map' or null for what was dropped. */
   function classify(files) {
@@ -122,6 +129,33 @@
       }
       const command = win.AtlasCommand?.instance?.catalogue?.().find(row => row.id === id);
       return command?.run?.();
+    }
+
+    /* --- page zoom --------------------------------------------------------- */
+    /* Zoom In, Zoom Out and Actual Size: the View menu's on a Mac, the
+       palette's View commands and Ctrl/Cmd +, − and 0 on every system. The
+       shell zooms the whole page and remembers it for the next launch. */
+    const zoomKey = event => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
+      return ZOOM_KEYS[event.key] || null;
+    };
+    function onZoomKey(event) {
+      const step = zoomKey(event);
+      if (!step) return;
+      // Before a map's own + and − (the canvases do not ask for a modifier).
+      event.preventDefault();
+      event.stopPropagation();
+      call('zoom_page', step);
+    }
+    /* The palette's View commands (command-features.js asks for them); the
+       palette says the labels in the reader's language. */
+    function commands() {
+      const mod = /Mac/i.test(win.navigator?.platform || '') ? '⌘' : 'Ctrl+';
+      return ZOOM_COMMANDS.map(([step, label, key]) => ({
+        id: `zoom:${step}`, group: 'View', label, hint: `${mod}${key}`,
+        keywords: 'zoom page bigger smaller interface scale',
+        run: () => call('zoom_page', step),
+      }));
     }
 
     /* --- project files the system opened ---------------------------------- */
@@ -270,6 +304,8 @@
       win.addEventListener('drop', onDrop);
       win.addEventListener('dragleave', event => { if (!event.relatedTarget) showVeil(false); });
       win.addEventListener('cartovox:desktop-open', importOpened);
+      win.addEventListener('keydown', onZoomKey, true);
+      call('zoom_page', 'restore');
       sync();
       syncTimer = win.setInterval(sync, SYNC_MS);
       await importOpened();
@@ -280,10 +316,11 @@
       win.removeEventListener('dragover', onDragOver);
       win.removeEventListener('drop', onDrop);
       win.removeEventListener('cartovox:desktop-open', importOpened);
+      win.removeEventListener('keydown', onZoomKey, true);
       veil?.remove();
     }
 
-    return Object.freeze({ start, dispose, run, sync });
+    return Object.freeze({ start, dispose, run, sync, commands });
   }
 
   let instance = null;
@@ -295,6 +332,7 @@
     return instance;
   }
   const run = action => instance?.run(action);
+  const commands = () => instance?.commands() || [];
 
-  return { create, start, run, classify, recentWorlds, MENU_KEY };
+  return { create, start, run, commands, classify, recentWorlds, MENU_KEY };
 }));

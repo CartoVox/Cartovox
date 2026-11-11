@@ -11,6 +11,9 @@ Nothing here asks the window anything: on macOS a property read can wait
 on the UI thread (see ``_close_with_saved_tracing`` in launcher.py), so
 the geometry is only ever what the events reported.
 
+The page zoom (View > Zoom In, Ctrl/Cmd +) is kept in the same file, so
+the window also opens at the zoom it was left at.
+
 A saved geometry is taken only if it is still sensible: at least the
 minimum size, no larger than the largest screen, and on some screen
 (a window saved on a monitor since unplugged opens centred instead).
@@ -100,11 +103,12 @@ def read(folder: Path) -> dict[str, Any]:
 class GeometryTracker:
     """Keeps the window's last reported geometry and saves it once closed."""
 
-    def __init__(self, folder: Path, start: Mapping[str, Any]):
+    def __init__(self, folder: Path, start: Mapping[str, Any], zoom: float = 1.0):
         self.folder = Path(folder)
         self.geometry: dict[str, Any] = {
             key: start[key] for key in ("width", "height", "x", "y") if key in start}
         self.geometry["maximized"] = bool(start.get("maximized"))
+        self.geometry["zoom"] = float(zoom)
 
     def attach(self, window: Any) -> None:
         events = getattr(window, "events", None)
@@ -130,6 +134,9 @@ class GeometryTracker:
 
     def restored(self) -> None:
         self.geometry["maximized"] = False
+
+    def zoomed(self, zoom: float) -> None:
+        self.geometry["zoom"] = float(zoom)
 
     def save(self) -> None:
         path = self.folder / FILENAME

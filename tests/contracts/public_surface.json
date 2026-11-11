@@ -2559,7 +2559,8 @@
     "set_window_title",
     "sync_shell",
     "take_opened_files",
-    "take_recovery"
+    "take_recovery",
+    "zoom_page"
   ],
   "storage_keys": [
     "cartovox.advancedGroup.v1",

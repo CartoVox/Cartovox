@@ -114,6 +114,8 @@ MENU = (
 
 #: Page zoom steps, as a browser's.
 ZOOM_STEPS = (0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0)
+#: Each zoom action, as a step for next_zoom.
+ZOOM_ACTIONS = {"shell:zoom-in": 1, "shell:zoom-out": -1, "shell:zoom-reset": 0}
 
 
 def labels() -> list[str]:
@@ -287,18 +289,74 @@ def _menu_target_class():
     return _TARGET_CLASS
 
 
-def set_page_zoom(window, zoom: float) -> bool:
-    """Zoom the whole page as a browser does (WKWebView pageZoom, macOS 11+)."""
+def saved_zoom(value) -> float:
+    """A zoom read back from disk (or reported by Windows' own Ctrl+wheel),
+    within the steps' range; 1.0 when it is not a number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+        return 1.0
+    return round(min(max(float(value), ZOOM_STEPS[0]), ZOOM_STEPS[-1]), 3)
+
+
+def set_page_zoom(window, zoom: float, platform: Optional[str] = None) -> bool:
+    """Zoom the whole page as a browser does, on the window's own thread.
+
+    macOS: WKWebView pageZoom (macOS 11+). Windows: the WebView2 control's
+    ZoomFactor. Linux: Qt WebEngine's zoomFactor. Callable from any thread.
+    """
+    platform = platform or sys.platform
+    zoom = float(zoom)
     try:
-        from webview.platforms.cocoa import BrowserView
-        view = BrowserView.instances.get(window.uid)
-        if view is None or not hasattr(view.webview, "setPageZoom_"):
-            return False
-        view.webview.setPageZoom_(float(zoom))
-        return True
+        if platform == "darwin":
+            from webview.platforms.cocoa import BrowserView
+            view = BrowserView.instances.get(window.uid)
+            if view is None or not hasattr(view.webview, "setPageZoom_"):
+                return False
+            if threading.current_thread() is threading.main_thread():
+                view.webview.setPageZoom_(zoom)
+            else:
+                from PyObjCTools import AppHelper
+                AppHelper.callAfter(view.webview.setPageZoom_, zoom)
+            return True
+        if platform == "win32":
+            from System import Func, Type  # type: ignore[import-not-found]
+            from webview.platforms.winforms import BrowserView
+            form = BrowserView.instances.get(window.uid)
+            control = getattr(getattr(form, "browser", None), "webview", None)
+            if control is None or not hasattr(control, "ZoomFactor"):
+                return False
+
+            def _apply():
+                control.ZoomFactor = zoom
+
+            form.Invoke(Func[Type](_apply))
+            return True
+        if platform.startswith("linux"):
+            from qtpy import QtCore
+            from webview.platforms.qt import BrowserView
+            view = BrowserView.instances.get(window.uid)
+            if view is None:
+                return False
+            QtCore.QTimer.singleShot(0, view, lambda: view.webview.setZoomFactor(zoom))
+            return True
     except Exception:
         logging.getLogger(LOGGER_NAME).exception("Could not zoom the page")
-        return False
+    return False
+
+
+def watch_native_zoom(window, noted: Callable[[float], object],
+                      platform: Optional[str] = None) -> None:
+    """Windows zooms the page itself on Ctrl+wheel (and a touchpad's pinch);
+    tell ``noted`` what it became so the zoom is remembered too."""
+    if (platform or sys.platform) != "win32":
+        return
+    try:
+        from webview.platforms.winforms import BrowserView
+        form = BrowserView.instances.get(window.uid)
+        control = getattr(getattr(form, "browser", None), "webview", None)
+        if control is not None and hasattr(control, "ZoomFactorChanged"):
+            control.ZoomFactorChanged += lambda *_args: noted(float(control.ZoomFactor))
+    except Exception:
+        logging.getLogger(LOGGER_NAME).exception("Could not follow the page's zoom")
 
 
 def show_about_panel(name: str, release: str, version: str) -> None:

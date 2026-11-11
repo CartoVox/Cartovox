@@ -105,6 +105,8 @@ class DesktopApi:
         self._opened: Optional[OpenedFiles] = None
         # The menu bar's own update (desktop/launcher.py DesktopShell), if any.
         self._shell_update: Optional[Callable[[dict], object]] = None
+        # The window's page zoom (DesktopShell.zoom_page), if any.
+        self._zoom: Optional[Callable[[str], Optional[float]]] = None
         self._recovery_taken = False
 
     @property
@@ -262,6 +264,19 @@ class DesktopApi:
             self._shell_update({"labels": app_menu.clean_labels(state.get("labels")),
                                 "recent": app_menu.clean_recent(state.get("recent"))})
         return {"ok": True}
+
+    def zoom_page(self, action: str) -> dict:
+        """Zoom In, Zoom Out or Actual Size from the palette or the keys
+        (``in``, ``out``, ``reset``), or ``restore`` the zoom the window was
+        left at. The page zooms as a whole, as a browser's does."""
+        name = {"in": "shell:zoom-in", "out": "shell:zoom-out",
+                "reset": "shell:zoom-reset", "restore": "restore"}.get(str(action or ""))
+        if name is None:
+            return {"ok": False, "error": "Unknown zoom."}
+        zoom = self._zoom(name) if self._zoom is not None else None
+        if zoom is None:
+            return {"ok": False, "error": "This window cannot zoom."}
+        return {"ok": True, "zoom": zoom}
 
     def take_opened_files(self) -> dict:
         """Project files the system asked CartoVox to open, each given once.

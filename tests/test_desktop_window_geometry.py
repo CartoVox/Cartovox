@@ -65,7 +65,7 @@ def test_the_tracker_saves_what_the_window_reported_once_closed(tmp_path):
     events.resized.set(2560, 1440)
     tracker.save()
     saved = json.loads((tmp_path / geometry.FILENAME).read_text())
-    assert saved == {"width": 1600, "height": 1000, "x": 40, "y": 60, "maximized": True}
+    assert saved == {"width": 1600, "height": 1000, "x": 40, "y": 60, "maximized": True, "zoom": 1.0}
     assert geometry.read(tmp_path) == saved
     events.restored.set()
     tracker.save()
