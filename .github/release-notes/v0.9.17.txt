@@ -1830,6 +1830,64 @@ This note grows as the work lands.
 - With a continent or region map open, the Journey Lab's reach bands are
   laid on that map too, with the starting town marked, and they appear on a
   map opened after the reach was drawn as well as on one already open.
+- Scene Studio's starting layouts keep their shape on every canvas: the Keep
+  interior's walls now enclose its beds, pillars and door on a square or
+  upright scene instead of spilling off it, upright canvases turn the layout
+  to fit, and a road or ridge laid "From the linked place" runs the full
+  height of a tall scene.
+- Scene Studio has a Room tool: drag across the grid to lay a room or
+  corridor and its walls are drawn for you. Draw over a room to enlarge it;
+  a room drawn beside another gets a wall between them. Shift-drag lays a
+  round room, Alt-drag clears floor (a pillar, a collapsed corner), and a
+  click on a wall puts a door in it or takes it out. The walls stand tall
+  enough to block sight and the doors open them, so the Universal VTT and
+  Foundry exports carry both.
+- Scene Studio can snap to the scene grid: points, stamps, dragged objects
+  and arrow-key moves settle on a cell's corner or centre (or a hex's
+  centre). Press G to turn it on or off, hold Alt to place freely; the
+  choice is remembered.
+- Scene Studio's stamps include battle-map pieces seen from above: tables,
+  chairs, beds, barrels, crates, chests, rugs, a throne, a fireplace,
+  stairs, pillars, statues, an altar, a sarcophagus, braziers, rubble,
+  cobwebs, trees and bushes from above, boulders, fallen logs, a campfire, a
+  wagon, a pond and standing stones. Each lands at its natural size on the
+  grid with a height, so tables are low cover and bookshelves block sight on
+  the tabletop. The stamp list is sorted onto shelves, can be searched, and
+  keeps your favourites at the top.
+- Scene lights can be placed as a torch (40 ft), lantern (60 ft), candle (10
+  ft), campfire, brazier, magical glow or daylight through a window: each
+  reaches the right distance on the scene's grid with a fitting colour, and
+  the light list shows every light's reach in feet or metres. A "Cave or
+  dungeon dark" mood joins the starting moods.
+- A scene linked to a cave can start "Inside the linked cave, from its
+  rock": the rock under the place decides the cave (limestone gives rounded
+  chambers, wide passages and a pool; basalt a long winding lava tube; other
+  rock a zigzag of narrow cracks), and each use draws a new cave on the grid
+  with two rooms of an old dungeon opening off it by doors, already dressed
+  with a sarcophagus, braziers, a chest and stores. The cave stays editable
+  with the Room tool.
+- On a scene, a line drawn with Path / wall is a chosen kind (wall, road,
+  track, river, stream, fence, hedge, cliff edge) and an area is stone or
+  wooden floor, grass, dirt, sand, mud, shallow or deep water, lava or solid
+  rock: each is coloured and sized to the grid, roads, rivers and natural
+  ground are drawn smooth, and walls and hedges now block sight on the
+  tabletop and in the Universal VTT and Foundry exports (a drawn wall used
+  to be a plain line that blocked nothing).
+- Scene Studio's starting layouts and the battle map laid out from a linked
+  place are now drawn from above, as a battle map should be: tree crowns
+  (pine, leafy, palm and bare), house roofs, a well and market stalls
+  replace the map's side-view pictograms, and the Keep interior comes
+  furnished with a long table and chairs, a hearth, a rug, beds and a chest.
+- The Room tool can furnish what it draws: choose what the room is for
+  (tavern hall, bedroom, library, storeroom, shrine, guard room, kitchen,
+  throne room or crypt) and it comes with tables and stools, beds, shelves,
+  an altar between braziers, a throne between pillars or rows of sarcophagi,
+  all inside its walls; one Undo takes the room and its furniture away
+  together.
+- Scene Studio's tools each have a key: V select, S stamp, R room, W path or
+  wall, A area, B brush, E erase, L light.
+- "Light every fire" puts a light of the right kind and reach on every
+  campfire, brazier and fireplace in a scene that has none yet.
 
 ## The living world
 
