@@ -269,7 +269,7 @@
       try {
         const response = await request('/api/tongues/flavours');
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'could not load flavours');
+        if (!response.ok) throw new Error(data.error || t('could not load flavours'));
         flavours = Array.isArray(data.flavours) ? data.flavours : [];
         aliases = data.aliases || {};
         loaded = true;
@@ -455,7 +455,7 @@
           });
           return { response: answer, data: await answer.json() };
         }, { region: previewList(tongue.id), notice: false });
-        if (!response.ok) throw new Error(data.error || 'could not preview the tongue');
+        if (!response.ok) throw new Error(data.error || t('could not preview the tongue'));
         if (version !== entry.version) return;
         entry.names = data.names || [];
         entry.warnings = data.warnings || [];

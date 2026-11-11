@@ -115,7 +115,7 @@
     const footer = make('div', 'compendium-side-actions');
     const transfers = make('details', 'compendium-transfer-menu');
     transfers.id = 'compendium-transfers';
-    const transferTrigger = make('summary'); transferTrigger.append(icon('download'), 'Import & export');
+    const transferTrigger = make('summary'); transferTrigger.append(icon('download'), t('Import & export'));
     transfers.append(transferTrigger, transfer); footer.append(editor, transfers); side.appendChild(footer);
     editor.querySelector(':scope > summary').prepend(icon('lore'));
     for (const menu of [editor, transfers]) menu.addEventListener('toggle', () => {

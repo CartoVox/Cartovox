@@ -199,7 +199,7 @@
       const response = await request(url, options);
       const body = await response.json();
       if (!response.ok) {
-        const error = new Error(body.error || 'The history could not be read');
+        const error = new Error(body.error || t('The history could not be read'));
         error.status = response.status;
         throw error;
       }
@@ -399,7 +399,7 @@
       const body = params(variant);
       data.running = true;
       render();
-      setProgress(0, 'Starting the run…');
+      setProgress(0, t('Starting the run…'));
       try {
         await getJson(worldUrl('history/run'), {method: 'POST', headers: {'Content-Type': 'application/json'},
                                                  body: JSON.stringify(body)});
@@ -425,9 +425,9 @@
         if (ticket !== data.polling || state.activeWorldId !== worldId) { data.running = false; render(); return; }
         try {
           const job = await getJson(`/api/generate/status?world_id=${encodeURIComponent(worldId)}&since=0`);
-          if (job.kind && job.kind !== 'living_history') throw new Error('Another job is running on this world');
+          if (job.kind && job.kind !== 'living_history') throw new Error(t('Another job is running on this world'));
           if (job.status === 'running' || job.status === 'queued') {
-            setProgress(Number(job.progress) || 0, job.current_step || 'Running…');
+            setProgress(Number(job.progress) || 0, job.current_step || t('Running…'));
             poll(worldId, ticket);
             return;
           }

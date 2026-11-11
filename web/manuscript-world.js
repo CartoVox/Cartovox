@@ -169,7 +169,7 @@
       const dossier = view.sideDossier;
       if (!dossier?.brief_markdown) return false;
       try {
-        if (typeof copyText !== 'function') throw new Error('No clipboard');
+        if (typeof copyText !== 'function') throw new Error(t('No clipboard'));
         await copyText(dossier.brief_markdown);
         announceInteraction('completed', t('Brief copied'), t('{name} is on the clipboard as Markdown.', { name: dossier.name }));
         return true;

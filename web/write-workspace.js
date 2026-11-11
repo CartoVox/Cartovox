@@ -360,7 +360,7 @@
         // The Write sheet owns this labelled disclosure. Narrow windows keep
         // "Panel" visible; wide windows also show its selected tab.
         panelToggle.append(
-          element('span', 'write-toggle-name'), element('span', 'write-toggle-word', ' panel'));
+          element('span', 'write-toggle-name'), element('span', 'write-toggle-word', ` ${t('panel')}`));
         listen(panelToggle, 'click', togglePanel);
         strip.appendChild(panelToggle);
 

@@ -26,6 +26,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function codexBulkDescribeModule() {
     'use strict';
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     /* Cards carry a paragraph each, so far fewer fit before the browser
        spends longer laying the page out than the author spends reading it. */
@@ -635,7 +637,7 @@
           const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/lore_entry_history?bucket=${
             encodeURIComponent(parsed.bucket)}&id=${encodeURIComponent(parsed.id)}`);
           const body = await response.json();
-          if (!response.ok) throw new Error(body.error || 'The earlier versions could not be read');
+          if (!response.ok) throw new Error(body.error || t('The earlier versions could not be read'));
           if (history.key !== key || state.activeWorldId !== worldId) return;
           history = { key, versions: Array.isArray(body.versions) ? body.versions : [] };
         } catch (error) {

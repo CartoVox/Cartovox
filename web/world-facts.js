@@ -239,7 +239,7 @@
         ? `<li><button type="button" class="world-facts-highlight" data-facts="focus"
              data-latitude="${item.lat}" data-longitude="${item.lon}"
              data-label="${escapeHtml(item.focus || item.name || item.label)}"
-             aria-label="${escapeHtml(`${item.label}: ${value}${item.name ? `, ${item.name}` : ''}. Show on map`)}">${inner}</button></li>`
+             aria-label="${escapeHtml(item.name ? t('{label}: {value}, {name}. Show on map', { label: item.label, value, name: item.name }) : t('{label}: {value}. Show on map', { label: item.label, value }))}">${inner}</button></li>`
         : `<li><div class="world-facts-highlight">${inner}</div></li>`;
     }
 
@@ -258,7 +258,7 @@
         const unit = column.kind === 'measure' ? '' : unitLabel(column.kind, unitSystem());
         return `<th scope="col" aria-sort="${state}" class="${numeric ? 'is-number' : ''}">
           <button type="button" data-facts="sort" data-table="${escapeHtml(table.key)}" data-key="${escapeHtml(column.key)}"
-            aria-label="${escapeHtml(`Sort by ${column.label}${unit ? ` (${unit})` : ''}`)}">${escapeHtml(column.label)}${
+            aria-label="${escapeHtml(unit ? t('Sort by {label} ({unit})', { label: column.label, unit }) : t('Sort by {label}', { label: column.label }))}">${escapeHtml(column.label)}${
               unit ? ` <span class="world-facts-unit">${escapeHtml(unit)}</span>` : ''}<span class="world-facts-sort" aria-hidden="true">${active ? (sort.descending ? '▼' : '▲') : ''}</span></button></th>`;
       }).join('');
       const labels = columns.map(column => {
@@ -301,9 +301,9 @@
         <header>
           <h4>${escapeHtml(table.title)}<span class="world-facts-count">${total ? grouped(total) : ''}</span></h4>
           ${total ? `<select class="world-facts-sort-picker" data-facts-sort-picker data-table="${escapeHtml(table.key)}"
-            aria-label="${escapeHtml(`Sort ${table.title}`)}">${sortColumn ? '' : '<option value="" selected data-i18n="As listed">As listed</option>'}${choices}</select>` : ''}
+            aria-label="${escapeHtml(t('Sort {title}', { title: table.title }))}">${sortColumn ? '' : '<option value="" selected data-i18n="As listed">As listed</option>'}${choices}</select>` : ''}
           ${total ? `<button type="button" class="world-facts-download" data-facts="csv" data-table="${escapeHtml(table.key)}"
-            aria-label="${escapeHtml(`Download ${table.title} as CSV`)}">CSV</button>` : ''}
+            aria-label="${escapeHtml(t('Download {title} as CSV', { title: table.title }))}">CSV</button>` : ''}
         </header>
         ${table.note ? `<p class="world-facts-note">${escapeHtml(prose(table.note, unitSystem()))}</p>` : ''}
         ${empty || `<div class="world-facts-scroll" tabindex="0" role="region" aria-label="${escapeHtml(table.title)}">

@@ -416,7 +416,7 @@
           const response = await request(
             `/api/geologic-history/${encodeURIComponent(historyId)}`);
           if (!response.ok) {
-            const error = new Error('That geological history is unavailable.');
+            const error = new Error(t('That geological history is unavailable.'));
             error.historyUnavailable = response.status >= 400 && response.status < 500;
             throw error;
           }
@@ -775,7 +775,7 @@
               if (response.status === 404) {
                 job.status = 'failed';
                 job.error = 'This geological job is no longer available. Start a new cycle.';
-              } else throw new Error(job.error || 'Could not reconnect to the geological job');
+              } else throw new Error(job.error || t('Could not reconnect to the geological job'));
             }
             if (reconnectConfig && job.config) { restoreJobInputs(job.config, job.controls); reconnectConfig = false; }
             paintJob(job);
@@ -862,7 +862,7 @@
             const response = await request(`/api/geologic-history/${encodeURIComponent(runningJob)}/cancel`,
               { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
             const result = await response.json();
-            if (!response.ok) throw new Error(result.error || 'The cycle could not be cancelled');
+            if (!response.ok) throw new Error(result.error || t('The cycle could not be cancelled'));
             elements.historyRunStatus.textContent = t('Cancellation requested; finishing the current safe unit…');
           } catch (error) {
             elements.historyRunStatus.textContent = error.message;
@@ -1461,7 +1461,7 @@
               redoStack.length = 0;
               drawingContext.putImageData(image, 0, 0);
               updateUndoButtons();
-              markCustom('Filled custom landmass');
+              markCustom(t('Filled custom landmass'));
             } else {
               analyseDrawing(result?.reason === 'land'
                 ? 'That point is already land. Click a dark area inside a closed boundary.'
@@ -1573,7 +1573,7 @@
         }, () => {
           pushUndo();
           paintOcean();
-          markCustom('Empty custom drawing');
+          markCustom(t('Empty custom drawing'));
         }));
 
         listen(plateSwatches, 'click', event => {
@@ -1633,14 +1633,14 @@
           renderPlateLayer();
         };
         const loadPlatePreview = async () => {
-          if (!commitPlateSpeed()) throw new Error('Correct the starting angular speed before showing plates.');
+          if (!commitPlateSpeed()) throw new Error(t('Correct the starting angular speed before showing plates.'));
           const response = await request('/api/geologic-history/initial-plates', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(showPlateSettings()),
           });
           const result = await response.json();
           if (!response.ok) {
-            throw new Error(result.error || 'the plates could not be laid');
+            throw new Error(result.error || t('the plates could not be laid'));
           }
           const decode = win.atob || globalThis.atob;
           const raw = decode(result.ids);
@@ -1876,8 +1876,8 @@
               body: JSON.stringify({ extra_myr: 100 }),
             });
             const job = await response.json();
-            if (!response.ok) throw new Error(job.error || 'Could not continue this history');
-            if (!job.history_id || !job.job_url) throw new Error('The server did not return a continuation job');
+            if (!response.ok) throw new Error(job.error || t('Could not continue this history'));
+            if (!job.history_id || !job.job_url) throw new Error(t('The server did not return a continuation job'));
             followJob(job.history_id);
           } catch (error) {
             elements.historyRunStatus.textContent = t('Could not continue: {error}', { error: error.message });
@@ -1941,9 +1941,9 @@
             const job = await response.json();
             if (!response.ok) {
               throw new Error(
-                job.error || 'deep-time simulation failed');
+                job.error || t('deep-time simulation failed'));
             }
-            if (!job.history_id || !job.job_url) throw new Error('The server did not return a geological job');
+            if (!job.history_id || !job.job_url) throw new Error(t('The server did not return a geological job'));
             followJob(job.history_id);
             return;
           } catch (error) {
@@ -1976,7 +1976,7 @@
               notice: { title: 'Still keeping this era',
                 detail: 'The chosen era is being written as the foundation for the finished world.' } });
             if (!response.ok) {
-              throw new Error(result.error || 'era selection failed');
+              throw new Error(result.error || t('era selection failed'));
             }
             showGeologicHistory(result.history);
             elements.historyRunStatus.textContent =

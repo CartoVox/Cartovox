@@ -179,7 +179,7 @@
       if (!id || calendar || pending || error) return;
       const captured = id;
       pending = request(`/api/worlds/${encodeURIComponent(id)}/calendar`).then(async response => {
-        if (!response.ok) throw new Error('Could not read the world calendar.');
+        if (!response.ok) throw new Error(t('Could not read the world calendar.'));
         const result = await response.json();
         if (world===captured && state.activeWorldId===captured) {calendar=result;pending=null;render();}
       }).catch(reason=>{if(world===captured && state.activeWorldId===captured){error=reason.message;pending=null;render();}});

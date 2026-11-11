@@ -180,7 +180,7 @@ ${rows.length
     ? rows.map(row => `- ${loreLink(row)} — ${escapeHtml(row.category_label.toLowerCase())}${row.excerpt ? `. ${escapeHtml(row.excerpt)}` : ''}`).join('\n')
     : '> Nothing of yours applies to the whole world yet.'}
 
-${write}${count ? ` · ${viewLink('lore', `All ${count} entr${count === 1 ? 'y' : 'ies'} of your lore`)}` : ''}
+${write}${count ? ` · ${viewLink('lore', count === 1 ? uiText('All 1 entry of your lore') : uiText('All {count} entries of your lore', {count}))}` : ''}
 `;
 }
 
@@ -258,16 +258,16 @@ function authorQuestionCard(question, options = {}) {
   const canMap = Number.isFinite(Number(question.map_focus?.lat))
     && Number.isFinite(Number(question.map_focus?.lon));
   const actions = [
-    canMap ? authorQuestionActionLink('map', question.id, 'Show on map') : '',
-    authorQuestionActionLink('edit', question.id, 'Write answer'),
+    canMap ? authorQuestionActionLink('map', question.id, uiText('Show on map')) : '',
+    authorQuestionActionLink('edit', question.id, uiText('Write answer')),
   ].filter(Boolean).join('');
   return `<div class="author-question-card${options.compact ? ' is-compact' : ''}">
-<h3>${escapeHtml(question.question || 'What remains undecided?')}</h3>
+<h3>${escapeHtml(question.question || uiText('What remains undecided?'))}</h3>
 ${question.why_now ? `<p>${escapeHtml(question.why_now)}</p>` : ''}
 ${!options.compact && evidence.length ? `<div class="author-question-evidence">${evidence.map(item =>
-    `<span><strong>${escapeHtml(item.label || 'Evidence')}</strong>${escapeHtml(item.value)}</span>`).join('')}</div>` : ''}
+    `<span><strong>${escapeHtml(item.label || uiText('Evidence'))}</strong>${escapeHtml(item.value)}</span>`).join('')}</div>` : ''}
 ${!options.compact && context.length ? `<p data-i18n="Modelled or authored context · not measured production">Modelled or authored context · not measured production</p><div class="author-question-evidence">${context.map(item =>
-    `<span><strong>${escapeHtml(item.label || 'Context')}</strong>${escapeHtml(item.value)}</span>`).join('')}</div>` : ''}
+    `<span><strong>${escapeHtml(item.label || uiText('Context'))}</strong>${escapeHtml(item.value)}</span>`).join('')}</div>` : ''}
 <div class="author-question-actions">${actions}</div>
 </div>`;
 }
@@ -442,11 +442,11 @@ ${questions.length ? `## Questions this world raises
 
 ${questionPreview.map(question => authorQuestionCard(question, { compact: true })).join('\n\n')}
 
-${viewLink('questions', `Open all ${questions.length} measured author questions`)}` : ''}
+${viewLink('questions', uiText('Open all {count} measured author questions', {count: questions.length}))}` : ''}
 ${worldLoreMarkdown()}
 ## ${presentation.compact.length ? 'Promoted realms' : 'Sovereign realms'}
 ${presentation.detailed.map(r => kv([
-  [`[[${r.name}]]`, `${r.government_type || 'Realm'} · capital [[${r.capital}]] · [[${r.culture_name}]]`],
+  [`[[${r.name}]]`, uiText('{government} · capital [[{capital}]] · [[{culture}]]', {government: r.government_type || uiText('Realm'), capital: r.capital, culture: r.culture_name})],
 ])).join('')}
 
 ${presentation.compact.length ? `## Other polities
@@ -463,12 +463,12 @@ ${interpretations.map(item => `- **${item.subject}:** suggested ${item.current_s
 
 ## Elsewhere in the Compendium
 ${kv([
-  [viewLink('timeline', 'History'), `${(lore.timeline || []).length} eras`],
-  [viewLink('religions', 'Faith questions'), `${(lore.religions || []).length} questions`],
-  [viewLink('trade', 'Trade'), 'Resources, roads and sea lanes'],
-  [viewLink('places_of_power', 'Places of power'), `${lore.places_of_power ? lore.places_of_power.length : 0} places`],
-  [viewLink('story_hooks', 'Story hooks'), `${lore.story_hooks.length} hooks`],
-  [viewLink('lore', 'Your lore'), 'Everything you imported or wrote'],
+  [viewLink('timeline', uiText('History')), uiText('{count} eras', {count: (lore.timeline || []).length})],
+  [viewLink('religions', uiText('Faith questions')), uiText('{count} questions', {count: (lore.religions || []).length})],
+  [viewLink('trade', uiText('Trade')), uiText('Resources, roads and sea lanes')],
+  [viewLink('places_of_power', uiText('Places of power')), uiText('{count} places', {count: lore.places_of_power ? lore.places_of_power.length : 0})],
+  [viewLink('story_hooks', uiText('Story hooks')), uiText('{count} hooks', {count: lore.story_hooks.length})],
+  [viewLink('lore', uiText('Your lore')), uiText('Everything you imported or wrote')],
 ])}
   `;
 }
@@ -479,7 +479,7 @@ function generateNotesMarkdown(lore) {
   const back = focus?.worldId === state.activeWorldId
     ? `<a href="#atlas-canon-place">${escapeHtml(uiText('Back to {place} on the map', {place: focus.subject || uiText('the selected place')}))}</a>\n\n` : '';
   if (!notes.length) return '# Your canon\n\n' + back
-    + 'No decisions yet.\n\n' + viewLink('questions', 'Choose a question to answer');
+    + 'No decisions yet.\n\n' + viewLink('questions', uiText('Choose a question to answer'));
   const questions = new Map((lore.author_questions || []).map(question => [
     question.override_target?.note_slug, question,
   ]));
@@ -579,14 +579,14 @@ ${motto ? `*${motto}*` : ''}
 ${historyMarkdown(r)}
 
 ${kv([
-  ['Government', loreFieldValue(r, 'government_type')],
-  ['Capital', `[[${r.capital}]]`],
-  ['Culture', `[[${r.culture_name}]]`],
-  ['Ruler', rulerSummary],
-  ['Ambition', motive ? `<em>${motive}</em>` : null],
-  ['Strength', r.strategic_strength],
-  ['Weakness', r.strategic_vulnerability],
-  ['Mapped neighbours', (r.neighbours || []).map(a => `[[${a}]]`).join(', ') || null],
+  [uiText('Government'), loreFieldValue(r, 'government_type')],
+  [uiText('Capital'), `[[${r.capital}]]`],
+  [uiText('Culture'), `[[${r.culture_name}]]`],
+  [uiText('Ruler'), rulerSummary],
+  [uiText('Ambition'), motive ? `<em>${motive}</em>` : null],
+  [uiText('Strength'), r.strategic_strength],
+  [uiText('Weakness'), r.strategic_vulnerability],
+  [uiText('Mapped neighbours'), (r.neighbours || []).map(a => `[[${a}]]`).join(', ') || null],
   ...realmRelations(r),
 ])}
 ${cityPlanFigure(world, r.capital, figures)}
@@ -650,7 +650,7 @@ ${(lore.cultures || []).map(c => {
       ['Burial', 'burial'],
     ];
     const society = societyFields.map(([label, field]) =>
-      [label, loreFieldValue(c, field)]).filter(([, value]) => value !== null);
+      [uiText(label), loreFieldValue(c, field)]).filter(([, value]) => value !== null);
     const societyBlock = society.length
       ? kv(society)
       : authorPrompt(culturePrompt(c));
@@ -660,9 +660,9 @@ ${(lore.cultures || []).map(c => {
 > ${c.philosophy}
 
 ${kv([
-  ['Archetype', c.archetype],
-  ['Hearth', `[[${c.primary_hearth}]]`],
-  ['Environment', c.environment],
+  [uiText('Archetype'), c.archetype],
+  [uiText('Hearth'), `[[${c.primary_hearth}]]`],
+  [uiText('Environment'), c.environment],
 ])}
 
 ${historyMarkdown(c)}
@@ -695,12 +695,12 @@ ${loreFieldValue(era, 'summary') ? `\n*${era.summary}*\n` : ''}
 ${(era.events || []).map(ev => {
     const year = loreFieldValue(ev, 'year');
     const details = [
-      ['Status', statusLabel(ev.canon_status)],
-      ['Participants', (ev.participants || []).join(', ') || null],
-      ['Location', loreFieldValue(ev, 'location')],
-      ['Cause', loreFieldValue(ev, 'cause')],
-      ['Result', loreFieldValue(ev, 'result')],
-      ['Persistent consequence', loreFieldValue(ev, 'persistent_consequence')],
+      [uiText('Status'), statusLabel(ev.canon_status)],
+      [uiText('Participants'), (ev.participants || []).join(', ') || null],
+      [uiText('Location'), loreFieldValue(ev, 'location')],
+      [uiText('Cause'), loreFieldValue(ev, 'cause')],
+      [uiText('Result'), loreFieldValue(ev, 'result')],
+      [uiText('Persistent consequence'), loreFieldValue(ev, 'persistent_consequence')],
     ].filter(([, value]) => value !== null && value !== '');
     const evidence = (ev.measured_evidence || [])
       .filter(row => row && typeof row === 'object' && row.value)
@@ -750,11 +750,11 @@ ${r.focus_suggestion ? `**Constrained focus suggestion · not canon**\n\n${r.foc
 ${evidence.length ? `**Brief and map evidence**\n${evidence.map(row => `- **${row.label || 'Evidence'}:** ${row.value}`).join('\n')}` : ''}
 
 ${kv([
-  ['Kind', r.kind],
-  ['Domain', loreFieldValue(r, 'domain')],
-  ['Symbol', symbol],
-  ['Priesthood', loreFieldValue(r, 'clergy_title')],
-  ['Creed', loreFieldValue(r, 'primary_doctrine')],
+  [uiText('Kind'), r.kind],
+  [uiText('Domain'), loreFieldValue(r, 'domain')],
+  [uiText('Symbol'), symbol],
+  [uiText('Priesthood'), loreFieldValue(r, 'clergy_title')],
+  [uiText('Creed'), loreFieldValue(r, 'primary_doctrine')],
 ])}
 
 ${symbol === null && suggestions.length ? `**Symbol suggestions · not canon**\n${suggestions.map(row => `- ${row.suggestion} — ${row.basis || ''}`).join('\n')}` : ''}
@@ -775,7 +775,7 @@ function generateTradeMarkdown(lore) {
 # Trade and economy
 
 ${currency
-    ? kv([['Currency', currency]])
+    ? kv([[uiText('Currency'), currency]])
     : authorPrompt("What medium of exchange fits this world's connections and goods?")}
 
 ${(lore.markets || []).length ? `## Suggested market prices
@@ -814,11 +814,11 @@ ${(lore.places_of_power || []).map(p => {
 > ${p.origin_legend}
 
 ${kv([
-  ['Phenomenon', p.kind],
-  ['Position', p.location],
-  ['Extent', displayUnit('area-km2', p.extent_km2, 0)],
-  ['Manifestation', p.supernatural_phenomenon],
-  ['Rumoured relic', relic],
+  [uiText('Phenomenon'), p.kind],
+  [uiText('Position'), p.location],
+  [uiText('Extent'), displayUnit('area-km2', p.extent_km2, 0)],
+  [uiText('Manifestation'), p.supernatural_phenomenon],
+  [uiText('Rumoured relic'), relic],
 ])}
 
 ${relic === null
@@ -848,9 +848,9 @@ ${h.author_question ? `**Author question:** ${h.author_question}
 ` : ''}
 
 ${kv([
-  ['Category', loreFieldValue(h, 'category')],
-  ['Factions', loreFieldValue(h, 'factions_involved')],
-  ['Location', loreFieldValue(h, 'key_location')
+  [uiText('Category'), loreFieldValue(h, 'category')],
+  [uiText('Factions'), loreFieldValue(h, 'factions_involved')],
+  [uiText('Location'), loreFieldValue(h, 'key_location')
     ? `[[${loreFieldValue(h, 'key_location')}]]` : null],
 ])}
 `).join('\n')}
@@ -1185,7 +1185,7 @@ async function restoreReleasedName(name, entityId) {
   const fold = value => String(value || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
   let place = placePart || '';
   if (!place) {
-    place = await findReleasedTarget(bucket, name, `Give ${name} to a ${releasedKind(bucket)}`);
+    place = await findReleasedTarget(bucket, name, uiText('Give {name} to a {kind}', {name, kind: uiText(releasedKind(bucket))}));
     if (!place) return null;
   }
   const current = cities[place] || place;
@@ -1214,7 +1214,7 @@ async function restoreReleasedEntry(index) {
   if (!row || !row.entry || row.held_by) return null;
   const kind = releasedKind(row.bucket);
   const place = await findReleasedTarget(row.bucket, `What you wrote for ${row.released_from_name || row.released_from}`,
-    `Give what you wrote for ${row.released_from_name || row.released_from} to a ${kind}`);
+    uiText('Give what you wrote for {name} to a {kind}', {name: row.released_from_name || row.released_from, kind: uiText(kind)}));
   if (!place) return null;
   const key = row.bucket === 'cities' ? `cities:${place}` : place;
   const worldId = state.activeWorldId;
@@ -1283,7 +1283,7 @@ async function applySuggestedNameBatch() {
     ({ entity_id, selected }));
   try {
     await trackWork(async () => {
-      if (source.world !== worldId) throw new Error('Review the names in this world before applying them.');
+      if (source.world !== worldId) throw new Error(uiText('Review the names in this world before applying them.'));
       await saveNames(worldId, source.revision, 'names/batch', { selections });
       if (state.activeWorldId !== worldId) return;
       await refreshWorldData();
@@ -1305,7 +1305,7 @@ async function applySuggestedNameBatch() {
 };
 
 async function saveNames(worldId, revision, suffix, change) {
-  if (state.activeWorldId !== worldId) throw new Error('The active world changed. Your draft is kept.');
+  if (state.activeWorldId !== worldId) throw new Error(uiText('The active world changed. Your draft is kept.'));
   const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/${suffix}`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...change, revision }),
@@ -1315,7 +1315,7 @@ async function saveNames(worldId, revision, suffix, change) {
     if (response.status === 409 && state.activeWorldId === worldId) {
       await refreshWorldData({ redrawLabels: false });
     }
-    throw new Error(result.error || 'Names were not saved');
+    throw new Error(result.error || uiText('Names were not saved'));
   }
   return result;
 }

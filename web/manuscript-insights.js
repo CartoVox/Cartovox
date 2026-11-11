@@ -386,7 +386,7 @@
           else job.resolve(results);
         };
         worker.onerror = () => {
-          for (const job of pending.values()) job.reject(new Error('The analysis worker failed.'));
+          for (const job of pending.values()) job.reject(new Error(t('The analysis worker failed.')));
           pending.clear();
           try { worker.terminate(); } catch (error) { /* ignore */ }
           worker = false;
@@ -416,7 +416,7 @@
       const worldId = view.worldId;
       const listing = await api(manuscriptUrl(worldId, '/text', { book: book.id }));
       if (!listing.ok || !Array.isArray(listing.body?.chapters)) {
-        throw new Error(listing.body?.error || `“${book.title}” could not be read.`);
+        throw new Error(listing.body?.error || t('“{title}” could not be read.', { title: book.title }));
       }
       const rows = listing.body.chapters.map(row => {
         const open = view.worldId === worldId && view.bookId === book.id && view.chapter?.chapter === row.file;
@@ -574,6 +574,11 @@
         + '</tbody></table>';
     }
 
+    // The first measured column: this chapter, this book or this series.
+    function thisScope(scope) {
+      return scope === 'chapter' ? t('This chapter') : scope === 'book' ? t('This book') : scope === 'series' ? t('This series') : `This ${scope}`;
+    }
+
     function columnHeads(data) {
       return (data.columns || []).map(column => column.title);
     }
@@ -589,25 +594,25 @@
     function overviewHtml(data, compact) {
       const o = data.summary.overview;
       const tiles = [
-        tile('words', num(o.words), o.suggestedWords ? (globalThis.AtlasInterfaceLanguage?.t?.('{count} suggested', { count: num(o.suggestedWords) })
+        tile(t('words'), num(o.words), o.suggestedWords ? (globalThis.AtlasInterfaceLanguage?.t?.('{count} suggested', { count: num(o.suggestedWords) })
           ?? `${num(o.suggestedWords)} suggested`) : ''),
-        tile('sentences', num(o.sentences)),
-        tile('paragraphs', num(o.paragraphs)),
-        tile('words per sentence', num(o.avgSentenceWords, 1), `median ${num(o.medianSentenceWords)}`),
-        tile('letters per word', num(o.avgWordChars, 2)),
-        tile('dialogue', `${num(o.dialogueShare, 1)}%`),
+        tile(t('sentences'), num(o.sentences)),
+        tile(t('paragraphs'), num(o.paragraphs)),
+        tile(t('words per sentence'), num(o.avgSentenceWords, 1), t('median {value}', { value: num(o.medianSentenceWords) })),
+        tile(t('letters per word'), num(o.avgWordChars, 2)),
+        tile(t('dialogue'), `${num(o.dialogueShare, 1)}%`),
       ];
       const read = data.summary.readability;
       const passive = data.summary.passive;
       if (read.measurable) {
-        tiles.push(tile('reading ease', num(read.ease, 1), read.easeBand.toLowerCase()));
-        tiles.push(tile('passive voice', `${num(passive.share, 1)}%`,
-          `${num(passive.sentences)} of ${num(o.sentences)} sentences`));
+        tiles.push(tile(t('reading ease'), num(read.ease, 1), read.easeBand.toLowerCase()));
+        tiles.push(tile(t('passive voice'), `${num(passive.share, 1)}%`,
+          t('{count} of {total} sentences', { count: num(passive.sentences), total: num(o.sentences) })));
       }
       if (!compact) {
-        tiles.push(tile('characters', num(o.chars), `${num(o.charsNoSpace)} without spaces`));
-        tiles.push(tile('sentences per paragraph', num(o.avgParagraphSentences, 2), `${num(o.avgParagraphWords, 1)} words`));
-        tiles.push(tile('pages', num(o.pages, 1), `${num(o.readingMinutes)} min to read`));
+        tiles.push(tile(t('characters'), num(o.chars), t('{count} without spaces', { count: num(o.charsNoSpace) })));
+        tiles.push(tile(t('sentences per paragraph'), num(o.avgParagraphSentences, 2), t('{count} words', { count: num(o.avgParagraphWords, 1) })));
+        tiles.push(tile(t('pages'), num(o.pages, 1), t('{count} min to read', { count: num(o.readingMinutes) })));
       }
       const longest = o.longest && o.longest.words
         ? `<p class="ms-insights-note">${escapeHtml(t('Longest sentence: {count} words', { count: num(o.longest.words) }))}${compact ? '' : ` — <q${/^[\s"'“‘«„‚]/u.test(o.longest.text) ? ' class="ms-own-quotes"' : ''}>${escapeHtml(o.longest.text)}</q>`}</p>` : '';
@@ -627,27 +632,27 @@
       }
       const heads = (data.columns || []).map(column => column.title);
       const col = pick => (data.columns || []).map(column => pick(column.summary));
-      const scores = table(['Measure', 'This ' + data.scope, ...heads], [
-        [{ text: 'Flesch Reading Ease', note: `${read.easeBand} — ${read.easeNote}` },
+      const scores = table([t('Measure'), thisScope(data.scope), ...heads], [
+        [{ text: t('Flesch Reading Ease'), note: `${read.easeBand} — ${read.easeNote}` },
           num(read.ease, 1), ...col(s => num(s.readability.ease, 1))],
-        ['Flesch–Kincaid Grade', num(read.grade, 1), ...col(s => num(s.readability.grade, 1))],
-        ['Automated Readability Index', num(read.ari, 1), ...col(s => num(s.readability.ari, 1))],
-        ['Words per sentence', num(read.wordsPerSentence, 1), ...col(s => num(s.readability.wordsPerSentence, 1))],
-        ['Syllables per word', num(read.syllablesPerWord, 2), ...col(s => num(s.readability.syllablesPerWord, 2))],
-        ['Letters per word', num(read.lettersPerWord, 2), ...col(s => num(s.readability.lettersPerWord, 2))],
-        ['Words of three syllables or more', `${num(read.longWordShare, 1)}%`, ...col(s => `${num(s.readability.longWordShare, 1)}%`)],
+        [t('Flesch–Kincaid Grade'), num(read.grade, 1), ...col(s => num(s.readability.grade, 1))],
+        [t('Automated Readability Index'), num(read.ari, 1), ...col(s => num(s.readability.ari, 1))],
+        [t('Words per sentence'), num(read.wordsPerSentence, 1), ...col(s => num(s.readability.wordsPerSentence, 1))],
+        [t('Syllables per word'), num(read.syllablesPerWord, 2), ...col(s => num(s.readability.syllablesPerWord, 2))],
+        [t('Letters per word'), num(read.lettersPerWord, 2), ...col(s => num(s.readability.lettersPerWord, 2))],
+        [t('Words of three syllables or more'), `${num(read.longWordShare, 1)}%`, ...col(s => `${num(s.readability.longWordShare, 1)}%`)],
       ]);
-      const voice = table(['Passive voice', 'This ' + data.scope, ...heads], [
-        ['Sentences carrying one', `${num(passive.sentences)} · ${num(passive.share, 1)}%`,
+      const voice = table([t('Passive voice'), thisScope(data.scope), ...heads], [
+        [t('Sentences carrying one'), `${num(passive.sentences)} · ${num(passive.share, 1)}%`,
           ...col(s => `${num(s.passive.share, 1)}%`)],
-        ['Constructions', num(passive.hits), ...col(s => num(s.passive.hits))],
-        ['Per 1,000 words', num(passive.per1000, 1), ...col(s => num(s.passive.per1000, 1))],
-        ['Naming who acted', num(passive.agents), ...col(s => num(s.passive.agents))],
-        ['Not naming who acted', `${num(passive.agentless)} · ${num(passive.agentlessShare, 1)}% of them`,
+        [t('Constructions'), num(passive.hits), ...col(s => num(s.passive.hits))],
+        [t('Per 1,000 words'), num(passive.per1000, 1), ...col(s => num(s.passive.per1000, 1))],
+        [t('Naming who acted'), num(passive.agents), ...col(s => num(s.passive.agents))],
+        [t('Not naming who acted'), t('{count} · {share}% of them', { count: num(passive.agentless), share: num(passive.agentlessShare, 1) }),
           ...col(s => num(s.passive.agentless))],
       ]);
       const forms = passive.rows.length && !compact
-        ? `<h4 data-i18n="Most used constructions">Most used constructions</h4>${table(['Construction', 'Count'],
+        ? `<h4 data-i18n="Most used constructions">Most used constructions</h4>${table([t('Construction'), t('Count')],
           passive.rows.map(row => [row.key, row.count]))}` : '';
       let chapters = '';
       if (!compact && (data.chapters || []).length > 1) {
@@ -659,7 +664,7 @@
         }).filter(row => row.measurable);
         if (rows.length) {
           chapters = `<h4 data-i18n="Chapter by chapter">Chapter by chapter</h4>${table(
-            ['Chapter', 'Reading ease', 'Band', 'Grade', 'Passive'],
+            [t('Chapter'), t('Reading ease'), t('Band'), t('Grade'), t('Passive')],
             rows.map(row => [row.title, num(row.ease, 1), row.band,
               num(row.grade, 1), `${num(row.passive, 1)}%`]))}`;
         }
@@ -681,7 +686,7 @@
           tiers: Prose.TIERS.map(tier => tier.label),
         })}</div>`;
       }
-      return `${chart}${table(['Tier', 'Sentences', '% of all', ...heads], body)}${multiples}`;
+      return `${chart}${table([t('Tier'), t('Sentences'), t('% of all'), ...heads], body)}${multiples}`;
     }
 
     function wordsHtml(data, compact) {
@@ -693,19 +698,19 @@
         <label data-i18n="Show grammatical words"><input type="checkbox" id="manuscript-insights-stop"${view.insightsStopWords ? ' checked' : ''}> Show grammatical words</label>
         <label data-i18n="Ignore">Ignore <input type="text" id="manuscript-insights-ignore" value="${escapeHtml(view.insightsIgnore)}" placeholder="words to leave out, comma separated" data-i18n-attrs="placeholder"></label>
       </div>`;
-      return `${controls}${table(['#', 'Word (forms)', 'Total', 'Per 1,000', ...heads], rows)}`;
+      return `${controls}${table(['#', t('Word (forms)'), t('Total'), t('Per 1,000'), ...heads], rows)}`;
     }
 
     function dialogueHtml(data, compact) {
       const d = data.summary.dialogue;
       const tiles = [
-        tile('dialogue share', `${num(d.share, 1)}%`, `${num(d.words)} of ${num(d.words + d.narrativeWords)} words`),
-        tile('lines of dialogue', num(d.lines), `${num(d.avgLineWords, 1)} words each`),
-        tile('lines with a tag', `${num(d.taggedShare, 1)}%`, `${num(d.beats)} with a beat or none`),
+        tile(t('dialogue share'), `${num(d.share, 1)}%`, t('{count} of {total} words', { count: num(d.words), total: num(d.words + d.narrativeWords) })),
+        tile(t('lines of dialogue'), num(d.lines), t('{count} words each', { count: num(d.avgLineWords, 1) })),
+        tile(t('lines with a tag'), `${num(d.taggedShare, 1)}%`, t('{count} with a beat or none', { count: num(d.beats) })),
       ];
       if (!compact) {
-        tiles.push(tile('longest line', `${num(d.longestLineWords)} words`));
-        tiles.push(tile('longest run', `${num(d.longestRun)} paragraphs`, 'of consecutive dialogue'));
+        tiles.push(tile(t('longest line'), t('{count} words', { count: num(d.longestLineWords) })));
+        tiles.push(tile(t('longest run'), t('{count} paragraphs', { count: num(d.longestRun) }), t('of consecutive dialogue')));
       }
       let chapters = '';
       if (!compact && (data.chapters || []).length > 1) {
@@ -713,19 +718,19 @@
           const s = Prose.summarize(row.result, { limit: 1 });
           return { title: row.title, share: s.dialogue.share, words: row.result.words };
         }).sort((a, b) => b.share - a.share);
-        chapters = `<h4 data-i18n="Chapters by dialogue share">Chapters by dialogue share</h4>${table(['Chapter', 'Dialogue', 'Words'], rows.map(row => [row.title, `${num(row.share, 1)}%`, row.words]))}`;
+        chapters = `<h4 data-i18n="Chapters by dialogue share">Chapters by dialogue share</h4>${table([t('Chapter'), t('Dialogue'), t('Words')], rows.map(row => [row.title, `${num(row.share, 1)}%`, row.words]))}`;
       }
       let viewpoints = '';
       if (!compact && (data.viewpoints || []).length) {
         const total = data.viewpoints.reduce((sum, row) => sum + row.words, 0) || 1;
-        viewpoints = `<h4 data-i18n="By point of view">By point of view</h4>${table(['Point of view', 'Scenes', 'Words', 'Share', 'Dialogue', 'Words a sentence'],
+        viewpoints = `<h4 data-i18n="By point of view">By point of view</h4>${table([t('Point of view'), t('Scenes'), t('Words'), t('Share'), t('Dialogue'), t('Words a sentence')],
           data.viewpoints.map(row => [row.pov, row.scenes, row.words, `${num(row.words / total * 100, 1)}%`,
             `${num(row.dialogue, 1)}%`, num(row.sentence, 1)]))}
           <p class="ms-insights-note" data-hint data-i18n="Only scenes with a point of view set in Plan.">Only scenes with a point of view set in Plan.</p>`;
       }
       let speakers = '';
       if (!compact && (data.summary.speakers || []).length) {
-        speakers = `<h4 data-i18n="By speaker">By speaker</h4>${table(['Speaker', 'Lines', 'Words', 'Share of dialogue'],
+        speakers = `<h4 data-i18n="By speaker">By speaker</h4>${table([t('Speaker'), t('Lines'), t('Words'), t('Share of dialogue')],
           data.summary.speakers.map(row => [row.name, row.lines, row.words, `${num(row.share, 1)}%`]))}
           <p class="ms-insights-note">${escapeHtml(t('{share}% of the dialogue has a named speaker.', { share: num(d.attributedShare, 1) }))}</p>`;
       }
@@ -744,10 +749,10 @@
         ...(data.columns || []).map(column => column.result.tags[row.tag] || 0)]);
       let extras = '';
       if (!compact) {
-        if (data.summary.tagAdverbs.length) extras += `<h4 data-i18n="Tags with adverbs">Tags with adverbs</h4>${table(['Tag', 'Count'], data.summary.tagAdverbs.map(row => [row.key, row.count]))}`;
-        if (data.summary.candidates.length) extras += `<h4 data-i18n="Possible tags the list does not know">Possible tags the list does not know</h4>${table(['Word', 'Count'], data.summary.candidates.map(row => [row.key, row.count]))}`;
+        if (data.summary.tagAdverbs.length) extras += `<h4 data-i18n="Tags with adverbs">Tags with adverbs</h4>${table([t('Tag'), t('Count')], data.summary.tagAdverbs.map(row => [row.key, row.count]))}`;
+        if (data.summary.candidates.length) extras += `<h4 data-i18n="Possible tags the list does not know">Possible tags the list does not know</h4>${table([t('Word'), t('Count')], data.summary.candidates.map(row => [row.key, row.count]))}`;
       }
-      return `<p class="ms-insights-note">${escapeHtml(t('{count} tags on {lines} lines of dialogue.', { count: num(data.summary.tagTotal), lines: num(data.summary.dialogue.lines) }))}</p>${chart}${table(['#', 'Dialogue tag', 'Total', '% of tags', ...heads], body)}${extras}`;
+      return `<p class="ms-insights-note">${escapeHtml(t('{count} tags on {lines} lines of dialogue.', { count: num(data.summary.tagTotal), lines: num(data.summary.dialogue.lines) }))}</p>${chart}${table(['#', t('Dialogue tag'), t('Total'), t('% of tags'), ...heads], body)}${extras}`;
     }
 
     function namesHtml(data, compact) {
@@ -759,17 +764,17 @@
       const others = unknown.map(row => [row.key, row.count, ...(data.columns || []).map(column => nameColumnCount(row.key, column))]);
       const actions = compact || !unknown.length ? '' : `<div class="ms-insights-controls ms-character-actions">${unknown.slice(0, 20).map(row =>
         `<button type="button" class="btn btn-ghost btn-sm" data-create-character="${escapeHtml(row.key)}" title="Make a character page so the world knows this name" data-i18n-attrs="title">＋ ${escapeHtml(row.key)}</button>`).join('')}</div>`;
-      return `<h4 data-i18n="World names">World names</h4>${table(['Name', 'Mentions', ...heads], named)}`
-        + (others.length ? `<h4 data-i18n="Other capitalised names">Other capitalised names</h4>${table(['Name', 'Mentions', ...heads], others)}${actions}` : '');
+      return `<h4 data-i18n="World names">World names</h4>${table([t('Name'), t('Mentions'), ...heads], named)}`
+        + (others.length ? `<h4 data-i18n="Other capitalised names">Other capitalised names</h4>${table([t('Name'), t('Mentions'), ...heads], others)}${actions}` : '');
     }
 
     function extrasHtml(data) {
       const s = data.summary;
       return `<div class="ms-insights-grid">
-        <section><h4 data-i18n="Repeated phrases">Repeated phrases</h4>${table(['Phrase', 'Count'], s.phrases.map(row => [row.key, row.count]))}</section>
-        <section><h4>${escapeHtml(t('Adverbs · {count} per 1,000 words', { count: num(s.adverbs.per1000, 1) }))}</h4>${table(['Adverb', 'Count'], s.adverbs.rows.map(row => [row.key, row.count]))}</section>
-        <section><h4 data-i18n="Filter words">Filter words</h4>${table(['Word', 'Count', 'Per 1,000'], s.filters.map(row => [row.key, row.count, num(row.per1000, 1)]))}</section>
-        <section><h4 data-i18n="Sentence openers">Sentence openers</h4>${table(['First word', 'Sentences', '% of sentences'], s.openers.map(row => [row.key, row.count, `${num(row.share, 1)}%`]))}</section>
+        <section><h4 data-i18n="Repeated phrases">Repeated phrases</h4>${table([t('Phrase'), t('Count')], s.phrases.map(row => [row.key, row.count]))}</section>
+        <section><h4>${escapeHtml(t('Adverbs · {count} per 1,000 words', { count: num(s.adverbs.per1000, 1) }))}</h4>${table([t('Adverb'), t('Count')], s.adverbs.rows.map(row => [row.key, row.count]))}</section>
+        <section><h4 data-i18n="Filter words">Filter words</h4>${table([t('Word'), t('Count'), t('Per 1,000')], s.filters.map(row => [row.key, row.count, num(row.per1000, 1)]))}</section>
+        <section><h4 data-i18n="Sentence openers">Sentence openers</h4>${table([t('First word'), t('Sentences'), t('% of sentences')], s.openers.map(row => [row.key, row.count, `${num(row.share, 1)}%`]))}</section>
       </div>`;
     }
 

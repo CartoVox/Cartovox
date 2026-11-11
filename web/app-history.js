@@ -6,6 +6,8 @@
   if (root) root.AtlasAppHistory = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     function create(environment) {
       const { Formatting, actions, elements, services, state } = environment;
 
@@ -32,7 +34,7 @@
             const opened = await services.manuscriptDomain.openChapter(scene.book, scene.chapter);
             if (!opened || state.activeWorldId !== worldId) return false;
             if (!services.manuscriptDomain.selectScene(scene.scene, {reveal: true})) {
-              throw new Error('This manuscript scene is unavailable. Refresh the event connections to see its current links.');
+              throw new Error(t('This manuscript scene is unavailable. Refresh the event connections to see its current links.'));
             }
             await actions.switchTab('manuscript');
             return true;
@@ -106,9 +108,9 @@
           returnToSource:async source => {
             try {
               const response = await fetch(`/api/worlds/${encodeURIComponent(source.worldId)}`);
-              if (!response.ok) throw new Error('The source world is unavailable. The scene reference is kept for review.');
+              if (!response.ok) throw new Error(t('The source world is unavailable. The scene reference is kept for review.'));
               if (state.activeWorldId !== source.worldId) await actions.loadWorldIntoStudio(source.worldId, {restoreTab:false});
-              if (state.activeWorldId !== source.worldId) throw new Error('The source world could not be opened.');
+              if (state.activeWorldId !== source.worldId) throw new Error(t('The source world could not be opened.'));
               if (source.tab === 'chronicle' && source.chronicleEventId) {
                 await services.workspaceAssets.ensure('chronicle');
                 if (state.activeWorldId !== source.worldId) return false;
@@ -118,7 +120,7 @@
               }
               if (source.tab === 'region-project') {
                 await services.regionalProjectsDomain.load({force:true});
-                if (!state.regionalProjectData?.projects.some(row => row.id === source.regionId)) throw new Error('The source working map is unavailable. Its reference is kept; no other working map was selected.');
+                if (!state.regionalProjectData?.projects.some(row => row.id === source.regionId)) throw new Error(t('The source working map is unavailable. Its reference is kept; no other working map was selected.'));
                 await services.regionalProjectsDomain.command({action:'activate',project_id:source.regionId});
                 const project = services.regionalProjectsDomain.active();
                 if (source.childView && state.regionalProjectData.views.some(row => row.id === source.childView)) project.view = source.childView;

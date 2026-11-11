@@ -75,7 +75,7 @@
   function parseField(buffer) {
     const bytes = new Uint8Array(buffer);
     const magic = String.fromCharCode(...bytes.subarray(0, 4));
-    if (magic !== FIELD_MAGIC) throw new Error('The realm map could not be read.');
+    if (magic !== FIELD_MAGIC) throw new Error(t('The realm map could not be read.'));
     const view = new DataView(buffer);
     const length = view.getUint32(4, true);
     const header = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + length)));
@@ -84,7 +84,7 @@
     const realmBytes = bytes.slice(start, start + size * 2);
     const realm = new Int16Array(realmBytes.buffer, realmBytes.byteOffset, size);
     const land = bytes.slice(start + size * 2, start + size * 3);
-    if (land.length !== size) throw new Error('The realm map is incomplete.');
+    if (land.length !== size) throw new Error(t('The realm map is incomplete.'));
     return {
       width: header.width, height: header.height,
       radiusKm: Number(header.radius_km) || 6371,
@@ -394,11 +394,11 @@
         const [listing, packed] = await Promise.all([
           transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nations`).then(async response => {
             const data = await response.json();
-            if (!response.ok) throw new Error(data.error || 'The nations could not be read.');
+            if (!response.ok) throw new Error(data.error || t('The nations could not be read.'));
             return data;
           }),
           transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nations/field`).then(async response => {
-            if (!response.ok) throw new Error('The realm map could not be read.');
+            if (!response.ok) throw new Error(t('The realm map could not be read.'));
             return response.arrayBuffer();
           }),
         ]);
@@ -423,7 +423,7 @@
         }
       } catch (error) {
         if (mine !== version) return;
-        ui.error = error.message || 'The nations could not be read.';
+        ui.error = error.message || t('The nations could not be read.');
       } finally {
         if (mine === version) {
           ui.loading = false;
@@ -493,7 +493,7 @@
           body: JSON.stringify({ ...body, active_revision: revision() }),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'That edit could not be prepared.');
+        if (!response.ok) throw new Error(data.error || t('That edit could not be prepared.'));
         if (worldId() !== id) return null;
         const group = `nations_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
         for (const operation of data.operations || []) {
@@ -579,10 +579,10 @@
             revision = answer.conflict.revision;
             continue;
           }
-          if (!response.ok) throw new Error(answer.error || 'The colour could not be saved.');
+          if (!response.ok) throw new Error(answer.error || t('The colour could not be saved.'));
           data = answer;
         }
-        if (!data) throw new Error('The lore kept changing in another window. Try the colour again.');
+        if (!data) throw new Error(t('The lore kept changing in another window. Try the colour again.'));
         if (ui.data) ui.data.lore_revision = data.revision;
         if (remember) ui.undo.push({ value: row.value, colour: before, name: row.name });
         row.colour = data.colour;
@@ -800,7 +800,7 @@
       const id = worldId();
       const current = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nation-brief`);
       let held = await current.json();
-      if (!current.ok) throw new Error(held.error || 'The realm roster could not be read.');
+      if (!current.ok) throw new Error(held.error || t('The realm roster could not be read.'));
       for (let tries = 0; tries < 3; tries += 1) {
         const roster = { ...(held.brief || {}), realms: [...((held.brief || {}).realms || [])] };
         mutate(roster);
@@ -810,10 +810,10 @@
         });
         const saved = await response.json();
         if (response.status === 409 && saved.conflict) { held = saved.conflict; continue; }
-        if (!response.ok) throw new Error(saved.error || 'The nation could not be saved.');
+        if (!response.ok) throw new Error(saved.error || t('The nation could not be saved.'));
         return saved;
       }
-      throw new Error('The realm roster kept changing in another window. Try again.');
+      throw new Error(t('The realm roster kept changing in another window. Try again.'));
     }
 
     function startAdd() {
@@ -1314,7 +1314,7 @@
           body: JSON.stringify({ found_drawn: true }),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'The rebuild could not start.');
+        if (!response.ok) throw new Error(data.error || t('The rebuild could not start.'));
         setStatus(t('Founding the new nations: the peoples are rebuilt, the terrain is kept.'));
         followed = await context.followJob?.(id) === true;
       } catch (error) {

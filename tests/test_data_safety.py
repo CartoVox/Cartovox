@@ -307,7 +307,7 @@ def test_the_routes_answer_409_for_an_unreadable_file_and_refuse_to_save(tmp_pat
 
 def test_the_lore_editor_reports_an_unreadable_file_instead_of_a_blank_form():
     source = (ROOT / "web" / "lore-editor.js").read_text(encoding="utf-8")
-    assert "if (!res.ok) throw new Error(data.error || 'The canon edits could not be read')" in source
+    assert "if (!res.ok) throw new Error(data.error || t('The canon edits could not be read'))" in source
     assert "status.dataset.unreadable = '1'" in source
 
 

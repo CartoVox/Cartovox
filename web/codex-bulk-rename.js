@@ -364,7 +364,7 @@
         let done = 0;
         try {
           for (const slice of batches(selections)) {
-            if (state.activeWorldId !== source.world) throw new Error('The active world changed. The remaining drafts are kept with their world.');
+            if (state.activeWorldId !== source.world) throw new Error(t('The active world changed. The remaining drafts are kept with their world.'));
             const response = await request(
               `/api/worlds/${encodeURIComponent(source.world)}/names/batch`, {
                 method: 'PATCH', headers: { 'Content-Type': 'application/json' },
@@ -378,7 +378,7 @@
                 // new Apply click may send them against this reviewed version.
                 source.revision = state.activeWorldData?.names_revision;
               }
-              throw new Error(result.error || 'names were not saved');
+              throw new Error(result.error || t('names were not saved'));
             }
             source.revision = result.revision;
             done += (result.applied || slice).length;

@@ -969,7 +969,7 @@
       const dossier = view.dossier;
       if (!dossier?.brief_markdown) return false;
       try {
-        if (typeof copyText !== 'function') throw new Error('No clipboard');
+        if (typeof copyText !== 'function') throw new Error(t('No clipboard'));
         await copyText(dossier.brief_markdown);
         announce('completed', t('Brief copied'), t('{name} is on the clipboard as Markdown.', { name: dossier.name }));
         return true;
@@ -1015,7 +1015,7 @@
       if (!page) { target.innerHTML = ''; return; }
       if (page.loading) { target.innerHTML = '<p class="ms-note" data-i18n="Loading the vault page…">Loading the vault page…</p>'; return; }
       if (page.failed) { target.innerHTML = '<p class="ms-note" data-i18n="The vault page could not be read.">The vault page could not be read.</p>'; return; }
-      target.innerHTML = `<h4 class="gazetteer-page-title">${escapeHtml(page.title || 'From the vault')}</h4><div class="manuscript-side-body dossier-content" id="gazetteer-page-body"></div>`;
+      target.innerHTML = `<h4 class="gazetteer-page-title">${escapeHtml(page.title || t('From the vault'))}</h4><div class="manuscript-side-body dossier-content" id="gazetteer-page-body"></div>`;
       const body = doc.getElementById?.('gazetteer-page-body');
       if (!body) return;
       if (typeof renderMarkdown === 'function') {
@@ -1802,7 +1802,7 @@
         }, { control: button, working: t('Making the page…'),
              notice: { title: t('Still making a page for {name}', { name }),
                        detail: t('The character page is being written into the world\'s Compendium.') } });
-        if (!response.ok || !body.character) throw new Error(body.error || 'The character page could not be made.');
+        if (!response.ok || !body.character) throw new Error(body.error || t('The character page could not be made.'));
         announce('completed', t('Character page made'), t('{name} now has a page under codex/characters, in {tongue}.', { name: body.character.name, tongue: tongue || t('this tongue') }));
         await loadIndex({ force: true });
         if (state.activeWorldId === worldId) await open(`characters:${body.character.id}`);

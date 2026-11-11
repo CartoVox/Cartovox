@@ -479,15 +479,15 @@ function chronicleYearNow() {
 }
 
 async function openYear(year, branch = 'canon') {
-  if (!Number.isFinite(year)) throw new Error('This scene has no valid Chronicle year.');
+  if (!Number.isFinite(year)) throw new Error(t('This scene has no valid Chronicle year.'));
   const worldId = state.activeWorldId;
   await loadHistoricalMap();
   if (!worldId || state.activeWorldId !== worldId) return false;
   const line = state.historicalMapData?.branches?.find(row => row.id === branch);
-  if (!line) throw new Error('The scene’s history branch is unavailable. Its date is kept.');
+  if (!line) throw new Error(t('The scene’s history branch is unavailable. Its date is kept.'));
   const range = yearRange(line.eras);
   if (!range || year < range.min || year > range.max) {
-    throw new Error(`Year ${year} is outside this history’s dated eras. Add the date in Chronicle before linking it.`);
+    throw new Error(t('Year {year} is outside this history’s dated eras. Add the date in Chronicle before linking it.', { year }));
   }
   if (state.historicalMapData.branch_id !== branch) {
     if (!await mayDiscardEvent() || !await mayDiscardEra()) return false;
@@ -536,7 +536,7 @@ function setChronicleStatus(message, isError = false) {
    label meanwhile); a select or switch passes `options.region` instead,
    since the map it redraws is what dims. */
 async function historicalMapCommand(command, options = {}) {
-  if (!state.activeWorldId) throw new Error('Open a generated world first');
+  if (!state.activeWorldId) throw new Error(t('Open a generated world first'));
   const worldId = state.activeWorldId;
   const { response, result } = await trackWork(async () => {
     const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/historical-map`, {
@@ -549,7 +549,7 @@ async function historicalMapCommand(command, options = {}) {
     notice: { title: t('Still updating the chronicle'),
               detail: t('The historical map is being redrawn; it comes back when it finishes.') },
   });
-  if (!response.ok) throw new Error(result.error || 'Could not update the historical map');
+  if (!response.ok) throw new Error(result.error || t('Could not update the historical map'));
   result.worldId = worldId;
   if (state.activeWorldId !== worldId) return result;
   state.historicalMapData = result;
@@ -585,7 +585,7 @@ async function loadHistoricalMap(options = {}) {
   try {
     const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/historical-map`);
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not load historical map');
+    if (!response.ok) throw new Error(result.error || t('Could not load historical map'));
     if (state.activeWorldId !== worldId) return false;
     result.worldId = worldId;
     state.historicalMapData = result;
@@ -608,7 +608,7 @@ async function openEvent(id, branch = 'canon') {
   if (!worldId || state.activeWorldId !== worldId) return false;
   const line = state.historicalMapData?.branches?.find(row => row.id === branch);
   if (!line || !line.eras.some(era => era.events.some(event => event.id === id))) {
-    throw new Error('This Chronicle event or history is unavailable. Its scene reference is kept.');
+    throw new Error(t('This Chronicle event or history is unavailable. Its scene reference is kept.'));
   }
   if (state.historicalMapData.branch_id !== branch) {
     if (!await mayDiscardEvent() || !await mayDiscardEra()) return false;
@@ -620,7 +620,7 @@ async function openEvent(id, branch = 'canon') {
   setChronicleContext('read');
   const opened = await connections?.open(id);
   if (!opened && state.activeWorldId === worldId) {
-    throw new Error('This Chronicle event could not be read. Its scene reference is kept; open Chronicle to retry.');
+    throw new Error(t('This Chronicle event could not be read. Its scene reference is kept; open Chronicle to retry.'));
   }
   return opened;
 }

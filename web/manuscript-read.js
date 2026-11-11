@@ -88,7 +88,7 @@
           continue;
         }
         const result = await api(manuscriptUrl(worldId, '/chapter', { book: book.id, chapter: row.file }));
-        if (!result.ok) throw new Error(result.body?.error || `“${row.title}” could not be loaded.`);
+        if (!result.ok) throw new Error(result.body?.error || t('“{title}” could not be loaded.', { title: row.title }));
         texts.push(result.body.markdown || '');
       }
       return texts;

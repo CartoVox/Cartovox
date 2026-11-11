@@ -85,7 +85,7 @@
         const response = await ctx.fetch(`/api/worlds/${encodeURIComponent(world)}/chronicle-connections?event=${encodeURIComponent(id)}&branch=${encodeURIComponent(branch)}`);
         const result = await response.json();
         if (mine !== sequence || !current()) return false;
-        if (!response.ok) throw new Error(result.error || 'Event connections could not be read.');
+        if (!response.ok) throw new Error(result.error || t('Event connections could not be read.'));
         data = result;
         if (!data.places.some(row => row.id === placeId)) placeId = data.places.find(row => row.relation)?.id || '';
         render(); revealHeading(); return true;

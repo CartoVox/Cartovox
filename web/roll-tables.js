@@ -11,7 +11,7 @@
 
   function weighted(entries, random = Math.random) {
     if (!Array.isArray(entries) || !entries.length || entries.some(row => !row.text?.trim()
-      || !Number.isInteger(row.weight) || row.weight < 1 || row.weight > 100)) throw Error('Each result needs text and an integer weight from 1 to 100.');
+      || !Number.isInteger(row.weight) || row.weight < 1 || row.weight > 100)) throw Error(t('Each result needs text and an integer weight from 1 to 100.'));
     const total = entries.reduce((sum, row) => sum + row.weight, 0);
     const sample = random();
     if (!(sample >= 0 && sample < 1)) throw Error('The random source is out of range.');
@@ -152,7 +152,7 @@
     async function response(url, options) {
       const result = await request(url, options);
       const value = await result.json();
-      if (!result.ok) throw Error(value.error || 'Roll table request failed.');
+      if (!result.ok) throw Error(value.error || t('Roll table request failed.'));
       return value;
     }
 

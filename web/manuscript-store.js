@@ -237,7 +237,7 @@
     }
 
     async function api(path, options) {
-      if (typeof request !== 'function') throw new Error('No transport');
+      if (typeof request !== 'function') throw new Error(t('No transport'));
       const response = await request(path, options);
       const status = Number(response.status || 0);
       let body = null;

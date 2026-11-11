@@ -217,11 +217,11 @@
       node('le-arms-division').innerHTML = options(o.divisions, spec.field.division);
       node('le-arms-tincture').innerHTML = tinctures(spec.field.tinctures[0]);
       node('le-arms-second').innerHTML = tinctures(spec.field.tinctures[1] || (o.tinctures.find(row => row.metal !== o.tinctures.find(t => t.id === spec.field.tinctures[0])?.metal)?.id));
-      node('le-arms-ordinary').innerHTML = options(o.ordinaries, spec.ordinary?.kind, 'No ordinary');
+      node('le-arms-ordinary').innerHTML = options(o.ordinaries, spec.ordinary?.kind, tr('No ordinary'));
       node('le-arms-line').innerHTML = options(o.lines, spec.ordinary?.line || 'plain', '',
         line => (line === 'plain' ? 'Straight line' : `${titled(line)} line`));
       node('le-arms-ordinary-tincture').innerHTML = tinctures(spec.ordinary?.tincture || 'argent');
-      node('le-arms-charge').innerHTML = options(o.charges, spec.charge?.kind, 'No charge');
+      node('le-arms-charge').innerHTML = options(o.charges, spec.charge?.kind, tr('No charge'));
       node('le-arms-arrangement').innerHTML = options(o.arrangements, spec.charge?.arrangement || 'one');
       node('le-arms-charge-tincture').innerHTML = tinctures(spec.charge && spec.charge.tincture !== 'counterchanged' ? spec.charge.tincture : 'or');
       enable();
@@ -295,7 +295,7 @@
           const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/arms`);
           return { response: answer, value: await answer.json() };
         }, { region: viewBox(), notice: false });
-        if (!response.ok) throw Error(value.error || 'The arms could not be read');
+        if (!response.ok) throw Error(value.error || tr('The arms could not be read'));
         if (version !== epoch || worldId !== state.activeWorldId) return;
         data = value;
         dataWorld = worldId;
@@ -317,7 +317,7 @@
           return { response: answer, value: await answer.json() };
         }, { region: viewBox(), notice: false });
         if (version !== previewing) return;
-        if (!response.ok) throw Error(value.error || 'These arms could not be drawn');
+        if (!response.ok) throw Error(value.error || tr('These arms could not be drawn'));
         if (!value.valid) { valid = false; node('le-arms-keep').disabled = true; status(value.reason); return; }
         valid = true;
         node('le-arms-image').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value.svg);

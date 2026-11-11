@@ -102,7 +102,7 @@
       });
       const data = await response.json();
       if (!response.ok) {
-        const error = new Error(data.error || 'The vault could not be read.');
+        const error = new Error(data.error || t('The vault could not be read.'));
         error.status = response.status;
         throw error;
       }
@@ -120,14 +120,14 @@
       return new Promise((resolve, reject) => {
         const reader = new root.FileReader();
         reader.onload = () => resolve(String(reader.result || '').split(',', 2)[1] || '');
-        reader.onerror = () => reject(new Error(`${file.name} could not be read.`));
+        reader.onerror = () => reject(new Error(t('{name} could not be read.', { name: file.name })));
         reader.readAsDataURL(file);
       });
     }
 
     async function fromZip(file) {
       if (file.size > MAX_UPLOAD_BYTES) {
-        throw new Error('That zip is larger than 120 MB. Choose the vault folder instead; only its pages are sent.');
+        throw new Error(t('That zip is larger than 120 MB. Choose the vault folder instead; only its pages are sent.'));
       }
       return { archive: await readData(file), label: file.name };
     }
@@ -135,10 +135,10 @@
     async function fromFolder(files) {
       const picked = vaultFiles(files);
       if (!picked.some(file => /\.md$/i.test(file.name))) {
-        throw new Error('That folder holds no Markdown pages. Choose the vault folder you exported.');
+        throw new Error(t('That folder holds no Markdown pages. Choose the vault folder you exported.'));
       }
       const size = picked.reduce((total, file) => total + file.size, 0);
-      if (size > MAX_UPLOAD_BYTES * 0.74) throw new Error('The vault’s pages and images come to more than 88 MB.');
+      if (size > MAX_UPLOAD_BYTES * 0.74) throw new Error(t('The vault’s pages and images come to more than 88 MB.'));
       const rows = await Promise.all(picked.map(async file => ({
         path: String(file.webkitRelativePath || file.name), data: await readData(file),
       })));

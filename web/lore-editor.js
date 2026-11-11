@@ -125,7 +125,7 @@ async function loadLoreOverrides() {
   try {
     const res = await request(`/api/worlds/${worldId}/lore_overrides`);
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'The canon edits could not be read');
+    if (!res.ok) throw new Error(data.error || t('The canon edits could not be read'));
     // The copy and the revision its saves must name, together.
     if (!Helpers.adoptLoreOverrides(state, worldId,
       { overrides: data.overrides || emptyOverrides(), revision: data.revision })) return;
@@ -280,7 +280,7 @@ function populateLoreEditor() {
   const previousRealm = realmSelect.value;
   realmSelect.innerHTML =
     lore.realms.map(r => option(r.id || r.name,
-      `${r.name} · ${r.presentation_tier === 'secondary' ? 'other polity' : 'full detail'}`)).join('');
+      `${r.name} · ${r.presentation_tier === 'secondary' ? t('other polity') : t('full detail')}`)).join('');
   if (lore.realms.some(r => (r.id || r.name) === previousRealm)) realmSelect.value = previousRealm;
   fillRealmFields();
 
@@ -341,7 +341,7 @@ function renderLoreRecords() {
   if (events) {
     document.getElementById('le-events-count').textContent = String(rows.length);
     events.innerHTML = rows.slice(-6).reverse().map(event => `<article class="lore-record-card">
-      <header><span class="lore-record-date">${escapeHtml(event.year == null || event.year === '' ? 'Undated' : event.year)}</span><span class="side-note">${escapeHtml(tag(event))}</span>${
+      <header><span class="lore-record-date">${escapeHtml(event.year == null || event.year === '' ? t('Undated') : event.year)}</span><span class="side-note">${escapeHtml(tag(event))}</span>${
         remove('data-le-remove-event', ownEvent(event), event.year == null ? t('the event in an undated year') : t('the event in {year}', { year: event.year }))}</header>
       <p>${escapeHtml(event.event || '')}</p></article>`).join('')
       || '<p class="side-note" data-i18n="No events in this era yet.">No events in this era yet.</p>';
@@ -352,7 +352,7 @@ function renderLoreRecords() {
     document.getElementById('le-hooks-count').textContent = String(rows.length);
     const ownHooks = state.loreOverrides?.story_hooks?.append || [];
     hooks.innerHTML = rows.slice(-6).reverse().map(hook => `<article class="lore-record-card">
-      <header><h4>${escapeHtml(hook.title || 'Untitled hook')}</h4><span class="lore-record-category">${escapeHtml(hook.category || 'Misc')}</span>${
+      <header><h4>${escapeHtml(hook.title || t('Untitled hook'))}</h4><span class="lore-record-category">${escapeHtml(hook.category || t('Misc'))}</span>${
         remove('data-le-remove-hook', ownHooks.findIndex(row => String(row?.title ?? '') === String(hook.title ?? '')),
           t('the story hook {title}', { title: hook.title || '' }))}</header>
       ${hook.synopsis ? `<p>${escapeHtml(hook.synopsis)}</p>` : ''}</article>`).join('')
@@ -395,7 +395,7 @@ async function toggleGeneratedLore() {
       { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode }) });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'the rebuild could not start');
+    if (!response.ok) throw new Error(data.error || t('the rebuild could not start'));
     if (status) {
       status.textContent = mode === 'none'
         ? t('Rebuilding the story without suggested lore. The terrain, climate and places stay as they are.')
@@ -432,7 +432,7 @@ async function refreshWorldData({ redrawLabels = true } = {}) {
   const previousNames = state.activeWorldData?.summary?.names;
   const res = await request(`/api/worlds/${worldId}`);
   const world = await res.json();
-  if (!res.ok) throw new Error(world.error || 'The saved world could not be read');
+  if (!res.ok) throw new Error(world.error || t('The saved world could not be read'));
   if (state.activeWorldId !== worldId) return;
   // A name lock, a nation's colour or a sync saved lore through its own
   // route: take that copy now, with any unsaved edit on top, so the next

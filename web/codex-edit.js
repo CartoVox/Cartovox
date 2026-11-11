@@ -168,7 +168,7 @@
       if (view === 'trade') {
         host.querySelectorAll('blockquote').forEach(node => {
           if (node.querySelector?.('[data-codex-edit]') || !/^\s*Author prompt/i.test(node.textContent || '')) return;
-          (node.lastElementChild || node).append(doc.createTextNode(' '), button('Write it', {
+          (node.lastElementChild || node).append(doc.createTextNode(' '), button(t('Write it'), {
             class: 'btn btn-ghost btn-sm codex-answer-button', 'data-codex-edit': 'trade',
             'data-codex-edit-id': 'trade', 'aria-label': 'Write the currency',
           }));
@@ -187,7 +187,7 @@
         badge.className = 'codex-provenance';
         badge.setAttribute('data-provenance', mark);
         badge.textContent = PROVENANCE[mark];
-        const edit = button('Edit', {
+        const edit = button(t('Edit'), {
           class: 'land-rename-button codex-edit-button',
           'data-codex-edit': found.bucket, 'data-codex-edit-id': found.id,
           'aria-label': `Edit ${found.name}`,
@@ -200,7 +200,7 @@
         for (let node = heading.nextElementSibling; node && node.tagName !== 'H2'; node = node.nextElementSibling) {
           if (node.tagName !== 'BLOCKQUOTE' || node.querySelector?.('[data-codex-edit]')) continue;
           if (!/^\s*(Author prompt|Author decision)/i.test(node.textContent || '')) continue;
-          const answer = button('Write it', {
+          const answer = button(t('Write it'), {
             class: 'btn btn-ghost btn-sm codex-answer-button', 'data-codex-edit': found.bucket,
             'data-codex-edit-id': found.id, 'aria-label': `Write the answer for ${found.name}`,
           });

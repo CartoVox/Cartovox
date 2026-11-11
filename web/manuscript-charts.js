@@ -12,6 +12,8 @@
   if (root) root.AtlasManuscriptCharts = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptChartsModule() {
   'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   function esc(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -57,7 +59,7 @@
     const barW = Math.max(6, Math.min(48, slot * 0.6));
     const parts = [];
     parts.push(`<svg class="ms-chart" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${esc(id)}-title" preserveAspectRatio="xMidYMid meet">`);
-    parts.push(`<title id="${esc(id)}-title">${esc(title || 'Chart')}</title>`);
+    parts.push(`<title id="${esc(id)}-title">${esc(title || t('Chart'))}</title>`);
     if (title) parts.push(`<text class="ms-chart-title" x="${pad.left}" y="18">${esc(title)}</text>`);
     for (const tick of gridRows) {
       const y = pad.top + plotH - (top ? tick / top * plotH : 0);
@@ -89,7 +91,7 @@
     const max = Math.max(0, ...rows.map(row => Number(row[valueKey]) || 0));
     const parts = [];
     parts.push(`<svg class="ms-chart ms-chart-ranked" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${esc(id)}-title" preserveAspectRatio="xMidYMin meet">`);
-    parts.push(`<title id="${esc(id)}-title">${esc(title || 'Ranked chart')}</title>`);
+    parts.push(`<title id="${esc(id)}-title">${esc(title || t('Ranked chart'))}</title>`);
     if (title) parts.push(`<text class="ms-chart-title" x="0" y="18">${esc(title)}</text>`);
     rows.forEach((row, index) => {
       const value = Number(row[valueKey]) || 0;

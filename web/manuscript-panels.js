@@ -575,7 +575,7 @@
       view.checksShowLow = true;
       setSideTab('checks');
       const report = await runChecks();
-      if (!report) throw new Error('Continuity could not be checked. Use Run checks in Manuscript to retry.');
+      if (!report) throw new Error(t('Continuity could not be checked. Use Run checks in Manuscript to retry.'));
       const body = el(ids.checksBody);
       const reference = target.reference && [...(body?.querySelectorAll('[data-review-reference]') || [])].find(row => row.dataset.reviewReference === target.reference && row.dataset.reviewChapter === target.chapter);
       const match = reference || (target.finding

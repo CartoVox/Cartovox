@@ -24,9 +24,9 @@
       if(pending)return pending;
       const job=(async()=>{
         const response=await request(`/api/worlds/${encodeURIComponent(world)}/render-studio/preview`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base:'full',layers:['ocean','land','coastline'],detail:.3,appearance:{}})});
-        if(!response.ok){const error=await response.json();throw Error(error.error||'The world map could not be drawn.');}
+        if(!response.ok){const error=await response.json();throw Error(error.error||t('The world map could not be drawn.'));}
         const blob=await response.blob();
-        if(cachedWorld!==world||cachedRevision!==revision||state.activeWorldId!==world)throw Error('The active world changed.');
+        if(cachedWorld!==world||cachedRevision!==revision||state.activeWorldId!==world)throw Error(t('The active world changed.'));
         cachedURL=URL.createObjectURL(blob);return cachedURL;
       })();
       pending=job;

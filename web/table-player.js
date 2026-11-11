@@ -27,7 +27,7 @@
   async function post(path, body) {
     const response = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     const value = await response.json().catch(() => ({}));
-    if (!response.ok) {const error = Error(value.error || 'The table did not answer.'); error.status = response.status; throw error;}
+    if (!response.ok) {const error = Error(value.error || t('The table did not answer.')); error.status = response.status; throw error;}
     return value;
   }
   function screen(name) {
@@ -150,8 +150,8 @@
       status('Joining the table…'); connect();
     } catch (error) {status(error.message); if (error.status === 410) close();}
   });
-  document.querySelectorAll('[data-dice]').forEach(el => el.addEventListener('click', () => {node('table-dice').value = el.dataset.dice; act({action: 'roll', expression: el.dataset.dice}, 'Dice rolled.');}));
-  node('table-dice-form').addEventListener('submit', event => {event.preventDefault(); act({action: 'roll', expression: node('table-dice').value.trim()}, 'Dice rolled.');});
+  document.querySelectorAll('[data-dice]').forEach(el => el.addEventListener('click', () => {node('table-dice').value = el.dataset.dice; act({action: 'roll', expression: el.dataset.dice}, t('Dice rolled.'));}));
+  node('table-dice-form').addEventListener('submit', event => {event.preventDefault(); act({action: 'roll', expression: node('table-dice').value.trim()}, t('Dice rolled.'));});
   node('table-ping').addEventListener('click', () => {
     pinging = !pinging; node('table-ping').setAttribute('aria-pressed', String(pinging));
     status(pinging ? 'Tap the map to ping a place.' : '');
@@ -165,7 +165,7 @@
     const token = event.target.closest('[data-token]');
     if (pinging) {
       const at = point(event); pinging = false; node('table-ping').setAttribute('aria-pressed', 'false');
-      act({action: 'ping', ...at}, 'Ping sent.'); return;
+      act({action: 'ping', ...at}, t('Ping sent.')); return;
     }
     if (token && token.dataset.token === view.you.token && view.you.can_move) {
       const row = view.table.state.tokens.find(row => row.id === token.dataset.token), box = sheet.getBoundingClientRect();
@@ -185,7 +185,7 @@
     const finished = drag; drag = null;
     if (board.hasPointerCapture(event.pointerId)) board.releasePointerCapture(event.pointerId);
     if (finished.kind === 'token' && finished.position) {
-      await act({action: 'move', id: finished.row.id, ...finished.position}, 'Token moved.');
+      await act({action: 'move', id: finished.row.id, ...finished.position}, t('Token moved.'));
       if (view) drawTokens();
     }
   });

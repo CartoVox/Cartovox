@@ -170,12 +170,12 @@
     function writingFileData(file) {
       return new Promise((resolve, reject) => {
         if (!FileReaderClass) {
-          reject(new Error('This browser cannot read local writing files.'));
+          reject(new Error(t('This browser cannot read local writing files.')));
           return;
         }
         const reader = new FileReaderClass();
         reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('The selected writing file could not be read.'));
+        reader.onerror = () => reject(new Error(t('The selected writing file could not be read.')));
         reader.readAsDataURL(file);
       });
     }
@@ -299,7 +299,7 @@
         structureChanged();
         const imported = Array.isArray(result.body.chapters) ? result.body.chapters : [];
         const first = imported[0];
-        if (!first) throw new Error('The import finished without creating a chapter.');
+        if (!first) throw new Error(t('The import finished without creating a chapter.'));
         setImportStatus(imported.length === 1
           ? t('Imported {title}; the original file is preserved.', { title: first.title })
           : t('Imported {count} chapters; the original file is preserved.', { count: imported.length }));

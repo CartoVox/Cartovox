@@ -42,7 +42,7 @@
   async function json(path, body) {
     const response = await fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Atlas-Session': sessionToken}, body: JSON.stringify(body)});
     const value = await response.json();
-    if (!response.ok) throw Error(value.error || 'The table could not be read.');
+    if (!response.ok) throw Error(value.error || t('The table could not be read.'));
     return value;
   }
   function tab(name) {
@@ -203,9 +203,9 @@
       const label = document.createElement('span'); label.textContent = areaLabel(row);
       const colour = document.createElement('input'); colour.type = 'color'; colour.value = row.color;
       colour.setAttribute('aria-label', t('Colour of {area}', {area: label.textContent}));
-      colour.addEventListener('change', () => change({action: 'template-update', template: {...row, color: colour.value}}, 'Area colour saved.'));
+      colour.addEventListener('change', () => change({action: 'template-update', template: {...row, color: colour.value}}, t('Area colour saved.')));
       const turns = [[-15, '↺'], [15, '↻']].map(([degrees, mark]) => {
-        const el = button(mark, () => change({action: 'template-update', template: turnArea(row, degrees)}, 'Area turned.'));
+        const el = button(mark, () => change({action: 'template-update', template: turnArea(row, degrees)}, t('Area turned.')));
         el.className = 'btn btn-ghost btn-sm';
         el.setAttribute('aria-label', t(degrees < 0 ? 'Turn {area} left' : 'Turn {area} right', {area: label.textContent}));
         el.disabled = row.shape === 'circle';
@@ -216,7 +216,7 @@
       move.setAttribute('aria-label', t('Move {area} with the arrow keys', {area: label.textContent}));
       move.title = t('Focus and press the arrow keys to move the area; Shift for bigger steps');
       move.addEventListener('keydown', event => moveAreaByKey(event, row.id));
-      const remove = button(t('Remove'), () => change({action: 'template-remove', id: row.id}, 'Area removed.'));
+      const remove = button(t('Remove'), () => change({action: 'template-remove', id: row.id}, t('Area removed.')));
       remove.className = 'btn btn-ghost btn-sm'; remove.setAttribute('aria-label', t('Remove {area}', {area: label.textContent}));
       div.append(label, colour, move, ...turns, remove); list.append(div);
     }
@@ -236,7 +236,7 @@
     drawTemplates();
     clearTimeout(areaMoveTimer);
     areaMoveTimer = setTimeout(async () => {
-      await change({action: 'template-update', template: {...row}}, 'Area moved.');
+      await change({action: 'template-update', template: {...row}}, t('Area moved.'));
       node('tabletop-template-list')?.querySelector(`[data-area-move="${CSS.escape(id)}"]`)?.focus();
     }, 400);
   }
@@ -281,7 +281,7 @@
       const chip = document.createElement('span'); chip.className = 'tabletop-condition-chip';
       chip.textContent = item.rounds ? t('{name} ({rounds})', item) : item.name;
       if (item.rounds) chip.title = t('{rounds} rounds left; one goes at the start of each of its turns', item);
-      const remove = button('×', () => change({action: 'conditions', id: row.id, conditions: row.conditions.filter((_, i) => i !== index)}, 'Condition removed.'));
+      const remove = button('×', () => change({action: 'conditions', id: row.id, conditions: row.conditions.filter((_, i) => i !== index)}, t('Condition removed.')));
       remove.setAttribute('aria-label', t('Remove {condition}', {condition: item.name}));
       chip.append(remove); list.append(chip);
     });
@@ -323,11 +323,11 @@
       event.preventDefault();
       const command = hpCommand(hp.value);
       if (!command) {status('Type -8 to hurt, +5 to heal, t5 for temporary hit points, or a number to set the hit points.'); return;}
-      change({action: 'hp', id: row.id, ...command}, command.temp_hp !== undefined ? 'Temporary hit points set.' : command.hp !== undefined ? 'Hit points set.' : command.delta < 0 ? 'Harm applied.' : 'Healing applied.');
+      change({action: 'hp', id: row.id, ...command}, command.temp_hp !== undefined ? t('Temporary hit points set.') : command.hp !== undefined ? t('Hit points set.') : command.delta < 0 ? t('Harm applied.') : t('Healing applied.'));
     });
     const defeated = document.createElement('label'); defeated.className = 'tabletop-check tabletop-turn-defeated';
     const box = document.createElement('input'); box.type = 'checkbox'; box.checked = row.defeated;
-    box.addEventListener('change', () => change({action: 'defeated', id: row.id, defeated: box.checked}, box.checked ? 'Marked defeated; its turns are passed over.' : 'Back in the fight.'));
+    box.addEventListener('change', () => change({action: 'defeated', id: row.id, defeated: box.checked}, box.checked ? t('Marked defeated; its turns are passed over.') : t('Back in the fight.')));
     defeated.append(box, document.createTextNode(' ' + t('Defeated')));
     li.append(name, hp, defeated);
     if (row.conditions.length) li.append(conditionChips(row));
@@ -343,7 +343,7 @@
     node('tabletop-door-markers').replaceChildren();
     if (player || !data) return;
     for (const row of data.doors) {
-      const el = button(row.state === 'open' ? '○' : '▣', () => change({action: 'door', id: row.id, state: row.state === 'open' ? 'closed' : 'open'}, row.state === 'open' ? 'Door closed.' : 'Door opened.'));
+      const el = button(row.state === 'open' ? '○' : '▣', () => change({action: 'door', id: row.id, state: row.state === 'open' ? 'closed' : 'open'}, row.state === 'open' ? t('Door closed.') : t('Door opened.')));
       el.className = 'tabletop-door-marker'; el.dataset.state = row.state; el.style.left = row.x + '%'; el.style.top = row.y + '%'; el.title = row.name + ' · ' + t(row.state);
       el.setAttribute('aria-label', t('{name} · {state}. Toggle door', {name: row.name, state: t(row.state)})); el.disabled = busy || loading;
       node('tabletop-door-markers').append(el);
@@ -369,7 +369,7 @@
       const div = document.createElement('div'); div.className = 'tabletop-door-row'; const label = document.createElement('span'); label.textContent = row.name || t('Door');
       const select = document.createElement('select'); select.setAttribute('aria-label', t('{name} state', {name: label.textContent}));
       ['closed', 'open', 'locked', 'secret'].forEach(state => select.add(new Option(t(state), state))); select.value = row.state;
-      select.addEventListener('change', () => change({action: 'door', id: row.id, state: select.value}, 'Door state saved.'));
+      select.addEventListener('change', () => change({action: 'door', id: row.id, state: select.value}, t('Door state saved.')));
       div.append(label, select); node('tabletop-doors').append(div);
     }
     if (!data.doors.length) node('tabletop-doors').textContent = t('No authored doors on this floor.');
@@ -421,11 +421,11 @@
     const expected = `${scene}/${map}/${data.floor}/${data.render_key}`;
     if (expected === renderKey) return;
     const response = await fetch(base() + '/render', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Atlas-Session': sessionToken}, body: JSON.stringify({document: map, floor: data.floor})});
-    if (!response.ok) throw Error((await response.json()).error || 'The scene could not be drawn.');
+    if (!response.ok) throw Error((await response.json()).error || t('The scene could not be drawn.'));
     const url = URL.createObjectURL(await response.blob());
     if (version !== epoch) {URL.revokeObjectURL(url); return;}
     const next = new Image();
-    await new Promise((resolve, reject) => {next.onload = resolve; next.onerror = () => reject(Error('The map image could not be read.')); next.src = url;});
+    await new Promise((resolve, reject) => {next.onload = resolve; next.onerror = () => reject(Error(t('The map image could not be read.'))); next.src = url;});
     if (version !== epoch) {URL.revokeObjectURL(url); return;}
     if (imageUrl) URL.revokeObjectURL(imageUrl);
     imageUrl = url; image.src = url; renderKey = expected;
@@ -602,7 +602,7 @@
   board.addEventListener('pointerdown', event => {
     if (event.button || !data || loading || sheet.hidden || event.target.closest('.tabletop-door-marker') || (busy && !player)) return;
     board.focus({preventScroll: true}); const from = point(event), token = event.target.closest('[data-token]');
-    if (!player && tool === 'sight') {change({action: 'fog', op: 'sight', x: from.x, y: from.y}, 'Sight revealed into manual fog.'); return;}
+    if (!player && tool === 'sight') {change({action: 'fog', op: 'sight', x: from.x, y: from.y}, t('Sight revealed into manual fog.')); return;}
     if (!player && tool === 'select' && token) {
       if (tokenDirty) {status('Save or cancel the token edit before moving.'); return;}
       selected = token.dataset.token; const row = data.state.tokens.find(row => row.id === selected);
@@ -631,21 +631,21 @@
     if (!drag) return;
     const finished = drag; drag = null; if (board.hasPointerCapture(event.pointerId)) board.releasePointerCapture(event.pointerId);
     if (finished.kind === 'token') {
-      if (finished.position) await change({action: 'move', id: finished.row.id, ...finished.position}, 'Token moved.');
+      if (finished.position) await change({action: 'move', id: finished.row.id, ...finished.position}, t('Token moved.'));
       if (data) selectToken(finished.row.id);
     }
     else if (finished.kind === 'area-move') {
       const row = shiftArea(finished.row, finished.from, finished.to);
-      if (row.x !== finished.row.x || row.y !== finished.row.y) await change({action: 'template-update', template: row}, 'Area moved.');
+      if (row.x !== finished.row.x || row.y !== finished.row.y) await change({action: 'template-update', template: row}, t('Area moved.'));
       guide();
     }
     else if (finished.kind === 'tool' && finished.to && tool === 'area' && !player) {
       const row = {shape: node('tabletop-area-shape').value, x: finished.from.x, y: finished.from.y, to_x: finished.to.x, to_y: finished.to.y};
       // A click without a drag measures nothing and places nothing.
-      if (areaSize(row) >= data.grid.cell_size / 2) await change({action: 'template', template: row}, 'Area placed; players see it too. Remove it under Turns & dice.');
+      if (areaSize(row) >= data.grid.cell_size / 2) await change({action: 'template', template: row}, t('Area placed; players see it too. Remove it under Turns & dice.'));
       guide();
     }
-    else if (finished.kind === 'tool' && finished.to && ['reveal', 'cover'].includes(tool)) {await change({action: 'fog', op: tool, points: paint.rectangle(finished.from, finished.to)}, tool === 'reveal' ? 'Area revealed.' : 'Area covered.'); guide();}
+    else if (finished.kind === 'tool' && finished.to && ['reveal', 'cover'].includes(tool)) {await change({action: 'fog', op: tool, points: paint.rectangle(finished.from, finished.to)}, tool === 'reveal' ? t('Area revealed.') : t('Area covered.')); guide();}
   });
   board.addEventListener('pointercancel', () => {drag = null; drawTokens(); guide();});
   board.addEventListener('keydown', event => {
@@ -653,7 +653,7 @@
     if (player || busy || loading || tokenDirty || !selected || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
     const row = data.state.tokens.find(t => t.id === selected); if (!row) return;
     event.preventDefault(); const step = 100 / data.grid.columns * (event.shiftKey ? 5 : 1), vertical = step * image.naturalWidth / image.naturalHeight;
-    change({action: 'move', id: selected, x: Math.max(0, Math.min(100, row.x + (event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0))), y: Math.max(0, Math.min(100, row.y + (event.key === 'ArrowUp' ? -vertical : event.key === 'ArrowDown' ? vertical : 0)))}, 'Token moved.').then(() => selectToken(selected));
+    change({action: 'move', id: selected, x: Math.max(0, Math.min(100, row.x + (event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0))), y: Math.max(0, Math.min(100, row.y + (event.key === 'ArrowUp' ? -vertical : event.key === 'ArrowDown' ? vertical : 0)))}, t('Token moved.')).then(() => selectToken(selected));
   });
   node('tabletop-fit').addEventListener('click', fit); node('tabletop-zoom-in').addEventListener('click', () => zoomAt(1.25)); node('tabletop-zoom-out').addEventListener('click', () => zoomAt(.8));
   node('tabletop-fullscreen').addEventListener('click', () => {if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.();});
@@ -759,12 +759,12 @@
     if (row.temp_hp === 0) row.temp_hp = null;
     row.initiative_bonus = Number(node('tabletop-token-initiative-bonus').value) || 0;
     row.visible = node('tabletop-token-visible').checked;
-    if (await change({action: 'token', token: row}, 'Token saved.')) {tokenDirty = false; selectToken(row.id); controls(); return true;}
+    if (await change({action: 'token', token: row}, t('Token saved.'))) {tokenDirty = false; selectToken(row.id); controls(); return true;}
     return false;
   }
   node('tabletop-token-form').addEventListener('submit', event => {event.preventDefault(); saveToken();});
   node('tabletop-token-cancel').addEventListener('click', () => {tokenDirty = false; draft = null; selected = null; node('tabletop-token-form').hidden = true; sync(); status('Token edit cancelled.');});
-  node('tabletop-token-remove').addEventListener('click', async () => {if (!selected) return; if (await change({action: 'remove', id: selected}, 'Token removed.')) {selected = null; draft = null; tokenDirty = false; node('tabletop-token-form').hidden = true; sync();}});
+  node('tabletop-token-remove').addEventListener('click', async () => {if (!selected) return; if (await change({action: 'remove', id: selected}, t('Token removed.'))) {selected = null; draft = null; tokenDirty = false; node('tabletop-token-form').hidden = true; sync();}});
   node('tabletop-scene').addEventListener('change', () => load(node('tabletop-scene').value));
   node('tabletop-document').addEventListener('change', () => load(scene, node('tabletop-document').value, null));
   node('tabletop-floor').addEventListener('change', () => load(scene, map, Number(node('tabletop-floor').value)));
@@ -776,9 +776,9 @@
     announceDisplay(); window.CartoVoxTabletop.open({scene, document: map, floor: data.floor, players: true, channel}).catch(error => status(error.message));
   });
   node('tabletop-snap').addEventListener('change', () => change({action: 'options', snap: node('tabletop-snap').checked}));
-  node('tabletop-visibility').addEventListener('change', () => change({action: 'options', visibility: node('tabletop-visibility').value}, 'Player visibility saved.'));
+  node('tabletop-visibility').addEventListener('change', () => change({action: 'options', visibility: node('tabletop-visibility').value}, t('Player visibility saved.')));
   node('tabletop-show-fog').addEventListener('change', drawFog);
-  for (const [id, op] of [['tabletop-reveal-party', 'party'], ['tabletop-fog-undo', 'undo'], ['tabletop-reveal-all', 'all'], ['tabletop-cover-all', 'reset'], ['tabletop-fog-clear-history', 'clear-history']]) node(id).addEventListener('click', () => change({action: 'fog', op}, 'Manual fog saved.'));
+  for (const [id, op] of [['tabletop-reveal-party', 'party'], ['tabletop-fog-undo', 'undo'], ['tabletop-reveal-all', 'all'], ['tabletop-cover-all', 'reset'], ['tabletop-fog-clear-history', 'clear-history']]) node(id).addEventListener('click', () => change({action: 'fog', op}, t('Manual fog saved.')));
   for (const [id, command, message] of [
     ['tabletop-initiative-rest', {action: 'initiative', scope: 'rest'}, 'Initiative rolled for the tokens without it.'],
     ['tabletop-initiative', {action: 'initiative', scope: 'all'}, 'Initiative rolled for every token.'],
@@ -786,18 +786,18 @@
     ['tabletop-turn', {action: 'turn'}, 'Turn state saved.'],
     ['tabletop-end-combat', {action: 'end-combat'}, 'Turn state saved.'],
   ]) node(id).addEventListener('click', () => change(command, message));
-  node('tabletop-template-clear').addEventListener('click', () => change({action: 'template-clear'}, 'Every area cleared.'));
-  const roll = expression => change({action: 'roll', expression, public: node('tabletop-dice-public').checked}, 'Dice rolled.');
+  node('tabletop-template-clear').addEventListener('click', () => change({action: 'template-clear'}, t('Every area cleared.')));
+  const roll = expression => change({action: 'roll', expression, public: node('tabletop-dice-public').checked}, t('Dice rolled.'));
   node('tabletop-dice-form').addEventListener('submit', event => {event.preventDefault(); roll(node('tabletop-dice').value);});
   document.querySelectorAll('[data-dice]').forEach(el => el.addEventListener('click', () => {node('tabletop-dice').value = el.dataset.dice; roll(el.dataset.dice);}));
   node('tabletop-notes').addEventListener('input', () => {notesDirty = true; controls();});
   async function saveNotes() {
-    if (await change({action: 'options', notes: node('tabletop-notes').value}, 'Session notes saved.')) {notesDirty = false; controls(); return true;}
+    if (await change({action: 'options', notes: node('tabletop-notes').value}, t('Session notes saved.'))) {notesDirty = false; controls(); return true;}
     return false;
   }
   node('tabletop-notes-save').addEventListener('click', saveNotes);
   node('tabletop-notes-cancel').addEventListener('click', () => {notesDirty = false; node('tabletop-notes').value = data.state.notes; controls(); status('Note edits cancelled.');});
-  node('tabletop-campaign').addEventListener('change', async () => {if (await change({action: 'options', campaign: node('tabletop-campaign').value}, 'Campaign linked to this table.')) sourceChoices();});
+  node('tabletop-campaign').addEventListener('change', async () => {if (await change({action: 'options', campaign: node('tabletop-campaign').value}, t('Campaign linked to this table.'))) sourceChoices();});
   node('tabletop-add-source').addEventListener('click', () => {
     const value = node('tabletop-source').value, campaign = context.campaigns.find(row => row.id === node('tabletop-campaign').value);
     if (value.startsWith('character:')) {
@@ -815,7 +815,7 @@
     if (!(count >= 1 && count <= 20)) {status('Place 1 to 20 creatures at a time.'); return;}
     const centre = data.state.tokens.find(row => row.id === selected) || {x: 50, y: 50};
     change({action: 'encounter', creature, count, formation: node('tabletop-encounter-formation').value, x: centre.x, y: centre.y},
-      'Encounter placed, hidden from the players. Show the tokens when they come into view.');
+      t('Encounter placed, hidden from the players. Show the tokens when they come into view.'));
   });
   node('tabletop-copy-party').addEventListener('click', async () => {
     let completed = true;
@@ -823,10 +823,10 @@
       const existing = data.state.tokens.find(t => t.id === row.id);
       const copy = {...row, x: existing?.x ?? 50, y: existing?.y ?? 50};
       if (!sameWorld(previousWorld, worldIdentity())) {copy.source = ''; copy.source_world = null;}
-      if (!await change({action: 'token', token: copy}, 'Party token copied.')) {completed = false; break;}
+      if (!await change({action: 'token', token: copy}, t('Party token copied.'))) {completed = false; break;}
     }
     if (completed && previousCampaign && sameWorld(previousWorld, worldIdentity()) && context.campaigns.some(row => row.id === previousCampaign)) {
-      completed = await change({action: 'options', campaign: previousCampaign}, 'Party and campaign copied to this table.'); relatedContext();
+      completed = await change({action: 'options', campaign: previousCampaign}, t('Party and campaign copied to this table.')); relatedContext();
     }
     if (completed) {previousParty = []; node('tabletop-copy-party').hidden = true;}
   });
@@ -879,12 +879,12 @@
   node('tabletop-restore').addEventListener('change', async event => {
     const file = event.target.files[0]; event.target.value = ''; if (!file) return;
     try {
-      if (file.size > 4 * 1024 * 1024) throw Error('Table-state files support up to 4 MiB.');
+      if (file.size > 4 * 1024 * 1024) throw Error(t('Table-state files support up to 4 MiB.'));
       const value = JSON.parse(await file.text());
-      if (value.format !== 'cartovox-tabletop' || value.version !== 1 || value.scene !== scene || value.document !== map || value.floor !== data.floor || value.map_revision !== data.map_revision) throw Error('This table-state file belongs to a different scene, map, floor or map revision. Use a scene backup to transfer maps.');
+      if (value.format !== 'cartovox-tabletop' || value.version !== 1 || value.scene !== scene || value.document !== map || value.floor !== data.floor || value.map_revision !== data.map_revision) throw Error(t('This table-state file belongs to a different scene, map, floor or map revision. Use a scene backup to transfer maps.'));
       // Keep a download of the current table before replacing it.
       node('tabletop-backup').click();
-      await change({action: 'restore', state: value.state}, 'Table state restored; the previous table was downloaded as a safety copy.');
+      await change({action: 'restore', state: value.state}, t('Table state restored; the previous table was downloaded as a safety copy.'));
     } catch (error) {status(error.message);}
   });
 

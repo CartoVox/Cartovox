@@ -18,10 +18,6 @@ web/animation-exports.js	Error	The export returned no verified animation downloa
 web/animation-exports.js	Error	The saved export is unavailable. Start a fresh export.
 web/animation-exports.js	Error	This export is no longer in the running server. Start a fresh export.
 web/app-campaign.js	Error	This manuscript scene is no longer in the book. Remove the link, or link the scene again.
-web/app-history.js	Error	The source working map is unavailable. Its reference is kept; no other working map was selected.
-web/app-history.js	Error	The source world could not be opened.
-web/app-history.js	Error	The source world is unavailable. The scene reference is kept for review.
-web/app-history.js	Error	This manuscript scene is unavailable. Refresh the event connections to see its current links.
 web/app-library.js	Error	Could not open that world
 web/app-library.js	Error	This world has no completed save and cannot be opened safely.
 web/app-library.js	Error	This world is still generating. It can be opened after its first save completes.
@@ -62,10 +58,6 @@ web/app-world-inspection.js	Error	Map catalogue is temporarily unavailable
 web/app-world-maps.js	Error	That map
 web/app-world-maps.js	Error	Wait for the map appearance to finish changing before saving a view.
 web/app-world-maps.js	Error	can no longer be opened. The saved view has been kept.
-web/arms-editor.js	Error	The arms could not be read
-web/arms-editor.js	Error	These arms could not be drawn
-web/arms-editor.js	options()	No charge
-web/arms-editor.js	options()	No ordinary
 web/atlas-browser.js	Error	Could not assemble the reading desks
 web/atlas-browser.js	Error	Could not draw the city plans
 web/atlas-browser.js	Error	Could not redraw atlas variants
@@ -519,20 +511,6 @@ web/celestial-settings.js	Error	celestial summary failed
 web/cell-inspector.js	Error	CartoVox components are out of sync. Fully close CartoVox, reopen it, and try again.
 web/cell-inspector.js	Error	cell query failed
 web/cell-inspector.js	Error	could not explain this cell
-web/chronicle-connections.js	Error	Event connections could not be read.
-web/chronicle-history.js	Error	Another job is running on this world
-web/chronicle-history.js	Error	The history could not be read
-web/chronicle-history.js	setProgress()	Running…
-web/chronicle-history.js	setProgress()	Starting the run…
-web/chronicle-views.js	Error	Could not read the world calendar.
-web/chronicle.js	Error	Could not load historical map
-web/chronicle.js	Error	Could not update the historical map
-web/chronicle.js	Error	Open a generated world first
-web/chronicle.js	Error	The scene’s history branch is unavailable. Its date is kept.
-web/chronicle.js	Error	This Chronicle event could not be read. Its scene reference is kept; open Chronicle to retry.
-web/chronicle.js	Error	This Chronicle event or history is unavailable. Its scene reference is kept.
-web/chronicle.js	Error	This scene has no valid Chronicle year.
-web/chronicle.js	Error	Year is outside this history’s dated eras. Add the date in Chronicle before linking it.
 web/city-castle.js	Error	A castle plan needs a castle recipe.
 web/city-castle.js	Error	Choose a supported castle style.
 web/city-castle.js	Error	Choose no moat, a dry ditch or a wet moat.
@@ -560,37 +538,6 @@ web/city-tile-worker.js	Error	Open a city first.
 web/coastline-detection.js	Error	Canvas size changed. Detect again at the new size.
 web/coastline-detection.js	Error	Could not detect this coastline.
 web/coastline-detection.js	Error	The coastline preview could not be decoded.
-web/codex-browser.js	Error	The Compendium Markdown parser is unavailable.
-web/codex-browser.js	Error	The selected file could not be read.
-web/codex-browser.js	Error	This browser cannot read local writing files.
-web/codex-browser.js	Error	Writing import failed.
-web/codex-bulk-describe.js	Error	The earlier versions could not be read
-web/codex-bulk-rename.js	Error	The active world changed. The remaining drafts are kept with their world.
-web/codex-bulk-rename.js	Error	names were not saved
-web/codex-content.js	Error	Names were not saved
-web/codex-content.js	Error	Review the names in this world before applying them.
-web/codex-content.js	Error	The active world changed. Your draft is kept.
-web/codex-content.js	authorQuestionActionLink()	Show on map
-web/codex-content.js	authorQuestionActionLink()	Write answer
-web/codex-content.js	findReleasedTarget()	Give to a
-web/codex-content.js	findReleasedTarget()	Give what you wrote for to a
-web/codex-content.js	html-text	Context
-web/codex-content.js	html-text	Evidence
-web/codex-content.js	html-text	What remains undecided?
-web/codex-content.js	viewLink()	All entr of your lore
-web/codex-content.js	viewLink()	Choose a question to answer
-web/codex-content.js	viewLink()	Faith questions
-web/codex-content.js	viewLink()	History
-web/codex-content.js	viewLink()	Open all measured author questions
-web/codex-content.js	viewLink()	Places of power
-web/codex-content.js	viewLink()	Story hooks
-web/codex-content.js	viewLink()	Trade
-web/codex-content.js	viewLink()	Your lore
-web/codex-content.js	viewLink()	ies
-web/codex-edit.js	button()	Edit
-web/codex-edit.js	button()	Write it
-web/codex-edit.js	button()	Write it
-web/compendium-workspace.js	append	Import & export
 web/continent-maps.js	Error	the picture could not be read
 web/continent-maps.js	Error	the picture could not load
 web/create-generation-controls.js	Error	cancel request failed
@@ -626,21 +573,8 @@ web/first-run-tour.js	plate()	What to make: Sketch world, Quick world, Full worl
 web/flag-editor.js	Error	Flag could not be drawn
 web/flag-editor.js	Error	Flags could not be read
 web/flag-editor.js	Error	PNG could not be exported.
-web/gazetteer.js	Error	No clipboard
-web/gazetteer.js	Error	The character page could not be made.
-web/gazetteer.js	html-text	From the vault
 web/generation-runner.js	Error	Could not read job status
 web/generation-runner.js	Error	generation request failed
-web/geologic-history.js	Error	Correct the starting angular speed before showing plates.
-web/geologic-history.js	Error	Could not continue this history
-web/geologic-history.js	Error	Could not reconnect to the geological job
-web/geologic-history.js	Error	That geological history is unavailable.
-web/geologic-history.js	Error	The cycle could not be cancelled
-web/geologic-history.js	Error	The server did not return a continuation job
-web/geologic-history.js	Error	The server did not return a geological job
-web/geologic-history.js	Error	deep-time simulation failed
-web/geologic-history.js	Error	era selection failed
-web/geologic-history.js	Error	the plates could not be laid
 web/import-mosaic.js	Error	Could not read
 web/import-mosaic.js	Error	is not a picture this window can show
 web/import-workshop.js	Error	Could not preserve the combined map gaps
@@ -692,227 +626,8 @@ web/lexicon.js	Error	the lexicon was not changed
 web/lexicon.js	Error	the rebuild could not start
 web/library.js	Error	the server answered
 web/lineage-editor.js	Error	The trees could not be read
-web/lore-catalog.js	Error	The lore could not be read.
-web/lore-catalog.js	element()	Applies to
-web/lore-catalog.js	element()	Apply to it
-web/lore-catalog.js	element()	Apply to these
-web/lore-catalog.js	element()	Cancel
-web/lore-catalog.js	element()	Cancel
-web/lore-catalog.js	element()	Category
-web/lore-catalog.js	element()	Change category or scope
-web/lore-catalog.js	element()	Dossier
-web/lore-catalog.js	element()	Import lore
-web/lore-catalog.js	element()	Insert a name
-web/lore-catalog.js	element()	Is
-web/lore-catalog.js	element()	Its pin on the map stay as well.
-web/lore-catalog.js	element()	Names
-web/lore-catalog.js	element()	Note (no category)
-web/lore-catalog.js	element()	Nothing of yours mentions “ ”.
-web/lore-catalog.js	element()	Nothing of yours yet.
-web/lore-catalog.js	element()	Open a world to file its lore.
-web/lore-catalog.js	element()	Read it
-web/lore-catalog.js	element()	Reading your lore…
-web/lore-catalog.js	element()	Regenerating the world never touches your lore.
-web/lore-catalog.js	element()	Save
-web/lore-catalog.js	element()	Save entry
-web/lore-catalog.js	element()	Suggest names
-web/lore-catalog.js	element()	Write a new entry
-web/lore-catalog.js	element()	Write a new entry
-web/lore-catalog.js	element()	Your lore
-web/lore-catalog.js	element()	· applies to ·
-web/lore-catalog.js	field()	Category
-web/lore-catalog.js	field()	Text
-web/lore-catalog.js	field()	Title
-web/lore-editor.js	Error	The canon edits could not be read
-web/lore-editor.js	Error	The saved world could not be read
-web/lore-editor.js	Error	the rebuild could not start
-web/lore-editor.js	html-text	Misc
-web/lore-editor.js	html-text	Undated
-web/lore-editor.js	html-text	Untitled hook
-web/lore-editor.js	option()	full detail
-web/lore-editor.js	option()	other polity
-web/lore-import.js	Error	Choose up to 50 files, 512 KiB each (2 MiB for exported lore records) and 2 MiB of text in total.
-web/lore-import.js	Error	Images and other attachments are at most 8 MiB each and 16 MiB per batch.
-web/lore-import.js	Error	Lore import request failed.
-web/lore-import.js	Error	Portable exports allow 50 files and 18 MiB in total.
-web/lore-import.js	button()	Cancel
-web/lore-import.js	button()	Cancel editing
-web/lore-import.js	button()	Discard review
-web/lore-import.js	button()	Download CSV template
-web/lore-import.js	button()	Download original source package
-web/lore-import.js	button()	Download preservation report
-web/lore-import.js	button()	Download source
-web/lore-import.js	button()	Edit page text
-web/lore-import.js	button()	Export note locations (GeoJSON)
-web/lore-import.js	button()	Export typed lore records (JSON)
-web/lore-import.js	button()	Find duplicates
-web/lore-import.js	button()	Find it in the world
-web/lore-import.js	button()	Import selected lore pages
-web/lore-import.js	button()	Leave out
-web/lore-import.js	button()	Merge every exact match
-web/lore-import.js	button()	Move lore batch to trash
-web/lore-import.js	button()	Open
-web/lore-import.js	button()	Preview row
-web/lore-import.js	button()	Read
-web/lore-import.js	button()	Read
-web/lore-import.js	button()	Read
-web/lore-import.js	button()	Redo page edit
-web/lore-import.js	button()	Redo record edit
-web/lore-import.js	button()	Refresh import history
-web/lore-import.js	button()	Restore lore batch
-web/lore-import.js	button()	Save page text
-web/lore-import.js	button()	Save record
-web/lore-import.js	button()	Take off
-web/lore-import.js	button()	This is ·
-web/lore-import.js	button()	Undo merge
-web/lore-import.js	button()	Undo page edit
-web/lore-import.js	button()	Undo record edit
-web/lore-import.js	button()	Undo these merge
-web/lore-import.js	button()	Unmerge
-web/lore-import.js	element()	. Source kind:
-web/lore-import.js	element()	; and more
-web/lore-import.js	element()	; and more
-web/lore-import.js	element()	; and more
-web/lore-import.js	element()	All pages and records
-web/lore-import.js	element()	Attach a file: PDF, text, document, spreadsheet, audio or image, 8 MiB at most
-web/lore-import.js	element()	Attached files
-web/lore-import.js	element()	Category
-web/lore-import.js	element()	Choose a Markdown or HTML export, including ZIP. Native LK/JSON maps and boards are not converted.
-web/lore-import.js	element()	Choose a campaign Markdown or JSON ZIP, or exported entries. Campaign settings stay in the original.
-web/lore-import.js	element()	Choose a world HTML export, article JSON or ZIP. BBCode is retained as text.
-web/lore-import.js	element()	Choose exported HTML or DOCX lore elements, including ZIP. Native project backups are not converted.
-web/lore-import.js	element()	Columns in
-web/lore-import.js	element()	Custom fields kept on the record: .
-web/lore-import.js	element()	Edited here. The file as imported stays with the import’s original sources.
-web/lore-import.js	element()	Existing vault matches:
-web/lore-import.js	element()	Files: CSV, spreadsheets, Markdown, GeoJSON or lore JSON, with attachments
-web/lore-import.js	element()	Import history
-web/lore-import.js	element()	Import lore
-web/lore-import.js	element()	Imported as a ; changed here.
-web/lore-import.js	element()	Imported batch:
-web/lore-import.js	element()	Merge every exact match
-web/lore-import.js	element()	Merged into . Its names, fields and relationships belong to that record now; this page is kept as a note.
-web/lore-import.js	element()	No files are attached to this page.
-web/lore-import.js	element()	No imported lore batches yet.
-web/lore-import.js	element()	No location will be copied. Place it on the world map after import.
-web/lore-import.js	element()	No other imported record to merge with.
-web/lore-import.js	element()	Not imported: —
-web/lore-import.js	element()	Note (no record)
-web/lore-import.js	element()	Note keeps a page only; other categories become records with stable IDs.
-web/lore-import.js	element()	Nothing in the world has this page’s name or aliases.
-web/lore-import.js	element()	Open a saved world to import lore into its Compendium.
-web/lore-import.js	element()	Originals are kept; generated lore is not changed.
-web/lore-import.js	element()	Place location to import: ° latitude, ° longitude.
-web/lore-import.js	element()	Portable text: 512 KiB per member, 2 MiB total; ZIP: 500 members, 32 MiB expanded. Maps, permissions and native relationships are not reconstructed. Originals s
-web/lore-import.js	element()	Record
-web/lore-import.js	element()	Record type:
-web/lore-import.js	element()	Review pages before import
-web/lore-import.js	element()	Selected pages are saved separately in your Compendium. The original files and this review report stay with the import.
-web/lore-import.js	element()	Show imported record type
-web/lore-import.js	element()	Source place coordinates: ° latitude, ° longitude. These will be copied on import.
-web/lore-import.js	element()	Source tool
-web/lore-import.js	element()	The vault name index reached its limit. Duplicate and link checks may be incomplete.
-web/lore-import.js	element()	The world’s own: ( ). Its dossier carries this page.
-web/lore-import.js	element()	Trash ·
-web/lore-import.js	element()	Trashed batch:
-web/lore-import.js	element()	Untitled
-web/lore-import.js	element()	Untitled page
-web/lore-import.js	element()	Up to 50 files and 200 pages per import; attachments 8 MiB each.
-web/lore-import.js	element()	What is preserved and what is not
-web/lore-import.js	element()	Wiki links keep their original text. Use matched-page buttons below for ambiguous names.
-web/lore-import.js	element()	Wiki-link review
-web/lore-import.js	element()	export members retained only in the original
-web/lore-import.js	element()	file kept with this batch
-web/lore-import.js	element()	file to keep beside the pages: .
-web/lore-import.js	element()	image to keep beside the pages: .
-web/lore-import.js	element()	left alone
-web/lore-import.js	element()	not selected
-web/lore-import.js	element()	pages reviewed.
-web/lore-import.js	element()	pages ·
-web/lore-import.js	element()	portable import:
-web/lore-import.js	element()	selected of pages
-web/lore-import.js	element()	typed records in this batch. Export includes all typed records, regardless of this filter. Locations use the latest saved pin positions. Relationships are owned
-web/lore-import.js	element()	· bytes
-web/lore-import.js	labelled()	Category
-web/lore-import.js	labelled()	Custom fields
-web/lore-import.js	labelled()	Other names
-web/lore-location.js	Error	The active world changed.
-web/lore-location.js	Error	The world map could not be drawn.
-web/lore-relationships.js	button()	Cancel
-web/lore-relationships.js	button()	Cancel relationship review
-web/lore-relationships.js	button()	Dates and note for
-web/lore-relationships.js	button()	Find target
-web/lore-relationships.js	button()	Open related record
-web/lore-relationships.js	button()	Redo relationship change
-web/lore-relationships.js	button()	Refresh relationship targets
-web/lore-relationships.js	button()	Relate the records this page mentions
-web/lore-relationships.js	button()	Remove relationship
-web/lore-relationships.js	button()	Review relationship
-web/lore-relationships.js	button()	Save dates and note
-web/lore-relationships.js	button()	Save relationship
-web/lore-relationships.js	button()	Save reviewed relationship
-web/lore-relationships.js	button()	Undo relationship change
-web/lore-relationships.js	el()	(optional)
-web/lore-relationships.js	el()	(record ) — → (record )
-web/lore-relationships.js	el()	: . Restore the original batch from Import history or a world backup to reconnect this identity.
-web/lore-relationships.js	el()	Choose an exact target
-web/lore-relationships.js	el()	Each link belongs to its source batch; Undo covers the whole batch.
-web/lore-relationships.js	el()	Find relationship target
-web/lore-relationships.js	el()	Find targets mentioned in source wiki links
-web/lore-relationships.js	el()	No mentioned record is left to relate.
-web/lore-relationships.js	el()	No saved incoming or outgoing relationships for this record.
-web/lore-relationships.js	el()	Not related:
-web/lore-relationships.js	el()	Relationship target
-web/lore-relationships.js	el()	Relationship type
-web/lore-relationships.js	el()	Relationships
-web/lore-relationships.js	el()	Restore this batch to edit its relationships.
-web/lore-relationships.js	el()	Review: ( , record ) — → ( , record ) . No link has been saved by this review.
-web/lore-relationships.js	el()	Review: — related to → . No link has been saved by this review.
-web/lore-relationships.js	el()	Source batch: ( ). Target batch: ( ).
-web/lore-relationships.js	el()	Target import batch
-web/lore-relationships.js	el()	This batch:
-web/lore-relationships.js	el()	This incoming link is owned by its source batch. Open the source record to remove it or use its Undo/Redo history.
-web/lore-relationships.js	el()	· · record · :
 web/make-guides.js	Error	Save or resolve the open draft before following this guide.
 web/make-guides.js	Error	The active world changed. Reopen Make.
-web/manuscript-binder.js	Error	The import finished without creating a chapter.
-web/manuscript-binder.js	Error	The selected writing file could not be read.
-web/manuscript-binder.js	Error	This browser cannot read local writing files.
-web/manuscript-charts.js	html-text	Chart
-web/manuscript-charts.js	html-text	Ranked chart
-web/manuscript-insights.js	Error	The analysis worker failed.
-web/manuscript-insights.js	Error	“ ” could not be read.
-web/manuscript-insights.js	tile()	characters
-web/manuscript-insights.js	tile()	dialogue
-web/manuscript-insights.js	tile()	dialogue share
-web/manuscript-insights.js	tile()	letters per word
-web/manuscript-insights.js	tile()	lines of dialogue
-web/manuscript-insights.js	tile()	lines with a tag
-web/manuscript-insights.js	tile()	longest line
-web/manuscript-insights.js	tile()	longest run
-web/manuscript-insights.js	tile()	median
-web/manuscript-insights.js	tile()	min to read
-web/manuscript-insights.js	tile()	of consecutive dialogue
-web/manuscript-insights.js	tile()	of sentences
-web/manuscript-insights.js	tile()	of words
-web/manuscript-insights.js	tile()	pages
-web/manuscript-insights.js	tile()	paragraphs
-web/manuscript-insights.js	tile()	paragraphs
-web/manuscript-insights.js	tile()	passive voice
-web/manuscript-insights.js	tile()	reading ease
-web/manuscript-insights.js	tile()	sentences
-web/manuscript-insights.js	tile()	sentences per paragraph
-web/manuscript-insights.js	tile()	with a beat or none
-web/manuscript-insights.js	tile()	without spaces
-web/manuscript-insights.js	tile()	words
-web/manuscript-insights.js	tile()	words
-web/manuscript-insights.js	tile()	words
-web/manuscript-insights.js	tile()	words each
-web/manuscript-insights.js	tile()	words per sentence
-web/manuscript-panels.js	Error	Continuity could not be checked. Use Run checks in Manuscript to retry.
-web/manuscript-read.js	Error	“ ” could not be loaded.
-web/manuscript-store.js	Error	No transport
-web/manuscript-world.js	Error	No clipboard
 web/map-catalog.js	Error	Appearance saved, but maps could not be refreshed. Reopen the world to retry.
 web/map-catalog.js	Error	Could not create the no-label plate
 web/map-catalog.js	Error	The map service returned an unreadable response (HTTP ).
@@ -993,17 +708,6 @@ web/nation-brief.js	Error	Could not read government choices.
 web/nation-brief.js	Error	Government choices could not be loaded. Your saved choices are retained.
 web/nation-brief.js	Error	could not check the realm roster
 web/nation-brief.js	Error	could not load the realm roster
-web/nations.js	Error	That edit could not be prepared.
-web/nations.js	Error	The colour could not be saved.
-web/nations.js	Error	The lore kept changing in another window. Try the colour again.
-web/nations.js	Error	The nation could not be saved.
-web/nations.js	Error	The nations could not be read.
-web/nations.js	Error	The realm map could not be read.
-web/nations.js	Error	The realm map could not be read.
-web/nations.js	Error	The realm map is incomplete.
-web/nations.js	Error	The realm roster could not be read.
-web/nations.js	Error	The realm roster kept changing in another window. Try again.
-web/nations.js	Error	The rebuild could not start.
 web/overlay-projection.js	Error	The overlay picture could not be read.
 web/persistent-undo.js	Error	A kept undo step does not fit this document.
 web/persistent-undo.js	Error	IndexedDB is unavailable.
@@ -1766,8 +1470,6 @@ web/render-transforms.js	Error	The handle is on the pivot. Choose another pivot 
 web/render-transforms.js	Error	The rotation handle is on the pivot. Choose another pivot position.
 web/render-transforms.js	Error	There is not room on the sheet to separate every item. Make some smaller or select fewer.
 web/render-transforms.js	Error	Unknown alignment action.
-web/roll-tables.js	Error	Each result needs text and an integer weight from 1 to 100.
-web/roll-tables.js	Error	Roll table request failed.
 web/scene-iso-view.js	Error	This browser could not encode a picture this large. Choose a smaller size.
 web/scene-studio.js	Error	Atlas collection imports support up to 512 MiB. Export a smaller collection from Atlas.
 web/scene-studio.js	Error	Could not read this collection.
@@ -1840,12 +1542,6 @@ web/sync-safety.js	el()	No session owns editing yet.
 web/sync-safety.js	el()	Open a saved world to inspect its sync editions.
 web/sync-safety.js	el()	This CartoVox session owns editing.
 web/sync-safety.js	el()	bytes ·
-web/table-player.js	Error	The table did not answer.
-web/tabletop.js	Error	Table-state files support up to 4 MiB.
-web/tabletop.js	Error	The map image could not be read.
-web/tabletop.js	Error	The scene could not be drawn.
-web/tabletop.js	Error	The table could not be read.
-web/tabletop.js	Error	This table-state file belongs to a different scene, map, floor or map revision. Use a scene backup to transfer maps.
 web/tectonic-director.js	Error	Tectonic Director could not load
 web/tectonic-director.js	Error	that intent could not be read
 web/tectonic-director.js	Error	the audit failed
@@ -1855,13 +1551,6 @@ web/terrain-geometry.js	Error	Seafloor depth exceeds the planet display range.
 web/tester-reports.js	Error	could not collect the report
 web/tester-reports.js	Error	could not write the report
 web/tester-reports.js	Error	report options could not be loaded
-web/tongues.js	Error	could not load flavours
-web/tongues.js	Error	could not preview the tongue
-web/vault-sync.js	Error	That folder holds no Markdown pages. Choose the vault folder you exported.
-web/vault-sync.js	Error	That zip is larger than 120 MB. Choose the vault folder instead; only its pages are sent.
-web/vault-sync.js	Error	The vault could not be read.
-web/vault-sync.js	Error	The vault’s pages and images come to more than 88 MB.
-web/vault-sync.js	Error	could not be read.
 web/voxel-geometry.js	Error	Elevation exceeds the 3D display range.
 web/voxel-geometry.js	Error	Invalid voxel field:
 web/voxel-geometry.js	Error	Invalid voxel grid.
@@ -1905,11 +1594,6 @@ web/world-exploration.js	Error	Could not load map lore
 web/world-exploration.js	Error	Could not load regions
 web/world-exploration.js	Error	Could not read this region
 web/world-exploration.js	html-text	A mapped place awaiting the author’s interpretation.
-web/world-facts.js	html-attr	: . Show on map
-web/world-facts.js	html-attr	Download as CSV
-web/world-facts.js	html-attr	Sort
-web/world-facts.js	html-attr	Sort by
 web/world-hotspots.js	Error	Hotspots could not be read.
 web/world-hotspots.js	Error	Hotspots could not be saved.
 web/world-workspace.js	element()	Working maps
-web/write-workspace.js	element()	panel

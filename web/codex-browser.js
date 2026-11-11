@@ -185,7 +185,7 @@
     // are removed before any child is connected to the live page.
     function sanitizeMarkdownFragment(html) {
       if (typeof DOMParserClass !== 'function') {
-        throw new Error('The Compendium Markdown parser is unavailable.');
+        throw new Error(t('The Compendium Markdown parser is unavailable.'));
       }
       const inert = new DOMParserClass().parseFromString(
         String(html), 'text/html');
@@ -566,12 +566,12 @@
     function writingFileData(file) {
       return new Promise((resolve, reject) => {
         if (!FileReaderClass) {
-          reject(new Error('This browser cannot read local writing files.'));
+          reject(new Error(t('This browser cannot read local writing files.')));
           return;
         }
         const reader = new FileReaderClass();
         reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('The selected file could not be read.'));
+        reader.onerror = () => reject(new Error(t('The selected file could not be read.')));
         reader.readAsDataURL(file);
       });
     }
@@ -608,7 +608,7 @@
             body: JSON.stringify({source, filename:file.name, data_url:dataUrl}),
           });
         const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error || 'Writing import failed.');
+        if (!response.ok) throw new Error(payload.error || t('Writing import failed.'));
         writingStatus(
           t('Imported as {page}; the original was preserved.', { page: payload.imported.codex_page }));
         announce(
