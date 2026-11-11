@@ -15,6 +15,9 @@
   if (root) root.AtlasManuscriptText = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptTextModule(Design, Prose) {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const DRAFT_PREFIX = 'cartovox.manuscriptDraft.v1:';
   const SELECTION_PREFIX = 'cartovox.manuscriptSelection.v1:';
@@ -31,7 +34,7 @@
     ['wagon', 'Ox wagon'], ['courier', 'Relay courier'], ['march', 'Marching column'],
     ['ship', 'Sailing ship'], ['rail', 'By rail'], ['riverboat', 'River boat'],
     ['griffon', 'Griffon'], ['dragon', 'Dragon'], ['airship', 'Airship'],
-  ].map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
+  ].map(([value, label]) => `<option value="${value}" data-i18n="${label}">${label}</option>`).join('');
   // U+FFFC stands in for a leaf node (an existing link) when reading the
   // text before the cursor, so a query never crosses one.
   const LEAF = '￼';
@@ -280,11 +283,11 @@
   function saveStatusLabel(status, detail = '', options = {}) {
     const copy = {
       idle: '',
-      saved: 'Saved with this book',
-      unsaved: options.draftKept ? 'Changes not saved yet · recovery draft kept' : 'Changes not saved yet',
-      saving: 'Saving…',
-      conflict: 'Saved copy differs',
-      error: detail ? `Not saved · ${detail}` : 'Not saved',
+      saved: t('Saved with this book'),
+      unsaved: options.draftKept ? t('Changes not saved yet · recovery draft kept') : t('Changes not saved yet'),
+      saving: t('Saving…'),
+      conflict: t('Saved copy differs'),
+      error: detail ? t('Not saved · {detail}', { detail }) : t('Not saved'),
     };
     return copy[status] ?? '';
   }
@@ -292,7 +295,7 @@
   /* "Scene 2 · The landing"; the unmarked opening text is Scene 1. */
   function sceneLabel(scene, index = scene?.index) {
     if (!scene) return '';
-    const number = `Scene ${Number(index) + 1}`;
+    const number = t('Scene {number}', { number: Number(index) + 1 });
     return scene.title ? `${number} · ${scene.title}` : number;
   }
 
@@ -301,7 +304,8 @@
   }
 
   function formatWords(count) {
-    return `${Number(count || 0).toLocaleString()} ${count === 1 ? 'word' : 'words'}`;
+    const words = Number(count || 0).toLocaleString();
+    return count === 1 ? t('{count} word', { count: words }) : t('{count} words', { count: words });
   }
 
   function formatStamp(stamp) {

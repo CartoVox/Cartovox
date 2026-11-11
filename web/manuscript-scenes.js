@@ -21,8 +21,8 @@
 
   const { chapterScenes, nextSceneId, sceneLabel, formatWords, STATUS_LABELS, bookParts, partLine } = Text;
   // The interface's words where a catalogue is loaded: a Part divider's
-  // "Part II" reads in the app's language.
-  const say = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+  // "Part II" and the scene panel read in the app's language.
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const SCENE_FIELDS = Object.freeze(['title', 'pov', 'plotlines', 'characters', 'location', 'when', 'summary', 'day', 'hour', 'year', 'history_branch', 'travel_mode', 'travel_profile', 'travel_party_size', 'travel_season', 'chronology', 'journey_from_id']);
   const JOURNEY_DEFAULTS = Object.freeze({ travel_profile: 'balanced', travel_party_size: 4, travel_season: '', history_branch:'canon' });
@@ -107,7 +107,7 @@
         ? (slot.chapter ? chapterScenes(slot.text, Array.isArray(slot.chapter.scenes) ? slot.chapter.scenes : NO_SCENES) : [])
         : scenes();
       const index = rows.findIndex(scene => scene.id === id);
-      if (index < 0) return 'Scene';
+      if (index < 0) return t('Scene');
       return sceneLabel(rows[index], index);
     }
 
@@ -232,8 +232,8 @@
       const control = sceneControl('history_branch');
       if (!control) return;
       const selected = dirtyDetails?.history_branch ?? selectedScene()?.history_branch ?? 'canon';
-      const rows = [...(view.historyBranches || [{id:'canon',title:'Canon'}])];
-      if (!rows.some(row => row.id === selected)) rows.push({id:selected,title:`Unavailable history (${selected})`});
+      const rows = [...(view.historyBranches || [{id:'canon',title:t('Canon')}])];
+      if (!rows.some(row => row.id === selected)) rows.push({id:selected,title:t('Unavailable history ({branch})', { branch: selected })});
       control.innerHTML = rows.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.title)}</option>`).join('');
       control.value = selected;
     }
@@ -322,7 +322,7 @@
       }
       if (sequence !== contextSequence) return null;
       context = result.ok ? { key, data: result.body, error: '', busy: false }
-        : { key, data: null, error: result.body?.error || 'The world could not answer.', busy: false };
+        : { key, data: null, error: result.body?.error || t('The world could not answer.'), busy: false };
       renderContext();
       return context.data;
     }
@@ -380,8 +380,8 @@
       const historyControl = sceneControl('history_branch');
       if (historyControl) {
         const selected = dirtyDetails?.history_branch ?? scene.history_branch ?? 'canon';
-        const choices = [...(data.history_branches || [{id:'canon',title:'Canon'}])];
-        if (!choices.some(row => row.id === selected)) choices.push({id:selected,title:`Unavailable history (${selected})`});
+        const choices = [...(data.history_branches || [{id:'canon',title:t('Canon')}])];
+        if (!choices.some(row => row.id === selected)) choices.push({id:selected,title:t('Unavailable history ({branch})', { branch: selected })});
         historyControl.innerHTML = choices.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.title)}</option>`).join('');
         historyControl.value = selected;
       }
@@ -393,19 +393,19 @@
         </span></div>`);
       parts.push(whereMap(data));
       if (data.date) {
-        parts.push(`<div class="ms-world-group"><h5 data-i18n="Date">Date</h5>${fact('Day', data.date.label)}${fact('Season here', data.date.local_season)}${fact('Moon', data.date.moon)}</div>`);
+        parts.push(`<div class="ms-world-group"><h5 data-i18n="Date">Date</h5>${fact(t('Day'), data.date.label)}${fact(t('Season here'), data.date.local_season)}${fact(t('Moon'), data.date.moon)}</div>`);
       }
       if (data.history?.year !== null && data.history?.year !== undefined) {
         const h = data.history;
-        parts.push(`<div class="ms-world-group" data-scene-history><h5>History · ${escapeHtml(h.branch_title)}</h5>${fact('Year', h.year)}${fact('State', h.status)}${fact('Settlement', h.place?.presence)}${fact('Borders', h.politics)}${fact('Routes', h.transport)}<p class="ms-world-note">${escapeHtml(h.note)}</p><p class="ms-world-note">${escapeHtml(h.physical_basis)}</p></div>`);
+        parts.push(`<div class="ms-world-group" data-scene-history><h5>${escapeHtml(t('History · {branch}', { branch: h.branch_title }))}</h5>${fact(t('Year'), h.year)}${fact(t('State'), h.status)}${fact(t('Settlement'), h.place?.presence)}${fact(t('Borders'), h.politics)}${fact(t('Routes'), h.transport)}<p class="ms-world-note">${escapeHtml(h.note)}</p><p class="ms-world-note">${escapeHtml(h.physical_basis)}</p></div>`);
       }
       if (data.daylight) {
-        parts.push(`<div class="ms-world-group"><h5 data-i18n="Daylight">Daylight</h5>${fact('Sunrise', data.daylight.sunrise)}${fact('Sunset', data.daylight.sunset)}${fact('Hours of light', data.daylight.hours)}${fact('At this hour', data.daylight.hour_word)}${fact('Note', data.daylight.note)}</div>`);
+        parts.push(`<div class="ms-world-group"><h5 data-i18n="Daylight">Daylight</h5>${fact(t('Sunrise'), data.daylight.sunrise)}${fact(t('Sunset'), data.daylight.sunset)}${fact(t('Hours of light'), data.daylight.hours)}${fact(t('At this hour'), data.daylight.hour_word)}${fact(t('Note'), data.daylight.note)}</div>`);
       }
       if (data.weather) {
-        const next = (data.weather.next || []).map(row => `<li>Day ${row.day}: ${escapeHtml(row.sky)}, ${escapeHtml(row.water)}, ${row.temperature_c} °C</li>`).join('');
-        parts.push(`<div class="ms-world-group"><h5 data-i18n="Weather">Weather</h5>${fact('Sky', `${data.weather.sky}, ${data.weather.water}`)}${fact('Temperature', `${data.weather.temperature_c} °C`)}${fact('Wind', `${data.weather.wind} from the ${data.weather.wind_from}`)}
-          ${(data.weather.storms || []).map(storm => fact('Storm', `${storm.name || storm.kind} ${storm.distance_km} km away, winds ${storm.wind} m/s`)).join('')}
+        const next = (data.weather.next || []).map(row => `<li>${escapeHtml(t('Day {day}: {sky}, {water}, {temperature} °C', { day: row.day, sky: row.sky, water: row.water, temperature: row.temperature_c }))}</li>`).join('');
+        parts.push(`<div class="ms-world-group"><h5 data-i18n="Weather">Weather</h5>${fact(t('Sky'), `${data.weather.sky}, ${data.weather.water}`)}${fact(t('Temperature'), `${data.weather.temperature_c} °C`)}${fact(t('Wind'), t('{wind} from the {direction}', { wind: data.weather.wind, direction: data.weather.wind_from }))}
+          ${(data.weather.storms || []).map(storm => fact(t('Storm'), t('{storm} {km} km away, winds {wind} m/s', { storm: storm.name || storm.kind, km: storm.distance_km, wind: storm.wind }))).join('')}
           ${next ? `<ul class="ms-world-next">${next}</ul>` : ''}${data.weather.source === 'seasons' ? '<p class="ms-world-note" data-i18n="From the four saved seasons, not day by day.">From the four saved seasons, not day by day.</p>' : ''}</div>`);
       }
       if (data.place && (data.place.facts || []).length) {
@@ -414,16 +414,16 @@
       if (data.people) {
         const facts = data.people.facts || {};
         const lexicon = (data.people.lexicon || []).map(row => `<span class="ms-scene-chip" title="${escapeHtml(row.meaning)}">${escapeHtml(row.form)}</span>`).join('');
-        parts.push(`<div class="ms-world-group"><h5 data-i18n="People">People</h5>${fact('Realm', facts.Realm)}${fact('Culture', facts.Culture)}${fact('Tongue', facts.Tongue)}${lexicon ? `<div class="ms-world-lexicon">${lexicon}</div>` : ''}</div>`);
+        parts.push(`<div class="ms-world-group"><h5 data-i18n="People">People</h5>${fact(t('Realm'), facts.Realm)}${fact(t('Culture'), facts.Culture)}${fact(t('Tongue'), facts.Tongue)}${lexicon ? `<div class="ms-world-lexicon">${lexicon}</div>` : ''}</div>`);
       }
       if (data.journey_note) parts.push(`<p class="ms-world-note">${escapeHtml(data.journey_note)}</p>`);
       if (data.travel) {
-        const legs = (data.travel.estimates || []).map(row => `${row.label}: ${row.days} days`).join(' · ');
+        const legs = (data.travel.estimates || []).map(row => t('{label}: {days} days', { label: row.label, days: row.days })).join(' · ');
         // A journey into a later year, each year's leg on its own roads and borders.
         const years = (data.travel.year_legs || []).length > 1
-          ? data.travel.year_legs.map(row => `${row.year}: ${row.travel_days} days`).join(' · ') : '';
-        parts.push(`<div class="ms-world-group"><h5>From ${escapeHtml(data.travel.from.name)}</h5>${fact('Distance', `${data.travel.distance_km} km to the ${data.travel.bearing}`)}${fact('Travel', legs || data.travel.reason)}${fact('By year', years)}${fact('Route assumptions', data.travel.grid_note)}
-          ${data.travel.elapsed_days !== undefined ? fact('Days between scenes', data.travel.elapsed_days) : ''}
+          ? data.travel.year_legs.map(row => t('{label}: {days} days', { label: row.year, days: row.travel_days })).join(' · ') : '';
+        parts.push(`<div class="ms-world-group"><h5>${escapeHtml(t('From {place}', { place: data.travel.from.name }))}</h5>${fact(t('Distance'), t('{km} km to the {bearing}', { km: data.travel.distance_km, bearing: data.travel.bearing }))}${fact(t('Travel'), legs || data.travel.reason)}${fact(t('By year'), years)}${fact(t('Route assumptions'), data.travel.grid_note)}
+          ${data.travel.elapsed_days !== undefined ? fact(t('Days between scenes'), data.travel.elapsed_days) : ''}
           ${data.travel.too_far ? '<p class="ms-world-note is-error" data-i18n="Not enough days pass between the scenes for this journey.">Not enough days pass between the scenes for this journey.</p>' : ''}</div>`);
       }
       if (data.travel?.route && typeof deps.showRoute === 'function') parts.push('<button type="button" class="btn btn-ghost btn-sm" data-world-route data-i18n="Show the route">Show the route</button>');
@@ -440,18 +440,18 @@
       let result;
       try {
         result = await trackWork(() => api(manuscriptUrl(view.worldId, '/scene-map', { location: entryId, km: 400 })), {
-          control, notice: { title: 'Still cropping the map',
-                             detail: 'The map around this place is being drawn and saved into the world.' },
+          control, notice: { title: t('Still cropping the map'),
+                             detail: t('The map around this place is being drawn and saved into the world.') },
         });
       } catch (error) {
         result = { ok: false, body: { error: error.message } };
       }
       if (!result.ok) {
-        announceInteraction('failed', 'Map not made', result.body?.error || 'The map could not be cropped.');
+        announceInteraction('failed', t('Map not made'), result.body?.error || t('The map could not be cropped.'));
         return null;
       }
       hub.insertFigure?.(result.body.path, result.body.caption);
-      announceInteraction('completed', 'Map placed', `${result.body.caption} is in the chapter and saved under ${result.body.path}.`);
+      announceInteraction('completed', t('Map placed'), t('{caption} is in the chapter and saved under {path}.', { caption: result.body.caption, path: result.body.path }));
       return result.body;
     }
 
@@ -460,7 +460,12 @@
        scenes' own Place and Day. */
     async function insertChapterFigure(kind) {
       if (!view.chapter) return null;
-      const label = { journey: 'Journey figure', calendar: 'Calendar strip', weather: 'Weather table' }[kind] || 'Figure';
+      // Each figure's own sentences, so every language words them whole.
+      const words = {
+        journey: { still: t('Still drawing the journey figure'), failed: t('Journey figure not made'), placed: t('Journey figure placed') },
+        calendar: { still: t('Still drawing the calendar strip'), failed: t('Calendar strip not made'), placed: t('Calendar strip placed') },
+        weather: { still: t('Still drawing the weather table'), failed: t('Weather table not made'), placed: t('Weather table placed') },
+      }[kind] || { still: t('Still drawing the figure'), failed: t('Figure not made'), placed: t('Figure placed') };
       // The scenes' Place and Day may still be waiting to save.
       await flushSceneDetails();
       if (!await hub.flush?.()) return null;
@@ -469,19 +474,19 @@
         result = await trackWork(() => api(manuscriptUrl(view.worldId, '/chapter-figure',
           { kind, book: view.bookId, chapter: view.chapter.chapter })), {
           control: el({ journey: ids.journeyFigure, calendar: ids.calendarFigure, weather: ids.weatherFigure }[kind]),
-          working: 'Drawing…',
-          notice: { title: `Still drawing the ${label.toLowerCase()}`,
-                    detail: 'The figure is drawn from the scenes\' places and days and saved into the world.' },
+          working: t('Drawing…'),
+          notice: { title: words.still,
+                    detail: t('The figure is drawn from the scenes\' places and days and saved into the world.') },
         });
       } catch (error) {
         result = { ok: false, body: { error: error.message } };
       }
       if (!result.ok) {
-        announceInteraction('failed', `${label} not made`, result.body?.error || 'The figure could not be drawn.');
+        announceInteraction('failed', words.failed, result.body?.error || t('The figure could not be drawn.'));
         return null;
       }
       hub.insertFigure?.(result.body.path, result.body.caption);
-      announceInteraction('completed', `${label} placed`, `${result.body.caption}. Saved under ${result.body.path}.`);
+      announceInteraction('completed', words.placed, t('{caption}. Saved under {path}.', { caption: result.body.caption, path: result.body.path }));
       return result.body;
     }
 
@@ -490,7 +495,7 @@
       if (!scene) return;
       dirtyScene = scene.id;
       dirtyDetails = detailsFromForm();
-      view.sceneStatus = 'Unsaved scene details';
+      view.sceneStatus = t('Unsaved scene details');
       renderSceneStatus();
       if (detailsTimer) cancel(detailsTimer);
       detailsTimer = schedule(() => {
@@ -507,7 +512,7 @@
       const details = dirtyDetails;
       const bookId = view.bookId;
       const chapterId = view.chapter.chapter;
-      view.sceneStatus = 'Saving scene…';
+      view.sceneStatus = t('Saving scene…');
       renderSceneStatus();
       detailsPromise = (async () => {
         const result = await runCommand({ action: 'set_scene', book: bookId, chapter: chapterId, scene: sceneId, details });
@@ -516,7 +521,7 @@
           // Refused (a day past the world's year): asked again only once the
           // author changes something, not on a loop of identical requests.
           refusedDetails = JSON.stringify(details);
-          if (stillOpen) { view.sceneStatus = 'Scene not saved'; renderSceneStatus(); }
+          if (stillOpen) { view.sceneStatus = t('Scene not saved'); renderSceneStatus(); }
           return null;
         }
         if (stillOpen) {
@@ -525,7 +530,7 @@
           if (dirtyScene === sceneId && JSON.stringify(dirtyDetails) === JSON.stringify(details)) {
             dirtyScene = null;
             dirtyDetails = null;
-            view.sceneStatus = 'Scene saved';
+            view.sceneStatus = t('Scene saved');
           }
           editor.surface?.refreshScenes?.();
           renderScenes();
@@ -582,7 +587,8 @@
       const rows = scenes();
       if (!view.chapter || rows.length < 2) { position.textContent = ''; return; }
       const index = rows.findIndex(scene => scene.id === view.sceneId);
-      position.textContent = index >= 0 ? `Scene ${index + 1} of ${rows.length}` : `${rows.length} scenes`;
+      position.textContent = index >= 0 ? t('Scene {number} of {count}', { number: index + 1, count: rows.length })
+        : t('{count} scenes', { count: rows.length });
     }
 
     function renderScenes() {
@@ -602,12 +608,12 @@
               <button type="button" class="btn btn-ghost btn-sm" data-scene-move="1" data-scene-id="${escapeHtml(scene.id)}" title="Move this scene down"${index === rows.length - 1 ? ' disabled' : ''} data-i18n-attrs="title">▼</button>
             </span>
           </li>`).join('')
-          : '<li class="manuscript-scene-empty">One scene so far.</li>');
+          : '<li class="manuscript-scene-empty" data-i18n="One scene so far.">One scene so far.</li>');
       }
       const form = el(ids.sceneForm);
       if (form) form.classList?.toggle?.('hidden', !selected);
       const heading = el(ids.sceneHeading);
-      if (heading) heading.textContent = selected ? `${sceneLabel(selected, selected.index)} · ${formatWords(selected.words)}` : 'Scene';
+      if (heading) heading.textContent = selected ? `${sceneLabel(selected, selected.index)} · ${formatWords(selected.words)}` : t('Scene');
       const chronicle = el('manuscript-scene-chronicle');
       if (chronicle) chronicle.hidden = !selected?.chronicle_event_id;
       if (selected && dirtyScene !== selected.id) {
@@ -691,7 +697,7 @@
       // The Outline's filter or saved collection (manuscript-planning.js):
       // a chapter with no scene left to show is left out while it is on.
       const filtered = Boolean(hub.outlineFiltering?.());
-      const parts = bookParts(book.chapters, say);
+      const parts = bookParts(book.chapters, t);
       const cards = book.chapters.map((row, chapterIndex) => {
         // A Part's divider stands above the chapter that opens it, even
         // when a filter leaves that chapter out.
@@ -711,7 +717,7 @@
           <li class="ms-outline-scene${active && scene.id === view.sceneId ? ' active' : ''}" data-outline-card="${escapeHtml(scene.id)}" data-outline-file="${escapeHtml(row.file)}" data-colour="${escapeHtml(hub.colourOf?.(scene.colour) || '')}">
             <button type="button" class="ms-outline-scene-open" data-outline-chapter="${escapeHtml(row.file)}" data-outline-scene="${index}" draggable="true" title="Open the scene, or drag the card to move it (Alt and an arrow key move it too)" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" data-i18n-attrs="title">
               <strong>${escapeHtml(sceneLabel(scene, index))}</strong>
-              <span class="ms-outline-meta">${chip('Point of view', scene.pov)}${chip('Place', scene.location)}${chip('When', scene.when)}${hub.sceneFieldChips?.(scene) || ''}<span class="ms-scene-chip ms-scene-words">${escapeHtml(formatWords(scene.words))}</span></span>
+              <span class="ms-outline-meta">${chip(t('Point of view'), scene.pov)}${chip(t('Place'), scene.location)}${chip(t('When'), scene.when)}${hub.sceneFieldChips?.(scene) || ''}<span class="ms-scene-chip ms-scene-words">${escapeHtml(formatWords(scene.words))}</span></span>
             </button>
             <textarea class="ms-outline-note" rows="3" maxlength="4000" data-outline-summary="${escapeHtml(scene.id)}" data-outline-file="${escapeHtml(row.file)}" aria-label="Summary" placeholder="What happens, in a line or two" data-i18n-attrs="aria-label placeholder">${escapeHtml(scene.summary || '')}</textarea>
           </li>`).join('');
@@ -721,16 +727,21 @@
               <span class="manuscript-chapter-index">${chapterIndex + 1}</span>
               <strong>${escapeHtml(row.title)}</strong>
             </button>
-            <span class="ms-outline-chapter-meta" data-status="${escapeHtml(row.status)}">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${escapeHtml(formatWords(words))}${row.pov ? ` · ${escapeHtml(row.pov)}` : ''}</span>
+            <span class="ms-outline-chapter-meta" data-status="${escapeHtml(row.status)}">${escapeHtml(t(STATUS_LABELS[row.status] || row.status))} · ${escapeHtml(formatWords(words))}${row.pov ? ` · ${escapeHtml(row.pov)}` : ''}</span>
           </header>
           <textarea class="ms-outline-note ms-outline-synopsis" rows="2" maxlength="4000" data-outline-synopsis="${escapeHtml(row.file)}" aria-label="Synopsis" placeholder="What changes in this chapter?" data-i18n-attrs="aria-label placeholder">${escapeHtml(row.synopsis || '')}</textarea>
-          <ol class="ms-outline-scenes">${sceneCards || '<li class="ms-outline-empty">No text yet.</li>'}</ol>
+          <ol class="ms-outline-scenes">${sceneCards || '<li class="ms-outline-empty" data-i18n="No text yet.">No text yet.</li>'}</ol>
         </section>`;
       });
       body.innerHTML = cards.join('') || (filtered
         ? '<p class="ms-insights-empty" data-i18n="No scenes match this filter.">No scenes match this filter.</p>'
         : '<p class="ms-insights-empty" data-i18n="No chapters yet.">No chapters yet.</p>');
-      if (info) info.textContent = `${book.title} · ${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${filtered ? `${shownCount} of ` : ''}${sceneCount} scene${sceneCount === 1 ? '' : 's'}`;
+      if (info) {
+        const chapters = book.chapters.length === 1 ? t('1 chapter') : t('{count} chapters', { count: book.chapters.length });
+        const shown = filtered ? t('{shown} of {count} scenes', { shown: shownCount, count: sceneCount })
+          : (sceneCount === 1 ? t('1 scene') : t('{count} scenes', { count: sceneCount }));
+        info.textContent = `${book.title} · ${chapters} · ${shown}`;
+      }
     }
 
     async function setOutlineOpen(flag) {
@@ -785,10 +796,10 @@
       if (!book || !structure) return null;
       el('manuscript-structure-menu')?.removeAttribute?.('open');
       const confirmed = await deps.requestConfirmation?.({
-        eyebrow: 'Add a structure',
-        title: 'Add these beats as outline chapters?',
-        description: 'Each beat becomes an empty chapter at the end of the book, in the Outline status, with a synopsis saying what it asks of the story. Rename, move or delete them freely.',
-        confirmLabel: 'Add chapters',
+        eyebrow: t('Add a structure'),
+        title: t('Add these beats as outline chapters?'),
+        description: t('Each beat becomes an empty chapter at the end of the book, in the Outline status, with a synopsis saying what it asks of the story. Rename, move or delete them freely.'),
+        confirmLabel: t('Add chapters'),
       });
       if (!confirmed || !await flush()) return null;
       const result = await runCommand({ action: 'add_structure', book: book.id, structure });
@@ -969,7 +980,7 @@
       }
       render();
       if (view.outlineOpen) renderOutline();
-      announceInteraction?.('completed', 'Scene moved', `Now in ${currentBook()?.chapters?.find(row => row.file === placed.to_chapter)?.title || placed.to_chapter}.`);
+      announceInteraction?.('completed', t('Scene moved'), t('Now in {chapter}.', { chapter: currentBook()?.chapters?.find(row => row.file === placed.to_chapter)?.title || placed.to_chapter }));
       return placed;
     }
 
@@ -997,7 +1008,7 @@
         const selected = selectedScene();
         if (!selected?.chronicle_event_id || !await flush()) return;
         try { await deps.openChronicleEvent?.(selected.chronicle_event_id, selected.chronicle_event_branch || selected.history_branch || 'canon'); }
-        catch (error) { announceInteraction('unavailable', 'Chronicle event unavailable', error.message); }
+        catch (error) { announceInteraction('unavailable', t('Chronicle event unavailable'), error.message); }
       });
       listen(el('manuscript-scene-chronicle-unlink'), 'click', async () => {
         const selected = selectedScene();
