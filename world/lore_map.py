@@ -95,6 +95,12 @@ CATEGORIES = (
      "default": False, "geometry": "point"},
     {"id": "battlefields", "label": "Battlefields", "colour": "#c4544a",
      "default": False, "geometry": "point"},
+    # Wrecks on the sea lanes and hoards at lairs, caves and fallen towns
+    # (world/route_sites.py): secrets until a campaign reveals them.
+    {"id": "wrecks", "label": "Wrecks", "colour": "#6f9fb8",
+     "default": False, "geometry": "point"},
+    {"id": "hoards", "label": "Hoards", "colour": "#d9b44a",
+     "default": False, "geometry": "point"},
 )
 
 

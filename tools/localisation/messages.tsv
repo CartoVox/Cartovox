@@ -22141,3 +22141,7 @@ Leg {leg}: {why}	Etappe {leg}: {why}	Étape {leg} : {why}	Tramo {leg}: {why}	Eta
 Rest days must be a whole number from 0 to {count}.	Rasttage müssen eine ganze Zahl von 0 bis {count} sein.	Les jours de repos doivent être un nombre entier de 0 à {count}.	Los días de descanso deben ser un número entero de 0 a {count}.	Os dias de descanso têm de ser um número inteiro de 0 a {count}.	Dni odpoczynku muszą być liczbą całkowitą od 0 do {count}.
 Resting at {place}.	Rast in {place}.	Repos à {place}.	Descanso en {place}.	Descanso em {place}.	Odpoczynek w {place}.
 Two stops in a row are the same place; choose another.	Zwei aufeinanderfolgende Halte sind derselbe Ort; wähle einen anderen.	Deux étapes à la suite sont le même lieu ; choisissez-en un autre.	Dos paradas seguidas son el mismo lugar; elige otro.	Duas paragens seguidas são o mesmo lugar; escolha outro.	Dwa kolejne postoje to to samo miejsce; wybierz inne.
+Wrecks	Wracks	Épaves	Pecios	Naufrágios	Wraki
+Hoards	Horte	Trésors cachés	Tesoros ocultos	Tesouros escondidos	Skarby
+Wreck	Wrack	Épave	Pecio	Naufrágio	Wrak
+Hoard	Hort	Trésor caché	Tesoro oculto	Tesouro escondido	Skarb

@@ -40,8 +40,9 @@ from .campaign import (campaign_calendar, clock_label, load_campaigns, territory
 from .interactive_map import SOURCES, _sheet, render_page
 from .lore_map import build_lore_overlay
 
-#: What player mode keeps secret until a campaign reveals it.
-SECRET_CATEGORIES = ("story_pins", "wonders")
+#: What player mode keeps secret until a campaign reveals it: a wreck or
+#: a hoard (world/route_sites.py) is a find, not a landmark.
+SECRET_CATEGORIES = ("story_pins", "wonders", "wrecks", "hoards")
 #: Battles: a campaign's own, shown to players only once that campaign
 #: shows them (its battle log's Show players); the Chronicle's wars are
 #: the world's history and always shown.

@@ -643,9 +643,12 @@ function campaignMapViews() {
     view.available && view.layout === 'world-map' && view.url);
 }
 
+// What player mode keeps secret until revealed (world/player_handout.py
+// SECRET_CATEGORIES): story pins, places of power, wrecks and hoards.
+const SECRET_CATEGORIES = ['story_pins', 'wonders', 'wrecks', 'hoards'];
+
 function campaignSecretFeatures() {
-  return (state.loreMapData?.features || []).filter(feature =>
-    feature.category === 'story_pins' || feature.category === 'wonders');
+  return (state.loreMapData?.features || []).filter(feature => SECRET_CATEGORIES.includes(feature.category));
 }
 
 function campaignFeatureIsVisible(feature, campaign) {
@@ -655,7 +658,7 @@ function campaignFeatureIsVisible(feature, campaign) {
   if (feature.category === 'battlefields'
       && (!feature.show_players || (feature.campaign_id && feature.campaign_id !== campaign.id))) return false;
   // A story pin ticked for players needs no reveal (world/player_handout.py).
-  if ((feature.category === 'story_pins' || feature.category === 'wonders')
+  if (SECRET_CATEGORIES.includes(feature.category)
       && !feature.show_players
       && !campaign.revealed_feature_ids?.includes(feature.id)) return false;
   // A place still under the campaign's fog is as unknown as a secret

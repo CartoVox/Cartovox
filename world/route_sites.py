@@ -16,6 +16,11 @@ the author may keep (as a story pin) or ignore.
 * **Mines** are the worked deposits (world/deposits.py), under their own names.
 * **Battlefields** are the battles a campaign's log has shown to its players
   and the Chronicle's wars that name a place.
+* **Wrecks** lie on the sea lanes where they cross a reef, shoal water or a
+  narrow strait, or run through storm-prone sea or gales, each named for
+  the nearest port: "The Saltmere Wreck".
+* **Hoards** lie at the lairs of the bestiary's dangerous creatures, in one
+  named cave in three, and where the Chronicle ended a town.
 
 Each is named for the nearest town, whose name is already in its people's
 tongue: "Kelmar Ford", "Saltmere Light".
@@ -33,7 +38,19 @@ import numpy as np
 DAY_KM = 40.0
 #: The most of each kind one world offers, so a dense network stays legible.
 LIMITS = {"waystation": 240, "bridge": 240, "ford": 160, "ferry": 80,
-          "lighthouse": 120, "watchtower": 160, "mine": 160, "battlefield": 120}
+          "lighthouse": 120, "watchtower": 160, "mine": 160, "battlefield": 120,
+          "wreck": 80, "hoard": 80}
+#: Wrecks stand at least this far apart, km, on one lane or on two that
+#: share a stretch of sea.
+WRECK_SPACING_KM = 400.0
+#: Sea shallower than this beside a lane is shoal water, m.
+SHOAL_DEPTH_M = 12.0
+#: Reef cover above which a lane is crossing a reef.
+REEF_DENSITY = 0.5
+#: Prevailing wind at or above which a lane runs through gales, m/s.
+GALE_WIND_MS = 12.0
+#: The bestiary's danger (1 harmless .. 5 deadly) from which a creature's lair holds a hoard.
+HOARD_DANGER = 3
 #: Rivers narrower and shallower than these are forded; wider than the
 #: ferry width, crossed by boat.
 FORD_DEPTH_M = 1.0
@@ -52,6 +69,17 @@ KINDS = {
     "watchtower": ("Watchtower", "tower", "route_sites"),
     "mine": ("Mine", "pickaxe", "mines"),
     "battlefield": ("Battlefield", "swords", "battlefields"),
+    "wreck": ("Wreck", "ship", "wrecks"),
+    "hoard": ("Hoard", "chest", "hoards"),
+}
+#: What a wreck is called after its port, the first and the next ones there.
+ORDINALS = ("", "Second ", "Third ", "Fourth ")
+#: Why a ship was lost there, with the hook a game master reads out.
+WRECK_HOOKS = {
+    "reef": "A merchantman tore her hull on the reef off {port}. Divers say her strongroom is still sealed.",
+    "strait": "A ship was driven onto the rocks in the narrows near {port}; the wreckers of that coast swear they found nothing.",
+    "shoal": "A ship ran aground on the shoals off {port} and broke up in the next blow; her cargo still washes ashore after storms.",
+    "storm": "A ship was lost in a storm on the lane past {port}, and what she carried was never landed.",
 }
 #: The name a site takes after its nearest town.
 NAMES = {"waystation": "{town} Waystation", "bridge": "{town} Bridge", "ford": "{town} Ford",
@@ -346,6 +374,178 @@ def _battlefields(world_dir: str) -> List[Dict[str, Any]]:
     return sites
 
 
+def _bare(name: str) -> str:
+    """A name without its article, to say "The Tholrond Caves Hoard" once."""
+    return name[4:] if name.lower().startswith("the ") else name
+
+
+def _sea_hazards(world_dir: str, shape: tuple) -> Dict[str, np.ndarray]:
+    """Where a ship comes to grief, each as a mask of sea cells: reefs, shoal
+    water, narrow straits, and storm-prone sea or gales (the weather year's
+    warm-sea storm belt, world/weather_year.py storm_index, read off the
+    warmest month's temperature)."""
+    from .weather_year import (STORM_FADE_LATITUDE_DEG, STORM_FULL_LATITUDE_DEG, STORM_MAX_LATITUDE_DEG,
+                               STORM_MIN_LATITUDE_DEG, STORM_SEA_TEMPERATURE_C, STORM_SEA_TEMPERATURE_FULL_C)
+    wanted = ("elevation", "land", "reef_density", "temp_warmest", "wind_u", "wind_v")
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        fields = {name: np.asarray(data[name]) for name in wanted if name in data.files}
+    fields = {name: value for name, value in fields.items() if value.shape == shape}
+    if "elevation" not in fields:
+        return {}
+    land = fields["land"].astype(bool) if "land" in fields else fields["elevation"] > 0.0
+    sea = ~land
+    north, south = np.roll(land, 1, axis=0), np.roll(land, -1, axis=0)
+    north[0], south[-1] = False, False
+    east, west = np.roll(land, -1, axis=1), np.roll(land, 1, axis=1)
+    out = {"strait": sea & ((north & south) | (east & west)),
+           "shoal": sea & (fields["elevation"] > -SHOAL_DEPTH_M)}
+    if "reef_density" in fields:
+        out["reef"] = sea & (fields["reef_density"] > REEF_DENSITY)
+    stormy = np.zeros(shape, dtype=bool)
+    if "temp_warmest" in fields:
+        latitude = np.abs(90.0 - (np.arange(shape[0]) + 0.5) * 180.0 / shape[0])[:, None]
+        warmth = np.clip((fields["temp_warmest"] - STORM_SEA_TEMPERATURE_C)
+                         / (STORM_SEA_TEMPERATURE_FULL_C - STORM_SEA_TEMPERATURE_C), 0.0, 1.0)
+        spin = np.clip((latitude - STORM_MIN_LATITUDE_DEG) / (STORM_FULL_LATITUDE_DEG - STORM_MIN_LATITUDE_DEG), 0.0, 1.0)
+        reach = np.clip((STORM_MAX_LATITUDE_DEG - latitude) / (STORM_MAX_LATITUDE_DEG - STORM_FADE_LATITUDE_DEG), 0.0, 1.0)
+        stormy |= warmth * spin * reach >= 0.5
+    if "wind_u" in fields and "wind_v" in fields:
+        stormy |= np.hypot(fields["wind_u"], fields["wind_v"]) >= GALE_WIND_MS
+    out["storm"] = sea & stormy
+    return out
+
+
+def _wrecks(world_dir: str, routes: Iterable[Mapping[str, Any]], features: Iterable[Mapping[str, Any]],
+            shape: tuple, radius_km: float, towns: _Towns) -> List[Dict[str, Any]]:
+    """A wreck where each run of a sea lane crosses a hazard, the worst
+    hazard first (a reef, then a strait, shoals, a storm belt), a wreck's
+    spacing apart along the lane."""
+    from .terrain_profile import cell_of
+
+    lanes = [route for route in routes if route.get("category") == "sea_lanes"]
+    if not lanes:
+        return []
+    hazards = _sea_hazards(world_dir, shape)
+    if not hazards:
+        return []
+    ports = _Towns([row for row in features if row.get("category") == "ports"], radius_km)
+    if not ports.names:
+        ports = towns
+    order = [kind for kind in ("reef", "strait", "shoal", "storm") if kind in hazards]
+    step = max(math.pi * radius_km / shape[0] / 2.0, 1.0)
+    sites: List[Dict[str, Any]] = []
+    placed: List[np.ndarray] = []
+    named: Dict[str, int] = {}
+    spacing = math.cos(WRECK_SPACING_KM / radius_km)
+    for route in lanes:
+        for segment in route.get("segments") or []:
+            lat, lon, km = _densify(segment, step, radius_km)
+            if lat.size < 2:
+                continue
+            rows, cols = cell_of(shape, lat, lon)
+            cause = np.full(lat.size, "", dtype=object)
+            for kind in reversed(order):
+                cause[hazards[kind][rows, cols]] = kind
+            last_km = -math.inf
+            index = 0
+            while index < lat.size:
+                if not cause[index]:
+                    index += 1
+                    continue
+                end = index
+                while end + 1 < lat.size and cause[end + 1]:
+                    end += 1
+                run = range(index, end + 1)
+                # The run's worst hazard, at its middle.
+                worst = min((order.index(cause[i]) for i in run))
+                picks = [i for i in run if order.index(cause[i]) == worst]
+                at = picks[len(picks) // 2]
+                cell = (int(rows[at]), int(cols[at]))
+                here = _unit(np.array([lat[at]]), np.array([lon[at]]))[0]
+                apart = not placed or float(np.max(np.asarray(placed) @ here)) < spacing
+                if km[at] - last_km >= WRECK_SPACING_KM and apart:
+                    placed.append(here)
+                    last_km = km[at]
+                    nearest, _away = ports.nearest(np.array([lat[at]]), np.array([lon[at]]))
+                    port = _bare(ports.name(int(nearest[0])))
+                    kind = order[worst]
+                    count = named.get(port, 0)
+                    named[port] = count + 1
+                    name = (f"The {ORDINALS[count]}{port} Wreck" if count < len(ORDINALS)
+                            else f"The {port} Wreck {count + 1}") if port else "Wreck"
+                    sites.append(_site("wreck", f"{cell[0]}_{cell[1]}", lat[at], lon[at], name,
+                                       WRECK_HOOKS[kind].format(port=port or "the coast"), cause=kind))
+                index = end + 1
+    return sites
+
+
+def _hoards(world_dir: str, features: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """Hoards at the lairs of the bestiary's dangerous creatures, in one
+    named cave in three, and where the Chronicle ended a town."""
+    import zlib
+    from .manifest import read_json
+
+    sites: List[Dict[str, Any]] = []
+    by_name = {str(row.get("name")): row for row in features if row.get("name")}
+    from .bestiary import read as bestiary
+    if any(row.get("danger", 0) >= HOARD_DANGER for row in bestiary(world_dir)["creatures"]):
+        from .bestiary import describe
+        for creature in describe(world_dir)["creatures"]:
+            if creature.get("danger", 0) < HOARD_DANGER:
+                continue
+            for lair in creature.get("lairs") or []:
+                place = by_name.get(lair)
+                if place is not None:
+                    lat, lon = float(place["lat"]), float(place["lon"])
+                else:
+                    try:
+                        lat, lon = (float(part.strip().rstrip("°")) for part in str(lair).split(","))
+                    except ValueError:
+                        continue
+                sites.append(_site("hoard", f"lair_{creature['id']}_{len(sites)}", lat, lon,
+                                   f"The {_bare(creature['name'])}'s Hoard",
+                                   f"Where the {creature['name']} makes its lair"
+                                   + (f" at {lair}" if place is not None else "")
+                                   + ": coin, bones and whatever it took from travellers on the road."))
+    for row in features:
+        if row.get("category") != "caves" or not row.get("name"):
+            continue
+        # One cave in three, the same three each time.
+        if zlib.crc32(str(row.get("id") or row["name"]).encode("utf-8")) % 3:
+            continue
+        sites.append(_site("hoard", f"cave_{row.get('id') or row['name']}", row["lat"], row["lon"],
+                           f"The {_bare(row['name'])} Hoard",
+                           f"Deep in {row['name']}: a cache buried by someone who never came back for it."))
+    history = read_json(os.path.join(world_dir, "historical_map.json"), {}) or {}
+    try:
+        from .historical_maps import _lines
+        lines, _skipped = _lines(history if isinstance(history, Mapping) else {})
+    except (KeyError, TypeError, ValueError):
+        lines = []
+    # The canon line's events that end a town: by its state change, or by
+    # the places it names as ended (world/historical_maps.py).
+    for era in (lines[0]["eras"] if lines else []):
+        for event in era.get("events") or []:
+            geometry = event.get("geometry") or {}
+            ended = [(str(change.get("target_id") or "").split(":")[-1], change.get("name"))
+                     for change in event.get("state_changes") or [] if change.get("action") == "end"]
+            ended += [("", name) for name in event.get("ends") or []]
+            for target, name in ended:
+                place = next((row for row in features if target and str(row.get("id")) == target), None) \
+                    or by_name.get(str(name or ""))
+                try:
+                    lon, lat = ((float(place["lon"]), float(place["lat"])) if place is not None
+                                else (float(value) for value in geometry["coordinates"][:2]))
+                except (KeyError, TypeError, ValueError):
+                    continue
+                town = (place or {}).get("name") or name or event.get("title") or "the town"
+                sites.append(_site("hoard", f"ended_{event.get('id')}_{target or town}", lat, lon,
+                                   f"The Lost Hoard of {town}",
+                                   f"When {town} fell ({event.get('title') or 'in the Chronicle'}), its "
+                                   "treasury was hidden and never recovered."))
+    return sites
+
+
 def route_sites(world_dir: str, features: Sequence[Mapping[str, Any]],
                 routes: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     """Every proposed site, at most ``LIMITS`` of each kind."""
@@ -361,6 +561,14 @@ def route_sites(world_dir: str, features: Sequence[Mapping[str, Any]],
     sites += _pass_towers(features)
     sites += _mines(world_dir)
     sites += _battlefields(world_dir)
+    try:
+        sites += _wrecks(world_dir, routes, features, saved["shape"], saved["radius_km"], towns)
+    except (OSError, KeyError, ValueError):
+        pass
+    try:
+        sites += _hoards(world_dir, features)
+    except (OSError, KeyError, TypeError, ValueError):
+        pass
     kept: List[Dict[str, Any]] = []
     counts: Dict[str, int] = {}
     seen = set()
