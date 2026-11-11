@@ -204,11 +204,16 @@
   }
   /* A command's standing for a query. A tool or feature answering to its
      own name or one of its other names comes before every caption that only
-     mentions the words, so a direct name always leads to the thing named. */
+     mentions the words, so a direct name always leads to the thing named.
+     A tool's own name outranks the same words as another tool's other name:
+     "Weather" is the Sculptor's Weather brush, before Weather year. */
   function rank(query, cmd) {
     const names = [cmd.label, ...(cmd.aliases || [])];
     const named = Math.max(
-      ...names.map(name => score(query, name, { loose: name === cmd.label })),
+      ...names.map(name => {
+        const value = score(query, name, { loose: name === cmd.label });
+        return name === cmd.label ? value : Math.min(value, 99);
+      }),
       wordsScore(query, names.join(' ')));
     const value = Math.max(named, score(query, cmd.group, { loose: false }) * 0.5,
       Math.max(score(query, cmd.hint || '', { loose: false }), wordsScore(query, cmd.hint || '')) * 0.6,
