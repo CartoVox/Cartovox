@@ -356,6 +356,9 @@ for _key in ("bathymetry", "mantle_activity", "bird_migration"):
 # readers (tests/test_map_colour_vision.py).
 for _key in ("seafloor", "biogeographic_regions", "dune_fields"):
     SCALED_VIEWS[_key]["recipe_version"] = 3
+# Read relative to the best ground the origin reaches (atlas_scenarios.calculate).
+for _key in ("stone_age", "bronze_age", "iron_age"):
+    SCALED_VIEWS[_key]["recipe_version"] = 3
 SCALED_VIEWS["ocean_biodiversity"]["optional_fields"] = ("sst_anomaly", "current_v", "discharge_mean_m3s")
 from .deposits import FIELDS as DEPOSIT_FIELDS, FINGERPRINT_FILES as DEPOSIT_FILES
 for metallurgy_view in ("bronze_age", "iron_age"):

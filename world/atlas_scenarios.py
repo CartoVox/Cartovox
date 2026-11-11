@@ -362,6 +362,12 @@ def calculate(view_id, fields, world_dir, radius_km, origin=None, season="spring
                 # Both copper AND tin must be accessible for this tin-bronze scenario.
                 value *= np.minimum.reduce(access)
             value = np.where(land & np.isfinite(distance), value, np.nan)
+            # Relative to the best ground this origin reaches: the product of
+            # four fractions ran 0 to 0.07 on an Iron Age map keyed 0 to 1,
+            # so the whole landmass was one pale colour.
+            best = float(np.nanmax(value)) if np.isfinite(value).any() else 0.0
+            if best > 0:
+                value = value / best
     elif view_id == "spheres_of_influence":
         start = realm_cells(native_land, np.asarray(fields["realm"], int)).get(
             int(origin or 0), np.empty((0, 2), int))
