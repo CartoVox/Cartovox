@@ -236,3 +236,23 @@ def test_turn_tracker_skips_the_defeated_goes_back_and_rolls_only_the_rest(libra
     act(identifier, 'token', token={**row, 'visible': True, 'defeated': True})
     player = table.read(identifier, player=True)['state']['tokens'][0]
     assert player['defeated'] is True and 'hp' not in player
+
+
+def test_areas_are_placed_shown_to_players_and_removed(library):
+    identifier = scenes.create('Arena')['id']
+    cone = act(identifier, 'template', template=dict(shape='cone', x=20, y=20, to_x=40, to_y=30))['state']['templates'][0]
+    act(identifier, 'template', template=dict(shape='circle', x=50, y=50, to_x=55, to_y=50))
+    assert [row['shape'] for row in table.read(identifier, player=True)['state']['templates']] == ['cone', 'circle']
+    for bad in (dict(shape='star', x=1, y=1, to_x=2, to_y=2), dict(shape='line', x=1, y=1, to_x=200, to_y=2),
+                dict(shape='line', x=1, y=1, to_x=2, to_y=2, colour='#fff')):
+        with pytest.raises(ValueError):
+            act(identifier, 'template', template=bad)
+    assert [row['shape'] for row in act(identifier, 'template-remove', id=cone['id'])['state']['templates']] == ['circle']
+    assert act(identifier, 'template-clear')['state']['templates'] == []
+    # A table saved before areas existed still opens.
+    folder = scenes.resolve(identifier)
+    saved = json.loads((folder / table.FILENAME).read_text())
+    for state in saved['maps'].values():
+        del state['templates']
+    (folder / table.FILENAME).write_text(json.dumps(saved))
+    assert table.read(identifier)['state']['templates'] == []

@@ -83,6 +83,7 @@
       node('tabletop-fog-undo').disabled = !data.state.fog_undo.length;
       node('tabletop-turn').disabled = !data.state.tokens.some(row => row.initiative !== null);
       node('tabletop-turn-back').disabled = !data.state.active;
+      node('tabletop-template-clear').disabled = !data.state.templates.length;
       node('tabletop-copy-party').disabled = !previousParty.length;
       node('tabletop-scene-pins').querySelectorAll('[data-unavailable]').forEach(el => {el.disabled = true;});
       if (data.state.visibility === 'party') {
@@ -125,6 +126,53 @@
     const canvas = node('tabletop-fog'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
     canvas.hidden = !player && !node('tabletop-show-fog').checked;
     paint.paint(canvas.getContext('2d'), canvas.width, canvas.height, fogSteps());
+  }
+  /* An area's outline in sheet pixels (world/tabletop.py template): a
+     circle round its origin, a cone as wide at its end as it is long, a line
+     one cell wide, a square with the origin at a corner. */
+  function areaPath(c, row, width, height) {
+    const ax = row.x / 100 * width, ay = row.y / 100 * height, bx = row.to_x / 100 * width, by = row.to_y / 100 * height;
+    const dx = bx - ax, dy = by - ay, length = Math.hypot(dx, dy);
+    c.beginPath();
+    if (row.shape === 'circle') c.arc(ax, ay, length, 0, Math.PI * 2);
+    else if (row.shape === 'square') {
+      const side = Math.max(Math.abs(dx), Math.abs(dy));
+      c.rect(dx < 0 ? ax - side : ax, dy < 0 ? ay - side : ay, side, side);
+    } else if (length > 0) {
+      const ux = dx / length, uy = dy / length;
+      const half = row.shape === 'cone' ? length / 2 : width / data.grid.columns / 2;
+      const start = row.shape === 'cone' ? 0 : half;
+      c.moveTo(ax - uy * start, ay + ux * start); c.lineTo(bx - uy * half, by + ux * half);
+      c.lineTo(bx + uy * half, by - ux * half); c.lineTo(ax + uy * start, ay - ux * start); c.closePath();
+    }
+  }
+  function areaSize(row) {
+    const a = {x: row.x, y: row.y}, b = {x: row.to_x, y: row.to_y};
+    if (row.shape !== 'square') return measure(a, b, true);
+    const across = data.grid.columns * data.grid.cell_size, aspect = image.naturalWidth / image.naturalHeight;
+    return Math.max(Math.abs(b.x - a.x) / 100 * across, Math.abs(b.y - a.y) / 100 * across / aspect);
+  }
+  const AREA_NAMES = {circle: 'Circle, {size} radius', cone: 'Cone, {size} long', line: 'Line, {size} long', square: 'Square, {size} a side'};
+  function areaLabel(row) {
+    const size = areaSize(row);
+    return t(AREA_NAMES[row.shape], {size: `${Number(size.toFixed(1))} ${data.grid.unit}`});
+  }
+  function drawTemplates() {
+    if (!data || !image.naturalWidth) return;
+    const canvas = node('tabletop-templates'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+    const c = canvas.getContext('2d');
+    c.lineWidth = Math.max(2, canvas.width / 400); c.strokeStyle = '#f08a5d'; c.fillStyle = '#f08a5d40';
+    for (const row of data.state.templates || []) {areaPath(c, row, canvas.width, canvas.height); c.fill(); c.stroke();}
+  }
+  function drawTemplateList() {
+    const list = node('tabletop-template-list'); list.replaceChildren();
+    for (const row of data.state.templates) {
+      const div = document.createElement('div'); div.className = 'tabletop-template-row';
+      const label = document.createElement('span'); label.textContent = areaLabel(row);
+      const remove = button(t('Remove'), () => change({action: 'template-remove', id: row.id}, 'Area removed.'));
+      remove.className = 'btn btn-ghost btn-sm'; remove.setAttribute('aria-label', t('Remove {area}', {area: label.textContent}));
+      div.append(label, remove); list.append(div);
+    }
   }
   function button(text, onClick) {
     const el = document.createElement('button'); el.type = 'button'; el.textContent = text; el.addEventListener('click', onClick); return el;
@@ -235,6 +283,7 @@
       div.append(label, select); node('tabletop-doors').append(div);
     }
     if (!data.doors.length) node('tabletop-doors').textContent = t('No authored doors on this floor.');
+    drawTemplateList();
     node('tabletop-snap').checked = data.state.snap; node('tabletop-visibility').value = data.state.visibility;
     if (!notesDirty) node('tabletop-notes').value = data.state.notes;
     document.querySelectorAll('.tabletop-unit').forEach(el => {el.textContent = data.grid.unit;});
@@ -251,7 +300,7 @@
   function sync() {
     if (!data) return;
     node('tabletop-scale').textContent = t('Floor {floor} · {size} {unit} per cell', {floor: data.floor, size: data.grid.cell_size, unit: data.grid.unit}) + (data.grid.grid === 'none' ? ' · ' + t('gridless') : '');
-    drawFog(); drawTokens(); drawLists(); drawPlayerInfo();
+    drawFog(); drawTemplates(); drawTokens(); drawLists(); drawPlayerInfo();
   }
   function updateTitle() {
     document.title = `${t(player ? 'Players' : 'Tabletop')} · ${player || !data ? 'CartoVox' : data.name + ' · CartoVox'}`;
@@ -292,7 +341,7 @@
     imageUrl = url; image.src = url; renderKey = expected;
     await image.decode();
     sheet.style.width = image.naturalWidth + 'px'; sheet.style.height = image.naturalHeight + 'px';
-    drawFog(); drawTokens(); // Paint the opaque player fog before showing a map.
+    drawFog(); drawTemplates(); drawTokens(); // Paint the opaque player fog before showing a map.
     sheet.hidden = false; node('tabletop-empty').hidden = true;
     if (reset) fit(); else transform();
     updateTitle();
@@ -414,12 +463,15 @@
     if (!drag?.from || !drag.to || drag.kind === 'pan' || drag.kind === 'token') return;
     const c = canvas.getContext('2d'), a = drag.from, b = drag.to;
     c.strokeStyle = '#ffdc8a'; c.fillStyle = '#ffdc8a33'; c.lineWidth = 3 / Math.max(.3, zoom); c.setLineDash([6 / zoom, 4 / zoom]);
-    if (tool === 'ruler' || tool === 'area') {
+    if (tool === 'area') {
+      const row = {shape: node('tabletop-area-shape').value, x: a.x, y: a.y, to_x: b.x, to_y: b.y};
+      areaPath(c, row, canvas.width, canvas.height); c.fill(); c.stroke();
+      node('tabletop-measure').textContent = areaLabel(row);
+    } else if (tool === 'ruler') {
       c.beginPath();
-      if (tool === 'area') c.arc(a.x / 100 * canvas.width, a.y / 100 * canvas.height, Math.hypot((b.x - a.x) / 100 * canvas.width, (b.y - a.y) / 100 * canvas.height), 0, Math.PI * 2);
-      else {c.moveTo(a.x / 100 * canvas.width, a.y / 100 * canvas.height); c.lineTo(b.x / 100 * canvas.width, b.y / 100 * canvas.height);}
-      c.stroke(); if (tool === 'area') c.fill();
-      node('tabletop-measure').textContent = (tool === 'area' ? t('Radius') + ' ' : '') + measure(a, b, tool === 'area').toFixed(1) + ' ' + data.grid.unit;
+      c.moveTo(a.x / 100 * canvas.width, a.y / 100 * canvas.height); c.lineTo(b.x / 100 * canvas.width, b.y / 100 * canvas.height);
+      c.stroke();
+      node('tabletop-measure').textContent = measure(a, b).toFixed(1) + ' ' + data.grid.unit;
     } else {
       c.strokeRect(Math.min(a.x, b.x) / 100 * canvas.width, Math.min(a.y, b.y) / 100 * canvas.height, Math.abs(b.x - a.x) / 100 * canvas.width, Math.abs(b.y - a.y) / 100 * canvas.height);
     }
@@ -458,6 +510,12 @@
     if (finished.kind === 'token') {
       if (finished.position) await change({action: 'move', id: finished.row.id, ...finished.position}, 'Token moved.');
       if (data) selectToken(finished.row.id);
+    }
+    else if (finished.kind === 'tool' && finished.to && tool === 'area' && !player) {
+      const row = {shape: node('tabletop-area-shape').value, x: finished.from.x, y: finished.from.y, to_x: finished.to.x, to_y: finished.to.y};
+      // A click without a drag measures nothing and places nothing.
+      if (areaSize(row) >= data.grid.cell_size / 2) await change({action: 'template', template: row}, 'Area placed; players see it too. Remove it under Turns & dice.');
+      guide();
     }
     else if (finished.kind === 'tool' && finished.to && ['reveal', 'cover'].includes(tool)) {await change({action: 'fog', op: tool, points: paint.rectangle(finished.from, finished.to)}, tool === 'reveal' ? 'Area revealed.' : 'Area covered.'); guide();}
   });
@@ -526,7 +584,7 @@
   document.querySelectorAll('[data-tool]').forEach(el => el.addEventListener('click', () => {
     tool = el.dataset.tool; drag = null; guide(); node('tabletop-measure').textContent = '';
     document.querySelectorAll('[data-tool]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.tool === tool)));
-    status(tool === 'select' ? 'Drag tokens to move or drag the background to pan.' : tool === 'sight' ? 'Click a point to reveal its sight into manual fog.' : ({ruler: 'Drag on the map to measure a distance.', area: 'Drag on the map to measure an area radius.', reveal: 'Drag on the map to reveal an area.', cover: 'Drag on the map to cover an area.'})[tool]);
+    status(tool === 'select' ? 'Drag tokens to move or drag the background to pan.' : tool === 'sight' ? 'Click a point to reveal its sight into manual fog.' : ({ruler: 'Drag on the map to measure a distance.', area: 'Drag from the origin to place an area; players see it too.', reveal: 'Drag on the map to reveal an area.', cover: 'Drag on the map to cover an area.'})[tool]);
   }));
   node('tabletop-new-token').addEventListener('click', () => newToken());
   node('tabletop-token-form').addEventListener('input', () => {tokenDirty = true; controls();});
@@ -566,6 +624,7 @@
     ['tabletop-turn', {action: 'turn'}, 'Turn state saved.'],
     ['tabletop-end-combat', {action: 'end-combat'}, 'Turn state saved.'],
   ]) node(id).addEventListener('click', () => change(command, message));
+  node('tabletop-template-clear').addEventListener('click', () => change({action: 'template-clear'}, 'Every area cleared.'));
   const roll = expression => change({action: 'roll', expression, public: node('tabletop-dice-public').checked}, 'Dice rolled.');
   node('tabletop-dice-form').addEventListener('submit', event => {event.preventDefault(); roll(node('tabletop-dice').value);});
   document.querySelectorAll('[data-dice]').forEach(el => el.addEventListener('click', () => {node('tabletop-dice').value = el.dataset.dice; roll(el.dataset.dice);}));

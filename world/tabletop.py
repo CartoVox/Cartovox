@@ -23,6 +23,9 @@ MAX_BYTES = 4 * 1024 * 1024
 MAX_MAPS = 100
 MAX_TOKENS = 120
 MAX_VISION = 12
+#: Spell and blast areas placed on one map (circle, cone, line, square).
+MAX_TEMPLATES = 30
+TEMPLATE_SHAPES = ('circle', 'cone', 'line', 'square')
 ID = re.compile(r'[A-Za-z0-9_-]{1,80}')
 MAP_KEY = re.compile(r'[A-Za-z0-9_-]{1,80}@-?\d{1,2}')
 ROLL = re.compile(r'(\d{1,2})?d(\d{1,4})([+-]\d{1,4})?', re.I)
@@ -87,16 +90,37 @@ def token(value):
     return result
 
 
+def template(value):
+    """An area on the map: its shape, its origin and the point it was drawn to.
+
+    A circle is centred on the origin with the far point on its edge; a cone
+    and a line run from the origin towards the far point (a cone as wide at
+    its end as it is long, a line one cell wide); a square has the origin at
+    one corner and its side as the larger of the two offsets.
+    """
+    if not isinstance(value, dict) or set(value) != {'id', 'shape', 'x', 'y', 'to_x', 'to_y'} \
+            or not isinstance(value['id'], str) or not ID.fullmatch(value['id']) \
+            or value['shape'] not in TEMPLATE_SHAPES:
+        raise ValueError('Invalid tabletop area')
+    for key in ('x', 'y', 'to_x', 'to_y'):
+        _number(value[key], 0, 100)
+    return dict(value)
+
+
 def empty_map():
     return dict(tokens=[], doors={}, fog=[], fog_undo=[], visibility='manual', snap=True,
-                round=0, active=None, log=[], notes='', campaign='', campaign_world=None)
+                round=0, active=None, log=[], notes='', campaign='', campaign_world=None, templates=[])
 
 
 def clean_map(value):
-    if isinstance(value, dict) and 'campaign_world' not in value:
-        value['campaign_world'] = None
+    if isinstance(value, dict):
+        value.setdefault('campaign_world', None)
+        value.setdefault('templates', [])
     if not isinstance(value, dict) or set(value) != set(empty_map()):
         raise ValueError('Invalid tabletop map state')
+    if not isinstance(value['templates'], list) or len(value['templates']) > MAX_TEMPLATES:
+        raise ValueError(f'A tabletop map holds up to {MAX_TEMPLATES} areas')
+    value['templates'] = [template(row) for row in value['templates']]
     tokens = value['tokens']
     if not isinstance(tokens, list) or len(tokens) > MAX_TOKENS:
         raise ValueError('A tabletop map supports up to 120 tokens')
@@ -294,7 +318,8 @@ def _view(folder, value, document, player=False, floor=None):
     return {**result, 'name': 'Encounter map', 'state': dict(visibility=state['visibility'], fog=state['fog'] if state['visibility'] == 'manual' else [],
             tokens=[{k: row[k] for k in ('id', 'label', 'color', 'x', 'y', 'size', 'conditions', 'defeated')} for row in visible],
             active=state['active'] if state['active'] in {row['id'] for row in visible} else None,
-            round=state['round'], log=[row for row in state['log'] if row['public']])}
+            round=state['round'], log=[row for row in state['log'] if row['public']],
+            templates=state['templates'])}
 
 
 @documents.synchronized
@@ -452,6 +477,14 @@ def save(identifier, command):
         if type(command.get('defeated')) is not bool: raise ValueError('Say whether the token is defeated')
         row['defeated'] = command['defeated']
     elif action == 'end-combat': state.update(round=0, active=None)
+    elif action == 'template':
+        row = template({'id': uuid4().hex, **(command.get('template') or {})})
+        if len(state['templates']) >= MAX_TEMPLATES:
+            raise ValueError(f'Up to {MAX_TEMPLATES} areas can stand on one map; remove one first')
+        state['templates'].append(row)
+    elif action == 'template-remove':
+        state['templates'] = [row for row in state['templates'] if row['id'] != command.get('id')]
+    elif action == 'template-clear': state['templates'] = []
     elif action == 'fog':
         op = command.get('op')
         if op == 'undo':

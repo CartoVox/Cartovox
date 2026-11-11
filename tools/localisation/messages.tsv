@@ -14194,3 +14194,17 @@ Back in the fight.	Wieder im Kampf.	De retour au combat.	De vuelta al combate.	D
 Defeated	Besiegt	Vaincu	Derrotado	Derrotado	Pokonany
 Initiative rolled for the tokens without it.	Initiative für die Spielfiguren ohne Wert gewürfelt.	Initiative lancée pour les pions qui n’en avaient pas.	Iniciativa tirada para las fichas que no la tenían.	Iniciativa lançada para as fichas que não a tinham.	Rzucono inicjatywę za żetony bez niej.
 Initiative rolled for every token.	Initiative für jede Spielfigur gewürfelt.	Initiative lancée pour chaque pion.	Iniciativa tirada para cada ficha.	Iniciativa lançada para cada ficha.	Rzucono inicjatywę za każdy żeton.
+Cone	Kegel	Cône	Cono	Cone	Stożek
+Line	Linie	Ligne	Línea	Linha	Linia
+Drag from the origin. Areas stay on the table, players see them, and Turns & dice lists them to remove.	Vom Ursprung aus ziehen. Bereiche bleiben auf dem Tisch, die Spieler sehen sie, und „Züge und Würfel“ listet sie zum Entfernen.	Faites glisser depuis l’origine. Les zones restent sur la table, les joueurs les voient, et Tours et dés les liste pour les retirer.	Arrastra desde el origen. Las áreas se quedan en la mesa, los jugadores las ven y Turnos y dados las lista para quitarlas.	Arraste a partir da origem. As áreas ficam na mesa, os jogadores as veem e Turnos e dados as lista para remover.	Przeciągnij od punktu początkowego. Obszary zostają na stole, gracze je widzą, a Tury i kości wypisują je do usunięcia.
+Areas on the table	Bereiche auf dem Tisch	Zones sur la table	Áreas en la mesa	Áreas na mesa	Obszary na stole
+Clear every area	Alle Bereiche entfernen	Effacer toutes les zones	Quitar todas las áreas	Limpar todas as áreas	Usuń wszystkie obszary
+Circle, {size} radius	Kreis, Radius {size}	Cercle, rayon {size}	Círculo, radio {size}	Círculo, raio {size}	Okrąg, promień {size}
+Cone, {size} long	Kegel, {size} lang	Cône, {size} de long	Cono, {size} de largo	Cone, {size} de comprimento	Stożek, długość {size}
+Line, {size} long	Linie, {size} lang	Ligne, {size} de long	Línea, {size} de largo	Linha, {size} de comprimento	Linia, długość {size}
+Square, {size} a side	Quadrat, {size} Seitenlänge	Carré, {size} de côté	Cuadrado, {size} de lado	Quadrado, {size} de lado	Kwadrat, bok {size}
+Remove {area}	{area} entfernen	Retirer {area}	Quitar {area}	Remover {area}	Usuń {area}
+Area removed.	Bereich entfernt.	Zone retirée.	Área quitada.	Área removida.	Obszar usunięty.
+Area placed; players see it too. Remove it under Turns & dice.	Bereich platziert; die Spieler sehen ihn auch. Unter „Züge und Würfel“ entfernen.	Zone placée ; les joueurs la voient aussi. Retirez-la dans Tours et dés.	Área colocada; los jugadores también la ven. Quítala en Turnos y dados.	Área colocada; os jogadores também a veem. Remova-a em Turnos e dados.	Obszar umieszczony; gracze też go widzą. Usuń go w Tury i kości.
+Every area cleared.	Alle Bereiche entfernt.	Toutes les zones effacées.	Todas las áreas quitadas.	Todas as áreas removidas.	Wszystkie obszary usunięte.
+Drag from the origin to place an area; players see it too.	Vom Ursprung aus ziehen, um einen Bereich zu platzieren; die Spieler sehen ihn auch.	Faites glisser depuis l’origine pour placer une zone ; les joueurs la voient aussi.	Arrastra desde el origen para colocar un área; los jugadores también la ven.	Arraste a partir da origem para colocar uma área; os jogadores também a veem.	Przeciągnij od punktu początkowego, aby umieścić obszar; gracze też go widzą.
