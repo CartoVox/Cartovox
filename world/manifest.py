@@ -766,6 +766,23 @@ def _file_digest(path: str) -> str:
     return digest.hexdigest()
 
 
+#: Revisions a canon save or a name lock takes by itself; the author never
+#: named them. A checkpoint, a build or a restore is never folded or thinned.
+AUTOMATIC_EDIT_KINDS = frozenset({"canon_edit", "name_choice"})
+#: A canon save this soon after the last one replaces that revision rather
+#: than adding one: each kept its own world summary and lore (9 MB and 6 MB
+#: on a Sketch world), so a sitting of edits filled the disk.
+FOLD_GAP_SECONDS = 5 * 60
+#: ... while the run of saves it joins began no longer ago than this, so a
+#: long sitting still leaves a revision every half hour.
+FOLD_SPAN_SECONDS = 30 * 60
+#: How many earlier lore overrides a folded revision remembers, so each
+#: entry's earlier versions (world/lore_entry_history.py) survive the fold.
+FOLD_TRAIL_LIMIT = 100
+#: Automatic edit revisions kept whole: the newest this many, and before
+#: them the last of each day.
+KEEP_RECENT_EDITS = 20
+
 #: Where revisions and continuity snapshots keep each distinct file once.
 OBJECTS_DIR = "objects"
 _DIGEST_RE = re.compile(r"[0-9a-f]{64}")
@@ -976,6 +993,8 @@ def _referenced_objects(world_dir: str) -> Optional[set]:
         digests = sidecar.get("file_digests") if isinstance(sidecar, dict) else None
         if isinstance(digests, dict):
             referenced.update(str(value) for value in digests.values())
+        for step in folded_lore(sidecar):
+            referenced.add(step["digest"])
     meta_path = os.path.join(world_dir, "snapshots", "meta.json")
     if os.path.exists(meta_path):
         try:
@@ -987,6 +1006,14 @@ def _referenced_objects(world_dir: str) -> Optional[set]:
         referenced.update(str(row.get("object")) for row in rows
                           if isinstance(row, dict) and row.get("object"))
     return referenced
+
+
+def folded_lore(sidecar: Any) -> list:
+    """The earlier lore overrides a folded revision remembers, oldest first:
+    ``{"created_at", "digest"}`` for each canon save the fold replaced."""
+    trail = sidecar.get("folded_lore") if isinstance(sidecar, dict) else None
+    return [step for step in trail or () if isinstance(step, dict)
+            and _DIGEST_RE.fullmatch(str(step.get("digest") or ""))]
 
 
 def prune_revision_objects(world_dir: str, *, now: Optional[float] = None) -> int:
@@ -1056,6 +1083,10 @@ def record_revision(world_dir: str, *, kind: str, label: str = "",
                                   resolved_config=resolved_config,
                                   extra=extra, files=files)
         # Housekeeping never costs the author the revision just recorded.
+        try:
+            _thin_edit_revisions(world_dir)
+        except (OSError, ValueError):
+            pass
         for folder in _revision_folders(world_dir):
             try:
                 if os.listdir(folder) != ["revision.json"]:
@@ -1067,6 +1098,104 @@ def record_revision(world_dir: str, *, kind: str, label: str = "",
         except OSError:
             pass
         return record
+
+
+def _in_the_store(folder: str) -> bool:
+    """A revision folder that holds only its record, its files in the store."""
+    try:
+        if os.listdir(folder) != ["revision.json"]:
+            return False
+    except OSError:
+        return False
+    sidecar = read_json(os.path.join(folder, "revision.json"), None)
+    return isinstance(sidecar, dict) and sidecar.get("storage") == "objects"
+
+
+def _drop_revision_folder(world_dir: str, revision_id: str) -> None:
+    folder = os.path.join(world_dir, REVISION_DIR, revision_id)
+    try:
+        os.unlink(os.path.join(folder, "revision.json"))
+        os.rmdir(folder)
+    except OSError:
+        pass
+
+
+def _fold_target(world_dir: str, manifest: Dict[str, Any], kind: str,
+                 label: str, now: float) -> Optional[Dict[str, Any]]:
+    """The revision a canon save replaces, or None when it adds its own.
+
+    Only the newest revision, still the active one: an automatic canon edit
+    with the same label, taken within :data:`FOLD_GAP_SECONDS` in a run that
+    began within :data:`FOLD_SPAN_SECONDS`, its files already in the store.
+    Whatever came before the run -- a build, a checkpoint, a restore --
+    stays the state to go back to.
+    """
+    if kind != "canon_edit":
+        return None
+    revisions = manifest.get("revisions") or []
+    if not revisions:
+        return None
+    last = revisions[-1]
+    if (last.get("id") != manifest.get("active_revision")
+            or last.get("kind") != kind or last.get("label") != label):
+        return None
+    metadata = last.get("metadata") or {}
+    try:
+        created = float(last.get("created_at"))
+        began = float(metadata.get("folded_since", created))
+    except (TypeError, ValueError):
+        return None
+    if now - created > FOLD_GAP_SECONDS or now - began > FOLD_SPAN_SECONDS:
+        return None
+    if not _in_the_store(os.path.join(world_dir, REVISION_DIR, str(last.get("id")))):
+        return None
+    return last
+
+
+def _thin_edit_revisions(world_dir: str) -> list:
+    """Retire old automatic edit revisions; return the ids retired.
+
+    The newest :data:`KEEP_RECENT_EDITS` canon edits and name locks stay,
+    and of the older ones the last of each day. Nothing else is touched:
+    checkpoints the author named, builds, restores and the revisions they
+    restored, the active revision, and any folder still holding its own
+    copies. The manifest stops naming a retired revision before its folder
+    goes; its objects go at a prune once nothing else names them.
+    """
+    manifest = load_manifest(world_dir)
+    if not manifest:
+        return []
+    revisions = manifest.get("revisions") or []
+    held = {str((item.get("metadata") or {}).get("restored_from"))
+            for item in revisions if isinstance(item, dict)}
+    held.add(str(manifest.get("active_revision")))
+    edits = [item for item in revisions if isinstance(item, dict)
+             and item.get("kind") in AUTOMATIC_EDIT_KINDS]
+    older = edits[:-KEEP_RECENT_EDITS] if len(edits) > KEEP_RECENT_EDITS else []
+    days = set()
+    retired = set()
+    for item in reversed(older):
+        try:
+            day = time.strftime("%Y-%m-%d", time.gmtime(float(item.get("created_at"))))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if day not in days:
+            days.add(day)
+            continue
+        revision_id = str(item.get("id"))
+        if revision_id in held:
+            continue
+        if _REVISION_ID_RE.fullmatch(revision_id) and _in_the_store(
+                os.path.join(world_dir, REVISION_DIR, revision_id)):
+            retired.add(revision_id)
+    if not retired:
+        return []
+    manifest["revisions"] = [item for item in revisions
+                             if str(item.get("id")) not in retired]
+    atomic_write_json(manifest_path(world_dir), manifest)
+    for revision_id in sorted(retired):
+        _drop_revision_folder(world_dir, revision_id)
+    return sorted(retired)
 
 
 def _record_revision(world_dir: str, *, kind: str, label: str,
@@ -1092,15 +1221,33 @@ def _record_revision(world_dir: str, *, kind: str, label: str,
             captured.append(filename)
 
         now = utc_timestamp()
+        label = label or kind.replace("_", " ").title()
         record: Dict[str, Any] = {
             "id": revision_id,
             "parent": manifest.get("active_revision"),
             "kind": kind,
-            "label": label or kind.replace("_", " ").title(),
+            "label": label,
             "created_at": now,
             "files": captured,
         }
         metadata = dict(extra or {})
+        folded = _fold_target(world_dir, manifest, kind, label, now)
+        trail: list = []
+        if folded is not None:
+            # This save stands for the run: it comes from what the folded
+            # revision came from, and keeps the lore each save of the run
+            # wrote, so an entry's earlier versions are not lost with it.
+            prior = folded.get("metadata") or {}
+            record["parent"] = folded.get("parent")
+            metadata["folded_saves"] = int(prior.get("folded_saves") or 1) + 1
+            metadata["folded_since"] = prior.get("folded_since", folded.get("created_at"))
+            folder = os.path.join(world_dir, REVISION_DIR, str(folded.get("id")))
+            sidecar = read_json(os.path.join(folder, "revision.json"), {}) or {}
+            trail = folded_lore(sidecar)
+            lore = (sidecar.get("file_digests") or {}).get("lore_overrides.json")
+            if isinstance(lore, str) and _DIGEST_RE.fullmatch(lore):
+                trail.append({"created_at": folded.get("created_at"), "digest": lore})
+            trail = trail[-FOLD_TRAIL_LIMIT:]
         from .publication import last_completed_build_id
         build_id = last_completed_build_id(world_dir)
         if build_id:
@@ -1125,14 +1272,18 @@ def _record_revision(world_dir: str, *, kind: str, label: str,
             record["metadata"] = metadata
         # The digests live beside the snapshot rather than in the manifest,
         # which is read on almost every request and would grow with each one.
-        atomic_write_json(os.path.join(stage, "revision.json"),
-                          {**record, "file_digests": digests,
-                           "storage": "objects"})
+        written = {**record, "file_digests": digests, "storage": "objects"}
+        if trail:
+            written["folded_lore"] = trail
+        atomic_write_json(os.path.join(stage, "revision.json"), written)
         replace_file(stage, revision_dir)
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)
         raise
 
+    if folded is not None:
+        manifest["revisions"] = [item for item in manifest.get("revisions", [])
+                                 if item.get("id") != folded.get("id")]
     manifest.setdefault("revisions", []).append(record)
     manifest["active_revision"] = revision_id
     manifest["updated_at"] = now
@@ -1140,7 +1291,44 @@ def _record_revision(world_dir: str, *, kind: str, label: str,
     if cfg is not None:
         manifest["resolved_config"] = cfg
     atomic_write_json(manifest_path(world_dir), manifest)
+    if folded is not None:
+        # Only once the manifest no longer names it.
+        _drop_revision_folder(world_dir, str(folded.get("id")))
+        _free_folded_objects(world_dir, (sidecar.get("file_digests") or {}).values(),
+                             folded.get("created_at"))
     return record
+
+
+def _free_folded_objects(world_dir: str, digests: Iterable[str], created_at: Any) -> int:
+    """Remove the objects only a just-folded revision named; return the bytes.
+
+    The prune's hour of grace would keep each folded save's summary and
+    lore for an hour, a sitting's worth of them. Revisions are recorded
+    under :data:`_REVISION_LOCK`, so nothing in this process is publishing
+    one; an object reused since the folded revision was taken (its time
+    moved on) may be another process's, and is left for the prune.
+    """
+    referenced = _referenced_objects(world_dir)
+    if referenced is None:
+        return 0
+    try:
+        since = float(created_at) + 2
+    except (TypeError, ValueError):
+        return 0
+    freed = 0
+    for digest in set(str(value) for value in digests) - referenced:
+        if not _DIGEST_RE.fullmatch(digest):
+            continue
+        path = object_path(world_dir, digest)
+        try:
+            status = os.stat(path)
+            if status.st_mtime > since:
+                continue
+            os.unlink(path)
+            freed += status.st_size
+        except OSError:
+            continue
+    return freed
 
 
 #: Captured in revisions, but saved without one: a revision's copy is only

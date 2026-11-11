@@ -2,7 +2,8 @@
 
 Every canon save records a revision (studio_routes/world_mutations.py
 patch_lore_overrides), and each revision keeps the lore overrides as they
-stood. So the history of what an author wrote for one faith, people, realm,
+stood; saves folded into one revision (world/manifest.py) leave their lore
+in its ``folded_lore`` trail. So the history of what an author wrote for one faith, people, realm,
 place or town is already on disk; this reads it out for that one entry,
 newest first, with runs of unchanged versions folded into one. Nothing is
 written: restoring a version is an ordinary canon save the editor makes.
@@ -13,7 +14,8 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
-from .manifest import _revision_folders, read_json, revision_file
+from .manifest import (_revision_folders, folded_lore, object_path, read_json,
+                       revision_file)
 
 #: The kinds an author describes (web/codex-bulk-describe.js KINDS).
 BUCKETS = frozenset({"realms", "cultures", "religions", "places_of_power",
@@ -48,23 +50,31 @@ def _dig(document: Any, path: Tuple[str, ...]) -> Optional[Dict[str, Any]]:
     return at if isinstance(at, dict) and at else None
 
 
+def _kept_lore(world_dir: str):
+    """Each kept lore overrides document, newest first, as (revision, path,
+    saved at): a revision's own, then those of the saves folded into it."""
+    for folder in reversed(_revision_folders(world_dir)[-SCAN_LIMIT:]):
+        revision_id = os.path.basename(folder)
+        record = read_json(os.path.join(folder, "revision.json"), {}) or {}
+        source = revision_file(world_dir, revision_id, "lore_overrides.json")
+        if source:
+            yield revision_id, source, record.get("created_at") if isinstance(record, dict) else None
+        for step in reversed(folded_lore(record)):
+            stored = object_path(world_dir, step["digest"])
+            if os.path.isfile(stored):
+                yield revision_id, stored, step.get("created_at")
+
+
 def entry_history(world_dir: str, bucket: str, entry_id: str) -> Dict[str, Any]:
     """The entry now, and the distinct versions the revisions kept of it."""
     path = entry_path(bucket, entry_id)
     current = _dig(read_json(os.path.join(world_dir, "lore_overrides.json"), {}), path)
     parsed: Dict[str, Any] = {}
     versions: List[Dict[str, Any]] = []
-    folders = _revision_folders(world_dir)[-SCAN_LIMIT:]
-    for folder in reversed(folders):
-        revision_id = os.path.basename(folder)
-        source = revision_file(world_dir, revision_id, "lore_overrides.json")
-        if not source:
-            continue
+    for revision_id, source, saved_at in _kept_lore(world_dir):
         if source not in parsed:
             parsed[source] = _dig(read_json(source, {}), path)
         value = parsed[source]
-        record = read_json(os.path.join(folder, "revision.json"), {}) or {}
-        saved_at = record.get("created_at") if isinstance(record, dict) else None
         if versions and versions[-1]["value"] == value:
             # The same words, kept since an earlier save.
             versions[-1]["since"] = saved_at
