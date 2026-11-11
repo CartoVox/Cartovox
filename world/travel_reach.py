@@ -275,13 +275,13 @@ def draw_png(world_dir: str, origin_id: str, mode: str = "foot", season: str = "
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from .trade_flows import _base_map
+    from .quiet_base_map import quiet_base
     found = surface_for(world_dir, origin_id, mode, season)
     result = reach(world_dir, origin_id, mode, season, max_days, found=found)
     bands = [row["days"] for row in result["bands"]]
     fig = plt.figure(figsize=(width / 200, width / 400), dpi=200)
     axes = fig.add_axes([0, 0, 1, 1])
-    base = _base_map(world_dir)
+    base = quiet_base(world_dir)
     if base is not None:
         axes.imshow(base, extent=(-180, 180, -90, 90), aspect="auto", interpolation="bilinear")
     axes.imshow(_bands_rgba(found["days"], bands, alpha=135), extent=(-180, 180, -90, 90),

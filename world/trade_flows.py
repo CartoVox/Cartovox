@@ -186,41 +186,17 @@ def sheet_csv(sheet: Mapping[str, Any]) -> str:
     return out.getvalue()
 
 
-def _base_map(world_dir: str):
-    """A quiet base for the flows: parchment land shaded by its height, pale sea."""
-    import numpy as np
-    path = os.path.join(world_dir, "world_data.npz")
-    if not os.path.isfile(path):
-        return None
-    with np.load(path) as archive:
-        if "elevation" not in archive.files or "land" not in archive.files:
-            return None
-        elevation = np.asarray(archive["elevation"], dtype=float)
-        land = np.asarray(archive["land"]).astype(bool)
-    north, east = np.gradient(elevation)
-    slope = east - north
-    shade = np.clip(1.0 + 0.18 * slope / (np.percentile(np.abs(slope[land]), 99) + 1e-9 if land.any() else 1.0),
-                    0.8, 1.15)
-    height = np.clip(elevation / 4000.0, 0.0, 1.0)
-    rgb = np.empty(elevation.shape + (3,))
-    sea = np.array([0.80, 0.87, 0.90])
-    low, high = np.array([0.93, 0.89, 0.78]), np.array([0.78, 0.70, 0.58])
-    rgb[:] = sea
-    tone = low + (high - low) * height[..., None]
-    rgb[land] = np.clip(tone[land] * shade[land][:, None], 0.0, 1.0)
-    return rgb
-
-
 def draw_png(world_dir: str, good: str, width: int = 2400) -> bytes:
     """The flows over the world's relief, as a picture to keep or print."""
     import io
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from .quiet_base_map import quiet_base
     result = flows(world_dir, good)
     fig = plt.figure(figsize=(width / 200, width / 400), dpi=200)
     axes = fig.add_axes([0, 0, 1, 1])
-    base = _base_map(world_dir)
+    base = quiet_base(world_dir)
     if base is not None:
         axes.imshow(base, extent=(-180, 180, -90, 90), aspect="auto", interpolation="bilinear")
     for line in result["flows"]:
