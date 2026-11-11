@@ -142,6 +142,12 @@ def trim_heap() -> None:
 # untouched blocks through the ring evicts everything older; they cost address
 # space only, and the whole release takes under a millisecond beyond the
 # kernel's work of reclaiming what was there.
+#
+# The calls hold the interpreter lock (PyDLL, not CDLL). Each of the 512
+# would otherwise hand the lock over and wait to get it back, and while the
+# server answers other requests that wait is a switch interval (5 ms) a
+# call: a map catalogue releases after each of its 90-odd views, and beside
+# the map lore it spent over a second waiting in this loop.
 RING_ENTRIES = 256
 RING_BLOCK_BYTES = 4 << 20
 _libc = None
@@ -151,7 +157,7 @@ def _darwin_libc():
     global _libc
     if _libc is None:
         import ctypes
-        libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+        libc = ctypes.PyDLL("/usr/lib/libSystem.B.dylib")
         libc.malloc.restype = ctypes.c_void_p
         libc.malloc.argtypes = [ctypes.c_size_t]
         libc.free.restype = None
