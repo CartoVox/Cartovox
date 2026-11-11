@@ -2852,8 +2852,11 @@ class MapEditor {
     const record = window.AtlasSculptPreview.islandMoveRecord(trace);
     if (!record) return false;
     this.islandMove = { record, target: null };
-    this.flashFeedback(editorText('Picked up an island of {area} · drag it to move it', {
-      area: editorDisplayUnit('area-km2', record.area_km2, 0) }));
+    const area = editorDisplayUnit('area-km2', record.area_km2, 0);
+    // Round the world it has no middle to turn about: say so, not just hide the handle.
+    this.flashFeedback(record.wraps
+      ? editorText('Picked up {area} of land that reaches all the way round the world · drag it north, south, east or west; it cannot be turned', { area })
+      : editorText('Picked up an island of {area} · drag it to move it', { area }));
     return true;
   }
 
@@ -2863,9 +2866,13 @@ class MapEditor {
     if (!operation || operation.mode !== 'island_move') return;
     if (this.activeTool !== 'move-island') this.selectTool('move-island');
     this.islandMove = { record: structuredClone(operation), target };
-    this.flashFeedback(target.bucket === 'applied'
-      ? editorText('Drag the island to move it again, or its handle to turn it · the ground follows after the rebuild')
-      : editorText('Drag the island to move it again, or its handle to turn it'));
+    if (operation.wraps) {
+      this.flashFeedback(editorText('Drag this landmass north, south, east or west to move it again; reaching round the world, it cannot be turned'));
+    } else {
+      this.flashFeedback(target.bucket === 'applied'
+        ? editorText('Drag the island to move it again, or its handle to turn it · the ground follows after the rebuild')
+        : editorText('Drag the island to move it again, or its handle to turn it'));
+    }
     this.refreshImmediatePreview();
   }
 

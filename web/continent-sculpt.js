@@ -1105,7 +1105,9 @@
       held = { kind: body.kind, pick: body, source, target: { ...source }, turn: 0, row: -1,
         ref: body.kind === 'world' ? { lat: at.lat, lon: at.lon } : source,
         sea: seaInk(body.outline_cells) };
-      say(body.kind === 'world'
+      say(wraps(held)
+        ? t('Picked up {area} km² of land that reaches all the way round the world; drag it north, south, east or west, it cannot be turned', { area: grouped(body.area_km2) })
+        : body.kind === 'world'
         ? t('Picked up {area} km² of the world’s land; drag it to move it', { area: grouped(body.area_km2) })
         : t('Picked up an island of {area} km²; drag it to move it', {
           area: grouped(body.area_km2, body.area_km2 < 100 ? 1 : 0) }));
