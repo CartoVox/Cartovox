@@ -469,7 +469,7 @@ GENERATOR_CHANGES = (
     (139, "Delta V16",
      "Lakes that never settled fill the hollows beside their level ground first; every other world is unchanged."),
     (140, "Delta V16",
-     "Continent and region low plains a metre above the sea rise a few metres into the ground round them, not flat blocks."),
+     "Low plains a metre above the sea rise gently into the ground round them on continents and regions."),
     (141, "Delta V16",
      "A region's finest step routes its own ground and draws small streams from a threshold scaled to its cells."),
     (142, "Delta V16",

@@ -67,6 +67,13 @@ This note grows as the work lands.
   Rare"), instead of a row of percentages.
 - When a new world finishes, its log ends on its last line above "Open the
   map" instead of running on below the window's foot.
+- "Use an example" now arrives with the example's own suggestions applied,
+  so searching straight after it no longer asks you to apply what the
+  example wrote. A suggestion that would replace a value you set by hand
+  still waits for you.
+- On the Build step, "Discover a world" is greyed out with the reason once
+  you have chosen a candidate or imported a map, instead of being quietly
+  unticked when you press Build.
 
 ## Imported and drawn worlds
 
@@ -128,6 +135,17 @@ This note grows as the work lands.
   example because the edit moves a coast.
 - The Coast Lab and the Erosion Lab only offer "Return to pending Sculpt
   edits" when there are edits waiting.
+- Small edits on lowland that the last ice age only brushed, far from any
+  fjord, are now rebuilt around the edit instead of rebuilding the whole
+  world. Only ice-worn ground within about 200 km of a fjord still rebuilds
+  in full.
+- When an edit is rebuilt around itself, the progress bar now moves from the
+  start, naming each step as it reads the saved ground back, wears the edit,
+  settles the lakes, routes the rivers and drowns the valleys again, instead
+  of sitting at 0% for up to half a minute on a Full world.
+- At Sketch, where rebuilding the whole world takes no longer than
+  rebuilding around the edit, the rebuild review says so and its other
+  button reads "Rebuild the whole world, just as fast here".
 
 ## Render Studio
 
@@ -141,6 +159,14 @@ This note grows as the work lands.
   beside labels.svg), with its position, size, ink and halo, ready for other
   tools. A bundle drawn before this update has to be drawn again before its
   names can stand upright.
+- The painting panel's rows no longer sit flush against each other, and its
+  status says how many strokes are on the sheet instead of counting them
+  against a quota; the limits are named only when you come near them.
+- The Export tab describes rivers in plain words (rivers drawn along their
+  saved courses, small streams left off at small sizes) and no longer shows
+  a stray info button under "Click preview to position".
+- The camera view of a saved artwork is called "Tilted view" everywhere, as
+  the rest of the app calls it.
 
 ## Maps and exports
 
@@ -448,6 +474,13 @@ This note grows as the work lands.
   how long it keeps worlds and unfinished builds.
 - Renaming a world from its Library card shows a small spinner on the pencil
   button instead of "Renaming…" spilling over the buttons beside it.
+- Library cards have a Duplicate button: it makes a full copy of the world,
+  every map, book and edit, as "Name (copy)", a world of its own that you
+  can rename and change without touching the original.
+- Library cards have an Archive button: an archived world leaves the main
+  list and Continue but keeps every file, and Show › Archived lists it with
+  a button to put it back. Unlike the Trash, nothing is ever removed from
+  the archive.
 
 ## Settings and the app
 
@@ -461,6 +494,9 @@ This note grows as the work lands.
   README's screenshots show the current app.
 - In Essentials, "More tools" stays in sight at the foot of the Tools menu
   when the menu is short, as it is while a background job is running.
+- Nearly eighty more greyed-out buttons and fields now say what they wait
+  for (calculate the journey, load a structure, detect the coastline, open a
+  chapter and so on) instead of a stock sentence.
 
 ## Known limits
 
