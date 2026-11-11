@@ -523,6 +523,56 @@ out({n,grid,overlaps,alongRoads:top(near),offRoads:top(off)});
     assert result['overlaps'] == 0
 
 
+def test_the_faded_fields_at_the_farmlands_edge_fade_along_it_not_in_squares():
+    """At the farmland's edge the faded fields were small squares, each one tint, so the
+    edge of each tint was a staircase. They fade in bands along the farmland's edge now."""
+    import math
+
+    import cv2
+    import numpy as np
+    result = run("""
+const terr=await import('./web/cartovox-city-terrain.js');
+const tiles=await import('./web/cartovox-city-tiles.js');
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const f=terr.flatField({extent:[-1000,-1000,2000,2000],cellM:5,heightM:20});
+for(let r=0;r<f.rows;r++)for(let c=0;c<f.cols;c++)f.height[r*f.cols+c]=Math.round(10*(40+2.5*Math.sin(c/37)*Math.cos(r/29)));
+const files=terr.fieldToDocument(f);
+const made=await city.generateCity({version:1,terrain:{meta:files.meta,height:files.height,water:files.water},
+ recipe:{version:1,engine:'auto',seed:42,settlement:{name:'Testby',population:724,temple:true,plaza:true,roadBearings:[80,260]}}});
+made.header.frame.extent=[-1000,-1000,2000,2000];
+const view=tiles.loadDocView(made.header,{terrain:{height:made.terrainFiles.height,water:made.terrainFiles.water},chunks:Object.fromEntries(made.chunks)});
+const roads=veg.fieldRoads(made.header,id=>view.chunks.get(id).chunk);
+const land=veg.countryside(view.field,made.header.plan.footprint,made.header.frame.extent,made.header.seed,roads);
+// How far each point's field has taken the country's colour, every 4 m (-1: no field).
+const S=4,n=500,ease=[];
+let overlaps=0;
+for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+ const x=-1000+(i+.5)*S,y=-1000+(j+.5)*S;
+ const hits=land.plots.filter(p=>x>=p.box[0]&&x<=p.box[2]&&y>=p.box[1]&&y<=p.box[3]&&veg.pointInRing(x,y,p.ring));
+ if(hits.length>1)overlaps++;
+ ease.push(hits.length?veg.fadeEase(hits[0].fade):-1);
+}
+out({n,ease,overlaps});
+""", timeout=300)
+    n = result['n']
+    ease = np.array(result['ease'], dtype=float).reshape(n, n)
+    for level in (0.75, 1.0):
+        # The outline of the fields still more their own colour than the country's: few
+        # right-angled corners along it (over half of its corners were, as squares).
+        mask = ((ease >= 0) & (ease < level)).astype(np.uint8)
+        contours, _ = cv2.findContours(mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+        right = total = 0
+        for contour in (c for c in contours if len(c) >= 20):
+            poly = cv2.approxPolyDP(contour, 1.0, True)[:, 0, :].astype(float)
+            for k in range(len(poly)):
+                u, v = poly[k] - poly[k - 1], poly[(k + 1) % len(poly)] - poly[k]
+                turn = abs(math.degrees(math.atan2(u[0] * v[1] - u[1] * v[0], u @ v)))
+                total += 1
+                right += 70 <= turn <= 110
+        assert total > 50 and right / total < .4, (level, right, total)
+    assert result['overlaps'] == 0
+
+
 def test_a_villages_roads_in_are_country_roads_that_bend_with_the_land():
     result = run("""
 const terr=await import('./web/cartovox-city-terrain.js');

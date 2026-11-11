@@ -8,7 +8,7 @@
  * relief at all.
  */
 import {LAYERS,styleFor,rgba,mix} from './cartovox-city-art-styles.js';
-import {countryside,fieldRoads,farmingFor,FADED} from './cartovox-city-art-vegetation.js';
+import {countryside,fieldRoads,farmingFor,FADED,fadeEase} from './cartovox-city-art-vegetation.js';
 
 /* Styles, by family or id, that draw slopes with hachures as well as shading. */
 const HACHURED=new Set(['engraved','wash','ink','bw','ancient','parchment','classic']);
@@ -247,10 +247,10 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
    // Vines are a dark green in rows; paddies hold water under the young rice.
    const own=plot.kind==='wood'?style.green:plot.kind==='vineyard'?mix(style.green,style.fields[plot.colour%style.fields.length],.45)
     :plot.kind==='paddy'?mix(style.fields[plot.colour%style.fields.length],style.waterDeep,.32):style.fields[plot.colour%style.fields.length];
-   const f=Math.min(1,plot.fade/.75),ease=Math.round(f*f*(3-2*f)*8)/8;
+   const ease=fadeEase(plot.fade);
    const colour=ease?mix(own,style.countryside,ease):own;
    (byColour.get(colour)||byColour.set(colour,[]).get(colour)).push(plot.ring);
-   if(!close||!style.textures.ground||plot.fade>=FADED)continue;
+   if(!close||!style.textures.ground||plot.fade>=FADED||plot.frayed)continue;
    if(plot.kind==='allotments')gardens.push(plot.ring);
    else if(plot.kind==='pasture'||plot.kind==='orchard'||plot.kind==='olive'||plot.kind==='palm')pasture.push(plot.ring);
    else if(plot.kind!=='wood'&&plot.kind!=='paddy'){

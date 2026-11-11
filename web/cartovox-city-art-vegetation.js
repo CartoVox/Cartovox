@@ -125,6 +125,105 @@ export const FADED=.4;
    1) the hedges stop, and the fields have all but taken the country's colour. */
 const HEDGED_T=.5+.5*FADED,TINTED_T=.85;
 
+/** How far a field of this fade has taken the country's colour, in eighths: easing out
+    and gone by three quarters of the way, so a tile has a few dozen fills, not one a field. */
+export function fadeEase(fade){
+ const f=Math.min(1,Math.max(0,fade)/.75);
+ return Math.round(f*f*(3-2*f)*8)/8;
+}
+/* The fade whose ease is s (0 to 1), by halving: the ease is a smooth step, rising. */
+function fadeFor(s){
+ let lo=0,hi=1;
+ for(let k=0;k<50;k++){const m=(lo+hi)/2;if(m*m*(3-2*m)<s)lo=m;else hi=m;}
+ return .75*(lo+hi)/2;
+}
+/* The farmland's fraying edge in bands of one eighth of the country's colour each:
+   countryside()'s t where each band ends (the last at the farmland's edge, t 1), and the
+   fade each band is drawn at. */
+const FRAY_BANDS=Array.from({length:9},(_,k)=>({
+ end:k<8?.5+.5*fadeFor((k+.5)/8):1,fade:fadeFor(k/8),
+}));
+
+/* The part of a convex polygon whose values (one a corner, linear along its sides) lie in
+   [lo, hi): clipped at each level where a side crosses it. */
+function clipBand(points,values,lo,hi){
+ let ring=points.map((p,i)=>[p[0],p[1],values[i]]);
+ for(const [level,keep] of [[lo,v=>v>=lo],[hi,v=>v<hi]]){
+  if(!Number.isFinite(level))continue;
+  const out=[];
+  for(let i=0;i<ring.length;i++){
+   const a=ring[i],b=ring[(i+1)%ring.length],inA=keep(a[2]),inB=keep(b[2]);
+   if(inA)out.push(a);
+   if(inA!==inB){
+    const s=(level-a[2])/(b[2]-a[2]);
+    out.push([a[0]+(b[0]-a[0])*s,a[1]+(b[1]-a[1])*s,level]);
+   }
+  }
+  ring=out;
+  if(ring.length<3)return null;
+ }
+ return ring.map(p=>[p[0],p[1]]);
+}
+
+/* The side of the cells a fraying parcel is read in: about the smallest piece the
+   farmland's edge split parcels down to before. */
+const FRAY_CELL=30;
+
+/* A parcel at the farmland's fraying edge, cut into the bands of FRAY_BANDS along the
+   lines where its reach (`ts`: its four corners', then its centre's; `reachOf(point)`
+   anywhere else) crosses each band's end, so the fields fade out along the farmland's
+   own wandering edge rather than in a staircase of small squares. The parcel is read in
+   cells about FRAY_CELL across, and each cell's band pieces lie between the lines where
+   the reach crosses their two ends, so no two pieces share ground; a cell whose corners
+   cross one of those levels more than once round it (a saddle, where the lines would
+   cross) is cut as four triangles about its centre instead, in each of which the reach
+   runs flat. A run of cells along a row wholly in one band is one piece. [{ring, fade}] */
+function frayPieces(c,ts,reachOf){
+ const bandOf=t=>FRAY_BANDS.findIndex(b=>t<b.end);
+ const bands=ts.map(bandOf);
+ if(bands.every(b=>b===bands[0])){
+  return bands[0]<0?[]:[{ring:c,fade:FRAY_BANDS[bands[0]].fade}];
+ }
+ const pieces=[];
+ const cut=(points,values)=>FRAY_BANDS.forEach((band,k)=>{
+  const ring=clipBand(points,values,k?FRAY_BANDS[k-1].end:-Infinity,band.end);
+  if(ring&&ringArea(ring)>.5)pieces.push({ring,fade:band.fade});
+ });
+ const side=Math.max(...c.map((p,i)=>Math.hypot(c[(i+1)%4][0]-p[0],c[(i+1)%4][1]-p[1])));
+ const n=Math.max(1,Math.min(8,Math.ceil(side/FRAY_CELL)));
+ const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+ const at=(a,b)=>lerp(lerp(c[0],c[1],a/n),lerp(c[3],c[2],a/n),b/n);
+ // The reach at every cell corner, the parcel's own corners as they were read.
+ const v=[];
+ for(let b=0;b<=n;b++)for(let a=0;a<=n;a++){
+  const corner=a%n===0&&b%n===0?(a?b?2:1:b?3:0):-1;
+  v.push(corner>=0?ts[corner]:reachOf(at(a,b)));
+ }
+ const value=(a,b)=>v[b*(n+1)+a];
+ for(let b=0;b<n;b++){
+  let run=-1,from=0;
+  const flush=a=>{
+   if(run>=0)pieces.push({ring:[at(from,b),at(a,b),at(a,b+1),at(from,b+1)],fade:FRAY_BANDS[run].fade});
+   run=-1;
+  };
+  for(let a=0;a<n;a++){
+   const corners=[value(a,b),value(a+1,b),value(a+1,b+1),value(a,b+1)],own=corners.map(bandOf);
+   if(own.every(k=>k===own[0])){
+    if(own[0]!==run){flush(a);if(own[0]>=0){run=own[0];from=a;}}
+    continue;
+   }
+   flush(a);
+   const cell=[at(a,b),at(a+1,b),at(a+1,b+1),at(a,b+1)];
+   const saddle=FRAY_BANDS.some(({end})=>corners.filter((t,i)=>(t<end)!==(corners[(i+1)%4]<end)).length>2);
+   if(!saddle){cut(cell,corners);continue;}
+   const centre=lerp(lerp(cell[0],cell[1],.5),lerp(cell[3],cell[2],.5),.5),middle=reachOf(centre);
+   for(let i=0;i<4;i++)cut([centre,cell[i],cell[(i+1)%4]],[middle,corners[i],corners[(i+1)%4]]);
+  }
+  flush(n);
+ }
+ return pieces;
+}
+
 /** The city's high roads as polylines, for the farmland to follow out along them. A
     village has none: its roads in are its districts' approach streets, read from
     `chunkOf(id)` (a decoded chunk, or null). */
@@ -362,7 +461,7 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   const crosses=level=>Math.min(...ts)<level&&Math.max(...ts)>=level;
   const fraying=depth<2&&(crosses(HEDGED_T)||crosses(TINTED_T));
   if(fits(c)&&(farmed&&!fraying||depth>=2)){
-   if(farmed||ts[4]<1)quads.push({c,key,small:depth>=2});
+   if(farmed||ts[4]<1)quads.push({c,key,small:depth>=2,ts});
    return;
   }
   if(depth>=3)return;
@@ -379,7 +478,7 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   if(b[2]<ex||b[0]>ex+ew||b[3]<ey||b[1]>ey+eh)continue;
   split(c,[i,j,77],0);
  }
- for(const {c,key,small} of quads){
+ for(const {c,key,small,ts} of quads){
   const centre=[(c[0][0]+c[2][0])/2,(c[0][1]+c[2][1])/2];
   const {d,t}=reachAt(centre[0],centre[1]);
   if(d<4)continue;
@@ -405,6 +504,10 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   // A small corner by the town has no hedge of its own: hedged, the corners read as a
   // staircase of little squares along the town's edge.
   if(!small)parcels.push({ring:c,box,kind,fade});
+  // A faded field, a small piece split where the hedges give out, or one the farmland's
+  // edge cuts, fades out in bands along that edge: one colour, no furrows or strips of
+  // its own (`frayed`), and nothing past it.
+  const frayed=fade>=FADED||small&&Math.max(...ts)>=HEDGED_T||ts.some(t=>t>=1)?frayPieces(c,ts,p=>reachAt(p[0],p[1]).t):null;
   const axis=(h>>17)&1,[a0,a1,a2,a3]=axis?[c[1],c[2],c[3],c[0]]:c;
   let furrow=Math.atan2(a3[1]-a0[1],a3[0]-a0[0]);
   // On a slope the plough runs along the hill, not up and down it.
@@ -412,7 +515,11 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
    const e=12,gx=field.heightAt([centre[0]+e,centre[1]])-field.heightAt([centre[0]-e,centre[1]]),gy=field.heightAt([centre[0],centre[1]+e])-field.heightAt([centre[0],centre[1]-e]);
    furrow=Math.atan2(gx,-gy);
   }
-  if(kind==='strips'||kind==='enclosure'||kind==='allotments'||kind==='paddy'){
+  if(frayed){
+   const colour=kind==='strips'||kind==='enclosure'||kind==='allotments'||kind==='paddy'?Math.floor(rnd()*4)
+    :kind==='pasture'||kind==='orchard'||kind==='olive'||kind==='palm'?4:2;
+   for(const piece of frayed)plots.push({ring:piece.ring,box:ringBox(piece.ring),colour,angle:furrow,kind,fade:piece.fade,frayed:true});
+  }else if(kind==='strips'||kind==='enclosure'||kind==='allotments'||kind==='paddy'){
    // A small corner by the town is one strip or one garden plot, not a dozen slivers.
    // Paddies are a grid of level basins, each in its bund.
    const n=small?1:kind==='strips'?5+Math.floor(rnd()*5):kind==='enclosure'?2:kind==='paddy'?4:6,m=small?1:kind==='allotments'?4:kind==='paddy'?3:1;
