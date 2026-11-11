@@ -1397,6 +1397,309 @@ CVX_EXPORT double cvx_area_total(const double *field, const double *area, int64_
 }
 
 /* ------------------------------------------------------------------ */
+/* Rain: the elementwise chain of one moisture-solve step.            */
+/* ------------------------------------------------------------------ */
+
+/* Climate.precipitation's step loop (world/climate.py) between its
+ * transports: the sea's evaporation, the lifts and the rain they wring out
+ * of every tracer, and the land's return. NumPy spends a whole-plane pass
+ * and a temporary on every operator; here each cell runs the expressions
+ * term by term, in the same order, in one pass. np.maximum, np.minimum and
+ * np.clip keep NumPy's NaN propagation. The one transcendental, the slope
+ * condensation's exp, stays NumPy's: cvx_rain_lift stops before it and
+ * cvx_rain_fall starts after it, so no libm stands in for NumPy's. The
+ * totals are cvx_area_total of the planes written. world/rain_kernel.py
+ * loads them; tests/test_rain_kernel.py compares both ways. They keep no
+ * state and run on the calling thread (the seasons are already solved side
+ * by side). `cvx_rain_version` lets the loader refuse other source. */
+
+#define CVX_RAIN_VERSION 1
+
+CVX_EXPORT int cvx_rain_version(void) {
+    return CVX_RAIN_VERSION;
+}
+
+/* np.maximum / np.minimum of two float64: a NaN on either side wins. */
+static inline double cvx_np_max(double a, double b) {
+    return (a >= b || a != a) ? a : b;
+}
+
+static inline double cvx_np_min(double a, double b) {
+    return (a <= b || a != a) ? a : b;
+}
+
+/* np.clip(x, lo, hi): minimum(maximum(x, lo), hi). */
+static inline double cvx_np_clip(double x, double lo, double hi) {
+    return cvx_np_min(cvx_np_max(x, lo), hi);
+}
+
+/* Cells a block of the step loops below works through at a time. Every
+ * plane is a fresh allocation the system page-aligns, so the same cell of
+ * a dozen planes falls in one set of the first-level cache; a loop reading
+ * and writing them all together evicts its own lines on every cell (more
+ * than ten times slower, measured). Each block therefore runs as a few
+ * short loops over at most six planes, carrying what the next loop needs
+ * in small local buffers, and every cell still runs its expressions in the
+ * order written. */
+#define CVX_RAIN_BLOCK 512
+
+/* Cells cvx_rain_fall, which touches the most planes, stages at a time,
+ * and its rows' stride: a line more, so no two rows share a set. */
+#define CVX_RAIN_STAGE 128
+#define CVX_RAIN_ROW (CVX_RAIN_STAGE + 8)
+
+/* The sea's evaporation and the lifts, up to the exp:
+ *
+ *     evap = rate * maximum(qsat_sea - q, 0) * sea_uptake
+ *     evap.flat[iced] += maximum(ice_qsat - q.flat[iced], 0) * ice_rate
+ *     q_out = q + evap;  ocean += evap;  evaporated += evap
+ *     lift = base_lift + maximum(q_out - qsat_cap, 0) * 0.30
+ *     saturation = clip(q_out / front_capacity, 0, 1)
+ *     lift = (lift + storm_lift * saturation) * keep_ground
+ *     dry_out = 1 - clip(lift, 0, 0.9)
+ *     exponent_out = -slope_lift * keep_ground * saturation
+ *
+ * `keep_ground` is the plane `ground_keep`, or the scalar `keep_scalar`
+ * when NULL. `iced` must be ascending. Returns the area total of evap. */
+typedef struct {
+    const double *q, *qsat_sea, *sea_uptake;
+    double rate;
+    const int64_t *iced;
+    int64_t iced_count;
+    const double *ice_qsat, *ice_rate, *base_lift, *qsat_cap, *front_capacity;
+    const double *storm_lift, *slope_lift, *keep_ground;
+    double keep_scalar;
+    double *evap, *q_out, *ocean, *evaporated, *dry_out, *exponent_out;
+} cvx_rain_lift_args;
+
+static int cvx_rain_lift_band(const void *data, int64_t first, int64_t last) {
+    const cvx_rain_lift_args *a = (const cvx_rain_lift_args *)data;
+    double moist[CVX_RAIN_BLOCK], saturation[CVX_RAIN_BLOCK], keep[CVX_RAIN_BLOCK];
+    double *evap = a->evap;
+    const double *q = a->q;
+    int64_t begin, i, k = 0, top = a->iced_count;
+    /* The band's first iced cell: the list is ascending. */
+    while (k < top) {
+        int64_t mid = k + (top - k) / 2;
+        if (a->iced[mid] < first) k = mid + 1; else top = mid;
+    }
+    for (begin = first; begin < last; begin += CVX_RAIN_BLOCK) {
+        int64_t end = begin + CVX_RAIN_BLOCK < last ? begin + CVX_RAIN_BLOCK : last;
+        int64_t m = end - begin, j;
+        for (i = begin; i < end; ++i) {
+            evap[i] = a->rate * cvx_np_max(a->qsat_sea[i] - q[i], 0.0) * a->sea_uptake[i];
+        }
+        for (; k < a->iced_count && a->iced[k] < end; ++k) {
+            i = a->iced[k];
+            evap[i] = evap[i] + cvx_np_max(a->ice_qsat[k] - q[i], 0.0) * a->ice_rate[k];
+        }
+        for (j = 0; j < m; ++j) {
+            double e = evap[begin + j];
+            moist[j] = q[begin + j] + e;
+            a->q_out[begin + j] = moist[j];
+            a->ocean[begin + j] = a->ocean[begin + j] + e;
+            a->evaporated[begin + j] = a->evaporated[begin + j] + e;
+        }
+        for (j = 0; j < m; ++j) {
+            keep[j] = a->keep_ground != NULL ? a->keep_ground[begin + j] : a->keep_scalar;
+        }
+        for (j = 0; j < m; ++j) {
+            double lift = a->base_lift[begin + j]
+                + cvx_np_max(moist[j] - a->qsat_cap[begin + j], 0.0) * 0.30;
+            saturation[j] = cvx_np_clip(moist[j] / a->front_capacity[begin + j], 0.0, 1.0);
+            lift = lift + a->storm_lift[begin + j] * saturation[j];
+            lift = lift * keep[j];
+            a->dry_out[begin + j] = 1.0 - cvx_np_clip(lift, 0.0, 0.9);
+        }
+        for (j = 0; j < m; ++j) {
+            a->exponent_out[begin + j] = -a->slope_lift[begin + j] * keep[j] * saturation[j];
+        }
+    }
+    return 0;
+}
+
+CVX_EXPORT double cvx_rain_lift(int64_t n, const double *q, const double *qsat_sea,
+                                const double *sea_uptake, double rate,
+                                const int64_t *iced, int64_t iced_count,
+                                const double *ice_qsat, const double *ice_rate,
+                                const double *base_lift, const double *qsat_cap,
+                                const double *front_capacity, const double *storm_lift,
+                                const double *slope_lift, const double *keep_ground,
+                                double keep_scalar, const double *area,
+                                double *evap, double *q_out, double *ocean,
+                                double *evaporated, double *dry_out, double *exponent_out,
+                                int threads) {
+    cvx_rain_lift_args args;
+    args.q = q;
+    args.qsat_sea = qsat_sea;
+    args.sea_uptake = sea_uptake;
+    args.rate = rate;
+    args.iced = iced;
+    args.iced_count = iced_count;
+    args.ice_qsat = ice_qsat;
+    args.ice_rate = ice_rate;
+    args.base_lift = base_lift;
+    args.qsat_cap = qsat_cap;
+    args.front_capacity = front_capacity;
+    args.storm_lift = storm_lift;
+    args.slope_lift = slope_lift;
+    args.keep_ground = keep_ground;
+    args.keep_scalar = keep_scalar;
+    args.evap = evap;
+    args.q_out = q_out;
+    args.ocean = ocean;
+    args.evaporated = evaporated;
+    args.dry_out = dry_out;
+    args.exponent_out = exponent_out;
+    cvx_run_bands(cvx_rain_lift_band, &args, n, threads, CVX_MIN_BAND_CELLS);
+    return 0.0 + cvx_pairwise_products(evap, area, n);
+}
+
+/* The rain, after NumPy's exp of cvx_rain_lift's exponent (`kept`):
+ *
+ *     rain_fraction = 1 - dry * kept
+ *     p = q * rain_fraction
+ *     for every tracer: source_precip += tracer * rain_fraction
+ *                       tracer *= 1 - rain_fraction
+ *     q_out = q - p;  precip += p
+ *     ground_rain = ground_rain + p   (0.0 + p when `ground_fresh`)
+ *     returned = p * land_recycle (+ land_store when not NULL)
+ *     transpired += returned
+ *
+ * `tracers` and `sources` hold `count` plane pointers each. Writes p and
+ * returned, and returns the area total of p. */
+typedef struct {
+    const double *q, *dry, *kept;
+    int64_t count;
+    double *const *tracers;
+    double *const *sources;
+    double *precip, *ground_rain;
+    int ground_fresh;
+    const double *land_recycle, *land_store;
+    double *transpired, *p_out, *q_out, *returned_out;
+} cvx_rain_fall_args;
+
+static int cvx_rain_fall_band(const void *data, int64_t first, int64_t last) {
+    const cvx_rain_fall_args *A = (const cvx_rain_fall_args *)data;
+    /* Staging rows, one per plane, a cache line apart in the sets. */
+    double stage[(6 + 2 * CVX_MAX_TRACERS) * CVX_RAIN_ROW];
+    double *f = stage, *r = stage + CVX_RAIN_ROW, *a = stage + 2 * CVX_RAIN_ROW;
+    double *b = stage + 3 * CVX_RAIN_ROW, *c = stage + 4 * CVX_RAIN_ROW;
+    double *d = stage + 5 * CVX_RAIN_ROW, *t0 = stage + 6 * CVX_RAIN_ROW;
+    int64_t begin, k;
+    for (begin = first; begin < last; begin += CVX_RAIN_STAGE) {
+        int64_t m = begin + CVX_RAIN_STAGE < last ? CVX_RAIN_STAGE : last - begin, j;
+        size_t bytes = (size_t)m * sizeof(double);
+        memcpy(a, A->q + begin, bytes);
+        memcpy(b, A->dry + begin, bytes);
+        memcpy(c, A->kept + begin, bytes);
+        for (j = 0; j < m; ++j) {
+            f[j] = 1.0 - b[j] * c[j];
+            r[j] = a[j] * f[j];
+            a[j] = a[j] - r[j];
+        }
+        memcpy(A->p_out + begin, r, bytes);
+        memcpy(A->q_out + begin, a, bytes);
+        for (k = 0; k < A->count; ++k) {
+            double *air = t0 + 2 * k * CVX_RAIN_ROW, *fell = air + CVX_RAIN_ROW;
+            memcpy(air, A->tracers[k] + begin, bytes);
+            memcpy(fell, A->sources[k] + begin, bytes);
+            for (j = 0; j < m; ++j) {
+                fell[j] = fell[j] + air[j] * f[j];
+                air[j] = air[j] * (1.0 - f[j]);
+            }
+            memcpy(A->tracers[k] + begin, air, bytes);
+            memcpy(A->sources[k] + begin, fell, bytes);
+        }
+        memcpy(a, A->precip + begin, bytes);
+        memcpy(b, A->ground_rain + begin, bytes);
+        for (j = 0; j < m; ++j) {
+            a[j] = a[j] + r[j];
+            b[j] = A->ground_fresh ? 0.0 + r[j] : b[j] + r[j];
+        }
+        memcpy(A->precip + begin, a, bytes);
+        memcpy(A->ground_rain + begin, b, bytes);
+        memcpy(a, A->land_recycle + begin, bytes);
+        if (A->land_store != NULL) memcpy(d, A->land_store + begin, bytes);
+        memcpy(b, A->transpired + begin, bytes);
+        for (j = 0; j < m; ++j) {
+            double returned = r[j] * a[j];
+            if (A->land_store != NULL) returned = returned + d[j];
+            c[j] = returned;
+            b[j] = b[j] + returned;
+        }
+        memcpy(A->returned_out + begin, c, bytes);
+        memcpy(A->transpired + begin, b, bytes);
+    }
+    return 0;
+}
+
+CVX_EXPORT double cvx_rain_fall(int64_t n, const double *q, const double *dry,
+                                const double *kept, int64_t count, double *const *tracers,
+                                double *const *sources, double *precip, double *ground_rain,
+                                int ground_fresh, const double *land_recycle,
+                                const double *land_store, double *transpired,
+                                const double *area, double *p_out, double *q_out,
+                                double *returned_out, int threads) {
+    cvx_rain_fall_args args;
+    if (count > CVX_MAX_TRACERS) return NAN;
+    args.q = q;
+    args.dry = dry;
+    args.kept = kept;
+    args.count = count;
+    args.tracers = tracers;
+    args.sources = sources;
+    args.precip = precip;
+    args.ground_rain = ground_rain;
+    args.ground_fresh = ground_fresh;
+    args.land_recycle = land_recycle;
+    args.land_store = land_store;
+    args.transpired = transpired;
+    args.p_out = p_out;
+    args.q_out = q_out;
+    args.returned_out = returned_out;
+    cvx_run_bands(cvx_rain_fall_band, &args, n, threads, CVX_MIN_BAND_CELLS);
+    return 0.0 + cvx_pairwise_products(p_out, area, n);
+}
+
+/* The land's mixed return into the air: q_out = q + returned and
+ * recycled += returned. Writes the area totals of returned and of q_out
+ * to totals[0] and totals[1]. */
+CVX_EXPORT void cvx_rain_return(int64_t n, const double *q, const double *returned,
+                                double *recycled, const double *area, double *q_out,
+                                double *totals) {
+    int64_t i;
+    for (i = 0; i < n; ++i) {
+        q_out[i] = q[i] + returned[i];
+        recycled[i] = recycled[i] + returned[i];
+    }
+    totals[0] = 0.0 + cvx_pairwise_products(returned, area, n);
+    totals[1] = 0.0 + cvx_pairwise_products(q_out, area, n);
+}
+
+/* Python's sum() of `count` planes, ((0 + a) + b) + ..., into `out`, and
+ * its area total. */
+CVX_EXPORT double cvx_rain_sum(int64_t n, int64_t count, const double *const *planes,
+                               const double *area, double *out) {
+    int64_t i, k;
+    for (i = 0; i < n; ++i) {
+        double s = 0.0 + planes[0][i];
+        for (k = 1; k < count; ++k) s = s + planes[k][i];
+        out[i] = s;
+    }
+    return 0.0 + cvx_pairwise_products(out, area, n);
+}
+
+/* np.any of a float64 run: 1 at its first nonzero (NaN included). */
+CVX_EXPORT int cvx_rain_any(const double *a, int64_t n) {
+    int64_t i;
+    for (i = 0; i < n; ++i) {
+        if (a[i] != 0.0) return 1;
+    }
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
 /* Floods: the land-cell sweeps of the water routing.                 */
 /* ------------------------------------------------------------------ */
 

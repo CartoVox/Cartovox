@@ -214,6 +214,23 @@ byte-identical with and without them (docs/PERFORMANCE.md, "Delta V16 kernels").
 `tests/test_flood_kernel.py` and `tests/test_grid_kernel.py` compare them on
 random terrain, odd widths, one-row grids, signed zeros and the threaded split.
 
+## The moisture step (Delta V16, second round)
+
+`world/rain_kernel.py` (`cvx_rain_version`) carries the elementwise chain of
+`Climate.precipitation`'s steps between its transports: `cvx_rain_lift` (the
+sea's evaporation, the iced cells' uptake, the lifts and the exponent of the
+slope condensation), `cvx_rain_fall` (the rain from the air and each tracer,
+the ground's running rain and the land's unmixed return), `cvx_rain_return`
+(the mixed return into the air) and `cvx_rain_sum` (Python's `sum()` of the
+tracers), each with the area totals the budget takes. The `exp` between the
+first two stays NumPy's: no libm stands in for it. np.maximum, np.minimum and
+np.clip keep NumPy's NaN propagation. Every plane is page-aligned, so the
+loops that touch a dozen planes work in blocks, staging rows in a padded local
+buffer: one pass over twenty planes at the same offset evicted its own cache
+lines on every cell and ran ten times slower than NumPy. `ATLAS_RAIN_KERNEL=0`
+forces NumPy; `tests/test_rain_kernel.py` compares a build's two climate
+solves (the second warm-started and fed the soil's store) both ways.
+
 ## Build
 
 `desktop/build/build.py` compiles it for the build host before freezing, into
