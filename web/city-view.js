@@ -70,8 +70,10 @@ export class CityView extends EventTarget{
   this.header=null;this.centre=[0,0];this.mpp=1;this.settledZ=0;
   this.cache=new Map();this.pending=new Map();this.byPlace=new Map();
   this.dragging=null;this.pointers=new Map();this.gestureUntil=0;this.frameQueued=false;
-  this.furniture={scale:true,compass:true,legend:false,title:false};
+  this.furniture={scale:true,compass:true,legend:false,title:false,places:false};
   this.legendKeys=[];
+  // The numbered places on screen, in frame metres (cartovox-city-places.js).
+  this.places=[];
   this.metrics={frameMs:[],tileMs:[],tilesDrawn:0,fallbackDraws:0};
   this._listen();
   this._resize=new ResizeObserver(()=>this.requestFrame());
@@ -115,11 +117,13 @@ export class CityView extends EventTarget{
   await this.pool.broadcast('names',{names});
   this.clearCache();
   this.requestFrame();
+  this._legendSoon();
  }
  /** Which furniture shows over the map: {scale, compass, legend, title}. */
  setFurniture(changes){
   Object.assign(this.furniture,changes);
   if(this.keyToggle)this.keyToggle.setAttribute('aria-pressed',String(!!(this.furniture.legend&&this.furniture.title)));
+  if(this.placesToggle)this.placesToggle.setAttribute('aria-pressed',String(!!this.furniture.places));
   this._legendSoon();
   this.requestFrame();
  }
@@ -293,9 +297,10 @@ export class CityView extends EventTarget{
 
  /* ---- furniture ---- */
  /** The furniture specification for a page at `mpp`: what an export lays out too. */
- furnitureSpec({unit=1,show=this.furniture}={}){
+ furnitureSpec({unit=1,show=this.furniture,places=this.places,project=p=>{const s=this.toScreen(p);return [s[0]*this.dpr,s[1]*this.dpr];}}={}){
   const header=this.header,words=header?titleFor(header):{title:'',subtitle:''};
   return {show,title:words.title,subtitle:words.subtitle,legend:legendEntries(this.legendKeys),legendHeading:t('Map key'),
+   places:(places||[]).map(p=>{const [px,py]=project([p.x,p.y]);return {n:p.n,name:p.name,px,py};}),placesHeading:t('Places'),
    units:document.documentElement.dataset.unitSystem==='imperial'?'imperial':'metric',northRad:header?.frame?.site?.north_rad||0,north:t('N'),unit};
  }
  _drawFurniture(W,H){
@@ -312,12 +317,13 @@ export class CityView extends EventTarget{
   drawOps(c,ops,{box:[0,0,W,H],scale:1,style:this.style});
  }
  _legendSoon(){
-  if(!this.header||!this.pool||!(this.furniture.legend))return;
+  if(!this.header||!this.pool||!(this.furniture.legend||this.furniture.places))return;
   clearTimeout(this._legendTimer);
   this._legendTimer=setTimeout(async()=>{
    try{
     const {box,mpp}=this.viewport;
-    this.legendKeys=await this.pool.run('legend',{area:box,mpp:mpp/this.dpr,style:this.style},{priority:-100});
+    if(this.furniture.places)this.places=await this.pool.run('places',{area:box},{priority:-100});
+    if(this.furniture.legend)this.legendKeys=await this.pool.run('legend',{area:box,mpp:mpp/this.dpr,style:this.style},{priority:-100});
     this.requestFrame();
    }catch(error){if(!error.cancelled)this.dispatchEvent(new CustomEvent('error',{detail:error}));}
   },250);
@@ -349,6 +355,13 @@ export class CityView extends EventTarget{
   key.title=t('Show the title, the map key, the scale and the compass');key.dataset.i18nAttrs='title';
   key.setAttribute('aria-pressed','false');
   key.addEventListener('click',()=>{const on=!(this.furniture.legend&&this.furniture.title);this.setFurniture({legend:on,title:on});});
+  const places=document.createElement('button');
+  places.type='button';places.id='city-places-toggle';places.className='btn btn-ghost';
+  places.textContent=t('Places');places.dataset.i18n='Places';
+  places.title=t('Number the city’s sights on the map and list them in a key');places.dataset.i18nAttrs='title';
+  places.setAttribute('aria-pressed','false');
+  places.addEventListener('click',()=>this.setFurniture({places:!this.furniture.places}));
+  this.placesToggle=places;
   const exp=document.createElement('button');
   exp.type='button';exp.id='city-export-open';exp.className='btn btn-secondary';
   exp.textContent=t('Export');exp.dataset.i18n='Export';
@@ -365,7 +378,7 @@ export class CityView extends EventTarget{
    const {openObliqueDialog}=await import('./city-oblique.js');
    openObliqueDialog(this,{opener:tilt});
   });
-  bar.append(label,key,tilt,exp);
+  bar.append(label,key,places,tilt,exp);
   // The map's own pointer and key handling never sees clicks on its tools.
   for(const type of ['pointerdown','wheel','keydown'])bar.addEventListener(type,event=>event.stopPropagation());
   this.host.append(bar);

@@ -640,3 +640,30 @@ out({runs:crossed.runs.length,booms:crossed.runs.map(r=>r.boom.length),spans:cro
     assert len(result['spans']) == 2 and all(38 <= s <= 46 for s in result['spans'])
     assert result['dry']
     assert result['along'] == 1 and result['alongWhole']
+
+
+def test_a_city_keys_its_sights_by_number_in_reading_order():
+    """The Places key numbers a city's landmarks, squares, markets, churches, gates and
+    bridges (Delta V16): at most 24, apart from one another, named once each, numbered
+    north to south, and an author's landmark always among them."""
+    result = run("""
+const places=await import('./web/cartovox-city-places.js');
+const made=await city.generateCity({version:1,recipe:recipeFor(40000,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}})});
+const [x,y,w,h]=made.header.frame.extent;
+made.header.intent={...(made.header.intent||{}),landmarks:[{id:'cathedral1',kind:'cathedral',point:[x+w/2,y+h/2]}]};
+const view={header:made.header,names:{cathedral1:'Minster of Hild'},chunks:new Map([...made.chunks].map(([id,b])=>[id,{chunk:doc.decodeChunk(b)}]))};
+const list=places.cityPlaces(view);
+const gap=Math.min(w,h)/20;
+let close=0;
+for(const p of list)for(const q of list)if(p!==q&&Math.hypot(p.x-q.x,p.y-q.y)<gap)close++;
+const band=h/6,order=list.every((p,i)=>!i||Math.floor((p.y-y)/band)>=Math.floor((list[i-1].y-y)/band));
+const inner=places.cityPlaces(view,{area:[x+w/4,y+h/4,x+3*w/4,y+3*h/4]});
+out({n:list.length,numbers:list.map(p=>p.n),kinds:[...new Set(list.map(p=>p.kind))],names:new Set(list.map(p=>p.name)).size,close,order,
+ minster:list.some(p=>p.name==='Minster of Hild'),inner:inner.every(p=>p.x>=x+w/4&&p.x<=x+3*w/4),innerFirst:inner[0]?.n,gates:list.filter(p=>p.kind==='gate').length});
+""")
+    assert 8 <= result['n'] <= 24
+    assert result['numbers'] == list(range(1, result['n'] + 1))
+    assert result['names'] == result['n'] and result['close'] == 0 and result['order']
+    assert result['minster'] and {'church', 'gate'} <= set(result['kinds'])
+    assert result['gates'] <= 6
+    assert result['inner'] and result['innerFirst'] == 1

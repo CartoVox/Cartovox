@@ -8,6 +8,7 @@
  * {action: 'tile', payload: {z, x, y, style}} → {bitmap, ms}, the bitmap transferred
  * {action: 'pick', payload: {point, reach}}    → {id, district, cls, serial} or null
  * {action: 'legend', payload: {area, mpp, style}} → [legend key]
+ * {action: 'places', payload: {area}}           → [{n, id, kind, x, y, name}]: the numbered places
  * {action: 'render', payload: {area, width, height, style, part, furniture}} → {pixels, ms},
  *   the RGBA bytes of one part of an export page, transferred
  * {action: 'svg', payload: {area, width, height, style, furniture, title}} → {svg}
@@ -16,6 +17,7 @@
  * {action: 'oblique', payload: {area, width, height, style, part, labels}} → {pixels, ground, lift, kind},
  *   one part of the tilted view's sheet (cartovox-city-oblique.js sheetPart), transferred
  */
+import {cityPlaces} from './cartovox-city-places.js';
 import {loadDocView,renderTile,setNames,updateDistrict,renderPagePart,legendFor,areaSvg,areaPdf,areaFeatures} from './cartovox-city-tiles.js';
 import {pick} from './cartovox-city-index.js';
 import {featureId} from './cartovox-city-doc.js';
@@ -56,6 +58,10 @@ self.onmessage=async event=>{
     if(hit){found={id:featureId(district,hit.cls,hit.serial),district,cls:hit.cls,serial:hit.serial};break;}
    }
    self.postMessage({id,result:found});
+   return;
+  }
+  if(action==='places'){
+   self.postMessage({id,result:cityPlaces(view,{area:payload.area||null})});
    return;
   }
   if(action==='legend'){

@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city places (Delta V16): the numbered places of a city's key.
+ *
+ * A printed town plan keys its sights by number: a small circled figure on the map and
+ * a list beside it ("1 St Aldric's, 2 the Market, 3 North Gate"), so the plan stays
+ * readable where the names would not fit. The places are the landmarks the author
+ * placed, the squares, the market places, the largest churches, the gates, the harbours
+ * and the bridges, most important first, kept apart so no two figures sit on each other,
+ * and numbered in reading order (north to south, west to east) so a figure is easy to
+ * find from the list.
+ *
+ * Names are the ones the labels use (names.json, else the same placeholders), so the
+ * key and the map agree. Runs wherever the tiles do: the tile workers answer 'places'.
+ */
+import {featureId} from './cartovox-city-doc.js';
+import {wallLines,inferGates,landmarkList,bridgeList} from './cartovox-city-art-works.js';
+import {placeholderName} from './cartovox-city-labels.js';
+
+/** At most this many places are keyed. */
+export const PLACES_MAX=24;
+
+/* The most places of one kind a key lists. */
+const KIND_MAX={gate:6,church:8,bridge:3,market:2,harbour:2};
+
+/* A landmark kind as the key words it ("harbour-fort" → "Harbour fort"). */
+const kindWord=kind=>{const w=String(kind||'landmark').replace(/[-_]/g,' ');return w.charAt(0).toUpperCase()+w.slice(1);};
+
+/* Every candidate place in the document: {id, kind, x, y, weight, name}. */
+function candidates(view){
+ const header=view.header,names=view.names||{},out=[];
+ const nameOf=(id,fallback)=>typeof names[id]==='string'&&names[id].trim()?names[id].trim().slice(0,80):fallback;
+ for(const l of landmarkList(header))out.push({id:l.id,kind:'landmark',x:l.at[0],y:l.at[1],weight:1000,name:nameOf(l.id,kindWord(l.kind))});
+ for(const [i,p] of (header.intent?.plazas||[]).entries()){
+  const at=p.point||p.at;
+  if(!Array.isArray(at))continue;
+  const id=String(p.id||`square${i+1}`);
+  out.push({id,kind:'square',x:at[0],y:at[1],weight:600+(Number(p.size)||0),name:nameOf(id,`${placeholderName('square',id)} Square`)});
+ }
+ for(const h of header.plan?.harbours||[]){
+  const at=h.point||h.at||h.mouth||h.centre;
+  if(!Array.isArray(at))continue;
+  out.push({id:String(h.id),kind:'harbour',x:at[0],y:at[1],weight:500,name:nameOf(String(h.id),'Harbour')});
+ }
+ const chunks=[...view.chunks.values()];
+ for(const v of chunks){
+  const chunk=v.chunk,[ox,oy]=chunk.origin;
+  // The market places: each market block, at its middle, by its ground.
+  const wards=chunk.enums['blocks.ward']||[],market=wards.indexOf('market'),bl=chunk.blocks;
+  if(market>=0)for(let i=0;i<bl.count;i++){
+   if(bl.ward[i]!==market)continue;
+   const c=centre(bl,i);
+   if(c.area<400)continue;
+   const id=featureId(chunk.district,'blocks',bl.serial[i]);
+   out.push({id,kind:'market',x:c.x+ox,y:c.y+oy,weight:400+Math.min(199,c.area/100),name:nameOf(id,'Market place')});
+  }
+  // The churches, the largest first.
+  const kinds=chunk.enums['buildings.kind']||[],church=kinds.indexOf('church'),b=chunk.buildings;
+  if(church>=0)for(let i=0;i<b.count;i++){
+   if(b.kind[i]!==church)continue;
+   const c=centre(b,i),id=featureId(chunk.district,'buildings',b.serial[i]);
+   out.push({id,kind:'church',x:c.x+ox,y:c.y+oy,weight:200+Math.min(199,c.area/20),name:nameOf(id,placeholderName('church',id))});
+  }
+ }
+ for(const wall of wallLines(header))inferGates(wall,chunks).forEach((g,k)=>{
+  const id=`${wall.id}:gate:${k}`;
+  out.push({id,kind:'gate',x:g[0],y:g[1],weight:300,name:nameOf(id,placeholderName('gate',id))});
+ });
+ for(const bridge of bridgeList(header)){
+  const id=String(bridge.id);
+  out.push({id,kind:'bridge',x:(bridge.a[0]+bridge.b[0])/2,y:(bridge.a[1]+bridge.b[1])/2,weight:100,name:nameOf(id,`${placeholderName('bridge',id)} Bridge`)});
+ }
+ return out;
+}
+
+/* A ring's middle (the mean of its corners) and its area, from a chunk table. */
+function centre(table,i){
+ const a=table.offsets[i],b=table.offsets[i+1];
+ let x=0,y=0,area=0;
+ for(let v=a;v<b;v++){
+  const w=v+1<b?v+1:a;
+  x+=table.coords[2*v];y+=table.coords[2*v+1];
+  area+=table.coords[2*v]*table.coords[2*w+1]-table.coords[2*w]*table.coords[2*v+1];
+ }
+ return {x:x/Math.max(1,b-a),y:y/Math.max(1,b-a),area:Math.abs(area)/2};
+}
+
+/**
+ * The numbered places inside `area` ([x0, y0, x1, y1] in frame metres; the whole sheet
+ * when null): [{n, id, kind, x, y, name}], at most `limit`, no two closer than `gap`
+ * metres (a twentieth of the area's shorter side when not given).
+ */
+export function cityPlaces(view,{area=null,limit=PLACES_MAX,gap=null}={}){
+ const [ex,ey,ew,eh]=view.header.frame.extent,box=area||[ex,ey,ex+ew,ey+eh];
+ const spacing=gap??Math.min(box[2]-box[0],box[3]-box[1])/20;
+ const inside=p=>p.x>=box[0]&&p.x<=box[2]&&p.y>=box[1]&&p.y<=box[3];
+ const list=candidates(view).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&inside(p));
+ list.sort((p,q)=>q.weight-p.weight||(p.id<q.id?-1:p.id>q.id?1:0));
+ const kept=[],names=new Set(),byKind=new Map();
+ for(const p of list){
+  if(kept.length>=limit)break;
+  // No one kind fills the key: a walled city's gates leave room for its churches.
+  if((byKind.get(p.kind)||0)>=(KIND_MAX[p.kind]??limit))continue;
+  if(kept.some(k=>Math.hypot(k.x-p.x,k.y-p.y)<spacing))continue;
+  // A name keyed once: a city's second "Market place" is left to the map.
+  const key=p.name.toLowerCase();
+  if(names.has(key))continue;
+  names.add(key);kept.push(p);
+  byKind.set(p.kind,(byKind.get(p.kind)||0)+1);
+ }
+ // Reading order: in bands a sixth of the area tall, then west to east.
+ const band=(box[3]-box[1])/6||1;
+ kept.sort((p,q)=>Math.floor((p.y-box[1])/band)-Math.floor((q.y-box[1])/band)||p.x-q.x);
+ return kept.map((p,i)=>({n:i+1,id:p.id,kind:p.kind,x:Math.round(p.x*10)/10,y:Math.round(p.y*10)/10,name:p.name}));
+}

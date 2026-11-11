@@ -141,14 +141,60 @@ export function cartouche({x,y,title,subtitle,style,family,unit=1}){
  return {ops,width:w,height:h};
 }
 
+/** The numbered places' figures on the map: a small paper disc with its number. */
+export function placeMarkers({places,style,family,unit=1}){
+ const r=8.5*unit,discs=[],items=[],spec={weight:700,fill:style.ink};
+ for(const p of places){
+  discs.push(p.px,p.py,r);
+  const label=String(p.n);
+  items.push(text(label,p.px,p.py+r*.36,10*unit,spec,family));
+ }
+ if(!discs.length)return [];
+ return [
+  {layer:LAYERS.labels,kind:'circles',fill:style.paper,stroke:style.ink,width:unit*1.3,source:{points:Float32Array.from(discs)}},
+  {layer:LAYERS.labels,kind:'text',items,source:{rings:[]}},
+ ];
+}
+
+/** The key of numbered places: "1 St Aldric's" a row, under a heading, in up to two columns. */
+export function placesKey({x,y,places,heading,style,family,unit=1,maxHeight=Infinity}){
+ const row=17*unit,pad=12*unit,size=11*unit,spec={...style.type.small,fill:style.ink},num=22*unit;
+ const head=heading?row*1.25:0;
+ // Two columns once one would run past the room the page gives it.
+ const cols=pad*2+head+places.length*row>maxHeight&&places.length>6?2:1,rows=Math.ceil(places.length/cols);
+ const colW=num+Math.max(60*unit,...places.map(p=>measureEm(p.name)*size));
+ const w=pad*2+cols*colW+(cols-1)*14*unit,h=pad*2+head+rows*row,ops=[],items=[];
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,alpha:.94,source:{rings:[rect(x,y,w,h)]}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit*1.2,source:{rings:[rect(x,y,w,h),rect(x+3*unit,y+3*unit,w-6*unit,h-6*unit)]}});
+ let top=y+pad;
+ if(heading){items.push(text(heading,x+w/2,top+row*.5,12.5*unit,{...spec,weight:700,caps:true,tracking:.12},family));top+=head;}
+ places.forEach((p,k)=>{
+  const c=Math.floor(k/rows),r=k%rows,cx=x+pad+c*(colW+14*unit),cy=top+r*row+row*.68;
+  const figure=text(String(p.n),0,cy,size,{...spec,weight:700},family);
+  figure.x=cx+num-6*unit-figure.width/2;
+  const name=text(p.name,0,cy,size,spec,family);
+  name.x=cx+num+name.width/2;
+  items.push(figure,name);
+ });
+ ops.push({layer:LAYERS.labels,kind:'text',items,source:{rings:[]}});
+ return {ops,width:w,height:h};
+}
+
 /**
  * All the furniture for a page of `width` × `height` pixels showing the map at `mpp`.
- * spec: {show: {title, legend, scale, compass}, title, subtitle, legend: [{key, label}],
- * legendHeading, units, northRad, north, unit}.
+ * spec: {show: {title, legend, scale, compass, places}, title, subtitle, legend: [{key, label}],
+ * legendHeading, places: [{n, name, px, py}] (page units), placesHeading, units, northRad,
+ * north, unit}.
  */
 export function furnitureOps(spec,styleId,width,height,mpp){
  const style=styleFor(styleId),family=style.type.family,unit=spec.unit||1,m=18*unit,ops=[],show=spec.show||{};
- if(show.title&&spec.title)ops.push(...cartouche({x:m,y:m,title:spec.title,subtitle:spec.subtitle,style,family,unit}).ops);
+ let below=m;
+ if(show.title&&spec.title){const c=cartouche({x:m,y:m,title:spec.title,subtitle:spec.subtitle,style,family,unit});ops.push(...c.ops);below=m+c.height+10*unit;}
+ // The numbered places: their figures on the map, and their key down the left side.
+ if(show.places&&spec.places?.length){
+  ops.push(...placeMarkers({places:spec.places,style,family,unit}));
+  ops.push(...placesKey({x:m,y:below,places:spec.places,heading:spec.placesHeading,style,family,unit,maxHeight:height-below-60*unit}).ops);
+ }
  if(show.compass){const size=34*unit;ops.push(...compassRose({cx:width-m-size*1.2,cy:m+size*1.4,size,northRad:spec.northRad||0,style,family,north:spec.north||'N'}));}
  if(show.scale)ops.push(...scaleBar({x:m+8*unit,y:height-m-14*unit,mpp,unit,units:spec.units,style,family}).ops);
  if(show.legend&&spec.legend?.length)ops.push(...legend({x:width-m,y:height-m,entries:spec.legend,heading:spec.legendHeading,style,family,unit}).ops);

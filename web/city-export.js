@@ -63,7 +63,11 @@ async function legendKeys(view,area,mpp){
 async function furnitureFor(view,area,width,height,mpp,show,unit){
  if(!Object.values(show).some(Boolean))return [];
  if(show.legend)view.legendKeys=await legendKeys(view,area,mpp);
- const spec={...view.furnitureSpec({unit,show}),legend:show.legend?legendEntries(view.legendKeys):[]};
+ // The numbered places of the area exported, on the page's own scale.
+ let places=[];
+ if(show.places){try{places=await view.pool.run('places',{area},{priority:5});}catch{places=[];}}
+ const project=p=>[(p[0]-area[0])/mpp,(p[1]-area[1])/mpp];
+ const spec={...view.furnitureSpec({unit,show,places,project}),legend:show.legend?legendEntries(view.legendKeys):[]};
  return furnitureOps(spec,view.style,width,height,mpp);
 }
 
@@ -256,7 +260,7 @@ export function openExportDialog(view,{opener=null}={}){
   paper:el('div',{class:'city-export-row'},el('label',{},el('span',{text:'Paper'}),paper),el('label',{},el('span',{text:'Orientation'}),orientation),el('label',{},el('span',{text:'Sheets'}),sheets)),
   grid:el('label',{},el('span',{text:'Grid'}),grid),
   choice:el('label',{},choiceName,choice),
-  furniture:el('fieldset',{},el('legend',{text:'On the map'}),el('div',{class:'city-export-row'},check('title','Title',true),check('legend','Map key',true),check('scale','Scale bar',true),check('compass','Compass',true))),
+  furniture:el('fieldset',{},el('legend',{text:'On the map'}),el('div',{class:'city-export-row'},check('title','Title',true),check('legend','Map key',true),check('scale','Scale bar',true),check('compass','Compass',true),check('places','Numbered places',false))),
  };
  const form=el('form',{method:'dialog'},
   el('div',{class:'city-export-head'},el('h2',{id:'city-export-title',text:'Export the city'}),close),
@@ -316,7 +320,7 @@ export function openExportDialog(view,{opener=null}={}){
   for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=true;
   progress.hidden=false;progress.value=0;
   const kind=format.value,box=exportArea(view,area.value),mpp=Number(detail.value);
-  const show={title:checks.title.checked,legend:checks.legend.checked,scale:checks.scale.checked,compass:checks.compass.checked};
+  const show={title:checks.title.checked,legend:checks.legend.checked,scale:checks.scale.checked,compass:checks.compass.checked,places:checks.places.checked};
   const name=safeName(view.header.name);
   const started=performance.now();
   try{
