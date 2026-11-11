@@ -198,9 +198,10 @@ def _seasonal_weather(world: gz._World, lat: float, lon: float, day: float, year
 
 def _weather(world_dir: str, lat: float, lon: float, day: float, radius_km: float,
              world: Optional[gz._World] = None, year_days: float = 365.0,
-             ahead: int = 3) -> Optional[dict]:
+             ahead: int = 3, storms: Any = None) -> Optional[dict]:
     """The day's weather at a place and the ``ahead`` days after it (a
-    campaign's Today card reads a week, world/campaign_today.py)."""
+    campaign's Today card reads a week, world/campaign_today.py, with the
+    storms of the campaign's own year in ``storms``)."""
     from ..weather_route import _blend_at, _cell, _rain_reference
     from ..weather_year import load_year
     try:
@@ -210,7 +211,7 @@ def _weather(world_dir: str, lat: float, lon: float, day: float, radius_km: floa
     length = float(year.orbit["year_length_days"])
     row, col = _cell(year, lat, lon)
     reference = _rain_reference(year)
-    storms = _storms(world_dir)
+    storms = storms if storms is not None else _storms(world_dir)
 
     def describe(at_day: float) -> dict:
         phase = _phase_for_day(year, at_day % length)

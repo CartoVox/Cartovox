@@ -8,7 +8,9 @@ day for the game master's Today card:
 * **The weather where the party stands**: the sky, temperature, wind and any
   storm of the seeded year near the party token, read from the weather year
   exactly as a manuscript scene reads a place's day
-  (world/manuscript/scene_context.py), and an outlook of the next days.
+  (world/manuscript/scene_context.py), and an outlook of the next days. Each
+  campaign year draws its own storms, the first being the Weather Year
+  panel's (world/living_world.py ``storm_field``).
 * **The players' line**: one sentence the players may be shown, when the game
   master has said they are.
 
@@ -88,8 +90,10 @@ def today(world_dir: str, campaign_id: Any = None, days: Any = 7) -> Dict[str, A
     year_days = float(calendar["year"]["days"])
     lat, lon = float(party["lat"]), float(party["lon"])
     out["place"] = {"token": party.get("id"), "name": party.get("name") or "", "lat": lat, "lon": lon}
+    from .living_world import storm_field
+    storms = storm_field(world_dir, int(absolute // year_days))
     weather = _weather(world_dir, lat, lon, absolute % year_days, world.radius_km, world, year_days,
-                       ahead=max(days, 1))
+                       ahead=max(days, 1), storms=storms)
     if weather:
         outlook = weather.pop("next", [])[:days]
         for offset, row in enumerate(outlook, start=1):

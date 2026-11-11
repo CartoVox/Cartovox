@@ -84,6 +84,9 @@ def _new_campaign(name: str = "First campaign") -> Dict[str, Any]:
         "board": campaign_board.empty(),
         # Battles fought with the simulator and kept (world/campaign_battles.py).
         "battles": [],
+        # The living world's news the game master has told the players
+        # (world/living_world.py); everything else it reads is never saved.
+        "living": {"revealed": []},
         "created_at": now,
         "updated_at": now,
     }
@@ -131,6 +134,8 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
         value.get("territory"), _normalise_territory, MAX_TERRITORY)
     campaign["board"] = campaign_board.clean(value.get("board"))
     campaign["battles"] = campaign_battles.clean(value.get("battles"))
+    from .living_world import clean_living
+    campaign["living"] = clean_living(value.get("living"))
     # A region world's campaign table (world/region_table.py), once opened.
     table = _normalise_region_table(value.get("region_table"))
     if table:
@@ -840,7 +845,16 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
                                     if row["id"] != region_id]
         elif action == "advance_clock":
             days = int(_number(command.get("days"), -MAX_DAY, MAX_DAY, 1))
+            before = campaign["clock"]["day"]
             campaign["clock"]["day"] = _day(campaign["clock"]["day"] + days)
+            # The world moves with the clock: clocks tied to a war or a
+            # harvest move for the days that passed (never back).
+            if campaign["clock"]["day"] > before and any(
+                    (card.get("clock") or {}).get("driver") for card in campaign["board"]["cards"]):
+                from .living_world import drive_clocks
+                moved = drive_clocks(world_dir, campaign, before, campaign["clock"]["day"])
+                if moved:
+                    report = {"ticked": [row["title"] for row in moved], "moved": moved}
             # Each day on the clock is a day's supplies eaten (or, turning the
             # clock back, given back).
             for token in campaign["tokens"]:
@@ -878,6 +892,13 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
                                                 "played_on": command.get("played_on") or "",
                                                 "secrets": unfound}))
             campaign["sessions"] = sessions[-MAX_SESSIONS:]
+            # The new session opens with what changed in the world since
+            # the one before it began (world/living_world.py).
+            if ended:
+                report = {**(report or {}), "since": campaign["id"]}
+        elif action == "reveal_news":
+            from .living_world import reveal
+            reveal(campaign, command.get("news"), command.get("revealed", True))
         elif action == "save_session":
             session = _normalise_session(command.get("session") or {})
             campaign["sessions"] = [session if row["id"] == session["id"] else row
@@ -1047,13 +1068,32 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
         result["template"] = report["template"]
     elif report is not None and "battle_id" in report:
         result["battle_id"] = report["battle_id"]
-    elif report is not None and "ticked" in report:
-        result["clocks_ticked"] = report["ticked"]
+    elif report is not None and ("ticked" in report or "since" in report):
+        if "ticked" in report:
+            result["clocks_ticked"] = report["ticked"]
+        if report.get("moved"):
+            result["clocks_moved"] = report["moved"]
+        if report.get("since"):
+            result["since_last_session"] = _since_last_session(world_dir, result, report["since"])
     elif report is not None and "forage" in report:
         result["forage"] = report["forage"]
     elif report is not None:
         result["snapshot_report"] = report
     return result
+
+
+def _since_last_session(world_dir: str, result: Mapping[str, Any], campaign_id: str) -> Dict[str, Any] | None:
+    """The digest a new session opens with; None if the world cannot be read
+    (the session has started either way)."""
+    from .living_world import session_digest
+    from .ui_text import sidecars
+    campaign = next((row for row in result.get("campaigns") or [] if row["id"] == campaign_id), None)
+    if campaign is None:
+        return None
+    try:
+        return sidecars(session_digest(world_dir, campaign))
+    except (OSError, KeyError, LookupError, ValueError):
+        return None
 
 
 def _find_snapshot(campaign: Dict[str, Any],

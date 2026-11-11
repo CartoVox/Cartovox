@@ -372,6 +372,44 @@ def news_spread(world_dir: str, origin_id: str, start_day: int = 0, season: str 
     }
 
 
+def news_days_to(world_dir: str, place_id: str, origin_ids: List[str],
+                 season: str = "annual") -> Dict[str, tuple]:
+    """How many days word by courier takes to reach one town from each of
+    ``origin_ids``, and whether it comes by land or by sea: the news table's
+    search run from the town that hears, since a courier's roads, rivers and
+    sea lanes are the same both ways (world/living_world.py reads it for the
+    news a campaign's town has heard). A town word cannot reach is left out."""
+    spec = CARRIERS["news"]
+    catalog = travel_places(world_dir)
+    place = _origin(catalog, place_id)
+    by_id = {row["id"]: row for row in catalog["places"]}
+    try:
+        land = surface_for(world_dir, place_id, spec["mode"], season, catalog=catalog)
+    except ValueError:
+        land = None
+    sea = None
+    if "ship" in place["modes"]:
+        try:
+            sea = surface_for(world_dir, place_id, "ship", season, catalog=catalog)
+        except ValueError:
+            sea = None
+    out: Dict[str, tuple] = {}
+    for origin_id in origin_ids:
+        origin = by_id.get(origin_id)
+        if origin is None:
+            continue
+        days, by = (None, "land")
+        if land is not None:
+            days, _km = _arrival(land["days"], land["km"], origin, land["passable"], spec["mode"])
+        if sea is not None and "ship" in origin["modes"]:
+            sea_days, _sea_km = _arrival(sea["days"], sea["km"], origin, sea["passable"], "ship")
+            if sea_days is not None and (days is None or sea_days < days):
+                days, by = sea_days, "sea"
+        if days is not None:
+            out[origin_id] = (days * spec["slowing"], by)
+    return out
+
+
 def news_csv(result: Dict[str, Any]) -> str:
     out = io.StringIO()
     writer = csv.writer(out)

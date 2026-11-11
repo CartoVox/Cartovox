@@ -52,6 +52,9 @@ from studio_routes.society import (
 from studio_routes.calendars import (
     get_calendar_foundry, get_calendar_sheet, get_calendars, get_campaign_today,
 )
+from studio_routes.living_world import (
+    get_campaign_heard, get_campaign_living, get_campaign_market, get_campaign_since,
+)
 from studio_routes.map_measurements import (
     get_beacon_chain, get_map_measurements, get_terrain_profile, get_viewshed,
 )
@@ -323,6 +326,14 @@ WORLD_READ_ROUTES = (
     _world_route('/api/worlds/{world_id}/bestiary/range', 'bestiary/range', get_bestiary_range),
     _world_route("/api/worlds/{world_id}/campaigns/today", "campaigns/today",
                  get_campaign_today),
+    _world_route("/api/worlds/{world_id}/campaigns/living", "campaigns/living",
+                 get_campaign_living),
+    _world_route("/api/worlds/{world_id}/campaigns/heard", "campaigns/heard",
+                 get_campaign_heard),
+    _world_route("/api/worlds/{world_id}/campaigns/market", "campaigns/market",
+                 get_campaign_market),
+    _world_route("/api/worlds/{world_id}/campaigns/since", "campaigns/since",
+                 get_campaign_since),
     _world_route("/api/worlds/{world_id}/campaigns", "campaigns",
                  get_campaigns),
     _world_route("/api/worlds/{world_id}/hotspots", "hotspots", get_hotspots),

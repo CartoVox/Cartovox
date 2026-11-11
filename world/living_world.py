@@ -1,0 +1,962 @@
+"""The living world: what happens in a campaign's world while its clock runs.
+
+The campaign clock (world/campaign.py) counts days; this reads, for any span
+of them, what the world's own data says happened, the same every time it is
+asked:
+
+* **Wars** come from the realms' relations (world/diplomacy.py): two realms at
+  war send word of fighting every ``WAR_REPORT_DAYS`` from a town on the
+  border between them.
+* **Weather** is the seeded year's (world/weather_events.py): a storm that
+  comes near a town strikes it, a heatwave or cold snap grips the country
+  around one. Each campaign year is its own seeded year, the first being the
+  Weather Year panel's own, so the years differ the way real years do.
+* **Harvests** are reaped at each market on its hearth's harvest day
+  (world/calendar_designer.py ``hearth_seasons``). A heatwave, a cold snap or a
+  storm over its fields in the growing season, or a war its realm fights,
+  makes it a poor harvest; two of them make it fail.
+* **Creatures** of the bestiary (world/bestiary.py) are seen near the towns
+  inside their range, the more dangerous ones more often.
+
+News travels: a town hears of a thing on the day the news table's courier
+(world/travel_reach.py) brings it, a port by sea when that is sooner. Market
+prices (world/coinage.py) move with the season, a bad harvest, a blockade and
+a war. Rumours are drawn from what a town has heard and what is coming, and
+a session opens with what changed since the last one.
+
+All of it is the game master's: it is read, never saved, except the news the
+game master tells the players (the campaign's ``living.revealed``), which is
+all the players are ever shown. It is a storyteller's reading of the saved
+world, not a simulation of it.
+"""
+from __future__ import annotations
+
+import math
+import os
+import threading
+import zlib
+from collections import OrderedDict
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
+
+import numpy as np
+
+from .ui_text import Text, and_list
+
+#: How long a thing stays news: older than this, a town no longer speaks of it.
+LOOKBACK_DAYS = 60
+#: How often a war sends word from its border.
+WAR_REPORT_DAYS = 10
+#: The span in which a creature may be seen once.
+SIGHTING_DAYS = 7
+#: The chance in a hundred that a creature is seen in a span, by its danger (1 to 5).
+SIGHTING_CHANCE = {1: 20, 2: 30, 3: 40, 4: 50, 5: 60}
+#: A storm strikes a town it passes this near with at least this wind.
+STORM_TOWN_KM = 150.0
+STORM_NEWS_WIND = 20.0
+#: A heatwave or cold snap is news when it is this far from the usual (and a
+#: heatwave this hot).
+EXTREME_NEWS_C = 5.0
+HEAT_NEWS_PEAK_C = 30.0
+#: A heatwave spoils a harvest when it is this far from the usual for this
+#: many days; a cold snap in the growing season when it is this far.
+HARVEST_HEAT_C = 6.0
+HARVEST_HEAT_DAYS = 4
+HARVEST_COLD_C = 4.0
+#: A storm over a market's fields in its growing season, this near and this strong.
+STORM_FIELDS_KM = 200.0
+STORM_FIELDS_WIND = 25.0
+#: How far grain's price swings through the year, cheapest just after the harvest.
+SEASON_SWING = 0.12
+#: What a poor and a failed harvest do to the price of what the fields grow.
+HARVEST_PRICE = {"poor": 1.4, "failed": 2.0}
+#: What a blockade does to what comes from elsewhere, and to the rest.
+BLOCKADE_IMPORTS = 1.3
+BLOCKADE_LOCAL = 1.05
+#: What a war does to the price of what an army needs.
+WAR_PRICE = 1.25
+#: The most rows each list carries.
+MAX_HEARD = 30
+MAX_ROAD = 8
+MAX_DIGEST_EVENTS = 40
+MAX_REVEALED = 100
+
+#: What the fields grow, and what is brewed from it (at half the harvest's effect).
+FIELD_GOODS = frozenset({"grain", "rice", "fruit", "dates", "dairy", "livestock", "honey", "oil",
+                         "wine", "flax"})
+BREWED_GOODS = frozenset({"beer", "cider", "rice_wine", "mead", "spirits"})
+WAR_GOODS = frozenset({"iron", "steel", "bronze", "horses", "hides", "timber", "saltpetre"})
+#: What a traveller pays follows the price of grain.
+TIER_RANK = {"Capital": 0, "Regional centre": 1, "Town": 2}
+
+KIND_LABELS = {"war": Text("War"), "storm": Text("Storm"), "heatwave": Text("Heatwave"),
+               "cold_snap": Text("Cold snap"), "harvest": Text("Harvest"), "sighting": Text("Sighting")}
+
+
+def _hash(*parts: Any) -> int:
+    return zlib.crc32(":".join(str(part) for part in parts).encode("utf-8"))
+
+
+def _km(lat: float, lon: float, lats: np.ndarray, lons: np.ndarray, radius_km: float) -> np.ndarray:
+    lat1, lat2 = math.radians(lat), np.radians(lats)
+    dlat = lat2 - lat1
+    dlon = np.radians(lons) - math.radians(lon)
+    a = np.sin(dlat / 2) ** 2 + math.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2) ** 2
+    return 2 * radius_km * np.arcsin(np.sqrt(np.clip(a, 0.0, 1.0)))
+
+
+def _stamp(world_dir: str, names: Iterable[str]) -> tuple:
+    out = [os.path.realpath(world_dir)]
+    for name in names:
+        try:
+            out.append(os.stat(os.path.join(world_dir, name)).st_mtime_ns)
+        except OSError:
+            out.append(None)
+    return tuple(out)
+
+
+_LOCK = threading.Lock()
+_FACTS: "OrderedDict[tuple, Facts]" = OrderedDict()
+_WEATHER: "OrderedDict[tuple, Dict[str, Any]]" = OrderedDict()
+FACT_FILES = ("world_summary.json", "world_lore.json", "world_data.npz", "bestiary.json", "world_config.json")
+
+
+class Facts:
+    """What the living world reads from a saved world, loaded once."""
+
+    def __init__(self, world_dir: str):
+        from .campaign import world_calendar
+        from .manifest import read_json
+        from .travel_inputs import travel_places
+        self.dir = world_dir
+        summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+        config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+        self.seed = int(config.get("seed") or summary.get("seed") or 0)
+        self.radius_km = float((summary.get("planet") or {}).get("radius_km") or config.get("radius_km") or 6371.0)
+        self.calendar = world_calendar(world_dir)
+        self.year_days = float((self.calendar or {}).get("year", {}).get("days") or 365.0)
+        self.places = [row for row in travel_places(world_dir)["places"]]
+        self.by_id = {row["id"]: row for row in self.places}
+        self.lats = np.array([row["lat"] for row in self.places], dtype=float)
+        self.lons = np.array([row["lon"] for row in self.places], dtype=float)
+        self.rank = np.array([TIER_RANK.get(row.get("tier"), 3) for row in self.places])
+        # Realms by lore id (realm_3) and by the map's key (C3), which the
+        # campaign's territory and the board's links name them by.
+        self.realms = {str(row["id"]): str(row.get("name") or row["id"]) for row in lore.get("realms") or []
+                       if isinstance(row, Mapping) and row.get("id")}
+        self.realm_towns: Dict[str, List[str]] = {}
+        self.realm_of: Dict[str, str] = {}
+        for realm_id, rows in (lore.get("realm_settlements") or {}).items():
+            ids = [str(row.get("id")) for row in rows or [] if isinstance(row, Mapping) and row.get("id") in self.by_id]
+            self.realm_towns[str(realm_id)] = ids
+            for place_id in ids:
+                self.realm_of[place_id] = str(realm_id)
+        self.wars = sorted({tuple(sorted((str(pair["a"]), str(pair["b"]))))
+                            for pair in (lore.get("diplomacy") or {}).get("pairs") or []
+                            if isinstance(pair, Mapping) and pair.get("stance") == "war"
+                            and str(pair.get("a")) in self.realms and str(pair.get("b")) in self.realms})
+        self.enemies: Dict[str, List[str]] = {}
+        for a, b in self.wars:
+            self.enemies.setdefault(a, []).append(b)
+            self.enemies.setdefault(b, []).append(a)
+        self.frontiers = {pair: self._frontier(*pair) for pair in self.wars}
+        self.markets: Dict[str, Dict[str, Any]] = {}
+        self.market_of: Dict[str, str] = {}
+        for row in lore.get("markets") or []:
+            if not isinstance(row, Mapping) or not row.get("id") or row.get("lat") is None:
+                continue
+            market = {"id": str(row["id"]), "name": str(row.get("name") or row["id"]),
+                      "settlement": str(row.get("settlement") or ""), "realm_id": str(row.get("realm_id") or ""),
+                      "port": bool(row.get("port")), "lat": float(row["lat"]), "lon": float(row["lon"])}
+            self.markets[market["id"]] = market
+            for place_id in [market["settlement"], *[str(town) for town in row.get("towns") or []]]:
+                self.market_of.setdefault(place_id, market["id"])
+        # A realm whose markets reach the sea can blockade an enemy's ports.
+        seafaring = {market["realm_id"] for market in self.markets.values() if market["port"]}
+        for market in self.markets.values():
+            market["blockaded_by"] = [enemy for enemy in self.enemies.get(market["realm_id"], [])
+                                      if market["port"] and enemy in seafaring]
+            market.update(self._season(market))
+        self.creatures = self._creatures()
+
+    def _frontier(self, a: str, b: str, pairs: int = 4) -> List[str]:
+        """The towns nearest the border between two realms, either side."""
+        ours, theirs = self.realm_towns.get(a) or [], self.realm_towns.get(b) or []
+        if not ours or not theirs:
+            return [place for place in (ours[:1] + theirs[:1])]
+        their_lats = np.array([self.by_id[place]["lat"] for place in theirs])
+        their_lons = np.array([self.by_id[place]["lon"] for place in theirs])
+        best = []
+        for place in ours:
+            row = self.by_id[place]
+            distance = _km(row["lat"], row["lon"], their_lats, their_lons, self.radius_km)
+            index = int(np.argmin(distance))
+            best.append((float(distance[index]), place, theirs[index]))
+        best.sort()
+        out: List[str] = []
+        for _distance, here, there in best[:pairs]:
+            for place in (here, there):
+                if place not in out:
+                    out.append(place)
+        return out
+
+    def _season(self, market: Mapping[str, Any]) -> Dict[str, Any]:
+        """When the market's fields are sown and reaped."""
+        hearth = None
+        if self.calendar:
+            from .calendar_designer import hearth_seasons
+            try:
+                hearth = hearth_seasons(self.dir, market["lat"], market["lon"], self.calendar)
+            except Exception:  # noqa: BLE001 - a hearth reading is a refinement
+                hearth = None
+        if hearth:
+            return {"harvest_day": float(hearth["harvest_day"]),
+                    "growing_days": max(30.0, float(hearth["growing_days"]) * 0.8)}
+        # Fields that grow all year, or a world without a weather year: the
+        # harvest comes in at the autumn equinox of the market's hemisphere.
+        autumn = self.year_days / 2.0 if market["lat"] >= 0 else 0.0
+        return {"harvest_day": autumn, "growing_days": self.year_days / 3.0}
+
+    def _creatures(self) -> List[Dict[str, Any]]:
+        """The bestiary's creatures, each with the towns inside its range."""
+        from .bestiary import IN_RANGE, World, read, suitability
+        try:
+            creatures = read(self.dir)["creatures"]
+        except (OSError, ValueError):
+            return []
+        if not creatures or not os.path.exists(os.path.join(self.dir, "world_data.npz")):
+            return []
+        world = World(self.dir)
+        cells = [world.cell(row["lat"], row["lon"]) for row in self.places]
+        out = []
+        for creature in creatures:
+            fit = suitability(world, creature)
+            towns = [row["id"] for row, cell in zip(self.places, cells) if fit[cell] >= IN_RANGE]
+            if towns:
+                out.append({"id": creature["id"], "name": creature["name"], "danger": int(creature["danger"]),
+                            "towns": towns})
+        return out
+
+    def nearest(self, lat: float, lon: float) -> Optional[Dict[str, Any]]:
+        if not self.places:
+            return None
+        return self.places[int(np.argmin(_km(lat, lon, self.lats, self.lons, self.radius_km)))]
+
+    def realm_key(self, realm_id: str) -> str:
+        return f"C{realm_id.split('_', 1)[1]}" if realm_id.startswith("realm_") else realm_id
+
+    def realm_id(self, key: Any) -> str:
+        key = str(key or "")
+        return f"realm_{key[1:]}" if key[:1] == "C" and key[1:].isdigit() else key
+
+
+def facts(world_dir: str) -> Facts:
+    """The world's facts, read once while its saved files stay as they are."""
+    key = _stamp(world_dir, FACT_FILES)
+    with _LOCK:
+        if key in _FACTS:
+            _FACTS.move_to_end(key)
+            return _FACTS[key]
+    found = Facts(world_dir)
+    with _LOCK:
+        _FACTS[key] = found
+        while len(_FACTS) > 2:
+            _FACTS.popitem(last=False)
+    return found
+
+
+# ---------------------------------------------------------------------------
+# A year's weather
+# ---------------------------------------------------------------------------
+
+def weather_seed(world_dir: str, year_index: int) -> int:
+    """The seed of a campaign year's weather: the Weather Year panel's own
+    seed for the first year, the next seed for each year after it."""
+    from .weather_sheet import resolve_weather_options
+    try:
+        base = int(resolve_weather_options(world_dir)["seed"])
+    except (TypeError, ValueError, OSError):
+        base = facts(world_dir).seed
+    return base + int(year_index)
+
+
+def year_weather(world_dir: str, year_index: int) -> Optional[Dict[str, Any]]:
+    """One campaign year's storms and extremes, or None for a world that kept no weather year."""
+    from .weather_sheet import sheet_path
+    seed = weather_seed(world_dir, year_index)
+    key = (*_stamp(world_dir, ("world_data.npz",)), _stamp(os.path.dirname(sheet_path(world_dir)) or world_dir,
+                                                          (os.path.basename(sheet_path(world_dir)),)), seed)
+    with _LOCK:
+        if key in _WEATHER:
+            _WEATHER.move_to_end(key)
+            return _WEATHER[key]
+    try:
+        from .weather_events import weather_events
+        drawn = weather_events(world_dir, seed=seed)
+        found = {"seed": seed, "storms": list(drawn.get("events") or []),
+                 "extremes": list((drawn.get("extremes") or {}).get("events") or [])}
+    except Exception:  # noqa: BLE001 - weather is one source among several
+        found = None
+    with _LOCK:
+        _WEATHER[key] = found
+        while len(_WEATHER) > 4:
+            _WEATHER.popitem(last=False)
+    return found
+
+
+def storm_field(world_dir: str, year_index: int):
+    """The year's storms ready for the Today card's lookups (world/weather_route.py)."""
+    from .weather_route import StormField
+    weather = year_weather(world_dir, year_index)
+    if weather is None:
+        return None
+    if "_field" not in weather:
+        weather["_field"] = StormField(weather["storms"])
+    return weather["_field"]
+
+
+# ---------------------------------------------------------------------------
+# What happened
+# ---------------------------------------------------------------------------
+
+def _clock(campaign: Mapping[str, Any]) -> Tuple[int, float]:
+    clock = campaign.get("clock") or {}
+    return int(clock.get("day") or 0), float(clock.get("start_day_of_year") or 0.0)
+
+
+def _event(kind: str, day: int, place: Mapping[str, Any], text: Text, key: str, severity: int = 1,
+           **extra: Any) -> Dict[str, Any]:
+    return {"id": f"{kind}:{key}:{day}", "kind": kind, "day": int(day), "place": place["id"],
+            "place_name": place["name"], "realm": place.get("realm") or "", "lat": place["lat"],
+            "lon": place["lon"], "text": text, "severity": severity, **extra}
+
+
+def _year_span(start: float, first: int, last: int, year_days: float) -> range:
+    return range(int(math.floor((start + first) / year_days)), int(math.floor((start + last) / year_days)) + 1)
+
+
+def _weather_events(world: Facts, start: float, first: int, last: int) -> List[Dict[str, Any]]:
+    """Storms that strike towns, and heatwaves and cold snaps that grip them."""
+    out = []
+    for year_index in _year_span(start, first, last, world.year_days):
+        weather = year_weather(world.dir, year_index)
+        if weather is None:
+            continue
+        offset = year_index * world.year_days - start
+        for storm in weather["storms"]:
+            for point in storm.get("track") or []:
+                day = int(math.floor(offset + float(point["day"])))
+                if day > last:
+                    break
+                if float(point["wind"]) < STORM_NEWS_WIND:
+                    continue
+                distance = _km(float(point["lat"]), float(point["lon"]), world.lats, world.lons, world.radius_km)
+                index = int(np.argmin(distance))
+                if distance[index] > STORM_TOWN_KM:
+                    continue
+                if day >= first:
+                    place = world.places[index]
+                    name = storm.get("name") or Text("A storm")
+                    out.append(_event("storm", day, place, Text(
+                        "{storm}, a {category}, strikes near {town} with winds of {wind} m/s.", storm=name,
+                        category=Text(str(storm.get("category") or storm.get("kind") or "storm")),
+                        town=place["name"], wind=round(float(point["wind"]))), f"{year_index}:{storm['id']}",
+                        2 if float(point["wind"]) >= 33 else 1))
+                break
+        for extreme in weather["extremes"]:
+            if extreme.get("kind") not in ("heatwave", "cold_snap"):
+                continue
+            if abs(float(extreme.get("anomaly_c") or 0.0)) < EXTREME_NEWS_C:
+                continue
+            if extreme["kind"] == "heatwave" and float(extreme.get("peak_c") or 0.0) < HEAT_NEWS_PEAK_C:
+                continue
+            day = int(math.floor(offset + float(extreme["start_day"])))
+            if not first <= day <= last:
+                continue
+            distance = _km(float(extreme["lat"]), float(extreme["lon"]), world.lats, world.lons, world.radius_km)
+            inside = np.nonzero(distance <= float(extreme.get("radius_km") or 0.0))[0]
+            if inside.size == 0:
+                continue
+            # The largest town gripped, the nearest of them to the heart of it.
+            index = int(min(inside, key=lambda item: (world.rank[item], distance[item])))
+            place = world.places[index]
+            text = (Text("A heatwave grips the country around {town}: {peak} °C.", town=place["name"],
+                         peak=round(float(extreme.get("peak_c") or 0.0)))
+                    if extreme["kind"] == "heatwave" else
+                    Text("A cold snap grips the country around {town}: {low} °C.", town=place["name"],
+                         low=round(float(extreme.get("low_c") or 0.0))))
+            out.append(_event(extreme["kind"], day, place, text, f"{year_index}:{extreme['id']}",
+                              2 if abs(float(extreme.get("anomaly_c") or 0.0)) >= 8 else 1,
+                              towns=int(inside.size)))
+    return out
+
+
+def harvest(world: Facts, market: Mapping[str, Any], year_index: int) -> Dict[str, Any]:
+    """How a market's harvest of one campaign year came in, and why."""
+    weather = year_weather(world.dir, year_index)
+    reap = float(market["harvest_day"])
+    sow = reap - float(market["growing_days"])
+    why: List[Text] = []
+
+    def growing(day: float) -> bool:
+        # The growing season may run over the year's end.
+        return (float(day) - sow) % world.year_days <= reap - sow
+
+    if weather is not None:
+        for extreme in weather["extremes"]:
+            if extreme.get("kind") not in ("heatwave", "cold_snap") or not growing(extreme["start_day"]):
+                continue
+            strength = abs(float(extreme.get("anomaly_c") or 0.0))
+            if (strength < HARVEST_HEAT_C or int(extreme.get("days") or 0) < HARVEST_HEAT_DAYS
+                    if extreme["kind"] == "heatwave" else strength < HARVEST_COLD_C):
+                continue
+            distance = float(_km(market["lat"], market["lon"], np.array([extreme["lat"]]),
+                                 np.array([extreme["lon"]]), world.radius_km)[0])
+            reason = (Text("a heatwave in the growing season") if extreme["kind"] == "heatwave"
+                      else Text("a cold snap in the growing season"))
+            if distance <= float(extreme.get("radius_km") or 0.0) and reason not in why:
+                why.append(reason)
+        for storm in weather["storms"]:
+            points = [point for point in storm.get("track") or []
+                      if float(point["wind"]) >= STORM_FIELDS_WIND and growing(point["day"])]
+            if not points:
+                continue
+            distance = _km(market["lat"], market["lon"], np.array([point["lat"] for point in points]),
+                           np.array([point["lon"] for point in points]), world.radius_km)
+            if float(distance.min()) <= STORM_FIELDS_KM:
+                why.append(Text("{storm} over the fields", storm=storm.get("name") or Text("a storm")))
+                break
+    if world.enemies.get(market["realm_id"]):
+        why.append(Text("the war"))
+    verdict = "good" if not why else "poor" if len(why) == 1 else "failed"
+    day = int(math.floor(year_index * world.year_days + reap))
+    return {"market": market["id"], "verdict": verdict, "why": why, "absolute_day": day}
+
+
+def _harvest_events(world: Facts, start: float, first: int, last: int) -> List[Dict[str, Any]]:
+    out = []
+    for year_index in _year_span(start, first, last, world.year_days):
+        for market in world.markets.values():
+            reaped = harvest(world, market, year_index)
+            day = int(reaped["absolute_day"] - math.floor(start))
+            if reaped["verdict"] == "good" or not first <= day <= last:
+                continue
+            place = world.by_id.get(market["settlement"]) or {
+                "id": market["settlement"], "name": market["name"], "lat": market["lat"], "lon": market["lon"]}
+            text = (Text("The harvest fails at {market}: {why}.", market=market["name"], why=and_list(reaped["why"]))
+                    if reaped["verdict"] == "failed" else
+                    Text("A poor harvest at {market}: {why}.", market=market["name"], why=and_list(reaped["why"])))
+            out.append(_event("harvest", day, place, text, f"{year_index}:{market['id']}",
+                              2 if reaped["verdict"] == "failed" else 1, market=market["id"],
+                              verdict=reaped["verdict"]))
+    return out
+
+
+def _war_events(world: Facts, first: int, last: int) -> List[Dict[str, Any]]:
+    out = []
+    for pair in world.wars:
+        frontier = world.frontiers.get(pair) or []
+        if not frontier:
+            continue
+        shift = _hash(world.seed, "war", *pair) % WAR_REPORT_DAYS
+        for period in range(max(0, (first - shift) // WAR_REPORT_DAYS), (last - shift) // WAR_REPORT_DAYS + 1):
+            day = period * WAR_REPORT_DAYS + shift
+            if not first <= day <= last:
+                continue
+            place = world.by_id[frontier[_hash(world.seed, "front", *pair, period) % len(frontier)]]
+            out.append(_event("war", day, place, Text(
+                "Fighting between {a} and {b} near {town}.", a=world.realms[pair[0]], b=world.realms[pair[1]],
+                town=place["name"]), "|".join(pair), 2, realms=[world.realm_key(realm) for realm in pair]))
+    return out
+
+
+def _sightings(world: Facts, first: int, last: int) -> List[Dict[str, Any]]:
+    out = []
+    for creature in world.creatures:
+        for period in range(max(0, first // SIGHTING_DAYS), last // SIGHTING_DAYS + 1):
+            draw = _hash(world.seed, "seen", creature["id"], period)
+            if draw % 100 >= SIGHTING_CHANCE.get(creature["danger"], 30):
+                continue
+            day = period * SIGHTING_DAYS + (draw // 100) % SIGHTING_DAYS
+            if not first <= day <= last:
+                continue
+            place = world.by_id[creature["towns"][(draw // 1000) % len(creature["towns"])]]
+            out.append(_event("sighting", day, place, Text("{creature} seen near {town}.", creature=creature["name"],
+                                                           town=place["name"]), creature["id"],
+                              2 if creature["danger"] >= 4 else 1, creature=creature["id"]))
+    return out
+
+
+def events(world_dir: str, campaign: Mapping[str, Any], first: int, last: int) -> List[Dict[str, Any]]:
+    """Everything that happened in the world between two campaign days, in order."""
+    world = facts(world_dir)
+    _day, start = _clock(campaign)
+    first, last = max(0, int(first)), int(last)
+    if last < first:
+        return []
+    found = (_war_events(world, first, last) + _weather_events(world, start, first, last)
+             + _harvest_events(world, start, first, last) + _sightings(world, first, last))
+    found.sort(key=lambda row: (row["day"], row["kind"], row["id"]))
+    label = date_label(world_dir, campaign)
+    for row in found:
+        row["date"] = label(row["day"])
+        row["kind_label"] = KIND_LABELS[row["kind"]]
+    return found
+
+
+def date_label(world_dir: str, campaign: Mapping[str, Any]):
+    """A campaign day as the campaign's clock writes it."""
+    from .campaign import campaign_calendar, clock_label
+    world = facts(world_dir)
+    design = campaign_calendar(world_dir, campaign, world.calendar)
+    _day, start = _clock(campaign)
+    return lambda day: clock_label(world.calendar, {"day": day, "start_day_of_year": start}, design)
+
+
+def festivals(world_dir: str, campaign: Mapping[str, Any], first: int, last: int) -> List[Dict[str, Any]]:
+    """The feasts the campaign's calendar keeps between two campaign days."""
+    from .campaign import campaign_calendar
+    world = facts(world_dir)
+    design = campaign_calendar(world_dir, campaign, world.calendar)
+    if design is None:
+        return []
+    from .calendar_designer import civil_date
+    _day, start = _clock(campaign)
+    out = []
+    for day in range(max(0, int(first)), int(last) + 1):
+        date = civil_date(design, world.calendar, start + day)
+        out += [{"day": day, "name": name, "date": date["text"]} for name in date.get("festivals") or []]
+    return out
+
+
+# ---------------------------------------------------------------------------
+# What a town has heard
+# ---------------------------------------------------------------------------
+
+def place_for(world_dir: str, campaign: Mapping[str, Any], place_id: Any = None) -> Optional[Dict[str, Any]]:
+    """The town asked for, or the one nearest the party token."""
+    world = facts(world_dir)
+    if place_id:
+        place = world.by_id.get(str(place_id))
+        if place is None:
+            raise KeyError("No town of this world has that id")
+        return place
+    from .campaign_today import _party
+    party = _party(campaign)
+    return world.nearest(float(party["lat"]), float(party["lon"])) if party else None
+
+
+def heard(world_dir: str, campaign: Mapping[str, Any], place_id: Any = None,
+          day: Optional[int] = None) -> Dict[str, Any]:
+    """What a town has heard by a campaign day (today by default), newest
+    first, and the word still on the road to it."""
+    from .travel_reach import news_days_to
+    world = facts(world_dir)
+    today = _clock(campaign)[0] if day is None else int(day)
+    place = place_for(world_dir, campaign, place_id)
+    out: Dict[str, Any] = {"place": None, "day": today, "heard": [], "on_the_road": []}
+    if place is None:
+        out["note"] = Text("Place a party token on the map to hear the news where it stands.")
+        return out
+    out["place"] = {key: place.get(key) for key in ("id", "name", "realm", "lat", "lon", "tier")}
+    found = [row for row in events(world_dir, campaign, today - LOOKBACK_DAYS, today + LOOKBACK_DAYS // 2)]
+    roads = news_days_to(world_dir, place["id"], sorted({row["place"] for row in found if row["place"] != place["id"]}))
+    label = date_label(world_dir, campaign)
+    for row in found:
+        if row["place"] == place["id"]:
+            days, by = 0.0, "here"
+        elif roads.get(row["place"]):
+            days, by = roads[row["place"]]
+        else:
+            continue
+        arrives = row["day"] + int(math.ceil(days))
+        if row["day"] > today:
+            continue
+        item = {**row, "heard_day": arrives, "heard_date": label(arrives), "days_on_road": round(days, 1), "by": by}
+        (out["heard"] if arrives <= today else out["on_the_road"]).append(item)
+    out["heard"].sort(key=lambda row: (-row["heard_day"], -row["severity"], row["id"]))
+    out["on_the_road"].sort(key=lambda row: (row["heard_day"], row["id"]))
+    out["heard"] = out["heard"][:MAX_HEARD]
+    out["on_the_road"] = out["on_the_road"][:MAX_ROAD]
+    revealed = {row["id"] for row in (campaign.get("living") or {}).get("revealed") or []}
+    for row in out["heard"] + out["on_the_road"]:
+        row["revealed"] = row["id"] in revealed
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Markets
+# ---------------------------------------------------------------------------
+
+def _last_harvest(world: Facts, market: Mapping[str, Any], absolute: float) -> Tuple[int, float]:
+    """The campaign year index of the latest harvest on or before a day, and the days since it."""
+    reap = float(market["harvest_day"])
+    year_index = int(math.floor((absolute - reap) / world.year_days))
+    return year_index, absolute - (year_index * world.year_days + reap)
+
+
+def _price_moves(world_dir: str, campaign: Mapping[str, Any], market_id: str,
+                day: Optional[int] = None) -> Dict[str, Any]:
+    """What moves a market's prices on a campaign day: a factor per good and why."""
+    world = facts(world_dir)
+    market = world.markets.get(str(market_id))
+    if market is None:
+        raise KeyError("No market of this world has that id")
+    today, start = _clock(campaign)
+    today = today if day is None else int(day)
+    absolute = start + today
+    year_index, since = _last_harvest(world, market, absolute)
+    reaped = harvest(world, market, year_index)
+    # Cheapest just after the harvest, dearest just before the next.
+    season = 1.0 + SEASON_SWING * (2.0 * min(1.0, since / world.year_days) - 1.0)
+    crops = HARVEST_PRICE.get(reaped["verdict"], 1.0)
+    reasons = {"season": (Text("just after the harvest") if since < world.year_days / 3
+                          else Text("before the harvest") if since > 2 * world.year_days / 3 else None),
+               "harvest": (Text("the harvest failed") if reaped["verdict"] == "failed"
+                           else Text("the harvest was poor") if reaped["verdict"] == "poor" else None),
+               "blockade": (Text("blockaded by {enemy}", enemy=and_list([world.realms[realm]
+                                                                       for realm in market["blockaded_by"]]))
+                            if market["blockaded_by"] else None),
+               "war": (Text("the war") if world.enemies.get(market["realm_id"]) else None)}
+
+    def factor(good: str, made_here: bool) -> Tuple[float, List[Text]]:
+        pushes: List[Tuple[float, Optional[Text]]] = []
+        if good in FIELD_GOODS or good in BREWED_GOODS:
+            pushes.append((season, reasons["season"]))
+            if crops > 1.0:
+                pushes.append((crops if good in FIELD_GOODS else 1.0 + (crops - 1.0) / 2.0, reasons["harvest"]))
+        if market["blockaded_by"]:
+            pushes.append((BLOCKADE_LOCAL if made_here else BLOCKADE_IMPORTS, reasons["blockade"]))
+        if reasons["war"] and good in WAR_GOODS:
+            pushes.append((WAR_PRICE, reasons["war"]))
+        value = math.prod(push for push, _reason in pushes)
+        # The reasons are the ones that push the price the way it went.
+        why = [reason for push, reason in pushes
+               if reason is not None and abs(push - 1.0) >= 0.04 and (push > 1.0) == (value > 1.0)]
+        return round(value, 3), why
+
+    return {"market": {key: market[key] for key in ("id", "name", "port", "realm_id")},
+            "day": today, "harvest": {"verdict": reaped["verdict"], "why": reaped["why"],
+                                      "days_ago": int(since)},
+            "factor": factor, "grain": factor("grain", True)}
+
+
+def market_today(world_dir: str, campaign: Mapping[str, Any], market_id: Any = None,
+                 day: Optional[int] = None, place_id: Any = None) -> Dict[str, Any]:
+    """A market's price list on a campaign day: every good and every
+    traveller's cost in the realm's coins, before and now, and why it moved."""
+    from .coinage import in_coins, price_list
+    world = facts(world_dir)
+    if not market_id:
+        place = place_for(world_dir, campaign, place_id)
+        market_id = world.market_of.get(place["id"]) if place else None
+        if market_id is None:
+            raise LookupError("No market trades with the town where the party stands")
+    sheet = price_list(world_dir, str(market_id))
+    moves = _price_moves(world_dir, campaign, str(market_id), day)
+    coins = sheet["coinage"]["coins"]
+    goods, costs = [], []
+    for row in sheet["goods"]:
+        made_here = row["from"] in ("", sheet["market"]["name"])
+        value, why = moves["factor"](row["id"], made_here)
+        goods.append({**row, "base_price": row["price"], "factor": value, "why": why,
+                      "price": in_coins(row["amount"] * value, coins), "amount": round(row["amount"] * value)})
+    grain, grain_why = moves["grain"]
+    for row in sheet["costs"]:
+        # Board, lodging and a day's hire follow the price of grain; passage by
+        # ship pays the blockade's toll too.
+        value, why = (grain, grain_why) if not str(row["id"]).startswith("passage:") else moves["factor"]("", False)
+        costs.append({**row, "base_price": row["price"], "factor": value, "why": why,
+                      "price": in_coins(row["amount"] * value, coins), "amount": round(row["amount"] * value)})
+    movers = sorted((row for row in goods if abs(row["factor"] - 1.0) >= 0.1),
+                    key=lambda row: (-abs(row["factor"] - 1.0), row["label"]))
+    return {"market": sheet["market"], "coinage": sheet["coinage"], "day": moves["day"],
+            "date": date_label(world_dir, campaign)(moves["day"]), "harvest": moves["harvest"],
+            "goods": goods, "costs": costs, "movers": _movers(movers)[:6],
+            "basis": sheet["basis"], "caveat": sheet["caveat"]}
+
+
+def _movers(rows: List[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """The goods whose prices moved, the ones moved alike and for the same
+    reasons said together, the most moved first."""
+    groups: "OrderedDict[tuple, List[Mapping[str, Any]]]" = OrderedDict()
+    for row in rows:
+        percent = round((row["factor"] - 1.0) * 100)
+        groups.setdefault((percent, tuple(str(reason) for reason in row["why"])), []).append(row)
+    out = []
+    for (percent, _why), members in groups.items():
+        why = and_list(members[0]["why"])
+        labels = [row["label"] for row in members]
+        labels[0] = labels[0][:1].upper() + labels[0][1:]
+        goods = names = (labels[0] if len(labels) == 1 else
+                         Text("{first} and {second}", first=", ".join(labels[:-1]), second=labels[-1]))
+        if len(members) == 1:
+            text = (Text("{good} costs {percent}% more: {why}.", good=goods, percent=percent, why=why) if percent > 0
+                    else Text("{good} costs {percent}% less: {why}.", good=goods, percent=-percent, why=why))
+        else:
+            text = (Text("{goods} cost {percent}% more: {why}.", goods=names, percent=percent, why=why) if percent > 0
+                    else Text("{goods} cost {percent}% less: {why}.", goods=names, percent=-percent, why=why))
+        out.append({"percent": percent, "why": members[0]["why"], "text": text,
+                    "goods": [{"id": row["id"], "label": row["label"], "price": row["price"],
+                               "base_price": row["base_price"]} for row in members]})
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Rumours
+# ---------------------------------------------------------------------------
+
+def rumours(world_dir: str, campaign: Mapping[str, Any], place_id: Any = None,
+            day: Optional[int] = None, count: int = 6) -> List[Dict[str, Any]]:
+    """What folk in a town are saying, from the world as it stands: the news
+    it has heard, the feasts ahead, its market, its realm's wars, the
+    creatures of its country and the weather coming."""
+    world = facts(world_dir)
+    today = _clock(campaign)[0] if day is None else int(day)
+    place = place_for(world_dir, campaign, place_id)
+    if place is None:
+        return []
+    out: List[Dict[str, Any]] = []
+
+    def add(kind: str, text: Text) -> None:
+        out.append({"kind": kind, "text": text})
+
+    news = heard(world_dir, campaign, place["id"], today)
+    for row in news["heard"][:3]:
+        add("news", row["text"])
+    for feast in festivals(world_dir, campaign, today + 1, today + 14)[:2]:
+        add("festival", Text("The feast of {name} is {count} days away, and {town} is making ready.",
+                             name=feast["name"], count=feast["day"] - today, town=place["name"]))
+    market_id = world.market_of.get(place["id"])
+    if market_id:
+        moves = _price_moves(world_dir, campaign, market_id, today)
+        grain, why = moves["grain"]
+        if grain >= 1.2:
+            add("market", Text("Bread is dear at {market}: {why}.", market=world.markets[market_id]["name"],
+                               why=and_list(why)))
+        elif grain <= 0.92:
+            add("market", Text("Bread is cheap at {market} this season.", market=world.markets[market_id]["name"]))
+        if world.markets[market_id]["blockaded_by"]:
+            add("market", Text("Ships of {enemy} lie off the coast; little comes into {market} by sea.",
+                               enemy=and_list([world.realms[realm] for realm in world.markets[market_id]["blockaded_by"]]),
+                               market=world.markets[market_id]["name"]))
+    realm = world.realm_of.get(place["id"])
+    for enemy in (world.enemies.get(realm) or [])[:2]:
+        add("war", Text("{realm} is at war with {enemy}, and there is talk of levies.",
+                        realm=world.realms[realm], enemy=world.realms[enemy]))
+    for creature in world.creatures:
+        if place["id"] in creature["towns"]:
+            add("creature", Text("Folk around {town} tell of a {creature} in the wild country.",
+                                 town=place["name"], creature=creature["name"]))
+    _day, start = _clock(campaign)
+    field = storm_field(world_dir, int(math.floor((start + today) / world.year_days)))
+    if field is not None:
+        for ahead in range(1, 6):
+            absolute = start + today + ahead
+            if field.near(absolute % world.year_days, place["lat"], place["lon"], world.year_days, world.radius_km):
+                add("weather", Text("Old hands say a storm is coming within the week."))
+                break
+    # A few of each kind, the same ones all day: the day picks which.
+    kinds: Dict[str, List[Dict[str, Any]]] = {}
+    for row in out:
+        kinds.setdefault(row["kind"], []).append(row)
+    chosen: List[Dict[str, Any]] = []
+    while len(chosen) < count and any(kinds.values()):
+        for kind in list(kinds):
+            if kinds[kind] and len(chosen) < count:
+                rows = kinds[kind]
+                chosen.append(rows.pop(_hash(world.seed, place["id"], today, kind, len(rows)) % len(rows)))
+    return chosen
+
+
+# ---------------------------------------------------------------------------
+# Faction clocks moved by the world
+# ---------------------------------------------------------------------------
+
+DRIVER_KINDS = ("war", "famine")
+
+
+def driver_ticks(world_dir: str, campaign: Mapping[str, Any], driver: Mapping[str, Any],
+                 first: int, last: int) -> Tuple[int, List[Text]]:
+    """How many segments a driven clock moves for days ``first`` (after it)
+    to ``last``: once every ``every_days`` while its realm is at war, or once
+    for each poor harvest (twice for a failed one) at its market or its
+    realm's markets."""
+    world = facts(world_dir)
+    if last <= first:
+        return 0, []
+    if driver["kind"] == "war":
+        realm = world.realm_id(driver.get("realm"))
+        if not world.enemies.get(realm):
+            return 0, []
+        every = int(driver.get("every_days") or 7)
+        ticks = last // every - first // every
+        enemies = and_list([world.realms[enemy] for enemy in world.enemies[realm]])
+        return ticks, ([Text("{realm} is at war with {enemy}", realm=world.realms[realm], enemy=enemies)]
+                       if ticks else [])
+    markets = ([str(driver["market"])] if driver.get("market") else
+               [market_id for market_id, market in world.markets.items()
+                if market["realm_id"] == world.realm_id(driver.get("realm"))])
+    ticks, why = 0, []
+    for row in _harvest_events(world, _clock(campaign)[1], first + 1, last):
+        if row["market"] in markets:
+            ticks += 2 if row["verdict"] == "failed" else 1
+            why.append(row["text"])
+    return ticks, why
+
+
+def drive_clocks(world_dir: str, campaign: Dict[str, Any], first: int, last: int) -> List[Dict[str, Any]]:
+    """Move every clock tied to the world for the days the clock just ran;
+    the cards moved. The board is changed in place."""
+    moved = []
+    for card in (campaign.get("board") or {}).get("cards") or []:
+        clock = card.get("clock")
+        if not clock or not clock.get("driver") or clock["filled"] >= clock["segments"]:
+            continue
+        ticks, why = driver_ticks(world_dir, campaign, clock["driver"], first, last)
+        if ticks:
+            step = min(ticks, clock["segments"] - clock["filled"])
+            clock["filled"] += step
+            moved.append({"card": card["id"], "title": card["title"], "step": step, "why": why[:3],
+                          "full": clock["filled"] >= clock["segments"]})
+    return moved
+
+
+# ---------------------------------------------------------------------------
+# Since the last session
+# ---------------------------------------------------------------------------
+
+def since(world_dir: str, campaign: Mapping[str, Any], first: int, last: int) -> Dict[str, Any]:
+    """What changed in the world from one campaign day to another: the
+    feasts kept, what happened, what reached the party, the clocks the world
+    moved, the party's market, and the campaign's own quests and battles."""
+    first, last = max(0, int(first)), max(0, int(last))
+    label = date_label(world_dir, campaign)
+    out: Dict[str, Any] = {"from_day": first, "to_day": last, "from_date": label(first), "to_date": label(last),
+                           "days": max(0, last - first), "festivals": [], "events": [], "counts": {},
+                           "heard": [], "clocks": [], "market": None, "quests": [], "battles": []}
+    if last <= first:
+        out["note"] = Text("No days have passed on the clock since the last session.")
+        return out
+    found = events(world_dir, campaign, first + 1, last)
+    for row in found:
+        out["counts"][row["kind"]] = out["counts"].get(row["kind"], 0) + 1
+    out["events"] = sorted(found, key=lambda row: (-row["severity"], row["day"]))[:MAX_DIGEST_EVENTS]
+    out["events"].sort(key=lambda row: row["day"])
+    out["festivals"] = festivals(world_dir, campaign, first + 1, last)
+    news = heard(world_dir, campaign, None, last)
+    if news["place"]:
+        out["place"] = news["place"]
+        out["heard"] = [row for row in news["heard"] if first < row["heard_day"] <= last]
+    for card in (campaign.get("board") or {}).get("cards") or []:
+        driver = (card.get("clock") or {}).get("driver")
+        if driver:
+            ticks, why = driver_ticks(world_dir, campaign, driver, first, last)
+            if ticks:
+                out["clocks"].append({"title": card["title"], "ticks": min(ticks, card["clock"]["segments"]),
+                                      "why": why[:3]})
+    world = facts(world_dir)
+    place = place_for(world_dir, campaign)
+    market_id = world.market_of.get(place["id"]) if place else None
+    if market_id:
+        before, _why = _price_moves(world_dir, campaign, market_id, first)["grain"]
+        after, why = _price_moves(world_dir, campaign, market_id, last)["grain"]
+        out["market"] = {"id": market_id, "name": world.markets[market_id]["name"],
+                         "grain_before": before, "grain_now": after, "why": why,
+                         "change_percent": round((after / before - 1.0) * 100) if before else 0}
+    for quest in campaign.get("quests") or []:
+        if first < (quest.get("opened_day") or 0) <= last:
+            out["quests"].append({"title": quest.get("title") or "", "status": "opened"})
+        if quest.get("closed_day") is not None and first < quest["closed_day"] <= last:
+            out["quests"].append({"title": quest.get("title") or "", "status": quest.get("status")})
+    for battle in campaign.get("battles") or []:
+        if first < int(battle.get("day") or 0) <= last:
+            out["battles"].append({"id": battle.get("id"), "title": battle.get("title") or battle.get("place_name") or "",
+                                   "day": battle.get("day")})
+    return out
+
+
+def session_digest(world_dir: str, campaign: Mapping[str, Any], session_id: Any = None) -> Dict[str, Any]:
+    """The digest a session opens with: from the start of the session before
+    it to its own start (the latest session by default)."""
+    sessions = sorted(campaign.get("sessions") or [], key=lambda row: row["number"])
+    if not sessions:
+        today = _clock(campaign)[0]
+        return {**since(world_dir, campaign, today, today), "session": None}
+    index = next((number for number, row in enumerate(sessions) if row["id"] == str(session_id)), len(sessions) - 1) \
+        if session_id else len(sessions) - 1
+    session = sessions[index]
+    first = sessions[index - 1]["start_day"] if index > 0 else 0
+    digest = since(world_dir, campaign, first, session["start_day"])
+    digest["session"] = {"id": session["id"], "number": session["number"], "title": session.get("title") or ""}
+    return digest
+
+
+# ---------------------------------------------------------------------------
+# What the players are told
+# ---------------------------------------------------------------------------
+
+def clean_living(value: Any) -> Dict[str, Any]:
+    """The campaign's living-world record: the news told to the players."""
+    from . import annotations as anno
+    value = value if isinstance(value, Mapping) else {}
+    revealed, seen = [], set()
+    for row in value.get("revealed") if isinstance(value.get("revealed"), list) else []:
+        if not isinstance(row, Mapping):
+            continue
+        ident, text = anno.text(row.get("id"), 160), anno.text(row.get("text"), 400)
+        if not ident or not text or ident in seen:
+            continue
+        seen.add(ident)
+        try:
+            day = max(0, int(row.get("day") or 0))
+        except (TypeError, ValueError):
+            day = 0
+        revealed.append({"id": ident, "text": text, "day": day})
+    return {"revealed": revealed[-MAX_REVEALED:]}
+
+
+def reveal(campaign: Dict[str, Any], news: Any, shown: Any) -> None:
+    """Tell the players one piece of news, or take it back."""
+    if not isinstance(news, Mapping) or not news.get("id"):
+        raise ValueError("Say which news to tell the players")
+    living = clean_living(campaign.get("living"))
+    rows = [row for row in living["revealed"] if row["id"] != str(news["id"])]
+    if shown is not False:
+        rows.append({"id": news["id"], "text": news.get("text"), "day": news.get("day")})
+    campaign["living"] = clean_living({"revealed": rows})
+
+
+def player_news(campaign: Mapping[str, Any], limit: int = 12) -> List[str]:
+    """The news the players have been told, newest first."""
+    rows = clean_living(campaign.get("living"))["revealed"]
+    return [row["text"] for row in sorted(rows, key=lambda row: -row["day"])[:limit]]
+
+
+# ---------------------------------------------------------------------------
+# The Today card's section
+# ---------------------------------------------------------------------------
+
+def today(world_dir: str, campaign: Mapping[str, Any]) -> Dict[str, Any]:
+    """The world as it stands on the campaign's day: the news at the party's
+    town, its market's movers, the rumours there and the digest the latest
+    session opened with."""
+    news = heard(world_dir, campaign)
+    out: Dict[str, Any] = {"day": news["day"], "place": news["place"], "heard": news["heard"][:8],
+                           "on_the_road": news["on_the_road"][:4], "note": news.get("note") or "",
+                           "market": None, "rumours": [], "digest": session_digest(world_dir, campaign),
+                           "wars": [], "revealed": clean_living(campaign.get("living"))["revealed"]}
+    world = facts(world_dir)
+    out["wars"] = [{"a": world.realms[a], "b": world.realms[b]} for a, b in world.wars]
+    if news["place"]:
+        out["rumours"] = rumours(world_dir, campaign)
+        market_id = world.market_of.get(news["place"]["id"])
+        if market_id:
+            try:
+                sheet = market_today(world_dir, campaign, market_id)
+                out["market"] = {"id": market_id, "name": sheet["market"]["name"], "harvest": sheet["harvest"],
+                                 "movers": sheet["movers"][:5],
+                                 "costs": [row for row in sheet["costs"] if row["id"] in ("meal", "bed", "room")]}
+            except (LookupError, ValueError):
+                out["market"] = None
+    return out

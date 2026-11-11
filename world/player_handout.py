@@ -12,6 +12,8 @@ app's player mode already applies:
 * journeys and campaign regions appear only when marked for players, and so
   do the table's tokens (where each stands now, not where it has been),
   operation arrows and quests (by the words written for players);
+* the news the game master has told the players is said, and nothing else
+  the living world reads (world/living_world.py);
 * the campaign board's cards marked as shown to players are listed (title,
   kind, date and notes; never their links, never a card kept for the GM);
 * battles shown to players are listed by their player summary (who met where
@@ -261,6 +263,12 @@ def build(world_dir: str, campaign_id: Optional[str] = None, *, max_width=4096) 
     weather = player_today(world_dir, campaign)
     if weather:
         intro += " Today: " + weather
+    # The news the game master has told the players, never the rest of what
+    # the world knows (world/living_world.py).
+    from .living_world import player_news
+    news = player_news(campaign)
+    if news:
+        intro += " News: " + " ".join(news)
     data = {"world": title, "map": SOURCES[source][0], "places": rows, "groups": groups,
             "width": sheet.width, "height": sheet.height, "subtitle": subtitle, "intro": intro}
     # The campaign board's cards shown to players, never a GM-only one.

@@ -6,7 +6,9 @@ sessions, scenes, quests and hooks, people and threats. A card has its
 notes, a campaign day, links to things in the world (places, story pins,
 realms, regiments and fleets, journeys, Chronicle events, manuscript scenes),
 an optional progress clock (a faction's plan or a threat drawing nearer, in
-4, 6, 8 or 12 segments, ticked by hand or at the end of each session) and
+4, 6, 8 or 12 segments, ticked by hand, at the end of each session, or by
+the world itself: while a realm is at war, or at each bad harvest at a
+market, world/living_world.py) and
 whether the players are shown it. Players never see a card that is not
 shown to them: player mode and the player handout read `player_cards`.
 
@@ -38,6 +40,10 @@ LINK_KINDS = {"place": "Place", "pin": "Story pin", "realm": "Realm", "force": "
               "journey": "Journey", "event": "Chronicle event", "scene": "Manuscript scene"}
 #: How many segments a progress clock may have.
 CLOCK_SEGMENTS = (4, 6, 8, 12)
+#: What in the world may move a clock (world/living_world.py), and how
+#: often a war moves one, in days.
+DRIVER_KINDS = ("war", "famine")
+WAR_EVERY_DAYS = (1, 60)
 DEFAULT_LANES = (("lane_ideas", Text("Ideas")), ("lane_next", Text("Next session")),
                  ("lane_play", Text("In play")), ("lane_done", Text("Done")))
 
@@ -121,8 +127,34 @@ def _clock(value: Any) -> Optional[Dict[str, Any]]:
         filled = int(value.get("filled") or 0)
     except (TypeError, ValueError):
         filled = 0
-    return {"segments": segments, "filled": max(0, min(segments, filled)),
-            "session_end": bool(value.get("session_end", False))}
+    clock = {"segments": segments, "filled": max(0, min(segments, filled)),
+             "session_end": bool(value.get("session_end", False))}
+    driver = _driver(value.get("driver"))
+    if driver:
+        clock["driver"] = driver
+    return clock
+
+
+def _driver(value: Any) -> Optional[Dict[str, Any]]:
+    """What in the world moves a clock: a realm's war (every so many days),
+    or a bad harvest at a market or at any market of a realm."""
+    if not isinstance(value, Mapping) or value.get("kind") not in DRIVER_KINDS:
+        return None
+    realm, market = _text(value.get("realm"), 40), _text(value.get("market"), 80)
+    # The name the realm or market was chosen by, for the pages that say it.
+    label = _text(value.get("label"), 160) or market or realm
+    if value["kind"] == "war":
+        if not realm:
+            return None
+        try:
+            every = int(value.get("every_days") or 7)
+        except (TypeError, ValueError):
+            every = 7
+        return {"kind": "war", "realm": realm, "label": label,
+                "every_days": max(WAR_EVERY_DAYS[0], min(WAR_EVERY_DAYS[1], every))}
+    if not realm and not market:
+        return None
+    return {"kind": "famine", **({"market": market} if market else {"realm": realm}), "label": label}
 
 
 def tick(board: Any, card_id: Any, step: Any) -> Dict[str, Any]:
@@ -153,6 +185,17 @@ def session_end(board: Any) -> List[str]:
             clock["filled"] += 1
             ticked.append(card["title"])
     return ticked
+
+
+def driver_text(clock: Optional[Mapping[str, Any]]) -> str:
+    """What moves a clock, in a few words for the game master's pages."""
+    driver = (clock or {}).get("driver")
+    if not driver:
+        return ""
+    if driver["kind"] == "war":
+        return Text("moves every {count} days while {realm} is at war", count=driver["every_days"],
+                    realm=driver["label"])
+    return Text("moves at each bad harvest in {where}", where=driver["label"])
 
 
 def clock_text(clock: Optional[Mapping[str, Any]]) -> str:
@@ -247,12 +290,14 @@ def _date(card_day: Optional[int], date_label) -> str:
 
 
 def player_cards(board: Any, date_label=None) -> List[Dict[str, Any]]:
-    """The cards the players are shown, lane by lane: no links, no hidden card."""
+    """The cards the players are shown, lane by lane: no links, no hidden
+    card, and never what in the world moves a clock."""
     board = clean(board)
     titles = {lane["id"]: lane["title"] for lane in board["lanes"]}
     return [{"lane": titles[card["lane"]], "title": card["title"], "kind": KIND_LABELS[card["kind"]],
              "date": _date(card["day"], date_label), "body": card["body"],
-             **({"clock": dict(card["clock"])} if card["clock"] else {})}
+             **({"clock": {key: value for key, value in card["clock"].items() if key != "driver"}}
+                if card["clock"] else {})}
             for card in board["cards"] if card["player_visible"]]
 
 
@@ -273,7 +318,8 @@ def markdown(campaign: Mapping[str, Any], date_label=None, world_name: str = "")
         for card in cards:
             facts = [KIND_LABELS[card["kind"]], _date(card["day"], date_label),
                      "shown to players" if card["player_visible"] else "GM only",
-                     f"clock {clock_text(card['clock'])}" if card["clock"] else ""]
+                     f"clock {clock_text(card['clock'])}" if card["clock"] else "",
+                     driver_text(card["clock"])]
             lines += [f"### {card['title']}", "", "*" + " · ".join(fact for fact in facts if fact) + "*", ""]
             if card["body"]:
                 lines += [card["body"], ""]

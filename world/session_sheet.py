@@ -10,6 +10,10 @@ stands, for the table:
 * **Open clocks**: every board card whose progress clock is not yet full.
 * **The session**: the latest session's strong start and the secrets the
   party has not yet found, each with a box to tick.
+* **The world**: what the party's town has heard, the rumours there, its
+  market's prices on the move and what changed since the last session
+  (world/living_world.py), each piece of news marked once the players were
+  told it.
 * **Rolled for tonight**: three rumours and three encounters drawn from the
   roll tables made for where the party stands (world/roll_tables.py
   table_at): a child map's region, its realm or its ground.
@@ -27,6 +31,10 @@ ROLLS = 3
 ROLLED = (("rumours", "Rumours"), ("encounters", "Encounters"))
 #: Days of supplies at or under which a token is "running low".
 LOW_SUPPLIES = 3
+#: How many of the living world's rows the page has room for.
+HEARD_ROWS = 5
+WORLD_RUMOURS = 4
+MOVERS = 3
 
 
 def _draws(table: Mapping[str, Any], count: int, randbelow: Callable[[int], int]) -> List[str]:
@@ -88,7 +96,55 @@ def build(world_dir: str, campaign_id: Any = None, *, today: Optional[datetime.d
                      "secrets": [{"text": row["text"], "found": row["found"]} for row in session.get("secrets") or []]}
                     if session else None),
         "rolled": rolled,
+        "living": _living(world_dir, campaign),
     }
+
+
+def _living(world_dir: str, campaign: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The living world's part of the page; None if the world cannot be read."""
+    from .living_world import today as world_today
+    try:
+        world = world_today(world_dir, campaign)
+    except (OSError, KeyError, LookupError, ValueError):
+        return None
+    since = world["digest"]
+    market = world["market"] or {}
+    return {"place": (world["place"] or {}).get("name") or "",
+            "heard": [{"text": str(row["text"]), "date": row["date"], "revealed": row["revealed"]}
+                      for row in world["heard"][:HEARD_ROWS]],
+            "rumours": [str(row["text"]) for row in world["rumours"][:WORLD_RUMOURS]],
+            "movers": [str(row["text"]) for row in (market.get("movers") or [])[:MOVERS]],
+            "market": market.get("name") or "",
+            "since": {"days": since["days"], "counts": since["counts"],
+                      "festivals": [row["name"] for row in since["festivals"]],
+                      "clocks": [row["title"] for row in since["clocks"]]}}
+
+
+def _living_lines(living: Optional[Mapping[str, Any]]) -> List[str]:
+    if not living:
+        return []
+    at = f" in {living['place']}" if living["place"] else ""
+    lines = [f"## Word{at}", ""]
+    if living["heard"]:
+        lines += [f"- {row['text']} *({row['date']})*" + (" · told to the players" if row["revealed"] else "")
+                  for row in living["heard"]]
+    else:
+        lines.append("- No news has reached the party yet.")
+    lines.append("")
+    if living["rumours"]:
+        lines += ["## Rumours from the world", ""] + [f"- {text}" for text in living["rumours"]] + [""]
+    if living["movers"]:
+        lines += [f"## Prices at {living['market']}", ""] + [f"- {text}" for text in living["movers"]] + [""]
+    since = living["since"]
+    if since["days"]:
+        said = ", ".join(f"{count} {kind.replace('_', ' ')}" for kind, count in sorted(since["counts"].items()))
+        lines += ["## Since the last session", "", f"- {since['days']} days passed" + (f": {said}" if said else "")]
+        if since["festivals"]:
+            lines.append(f"- Feasts kept: {', '.join(since['festivals'][:6])}")
+        if since["clocks"]:
+            lines.append(f"- Clocks the world moved: {', '.join(since['clocks'])}")
+        lines.append("")
+    return lines
 
 
 def markdown(sheet: Mapping[str, Any]) -> str:
@@ -153,6 +209,8 @@ def markdown(sheet: Mapping[str, Any]) -> str:
     else:
         lines.append("- None waiting to be found.")
     lines.append("")
+
+    lines += _living_lines(sheet.get("living"))
 
     for kind, label in ROLLED:
         lines += [f"## {label}", ""]
