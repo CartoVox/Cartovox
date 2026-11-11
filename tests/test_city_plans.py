@@ -273,8 +273,11 @@ def test_saved_worlds_draw_their_plans_and_record_them(tmp_path):
 def test_generation_and_resimulation_draw_the_plans_before_the_codex():
     # One pipeline builds and rebuilds a world (world.override).
     source = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
-    assert "build_city_plans(" in source
-    assert source.index("build_city_plans(") < source.rindex("build_codex_vault(")
+    # Drawn on a worker beside the data maps, and taken before the codex.
+    assert "ctx, build_city_plans, out_dir" in source
+    assert (source.index("ctx, build_city_plans, out_dir")
+            < source.index('stats["city_plans"] = city_plans()')
+            < source.rindex("build_codex_vault("))
     # And the maps the codex embeds are drawn before it, too: written first,
     # a rebuilt world's codex showed the maps of the world it replaced.
     assert source.index('f"{o}/01_relief.png"') < source.rindex("build_codex_vault(")

@@ -7,6 +7,7 @@ existing one with the author's sculpt edits, story pins, briefs and kept
 features; both run :func:`_simulate_world` and then :func:`_publish_world`.
 """
 
+import copy
 import dataclasses
 import json
 import math
@@ -14,7 +15,7 @@ import os
 import shutil
 import time
 from types import SimpleNamespace
-from typing import Dict, Any, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from .config import (CONFIG, PlanetConfig, apply_dict_overrides,
@@ -2719,6 +2720,62 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
 
 @memoized_components
 def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
+    ctx.drawn_beside = []
+    try:
+        return _publish(ctx, sim)
+    finally:
+        # Work drawn on a worker beside the rest (the city plans) is done
+        # before this returns or fails: nothing writes into the world after.
+        for wait in ctx.drawn_beside:
+            wait(quiet=True)
+        del ctx.drawn_beside
+
+
+def _drawn_beside(ctx: SimpleNamespace, draw: Callable[..., Any], *args, log=None, **kwargs):
+    """``draw(*args, **kwargs)`` on a worker thread; a call that waits for it.
+
+    ``log``, when given, is passed on as ``draw``'s own; the waiting call
+    returns the result (or raises the error) and replays those log lines in
+    order, on the caller's thread. Low memory, and any run held to one
+    worker, draws in place.
+    """
+    from .generation_performance import current_limit, worker_limit
+    if log is not None:
+        kwargs["log"] = log
+    limit = current_limit()
+    if limit <= 1:
+        result = draw(*args, **kwargs)
+        return lambda quiet=False: result
+    import contextvars
+    from concurrent.futures import ThreadPoolExecutor
+    lines: List[str] = []
+    if log is not None:
+        kwargs["log"] = lines.append
+
+    def scoped():
+        # The run's policy is this thread's; the worker keeps it.
+        with worker_limit(limit):
+            return draw(*args, **kwargs)
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="drawn-beside")
+    job = pool.submit(contextvars.copy_context().run, scoped)
+    pool.shutdown(wait=False)
+
+    def wait(quiet=False):
+        try:
+            return job.result()
+        except BaseException:
+            if quiet:
+                return None
+            raise
+        finally:
+            for line in lines:
+                log(line)
+            lines.clear()
+    ctx.drawn_beside.append(wait)
+    return wait
+
+
+def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     """Story pins, names, lore and every file the rebuild writes.
 
     ``sim`` is the simulated world, straight from :func:`_simulate_world`.
@@ -3247,14 +3304,23 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         heraldry.draw_ahead(out_dir, lore=lore_data, summary=stats, seed=int(cfg.seed))
     except Exception as exc:  # noqa: BLE001 - heraldry.write draws them itself
         step(f"  the arms were not drawn ahead: {type(exc).__name__}: {exc}")
-    from .city_plans import build_city_plans, fields_from_objects
+    from .city_plans import build_city_plans, city_sites, fields_from_objects
+    city_plans = None
     if cfg.generate_city_maps:
         step("drawing city plans")
-        stats["city_plans"] = build_city_plans(
-            out_dir, names=named, cradles=list(stats.get("cradles") or civ.cradles),
-            secondary=list(stats.get("secondary_centres") or civ.secondary),
-            realms=list(lore_data.get("realms") or []),
-            fields=fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km), seed=story_seed, log=step)
+        # The plans hold the interpreter, as the data maps do; but a sheet's
+        # resampling and encoding, and the maps' array work and encoding, let
+        # it go. Drawn on a worker beside the maps, they are taken before the
+        # Compendium, which shows them. Their key keeps its place meanwhile.
+        plan_fields = fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km)
+        sites = copy.deepcopy(city_sites(
+            named, list(stats.get("cradles") or civ.cradles),
+            list(stats.get("secondary_centres") or civ.secondary),
+            list(lore_data.get("realms") or []), plan_fields.get("realm")))
+        city_plans = _drawn_beside(
+            ctx, build_city_plans, out_dir, names=named, cradles=[], secondary=[], realms=[],
+            fields=plan_fields, seed=story_seed, log=step, sites=sites)
+        stats["city_plans"] = None
     else:
         step("city maps deferred; settlements and lore kept")
         stats["city_plans"] = []
@@ -3439,6 +3505,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # The Compendium embeds the relief and biome maps and the city plans, so it is
     # written once they are drawn. Written before them, a new world's Compendium
     # had no maps and a rebuild's showed the maps of the world it replaced.
+    if city_plans is not None:
+        stats["city_plans"] = city_plans()
     step("writing the Compendium vault and novel handbooks", phase="handbooks")
     # The data maps' planes are freed; on macOS they stay resident, counted
     # against the build, until released (world/allocator.py).

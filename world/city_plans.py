@@ -1462,15 +1462,20 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
                      seed: int, width_px: int = DEFAULT_WIDTH_PX, max_plans: int = MAX_PLANS,
                      progress: Optional[Callable[[float, str], None]] = None,
                      stop: Optional[Callable[[], bool]] = None,
-                     log: Optional[Callable[[str], None]] = None) -> List[dict]:
-    """Draw a plan for every capital and seat; return the records saved."""
+                     log: Optional[Callable[[str], None]] = None,
+                     sites: Optional[List[dict]] = None) -> List[dict]:
+    """Draw a plan for every capital and seat; return the records saved.
+
+    ``sites`` are :func:`city_sites` read already, by a caller that draws
+    the plans on a worker while it changes the records they are read from."""
     out_dir = os.path.join(world_dir, CITY_PLANS_DIR)
     os.makedirs(out_dir, exist_ok=True)
     from .publication_reuse import PublicationReuse
     reuse = PublicationReuse(world_dir, name='city-products', log=log)
     wanted_files = set()
     stopped = False
-    sites = city_sites(names, cradles, secondary, realms, fields.get("realm"), max_plans)
+    if sites is None:
+        sites = city_sites(names, cradles, secondary, realms, fields.get("realm"), max_plans)
     records: List[dict] = []
     # A kept sheet keeps the record it was drawn with, so its plan is not
     # worked out again either.
