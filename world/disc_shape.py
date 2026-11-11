@@ -168,7 +168,9 @@ def hold_rim_sea(elev: np.ndarray, level: float, lat2d_rad, cfg) -> np.ndarray:
 #: disc-hub-2: the heat keeps its own variation round each ring; the ground
 #: is smoothed round the rings at the pole; a sun over the hub sets the tree
 #: line by the arc from the hub (:func:`treeline_lat_deg`).
-HUB_READING = "disc-hub-2"
+#: disc-hub-3: the coast follows the smoothed ground round the hub, and
+#: small lakes and salt pans there are held round (:func:`round_hub_water`).
+HUB_READING = "disc-hub-3"
 #: The climate fields a disc's region reads from its globe that are smoothed
 #: round the pole (:func:`smooth_round_pole`); winds are left, since their
 #: east and north turn with longitude there.
@@ -203,6 +205,199 @@ HUB_REACH_DEG = 15.0
 #: hundreds of metres; each keeps its own mean on the region's fine ground,
 #: so the sea floor round the hub was drawn as a star of streaks.
 GROUND_SIGMA_ROWS = 1.0
+#: Where the hub's coast moves (:func:`smooth_ground_round_pole`), new land
+#: stands at least this far above the waterline and new sea this far below.
+SHORE_MOVED_M = 5.0
+#: The globe's measures of its relief that its region's ridges and crests
+#: read (world/continent_geology.py), smoothed round the hub's rings with
+#: its ground: worked out on cells that are slivers there, the broad ground
+#: under the crests and the ridges' evidence ran in spokes out of the hub.
+GROUND_AIDS = ("_ridge_broad_m", "ridge_evidence", "_plate_boundary_km", "_active_km",
+               "_collide_km", "_rift_km", "_collision_km", "_ridge_boundary_km")
+
+
+#: Lakes and salt pans near a disc's hub drawn round
+#: (:func:`round_hub_water`): those on cells at least this many times as
+#: tall as they are wide (within about 48 degrees of arc of the pole), and
+#: small against them, no wider as a circle of their own area than this
+#: many of the globe's row spacings. A larger lake's shape is its own.
+ROUND_ASPECT = 1.5
+ROUND_MAX_ROWS = 3.0
+#: The per-cell fields that carry a round body's centre on the plane and
+#: its radius, km (NaN off them).
+ROUND_FIELDS = {"lake": ("_round_lake_x_km", "_round_lake_y_km", "_round_lake_r_km"),
+                "salt": ("_round_salt_x_km", "_round_salt_y_km", "_round_salt_r_km")}
+
+
+#: The field a disc's region reads its hub's mean-holding groups from
+#: (:func:`hub_groups`, world/continent_terrain.py ``keep_world_means``).
+HUB_GROUP_FIELD = "_hub_group"
+
+
+def hub_groups(height: int, width: int) -> np.ndarray:
+    """Each globe cell's group as a disc's region holds its ground's means:
+    near the pole a ring's cells are joined, consecutive along the ring, as
+    many as make a group about as wide as the ring's rows are tall (one,
+    the cell itself, where a cell is about square). The region puts each
+    world cell's mean back on its fine cells exactly; on slivers each one's
+    correction differed from its neighbours', and the ground round the hub
+    was drawn in spokes. Numbered by the flat index of the group's first
+    cell, so a group reads the same in any crop."""
+    lat = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
+    cos_lat = np.maximum(np.cos(np.deg2rad(lat)), 1e-9)
+    aspect = (width / (2.0 * height)) / cos_lat
+    span = np.clip(np.round(aspect), 1, width).astype(np.int64)
+    cols = np.arange(width)[None, :]
+    first = (cols // span[:, None]) * span[:, None]
+    return (np.arange(height)[:, None] * width + first).astype(np.int64)
+
+
+def plane_xy(lat_deg, lon_deg, radius_km: float):
+    """Where a disc's globe's latitude and longitude lie on its plane, km
+    right of the hub and toward the top of the map (world/disc_worlds.py
+    ``plane_km``)."""
+    from .frames import LAEAFrame
+    frame = LAEAFrame(90.0, 0.0, 1.0, 1, 1, float(radius_km))
+    x, y = frame.forward_km(np.asarray(lat_deg, dtype=float), np.asarray(lon_deg, dtype=float))
+    return np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+
+
+def round_hub_water(fields, cfg, radius_km: float) -> None:
+    """Lakes and salt pans near a disc's hub, held to round ground.
+
+    Near the pole the globe's cells are slivers, many times taller than
+    wide, so a small lake or salt pan of a few cells was a narrow wedge
+    pointing at the hub: the region held a lake to its own cells and the
+    ring round them, and a salt pan to its cells. Each small one there now
+    has a centre (its cells' area-weighted centre on the plane) and a
+    radius (a circle of its own area): the region reads them per cell
+    (``ROUND_FIELDS``), lays the lake's bed in a bowl that fills to its
+    level (:func:`round_lake_ground`) and draws the salt pan on its ground,
+    each shore wandering round the circle in lobes of its own
+    (:func:`round_share`). In place, for a disc's region as it reads its
+    globe (world/region_generation.py); a globe's are never changed."""
+    if not is_disc(cfg):
+        return
+    from .coast_metrics import components
+    land = np.asarray(fields["land"], dtype=bool)
+    height, width = land.shape
+    lat = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
+    lon = -180.0 + (np.arange(width) + 0.5) * 360.0 / width
+    cos_lat = np.maximum(np.cos(np.deg2rad(lat)), 1e-9)
+    sliver = (1.0 / cos_lat >= ROUND_ASPECT)[:, None] & np.ones((1, width), dtype=bool)
+    row_km = math.pi * float(radius_km) / height
+    area = (row_km * row_km * (2.0 * height / width) * cos_lat)[:, None] * np.ones((1, width))
+    x, y = plane_xy(lat[:, None] * np.ones((1, width)), lon[None, :] * np.ones((height, 1)),
+                    radius_km)
+    lake = np.asarray(fields.get("lake", np.zeros(land.shape, dtype=bool)), dtype=bool)
+    lake_id = np.asarray(fields.get("lake_id", np.full(land.shape, -1)), dtype=np.int64)
+    salt = np.asarray(fields.get("salt_pan", np.zeros(land.shape, dtype=bool)), dtype=bool)
+    bodies = {"lake": np.where(lake & (lake_id >= 0), lake_id, -1),
+              "salt": components(salt & ~lake)}
+
+    for kind, labels in bodies.items():
+        names = ROUND_FIELDS[kind]
+        out = {name: np.full(land.shape, np.nan, dtype=np.float32) for name in names}
+        for k in np.unique(labels[sliver & (labels >= 0)]):
+            cells = labels == k
+            if not sliver[cells].all():
+                continue
+            total = float(area[cells].sum())
+            radius = math.sqrt(total / math.pi)
+            if 2.0 * radius > ROUND_MAX_ROWS * row_km:
+                continue
+            out[names[0]][cells] = float(np.average(x[cells], weights=area[cells]))
+            out[names[1]][cells] = float(np.average(y[cells], weights=area[cells]))
+            out[names[2]][cells] = radius
+        fields.update(out)
+
+
+def round_bodies(fields, kind: str):
+    """Each round body (:func:`round_hub_water`) among a crop's cells: its
+    id (a lake's; 0 for a salt pan), centre and radius on the plane, km.
+    Empty off a disc."""
+    names = ROUND_FIELDS[kind]
+    if names[2] not in fields:
+        return []
+    r = np.asarray(fields[names[2]], dtype=float)
+    held = np.isfinite(r)
+    if not held.any():
+        return []
+    xs = np.asarray(fields[names[0]], dtype=float)[held]
+    ys = np.asarray(fields[names[1]], dtype=float)[held]
+    rs = r[held]
+    ids = (np.asarray(fields["lake_id"], dtype=np.int64)[held] if kind == "lake"
+           else np.zeros(rs.shape, dtype=np.int64))
+    return sorted(set(zip(ids.tolist(), xs.tolist(), ys.tolist(), rs.tolist())))
+
+
+#: A round lake's ground (:func:`round_lake_ground`): its own cells outside
+#: its circle stand at least this far above its level, metres, and its bed
+#: lies at least this far below it at the circle's edge.
+ROUND_SHORE_M = 2.0
+#: A bowl's floor stays at least this far above the waterline, metres.
+ROUND_DRY_M = 0.5
+
+
+#: How far a round body's shore wanders in and out of its circle, as a
+#: share of its radius, over each of its lobes (two to four round it).
+ROUND_WOBBLE = (0.14, 0.1, 0.07)
+
+
+def round_share(px, py, body) -> np.ndarray:
+    """How far each plane point lies from a round body's centre, as a share
+    of its radius in that direction: its shore wanders in and out of the
+    circle in a few broad lobes of its own (:data:`ROUND_WOBBLE`, phased by
+    the body's id and centre), so no two are the same and none is a ruled
+    circle. ``body`` is a row of :func:`round_bodies`."""
+    k, cx, cy, radius = body[:4]
+    rng = np.random.default_rng([abs(int(k)), int(abs(cx) * 10.0), int(abs(cy) * 10.0)])
+    phases = rng.uniform(0.0, 2.0 * math.pi, size=len(ROUND_WOBBLE))
+    angle = np.arctan2(py - cy, px - cx)
+    wobble = 1.0 + sum(amplitude * np.sin((lobes + 2) * angle + phase)
+                       for lobes, (amplitude, phase) in enumerate(zip(ROUND_WOBBLE, phases)))
+    return np.hypot(px - cx, py - cy) / (max(radius, 1e-9) * wobble)
+
+
+def round_lake_ground(z, lat, lon, cells, fields, radius_km: float, sea_level: float = 0.0):
+    """A disc's fine ground under its round lakes (:func:`round_hub_water`):
+    a bowl inside each circle, from its edge to the lake's own depth at its
+    middle, below the lake's level; and the lake's own sliver cells beyond
+    the circle, which the region held to the lake's bed, raised above it,
+    so the water fills the circle and not the sliver. ``z`` at the fine
+    cells' ``lat`` and ``lon``, which lie in the crop's ``cells`` (row and
+    column arrays) of ``fields``; itself, untouched, off a disc. A bowl
+    never digs ground below the waterline (``sea_level``), which would draw
+    the sea inside the lake."""
+    bodies = round_bodies(fields, "lake")
+    if not bodies:
+        return z
+    ids = np.asarray(fields["lake_id"], dtype=np.int64)
+    level = np.asarray(fields.get("_lake_level_m", np.full(ids.shape, np.nan)), dtype=float)
+    depth = np.asarray(fields.get("lake_depth_m", np.zeros(ids.shape)), dtype=float)
+    row, col = cells
+    px, py = plane_xy(lat, lon, radius_km)
+    out = np.asarray(z, dtype=float).copy()
+    bowls = np.zeros(out.shape, dtype=bool)
+    slivers = []
+    for body in bodies:
+        mine = ids == body[0]
+        surface = float(np.nanmax(np.where(mine, level, np.nan)))
+        if not np.isfinite(surface):
+            continue
+        deep = max(float(np.nanmean(np.where(mine, depth, np.nan))), ROUND_SHORE_M)
+        share = round_share(px, py, body)
+        bed = surface - ROUND_SHORE_M - (deep - ROUND_SHORE_M) * np.clip(1.0 - share * share, 0.0, 1.0)
+        bed = np.maximum(bed, np.minimum(sea_level + ROUND_DRY_M, out))
+        bowl = share <= 1.0
+        out = np.where(bowl, np.minimum(out, bed), out)
+        bowls |= bowl
+        slivers.append((mine[row, col], surface))
+    # A sliver runs dry only outside every bowl: one lake's sliver may cross
+    # another lake's bowl.
+    for sliver, surface in slivers:
+        out = np.where(sliver & ~bowls, np.maximum(out, surface + ROUND_SHORE_M), out)
+    return out
 
 
 def _ring_sigma(height: int, width: int, rows: float) -> np.ndarray:
@@ -279,14 +474,21 @@ def smooth_round_pole(fields, cfg) -> None:
 def smooth_ground_round_pole(fields, cfg) -> None:
     """The ground round a disc's hub as its region reads it: each ring of
     the globe's heights near the pole smoothed along itself as far as its
-    cells are narrower than its rows (:data:`GROUND_SIGMA_ROWS`), the land
-    among the land and the sea among the sea, so no coast moves (the land
-    is the globe's land mask, and an average of heights above the sea is
-    above it) and no lake's ground is touched. The sea floor's eased means
-    and bound and the routing surface follow the heights. Without it the
-    region held each sliver's own mean, and the sea floor round the hub was
-    a star of streaks. In place, for a disc's region as it reads its globe
-    (world/region_generation.py); a globe's are never changed."""
+    cells are narrower than its rows (:data:`GROUND_SIGMA_ROWS`), so near
+    the hub a feature is as wide as the globe's rows are tall whichever way
+    it runs. The coast follows: a ring's land is where the land holds most
+    of the ring round a cell, so the globe's slivers of land and sea, which
+    on the disc were spokes and a fan of coast pointing at the hub, are
+    drawn as the shores round them (a lake stays land); then the land is
+    smoothed among the land and the sea among the sea, each kept on its
+    side of the waterline, and no lake's ground is touched: a large lake
+    keeps its own shape, and a small one is drawn round
+    (:func:`round_hub_water`). The sea floor's
+    eased means and bound and the routing surface follow the heights.
+    Without it the region held each sliver's own mean: the sea floor round
+    the hub was a star of streaks, and a mountain belt across the hub a
+    ruled line among spokes. In place, for a disc's region as it reads its
+    globe (world/region_generation.py); a globe's are never changed."""
     if not is_disc(cfg):
         return
     from .continent_terrain import (SEA_FLOOR_BOUND_FIELD, SEA_FLOOR_EASE_FIELD,
@@ -299,21 +501,41 @@ def smooth_ground_round_pole(fields, cfg) -> None:
     z = np.asarray(elevation, dtype=np.float64)
     dry = land & ~lake
     sea = ~land
-    out = z.copy()
-    out = np.where(dry, _round_rings(z, sigma, dry), out)
-    out = np.where(sea, _round_rings(z, sigma, sea), out)
+    # Where the land holds most of the ring round a cell (a lake counts as
+    # land, and stays it).
+    share = _round_rings(land.astype(np.float64), sigma)
+    dry_after = (share >= 0.5) & ~lake
+    sea_after = ~dry_after & ~lake
     sea_level = float(getattr(cfg, "sea_level_m", 0.0))
-    # The land stays above the waterline and the sea below it, as they were.
-    out = np.where(dry, np.maximum(out, np.minimum(z, sea_level)), out)
-    out = np.where(sea, np.minimum(out, np.maximum(z, sea_level)), out)
+    out = z.copy()
+    out = np.where(dry_after, _round_rings(z, sigma, dry), out)
+    out = np.where(sea_after, _round_rings(z, sigma, sea), out)
+    # The land stays above the waterline and the sea below it: as they were
+    # where the coast stays, a shore's margin where it moved.
+    out = np.where(dry_after, np.maximum(out, np.where(dry, np.minimum(z, sea_level),
+                                                         sea_level + SHORE_MOVED_M)), out)
+    out = np.where(sea_after, np.minimum(out, np.where(sea, np.maximum(z, sea_level),
+                                                         sea_level - SHORE_MOVED_M)), out)
+    # The measures the region's ridges and relief are read from, worked
+    # out on the globe's grid with its slivers, round each ring as well.
+    for name in GROUND_AIDS:
+        value = fields.get(name)
+        if value is not None and np.shape(value) == z.shape and np.asarray(value).dtype.kind == "f":
+            fields[name] = _round_rings(np.asarray(value, dtype=np.float64),
+                                        sigma).astype(np.asarray(value).dtype)
     change = out - z
+    land_after = dry_after | lake
     fields["elevation"] = out.astype(elevation.dtype)
+    fields["land"] = land_after.astype(np.asarray(fields["land"]).dtype)
     routing = fields.get("hydrology_routing_elevation_m")
     if routing is not None:
-        fields["hydrology_routing_elevation_m"] = (
-            np.asarray(routing, dtype=np.float64) + np.where(land, change, 0.0)
-        ).astype(np.asarray(routing).dtype)
+        # Held ground moves with the heights; ground that changed sides is
+        # routed on its new height.
+        kept = (dry & dry_after) | lake | (sea & sea_after)
+        fields["hydrology_routing_elevation_m"] = np.where(
+            kept, np.asarray(routing, dtype=np.float64) + np.where(land, change, 0.0),
+            out).astype(np.asarray(routing).dtype)
     if SEA_FLOOR_EASE_FIELD in fields:
-        fields[SEA_FLOOR_EASE_FIELD] = sea_floor_ease(fields["elevation"], land, sea_level)
+        fields[SEA_FLOOR_EASE_FIELD] = sea_floor_ease(fields["elevation"], land_after, sea_level)
     if SEA_FLOOR_BOUND_FIELD in fields:
         fields[SEA_FLOOR_BOUND_FIELD] = sea_floor_bound(fields["elevation"], sea_level)

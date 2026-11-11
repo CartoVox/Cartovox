@@ -56,6 +56,7 @@ import numpy as np
 from . import downscale as ds
 from . import regional_coasts as coasts
 from .continent_tiles import TileWindow, WorldCrop, coordinate_fbm
+from .disc_shape import HUB_GROUP_FIELD, round_lake_ground
 from .regional_refinement_geometry import (
     ROOM_MIN_M,
     WRONG_SIDE_SHARE,
@@ -578,6 +579,25 @@ def world_links(window: TileWindow, crop: WorldCrop):
 
 
 
+def _ramp_groups(values: np.ndarray, groups: np.ndarray, full: bool) -> np.ndarray:
+    """``values``, one per group of a disc's hub (disc_shape.hub_groups)
+    held on each of its cells, as ramps between the groups' middles rather
+    than steps at their edges: each row averaged along itself over its
+    groups' width, wrapping round a whole ring."""
+    out = values.copy()
+    spans = np.array([np.unique(row, return_counts=True)[1].max() for row in groups])
+    for span in np.unique(spans[spans > 1]):
+        rows = spans == span
+        block = values[rows]
+        half = int(span) // 2
+        mode = "wrap" if full else "edge"
+        padded = np.pad(block, ((0, 0), (half, int(span) - half)), mode=mode)
+        total = np.cumsum(np.pad(padded, ((0, 0), (1, 0))), axis=1)
+        out[rows] = (total[:, int(span):int(span) + block.shape[1]]
+                     - total[:, :block.shape[1]]) / float(span)
+    return out
+
+
 def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
                      target: np.ndarray, low: np.ndarray, high: np.ndarray,
                      fixed: Optional[np.ndarray] = None, iterations: int = 6,
@@ -602,12 +622,24 @@ def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
     row, col = crop.cell_of(window.lat, window.lon)
     blocks = crop.shape[0] * crop.shape[1]
     reached = window.reached.ravel()
+    cell = (row * crop.shape[1] + col).ravel()
+    target = np.asarray(target, dtype=float).ravel()
+    of_block = np.arange(blocks)
+    groups = crop.fields.get(HUB_GROUP_FIELD)
+    if groups is not None:
+        # A disc's hub (disc_shape.hub_groups): its slivers' means are held
+        # together, over groups about as wide as they are tall.
+        _numbers, of_block = np.unique(np.asarray(groups).ravel(), return_inverse=True)
+        cell = of_block[cell]
+        sizes = np.bincount(of_block)
+        target = np.bincount(of_block, weights=target) / np.maximum(sizes, 1)
+        blocks = target.size
     # Cells past the antipode's circle share one block of their own, never kept.
-    block = np.where(reached, (row * crop.shape[1] + col).ravel(), blocks)
+    block = np.where(reached, cell, blocks)
     if fixed is not None:
         # Held cells that would leave a world cell's correction to a
         # handful of cells move too: no lone pit beside a held fjord.
-        fixed = release_pinned(z, block, np.asarray(target, dtype=float).ravel(),
+        fixed = release_pinned(z, block, target,
                                low, high, np.asarray(fixed, bool).ravel(),
                                floor=None if floor is None else np.ravel(floor),
                                keep=None if keep is None else np.ravel(keep))
@@ -617,10 +649,13 @@ def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
     fy, fx = crop.local(window.lat, window.lon)
 
     def spread(values):
-        return crop.bilinear(np.asarray(values, dtype=float).reshape(crop.shape), fy, fx)
+        values = np.asarray(values, dtype=float)[of_block].reshape(crop.shape)
+        if groups is not None:
+            values = _ramp_groups(values, np.asarray(groups), crop.full)
+        return crop.bilinear(values, fy, fx)
 
     out = conserve_by_room(np.asarray(z, dtype=float), block,
-                           np.asarray(target, dtype=float).ravel(), low, high, spread,
+                           target, low, high, spread,
                            free=free, iterations=iterations, floor=floor)
     return out.reshape(z.shape)
 
@@ -951,6 +986,10 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         # The open sea's means eased between the world's cells, read off the
         # world only (a region's finer step keeps the step above's).
         z = ease_open_sea(z, window, crop, ease, high, fixed=fixed, floor=floor)
+    # A disc's small lakes near its hub stand in round bowls, not in the
+    # slivers their cells are (disc_shape.round_hub_water).
+    z = round_lake_ground(z, window.lat, window.lon, (row, col), crop.fields, crop.radius_km,
+                          sea_level)
     land = land_of(z)
     lap("world_means")
     coast_kind = (np.zeros(shape, dtype=np.int8) if shaped is None

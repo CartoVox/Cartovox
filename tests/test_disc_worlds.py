@@ -239,6 +239,97 @@ def test_the_ground_round_the_hub_is_smoothed_within_land_and_within_sea():
     assert np.array_equal(z[60], elevation[60])
 
 
+def test_the_hub_s_spokes_of_land_and_sea_become_shores():
+    land = np.zeros((90, 180), dtype=bool)
+    land[2:6, 40:120] = True                # a fan of land round the hub
+    land[2:6, 80] = False                   # one column of sea through it
+    land[2:6, 150] = True                   # one column of land out in the sea
+    land[60, 10] = True                     # an islet far from the hub
+    lake = np.zeros(land.shape, dtype=bool)
+    lake[4, 160] = True                     # a lake in the sea's spoke stays
+    land |= lake
+    elevation = np.where(land, 300.0, -800.0).astype(np.float32)
+    fields = {"land": land.copy(), "lake": lake, "elevation": elevation.copy()}
+    ds.smooth_ground_round_pole(fields, dataclasses.replace(CONFIG, world_shape="disc"))
+    after = fields["land"]
+    # The spokes are gone: the fan's sea column is land, the lone land
+    # column is sea, and each side of the waterline holds its own heights.
+    assert after[2:6, 80].all() and not after[2:6, 150].any()
+    assert after[4, 160] and after[60, 10]
+    z = fields["elevation"]
+    assert np.all(z[after & ~lake] > 0.0) and np.all(z[~after] < 0.0)
+
+
+def test_the_hub_holds_its_ground_s_means_over_groups_as_wide_as_they_are_tall():
+    groups = ds.hub_groups(90, 180)
+    widths = [180 / len(np.unique(groups[row])) for row in (1, 10, 20, 44)]
+    # Slivers near the pole are joined along the ring; square cells stand alone.
+    assert widths[0] > 15 and widths[1] == 3.0 and widths[2] == 2.0 and widths[3] == 1.0
+    # A group is named by its first cell, the same in any crop.
+    assert groups[10, 0] == 10 * 180 and groups[10, 1] == 10 * 180
+
+
+def test_small_lakes_and_salt_pans_near_the_hub_are_held_round():
+    radius = 1300.0
+    shape = (90, 180)
+    land = np.ones(shape, dtype=bool)
+    lake = np.zeros(shape, dtype=bool)
+    lake_id = np.full(shape, -1)
+    lake[4, 30] = True                      # a sliver one cell wide, near the hub
+    lake_id[4, 30] = 7
+    lake[30:60, 0:60] = True                # a lake far too large to be a circle
+    lake_id[30:60, 0:60] = 8
+    salt = np.zeros(shape, dtype=bool)
+    salt[6, 100:102] = True
+    fields = {"land": land, "lake": lake, "lake_id": lake_id, "salt_pan": salt}
+    globe = dict(fields)
+    ds.round_hub_water(globe, CONFIG, radius)
+    assert set(globe) == set(fields)
+    ds.round_hub_water(fields, dataclasses.replace(CONFIG, world_shape="disc"), radius)
+    lakes = ds.round_bodies(fields, "lake")
+    assert [body[0] for body in lakes] == [7]
+    _id, cx, cy, r = lakes[0]
+    # Centred on its cell on the plane, a circle of its own area.
+    x, y = ds.plane_xy(90.0 - 4.5 * 2.0, -180.0 + 30.5 * 2.0, radius)
+    assert math.hypot(cx - x, cy - y) < 1.0
+    row_km = math.pi * radius / 90
+    cell_km2 = row_km * row_km * math.cos(math.radians(81.0))
+    assert math.pi * r * r == pytest.approx(cell_km2, rel=0.01)
+    assert np.all(np.isnan(fields["_round_lake_r_km"][lake_id == 8]))
+    pans = ds.round_bodies(fields, "salt")
+    assert len(pans) == 1 and pans[0][3] > 0.0
+    # Its shore wanders round the circle in broad lobes, its own.
+    angle = np.linspace(0.0, 2.0 * np.pi, 360, endpoint=False)
+    px, py = cx + r * np.cos(angle), cy + r * np.sin(angle)
+    share = ds.round_share(px, py, lakes[0])
+    assert 0.6 < share.min() < 0.95 and 1.05 < share.max() < 1.6
+    assert not np.allclose(share, ds.round_share(px, py, (8, cx, cy, r)))
+
+
+def test_a_round_lake_lies_in_a_bowl_and_its_sliver_beyond_stands_dry():
+    radius = 1300.0
+    lake_id = np.full((90, 180), -1)
+    lake_id[4, 30] = 7
+    level = np.where(lake_id == 7, 500.0, np.nan)
+    fields = {"land": np.ones(lake_id.shape, dtype=bool), "lake": lake_id >= 0,
+              "lake_id": lake_id, "_lake_level_m": level,
+              "lake_depth_m": np.where(lake_id == 7, 30.0, 0.0)}
+    ds.round_hub_water(fields, dataclasses.replace(CONFIG, world_shape="disc"), radius)
+    body = ds.round_bodies(fields, "lake")[0]
+    # Fine points across the lake's cell: down its length (toward the hub)
+    # and across it, all held to the lake's bed of 470 m.
+    lat = np.linspace(90.0 - 8.0, 90.0 - 10.0, 41)
+    lon = np.full(lat.shape, -180.0 + 30.5 * 2.0)
+    rows = np.full(lat.shape, 4)
+    cols = np.full(lat.shape, 30)
+    z = ds.round_lake_ground(np.full(lat.shape, 470.0), lat, lon, (rows, cols), fields, radius)
+    px, py = ds.plane_xy(lat, lon, radius)
+    inside = ds.round_share(px, py, body) <= 1.0
+    assert inside.any() and (~inside).any()
+    # Under the water inside the bowl; above the lake's level beyond it.
+    assert np.all(z[inside] < 500.0) and np.all(z[~inside] >= 500.0 + ds.ROUND_SHORE_M)
+
+
 # ---------------------------------------------------------------------------
 # The words
 # ---------------------------------------------------------------------------

@@ -475,10 +475,16 @@ def _read_world(world_dir: str, grid, first: rm.StepFrame) -> Dict[str, Any]:
     # A disc's hub is its globe's pole: its climate and ground read
     # smoothed round it.
     from .config import load_saved_config
-    from .disc_shape import smooth_ground_round_pole, smooth_round_pole
+    from .disc_shape import (HUB_GROUP_FIELD, hub_groups, is_disc, round_hub_water,
+                             smooth_ground_round_pole, smooth_round_pole)
     cfg = load_saved_config(inputs["config"])[0]
     smooth_round_pole(inputs["fields"], cfg)
     smooth_ground_round_pole(inputs["fields"], cfg)
+    # Its small lakes and salt pans there are drawn round, not as slivers,
+    # and its slivers' means are held together.
+    round_hub_water(inputs["fields"], cfg, float(grid.radius_km))
+    if is_disc(cfg):
+        inputs["fields"][HUB_GROUP_FIELD] = hub_groups(int(grid.h), int(grid.w))
     return inputs
 
 

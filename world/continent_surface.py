@@ -367,6 +367,7 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     followed as the world import follows one; ``texture`` is the fine
     ground's say in the grade (:func:`world_scale_grade`)."""
     from .biomes import BIOME_INDEX, classify
+    from .disc_shape import ROUND_FIELDS, plane_xy, round_bodies, round_share
     from .soil_water import canopy_interception, solve
     fields = crop.fields
     shape = window.shape
@@ -438,6 +439,14 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     # -- biomes, wetlands and canopy: the world's classifier -----------------
     grid = PlaneGrid(window, crop.radius_km)
     salt = land & ~lake & (nearest("salt_pan") > 0.5)
+    pans = round_bodies(fields, "salt")
+    if pans:
+        # A disc's small salt pans near its hub (disc_shape.round_hub_water)
+        # are circles of their own area, not the slivers their cells are.
+        px, py = plane_xy(window.lat, window.lon, crop.radius_km)
+        salt &= ~np.isfinite(nearest(ROUND_FIELDS["salt"][2], np.nan))
+        for body in pans:
+            salt |= land & ~lake & (round_share(px, py, body) <= 1.0)
     sea = ~land
     tide = smooth("coastal_tidal_range_m")
     tides = SimpleNamespace(enabled="coastal_tidal_range_m" in fields,

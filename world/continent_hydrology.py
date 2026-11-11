@@ -419,6 +419,7 @@ def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.nda
     reach the same ground, the higher holds it (one lake, one level).
     Returns the mask, each cell's level and lake id."""
     import cv2
+    from .disc_shape import plane_xy, round_bodies, round_share
     fields = crop.fields
     level = np.asarray(fields.get("_lake_level_m"), dtype=float) if "_lake_level_m" in fields \
         else None
@@ -434,24 +435,45 @@ def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.nda
     basin = None if basin is None else basin[row, col]
     open_ground = land & window.reached
     seeds = open_ground & (here_id >= 0) & (z < here_level)
+    # A disc's small lakes near its hub (disc_shape.round_hub_water): each
+    # held to the round bowl its ground was given, filling from its middle.
+    round_lakes = {}
+    for body in round_bodies(fields, "lake"):
+        k = body[0]
+        if not round_lakes:
+            px, py = plane_xy(window.lat, window.lon, crop.radius_km)
+        bowl = round_share(px, py, body) <= 1.0
+        surface = float(np.nanmax(np.where(ids == k, level, np.nan)))
+        round_lakes[k] = (bowl, open_ground & bowl & (z < surface), surface)
     lake = np.zeros(z.shape, dtype=bool)
     lake_level = np.full(z.shape, np.nan)
     lake_id = np.full(z.shape, -1, dtype=np.int64)
-    if not seeds.any():
+    if not seeds.any() and not any(held[1].any() for held in round_lakes.values()):
         return lake, lake_level, lake_id
-    found = np.unique(here_id[seeds])
-    surfaces = np.array([float(np.max(here_level[seeds & (here_id == k)])) for k in found])
+    found = np.unique(np.r_[here_id[seeds],
+                            [k for k, held in round_lakes.items() if held[1].any()]]
+                      ).astype(np.int64)
+    surfaces = np.array([round_lakes[k][2] if k in round_lakes
+                         else float(np.max(here_level[seeds & (here_id == k)])) for k in found])
     # Highest first: a lower lake does not take ground a higher one holds.
     for k in np.argsort(-surfaces, kind="stable").tolist():
         surface = float(surfaces[k])
         below = open_ground & ~lake & (z < surface)
-        if basin is not None:
+        held = round_lakes.get(int(found[k]))
+        if basin is not None and held is None:
             below &= basin != -2 - found[k]
-        own = (ids == found[k]).astype(np.uint8)
-        below &= cv2.dilate(own, np.ones((3, 3), np.uint8)).astype(bool)[row, col]
+        if held is not None:
+            # Its bowl is its own: the world cells below its outlet, slivers
+            # crossing it, are not cut out of it.
+            below &= held[0]
+        else:
+            own = (ids == found[k]).astype(np.uint8)
+            below &= cv2.dilate(own, np.ones((3, 3), np.uint8)).astype(bool)[row, col]
         count, labels = cv2.connectedComponents(below.astype(np.uint8), connectivity=8)
         touched = np.zeros(count, dtype=bool)
         touched[labels[seeds & (here_id == found[k]) & below]] = True
+        if held is not None:
+            touched[labels[held[1] & below]] = True
         touched[0] = False
         mine = touched[labels]
         lake |= mine
