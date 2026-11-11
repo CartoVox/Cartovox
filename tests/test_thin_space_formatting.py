@@ -127,3 +127,10 @@ def test_lands_measurements_keep_missing_distinct_and_units_do_not_format_bad_ty
     """)
     assert result == {'lands':'12\u00a0345.63','missing':[None]*6,'units':['—']*4,
         'fixed':['—']*6,'rounded':['—']*6}
+
+
+def test_paper_is_letter_only_where_the_interface_region_is_the_us():
+    # The atlas's paper and a new book's page both start from this.
+    sizes = _run("console.log(JSON.stringify(['en-US','en-GB','en','de-DE','fr-CA','es-MX']"
+                 ".map(locale => f.paperSize(locale))))")
+    assert sizes == ['letter', 'a4', 'a4', 'a4', 'a4', 'a4']

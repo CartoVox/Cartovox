@@ -651,6 +651,10 @@ def test_book_style_is_bounded_saved_and_reported(tmp_path):
     world = str(_world(tmp_path))
     book = create_book(world, "Book")
     assert book["style"]["font"] == "georgia" and book["style"]["chapter_numbers"] is True
+    # A4 as the atlas prints, unless the page asks for the reader's Letter.
+    assert book["style"]["page_size"] == "a4"
+    assert create_book(world, "Letter book", "letter")["style"]["page_size"] == "letter"
+    assert create_book(world, "Odd book", "tabloid")["style"]["page_size"] == "a4"
     book = set_book_style(world, "Book", {
         "author": "  A.   Writer ", "font": "Palatino", "font_size": "19", "header": "chapter",
         "footer": "page-title", "page_size": "trade", "paragraphs": "spaced", "chapter_numbers": False,

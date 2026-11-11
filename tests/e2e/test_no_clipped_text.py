@@ -160,7 +160,8 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
           if (!document.querySelector('#library-continue .library-continue-figures')) {
             const figures = document.createElement('dl');
             figures.className = 'library-continue-figures';
-            figures.innerHTML = '<div class="library-continue-figure"><dt>Land</dt><dd>148.3 M km² · 29%</dd></div>'
+            figures.innerHTML = '<div class="library-continue-figure has-note"><dt>Land</dt><dd>148.3 M km²<small '
+              + 'class="library-continue-figure-note">29% of the surface</small></dd></div>'
               + '<div class="library-continue-figure"><dt>Highest peak</dt><dd>6,120 m</dd></div>'
               + '<div class="library-continue-figure has-note"><dt>Continents</dt><dd>3<small '
               + 'class="library-continue-figure-note">1 island over 40,000 km² · 13 over 8,000 km²</small></dd></div>';

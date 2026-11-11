@@ -24,6 +24,7 @@ from .base import (
     ManuscriptNotFound,
     SCHEMA_VERSION,
     STATUSES,
+    STYLE_CHOICES,
     STYLE_DEFAULTS,
     TRASH_DIR,
     TRASH_META,
@@ -190,15 +191,20 @@ def _deepest_history(book_dir: str, stem: str) -> str:
 
 
 @locked_write
-def create_book(world_dir: str, title: Any) -> dict[str, Any]:
+def create_book(world_dir: str, title: Any, page_size: Any = None) -> dict[str, Any]:
     stem = _portable(clean_title(title, what="Book"), "Book")
     book_dir = _book_dir(world_dir, stem, must_exist=False)
     if os.path.exists(book_dir):
         raise ManuscriptError("A book with that name already exists")
     os.makedirs(book_dir)
     now = int(time.time())
+    style = dict(STYLE_DEFAULTS)
+    # The page the reader's region prints on (Letter in the US), as the
+    # atlas's paper follows it; anything else keeps the default.
+    if page_size in STYLE_CHOICES["page_size"]:
+        style["page_size"] = page_size
     _save_manifest(book_dir, {"title": stem, "created_at": now,
-                              "style": dict(STYLE_DEFAULTS), "chapters": []})
+                              "style": style, "chapters": []})
     return _book_summary(book_dir)
 
 
@@ -1232,7 +1238,7 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         from .handoff import start_scene
         result = {'handoff': start_scene(world_dir, command)}
     elif action == "create_book":
-        result = {"book": create_book(world_dir, command.get("title"))}
+        result = {"book": create_book(world_dir, command.get("title"), command.get("page_size"))}
     elif action == "rename_book":
         result = {"book": rename_book(world_dir, book, command.get("title"))}
     elif action == "delete_book":

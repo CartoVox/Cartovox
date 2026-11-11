@@ -714,8 +714,13 @@
             <span id="create-route-detail" class="side-note" hidden data-keep-note></span>
           </div>
           <div id="create-route-steps" class="create-route-steps"></div>
+          <!-- "Change" alone did not say what it changes: it reopens how the
+               world starts and what it is for. -->
           <button type="button" id="create-route-change"
-                  class="btn btn-ghost btn-sm" data-i18n="Change">Change</button>
+                  class="btn btn-ghost btn-sm"
+                  aria-label="Change how this world starts and what it is for"
+                  title="Change how this world starts and what it is for"
+                  data-i18n="Change start" data-i18n-attrs="aria-label title">Change start</button>
           <!-- The step bar is the sheet's navigation: one stage per step.
                create-generation-controls.js publishes which steps are
                reachable; create-workspace.js shows the stage and marks the
@@ -5209,15 +5214,19 @@
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow" data-i18n="Weather">Weather</span>
                     <strong data-i18n="A year in motion">A year in motion</strong></div>
-                  <button id="btn-weather-year-enlarge" class="btn btn-ghost btn-sm" type="button"
-                          aria-pressed="false" aria-label="Enlarge the weather map"
-                           data-i18n="Enlarge" data-i18n-attrs="aria-label">Enlarge</button>
                   <button id="btn-close-weather-year" class="icon-btn" type="button" data-panel-close
                           aria-label="Close weather year" data-i18n-attrs="aria-label">×</button>
                 </div>
                 <div class="weather-year-body world-drawer-body" data-no-hints>
-                  <button id="btn-sky-observatory" class="btn btn-ghost btn-sm weather-year-sky" type="button"
-                          aria-haspopup="dialog" aria-controls="sky-observatory"><svg class="icon" aria-hidden="true"><use href="#i-brief-planet"/></svg><span data-i18n="Sky &amp; planet">Sky &amp; planet</span></button>
+                  <div class="weather-year-actions">
+                    <button id="btn-sky-observatory" class="btn btn-ghost btn-sm weather-year-sky" type="button"
+                            aria-haspopup="dialog" aria-controls="sky-observatory"><svg class="icon" aria-hidden="true"><use href="#i-brief-planet"/></svg><span data-i18n="Sky &amp; planet">Sky &amp; planet</span></button>
+                    <!-- In the body, not the head: beside the head's pin, fold and
+                         close it left the title room for one word a line. -->
+                    <button id="btn-weather-year-enlarge" class="btn btn-ghost btn-sm" type="button"
+                            aria-pressed="false" aria-label="Enlarge the weather map"
+                            data-i18n="Enlarge" data-i18n-attrs="aria-label">Enlarge</button>
+                  </div>
                   <div class="weather-year-row">
                     <label class="weather-year-field"><span data-i18n="Layer">Layer</span>
                       <select id="weather-year-layer" aria-label="Weather layer" data-i18n-attrs="aria-label"></select></label>

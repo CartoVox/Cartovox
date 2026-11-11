@@ -473,9 +473,12 @@
           figures.push([term, value, '', value.length > 16]);
         }
       } else if (finite(stats.total_land_mkm2)) {
-        const share = finite(stats.land_fraction_pct) ? ` · ${Math.round(Number(stats.land_fraction_pct))}%` : '';
+        // The share goes in the small print: beside the area it wrapped
+        // onto a line of its own ("· 30%") in the figure's column.
+        const share = finite(stats.land_fraction_pct)
+          ? t('{share} of the surface', { share: `${Math.round(Number(stats.land_fraction_pct))}%` }) : '';
         const area = unit('million-area-km2', stats.total_land_mkm2, 2);
-        if (area) figures.push(['Land', `${area}${share}`, '']);
+        if (area) figures.push(['Land', area, share]);
       }
       if (!world.region_world && finite(stats.continent_count)) {
         figures.push(['Continents', number(Number(stats.continent_count)), islandCounts(stats, number, unit)]);

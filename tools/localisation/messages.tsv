@@ -22299,3 +22299,10 @@ Add clipping	Ausschnitt hinzufügen	Ajouter l’extrait	Añadir recorte	Adiciona
 Rename research	Recherche umbenennen	Renommer la documentation	Renombrar investigación	Mudar o nome da pesquisa	Zmień nazwę materiału
 Remove {title}?	{title} entfernen?	Retirer {title} ?	¿Quitar {title}?	Remover {title}?	Usunąć {title}?
 The file is taken off the shelf and deleted from the book’s folder. Links to it in the chapters stay, unresolved.	Die Datei wird aus dem Regal genommen und aus dem Ordner des Buchs gelöscht. Links darauf in den Kapiteln bleiben, ohne Ziel.	Le fichier est retiré de l’étagère et supprimé du dossier du livre. Les liens vers lui dans les chapitres restent, sans cible.	El archivo se retira de la estantería y se borra de la carpeta del libro. Los enlaces a él en los capítulos se quedan, sin destino.	O ficheiro sai da estante e é apagado da pasta do livro. As ligações para ele nos capítulos ficam, sem destino.	Plik zostaje zdjęty z półki i usunięty z folderu książki. Odnośniki do niego w rozdziałach zostają, bez celu.
+Change start	Start ändern	Changer le départ	Cambiar el inicio	Mudar o início	Zmień początek
+Change how this world starts and what it is for	Ändern, wie diese Welt beginnt und wofür sie gedacht ist	Changer la façon dont ce monde commence et ce à quoi il sert	Cambiar cómo empieza este mundo y para qué sirve	Mudar como este mundo começa e para que serve	Zmień, jak zaczyna się ten świat i do czego służy
+sea the wind crossed	Meer auf dem Weg des Windes	mer traversée par le vent	mar que cruzó el viento	mar que o vento atravessou	morze na drodze wiatru
+{amount} wetter	{amount} feuchter	{amount} plus humide	{amount} más húmedo	{amount} mais húmido	{amount} wilgotniej
+{amount} drier	{amount} trockener	{amount} plus sec	{amount} más seco	{amount} mais seco	{amount} suszej
+{amount} warmer	{amount} wärmer	{amount} plus chaud	{amount} más cálido	{amount} mais quente	{amount} cieplej
+{amount} colder	{amount} kälter	{amount} plus froid	{amount} más frío	{amount} mais frio	{amount} zimniej

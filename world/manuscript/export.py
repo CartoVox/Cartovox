@@ -284,7 +284,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
     # CSS pixels become Word half-points; Word line spacing uses 240ths.
     font_size = round(style["font_size"] * 1.5)
     line_spacing = round(float(style["line_height"]) * 240)
-    width, height = PAGE_SIZES_TWIPS.get(style["page_size"], PAGE_SIZES_TWIPS["letter"])
+    width, height = PAGE_SIZES_TWIPS.get(style["page_size"], PAGE_SIZES_TWIPS["a4"])
     margin = PAGE_MARGINS_TWIPS.get(style.get("page_margin"), PAGE_MARGINS_TWIPS["normal"])
     # A gutter widens the bound edge; mirrored margins (settings.xml) put it
     # on the left of odd pages and the right of even ones, as a book binds.

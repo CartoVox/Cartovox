@@ -61,7 +61,9 @@
       });
       if (!title) return null;
       if (!await flush()) return null;
-      const result = await runCommand({ action: 'create_book', title });
+      // Its page follows the reader's region, as the atlas's paper does.
+      const paper = globalThis.AtlasFormatting?.paperSize?.() || 'a4';
+      const result = await runCommand({ action: 'create_book', title, page_size: paper });
       if (!result) return null;
       hub.dropSplit?.();
       closeChapter();

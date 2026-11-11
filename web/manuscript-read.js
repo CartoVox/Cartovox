@@ -559,7 +559,7 @@
       if (printButton) printButton.disabled = true;
       if (info) info.textContent = t('Loading the book…');
       const style = currentStyle();
-      const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.letter;
+      const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.a4;
       const css = styleToCss(style);
       let texts;
       let say;

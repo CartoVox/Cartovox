@@ -358,7 +358,8 @@ def test_continue_shows_figures_and_record_but_not_the_design_brief():
     html = result["html"]
     assert "Rival sea ports" not in html and "Design brief" not in html
     figures = html[html.index('class="library-continue-figures"'):html.index('class="library-continue-actions"')]
-    assert "<dt>Land</dt><dd>148.3 million-area-km2 · 29%</dd>" in figures
+    assert ("<dt>Land</dt><dd>148.3 million-area-km2<small class=\"library-continue-figure-note\">"
+            "29% of the surface</small></dd>") in figures
     assert "<dt>Continents</dt><dd>3</dd>" in figures
     assert "<dt>Highest peak</dt><dd>6120 length-m</dd>" in figures
     record = html[html.index('id="library-continue-details"'):]

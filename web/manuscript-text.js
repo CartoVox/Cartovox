@@ -80,7 +80,7 @@
   const STYLE_DEFAULTS = Object.freeze({
     author: '', subtitle: '', font: 'georgia', heading_font: 'display', font_size: 17,
     line_height: '1.65', measure: 'normal', paragraphs: 'spaced', page_margin: 'normal', header: 'author-title',
-    footer: 'page', page_size: 'letter', page_gutter: 'none', keep_lines: '2', chapter_numbers: true, opening: 'plain', scene_break: 'stars',
+    footer: 'page', page_size: 'a4', page_gutter: 'none', keep_lines: '2', chapter_numbers: true, opening: 'plain', scene_break: 'stars',
     copyright: '', dedication: '', acknowledgements: '', about_author: '', contents_page: false,
     copyright_notice: false, publication_date: '', language: 'auto', dramatis_personae: false, glossary: false,
     campaign: '',
@@ -570,7 +570,7 @@
 
   function printStyles(book, style, say = english) {
     style = { ...STYLE_DEFAULTS, ...style };
-    const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.letter;
+    const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.a4;
     const margin = PAGE_MARGINS[style.page_margin] || PAGE_MARGINS.normal;
     const quote = value => '"' + String(value || '').replace(/["\\\x00-\x1f\x7f]/g,
       ch => '\\' + ch.codePointAt(0).toString(16) + ' ') + '"';

@@ -1156,10 +1156,17 @@
               delta: delta || valueIsDelta,
               sign,
             });
+          // What a cause does, in words: "734 mm drier" rather than a
+          // signed "-734 mm" that read as a negative amount of the cause.
+          const COMPARED = { precipitation: ['{amount} wetter', '{amount} drier'],
+            temperature: ['{amount} warmer', '{amount} colder'] };
+          const effect = value => (COMPARED[key]
+            ? t(COMPARED[key][value < 0 ? 1 : 0], { amount: reading(Math.abs(value), true) })
+            : reading(value, true, true));
           const terms = (b.attribution || []).map(term => `
             <div class="cell-reading" title="${escapeHtml(term.note || '')}">
               <span>${escapeHtml(term.cause)}</span>
-              <strong>${escapeHtml(reading(term.effect, true, true))}</strong>
+              <strong>${escapeHtml(effect(term.effect))}</strong>
             </div>`).join('');
           const fit = b.fit || {};
           const percent = Math.round((fit.r_squared || 0) * 100);

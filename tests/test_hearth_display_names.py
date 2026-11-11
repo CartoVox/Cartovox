@@ -162,16 +162,22 @@ def test_worldbook_lexicon_and_hearth_tables_use_display_names():
 def test_continuity_report_names_a_moved_hearth_without_its_internal_id():
     old = {
         "cradles": [{"lat": 0, "lon": 0, "kind": "river valley"}],
-        "names": {"cities": {"C1": "Old Capital"}},
+        "names": {"cities": {"C1": "Old Capital", "t387": "Ormawold"},
+                  "powers": {"P1": "The Old Wood"}},
     }
     new = {
         "cradles": [{"lat": 0, "lon": 2, "kind": "river valley"}],
-        "names": {"cities": {"C1": "New Capital"}},
+        "names": {"cities": {"C1": "New Capital", "t387": "Ulhukaz"},
+                  "powers": {"P1": "Tanglewood"}},
     }
 
     lines = diff_stats(old, new)
     text = "\n".join(lines)
 
     assert "New Capital: moved" in text
-    assert "name cities: Old Capital → New Capital" in text
+    assert "renamed city: Old Capital → New Capital" in text
     assert "C1" not in text
+    # A town and a place of power are named, never keyed (t387, P1).
+    assert "renamed city: Ormawold → Ulhukaz" in text
+    assert "renamed place of power: The Old Wood → Tanglewood" in text
+    assert "t387" not in text and "P1" not in text

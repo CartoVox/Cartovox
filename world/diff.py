@@ -14,7 +14,6 @@ guessed.
 
 import json
 import os
-import re
 import time
 from typing import Any, Dict, List, Optional
 
@@ -206,17 +205,17 @@ def diff_stats(old: Dict[str, Any], new: Dict[str, Any]) -> List[str]:
         lines.append(f"places of power: {len(old_pp)} → {len(new_pp)}")
 
     if old_nm and new_nm:
-        for bucket in ("continents", "oceans", "ranges", "rivers", "cities",
-                       "realms", "powers"):
+        # Said by what the place is: the registry's keys (t387, P1) are
+        # internal and meant nothing in the build log.
+        for bucket, noun in (("continents", "continent"), ("oceans", "ocean"),
+                             ("ranges", "mountain range"), ("rivers", "river"),
+                             ("cities", "city"), ("realms", "realm"),
+                             ("powers", "place of power")):
             a = old_nm.get(bucket) or {}
             b = new_nm.get(bucket) or {}
             for k in sorted(set(a) & set(b)):
                 if a[k] != b[k]:
-                    subject = f"name {bucket}"
-                    if not (bucket in {"cities", "realms"}
-                            and re.fullmatch(r"C\d+", str(k))):
-                        subject += f" {k}"
-                    lines.append(f"{subject}: {a[k]} → {b[k]}")
+                    lines.append(f"renamed {noun}: {a[k]} → {b[k]}")
 
     return lines
 

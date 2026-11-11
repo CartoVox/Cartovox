@@ -97,6 +97,19 @@
     return language;
   }
 
+  /* The paper a reader prints on: Letter where the interface's regional
+     form is the United States, A4 everywhere else. The atlas and a new
+     book both start from it, so they never disagree. */
+  function paperSize(locale = dateLocale()) {
+    let region = '';
+    try {
+      region = new Intl.Locale(String(locale || '')).region || '';
+    } catch (_error) {
+      region = String(locale || '').split('-')[1] || '';
+    }
+    return region.toUpperCase() === 'US' ? 'letter' : 'a4';
+  }
+
   /* A saved moment as a reader of the interface language writes it. */
   function dateText(seconds, options = { dateStyle: 'medium' }, locale = dateLocale()) {
     const value = Number(seconds || 0);
@@ -134,6 +147,7 @@
     bytes,
     expiry,
     dateLocale,
+    paperSize,
     dateText,
     dateStamp,
     fixed,

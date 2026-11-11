@@ -467,7 +467,9 @@ def _cause(name: str) -> str:
         "elevation": Text("elevation"),
         "continentality": Text("continentality"),
         "distance from the sea": Text("distance from the sea"),
-        "upwind fetch": Text("upwind fetch"),
+        # "Upwind fetch" is the meteorologist's word; a newcomer read
+        # "Upwind fetch: -734 mm" as a negative fetch.
+        "upwind fetch": Text("sea the wind crossed"),
         "orographic lift": Text("orographic lift"),
         "rain shadow": Text("rain shadow"),
         "ocean current": Text("ocean current"),

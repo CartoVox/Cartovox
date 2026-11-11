@@ -83,7 +83,9 @@ STYLE_DEFAULTS: dict[str, Any] = {
     "page_margin": "normal",
     "header": "author-title",
     "footer": "page",
-    "page_size": "letter", "page_gutter": "none", "keep_lines": "2",
+    # A4, as the atlas prints; a reader in the US is given Letter when the
+    # book is made (books.create_book's page_size).
+    "page_size": "a4", "page_gutter": "none", "keep_lines": "2",
     "page_layout": "prose", "page_theme": "paper",
     "chapter_numbers": True,
     "text_align": "left", "heading_align": "center",

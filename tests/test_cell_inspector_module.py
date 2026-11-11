@@ -555,6 +555,8 @@ def test_the_explanation_opens_in_plain_words_and_offers_levers():
     """)
     assert "colder than the average for its latitude, most of all because of its height." in result
     assert "67% less rain than usual for its latitude, most of all because of high ground upwind" in result
+    # A cause's share is said as what it does, never as a signed amount.
+    assert "500 mm drier" in result and "-500" not in result and "−500" not in result
     assert "What would change this place" in result and "Raise the rain." in result
     assert 'data-lever-tool="btn-climate-adjust"' in result
 

@@ -2195,7 +2195,7 @@
         const page = node('atlas-pdf-page');
         const labels = node('atlas-pdf-labels');
         const edges = node('atlas-pdf-edges');
-        if (page) page.value = 'a4';
+        if (page) page.value = globalThis.AtlasFormatting?.paperSize?.() || 'a4';
         if (labels) labels.value = 'named';
         if (edges) edges.value = 'margins';
         if (node('atlas-pdf-colour')) node('atlas-pdf-colour').value = 'srgb';
