@@ -1296,6 +1296,16 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
             inland = inland | set_down
         else:
             set_down = None
+        if shore is not None:
+            # The free shore's land where the step above is sea gives way to
+            # a stroke that sinks it: the old site of an island moved away
+            # (world/region_island_moves.py) is sea, not held up as shore.
+            sunk = ((stroke_cut < 0.0) & (z <= sea_level)
+                    & ~ds._expand(coarse_land, factor).astype(bool))
+            if sunk.any():
+                shore = shore & ~sunk
+                keep_land = keep_land & ~sunk
+                keep_sea = keep_sea | sunk
         z = guard(z)
     lap("terrain")
 
