@@ -227,7 +227,10 @@
       const story = history.map(row => {
         const from = Math.round(Number(row.began_before_era_myr) || 0);
         const to = Math.round(Number(row.before_era_myr) || 0);
-        const when = to < 1 && from < 1 ? say('during this era')
+        // An episode at the history's first moment is older than the history.
+        const first = Number(row.from_myr) === 0 && Number(row.to_myr) === 0;
+        const when = first ? say('before the history began')
+          : to < 1 && from < 1 ? say('during this era')
           : from > to ? say('{from}–{to} million years before this era', { from: from.toLocaleString(), to: to.toLocaleString() })
             : say('{years} million years before this era', { years: to.toLocaleString() });
         return say('{event}, {when}.', { event: say(EPISODE_NAMES[row.kind]), when });

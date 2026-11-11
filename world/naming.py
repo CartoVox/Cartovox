@@ -703,18 +703,76 @@ def write_name_registry(world_dir: str, named: Dict[str, Any], seed: int, *,
 FOUNDATION_FILE = "geologic_foundation.json"
 
 
+def _past_geography(world_dir: str) -> Dict[str, Any]:
+    foundation = read_json(os.path.join(world_dir, FOUNDATION_FILE), {}) or {}
+    past = foundation.get("past_geography") if isinstance(foundation, dict) else None
+    return past if isinstance(past, dict) else {}
+
+
 def past_supercontinents(world_dir: str) -> List[Dict[str, Any]]:
     """The supercontinents the world's Deep Time history held before the
     era it was built from, oldest first; none for any other world."""
-    foundation = read_json(os.path.join(world_dir, FOUNDATION_FILE), {}) or {}
-    past = foundation.get("past_geography") if isinstance(foundation, dict) else None
-    rows = (past or {}).get("supercontinents") if isinstance(past, dict) else None
+    rows = _past_geography(world_dir).get("supercontinents")
     return [row for row in rows or [] if isinstance(row, dict) and str(row.get("name") or "").strip()]
 
 
+def past_landmass_names(world_dir: str) -> Dict[str, Dict[str, Any]]:
+    """The name the Deep Time history gave each of the world's continents,
+    by continent key (``L1``...): the kept era's landmasses
+    (world/geologic_history_eras.py past_geography) are this world's own,
+    so each is found under the point the history placed it at.
+
+    The world turns its map to put the seam in open ocean (world/frame.py),
+    so the history's longitudes are turned with it; a point that falls just
+    off the world's coast takes the nearest land within a few degrees. The
+    largest past landmass chooses first, and a continent is named once.
+    """
+    rows = [row for row in _past_geography(world_dir).get("landmasses") or []
+            if isinstance(row, dict) and str(row.get("name") or "").strip()
+            and isinstance(row.get("lat"), (int, float)) and isinstance(row.get("lon"), (int, float))]
+    if not rows:
+        return {}
+    import numpy as np
+    from .continents import number_labels
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    try:
+        with np.load(os.path.join(world_dir, "world_data.npz")) as data:
+            if "landmass_id" not in data.files:
+                return {}
+            labels = np.asarray(data["landmass_id"])
+    except (OSError, ValueError):
+        return {}
+    height, width = labels.shape
+    frame = summary.get("frame") or {}
+    shift_deg = (float(frame.get("seam_shift_cells") or 0) * 360.0
+                 / float(frame.get("grid_width") or width))
+    number_of = {label: number for number, label in
+                 number_labels(summary.get("landmasses") or []).items()}
+    reach = max(2, width // 60)
+    found: Dict[str, Dict[str, Any]] = {}
+    for row in sorted(rows, key=lambda item: -float(item.get("share_of_land") or 0.0)):
+        lon = (float(row["lon"]) + shift_deg + 180.0) % 360.0 - 180.0
+        at_row = int(np.clip((90.0 - float(row["lat"])) / 180.0 * height, 0, height - 1))
+        at_col = int((lon + 180.0) / 360.0 * width) % width
+        rows_near = np.clip(np.arange(at_row - reach, at_row + reach + 1), 0, height - 1)
+        cols_near = np.arange(at_col - reach, at_col + reach + 1) % width
+        window = labels[np.ix_(rows_near, cols_near)]
+        land = np.argwhere(window > 0)
+        if not len(land):
+            continue
+        nearest = land[np.argmin(np.abs(land - reach).sum(axis=1))]
+        number = number_of.get(int(window[nearest[0], nearest[1]]))
+        key = f"L{number}" if number is not None else None
+        if key and key not in found:
+            found[key] = row
+    return found
+
+
 def offer_past_names(world_dir: str, registry: Dict[str, Any]) -> None:
-    """Offer each continent of a world built from a Deep Time era the names
-    of the supercontinents its history held, first among its alternatives.
+    """Offer each continent of a world built from a Deep Time era the name
+    its history gave that very landmass (``past_landmass_names``) and the
+    names of the supercontinents the history held, first among its
+    alternatives.
 
     They are offered, never given: each is marked ``source: "deep_time"``,
     so the batch that clears confusing names passes over them, and one the
@@ -722,7 +780,8 @@ def offer_past_names(world_dir: str, registry: Dict[str, Any]) -> None:
     as the name's meaning, as any suggestion's does.
     """
     past = past_supercontinents(world_dir)
-    if not past:
+    own = past_landmass_names(world_dir)
+    if not past and not own:
         return
     used = {str(record.get("canonical") or "").casefold() for record in registry.get("records") or []}
     offered = []
@@ -734,13 +793,18 @@ def offer_past_names(world_dir: str, registry: Dict[str, Any]) -> None:
         gloss = (f"the supercontinent of {float(ago):,.0f} million years before"
                  if isinstance(ago, (int, float)) and ago > 0 else "the supercontinent this world was built from")
         offered.append({"name": name, "stem": name, "language": None, "gloss": gloss, "source": "deep_time"})
-    if not offered:
-        return
     for record in registry.get("records") or []:
         if record.get("type") != "continents":
             continue
+        # The continent's own name in its history comes first, then the
+        # supercontinents it was once part of.
+        mine = own.get(str(record.get("feature_id")))
+        first = ([{"name": str(mine["name"]).strip(), "stem": str(mine["name"]).strip(),
+                   "language": None, "gloss": "this land's own name in its Deep Time history",
+                   "source": "deep_time"}]
+                 if mine and str(mine["name"]).strip().casefold() not in used else [])
         held = {str(row.get("name") or "").casefold() for row in record.get("alternatives") or []}
-        record["alternatives"] = [*(row for row in offered if row["name"].casefold() not in held),
+        record["alternatives"] = [*(row for row in first + offered if row["name"].casefold() not in held),
                                   *(record.get("alternatives") or [])]
 
 

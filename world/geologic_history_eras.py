@@ -399,7 +399,9 @@ def past_geography(history_dir: str, kept_age_myr: float) -> Dict[str, object]:
     supercontinent; it is dated by its first era and by the first era after
     the run, and every date is also given relative to the kept era (the
     world's present). Only eras up to the kept one count: the look-ahead is
-    a future the world has not had.
+    a future the world has not had. The kept era's own landmasses come too,
+    named and placed, so the world's continents can be offered the names
+    the history gave them.
     """
     manifest = _manifest(history_dir)
     rows = manifest.get("snapshots") or []
@@ -438,7 +440,14 @@ def past_geography(history_dir: str, kept_age_myr: float) -> Dict[str, object]:
             "broke_apart_before_present_myr": (round(kept - broke, 3)
                                                if broke is not None else None),
         })
-    return {"kept_age_myr": kept, "supercontinents": supercontinents}
+    landmasses = []
+    if rows:
+        index = min(range(len(rows)), key=lambda at: abs(float(rows[at].get("age_myr") or 0.0) - kept))
+        if abs(float(rows[index].get("age_myr") or 0.0) - kept) <= 1e-6:
+            landmasses = [{key: row[key] for key in ("name", "lat", "lon", "share_of_land", "supercontinent")}
+                          for row in era_geography(load_era(history_dir, index), index)["landmasses"]]
+    return {"kept_age_myr": kept, "supercontinents": supercontinents,
+            **({"landmasses": landmasses} if landmasses else {})}
 
 
 #: The named supercontinents of each saved history, while its manifest is

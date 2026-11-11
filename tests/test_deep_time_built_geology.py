@@ -74,3 +74,46 @@ def test_a_world_without_a_history_gets_no_history_settings():
     placed = deposits.place(_fields(False), seed=4)
     assert not {row["setting"] for row in placed} & {
         "relict_arc", "relict_rift", "relict_collision", "relict_suture", "old_sea"}
+
+
+def test_each_continent_is_offered_the_name_its_history_gave_it(tmp_path):
+    from world.naming import past_landmass_names, write_name_registry
+    # Two landmasses on a 72 x 36 world whose map was turned 90 degrees east
+    # to put the seam in open ocean (world/frame.py).
+    labels = np.zeros((36, 72), dtype=np.uint16)
+    labels[5:15, 30:50] = 1
+    labels[20:30, 5:20] = 2
+    np.savez_compressed(tmp_path / "world_data.npz", landmass_id=labels)
+    (tmp_path / "world_summary.json").write_text(json.dumps({
+        "frame": {"seam_shift_cells": 18, "grid_width": 72},
+        "landmasses": [{"rank": 1, "label": 1, "area_km2": 9e6},
+                       {"rank": 2, "label": 2, "area_km2": 5e6}]}))
+    # The history placed them 90 degrees further west.
+    (tmp_path / "geologic_foundation.json").write_text(json.dumps({"past_geography": {
+        "kept_age_myr": 120,
+        "supercontinents": [{"name": "Varuunel", "assembled_before_present_myr": 120.0}],
+        "landmasses": [
+            {"name": "Ostra", "lat": 50.0, "lon": -90.0, "share_of_land": 0.6, "supercontinent": False},
+            {"name": "Kel", "lat": -32.0, "lon": 155.0, "share_of_land": 0.4, "supercontinent": False}]}}))
+    assert {key: row["name"] for key, row in past_landmass_names(str(tmp_path)).items()} == {
+        "L1": "Ostra", "L2": "Kel"}
+    named = {"continents": {"L1": "Sigeofor", "L2": "Brennarik"}, "world": "Meridian"}
+    records = {row["id"]: row for row in write_name_registry(str(tmp_path), named, 5)["records"]}
+    offered = [(row["name"], row["gloss"]) for row in records["continents:L1"]["alternatives"]
+               if row.get("source") == "deep_time"]
+    assert offered == [("Ostra", "this land's own name in its Deep Time history"),
+                       ("Varuunel", "the supercontinent of 120 million years before")]
+    assert records["continents:L2"]["alternatives"][0]["name"] == "Kel"
+
+
+def test_the_first_supercontinent_remembers_its_seams_from_the_start():
+    from world.geologic_history import EVENT_SUTURE
+    cycle = GeologicCycle(dataclasses.replace(CycleConfig(), **SMALL))
+    state = cycle.state
+    seams = state.event_codes[..., 0] == EVENT_SUTURE
+    assert seams.any()
+    # Only where two fragments of the first supercontinent meet.
+    assert np.all(state.crust_kind[seams] == 1)
+    neighbours = cycle.grid.neighbors8(state.terrane_id)
+    assert np.all(((neighbours != state.terrane_id[None]) & (neighbours >= 0)).any(axis=0)[seams])
+    assert np.all(state.event_from_myr[seams, 0] == 0.0)

@@ -1927,13 +1927,23 @@ class GeologicCycle:
         event = np.full((g.h, g.w), EVENT_STABLE, dtype=np.uint8)
         event_age = np.full((g.h, g.w), -1.0, dtype=np.float32)
         temperature, precipitation = self._climate(0.0, elevation)
+        # The first supercontinent was welded together from its fragments
+        # before the history began: the seams between them are its oldest
+        # sutures, and its crust remembers them from the start (an episode
+        # at 0 Myr, the history's first moment).
+        record = empty_record((g.h, g.w))
+        neighbours = g.neighbors8(terrane_id)
+        seams = self.initial_mask & ((neighbours != terrane_id[None])
+                                     & (neighbours >= 0)).any(axis=0)
+        record["event_codes"][seams, 0] = EVENT_SUTURE
+        record["event_mask"][seams] = np.uint8(1 << EVENT_SUTURE)
         return GeologicState(
             0.0, plate_id, crust_kind, terrane_id,
             crust_age.astype(np.float32), thickness.astype(np.float32),
             rift_progress,
             elevation.astype(np.float32), event, event_age,
             temperature.astype(np.float32), precipitation.astype(np.float32),
-            **empty_record((g.h, g.w)))
+            **record)
 
     # -- evolution -----------------------------------------------------
 
