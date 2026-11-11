@@ -29,9 +29,12 @@ from typing import Any, Dict, List, Mapping
 
 from .manifest import atomic_write_json
 from .map_documents import DocumentConflict, synchronized
+from .presentation import normalise_projection
 from .ui_text import Text
 
 FILENAME = "world_tour.json"
+#: The page's background (#0d2231), round a projection that is not a rectangle.
+PAGE_GROUND = (13, 34, 49)
 MAX_STOPS = 60
 MAX_BYTES = 256 * 1024
 MIN_SECONDS, MAX_SECONDS = 2, 120
@@ -120,16 +123,40 @@ def stops_for_page(world_dir: str, *, players: bool) -> List[Dict[str, Any]]:
         view = views.get(stop["view_id"])
         if view is None or (players and stop["gm_only"]):
             continue
-        # The page's sheet is unturned and equirectangular: a view saved with
-        # the world turned to centre on longitude ``turn`` has its centre that
-        # far east on it. A view in another projection keeps its fractions,
-        # which on the flat sheet fall near the same place.
+        # Each stop is shown in its view's own projection. The camera is a
+        # fraction of that projection's sheet, as on the World map. Only the
+        # plain grid turns there, and the page's grid is unturned: a view
+        # saved with the world turned to centre on longitude ``turn`` has its
+        # centre that far east on it.
+        projection = normalise_projection((view.get("presentation") or {}).get("projection"))
         camera = dict(view["camera"])
-        camera["x"] = (camera["x"] + float(view.get("turn") or 0.0) / 360.0) % 1.0
+        if projection == "equirectangular":
+            camera["x"] = (camera["x"] + float(view.get("turn") or 0.0) / 360.0) % 1.0
         rows.append({"title": view["name"], "caption": stop["caption"] or view["name"],
                      "notes": "" if players else stop["notes"], "seconds": stop["seconds"],
-                     "camera": camera})
+                     "camera": camera, "projection": projection})
     return rows
+
+
+def _projected(sheet, projection: str):
+    """The flat sheet in ``projection``, on the page's sea-dark ground (a
+    JPEG keeps no transparency for the space round a rounded projection)."""
+    from PIL import Image
+
+    from .projection import reproject_compromise_image
+
+    if projection == "equirectangular":
+        return sheet
+    drawn = reproject_compromise_image(sheet, projection, width=sheet.width)
+    ground = Image.new("RGB", drawn.size, PAGE_GROUND)
+    ground.paste(drawn, mask=drawn.getchannel("A"))
+    return ground
+
+
+def _jpeg(image) -> str:
+    stream = io.BytesIO()
+    image.save(stream, format="JPEG", quality=85, optimize=True)
+    return "data:image/jpeg;base64," + base64.b64encode(stream.getvalue()).decode("ascii")
 
 
 def build(world_dir: str, *, source: str = "relief", players: bool = False) -> Dict[str, Any]:
@@ -140,18 +167,32 @@ def build(world_dir: str, *, source: str = "relief", players: bool = False) -> D
     if not stops:
         raise ValueError(Text("Add a stop to the tour first"))
     sheet, _relative = _sheet(world_dir, source)
-    stream = io.BytesIO()
-    sheet.save(stream, format="JPEG", quality=85, optimize=True)
-    image = "data:image/jpeg;base64," + base64.b64encode(stream.getvalue()).decode("ascii")
+    # One picture per projection the stops use, drawn once each.
+    sheets: List[Dict[str, Any]] = []
+    index: Dict[str, int] = {}
+    for stop in stops:
+        projection = stop.pop("projection")
+        if projection not in index:
+            drawn = _projected(sheet, projection)
+            index[projection] = len(sheets)
+            sheets.append({"projection": projection, "width": drawn.width,
+                           "height": drawn.height, "src": _jpeg(drawn)})
+        stop["sheet"] = index[projection]
+    image = sheets[stops[0]["sheet"]]["src"]
     world = _world_name(world_dir)
     title = read(world_dir)["title"] or f"A tour of {world}"
     data = {"title": title, "world": world, "map": SOURCES[source][0], "stops": stops,
-            "width": sheet.width, "height": sheet.height, "players": players}
+            "sheets": [{key: row[key] for key in ("projection", "width", "height")} for row in sheets],
+            "players": players}
+    # The first stop's picture is the page's <img>; the others ride along as
+    # data, so no picture is in the page twice.
+    pictures = [None if number == stops[0]["sheet"] else row["src"]
+                for number, row in enumerate(sheets)]
     # JSON inside a <script> ends at the first "</"; escaped, a caption
     # called "</script>" stays words.
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     page = (TEMPLATE.replace("{{TITLE}}", html.escape(title)).replace("{{IMAGE}}", image)
-            .replace("{{DATA}}", payload))
+            .replace("{{PICTURES}}", json.dumps(pictures)).replace("{{DATA}}", payload))
     return {"html": page, "stops": len(stops), "bytes": len(page.encode("utf-8"))}
 
 
@@ -175,7 +216,7 @@ TEMPLATE = """<!doctype html>
   #stage { position: fixed; inset: 0; overflow: hidden; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0;
     transition: transform 1.6s cubic-bezier(.45, .05, .25, 1); }
-  #layer img { display: block; user-select: none; -webkit-user-drag: none; }
+  #layer img { display: block; user-select: none; -webkit-user-drag: none; transition: opacity .5s ease; }
   #card { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); width: min(720px, calc(100% - 32px));
     padding: 16px 20px; background: rgba(15, 18, 22, .82); border: 1px solid rgba(244, 239, 228, .25);
     border-radius: 6px; backdrop-filter: blur(6px); }
@@ -202,21 +243,41 @@ TEMPLATE = """<!doctype html>
     <span id="count"></span>
   </div>
 </section>
+<script id="pictures" type="application/json">{{PICTURES}}</script>
 <script id="tour" type="application/json">{{DATA}}</script>
 <script>
 (function () {
   'use strict';
   var data = JSON.parse(document.getElementById('tour').textContent);
+  var pictures = JSON.parse(document.getElementById('pictures').textContent);
   var layer = document.getElementById('layer');
-  var index = 0, playing = false, timer = null;
+  var img = document.getElementById('sheet');
+  var index = 0, playing = false, timer = null, shown = data.stops[0].sheet;
+  pictures[shown] = img.src;
   document.title = data.title;
-  function fit() { return Math.min(window.innerWidth / data.width, window.innerHeight / data.height); }
+  function fit(sheet) { return Math.min(window.innerWidth / sheet.width, window.innerHeight / sheet.height); }
+  // Each stop is drawn in its view's projection: a stop in another one
+  // swaps the picture, faded out and back in rather than flown across.
+  function picture(stop) {
+    if (stop.sheet === shown) return false;
+    shown = stop.sheet;
+    layer.style.transition = 'none';
+    img.style.opacity = '0';
+    img.src = pictures[shown];
+    requestAnimationFrame(function () {
+      layer.style.transition = '';
+      img.style.opacity = '1';
+    });
+    return true;
+  }
   // A saved view keeps the point of the sheet at the screen's centre, as a
   // fraction of the sheet, and its zoom over the sheet fitted to the screen.
   function show(stop) {
-    var scale = fit() * stop.camera.zoom;
-    var x = window.innerWidth / 2 - stop.camera.x * data.width * scale;
-    var y = window.innerHeight / 2 - stop.camera.y * data.height * scale;
+    picture(stop);
+    var sheet = data.sheets[stop.sheet];
+    var scale = fit(sheet) * stop.camera.zoom;
+    var x = window.innerWidth / 2 - stop.camera.x * sheet.width * scale;
+    var y = window.innerHeight / 2 - stop.camera.y * sheet.height * scale;
     layer.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')';
     document.getElementById('caption').textContent = stop.caption;
     document.getElementById('notes').textContent = stop.notes || '';

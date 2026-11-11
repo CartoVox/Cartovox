@@ -71,6 +71,29 @@ def test_the_page_plays_the_stops_and_the_players_copy_keeps_secrets(world):
     assert "Capital" not in players["html"]
 
 
+def test_each_stop_is_shown_in_its_views_projection(world):
+    north, capital = _ids(world)
+    revision = map_views.read(world)["revision"]
+    robinson = _view("Robinson", x=0.4)
+    robinson["presentation"]["projection"] = "robinson"
+    map_views.change(world, {"action": "create", "revision": revision, "view": robinson})
+    third = _ids(world)[2]
+    world_tour.save(world, {"revision": 0, "stops": [
+        {"view_id": north}, {"view_id": third}, {"view_id": capital}]})
+    stops = world_tour.stops_for_page(world, players=False)
+    assert [stop["projection"] for stop in stops] == ["equirectangular", "robinson", "equirectangular"]
+    # The plain grid's turn moves its camera; Robinson does not turn.
+    assert stops[0]["camera"]["x"] == pytest.approx(0.3 + 90 / 360)
+    assert stops[1]["camera"]["x"] == pytest.approx(0.4)
+    page = world_tour.build(world)["html"]
+    data = json.loads(page.split('<script id="tour" type="application/json">')[1].split("</script>")[0])
+    assert [row["projection"] for row in data["sheets"]] == ["equirectangular", "robinson"]
+    assert [stop["sheet"] for stop in data["stops"]] == [0, 1, 0]
+    assert data["sheets"][1]["width"] == 64
+    # Each picture is in the page once: the first as the <img>, the other as data.
+    assert page.count("data:image/jpeg;base64,") == 2
+
+
 def test_an_empty_tour_has_no_page(world):
     with pytest.raises(ValueError):
         world_tour.build(world)
