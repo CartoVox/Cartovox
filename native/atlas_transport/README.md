@@ -87,7 +87,11 @@ across threads. Threads are pthreads on macOS and Linux and Win32 threads on
 Windows (no OpenMP, which Apple's clang does not ship). They live for one call
 only, so Cancel, which the caller checks between calls, stops a solve as
 promptly as before; a thread that cannot be started has its band run on the
-calling thread, which only costs time.
+calling thread, which only costs time. Each started thread first takes the
+calling thread's floating-point environment (`fegetenv`/`fesetenv`): macOS
+pthreads and Win32 threads start from the default one, so with flush-to-zero
+set in the caller (a library built with fast-math sets it) a four-band probe
+had one band flush subnormals and three keep them.
 
 How many threads a call uses is `transport_kernel.threads()`:
 `ATLAS_TRANSPORT_THREADS` if set, else what the run handed the season worker
@@ -186,9 +190,14 @@ evenly with `np.interp`, walked, and the shares halved) and `cvx_river_let_out`
 transcendental steps (the meanders' curve, `arctan2` and `unwrap`, the
 convolutions) stay in NumPy and are handed in. `np.interp`'s
 `slope * (x - xp[j]) + fp[j]` is one rounding or two depending on how NumPy
-itself was compiled (fused on this Mac's arm64 wheel); `river_kernel.interp_fused`
-asks NumPy at points where the two differ and the kernel rounds the same way,
-or leaves the trials to NumPy when NumPy answers neither way. The trials take
+itself was compiled (fused on this Mac's arm64 wheel, built by clang, whose
+default contracts; two roundings in the manylinux x86-64 wheel, checked on 11
+November 2026, which GCC builds as ISO C without contraction);
+`river_kernel.interp_fused` asks NumPy at points where the two differ and the
+kernel rounds the same way (the fused form with `fma()`, from the same C
+runtime as Python's `math.fma`), or leaves the trials to NumPy when NumPy
+answers neither way. Windows needs no rule of its own: whatever its wheel's
+compiler chose, the question is put to it at startup. The trials take
 a copy of the shares, so a refused call falls back from the start.
 
 ## Floods, noise and smoothing (Delta V16, November 2026)
@@ -339,15 +348,28 @@ which must print `'ok': True, ... 'threads': 4`. The threads are Win32 threads
 from `kernel32`, which every DLL links, so no extra library or flag is needed.
 Do not add `/arch:AVX2` or `/fp:fast`: AVX2 brings FMA instructions the
 compiler may contract into, and `/fp:fast` reorders sums. The source is plain
-C99 with `<windows.h>` on Windows and `<pthread.h>` elsewhere. It builds
-warning-free with `-std=c99 -Wall -Wextra -pedantic -Werror` under Apple clang
-and GCC, and as a Windows DLL with MinGW-w64 GCC 12 against the Windows headers,
-exporting all seven entry points (checked in Docker on 4 November 2026). It
-has not yet been compiled by MSVC itself: run the kernel tests on the Windows
-host after building.
+C99 with `<windows.h>` (lean, `NOMINMAX`) on Windows and `<pthread.h>`
+elsewhere: no VLAs, no `long`, no `M_PI`, no GCC builtins, `__attribute__`
+only under `__GNUC__`, `restrict` spelled `__restrict` for MSVC. `<windows.h>`
+defines `near` and `far` as empty macros, which once made two kernels' `near`
+variables syntax errors on Windows only; the source undefines them.
+`tests/test_desktop_build.py` compiles it with `-std=c11 -Wall -Wextra
+-Wpedantic -Wvla -Wconversion -Werror` on the gate's host, and its `_WIN32`
+branch against a `<windows.h>` stub carrying those macros, and holds every
+entry point a wrapper calls to a `CVX_EXPORT`. On 11 November 2026 the
+manylinux_2_34 build image (GCC 14.2.1, glibc 2.34) compiled it warning-free
+and the kernel tests passed there against the Linux NumPy 2.5.4 wheel (135
+tests). It has not yet been compiled by MSVC itself: run the kernel tests on
+the Windows host after building (`docs/python-upgrade-2026-10-15.md`, the
+Windows steps).
 
 `-ffp-contract=off` (MSVC: `/fp:precise`) is required: contraction introduces
-FMA rounding the reference does not have. On macOS the build passes
+FMA rounding the reference does not have. The source also says so itself
+(`#pragma STDC FP_CONTRACT OFF` for clang, `#pragma GCC optimize` for GCC,
+`#pragma fp_contract(off)` for MSVC, whose `/fp:precise` contracted before
+Visual Studio 2022), so a hand build without the flag compiles to the same
+code; and it refuses to compile for x87 (32-bit x86 without SSE2), whose
+intermediates are wider than double. On macOS the build passes
 `desktop/version.py`'s `MACOS_MINIMUM_VERSION` as `-mmacosx-version-min`;
 without it the library declares the build host's own macOS as its floor and
 `verify_frozen_macos_floor` fails the bundle.
