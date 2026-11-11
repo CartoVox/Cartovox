@@ -288,6 +288,9 @@ This note grows as the work lands.
   the world had a host says so and offers to run it again.
 - Deep Time's plate speed and "Paint over the generated plates" say what
   they wait for when greyed out.
+- A region world's Library card now shows its region in relief, as the map
+  opens, with its valleys, coasts and shading, instead of a natural-colour
+  picture whose snow and forest showed as blocks.
 
 ## Imported and drawn worlds
 
@@ -1061,6 +1064,35 @@ This note grows as the work lands.
   player export, see only the battles their own campaign has shown them.
 - The Foundry module, the VTT map and the bound atlas download under the
   same file name the rest of a world's exports use.
+- Opening a continent or region map from the World map now zooms in from the
+  map's own place on the World map: it appears over that spot at the size
+  the World map shows it, then grows to fill the screen, so you see where
+  you have gone. Where the World map does not show it (on the far side of a
+  globe or off screen) it comes in from further out, as before.
+- The Saved views dialog, opened over a continent or region map, now names
+  that map and its view under its preview (for example "Skjoldoy · Biomes")
+  rather than the World map's layer.
+- The Compare divider on a continent or region map no longer runs through
+  the map's bar or the World dock at the foot of the map: its line stops
+  just short of them.
+- On a large region (a continent across), the World map views worked out on
+  its own ground now use High's or Ultra's finer simulated detail wherever
+  you have built it, and the cells badge says so; before, they stayed on the
+  open level's coarser cells.
+- On a region smaller than the world's cells, Sculpt no longer offers Range,
+  Island, Built island, Wall and River, which drew at the world's detail and
+  came out as a block across the whole region; it says why and points to the
+  brushes. Story pin is still there.
+- Sculpt on a continent or region map has Describe: type what is at a place
+  ("volcanic hills", "a crater lake", "a drowned valley", "a strait"), see
+  which words it will act on, and click the place to paint it at the map's
+  own detail with the brush those words stand for, using the same amounts as
+  described regions on the World map. Words it cannot paint here are listed
+  rather than ignored.
+- A region map's Export menu has Heightmap, 16-bit greyscale PNG: the
+  region's own ground at its finest detail (up to 8,192 pixels across), for
+  terrain and game-engine tools, with the heights it stands for written into
+  the file. Before, the only heightmap was the whole planet's.
 
 ## Writing, lore and history
 
