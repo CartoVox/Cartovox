@@ -183,6 +183,54 @@ def get_history_frame(worlds_root: str, _query: Query,
     return FileResponse(frame_path)
 
 
+def _history_era_index(worlds_root: str, params: Mapping[str, str]):
+    history_id = urllib.parse.unquote(params["history_id"])
+    directory = history_dir(worlds_root, history_id)
+    if not os.path.isdir(directory):
+        raise FileNotFoundError("Geological history not found")
+    return directory, int(params["index"])
+
+
+def get_history_era(worlds_root: str, query: Query,
+                    params: Mapping[str, str],
+                    _body: Mapping[str, Any]) -> JsonResponse:
+    """One era's plates and motions, and what lies at ``x``/``y`` if asked."""
+    from world.geologic_history_eras import era_summary
+
+    try:
+        directory, index = _history_era_index(worlds_root, params)
+        x = query_value(query, "x", "")
+        y = query_value(query, "y", "")
+        probe = (float(x), float(y)) if x and y else (None, None)
+        if probe[0] is not None and not all(
+                math.isfinite(value) and 0.0 <= value <= 1.0 for value in probe):
+            return JsonResponse({"error": "x and y are fractions of the map, 0 to 1"}, 400)
+        return JsonResponse(era_summary(directory, index, *probe))
+    except FileNotFoundError:
+        return JsonResponse(error_body(Text("Geological history not found")), 404)
+    except IndexError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (ValueError, KeyError, OSError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_history_era_view(worlds_root: str, _query: Query,
+                         params: Mapping[str, str],
+                         _body: Mapping[str, Any]) -> RouteResponse:
+    """The era drawn as rock age, height or plates, frame-sized."""
+    from world.geologic_history_eras import ensure_era_view
+
+    try:
+        directory, index = _history_era_index(worlds_root, params)
+        return FileResponse(ensure_era_view(directory, index, params["view"]))
+    except FileNotFoundError:
+        return JsonResponse(error_body(Text("Geological history not found")), 404)
+    except IndexError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (ValueError, KeyError, OSError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_unknown_history_route(_worlds_root: str, _query: Query,
                               _params: Mapping[str, str],
                               _body: Mapping[str, Any]) -> JsonResponse:
@@ -497,6 +545,12 @@ HISTORY_ROUTES = (
     _route("GET", "/api/geologic-history/{history_id}/frame/{path}",
            r"^/api/geologic-history/(?P<history_id>[^/]+)/frame/(?P<path>[^/]+)$",
            get_history_frame),
+    _route("GET", "/api/geologic-history/{history_id}/era/{index}",
+           r"^/api/geologic-history/(?P<history_id>[^/]+)/era/(?P<index>[0-9]{1,4})$",
+           get_history_era),
+    _route("GET", "/api/geologic-history/{history_id}/era/{index}/view/{view}",
+           r"^/api/geologic-history/(?P<history_id>[^/]+)/era/(?P<index>[0-9]{1,4})/view/(?P<view>[a-z-]+)$",
+           get_history_era_view),
     _route("POST", "/api/geologic-history/initial-plates",
            r"^/api/geologic-history/initial-plates$", post_initial_plates),
     _route("POST", "/api/geologic-history/run",

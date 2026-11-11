@@ -1,0 +1,557 @@
+/* CartoVox Deep Time viewer: how the history's eras are read once it has run.
+
+   Four things the plain frame and slider could not say:
+   - the supercontinent cycle along the timeline: which stage every era is
+     in (one supercontinent, breaking apart, dispersed, gathering again),
+     where the kept era and the present sit, and a sentence that tells the
+     cycle;
+   - the era drawn another way: by rock age, by height or by plate;
+   - the plates' motions, as arrows in cm a year with each plate labelled;
+   - a click on the map that says what that ground is and what last shaped
+     it, and a divider that lays another era over this one to compare.
+   It reads only the saved history (world/geologic_history_eras.py) and
+   never changes it. */
+(function attachDeepTimeViewer(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasDeepTimeViewer = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function deepTimeViewerModule() {
+    'use strict';
+
+    /* The same colours as the plate painter (geologic-history.js) and the
+       plates view (world/geologic_history_eras.py PLATE_COLOURS). */
+    const PLATE_COLOURS = [
+      [230, 25, 75], [60, 180, 75], [255, 225, 25], [67, 99, 216],
+      [245, 130, 49], [145, 30, 180], [66, 212, 244], [240, 50, 230],
+      [191, 239, 69], [250, 190, 212], [70, 153, 144], [220, 190, 255],
+      [154, 99, 36], [255, 250, 200], [128, 0, 0], [170, 255, 195],
+      [128, 128, 0], [255, 216, 177], [0, 0, 117], [169, 169, 169],
+      [255, 105, 180], [0, 128, 255], [210, 180, 140], [124, 252, 0],
+    ];
+    /* A frame is the grid drawn five times over under a 64-pixel caption
+       band (HISTORY_FRAME_RENDER_SCALE and HISTORY_FRAME_BANNER_HEIGHT). */
+    const FRAME_SCALE = 5;
+    const FRAME_BANNER = 64;
+    const VIEWS = ['climate', 'rock-age', 'elevation', 'plates'];
+    const SVG = 'http://www.w3.org/2000/svg';
+
+    /* Where an era stands in the supercontinent cycle, from the measured
+       land alone: the same thresholds as Find a stage (75% of the land in
+       one mass; three or more masses with no more than 55% in the
+       largest), and eras near the most dispersed share count as dispersed.
+       Before the most dispersed era the rest is the breakup; after it,
+       the gathering. */
+    function cycleStages(snapshots) {
+      const shares = snapshots.map(row => {
+        const metrics = row?.metrics || {};
+        const share = Number(metrics.largest_land_component_share
+          ?? metrics.largest_continental_component_share);
+        return Number.isFinite(share) ? share : null;
+      });
+      const bodies = snapshots.map(row => Number(row?.metrics?.land_components
+        ?? row?.metrics?.continental_components) || 0);
+      let lowest = -1;
+      shares.forEach((share, index) => {
+        if (share !== null && (lowest < 0 || share < shares[lowest])) lowest = index;
+      });
+      // A long plateau near the most dispersed share is the continents
+      // drifting, not still breaking up or already gathering: within eight
+      // points of the lowest share counts as dispersed.
+      const floor = lowest >= 0 ? shares[lowest] + 0.08 : 0;
+      return shares.map((share, index) => {
+        if (share === null) return 'unknown';
+        if (share >= 0.75) return 'assembled';
+        if ((bodies[index] >= 3 && share <= 0.55) || share <= floor) return 'dispersed';
+        return index < lowest ? 'breakup' : 'gathering';
+      });
+    }
+
+    /* The cycle told in sentences, each measured off the saved eras. */
+    function cycleStory(history, say) {
+      const snapshots = history?.snapshots || [];
+      if (snapshots.length < 2) return '';
+      const stages = cycleStages(snapshots);
+      const share = row => Number(row.metrics?.largest_land_component_share
+        ?? row.metrics?.largest_continental_component_share);
+      const age = row => Math.round(Number(row.age_myr));
+      const percent = value => Math.round(value * 100);
+      const parts = [];
+      const first = stages.indexOf('assembled');
+      if (first < 0) {
+        parts.push(say('No saved era holds a supercontinent: at most {share}% of the land was ever in one mass.',
+          { share: percent(Math.max(...snapshots.map(share).filter(Number.isFinite))) }));
+      } else {
+        parts.push(say('One supercontinent at {age} Myr, with {share}% of the land in one mass.',
+          { age: age(snapshots[first]), share: percent(share(snapshots[first])) }));
+        const broke = stages.findIndex((stage, index) => index > first && stage !== 'assembled');
+        if (broke > 0) {
+          parts.push(say('It had broken apart by {age} Myr.', { age: age(snapshots[broke]) }));
+          let lowest = broke;
+          snapshots.forEach((row, index) => {
+            if (index >= broke && share(row) < share(snapshots[lowest])) lowest = index;
+          });
+          const bodies = Math.round(Number(snapshots[lowest].metrics?.land_components) || 0);
+          parts.push(say('Most dispersed at {age} Myr: {count} landmasses, the largest holding {share}%.',
+            { age: age(snapshots[lowest]), count: bodies, share: percent(share(snapshots[lowest])) }));
+          const again = stages.findIndex((stage, index) => index > lowest && stage === 'assembled');
+          parts.push(again > 0
+            ? say('Reassembled by {age} Myr: one full cycle of about {length} million years.',
+              { age: age(snapshots[again]), length: age(snapshots[again]) - age(snapshots[first]) })
+            : say('The continents have not reassembled by the last era.'));
+        }
+      }
+      const kept = Number(history.selected_foundation?.selected_age_myr);
+      if (Number.isFinite(kept)) {
+        const index = snapshots.reduce((best, row, at) =>
+          Math.abs(Number(row.age_myr) - kept) < Math.abs(Number(snapshots[best].age_myr) - kept)
+            ? at : best, 0);
+        const words = {
+          assembled: 'in the supercontinent’s tenure',
+          breakup: 'while the supercontinent breaks apart',
+          dispersed: 'among dispersed continents',
+          gathering: 'while the continents gather again',
+        }[stages[index]];
+        if (words) parts.push(say('The kept era, {age} Myr, stands {stage}.',
+          { age: Math.round(kept), stage: say(words) }));
+      }
+      return parts.join(' ');
+    }
+
+    /* How a piece of ground came to be, in one sentence per fact. */
+    const EVENT_STORIES = {
+      'continental collision': 'Raised where two continents collided, {when}.',
+      'terrane suture': 'Joined on when a drifting fragment welded to its continent, {when}.',
+      'island-arc volcanism': 'Built by island-arc volcanoes over a sinking plate, {when}.',
+      subduction: 'Shaped by a plate sinking beneath it, {when}.',
+      'hotspot volcanism': 'Built by a plume rising from deep in the mantle, {when}.',
+      'seafloor spreading': 'Made at a spreading ridge, {when}.',
+      'continental rifting': 'Stretched as its continent rifted apart, {when}.',
+    };
+    const SURFACES = {
+      land: 'Dry land', 'shelf sea': 'Shelf sea over continental crust',
+      'deep ocean': 'Deep ocean', ice: 'Under an ice sheet',
+    };
+
+    function probeLines(probe, say, temperature) {
+      const lines = [];
+      const lat = `${Math.abs(probe.lat).toFixed(0)}°${probe.lat >= 0 ? 'N' : 'S'}`;
+      const lon = `${Math.abs(probe.lon).toFixed(0)}°${probe.lon >= 0 ? 'E' : 'W'}`;
+      const title = `${say(SURFACES[probe.surface] || probe.surface)} · ${lat} ${lon}`;
+      const height = Math.round(probe.elevation_m).toLocaleString();
+      lines.push(probe.elevation_m > 0
+        ? say('{height} m above the era’s sea.', { height })
+        : say('{depth} m below the era’s sea.', { depth: Math.round(-probe.elevation_m).toLocaleString() }));
+      const age = Math.round(probe.rock_age_myr).toLocaleString();
+      const thickness = Math.round(probe.thickness_km);
+      lines.push(probe.crust === 'continental'
+        ? say('Continental crust {thickness} km thick; its rock is {age} million years old.', { thickness, age })
+        : say('Ocean floor {thickness} km thick, made {age} million years ago.', { thickness, age }));
+      const event = probe.last_event;
+      if (event && EVENT_STORIES[event.kind]) {
+        const before = Math.round(Number(event.before_era_myr) || 0);
+        const when = before < 1 ? say('during this era')
+          : say('{years} million years before this era', { years: before.toLocaleString() });
+        lines.push(say(EVENT_STORIES[event.kind], { when }));
+      } else {
+        lines.push(say('Nothing has reshaped this crust since the history began.'));
+      }
+      if (probe.crust === 'continental') {
+        lines.push(probe.fragment
+          ? say('A piece of fragment {number} of the first supercontinent.', { number: probe.fragment })
+          : say('Continental crust the history made itself.'));
+      }
+      lines.push(probe.welded_with?.length
+        ? say('Carried by plate {plate} at {speed} cm a year, welded to plates {plates}.',
+          { plate: probe.plate, speed: Number(probe.speed_cm_yr).toFixed(1), plates: probe.welded_with.join(', ') })
+        : say('Carried by plate {plate} at {speed} cm a year.',
+          { plate: probe.plate, speed: Number(probe.speed_cm_yr).toFixed(1) }));
+      lines.push(say('Climate then: {temperature}, {rain} mm of rain a year.',
+        { temperature: temperature(probe.temperature_c), rain: Math.round(probe.precipitation_mm).toLocaleString() }));
+      return { title, lines };
+    }
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const win = context.window || {};
+      const request = context.fetch;
+      const seek = context.seek || (() => {});
+      const temperature = context.temperature || (value => `${Math.round(value)} °C`);
+      const warn = context.warn || (() => {});
+      const say = (key, values = {}) => win.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+      const byId = id => doc.getElementById?.(id) || null;
+      const owned = [];
+      const listen = (target, type, handler) => {
+        if (!target?.addEventListener) return;
+        target.addEventListener(type, handler);
+        owned.push([target, type, handler]);
+      };
+      let history = null;
+      let index = 0;
+      let view = 'climate';
+      let eraRead = null;
+      let eraKey = '';
+      let probeSerial = 0;
+      let probePoint = null;
+
+      const frame = () => context.frame || byId('history-frame');
+      const historyId = () => history?.id || '';
+      function frameUrl(snapshot, at = index) {
+        if (view === 'climate' || !historyId()) return snapshot?.frame_url || '';
+        return `/api/geologic-history/${encodeURIComponent(historyId())}/era/${at}/view/${view}`;
+      }
+      /* The frame's size in its own pixels, from the image once it has
+         loaded and from the run's grid until then. */
+      function frameSize() {
+        const image = frame();
+        if (image?.naturalWidth) return { width: image.naturalWidth, height: image.naturalHeight };
+        const cfg = history?.config || {};
+        return { width: Number(cfg.width || 240) * FRAME_SCALE,
+          height: Number(cfg.height || 120) * FRAME_SCALE + FRAME_BANNER };
+      }
+      const project = (lat, lon, size) => ({
+        x: (Number(lon) + 180) / 360 * size.width,
+        y: FRAME_BANNER + (90 - Number(lat)) / 180 * (size.height - FRAME_BANNER),
+      });
+
+      /* --- the cycle along the timeline ------------------------------- */
+      function drawCycle() {
+        const chart = byId('history-cycle-chart');
+        const story = byId('history-cycle-story');
+        const snapshots = history?.snapshots || [];
+        if (story) story.textContent = cycleStory(history, say);
+        if (!chart || !doc.createElementNS) return;
+        chart.replaceChildren?.();
+        if (snapshots.length < 2) { chart.setAttribute('hidden', ''); return; }
+        chart.removeAttribute('hidden');
+        const width = 1000;
+        const height = 64;
+        const stages = cycleStages(snapshots);
+        const x = at => at / (snapshots.length - 1) * width;
+        const band = width / (snapshots.length - 1);
+        const add = (name, attributes, parent = chart) => {
+          const node = doc.createElementNS(SVG, name);
+          for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+          parent.appendChild(node);
+          return node;
+        };
+        stages.forEach((stage, at) => add('rect', {
+          x: Math.max(0, x(at) - band / 2), y: 0, width: band, height,
+          class: `history-cycle-band is-${stage}`,
+        }));
+        // The look-ahead is the future of the present the author chose.
+        const ahead = Number(history.config?.lookahead_myr || 0);
+        const end = Number(snapshots[snapshots.length - 1].age_myr);
+        if (ahead > 0) {
+          const from = snapshots.findIndex(row => Number(row.age_myr) > end - ahead + 1e-6);
+          if (from > 0) add('rect', { x: x(from) - band / 2, y: 0,
+            width: width - x(from) + band / 2, height, class: 'history-cycle-ahead' });
+        }
+        const line = (values, cls) => {
+          const points = values.map((value, at) => (Number.isFinite(value)
+            ? `${x(at).toFixed(1)},${(height - 4 - value * (height - 8)).toFixed(1)}` : null))
+            .filter(Boolean);
+          if (points.length > 1) add('polyline', { points: points.join(' '), class: cls });
+        };
+        line(snapshots.map(row => Number(row.metrics?.largest_land_component_share
+          ?? row.metrics?.largest_continental_component_share)), 'history-cycle-share');
+        // Seafloor age, scaled to its own range: old seafloor goes with a
+        // supercontinent, young with the ridges a breakup opens.
+        const ages = snapshots.map(row => Number(row.metrics?.mean_oceanic_age_myr));
+        const finite = ages.filter(Number.isFinite);
+        if (finite.length > 1) {
+          const low = Math.min(...finite);
+          const span = Math.max(...finite) - low || 1;
+          line(ages.map(value => (value - low) / span), 'history-cycle-seafloor');
+        }
+        const kept = Number(history.selected_foundation?.selected_age_myr);
+        if (Number.isFinite(kept)) {
+          const at = snapshots.reduce((best, row, i) => Math.abs(Number(row.age_myr) - kept)
+            < Math.abs(Number(snapshots[best].age_myr) - kept) ? i : best, 0);
+          add('line', { x1: x(at), x2: x(at), y1: 0, y2: height, class: 'history-cycle-kept' });
+        }
+        add('line', { x1: x(index), x2: x(index), y1: 0, y2: height,
+          class: 'history-cycle-cursor', 'data-cycle-cursor': '' });
+      }
+      function moveCursor() {
+        const cursor = byId('history-cycle-chart')?.querySelector?.('[data-cycle-cursor]');
+        const count = history?.snapshots?.length || 0;
+        if (!cursor || count < 2) return;
+        const at = index / (count - 1) * 1000;
+        cursor.setAttribute('x1', String(at));
+        cursor.setAttribute('x2', String(at));
+      }
+
+      /* --- the key under the frame ------------------------------------ */
+      const KEYS = {
+        climate: [
+          ['spreading', 'Spreading ridge'], ['rifting', 'Continental rift'],
+          ['subduction', 'Subduction'], ['arc', 'Island arc'], ['hotspot', 'Hotspot'],
+          ['collision', 'Collision'], ['suture', 'Suture'], ['shelf', 'Shelf sea'],
+          ['ice', 'Ice sheet'],
+        ],
+        'rock-age': [
+          ['age-young', 'New ocean floor'], ['age-mid', '50–90 million years'],
+          ['age-old', 'Old ocean floor'], ['age-craton', 'Continental rock, paler is younger'],
+        ],
+        elevation: [
+          ['deep', 'Deep ocean'], ['shallow', 'Shallow sea'], ['lowland', 'Lowland'],
+          ['upland', 'Upland'], ['peak', 'High mountains'],
+        ],
+        plates: [['plates', 'One colour per plate; continents paler']],
+      };
+      function drawKey() {
+        const key = byId('history-frame-key');
+        if (!key) return;
+        const rows = (KEYS[view] || []).map(([swatch, label]) =>
+          `<span class="history-key-item"><i class="history-key-swatch is-${swatch}"></i>${say(label)}</span>`);
+        if (byId('history-show-motions')?.checked) {
+          // The key's arrow is as long as five cm a year is on the map shown.
+          const shown = Math.round((frame()?.getBoundingClientRect?.().width || 720) / 30);
+          rows.push(`<span class="history-key-item"><i class="history-key-arrow" style="width:${Math.max(8, shown)}px"></i>${say('Plate motion, 5 cm a year')}</span>`);
+        }
+        key.innerHTML = rows.join('');
+      }
+
+      /* --- arrows, labels and the probe's marker over the frame -------- */
+      function drawOverlay() {
+        const overlay = byId('history-frame-overlay');
+        if (!overlay || !doc.createElementNS) return;
+        const size = frameSize();
+        overlay.setAttribute('viewBox', `0 0 ${size.width} ${size.height}`);
+        overlay.replaceChildren?.();
+        const add = (name, attributes, parent = overlay) => {
+          const node = doc.createElementNS(SVG, name);
+          for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+          parent.appendChild(node);
+          return node;
+        };
+        const motions = byId('history-show-motions')?.checked && eraRead;
+        if (motions) {
+          // Five cm a year is about a thirtieth of the map's width: long
+          // enough to read the direction, short of the next arrow. Arrows
+          // stay on the map, never over its caption band.
+          const unit = size.width / 30 / 5;
+          const clip = add('clipPath', { id: 'history-overlay-map' });
+          add('rect', { x: 0, y: FRAME_BANNER, width: size.width,
+            height: size.height - FRAME_BANNER }, clip);
+          const arrows = add('g', { 'clip-path': 'url(#history-overlay-map)' });
+          for (const arrow of eraRead.arrows || []) {
+            const start = project(arrow.lat, arrow.lon, size);
+            // East is stretched as the map stretches it near the poles.
+            const stretch = Math.min(3, 1 / Math.max(Math.cos(arrow.lat * Math.PI / 180), 0.33));
+            const dx = arrow.east_cm_yr * unit * stretch;
+            const dy = -arrow.north_cm_yr * unit;
+            const length = Math.hypot(dx, dy);
+            if (length < 2) continue;
+            const end = { x: start.x + dx, y: start.y + dy };
+            const ux = dx / length;
+            const uy = dy / length;
+            const head = Math.min(9, length * 0.45);
+            add('path', {
+              d: `M${start.x.toFixed(1)} ${start.y.toFixed(1)} L${end.x.toFixed(1)} ${end.y.toFixed(1)}`
+                + ` M${(end.x - head * ux - head * 0.6 * uy).toFixed(1)} ${(end.y - head * uy + head * 0.6 * ux).toFixed(1)}`
+                + ` L${end.x.toFixed(1)} ${end.y.toFixed(1)}`
+                + ` L${(end.x - head * ux + head * 0.6 * uy).toFixed(1)} ${(end.y - head * uy - head * 0.6 * ux).toFixed(1)}`,
+              class: 'history-motion-arrow',
+            }, arrows);
+          }
+          for (const plate of eraRead.plates || []) {
+            if (plate.area_share < 0.01) continue;
+            const at = project(plate.lat, plate.lon, size);
+            const colour = PLATE_COLOURS[(plate.number - 1) % PLATE_COLOURS.length];
+            const group = add('g', { class: 'history-plate-label',
+              transform: `translate(${at.x.toFixed(1)} ${at.y.toFixed(1)})` });
+            const text = say('Plate {number} · {speed} cm/yr',
+              { number: plate.number, speed: Number(plate.speed_cm_yr).toFixed(1) });
+            const widthGuess = text.length * 8.4 + 22;
+            add('rect', { x: -widthGuess / 2, y: -13, width: widthGuess, height: 26, rx: 3,
+              class: 'history-plate-label-box' }, group);
+            add('circle', { cx: -widthGuess / 2 + 11, cy: 0, r: 5,
+              fill: `rgb(${colour.join(',')})` }, group);
+            const label = add('text', { x: 7, y: 5, 'text-anchor': 'middle', 'font-size': 14 }, group);
+            label.textContent = text;
+          }
+        }
+        const split = byId('history-compare-split');
+        if (split && !split.hidden) {
+          // The divider: left of it the era compared with, right this one.
+          const at = Number(split.value || 50) / 100 * size.width;
+          add('line', { x1: at, x2: at, y1: FRAME_BANNER, y2: size.height, class: 'history-compare-divider' });
+        }
+        if (probePoint) {
+          const at = { x: probePoint.x * size.width,
+            y: FRAME_BANNER + probePoint.y * (size.height - FRAME_BANNER) };
+          add('circle', { cx: at.x, cy: at.y, r: 9, class: 'history-probe-marker' });
+        }
+      }
+
+      async function readEra() {
+        const key = `${historyId()}#${index}`;
+        if (!historyId() || !request || eraKey === key) return;
+        eraKey = key;
+        eraRead = null;
+        try {
+          const response = await request(`/api/geologic-history/${encodeURIComponent(historyId())}/era/${index}`);
+          const body = await response.json();
+          if (eraKey !== key) return;
+          eraRead = response.ok ? body : null;
+        } catch (error) {
+          warn('Could not read the era’s plates:', error);
+        }
+        if (eraKey === key) { drawOverlay(); drawKey(); }
+      }
+
+      /* --- what is this ground? ---------------------------------------- */
+      async function probeAt(xFraction, yFraction) {
+        const card = byId('history-probe');
+        if (!card || !historyId() || !request) return;
+        const serial = ++probeSerial;
+        probePoint = { x: xFraction, y: yFraction };
+        drawOverlay();
+        try {
+          const response = await request(`/api/geologic-history/${encodeURIComponent(historyId())}/era/${index}`
+            + `?x=${xFraction.toFixed(4)}&y=${yFraction.toFixed(4)}`);
+          const body = await response.json();
+          if (serial !== probeSerial) return;
+          if (!response.ok || !body.probe) throw new Error(body.error || 'unreadable');
+          const { title, lines } = probeLines(body.probe, say, temperature);
+          card.innerHTML = '';
+          const head = doc.createElement('strong');
+          head.textContent = title;
+          card.appendChild(head);
+          for (const line of lines) {
+            const paragraph = doc.createElement('p');
+            paragraph.textContent = line;
+            card.appendChild(paragraph);
+          }
+          card.hidden = false;
+        } catch (error) {
+          if (serial !== probeSerial) return;
+          card.textContent = say('That ground could not be read from the saved era.');
+          card.hidden = false;
+        }
+      }
+      function onFrameClick(event) {
+        const image = frame();
+        if (!image?.getBoundingClientRect || !image.naturalWidth) return;
+        // The picture is contained in its box: find it inside the letterbox.
+        const box = image.getBoundingClientRect();
+        const scale = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
+        const shownWidth = image.naturalWidth * scale;
+        const shownHeight = image.naturalHeight * scale;
+        const left = box.left + (box.width - shownWidth) / 2;
+        const top = box.top + (box.height - shownHeight) / 2;
+        const x = (event.clientX - left) / shownWidth;
+        const y = ((event.clientY - top) / scale - FRAME_BANNER) / (image.naturalHeight - FRAME_BANNER);
+        if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return;
+        probeAt(x, y);
+      }
+
+      /* --- compare with another era ------------------------------------ */
+      function compareIndex() {
+        const choice = byId('history-compare')?.value || 'off';
+        const snapshots = history?.snapshots || [];
+        if (choice === 'off' || snapshots.length < 2) return -1;
+        if (choice === 'first') return 0;
+        if (choice === 'last') return snapshots.length - 1;
+        if (choice === 'previous') return Math.max(0, index - 1);
+        const kept = Number(history.selected_foundation?.selected_age_myr);
+        if (!Number.isFinite(kept)) return -1;
+        return snapshots.reduce((best, row, at) => Math.abs(Number(row.age_myr) - kept)
+          < Math.abs(Number(snapshots[best].age_myr) - kept) ? at : best, 0);
+      }
+      function drawCompare() {
+        const image = byId('history-frame-compare');
+        const split = byId('history-compare-split');
+        const note = byId('history-compare-note');
+        const other = compareIndex();
+        const on = other >= 0 && other !== index;
+        if (split) split.hidden = !on;
+        if (!image) return;
+        image.hidden = !on;
+        if (note) {
+          const row = on ? history.snapshots[other] : null;
+          note.textContent = row ? say('Left of the divider: {age} Myr', { age: Math.round(Number(row.age_myr)) }) : '';
+        }
+        if (!on) return;
+        const url = frameUrl(history.snapshots[other], other);
+        if (image.getAttribute?.('src') !== url) image.src = url;
+        const at = Number(split?.value || 50);
+        image.style?.setProperty?.('--history-compare-split', `${100 - at}%`);
+      }
+
+      function setView(next) {
+        view = VIEWS.includes(next) ? next : 'climate';
+        doc.querySelectorAll?.('[data-history-view]').forEach(button => {
+          button.setAttribute('aria-checked', String(button.dataset.historyView === view));
+        });
+        const snapshot = history?.snapshots?.[index];
+        const image = frame();
+        if (image && snapshot) image.src = frameUrl(snapshot);
+        drawKey();
+        drawCompare();
+      }
+
+      /* Called on every era the history viewer shows. */
+      function render(nextHistory, nextIndex) {
+        const changed = nextHistory !== history;
+        history = nextHistory;
+        index = Number(nextIndex) || 0;
+        if (changed) {
+          probePoint = null;
+          probeSerial += 1;
+          const card = byId('history-probe');
+          if (card) { card.hidden = true; card.textContent = ''; }
+          drawCycle();
+        } else {
+          moveCursor();
+        }
+        // The caller points the frame at frameUrl(); the rest is drawn here.
+        drawKey();
+        drawCompare();
+        drawOverlay();
+        if (byId('history-show-motions')?.checked) readEra();
+        // A probe answers for the era it was asked in; a new era asks again.
+        if (probePoint && !changed) probeAt(probePoint.x, probePoint.y);
+      }
+
+      function init() {
+        doc.querySelectorAll?.('[data-history-view]').forEach(button => {
+          listen(button, 'click', () => setView(button.dataset.historyView));
+        });
+        listen(byId('history-show-motions'), 'change', () => {
+          drawKey();
+          drawOverlay();
+          if (byId('history-show-motions')?.checked) readEra();
+        });
+        const compare = () => { drawCompare(); drawOverlay(); };
+        listen(byId('history-compare'), 'change', compare);
+        listen(byId('history-compare-split'), 'input', compare);
+        listen(frame(), 'click', onFrameClick);
+        listen(byId('history-frame-overlay'), 'click', onFrameClick);
+        listen(frame(), 'load', drawOverlay);
+        listen(byId('history-cycle-chart'), 'click', event => {
+          const chart = byId('history-cycle-chart');
+          const count = history?.snapshots?.length || 0;
+          if (!chart?.getBoundingClientRect || count < 2) return;
+          const box = chart.getBoundingClientRect();
+          const fraction = Math.min(1, Math.max(0, (event.clientX - box.left) / Math.max(box.width, 1)));
+          seek(Math.round(fraction * (count - 1)));
+        });
+      }
+
+      function dispose() {
+        for (const [target, type, handler] of owned.splice(0)) {
+          target.removeEventListener?.(type, handler);
+        }
+        probeSerial += 1;
+      }
+
+      return { init, render, dispose, frameUrl: snapshot => frameUrl(snapshot), setView };
+    }
+
+    return { create, cycleStages, cycleStory, probeLines };
+  }));

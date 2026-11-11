@@ -1,0 +1,322 @@
+"""Read one saved Deep Time era back for the viewer: its plates and how fast
+they move, what a single piece of its ground is and what last shaped it, and
+the era drawn as rock age, height or plates.
+
+Everything here reads the history's own numeric archive (``history_data.npz``)
+and nothing writes to it, so the history, its foundation and every world built
+from it are untouched. A plate's motion is the rotation the run recorded for
+it: a velocity at a point is the plate's Euler vector crossed with that point,
+the same rotation that carried the crust from the previous step.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Dict, List, Optional
+
+import numpy as np
+from PIL import Image, ImageDraw
+from PIL.PngImagePlugin import PngInfo
+
+from .geologic_history import (
+    CONTINENTAL, EVENT_NAMES, EVENT_STABLE, HISTORY_FRAME_BANNER_HEIGHT,
+    HISTORY_FRAME_RENDER_SCALE, _history_frame_font, history_from_json)
+from .sphere import Grid
+from .windows_safe import replacing
+
+#: The views a saved era can be drawn as, besides its climate frame.
+ERA_VIEWS = ("rock-age", "elevation", "plates")
+ERA_VIEW_VERSION = "2"
+
+#: One colour per plate, as the painting editor shows them
+#: (web/geologic-history.js PLATE_COLOURS), so plate 3 is the same plate
+#: in the editor, on the overlay and in this view.
+PLATE_COLOURS = (
+    (230, 25, 75), (60, 180, 75), (255, 225, 25), (67, 99, 216),
+    (245, 130, 49), (145, 30, 180), (66, 212, 244), (240, 50, 230),
+    (191, 239, 69), (250, 190, 212), (70, 153, 144), (220, 190, 255),
+    (154, 99, 36), (255, 250, 200), (128, 0, 0), (170, 255, 195),
+    (128, 128, 0), (255, 216, 177), (0, 0, 117), (169, 169, 169),
+    (255, 105, 180), (0, 128, 255), (210, 180, 140), (124, 252, 0),
+)
+
+_STATE = ("plate_id", "crust_kind", "terrane_id", "crust_age_myr",
+          "crust_thickness_km", "elevation_m", "last_event", "last_event_myr",
+          "temperature_c", "precipitation_mm")
+_PLATES = ("plate_euler_xyz", "plate_speed_deg_myr", "plate_group_id")
+
+
+def _manifest(history_dir: str) -> Dict[str, object]:
+    return history_from_json(os.path.join(history_dir, "history.json"))
+
+
+def _era_row(manifest: Dict[str, object], index: int) -> Dict[str, object]:
+    rows = manifest.get("snapshots") or []
+    if not isinstance(index, int) or not 0 <= index < len(rows):
+        raise IndexError("no such era in this history")
+    return rows[index]
+
+
+def load_era(history_dir: str, index: int) -> Dict[str, object]:
+    """One era's arrays, row and grid, read from the saved archive."""
+    manifest = _manifest(history_dir)
+    row = _era_row(manifest, index)
+    prefix = str(row.get("array_prefix") or "")
+    if not prefix:
+        raise ValueError("this era has no saved arrays")
+    data_name = os.path.basename(str(
+        manifest.get("history_data_file") or "history_data.npz"))
+    arrays: Dict[str, np.ndarray] = {}
+    with np.load(os.path.join(history_dir, data_name)) as data:
+        for name in _STATE + _PLATES:
+            key = f"{prefix}_{name}"
+            if key not in data.files:
+                raise ValueError(f"saved era is missing {name}")
+            arrays[name] = np.asarray(data[key])
+        key = f"{prefix}_ice_thickness_m"
+        if key in data.files:
+            arrays["ice_thickness_m"] = np.asarray(data[key])
+    config = manifest.get("config") or {}
+    height, width = arrays["plate_id"].shape
+    grid = Grid(width, height, float(config.get("radius_km") or 6371.0))
+    sea_level = float((row.get("metrics") or {}).get("sea_level_m") or 0.0)
+    return {"manifest": manifest, "row": row, "arrays": arrays, "grid": grid,
+            "sea_level_m": sea_level, "age_myr": float(row.get("age_myr") or 0.0)}
+
+
+def _velocity_cm_yr(era: Dict[str, object], plate: int,
+                    xyz: np.ndarray) -> np.ndarray:
+    """East and north velocity, in cm/yr, of a plate at unit points."""
+    arrays = era["arrays"]
+    axis = np.asarray(arrays["plate_euler_xyz"][plate], dtype=np.float64)
+    rate = np.deg2rad(float(arrays["plate_speed_deg_myr"][plate]))
+    radius = float(era["grid"].radius_km)
+    # km per Myr is mm per year; a tenth of it is cm per year.
+    velocity = np.cross(axis * rate, xyz) * radius / 10.0
+    x, y, z = xyz[..., 0], xyz[..., 1], xyz[..., 2]
+    lon = np.arctan2(y, x)
+    lat = np.arcsin(np.clip(z, -1.0, 1.0))
+    east = -np.sin(lon) * velocity[..., 0] + np.cos(lon) * velocity[..., 1]
+    north = (-np.sin(lat) * np.cos(lon) * velocity[..., 0]
+             - np.sin(lat) * np.sin(lon) * velocity[..., 1]
+             + np.cos(lat) * velocity[..., 2])
+    return np.stack([east, north], axis=-1)
+
+
+def _land(era: Dict[str, object]) -> np.ndarray:
+    arrays = era["arrays"]
+    land = arrays["elevation_m"] - np.float32(era["sea_level_m"]) > 0.0
+    if "ice_thickness_m" in arrays:
+        land = land | (arrays["ice_thickness_m"] > 0.0)
+    return land
+
+
+def era_plates(era: Dict[str, object], *, lattice_deg: float = 20.0) -> Dict[str, object]:
+    """Every plate of the era: where it sits, how big it is, how it moves,
+    which plates it is welded to; and a lattice of motion arrows."""
+    arrays, grid = era["arrays"], era["grid"]
+    plate_id = arrays["plate_id"]
+    area = grid.cell_area_km2
+    xyz = grid.xyz
+    continental = arrays["crust_kind"] == CONTINENTAL
+    land = _land(era)
+    groups = np.asarray(arrays["plate_group_id"])
+    total = float(area.sum())
+    plates: List[Dict[str, object]] = []
+    for plate in (int(value) for value in np.unique(plate_id)):
+        cells = plate_id == plate
+        weight = area[cells]
+        plate_area = float(weight.sum())
+        centre = (xyz[cells] * weight[:, None]).sum(axis=0)
+        norm = float(np.linalg.norm(centre))
+        if norm < 1e-9:
+            centre = xyz[cells][0]
+        else:
+            centre = centre / norm
+        # Label the plate on its own ground: the centroid of a crescent can
+        # fall on a neighbour, so the label goes to its cell nearest it.
+        nearest = int(np.argmax(xyz[cells] @ centre))
+        anchor = xyz[cells][nearest]
+        east, north = _velocity_cm_yr(era, plate, anchor)
+        lat = float(np.degrees(np.arcsin(np.clip(anchor[2], -1.0, 1.0))))
+        lon = float(np.degrees(np.arctan2(anchor[1], anchor[0])))
+        welded = [int(other) + 1 for other in np.flatnonzero(groups == groups[plate])
+                  if int(other) != plate and np.any(plate_id == other)]
+        plates.append({
+            "number": plate + 1,
+            "lat": round(lat, 3), "lon": round(lon, 3),
+            "area_share": round(plate_area / total, 4),
+            "continental_share": round(float(area[cells & continental].sum())
+                                       / max(plate_area, 1e-9), 4),
+            "land_share": round(float(area[cells & land].sum())
+                                / max(plate_area, 1e-9), 4),
+            "east_cm_yr": round(float(east), 3),
+            "north_cm_yr": round(float(north), 3),
+            "speed_cm_yr": round(float(np.hypot(east, north)), 3),
+            "welded_with": welded,
+        })
+    # Arrows on a regular lattice of the map, each in the plate under it,
+    # as GPlates draws a velocity field: longer is faster.
+    arrows = []
+    step = max(5.0, float(lattice_deg))
+    for lat in np.arange(-90.0 + step / 2, 90.0, step):
+        # Fewer arrows towards the poles, where a degree of longitude is short.
+        lon_step = min(180.0, step / max(np.cos(np.radians(lat)), 0.2))
+        for lon in np.arange(-180.0 + lon_step / 2, 180.0, lon_step):
+            row = int(np.clip((90.0 - lat) / 180.0 * grid.h, 0, grid.h - 1))
+            col = int(np.clip((lon + 180.0) / 360.0 * grid.w, 0, grid.w - 1))
+            plate = int(plate_id[row, col])
+            point = xyz[row, col]
+            east, north = _velocity_cm_yr(era, plate, point)
+            arrows.append({"lat": round(float(grid.lat_deg[row]), 3),
+                           "lon": round(float(grid.lon_deg[col]), 3),
+                           "plate": plate + 1,
+                           "east_cm_yr": round(float(east), 3),
+                           "north_cm_yr": round(float(north), 3)})
+    return {"plates": plates, "arrows": arrows}
+
+
+def era_probe(era: Dict[str, object], x_fraction: float,
+              y_fraction: float) -> Dict[str, object]:
+    """What one piece of the era's ground is, and what last shaped it.
+
+    The crust carries its last event and the age it happened at with it as
+    the plates move it (``GeologicCycle._transport``), so a range that rose
+    in a collision 200 million years ago still says so wherever it has
+    drifted since -- unless something newer has happened to it.
+    """
+    arrays, grid = era["arrays"], era["grid"]
+    row = int(np.clip(float(y_fraction), 0.0, 0.999999) * grid.h)
+    col = int(np.clip(float(x_fraction), 0.0, 0.999999) * grid.w) % grid.w
+    plate = int(arrays["plate_id"][row, col])
+    continental = int(arrays["crust_kind"][row, col]) == CONTINENTAL
+    relative = float(arrays["elevation_m"][row, col]) - era["sea_level_m"]
+    ice = float(arrays["ice_thickness_m"][row, col]) if "ice_thickness_m" in arrays else 0.0
+    if ice > 0.0:
+        surface = "ice"
+    elif relative > 0.0:
+        surface = "land"
+    elif continental:
+        surface = "shelf sea"
+    else:
+        surface = "deep ocean"
+    code = int(arrays["last_event"][row, col])
+    when = float(arrays["last_event_myr"][row, col])
+    event = None
+    if code != EVENT_STABLE and when >= 0.0:
+        event = {"kind": EVENT_NAMES.get(code, "stable crust"),
+                 "age_myr": round(when, 3),
+                 "before_era_myr": round(max(0.0, era["age_myr"] - when), 3)}
+    east, north = _velocity_cm_yr(era, plate, grid.xyz[row, col])
+    groups = np.asarray(arrays["plate_group_id"])
+    welded = [int(other) + 1 for other in np.flatnonzero(groups == groups[plate])
+              if int(other) != plate]
+    terrane = int(arrays["terrane_id"][row, col])
+    return {
+        "lat": round(float(grid.lat_deg[row]), 3),
+        "lon": round(float(grid.lon_deg[col]), 3),
+        "crust": "continental" if continental else "oceanic",
+        "surface": surface,
+        "elevation_m": round(relative, 1),
+        "ice_m": round(ice, 1),
+        "rock_age_myr": round(float(arrays["crust_age_myr"][row, col]), 1),
+        "thickness_km": round(float(arrays["crust_thickness_km"][row, col]), 2),
+        "plate": plate + 1,
+        "welded_with": welded,
+        "speed_cm_yr": round(float(np.hypot(east, north)), 3),
+        # Fragments of the first supercontinent are numbered from one; crust
+        # the run made itself belongs to none of them.
+        "fragment": terrane + 1 if continental and terrane >= 0 else None,
+        "last_event": event,
+        "temperature_c": round(float(arrays["temperature_c"][row, col]), 1),
+        "precipitation_mm": round(float(arrays["precipitation_mm"][row, col]), 0),
+    }
+
+
+def _ramp(values: np.ndarray, stops) -> np.ndarray:
+    """Piecewise-linear colours through ``stops`` of (value, (r, g, b))."""
+    keys = np.array([value for value, _ in stops], dtype=np.float32)
+    colours = np.array([colour for _, colour in stops], dtype=np.float32)
+    return np.stack([np.interp(values, keys, colours[:, channel])
+                     for channel in range(3)], axis=-1)
+
+
+def _view_colours(era: Dict[str, object], view: str) -> np.ndarray:
+    arrays = era["arrays"]
+    continental = arrays["crust_kind"] == CONTINENTAL
+    if view == "rock-age":
+        # Seafloor as the familiar age map: young red at the ridges through
+        # yellow and green to old blue; continents in greys by their age.
+        age = arrays["crust_age_myr"].astype(np.float32)
+        ocean = _ramp(age, [(0, (214, 48, 39)), (20, (252, 141, 89)),
+                            (50, (254, 224, 139)), (90, (145, 207, 96)),
+                            (140, (69, 117, 180)), (200, (49, 54, 149))])
+        land = _ramp(age, [(0, (250, 236, 210)), (150, (222, 204, 176)),
+                           (600, (168, 158, 148)), (3000, (128, 120, 114))])
+        image = np.where(continental[..., None], land, ocean)
+    elif view == "elevation":
+        relative = arrays["elevation_m"].astype(np.float32) - np.float32(era["sea_level_m"])
+        sea = _ramp(relative, [(-6500, (8, 29, 88)), (-4000, (34, 94, 168)),
+                               (-1500, (65, 152, 196)), (0, (158, 212, 230))])
+        ground = _ramp(relative, [(0, (78, 142, 76)), (500, (168, 186, 104)),
+                                  (1500, (204, 170, 112)), (3000, (150, 104, 72)),
+                                  (5000, (240, 240, 240))])
+        image = np.where((relative > 0.0)[..., None], ground, sea)
+    elif view == "plates":
+        plate_id = arrays["plate_id"].astype(np.int64)
+        palette = np.array(PLATE_COLOURS, dtype=np.float32)
+        image = palette[plate_id % len(palette)]
+        # Continents a shade lighter, so the crust each plate carries reads.
+        image = np.where(continental[..., None], image * 0.55 + 255 * 0.45, image * 0.8)
+    else:
+        raise ValueError(f"unknown era view: {view}")
+    return np.clip(image, 0, 255).astype(np.uint8)
+
+
+def render_era_view(era: Dict[str, object], view: str, output_path: str) -> str:
+    """Draw the era as ``view`` at exactly the size of its climate frame,
+    banner included, so the viewer can swap or compare them in place."""
+    scale = HISTORY_FRAME_RENDER_SCALE
+    raster = Image.fromarray(_view_colours(era, view), mode="RGB")
+    resample = Image.Resampling.NEAREST if view == "plates" else Image.Resampling.LANCZOS
+    raster = raster.resize((raster.width * scale, raster.height * scale), resample)
+    banner = HISTORY_FRAME_BANNER_HEIGHT
+    canvas = Image.new("RGB", (raster.width, raster.height + banner), "#11151b")
+    canvas.paste(raster, (0, banner))
+    label = {"rock-age": "rock age", "elevation": "height",
+             "plates": "plates"}[view]
+    ImageDraw.Draw(canvas).text(
+        (18, 18), f"{era['age_myr']:.0f} Myr  |  {label}",
+        fill="#e8edf3", font=_history_frame_font())
+    metadata = PngInfo()
+    metadata.add_text("cartovox-era-view", ERA_VIEW_VERSION)
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    canvas.save(output_path, format="PNG", compress_level=4, pnginfo=metadata)
+    return output_path
+
+
+def ensure_era_view(history_dir: str, index: int, view: str) -> str:
+    """The era's view image, drawn once and kept beside its frames."""
+    if view not in ERA_VIEWS:
+        raise ValueError(f"unknown era view: {view}")
+    path = os.path.join(history_dir, "frames", f"view_{view}_{int(index):03d}.png")
+    try:
+        with Image.open(path) as existing:
+            if existing.info.get("cartovox-era-view") == ERA_VIEW_VERSION:
+                return path
+    except (FileNotFoundError, OSError):
+        pass
+    era = load_era(history_dir, int(index))
+    with replacing(path, ".png") as temporary_path:
+        render_era_view(era, view, temporary_path)
+    return path
+
+
+def era_summary(history_dir: str, index: int, x_fraction: Optional[float] = None,
+                y_fraction: Optional[float] = None) -> Dict[str, object]:
+    """The viewer's one read of an era: its plates, and a probe if asked."""
+    era = load_era(history_dir, int(index))
+    result = {"index": int(index), "age_myr": era["age_myr"], **era_plates(era)}
+    if x_fraction is not None and y_fraction is not None:
+        result["probe"] = era_probe(era, x_fraction, y_fraction)
+    return result

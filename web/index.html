@@ -2670,6 +2670,8 @@
             <div id="history-result" class="history-result hidden">
               <div class="history-frame-shell" data-map-surface data-map-label="Deep Time map">
                 <img id="history-frame" alt="Selected geological era">
+                <img id="history-frame-compare" class="history-frame-compare" alt="" hidden>
+                <svg id="history-frame-overlay" class="history-frame-overlay" aria-hidden="true"></svg>
                 <div class="map-view-controls history-view-controls">
                   <div class="history-frame-caption">
                     <strong id="history-age" data-i18n="0 Myr">0 Myr</strong>
@@ -2678,6 +2680,30 @@
                   </div>
                 </div>
               </div>
+              <div class="history-frame-tools">
+                <div class="history-view-switch pill-group" role="radiogroup" aria-label="Draw the era as" data-i18n-attrs="aria-label">
+                  <button type="button" class="pill-btn" role="radio" data-history-view="climate" aria-checked="true" data-i18n="Climate">Climate</button>
+                  <button type="button" class="pill-btn" role="radio" data-history-view="rock-age" aria-checked="false" data-i18n="Rock age">Rock age</button>
+                  <button type="button" class="pill-btn" role="radio" data-history-view="elevation" aria-checked="false" data-i18n="Height">Height</button>
+                  <button type="button" class="pill-btn" role="radio" data-history-view="plates" aria-checked="false" data-i18n="Plates">Plates</button>
+                </div>
+                <label class="history-tool-toggle"><input type="checkbox" id="history-show-motions"> <span data-i18n="Plate motions">Plate motions</span></label>
+                <label class="history-compare-field"><span data-i18n="Compare with">Compare with</span>
+                  <select id="history-compare">
+                    <option value="off" data-i18n="No other era">No other era</option>
+                    <option value="kept" data-i18n="The kept era">The kept era</option>
+                    <option value="previous" data-i18n="The era before">The era before</option>
+                    <option value="first" data-i18n="The first era">The first era</option>
+                    <option value="last" data-i18n="The last era">The last era</option>
+                  </select>
+                </label>
+                <input id="history-compare-split" type="range" min="5" max="95" value="50" step="1" hidden
+                       aria-label="Where the comparison divides" data-i18n-attrs="aria-label">
+                <span id="history-compare-note" class="history-compare-note" role="status" aria-live="polite"></span>
+              </div>
+              <div id="history-frame-key" class="history-frame-key"></div>
+              <p class="history-probe-hint side-note" data-i18n="Click the map to ask what that ground is and what last shaped it.">Click the map to ask what that ground is and what last shaped it.</p>
+              <div id="history-probe" class="history-probe" role="status" aria-live="polite" hidden></div>
               <div class="history-playback" aria-label="Deep Time playback controls" data-i18n-attrs="aria-label">
                 <button id="history-play-toggle" class="btn btn-ghost btn-sm" type="button"
                         aria-pressed="false" data-i18n="▶ Play history">▶ Play history</button>
@@ -2714,8 +2740,20 @@
                 <div class="history-timeline-labels">
                   <span data-i18n="Initial assembly">Initial assembly</span><span id="history-timeline-age" data-i18n="0 Myr">0 Myr</span><span data-i18n="Last era">Last era</span>
                 </div>
+                <svg id="history-cycle-chart" class="history-cycle-chart" viewBox="0 0 1000 64" preserveAspectRatio="none"
+                     role="img" aria-label="The supercontinent cycle across the saved eras" data-i18n-attrs="aria-label" hidden></svg>
                 <input id="history-timeline" type="range" min="0" max="0" value="0" step="1"
                        aria-label="Select a geological era" data-i18n-attrs="aria-label">
+                <div class="history-cycle-key" aria-hidden="true">
+                  <span><i class="history-key-swatch is-assembled"></i><span data-i18n="One supercontinent">One supercontinent</span></span>
+                  <span><i class="history-key-swatch is-breakup"></i><span data-i18n="Breaking apart">Breaking apart</span></span>
+                  <span><i class="history-key-swatch is-dispersed"></i><span data-i18n="Dispersed">Dispersed</span></span>
+                  <span><i class="history-key-swatch is-gathering"></i><span data-i18n="Gathering again">Gathering again</span></span>
+                  <span><i class="history-key-line is-share"></i><span data-i18n="Largest landmass">Largest landmass</span></span>
+                  <span><i class="history-key-line is-seafloor"></i><span data-i18n="Seafloor age">Seafloor age</span></span>
+                  <span><i class="history-key-line is-kept"></i><span data-i18n="Kept era">Kept era</span></span>
+                </div>
+                <p id="history-cycle-story" class="history-cycle-story" role="status" aria-live="polite"></p>
               </div>
               <div class="history-stage-search">
                 <label class="brief-field"><span data-i18n="Find a stage in this history">Find a stage in this history</span>
@@ -10114,6 +10152,7 @@
   <script src="sculpt-preview.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="svg-islands.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="deep-time-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
+  <script src="deep-time-viewer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
   <script src="geologic-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
   <script src="map-density.js" defer></script>
   <script src="map-workspace.js" defer></script>

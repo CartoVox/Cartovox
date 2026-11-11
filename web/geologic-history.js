@@ -129,6 +129,14 @@
         ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
       const animation = Animations.create({document: doc, window: win, fetch: request,
         id: 'history-animation-export', source: () => ({kind: 'deep-time', history_id: state.activeGeologicHistory?.id || ''})});
+      // The cycle chart, other views, plate motions, the ground probe and
+      // the comparison divider (web/deep-time-viewer.js).
+      const Viewer = typeof module !== 'undefined' && module.exports
+        ? require('./deep-time-viewer.js') : globalThis.AtlasDeepTimeViewer;
+      const viewer = Viewer?.create({document: doc, window: win, fetch: request, warn,
+        frame: elements.historyFrame,
+        seek: index => { stopHistoryPlayback(); renderGeologicSnapshot(index); },
+        temperature: value => displayUnit('temperature-c', Number(value), 0, { fixed: true })}) || null;
       let initialized = false;
       let historyRunning = false;
       let generatedRequest = 0;
@@ -218,7 +226,8 @@
         const metrics = snapshot.metrics || {};
         const orbit = metrics.orbital_state || {};
         elements.historyTimeline.value = String(state.activeGeologicSnapshot);
-        elements.historyFrame.src = snapshot.frame_url || '';
+        viewer?.render(history, state.activeGeologicSnapshot);
+        elements.historyFrame.src = viewer?.frameUrl(snapshot) || snapshot.frame_url || '';
         doc.getElementById('history-age').textContent =
           `${Math.round(snapshot.age_myr)} Myr`;
         doc.getElementById('history-phase').textContent =
@@ -2072,12 +2081,14 @@
         initialized = true;
         setupGeologicHistory();
         animation.init();
+        viewer?.init();
         return controller;
       }
 
       function dispose() {
         if (!initialized) return;
         animation.dispose();
+        viewer?.dispose();
         stopJobPolling();
         generatedRequest += 1;
         if (generatedReloadTimer && clearTimeoutFn) {
