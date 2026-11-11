@@ -554,6 +554,56 @@ This note grows as the work lands.
   crosses the fold of a spread. Place in the chapter saves it as a figure in
   the open chapter; it also downloads as 1-bit PNG, compressed TIFF or a
   vector PDF whose spread is split into its two pages.
+- Generated lore no longer claims more precision than the map has: a
+  culture's description, the history's proposals, the author questions and
+  the story hooks say "about 1,600 mm of rain" or "about 1,000 km" where
+  they used to say "about 1,601 mm" or "about 1,034 km". The dossiers still
+  give the measured figure.
+- A realm's government alternatives and author questions name the first five
+  of its capital's goods and count the rest ("and 42 more goods"), instead
+  of quoting a list of fifty goods twice in one paragraph.
+- Each culture in the Compendium now asks its own question about its way of
+  life, drawn from where it lives: river-valley farmers are asked who opens
+  the sluices when the flood comes, sea peoples what they owe the sea,
+  herders how a herd is inherited. In Delta V15 every culture asked the same
+  question.
+- Every dossier in the gazetteer and the manuscript's World panel now has
+  "Mentioned in your lore": your notes and imported pages that name the
+  place, people or realm, each with the sentence that names it and a chip to
+  open it, even when the page is filed somewhere else. Your own lore pages
+  (a faith, a war, a character) show the same, along with the Chronicle
+  events that touch them and the chapters they appear in.
+- A dossier of a realm, people, faith, region, river, sea or town has a new
+  "Write lore about it" button: it opens a new entry in Your lore already
+  filed as applying to that place. Since the map's cell inspector opens
+  dossiers, it is also a quick way to start lore from the map.
+- In Your lore, a page that applies to nothing yet but names places in the
+  world now lists them ("Names Taiwaka, Nattoheimr") with "Apply to these",
+  which files the page under them in one click.
+- A faith, a creature or species, an item, an era of history and a
+  phenomenon now each have a built-in template of headings to start from, as
+  characters, places, factions, events and magic already had.
+- Every dossier now has its own timeline, "In the Chronicle": the events you
+  wrote in the Chronicle that the place, people or person takes part in,
+  that rename or end it, or that name it, in the order they happened, with
+  their years.
+- A realm's dossier lists each story hook and question once. In Delta V15
+  its "At the capital" section repeated most of the realm's own story
+  material.
+- The Web of relations is easier to read: names near the edge are no longer
+  cut off, peoples' realms spread out instead of bunching against the frame,
+  and names step above, below or beside their dot instead of printing over
+  each other. A name with no room left is drawn faint until you point at it.
+- A Chronicle with no eras yet no longer shows "Era 0 of 0", a slider that
+  cannot move and an empty legend under its start buttons, and "Edit this
+  era" is greyed out until there is an era to edit.
+- Greyed-out link-style buttons, such as "Edit this era", keep a little room
+  inside their outline instead of their words touching it.
+- A realm's coat of arms now stands beside its name at the head of its
+  dossier, instead of only in Figures at the foot.
+- A long dossier, such as a town's, now opens with a row of its section
+  titles (The place, Climate, Market, Roads out and so on); click one to
+  open that section and jump to it.
 
 ## Campaigns and the tabletop
 
