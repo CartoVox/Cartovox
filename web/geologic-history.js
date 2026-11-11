@@ -2141,12 +2141,33 @@
           });
       }
 
+      /* The history as a short illustrated booklet to print
+         (world/history_booklet.py), on the paper chosen, in the reader's
+         language; the link is made as it is followed. */
+      function bookletHref() {
+        const id = state.activeGeologicHistory?.id;
+        if (!id) return '';
+        const paper = doc.getElementById('history-booklet-paper')?.value === 'letter' ? 'letter' : 'a4';
+        const language = win.__atlasInterfaceLanguage?.language?.() || 'en';
+        return `/api/geologic-history/${encodeURIComponent(id)}/booklet?paper=${paper}`
+          + `&lang=${encodeURIComponent(language)}`;
+      }
+
       function init() {
         if (initialized) return controller;
         initialized = true;
         setupGeologicHistory();
         animation.init();
         viewer?.init();
+        listen(doc.getElementById?.('history-booklet-download'), 'click', event => {
+          const href = bookletHref();
+          if (!href) {
+            event.preventDefault();
+            return;
+          }
+          event.currentTarget.href = href;
+          event.currentTarget.download = `history-${state.activeGeologicHistory.id}.pdf`;
+        });
         return controller;
       }
 

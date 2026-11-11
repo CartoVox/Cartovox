@@ -234,6 +234,28 @@ def get_history_era_view(worlds_root: str, _query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_history_booklet(worlds_root: str, query: Query,
+                        params: Mapping[str, str],
+                        _body: Mapping[str, Any]) -> RouteResponse:
+    """The history as a short illustrated booklet to print (world/history_booklet.py)."""
+    from world.history_booklet import booklet_pdf
+    from world.ui_text import language
+
+    try:
+        history_id = urllib.parse.unquote(params["history_id"])
+        directory = history_dir(worlds_root, history_id)
+        if not os.path.isdir(directory):
+            raise FileNotFoundError(history_id)
+        body = booklet_pdf(directory, paper=query_value(query, "paper", "a4"),
+                           language=language(query_value(query, "lang", "en")),
+                           title=query_value(query, "title", ""))
+        return BinaryResponse(body, "application/pdf", cache_control="no-store")
+    except FileNotFoundError:
+        return JsonResponse(error_body(Text("Geological history not found")), 404)
+    except (ValueError, KeyError, OSError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_unknown_history_route(_worlds_root: str, _query: Query,
                               _params: Mapping[str, str],
                               _body: Mapping[str, Any]) -> JsonResponse:
@@ -554,6 +576,9 @@ HISTORY_ROUTES = (
     _route("GET", "/api/geologic-history/{history_id}/era/{index}/view/{view}",
            r"^/api/geologic-history/(?P<history_id>[^/]+)/era/(?P<index>[0-9]{1,4})/view/(?P<view>[a-z-]+)$",
            get_history_era_view),
+    _route("GET", "/api/geologic-history/{history_id}/booklet",
+           r"^/api/geologic-history/(?P<history_id>[^/]+)/booklet$",
+           get_history_booklet),
     _route("POST", "/api/geologic-history/initial-plates",
            r"^/api/geologic-history/initial-plates$", post_initial_plates),
     _route("POST", "/api/geologic-history/run",
