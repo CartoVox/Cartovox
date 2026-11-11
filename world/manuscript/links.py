@@ -32,26 +32,52 @@ def list_link_targets(world_dir: str, *, strict: bool = False) -> dict[str, Any]
     root = os.path.realpath(world_dir)
     codex = os.path.join(root, "codex")
     rows: list[dict[str, Any]] = []
-    if not os.path.isdir(codex):
+    # A codex folder that is itself a link leads outside the world: none of
+    # its pages can be linked.
+    if not os.path.isdir(codex) or os.path.realpath(codex) != codex:
         return {"schema_version": SCHEMA_VERSION, "targets": rows, "truncated": False}
     def walk_error(error):
         if strict:
             raise error
 
-    for folder, dirs, files in os.walk(codex, onerror=walk_error):
-        dirs[:] = sorted(name for name in dirs
-                         if not name.startswith(".") and name != "_template")
+    def walk(folder):
+        """(folder, subfolders, page entries), top-down in name order, as os.walk.
+
+        Directory entries say which names are links without asking the disk
+        again. Resolving every page's path instead cost a dozen lstat calls a
+        page -- 12,000 for a Quick world's codex -- and on a server answering
+        other requests each one waited its turn for the interpreter lock, so
+        listing these pages at world open took over a second.
+        """
+        try:
+            with os.scandir(folder) as listing:
+                entries = sorted(listing, key=lambda entry: entry.name)
+        except OSError as error:
+            walk_error(error)
+            return
+        # Linked folders are listed and not entered, as os.walk does.
+        dirs = [entry for entry in entries if entry.is_dir(follow_symlinks=False)
+                and not entry.name.startswith(".") and entry.name != "_template"]
+        yield folder, entries
+        for entry in dirs:
+            yield from walk(entry.path)
+
+    for folder, entries in walk(codex):
         relative_folder = os.path.relpath(folder, codex).replace(os.sep, "/")
         parts = [] if relative_folder == "." else relative_folder.split("/")
         if parts and parts[0] == "_generated":
             parts = parts[1:]
         kind = parts[0] if parts else ""
-        for name in sorted(files):
-            if not name.lower().endswith(".md") or name.startswith("."):
+        for entry in entries:
+            name = entry.name
+            if not name.lower().endswith(".md") or name.startswith(".") or entry.is_dir():
                 continue
-            full = os.path.realpath(os.path.join(folder, name))
-            if not full.startswith(codex + os.sep):
-                continue
+            full = entry.path
+            if entry.is_symlink():
+                # A linked page counts only where it leads inside the codex.
+                full = os.path.realpath(full)
+                if not full.startswith(codex + os.sep):
+                    continue
             rows.append({
                 "title": name[:-3],
                 "path": os.path.relpath(full, root).replace(os.sep, "/"),
