@@ -616,10 +616,11 @@ def eclipse_calendar(world_dir):
 
 
 def _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, moon_count, disc=None,
-                  grid=None, radius_km=6371.0):
+                  grid=None, radius_km=6371.0, year_tracks=()):
     """The painted layer over the saved land, with its marks, as PNG bytes:
     the whole world, or a disc world's disc with its Edge (``grid`` its
-    :func:`_disc_grid`)."""
+    :func:`_disc_grid`). ``year_tracks`` are the year's central eclipse
+    paths (:func:`eclipse_calendar`), drawn faint under this moment's."""
     from PIL import Image, ImageDraw
     from .grid_sampling import box_grid
     h, w = rgb.shape[:2]
@@ -668,6 +669,15 @@ def _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, moon_count, di
             draw.ellipse((x - r, y - r, x + r, y + r), outline=colour, width=1)
             if not crater['sea']:
                 draw.point((x, y), fill=colour)
+    # Every central eclipse of the year at once, as a season map draws every
+    # storm: faint, under the moment shown, not joined across the map's edge.
+    for track in year_tracks:
+        previous = None
+        for point in track:
+            xy = place(point['lat'], point['lon'])
+            if previous and (disc is not None or abs(point['lon'] - previous[0]['lon']) < 180):
+                draw.line((previous[1], xy), fill=YEAR_TRACK_COLOUR, width=1)
+            previous = (point, xy)
     # The selected observer remains visible even in the unlit hemisphere.
     x, y = place(lat, lon)
     draw.ellipse((x - 2, y - 2, x + 2, y + 2), outline='#ffffff', width=1)
@@ -685,6 +695,10 @@ def _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, moon_count, di
     buf = io.BytesIO()
     image.save(buf, format='PNG')
     return buf.getvalue()
+
+
+#: The year's eclipse paths on the eclipse overview (the sky key's swatch).
+YEAR_TRACK_COLOUR = '#c9a35a'
 
 
 #: How many of the brightest stars anchor a named figure (_star_chart).
@@ -812,8 +826,12 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         for code, color in [(1, (144, 123, 213)), (2, (241, 168, 64)), (3, (249, 239, 168))]:
             rgb[eclipse == code] = color
         tracks = _eclipse_tracks(cfg, setup, time, clock_fraction, fixed, star_radius)
+    year_tracks = ()
+    if layer == 'eclipse' and not fixed:
+        year_tracks = [row['track'] for row in eclipse_calendar(world_dir)['events'] if row['track']]
     png = _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, len(moons),
-                        disc=disc, grid=grid, radius_km=float(cfg.radius_km))
+                        disc=disc, grid=grid, radius_km=float(cfg.radius_km),
+                        year_tracks=year_tracks)
     history = None
     if layer == 'craters':
         from .impact_history import impact_history

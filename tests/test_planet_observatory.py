@@ -206,6 +206,25 @@ def test_central_eclipse_track_survives_a_narrow_raster_footprint(world):
     assert result['moons'][0]['local_solar_eclipse'] in ('total','annular')
 
 
+def test_the_eclipse_overview_draws_every_path_of_the_year_at_once(world, monkeypatch):
+    # Two of the year's central eclipses, wherever the moment shown is.
+    paths=[{'kind':'solar_total','track':[{'lat':40,'lon':lon} for lon in range(-100,-59,4)]},
+           {'kind':'solar_annular','track':[{'lat':-30,'lon':lon} for lon in range(20,61,4)]},
+           {'kind':'lunar_total','track':[]}]
+    monkeypatch.setattr(sky,'eclipse_calendar',lambda world_dir:{'events':paths})
+    result=sky.view(str(world),layer='eclipse')
+    image=np.asarray(Image.open(io.BytesIO(base64.b64decode(result['image'].split(',',1)[1]))).convert('RGB'))
+    h,w=image.shape[:2]
+    faint=np.all(image==(201,163,90),axis=-1)
+    north=faint[int((90-40)/180*h)-1:int((90-40)/180*h)+2,int(80/360*w):int(120/360*w)]
+    south=faint[int((90+30)/180*h)-1:int((90+30)/180*h)+2,int(200/360*w):int(240/360*w)]
+    assert north.any() and south.any()
+    # Another layer draws none of them.
+    plain=sky.view(str(world),layer='daylight')
+    other=np.asarray(Image.open(io.BytesIO(base64.b64decode(plain['image'].split(',',1)[1]))).convert('RGB'))
+    assert not np.all(other==(201,163,90),axis=-1).any()
+
+
 def test_intersecting_bodies_do_not_produce_nan_or_crash_the_explorer(world):
     cfg=json.loads((world/'world_config.json').read_text());cfg['moon_mass_lunar']=0
     (world/'world_config.json').write_text(json.dumps(cfg))
