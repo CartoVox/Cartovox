@@ -316,7 +316,8 @@ COMPUTED_PAGE_NAMES = {
     # The V15 city builder's downloads.
     ("city-panels.js", "filename"): "`${name}.${kind}`, kind svg or png (the illustrated sheet)",
     ("city-export.js", "filename"):
-        "ends `.${out.ext}`: png, zip, svg, pdf, dd2vtt or geojson; city-oblique.js passes '(tilted view).png'",
+        "ends `.${out.ext}`: png, zip, svg, pdf, dd2vtt or geojson; city-oblique.js passes '(tilted view).png';"
+        " a square battle map picture is battleMapName() + '.png' (its columns x rows before it)",
     ("weather-year.js", "'weather-year-' + year.layer + '.' + extension"): "extension is mp4 or webm",
     ("sky-observatory.js",
      "`${kind==='tonight'?'tonights-sky':kind==='both'?'planisphere':`${kind}ern-star-chart`}.${format}`"):

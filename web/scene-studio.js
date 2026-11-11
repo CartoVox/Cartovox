@@ -747,6 +747,30 @@ let renderStudioDomain;
     node('scene-vtt-dd2vtt').addEventListener('click', () => exportTabletop('dd2vtt'));
     node('scene-vtt-foundry').addEventListener('click', () => exportTabletop('foundry'));
     node('scene-vtt-atlas').addEventListener('click', () => exportTabletop('atlas'));
+    /* The scene's picture alone, named the way Owlbear Rodeo and Roll20 read a
+       square grid off a file name: its columns × rows at the end
+       (city-export.js battleMapName). A hex or gridless scene keeps its name. */
+    node('scene-vtt-png').addEventListener('click', async () => {
+      const identifier = state.activeWorldId, control = node('scene-vtt-png');
+      control.disabled = true;
+      vttStatus('Preparing the tabletop map…');
+      try {
+        const {plan, image} = await trackWork(async () => {
+          if (!await renderStudioDomain.flush()) throw Error('Save the scene before exporting it for a tabletop.');
+          const plan = await json('/api/vtt-export', {format: 'plan', scene_id: identifier});
+          return {plan, image: await previewDataUrl()};
+        }, {control, working: 'Preparing…'});
+        if (!image) throw Error('The scene has no picture yet. Open its preview, then try again.');
+        const title = (node('scene-title').textContent || 'scene').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'scene';
+        const name = plan.grid === 'square' ? `${title}_${plan.squares[0]}x${plan.squares[1]}.png` : `${title}.png`;
+        download(await (await fetch(image)).blob(), name);
+        vttStatus(plan.grid === 'square'
+          ? 'Picture downloaded as {name}. Owlbear Rodeo and Roll20 read its {columns} × {rows} squares from the name.'
+          : 'Picture downloaded as {name}. This scene has no square grid, so set the grid by hand on the tabletop.',
+          {name, columns: plan.squares[0], rows: plan.squares[1]});
+      } catch (e) { vttStatus(e.message); }
+      finally { control.disabled = false; }
+    });
     const transferStatus=(text,values)=>speak('scene-transfer-status',text,values);
     let atlasArchive = '';
     node('scene-atlas-original').addEventListener('click', () => {

@@ -83,7 +83,7 @@ def export(page, fmt, area='view', detail=None, extra=None):
     dialog = page.locator('#city-export')
     dialog.wait_for()
     page.locator('#city-export-format').select_option(fmt)
-    if area and fmt != 'dd2vtt':
+    if area and fmt not in ('dd2vtt', 'battle-png'):
         page.locator('#city-export-area').select_option(area)
     if detail:
         page.locator('#city-export-detail').select_option(detail)
@@ -96,7 +96,9 @@ def export(page, fmt, area='view', detail=None, extra=None):
     page.wait_for_function('document.getElementById("city-export-note").textContent.startsWith("Saved ")')
     page.locator('#city-export [data-panel-close]').click()
     dialog.wait_for(state='detached')
-    return path.read_bytes(), page.evaluate(f'{BUILDER}.view.lastExport')
+    info = page.evaluate(f'{BUILDER}.view.lastExport')
+    info['download_name'] = event.value.suggested_filename
+    return path.read_bytes(), info
 
 
 def test_city_styles_furniture_and_exports(atlas_page):
@@ -165,6 +167,12 @@ def test_city_styles_furniture_and_exports(atlas_page):
     assert vtt['format'] == 0.3 and vtt['line_of_sight'] and vtt['portals'] and vtt['image']
     assert max(vtt['resolution']['map_size'].values()) <= 200
     assert info['doors'] == len(vtt['portals'])
+    # The same corner as a picture for Owlbear Rodeo or Roll20: its squares in its name.
+    data, info = export(page, 'battle-png')
+    assert data[:8] == b'\x89PNG\r\n\x1a\n'
+    columns, rows = info['squares']
+    assert info['download_name'].endswith(f'_{columns}x{rows}.png'), info['download_name']
+    assert int.from_bytes(data[16:20], 'big') % columns == 0 and int.from_bytes(data[20:24], 'big') % rows == 0
 
     # Panning stays inside a 60 fps budget wide, mid and close.
     for factor in (1, 6, 30):

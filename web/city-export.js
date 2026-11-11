@@ -2,7 +2,7 @@
  * CartoVox city exports (Delta V15): the whole city or what is on screen as a PNG at a
  * chosen scale (streamed past the browser's canvas limit, or a zip of tiles past 32,768
  * pixels), an SVG drawing, a PDF sheet or A-series poster, a Universal VTT battle map
- * with walls and doors, or GeoJSON.
+ * with walls and doors, a square battle map picture named with its grid, or GeoJSON.
  *
  * Everything is drawn by the tile workers from the same paint operations the map shows
  * (cartovox-city-tiles.js), so an export looks like the screen at its own scale. The
@@ -164,8 +164,8 @@ export async function exportPdf(view,{area,paper='A3',landscape=true,cols=1,rows
  return {parts:[bytes],type:'application/pdf',ext:'pdf',pages:cols*rows};
 }
 
-/** A Universal VTT battle map of the middle of `area`: walls from buildings, doors to the street. */
-export async function exportVtt(view,{area,grid='5ft',signal={cancels:new Set()}}){
+/** The battle map's picture of the middle of `area`: whole squares of `grid`, up to 200 a side. */
+async function battlePicture(view,{area,grid='5ft',signal={cancels:new Set()}}){
  const square=GRIDS[grid]||GRIDS['5ft'],cx=(area[0]+area[2])/2,cy=(area[1]+area[3])/2;
  const half=[Math.min(area[2]-area[0],VTT_MAX_SQUARES*square)/2,Math.min(area[3]-area[1],VTT_MAX_SQUARES*square)/2];
  const nx=Math.max(1,Math.floor(half[0]*2/square)),ny=Math.max(1,Math.floor(half[1]*2/square));
@@ -179,7 +179,24 @@ export async function exportVtt(view,{area,grid='5ft',signal={cancels:new Set()}
   const [x,y,w,h]=part;
   for(let r=0;r<h;r++)rgba.set(pixels.subarray(r*w*4,(r+1)*w*4),((y+r)*width+x)*4);
  })));
- const png=await encodePng(width,height,rgba);
+ return {png:await encodePng(width,height,rgba),box,squares:[nx,ny],width,height};
+}
+
+/** Name a square battle map's picture the way Owlbear Rodeo and Roll20 read its grid:
+ * columns × rows of squares at the end, e.g. `Harbour_49x28.png`. */
+export function battleMapName(name,[columns,rows]){
+ return `${name}_${columns}x${rows}`;
+}
+
+/** A square battle map picture of the middle of `area`, its grid in its name. */
+export async function exportBattlePng(view,{area,grid='5ft',signal={cancels:new Set()}}){
+ const {png,squares,width,height}=await battlePicture(view,{area,grid,signal});
+ return {parts:[png],type:'image/png',ext:'png',squares,width,height};
+}
+
+/** A Universal VTT battle map of the middle of `area`: walls from buildings, doors to the street. */
+export async function exportVtt(view,{area,grid='5ft',signal={cancels:new Set()}}){
+ const {png,box,squares:[nx,ny]}=await battlePicture(view,{area,grid,signal});
  const all=await view.pool.run('features',{box,doors:true,classes:['buildings']},{priority:5});
  // Only what lies wholly on the map, so the walls sit on the picture; the frame's corners
  // fix the map to the picture's own edges.
@@ -241,7 +258,7 @@ export function openExportDialog(view,{opener=null}={}){
  if(!view.header)return null;
  dialog?.remove();
  const format=el('select',{id:'city-export-format'},
-  option('png','PNG image'),option('svg','SVG drawing'),option('pdf','PDF for print'),option('dd2vtt','Universal VTT battle map'),option('geojson','GeoJSON data'));
+  option('png','PNG image'),option('svg','SVG drawing'),option('pdf','PDF for print'),option('dd2vtt','Universal VTT battle map'),option('battle-png','Battle map picture (Owlbear, Roll20)'),option('geojson','GeoJSON data'));
  for(const added of ADDED.values())format.append(option(added.id,added.label));
  const choice=el('select',{id:'city-export-choice'});
  const choiceName=el('span');
@@ -286,11 +303,12 @@ export function openExportDialog(view,{opener=null}={}){
   const kind=format.value,box=exportArea(view,area.value),mpp=Number(detail.value),added=ADDED.get(kind);
   rows.detail.hidden=!(kind==='png'||kind==='svg');
   rows.paper.hidden=kind!=='pdf';
-  rows.grid.hidden=kind!=='dd2vtt';
+  const battle=kind==='dd2vtt'||kind==='battle-png';
+  rows.grid.hidden=!battle;
   rows.choice.hidden=!added?.choices;
-  rows.furniture.hidden=kind==='dd2vtt'||kind==='geojson'||!!added;
-  area.disabled=kind==='dd2vtt';
-  if(kind==='dd2vtt')area.value='view';
+  rows.furniture.hidden=battle||kind==='geojson'||!!added;
+  area.disabled=battle;
+  if(battle)area.value='view';
   if(added?.choices&&choiceOf!==added){
    // The added format's own choices (the illustrated sheet's styles).
    choiceOf=added;
@@ -311,6 +329,8 @@ export function openExportDialog(view,{opener=null}={}){
    note.textContent=t('Vector pages: every street and roof stays sharp at any print size.');
   }else if(kind==='dd2vtt'){
    note.textContent=t('The middle of the screen, up to 200 squares a side, with walls from every building and a door on the side facing the street.');
+  }else if(kind==='battle-png'){
+   note.textContent=t('The middle of the screen in whole squares, up to 200 a side. The file name ends in its columns and rows (as in 49x28), which Owlbear Rodeo and Roll20 read to lay their grid on it.');
   }else note.textContent=t('Water, blocks, streets and buildings in metres, with their ids and names.');
  };
  for(const control of [format,area,detail,paper,orientation,sheets,grid,choice])control.addEventListener('change',describe);
@@ -337,15 +357,16 @@ export function openExportDialog(view,{opener=null}={}){
    else if(kind==='svg')out=await exportSvg(view,{area:box,mpp,show});
    else if(kind==='pdf'){const n=Number(sheets.value);out=await exportPdf(view,{area:box,paper:paper.value,landscape:orientation.value==='landscape',cols:n,rows:n,show});}
    else if(kind==='dd2vtt')out=await exportVtt(view,{area:box,grid:grid.value,signal});
+   else if(kind==='battle-png')out=await exportBattlePng(view,{area:box,grid:grid.value,signal});
    else if(ADDED.has(kind))out=await ADDED.get(kind).run(view,{area:box,which:area.value,choice:choice.value});
    else out=await exportGeojson(view,{area:box});
-   const blob=new Blob(out.parts,{type:out.type}),filename=`${name} (${out.label||t(styleFor(view.style).label)}).${out.ext}`;
+   const blob=new Blob(out.parts,{type:out.type}),filename=kind==='battle-png'?`${battleMapName(name,out.squares)}.${out.ext}`:`${name} (${out.label||t(styleFor(view.style).label)}).${out.ext}`;
    saveBlob(blob,filename);
    view.lastExport={kind,bytes:blob.size,ms:Math.round(performance.now()-started),...Object.fromEntries(Object.entries(out).filter(([k])=>k!=='parts'))};
    note.textContent=t('Saved {name} ({size} MB) in {seconds} s.',{name:filename,size:(blob.size/1e6).toFixed(1),seconds:((performance.now()-started)/1000).toFixed(1)});
    busy=false;go.disabled=false;stop.disabled=true;progress.hidden=true;
    for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=false;
-   area.disabled=kind==='dd2vtt';
+   area.disabled=kind==='dd2vtt'||kind==='battle-png';
   }catch(error){
    finish();
    note.textContent=error.cancelled?t('Stopped.'):t('The export could not be made: {error}',{error:error.message||String(error)});

@@ -519,6 +519,9 @@ def scene_plan(appearance: Dict[str, Any]) -> Dict[str, Any]:
     kinds = [feature["properties"]["kind"] for feature in geojson["features"]]
     return {
         "grid_metres": round(square_m, 4),
+        # A square grid's columns × rows name a tabletop picture
+        # (scene-studio.js); a hex or gridless scene's squares only count.
+        "grid": appearance["scene"].get("grid", "square"),
         "squares": [math.ceil(round(extent[2] / square_m, 6)), math.ceil(round(extent[3] / square_m, 6))],
         "counts": {"walls": kinds.count("wall"), "objects": kinds.count("fence"),
                    "doors": kinds.count("door"), "lights": len(lights)},
