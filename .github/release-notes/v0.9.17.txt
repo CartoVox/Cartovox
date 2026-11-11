@@ -17,3 +17,34 @@ This note grows as the work lands.
   before your machine has any history of its own were measured again on
   Delta V15: Sketch about 20 seconds, Quick about 45 seconds and Full about
   2½ minutes (about 6 minutes without the compiled climate kernel).
+
+## Maps and exports
+
+- Continent maps can now be built finer where you look. Finer detail here,
+  in a continent's map bar, builds Fine detail (about 3.5 km) for the place
+  on screen, and Finest detail (about 1.7 km) where Fine is already built,
+  on Sketch, Quick and Full worlds alike. The finer ground gets its own
+  rivers, lakes, climate, soils and life, and keeps every coarser cell's
+  average.
+- Each continent's card shows how much disk its finer detail takes, lets you
+  choose how much it may use (500 MB to 20 GB), and has Free finer detail,
+  which removes it without touching the continent map or the world.
+- With Sharpen as I zoom on, zooming in on a continent that already has some
+  finer detail adds it wherever the map comes to rest. Until it is ready,
+  the map shows the continent's own detail, smoothly.
+- A sculpt or an update rebuilds the finer detail it reaches along with the
+  continent map.
+- Coastal landforms, Peaks, waterfalls & oases, Settlement, Agricultural
+  calendar and Border friction are now drawn at continent and region detail,
+  not resampled from the world: fjords, lagoons and reefs on the map's own
+  coast, landmarks on its own peaks and rivers, and frontiers on its own
+  borders. The World map draws them as before.
+- On a region map, each High or Ultra level has Free finer detail, which
+  moves just that level to the Trash and keeps Standard.
+
+## Known limits
+
+- Finer continent detail builds a few tiles at a time: a screenful takes a
+  few minutes on a Sketch world's continent. Map symbols do not yet keep
+  their place from one zoom to the next.
+
