@@ -556,6 +556,11 @@ This note grows as the work lands.
 - A large map of the whole world (Export, Large map) can now carry the same
   names as the World map, set through whichever projection you export in, so
   a 16K world sheet is lettered like the map on screen.
+- Download any culture's calendar as a printable year sheet (PDF or SVG):
+  every month as a grid of weeks with the moon's phases, solstices and
+  equinoxes, festivals and the eclipses seen at the culture's homeland.
+- Every animated export (Deep Time, realm growth, Chronicle borders and the
+  weather year) can now be saved as WebM as well as GIF and MP4.
 
 ## Writing, lore and history
 
@@ -705,6 +710,22 @@ This note grows as the work lands.
   charge of its own (a crown for a seat, an anchor for a port, a mountain in
   the highlands). Each comes with its blazon, downloads as SVG or PNG, and
   is drawn into the world's arms folder beside the realms'.
+- Every culture now keeps its own calendar on your world's real year: months
+  that follow the moon (or twelve by agreement on a moonless world),
+  weekdays and an era, with names made in the culture's own tongue from what
+  each month is like at its homeland. Open Design calendars from the
+  campaign clock or the Chronicle's event views to rename anything, choose
+  whether the days the months leave over stand outside the months or join
+  the last one, and save it; your calendar is kept through rebuilds.
+- Each calendar comes with festivals on the solstices and equinoxes, the
+  full moons, the new year, the harvest moon, the sowing and harvest at the
+  culture's homeland (read from its weather year) and its faiths' holy days.
+  Add, move, rename or remove any of them.
+- The Chronicle's calendar view can show a culture's calendar, with its
+  month names and the festivals on each day.
+- The Chronicle can export its borders as an animation: year by year, the
+  borders the chosen history branch records (its accepted Living History run
+  and your dated conquests), with each year's events written under the year.
 
 ## Campaigns and the tabletop
 
@@ -789,6 +810,25 @@ This note grows as the work lands.
   is an authoring scale tied to the market's own price of grain, not a
   modelled economy, and downloads as Markdown or CSV.
 - The Name forge can also coin names for money.
+- The campaign clock can read its dates in any culture's calendar
+  ("Firstday, 3 Hearthmoon, 412 AR"), and board cards and battles are dated
+  the same way.
+- A Today card on the campaign table shows the weather where the party token
+  stands on the clock's day: sky, temperature, wind, storm warnings and a
+  seven-day outlook, plus today's festivals and those in the week ahead.
+  Tick Players see today's weather to put the day's weather in player view
+  and the player handout.
+- Board cards can carry a progress clock of 4, 6, 8 or 12 segments for a
+  faction's plan or a threat drawing near. Tick it on the card, or set it to
+  move on at the end of every session. Clocks show in the Markdown board and
+  on cards the players are shown.
+- Calendars export to Foundry as Simple Calendar import files, and the
+  Foundry world module now carries each culture's calendar with a journal of
+  its months and festivals.
+- Each session's prep downloads as a Markdown page for the table: its strong
+  start, the secrets and clues ticked as found, the board's progress clocks,
+  and for the session in play the day's weather where the party stands and
+  the festivals ahead.
 
 ## The living world
 
