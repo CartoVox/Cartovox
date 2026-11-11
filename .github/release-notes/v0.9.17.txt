@@ -17,6 +17,12 @@ This note grows as the work lands.
   before your machine has any history of its own were measured again on
   Delta V15: Sketch about 20 seconds, Quick about 45 seconds and Full about
   2½ minutes (about 6 minutes without the compiled climate kernel).
+- The hub of a disc world draws as naturally as the rest of it. The coast
+  and the mountains round the hub no longer splay out in a star of spokes: a
+  range that crosses the hub runs on through it as one belt, and the shore
+  round it is a shore. Small lakes and salt flats near the hub are round,
+  instead of narrow wedges pointing at the centre. Discs made in Delta V15
+  draw their hub this way the next time their map is brought up to date.
 
 ## Imported and drawn worlds
 
@@ -77,6 +83,27 @@ This note grows as the work lands.
   flowing into the sharpened view from beyond it brings its water with it,
   so it no longer starts as a brook at the edge of the view or disappears.
 
+## Writing, lore and history
+
+- Deep Time now follows a moon of a giant planet. Turn on Giant host before
+  running it and the history keeps the host all the way through: its tide
+  heats the moon and keeps extra volcanoes alight along the moon's equator
+  either side of the host's meridian and the one opposite, building island
+  chains and fresh rock; the host's light and its eclipses enter the moon's
+  warmth; the moon's long day, set by the host, widens its tropics and evens
+  out its warm equator and cold poles; and its tilt swings as its orbit
+  turns. The history says what the host gave it, and a history run before
+  the world had a host says so and offers to run it again.
+
+## The living world
+
+- On a disc world the Labs read the disc's own map instead of the coarser
+  globe it is cut from. The Coast Lab's table gains a column measured on the
+  disc's map inside the rim, the Erosion Lab tries its rounds of erosion on
+  the disc's own ground, and Tectonics gives each plate's size and share of
+  continental crust on the disc, leaving out plates that lie wholly past the
+  rim.
+
 ## Speed and memory
 
 - Worlds build faster at every size, with every map and number they save
@@ -93,4 +120,9 @@ This note grows as the work lands.
 - Finer continent detail builds a few tiles at a time: a screenful takes a
   few minutes on a Sketch world's continent. Map symbols do not yet keep
   their place from one zoom to the next.
-
+- A moon's Deep Time holds today's orbit round its giant host through the
+  whole run: a real orbit would drift and grow rounder over hundreds of
+  millions of years.
+- On a disc world the Coast Lab's before-and-after columns and its tries are
+  still worked out on the globe the disc is cut from, where the sea's work
+  is simulated; the disc's own map is the column beside them.
