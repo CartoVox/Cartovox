@@ -118,6 +118,37 @@ def test_the_lexicon_filters_roots_and_says_what_was_changed():
     assert "a setting changed" in out["whole"]
 
 
+def test_the_lexicon_table_says_how_each_root_is_said_and_its_part_of_speech():
+    out = _node("""
+      const L = require('./web/lexicon.js');
+      const host = { innerHTML: '', querySelector: () => null };
+      const state = { activeWorldId: 'w', activeWorldData: {}, activeCodexView: 'lexicon' };
+      const lexicon = L.create({ host: () => host, state, fetch: async () => ({}) });
+      lexicon.adopt({ families: [{ id: 'vahlen', label: 'Vahlen', blurb: '', counts: { used: 1, roots: 1, names: 1 },
+        roots: [{ key: 'vara', form: 'vara', meaning: 'high', roles: ['prefix'], uses: [{ name: 'Varamir' }],
+                  say: 'VAH-rah', ipa: '/ˈva.ra/', part: 'adjective' }] }] }, 'w');
+      lexicon.render();
+      console.log(JSON.stringify({ html: host.innerHTML }));
+    """)
+    html = out["html"]
+    assert '<th data-i18n="Said">Said</th><th data-i18n="Part">Part</th>' in html
+    assert 'title="/ˈva.ra/">VAH-rah</span>' in html
+    assert '<span data-i18n="adjective">adjective</span>' in html
+
+
+def test_a_sound_change_side_is_said_piece_by_piece():
+    out = _node("""
+      const T = require('./web/tongues.js');
+      globalThis.AtlasInterfaceLanguage = { t: (key, values = {}) =>
+        ({ 'a vowel': 'einem Vokal', 'a consonant': 'einem Konsonanten' }[key]
+         || key.replace(/\\{(\\w+)\\}/g, (m, name) => values[name] ?? m)) };
+      console.log(JSON.stringify({ html: T.lineNotes({ changes: [{ text: '{from} becomes {to} before {before}.',
+        values: { from: 'k', to: 'ch', before: 'a vowel + a consonant' },
+        sides: { before: ['a vowel', 'a consonant'] } }] }) }));
+    """)
+    assert "k becomes ch before einem Vokal + einem Konsonanten." in out["html"]
+
+
 def test_the_lexicon_is_a_compendium_view_with_its_modules_loaded():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'data-view="lexicon" data-i18n="Lexicon">Lexicon</a>' in index

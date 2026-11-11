@@ -5148,6 +5148,8 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 #app .lexicon-form button { all: unset; cursor: pointer; }
 #app .lexicon-form button:focus-visible { outline: 2px solid var(--accent); }
 #app .lexicon-role { color: var(--ink-3); white-space: nowrap; font-size: var(--text-sm); }
+#app .lexicon-said { color: var(--ink-2); white-space: nowrap; font-size: var(--text-sm); }
+#app .lexicon-part { color: var(--ink-3); font-style: italic; white-space: nowrap; font-size: var(--text-sm); }
 #app .lexicon-meaning { color: var(--ink-2); font-style: italic; }
 #app .lexicon-uses { color: var(--ink-3); font-size: var(--text-sm); }
 #app .lexicon-flag {

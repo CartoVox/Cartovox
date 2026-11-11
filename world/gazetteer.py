@@ -1395,6 +1395,45 @@ def _person_names(world: _World, language: str, count: int = 8) -> Tuple[List[di
     return rows, label
 
 
+def _tongue_spec(world: _World, language: str) -> Optional[Mapping[str, Any]]:
+    """The tongue as the generator spells it now, the Lexicon's changes in."""
+    from .names import family_specs, installed_tongues
+    from .tongues import specs_from_world_dir
+    with installed_tongues(specs_from_world_dir(world.dir)):
+        return family_specs().get(language)
+
+
+def _sound_change_sentences(raw: Any) -> List[Any]:
+    """A daughter tongue's sound changes in plain sentences
+    (world/sound_changes.py describe), each a message: "a vowel" is said in
+    the reader's language, the letters as written."""
+    from . import sound_changes
+    from .ui_text import Joined
+    rules, _notes = sound_changes.parse(raw)
+    out: List[Any] = []
+    for row in sound_changes.describe(rules):
+        values: Dict[str, Any] = dict(row["values"])
+        for side, pieces in (row.get("sides") or {}).items():
+            values[side] = Joined([Text(piece) if piece in sound_changes.SIDE_WORDS.values() else piece
+                                   for piece in pieces], " + ")
+        out.append(Text(row["text"], **values))
+    return out
+
+
+def _phrasebook_section(spec: Mapping[str, Any], language: str,
+                        tongue: Mapping[str, Any]) -> Optional[dict]:
+    """The tongue's phrasebook (world/phrasebook.py): each phrase in the
+    reader's language beside what is said, word for word beneath it. The
+    place phrases name the tongue's first hearth."""
+    from .phrasebook import phrasebook
+    hearths = [str(name) for name in tongue.get("hearth_names") or [] if name]
+    place = hearths[0] if hearths else ""
+    book = phrasebook(spec, language, place)
+    facts = [_fact(Text(row["key"], place=place), row["phrase"], SUGGESTION, row["gloss"])
+             for row in book["phrases"]]
+    return _section("phrasebook", Text("Phrasebook"), facts)
+
+
 def _polar_line_note(biome: str, warmest: Optional[float]) -> str:
     """Where the biome map and the cell's own warmest month fall on opposite
     sides of the polar line, say so: tundra an author's biome guide or edit
@@ -3767,6 +3806,8 @@ def _tongue_dossier(world: _World, fid: str) -> Dict[str, Any]:
         facts.append(_fact(Text("Spoken from"), ", ".join(map(str, tongue["hearth_names"])), DERIVED))
     if tongue.get("loans"):
         facts.append(_fact(Text("Borrows from"), ", ".join(str(x).title() for x in tongue["loans"]), DERIVED))
+    if tongue.get("parent"):
+        facts.append(_fact(Text("Descends from"), str(tongue["parent"]), AUTHORED))
     intent = (world.names.get("language_intent") or {}).get(fid)
     if isinstance(intent, Mapping):
         for key, value in intent.items():
@@ -3798,9 +3839,15 @@ def _tongue_dossier(world: _World, fid: str) -> Dict[str, Any]:
             samples.append(Text(label.key, names=", ".join(map(str, names[:6]))))
     if samples:
         dossier["sections"].append(_section("names", Text("Names in this tongue"), items=samples, status=DERIVED))
+    changes = _sound_change_sentences(tongue.get("changes"))
+    if changes:
+        dossier["sections"].append(_section("changes", Text("Sound changes"), items=changes, status=AUTHORED))
     dossier["sections"].append(_section("naming", Text("Naming a character"), paragraphs=[Text(
         "Build a name from two roots in the lexicon below, keep the stress where the tongue puts it, "
         "and check it against the sound-alike list of any place it will share a page with.")], status=PROMPT))
+    spec = _tongue_spec(world, fid)
+    if spec:
+        dossier["sections"].append(_phrasebook_section(spec, fid, tongue))
     dossier["person_names"], dossier["tongue_label"] = _person_names(world, fid)
     page = world.page_for("root", "Tongues")
     if page:

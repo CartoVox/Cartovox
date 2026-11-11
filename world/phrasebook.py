@@ -142,7 +142,10 @@ def phrasebook(spec: Mapping[str, Any], key: str, place: str = "") -> Dict[str, 
             continue
         said = [place if idea == "{place}" else vocabulary[idea]["word"] for idea in ideas]
         text = " ".join(said)
-        rows.append({"english": english.format(place=place) + ("" if english.endswith(("?", "!")) else "."),
+        # The English as a message (tools/localisation/messages.tsv), so a
+        # page can say it in the reader's language with the place filled in.
+        key = english + ("" if english.endswith(("?", "!")) else ".")
+        rows.append({"english": key.format(place=place), "key": key,
                      "phrase": text[:1].upper() + text[1:] + mark,
                      "gloss": " ".join(place if idea == "{place}" else idea for idea in ideas)})
     return {"phrases": rows,

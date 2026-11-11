@@ -16227,3 +16227,30 @@ Every fire already has its light.	Jedes Feuer hat schon sein Licht.	Chaque feu a
 Place a campfire, brazier or fireplace first.	Zuerst ein Lagerfeuer, Kohlenbecken oder einen Kamin platzieren.	Placez d'abord un feu de camp, un brasero ou une cheminée.	Coloca primero una hoguera, un brasero o una chimenea.	Coloque primeiro uma fogueira, um braseiro ou uma lareira.	Najpierw umieść ognisko, kosz żarowy lub kominek.
 Lit {count} fires.	{count} Feuer entzündet.	{count} feux allumés.	{count} fuegos encendidos.	{count} fogos acesos.	Zapalono ognie: {count}.
 Lit {count} fires; the rest wait for room among the lights.	{count} Feuer entzündet; die übrigen warten auf Platz unter den Lichtern.	{count} feux allumés ; les autres attendent une place parmi les lumières.	{count} fuegos encendidos; el resto espera sitio entre las luces.	{count} fogos acesos; os restantes esperam lugar entre as luzes.	Zapalono ognie: {count}; reszta czeka na miejsce wśród świateł.
+Root	Wurzel	Racine	Raíz	Raiz	Rdzeń
+Part	Wortart	Nature	Categoría	Classe	Część mowy
+Meaning	Bedeutung	Sens	Significado	Significado	Znaczenie
+Goes	Stellung	Place	Posición	Posição	Pozycja
+Names built on it	Darauf gebaute Namen	Noms bâtis dessus	Nombres formados con ella	Nomes formados com ela	Nazwy na nim zbudowane
+noun	Substantiv	nom	sustantivo	substantivo	rzeczownik
+adjective	Adjektiv	adjectif	adjetivo	adjetivo	przymiotnik
+ending	Endung	suffixe	sufijo	sufixo	końcówka
+Descends from	Stammt ab von	Descend de	Desciende de	Descende de	Wywodzi się od
+Phrasebook	Sprachführer	Guide de conversation	Guía de conversación	Guia de conversação	Rozmówki
+Hello.	Hallo.	Bonjour.	Hola.	Olá.	Witaj.
+Farewell.	Lebe wohl.	Adieu.	Adiós.	Adeus.	Bywaj.
+Thank you.	Danke.	Merci.	Gracias.	Obrigado.	Dziękuję.
+Yes.	Ja.	Oui.	Sí.	Sim.	Tak.
+No.	Nein.	Non.	No.	Não.	Nie.
+Friend.	Freund.	Ami.	Amigo.	Amigo.	Przyjaciel.
+Stranger.	Fremder.	Étranger.	Forastero.	Forasteiro.	Obcy.
+Peace, friend.	Friede, Freund.	Paix, ami.	Paz, amigo.	Paz, amigo.	Pokój, przyjacielu.
+We come in peace.	Wir kommen in Frieden.	Nous venons en paix.	Venimos en paz.	Vimos em paz.	Przychodzimy w pokoju.
+Where is the road?	Wo ist die Straße?	Où est la route ?	¿Dónde está el camino?	Onde fica a estrada?	Gdzie jest droga?
+We need water.	Wir brauchen Wasser.	Nous avons besoin d’eau.	Necesitamos agua.	Precisamos de água.	Potrzebujemy wody.
+Help us!	Helft uns!	Aidez-nous !	¡Ayudadnos!	Ajudem-nos!	Pomóżcie nam!
+Beware!	Vorsicht!	Prenez garde !	¡Cuidado!	Cuidado!	Uwaga!
+How much gold?	Wie viel Gold?	Combien d’or ?	¿Cuánto oro?	Quanto ouro?	Ile złota?
+Go home.	Geht nach Hause.	Rentrez chez vous.	Volved a casa.	Voltem para casa.	Wracajcie do domu.
+Welcome to {place}.	Willkommen in {place}.	Bienvenue à {place}.	Bienvenidos a {place}.	Bem-vindos a {place}.	Witajcie w {place}.
+Long live the lord of {place}!	Lang lebe der Herr von {place}!	Longue vie au seigneur de {place} !	¡Larga vida al señor de {place}!	Viva o senhor de {place}!	Niech żyje władca {place}!

@@ -965,3 +965,32 @@ def test_a_realm_seated_in_other_country_than_its_culture_says_how_it_lives():
         "The Nurudari — river-valley farmers; in this realm they live as "
         "hunters and herders of the cold margin")
     assert culture_line("river-valley irrigation") == "The Nurudari — river-valley farmers"
+
+
+def test_a_tongue_page_holds_its_phrasebook_and_says_its_sound_changes(world: Path):
+    """The tongue's page carries the phrasebook the dictionary export has,
+    each phrase a message in the reader's language with the hearth named,
+    and a daughter's sound changes as sentences whose "a vowel" is a
+    message of its own rather than English inside a translated sentence."""
+    from world.ui_text import sidecars
+    path = world / "world_summary.json"
+    summary = json.loads(path.read_text())
+    summary["names"]["tongues"]["vahlen"] = {
+        "blurb": "Soft.", "stress": "penultimate", "hearth_ids": ["C1"], "hearth_names": ["Highport"],
+        "loans": [], "parent": "Oldtongue", "changes": ["s > z / V_V", "k > ch / _VC"]}
+    path.write_text(json.dumps(summary))
+    tongue = build_gazetteer_entry(str(world), "tongues:vahlen")
+    assert _facts(tongue, "tongue")["Descends from"]["value"] == "Oldtongue"
+    changes = next(row for row in tongue["sections"] if row["id"] == "changes")
+    assert changes["items"] == ["s becomes z between a vowel and a vowel.",
+                                "k becomes ch before a vowel + a consonant."]
+    said = sidecars(changes)["i18n"]["items"][1]
+    assert said["key"] == "{from} becomes {to} before {before}."
+    assert said["values"]["before"]["join"] == [{"key": "a vowel", "values": {}},
+                                                {"key": "a consonant", "values": {}}]
+    phrases = _facts(tongue, "phrasebook")
+    assert "Welcome to Highport." in phrases and phrases["Hello."]["status"] == "suggestion"
+    assert phrases["Welcome to Highport."]["value"].endswith("Highport.")
+    welcome = next(row for row in sidecars(tongue)["sections"] if row["id"] == "phrasebook")
+    keys = [row["i18n"]["label"]["key"] for row in welcome["facts"]]
+    assert "Welcome to {place}." in keys and "Where is the road?" in keys

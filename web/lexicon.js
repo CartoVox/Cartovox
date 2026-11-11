@@ -20,6 +20,8 @@
 
   const VISIBLE_LIMIT = 300;
   const ROLE_SHORT = Object.freeze({ prefix: 'begins', stem: 'either', suffix: 'ends' });
+  /* A root's part of speech (world/lexicon.py part_of_speech) in the table. */
+  const PARTS = Object.freeze({ noun: 'noun', adjective: 'adjective', ending: 'ending' });
   const STATUS_WORDS = Object.freeze({
     ok: '', same: 'reads the same', yours: 'yours, left as it is', worn: 'root worn down, left',
     clash: 'would repeat a name, left', world: 'the world’s name, left',
@@ -153,6 +155,8 @@
       return `<tr class="lexicon-row${row.key === ui.selected ? ' is-selected' : ''}" data-lexicon-row="${escapeHtml(row.key)}">
           <td class="lexicon-form"><button type="button" data-lexicon-select="${escapeHtml(row.key)}"
               aria-label="${escapeHtml(title(row.form))}, ${escapeHtml(row.meaning)}">${escapeHtml(title(row.form))}</button>${marks}</td>
+          <td class="lexicon-said" data-i18n-ignore>${row.ipa ? `<span title="${escapeHtml(row.ipa)}">${escapeHtml(row.say || '')}</span>` : escapeHtml(row.say || '')}</td>
+          <td class="lexicon-part">${PARTS[row.part] ? `<span data-i18n="${PARTS[row.part]}">${PARTS[row.part]}</span>` : ''}</td>
           <td class="lexicon-meaning">${escapeHtml(row.meaning)}</td>
           <td class="lexicon-role">${escapeHtml(row.roles.map(role => ROLE_SHORT[role] || role).join(' · '))}</td>
           <td class="lexicon-uses">${escapeHtml(usesLine(row.uses))}</td>
@@ -301,7 +305,7 @@
           <div class="lexicon-layout">
             <div>
               <table class="lexicon-table">
-                <thead><tr><th>Root</th><th>Meaning</th><th>Goes</th><th>Names built on it</th></tr></thead>
+                <thead><tr><th data-i18n="Root">Root</th><th data-i18n="Said">Said</th><th data-i18n="Part">Part</th><th data-i18n="Meaning">Meaning</th><th data-i18n="Goes">Goes</th><th data-i18n="Names built on it">Names built on it</th></tr></thead>
                 <tbody>${rows.slice(0, VISIBLE_LIMIT).map(rootRow).join('')}</tbody>
               </table>
               ${rows.length ? '' : '<p class="side-note" data-keep-note data-i18n="Nothing matches that.">Nothing matches that.</p>'}
