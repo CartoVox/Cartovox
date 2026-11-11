@@ -894,6 +894,26 @@ This note grows as the work lands.
   the update did not change how CartoVox makes the ground. When it did, the
   rebuild review says so once ("CartoVox was updated"): the next rebuild
   solves the whole world, and edits after it are local again.
+- The World Library can show your worlds as cards or as a list: the list
+  gives each world one row, its map small at the left and Open, More and
+  Delete at the right, under headings that say when you last worked on it
+  (Today, Yesterday, This week, This month, Earlier). The Library remembers
+  your choice of list or cards and its sort order the next time it opens; a
+  search or a Show filter is still cleared.
+- The "7 of 7 worlds" count beside the Library's search sits on the same
+  line as the controls instead of floating level with their labels.
+- An empty Library shelf says what would fill it: Archived explains that a
+  world's More menu archives it without deleting anything, Favourites that a
+  star keeps a world there, and Unfinished and Version updates that nothing
+  is waiting. Only a search that finds nothing still suggests Reset view.
+- In the Library, pressing / puts the cursor in the world search; the
+  shortcut sheet lists it.
+- On the Archived shelf, each card has a Restore button beside Open that
+  puts the world back on the main shelf; it was only in the card's More
+  menu.
+- The arrow keys walk the Library shelf from one world's picture to the next
+  (up and down by row, Home and End to the first and last world), and Enter
+  opens the world in focus.
 
 ## Settings and the app
 
@@ -910,6 +930,56 @@ This note grows as the work lands.
 - Nearly eighty more greyed-out buttons and fields now say what they wait
   for (calculate the journey, load a structure, detect the coastline, open a
   chapter and so on) instead of a stock sentence.
+- The command palette (Ctrl+K or ⌘K) sets any app preference straight away:
+  type "compact", "imperial", "125%", "ember" or "essentials" and press
+  Enter. Every built-in theme is listed, not only three, and the one in use
+  says so. The palette's own words (its prompt, headings and messages) are
+  now in your interface language, and the Make workspace's Guides are named
+  as "Make · Guides" instead of a stray "· Guides".
+- App settings has a search field at the top of its sections: type "atlas",
+  "motion" or "units" and every matching setting from every section is shown
+  together, with how many were found; the sections without a match fade.
+  Escape empties the search, Ctrl+F (⌘F) returns to it, and the field is
+  where the keyboard starts when App settings opens.
+- The keyboard shortcut sheet (press ?) is grouped by where each key works
+  (anywhere, on the map, while sculpting, in App settings), lists the App
+  settings key, shows ⌘ on a Mac and Ctrl elsewhere, speaks your interface
+  language, has a close button, and scrolls instead of cutting off its last
+  rows on a short window.
+- A message that faded before you read it is no longer lost: "Messages from
+  this session" in the command palette lists everything CartoVox has said
+  since it opened (saved files, failures and their advice), newest first,
+  with the time of each. Nothing in it is kept after CartoVox closes.
+- In German, French, Spanish, Portuguese and Polish the command palette
+  shows its sections, tools and actions in your language and finds them by
+  their words in your language or in English.
+- The desktop app opens as large and where it was last closed, maximised if
+  it was, instead of at the same size every time. A window last left on a
+  screen that is no longer connected opens on the main screen, and a first
+  window fits a small laptop screen instead of overflowing it.
+- Ctrl+1 to Ctrl+5 (⌘1 to ⌘5 on a Mac) switch between Create, World, Write,
+  Library and Make, in the order the rail shows them; the shortcut sheet
+  lists them.
+- The world switcher at the top right and the palette's list of worlds
+  describe each world as its Library card does, by when it was last saved
+  and its seed ("Saved 11 Nov 2026 · #4242"), instead of an internal word
+  such as "balanced"; a world still building says so.
+- The command palette finds the manual's sections by their titles and words
+  ("support", "continent maps", "deep time") and opens the manual at that
+  section.
+- Every search field's clear button is a quiet cross in the theme's colours
+  instead of the system's bright white one, and the App settings search
+  wears the same magnifying glass as the app's other search fields.
+- Whatever you type in the command palette can also be looked for in App
+  settings: its last Settings row, "Find … in App settings", opens App
+  settings with that search already made.
+- The window's title names the open world and workspace ("Aldermere ·
+  World"), in the desktop app's title bar and in a browser tab, so the
+  window you want is easy to find among others. While a world builds, the
+  title leads with how far it has got ("62%"), and with a tick when it is
+  done, so a build can be watched from the Dock, the taskbar or another tab.
+- App settings › Accessibility has a Keyboard entry that opens the shortcut
+  sheet, so the keys can be found without knowing to press ?.
 
 ## Known limits
 
