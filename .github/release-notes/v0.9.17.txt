@@ -3482,6 +3482,20 @@ This note grows as the work lands.
   growth).
 - The build dock no longer says the same thing twice when a job finishes
   ("Continent map ready" over "The continent map is ready").
+- Advanced settings now read in German, French, Spanish, Portuguese and
+  Polish: every setting's name, the short line under it, its full
+  explanation, its warnings, the cost badge and what it works with. In Delta
+  V15 most of the sheet stayed English.
+- More of the app is translated: the Write tab's Insights figures and
+  tables, Render Studio's object, curve, lettering and scene tools, the city
+  and village builder's checks, the codex, lore, chronicle and tabletop, map
+  exports, rebuild reviews and Create's limits. Error messages these tools
+  show are translated too.
+- The labels, buttons and tooltips written into the main window's own pages
+  (Render Studio's panels, Scene Studio and the player views among them) are
+  now translated as well.
+- When a symbol pack import leaves pictures out, the reason for each one is
+  given in your language.
 
 ## Known limits
 
