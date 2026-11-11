@@ -594,6 +594,7 @@
     "id:btn-dl-mollweide": "a",
     "id:btn-dl-obj": "a",
     "id:btn-dl-orbit": "a",
+    "id:btn-dl-planet-picture": "button",
     "id:btn-dl-polyhedral-map": "a",
     "id:btn-dl-print-stl": "a",
     "id:btn-dl-project-backup": "a",

@@ -91,7 +91,7 @@
       if (!title.isShown() || !Globe || globe) return;
       try {
         globe = new Globe('title-globe-canvas', 'title-planet', {
-          ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null },
+          ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null, postcard: null },
           wheel: false,
         });
       } catch (_error) {

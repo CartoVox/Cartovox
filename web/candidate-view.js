@@ -727,7 +727,7 @@
           }
           try {
             globe = new Globe('create-choose-globe-canvas', 'create-choose-globe', {
-              ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null },
+              ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null, postcard: null },
               wheel: false,
             });
           } catch (_error) {

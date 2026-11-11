@@ -254,7 +254,7 @@ def test_globe_can_reuse_decoded_pixels_when_the_source_url_matches():
     separate globe texture to reconcile spherical edges and remove furniture.
     """
     globe = _uncommented(GLOBE)
-    assert "updateTexture(imageUrl, source = null, frame = null)" in globe
+    assert "updateTexture(imageUrl, source = null, frame = null, force = false)" in globe
     assert "new THREE.Texture(source)" in globe
     # An analytical sheet's frame crops the handed-over pixels to the plate;
     # the crop is a canvas texture, never a second fetch.

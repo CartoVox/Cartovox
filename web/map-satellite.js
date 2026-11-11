@@ -367,8 +367,22 @@
       if (wanted !== href) link.setAttribute('href', wanted);
     }
 
+    /* What the World map's planet should show (globe.js setSky): lit as a
+       photograph whenever the Satellite sheet is the map. */
+    function sky() {
+      const st = appState();
+      const image = node('active-map-img');
+      const sheet = Boolean(satelliteLook() && onRelief() && st.activeWorldId && image?.getAttribute('src'));
+      return { realistic: sheet };
+    }
+
+    function syncGlobe() {
+      win.planetGlobe?.setSky?.(sky());
+    }
+
     function sync() {
       syncControls();
+      syncGlobe();
       const st = appState();
       const image = node('active-map-img');
       const sheet = Boolean(satelliteLook() && onRelief() && st.activeWorldId && image?.getAttribute('src'));
@@ -506,7 +520,7 @@
       initialized = false;
     }
 
-    return Object.freeze({ init, dispose, sync,
+    return Object.freeze({ init, dispose, sync, sky,
       settings: () => ({ ...settings, drift, frame, hour: hour() }) });
   }
 

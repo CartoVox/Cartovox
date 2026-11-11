@@ -12,6 +12,112 @@
  * The studio tab starts hidden, so the canvas is 0×0 on first paint. We
  * initialise with a fallback size and resize the moment the tab is shown.
  */
+/* The air round the planet: a shell this much wider than the ground. Thin,
+   as Earth's is at this scale, but wide enough to show as a rim. */
+const ATMOSPHERE_SCALE = 1.075;
+/* Where the light comes from when the sun stands with the viewer: upper
+   left and in front, the key light the globe has always had, so a lit
+   crescent of night shows at the right-hand limb in the Satellite look. */
+const VIEWER_SUN = Object.freeze([-4, 2.4, 6]);
+/* A planet picture's height in pixels: 4K, sharp enough to print at A4. */
+const POSTCARD_SIZE = 3840;
+
+/* The surface: the map's own colours, lit one of two ways.
+   An analytic map (biomes, rain, realms) keeps the soft studio light it
+   always had -- every part of it must stay readable -- with a faint haze at
+   the limb. The Satellite look is lit as a photograph from orbit is: one
+   sun with a soft terminator and a dark night side, the air scattering blue
+   toward the limb, sun glint on open water (water is told from the map's
+   own colour: blue well above red), and the night picture's darkness and
+   town lights laid over the side turned from the sun. */
+const SURFACE_VERTEX = `
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vWorld;
+  void main() {
+    vUv = uv;
+    vNormal = normalize(mat3(modelMatrix) * normal);
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorld = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+const SURFACE_FRAGMENT = `
+  precision highp float;
+  uniform sampler2D map;
+  uniform float hasMap;
+  uniform vec3 baseColor;
+  uniform vec3 sunDirection;
+  uniform float realism;
+  uniform float glint;
+  uniform sampler2D night;
+  uniform float hasNight;
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vWorld;
+  void main() {
+    vec3 albedo = hasMap > 0.5 ? texture2D(map, vUv).rgb : baseColor;
+    vec3 n = normalize(vNormal);
+    vec3 v = normalize(cameraPosition - vWorld);
+    vec3 l = normalize(sunDirection);
+    float facing = max(dot(n, v), 0.0);
+    float sun = dot(n, l);
+    // The studio light: ambient plus one soft key, as the old lit sphere.
+    vec3 studio = albedo * (0.55 + 0.95 * max(sun, 0.0));
+    studio = mix(studio, vec3(0.42, 0.62, 0.92), pow(1.0 - facing, 3.0) * 0.22);
+    // Sunlight: a terminator softened over a few degrees, and a night side
+    // lit only by a trace of airglow.
+    float lit = clamp((sun + 0.05) / 1.05, 0.0, 1.0);
+    vec3 photo = albedo * (0.018 + 1.5 * lit);
+    vec3 s = sqrt(max(albedo, vec3(0.0)));
+    float water = smoothstep(0.05, 0.15, s.b - s.r) * (1.0 - smoothstep(0.55, 0.75, s.r));
+    vec3 h = normalize(l + v);
+    float nh = max(dot(n, h), 0.0);
+    float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+    float spark = pow(nh, 1400.0) * 1.1 + pow(nh, 90.0) * 0.16 + pow(nh, 12.0) * 0.03;
+    photo += vec3(1.0, 0.95, 0.86) * water * spark * (0.55 + fresnel) * smoothstep(0.0, 0.15, sun) * glint;
+    // Looking through more air toward the limb: blue on the day side,
+    // a warm band at the terminator, nothing on the night side.
+    float day = smoothstep(-0.2, 0.35, sun);
+    float dusk = exp(-pow((sun - 0.02) / 0.09, 2.0));
+    vec3 air = mix(vec3(0.95, 0.48, 0.22), vec3(0.32, 0.56, 1.0), smoothstep(-0.02, 0.25, sun));
+    float thick = pow(1.0 - facing, 2.6);
+    photo = mix(photo, air * (0.12 + 0.7 * day), thick * (0.25 + 0.45 * day) * max(day, dusk * 0.6));
+    if (hasNight > 0.5) {
+      vec4 dark = texture2D(night, vUv);
+      photo = mix(photo, dark.rgb, dark.a);
+    }
+    gl_FragColor = vec4(mix(studio, photo, realism), 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+/* The shell of air beyond the limb, drawn from inside (its back faces), so
+   it glows only round the planet's edge: strongest where the eye grazes
+   the ground and fading to nothing at the top of the air. In the Satellite
+   look it glows on the day side, warm at the terminator, and not at all
+   over the night. */
+const ATMOSPHERE_FRAGMENT = `
+  precision highp float;
+  uniform vec3 sunDirection;
+  uniform float realism;
+  uniform float strength;
+  uniform float limb;
+  varying vec3 vNormal;
+  varying vec3 vWorld;
+  void main() {
+    vec3 n = normalize(vNormal);
+    vec3 v = normalize(cameraPosition - vWorld);
+    float depth = clamp(-dot(n, v) / limb, 0.0, 1.0);
+    float glow = pow(depth, 2.2);
+    float sun = dot(n, normalize(sunDirection));
+    float day = mix(1.0, smoothstep(-0.3, 0.3, sun), realism);
+    vec3 colour = mix(vec3(0.42, 0.66, 1.0), vec3(1.0, 0.56, 0.3),
+                      realism * exp(-pow((sun + 0.05) / 0.14, 2.0)));
+    gl_FragColor = vec4(colour, glow * day * strength);
+    #include <colorspace_fragment>
+  }
+`;
+
 class PlanetGlobe {
   /* `options.ids` names the controls this globe answers to: the World
      map's planet card has its status, coordinates and four buttons; a
@@ -24,6 +130,7 @@ class PlanetGlobe {
     this.ids = Object.assign({
       status: 'globe-status', hud: 'globe-coords', spin: 'btn-toggle-spin',
       background: 'btn-globe-background', mode: 'btn-globe-mode', reset: 'btn-reset-globe',
+      postcard: 'btn-dl-planet-picture',
     }, options.ids || {});
     // Turning by itself is motion nobody asked for: an author who reduces
     // motion (the app's setting or the system's) starts with a still planet,
@@ -88,19 +195,8 @@ class PlanetGlobe {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    // Colours are sRGB as shown; intensities are physical light units, π
-    // times the r128 numbers they were tuned as.
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.55 * Math.PI));
-    const dir = new THREE.DirectionalLight(0xfffaef, 1.05 * Math.PI);
-    dir.position.set(-4, 2.4, 6);
-    this.scene.add(dir);
-
-    const geometry = new THREE.SphereGeometry(0.92, 72, 72);
-    this.material = new THREE.MeshStandardMaterial({
-      color: 0x5a7c91,
-      roughness: 0.82,
-      metalness: 0.08,
-    });
+    const geometry = new THREE.SphereGeometry(0.92, 96, 96);
+    this.material = this._surfaceMaterial();
     this.sphere = new THREE.Mesh(geometry, this.material);
     const tilt = (THREE.MathUtils && THREE.MathUtils.degToRad)
       ? THREE.MathUtils.degToRad(12)
@@ -108,18 +204,16 @@ class PlanetGlobe {
     this.sphere.rotation.z = tilt;
     this.scene.add(this.sphere);
 
-    const atmos = new THREE.Mesh(
-      new THREE.SphereGeometry(0.97, 48, 48),
-      new THREE.MeshBasicMaterial({
-        color: 0xc8e4fe,
-        transparent: true,
-        opacity: 0.13,
-        side: THREE.BackSide,
-      })
-    );
-    this.scene.add(atmos);
+    this.atmosphere = new THREE.Mesh(new THREE.SphereGeometry(0.92 * ATMOSPHERE_SCALE, 96, 64),
+      this._atmosphereMaterial());
+    this.scene.add(this.atmosphere);
 
     this._initDisks();
+    // The World map's planet wears the map's look, which may have been
+    // chosen before the planet was made; a small globe elsewhere is lit
+    // as its owner asks.
+    const mapSky = this.canvas.id === 'globe-canvas' ? window.AtlasMapSatellite?.instance?.sky?.() : null;
+    this.setSky(this.options.sky || mapSky || {});
 
     this.textureLoader = new THREE.TextureLoader();
     this.ready = true;
@@ -206,6 +300,56 @@ class PlanetGlobe {
     quad.frustumCulled = false;
     this.diskScene.add(quad);
     this._syncDiskRotation();
+  }
+
+  _surfaceMaterial() {
+    const sun = new THREE.Vector3(...VIEWER_SUN).normalize();
+    const material = new THREE.ShaderMaterial({
+      uniforms: {
+        map: { value: null },
+        hasMap: { value: 0 },
+        baseColor: { value: new THREE.Color(0x5a7c91) },
+        sunDirection: { value: sun },
+        realism: { value: 0 },
+        glint: { value: 1 },
+        night: { value: null },
+        hasNight: { value: 0 },
+      },
+      vertexShader: SURFACE_VERTEX,
+      fragmentShader: SURFACE_FRAGMENT,
+    });
+    /* The texture the planet wears, as the lit sphere's material had it:
+       callers and journeys read `material.map`. */
+    material.map = null;
+    return material;
+  }
+
+  _atmosphereMaterial() {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        sunDirection: this.material.uniforms.sunDirection,
+        realism: this.material.uniforms.realism,
+        strength: { value: 0.75 },
+        // How far the eye looks into the shell at the planet's limb:
+        // sqrt(1 - (ground / shell)^2).
+        limb: { value: Math.sqrt(1 - 1 / (ATMOSPHERE_SCALE * ATMOSPHERE_SCALE)) },
+      },
+      vertexShader: SURFACE_VERTEX,
+      fragmentShader: ATMOSPHERE_FRAGMENT,
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+    });
+  }
+
+  /* How the planet is lit, from the Satellite look's settings
+     (map-satellite.js): `realistic` lights it by one sun, as an orbital
+     photograph; anything else keeps the studio light every analytic map
+     needs. Exported as the globe's state so a journey can read it. */
+  setSky(sky = {}) {
+    this.sky = { realistic: Boolean(sky.realistic) };
+    if (!this.material?.uniforms) return;
+    this.material.uniforms.realism.value = this.sky.realistic ? 1 : 0;
   }
 
   _control(key) {
@@ -345,21 +489,133 @@ class PlanetGlobe {
       this._syncModeButton();
     }
     const btnReset = this._control('reset');
-    if (btnReset) {
-      btnReset.addEventListener('click', () => {
-        if (!this.sphere || !this.camera) return;
-        if (this.mode === 'disks') {
-          this.diskOrientation.identity();
-          this._syncDiskRotation();
-          this._updateHud();
-          return;
+    if (btnReset) btnReset.addEventListener('click', () => this.resetView());
+    const btnPostcard = this._control('postcard');
+    if (btnPostcard) {
+      btnPostcard.addEventListener('click', async (event) => {
+        event.preventDefault();
+        if (btnPostcard.getAttribute('aria-busy') === 'true') return;
+        btnPostcard.setAttribute('aria-busy', 'true');
+        try {
+          await this.savePostcard();
+        } finally {
+          btnPostcard.removeAttribute('aria-busy');
         }
-        const tilt = (THREE.MathUtils && THREE.MathUtils.degToRad)
-          ? THREE.MathUtils.degToRad(12) : 0.21;
-        this.sphere.rotation.set(0, 0, tilt);
-        this.camera.position.z = 2.45;
       });
     }
+  }
+
+  /* Back to the opening view: the planet's axis tipped as it starts, at
+     the opening distance; the disks to their poles. */
+  resetView() {
+    if (!this.sphere || !this.camera) return;
+    this.placeTarget = null;
+    this.zoomTarget = null;
+    this.fling = null;
+    if (this.mode === 'disks') {
+      this.diskOrientation.identity();
+      this._syncDiskRotation();
+      this._updateHud();
+      return;
+    }
+    const tilt = (THREE.MathUtils && THREE.MathUtils.degToRad)
+      ? THREE.MathUtils.degToRad(12) : 0.21;
+    this.sphere.rotation.set(0, 0, tilt);
+    this.camera.position.z = 2.45;
+    this._updateHud();
+  }
+
+  /* The planet as it stands, drawn again at `size` pixels tall (the disks
+     twice as wide) on a starfield, or on white with the light background:
+     a picture to print or share, sharper than any screenshot of the card.
+     Resolves to a PNG blob, or null without a renderer. */
+  async postcard(size = POSTCARD_SIZE) {
+    if (!this.renderer || !this.camera) return null;
+    // A folded or hidden planet has only noted which map to wear.
+    if (this.deferredTexture) {
+      const [url, source, frame] = this.deferredTexture;
+      this.deferredTexture = null;
+      await this.updateTexture(url, source, frame, true);
+    }
+    const disks = this.mode === 'disks';
+    const limit = Math.max(512, Math.min(this.renderer.capabilities?.maxTextureSize || 4096, 8192));
+    const height = Math.max(64, Math.min(Math.round(size), disks ? Math.floor(limit / 2) : limit));
+    const width = disks ? height * 2 : height;
+    const ratio = this.renderer.getPixelRatio();
+    const shown = this.renderer.getSize(new THREE.Vector2());
+    const out = document.createElement('canvas');
+    out.width = width;
+    out.height = height;
+    const context = out.getContext('2d');
+    if (!context) return null;
+    this._paintSky(context, width, height);
+    try {
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(width, height, false);
+      this.camera.aspect = width / height;
+      this.camera.updateProjectionMatrix();
+      this._syncDiskViewport(width, height);
+      if (disks) this.renderer.render(this.diskScene, this.diskCamera);
+      else this.renderer.render(this.scene, this.camera);
+      // In the same task as the draw: the drawing buffer is not kept.
+      context.drawImage(this.renderer.domElement, 0, 0, width, height);
+    } finally {
+      this.renderer.setPixelRatio(ratio);
+      this.renderer.setSize(shown.x, shown.y, false);
+      this.onResize();
+    }
+    return new Promise((resolve) => out.toBlob(resolve, 'image/png'));
+  }
+
+  /* The sky behind a postcard: deep space with a scatter of stars, the
+     same stars every time, or plain paper for the light background. */
+  _paintSky(context, width, height) {
+    if (this.lightBackground) {
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, width, height);
+      return;
+    }
+    const glow = context.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2,
+      Math.hypot(width, height) / 2);
+    glow.addColorStop(0, '#0d1a2e');
+    glow.addColorStop(1, '#03060c');
+    context.fillStyle = glow;
+    context.fillRect(0, 0, width, height);
+    let seed = 0x2f6b9d;
+    const random = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const stars = Math.round(width * height / 2600);
+    for (let index = 0; index < stars; index += 1) {
+      const x = random() * width;
+      const y = random() * height;
+      const bright = random();
+      const radius = (0.35 + bright * bright * 1.1) * Math.max(1, height / 2048);
+      context.fillStyle = `rgba(${230 + Math.round(random() * 25)}, ${232 + Math.round(random() * 20)}, 255, ${(0.18 + 0.7 * bright * bright).toFixed(3)})`;
+      context.beginPath();
+      context.arc(x, y, radius, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  async savePostcard(size = POSTCARD_SIZE) {
+    const blob = await this.postcard(size);
+    if (!blob) {
+      this._showStatus('The planet picture could not be drawn.');
+      return null;
+    }
+    const opened = typeof state !== 'undefined' ? state?.activeWorldId : null;
+    const world = String(opened || 'planet').replace(/[^\w.-]+/g, '-');
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.href = url;
+    link.download = `${world}-${this.mode === 'disks' ? 'disks' : 'planet'}.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return blob;
   }
 
   /* Sphere or two disks. The stage is square for the sphere and 2:1 for
@@ -382,6 +638,8 @@ class PlanetGlobe {
       this.diskMaterial.uniforms.rimColor.value.setHex(
         this.lightBackground ? 0x3b4a5c : 0x93c5fd);
     }
+    // Blue air against white paper reads as a smudge: keep only a trace.
+    if (this.atmosphere) this.atmosphere.material.uniforms.strength.value = this.lightBackground ? 0.3 : 0.75;
     this._syncBackgroundButton();
   }
 
@@ -557,7 +815,7 @@ class PlanetGlobe {
    * cache or validator could collapse them -- the second was already in
    * flight before the first had finished. Handing over the element the map
    * has loaded costs one decode instead of a whole second round trip. */
-  updateTexture(imageUrl, source = null, frame = null) {
+  updateTexture(imageUrl, source = null, frame = null, force = false) {
     if (!imageUrl) return;
     if (!this.ready || !this.textureLoader || !this.material) {
       this.pendingTexture = imageUrl;
@@ -568,12 +826,15 @@ class PlanetGlobe {
     // Put away, the globe only notes which map it should wear; `animate`
     // wraps it when the planet is shown. Every map switch used to fetch,
     // decode and upload a second copy of the map for a globe nobody saw.
-    if (!this.canvas?.offsetParent) {
+    if (!force && !this.canvas?.offsetParent) {
       this.deferredTexture = [imageUrl, source, frame];
       return;
     }
     this.deferredTexture = null;
     this._showStatus('Wrapping map onto the globe…');
+    // Settles once the map is on the planet, or could not be loaded.
+    let done = null;
+    const wrapped = new Promise((resolve) => { done = resolve; });
 
     const apply = (loaded) => {
       // The globe endpoint already removed the title and axes frame.
@@ -582,11 +843,17 @@ class PlanetGlobe {
       texture.wrapS = THREE.RepeatWrapping;
       texture.wrapT = THREE.ClampToEdgeWrapping;
       texture.colorSpace = THREE.SRGBColorSpace;
+      // Toward the limb the ground is seen edge on: without anisotropic
+      // filtering the coasts there smear into the sea.
+      texture.anisotropy = Math.min(8, this.renderer?.capabilities?.getMaxAnisotropy?.() || 1);
+      const previous = this.material.map;
       this.material.map = texture;
-      this.material.color.setHex(0xffffff);
-      this.material.needsUpdate = true;
+      this.material.uniforms.map.value = texture;
+      this.material.uniforms.hasMap.value = 1;
+      if (previous && previous !== texture) previous.dispose?.();
       this._applyDiskTexture(texture);
       this._hideStatus();
+      done();
     };
 
     // Only when the element really is decoded and really is this image;
@@ -600,7 +867,7 @@ class PlanetGlobe {
       const texture = new THREE.Texture(source);
       texture.needsUpdate = true;
       apply(texture);
-      return;
+      return wrapped;
     }
 
     this.textureLoader.load(
@@ -609,8 +876,10 @@ class PlanetGlobe {
       undefined,
       () => {
         this._showStatus('Could not load map texture');
+        done();
       }
     );
+    return wrapped;
   }
 
   /* An analytical sheet is a page: the world sits in an axes box beside a
