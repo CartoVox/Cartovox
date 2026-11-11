@@ -276,3 +276,38 @@ def test_the_picture_is_the_drawing():
     for command in ("M10,10 h20 v20 h-20 Z", "M0,0 C10,0 10,10 0,10 Z", "M0,0 Q5,10 10,0 Z",
                     "M0,0 A5,5 0 0 1 10,0 Z", "M0,0 L10,0 V10 H0 Z"):
         assert heraldry_png.subpaths(command)[0], command
+
+
+def test_pictures_drawn_ahead_are_the_ones_written(world, tmp_path_factory, monkeypatch):
+    from world import heraldry_png
+    plain = tmp_path_factory.mktemp("plain")
+    for name in ("world_config.json", "world_summary.json", "world_lore.json"):
+        (plain / name).write_bytes((world / name).read_bytes())
+    h.write(str(plain))
+    from world import generation_performance
+    monkeypatch.setattr(generation_performance, "artwork_workers", lambda count, *a: 2)
+    assert h.draw_ahead(str(world)) == 2
+    drawn = []
+    original = heraldry_png.png
+    monkeypatch.setattr(heraldry_png, "png", lambda *a, **k: drawn.append(1) or original(*a, **k))
+    h.write(str(world))
+    # Nothing was drawn again, and every file is the one drawn without help.
+    assert not drawn
+    for name in sorted(path.name for path in (plain / "arms").iterdir()):
+        assert (world / "arms" / name).read_bytes() == (plain / "arms" / name).read_bytes()
+    assert h._drawn_ahead(str(world)) == {}
+
+
+def test_a_design_changed_after_drawing_ahead_is_drawn_again(world, monkeypatch):
+    from world import generation_performance, heraldry_png
+    monkeypatch.setattr(generation_performance, "artwork_workers", lambda count, *a: 2)
+    h.draw_ahead(str(world))
+    lore = json.loads((world / "world_lore.json").read_text())
+    lore["realms"][1]["arms"]["charge"]["tincture"] = "argent"
+    (world / "world_lore.json").write_text(json.dumps(lore))
+    drawn = []
+    original = heraldry_png.png
+    monkeypatch.setattr(heraldry_png, "png", lambda *a, **k: drawn.append(1) or original(*a, **k))
+    rows = h.write(str(world))
+    assert len(drawn) == 1
+    assert (world / "arms" / "realm_2.png").read_bytes() == original(rows[1]["spec"], h.PNG_WIDTH)

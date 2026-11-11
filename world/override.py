@@ -3239,6 +3239,14 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         _write_simulation_record(ctx, sim)
 
 
+    # The realms' arms are known now; their pictures are drawn on worker
+    # threads while the city plans and data maps are (heraldry.write takes
+    # them, design for design).
+    from . import heraldry
+    try:
+        heraldry.draw_ahead(out_dir, lore=lore_data, summary=stats, seed=int(cfg.seed))
+    except Exception as exc:  # noqa: BLE001 - heraldry.write draws them itself
+        step(f"  the arms were not drawn ahead: {type(exc).__name__}: {exc}")
     from .city_plans import build_city_plans, fields_from_objects
     if cfg.generate_city_maps:
         step("drawing city plans")

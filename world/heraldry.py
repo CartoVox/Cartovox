@@ -691,7 +691,8 @@ def _write_arms(world_dir: str, lore: Optional[Mapping[str, Any]],
     from .generation_performance import artwork_workers
     from contextlib import closing
     workers = artwork_workers(sum(item[5] for item in drawings))
-    with closing(_arm_pictures(drawings, workers)) as pictures:
+    ahead = _drawn_ahead(world_dir)
+    with closing(_arm_pictures(drawings, workers, ahead)) as pictures:
         for item, body in zip(drawings, pictures):
             row, picture, target, text, changed, redraw = item
             # The same arms as a picture, for manuscripts (world/heraldry_png.py);
@@ -713,15 +714,78 @@ def _write_arms(world_dir: str, lore: Optional[Mapping[str, Any]],
     return rows
 
 
-def _arm_pictures(drawings, workers):
+#: Pictures drawn ahead of :func:`write` (:func:`draw_ahead`), by world
+#: folder, then by design: the PNG is a function of the design alone.
+_AHEAD: Dict[str, Dict[str, Any]] = {}
+_AHEAD_GUARD = threading.Lock()
+
+
+def _design_key(spec: Mapping[str, Any]) -> str:
+    return json.dumps(spec, sort_keys=True, separators=(",", ":"))
+
+
+def draw_ahead(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
+               summary: Optional[Mapping[str, Any]] = None, seed: Optional[int] = None) -> int:
+    """Start drawing the arms' pictures on worker threads, for :func:`write`.
+
+    A build knows every realm's arms once its lore is final, some seconds
+    before it writes them, and spends those seconds on city plans and data
+    maps. The pictures (two thirds of their time is the PNG encoder, which
+    lets go of the interpreter) are drawn meanwhile. ``write`` takes a
+    picture drawn ahead only for the very same design, and draws any other
+    itself, so what it publishes is unchanged. Returns how many it started.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from .generation_performance import artwork_workers
+    from .heraldry_png import png
+    rows = realm_arms(world_dir, lore, summary, seed)
+    designs = {}
+    for row in rows:
+        designs.setdefault(_design_key(row["spec"]), row["spec"])
+    workers = artwork_workers(len(designs))
+    if workers <= 1 or not designs:
+        return 0
+    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="arms-ahead")
+    futures = {key: pool.submit(png, spec, PNG_WIDTH) for key, spec in designs.items()}
+    pool.shutdown(wait=False)
+    with _AHEAD_GUARD:
+        _AHEAD[_ahead_key(world_dir)] = futures
+    return len(futures)
+
+
+def _ahead_key(world_dir: str) -> str:
+    return os.path.normcase(os.path.realpath(world_dir))
+
+
+def _drawn_ahead(world_dir: str) -> Dict[str, Any]:
+    with _AHEAD_GUARD:
+        return _AHEAD.pop(_ahead_key(world_dir), None) or {}
+
+
+def _arm_pictures(drawings, workers, ahead=None):
     """Draw privately; only the parent publishes PNGs and their SVG markers.
 
     At most one drawing per worker is in flight. A failed publication never
     leaves a later worker writing files after this writer releases its lock.
+    ``ahead`` holds pictures already being drawn, by design.
     """
     from .heraldry_png import png
+    ahead = ahead or {}
+
     def draw(item):
-        return png(item[0]['spec'], PNG_WIDTH) if item[5] else None
+        if not item[5]:
+            return None
+        future = ahead.get(_design_key(item[0]['spec']))
+        if future is not None:
+            try:
+                return future.result()
+            except Exception:  # noqa: BLE001 - drawn again here, as it always was
+                pass
+        return png(item[0]['spec'], PNG_WIDTH)
+    if ahead and all(not item[5] or _design_key(item[0]['spec']) in ahead for item in drawings):
+        # Every picture is already on its way: wait in order, no new threads.
+        yield from map(draw, drawings)
+        return
     if workers <= 1:
         yield from map(draw, drawings)
         return
