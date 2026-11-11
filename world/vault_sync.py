@@ -24,7 +24,9 @@ of the vault from then on. Where an edit lands depends on who owns the page:
   ``codex/.cartovox/page-edits.json``, laid back on the page each time it is
   drawn (:func:`apply_page_edits`), or kept at its foot when the page moved on;
   ``Author_Notes.md`` is drawn from the author's notes, so its sections are
-  written back to those notes;
+  written back to those notes; a property the author added to, changed in or
+  took from a page's properties block is kept by its key and set again on
+  the redrawn page's block, wherever CartoVox's own properties moved;
 * a page written in the generated folder is the author's own, so it moves out
   of it, to ``From your vault/``.
 
@@ -521,6 +523,66 @@ def read_upload(body: Mapping[str, Any]) -> Dict[str, Any]:
 # Line changes laid back on a redrawn page
 # ---------------------------------------------------------------------------
 
+def _properties(lines: List[str]) -> Tuple[int, Dict[str, Tuple[int, int]]]:
+    """The end of a page's properties block and where each property's lines
+    are in it: a key's own line and the indented ones (list items, folded
+    text) under it. ``(0, {})`` for a page with none."""
+    from .codex import properties_end
+    end = properties_end(lines)
+    spans: Dict[str, Tuple[int, int]] = {}
+    key, start = None, 0
+    for index in range(1, max(end - 1, 1)):
+        line = lines[index]
+        match = re.match(r"^([^\s#:-][^:]*?)\s*:(?:\s|$)", line)
+        if match:
+            if key is not None:
+                spans[key] = (start, index)
+            key, start = match.group(1), index
+    if key is not None:
+        spans[key] = (start, end - 1)
+    return end, spans
+
+
+def property_changes(base: List[str], text: List[str]) -> List[Dict[str, Any]]:
+    """The properties the author added, changed or removed, by key, each as
+    its lines on the written page (none for a removed one)."""
+    _, before = _properties(base)
+    _, after = _properties(text)
+    out = []
+    for key, (start, end) in after.items():
+        lines = text[start:end]
+        if key not in before or base[before[key][0]:before[key][1]] != lines:
+            out.append({"property": key, "lines": lines})
+    out.extend({"property": key, "lines": []} for key in before if key not in after)
+    return out
+
+
+def _page_anchor(lines: List[str]) -> Optional[str]:
+    """The line naming the place a generated page is about
+    (``cartovox-id: "realm_0"``), which a rename does not change."""
+    from .codex import PAGE_ID
+    _, spans = _properties(lines)
+    return lines[spans[PAGE_ID][0]] if PAGE_ID in spans else None
+
+
+def set_property(lines: List[str], key: str, value: List[str]) -> List[str]:
+    """``lines`` with one property set to ``value`` (removed when empty),
+    starting a properties block on a page that has none."""
+    lines = list(lines)
+    end, spans = _properties(lines)
+    if key in spans:
+        start, stop = spans[key]
+        lines[start:stop] = value
+        if _properties(lines)[0] == 2:
+            del lines[0:2]      # the last property went: no empty block
+    elif value:
+        if end:
+            lines[end - 1:end - 1] = value
+        else:
+            lines[0:0] = ["---", *value, "---"]
+    return lines
+
+
 def hunks(base: List[str], text: List[str], keep=None) -> List[Dict[str, List[str]]]:
     """The author's changes to ``base`` as context-anchored line changes.
 
@@ -560,6 +622,13 @@ def patch(lines: List[str], changes: List[Dict[str, List[str]]],
     lines = list(lines)
     cursor, placed, unplaced = 0, 0, []
     for change in changes:
+        if "property" in change:
+            # Set by its key, so it holds whatever CartoVox's own
+            # properties around it did; it is no evidence of which page
+            # the other changes belong on.
+            lines = set_property(lines, str(change["property"]), list(change.get("lines") or []))
+            placed += 1
+            continue
         done = False
         for context in (CONTEXT, 2, 1, 0):
             before = change["before"][len(change["before"]) - context:] if context else []
@@ -634,6 +703,8 @@ def _apply_page_edits(world_dir: str) -> Dict[str, Any]:
         if not os.path.isfile(target):
             folder = os.path.dirname(target)
             best, best_score = None, 0
+            anchors = {change.get("anchor") for change in changes if change.get("anchor")}
+            lines_only = [change for change in changes if "property" not in change]
             if os.path.isdir(folder):
                 for name in sorted(os.listdir(folder)):
                     relative = "/".join([*key.split("/")[:-1], name])
@@ -641,12 +712,18 @@ def _apply_page_edits(world_dir: str) -> Dict[str, Any]:
                         continue
                     fit: List[int] = []
                     with open(os.path.join(folder, name), encoding="utf-8") as handle:
-                        _, unplaced, placed = patch(_lines(handle.read()), changes, fit)
+                        page = _lines(handle.read())
+                    # The page that says it is the same place is that page.
+                    if anchors and _page_anchor(page) in anchors:
+                        best = relative
+                        break
+                    _, unplaced, placed = patch(page, lines_only, fit)
                     # The page the lines were written on is the one where they
                     # still sit among the same neighbours, not merely one that
                     # has the same heading somewhere.
                     score = sum(fit)
-                    if placed * 2 >= len(changes) and score >= 2 * placed and score > best_score:
+                    if (lines_only and placed * 2 >= len(lines_only) and score >= 2 * placed
+                            and score > best_score):
                         best, best_score = relative, score
             if best is None:
                 results[key] = {"waiting": True, "placed": 0, "kept": 0}
@@ -847,7 +924,10 @@ def _substitution(old: str, new: str, candidates: List[dict]) -> Optional[dict]:
 
 
 def _heading(lines: List[str]) -> Optional[Tuple[int, str]]:
-    for index, line in enumerate(lines):
+    """``(line, name)`` of a page's first heading, after its properties."""
+    from .codex import properties_end
+    for index in range(properties_end(lines), len(lines)):
+        line = lines[index]
         match = re.match(r"^#\s+(.+?)\s*$", line)
         if match:
             return index, match.group(1)
@@ -1026,6 +1106,16 @@ def plan_generated(relative: str, base: str, text: str, lore: dict, summary: dic
         notes, mapped_a, mapped_b = plan_notes(a, b, lore)
         changes.extend(notes)
 
+    # The properties block: what the author set there is kept by key, so it
+    # outlives CartoVox redrawing its own properties (a moved pin, a new tag).
+    properties = property_changes(a, b)
+    anchor = _page_anchor(a)
+    if anchor:
+        for change in properties:
+            change["anchor"] = anchor
+    mapped_a.update(range(_properties(a)[0]))
+    mapped_b.update(range(_properties(b)[0]))
+
     # A new name in the page's heading, or a renamed file, is a rename everywhere.
     new_heading = _heading(b)
     new_name = rename_to or (new_heading[1] if new_heading else None)
@@ -1100,7 +1190,7 @@ def plan_generated(relative: str, base: str, text: str, lore: dict, summary: dic
     def keep(tag, i1, i2, j1, j2):
         return not (set(range(i1, i2)) <= mapped_a and set(range(j1, j2)) <= mapped_b)
 
-    return {"entity": entity, "changes": changes, "hunks": hunks(a, b, keep)}
+    return {"entity": entity, "changes": changes, "hunks": properties + hunks(a, b, keep)}
 
 
 # ---------------------------------------------------------------------------

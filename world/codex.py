@@ -121,6 +121,7 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
                      bool(presentation["compact_realms"]))
 
     # 7. Realms files
+    points = _settlement_points(stats)
     blazons = {str(row.get("id")): row.get("blazon") for row in stats.get("arms") or []}
     realm_files: set = set()
     for r in presentation["detailed_realms"]:
@@ -133,11 +134,16 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
             arms=({"path": f"../{arms_path}", "blazon": blazons.get(str(r.get("id")))}
                   if arms_path else None),
             flag=({"path": f"../{flag_path}"} if flag_path else None),
-            taken=realm_files)
+            taken=realm_files, points=points,
+            aliases=_stem_aliases(r["name"], etymology_for(stats, "realms", _realm_key(r))))
 
     # 8. Cultures files
+    realm_of_culture = {}
+    for r in presentation["detailed_realms"]:
+        realm_of_culture.setdefault(str(r.get("culture_id") or ""), r)
     for index, c in enumerate(lore.get("cultures", [])):
-        _write_culture_file(cultures_dir, c, culture_pages["by_index"][index])
+        _write_culture_file(cultures_dir, c, culture_pages["by_index"][index],
+                            realm_of_culture.get(str(c.get("id") or "")), points)
 
     # 9. Places of Power files
     power_files: set = set()
@@ -383,6 +389,112 @@ def _unique(stem: str, taken: set) -> str:
     return candidate
 
 
+def properties_end(lines) -> int:
+    """The index of the first line after a page's leading properties block
+    (Obsidian's YAML front matter between two ``---`` lines), or 0 when the
+    page has none. A block that never closes is not one."""
+    if not lines or lines[0].lstrip("\ufeff").strip() != "---":
+        return 0
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            return index + 1
+    return 0
+
+
+def first_heading(text: str) -> str:
+    """The name in a page's first ``# `` heading, after any properties block;
+    empty when the page opens with anything else."""
+    lines = text.split("\n")
+    for line in lines[properties_end(lines):]:
+        if line.startswith("# "):
+            return line[2:].rstrip("\r").rstrip()
+        if line.strip():
+            return ""
+    return ""
+
+
+def _yaml_text(value: Any) -> str:
+    """A property value as a double-quoted YAML string: a link or a name with
+    a colon in it stays one value."""
+    text = str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+    return f'"{text}"'
+
+
+def properties_lines(properties: Dict[str, Any]) -> list:
+    """A page's properties block, for Obsidian's Properties, Dataview, Bases
+    and the Leaflet plugin (``location: [lat, lng]``). Empty values are left
+    out, and so is the block when nothing is left."""
+    lines = []
+    for key, value in properties.items():
+        if value is None or value == "" or value == [] or value == ():
+            continue
+        if key == "location":
+            latitude, longitude = value
+            lines.append(f"location: [{round(float(latitude), 3)}, {round(float(longitude), 3)}]")
+        elif isinstance(value, (list, tuple)):
+            lines.append(f"{key}:")
+            lines.extend(f"  - {_yaml_text(item)}" for item in value)
+        else:
+            lines.append(f"{key}: {_yaml_text(value)}")
+    return ["---", *lines, "---"] if lines else []
+
+
+#: The property naming the place a generated page is about, whatever its
+#: name: the page the author's own properties go back on after a rename.
+PAGE_ID = "cartovox-id"
+
+
+def _page_properties(page_type: str, *, ident: Any = None, realm: Any = None,
+                     culture: Any = None, aliases=(), location=None, **extra: Any) -> list:
+    """The properties every generated page of one type carries: its type, a
+    ``cartovox/<type>`` tag, the realm and culture it belongs to as links,
+    other names it is known by, where it is, and which place it is."""
+    aliases = [alias for alias in dict.fromkeys(str(item) for item in aliases if item)]
+    point = None
+    if location is not None:
+        try:
+            latitude, longitude = (float(location[0]), float(location[1]))
+            point = (latitude, longitude)
+        except (TypeError, ValueError, IndexError):
+            point = None
+    return properties_lines({
+        "type": page_type, "tags": [f"cartovox/{page_type.replace(' ', '-')}"],
+        "realm": realm, "culture": culture, **extra,
+        "aliases": aliases, "location": point, PAGE_ID: ident,
+    })
+
+
+def _settlement_points(stats: Dict[str, Any]) -> Dict[str, tuple]:
+    """Each named settlement's ``(latitude, longitude)``, by name: capitals
+    first, so a town sharing a capital's name does not move its pin."""
+    names = (stats.get("names") or {}).get("cities") or {}
+    out: Dict[str, tuple] = {}
+    for prefix, rows in (("C", stats.get("cradles")), ("s", stats.get("secondary_centres")),
+                         ("t", stats.get("towns"))):
+        for index, row in enumerate(rows or [], 1):
+            name = names.get(f"{prefix}{index}")
+            if name and isinstance(row, dict) and row.get("lat") is not None and row.get("lon") is not None:
+                out.setdefault(str(name), (row["lat"], row["lon"]))
+    return out
+
+
+def _realm_key(realm: dict) -> str:
+    """The ``C<n>`` a realm's name is recorded under."""
+    try:
+        return f"C{int((realm.get('provenance') or {}).get('realm_owner_id')) + 1}"
+    except (TypeError, ValueError, OverflowError):
+        return ""
+
+
+def _stem_aliases(name: str, record: Any) -> list:
+    """The bare word inside a decorated name, ``Mananui`` in ``Confederacy of
+    Mananui``, as an alias, while the name still holds it."""
+    stem = str((record or {}).get("stem") or "").strip() if isinstance(record, dict) else ""
+    if stem and stem.casefold() != str(name).casefold() and stem in str(name):
+        return [stem]
+    return []
+
+
 def renamed_pages(generated_dir: str) -> Dict[str, str]:
     """The name and file stem of each linked page not filed under its name:
     one Windows keeps for a device, or one a page in another case took first.
@@ -402,10 +514,10 @@ def renamed_pages(generated_dir: str) -> Dict[str, str]:
                 continue
             try:
                 with open(os.path.join(path, entry), encoding="utf-8") as handle:
-                    first = handle.readline()
+                    # A properties block comes first; the heading follows it.
+                    name = first_heading(handle.read(8192))
             except (OSError, UnicodeDecodeError):
                 continue
-            name = first[2:].rstrip("\n") if first.startswith("# ") else ""
             safe = page_stem(name, folder)
             if not name or name in out or stem == _slug(name):
                 continue
@@ -1139,13 +1251,19 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
                       natural_region_links: list[str] | None = None,
                       arms: Dict[str, Any] | None = None,
                       flag: Dict[str, Any] | None = None,
-                      taken: set | None = None):
+                      taken: set | None = None,
+                      points: Dict[str, tuple] | None = None,
+                      aliases=()):
     culture_name = realm.get("culture_name", "")
     culture_target = culture_pages["by_id"].get(
         str(realm.get("culture_id") or ""), culture_name)
     government = lore_value(realm, "government_type")
     government_desc = lore_value(realm, "government_desc")
-    lines = [f"# {realm['name']}", ""]
+    lines = _page_properties(
+        "realm", ident=realm.get("id"), culture=_culture_link(culture_name, culture_target) if culture_name else None,
+        capital=f"[[{realm['capital']}]]" if realm.get("capital") else None,
+        aliases=aliases, location=(points or {}).get(str(realm.get("capital") or "")))
+    lines += [f"# {realm['name']}", ""]
     if flag:
         lines.extend([f"![Flag of {realm['name']}]({flag['path']})", ""])
     if arms:
@@ -1311,13 +1429,20 @@ def _division_lines(lore: dict, settlement_id: str,
             + (" (its seat)" if link["seat"] else "") for link in chain]
 
 
-def _write_culture_file(cultures_dir: str, culture: dict, page_target: str):
+def _write_culture_file(cultures_dir: str, culture: dict, page_target: str,
+                        realm: dict | None = None,
+                        points: Dict[str, tuple] | None = None):
     # A world that writes no lore (generated_lore "none") leaves the
     # archetype and philosophy to the author; the page asks rather than
     # printing an empty value.
     archetype = lore_value(culture, "archetype")
     philosophy = lore_value(culture, "philosophy")
-    lines = [f"# {culture['name']}", ""]
+    lines = _page_properties(
+        "culture", ident=culture.get("id"), realm=f"[[{realm['name']}]]" if realm and realm.get("name") else None,
+        hearth=f"[[{culture['primary_hearth']}]]" if culture.get("primary_hearth") else None,
+        aliases=[culture.get("demonym")] if culture.get("demonym") not in (None, "", culture["name"]) else (),
+        location=(points or {}).get(str(culture.get("primary_hearth") or "")))
+    lines += [f"# {culture['name']}", ""]
     if archetype is not None:
         lines.append(f"**Cultural Archetype**: `{archetype}`  ")
     lines.extend([
@@ -1366,7 +1491,10 @@ def _write_poi_file(poi_dir: str, poi: dict, taken: set | None = None):
     # (lore._authored_place): its page asks nothing about anomalies, and a
     # size nobody chose is left unsaid.
     magical = poi.get("magical") is not False
-    lines = [
+    location = (poi["lat"], poi["lon"]) if poi.get("lat") is not None and poi.get("lon") is not None else None
+    lines = _page_properties("place of power" if magical else "landmark", ident=poi.get("id"),
+                             kind=poi.get("kind"), location=location)
+    lines += [
         f"# {poi['name']}",
         "",
         f"**{'Phenomenon Type' if magical else 'Landmark'}**: `{poi['kind']}`  ",
@@ -1625,7 +1753,11 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
             if i < len(realms) else culture)
 
         role = f"**Role**: Capital of [[{realm}]]" if realm else "**Role**: Capital hearth"
-        lines = [
+        lines = _page_properties(
+            "settlement", ident=cid, realm=f"[[{realm}]]" if realm else None,
+            culture=_culture_link(culture, culture_target) if culture else None,
+            role="capital", location=(c.get("lat"), c.get("lon")))
+        lines += [
             f"# {name}",
             "",
             role,
@@ -1678,7 +1810,10 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         sid = f"s{i + 1}"
         name = city_names.get(sid) or f"Settlement {i + 1}"
         realm = capital_of.get(sid)
-        lines = [
+        lines = _page_properties("settlement", ident=sid, realm=realm,
+                                 role="capital" if realm else "secondary centre",
+                                 location=(c.get("lat"), c.get("lon")))
+        lines += [
             f"# {name}",
             "",
             f"**Role**: Capital of {realm} · secondary centre" if realm else
@@ -1720,7 +1855,10 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if tid not in described and not realm:
             continue
         name = city_names.get(tid) or f"Town {i + 1}"
-        lines = [
+        lines = _page_properties("settlement", ident=tid, realm=realm,
+                                 role="capital" if realm else "town",
+                                 location=(c.get("lat"), c.get("lon")))
+        lines += [
             f"# {name}",
             "",
             f"**Role**: Capital of {realm} · town" if realm else "**Role**: Town",
@@ -1826,7 +1964,12 @@ def _write_land_files(lands_dir: str, regions: list,
         if not target:
             continue
         detail = details.get(identity) or dict(source)
-        lines = [f"# {target['name']}", ""]
+        centroid = source.get("centroid") or {}
+        lines = _page_properties(
+            "land", ident=identity, landform=source.get("landform"),
+            location=((centroid.get("latitude_deg"), centroid.get("longitude_deg"))
+                      if isinstance(centroid, dict) else None))
+        lines += [f"# {target['name']}", ""]
         label = str(detail.get("label") or "natural region")
         lines.extend([
             (f"> A **{label}** measured from saved simulation cells. "

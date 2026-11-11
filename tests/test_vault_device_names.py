@@ -16,7 +16,7 @@ import pytest
 from tests.professionalization_world import build_professionalization_world
 from tests.test_vault_sync import _edit, _files, _unzip, _zip
 from world import lore_import, vault_sync
-from world.codex import page_stem, pack_codex_vault, renamed_pages
+from world.codex import first_heading, page_stem, pack_codex_vault, renamed_pages
 from world.gazetteer import build_gazetteer_entry
 from world.lore_override import get_lore_overrides, reapply_to_world, save_lore_overrides
 from world.player_vault import _file_name
@@ -56,7 +56,7 @@ def test_device_named_pages_are_filed_by_their_kind_and_linked_by_name(tmp_path)
     generated = world / "codex" / "_generated"
     assert sorted(p.name for p in (generated / "realms").glob("*.md")) == ["Aux (realm).md", "Eastmark.md"]
     assert sorted(p.name for p in (generated / "cities").glob("*.md")) == ["Con (town).md", "Eastmere.md"]
-    assert (generated / "realms" / "Aux (realm).md").read_text(encoding="utf-8").startswith("# Aux\n")
+    assert first_heading((generated / "realms" / "Aux (realm).md").read_text(encoding="utf-8")) == "Aux"
     # No file anywhere a vault or handbook carries is one Windows refuses.
     for top in ("codex", "handbooks"):
         for path in (world / top).rglob("*"):
