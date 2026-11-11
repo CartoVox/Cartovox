@@ -437,3 +437,21 @@ def test_an_ocean_name_arches_across_its_water_in_an_export():
     assert [g[0] for g in bowed] == [g[0] for g in glyphs]
     # Too short to arch.
     assert lm.arched(glyphs[:2], size) == glyphs[:2]
+
+
+def test_export_lettering_follows_the_look_and_letters_water_in_italic():
+    """An ocean is set in the italic face, its capitals included, and in the
+    water's ink; a look's halo is its own paper, and a dark look letters its
+    names pale on a dark halo."""
+    ocean = {"kind": "ocean", "upper": True, "italic": True}
+    assert lm._face(ocean, False) == "italic" and lm._group(ocean) == "water"
+    assert lm._face({"kind": "continent", "upper": True, "italic": False}, False) == "caps"
+    name = {"id": "O1", "kind": "ocean", "class": "ocean", "group": "water", "priority": 98,
+            "glyphs": [("A", 10.0, 10.0, 0.0, 8.0)], "face": "italic", "size": 14.0,
+            "bold": False, "mark": None}
+    _marks, (natural,) = lm._lettering_items([name], 1.0, False, "natural")
+    _marks, (paper,) = lm._lettering_items([name], 1.0, False, "paper")
+    _marks, (night,) = lm._lettering_items([name], 1.0, False, "night")
+    assert natural.halo == lm.rgba(lm.HALO)
+    assert paper.halo == lm.rgba(lm.LOOK_LETTERING["paper"]["halo"]) != natural.halo
+    assert sum(night.ink[:3]) > 2.0 > sum(night.halo[:3])

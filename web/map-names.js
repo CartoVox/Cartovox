@@ -52,6 +52,18 @@
   /* Looks whose open sea is pale: their water names stay dark. */
   const PALE_SEA_LOOKS = new Set(['paper', 'parchment', 'fantasy', 'vintage', 'ink_wash', 'minimal']);
   const OPEN_WATER = Object.freeze({ ink: 'rgb(218, 234, 244)', halo: 'rgba(8, 28, 48, 0.55)' });
+  /* Light looks whose paper is not the cream the halo is by default: the
+     halo is the look's own paper, and its width (in type sizes) the look's,
+     so a name sits on its map rather than on a sticker. Exports letter the
+     same way (world/large_maps.py LOOK_LETTERING). */
+  const LOOK_HALOS = Object.freeze({
+    paper: { halo: 'rgba(239, 226, 194, 0.9)' },
+    parchment: { halo: 'rgba(236, 222, 190, 0.9)' },
+    vintage: { halo: 'rgba(240, 231, 208, 0.9)' },
+    ink_wash: { halo: 'rgba(242, 238, 228, 0.88)', ink: 'rgb(38, 36, 34)', width: 0.2 },
+    minimal: { halo: 'rgba(255, 255, 255, 0.82)', width: 0.16 },
+    fantasy: { halo: 'rgba(252, 249, 236, 0.9)' },
+  });
   const SERIF_ITALIC = 'Newsreader, Georgia, serif';
   const ARCHED = new Set(['ocean', 'sea']);
 
@@ -270,6 +282,7 @@
       };
       const dark = look();
       const sea = darkSea();
+      const paper = dark ? null : LOOK_HALOS[node('map-style-select')?.value || ''] || null;
       const fragment = doc.createDocumentFragment();
       const defs = doc.createElementNS(SVG, 'defs');
       fragment.appendChild(defs);
@@ -288,8 +301,10 @@
         const face = lettering.letteringFor?.(label.kind === 'ocean' ? { ...label, kind: 'sea' } : label, {}) || {};
         const water = face.group === 'water';
         const open = sea && ON_WATER.has(label.kind);
-        const ink = open ? OPEN_WATER.ink : dark ? (water ? DARK.water : DARK.ink) : face.ink;
-        const halo = open ? OPEN_WATER.halo : dark ? DARK.halo : face.halo;
+        const ink = open ? OPEN_WATER.ink : dark ? (water ? DARK.water : DARK.ink)
+          : paper?.ink || face.ink;
+        const halo = open ? OPEN_WATER.halo : dark ? DARK.halo : paper?.halo || face.halo;
+        const haloWidth = open ? 0.18 : paper?.width || 0.22;
         // Water is lettered in an italic face, its capitals included: a
         // display face's capitals do not slope.
         const family = face.italic ? SERIF_ITALIC : face.family;
@@ -303,7 +318,7 @@
         if (face.italic) group.setAttribute('font-style', 'italic');
         group.setAttribute('fill', ink);
         group.setAttribute('stroke', halo);
-        group.setAttribute('stroke-width', (Math.max(2, shape.size * (open ? 0.18 : 0.22)) * k).toFixed(3));
+        group.setAttribute('stroke-width', (Math.max(2, shape.size * haloWidth) * k).toFixed(3));
         // The name set along a line through its letters' centres, in the
         // face's own spacing stretched to the width the placement kept
         // clear, so letters neither crowd nor gape as single glyphs did.

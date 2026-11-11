@@ -103,7 +103,27 @@ DISK_RESERVE_BYTES = 1024 ** 3
 INKS = {"land": "rgb(70, 54, 38)", "relief": "rgb(92, 58, 30)", "life": "rgb(42, 78, 40)",
         "water": "rgb(28, 78, 122)", "peoples": "rgb(102, 30, 48)", "place": "rgb(24, 26, 30)"}
 HALO = "rgba(250, 247, 238, 0.92)"
-WATER_KINDS = frozenset(("sea", "bay", "cove", "strait", "sound", "river", "tributary", "lake"))
+#: Each look's lettering, where it is not the viewer's cream halo and dark
+#: inks: the halo (and its width, in type sizes) is the look's own paper, so
+#: a name sits on its map rather than on a sticker; a dark look letters its
+#: names pale on a dark halo, as the World map does (web/map-names.js).
+LOOK_LETTERING = {
+    "paper": {"halo": "rgba(239, 226, 194, 0.9)"},
+    "parchment": {"halo": "rgba(236, 222, 190, 0.9)"},
+    "vintage": {"halo": "rgba(240, 231, 208, 0.9)"},
+    "ink_wash": {"halo": "rgba(242, 238, 228, 0.88)", "ink": "rgb(38, 36, 34)", "width": 0.24},
+    "minimal": {"halo": "rgba(255, 255, 255, 0.82)", "width": 0.18},
+    "fantasy": {"halo": "rgba(252, 249, 236, 0.9)"},
+    "night": {"halo": "rgba(10, 13, 18, 0.82)", "ink": "rgb(238, 234, 222)",
+              "water": "rgb(176, 210, 236)"},
+    "blueprint": {"halo": "rgba(13, 34, 59, 0.82)", "ink": "rgb(226, 238, 246)",
+                  "water": "rgb(186, 220, 244)"},
+    "graphical": {"halo": "rgba(8, 20, 38, 0.8)", "ink": "rgb(240, 238, 228)",
+                  "water": "rgb(176, 226, 236)"},
+}
+#: An ocean is the World map's (world/world_labels.py), lettered as its seas.
+WATER_KINDS = frozenset(("ocean", "sea", "bay", "cove", "strait", "sound", "river", "tributary",
+                         "lake"))
 RELIEF_KINDS = frozenset(("range", "spur", "peak", "pass", "plateau", "valley", "gorge"))
 LIFE_KINDS = frozenset(("forest", "desert", "dune_sea", "heath", "moor", "marsh"))
 RIVER_INK = "rgba(54, 118, 178, 0.9)"
@@ -1185,6 +1205,10 @@ def _group(label: Mapping[str, Any]) -> str:
 def _face(label: Mapping[str, Any], satellite: bool) -> str:
     if satellite:
         return "sans"
+    # Water is lettered in the italic face, an ocean's spaced capitals
+    # included, as the World map letters it (web/map-names.js).
+    if label.get("italic") and label["kind"] in WATER_KINDS:
+        return "italic"
     if label.get("upper"):
         return "caps"
     if label.get("italic"):
@@ -1365,13 +1389,21 @@ def _overlaps(a, b, pad: float = 2.0) -> bool:
 
 
 def _lettering_items(names: Sequence[Mapping[str, Any]], ratio: float,
-                     satellite: bool) -> Tuple[List[Shape], List[Lettering]]:
+                     satellite: bool, style: str = "natural"
+                     ) -> Tuple[List[Shape], List[Lettering]]:
     marks: List[Shape] = []
     letters: List[Lettering] = []
-    halo = rgba(HALO)
+    look = LOOK_LETTERING.get(style, {})
+    halo = rgba(look.get("halo", HALO))
+    width = float(look.get("width", 0.28))
     # Lowest priority first, so the most important are drawn on top.
     for name in sorted(names, key=lambda n: (n["priority"], n["id"])):
-        ink = rgba("rgb(244, 240, 230)") if satellite else rgba(INKS[name["group"]])
+        if satellite:
+            ink = rgba("rgb(244, 240, 230)")
+        elif "ink" in look:
+            ink = rgba(look.get("water", look["ink"]) if name["group"] == "water" else look["ink"])
+        else:
+            ink = rgba(INKS[name["group"]])
         mark_halo = rgba("rgba(12, 16, 20, 0.85)") if satellite else halo
         size = name["size"]
         if name["mark"]:
@@ -1379,7 +1411,7 @@ def _lettering_items(names: Sequence[Mapping[str, Any]], ratio: float,
             kind = name["class"] if name["kind"] == "place" else name["kind"]
             marks.extend(_mark(kind, x, y, across, ink, mark_halo, ratio))
         letters.append(Lettering(name["glyphs"], name["face"], size, ink,
-                                 halo=mark_halo, halo_width=max(2.0 * ratio, size * 0.28),
+                                 halo=mark_halo, halo_width=max(2.0 * ratio, size * width),
                                  bold=name["bold"]))
     return marks, letters
 
@@ -1742,7 +1774,7 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
                                         geographic=bool(placed.get("geographic")))
             _zoom, ratio = layout.label_zoom(placed["placed"]["zooms"],
                                              layout.labels_long_px(placed["shape"], origin))
-            marks, letters = _lettering_items(names, ratio, satellite)
+            marks, letters = _lettering_items(names, ratio, satellite, subject.map_style)
             scene.add("place-marks", marks)
             scene.add("names", letters)
             info.update({"label_zoom": zoom, "label_ratio": round(ratio, 4), "names": len(names)})
