@@ -117,3 +117,29 @@ def test_the_zero_test_answers_as_np_any_does():
 def test_the_step_split_into_bands_is_the_same(monkeypatch, threads):
     monkeypatch.setenv("ATLAS_TRANSPORT_THREADS", threads)
     assert rain_kernel.self_check() is None
+
+
+def test_a_window_solved_with_the_kernel_is_numpys(monkeypatch):
+    """A local rebuild's window: cropped planes, interior totals, held edges."""
+    from test_climate_settled_solve import _boundary, _solve, _world
+    from world import transport_kernel
+    from world.climate_window import ClimateWindow
+
+    grid, cfg, elevation, land = _world(iterations=60)
+    cold = _solve(grid, cfg, elevation, land)
+    edited = elevation.copy()
+    edited[15:19, [64, 65, 66, 67]] += 1500.0
+    boundary = _boundary(cold, fields=("precip_raw", "temperature", "wind_u", "wind_v"))
+    window = ClimateWindow((12, 22), (60, 82))     # across the date line
+    used = []
+    original = rain_kernel.Step.rain
+    monkeypatch.setattr(rain_kernel.Step, "rain",
+                        lambda self, *a: used.append(1) or original(self, *a))
+    compiled = _solve(grid, cfg, edited, edited > 0.0, window=window, boundary=boundary)
+    assert used
+    monkeypatch.setattr(rain_kernel, "_load", lambda: None)
+    monkeypatch.setattr(transport_kernel, "EXCHANGE_MIN_CELLS", 10 ** 9)
+    reference = _solve(grid, cfg, edited, edited > 0.0, window=window, boundary=boundary)
+    got, want = _fields(compiled), _fields(reference)
+    assert got.keys() == want.keys()
+    assert [key for key in got if got[key] != want[key]] == []

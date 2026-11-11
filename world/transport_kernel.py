@@ -176,6 +176,17 @@ def usable(cells: int) -> bool:
     return int(cells) >= MIN_CELLS and available()
 
 
+#: The smallest plane the pair exchange is compiled for. Unlike a carrier's
+#: substeps, one exchange is a single pass with nothing to set up, so even a
+#: climate window's small crop (a local rebuild's) is quicker compiled.
+EXCHANGE_MIN_CELLS = 64
+
+
+def exchange_usable(cells: int) -> bool:
+    """Whether the pair exchange would be compiled for a plane of ``cells``."""
+    return int(cells) >= EXCHANGE_MIN_CELLS and available()
+
+
 @contextlib.contextmanager
 def thread_scope(count: int):
     """Split this thread's kernel calls into ``count`` threads.
@@ -603,7 +614,7 @@ def exchange_offset_many(sources, cx: np.ndarray, cy: Optional[np.ndarray],
     bit its own ``exchange_offset``. ``None`` means the caller's NumPy path.
     """
     sources = list(sources)
-    if (not sources or sources[0].ndim != 2 or not usable(sources[0].size)
+    if (not sources or sources[0].ndim != 2 or not exchange_usable(sources[0].size)
             or any(source.shape != sources[0].shape for source in sources)):
         return None
     library = _load()

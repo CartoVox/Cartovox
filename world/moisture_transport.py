@@ -28,7 +28,7 @@ def exchange_mix(grid, field, strength, offsets=(1,)):
     out = np.asarray(field, dtype=float)
     for offset in offsets:
         o = max(1, int(offset))
-        if out.ndim == 2 and transport_kernel.usable(out.size):
+        if out.ndim == 2 and transport_kernel.exchange_usable(out.size):
             # The same sums in the same order, compiled, with the grid-only
             # terms built once rather than on every call: this runs for every
             # tracer on every moisture step.
@@ -65,7 +65,7 @@ def exchange_many(grid, fields, strength, offsets=(1,)):
     if not 0 <= strength <= 1:
         raise ValueError('moisture mixing strength must lie in [0, 1]')
     outs = [np.asarray(field, dtype=float) for field in fields]
-    if len(outs) < 2 or outs[0].ndim != 2 or not transport_kernel.usable(outs[0].size):
+    if len(outs) < 2 or outs[0].ndim != 2 or not transport_kernel.exchange_usable(outs[0].size):
         return [exchange_mix(grid, field, strength, offsets) for field in fields]
     s = 1 - (1-strength)**(1/len(offsets))
     area = grid.cell_area_km2
@@ -117,7 +117,7 @@ def weighted_exchange(grid, strength, offsets, weight):
     def mix(field):
         out = np.asarray(field, dtype=float)
         for o, cx, cy, retain in terms:
-            if out.ndim == 2 and transport_kernel.usable(out.size):
+            if out.ndim == 2 and transport_kernel.exchange_usable(out.size):
                 mixed = transport_kernel.exchange_offset(out, cx, cy, retain,
                                                          area, o)
                 if mixed is not None:
@@ -135,7 +135,7 @@ def weighted_exchange(grid, strength, offsets, weight):
         """``mix`` of each field; the kernel mixes them in one pass per offset."""
         fields = list(fields)
         outs = [np.asarray(field, dtype=float) for field in fields]
-        if len(outs) > 1 and outs[0].ndim == 2 and transport_kernel.usable(outs[0].size):
+        if len(outs) > 1 and outs[0].ndim == 2 and transport_kernel.exchange_usable(outs[0].size):
             for o, cx, cy, retain in terms:
                 mixed = transport_kernel.exchange_offset_many(outs, cx, cy,
                                                               retain, area, o)

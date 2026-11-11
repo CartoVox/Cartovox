@@ -2378,15 +2378,20 @@ class Climate:
                                      eddy_weight)
 
         # The step's arithmetic between its transports, compiled where the
-        # library has it (world/rain_kernel.py); a window solves in NumPy.
-        fused = None
-        if crop is None:
-            fused = rain_kernel.Step.prepare(
-                g.cell_area_km2, qsat_sea=qsat_sea, sea_uptake=sea_uptake,
-                base_lift=base_lift, qsat_cap=qsat_cap, front_capacity=front_capacity,
-                storm_lift=storm_lift, slope_lift=slope_lift, land_recycle=land_recycle,
-                land_store=land_store, rate=cfg.evaporation_rate, iced=iced,
-                ice_qsat=ice_qsat, ice_rate=ice_rate)
+        # library has it (world/rain_kernel.py). A window's totals are over
+        # its interior (crop.total), and its cropped planes are made
+        # contiguous for the kernel: the same numbers in another layout.
+        def laid(plane):
+            return plane if crop is None or plane is None else np.ascontiguousarray(plane)
+
+        fused = rain_kernel.Step.prepare(
+            g.cell_area_km2 if crop is None else crop.interior_area,
+            qsat_sea=laid(qsat_sea), sea_uptake=laid(sea_uptake),
+            base_lift=laid(base_lift), qsat_cap=laid(qsat_cap),
+            front_capacity=laid(front_capacity), storm_lift=laid(storm_lift),
+            slope_lift=laid(slope_lift), land_recycle=laid(land_recycle),
+            land_store=laid(land_store), rate=cfg.evaporation_rate, iced=iced,
+            ice_qsat=ice_qsat, ice_rate=ice_rate)
 
         def grid_smooth(field):
             return exchange_mix(domain, field, 0.10)
