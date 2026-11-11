@@ -2533,6 +2533,12 @@ This note grows as the work lands.
   larger pictures that look exactly the same. Every world comes out exactly
   as before, and the most memory a Quick build needs is no higher; Low
   memory still does one thing at a time.
+- Rivers are drawn in about half the time when a world is built: the fine
+  arithmetic of every bend now runs in the app's compiled helper, and every
+  river comes out exactly as before.
+- The ocean currents map is drawn about three times faster, and a world's
+  markets and town plans are worked out a little sooner, with the same maps,
+  goods and plans.
 
 ## Saving, updating and the Library
 
