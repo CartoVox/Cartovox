@@ -151,3 +151,11 @@ def test_measurements_said_with_about_are_rounded_to_what_the_model_knows():
     assert about(12_345) == "12,000"
     assert about(88) == "88"
     assert about(None) == "0"
+
+
+def test_prose_names_a_few_of_a_markets_goods_and_counts_the_rest():
+    from world.lore import few_goods
+    goods = ", ".join(f"good {n}" for n in range(1, 48))
+    assert few_goods(goods) == "good 1, good 2, good 3, good 4, good 5 and 42 more goods"
+    assert few_goods("salt, wine, ale and beer") == "salt, wine, ale and beer"
+    assert few_goods("a, b, c, d, e, f") == "a, b, c, d, e, f"

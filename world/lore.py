@@ -176,6 +176,23 @@ def about(value: Any) -> str:
     return f"{number:,}"
 
 
+#: How many of a market's goods prose names before "and N more".
+GOODS_IN_PROSE = 5
+
+
+def few_goods(names: Any) -> str:
+    """A market's goods as prose names them: the first few, then a count.
+
+    A capital's market can list fifty goods; a realm's government
+    alternatives quoted every one of them twice, in a paragraph about
+    passes. The dossier's market section still lists them all.
+    """
+    goods = [part.strip() for part in str(names or "").split(", ") if part.strip()]
+    if len(goods) <= GOODS_IN_PROSE + 1:
+        return ", ".join(goods)
+    return f"{', '.join(goods[:GOODS_IN_PROSE])} and {len(goods) - GOODS_IN_PROSE} more goods"
+
+
 def to_the_sea(place: Dict[str, Any]) -> str:
     """'on the coast' or 'N km to the sea', for a settlement record."""
     shore = shore_km(place)
@@ -1017,7 +1034,7 @@ class LoreForge:
                             route.get("origin"), route.get("destination"))]
             from .economic_facts import _at_capital
             resource = _at_capital(trade, realm) or {}
-            resource_name = str(resource.get("name") or "local provisions")
+            resource_name = few_goods(resource.get("name") or "local provisions")
             resource_category = str(resource.get("category") or "Mixed")
             route_count = len(touching)
             route_fact = (
@@ -1545,7 +1562,7 @@ class LoreForge:
 
             resource = resources.get(realm.get("id")) or {}
             route = (routes_by_capital.get(capital) or [None])[0]
-            resource_name = str(resource.get("name") or "local food and worked materials")
+            resource_name = few_goods(resource.get("name") or "local food and worked materials")
             route_clause = ""
             trade_evidence = [{
                 "label": "Suggested produce", "value": resource_name,
