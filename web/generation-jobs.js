@@ -124,6 +124,7 @@
       const copy = presentation.describe(job);
       context.presentJob?.(job);
       dock.destination = copy.destination;
+      el.root.dataset.jobKind = job.kind || ''; // continent-maps.js
       el.root.dataset.interactionState = running ? 'loading'
         : job.status === 'failed' ? 'failed'
           : job.status === 'cancelled' ? 'deferred' : 'completed';

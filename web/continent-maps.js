@@ -452,6 +452,9 @@
     // The continents whose map is being built, as world|number: the card
     // says so and offers no second Generate while the job runs.
     const building = new Set();
+    // The continent map last finished in the build dock, which the dock's
+    // Open the map then opens: { worldId, number }.
+    let finished = null;
     let detailTimer = 0;
 
     function announce(text) {
@@ -567,7 +570,11 @@
         if (appState().activeWorldId === worldId) load();
       };
       bridge().pollGenerationLogs?.(worldId, {
-        kind: 'continent_map', onComplete: after, onFailure: after, onCancel: after,
+        kind: 'continent_map', onFailure: after, onCancel: after,
+        onComplete: () => {
+          finished = { worldId, number };
+          after();
+        },
       });
       load();
     }
@@ -3550,6 +3557,16 @@
        open: its grid, and measuring on its own frame. */
     function onMapAidButton(event) {
       if (!open) return;
+      /* The dock's Sculpt terrain sculpts the map that is open: on a
+         continent or region map that is its own Sculpt, whose strokes
+         reach the world through its tiles, not the World Sculptor, which
+         paints on the world sheet hidden under it. */
+      if (event.target.closest?.('[data-world-edit-map]') && win.AtlasContinentSculpt) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        sculpt()?.toggle();
+        return;
+      }
       const id = event.target.closest?.('button')?.id;
       if (id !== 'btn-map-grid' && id !== 'btn-map-measure') return;
       event.preventDefault();
@@ -3735,6 +3752,21 @@
           syncPlanet();
         }, 60);
       });
+      /* The dock's Open the map after a continent build opens that
+         continent, not the world map it was built from: the click is
+         taken before the dock's own handler, which would reopen the world. */
+      doc.addEventListener('click', event => {
+        if (!event.target.closest?.('#btn-dock-open')) return;
+        const dock = el('generation-dock');
+        if (dock?.dataset.jobKind !== 'continent_map' || !finished
+            || finished.worldId !== appState().activeWorldId) return;
+        event.stopPropagation();
+        event.preventDefault();
+        const { number } = finished;
+        finished = null;
+        el('btn-dock-dismiss')?.click();
+        openContinent(number);
+      }, true);
       // A continent's dossier, or any other door, opens its map.
       doc.addEventListener('click', event => {
         const door = event.target.closest?.('[data-open-continent-map]');
