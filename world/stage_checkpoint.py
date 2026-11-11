@@ -171,6 +171,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
     "Tectonics": frozenset({
         "b_intensity", "btype", "continental_mask", "foundation",
         "foundation_crust_age_myr", "foundation_crust_thickness_km",
+        "foundation_event_mask", "foundation_shelf_sea_myr", "foundation_warm_shelf_myr",
         "foundation_plate_group_id", "foundation_selected_age_myr",
         "foundation_terrane_id", "hotspot_mask", "igneous_province_intensity", "intent",
         "coastal_wear_m",

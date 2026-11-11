@@ -179,7 +179,10 @@ SCHEMA_VERSION = 1
 #: 10: uranium, lithium, rare earths, bauxite and geothermal fields; coal in
 #:     foreland basins and peat country, oil in rift basins, phosphate off
 #:     upwelling coasts, potash in closed dry basins.
-RULES_VERSION = 10
+#: 11: a world built from a Deep Time era keeps its history's ore belts and
+#:     old seas: copper of quiet arcs and failed rifts, gold of worn-down
+#:     collision belts, jade of old sutures, limestone of ancient warm seas.
+RULES_VERSION = 11
 CACHE_DIR = ".deposits-cache"
 CACHE_FILE = "deposits.json"
 
@@ -237,6 +240,8 @@ MINERALS: tuple = (
          "porphyry": "copper porphyry in the roots of a volcanic arc",
          "rift_shale": "copper-bearing shale in a rift basin",
          "belt": "copper ore of a base-metal belt",
+         "relict_arc": "copper porphyry in the roots of a volcanic arc long gone quiet",
+         "relict_rift": "copper shale in the basin of a rift that failed long ago",
      },
      "generics": ("Copper Mines", "Copper Hills", "Coppergate")},
     {"id": "silver", "name": "Silver", "group": "metals", "rarity": "uncommon", "colour": "#c9ced6",
@@ -253,6 +258,7 @@ MINERALS: tuple = (
          "greenstone": "gold in the greenstone belts of an ancient shield",
          "epithermal": "gold in the hot-spring veins of a volcanic arc",
          "placer": "gold dust in river gravels below the hills",
+         "relict_collision": "gold-quartz veins of a mountain belt worn down since an ancient collision",
      },
      "generics": ("Gold Mines", "Gold Diggings", "Goldfields")},
     {"id": "iron", "name": "Iron", "group": "metals", "rarity": "common", "colour": "#9c4a3a",
@@ -327,6 +333,7 @@ MINERALS: tuple = (
      "settings": {
          "serpentinite": "jade in serpentinite squeezed up where an ocean plate sank",
          "suture": "jade along the old seam where two plates were welded",
+         "relict_suture": "jade along the seam where two continents were welded in deep time",
      },
      "generics": ("Jade Mines", "Jade River Workings", "Green Boulder Fields")},
     {"id": "turquoise", "name": "Turquoise", "group": "gems", "rarity": "rare", "colour": "#3cb8b0",
@@ -452,7 +459,8 @@ MINERALS += (
      "generics": ("Potash Beds", "Saltworks")},
     {"id": "limestone", "name": "Limestone", "group": "other", "rarity": "common", "colour": "#d5ccad",
      "note": "Carbonate building stone and lime feedstock.",
-     "settings": {"carbonate": "limestone in a carbonate province"},
+     "settings": {"carbonate": "limestone in a carbonate province",
+                  "old_sea": "limestone of an ancient warm sea, full of shells and reef fossils"},
      "generics": ("Limestone Quarry", "Lime Hills")},
     {"id": "mica", "name": "Mica", "group": "other", "rarity": "uncommon", "colour": "#bab3c5",
      "note": "Sheet-mica prospect in felsic and metamorphic country; an insulating material.",
@@ -523,6 +531,9 @@ FIELDS = (
     "resource_hydrocarbons", "resource_strategic", "discharge_mean_m3s",
     "resource_uranium", "resource_lithium", "resource_rare_earths", "resource_bauxite",
     "resource_phosphate",
+    # What the kept Deep Time era's crust went through (world/field_schema.py
+    # GEOLOGIC_RECORD_FIELDS); absent on every other world.
+    "geologic_event_mask", "geologic_warm_shelf_myr",
 )
 #: Files whose change can move or rename a deposit.
 FINGERPRINT_FILES = (
@@ -742,6 +753,20 @@ class Ground:
         # save its crust).
         crust = get("continental_crust", 1, bool)
         self.shelf = (~L) & (self.elevation < 0.0) & (self.elevation > -SHELF_DEPTH_M) & crust
+
+        # The ore belts and old seas of the Deep Time era the world was built
+        # from (world/geologic_history.py ORE_BELTS, FOSSIL_SHELF_MYR); none
+        # on any other world, which adds no setting and moves no site.
+        self.relict: Dict[str, np.ndarray] = {}
+        self.old_sea_limestone = None
+        if "geologic_event_mask" in self.has:
+            from .geologic_history import ore_belts
+            belts = ore_belts(get("geologic_event_mask", 0, np.uint8), crust & L)
+            self.relict = {key: belt.astype(np.float64) for key, belt in belts.items()}
+        if "geologic_warm_shelf_myr" in self.has:
+            from .geologic_history import FOSSIL_SHELF_MYR
+            self.old_sea_limestone = smoothstep(
+                FOSSIL_SHELF_MYR, 6.0 * FOSSIL_SHELF_MYR, get("geologic_warm_shelf_myr")) * L
         self.discharge = get("discharge_mean_m3s")
         self.fuel_domain = L | self.shelf
 
@@ -983,7 +1008,22 @@ def _ground_settings(g: Ground) -> Dict[str, Dict[str, Any]]:
     })
     settings.update(_fuel_settings(g))
     _modern_settings(g, settings, bedrock_saved)
+    _relict_settings(g, settings)
     return settings
+
+
+def _relict_settings(g: Ground, settings: Dict[str, Dict[str, Any]]) -> None:
+    """The settings a Deep Time history leaves (``RULES_VERSION`` 11): ore
+    belts of arcs, rifts, collisions and sutures that are no longer plate
+    boundaries, and limestone where a warm sea once stood over the
+    continent. Added only on a world that saved them."""
+    if g.relict:
+        settings["copper"]["relict_arc"] = 0.8 * g.relict["arc"] * (0.6 + 0.4 * g.felsic)
+        settings["copper"]["relict_rift"] = 0.7 * g.relict["rift"]
+        settings["gold"]["relict_collision"] = 0.8 * g.relict["collision"] * (0.6 + 0.4 * g.felsic)
+        settings["jade"]["relict_suture"] = 0.8 * g.relict["suture"]
+    if g.old_sea_limestone is not None:
+        settings["limestone"]["old_sea"] = 0.85 * g.old_sea_limestone
 
 
 def _modern_settings(g: Ground, settings: Dict[str, Dict[str, Any]], bedrock_saved: bool) -> None:

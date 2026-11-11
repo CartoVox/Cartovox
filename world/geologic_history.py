@@ -79,6 +79,8 @@ RECORD_FIELDS = ("event_codes", "event_from_myr", "event_to_myr", "event_mask",
 #: The warmest seas build limestone: carbonate platforms and reefs need a
 #: tropical sea (Bahamas, the Great Barrier Reef), about 20 C and more.
 CARBONATE_SEA_C = 20.0
+#: The part of the record a kept era hands the finished world.
+FOUNDATION_RECORD = ("event_mask", "shelf_sea_myr", "warm_shelf_myr")
 #: A continent flooded this long keeps a sedimentary record worth the name:
 #: fossil-bearing marine beds, and limestone where the sea was warm.
 FOSSIL_SHELF_MYR = 10.0
@@ -3898,6 +3900,12 @@ class GeologicFoundation:
     plate_euler_xyz: np.ndarray
     plate_speed_deg_myr: np.ndarray
     plate_group_id: np.ndarray
+    # What the era's crust remembers that the finished world's geology reads
+    # (``FOUNDATION_RECORD``): its ore belts, and its old seas' fossil beds
+    # and limestone. None for a foundation saved without them.
+    event_mask: Optional[np.ndarray] = None
+    shelf_sea_myr: Optional[np.ndarray] = None
+    warm_shelf_myr: Optional[np.ndarray] = None
 
     @property
     def selected_age_myr(self) -> float:
@@ -3939,6 +3947,13 @@ class GeologicFoundation:
         result["plate_id"] = result["plate_id"].astype(np.int16)
         result["crust_kind"] = result["crust_kind"].astype(np.uint8)
         result["terrane_id"] = result["terrane_id"].astype(np.int16)
+        if self.event_mask is not None:
+            # A set of bits is a label, as a plate number is.
+            result["event_mask"] = _resample_nearest(
+                self.event_mask, height, width).astype(np.uint8)
+        for name in ("shelf_sea_myr", "warm_shelf_myr"):
+            if getattr(self, name) is not None:
+                result[name] = _resample_bilinear(getattr(self, name), height, width)
         return result
 
 
@@ -4033,6 +4048,8 @@ def load_foundation(path: str, base_dir: Optional[str] = None) -> GeologicFounda
         plate_groups = (np.asarray(data["plate_group_id"]).copy()
                         if "plate_group_id" in data.files
                         else np.arange(len(arrays["plate_seed_xyz"]), dtype=np.int16))
+        record = {name: np.asarray(data[name]).copy() for name in FOUNDATION_RECORD
+                  if name in data.files}
 
     count = len(arrays["plate_seed_xyz"])
     if arrays["plate_seed_xyz"].shape != (count, 3) \
@@ -4049,11 +4066,15 @@ def load_foundation(path: str, base_dir: Optional[str] = None) -> GeologicFounda
             raise ValueError(f"foundation field {name} contains non-finite values")
     if rift_progress.shape != shape or not np.isfinite(rift_progress).all():
         raise ValueError("foundation rift progress is invalid")
+    for name, array in record.items():
+        if array.shape != shape or not np.isfinite(array).all():
+            raise ValueError(f"foundation field {name} is invalid")
 
     return GeologicFoundation(
         manifest=dict(manifest),
         rift_progress=rift_progress.astype(np.float32),
         plate_group_id=plate_groups.astype(np.int16),
+        **record,
         **arrays)
 
 
@@ -4076,7 +4097,9 @@ def write_foundation_copy(foundation: GeologicFoundation, output_dir: str,
         plate_seed_xyz=foundation.plate_seed_xyz,
         plate_euler_xyz=foundation.plate_euler_xyz,
         plate_speed_deg_myr=foundation.plate_speed_deg_myr,
-        plate_group_id=foundation.plate_group_id)
+        plate_group_id=foundation.plate_group_id,
+        **{name: getattr(foundation, name) for name in FOUNDATION_RECORD
+           if getattr(foundation, name) is not None})
     manifest = dict(foundation.manifest)
     manifest.update({
         "schema_version": 1,
@@ -4301,6 +4324,9 @@ def save_foundation(snapshot: GeologicSnapshot, config: CycleConfig,
     extra_arrays = {}
     if state.ice_thickness_m is not None:
         extra_arrays["ice_thickness_m"] = state.ice_thickness_m
+    for name in FOUNDATION_RECORD:
+        if getattr(state, name) is not None:
+            extra_arrays[name] = getattr(state, name)
     atomic_savez_compressed(
         data_path,
         plate_id=state.plate_id,
@@ -4552,6 +4578,10 @@ def select_saved_foundation(history_dir: str,
         # weighing on the ground. The history keeps the loaded ground.
         key = f"{prefix}_isostatic_depression_m"
         depression = np.asarray(data[key]) if key in data.files else 0.0
+        for name in FOUNDATION_RECORD:
+            key = f"{prefix}_{name}"
+            if key in data.files:
+                arrays[name] = np.asarray(data[key]).copy()
     sea_level = float((row.get("metrics") or {}).get("sea_level_m") or 0.0)
     arrays["elevation_m"] = (arrays["elevation_m"] - np.float32(sea_level)
                              + depression).astype(np.float32)

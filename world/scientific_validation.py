@@ -12,7 +12,8 @@ import numpy as np
 
 from .built_ground import URBAN_LOSS_FRACTION
 from .field_schema import (
-    ARCHIVE_SCHEMA_VERSION, DUNE_FIELDS, DUNE_SIZE_FIELDS, GEOLOGIC_FIELDS, REQUIRED_V1_COMPANIONS,
+    ARCHIVE_SCHEMA_VERSION, DUNE_FIELDS, DUNE_SIZE_FIELDS, GEOLOGIC_FIELDS, GEOLOGIC_RECORD_FIELDS,
+    REQUIRED_V1_COMPANIONS,
     REQUIRED_V1_FIELDS, REQUIRED_V2_FIELDS, REQUIRED_V2_COMPANIONS,
     category_bounds, storage_contract,
 )
@@ -397,6 +398,8 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
         required.update(SEASONAL_FIELDS)
     if names & GEOLOGIC_FIELDS:
         required.update(GEOLOGIC_FIELDS)
+    if names & GEOLOGIC_RECORD_FIELDS:
+        required.update(GEOLOGIC_FIELDS | GEOLOGIC_RECORD_FIELDS)
     if names & DUNE_FIELDS:
         required.update(DUNE_FIELDS | {"land"})
     if names & DUNE_SIZE_FIELDS:

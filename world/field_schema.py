@@ -250,11 +250,19 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
                   "units": "category, negative is sea"},
     "geologic_crust_age_myr": {"title": "Crust age", "units": "million years"},
     "geologic_crust_thickness_km": {"title": "Crust thickness", "units": "kilometres"},
+    "geologic_event_mask": {"title": "Kinds of event the deep-time crust went through",
+                            "units": "bit field, bit n set for event n (world/geologic_history.py)",
+                            "note": "Read as ore belts: suture, collision, arc, rift, plume (ORE_BELTS)."},
+    "geologic_shelf_sea_myr": {"title": "Time the deep-time crust lay under a shallow sea",
+                               "units": "million years"},
+    "geologic_warm_shelf_myr": {"title": "Time the deep-time crust lay under a warm shallow sea",
+                                "units": "million years",
+                                "note": "Seas of 20 C and more, where limestone is laid down."},
 }
 
 CATEGORICAL_FIELDS = {
     "plate_id", "boundary_type", "biome_id", "realm", "fantasy_id",
-    "geologic_terrane_id", "bedrock_id", "soil_id", "lithology_id", "rock_family_id", "surface_cover_id",
+    "geologic_terrane_id", "geologic_event_mask", "bedrock_id", "soil_id", "lithology_id", "rock_family_id", "surface_cover_id",
     "resource_primary_id", "resource_diversity",
     "drainage_basin_id", "depression_id", "lake_id", "lake_regime_id",
     "channel_regime_id", "stream_order", "channel_morphology_id", "channel_bed_id", "aquifer_id",
@@ -346,10 +354,15 @@ GEOLOGIC_FIELDS = frozenset({
     "geologic_terrane_id", "geologic_crust_age_myr",
     "geologic_crust_thickness_km", "geologic_foundation_age_myr",
 })
+#: What the kept era's crust remembered, saved beside the geologic fields when
+#: its history kept a record (world/geologic_history.py FOUNDATION_RECORD).
+GEOLOGIC_RECORD_FIELDS = frozenset({
+    "geologic_event_mask", "geologic_shelf_sea_myr", "geologic_warm_shelf_myr",
+})
 DUNE_FIELDS = frozenset({"dune_type_id", "dune_drift_deg"})
 #: Sand thickness and dune height, saved with the dune fields since dune model 2.
 DUNE_SIZE_FIELDS = frozenset({"dune_sand_thickness_m", "dune_height_m"})
-OPTIONAL_FIELDS = GEOLOGIC_FIELDS | DUNE_FIELDS | DUNE_SIZE_FIELDS | set(MOISTURE_STATE_FIELDS) | {
+OPTIONAL_FIELDS = GEOLOGIC_FIELDS | GEOLOGIC_RECORD_FIELDS | DUNE_FIELDS | DUNE_SIZE_FIELDS | set(MOISTURE_STATE_FIELDS) | {
     "ground_surface", "lithology_authored", "delta_built_ground", "coastal_form_m", "outlet_incision_m", "bio_realm",
     "ice_thickness_m", "coastal_wear_m", "coastal_deposit_m", "coastal_deposit_kind",
     "barrier_density", "spit_density", "reef_kind", "reef_density", "cay_density",

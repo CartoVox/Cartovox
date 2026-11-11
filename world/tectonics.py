@@ -1220,7 +1220,9 @@ class Tectonics:
                             0, height - 1).astype(np.int64)
         column_index = np.rint(
             columns + offsets[1] * FOUNDATION_GRAIN_CELLS).astype(np.int64) % width
-        for name in ("plate_id", "crust_kind", "terrane_id"):
+        for name in ("plate_id", "crust_kind", "terrane_id", "event_mask"):
+            if name not in fields:
+                continue
             source = np.asarray(getattr(foundation, name))
             fields[name] = source[row_index, column_index].astype(
                 fields[name].dtype)
@@ -1285,6 +1287,13 @@ class Tectonics:
             "crust_thickness_km"].astype(np.float32)
         self.foundation_rift_progress = fields["rift_progress"].astype(np.float32)
         self.foundation_elevation_m = fields["elevation_m"].astype(np.float32)
+        # What the era's crust went through and where its seas lay: the ore
+        # belts and the fossil beds and limestone the resources read
+        # (world/resources.py, world/deposits.py). None for an era saved
+        # without them.
+        self.foundation_event_mask = fields.get("event_mask")
+        self.foundation_shelf_sea_myr = fields.get("shelf_sea_myr")
+        self.foundation_warm_shelf_myr = fields.get("warm_shelf_myr")
         self._apply_author_motions()
 
         vel = np.zeros(g.xyz.shape)

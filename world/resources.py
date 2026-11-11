@@ -516,6 +516,19 @@ class GeologicalResources:
         geothermal = np.clip(
             hydrothermal * permeability * (0.58 + 0.42 * volcanic), 0.0, 1.0)
 
+        # A world built from a Deep Time era keeps the ore belts its crust's
+        # past left in it: arcs that went quiet, collisions worn down, rifts
+        # that failed, plumes that moved on. Their ground is no longer at a
+        # boundary, so nothing above sees it; the history does.
+        relict = self._relict_belts()
+        if relict:
+            grain = 0.54 + 0.46 * self._texture(191.0, 8.0)
+            copper = np.maximum(copper, np.maximum(
+                0.82 * relict["arc"], 0.62 * relict["rift"]) * grain)
+            precious = np.maximum(precious, np.maximum(
+                0.78 * relict["collision"], 0.6 * relict["suture"]) * grain)
+            strategic = np.maximum(strategic, 0.6 * relict["plume"] * grain)
+
         abundance = float(np.clip(self.cfg.resource_abundance, 0.1, 3.0))
         values = {
             "hydrocarbons": hydrocarbons,
@@ -561,6 +574,18 @@ class GeologicalResources:
         early = np.stack([self.potentials[key] for key in PREINDUSTRIAL_KEYS]).max(axis=0)
         self.development_potential = np.where(
             L, early * (0.72 + 0.28 * (1.0 - rockiness)), 0.0)
+
+    def _relict_belts(self):
+        """The ore belts of the Deep Time era this world was built from
+        (world/geologic_history.py ORE_BELTS) over its continents, as 0..1;
+        none for any other world."""
+        mask = getattr(self.tectonics, "foundation_event_mask", None)
+        if mask is None:
+            return {}
+        from .geologic_history import ore_belts
+        continental = np.asarray(getattr(self.tectonics, "continental_mask", self.land), dtype=bool)
+        return {key: belt.astype(float) for key, belt in
+                ore_belts(mask, continental & self.land).items()}
 
     def _summarize(self):
         area = np.asarray(self.g.cell_area_km2, dtype=float)

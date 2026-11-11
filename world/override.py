@@ -4201,6 +4201,14 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
                 "geologic_foundation_age_myr": np.array(
                     [tec.foundation_selected_age_myr], dtype=np.float32),
             }
+            # The era's ore belts and old seas, when its history kept them
+            # (world/geologic_history.py FOUNDATION_RECORD).
+            for name, value in (("geologic_event_mask", tec.foundation_event_mask),
+                                ("geologic_shelf_sea_myr", tec.foundation_shelf_sea_myr),
+                                ("geologic_warm_shelf_myr", tec.foundation_warm_shelf_myr)):
+                if value is not None:
+                    geologic_arrays[name] = np.asarray(
+                        value, dtype=np.uint8 if name == "geologic_event_mask" else np.float32)
         # Saved only when a described region names what its ground is made
         # of, so every other world's archive is exactly what it was.
         sand_arrays = {}
