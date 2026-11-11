@@ -5762,7 +5762,7 @@
                         title="Put a hotspot on this map that opens a scene, a Compendium article or a manuscript chapter" data-i18n="Add hotspot" data-i18n-attrs="title">Add hotspot</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="sculpt" disabled
                         title="Refine this region first: sculpting shapes its refined ground." data-i18n-attrs="title" data-i18n="Sculpt">Sculpt</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="county" disabled data-i18n="County lens">County lens</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="county" disabled title="Open a refined child map larger than a county first." data-i18n-attrs="title" data-i18n="County lens">County lens</button>
               </div>
               <div id="region-route-actions" class="regional-route-actions hidden">
                 <span id="region-route-count" data-i18n="Choose at least two points">Choose at least two points</span>
@@ -6115,7 +6115,7 @@
                         aria-label="Close journey result" data-i18n-attrs="aria-label">×</button>
               </div>
               <div id="travel-results" class="travel-results">
-              <section id="travel-overview" class="travel-overview" aria-label="Journey result" hidden data-no-hints data-i18n-attrs="aria-label">
+              <section id="travel-overview" class="travel-overview" aria-label="Journey result" hidden data-no-hints data-disabled-hint="Calculate the journey first; after changing it, calculate it again." data-i18n-attrs="aria-label">
                 <div id="travel-summary"></div>
                 <p id="travel-result-state" class="travel-result-state" role="status" hidden></p>
                 <div class="travel-next-actions" role="group" aria-label="Use this journey" data-i18n-attrs="aria-label">
@@ -6134,7 +6134,7 @@
               </section>
               </div>
               <div id="travel-report" class="travel-report"></div>
-              <section id="travel-weather" class="travel-weather hidden" data-no-hints tabindex="-1"
+              <section id="travel-weather" class="travel-weather hidden" data-no-hints data-disabled-hint="Calculate a journey to plan its weather." tabindex="-1"
                        aria-label="Weather for this journey" data-i18n-attrs="aria-label">
                 <div class="travel-weather-head">
                   <span class="eyebrow" data-i18n="Weather for this journey">Weather for this journey</span>
@@ -9232,7 +9232,7 @@
           <p class="tour-text" id="tour-text"></p>
           <!-- The first panel's answer: what the cell inspector says about
                the place the reader clicked (first-run-tour.js). -->
-          <div class="tour-why hidden" id="tour-why">
+          <div class="tour-why hidden" id="tour-why" data-disabled-hint="Wait for the map to load its reading.">
             <p class="tour-why-try">Try
               <button type="button" class="text-btn" data-tour-why-pick="dry" data-i18n="a dry place">a dry place</button>
               or <button type="button" class="text-btn" data-tour-why-pick="wet" data-i18n="a wet place">a wet place</button>.</p>

@@ -1309,6 +1309,7 @@
         apply.type = 'button';
         apply.className = 'btn btn-ghost btn-sm';
         apply.textContent = 'Change selected plates';
+        apply.dataset.disabledHint = 'Select one or more plates on the map first.';
         apply.disabled = !director.selectedPlates.size;
         listenRendered(apply, 'click', () => {
           const values = Object.fromEntries(Object.entries(controls).map(([key, input]) => [key, input.value]));

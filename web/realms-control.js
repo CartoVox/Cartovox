@@ -277,7 +277,7 @@
             <label title="Your own sea lanes are laid with either of the first two" data-i18n-attrs="title">Sea lanes
               <select data-realms-field="lanes">${options(LANES, choice.lanes)}</select></label>
             <p class="side-note realms-cost" data-realms-cost data-keep-note>${escape(costText(state.price))}</p>
-            <button type="button" class="btn btn-primary btn-sm" data-realms-action="apply"${changed(setting) && !busy ? '' : ' disabled'} data-i18n="Rebuild the peoples">Rebuild the peoples</button>
+            <button type="button" class="btn btn-primary btn-sm" data-realms-action="apply"${changed(setting) && !busy ? '' : ' disabled'} data-disabled-hint="Change a peoples setting above first." data-i18n="Rebuild the peoples">Rebuild the peoples</button>
           </div>`;
       }
 
