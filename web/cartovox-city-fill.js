@@ -230,7 +230,7 @@ export function townSheet(fabric){
    roads leave a village, three a town and four a larger one, on bearings fixed by the
    seed: each from the street end that stands furthest out that way, on over the fields
    to the sheet's edge (countryWay), never over the site's water. */
-function blankRoads(town,streets,core,recipe,castle=null){
+function blankRoads(town,streets,core,recipe,castle=null,angles=null){
  const sheet=townSheet(core),[sx,sy,sw,sh]=sheet,step=8;
  const bodies=(town.site?.bodies||[]).map(b=>b.ring).filter(r=>r&&r.length>=3);
  // A town's castle stands in a road's way as its water does.
@@ -239,7 +239,7 @@ function blankRoads(town,streets,core,recipe,castle=null){
  const onSheet=p=>p[0]>sx+step&&p[1]>sy+step&&p[0]<sx+sw-step&&p[1]<sy+sh-step;
  const ends=streets.filter(s=>s.role!=='bridge'&&s.role!=='quay').flatMap(s=>[s.points[0],s.points.at(-1)]);
  const [cx,cy]=[(core[0]+core[2])/2,(core[1]+core[3])/2],out=[];
- for(const bearing of blankRoadAngles(recipe.seed,recipe.settlement.population)){
+ for(const bearing of angles||blankRoadAngles(recipe.seed,recipe.settlement.population)){
   const u=[Det.cos(bearing),Det.sin(bearing)];
   // The street end furthest out along the bearing, within 30 degrees of it.
   let best=null,far=-Infinity;
@@ -253,6 +253,22 @@ function blankRoads(town,streets,core,recipe,castle=null){
   const way=countryWay(best,bearing,field,onSheet,step);
   if(way.length<2||pathLength([best,...way])<40)continue;
   out.push({points:[best,...way],cls:'main',role:'approach',width:5,flags:STREET_FLAGS.approachSpur});
+ }
+ return out;
+}
+
+/* The recipe's roads in (frame radians) that no road leaving the town carries: a road
+   whose way the planner lost, as across a river from its town (the plan keeps only a
+   bridgehead on the far bank) or beside the river along its bank. A road leaves the town
+   on a road in's line when its loose outer end lies within 30 degrees of it. */
+function lostRoads(recipe,streets,core){
+ const [cx,cy]=[(core[0]+core[2])/2,(core[1]+core[3])/2],out=[];
+ const leaving=streets.filter(s=>s.role==='approach').flatMap(s=>[s.points[0],s.points.at(-1)]).map(p=>Det.atan2(p[1]-cy,p[0]-cx));
+ for(const entry of recipe.settlement.roadBearings||[]){
+  const bearing=typeof entry==='number'?entry:Number(entry?.bearing_deg),kind=typeof entry==='object'?entry?.kind:null;
+  if(!Number.isFinite(bearing)||kind==='sea'||entry?.route_type==='railway'||['mainline','branch'].includes(kind))continue;
+  const a=(bearing-90)*Math.PI/180;
+  if(!leaving.some(b=>Math.abs(((a-b)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI)<Math.PI/6))out.push(a);
  }
  return out;
 }
@@ -797,6 +813,13 @@ export function fillDistrict(spec){
   }
  }
  town.buildings.push(...castle);
+ // Every road in reaches the sheet's edge: one the plan lost (across the river from the
+ // town, say) leaves from the street end furthest out its way. A market town by a river
+ // had one of its three roads; the road over its bridge stopped at the bridgehead.
+ if(!options.field&&!roadsOut){
+  const lost=lostRoads(recipe,streets,core);
+  if(lost.length)out.push(...blankRoads(town,streets.filter(s=>!s.castle),core,recipe,citadel?.plan?.footprint||null,lost));
+ }
  streets.push(...out);
  const bbox=boxOf([...fabric,...streets.map(s=>s.points)]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];

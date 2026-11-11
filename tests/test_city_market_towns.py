@@ -59,3 +59,24 @@ out(rows);
         assert row['ring'] >= .6 and row['middle'] < 15, row
         assert row['market'] >= 1400, row
         assert row['fronting'] >= 6, row
+
+
+def test_every_road_into_a_river_town_runs_on_to_the_sheets_edge():
+    result = run("""
+const recipe=recipeFor(1500,{seed:11,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:100,riverWidthM:14}});
+Object.assign(recipe.settlement,{walls:false,roadBearings:[20,200,110]});
+const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+const [ex,ey,ew,eh]=g.header.frame.extent,roles=chunk.enums['streets.role'];
+// The bearing (degrees from north) of each road in that ends at the sheet's edge.
+const out_=[];
+for(let i=0;i<chunk.streets.count;i++){
+ if(roles[chunk.streets.role[i]]!=='approach')continue;
+ const r=doc.ringOf(chunk,'streets',i);
+ for(const [x,y] of [r[0],r.at(-1)])if(Math.min(x-ex,ex+ew-x,y-ey,ey+eh-y)<30)out_.push(Math.round((Math.atan2(y,x)*180/Math.PI+450)%360));
+}
+out(out_);
+""", timeout=300)
+    # Its three roads, the one across its bridge and the one along its river among them:
+    # it had only the one from the north (Delta V16).
+    for bearing in (20, 200, 110):
+        assert any(abs((b - bearing + 180) % 360 - 180) < 35 for b in result), result
