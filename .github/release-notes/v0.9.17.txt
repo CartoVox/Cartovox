@@ -1236,6 +1236,9 @@ This note grows as the work lands.
 - A continent map can export its ground as a 16-bit greyscale heightmap, as
   region maps already can (Export › Heightmap, 16-bit greyscale PNG). The
   scale that turns its greys back into metres is stored in the file.
+- On the live city map, street and district names no longer sit under the
+  map key, the title cartouche or the map tools: names the furniture would
+  cover move to other ground or step aside, as they already did in exports.
 
 ## Writing, lore and history
 
@@ -1658,6 +1661,20 @@ This note grows as the work lands.
   and what the map prints.
 - A tongue you defined is titled by its own name on its page and wherever
   another page links to it.
+- The Scrivener bundle keeps a book's Parts: its RTF prints each Part's
+  title page, its binder nests the chapters inside their Part, and importing
+  the bundle (or a Scrivener project whose Draft has part folders) brings
+  the Parts back.
+- A Glossary entry for a page in a vault folder you made names its kind from
+  the page's own kind (or type) property, and prints no kind rather than the
+  folder's name when it has none.
+- Cards you place on the Outline's corkboard stay where you put them when
+  you rename their chapter.
+- Corkboard cards with long summaries no longer run under the card below:
+  each column is laid out by the cards' real heights.
+- Read has a Read aloud button: your computer's own voice reads the book
+  from the first paragraph on screen, marking each paragraph as it goes, so
+  you can proof by ear. Click any paragraph to carry on from there.
 
 ## Campaigns and the tabletop
 
