@@ -386,7 +386,38 @@
         ${secrets.length < 20 ? `<div class="campaign-snapshot-capture">
           <input maxlength="240" data-secret-new="${id}" placeholder="${escapeHtml(t('A secret or clue the party may find'))}" aria-label="${escapeHtml(t('New secret or clue'))}">
           <button type="button" class="btn btn-ghost btn-sm" data-secret-add="${id}">${escapeHtml(t('Add'))}</button></div>` : ''}
+        <button type="button" class="btn btn-ghost btn-sm" data-session-download="${id}">${escapeHtml(t('Download prep (Markdown)'))}</button>
       </details>`;
+    }
+
+    /* A session's prep as a page to print or keep beside the table: its
+       strong start, its secrets ticked as found, the clocks that move when
+       it ends, and the day's weather and festivals when it is the session
+       in play. Game master's copy. */
+    function prepDocument(current, session) {
+      const title = session.title ? t('Session {number}: {title}', {number: session.number, title: session.title})
+        : t('Session {number}', {number: session.number});
+      const lines = [`# ${title}`, '', `*${current.name} · ${session.end_day === null
+        ? t('from day {day}, in play', {day: session.start_day + 1})
+        : t('days {first}–{last}', {first: session.start_day + 1, last: session.end_day + 1})}*`, ''];
+      lines.push(`## ${t('Strong start')}`, '', session.strong_start || t('Not written yet.'), '');
+      lines.push(`## ${t('Secrets and clues')}`, '');
+      lines.push(...((session.secrets || []).length ? session.secrets.map(row => `- [${row.found ? 'x' : ' '}] ${row.text}`) : [t('None yet.')]), '');
+      const clocks = (current.board?.cards || []).filter(card => card.clock);
+      if (clocks.length) {
+        lines.push(`## ${t('Progress clocks')}`, '');
+        lines.push(...clocks.map(card => `- ${card.title}: ${card.clock.filled}/${card.clock.segments}${card.clock.session_end ? ` (${t('ticks at the end of each session')})` : ''}`), '');
+      }
+      if (session.end_day === null && today.data && today.key === todayKey(current)) {
+        const data = today.data;
+        lines.push(`## ${t('Today')}`, '', data.clock_label || current.clock_label || '');
+        if (data.weather) lines.push('', `${t('Where {name} stands', {name: shownName(data.place?.name || '') || t('The party')})}: ${weatherLine(data.weather)}.`);
+        if (data.festivals?.length) lines.push('', t('Festival today: {names}', {names: data.festivals.join(', ')}));
+        for (const row of data.festivals_ahead || []) lines.push(`- ${t('{name} in {count} days', {name: row.name, count: row.in_days})}`);
+        lines.push('');
+      }
+      if (session.notes) lines.push(`## ${t('Notes')}`, '', session.notes, '');
+      return lines.join('\n').trimEnd() + '\n';
     }
     async function saveSecrets(current, sessionId, change, message, focus = false) {
       const session = current.sessions.find(row => row.id === sessionId);
@@ -860,6 +891,17 @@
       });
       panel.addEventListener('click', async event => {
         const current = active();
+        const download = event.target.closest('[data-session-download]');
+        if (download && current && !playerMode()) {
+          const session = current.sessions.find(row => row.id === download.dataset.sessionDownload);
+          if (!session) return;
+          const Helpers = globalThis.AtlasHelpers;
+          const Blob = doc.defaultView?.Blob || globalThis.Blob;
+          Helpers.saveBlob(new Blob([prepDocument(current, session)], {type: 'text/markdown'}),
+            `${Helpers.safeFilename(`${current.name} session ${session.number}`)}.md`, {document: doc});
+          status(t('Session prep downloaded.'));
+          return;
+        }
         const addition = event.target.closest('[data-secret-add]');
         if (addition && current && !playerMode()) {await addSecret(current, addition.dataset.secretAdd); return;}
         const removal = event.target.closest('[data-secret-remove]');

@@ -72,3 +72,18 @@ def test_the_clock_reads_in_a_cultures_calendar_with_the_partys_weather(atlas_pa
     expect(page.locator('#campaign-board-lanes .campaign-board-clock')).to_contain_text('1/6')
     board = next(row for row in saved(atlas_page)['campaigns'] if row['id'] == saved(atlas_page)['active_id'])['board']
     assert board['cards'][-1]['clock'] == {'segments': 6, 'filled': 1, 'session_end': False}
+
+    # The session's prep downloads as a page, with the board's clock on it.
+    page.locator('#campaign-board-close').click()
+    page.get_by_role('button', name='Start the next session', exact=True).click()
+    status(page, 'Session 1 begins')
+    sessions = page.locator('details.campaign-disclosure', has=page.locator('#campaign-sessions')).last
+    if sessions.get_attribute('open') is None:
+        sessions.locator('summary').first.click()
+    prep = page.locator('[data-session-prep]').first
+    if prep.get_attribute('open') is None:
+        prep.locator('summary').click()
+    with page.expect_download() as download:
+        prep.locator('[data-session-download]').click()
+    text = download.value.path().read_text()
+    assert text.startswith('# Session 1') and '## Strong start' in text and 'New card: 1/6' in text
