@@ -295,12 +295,15 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     entry["region_world"] = library_summary(world_id, world_dir, manifest)
     # What its continent and region maps take on disk, and the world with
     # them; None for a world with neither (world/storage.py).
-    from .storage import map_disk_use, world_disk_bytes
+    from .storage import map_disk_use, world_disk_use
     entry["map_disk"] = map_disk_use(world_dir)
-    # The whole world's size on disk, for the Library's size sort; cached in
-    # the manifest so a listing does not walk every world each time.
-    entry["disk_bytes"] = world_disk_bytes(
-        world_dir, manifest, measured=(entry["map_disk"] or {}).get("world"))
+    # The whole world's size on disk, for the Library's size sort; the
+    # index keeps it (disk_use) so a listing does not walk every world each
+    # time, and never writes it into the world's own manifest.
+    entry["disk_use"] = world_disk_use(
+        world_dir, cached.get("disk_use"),
+        measured=(entry["map_disk"] or {}).get("world"))
+    entry["disk_bytes"] = entry["disk_use"]["bytes"]
     return entry
 
 

@@ -260,7 +260,7 @@ def map_disk_use(world_dir: str) -> dict[str, int] | None:
 def _disk_stamp(world_dir: str) -> str:
     """A cheap fingerprint of a world folder: every entry at its top and one
     level down, by name, size and modification time. The manifest itself is
-    left out, so writing the cached total into it does not stale it."""
+    left out: it changes on every small edit and weighs next to nothing."""
     rows = []
 
     def _scan(path: str, prefix: str, deeper: bool) -> None:
@@ -283,40 +283,23 @@ def _disk_stamp(world_dir: str) -> str:
     return hashlib.sha1("\n".join(sorted(rows)).encode("utf-8")).hexdigest()[:16]
 
 
-def world_disk_bytes(world_dir: str, manifest: dict[str, Any] | None = None,
-                     *, measured: int | None = None) -> int | None:
-    """What the whole world takes on disk, for the Library's size sort.
+def world_disk_use(world_dir: str, cached: dict[str, Any] | None = None,
+                   *, measured: int | None = None) -> dict[str, Any]:
+    """What the whole world takes on disk, for the Library's size sort, as
+    ``{"bytes", "stamp"}``.
 
     Walking every world on each Library listing is too slow for a big
-    shelf, so the total is cached in the manifest beside a fingerprint of
-    the folder's top two levels and only walked again when that changes.
-    ``measured`` is a total someone just walked (map_disk_use's), taken as
-    is. A world without a manifest is not cached."""
-    if not manifest:
-        return measured
+    shelf, so the Library's index keeps this record beside a fingerprint of
+    the folder's top two levels, and ``cached`` (the index's last record) is
+    reused until that changes. ``measured`` is a total someone just walked
+    (map_disk_use's), taken as is. Nothing is written into the world: a
+    listing must leave every world's files as they were."""
     stamp = _disk_stamp(world_dir)
-    cached = manifest.get("disk_use")
     if measured is None and isinstance(cached, dict) and cached.get("stamp") == stamp \
             and isinstance(cached.get("bytes"), int):
-        return cached["bytes"]
+        return {"bytes": cached["bytes"], "stamp": stamp}
     total = measured if measured is not None else _directory_size(world_dir)[0]
-    record = {"bytes": int(total), "stamp": stamp}
-    # A world being built or edited writes its own manifest; leave it be.
-    busy = manifest.get("project_status") in ("generating", "editing")
-    if cached != record and not busy:
-        manifest["disk_use"] = record
-        # Read the manifest again just before writing so a change made since
-        # the caller read it is kept; updated_at is left alone (a size is not
-        # an edit, and the Library sorts by it).
-        from .manifest import manifest_path
-        current = read_json(manifest_path(world_dir))
-        if isinstance(current, dict):
-            current["disk_use"] = record
-            try:
-                atomic_write_json(manifest_path(world_dir), current)
-            except OSError:
-                pass
-    return int(total)
+    return {"bytes": int(total), "stamp": stamp}
 
 
 def world_breakdown(world_dir: str, world_id: str | None = None,
