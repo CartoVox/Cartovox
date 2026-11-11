@@ -1,0 +1,73 @@
+"""Inside shared_reads a large saved JSON file is parsed once, and only while unchanged."""
+import json
+import os
+import threading
+
+from world import manifest
+from world.map_catalog import build_map_catalog
+
+
+def _write(path, payload):
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+
+def test_a_large_file_is_parsed_once_inside_the_scope(tmp_path, monkeypatch):
+    big = tmp_path / "world_summary.json"
+    small = tmp_path / "world_config.json"
+    _write(big, {"names": {"cities": {f"t{i}": "x" * 40 for i in range(4000)}}})
+    _write(small, {"seed": 1})
+    assert big.stat().st_size >= manifest.SHARED_READ_MIN_BYTES > small.stat().st_size
+    parsed = []
+    original = json.loads
+    monkeypatch.setattr(manifest.json, "loads", lambda text: parsed.append(len(text)) or original(text))
+    with manifest.shared_reads():
+        first = manifest.load_json(big)
+        assert manifest.read_json(str(big)) is first
+        manifest.load_json(small)
+        manifest.load_json(small)
+        with manifest.shared_reads():  # nested: the same scope
+            assert manifest.load_json(big) is first
+    assert len(parsed) == 3
+    # Outside, every read parses afresh.
+    assert manifest.load_json(big) is not first
+
+
+def test_a_file_written_inside_the_scope_is_read_again(tmp_path):
+    big = tmp_path / "world_summary.json"
+    _write(big, {"value": 1, "pad": "x" * 70000})
+    with manifest.shared_reads():
+        assert manifest.load_json(big)["value"] == 1
+        _write(big, {"value": 2, "pad": "y" * 70001})
+        assert manifest.load_json(big)["value"] == 2
+        os.remove(big)
+        assert manifest.read_json(str(big), "gone") == "gone"
+
+
+def test_the_scope_is_one_threads(tmp_path):
+    big = tmp_path / "world_summary.json"
+    _write(big, {"pad": "x" * 70000})
+    seen = {}
+    with manifest.shared_reads():
+        first = manifest.load_json(big)
+
+        def other():
+            seen["object"] = manifest.load_json(big)
+        thread = threading.Thread(target=other)
+        thread.start()
+        thread.join()
+    assert seen["object"] == first and seen["object"] is not first
+
+
+def test_the_map_catalogue_is_the_same_read_shared(tmp_path):
+    world = tmp_path / "world"
+    world.mkdir()
+    from PIL import Image
+    for name in ("01_relief.png", "02_biomes.png", "13_seasonal_temperature.png"):
+        Image.new("RGB", (8, 4), (30, 60, 90)).save(world / name)
+    _write(world / "world_summary.json", {"names": {"cities": {f"t{i}": f"Town {i}" for i in range(3000)},
+                                                    "realms": {"C1": "Arvel"}},
+                                          "towns": [{"lat": 1.0, "lon": 2.0}] * 50})
+    plain = json.dumps(build_map_catalog("world_test", str(world)), sort_keys=True, default=str)
+    with manifest.shared_reads():
+        shared = json.dumps(build_map_catalog("world_test", str(world)), sort_keys=True, default=str)
+    assert plain == shared

@@ -18,6 +18,7 @@ before the store still hold their files, and restore reads either layout.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
 import math
@@ -424,9 +425,47 @@ def read_text(path: str | os.PathLike, encoding: str = "utf-8") -> str:
         return "".join(iter(lambda: handle.read(TEXT_PIECE_CHARS), ""))
 
 
+#: Within :func:`shared_reads`, files at least this large are parsed once.
+SHARED_READ_MIN_BYTES = 64 * 1024
+_shared = threading.local()
+
+
+@contextlib.contextmanager
+def shared_reads():
+    """While inside, a large saved JSON file read again is not parsed again.
+
+    Building a world's map catalogue asked for world_summary.json (10 MB at
+    Quick) some twenty-five times, from as many readers, and parsed it each
+    time. Inside this scope the same unchanged file (same path, size,
+    modification time and inode) hands back the object it was parsed into,
+    so the readers share it and must only read it. The scope is one thread's
+    and ends with the block; nothing outlives it.
+    """
+    if getattr(_shared, "cache", None) is not None:
+        yield
+        return
+    _shared.cache = {}
+    try:
+        yield
+    finally:
+        _shared.cache = None
+
+
 def load_json(path: str | os.PathLike) -> Any:
     """``json.load`` of a saved file, read through :func:`read_text`."""
-    return json.loads(read_text(path))
+    cache = getattr(_shared, "cache", None)
+    if cache is None:
+        return json.loads(read_text(path))
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return json.loads(read_text(path))
+    if stat.st_size < SHARED_READ_MIN_BYTES:
+        return json.loads(read_text(path))
+    key = (os.path.realpath(path), stat.st_size, stat.st_mtime_ns, stat.st_ino)
+    if key not in cache:
+        cache[key] = json.loads(read_text(path))
+    return cache[key]
 
 
 def read_json(path: str, default: Any = None) -> Any:

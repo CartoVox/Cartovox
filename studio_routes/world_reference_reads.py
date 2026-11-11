@@ -619,10 +619,13 @@ def get_river_lines(_world_id: str, world_dir: str, _query: Query,
 
 def get_maps(world_id: str, world_dir: str, _query: Query,
              _params: Mapping[str, str]) -> JsonResponse:
+    from world.manifest import shared_reads
     from world.map_catalog import build_map_catalog
 
     try:
-        return JsonResponse(build_map_catalog(world_id, world_dir))
+        # Its readers ask for the same saved files again and again.
+        with shared_reads():
+            return JsonResponse(build_map_catalog(world_id, world_dir))
     except (EOFError, OSError, KeyError, TypeError, ValueError,
             zipfile.BadZipFile) as exc:
         return JsonResponse({
