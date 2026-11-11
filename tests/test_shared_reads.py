@@ -1,4 +1,8 @@
-"""Inside shared_reads a large saved JSON file is parsed once, and only while unchanged."""
+"""Inside shared_reads a large saved JSON file is parsed once, and only while unchanged.
+
+A world's summary is parsed once between requests too (world/manifest.py
+shared_document), frozen so that no reader can change it for the others.
+"""
 import json
 import os
 import threading
@@ -12,7 +16,7 @@ def _write(path, payload):
 
 
 def test_a_large_file_is_parsed_once_inside_the_scope(tmp_path, monkeypatch):
-    big = tmp_path / "world_summary.json"
+    big = tmp_path / "world_lore.json"
     small = tmp_path / "world_config.json"
     _write(big, {"names": {"cities": {f"t{i}": "x" * 40 for i in range(4000)}}})
     _write(small, {"seed": 1})
@@ -44,7 +48,7 @@ def test_a_file_written_inside_the_scope_is_read_again(tmp_path):
 
 
 def test_the_scope_is_one_threads(tmp_path):
-    big = tmp_path / "world_summary.json"
+    big = tmp_path / "world_lore.json"
     _write(big, {"pad": "x" * 70000})
     seen = {}
     with manifest.shared_reads():
@@ -71,3 +75,48 @@ def test_the_map_catalogue_is_the_same_read_shared(tmp_path):
     with manifest.shared_reads():
         shared = json.dumps(build_map_catalog("world_test", str(world)), sort_keys=True, default=str)
     assert plain == shared
+
+
+def test_a_summary_is_parsed_once_between_scopes_and_threads_and_frozen(tmp_path):
+    big = tmp_path / "world_summary.json"
+    _write(big, {"names": {"cities": {"C1": "Bellcast"}}, "towns": [{"lat": 1.0}],
+                 "pad": "x" * 70000})
+    with manifest.shared_reads():
+        first = manifest.load_json(big)
+    seen = {}
+
+    def other():
+        with manifest.shared_reads():
+            seen["object"] = manifest.load_json(big)
+    thread = threading.Thread(target=other)
+    thread.start()
+    thread.join()
+    assert seen["object"] is first
+    assert manifest.read_shared_json(str(big)) is first
+    # Still a dict and a list to every reader, and the same JSON.
+    assert isinstance(first, dict) and isinstance(first["towns"], list)
+    assert json.loads(json.dumps(first)) == json.loads(big.read_text(encoding="utf-8"))
+    # No reader can change it for the others.
+    for change in (lambda: first.__setitem__("names", {}),
+                   lambda: first["names"]["cities"].update(C2="Ashford"),
+                   lambda: first["towns"].append({}),
+                   lambda: first["towns"][0].pop("lat"),
+                   lambda: first.setdefault("missing", {})):
+        try:
+            change()
+        except TypeError:
+            continue
+        raise AssertionError("a shared summary was changed in place")
+    assert first.setdefault("names") is first["names"]
+    # Copies are the reader's own to change.
+    import copy
+    own = copy.deepcopy(first)
+    own["names"]["cities"]["C2"] = "Ashford"
+    shallow = dict(first)
+    shallow["names"] = {}
+    assert first["names"]["cities"] == {"C1": "Bellcast"}
+    # A save is read afresh.
+    _write(big, {"names": {}, "pad": "y" * 70001})
+    assert manifest.read_shared_json(str(big)) == {"names": {}, "pad": "y" * 70001}
+    # Outside a scope, an ordinary read is the reader's own.
+    assert type(manifest.read_json(str(big))) is dict

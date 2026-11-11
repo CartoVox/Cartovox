@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from .manifest import (atomic_write_json, ensure_manifest,
                        load_manifest, load_world_brief, new_world_id, read_json,
+                       read_shared_json,
                        record_revision, update_manifest)
 from . import paths
 from .sheet_files import is_sheet
@@ -127,8 +128,12 @@ def saved_world_seed(world_dir: str) -> int | None:
         return None
 
 
-def _summary_facts(world_dir: str) -> Dict[str, Any]:
-    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+def _summary_facts(world_dir: str, shared: bool = False) -> Dict[str, Any]:
+    # The world record reads the summary every opening route reads too: it
+    # takes the one parsed, frozen copy they share (world/manifest.py
+    # shared_document). The Library's index reads each world's once.
+    path = os.path.join(world_dir, "world_summary.json")
+    summary = (read_shared_json(path, {}) if shared else read_json(path, {})) or {}
     if not isinstance(summary, dict):
         return {}
     names = summary.get("names") or {}
@@ -191,7 +196,7 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     world_dir = os.path.join(worlds_dir(), world_id)
     cached = dict(cached or {})
     manifest = load_manifest(world_dir)
-    facts = _summary_facts(world_dir)
+    facts = _summary_facts(world_dir, shared=include_summary)
 
     # The seed is a fact, not a preference, so the world's own files outrank
     # the cache. A manifest wins only because migration copies the same value

@@ -466,6 +466,117 @@ def shared_reads():
         _shared.cache = None
 
 
+def _read_only(*_args, **_kwargs):
+    raise TypeError("This saved document is shared between requests and is "
+                    "read-only; copy the part you change (dict(...), list(...) "
+                    "or copy.deepcopy).")
+
+
+def _thawed(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {key: _thawed(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_thawed(item) for item in value]
+    return value
+
+
+class FrozenDict(dict):
+    """A ``dict`` that refuses every change, for :func:`shared_document`.
+
+    It is still a dict to every reader (``isinstance``, ``json.dumps``,
+    ``==``); ``dict(...)``, ``.copy()`` and ``copy.copy`` give a plain
+    shallow copy and ``copy.deepcopy`` a plain deep one. ``setdefault`` of a
+    key it holds only reads.
+    """
+
+    __slots__ = ()
+    __setitem__ = __delitem__ = __ior__ = _read_only
+    clear = pop = popitem = update = _read_only
+
+    def setdefault(self, key, default=None):
+        if key in self:
+            return self[key]
+        return _read_only()
+
+    def __copy__(self):
+        return dict(self)
+
+    def __deepcopy__(self, _memo):
+        return _thawed(self)
+
+    def __reduce__(self):
+        return (dict, (_thawed(self),))
+
+
+class FrozenList(list):
+    """A ``list`` that refuses every change; see :class:`FrozenDict`."""
+
+    __slots__ = ()
+    __setitem__ = __delitem__ = __iadd__ = __imul__ = _read_only
+    append = extend = insert = pop = remove = clear = sort = reverse = _read_only
+
+    def __copy__(self):
+        return list(self)
+
+    def __deepcopy__(self, _memo):
+        return _thawed(self)
+
+    def __reduce__(self):
+        return (list, (_thawed(self),))
+
+
+def _frozen_list(items: list) -> FrozenList:
+    return FrozenList(_frozen_list(item) if type(item) is list else item for item in items)
+
+
+def _frozen_object(pairs) -> FrozenDict:
+    # json calls this innermost first, so the objects inside are frozen
+    # already; only the lists among the values are left to freeze.
+    return FrozenDict((key, _frozen_list(value) if type(value) is list else value)
+                      for key, value in pairs)
+
+
+def frozen_loads(text: str) -> Any:
+    """``json.loads`` into :class:`FrozenDict` and :class:`FrozenList`."""
+    value = json.loads(text, object_pairs_hook=_frozen_object)
+    return _frozen_list(value) if type(value) is list else value
+
+
+#: Saved documents :func:`shared_document` holds between requests, by name.
+#: A world's summary (13 MB at Sketch) is read by the world record and by
+#: most of the routes a world's opening asks for, each parsing it again
+#: (some 50 ms apiece at Sketch).
+SHARED_DOCUMENTS = frozenset({"world_summary.json"})
+#: How many shared documents are held at once (the newest are kept). One
+#: open world's summary is some 28 MB in memory at Sketch.
+SHARED_DOCUMENT_LIMIT = 2
+_documents: "dict[str, tuple[tuple, Any]]" = {}
+_documents_lock = threading.Lock()
+
+
+def shared_document(path: str | os.PathLike, stat: os.stat_result) -> Any:
+    """The saved document at ``path``, parsed once while it is unchanged.
+
+    Held between requests and threads, keyed by the file's size,
+    modification time and inode, so a save is read afresh. It is frozen
+    (:class:`FrozenDict`), so a reader that tried to change it in place
+    would fail at once rather than change what every other request sees.
+    """
+    real = os.path.realpath(path)
+    stamp = (stat.st_size, stat.st_mtime_ns, stat.st_ino)
+    with _documents_lock:
+        held = _documents.get(real)
+    if held is not None and held[0] == stamp:
+        return held[1]
+    value = frozen_loads(read_text(path))
+    with _documents_lock:
+        _documents.pop(real, None)
+        _documents[real] = (stamp, value)
+        while len(_documents) > SHARED_DOCUMENT_LIMIT:
+            _documents.pop(next(iter(_documents)))
+    return value
+
+
 def load_json(path: str | os.PathLike) -> Any:
     """``json.load`` of a saved file, read through :func:`read_text`."""
     cache = getattr(_shared, "cache", None)
@@ -477,6 +588,8 @@ def load_json(path: str | os.PathLike) -> Any:
         return json.loads(read_text(path))
     if stat.st_size < SHARED_READ_MIN_BYTES:
         return json.loads(read_text(path))
+    if os.path.basename(path) in SHARED_DOCUMENTS:
+        return shared_document(path, stat)
     key = (os.path.realpath(path), stat.st_size, stat.st_mtime_ns, stat.st_ino)
     if key not in cache:
         cache[key] = json.loads(read_text(path))
@@ -486,6 +599,18 @@ def load_json(path: str | os.PathLike) -> Any:
 def read_json(path: str, default: Any = None) -> Any:
     try:
         return load_json(path)
+    except (OSError, ValueError, TypeError):
+        return default
+
+
+def read_shared_json(path: str, default: Any = None) -> Any:
+    """:func:`read_json` for a reader that only reads: a document in
+    ``SHARED_DOCUMENTS`` comes from :func:`shared_document`, frozen."""
+    try:
+        stat = os.stat(path)
+        if os.path.basename(path) not in SHARED_DOCUMENTS or stat.st_size < SHARED_READ_MIN_BYTES:
+            return load_json(path)
+        return shared_document(path, stat)
     except (OSError, ValueError, TypeError):
         return default
 
