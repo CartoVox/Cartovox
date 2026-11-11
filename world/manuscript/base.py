@@ -61,6 +61,9 @@ STYLE_CHOICES: dict[str, tuple[str, ...]] = {
     "cover_fit": ("cover", "contain"),
     "opening": ("plain", "drop-cap", "small-caps", "both"),
     "scene_break": ("stars", "asterism", "fleuron", "dots", "space"),
+    # The language of the words a book adds around its text (book_language.py);
+    # "auto" follows the interface language the book is exported from.
+    "language": ("auto", "en", "de", "fr", "es", "pt", "pl"),
 }
 # What a scene break prints as, per `scene_break`; "space" is a blank line.
 # web/manuscript-text.js SCENE_BREAK_MARKS is the same table.
@@ -92,7 +95,8 @@ STYLE_DEFAULTS: dict[str, Any] = {
     "opening": "plain", "scene_break": "stars",
     # Front and back matter: pages around the chapters, written in Style.
     "copyright": "", "dedication": "", "acknowledgements": "", "about_author": "",
-    "contents_page": False,
+    "contents_page": False, "copyright_notice": False,
+    "language": "auto",
 }
 #: The matter fields, in the order their pages print, with each page's
 #: heading ("" for the front pages that carry none) and where it goes.

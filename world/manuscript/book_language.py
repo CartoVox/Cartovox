@@ -1,0 +1,76 @@
+"""The language a book prints its own words in.
+
+A book's text is the author's; the words the book adds around it -- the
+Contents page, the headings of the back pages, "Chapter 3", a standard
+copyright notice and its date -- are set in the book's language. That is
+its style's ``language``, or with "auto" (the default) the interface
+language the author exports from. Every export and the Read view
+(web/manuscript-text.js `bookWords`) print the same words, all from the
+interface catalogue (tools/localisation/messages.tsv).
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from typing import Any, Mapping
+
+from ..ui_text import LANGUAGES, Text, language, say
+
+#: The style's choices: "auto" follows the interface language.
+BOOK_LANGUAGES = ("auto",) + LANGUAGES
+
+#: A chapter title that already names itself ("Chapter 9", "Prologue") in
+#: any of the book languages is printed without a number before it.
+NAMED_CHAPTER_RE = re.compile(
+    r"^(chapter|prologue|epilogue|kapitel|prolog|epilog|chapitre|épilogue|cap[ií]tulo|"
+    r"pr[oó]logo|ep[ií]logo|rozdzia[lł])\b", re.I)
+
+_MONTHS = ("{day} January {year}", "{day} February {year}", "{day} March {year}",
+           "{day} April {year}", "{day} May {year}", "{day} June {year}", "{day} July {year}",
+           "{day} August {year}", "{day} September {year}", "{day} October {year}",
+           "{day} November {year}", "{day} December {year}")
+
+
+def book_language(style: Mapping[str, Any], interface: Any = None) -> str:
+    """The language code the book prints in: its own choice, else ``interface``."""
+    chosen = str(style.get("language") or "auto")
+    return language(interface) if chosen not in LANGUAGES else chosen
+
+
+def words(key: str, code: str, **values: Any) -> str:
+    """One of the book's own words in language ``code``."""
+    return say(Text(key, **values), code)
+
+
+def chapter_heading(title: str, number: int, code: str) -> str:
+    """A numbered chapter's heading: "Chapter 3: The Ford", in ``code``."""
+    if NAMED_CHAPTER_RE.match(title):
+        return title
+    return words("Chapter {number}: {title}", code, number=number, title=title)
+
+
+def long_date(when: time.struct_time, code: str) -> str:
+    """A date as a book prints it: "11 November 2026", "11. November 2026"…"""
+    return words(_MONTHS[when.tm_mon - 1], code, day=when.tm_mday, year=when.tm_year)
+
+
+def copyright_text(style: Mapping[str, Any], code: str, when: time.struct_time | None = None) -> str:
+    """The copyright page: the standard notice when the book asks for it,
+    then the author's own lines."""
+    own = str(style.get("copyright") or "").strip()
+    if not style.get("copyright_notice"):
+        return own
+    when = when or time.localtime()
+    author = str(style.get("author") or "").strip()
+    first = (words("Copyright © {year} {author}", code, year=when.tm_year, author=author) if author
+             else words("Copyright © {year}", code, year=when.tm_year))
+    notice = "\n\n".join((
+        first + "\n" + words("All rights reserved.", code),
+        words("No part of this book may be reproduced in any form without the author’s written "
+              "permission, except for brief quotations in a review.", code),
+        words("This is a work of fiction. Names, characters, places and events are the author’s "
+              "invention; any likeness to real people or events is coincidental.", code),
+        words("This edition: {date}", code, date=long_date(when, code)),
+    ))
+    return notice + ("\n\n" + own if own else "")

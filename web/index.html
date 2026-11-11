@@ -7655,6 +7655,17 @@
                     <fieldset class="manuscript-style-group manuscript-matter-fields">
                       <legend data-i18n="Front and back matter">Front and back matter</legend>
                       <p class="manuscript-side-lead" data-i18n="Pages around the chapters in Read book, Print/PDF, Word, web page, EPUB and Markdown. Leave a page empty to leave it out.">Pages around the chapters in Read book, Print/PDF, Word, web page, EPUB and Markdown. Leave a page empty to leave it out.</p>
+                      <label title="The language of the words the book adds: Contents, chapter labels, the back pages' headings and the copyright notice, in Read, Print and every export" data-i18n-attrs="title"><span data-i18n="Book language">Book language</span>
+                        <select data-style-key="language">
+                          <option value="auto" data-i18n="The app’s language">The app’s language</option>
+                          <option value="en" lang="en">English</option>
+                          <option value="de" lang="de">Deutsch</option>
+                          <option value="fr" lang="fr">Français</option>
+                          <option value="es" lang="es">Español</option>
+                          <option value="pt" lang="pt">Português</option>
+                          <option value="pl" lang="pl">Polski</option>
+                        </select></label>
+                      <label class="manuscript-side-check" title="Prints the copyright line, all rights reserved, a fiction notice and this edition's date above your own copyright lines" data-i18n-attrs="title"><input type="checkbox" data-style-key="copyright_notice"> <span data-i18n="Standard copyright notice">Standard copyright notice</span></label>
                       <label><span data-i18n="Copyright page">Copyright page</span><textarea data-style-key="copyright" rows="3" maxlength="4000" placeholder="© Year Your Name. All rights reserved." data-i18n-attrs="placeholder"></textarea></label>
                       <label><span data-i18n="Dedication">Dedication</span><textarea data-style-key="dedication" rows="2" maxlength="4000" placeholder="For…" data-i18n-attrs="placeholder"></textarea></label>
                       <label class="manuscript-side-check"><input type="checkbox" data-style-key="contents_page"> <span data-i18n="Contents page">Contents page</span></label>

@@ -79,6 +79,7 @@
     line_height: '1.65', measure: 'normal', paragraphs: 'spaced', page_margin: 'normal', header: 'author-title',
     footer: 'page', page_size: 'letter', page_gutter: 'none', keep_lines: '2', chapter_numbers: true, opening: 'plain', scene_break: 'stars',
     copyright: '', dedication: '', acknowledgements: '', about_author: '', contents_page: false,
+    copyright_notice: false, language: 'auto',
     ...Design.defaults,
   });
   /* Front and back matter pages, in print order (world/manuscript/base.py
@@ -432,11 +433,58 @@
     return { text, figures };
   }
 
-  function chapterHeading(row, index, style) {
+  /* The words a book adds around its text -- Contents, "Chapter 3", the
+     back pages' headings, the standard copyright notice -- are set in the
+     book's language (world/manuscript/book_language.py is the same rule):
+     its style's `language`, or with "auto" the interface language. `say`
+     is that language's translator (AtlasInterfaceLanguage translator());
+     without one the words stay English. */
+  const BOOK_LANGUAGES = Object.freeze(['en', 'de', 'fr', 'es', 'pt', 'pl']);
+  const english = (key, values = {}) => String(key).replace(/\{(\w+)\}/g,
+    (match, name) => (name in values ? String(values[name]) : match));
+  // A title that already names itself in any book language takes no number.
+  const NAMED_CHAPTER_RE = /^(chapter|prologue|epilogue|kapitel|prolog|epilog|chapitre|épilogue|cap[ií]tulo|pr[oó]logo|ep[ií]logo|rozdzia[lł])(?![\p{L}\p{N}_])/iu;
+  const MONTH_KEYS = Object.freeze(['{day} January {year}', '{day} February {year}', '{day} March {year}',
+    '{day} April {year}', '{day} May {year}', '{day} June {year}', '{day} July {year}', '{day} August {year}',
+    '{day} September {year}', '{day} October {year}', '{day} November {year}', '{day} December {year}']);
+
+  function bookLanguage(style, interfaceLanguage) {
+    const chosen = String(style?.language || 'auto');
+    if (BOOK_LANGUAGES.includes(chosen)) return chosen;
+    return BOOK_LANGUAGES.includes(interfaceLanguage) ? interfaceLanguage : 'en';
+  }
+
+  function longDate(date, say = english) {
+    return say(MONTH_KEYS[date.getMonth()], { day: date.getDate(), year: date.getFullYear() });
+  }
+
+  /* The copyright page: the standard notice when the book asks for it,
+     then the author's own lines. */
+  function copyrightText(style, say = english, date = new Date()) {
+    const own = String(style?.copyright || '').trim();
+    if (!style?.copyright_notice) return own;
+    const author = String(style.author || '').trim();
+    const year = date.getFullYear();
+    const first = author ? say('Copyright © {year} {author}', { year, author }) : say('Copyright © {year}', { year });
+    const notice = [
+      `${first}\n${say('All rights reserved.')}`,
+      say('No part of this book may be reproduced in any form without the author’s written permission, except for brief quotations in a review.'),
+      say('This is a work of fiction. Names, characters, places and events are the author’s invention; any likeness to real people or events is coincidental.'),
+      say('This edition: {date}', { date: longDate(date, say) }),
+    ].join('\n\n');
+    return own ? `${notice}\n\n${own}` : notice;
+  }
+
+  /* One matter page's text as it prints ("" leaves the page out). */
+  function matterText(style, key, say = english) {
+    return key === 'copyright' ? copyrightText(style, say) : String(style?.[key] || '').trim();
+  }
+
+  function chapterHeading(row, index, style, say = english) {
     const title = String(row?.title || '');
     if (!style?.chapter_numbers) return title;
-    if (/^(chapter|prologue|epilogue)\b/i.test(title)) return title;
-    return `Chapter ${index + 1}: ${title}`;
+    if (NAMED_CHAPTER_RE.test(title)) return title;
+    return say('Chapter {number}: {title}', { number: index + 1, title });
   }
 
   /* The Read view and every export print the chapter's title above its
@@ -477,7 +525,7 @@
     return { lastDay, lastHour };
   }
 
-  function printStyles(book, style) {
+  function printStyles(book, style, say = english) {
     style = { ...STYLE_DEFAULTS, ...style };
     const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.letter;
     const margin = PAGE_MARGINS[style.page_margin] || PAGE_MARGINS.normal;
@@ -502,7 +550,7 @@
     const rules = [page('atlas-ms-title', 'none', 'none', `counter-increment: page ${start - 1};`),
       page('atlas-ms-matter', 'none', 'none', 'counter-increment: page 0;')];
     book.chapters.forEach((row, index) => {
-      const chapter = chapterHeading(row, index, style);
+      const chapter = chapterHeading(row, index, style, say);
       const values = runningText(book, style, chapter);
       rules.push(page(`atlas-ms-${index}`, values.header ? content(values.header) : 'none', values.footer ? content(values.footer) : 'none'));
     });
@@ -522,7 +570,7 @@
      first chapter page reads the book's "start at" number. */
   function frontPageNames(book, style) {
     style = { ...STYLE_DEFAULTS, ...style };
-    const count = MATTER_PAGES.filter(([key, , place]) => place === 'front' && String(style[key] || '').trim()).length
+    const count = MATTER_PAGES.filter(([key, , place]) => place === 'front' && matterText(style, key)).length
       + (style.contents_page && book?.chapters?.length ? 1 : 0);
     return Array.from({ length: count }, (_, index) => (
       index === 0 && !style.cover_enabled ? 'atlas-ms-title' : 'atlas-ms-matter'));
@@ -569,6 +617,11 @@
     moveInOrder,
     printStyles,
     frontPageNames,
+    bookLanguage,
+    copyrightText,
+    matterText,
+    longDate,
+    BOOK_LANGUAGES,
     runningText,
     chapterHeading,
     withoutTitleHeading,

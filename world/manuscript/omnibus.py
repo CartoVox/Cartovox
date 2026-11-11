@@ -13,6 +13,7 @@ from typing import Any
 
 from .base import EXPORT_DIR, MANIFEST_NAME, ManuscriptError
 from .storage import _book_dir, _load_manifest, clean_title
+from .book_language import book_language, words
 from .figures import figure_file, is_figure_path
 from .export import _book_pages, _book_docx, _book_markdown, _book_html, _book_epub
 
@@ -31,7 +32,8 @@ def _fingerprint(folder, manifest):
     return result
 
 
-def export_omnibus(world_dir: str, books: Any, fmt: Any, title: Any = 'Omnibus') -> dict[str, Any]:
+def export_omnibus(world_dir: str, books: Any, fmt: Any, title: Any = 'Omnibus',
+                   lang: Any = None) -> dict[str, Any]:
     """Export the caller's book order; abort if any selected source changes."""
     form = str(fmt).strip().lower()
     if form not in OMNIBUS_FORMATS:
@@ -57,13 +59,17 @@ def export_omnibus(world_dir: str, books: Any, fmt: Any, title: Any = 'Omnibus')
         fingerprint = _fingerprint(folder, manifest)
         if fingerprint[MANIFEST_NAME] != manifest_sha:
             raise ManuscriptError('A selected book changed during export. Save and export again.')
-        chapters = _book_pages(folder, manifest)
+        # The collection prints its own words in the first book's language.
+        if number == 1:
+            code = book_language(manifest['style'], lang)
+        chapters = _book_pages(folder, {**manifest, 'style': {**manifest['style'], 'language': code}})
         if not chapters:
             raise ManuscriptError(f'“{manifest["title"]}” has no chapters to export')
         sources.append((folder, manifest, fingerprint))
         metadata.append({'id': str(book_id), 'manifest': manifest, 'source_sha256': fingerprint})
         front = '\n\n'.join(str(manifest['style'].get(key) or '') for key in ('subtitle', 'author')).strip()
-        pages.append({'source': f'{book_id}/book', 'title': f'Book {number}: {manifest["title"]}', 'markdown': front + '\n'})
+        pages.append({'source': f'{book_id}/book', 'markdown': front + '\n',
+                      'title': words('Book {number}: {title}', code, number=number, title=manifest['title'])})
         for chapter, page in zip(manifest['chapters'], chapters):
             pages.append({**page, 'source': f'{book_id}/{page["source"]}',
                           'title': f'{manifest["title"]} — {page["title"]}'})
@@ -77,7 +83,7 @@ def export_omnibus(world_dir: str, books: Any, fmt: Any, title: Any = 'Omnibus')
                     figure_shas[figure] = hashlib.sha256(data).hexdigest()
     # The first book's copyright page and author note serve the collection;
     # its dedication and thanks belong to that book alone.
-    combined = {'title': title, 'style': {**sources[0][1]['style'], 'chapter_numbers': False,
+    combined = {'title': title, 'style': {**sources[0][1]['style'], 'chapter_numbers': False, 'language': code,
                                         'subtitle': '', 'author': '',
                                         'dedication': '', 'acknowledgements': ''}}
     record = json.dumps({'format': 'cartovox-omnibus-v1', 'title': title, 'books': metadata,

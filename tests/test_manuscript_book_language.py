@@ -1,0 +1,115 @@
+"""A book's own words -- Contents, chapter labels, back-page headings, the
+standard copyright notice and its date -- print in the book's language."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import time
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from world.manuscript import create_book, create_chapter, export_book, set_book_style
+from world.manuscript.base import ManuscriptError
+from world.manuscript.book_language import book_language, chapter_heading, copyright_text, long_date
+from world.manuscript.omnibus import export_omnibus
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE = shutil.which("node")
+DAY = time.strptime("2026-11-11", "%Y-%m-%d")
+
+
+def _book(tmp_path: Path, **style) -> str:
+    world = tmp_path / "world"
+    (world / "codex").mkdir(parents=True)
+    (world / "world_summary.json").write_text('{"name": "Test"}', encoding="utf-8")
+    (world / "world_lore.json").write_text('{"realms": []}', encoding="utf-8")
+    create_book(str(world), "Book")
+    create_chapter(str(world), "Book", "The Ford", markdown="The road ran north.\n")
+    create_chapter(str(world), "Book", "Prolog", markdown="Morning came grey.\n")
+    set_book_style(str(world), "Book", {"chapter_numbers": True, "contents_page": True, "author": "Ana Vel",
+                                        "acknowledgements": "Thanks.", "about_author": "Ana writes.", **style})
+    return str(world)
+
+
+def test_auto_follows_the_interface_and_a_chosen_language_wins():
+    assert book_language({"language": "auto"}, "de") == "de"
+    assert book_language({"language": "auto"}, "xx") == "en"
+    assert book_language({"language": "pl"}, "de") == "pl"
+    from world.manuscript.storage import normalise_style
+    with pytest.raises(ManuscriptError):
+        normalise_style({"language": "klingon"})
+
+
+def test_chapter_labels_and_dates_in_each_language():
+    assert chapter_heading("The Ford", 3, "de") == "Kapitel 3: The Ford"
+    assert chapter_heading("The Ford", 3, "fr") == "Chapitre 3 : The Ford"
+    assert chapter_heading("Rozdział pierwszy", 1, "pl") == "Rozdział pierwszy"
+    assert long_date(DAY, "de") == "11. November 2026"
+    assert long_date(DAY, "es") == "11 de noviembre de 2026"
+    assert long_date(DAY, "pl") == "11 listopada 2026"
+    notice = copyright_text({"copyright_notice": True, "author": "Ana Vel", "copyright": "ISBN 1"}, "fr", DAY)
+    assert notice.startswith("© Ana Vel, 2026\nTous droits réservés.")
+    assert "Cette édition : 11 novembre 2026" in notice and notice.endswith("ISBN 1")
+    assert copyright_text({"copyright": "Mine"}, "de", DAY) == "Mine"
+
+
+def test_every_export_prints_the_book_words_in_its_language(tmp_path):
+    world = _book(tmp_path, language="de", copyright_notice=True)
+    with zipfile.ZipFile(export_book(world, "Book", "docx", lang="fr")["path"]) as bundle:
+        document = bundle.read("word/document.xml").decode("utf-8")
+    assert ">Inhalt<" in document and "Kapitel 1: The Ford" in document
+    assert ">Prolog<" in document and "Kapitel 2" not in document
+    assert "Alle Rechte vorbehalten." in document and ">Danksagung<" in document and "Über den Autor" in document
+    markdown = Path(export_book(world, "Book", "markdown")["path"]).read_text(encoding="utf-8")
+    assert "von Ana Vel" in markdown and "## Inhalt" in markdown and "## Kapitel 1: The Ford" in markdown
+    page = Path(export_book(world, "Book", "html")["path"]).read_text(encoding="utf-8")
+    assert '<html lang="de">' in page and "<h2>Inhalt</h2>" in page
+    with zipfile.ZipFile(export_book(world, "Book", "epub")["path"]) as bundle:
+        opf = bundle.read("OEBPS/content.opf").decode("utf-8")
+        chapter = bundle.read("OEBPS/chapter-001.xhtml").decode("utf-8")
+    assert "<dc:language>de</dc:language>" in opf and 'xml:lang="de"' in chapter
+    assert "Kapitel 1: The Ford" in chapter
+
+
+def test_the_app_language_is_the_default(tmp_path):
+    world = _book(tmp_path)
+    markdown = Path(export_book(world, "Book", "markdown", lang="es")["path"]).read_text(encoding="utf-8")
+    assert "## Índice" in markdown and "Capítulo 1: The Ford" in markdown and "## Agradecimientos" in markdown
+    english = Path(export_book(world, "Book", "markdown")["path"]).read_text(encoding="utf-8")
+    assert "## Contents" in english and "## Chapter 1: The Ford" in english
+
+
+def test_an_omnibus_labels_its_books_in_the_first_book_language(tmp_path):
+    world = _book(tmp_path, language="pt")
+    from world.manuscript import list_manuscript
+    book_id = list_manuscript(world)["books"][0]["id"]
+    path = export_omnibus(world, [book_id], "markdown", "Saga", lang="de")["path"]
+    text = Path(path).read_text(encoding="utf-8")
+    assert "Livro 1: Book" in text and "Capítulo 1: The Ford" in text
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_read_view_words_match_the_exports():
+    catalogue = json.loads((ROOT / "web" / "locales" / "pl.json").read_text(encoding="utf-8"))["messages"]
+    wanted = ("Chapter {number}: {title}", "All rights reserved.", "This edition: {date}", "{day} November {year}")
+    messages = json.dumps({key: catalogue[key] for key in wanted})
+    script = f"""
+        const T = require({json.dumps((ROOT / 'web' / 'manuscript-text.js').as_posix())});
+        const messages = {messages};
+        const say = (key, values = {{}}) => (messages[key] || key).replace(/\\{{(\\w+)\\}}/g, (m, n) => String(values[n]));
+        const style = {{ chapter_numbers: true, copyright_notice: true, author: 'Ana', language: 'pl' }};
+        console.log(JSON.stringify({{
+          code: T.bookLanguage(style, 'de'), auto: T.bookLanguage({{ language: 'auto' }}, 'fr'),
+          heading: T.chapterHeading({{ title: 'Brod' }}, 2, style, say),
+          named: T.chapterHeading({{ title: 'Epilog' }}, 2, style, say),
+          notice: T.copyrightText(style, say, new Date(2026, 10, 11)),
+        }}));
+    """
+    out = json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert out["code"] == "pl" and out["auto"] == "fr"
+    assert out["heading"] == "Rozdział 3: Brod" and out["named"] == "Epilog"
+    assert "Wszelkie prawa zastrzeżone." in out["notice"] and "11 listopada 2026" in out["notice"]

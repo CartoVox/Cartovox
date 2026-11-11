@@ -27,6 +27,7 @@ from .base import (
 from ..sheet_files import png_bytes, png_name
 from ..writing_interchange import INLINE_MARKDOWN_RE, inline_markdown
 from .figures import figure_file, figure_options, is_figure_path
+from .book_language import book_language, chapter_heading, copyright_text, words
 from . import storage
 from .storage import _book_dir, _inside, _load_manifest, _novels_root
 
@@ -96,7 +97,7 @@ def _book_pages(book_dir: str, manifest: dict[str, Any]) -> list[dict[str, Any]]
         text = storage._read_text(path)
         title = row["title"]
         if manifest["style"].get("chapter_numbers"):
-            title = f"Chapter {index}: {title}" if not re.match(r"^(chapter|prologue|epilogue)\b", title, re.I) else title
+            title = chapter_heading(title, index, book_language(manifest["style"]))
         text = without_title_heading(text.strip(), (row["title"], title))
         pages.append({"source": f"{row['file']}.md", "title": title, "markdown": text.strip() + "\n"})
     return pages
@@ -138,9 +139,17 @@ def _docx_ornament(mark: str = "* * *") -> str:
 
 def _matter(style: dict[str, Any], where: str) -> list[tuple[str, str, str]]:
     """The book's front or back matter pages that have text, in print order:
-    (field, heading, text). The front pages carry no heading."""
-    return [(key, heading, str(style.get(key) or "").strip()) for key, heading, place in MATTER_PAGES
-            if place == where and str(style.get(key) or "").strip()]
+    (field, heading, text), the headings in the book's language. The front
+    pages carry no heading; the copyright page may carry the standard notice."""
+    code = book_language(style)
+    rows = []
+    for key, heading, place in MATTER_PAGES:
+        if place != where:
+            continue
+        text = copyright_text(style, code) if key == "copyright" else str(style.get(key) or "").strip()
+        if text:
+            rows.append((key, words(heading, code) if heading else "", text))
+    return rows
 
 
 def _matter_blocks(text: str) -> list[list[str]]:
@@ -156,10 +165,11 @@ def _matter_html(key: str, heading: str, text: str) -> str:
     return f'<section class="matter matter-{key.replace("_", "-")}">{title}{body}</section>'
 
 
-def _contents_html(pages: list[dict[str, Any]], href) -> str:
+def _contents_html(pages: list[dict[str, Any]], href, code: str = "en") -> str:
     rows = "".join(f'<li><a href="{href(index)}">{html.escape(page["title"], quote=False)}</a></li>'
                    for index, page in enumerate(pages, 1))
-    return f'<nav class="matter matter-contents"><h2>Contents</h2><ol>{rows}</ol></nav>'
+    heading = html.escape(words("Contents", code), quote=False)
+    return f'<nav class="matter matter-contents"><h2>{heading}</h2><ol>{rows}</ol></nav>'
 
 
 #: A chapter's first words: optional opening quotes, then up to four words
@@ -379,7 +389,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
             matter_paragraphs(text, '<w:spacing w:after="160"/>')
     if style.get("contents_page") and pages:
         front_pages.append(len(body))
-        body.append(_docx_para("Contents", "Heading1", f'<w:jc w:val="{style.get("heading_align", "center")}"/>'))
+        body.append(_docx_para(words("Contents", book_language(style)), "Heading1", f'<w:jc w:val="{style.get("heading_align", "center")}"/>'))
         for page in pages:
             body.append(_docx_para(page["title"], "", '<w:spacing w:after="120"/>'))
     # Each front page after the cover (or after the first, with no cover)
@@ -624,12 +634,13 @@ def _book_markdown(manifest: dict[str, Any], pages: Iterable[dict[str, Any]]) ->
     parts = [f"# {manifest['title']}"]
     if style.get("subtitle"):
         parts.append(f"*{style['subtitle']}*")
+    code = book_language(style)
     if style.get("author"):
-        parts.append(f"by {style['author']}")
+        parts.append(words("by {author}", code, author=style["author"]))
     for _key, _heading, text in _matter(style, "front"):
         parts.extend(["", text])
     if style.get("contents_page") and pages:
-        parts.extend(["", "## Contents", ""] + [f"{index}. {page['title']}" for index, page in enumerate(pages, 1)])
+        parts.extend(["", "## " + words("Contents", code), ""] + [f"{index}. {page['title']}" for index, page in enumerate(pages, 1)])
     for page in pages:
         parts.append("")
         parts.append(f"## {page['title']}")
@@ -840,8 +851,10 @@ def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_
     head = [f'<h1 class="book">{title}</h1>']
     if style.get("subtitle"):
         head.append(f'<p class="author">{html.escape(style["subtitle"], quote=False)}</p>')
+    code = book_language(style)
     if style.get("author"):
-        head.append(f'<p class="author">by {html.escape(style["author"], quote=False)}</p>')
+        byline = words("by {author}", code, author=style["author"])
+        head.append(f'<p class="author">{html.escape(byline, quote=False)}</p>')
     sections = []
     figures: list[str] = []
     mark = SCENE_BREAK_MARKS.get(style.get("scene_break"), "* * *")
@@ -849,15 +862,16 @@ def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_
     pages = list(pages)
     head.extend(_matter_html(*row) for row in _matter(style, "front"))
     if style.get("contents_page") and pages:
-        head.append(_contents_html(pages, lambda index: f"#chapter-{index}"))
+        head.append(_contents_html(pages, lambda index: f"#chapter-{index}", code))
     for index, page in enumerate(pages, 1):
         body, used = _chapter_html(page["markdown"], image_prefix, f"c{index}", mark)
         figures.extend(used)
-        chapter_title = html.escape(page["title"], quote=False)
-        if style.get("chapter_numbers", True) and not re.match(r"^(chapter|prologue|epilogue)\b", page["title"], re.I):
-            chapter_title = f"Chapter {index}: {chapter_title}"
+        chapter_title = page["title"]
+        if style.get("chapter_numbers", True):
+            chapter_title = chapter_heading(chapter_title, index, code)
+        chapter_title = html.escape(chapter_title, quote=False)
         sections.append(f'<section class="chapter opening-{opening}" id="chapter-{index}"><h2>{chapter_title}</h2>\n{body}\n</section>')
-    document = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"/>'
+    document = (f'<!DOCTYPE html>\n<html lang="{code}"><head><meta charset="utf-8"/>'
                 f'<title>{title}</title><style>{BOOK_CSS}</style></head><body>\n'
                 + "\n".join(head) + "\n" + "\n".join(sections)
                 + "".join("\n" + _matter_html(*row) for row in _matter(style, "back"))
@@ -872,6 +886,9 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
     title = html.escape(manifest["title"], quote=False)
     author = html.escape(style.get("author") or "", quote=False)
     book_id = "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, "atlas:" + manifest["title"]))
+    code = book_language(style)
+    opens = (f'<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" '
+             f'lang="{code}" xml:lang="{code}"><head>')
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
@@ -885,7 +902,7 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
         def xhtml(name, page_title, body):
             archive.writestr(f"OEBPS/{name}", (
                 '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
-                '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head>'
+                + opens +
                 f'<title>{page_title}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>'
                 f'<body>{body}</body></html>\n'), compress_type=zipfile.ZIP_DEFLATED)
             ident = name.rsplit(".", 1)[0]
@@ -922,13 +939,14 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
             # Every figure goes into the book as PNG, whatever the world keeps.
             for path in set(used):
                 body = body.replace(f'"images/{path}"', f'"images/{png_name(path)}"')
-            chapter_title = html.escape(page["title"], quote=False)
-            if style.get("chapter_numbers", True) and not re.match(r"^(chapter|prologue|epilogue)\b", page["title"], re.I):
-                chapter_title = f"Chapter {index}: {chapter_title}"
+            chapter_title = page["title"]
+            if style.get("chapter_numbers", True):
+                chapter_title = chapter_heading(chapter_title, index, code)
+            chapter_title = html.escape(chapter_title, quote=False)
             name = f"chapter-{index:03d}.xhtml"
             archive.writestr(f"OEBPS/{name}", (
                 '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
-                '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head>'
+                + opens +
                 f'<title>{chapter_title}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>'
                 f'<body><section class="chapter opening-{opening}" epub:type="chapter"><h2>{chapter_title}</h2>\n{body}\n</section></body></html>\n'),
                 compress_type=zipfile.ZIP_DEFLATED)
@@ -953,7 +971,7 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
             items.append(f'<item id="img{len(seen)}" href="images/{png_name(path)}" media-type="image/png"/>')
         archive.writestr("OEBPS/nav.xhtml", (
             '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
-            '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head>'
+            + opens + f'<title>{html.escape(words("Contents", code), quote=False)}</title></head>'
             f'<body><nav epub:type="toc" id="toc"><h1>{title}</h1><ol>' + "".join(nav) + '</ol></nav></body></html>\n'),
             compress_type=zipfile.ZIP_DEFLATED)
         archive.writestr("OEBPS/content.opf", (
@@ -962,7 +980,7 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
             '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
             f'<dc:identifier id="bookid">{book_id}</dc:identifier><dc:title>{title}</dc:title>'
             + (f'<dc:creator>{author}</dc:creator>' if author else "") +
-            '<dc:language>en</dc:language>'
+            f'<dc:language>{code}</dc:language>'
             f'<meta property="dcterms:modified">{time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}</meta></metadata>'
             '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
             '<item id="css" href="style.css" media-type="text/css"/>' + "".join(items) + '</manifest>'
@@ -971,12 +989,15 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
     return buffer.getvalue()
 
 
-def export_book(world_dir: str, book: Any, fmt: Any, preset: Any = None) -> dict[str, Any]:
+def export_book(world_dir: str, book: Any, fmt: Any, preset: Any = None,
+                lang: Any = None) -> dict[str, Any]:
     """The book in chapter order as one document, kept under renders/.
 
     With a `preset` (presets.py) the book is set by the preset's style laid
     over its own, in the preset's format, and the file is named for it; the
-    book's saved style is not touched.
+    book's saved style is not touched. `lang` is the interface language the
+    author exports from: the book's own words follow it unless the book
+    names a language of its own.
     """
     from ..writing_interchange import _combined_rtf, _opml
 
@@ -992,6 +1013,7 @@ def export_book(world_dir: str, book: Any, fmt: Any, preset: Any = None) -> dict
         fmt = fmt or chosen["format"]
         manifest["style"] = normalise_style(chosen["style"], base=manifest["style"])
         stem = f"{stem}-{slug(chosen['name'])}"
+    manifest["style"] = {**manifest["style"], "language": book_language(manifest["style"], lang)}
     form = str(fmt or "").strip().lower()
     if form not in EXPORT_FORMATS:
         raise ManuscriptError("Export format must be one of " + ", ".join(EXPORT_FORMATS))

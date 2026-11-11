@@ -73,18 +73,29 @@
       if(node.nodeType===1) apply(node);
       node.querySelectorAll?.('[data-i18n], [data-i18n-attrs]').forEach(apply);
     }
+    function load(chosen) {
+      if(!cache.has(chosen)) cache.set(chosen,(async()=>{
+        const response=await win.fetch('/locales/'+chosen+'.json');
+        if(!response.ok) throw Error('Interface language could not load');
+        const source=await response.text();if(source.length>2*1024*1024) throw Error('Interface catalog is too large');
+        return catalog(JSON.parse(source),chosen);
+      })());
+      return cache.get(chosen);
+    }
+    // Another language's messages, for text set in a language of its own
+    // (a book's Contents and chapter labels): English when it cannot load.
+    async function translator(value) {
+      const chosen=normalize(value);
+      let loaded=Object.freeze(Object.create(null));
+      if(chosen!=='en') {try{loaded=await load(chosen);}catch(_){cache.delete(chosen);}}
+      return (key,values)=>message(loaded,key,values);
+    }
     async function set(value) {
       const chosen=normalize(value),ticket=++generation;
       desired=chosen;
       let loaded=Object.freeze(Object.create(null)),failed=false;
       if(chosen!=='en') {
-        if(!cache.has(chosen)) cache.set(chosen,(async()=>{
-          const response=await win.fetch('/locales/'+chosen+'.json');
-          if(!response.ok) throw Error('Interface language could not load');
-          const source=await response.text();if(source.length>2*1024*1024) throw Error('Interface catalog is too large');
-          return catalog(JSON.parse(source),chosen);
-        })());
-        try{loaded=await cache.get(chosen);}catch(_){cache.delete(chosen);failed=true;}
+        try{loaded=await load(chosen);}catch(_){cache.delete(chosen);failed=true;}
       }
       if(ticket!==generation) return;
       if(!failed && chosen!=='en') history.set(chosen,loaded);
@@ -130,7 +141,7 @@
       };
       json.atlasSaysErrors=true;win.Response.prototype.json=json;
     }
-    const api=Object.freeze({set,t:(key,values)=>message(messages,key,values),language:()=>language});
+    const api=Object.freeze({set,t:(key,values)=>message(messages,key,values),language:()=>language,translator});
     win.__atlasInterfaceLanguage=api;void set(read());return api;
   }
   // Text a script renders (a status line, an option, a count): the active

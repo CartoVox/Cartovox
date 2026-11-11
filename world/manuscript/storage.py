@@ -375,7 +375,7 @@ def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[s
         if size < MIN_FONT_SIZE or size > MAX_FONT_SIZE:
             raise ManuscriptError(f"Font size must be between {MIN_FONT_SIZE} and {MAX_FONT_SIZE}")
         style["font_size"] = size
-    for key in ("chapter_numbers", "cover_enabled", "contents_page"):
+    for key in ("chapter_numbers", "cover_enabled", "contents_page", "copyright_notice"):
         if key in incoming:
             style[key] = bool(incoming.get(key))
     # Matter pages keep their line breaks: a copyright page is several short

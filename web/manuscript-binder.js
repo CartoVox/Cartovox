@@ -34,6 +34,9 @@
     const setStatus = (...args) => hub.setStatus(...args);
     const render = (...args) => hub.render(...args);
     const buildReadView = (...args) => hub.buildReadView(...args);
+    // The interface language an export is made from: a book whose language
+    // is "the app's language" prints its own words in it.
+    const uiLanguage = () => globalThis.__atlasInterfaceLanguage?.language?.() || 'en';
 
     // ------------------------------------------------------------------
     // Books
@@ -597,6 +600,7 @@
         if (!title || !await flush() || view.worldId !== worldId) return null;
         const url = manuscriptUrl(worldId, '/export', {
           books: JSON.stringify(numbers.map(number => books[number - 1].id)), format: format.slice(8), title,
+          lang: uiLanguage(),
         });
         openExternal(url, '_blank');
         return url;
@@ -610,7 +614,7 @@
       }
       if (format.startsWith('preset:')) return exportWithPreset(format.slice(7));
       if (!await flush() || view.worldId !== worldId || currentBook()?.id !== book.id) return null;
-      const url = manuscriptUrl(worldId, '/export', { book: book.id, format });
+      const url = manuscriptUrl(worldId, '/export', { book: book.id, format, lang: uiLanguage() });
       // Fetched like every other export, so the wait shows a held notice
       // and ends with "Saved …" rather than a silent navigation.
       openExternal(url, '_blank');
@@ -626,7 +630,7 @@
       const preset = (book?.export_presets || []).find(row => row.id === id);
       if (!book || !preset || !await flush() || view.worldId !== worldId) return null;
       if (preset.format === 'pdf') return hub.printWithStyle?.(preset.style);
-      const url = manuscriptUrl(worldId, '/export', { book: book.id, preset: preset.id });
+      const url = manuscriptUrl(worldId, '/export', { book: book.id, preset: preset.id, lang: uiLanguage() });
       openExternal(url, '_blank');
       return url;
     }

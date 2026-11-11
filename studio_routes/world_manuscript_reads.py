@@ -239,7 +239,7 @@ def get_manuscript_export(_world_id: str, world_dir: str, query: Query,
             from world.manuscript.omnibus import export_omnibus
             result = export_omnibus(world_dir, query_value(query, "books", ""),
                                     query_value(query, "format", "docx"),
-                                    query_value(query, "title", "Omnibus"))
+                                    query_value(query, "title", "Omnibus"), query_value(query, "lang", ""))
         elif query_value(query, "format", "docx") == "insights-xlsx":
             from world.manuscript.report_files import export_report
             result = export_report(world_dir, query_value(query, "book", ""),
@@ -247,7 +247,8 @@ def get_manuscript_export(_world_id: str, world_dir: str, query: Query,
         else:
             preset = query_value(query, "preset", "")
             result = export_book(world_dir, query_value(query, "book", ""),
-                                 query_value(query, "format", "" if preset else "docx"), preset or None)
+                                 query_value(query, "format", "" if preset else "docx"), preset or None,
+                                 query_value(query, "lang", ""))
     except (OSError, ValueError, KeyError) as exc:
         return _manuscript_error(exc)
     return FileResponse(result["path"], download_name=result["download_name"],

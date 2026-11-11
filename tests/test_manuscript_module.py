@@ -922,7 +922,7 @@ def test_export_waits_for_the_latest_text_and_uses_the_shared_export_download():
     """)
     assert result["earlyExports"] == 0
     assert result["exportEvents"] == [{
-        "url": "/api/worlds/w1/manuscript/export?book=Book&format=docx",
+        "url": "/api/worlds/w1/manuscript/export?book=Book&format=docx&lang=en",
         "target": "_blank", "text": "Export this paragraph and the last sentence",
     }]
 
@@ -1321,7 +1321,7 @@ def test_the_insights_appendix_export_asks_for_a_saved_report_first():
     """)
     assert result["refused"] is None and result["refusedEvents"] == 0
     assert result["announced"] == ["No Insights report saved yet"]
-    assert result["url"] == "/api/worlds/w1/manuscript/export?book=Book&format=docx-insights"
+    assert result["url"] == "/api/worlds/w1/manuscript/export?book=Book&format=docx-insights&lang=en"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

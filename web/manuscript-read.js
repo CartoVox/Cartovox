@@ -14,7 +14,8 @@
   'use strict';
 
   const { wordCount, formatWords, figureSrc, figureEmbeds, styleToCss, printStyles,
-          chapterHeading, withoutTitleHeading, runningText, frontPageNames, PAGE_SIZES, SCENE_BREAK_MARKS, MATTER_PAGES } = Text;
+          chapterHeading, withoutTitleHeading, runningText, frontPageNames, PAGE_SIZES, SCENE_BREAK_MARKS, MATTER_PAGES,
+          bookLanguage, matterText: matterPageText } = Text;
 
   // The reader's language where a catalogue is loaded (web/interface-language.js):
   // the Read view's own words, and the headings of the pages it adds.
@@ -32,6 +33,9 @@
     const flush = (...args) => hub.flush(...args);
 
     let readSequence = 0;
+    // The book's own words (Contents, chapter labels, the back pages'
+    // headings) in the book's language, loaded when the book is read.
+    let bookSay;
     let printRoot = null;
     let printing = false;
 
@@ -185,14 +189,14 @@
 
     /* A front or back matter page: its heading (none for the copyright and
        dedication pages) and its paragraphs with their line breaks kept. */
-    function matterPage(key, heading, text) {
+    function matterPage(key, heading, text, say) {
       const article = document.createElement('article');
       article.className = `manuscript-page manuscript-matter manuscript-matter-${key.replace('_', '-')}`;
       article.style.page = 'atlas-ms-matter';
       if (heading) {
         const title = document.createElement('h2');
         title.className = 'manuscript-page-chapter';
-        title.textContent = t(heading);
+        title.textContent = say ? say(heading) : heading;
         article.appendChild(title);
       }
       for (const block of String(text).split(/\n\s*\n/)) {
@@ -204,13 +208,13 @@
       return article;
     }
 
-    function contentsPage(book, style) {
+    function contentsPage(book, style, say) {
       const article = document.createElement('article');
       article.className = 'manuscript-page manuscript-matter manuscript-matter-contents';
       article.style.page = 'atlas-ms-matter';
       const title = document.createElement('h2');
       title.className = 'manuscript-page-chapter';
-      title.textContent = t('Contents');
+      title.textContent = say ? say('Contents') : 'Contents';
       const list = document.createElement('ol');
       book.chapters.forEach((row, index) => {
         const item = document.createElement('li');
@@ -218,7 +222,7 @@
         link.type = 'button';
         link.className = 'ms-contents-link';
         link.dataset.readJump = row.file;
-        link.textContent = chapterHeading(row, index, style);
+        link.textContent = chapterHeading(row, index, style, say);
         item.appendChild(link);
         list.appendChild(item);
       });
@@ -226,8 +230,16 @@
       return article;
     }
 
-    function matterText(style, where) {
-      return MATTER_PAGES.filter(([key, , place]) => place === where && String(style[key] || '').trim());
+    function matterText(style, where, say) {
+      return MATTER_PAGES.filter(([key, , place]) => place === where && matterPageText(style, key, say));
+    }
+
+    /* The translator for the book's language; English needs none. */
+    async function bookTranslator(style) {
+      const live = globalThis.__atlasInterfaceLanguage;
+      const code = bookLanguage(style, live?.language?.());
+      if (code === 'en' || typeof live?.translator !== 'function') return undefined;
+      return live.translator(code);
     }
 
     async function buildReadView() {
@@ -244,8 +256,9 @@
       const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.letter;
       const css = styleToCss(style);
       let texts;
+      let say;
       try {
-        texts = await chapterTexts(book, worldId);
+        [texts, say] = await Promise.all([chapterTexts(book, worldId), bookTranslator(style)]);
       } catch (error) {
         if (sequence !== readSequence) return false;
         pagesHost.replaceChildren();
@@ -254,6 +267,7 @@
       }
       if (sequence !== readSequence || view.worldId !== worldId || currentBook()?.id !== book.id) return false;
       pagesHost.replaceChildren();
+      bookSay = say;
       setReadDevice(view.readDevice);
       pagesHost.style.setProperty('--ms-page-width', `${size.width}px`);
       pagesHost.style.setProperty('--ms-page-height', `${size.height}px`);
@@ -268,8 +282,8 @@
         pagesHost.appendChild(titlePage);
       }
       const front = [];
-      for (const [key, heading] of matterText(style, 'front')) front.push(matterPage(key, heading, style[key]));
-      if (style.contents_page && book.chapters.length) front.push(contentsPage(book, style));
+      for (const [key, heading] of matterText(style, 'front', say)) front.push(matterPage(key, heading, matterPageText(style, key, say), say));
+      if (style.contents_page && book.chapters.length) front.push(contentsPage(book, style, say));
       const names = frontPageNames(book, style);
       front.forEach((page, index) => { page.style.page = names[index] || 'atlas-ms-matter'; pagesHost.appendChild(page); });
       book.chapters.forEach((row, index) => {
@@ -282,7 +296,7 @@
         article.style.page = `atlas-ms-${index}`;
         const heading = document.createElement('h2');
         heading.className = 'manuscript-page-chapter';
-        heading.textContent = chapterHeading(row, index, style);
+        heading.textContent = chapterHeading(row, index, style, say);
         const running = runningText(book, style, heading.textContent);
         for (const where of ['header', 'footer']) {
           if (!running[where]) continue;
@@ -299,7 +313,7 @@
         article.appendChild(article.querySelector('.ms-running-footer') || document.createTextNode(''));
         pagesHost.appendChild(article);
       });
-      for (const [key, heading] of matterText(style, 'back')) pagesHost.appendChild(matterPage(key, heading, style[key]));
+      for (const [key, heading] of matterText(style, 'back', say)) pagesHost.appendChild(matterPage(key, heading, matterPageText(style, key, say), say));
       if (printButton) printButton.disabled = false;
       if (info) info.textContent = `${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${formatWords(texts.reduce((sum, text) => sum + wordCount(text), 0))} · Print: ${size.label}`;
       return true;
@@ -355,7 +369,7 @@
         delete content.dataset.device;
         printRoot.appendChild(content);
         const rules = document.createElement('style');
-        rules.textContent = printStyles(book, style);
+        rules.textContent = printStyles(book, style, bookSay);
         printRoot.appendChild(rules);
         document.body.appendChild(printRoot);
         await document.fonts?.ready;
