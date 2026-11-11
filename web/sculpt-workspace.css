@@ -461,8 +461,9 @@
   .sculpt-change-outline.is-pulse { animation: none; }
 }
 .sculpt-change-bar {
-  /* Bottom centre, clear of the map's dock and its scale. */
-  position: absolute; left: 50%; bottom: 112px; z-index: 6;
+  /* Bottom centre, clear of the map's dock and its scale: above the bar's
+     home, which a short window lifts over the corner (map-dock.js). */
+  position: absolute; left: 50%; bottom: max(112px, var(--world-dock-clearance, 0px)); z-index: 6;
   transform: translateX(-50%);
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
   gap: var(--space-1) var(--space-2); max-width: calc(100% - 24px);

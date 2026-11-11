@@ -503,6 +503,9 @@
           homeClearance, Math.ceil(hostBox.bottom - hudBox.top) + GAP) : homeClearance;
         layout.style.setProperty(
           '--world-bar-clearance', `${dockClearance}px`);
+        // Where the bar's top stands at home, lifted or not: what floats
+        // over the map's middle (the Sculptor's change bar) stands above it.
+        layout.style.setProperty('--world-dock-clearance', `${homeClearance}px`);
         const previous = layout.style.getPropertyValue?.('--world-readout-clearance');
         layout.style.setProperty(
           '--world-readout-clearance', `${readoutClearance}px`);
