@@ -1,4 +1,155 @@
 # Visible English in web/*.js that is not yet in the interface catalogue
 # (tools/untranslated_english.py). Translate a line and delete it here
 # (--prune-baseline); never add one: new words go through t() or data-i18n.
-
+web/app-settings.html	html-text	. Every map is still made.
+web/app-settings.html	html-text	Essentials tucks the specialist labs and analytical maps behind
+web/index.html	html-attr	placeholder=1. Opened the world 2. Switched to 07 precipitation
+web/index.html	html-attr	placeholder=The Ashen Road
+web/index.html	html-attr	placeholder=Westhaven → Saltmere
+web/index.html	html-attr	placeholder={author} · {chapter}
+web/index.html	html-attr	placeholder={title} · {page}
+web/index.html	html-text	's storms at once, draws isobars and the aurora, and can
+web/index.html	html-text	(a strong start, secrets and clues) and a printable session sheet; tokens carry supplies and forage; board cards carry progress clocks; the
+web/index.html	html-text	(daylight, moons, eclipses and tides) and
+web/index.html	html-text	) sets any preference by name, finds this manual's sections and lists
+web/index.html	html-text	, Archive (Show › Archived brings it back) and
+web/index.html	html-text	, and
+web/index.html	html-text	, and be kept with
+web/index.html	html-text	, and puts a small map on each scene card;
+web/index.html	html-text	, beside New brief, rolls a land shape, a planet, the climate, rainfall, seasons, age, coasts and mountains, and lists what it picked; anything you set yourself
+web/index.html	html-text	, beside the seed on the Build step, copies one line holding the seed, the description and every setting; paste such a code into the description box and CartoVo
+web/index.html	html-text	, every market
+web/index.html	html-text	, hit points typed as -8 or +5, temporary hit points, a Defeated tick, condition chips that count down and group initiative. The
+web/index.html	html-text	, in any season.
+web/index.html	html-text	, its
+web/index.html	html-text	, or
+web/index.html	html-text	, or individual classes; context controls can independently hide rivers and lakes or add a 30 degree grid. Filtering reads saved scientific data and does not ed
+web/index.html	html-text	, preview the real result, then apply palette, linework, lettering, markers and atmosphere as one undoable step.
+web/index.html	html-text	, the preflight reports time, output, and free disk for the exact grid, atlas finish, and selected sheets. It learns from completed builds of the same shape on 
+web/index.html	html-text	. App settings has a search field.
+web/index.html	html-text	. Click a detail below to replace it with prose. These visible markers remain in exports until you resolve them.
+web/index.html	html-text	. Every layer has a blend mode, a paper texture can lie over the sheet, the tilted view can stand names upright under a sky, output sizes include A4 to A2 at 30
+web/index.html	html-text	. Noble houses, towns and provinces bear arms you can redraw, every culture keeps its own calendar and festivals, and family trees export as GEDCOM and the web 
+web/index.html	html-text	. Sky & planet lists the year's eclipses, prints star charts and a planisphere, names the constellations in the world's tongues and sets the world
+web/index.html	html-text	. The Draft tab keeps an
+web/index.html	html-text	. The Journey Lab flies and goes by river boat, and draws how far a traveller gets in so many days, when the news arrives, distance charts and pointcrawls. Hexc
+web/index.html	html-text	. The shelf shows cards or a list, sorts by size on disk, and walks by arrow keys;
+web/index.html	html-text	. The weather, the sky and the Satellite look share one date.
+web/index.html	html-text	; Landmarks adds roadside sites, mines and battlefields; saved views become a
+web/index.html	html-text	; the
+web/index.html	html-text	A Library card's
+web/index.html	html-text	A finished world derives elevation, seasonal climate, glacial history, oceans, rivers, bedrock, soils, resource prospects, biomes, settlements, realms, names, l
+web/index.html	html-text	Before you select
+web/index.html	html-text	Building
+web/index.html	html-text	Choose
+web/index.html	html-text	Click a place for its
+web/index.html	html-text	Click an inspectable map cell to read its elevation, climate, hydrology, glacial legacy, soil, bedrock, biome, realm, and model warnings. Hydrology V2 cells inc
+web/index.html	html-text	Compare with year
+web/index.html	html-text	Deep Time eras draw as Climate, Rock age, Height, Plates or Last shaped by, with a key,
+web/index.html	html-text	Dossiers show where your lore mentions a place and its own Chronicle timeline, with
+web/index.html	html-text	Drag on the map to size it
+web/index.html	html-text	Each session has
+web/index.html	html-text	Every step opens its usual editor. Return to
+web/index.html	html-text	Exports include map images, SVG/GeoJSON vector bundles, GeoTIFF scientific rasters and metadata, STL and OBJ terrain surfaces, markdown worldbooks, realm handbo
+web/index.html	html-text	Follows brush
+web/index.html	html-text	Hard edge
+web/index.html	html-text	Mark a missing name, fact or date as
+web/index.html	html-text	Markdown (.md)
+web/index.html	html-text	Most edits rebuild only the ground they reach, a coast moved a little and ground the last ice age wore included; a new island, joined or split landmasses, an op
+web/index.html	html-text	Need editable paths or a large finished sheet?
+web/index.html	html-text	On rainfall, biome, soil, bedrock, resource, realm, watershed, stream-order, river-permanence, and lake-regime views, the colour key is interactive. Choose
+web/index.html	html-text	Render Studio's map furniture (compass rose, scale bar true at the sheet's centre latitude, cartouche, legend, neatline border and inset locator) comes in sever
+web/index.html	html-text	Search the world, or type
+web/index.html	html-text	The
+web/index.html	html-text	The Manuscript's
+web/index.html	html-text	The Salt Road
+web/index.html	html-text	The Weather panel's year plays
+web/index.html	html-text	The World map names its oceans, seas, continents, ranges, summits, rivers, lakes, deserts and natural regions as you zoom (
+web/index.html	html-text	The World panel keeps character facts that change over the book (and across a series), draws
+web/index.html	html-text	The city builder plans an old town of terraced houses round an irregular market square, trades in their own quarters, harbours with quays and boats, walls that 
+web/index.html	html-text	The command palette (
+web/index.html	html-text	The step bar says where you are: Describe, Candidates, Build.
+web/index.html	html-text	The tabletop's turn order is a combat tracker:
+web/index.html	html-text	Try
+web/index.html	html-text	Turn on
+web/index.html	html-text	Use
+web/index.html	html-text	Use # headings, **bold**, *italics*, > notes and Markdown tables. Snippets insert at the caret without replacing your text. Maps use ![[map.png|Caption]]. Ruleb
+web/index.html	html-text	With a bug report, include the seed, preset, Quick/Full mode and any Advanced Settings overrides;
+web/index.html	html-text	across the equator or the middle meridian, trail the pointer with
+web/index.html	html-text	adds more where the map comes to rest, and
+web/index.html	html-text	and
+web/index.html	html-text	and click anywhere—to open a measured summary and a sharper crop of that area. Change its radius or switch among relief, biome, realm, and rainfall views withou
+web/index.html	html-text	and the
+web/index.html	html-text	another era; the timeline charts the supercontinent cycle, a click asks what the ground is, and Earlier, Later and Kept era step through it.
+web/index.html	html-text	arrows,
+web/index.html	html-text	brush (E) wears new ground older,
+web/index.html	html-text	builds a continent's Fine and Finest detail, or a region's High and Ultra, for just the place on screen, within a disk budget set on its card;
+web/index.html	html-text	can
+web/index.html	html-text	can measure an area, the Planet (or a small locator in the corner) outlines in gold the part on screen, and a saved view brings you back to the same map.
+web/index.html	html-text	can produce labeled sheets, a no-label painting base version, or both versions for the world, continents, and regions. Project names and lore are still generate
+web/index.html	html-text	card gives the weather where the party stands. Every settlement has
+web/index.html	html-text	catches facts out of time, names spelled two ways and festival days.
+web/index.html	html-text	choice says on blank ground).
+web/index.html	html-text	compares fast, safe, balanced, and trade-minded journeys between named places using terrain, roads, realms, rivers, currents, seasons, hazards, and resource pro
+web/index.html	html-text	contains the editable Compendium.
+web/index.html	html-text	cuts a valley and a river along a line, and
+web/index.html	html-text	drawing density on eligible saved-field maps, then
+web/index.html	html-text	draws a
+web/index.html	html-text	draws any look's symbols in pen and ink, and
+web/index.html	html-text	evaluates that one seed, and building it makes the saved world.
+web/index.html	html-text	follows a moon of a giant planet through its whole history.
+web/index.html	html-text	for coarser testing; publication atlas plates can account for much of the total runtime.
+web/index.html	html-text	for exact planet, climate, tectonic, hydrology, civilisation, naming, and output values—or to import a heightfield. Moons added in the planetarium raise tides o
+web/index.html	html-text	for landmasses and oceans and
+web/index.html	html-text	from a close-up when a place needs its own working canvas. The working map remains anchored to the parent world's coordinates and stable feature identities, whi
+web/index.html	html-text	from a marker—or enable
+web/index.html	html-text	holds
+web/index.html	html-text	holds illustrated plates and six curated cartographer reading desks. Each desk gathers the useful available views for a particular task and clearly marks recomm
+web/index.html	html-text	in App settings adds the build details.
+web/index.html	html-text	in story time and a
+web/index.html	html-text	in the chapter.
+web/index.html	html-text	is a planning board with drag and drop, story-structure templates, filters and saved collections, a
+web/index.html	html-text	is always a new search, with a fresh seed; choosing a card does not change what it finds, and
+web/index.html	html-text	is the drawing desk for a finished world. Coordinate the whole sheet with
+web/index.html	html-text	itself, shows the
+web/index.html	html-text	keeps a region safe from later brushes. Before you commit, a rebuild review reports the measured pending changes and the real scope of the run; a comparison dra
+web/index.html	html-text	keeps multiple author profiles with spoiler-safe player layers, visible lore, secret reveals, regional maps and routes. Use presentation mode to show the player
+web/index.html	html-text	keeps the chosen world's seed and plate layout, tries small changes to its coasts and relief, and shows the closest candidates. Each variation keeps its own set
+web/index.html	html-text	keeps the last ten sets. Build combines its large preview, seed and statistics with the output choices and estimates. Open
+web/index.html	html-text	library groups every available terrain, climate, seasonal, wind, water, society, cartographic, atlas, and projection image, including Mercator, Gott double-disk
+web/index.html	html-text	menu holds Rename,
+web/index.html	html-text	names someone the party might meet there; and Scene Studio lays a battle map out
+web/index.html	html-text	numbers the city's sights with a key and an inset plan of its greatest church, and a city exports as a battle map picture for Owlbear Rodeo or Roll20 or as a po
+web/index.html	html-text	of the ground, what a watchtower sees, beacon chains and, on continent and region maps, areas.
+web/index.html	html-text	off
+web/index.html	html-text	opens the shortcut sheet, where map-tool keys can be changed, and
+web/index.html	html-text	or
+web/index.html	html-text	or
+web/index.html	html-text	over the main map to filter and inspect capitals, settlements, ports, places of power, story pins, and passes. Choose
+web/index.html	html-text	removes it again. On these maps the number keys 1 to 9 switch views,
+web/index.html	html-text	reopens committed worlds.
+web/index.html	html-text	rings every coast with water lines.
+web/index.html	html-text	saved realms, regions, rivers, roads and sea lanes: the chooser reads the open world's own masks and route geometry, places names with a hierarchy-aware layout 
+web/index.html	html-text	searches a batch of previews against your brief; nothing is saved. Click a candidate to choose it, or compare two to six side by side. Brief constraints decide 
+web/index.html	html-text	searches it.
+web/index.html	html-text	sets drop caps and scene breaks, front and back matter (copyright notice, contents, dramatis personae, glossary), Parts, the book's language, trims, gutter and 
+web/index.html	html-text	shows only the page.
+web/index.html	html-text	sized to the trim. EPUBs carry the cover, and Read previews printed pages or an e-reader's column.
+web/index.html	html-text	so saved elevation survives regeneration, and
+web/index.html	html-text	splits the map at a divider,
+web/index.html	html-text	switch workspaces. The window's title names the open world and shows a build's progress.
+web/index.html	html-text	tab takes a whole-book target and a finish date; chapters carry a status, colour labels and your own scene fields.
+web/index.html	html-text	that can be imported into another installation. Coastlines and terrain come back in the same way: heightfields, painted maps, GeoJSON outlines, STL and OBJ all 
+web/index.html	html-text	tidies a ragged shore. Story pins can wear one of 42 icons in a colour you pick.
+web/index.html	html-text	to enter a seed without searching:
+web/index.html	html-text	to play full screen or download as one web page.
+web/index.html	html-text	to save the exact view. Higher density reduces zoom blur but interpolates the same simulated cells; it does not add terrain or increase simulation resolution. S
+web/index.html	html-text	tool places circles, cones, lines and squares; dice keep the highest or lowest (
+web/index.html	html-text	under Text and symbols), and has four more looks: Vintage atlas, Ink and wash, Modern minimal and Night atlas.
+web/index.html	html-text	wears it with the world's own rivers,
+web/index.html	html-text	whenever you want the next step.
+web/index.html	html-text	without a search
+web/scene-animate.js	Error	This window cannot film the loop.
+web/scene-animate.js	Error	This window cannot film the loop.
+web/scene-animate.js	Error	This window cannot film the loop.
+web/scene-animate.js	Error	This window cannot film the loop.

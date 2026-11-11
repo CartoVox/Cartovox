@@ -29,6 +29,8 @@ English -- code, ids, units, brand names, saved data -- is either filtered
 here (KEEP_ENGLISH, units, identifiers) or carried in the guard's baseline
 (tests/fixtures/untranslated_english.tsv) until someone translates it.
 
+The pages (web/*.html) are read the same way as markup.
+
 ``python3 tools/untranslated_english.py`` lists the offenders by file;
 ``--write-baseline`` records today's as the guard's baseline.
 """
@@ -45,6 +47,13 @@ BASELINE = ROOT / 'tests/fixtures/untranslated_english.tsv'
 # The runtime catalogue itself, and the free CartoVox Reader, whose page
 # (free-reader.html) does not load the interface languages.
 SKIP_FILES = {'interface-language.js', 'free-reader.js'}
+SKIP_PAGES = {'free-reader.html'}
+# Words a page shows as names in every language: sample worlds on the
+# welcome cards, projections and typefaces by their own names, and each
+# language in the language picker by its own name.
+PAGE_NAMES = {'Vahlen', 'Aeloria', 'Qadir', 'Shen', 'Motu', 'Khorash', 'Mercator', 'Cahill', 'Waterman',
+              'Georgia', 'Palatino', 'Baskerville', 'Times', 'Charter', 'US Tabloid', 'English', 'Deutsch',
+              'Polski', 'Universal VTT (.dd2vtt)'}
 
 ASSIGN_SINKS = {'textContent', 'innerText', 'title', 'placeholder', 'ariaLabel'}
 HTML_SINKS = {'innerHTML', 'outerHTML'}
@@ -957,12 +966,43 @@ def scan_source(source, path='<source>', keys=frozenset()):
     return [row for row in scan.found if not _MARK.search(row[2])]
 
 
+class _LinedMarkup(_Markup):
+    """_Markup that notes the line each finding starts on."""
+
+    def __init__(self):
+        super().__init__()
+        self.lines = []
+
+    def _note(self):
+        self.lines += [self.getpos()[0]] * (len(self.found) - len(self.lines))
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        self._note()
+
+    def handle_data(self, data):
+        super().handle_data(data)
+        self._note()
+
+
+def scan_page(source, path='<page>'):
+    """Every (path, kind, text, line) of unmarked English in a page's markup."""
+    parser = _LinedMarkup()
+    parser.feed(source)
+    parser.close()
+    return [(path, 'html-' + kind, ' '.join(words.split())[:160], line)
+            for (kind, words), line in zip(parser.found, parser.lines) if words not in PAGE_NAMES]
+
+
 def scan_web(root=ROOT):
     found, keys = [], catalogue_keys(root)
     for path in sorted((root / 'web').glob('*.js')):
         if path.name in SKIP_FILES or path.name.endswith('.min.js'):
             continue
         found += scan_source(path.read_text(encoding='utf-8'), str(path.relative_to(root)), keys)
+    for path in sorted((root / 'web').glob('*.html')):
+        if path.name not in SKIP_PAGES:
+            found += scan_page(path.read_text(encoding='utf-8'), str(path.relative_to(root)))
     return [row for row in found if row[:3] not in STAYS_ENGLISH
             and not (row[1] == 'Error' and (row[0], row[2]) in QUIET_ERRORS)]
 
