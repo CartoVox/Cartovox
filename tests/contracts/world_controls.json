@@ -187,6 +187,7 @@
     "btn-light-add": "MODE:render",
     "btn-light-apply": "MODE:render",
     "btn-light-duplicate": "MODE:render",
+    "btn-light-fires": "MODE:render",
     "btn-light-remove": "MODE:render",
     "btn-lighting-preset": "MODE:render",
     "btn-lore-overlay": "MODE:tools",

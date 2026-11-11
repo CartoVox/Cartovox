@@ -696,6 +696,7 @@
     "id:btn-light-add": "button",
     "id:btn-light-apply": "button",
     "id:btn-light-duplicate": "button",
+    "id:btn-light-fires": "button",
     "id:btn-light-remove": "button",
     "id:btn-lighting-preset": "button",
     "id:btn-lore-overlay": "button",

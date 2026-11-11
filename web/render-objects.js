@@ -1943,6 +1943,27 @@
       }, label, false);
     }
 
+    /* Every fire on a scene lit at once: a campfire, brazier, hearth or
+       candle stamp gets a light of its own kind where none shines yet. */
+    const FIRE_LIGHTS = {campfire: 'campfire', brazier: 'brazier', fireplace: 'campfire'};
+    function lightTheFires() {
+      if (geographic()) return;
+      const spec = sceneSpec(), cell = 100 / spec.columns, near = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * yScale() / 10) < cell;
+      const fires = objects().filter(item => FIRE_LIGHTS[item.kind] && item.visible && onShownFloor(layerOf(item)));
+      const lit = fires.filter(item => !lighting().lights.some(light => near(light, item)));
+      const room = lightingTools.maxLights - lighting().lights.length;
+      if (!lit.length) { message(say(fires.length ? 'Every fire already has its light.' : 'Place a campfire, brazier or fireplace first.')); return; }
+      editLighting(spec => {
+        spec.enabled = true;
+        for (const item of lit.slice(0, room)) {
+          const kind = LIGHT_KINDS[FIRE_LIGHTS[item.kind]];
+          spec.lights.push({...lightingTools.lightDefaults, id: crypto.randomUUID(), name: item.name,
+            color: kind.color, radius: feetToRadius(kind.feet), intensity: kind.intensity, softness: kind.softness,
+            x: Math.round(item.x * 10) / 10, y: Math.round(item.y * 10) / 10});
+        }
+      }, 'light the fires');
+      message(say(lit.length > room ? 'Lit {count} fires; the rest wait for room among the lights.' : 'Lit {count} fires.', {count: Math.min(lit.length, room)}));
+    }
     function addLightAt(x = 50, y = 50, label = 'add light source') {
       if (lighting().lights.length >= lightingTools.maxLights) {
         message(`A lighting rig can contain up to ${lightingTools.maxLights} light sources.`);
@@ -1979,6 +2000,7 @@
         }, preset.enabled ? `apply ${node('render-lighting-preset').selectedOptions[0].textContent.toLowerCase()} lighting` : 'turn off scene lighting');
       });
       listen('btn-light-add', 'click', () => addLightAt());
+      listen('btn-light-fires', 'click', lightTheFires);
       listen('btn-light-duplicate', 'click', () => {
         const item = currentLight(); if (!item || lighting().lights.length >= lightingTools.maxLights) return;
         const id = crypto.randomUUID();
