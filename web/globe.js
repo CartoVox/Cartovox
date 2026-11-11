@@ -749,6 +749,15 @@ class PlanetGlobe {
     }
     const disks = this.mode === 'disks';
     const limit = Math.max(512, Math.min(this.renderer.capabilities?.maxTextureSize || 4096, 8192));
+    // The card wears the map at the grid's own size, which a 4K picture
+    // shows as stepped coasts: for the picture, wear the sharpest sheet the
+    // map can draw, then put the card's own back.
+    const worn = this.material.map;
+    const sharp = size > 1024 ? await this._sharpTexture(limit) : null;
+    if (sharp) {
+      this.material.uniforms.map.value = sharp;
+      if (disks) this._applyDiskTexture(sharp);
+    }
     const height = Math.max(64, Math.min(Math.round(size), disks ? Math.floor(limit / 2) : limit));
     const width = disks ? height * 2 : height;
     const ratio = this.renderer.getPixelRatio();
@@ -773,8 +782,41 @@ class PlanetGlobe {
       this.renderer.setPixelRatio(ratio);
       this.renderer.setSize(shown.x, shown.y, false);
       this.onResize();
+      if (sharp) {
+        this.material.uniforms.map.value = this.material.map || worn;
+        if (disks && this.material.map) this._applyDiskTexture(this.material.map);
+        sharp.dispose();
+      }
     }
     return new Promise((resolve) => out.toBlob(resolve, 'image/png'));
+  }
+
+  /* The map the planet wears, drawn as many times finer as the server's
+     scaled sheets go (four) and the graphics device holds, or null when it
+     is no saved world's sheet or cannot be had. */
+  async _sharpTexture(limit) {
+    const image = this.material.map?.image;
+    const source = image?.currentSrc || image?.src;
+    const width = image?.naturalWidth || image?.width || 0;
+    if (!source || !width || !this.textureLoader?.loadAsync) return null;
+    const url = new URL(source, window.location.href);
+    if (url.searchParams.get('globe') !== '1' || url.searchParams.get('scale') !== '1') return null;
+    const scale = Math.min(4, Math.floor(limit / width));
+    if (scale < 2) return null;
+    url.searchParams.set('scale', String(scale));
+    this._showStatus('Drawing the planet picture…');
+    try {
+      const texture = await this.textureLoader.loadAsync(`${url.pathname}${url.search}`);
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = Math.min(8, this.renderer?.capabilities?.getMaxAnisotropy?.() || 1);
+      return texture;
+    } catch (_error) {
+      return null;
+    } finally {
+      this._hideStatus();
+    }
   }
 
   /* The sky behind a postcard: deep space with a scatter of stars, the
