@@ -347,6 +347,27 @@ def test_runner_exceptions_never_leave_a_job_running(tmp_path):
     assert "[ERROR]" in registry.jobs["world_broken"]["logs"][-1]
 
 
+def test_a_base_exception_ends_the_job_failed_and_frees_the_queue(tmp_path):
+    """A stage's own BaseException (CheckpointMiss is one) used to end the
+    thread with the job still "running" at its last percentage, holding the
+    one-build-at-a-time gate, so the next build waited behind it forever."""
+    from world.stage_checkpoint import CheckpointMiss
+    registry = _registry()
+
+    def broken(handle):
+        handle.update(current_step="Hydrology", progress=31.0)
+        raise CheckpointMiss("the season field 'precip_raw'")
+
+    _launch(registry, "world_miss", broken, world_dir=str(tmp_path))
+    assert _wait(lambda: registry.jobs["world_miss"]["status"] == "failed")
+    job = registry.jobs["world_miss"]
+    assert "precip_raw" in job["error"] and job["current_step"].startswith("Failed")
+    payload, status = _launch(registry, "world_next",
+                              lambda handle: handle.complete("ok"))
+    assert status == 200 and payload["status"] != "queued", payload
+    assert _wait(lambda: registry.jobs["world_next"]["status"] == "completed")
+
+
 def test_memory_budget_reports_fit_or_honest_unknown():
     with patch("world.plate_memory.machine_memory",
                return_value=(8 * 1024 ** 3, 16 * 1024 ** 3)):

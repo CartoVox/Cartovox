@@ -1216,8 +1216,12 @@ class JobRegistry:
                 if spec.memory_class == HIGH_MEMORY:
                     _release_read_caches()
                 spec.runner(handle)
-            except Exception as error:  # a runner must never die silently
-                handle.fail(error, f"Failed: {error}")
+            except BaseException as error:  # a runner must never die silently
+                # Not only Exception: anything that ends this thread (a
+                # stage's own BaseException such as CheckpointMiss, an
+                # interpreter exit) left the job "running" at its last
+                # percentage for as long as the app stayed open.
+                handle.fail(error, f"Failed: {error or type(error).__name__}")
             finally:
                 self.release(spec.world_id)
 
@@ -1345,7 +1349,7 @@ class RenderJobRegistry:
                         "statement": manifest["honesty"]["statement"],
                         "manifest": manifest,
                     }
-            except Exception as error:  # reported, never swallowed
+            except BaseException as error:  # reported, never swallowed
                 with self.lock:
                     self.jobs[world_id] = {
                         "status": "failed", "progress": 0, "name": name,
