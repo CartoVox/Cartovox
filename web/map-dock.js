@@ -30,6 +30,12 @@
   const EDGE = 8;
   const GAP = 12;
   const NUDGE = 16;
+  /* On a window this short an open key squeezed a tool panel beside it to
+     a third of the window (fresh-eyes walk, Delta V16): when one opens,
+     the key folds to its header for as long as the panel stays, and its
+     own toggle opens it again. The author's saved choice is not touched. */
+  const SHORT_QUERY = '(max-height: 900px)';
+  const TOOL_PANELS = '#editor-toolbar[open]:not(.is-minimized), #render-studio[open], .world-tool-drawer:not(.hidden)';
   function create(doc = document, win = window) {
     let active = false, observer = null, timeline = null;
     const el = id => doc.getElementById(id);
@@ -42,6 +48,7 @@
     let measure, fullscreen, corner, grip, barSwitch, resolution;
     let pref = {};
     let drag = null;
+    let panelOpen = false, keyStepsAside = false;
     function menu(label, id) {
       const details = make('details', 'map-dock-menu');
       details.id = id;
@@ -254,7 +261,8 @@
         toggle.setAttribute('aria-controls', legend.id);
         toggle.dataset.i18nAttrs = 'aria-label';
         toggle.addEventListener('click', () => {
-          if (pref.legendCollapsed) delete pref.legendCollapsed;
+          if (keyStepsAside) keyStepsAside = false;
+          else if (pref.legendCollapsed) delete pref.legendCollapsed;
           else pref.legendCollapsed = true;
           writePref();
           syncLegend();
@@ -262,7 +270,7 @@
         });
         legend.prepend(toggle);
       }
-      const collapsed = pref.legendCollapsed === true;
+      const collapsed = pref.legendCollapsed === true || keyStepsAside;
       if (legend.classList.contains('is-legend-collapsed') !== collapsed) {
         legend.classList.toggle('is-legend-collapsed', collapsed);
       }
@@ -273,6 +281,23 @@
         toggle.setAttribute('aria-label', label);
         toggle.title = label;
       }
+    }
+
+    function toolPanelOpen() {
+      return [...doc.querySelectorAll(TOOL_PANELS)].some(panel => panel.getClientRects().length > 0);
+    }
+    /* A tool panel opened or closed: on a short window the key steps aside
+       while one is open and comes back when the last one closes. */
+    function syncToolPanels() {
+      const open = toolPanelOpen();
+      if (open === panelOpen) return;
+      panelOpen = open;
+      const before = keyStepsAside;
+      keyStepsAside = open && pref.legendCollapsed !== true
+        && Boolean(win.matchMedia?.(SHORT_QUERY)?.matches);
+      if (keyStepsAside === before) return;
+      syncLegend();
+      resize();
     }
 
     /* ------------------------------------------------------------ drag */
@@ -646,6 +671,10 @@
         if (legend) {
           new win.MutationObserver(() => { syncLegend(); resize(); }).observe(legend,
             { childList: true, attributes: true, attributeFilter: ['class'] });
+        }
+        const panels = new win.MutationObserver(syncToolPanels);
+        for (const panel of doc.querySelectorAll('#editor-toolbar, #render-studio, .world-tool-drawer')) {
+          panels.observe(panel, { attributes: true, attributeFilter: ['open', 'class'] });
         }
         const explanation = el('map-resolution-explanation');
         if (explanation) {
