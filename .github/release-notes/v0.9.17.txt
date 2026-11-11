@@ -1089,6 +1089,12 @@ This note grows as the work lands.
   panel, since dragging on the map only moves the map.
 - The object search box's hint is short enough to read whole ("Name or
   symbol").
+- The tilted view's Daylight, Dusk and Parchment skies now fill a proper
+  band of sky above the land, and the far ground fades into the horizon the
+  way it does in the 3D view, so the view ends in a horizon rather than a
+  hard edge. Clear (transparent) is still the default.
+- The 3D view's sky and distance haze now use the standard 3D engine
+  features rather than a stand-in. They look the same.
 
 ## Maps and exports
 
@@ -1741,6 +1747,15 @@ This note grows as the work lands.
   of twenty rows.
 - The Weather panel's title fits on one line: Enlarge moved down beside Sky
   & planet.
+- The warm dusk along the night side's edge is now a soft glow on both the
+  Satellite map and the planet globe, instead of a heavy rust-coloured
+  stripe on the globe.
+- On the World map's planet, the printed map styles (Tolkien sepia, the
+  political base, black-and-white print and the other cartographic styles)
+  and the relief in a paper look (Parchment, Old paper, Vintage atlas, Ink
+  and wash) now look like a printed globe: the map on grained paper, a fine
+  ink graticule every 15 degrees, and a soft varnish shine. Analytic maps
+  keep their plain, readable light.
 
 ## Writing, lore and history
 
@@ -2775,6 +2790,37 @@ This note grows as the work lands.
   campaign and that the tabletop works without one, instead of repeating "No
   campaign profile yet".
 - The tabletop's "Floor level" label stays on one line.
+- A scene's Foundry export now carries its areas as Foundry Regions. Water,
+  mud, rubble, cobwebs, bushes and any area named for undergrowth, snow,
+  scree or the like arrive as difficult terrain that costs twice the
+  movement on foot in Foundry V13; other areas you named arrive as plain
+  Regions. The module also holds a copy of the scene for Foundry V12, with
+  the same areas and no movement cost. The scene's tabletop count lists its
+  difficult terrain and named areas.
+- Scenes have a room key. Every room laid with the room tool, or by a
+  generated dungeon, is numbered from the top left, with what it is for
+  (read from the furniture in it), its size, what stands in it, and a line
+  for the game master drawn from the linked world's encounter, loot and
+  hazard roll tables (or a dungeon prompt when there are none). Rewrite any
+  entry and your words are kept; New draws picks fresh lines for the rest. A
+  tick puts the room numbers on the map. The key downloads as Markdown or
+  PDF, with a players' copy that leaves the game master's lines out, and the
+  Foundry module carries one map note per room that opens its entry.
+- The World export menu draws a treasure map handout. Mark one of the hoards
+  on the landmarks overlay, or any named place, and it draws a small line-
+  art map of the ground around it with a dashed trail from the nearest named
+  place to an X, and clues written from what is really there: how many days'
+  walk and which way from that place, the river beside it or where two
+  rivers meet, the ground it lies in and the sea nearby. Choose old paper
+  with stains or clean ink, torn, burnt or straight edges, and a title
+  written in the script of one of the world's tongues. The players' copy
+  leaves out the coordinates and what is buried there. PNG or PDF; the same
+  choices always draw the same map.
+- Scenes export an animated battle map: an eight-second loop of the scene's
+  picture in which the lamps, braziers, campfires and fireplaces flicker,
+  water on the floor shimmers and, if you tick it, mist drifts across. It
+  downloads as WebM (MP4 where the window can only film that), and a Foundry
+  module exported after it plays the loop as the scene's background.
 
 ## The living world
 
