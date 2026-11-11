@@ -10160,6 +10160,12 @@ class MapEditor {
       if ((review.local_rebuild?.blockers || []).some(row => row.code === 'mountain_guide')) {
         lead += ` ${editorText('A mountain guide moves where the plates raise their ranges, so the world is rebuilt from its plates up.')}`;
       }
+      // Any other reason a local rebuild cannot hold: the first one said
+      // (world/edit_influence.py). An edit that rebuilt locally a moment
+      // ago and now costs a quarter of an hour read as a fault otherwise.
+      const why = (review.local_rebuild?.blockers || [])
+        .find(row => row.reason && row.code !== 'plate_motion' && row.code !== 'mountain_guide');
+      if (why) lead += ` ${editorText('Not only the area around it, because {reason}.', { reason: why.reason })}`;
     }
     const time = rebuildTimeText(review.plan?.estimate?.band);
     if (time) lead += ` ${editorText('About {time}.', { time })}`;

@@ -6091,6 +6091,7 @@
     "Not offered as a start: {names}. It lies on an island or a strip of coast too small to trace a journey across.": "Non proposé comme départ : {names}. Situé sur une île ou une bande côtière trop petite pour y tracer un voyage.",
     "Not offered as a start: {names}. They lie on islands or strips of coast too small to trace a journey across.": "Non proposés comme départ : {names}. Ils se trouvent sur des îles ou des bandes côtières trop petites pour y tracer un voyage.",
     "Not on continent maps yet": "Pas encore sur les cartes des continents",
+    "Not only the area around it, because {reason}.": "Pas seulement la zone autour, car {reason}.",
     "Not protected": "Non protégé",
     "Not read": "Non lu",
     "Not recognised:": "Non reconnu :",

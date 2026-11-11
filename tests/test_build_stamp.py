@@ -168,6 +168,21 @@ def test_the_review_and_the_plan_lead_with_another_generator():
     assert "edit-plan-generator" not in result["planSame"]
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_review_says_why_an_edit_rebuilds_the_whole_world():
+    """An edit that cannot rebuild only its area says why: the first
+    reason the analysis gives (world/edit_influence.py), after the lead."""
+    blockers = [{"code": "coast", "reason": "the edit moves the coast"},
+                {"code": "glacial_history", "reason": "the ice wore this ground"}]
+    result = _editor(f"""
+      const review = {json.dumps(REVIEW)};
+      process.stdout.write(JSON.stringify(editor.rebuildReviewText.call(editor, {{
+        ...review, local_rebuild: {{decision: 'full', blockers: {json.dumps(blockers)}}}}})));
+    """)
+    assert result == ("Rebuilds the whole world from your edits. Not only the area around it, "
+                      "because the edit moves the coast.")
+
+
 # ---------------------------------------------------------------------------
 # A real world: generated, stripped back to a pre-stamp one, rebuilt
 # ---------------------------------------------------------------------------
