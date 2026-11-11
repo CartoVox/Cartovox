@@ -316,3 +316,22 @@ out({none:blocks.goodsTrades(null),ironWool:blocks.goodsTrades(['iron','copper',
     assert result['tanners']['tannery'] > result['plain']['tannery']
     assert result['citySmiths']['smithy'] > result['cityPlain']['smithy']
     assert result['citySmiths']['guild'] > result['cityPlain']['guild']
+
+
+def test_a_shore_town_whose_market_sells_hides_or_dyes_has_its_tanners_at_the_water():
+    """With no river to carry its waste downstream, a coast town or city whose market sells
+    hides or dyes keeps its tanners and dyers at the shore furthest from its market; a
+    coast town on blank ground, with no goods, has none, as before (Delta V16)."""
+    result = run("""
+const rows={};
+for(const people of [6000,40000])for(const goods of [null,['hides','dyes','purple_dye']]){
+ const recipe=recipeFor(people,{seed:11,waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:200}});
+ recipe.settlement.port=true;if(goods)recipe.settlement.goods=goods;
+ const made=await city.generateCity({version:1,recipe});let n=0;
+ for(const [,bytes] of made.chunks){const c=doc.decodeChunk(bytes),e=c.enums['blocks.ward'];if(!e)continue;for(let i=0;i<c.blocks.count;i++)if(e[c.blocks.ward[i]]==='tannery')n++;}
+ rows[`${people}-${goods?'goods':'none'}`]=n;
+}
+out(rows);
+""", timeout=300)
+    assert result['6000-none'] == 0 and result['40000-none'] == 0
+    assert result['6000-goods'] > 0 and result['40000-goods'] > 0, result

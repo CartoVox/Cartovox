@@ -108,7 +108,7 @@ function crossing(tip,dir,field,onSheet,step){
  * the butchers' shambles out from the market square, away from it. Each place reads only
  * the population, the seed and where the city stands, so an edit elsewhere does not move it.
  */
-function cityTrades({market,gates,field,grid,foot,flow,population,citySeed,goods=null}){
+function cityTrades({market,gates,field,grid,foot,flow,population,citySeed,goods=null,tradeGround=()=>true}){
  // What the city's market credits it with making sets how many of each: no tanyards where
  // no hides, furs or dyes come to market, more smithies where metal is worked
  // (cartovox-settlement-blocks.js goodsTrades).
@@ -139,6 +139,19 @@ function cityTrades({market,gates,field,grid,foot,flow,population,citySeed,goods
   }
   // A little back upstream, so the tanyards stand along the bank and not past the town.
   if(best)trades.push({trade:'tannery',point:roundPoints([[best[0]-flow[0]*80,best[1]-flow[1]*80]])[0],reach:320,most:3+more.tannery,wet:80});
+ }else if(goods?.length&&more.tannery>-Infinity){
+  // A city on a shore and no river, whose market sells hides or dyes: its tanners and
+  // dyers at the built shore furthest from the market square.
+  let best=null,far=-Infinity;
+  for(const body of field.water){
+   if(body.kind!=='sea'&&body.kind!=='lake')continue;
+   for(const p of bodyRing(body)){
+    const d=Det.hypot(p[0]-market[0],p[1]-market[1]);
+    if(d<=far)continue;
+    if([[grid.cell,0],[-grid.cell,0],[0,grid.cell],[0,-grid.cell],[2*grid.cell,0],[-2*grid.cell,0],[0,2*grid.cell],[0,-2*grid.cell]].some(([dx,dy])=>built([p[0]+dx,p[1]+dy])&&tradeGround([p[0]+dx*3,p[1]+dy*3]))){far=d;best=p;}
+   }
+  }
+  if(best)trades.push({trade:'tannery',point:roundPoints([best])[0],reach:320,most:3+more.tannery,wet:80});
  }
  // The shambles stand off from the market square, about a quarter of an hour's walk in a
  // great city, a few streets in a town; one a side in a city of 100,000 or more.
@@ -726,7 +739,11 @@ export function planCity(raw){
  const bearing=recipe.waterSystem?.surface==='river'&&Number.isFinite(recipe.waterSystem.bearingDeg)?recipe.waterSystem.bearingDeg*Math.PI/180:null;
  let flow=river?[river.at(-1)[0]-river[0][0],river.at(-1)[1]-river[0][1]]:bearing!==null?[Det.sin(bearing),-Det.cos(bearing)]:null;
  if(flow){const L=Det.hypot(flow[0],flow[1]);flow=L>1e-6?[flow[0]/L,flow[1]/L]:null;}
- const trades=cityTrades({market:roundPoints([market])[0],gates,field,grid,foot,flow,population,citySeed,goods:recipe.settlement.goods});
+ // The districts whose ordinary blocks a trade's quarter may take (not the works, the
+ // parks, the precincts or the market): where a shore's tanners may stand.
+ const TRADE_DISTRICTS=new Set(['old-town','residential','docks','warehouse','suburb','slums','town','farm']);
+ const tradeGround=p=>specs.some(spec=>spec.boundary&&TRADE_DISTRICTS.has(spec.type)&&pointInRing(p,spec.boundary));
+ const trades=cityTrades({market:roundPoints([market])[0],gates,field,grid,foot,flow,population,citySeed,goods:recipe.settlement.goods,tradeGround});
  // Each place is one district's, the one it stands in (else the nearest), so a trade's
  // quarter is a few blocks, not a few in every district it reaches.
  const bounded=specs.filter(spec=>spec.boundary);
