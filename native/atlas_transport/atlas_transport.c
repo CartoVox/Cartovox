@@ -893,3 +893,453 @@ CVX_EXPORT int cvx_river_room(const double *points, const double *normal,
     }
     return 0;
 }
+
+/* ------------------------------------------------------------------ */
+/* Noise: sphere.Noise3D's gradient noise and its fractal sums.       */
+/* ------------------------------------------------------------------ */
+
+/* world/sphere.py's Noise3D._sample, fbm and ridged, point by point: the
+ * same floor and int32 hashing, the same fade, gradient and interpolation
+ * products and sums in the same order (no FMA, see the build flags), so
+ * every value is the one NumPy computes. The octave constants (frequency,
+ * offset, amplitude) are worked out by the Python and handed in, so they
+ * are its own doubles. Points are independent, so a call splits into bands
+ * of points and the result is the same for any thread count.
+ * world/grid_kernel.py loads them; tests/test_grid_kernel.py compares. */
+
+#define CVX_GRID_VERSION 1
+
+CVX_EXPORT int cvx_grid_version(void) {
+    return CVX_GRID_VERSION;
+}
+
+static const double cvx_grad3[12][3] = {
+    {1, 1, 0}, {-1, 1, 0}, {1, -1, 0}, {-1, -1, 0},
+    {1, 0, 1}, {-1, 0, 1}, {1, 0, -1}, {-1, 0, -1},
+    {0, 1, 1}, {0, -1, 1}, {0, 1, -1}, {0, -1, -1},
+};
+
+static double cvx_fade(double t) {
+    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+}
+
+/* One corner's gradient dotted with the offset to it. */
+static double cvx_corner(const int32_t *gradient_of, int32_t hashed, double dx, double dy, double dz) {
+    const double *g = cvx_grad3[gradient_of[hashed & 511]];
+    return g[0] * dx + g[1] * dy + g[2] * dz;
+}
+
+static double cvx_noise_at(const int32_t *p, const int32_t *gradient_of,
+                           double x, double y, double z) {
+    int32_t xi = (int32_t)floor(x), yi = (int32_t)floor(y), zi = (int32_t)floor(z);
+    double xf = x - (double)xi, yf = y - (double)yi, zf = z - (double)zi;
+    double u = cvx_fade(xf), v = cvx_fade(yf), w = cvx_fade(zf);
+    int32_t px0 = p[xi & 255], px1 = p[(xi + 1) & 255];
+    int32_t ya = yi & 255, yb = (yi + 1) & 255;
+    int32_t p00 = p[(px0 + ya) & 511], p10 = p[(px1 + ya) & 511];
+    int32_t p01 = p[(px0 + yb) & 511], p11 = p[(px1 + yb) & 511];
+    int32_t za = zi & 255, zb = (zi + 1) & 255;
+    double xf1 = xf - 1.0, yf1 = yf - 1.0, zf1 = zf - 1.0;
+    double n000 = cvx_corner(gradient_of, p00 + za, xf, yf, zf);
+    double n100 = cvx_corner(gradient_of, p10 + za, xf1, yf, zf);
+    double n010 = cvx_corner(gradient_of, p01 + za, xf, yf1, zf);
+    double n110 = cvx_corner(gradient_of, p11 + za, xf1, yf1, zf);
+    double n001 = cvx_corner(gradient_of, p00 + zb, xf, yf, zf1);
+    double n101 = cvx_corner(gradient_of, p10 + zb, xf1, yf, zf1);
+    double n011 = cvx_corner(gradient_of, p01 + zb, xf, yf1, zf1);
+    double n111 = cvx_corner(gradient_of, p11 + zb, xf1, yf1, zf1);
+    double x00 = n000 + u * (n100 - n000);
+    double x10 = n010 + u * (n110 - n010);
+    double x01 = n001 + u * (n101 - n001);
+    double x11 = n011 + u * (n111 - n011);
+    double y0 = x00 + v * (x10 - x00);
+    double y1 = x01 + v * (x11 - x01);
+    return (y0 + w * (y1 - y0)) * 1.4;
+}
+
+typedef struct {
+    const double *x;
+    const double *y;
+    const double *z;
+    int64_t stride;          /* doubles between one point's x and the next */
+    const int32_t *perm;     /* 512 entries */
+    int32_t gradient_of[512];
+    int64_t octaves;         /* 0: one plain sample, no octave constants */
+    const double *frequency; /* per octave */
+    const double *shift;     /* per octave, added after the frequency */
+    const double *amplitude; /* per octave */
+    int ridged;
+    double *out;
+} cvx_noise_args;
+
+static int cvx_noise_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_noise_args *a = (const cvx_noise_args *)data;
+    int64_t i, o;
+    for (i = begin; i < end; ++i) {
+        double x = a->x[i * a->stride], y = a->y[i * a->stride], z = a->z[i * a->stride];
+        double total;
+        if (a->octaves == 0) {
+            a->out[i] = cvx_noise_at(a->perm, a->gradient_of, x, y, z);
+            continue;
+        }
+        /* total = np.zeros(...); total += amp * sample(xyz * f + shift) */
+        total = 0.0;
+        for (o = 0; o < a->octaves; ++o) {
+            double f = a->frequency[o], add = a->shift[o];
+            double s = cvx_noise_at(a->perm, a->gradient_of,
+                                    x * f + add, y * f + add, z * f + add);
+            if (a->ridged) {
+                double n = 1.0 - fabs(s);
+                total += a->amplitude[o] * (n * n);
+            } else {
+                total += a->amplitude[o] * s;
+            }
+        }
+        a->out[i] = total;
+    }
+    return 0;
+}
+
+/* Noise3D._sample at `count` points (octaves 0), or the fbm / ridged sum
+ * before its normalisation (octaves > 0, ridged 0 or 1). `x`, `y`, `z`
+ * point at the first point's coordinates and step `stride` doubles. The
+ * caller has checked every coordinate the octaves reach is finite and well
+ * inside int32. Returns 0. */
+CVX_EXPORT int cvx_noise_threads(const double *x, const double *y, const double *z,
+                                 int64_t stride, int64_t count, const int32_t *perm,
+                                 int64_t octaves, const double *frequency,
+                                 const double *shift, const double *amplitude,
+                                 int ridged, double *out, int threads) {
+    cvx_noise_args args;
+    int k;
+    args.x = x;
+    args.y = y;
+    args.z = z;
+    args.stride = stride;
+    args.perm = perm;
+    for (k = 0; k < 512; ++k) args.gradient_of[k] = perm[k] % 12;
+    args.octaves = octaves;
+    args.frequency = frequency;
+    args.shift = shift;
+    args.amplitude = amplitude;
+    args.ridged = ridged;
+    args.out = out;
+    return cvx_run_bands(cvx_noise_band, &args, count, threads, CVX_MIN_BAND_CELLS);
+}
+
+/* ------------------------------------------------------------------ */
+/* Smoothing: sphere.Grid._smooth_cpu's diffusive passes.             */
+/* ------------------------------------------------------------------ */
+
+/* One pass of world/sphere.py's Grid._smooth_cpu for each cell, from its
+ * eight neighbours across the seam and over the poles (a pole row's
+ * northern or southern neighbour is the same row turned half the planet),
+ * with the NumPy pass's operations in the NumPy pass's order:
+ *
+ *     card = (((n + e) + s) + w) * 0.175
+ *     diag = (((ne + se) + sw) + nw) * 0.075
+ *     out  = out * keep + (card + diag) * weight
+ *
+ * so every pass is bit for bit the NumPy one. Rows are independent within
+ * a pass, so a pass splits into bands of rows; passes run one after the
+ * other. Loaded with the noise by world/grid_kernel.py. */
+
+typedef struct {
+    const double *source;
+    double *target;
+    int64_t h;
+    int64_t w;
+    int64_t half;
+    double keep;
+    double weight;
+} cvx_smooth_args;
+
+/* The row north (step -1) or south (+1) of `y`, and how far its columns
+ * are turned: a pole row's neighbour is itself turned by half. */
+static const double *cvx_smooth_row(const cvx_smooth_args *a, int64_t y, int step, int64_t *turn) {
+    int64_t other = y + step;
+    if (other < 0 || other >= a->h) {
+        *turn = a->half;
+        return a->source + y * a->w;
+    }
+    *turn = 0;
+    return a->source + other * a->w;
+}
+
+/* A neighbour row read at column c: `turn` is 0 for an ordinary row and the
+ * grid's half width for a pole row's own row turned, where np.roll(row,
+ * half)[c] is row[(c - half) mod w]. */
+static double cvx_smooth_at(const double *row, int64_t turn, int64_t c, int64_t w) {
+    if (turn == 0) return row[c];
+    return row[((c - turn % w) % w + w) % w];
+}
+
+static int cvx_smooth_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_smooth_args *a = (const cvx_smooth_args *)data;
+    int64_t y, x, w = a->w;
+    for (y = begin; y < end; ++y) {
+        int64_t nturn, sturn;
+        const double *north = cvx_smooth_row(a, y, -1, &nturn);
+        const double *south = cvx_smooth_row(a, y, 1, &sturn);
+        const double *here = a->source + y * w;
+        double *out = a->target + y * w;
+        if (nturn == 0 && sturn == 0 && w > 2) {
+            /* An ordinary row: the seam columns apart, no wrapping. */
+            for (x = 0; x < w; ++x) {
+                int64_t east = x + 1 == w ? 0 : x + 1;
+                int64_t west = x == 0 ? w - 1 : x - 1;
+                double card = (((north[x] + here[east]) + south[x]) + here[west]) * 0.175;
+                double diag = (((north[east] + south[east]) + south[west]) + north[west]) * 0.075;
+                out[x] = here[x] * a->keep + (card + diag) * a->weight;
+            }
+            continue;
+        }
+        for (x = 0; x < w; ++x) {
+            int64_t east = x + 1 == w ? 0 : x + 1;
+            int64_t west = x == 0 ? w - 1 : x - 1;
+            double n = cvx_smooth_at(north, nturn, x, w), s = cvx_smooth_at(south, sturn, x, w);
+            double ne = cvx_smooth_at(north, nturn, east, w), nw = cvx_smooth_at(north, nturn, west, w);
+            double se = cvx_smooth_at(south, sturn, east, w), sw = cvx_smooth_at(south, sturn, west, w);
+            double card = (((n + here[east]) + s) + here[west]) * 0.175;
+            double diag = (((ne + se) + sw) + nw) * 0.075;
+            out[x] = here[x] * a->keep + (card + diag) * a->weight;
+        }
+    }
+    return 0;
+}
+
+/* `passes` passes of Grid._smooth_cpu over an h x w plane. `plane` holds
+ * the field on entry and the result on return; `scratch` is a second plane
+ * of the same size. `half` is the grid's w // 2. Returns 0, or 1 for a
+ * shape it does not take. */
+CVX_EXPORT int cvx_smooth_threads(double *plane, double *scratch, int64_t h, int64_t w,
+                                  int64_t half, int64_t passes, double keep, double weight,
+                                  int threads) {
+    cvx_smooth_args args;
+    int64_t pass;
+    double *from = plane, *to = scratch;
+    if (h < 1 || w < 1 || passes < 0) return 1;
+    args.h = h;
+    args.w = w;
+    args.half = half;
+    args.keep = keep;
+    args.weight = weight;
+    for (pass = 0; pass < passes; ++pass) {
+        double *swap;
+        args.source = from;
+        args.target = to;
+        cvx_run_bands(cvx_smooth_band, &args, h, threads, CVX_MIN_BAND_CELLS / w + 1);
+        swap = from;
+        from = to;
+        to = swap;
+    }
+    if (from != plane) memcpy(plane, from, (size_t)(h * w) * sizeof(double));
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Along the wind: climate.Climate._along_wind's bilinear look-ahead.  */
+/* ------------------------------------------------------------------ */
+
+/* A field read `step` (radians of arc) along each cell's heading, between
+ * the four cells round the point it reaches: world/climate.py's
+ * Climate._along_wind with its NumPy expressions in their order, the
+ * cosine of latitude (clamped) handed in by the caller so no libm call
+ * stands between the two. Loaded with the noise by world/grid_kernel.py. */
+
+typedef struct {
+    const double *field;
+    const double *lat;
+    const double *lon;
+    const double *across;   /* np.maximum(np.cos(lat), 0.1) */
+    const double *east;
+    const double *north;
+    double step;
+    double half_pi;
+    double pi;
+    double two_pi;
+    int64_t h;
+    int64_t w;
+    double *out;
+} cvx_along_args;
+
+static int cvx_along_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_along_args *a = (const cvx_along_args *)data;
+    double top = (double)(a->h - 1), rows = (double)a->h, cols = (double)a->w;
+    int64_t i;
+    for (i = begin; i < end; ++i) {
+        double lat = a->lat[i] + a->step * a->north[i];
+        double lon = a->lon[i] + a->step * a->east[i] / a->across[i];
+        double y = (a->half_pi - lat) / a->pi * rows - 0.5;
+        double x = (lon + a->pi) / a->two_pi * cols - 0.5;
+        double row, col, fy, fx;
+        int64_t r, b, c, right;
+        /* np.clip(y, 0.0, h - 1.0) */
+        if (y < 0.0) y = 0.0;
+        if (y > top) y = top;
+        row = floor(y);
+        col = floor(x);
+        fy = y - row;
+        fx = x - col;
+        r = (int64_t)row;
+        b = r + 1 < a->h - 1 ? r + 1 : a->h - 1;
+        c = (int64_t)col % a->w;
+        if (c < 0) c += a->w;
+        right = (c + 1) % a->w;
+        a->out[i] = (a->field[r * a->w + c] * (1.0 - fx) + a->field[r * a->w + right] * fx) * (1.0 - fy)
+                  + (a->field[b * a->w + c] * (1.0 - fx) + a->field[b * a->w + right] * fx) * fy;
+    }
+    return 0;
+}
+
+/* Returns 0. The caller has checked every input is finite and h x w. */
+CVX_EXPORT int cvx_along_wind_threads(const double *field, const double *lat, const double *lon,
+                                      const double *across, const double *east,
+                                      const double *north, double step, double half_pi,
+                                      double pi, double two_pi, int64_t h, int64_t w,
+                                      double *out, int threads) {
+    cvx_along_args args;
+    args.field = field;
+    args.lat = lat;
+    args.lon = lon;
+    args.across = across;
+    args.east = east;
+    args.north = north;
+    args.step = step;
+    args.half_pi = half_pi;
+    args.pi = pi;
+    args.two_pi = two_pi;
+    args.h = h;
+    args.w = w;
+    args.out = out;
+    return cvx_run_bands(cvx_along_band, &args, h * w, threads, CVX_MIN_BAND_CELLS);
+}
+
+/* ------------------------------------------------------------------ */
+/* Bilinear gathers: climate.Climate._advection_sampler's sample().     */
+/* ------------------------------------------------------------------ */
+
+/* The four corners of each traced point, weighted as the NumPy form
+ * weights them, term by term and in its order:
+ *
+ *     acc = f[i00] * gx * gy
+ *     acc = acc + f[i01] * fx * gy
+ *     acc = acc + f[i10] * gx * fy
+ *     acc = acc + f[i11] * fx * fy
+ *
+ * Points are independent, so a call splits into bands. Loaded with the
+ * noise by world/grid_kernel.py, which checks the indices once per flow. */
+
+typedef struct {
+    const double *field;
+    const int64_t *i00, *i01, *i10, *i11;
+    const double *fx, *gx, *fy, *gy;
+    double *out;
+} cvx_bilinear_args;
+
+static int cvx_bilinear_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_bilinear_args *a = (const cvx_bilinear_args *)data;
+    int64_t i;
+    for (i = begin; i < end; ++i) {
+        double acc = a->field[a->i00[i]] * a->gx[i] * a->gy[i];
+        acc = acc + a->field[a->i01[i]] * a->fx[i] * a->gy[i];
+        acc = acc + a->field[a->i10[i]] * a->gx[i] * a->fy[i];
+        acc = acc + a->field[a->i11[i]] * a->fx[i] * a->fy[i];
+        a->out[i] = acc;
+    }
+    return 0;
+}
+
+/* Returns 0. The caller has checked every index is inside `field`. */
+CVX_EXPORT int cvx_bilinear_threads(const double *field, const int64_t *i00, const int64_t *i01,
+                                    const int64_t *i10, const int64_t *i11, const double *fx,
+                                    const double *gx, const double *fy, const double *gy,
+                                    double *out, int64_t count, int threads) {
+    cvx_bilinear_args args;
+    args.field = field;
+    args.i00 = i00;
+    args.i01 = i01;
+    args.i10 = i10;
+    args.i11 = i11;
+    args.fx = fx;
+    args.gx = gx;
+    args.fy = fy;
+    args.gy = gy;
+    args.out = out;
+    return cvx_run_bands(cvx_bilinear_band, &args, count, threads, CVX_MIN_BAND_CELLS);
+}
+
+/* ------------------------------------------------------------------ */
+/* Sums: NumPy's pairwise summation, and the climate's area totals.   */
+/* ------------------------------------------------------------------ */
+
+/* NumPy's pairwise summation of a contiguous float64 run, as np.sum does
+ * it (numpy/_core/src/umath/loops_utils.h.src, PW_BLOCKSIZE 128). */
+static double cvx_pairwise_sum(const double *a, int64_t n) {
+    if (n < 8) {
+        double res = 0.0;
+        int64_t i;
+        for (i = 0; i < n; ++i) res += a[i];
+        return res;
+    }
+    if (n <= 128) {
+        double r[8], res;
+        int64_t i, j;
+        for (j = 0; j < 8; ++j) r[j] = a[j];
+        for (i = 8; i < n - (n % 8); i += 8) {
+            for (j = 0; j < 8; ++j) r[j] += a[i + j];
+        }
+        res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+        for (; i < n; ++i) res += a[i];
+        return res;
+    }
+    {
+        int64_t n2 = n / 2;
+        n2 -= n2 % 8;
+        return cvx_pairwise_sum(a, n2) + cvx_pairwise_sum(a + n2, n - n2);
+    }
+}
+
+/* np.sum of a run: the reduction starts from the identity, 0.0. */
+static double cvx_numpy_sum(const double *a, int64_t n) {
+    return 0.0 + cvx_pairwise_sum(a, n);
+}
+
+/* np.sum of a contiguous float64 run (cvx_numpy_sum), for the loaders'
+ * check that this machine's NumPy sums in the order the sweeps assume. */
+CVX_EXPORT double cvx_numpy_sum_check(const double *a, int64_t n) {
+    return cvx_numpy_sum(a, n);
+}
+
+/* cvx_pairwise_sum of the products field[i] * area[i], without the plane. */
+static double cvx_pairwise_products(const double *f, const double *a, int64_t n) {
+    if (n < 8) {
+        double res = 0.0;
+        int64_t i;
+        for (i = 0; i < n; ++i) res += f[i] * a[i];
+        return res;
+    }
+    if (n <= 128) {
+        double r[8], res;
+        int64_t i, j;
+        for (j = 0; j < 8; ++j) r[j] = f[j] * a[j];
+        for (i = 8; i < n - (n % 8); i += 8) {
+            for (j = 0; j < 8; ++j) r[j] += f[i + j] * a[i + j];
+        }
+        res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+        for (; i < n; ++i) res += f[i] * a[i];
+        return res;
+    }
+    {
+        int64_t n2 = n / 2;
+        n2 -= n2 % 8;
+        return cvx_pairwise_products(f, a, n2) + cvx_pairwise_products(f + n2, a + n2, n - n2);
+    }
+}
+
+/* climate.Climate._area_total: np.sum(field * area) of two contiguous
+ * float64 planes, the products summed pairwise as NumPy sums their array.
+ * Loaded with the noise by world/grid_kernel.py. */
+CVX_EXPORT double cvx_area_total(const double *field, const double *area, int64_t n) {
+    return 0.0 + cvx_pairwise_products(field, area, n);
+}

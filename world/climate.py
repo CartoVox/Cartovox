@@ -29,6 +29,7 @@ import time
 
 import numpy as np
 
+from . import grid_kernel
 from .moisture_transport import (projected_sampler, exchange_mix, eddy_offsets,
                                  exchange_many, weighted_exchange)
 from .progress import active_check, cancel_scope, checkpoint
@@ -892,6 +893,10 @@ class Climate:
 
     def _area_total(self, field):
         """Area-weighted total in moisture-proxy square-kilometre units."""
+        # The compiled sum (world/grid_kernel.py) is this expression's.
+        compiled = grid_kernel.area_total(field, self.g.cell_area_km2)
+        if compiled is not None:
+            return compiled
         return float(np.sum(
             np.asarray(field, dtype=float) * self.g.cell_area_km2,
             dtype=np.float64))
@@ -1345,8 +1350,18 @@ class Climate:
         line on the ground, between the four cells around that point."""
         g = self.g
         step = step_km / g.radius_km
+        # The grid's own clamped cosine, the same every call: worked out once.
+        across = getattr(self, "_along_across", None)
+        if across is None or across.shape != g.lat2d.shape:
+            across = np.maximum(np.cos(g.lat2d), 0.1)
+            self._along_across = across
+        # The compiled look-ahead (world/grid_kernel.py) is the expression below.
+        compiled = grid_kernel.along_wind(field, g.lat2d, g.lon2d, across,
+                                          heading_e, heading_n, step)
+        if compiled is not None:
+            return compiled
         lat = g.lat2d + step * heading_n
-        lon = g.lon2d + step * heading_e / np.maximum(np.cos(g.lat2d), 0.1)
+        lon = g.lon2d + step * heading_e / across
         y = np.clip((0.5 * np.pi - lat) / np.pi * g.h - 0.5, 0.0, g.h - 1.0)
         x = (lon + np.pi) / (2.0 * np.pi) * g.w - 0.5
         row, col = np.floor(y), np.floor(x)
@@ -1923,9 +1938,15 @@ class Climate:
         i10, i11 = row1 + x0, row1 + x1
         gx = 1 - fx
         gy = 1 - fy
+        # The compiled gather (world/grid_kernel.py) is the in-place form below.
+        plan = grid_kernel.bilinear_plan(h * w, (i00, i01, i10, i11), (fx, gx, fy, gy))
 
         def sample(field):
             flat = np.ascontiguousarray(field).reshape(-1)
+            if plan is not None and flat.dtype == np.float64:
+                compiled = grid_kernel.bilinear(plan, flat)
+                if compiled is not None:
+                    return compiled.reshape(i00.shape)
             if flat.dtype != np.float64:
                 return (
                     flat[i00] * gx * gy

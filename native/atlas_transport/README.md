@@ -177,6 +177,35 @@ match. `tests/test_river_kernel.py` compares them on random terrain and courses
 calling thread and keep no state between calls. On Linux the compile links
 `-lm` for `nextafter`.
 
+## Noise and smoothing (Delta V16, November 2026)
+
+One more loader reads the same library, with its own version number
+(`cvx_grid_version`) so a library built from older source keeps everything
+else working and the new work runs in NumPy:
+
+- `world/grid_kernel.py` carries the sphere grid's whole-plane work:
+  `cvx_noise_threads` (`Noise3D._sample` and the octave sums of `fbm` and
+  `ridged`, with the octave constants worked out by the Python),
+  `cvx_smooth_threads` (`Grid._smooth_cpu`'s passes, the poles turned half
+  the planet as `roll_y` turns them), `cvx_along_wind_threads`
+  (`Climate._along_wind`, with the clamped cosine of latitude handed in so no
+  libm call is involved), `cvx_bilinear_threads` (the advection sampler's
+  four-corner gather) and `cvx_area_total` (`Climate._area_total`, the
+  products summed in NumPy's pairwise order). `ATLAS_GRID_KERNEL=0` forces
+  NumPy. NumPy's pairwise sum (blocks of 128, eight accumulators) is
+  reproduced, not called, so `grid_kernel.sums_agree()` compares the two on
+  runs of many lengths once per process and leaves the sums to NumPy if they
+  ever differ.
+
+Each routine is its NumPy expression term by term in the same order
+(no FMA, see the build flags), and the inputs it would read differently
+(non-finite values, coordinates past int32, other dtypes) are left to the
+reference path. Every saved field and file of a Quick and a Full world is
+byte-identical with and without them (docs/PERFORMANCE.md, "Delta V16 kernels").
+`transport_kernel.self_check()` runs its check, and `tests/test_grid_kernel.py`
+compares them on odd widths, one-row grids, signed zeros and the threaded
+split.
+
 ## Build
 
 `desktop/build/build.py` compiles it for the build host before freezing, into

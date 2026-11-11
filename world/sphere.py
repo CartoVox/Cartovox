@@ -204,6 +204,10 @@ class Grid:
         out = field.astype(np.float64, copy=True)
         if passes <= 0:
             return out
+        from . import grid_kernel
+        # The compiled passes (world/grid_kernel.py) are these, cell by cell.
+        if out.shape == (self.h, self.w) and grid_kernel.smooth(out, self.w, passes, weight):
+            return out
         north = np.empty_like(out)
         south = np.empty_like(out)
         card = np.empty_like(out)
@@ -366,6 +370,11 @@ class Noise3D:
         solved side by side: NumPy lets go of the interpreter in each of
         them, and the pieces are written back in place.
         """
+        from . import grid_kernel
+        # The compiled noise (world/grid_kernel.py) is _sample point by point.
+        compiled = grid_kernel.sample(self.perm, x, y, z)
+        if compiled is not None:
+            return compiled
         if not _noise_in_pieces(x, y, z):
             return self._sample(x, y, z)
         shape = np.shape(x)
@@ -427,8 +436,36 @@ class Noise3D:
         y1 = x01 + v * (x11 - x01)
         return (y0 + w * (y1 - y0)) * 1.4  # roughly normalise to [-1, 1]
 
+    def _octaves(self, xyz, octaves, freq, lacunarity, gain, offset, spacing, ridged):
+        """The compiled octave sum of fbm or ridged and its norm, or None.
+
+        The octave constants are the loops' own: the same Python arithmetic
+        in the same order, handed to world/grid_kernel.py.
+        """
+        from . import grid_kernel
+        if not grid_kernel.available() or int(octaves) != octaves or octaves < 1:
+            return None
+        frequency, shift, amplitude = [], [], []
+        amp, f, norm = 1.0, freq, 0.0
+        for o in range(int(octaves)):
+            frequency.append(f)
+            shift.append(offset + o * spacing)
+            amplitude.append(amp)
+            norm += amp
+            amp *= gain
+            f *= lacunarity
+        if not all(isinstance(value, (int, float)) for value in (*frequency, *shift, *amplitude)):
+            return None
+        total = grid_kernel.octave_sum(self.perm, xyz, frequency, shift, amplitude,
+                                        ridged=ridged)
+        return None if total is None else (total, norm)
+
     def fbm(self, xyz, octaves=6, freq=2.0, lacunarity=2.0, gain=0.5, offset=0.0):
         """Fractal Brownian motion sampled on unit vectors."""
+        compiled = self._octaves(xyz, octaves, freq, lacunarity, gain, offset, 17.31, False)
+        if compiled is not None:
+            total, norm = compiled
+            return total / max(norm, 1e-9)
         total = np.zeros(xyz.shape[:-1])
         amp, f, norm = 1.0, freq, 0.0
         for o in range(octaves):
@@ -441,6 +478,10 @@ class Noise3D:
 
     def ridged(self, xyz, octaves=6, freq=2.0, lacunarity=2.0, gain=0.5, offset=0.0):
         """Ridged multifractal: sharp crests, good for mountain fabric."""
+        compiled = self._octaves(xyz, octaves, freq, lacunarity, gain, offset, 23.77, True)
+        if compiled is not None:
+            total, norm = compiled
+            return total / max(norm, 1e-9) * 2.0 - 1.0
         total = np.zeros(xyz.shape[:-1])
         amp, f, norm = 1.0, freq, 0.0
         for o in range(octaves):
