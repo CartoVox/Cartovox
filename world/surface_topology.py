@@ -7,11 +7,47 @@ This graph may have nine neighbours; it is not a directional field interpolator.
 """
 from __future__ import annotations
 
+import threading
+import weakref
+
 import numpy as np
+
+# The adjacency and its step lengths depend on the grid alone, and a build
+# asks for them some ninety times. Each grid keeps its own, read-only, for
+# as long as it lives; nothing is added to the grid itself, so what a
+# checkpoint pickles of it is unchanged.
+_HELD: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+_HELD_LOCK = threading.Lock()
+
+
+def _held(grid):
+    try:
+        with _HELD_LOCK:
+            return _HELD.setdefault(grid, {})
+    except TypeError:  # not weakly referenceable: worked out every time
+        return None
+
+
+def _kept(array: np.ndarray) -> np.ndarray:
+    array.setflags(write=False)
+    return array
 
 
 def neighbours(grid) -> np.ndarray:
-    """Flat indices, shape(degree, cells); unused slots repeat the source cell."""
+    """Flat indices, shape(degree, cells); unused slots repeat the source cell.
+
+    Read-only: the grid's own copy, the same for every caller.
+    """
+    held = _held(grid)
+    found = held.get("neighbours") if held is not None else None
+    if found is None:
+        found = _kept(_neighbours(grid))
+        if held is not None:
+            held["neighbours"] = found
+    return found
+
+
+def _neighbours(grid) -> np.ndarray:
     indices = np.arange(grid.h * grid.w, dtype=np.int64).reshape(grid.h, grid.w)
     adjacent = grid.neighbors8(indices).reshape(8, -1)
     if grid.w % 2 == 0:
@@ -25,7 +61,25 @@ def neighbours(grid) -> np.ndarray:
 
 
 def step_lengths_m(grid, adjacent) -> np.ndarray:
-    """Local D8 metric, with actual cell-centre arc lengths at odd poles."""
+    """Local D8 metric, with actual cell-centre arc lengths at odd poles.
+
+    Read-only. The eight directions' lengths are the grid's alone; with a
+    ninth row they are kept only for the grid's own :func:`neighbours`.
+    """
+    held = _held(grid)
+    if held is None:
+        return _step_lengths_m(grid, adjacent)
+    key = "steps8" if len(adjacent) == 8 else "steps"
+    if key == "steps" and adjacent is not held.get("neighbours"):
+        return _step_lengths_m(grid, adjacent)
+    found = held.get(key)
+    if found is None:
+        found = _kept(_step_lengths_m(grid, adjacent))
+        held[key] = found
+    return found
+
+
+def _step_lengths_m(grid, adjacent) -> np.ndarray:
     dx = np.array([0, 1, 1, 1, 0, -1, -1, -1])[:, None]
     dy = np.array([-1, -1, 0, 1, 1, 1, 0, -1])[:, None]
     distance = np.hypot(dx * grid.dlon_km.ravel(), dy * grid.dlat_km) * 1000.
