@@ -531,15 +531,18 @@ body.write-workspace-ready {
 }
 
 /* Add a chapter or bring one in: the two ways to grow a book, side by side
-   under the list they add to. */
+   under the list they add to where the rail has room for both on one line,
+   one above the other where it does not (each broke over two lines in the
+   224 px rail of a 1366 px window). */
 :where(body.write-workspace-ready) #tab-manuscript .write-rail .manuscript-chapter-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin: var(--space-2) 0 6px;
 }
 
 :where(body.write-workspace-ready) #tab-manuscript .write-rail .manuscript-chapter-actions > .btn {
-  flex: 1 1 0;
+  flex: 1 1 112px;
   min-width: 0;
   padding: 0 var(--space-2);
 }
