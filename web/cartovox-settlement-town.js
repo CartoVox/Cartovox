@@ -325,14 +325,14 @@ export function planTown(recipe,options={}){
  const inBand=n=>n>=target*.85&&n<=target*1.2;
  // A locked street fixes part of the town's footprint. The calibration may grow
  // around it, but cannot start or shrink to a town that excludes that footprint.
- const minimumRadius=context.lockedStreets.length?context.lockedStreets.reduce((reach,f)=>f.geometry.coordinates.reduce((r,p)=>Math.max(r,Det.hypot(...p)+streetWidth(f)/2),reach),50):0;
+ const minimumRadius=Math.max(context.site?.ringRadius||0,context.lockedStreets.length?context.lockedStreets.reduce((reach,f)=>f.geometry.coordinates.reduce((r,p)=>Math.max(r,Det.hypot(...p)+streetWidth(f)/2),reach),50):0);
  if(context.lockedStreets.length&&minimumRadius>6000)throw Error(t('Cannot re-plan with locked streets: the fixed street footprint exceeds the planner\'s 6,000 metre radius limit. Unlock or shorten the street first.'));
  let radius=pinned??Math.max(70,minimumRadius,Math.sqrt(target)*(village?10:9));
  let n=measure(radius);
  if(pinned){best.radius=pinned;best.archetype=archetype;best.target=target;best.calibration=trace;best.village=village;best.hamlet=hamlet;best.plan=plan;
   // Its outskirts are gardened as the unpinned town's were, so pinning the radius it
   // reported reproduces it.
-  if(best.buildings.length>target*1.2)gardenOutskirts(best,target*1.1);
+  if(best.buildings.length>target*1.2)gardenOutskirts(best,target*1.1,{inward:!!context.site?.ringRadius});
   const pinnedLots=best.buildings.length;
   best.band=pinnedLots<=1200?'full':pinnedLots<=2500?'courses':pinnedLots<=9000?'plain':'massed';
   best.notes=[];best.hillRadius=hillFor(pinned);
@@ -394,7 +394,9 @@ export function planTown(recipe,options={}){
  // buildings at 494 m to 2,148 at 500 m, so no radius held its 1,500. Past the band, the
  // blocks furthest from the market are laid out as gardens and orchards instead, as the
  // edge of a town often was, until the housing fits.
- if(!pinned&&best.buildings.length>target*1.2)gardenOutskirts(best,target*1.1);
+ // A town ringing its small island (drawnShoreSite) keeps its waterfront and gardens its
+ // middle instead.
+ if(!pinned&&best.buildings.length>target*1.2)gardenOutskirts(best,target*1.1,{inward:!!context.site?.ringRadius});
  // Scale band. Compute is not the constraint at any size the engine accepts: a city of
  // two hundred thousand plans in a couple of seconds. What actually limits the top band
  // is the browser drawing tens of thousands of shapes, so say that rather than imply a
@@ -424,10 +426,14 @@ export function planTown(recipe,options={}){
    ground, and its waterfront. */
 const KEEP_BUILT=new Set(['market','green','temple','manor','docks','garden']);
 /** Turn the outermost housing blocks into gardens until at most `limit` buildings stand. */
-function gardenOutskirts(town,limit){
+function gardenOutskirts(town,limit,{inward=false}={}){
  const count=new Map(),blockOf=new Map(town.lots.map(l=>[l.id,l.block]));
  for(const b of town.buildings){const block=blockOf.get(b.lot);if(block!==undefined)count.set(block,(count.get(block)||0)+1);}
- const outer=town.blocks.filter(b=>!KEEP_BUILT.has(b.ward)).sort((p,q)=>(q.dCore??0)-(p.dCore??0)||p.id-q.id);
+ // Inward (a town ringing its island) the band between its market and its waterfront
+ // goes first, so both stay built.
+ const top=Math.max(0,...town.blocks.map(b=>b.dCore??0));
+ const reach=inward?b=>-Math.abs((b.dCore??0)-.55*top):b=>b.dCore??0;
+ const outer=town.blocks.filter(b=>!KEEP_BUILT.has(b.ward)).sort((p,q)=>reach(q)-reach(p)||p.id-q.id);
  let n=town.buildings.length;const gone=new Set();
  for(const block of outer){
   if(n<=limit)break;

@@ -185,6 +185,47 @@ out(rows);
         assert row['gap'] <= 25, row
 
 
+def test_a_town_spreads_along_its_drawn_shore_and_rings_a_small_island():
+    """A town on a drawn shore meets it the width of the town, not at its nearest stretch,
+    and one with houses enough to line a small drawn island's shore rings it (Delta V16).
+    Before, a port of 2,500 on a diagonal shore lined 170 m of it, and a town of 3,000 on
+    an island of 800 by 690 m stood on its north shore, 13% of the shore built."""
+    result = run("""
+const rows=[];
+const isle=(x0,y0,x1,y1,B=4000)=>[[[-B,-B],[B,-B],[B,y0],[-B,y0]],[[-B,y1],[B,y1],[B,B],[-B,B]],[[-B,y0],[x0,y0],[x0,y1],[-B,y1]],[[x1,y0],[B,y0],[B,y1],[x1,y1]]];
+const inRing=(p,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
+for(const [name,population,seed,settlement,reach] of [
+ ['diagonal',2500,81,{port:true,roadBearings:[200,250],coastlineGeometry:[[[-3000,3450],[3450,-3000],[3450,3450]]]},null],
+ ['island',3000,79,{port:true,coastlineGeometry:isle(-390,-330,410,360)},650]]){
+ const recipe=recipeFor(population,{seed});
+ Object.assign(recipe.settlement,settlement);
+ const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const houses=[];
+ for(let i=0;i<chunk.buildings.count;i++){const r=doc.ringOf(chunk,'buildings',i);houses.push([r.reduce((s,p)=>s+p[0],0)/r.length,r.reduce((s,p)=>s+p[1],0)/r.length]);}
+ const rings=settlement.coastlineGeometry;
+ let n=0,built=0;
+ for(const ring of rings)for(let k=0;k<ring.length;k++){
+  const a=ring[k],b=ring[(k+1)%ring.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]),m=Math.ceil(L/10);
+  for(let i=0;i<m;i++){
+   const p=[a[0]+(b[0]-a[0])*(i+.5)/m,a[1]+(b[1]-a[1])*(i+.5)/m];
+   if(reach&&Math.hypot(p[0],p[1])>reach)continue;
+   const nx=-(b[1]-a[1])/L*3,ny=(b[0]-a[0])/L*3;
+   if(rings.some(r=>inRing([p[0]+nx,p[1]+ny],r))&&rings.some(r=>inRing([p[0]-nx,p[1]-ny],r)))continue;
+   n++;if(houses.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<45))built++;
+  }
+ }
+ rows.push({name,population,people:g.header.population.placed,built,n,wet:houses.filter(p=>rings.some(r=>inRing(p,r))).length});
+}
+out(rows);
+""", timeout=300)
+    diagonal, island = result
+    for row in result:
+        assert row['people'] >= row['population'] * .85 and row['wet'] == 0, row
+    # Metres of shore with a house within 45 m.
+    assert diagonal['built'] * 10 >= 260, diagonal
+    assert island['built'] >= .6 * island['n'], island
+
+
 def test_a_ports_jetties_stand_at_the_water_spaced_along_its_quays():
     result = run("""
 const works=await import('./web/cartovox-city-art-works.js'),tiles=await import('./web/cartovox-city-tiles.js');

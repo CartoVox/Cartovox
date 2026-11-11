@@ -325,11 +325,18 @@ const DRAWN_SHORE_WIDTH_M=120,DRAWN_SHORE_MIN_M2=20000;
  * is to the water it lays (planSite). The shore cannot move, so the plan does: at each
  * radius the calibration tries, the town moves toward the water, strip by strip across
  * its bearing, until the street that reaches furthest toward it meets the shore less a
- * bite (`shift`), never by more than 1.4 times the radius. A shore further than
- * the town could reach that way (more than about twice its first radius past its edge)
- * is not its waterfront, and none is laid. Returns {kind, drawn, at} or null.
+ * bite (`shift`), never by more than 1.4 times the radius. A town (not a village,
+ * `village` false) comes further, as a laid shore's does: its shore a third of its radius
+ * from its middle (harbour and hill plans 0.72), so its waterfront runs the width of the
+ * town rather than touching the water at its nearest stretch. A town with houses enough
+ * to line the shore of the small drawn island it stands on (water every way,
+ * DRAWN_ISLAND_FRONT_M) stands in the island's middle, planned out to its shore all round
+ * (`ringRadius`, the least radius planTown tries), its middle gardened rather than its
+ * waterfront. A shore further than the town could reach (more than about twice its first
+ * radius past its edge) is not its waterfront, and none is laid. Returns {kind, drawn,
+ * at} or null.
  */
-export function drawnShoreSite(polygons,{r0,sheetHalf}){
+export function drawnShoreSite(polygons,{r0,sheetHalf,village=true,population=0}){
  const wide=polygons.filter(ring=>{
   if(!Array.isArray(ring)||ring.length<3||pointInRing([0,0],ring))return false;
   let twice=0,length=0;
@@ -360,6 +367,9 @@ export function drawnShoreSite(polygons,{r0,sheetHalf}){
  }
  const bodies=wide.map((ring,i)=>({kind:'coast',ring,corridor:grownRing(ring,{grow:QUAY_M,cell:2,window:Math.max(sheetHalf,r0*3)}),name:'Coast',
   properties:{showLabel:false,drawn:true,notes:'The shore as drawn.'},index:i}));
+ // A town with houses enough to line its small island's shore rings it.
+ const island=village?null:drawnIsland(wide,r0);
+ const ringed=!!island&&population/8*DRAWN_ISLAND_FRONT_M>=2*Math.PI*island.radius;
  const at=(radius,archetype=null,lines=null)=>{
   let k=Infinity;
   for(const {pts:[a,b]} of lines||[]){
@@ -369,10 +379,39 @@ export function drawnShoreSite(polygons,{r0,sheetHalf}){
     if(shoreStrips.has(key))k=Math.min(k,shoreStrips.get(key)-(p[0]*u[0]+p[1]*u[1]));
    }
   }
-  const t=Number.isFinite(k)?Math.max(0,Math.min(radius*1.4,k+VILLAGE_SHORE_BITE_M)):0;
+  if(ringed)return {bodies,bars:[],basin:null,straddle:false,side:()=>1,shift:island.middle};
+  let t=Number.isFinite(k)?k+VILLAGE_SHORE_BITE_M:0;
+  if(!village)t=Math.max(t,near.d-radius*(archetype==='harbour'||archetype==='hilltop'?.72:.34));
+  t=Math.max(0,Math.min(radius*1.4,t));
   return {bodies,bars:[],basin:null,straddle:false,side:()=>1,shift:[round(u[0]*t),round(u[1]*t)]};
  };
- return {kind:'coast',drawn:true,toward:u,at};
+ return {kind:'coast',drawn:true,toward:u,at,ringRadius:ringed?round(island.radius*1.15):0};
+}
+
+/* A drawn island is ringed by its town when its houses (a town's eight people to one)
+   would line the island's shore at one to every so many metres. */
+const DRAWN_ISLAND_FRONT_M=10;
+
+/* The island the town's middle stands on, if the drawn water closes round it within
+   about four first radii every way: {middle, radius} (its shore's mean distance from the
+   middle of its shore), else null. Rays every 22.5 degrees. */
+function drawnIsland(rings,r0){
+ const reach=Math.max(600,r0*4),hits=[];
+ for(let k=0;k<16;k++){
+  const a=k*Math.PI/8,d=[Det.cos(a),Det.sin(a)];
+  let best=Infinity;
+  for(const ring of rings)for(let i=0;i<ring.length;i++){
+   const p=ring[i],q=ring[(i+1)%ring.length],e=[q[0]-p[0],q[1]-p[1]],den=d[0]*e[1]-d[1]*e[0];
+   if(Math.abs(den)<1e-9)continue;
+   const t=(p[0]*e[1]-p[1]*e[0])/den,s=(p[0]*d[1]-p[1]*d[0])/den;
+   if(t>0&&s>=0&&s<=1)best=Math.min(best,t);
+  }
+  if(best>reach)return null;
+  hits.push([d[0]*best,d[1]*best]);
+ }
+ const middle=[hits.reduce((s,p)=>s+p[0],0)/16,hits.reduce((s,p)=>s+p[1],0)/16];
+ const radius=hits.reduce((s,p)=>s+Det.hypot(p[0]-middle[0],p[1]-middle[1]),0)/16;
+ return {middle:[round(middle[0]),round(middle[1])],radius};
 }
 
 /* Fraction of a ring's interior that lies in any of `rings`, on a coarse sample grid. */
