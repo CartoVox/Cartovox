@@ -8,7 +8,7 @@
  * relief at all.
  */
 import {LAYERS,styleFor,rgba,mix} from './cartovox-city-art-styles.js';
-import {countryside,fieldRoads,FADED} from './cartovox-city-art-vegetation.js';
+import {countryside,fieldRoads,farmingFor,FADED} from './cartovox-city-art-vegetation.js';
 
 /* Styles, by family or id, that draw slopes with hachures as well as shading. */
 const HACHURED=new Set(['engraved','wash','ink','bw','ancient','parchment','classic']);
@@ -224,21 +224,23 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
 
  // Fields, woods and hedgerows round the town.
  if(extra.header){
-  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0,fieldRoads(extra.header,id=>extra.chunks?.get(id)?.chunk));
+  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0,fieldRoads(extra.header,id=>extra.chunks?.get(id)?.chunk),farmingFor(extra.header));
   const land=cache.countryside,byColour=new Map(),furrows=new Map(),gardens=[],pasture=[];
   for(const plot of land.plots){
    if(!meets(plot.box,box))continue;
    // The last fields before open country fade into it, easing out and gone by three
    // quarters of the way, so the farmland's edge draws no line and its unhedged fields
    // no pale blocks: in eighths, so a tile has a few dozen fills, not one a field.
-   const own=plot.kind==='wood'?style.green:style.fields[plot.colour%style.fields.length];
+   // Vines are a dark green in rows; paddies hold water under the young rice.
+   const own=plot.kind==='wood'?style.green:plot.kind==='vineyard'?mix(style.green,style.fields[plot.colour%style.fields.length],.45)
+    :plot.kind==='paddy'?mix(style.fields[plot.colour%style.fields.length],style.waterDeep,.32):style.fields[plot.colour%style.fields.length];
    const f=Math.min(1,plot.fade/.75),ease=Math.round(f*f*(3-2*f)*8)/8;
    const colour=ease?mix(own,style.countryside,ease):own;
    (byColour.get(colour)||byColour.set(colour,[]).get(colour)).push(plot.ring);
    if(!close||!style.textures.ground||plot.fade>=FADED)continue;
    if(plot.kind==='allotments')gardens.push(plot.ring);
-   else if(plot.kind==='pasture'||plot.kind==='orchard')pasture.push(plot.ring);
-   else if(plot.kind!=='wood'){
+   else if(plot.kind==='pasture'||plot.kind==='orchard'||plot.kind==='olive')pasture.push(plot.ring);
+   else if(plot.kind!=='wood'&&plot.kind!=='paddy'){
     const bucket=((Math.round(plot.angle/(Math.PI/12))%12)+12)%12;
     (furrows.get(bucket)||furrows.set(bucket,[]).get(bucket)).push(plot.ring);
    }

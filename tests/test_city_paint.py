@@ -642,6 +642,34 @@ out({runs:crossed.runs.length,booms:crossed.runs.map(r=>r.boom.length),spans:cro
     assert result['along'] == 1 and result['alongWhole']
 
 
+def test_the_fields_round_a_city_are_farmed_as_its_climate_farms_them():
+    """A world gives a city its landscape and temperature; its fields follow them (Delta
+    V16): vineyards and olive groves in a warm temperate land, rice paddies in the tropics,
+    grazing in the cold. A blank city is farmed exactly as before."""
+    result = run("""
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const tiles=await import('./web/cartovox-city-tiles.js');
+const made=await city.generateCity(inputFor(12000));
+const field=made.terrain,h=made.header,args=[field,h.plan.footprint||[],h.frame.extent,h.seed,veg.fieldRoads(h)];
+const kinds=farming=>{const c={};for(const p of veg.countryside(...args,farming).plots)c[p.kind]=(c[p.kind]||0)+1;return c;};
+const same=JSON.stringify(veg.countryside(...args))===JSON.stringify(veg.countryside(...args,'temperate'));
+const profile=s=>veg.farmingFor({recipe:{settlement:s}});
+// The tropical city draws: no colour or texture is missing for a paddy.
+h.recipe={...h.recipe,settlement:{...h.recipe.settlement,biome:'tropical'}};
+const view=tiles.loadDocView(h,{terrain:{height:made.terrainFiles.height,water:made.terrainFiles.water},chunks:Object.fromEntries(made.chunks)});
+const {ops}=tiles.tileOps(view,1,0,0,'plan');
+out({same,warm:kinds('mediterranean'),tropical:kinds('tropical'),cold:kinds('cold'),temperate:kinds('temperate'),
+ profiles:[profile({}),profile({biome:'temperate',temperature:17}),profile({biome:'tropical'}),profile({biome:'tundra'}),profile({biome:'temperate',temperature:9})],
+ bad:ops.filter(o=>o.kind==='polygons'&&o.fill!==undefined&&!/^(#|rgb)/.test(String(o.fill))).length});
+""")
+    assert result['same']
+    assert result['warm'].get('vineyard') and result['warm'].get('olive') and not result['temperate'].get('vineyard')
+    assert result['tropical'].get('paddy')
+    assert result['cold'].get('pasture', 0) > result['temperate'].get('pasture', 0)
+    assert result['profiles'] == ['temperate', 'mediterranean', 'tropical', 'cold', 'temperate']
+    assert result['bad'] == 0
+
+
 def test_a_city_keys_its_sights_by_number_in_reading_order():
     """The Places key numbers a city's landmarks, squares, markets, churches, gates and
     bridges (Delta V16): at most 24, apart from one another, named once each, numbered

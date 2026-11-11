@@ -222,7 +222,53 @@ function distanceField(lines,closed,extent,cell){
  * kind}], plots: [{ring, box, colour, angle, kind, fade}], trees: [{box, points:
  * Float32Array [x, y, r, ...]}]}, frame metres.
  */
-export function countryside(field,footprint,extent,seed,roads=[]){
+/**
+ * How the land round a city is farmed, from its climate (the world gives a city its
+ * landscape and its temperature; a blank city has neither and is farmed as a temperate
+ * one): 'temperate' open strips, enclosures and pasture; 'mediterranean' vineyards and
+ * olive groves among the strips; 'tropical' rice paddies in their bunds and plantations;
+ * 'desert' irrigated gardens and palm groves; 'steppe' open strips and grazing, little
+ * wood; 'cold' rough grazing round a few small fields.
+ */
+export function farmingFor(header){
+ const s=header?.recipe?.settlement||{},biome=String(s.biome||''),t=Number(s.temperature);
+ if(biome==='tropical')return 'tropical';
+ if(biome==='desert')return 'desert';
+ if(biome==='tundra')return 'cold';
+ if(biome==='steppe')return 'steppe';
+ if(Number.isFinite(t)&&t>=15)return 'mediterranean';
+ return 'temperate';
+}
+
+/* A field's use under a farming other than the temperate one, from a draw `u` of its own. */
+function farmedAs(kind,u,farming,slope){
+ switch(farming){
+  case 'mediterranean':
+   if(kind==='strips'&&u<.35)return 'vineyard';
+   if(kind==='enclosure')return 'olive';
+   if(kind==='wood'&&u>.75)return 'olive';
+   return kind;
+  case 'tropical':
+   if((kind==='strips'||kind==='enclosure'||kind==='allotments')&&slope<.08)return 'paddy';
+   if(kind==='pasture'&&u<.75)return 'orchard';
+   return kind;
+  case 'desert':
+   if(kind==='enclosure'||kind==='wood')return 'orchard';
+   if(kind==='strips'&&u<.5)return 'allotments';
+   return kind;
+  case 'steppe':
+   if(kind==='enclosure'||kind==='wood')return u<.7?'pasture':'strips';
+   return kind;
+  case 'cold':
+   if(kind==='strips'&&u<.6)return 'pasture';
+   if(kind==='orchard')return 'allotments';
+   if(kind==='enclosure'&&u<.6)return 'pasture';
+   return kind;
+  default:return kind;
+ }
+}
+
+export function countryside(field,footprint,extent,seed,roads=[],farming='temperate'){
  const [ex,ey,ew,eh]=extent,salt=seed>>>0;
  // How far the farmland reaches: about half the town's width, at least 1.2 km.
  const area=footprint.reduce((sum,ring)=>sum+ringArea(ring),0);
@@ -350,6 +396,7 @@ export function countryside(field,footprint,extent,seed,roads=[]){
   // of a parcel split at that edge, which as a wood is a lone square of trees.
   const fade=Math.max(0,Math.min(1,(t-.5)/.5));
   if((fade>=FADED||small)&&kind==='wood'&&slope<=.16)kind='pasture';
+  if(farming!=='temperate')kind=farmedAs(kind,((h>>>24)&0xff)/256,farming,slope);
   const box=ringBox(c);
   // A small corner by the town has no hedge of its own: hedged, the corners read as a
   // staircase of little squares along the town's edge.
@@ -361,21 +408,24 @@ export function countryside(field,footprint,extent,seed,roads=[]){
    const e=12,gx=field.heightAt([centre[0]+e,centre[1]])-field.heightAt([centre[0]-e,centre[1]]),gy=field.heightAt([centre[0],centre[1]+e])-field.heightAt([centre[0],centre[1]-e]);
    furrow=Math.atan2(gx,-gy);
   }
-  if(kind==='strips'||kind==='enclosure'||kind==='allotments'){
+  if(kind==='strips'||kind==='enclosure'||kind==='allotments'||kind==='paddy'){
    // A small corner by the town is one strip or one garden plot, not a dozen slivers.
-   const n=small?1:kind==='strips'?5+Math.floor(rnd()*5):kind==='enclosure'?2:6,m=small?1:kind==='allotments'?4:1;
+   // Paddies are a grid of level basins, each in its bund.
+   const n=small?1:kind==='strips'?5+Math.floor(rnd()*5):kind==='enclosure'?2:kind==='paddy'?4:6,m=small?1:kind==='allotments'?4:kind==='paddy'?3:1;
    for(let k=0;k<n;k++)for(let q=0;q<m;q++){
     const s0=k/n,s1=(k+1)/n,t0=q/m,t1=(q+1)/m;
     const P=(s,t)=>lerp(lerp(a0,a1,s),lerp(a3,a2,s),t);
     const ring=[P(s0,t0),P(s1,t0),P(s1,t1),P(s0,t1)];
     plots.push({ring,box:ringBox(ring),colour:Math.floor(rnd()*4),angle:kind==='allotments'?furrow+Math.PI/2:furrow,kind,fade});
+    if(kind==='paddy'&&!small)parcels.push({ring,box:ringBox(ring),kind,fade});
    }
-  }else plots.push({ring:c,box,colour:kind==='pasture'?4:kind==='orchard'?4:2,angle:furrow,kind,fade});
-  if(kind==='wood'||kind==='orchard'){
-   const points=[],step=kind==='wood'?7:8;
+  }else plots.push({ring:c,box,colour:kind==='pasture'||kind==='orchard'||kind==='olive'?4:2,angle:furrow,kind,fade});
+  if(kind==='wood'||kind==='orchard'||kind==='olive'){
+   // Olive trees stand wide apart in rows; an orchard's closer.
+   const points=[],step=kind==='wood'?7:kind==='olive'?11:8;
    for(let y=box[1];y<box[3];y+=step)for(let x=box[0];x<box[2];x+=step){
     const px=kind==='wood'?x+(rnd()-.5)*step:x,py=kind==='wood'?y+(rnd()-.5)*step:y;
-    if(pointInRing(px,py,c)&&distanceToRing(px,py,c)>3&&(kind==='orchard'||rnd()<.85))points.push(px,py,kind==='wood'?3+rnd()*2.4:2);
+    if(pointInRing(px,py,c)&&distanceToRing(px,py,c)>3&&(kind!=='wood'||rnd()<.85))points.push(px,py,kind==='wood'?3+rnd()*2.4:kind==='olive'?2.6:2);
    }
    if(points.length)trees.push({box,points:Float32Array.from(points)});
   }

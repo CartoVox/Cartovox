@@ -19,7 +19,7 @@
  * they are asked for.
  */
 import {decodeChunk} from './cartovox-city-doc.js';
-import {countryside,fieldRoads} from './cartovox-city-art-vegetation.js';
+import {countryside,fieldRoads,farmingFor} from './cartovox-city-art-vegetation.js';
 import {renderScene,VERSION as SETTLEMENT_VERSION,PALETTES} from './cartovox-settlement.js';
 
 /** Features a sheet or a scene may hold (the settlement maker's own cap). */
@@ -91,7 +91,7 @@ export function cityFields(doc,field=doc.terrain){
  return countryside(field,doc.header.plan.footprint||[],doc.header.frame.extent,doc.header.seed||0,fieldRoads(doc.header,id=>{
   const bytes=doc.chunks?.get?.(id);
   return bytes?decodeChunk(bytes):null;
- }));
+ }),farmingFor(doc.header));
 }
 
 /* Wall circuits of the plan as lines: closed rings come back to their start. */
@@ -143,7 +143,7 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
   land.plots.forEach((plot,i)=>{
    if(!meets(plot.box,box))return;
    const kind=plot.kind==='wood'?'woodland':plot.kind==='pasture'?'meadow':'field';
-   add(`countryside:field:${i}`,{type:'Polygon',coordinates:[closed(plot.ring)]},{kind,role:plot.kind,...(kind==='field'?{asset:plot.kind==='orchard'?'orchard':plot.kind==='allotments'?'vegetables':'grain'}:{})});
+   add(`countryside:field:${i}`,{type:'Polygon',coordinates:[closed(plot.ring)]},{kind,role:plot.kind,...(kind==='field'?{asset:plot.kind==='orchard'||plot.kind==='olive'?'orchard':plot.kind==='allotments'?'vegetables':plot.kind==='vineyard'?'vineyard':'grain'}:{})});
   });
  }
  for(const d of castle?[]:header.plan.districts){
