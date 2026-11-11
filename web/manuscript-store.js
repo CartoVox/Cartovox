@@ -382,8 +382,10 @@
       return books.find(row => row.id === view.bookId) || null;
     }
 
+    /* The book's style; while an export preset prints (manuscript-read.js
+       printWithStyle) its style is laid over the book's for that print. */
     function currentStyle() {
-      return { ...STYLE_DEFAULTS, ...(currentBook()?.style || {}) };
+      return { ...STYLE_DEFAULTS, ...(currentBook()?.style || {}), ...(view.styleOverride || {}) };
     }
 
     function isDirty(slot = activeSlot()) {

@@ -65,6 +65,7 @@ from .base import (
 )
 from .figures import is_figure_path
 from .planning import PLANNING_KEYS, clean_colour, normalise_planning
+from .presets import normalise_presets, preset_rows
 from .metrics import count_words
 
 
@@ -462,6 +463,7 @@ def _load_manifest(book_dir: str, *, include_missing: bool = False) -> dict[str,
         "goals": normalise_goals(data.get("goals")),
         "ideas": normalise_ideas(data.get("ideas")),
         **normalise_planning(data),
+        "export_presets": normalise_presets(data.get("export_presets")),
         "chapters": chapters,
     }
 
@@ -551,6 +553,8 @@ def _book_summary(book_dir: str) -> dict[str, Any]:
         "goals": normalise_goals(manifest.get("goals")),
         "ideas": manifest.get("ideas") or [],
         **{key: manifest.get(key) or [] for key in PLANNING_KEYS},
+        # The built-in export presets and the author's own (presets.py).
+        "export_presets": preset_rows(manifest),
         "darlings": list_darlings(book_dir),
         "chapters": chapters,
         "words": sum(row["words"] for row in chapters),

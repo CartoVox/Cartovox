@@ -7680,6 +7680,21 @@
                       <p class="manuscript-side-lead">Custom text accepts {title}, {author}, {chapter} and {page}.</p>
                       <label class="manuscript-side-check"><input type="checkbox" data-style-key="chapter_numbers"> Number chapters (“Chapter 3: …”)</label>
                     </fieldset>
+                    <fieldset class="manuscript-style-group" id="manuscript-export-presets">
+                      <legend data-i18n="Export presets">Export presets</legend>
+                      <p class="manuscript-side-lead" data-i18n="Export › Presets sets the book for one purpose without changing its style: a submission manuscript in Word, a paperback PDF, an e-book. Keep the style above as a preset of your own.">Export › Presets sets the book for one purpose without changing its style: a submission manuscript in Word, a paperback PDF, an e-book. Keep the style above as a preset of your own.</p>
+                      <label><span data-i18n="Preset name">Preset name</span><input type="text" id="manuscript-preset-name" maxlength="60" placeholder="Large print, Review copy…" data-i18n-attrs="placeholder"></label>
+                      <label><span data-i18n="Exports to">Exports to</span>
+                        <select id="manuscript-preset-format">
+                          <option value="docx" data-i18n="Word">Word</option>
+                          <option value="pdf" data-i18n="Print / PDF">Print / PDF</option>
+                          <option value="epub">EPUB</option>
+                          <option value="html" data-i18n="Web page">Web page</option>
+                          <option value="markdown">Markdown</option>
+                        </select></label>
+                      <button type="button" id="manuscript-preset-save" class="btn btn-ghost btn-sm" data-i18n="Keep this style as a preset">Keep this style as a preset</button>
+                      <ul id="manuscript-preset-list" class="ms-planning-list"></ul>
+                    </fieldset>
                     <fieldset class="manuscript-style-group" id="manuscript-book-map">
                       <legend data-i18n="Book map">Book map</legend>
                       <p class="manuscript-side-lead" data-i18n="A black-and-white map of the world for the book's front pages, sized to its trim, inside the safe margins.">A black-and-white map of the world for the book's front pages, sized to its trim, inside the safe margins.</p>

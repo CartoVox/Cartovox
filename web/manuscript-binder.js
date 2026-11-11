@@ -608,12 +608,82 @@
           'Save a Book report in Insights first.');
         return null;
       }
+      if (format.startsWith('preset:')) return exportWithPreset(format.slice(7));
       if (!await flush() || view.worldId !== worldId || currentBook()?.id !== book.id) return null;
       const url = manuscriptUrl(worldId, '/export', { book: book.id, format });
       // Fetched like every other export, so the wait shows a held notice
       // and ends with "Saved …" rather than a silent navigation.
       openExternal(url, '_blank');
       return url;
+    }
+
+    /* An export preset (world/manuscript/presets.py): a Word, EPUB, web
+       page or Markdown file set by the preset, or Print / PDF from Read
+       with the preset's style for that print. The book's style is kept. */
+    async function exportWithPreset(id) {
+      const worldId = view.worldId;
+      const book = currentBook();
+      const preset = (book?.export_presets || []).find(row => row.id === id);
+      if (!book || !preset || !await flush() || view.worldId !== worldId) return null;
+      if (preset.format === 'pdf') return hub.printWithStyle?.(preset.style);
+      const url = manuscriptUrl(worldId, '/export', { book: book.id, preset: preset.id });
+      openExternal(url, '_blank');
+      return url;
+    }
+
+    const PRESET_FORMAT_LABELS = Object.freeze({
+      docx: 'Word', pdf: 'Print / PDF', epub: 'EPUB', html: 'Web page', markdown: 'Markdown',
+    });
+
+    /* Style › Export presets: the author's own presets, each deletable. */
+    function renderPresetList(rows, say) {
+      const list = el('manuscript-preset-list');
+      if (!list) return;
+      setHtml(list, rows.filter(row => !row.built_in).map(row => `<li><span>${escapeHtml(row.name)} (${escapeHtml(say(PRESET_FORMAT_LABELS[row.format] || row.format))})</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-preset-delete="${escapeHtml(row.id)}" aria-label="${escapeHtml(say('Delete preset'))}">×</button></li>`).join(''));
+    }
+
+    async function savePreset() {
+      const book = currentBook();
+      const name = String(el('manuscript-preset-name')?.value || '').trim();
+      const format = el('manuscript-preset-format')?.value || 'docx';
+      if (!book) return null;
+      if (!name) { announceInteraction?.('unavailable', 'Preset not kept', 'Name the preset first.'); return null; }
+      const result = await runCommand({ action: 'save_export_preset', book: book.id, name, format });
+      if (result) {
+        const input = el('manuscript-preset-name');
+        if (input) input.value = '';
+        announceInteraction?.('completed', 'Preset kept', `${name} is in Export › Presets.`);
+        render();
+      }
+      return result;
+    }
+
+    async function deletePreset(id) {
+      const book = currentBook();
+      if (!book || !id) return null;
+      const result = await runCommand({ action: 'delete_export_preset', book: book.id, preset: id });
+      if (result) render();
+      return result;
+    }
+
+    /* The Export menu's presets, after the plain formats. */
+    function renderExportPresets() {
+      const select = el(ids.export);
+      if (!select?.querySelector) return;
+      const rows = currentBook()?.export_presets || [];
+      const say = key => globalThis.AtlasInterfaceLanguage?.t?.(key) ?? key;
+      let group = select.querySelector('optgroup[data-export-presets]');
+      if (!rows.length) { group?.remove?.(); return; }
+      if (!group) {
+        group = deps.document?.createElement?.('optgroup');
+        if (!group) return;
+        group.dataset.exportPresets = '';
+        select.appendChild(group);
+      }
+      renderPresetList(rows, say);
+      group.label = say('Presets');
+      setHtml(group, rows.map(row => `<option value="preset:${escapeHtml(row.id)}">${escapeHtml(row.built_in ? say(row.name) : row.name)} (${escapeHtml(say(PRESET_FORMAT_LABELS[row.format] || row.format))})</option>`).join(''));
     }
 
     // ------------------------------------------------------------------
@@ -638,6 +708,7 @@
           ? (target ? `${formatWords(book.words)} of ${target.toLocaleString()}` : formatWords(book.words))
           : '';
       }
+      renderExportPresets();
       for (const id of [ids.renameBook, ids.deleteBook, ids.newChapter, ids.export]) {
         const control = el(id);
         if (control) control.disabled = !book;
@@ -768,6 +839,11 @@
         if (event?.target) event.target.value = '';
         if (stamp) restoreHistory(stamp);
       });
+      listen(el('manuscript-preset-save'), 'click', () => { savePreset(); });
+      listen(el('manuscript-preset-list'), 'click', event => {
+        const remove = event?.target?.closest?.('[data-preset-delete]');
+        if (remove) deletePreset(remove.dataset.presetDelete);
+      });
       listen(el(ids.export), 'change', event => {
         const format = event?.target?.value;
         if (event?.target) event.target.value = '';
@@ -784,7 +860,7 @@
 
     const binder = {
       newBook, renameBook, deleteBook, selectBook,
-      newChapter, importChapter, renameChapter, deleteChapter, moveChapter, moveChapterTo,
+      newChapter, importChapter, renameChapter, deleteChapter, moveChapter, moveChapterTo, exportWithPreset,
       duplicateChapter, restoreTrashItem, purgeTrash, restoreHistory, exportBook,
       renderBooks, renderChapters, renderTrash,
       bindBinder: bind,

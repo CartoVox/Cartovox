@@ -1170,6 +1170,16 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         result = {"moved": move_scene(
             world_dir, book, chapter, command.get("scene"), command.get("direction"),
             base_version=command.get("base_version"))}
+    elif action in ("save_export_preset", "delete_export_preset"):
+        from .presets import delete_preset, save_preset
+        book_dir = _book_dir(world_dir, book)
+        manifest = _load_manifest(book_dir)
+        if action == "save_export_preset":
+            result = {"preset": save_preset(manifest, command.get("name"), command.get("format"))}
+        else:
+            delete_preset(manifest, command.get("preset"))
+        _save_manifest(book_dir, manifest)
+        result["book"] = _book_summary(book_dir)
     elif action == "set_planning":
         from .planning import set_planning
         book_dir = _book_dir(world_dir, book)

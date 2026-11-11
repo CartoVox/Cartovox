@@ -375,6 +375,21 @@
       }
     }
 
+    /* Print / PDF with an export preset's style laid over the book's (the
+       Paperback preset): Read shows the book so set while it prints, and
+       the book's own style returns after. The printed copy is a clone, so
+       a print dialog still open keeps the preset's pages. */
+    async function printWithStyle(style) {
+      view.styleOverride = { ...(style || {}) };
+      try {
+        if (!view.reading && !await setReading(true)) return false;
+        return await printBook();
+      } finally {
+        view.styleOverride = null;
+        if (view.reading) await buildReadView();
+      }
+    }
+
     function bind() {
       listen(el(ids.readToggle), 'click', () => { setReading(!view.reading); });
       listen(el(ids.readClose), 'click', () => { setReading(false); });
@@ -389,6 +404,7 @@
 
     const read = {
       renderChapterBody, setReading, renderReadState, buildReadView, scrollReadToChapter, printBook, finishPrint, setReadDevice,
+      printWithStyle,
       bindRead: bind, disposeRead: finishPrint,
     };
     Object.assign(hub, read);

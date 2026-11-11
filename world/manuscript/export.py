@@ -971,19 +971,33 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
     return buffer.getvalue()
 
 
-def export_book(world_dir: str, book: Any, fmt: Any) -> dict[str, Any]:
-    """The book in chapter order as one document, kept under renders/."""
+def export_book(world_dir: str, book: Any, fmt: Any, preset: Any = None) -> dict[str, Any]:
+    """The book in chapter order as one document, kept under renders/.
+
+    With a `preset` (presets.py) the book is set by the preset's style laid
+    over its own, in the preset's format, and the file is named for it; the
+    book's saved style is not touched.
+    """
     from ..writing_interchange import _combined_rtf, _opml
 
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    stem = os.path.basename(book_dir)
+    if preset not in (None, ""):
+        from .presets import find_preset, slug
+        from .storage import normalise_style
+        chosen = find_preset(manifest, preset)
+        if chosen["format"] == "pdf":
+            raise ManuscriptError("A PDF preset prints from Read book: choose it there, or in Export, to print")
+        fmt = fmt or chosen["format"]
+        manifest["style"] = normalise_style(chosen["style"], base=manifest["style"])
+        stem = f"{stem}-{slug(chosen['name'])}"
     form = str(fmt or "").strip().lower()
     if form not in EXPORT_FORMATS:
         raise ManuscriptError("Export format must be one of " + ", ".join(EXPORT_FORMATS))
-    book_dir = _book_dir(world_dir, book)
-    manifest = _load_manifest(book_dir)
     pages = _book_pages(book_dir, manifest)
     if not pages:
         raise ManuscriptError("This book has no chapters to export yet")
-    stem = os.path.basename(book_dir)
     out_dir = os.path.join(world_dir, EXPORT_DIR)
     os.makedirs(out_dir, exist_ok=True)
     if form in ("docx", "docx-insights"):

@@ -245,8 +245,9 @@ def get_manuscript_export(_world_id: str, world_dir: str, query: Query,
             result = export_report(world_dir, query_value(query, "book", ""),
                                    query_value(query, "report", ""))
         else:
+            preset = query_value(query, "preset", "")
             result = export_book(world_dir, query_value(query, "book", ""),
-                                 query_value(query, "format", "docx"))
+                                 query_value(query, "format", "" if preset else "docx"), preset or None)
     except (OSError, ValueError, KeyError) as exc:
         return _manuscript_error(exc)
     return FileResponse(result["path"], download_name=result["download_name"],
