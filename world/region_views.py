@@ -300,18 +300,24 @@ def catalogue_target(world_dir: str, rid: str, level: str, rev: Optional[str] = 
     rev = rev or revision(world_dir, rid, level)
     steps = plan["steps"]
     finest, first = steps[-1], steps[0]
+    # High or Ultra built over the level: the coast, relief and lakes under
+    # every view are theirs where they are built, as on a continent.
+    detail = finer(world_dir, rid, level)
+    if detail:
+        rev = f"{rev}|{detail['revision']}"
+    names = ("land", *cv.LAKE_FIELDS, "_signed", "_shade", "_lake_sign")
+    drawn = ("elevation", "_signed", "_shade", "_lake_sign")
 
     def ground(rows, cols, scale):
-        sf = step_for(steps, scale)
-        srows, scols = _on_step(finest, sf, rows, cols)
-        fields, wr, wc = _read(world_dir, rid, level, plan, sf, srows, scols,
-                               ("land", *cv.LAKE_FIELDS))
-        _derived(fields, ("_signed", "_shade", "_lake_sign"), sf.frame.cell_km, world_dir,
-                 sf.frame.radius_km)
-        signed = cv.sample(fields["_signed"], wr, wc)
-        return {"elevation": cv.sample(fields["elevation"], wr, wc), "signed": signed,
-                "land": signed > 0, "shade": cv.sample(fields["_shade"], wr, wc),
-                "lake": cv.sample(fields["_lake_sign"], wr, wc) > 0.0}
+        sampled = _sampled(world_dir, rid, level, plan, rows, cols, scale, names, drawn)
+        _draw_finer(world_dir, rid, detail, finest, rows, cols, scale, sampled,
+                    lambda row, frows, fcols, fine_scale: _sampled(
+                        world_dir, rid, row["level"], row["plan"], frows, fcols, fine_scale,
+                        names, drawn))
+        signed = sampled["_signed"]
+        return {"elevation": sampled["elevation"], "signed": signed,
+                "land": signed > 0, "shade": sampled["_shade"],
+                "lake": sampled["_lake_sign"] > 0.0}
 
     def on_compute(rows, cols, scale):
         crows, ccols = _on_step(finest, first, rows, cols)
@@ -587,6 +593,77 @@ def _draw_level(row: Mapping[str, Any], finest: rm.StepFrame, rows: np.ndarray,
             continue
         w = weight if value.ndim == 2 else weight[..., None]
         sampled[name] = (w * value + (1.0 - w) * below).astype(np.asarray(value).dtype)
+
+
+def finer_sampled(world_dir: str, rid: str, level: str, view: str, season: Optional[str],
+                  satellite: bool, drawn: Sequence[str], rows: np.ndarray, cols: np.ndarray,
+                  scale: float, rev: Optional[str] = None) -> Optional[Dict[str, np.ndarray]]:
+    """The fields ``drawn`` of a view at pixels whose open level's finest
+    cells are ``rows`` by ``cols`` (``scale`` pixels a cell), read as the
+    viewer draws them: from the High or Ultra built over ``level`` where
+    its cells are finer than the pixels and its tiles lie under them, the
+    open level elsewhere (``continent_views.finer_sampled`` for a
+    continent); None where no finer level would change them. An export
+    reads this, so it shows what the screen does."""
+    from .continent_detail import covers, level_for
+    detail = finer(world_dir, rid, level)
+    chosen = level_for(detail, scale)
+    rows = np.asarray(rows, dtype=float)
+    cols = np.asarray(cols, dtype=float)
+    if chosen is None or not any(
+            covers(row, float(rows.min()), float(rows.max()) + 1.0,
+                   float(cols.min()), float(cols.max()) + 1.0)
+            for row in detail["levels"] if row["per"] <= chosen["per"]):
+        return None
+    plan = _plan(world_dir, rid, level)[0]
+    names = list(dict.fromkeys(_view_names(view, season, satellite)
+                               + [name for name in drawn if name not in _HAZARDS]))
+    for name in list(names):
+        names += [extra for extra in _INPUTS.get(name, ()) if extra not in names]
+    wanted = [name for name in dict.fromkeys(list(drawn) + ["_signed", "_shade"])
+              if name not in _HAZARDS]
+    sampled = _sampled(world_dir, rid, level, plan, rows, cols, scale, names, wanted)
+    _draw_finer(world_dir, rid, detail, plan["steps"][-1], rows, cols, scale, sampled,
+                lambda row, frows, fcols, fine_scale: _sampled(
+                    world_dir, rid, row["level"], row["plan"], frows, fcols, fine_scale,
+                    names, wanted))
+    hazards = [name for name in _HAZARDS if name in drawn]
+    if hazards:
+        rev = rev or revision(world_dir, rid, level)
+        finest, first = plan["steps"][-1], plan["steps"][0]
+        hrows, hcols = _on_step(finest, first, rows, cols)
+        for name in hazards:
+            sampled[name] = cv.sample_classes(_hazards(world_dir, rid, level, rev, name),
+                                              hrows, hcols, scale * first.units)
+    return sampled
+
+
+def finer_cell(world_dir: str, rid: str, level: str, fx: float, fy: float
+               ) -> Optional[Dict[str, Any]]:
+    """The cell of the finest level built over ``level`` at fractions
+    (fx, fy) of its frame: that level's name, plan and finest step, and the
+    cell's row and column on it; None where no High or Ultra tile stores
+    it (``continent_views.finer_point`` for a continent)."""
+    detail = finer(world_dir, rid, level)
+    if not detail:
+        return None
+    base = _plan(world_dir, rid, level)[0]["steps"][-1].frame
+    x = base.x_min_km + float(fx) * base.w * base.cell_km
+    y = base.y_max_km - float(fy) * base.h * base.cell_km
+    for row in reversed(detail["levels"]):
+        fine = row["plan"]["steps"][-1]
+        f = fine.frame
+        r = int(math.floor((f.y_max_km - y) / f.cell_km))
+        c = int(math.floor((x - f.x_min_km) / f.cell_km))
+        if not (0 <= r < f.h and 0 <= c < f.w):
+            continue
+        recorded = row["record"].get("steps") or []
+        entry = recorded[fine.step] if fine.step < len(recorded) else {}
+        built = {t["id"] for t in entry.get("tiles") or [] if t.get("digest")}
+        if any(tile["id"] in built and tile["core"][0] <= r < tile["core"][1]
+               and tile["core"][2] <= c < tile["core"][3] for tile in fine.listed):
+            return {"level": row["level"], "plan": row["plan"], "step": fine, "row": r, "col": c}
+    return None
 
 
 def _whole_first_step(world_dir: str, rid: str, level: str, names: Sequence[str]
@@ -892,9 +969,16 @@ def read_cell(world_dir: str, rid: str, level: str, fx: float, fy: float) -> Dic
     frame = finest.frame
     row = min(frame.h - 1, int(fy * frame.h))
     col = min(frame.w - 1, int(fx * frame.w))
+    # The finest level built there (High or Ultra over the level open), as
+    # a continent reads its finer detail; else the level open.
+    read_level = level
+    fine = finer_cell(world_dir, rid, level, fx, fy)
+    if fine is not None:
+        read_level, plan, finest = fine["level"], fine["plan"], fine["step"]
+        frame, row, col = finest.frame, fine["row"], fine["col"]
     names = list(cv.VIEWS["koppen"]["fields"]) + ["bedrock_id", "lithology_id", "plate_id",
                                                   *cv.SURFACE_READINGS]
-    fields = level_fields(world_dir, rid, level, names, step=finest.step,
+    fields = level_fields(world_dir, rid, read_level, names, step=finest.step,
                           window=(row, row + 1, col, col + 1), plan=plan)
     koppen = int(cv.koppen_classes(fields, cv._season_weights(world_dir))[0, 0])
     value = {name: fields[name][0, 0] for name in names if name in fields}
@@ -903,7 +987,7 @@ def read_cell(world_dir: str, rid: str, level: str, fx: float, fy: float) -> Dic
     land = bool(value.get("land"))
     simulated = [sf for sf in plan["steps"] if sf.kind == "simulated"][-1]
     out: Dict[str, Any] = {
-        "region": rid, "level": level, "row": row, "col": col,
+        "region": rid, "level": level, "read_level": read_level, "row": row, "col": col,
         "latitude": round(lat, 4), "longitude": round(lon, 4),
         "cell_km": round(frame.cell_km, 5), "land": land, "detail": finest.kind,
         "climate_cell_km": round(simulated.frame.cell_km, 4),

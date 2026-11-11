@@ -545,6 +545,28 @@ def test_high_is_built_where_the_author_looks_and_drawn_over_standard(tmp_path, 
                                x // 2, y // 2)
     assert over != plain
 
+    # A reading and an export read High where it is built, as the screen
+    # draws it, and Standard elsewhere.
+    middle = ((core[2] + core[3]) / 2 / w, (core[0] + core[1]) / 2 / h)
+    here = rv.read_cell(str(world), rid, "standard", *middle)
+    assert here["level"] == "standard" and here["read_level"] == "high"
+    assert here["cell_km"] < standard.frame.cell_km
+    far = rv.read_cell(str(world), rid, "standard", 0.02, 0.02)
+    assert far["read_level"] == "standard"
+    assert round(far["cell_km"], 5) == round(standard.frame.cell_km, 5)
+    rows = np.linspace(core[0] + 1, core[1] - 2, 24)
+    cols = np.linspace(core[2] + 1, core[3] - 2, 24)
+    from world.large_maps import RegionSubject
+    subject = RegionSubject(str(world), rid, "standard")
+    names = rv._view_names("relief", None)
+    fine = subject.finer_pixels("relief", None, names, rows, cols, 4.0)
+    assert fine is not None and fine["_signed"].shape == (24, 24)
+    assert subject.finer_pixels("relief", None, names, rows, cols, 1.0) is None
+    assert subject.finer_signed(rows, cols, 4.0).shape == (24, 24)
+    plain_sampled = rv._sampled(str(world), rid, "standard", rv._plan(str(world), rid, "standard")[0],
+                                rows, cols, 4.0, names, ["elevation"])
+    assert not np.array_equal(fine["elevation"], plain_sampled["elevation"])
+
     # Another place, through the job: the first place's tiles stay as built.
     registry = JobRegistry("regions-window-test", gate=MemoryGate())
     route = f"/api/worlds/world_r1/region-maps/{rid}/generate"

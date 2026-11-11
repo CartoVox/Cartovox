@@ -2257,6 +2257,10 @@
         rows.push([t('Detail'), cell.level === 'finest' ? t('Finest')
           : cell.level === 'fine' ? t('Fine') : t('Standard')]);
       }
+      // A region's reading is of the finest level built where it lies too.
+      if (cell.region && cell.read_level && cell.read_level !== cell.level) {
+        rows.push([t('Detail level'), t({ high: 'High', ultra: 'Ultra' }[cell.read_level] || 'Standard')]);
+      }
       if (cell.detail) {
         rows.push([t('Detail'), cell.detail === 'procedural'
           ? t('Drawn to match its {cell} km climate cell', { cell: grouped(cell.climate_cell_km, 2) })

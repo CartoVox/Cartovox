@@ -582,6 +582,24 @@ class RegionSubject(Subject):
                 out["_shade"] = cv.hill_shade(signed, self.frame.cell_km)[cut]
         return out
 
+    def finer_pixels(self, view: str, season: Optional[str], names, rows, cols, scale: float):
+        """The view's fields ``names`` at pixels from the High or Ultra built
+        over this level, where their cells are finer than the pixels and
+        their tiles lie under them (region_views.finer_sampled), as the
+        viewer draws them; None elsewhere."""
+        from .region_views import finer_sampled
+        satellite = view == "relief" and self.map_style == "satellite"
+        return finer_sampled(self.world_dir, self.rid, self.level, view, season, satellite,
+                             list(names), rows, cols, scale)
+
+    def finer_signed(self, rows, cols, scale: float) -> Optional[np.ndarray]:
+        """The signed height at points from the finer level built there (the
+        coast's), or None."""
+        from .region_views import finer_sampled
+        found = finer_sampled(self.world_dir, self.rid, self.level, "relief", None, False,
+                              ["_signed"], rows, cols, scale)
+        return None if found is None else found["_signed"]
+
     def _vector_step(self):
         fit = [s for s in self.steps if max(s.frame.w, s.frame.h) <= self.VECTOR_CELLS]
         return fit[-1] if fit else self.steps[0]
