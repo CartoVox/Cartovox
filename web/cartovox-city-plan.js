@@ -19,6 +19,7 @@ import {planArterials} from './cartovox-city-arterials.js';
 import {planDistricts,MEAN_TYPE_PEOPLE} from './cartovox-city-districts.js';
 import {countryWay} from './cartovox-city-fill.js';
 import {distToSegment,pointInRing} from './cartovox-settlement-geom.js';
+import {goodsTrades} from './cartovox-settlement-blocks.js';
 import * as Det from './cartovox-settlement-math.js';
 
 /* The recipe validator caps population at today's Settlement Studio limit; the city's own
@@ -107,8 +108,12 @@ function crossing(tip,dir,field,onSheet,step){
  * the butchers' shambles out from the market square, away from it. Each place reads only
  * the population, the seed and where the city stands, so an edit elsewhere does not move it.
  */
-function cityTrades({market,gates,field,grid,foot,flow,population,citySeed}){
- const trades=[{trade:'guild',point:market,reach:240,most:population<100000?2:3}];
+function cityTrades({market,gates,field,grid,foot,flow,population,citySeed,goods=null}){
+ // What the city's market credits it with making sets how many of each: no tanyards where
+ // no hides, furs or dyes come to market, more smithies where metal is worked
+ // (cartovox-settlement-blocks.js goodsTrades).
+ const more=goodsTrades(goods);
+ const trades=[{trade:'guild',point:market,reach:240,most:(population<100000?2:3)+more.guild}];
  const built=p=>{const i=cellOf(grid,p);return i>=0&&foot.inside[i]===1&&!field.isWet(p);};
  // Smiths a little inside each gate, on the town's side of it.
  const seen=[];
@@ -117,11 +122,11 @@ function cityTrades({market,gates,field,grid,foot,flow,population,citySeed}){
   if(Det.hypot(g[0]-market[0],g[1]-market[1])<180||seen.some(q=>Det.hypot(q[0]-g[0],q[1]-g[1])<120))continue;
   seen.push(g);
   const L=Det.hypot(g[0]-market[0],g[1]-market[1])||1,inward=[g[0]-(g[0]-market[0])/L*45,g[1]-(g[1]-market[1])/L*45];
-  trades.push({trade:'smithy',point:roundPoints([inward])[0],reach:130,most:2});
+  trades.push({trade:'smithy',point:roundPoints([inward])[0],reach:130,most:2+Math.min(1,more.smithy)});
   if(seen.length>=10)break;
  }
  // The river's bank furthest downstream that the town still stands on.
- if(flow){
+ if(flow&&more.tannery>-Infinity){
   let best=null,bestAlong=-Infinity;
   for(const body of field.water){
    if(body.kind!=='river')continue;
@@ -133,12 +138,12 @@ function cityTrades({market,gates,field,grid,foot,flow,population,citySeed}){
    }
   }
   // A little back upstream, so the tanyards stand along the bank and not past the town.
-  if(best)trades.push({trade:'tannery',point:roundPoints([[best[0]-flow[0]*80,best[1]-flow[1]*80]])[0],reach:320,most:3,wet:80});
+  if(best)trades.push({trade:'tannery',point:roundPoints([[best[0]-flow[0]*80,best[1]-flow[1]*80]])[0],reach:320,most:3+more.tannery,wet:80});
  }
  // The shambles stand off from the market square, about a quarter of an hour's walk in a
  // great city, a few streets in a town; one a side in a city of 100,000 or more.
  const out=Math.min(900,Math.max(220,2.2*Math.sqrt(population))),phase=hash32(`${citySeed}:shambles`)%360*Math.PI/180;
- for(const side of population<100000?[0]:[0,Math.PI]){
+ for(const side of more.shambles===-Infinity?[]:population<100000?[0]:[0,Math.PI]){
   for(let k=0;k<12;k++){
    const a=phase+side+k*Math.PI/6,p=[market[0]+Det.cos(a)*out,market[1]+Det.sin(a)*out];
    if(!built(p))continue;
@@ -721,7 +726,7 @@ export function planCity(raw){
  const bearing=recipe.waterSystem?.surface==='river'&&Number.isFinite(recipe.waterSystem.bearingDeg)?recipe.waterSystem.bearingDeg*Math.PI/180:null;
  let flow=river?[river.at(-1)[0]-river[0][0],river.at(-1)[1]-river[0][1]]:bearing!==null?[Det.sin(bearing),-Det.cos(bearing)]:null;
  if(flow){const L=Det.hypot(flow[0],flow[1]);flow=L>1e-6?[flow[0]/L,flow[1]/L]:null;}
- const trades=cityTrades({market:roundPoints([market])[0],gates,field,grid,foot,flow,population,citySeed});
+ const trades=cityTrades({market:roundPoints([market])[0],gates,field,grid,foot,flow,population,citySeed,goods:recipe.settlement.goods});
  // Each place is one district's, the one it stands in (else the nearest), so a trade's
  // quarter is a few blocks, not a few in every district it reaches.
  const bounded=specs.filter(spec=>spec.boundary);

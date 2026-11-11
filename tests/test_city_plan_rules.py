@@ -283,3 +283,36 @@ out(rows);
 """, timeout=300)
     for row in result:
         assert max(row['off']) <= 30, row
+
+
+def test_a_citys_trades_follow_the_goods_its_market_credits_it_with():
+    """The goods a town's market credits it with (recipe.settlement.goods, the lore's
+    Markets) set its trades' quarters: no tanyard where no hides, furs or dyes come to
+    market, more smithies where metal is worked, more guild halls for crafted goods;
+    without goods (blank ground) the trades are as before (Delta V16)."""
+    result = run("""
+const blocks=await import('./web/cartovox-settlement-blocks.js');
+async function trades(population,goods){
+ const recipe=recipeFor(population,{seed:7,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}});
+ if(goods)recipe.settlement.goods=goods;
+ const made=await city.generateCity({version:1,recipe}),count={};
+ for(const [,bytes] of made.chunks){const c=doc.decodeChunk(bytes),e=c.enums['blocks.ward'];if(!e)continue;
+  for(let i=0;i<c.blocks.count;i++){const w=e[c.blocks.ward[i]];if(blocks.TRADES.includes(w))count[w]=(count[w]||0)+1;}}
+ return count;
+}
+out({none:blocks.goodsTrades(null),ironWool:blocks.goodsTrades(['iron','copper','wool','linen','beer','hides']),
+ plain:await trades(4000),grain:await trades(4000,['grain','fruit']),smiths:await trades(4000,['iron','copper','livestock','wool','linen','beer']),tanners:await trades(4000,['hides','furs','dyes']),
+ cityPlain:await trades(40000),citySmiths:await trades(40000,['iron','copper','hides','livestock','wool','linen','beer','silk','wine'])});
+""", timeout=300)
+    assert result['none'] == {'tannery': 0, 'smithy': 0, 'shambles': 0, 'guild': 0}
+    assert result['ironWool']['smithy'] == 2 and result['ironWool']['guild'] == 1
+    # Grain and fruit alone: no tanyard and no shambles.
+    assert result['plain'].get('tannery') and not result['grain'].get('tannery') and not result['grain'].get('shambles')
+    # A town's smiths stand by its roads in (as many as there is room for between them);
+    # its crafts' guild halls by the market.
+    assert result['smiths']['smithy'] >= result['plain']['smithy'] and result['smiths']['guild'] > result['plain']['guild']
+    # Tanners and dyers where hides, furs and dyes come to market (the edge blocks are
+    # shared: a town of tanners has less room for its smiths).
+    assert result['tanners']['tannery'] > result['plain']['tannery']
+    assert result['citySmiths']['smithy'] > result['cityPlain']['smithy']
+    assert result['citySmiths']['guild'] > result['cityPlain']['guild']

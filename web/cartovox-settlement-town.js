@@ -100,7 +100,7 @@ function attempt(archetype,radius,seed,context){
  // Which way the river runs (its course is laid downstream), for the trades that use it.
  const course=(site?.bodies||[]).find(body=>body.kind==='river'&&body.centre?.length>=2)?.centre;
  const run=course?[course.at(-1).p[0]-course[0].p[0],course.at(-1).p[1]-course[0].p[1]]:null,runLength=run?Det.hypot(run[0],run[1]):0;
- assignWards(blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts,temple:context.temple,
+ assignWards(blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts,temple:context.temple,goods:context.goods,
   flow:runLength>1?[run[0]/runLength,run[1]/runLength]:null});
  const wards=context.wards;
  // How built-up the middle of the town is: a village keeps its gardens, a town's core is
@@ -137,6 +137,8 @@ export function planTown(recipe,options={}){
  const hillFor=radius=>Math.max(60,radius*1.5);
  const context={
   population:b.population,
+  // What the town's market credits it with making: its trades' quarters (goodsTrades).
+  goods:Array.isArray(b.goods)?b.goods:null,
   bearings:Array.isArray(options.bearings)?options.bearings:Array.isArray(b.roadBearings)?b.roadBearings:[],
   blockSize:(village?40:46)*Math.sqrt(density),
   targetBlockArea:baseBlock*density,

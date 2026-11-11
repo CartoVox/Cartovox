@@ -82,8 +82,45 @@ export function tradeQuarters(blocks,anchors,water=[]){
  return blocks;
 }
 
-/* A whole town's trades, from its own plan: `flow` the river's direction downstream. */
-function townTrades(blocks,{population,median,flow}){
+/* The goods of a market (the world's Markets, world/markets.py ids) each trade works up. */
+const TRADE_GOODS={
+ // Tanners and dyers: the wet, foul trades by the river.
+ tannery:['hides','furs','dyes','purple_dye','dyed_cloth'],
+ smithy:['iron','steel','copper','tin','bronze','lead','zinc','silver','gold','bullion'],
+ shambles:['livestock','dairy','horses'],
+};
+/* Goods made up by a craft with a guild of its own (the town services sheet's guilds),
+   rather than sold as they came off the land. */
+const GUILD_GOODS=new Set(['wool','flax','linen','textiles','dyed_cloth','silk','cotton','hemp_rope','beer','wine','spirits','cider','mead',
+ 'rice_wine','paper','dressed_marble','lumber','pitch','oil','sugar','iron','steel','copper','tin','bronze','silver','gold','bullion','pearls',
+ 'shells','coral','ivory','incense','furs','purple_dye','dyes','salt']);
+
+/**
+ * How many more (or fewer) of each trade's quarters a town has for what its market
+ * credits it with making (`goods`, its market's own goods ids, recipe.settlement.goods):
+ * a tanyard only where hides, furs or dyes come to market, and one more for each
+ * further such good; a smithy more for each metal worked there; shambles only where
+ * cattle, dairy or horses are sold (one more where two of them are); a guild hall more
+ * for every three crafted goods.
+ * Without goods (a city on blank ground) every trade is as the town's size gives it.
+ * {tannery, smithy, shambles, guild}: blocks to add, or -Infinity for none at all.
+ */
+export function goodsTrades(goods){
+ const out={tannery:0,smithy:0,shambles:0,guild:0};
+ if(!Array.isArray(goods)||!goods.length)return out;
+ const has=new Set(goods.map(String));
+ for(const trade of ['tannery','smithy','shambles']){
+  const made=TRADE_GOODS[trade].filter(good=>has.has(good)).length;
+  out[trade]=trade==='smithy'?Math.min(2,made):!made?-Infinity:Math.min(trade==='shambles'?1:2,made-1);
+ }
+ out.guild=Math.min(2,Math.floor([...has].filter(good=>GUILD_GOODS.has(good)).length/3));
+ return out;
+}
+
+/* A whole town's trades, from its own plan: `flow` the river's direction downstream,
+   `goods` what its market credits it with (goodsTrades). */
+function townTrades(blocks,{population,median,flow,goods}){
+ const more=goodsTrades(goods),count=(trade,n)=>Math.max(0,n+more[trade]);
  const free=b=>TRADE_FROM.has(b.ward)&&b.area>=median*.5;
  const byId=(p,q)=>p.id-q.id;
  const take=(list,n,trade,apart=0)=>{
@@ -96,23 +133,23 @@ function townTrades(blocks,{population,median,flow}){
  };
  const far=Math.max(...blocks.map(b=>b.dCore))||1;
  // The guild halls round the market, the nearest blocks to it.
- take([...blocks].sort((p,q)=>p.dCore-q.dCore||byId(p,q)),population<8000?1:population<30000?2:3,'guild');
+ take([...blocks].sort((p,q)=>p.dCore-q.dCore||byId(p,q)),count('guild',population<8000?1:population<30000?2:3),'guild');
  // Tanners and dyers on the river's bank below the town, where their water ran away
  // from it: the bank blocks furthest downstream.
  if(flow){
   const along=b=>b.centroid[0]*flow[0]+b.centroid[1]*flow[1];
-  take(blocks.filter(b=>b.dWater<=70&&b.dCore>=.3).sort((p,q)=>along(q)-along(p)||byId(p,q)),population<5000?1:2,'tannery');
+  take(blocks.filter(b=>b.dWater<=70&&b.dCore>=.3).sort((p,q)=>along(q)-along(p)||byId(p,q)),count('tannery',population<5000?1:2),'tannery');
  }
  // Smiths and wheelwrights where the roads come in: the outermost blocks on a through
  // street, a main street's first, apart from one another.
  const edge=blocks.filter(b=>b.access>=CLASS.TOWN&&b.dCore>=.6*far);
  const spread=Math.max(...blocks.map(b=>dist(b.centroid,[0,0])))*.35;
- take(edge.sort((p,q)=>(q.access>=CLASS.MAIN)-(p.access>=CLASS.MAIN)||q.dCore-p.dCore||byId(p,q)),population<5000?2:population<20000?3:4,'smithy',spread);
+ take(edge.sort((p,q)=>(q.access>=CLASS.MAIN)-(p.access>=CLASS.MAIN)||q.dCore-p.dCore||byId(p,q)),count('smithy',population<5000?2:population<20000?3:4),'smithy',spread);
  // The butchers' shambles off a through street, halfway out: kept away from the market
  // square for its blood and its smell.
  if(population>=3000){
   const mid=b=>Math.abs(b.dCore/far-.45);
-  take(blocks.filter(b=>b.access>=CLASS.TOWN&&b.dCore>=.3*far&&b.dCore<=.65*far).sort((p,q)=>mid(p)-mid(q)||byId(p,q)),population<20000?1:2,'shambles',spread);
+  take(blocks.filter(b=>b.access>=CLASS.TOWN&&b.dCore>=.3*far&&b.dCore<=.65*far).sort((p,q)=>mid(p)-mid(q)||byId(p,q)),count('shambles',population<20000?1:2),'shambles',spread);
  }
 }
 
@@ -368,7 +405,7 @@ export function assignWards(blocks,context={}){
  }
  // The trades in their quarters, once the town's own quarters are laid. The city
  // builder's districts are given theirs city-wide instead (tradeQuarters).
- if(!village&&context.trades!==false&&population>=1500)townTrades(blocks,{population,median,flow:context.flow||null});
+ if(!village&&context.trades!==false&&population>=1500)townTrades(blocks,{population,median,flow:context.flow||null,goods:context.goods});
  smoothWards(blocks,neighbours);
  // Author districts are applied last and are never smoothed away: drawing a boundary
  // and naming it is an explicit decision, not a suggestion the generator may overrule.
