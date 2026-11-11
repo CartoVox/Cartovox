@@ -16,7 +16,11 @@ cycled through the year until the annual cycle repeats.
   agree on what the air could take. Thornthwaite's (1948) temperature index,
   used before, read 4.4 mm a day over the rainforest, above the 3.6 mm
   measured over the Amazon (Shuttleworth 1988, Proc. R. Soc. Lond. B
-  233:321-346), where a cloudy sky's net radiation sets the demand.
+  233:321-346), where a cloudy sky's net radiation sets the demand. The
+  1.26 is open ground's; closed forest's coefficient is its own, lower in
+  dry air (:func:`cover_alpha`), on the share of the ground the climate
+  closes in forest (:func:`forest_share`). The climate's own reading stays
+  open ground's.
 * **Supply** is the season's rain plus the snow that melts in it, with the
   same rain-snow partition, degree-day melt and minimum climatological snow
   store as the hydrology (world/snow_cycle.py), so the snow that feeds the
@@ -89,8 +93,55 @@ SETTLE_MM = 0.5
 #: Years the cycle may take to settle; a few suffice.
 MAX_YEARS = 20
 #: Priestley and Taylor's coefficient: a wet surface evaporates 1.26 times
-#: the equilibrium rate its net radiation alone would drive.
+#: the equilibrium rate its net radiation alone would drive. That is open
+#: water's and short, well-watered grass's and crops' (Priestley and Taylor
+#: 1972), and it stays the demand of open ground.
 PRIESTLEY_TAYLOR_ALPHA = 1.26
+#: Closed forest evaporates less of its net radiation than a wet surface, even
+#: on wet soil. Its canopy is rough and well mixed with the air above, so its
+#: stomata, not the radiation, set what it transpires, and a tall canopy's
+#: own boundary layer draws the vapour pressure deficit it closes them
+#: against (McNaughton and Spriggs 1989). Eddy-covariance towers measure the
+#: whole flux, interception included, so these are whole-forest coefficients
+#: in humid air, by the forest the coldest season grows:
+#: - tropical rainforest, 1.10: 1.03 ± 0.13 by the day at Reserva Ducke
+#:   (Viswanadham et al. 1991), up to about 1.2 in the wet season at the LBA
+#:   towers (Hasler and Avissar 2007); 1,120-1,300 mm a year at Manaus and
+#:   Tapajós (Malhi et al. 2002; da Rocha et al. 2004, 2009);
+#: - temperate broadleaf forest, 1.0: 0.95 of the equilibrium rate in summer
+#:   (Baldocchi and Vogel 1996);
+#: - boreal forest, 0.85: aspen 0.91 (Blanken et al. 1997), jack pine and
+#:   black spruce 0.6-0.7 (Baldocchi and Vogel 1996; Baldocchi et al. 2000).
+#: Only the rainforest's is taken. Its ground evaporated 1,435 mm a year deep
+#: in the equatorial lowlands, above the Amazon's 1,100-1,300; at 1.10 it
+#: evaporates 1,265. The temperate and boreal forests already run off more of
+#: their rain than Zhang, Dawes & Walker's (2001, Water Resour. Res.
+#: 37:701-708) forest curve (w = 2.0) at every aridity; their towers'
+#: coefficients took them further from it and 13% of the rain off the land
+#: poleward of 60°, which their own evaporation feeds, so in humid air they
+#: keep open ground's (packet docs/scientific-evidence/v16-climate-2026-11-10).
+FOREST_ALPHA_TROPICAL = 1.10
+FOREST_ALPHA_TEMPERATE = PRIESTLEY_TAYLOR_ALPHA
+FOREST_ALPHA_BOREAL = PRIESTLEY_TAYLOR_ALPHA
+#: The forest's coefficient in the driest air, as a share of its humid-air
+#: one. Stomata close as the air dries: the Amazon towers' dry-season
+#: coefficient falls where the soil and the air dry (Santarém, Jarú: Hasler
+#: and Avissar 2007), and at Ducke the hourly coefficient falls to 0.67 at
+#: midday, when the air is driest (Viswanadham et al. 1991). The air's
+#: humidity is the one the net radiation
+#: reads from the season's rain (:data:`CLOUD_RAIN_MM`).
+FOREST_DRY_AIR_SHARE = 0.78
+#: The forest, by its coldest season: tropical from 10 to 17 °C up (the
+#: biomes' tropical line, Köppen's 18 °C month), boreal from -3 to -8 °C down
+#: (the biomes' boreal line).
+FOREST_TROPICAL_COLDEST_C = (10.0, 17.0)
+FOREST_BOREAL_COLDEST_C = (-3.0, -8.0)
+#: How much of the ground is closed forest, from the climate the biomes read
+#: (the soil cannot read the biomes it feeds): none on Köppen's steppe line
+#: (wooded aridity 1, ``world/biomes.py``), closed at twice it; none where no
+#: season reaches 6 °C, closed from 12 °C (the polar line's 10 °C month).
+FOREST_ARIDITY = (1.0, 2.0)
+FOREST_WARMEST_C = (6.0, 12.0)
 #: Latent heat of vaporisation, J/kg: a joule per square metre over this
 #: many is a millimetre of water.
 LATENT_HEAT_J_KG = 2.45e6
@@ -453,17 +504,16 @@ def _seasons(climate):
             [0.0] * len(SEASONS))
 
 
-def _inputs(grid, cfg, climate, land):
+def _inputs(grid, cfg, climate, land, forest=None):
     """Season names and weights, rain, snowmelt and demand on ``land``, and
     the season temperatures on land and on the whole grid
-    (:func:`season_inputs`)."""
+    (:func:`season_inputs`). The demand is the cover's: ``forest``, the
+    closed-forest share of each land cell, is :func:`forest_share`'s unless
+    given."""
     from .snow_cycle import minimum_snow_cycle
     names, precip, full_temperature, declination = _seasons(climate)
     precip, temperature = precip[:, land], full_temperature[:, land]
-    weights = getattr(climate, "season_weights", None) if getattr(climate, "seasons", None) else None
-    weights = np.asarray(weights if weights is not None
-                         else np.full(len(names), 1.0 / len(names)), dtype=float)
-    weights = weights / max(float(weights.sum()), 1e-9)
+    weights = _season_weights(climate, names)
     durations = weights[:, None]
     # The hydrology's own partition and melt (world/hydrology.py), so the
     # soil is fed the snow the rivers carry.
@@ -480,8 +530,61 @@ def _inputs(grid, cfg, climate, land):
                               temperature, precip)
     pet = priestley_taylor_pet(temperature, radiation, seconds,
                                float(getattr(cfg, "surface_pressure_bar", 1.0)))
+    if forest is None:
+        forest = forest_share(cfg, climate, land)
+    pet = pet * cover_alpha(forest, precip, temperature) / PRIESTLEY_TAYLOR_ALPHA
     return (names, weights, depth * (1.0 - snow_fraction), snow.melt_mm, pet,
             temperature, full_temperature)
+
+
+def _season_weights(climate, names):
+    weights = getattr(climate, "season_weights", None) if getattr(climate, "seasons", None) else None
+    weights = np.asarray(weights if weights is not None
+                         else np.full(len(names), 1.0 / len(names)), dtype=float)
+    return weights / max(float(weights.sum()), 1e-9)
+
+
+def forest_share(cfg, climate, land):
+    """How much of each ``land`` cell is closed forest, 0 to 1 (``FOREST_ARIDITY``).
+
+    Read from the climate as the biomes read it: Köppen's ratio of the year's
+    rain to its dry line (for evenly spread rain), scaled by ``forest_cover``
+    as the biomes scale the moisture woodland sees, and a warmest season that
+    grows trees.
+    """
+    names, precip, temperature, _declination = _seasons(climate)
+    weights = _season_weights(climate, names)
+    precip, temperature = precip[:, land], temperature[:, land]
+    p_ann = np.tensordot(weights, precip, axes=(0, 0))
+    t_ann = np.tensordot(weights, temperature, axes=(0, 0))
+    # The dry line of evenly spread rain. Read with the biomes' seasonality
+    # offset (``biomes.koppen_offset``, a step on the warm half-year's share),
+    # a local rebuild's lowered hollow stood 9.8 m apart from a full
+    # rebuild's: the two do not read the same share on every pass.
+    offset = float(cfg.koppen_offset_even_mm)
+    aridity = p_ann / np.maximum(20.0 * t_ann + offset, 60.0)
+    wooded = aridity * float(getattr(cfg, "forest_cover", 1.0))
+    return (_smoothstep(*FOREST_ARIDITY, wooded)
+            * _smoothstep(*FOREST_WARMEST_C, temperature.max(axis=0)))
+
+
+def cover_alpha(forest, precip, temperature):
+    """Each season's Priestley-Taylor coefficient of the ground's cover.
+
+    ``forest`` is the closed-forest share of each cell (:func:`forest_share`),
+    ``precip`` the seasons' rain as mm a year and ``temperature`` their °C,
+    ``(season, cell)``. Open ground keeps :data:`PRIESTLEY_TAYLOR_ALPHA`; the
+    forest's share takes its forest's coefficient, lower in dry air.
+    """
+    coldest = np.asarray(temperature, dtype=float).min(axis=0)
+    tropical = _smoothstep(*FOREST_TROPICAL_COLDEST_C, coldest)
+    boreal = _smoothstep(*FOREST_BOREAL_COLDEST_C, coldest)
+    humid = (FOREST_ALPHA_TEMPERATE
+             + (FOREST_ALPHA_TROPICAL - FOREST_ALPHA_TEMPERATE) * tropical
+             + (FOREST_ALPHA_BOREAL - FOREST_ALPHA_TEMPERATE) * boreal)
+    air = _smoothstep(*CLOUD_RAIN_MM, precip)
+    trees = humid * (FOREST_DRY_AIR_SHARE + (1.0 - FOREST_DRY_AIR_SHARE) * air)
+    return PRIESTLEY_TAYLOR_ALPHA + (trees - PRIESTLEY_TAYLOR_ALPHA) * np.asarray(forest, dtype=float)
 
 
 def season_inputs(grid, cfg, climate, land):
@@ -516,7 +619,7 @@ def quick_share(temperature, weights, water_mm, infiltrability=None):
 
 
 def solve(grid, cfg, climate, land, *, infiltrability=None, interception=None,
-          glacier_melt_mm=None, sealed=None) -> SoilWater:
+          glacier_melt_mm=None, sealed=None, forest=None) -> SoilWater:
     """The settled soil-water year on ``land``.
 
     The hydrology (world/hydrology.py) passes its ground, on the grid: the
@@ -524,10 +627,16 @@ def solve(grid, cfg, climate, land, *, infiltrability=None, interception=None,
     ``interception`` share of rain, each season's ``glacier_melt_mm`` and the
     ``sealed`` built-over cells. Without them the soil has no canopy, tight
     ground or glaciers; frozen and saturated ground still shed water.
+    ``forest`` is the closed-forest share of each cell, on the grid, which
+    sets the cover's demand (:func:`cover_alpha`); :func:`forest_share` of
+    ``climate`` unless given. The canopy's interception is part of that
+    demand, as a tower's whole flux holds it: it evaporates first and the
+    soil meets what demand it leaves.
     """
     land = np.asarray(land, dtype=bool)
     names, weights, rain, melt, pet, temperature, full_temperature = _inputs(
-        grid, cfg, climate, land)
+        grid, cfg, climate, land, None if forest is None
+        else np.asarray(forest, dtype=float)[land])
     # The canopy's share of the rain evaporates first, within the demand.
     caught = (np.zeros_like(rain) if interception is None
               else np.minimum(rain * np.asarray(interception, dtype=float)[land], pet))
@@ -652,6 +761,10 @@ def climate_evaporation(grid, cfg, climate, land, precip_scale=None) -> Dict[str
     hydrology's and are left out (they change what runs off far more than
     what evaporates)."""
     interception = canopy_interception(cfg, climate.precip_annual, climate.temp_annual)
+    # The wetter year grows the same forest: its response is the soil's to
+    # the rain, not the cover's.
+    forest = np.zeros(np.shape(land))
+    forest[land] = forest_share(cfg, climate, land)
     wetter_climate = _rained_on(climate, 1.0 + RAIN_RESPONSE_STEP)
     # The two years share nothing but their inputs, and each is a few dozen
     # whole-land array steps that release the interpreter, so the wetter one
@@ -662,11 +775,12 @@ def climate_evaporation(grid, cfg, climate, land, precip_scale=None) -> Dict[str
 
     def wetter_year():
         with allocation_scope():
-            return solve(grid, cfg, wetter_climate, land, interception=interception)
+            return solve(grid, cfg, wetter_climate, land, interception=interception,
+                         forest=forest)
 
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="soil-year") as pool:
         wetter = pool.submit(wetter_year)
-        water = solve(grid, cfg, climate, land, interception=interception)
+        water = solve(grid, cfg, climate, land, interception=interception, forest=forest)
         wetter = wetter.result()
     return land_evaporation(water, climate, wetter, precip_scale)
 

@@ -55,9 +55,15 @@ def test_the_hand_over_years_side_by_side_are_the_serial_ones(first):
     grid, cfg, _elevation, land, climate = first
     interception = soil_water.canopy_interception(cfg, climate.precip_annual,
                                                   climate.temp_annual)
-    water = soil_water.solve(grid, cfg, climate, land, interception=interception)
+    # Both years grow the first year's forest (the wetter year's response is
+    # the soil's, not the cover's).
+    forest = np.zeros(land.shape)
+    forest[land] = soil_water.forest_share(cfg, climate, land)
+    water = soil_water.solve(grid, cfg, climate, land, interception=interception,
+                             forest=forest)
     wetter = soil_water.solve(grid, cfg, soil_water._rained_on(
-        climate, 1.0 + soil_water.RAIN_RESPONSE_STEP), land, interception=interception)
+        climate, 1.0 + soil_water.RAIN_RESPONSE_STEP), land, interception=interception,
+        forest=forest)
     serial = soil_water.land_evaporation(water, climate, wetter)
     handed = soil_water.climate_evaporation(grid, cfg, climate, land)
     for name, season in serial["seasons"].items():
