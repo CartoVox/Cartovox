@@ -120,6 +120,16 @@ HOST_J2 = 0.0146965
 #: The plumes the generator gives an Earth-like world (config n_hotspots) for
 #: Earth's own interior heat, and the most the host's tide may add to them.
 EARTH_LIKE_PLUMES = 9
+#: The host's own tidal response, which sets how fast the tide it raises
+#: moves the moon's orbit: Jupiter's, measured from Io's drift (Lainey et
+#: al. 2009, Nature 459:957: k2/Q = 1.1e-5). One figure serves every host.
+HOST_K2_OVER_Q = 1.1e-5
+#: The host's own day, which decides whether the moon is pulled ahead or
+#: held back: Jupiter's 9.925 hours. A moon outside the orbit that keeps
+#: pace with it is pushed outward, as the Moon is; inside it, or orbiting
+#: against the host's turn, it is drawn in, as Phobos and Triton are.
+HOST_DAY_HOURS = 9.925
+SECONDS_PER_MYR = 3.15576e13
 TIDAL_PLUME_CAP = 30
 #: Sunlight's luminous efficacy, lumens per watt (127,000 lux from 1,361
 #: W/m^2): the host's reflected light is taken to have the star's colour.
@@ -162,11 +172,14 @@ APPROXIMATIONS = (
     "modelled.",
     "The Weather year marks the eclipse seasons on its dates; its frames are "
     "seasonal means.",
-    "Deep Time holds today's orbit round the host through its whole run: the "
-    "tide's heat and plumes, the host's light and eclipses, the host-locked "
-    "day and the tilt's swing. Over hundreds of millions of years a real "
-    "orbit would migrate and its eccentricity damp; neither is modelled, and "
-    "the tide does not move the plates.",
+    "Deep Time moves the moon's orbit as the tide it raises on the host would "
+    "(Jupiter's k2/Q of 1.1e-5 and 9.9-hour day for every host), closer in "
+    "the past for a moon pushed outward, and scales the tide's heat (as "
+    "a^-7.5), the host's light (a^-2), the eclipses (a^-1) and the host-locked "
+    "day (a^1.5) with it; the orbit stops at the Roche limit and at the edge "
+    "of the stable Hill sphere. The eccentricity is held (as a resonance "
+    "would hold it), the tide's plumes and the tilt's swing stay as today's, "
+    "and the tide does not move the plates.",
 )
 
 REFERENCES = (
@@ -186,6 +199,8 @@ REFERENCES = (
     "and a distant perturber.",
     "Tremaine, Touma & Namouni 2009, AJ 137:3706: the Laplace surface and radius.",
     "Hamilton et al. 2013, EPSL 361:272: where Io's volcanoes lie.",
+    "Murray & Dermott 1999, Solar System Dynamics, sec. 4.9: a moon's orbit "
+    "migrating under the tide it raises on its planet.",
 )
 
 
@@ -561,6 +576,37 @@ class _Orbit:
             "moon_mass_lunar": 0.0,
         }
 
+    def tidal_recession(self) -> Dict[str, float]:
+        """How the tide the moon raises on its host moves the orbit.
+
+        The host's bulge, dragged ahead of the moon by the host's faster
+        turn, pulls the moon forward and lifts its orbit:
+        ``da/dt = 3 (k2/Q) (m/M) (R/a)^5 n a`` (Murray & Dermott 1999,
+        eq. 4.162), which integrates to ``a^(13/2)`` growing at a constant
+        rate. Returned as that rate on the orbit taken as today's, per
+        million years -- ``(a/a_now)^(13/2) = 1 + rate t`` -- signed
+        inward for a moon inside the host's synchronous orbit or orbiting
+        against its turn, with the innermost and outermost orbits the moon
+        could hold, as shares of today's."""
+        host_kg = self.host_mass * EARTH_MASS_KG
+        moon_kg = self.moon_mass * EARTH_MASS_KG
+        mu = GRAVITATIONAL_CONSTANT * (host_kg + moon_kg)
+        a = self.distance_km * 1000.0
+        reach = (3.0 * HOST_K2_OVER_Q * (moon_kg / host_kg)
+                 * (self.host_radius_km * 1000.0) ** 5 * math.sqrt(mu))
+        rate = 6.5 * reach / a ** 6.5 * SECONDS_PER_MYR
+        spin = HOST_DAY_HOURS * 3600.0
+        synchronous_km = (mu * spin ** 2 / (4.0 * math.pi ** 2)) ** (1.0 / 3.0) / 1000.0
+        outward = not self.retrograde and self.distance_km > synchronous_km
+        floor = max(roche_limit_km(self.radius_km, self.host_mass, self.moon_mass),
+                    self.host_radius_km + self.radius_km)
+        ceiling = STABLE_HILL_SHARE * hill_radius_km(
+            self.distance_au, self.host_eccentricity, self.host_mass, self.star_mass)
+        return {"rate_per_myr": rate if outward else -rate,
+                "floor": min(1.0, floor / self.distance_km),
+                "ceiling": max(1.0, ceiling / self.distance_km),
+                "synchronous_km": synchronous_km}
+
     def tidal_heating(self) -> float:
         return tidal_heating_wm2(self.host_mass, self.radius_km, self.distance_km,
                                  self.eccentricity, self.orbit_days)
@@ -889,8 +935,9 @@ def deep_time_terms(source: Mapping[str, Any] | object) -> Dict[str, Any]:
     """What a moon's host gives its Deep Time history
     (world/geologic_history.py ``CycleConfig``), or {} for a planet.
 
-    The orbit is today's held through the run, as the history holds its
-    star: the tide's heat (at most Io's, as the climate takes it), the
+    Today's orbit is the run's present, and the tide moves it through the
+    rest of the run (``tidal_recession``; the history scales the terms
+    below with it): the tide's heat (at most Io's, as the climate takes it), the
     plumes it raises and the longitude they gather round, the host's light
     and the year's eclipses in the heat budget, the host-locked synodic
     day the circulation turns with, and the tilt the node's turn swings
@@ -904,7 +951,15 @@ def deep_time_terms(source: Mapping[str, Any] | object) -> Dict[str, Any]:
                            orbit.host_temperature_k)
     low, high = orbit.node_precession()["tilt_range_deg"]
     period = orbit.node_period_days / EARTH_YEAR_DAYS / 1.0e6
+    drift = orbit.tidal_recession()
     return {
+        # The orbit the tide moves through the run (``tidal_recession``):
+        # today's is the present's, and the others scale from it.
+        "host_orbit_km": round(orbit.distance_km, 3),
+        "host_orbit_recession_per_myr": drift["rate_per_myr"],
+        "host_orbit_floor": round(drift["floor"], 9),
+        "host_orbit_ceiling": round(drift["ceiling"], 9),
+        "host_tidal_heating_uncapped_wm2": round(heat, 9),
         "host_tidal_heating_wm2": round(min(heat, IO_HEAT_FLOW_WM2), 6),
         "host_tidal_plumes": tidal_plume_count_for(heat, orbit.radius_km),
         "host_sub_lon_deg": round(orbit.sub_host_lon_deg, 6),

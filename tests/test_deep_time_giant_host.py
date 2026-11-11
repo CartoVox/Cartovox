@@ -116,9 +116,64 @@ def test_the_run_route_reads_the_giant_host_and_the_history_says_what_it_gave(tm
     assert manifest["config"]["day_length_hours"] == pytest.approx(terms["day_length_hours"])
     assert manifest["giant_host"]["tidal_heating_wm2"] == pytest.approx(2.5)
     assert manifest["giant_host"]["slow_rotation"] > 0.0
+    # The tide moved the orbit through the run, and every era says where.
+    assert manifest["giant_host"]["orbit"]["moving"] == "outward"
+    assert all("host_orbit" in row["metrics"] for row in manifest["snapshots"])
 
 
 def test_the_giant_host_card_no_longer_says_deep_time_knows_nothing_of_it():
     text = " ".join(em.APPROXIMATIONS)
     assert "knows nothing" not in text
-    assert "Deep Time holds today's orbit" in text
+    assert "Deep Time moves the moon's orbit" in text
+
+
+def _drifting(distance_km, **extra):
+    terms = em.deep_time_terms({**MOON, "exomoon_distance_km": distance_km,
+                                "exomoon_eccentricity": 0.01, **extra})
+    return terms, dataclasses.replace(CycleConfig(), duration_myr=300.0, **terms).validate()
+
+
+def test_the_tide_moves_the_orbit_and_the_present_is_today_s():
+    from world.geologic_history import host_orbit_terms
+    terms, cfg = _drifting(1_000_000.0)
+    # Outside the host's synchronous orbit and prograde: pushed outward, so
+    # nearer, hotter and quicker-turning in the past.
+    assert terms["host_orbit_recession_per_myr"] > 0.0
+    today = host_orbit_terms(cfg, 300.0)
+    assert today == {"share": 1.0, "eclipse": cfg.host_eclipse_share, "light": cfg.host_light_wm2,
+                     "heat": cfg.host_tidal_heating_wm2, "day_hours": cfg.day_length_hours}
+    start = host_orbit_terms(cfg, 0.0)
+    assert 0.9 < start["share"] < 1.0
+    assert start["heat"] == pytest.approx(cfg.host_tidal_heating_uncapped_wm2 * start["share"] ** -7.5)
+    assert start["light"] > today["light"] and start["day_hours"] < today["day_hours"]
+    # (a/a_now)^(13/2) changes at the rate the tide sets: Murray & Dermott's
+    # da/dt = 3 (k2/Q) (m/M) (R/a)^5 n a, integrated.
+    assert start["share"] ** 6.5 == pytest.approx(1.0 - 300.0 * terms["host_orbit_recession_per_myr"])
+    orbit = em._Orbit({**MOON, "exomoon_distance_km": 1_000_000.0})
+    host_kg, moon_kg = orbit.host_mass * em.EARTH_MASS_KG, orbit.moon_mass * em.EARTH_MASS_KG
+    a = 1.0e9
+    n = 2.0 * np.pi / (orbit.orbit_days * 86400.0)
+    dadt = 3.0 * em.HOST_K2_OVER_Q * moon_kg / host_kg * (orbit.host_radius_km * 1e3 / a) ** 5 * n * a
+    assert terms["host_orbit_recession_per_myr"] == pytest.approx(
+        6.5 * dadt / a * em.SECONDS_PER_MYR, rel=1e-3)
+
+
+def test_a_close_moon_meets_the_roche_limit_and_a_retrograde_one_falls_inward():
+    from world.geologic_history import host_orbit_terms
+    _, cfg = _drifting(700_000.0)
+    report = host_forcing(cfg)["orbit"]
+    assert report["moving"] == "outward"
+    assert 0.0 < report["at_roche_limit_myr"] < 300.0
+    assert host_orbit_terms(cfg, 0.0)["share"] == pytest.approx(cfg.host_orbit_floor)
+    assert host_orbit_terms(cfg, 0.0)["heat"] <= 2.5
+    terms, cfg = _drifting(1_000_000.0, host_obliquity_deg=170.0)
+    assert terms["host_orbit_recession_per_myr"] < 0.0
+    assert host_orbit_terms(cfg, 0.0)["share"] > 1.0
+    assert host_forcing(cfg)["orbit"]["moving"] == "inward"
+
+
+def test_a_planet_s_history_has_no_drifting_orbit():
+    from world.geologic_history import host_orbit_terms
+    cfg = CycleConfig()
+    assert host_orbit_terms(cfg, 0.0)["share"] == 1.0
+    assert "host_orbit" not in _cycle()._metrics(_cycle().state)

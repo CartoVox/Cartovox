@@ -537,6 +537,22 @@
               plumes: Number(ranHost.tidal_plumes) || 0,
               hours: Math.round(Number(ranHost.day_length_hours)),
             });
+            // The tide moves the orbit through the run (world/exomoon.py
+            // tidal_recession); today's orbit is the present's.
+            const drift = ranHost.orbit;
+            if (drift?.eras?.length) {
+              const today = drift.eras.find(row => Math.abs(Number(row.age_myr) - Number(drift.present_myr)) < 1e-6)
+                || drift.eras[drift.eras.length - 1];
+              const km = row => Math.round(Number(row.distance_km)).toLocaleString();
+              forcingNote.textContent += ` ${t(drift.moving === 'outward'
+                ? 'Its tide has pushed the orbit outward, from {start} km at the start to {today} km at the present.'
+                : 'Its tide has drawn the orbit inward, from {start} km at the start to {today} km at the present.',
+              { start: km(drift.eras[0]), today: km(today) })}`;
+              if (Number.isFinite(Number(drift.at_roche_limit_myr))) {
+                forcingNote.textContent += ` ${t('Before {age} Myr the orbit would lie inside the Roche limit: the moon is younger than this history, which holds it at the limit until then.',
+                  { age: Math.round(Number(drift.at_roche_limit_myr)) })}`;
+              }
+            }
             forcingNote.hidden = false;
           } else if (giantHost()) {
             forcingNote.textContent = t('This history ran before the world orbited a giant host. Run it again to follow the host’s tide, light and day.');

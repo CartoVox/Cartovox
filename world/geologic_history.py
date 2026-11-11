@@ -160,6 +160,17 @@ class CycleConfig:
     host_light_wm2: float = 0.0
     host_eclipse_share: float = 0.0
     day_length_hours: float = 24.0
+    # The moon's orbit through the run (world/exomoon.py tidal_recession):
+    # today's distance is the present's, ``(a/a_now)^(13/2)`` changes by the
+    # rate each million years, and the orbit stays between the floor and
+    # ceiling shares of today's. A rate of 0 holds the orbit, as a planet's.
+    host_orbit_km: float = 0.0
+    host_orbit_recession_per_myr: float = 0.0
+    host_orbit_floor: float = 0.0
+    host_orbit_ceiling: float = 0.0
+    # Today's tidal heat before Io's cap, so a moon that drifts outward
+    # cools from what its tide truly gives.
+    host_tidal_heating_uncapped_wm2: float = 0.0
     width: int = 240
     height: int = 120
     radius_km: float = 6100.0
@@ -404,6 +415,11 @@ class CycleConfig:
             raise ValueError("a host's tidal heat, light and eclipses are out of range")
         if not -180.0 <= self.host_sub_lon_deg <= 180.0:
             raise ValueError("the longitude under the host is in degrees")
+        if self.host_orbit_recession_per_myr and not (
+                self.host_orbit_km > 0.0 and 0.0 < self.host_orbit_floor <= 1.0
+                <= self.host_orbit_ceiling
+                and self.host_tidal_heating_uncapped_wm2 >= 0.0):
+            raise ValueError("a moon's drifting orbit needs today's distance and its bounds")
         if not 1.0 <= self.day_length_hours <= 2000.0:
             raise ValueError("day_length_hours must be between 1 and 2,000")
         if not 0.0 <= self.collision_escape_share <= 1.0:
@@ -610,6 +626,43 @@ SLOW_STORM_CUT = 0.5
 #: (world/exomoon.py ``HostLight.mean_flux``): absorbed sunlight is
 #: S (1 - A) / 4 with an Earth-like Bond albedo.
 TIDAL_HEAT_ALBEDO = 0.3
+#: The most tidal heat the climate takes: Io's (world/exomoon.py
+#: ``IO_HEAT_FLOW_WM2``).
+HOST_HEAT_CAP_WM2 = 2.5
+
+
+def host_orbit_terms(config: "CycleConfig", time_myr: float) -> Dict[str, float]:
+    """A moon's orbit at ``time_myr`` and what its host gives it there.
+
+    The tide the moon raises on its host moves the orbit (world/exomoon.py
+    ``tidal_recession``): ``(a/a_now)^(13/2)`` changes at a constant rate,
+    and today's orbit is the run's present, the end of its past. The terms
+    then follow the distance: the tide's heat as ``a^-7.5`` (``n e^2 / a^6``
+    at a held eccentricity), the host's light as ``a^-2``, the share of the
+    orbit in its shadow as ``a^-1`` (the shadow's reach, ``R/a``, is small),
+    and the host-locked day as the orbit's period, ``a^1.5`` (the host's
+    year changes the synodic day by a fraction of a percent, left out). At
+    the present every term is exactly the configured one.
+    """
+    cfg = config
+    terms = {"share": 1.0, "eclipse": float(cfg.host_eclipse_share),
+             "light": float(cfg.host_light_wm2), "heat": float(cfg.host_tidal_heating_wm2),
+             "day_hours": float(cfg.day_length_hours)}
+    rate = float(cfg.host_orbit_recession_per_myr)
+    present = float(cfg.duration_myr - cfg.lookahead_myr)
+    if not rate or abs(float(time_myr) - present) < 1e-9:
+        return terms
+    grown = 1.0 + rate * (float(time_myr) - present)
+    floor = float(cfg.host_orbit_floor)
+    share = floor if grown <= floor ** 6.5 else min(float(cfg.host_orbit_ceiling),
+                                                    grown ** (2.0 / 13.0))
+    terms.update(
+        share=share,
+        eclipse=min(0.999, terms["eclipse"] / share),
+        light=terms["light"] / share ** 2,
+        heat=min(HOST_HEAT_CAP_WM2, float(cfg.host_tidal_heating_uncapped_wm2) * share ** -7.5),
+        day_hours=float(np.clip(terms["day_hours"] * share ** 1.5, 1.0, 2000.0)))
+    return terms
 #: Silicate weathering, the carbon cycle's long-term thermostat (Walker, Hays
 #: and Kasting 1981; the weathering terms of Berner's GEOCARB III, Berner and
 #: Kothavala 2001). On each land cell it rises with temperature as
@@ -3164,7 +3217,9 @@ class GeologicCycle:
             pattern = 30.0 - 42.0 * np.sin(np.deg2rad(latitude)) ** 1.35
         # A slow rotator's Hadley cells carry more heat poleward: the
         # contrast round the planet's mean falls (``SLOW_CONTRAST_CUT``).
-        slow = 0.0 if fixed else float(smoothstep(*SLOW_DAY_HOURS, float(cfg.day_length_hours)))
+        # The host's terms where the tide has moved the orbit to by now.
+        host = host_orbit_terms(cfg, time_myr)
+        slow = 0.0 if fixed else float(smoothstep(*SLOW_DAY_HOURS, host["day_hours"]))
         if slow > 0.0:
             mean = float(np.average(pattern, weights=g.cell_area_km2))
             pattern = mean + (pattern - mean) * (1.0 - SLOW_CONTRAST_CUT * slow)
@@ -3190,8 +3245,8 @@ class GeologicCycle:
             # A moon's heat budget (world/exomoon.py ``HostLight.mean_flux``):
             # the star less the year's eclipses, the host's light, and the
             # tide's heat as the starlight that would match it.
-            stellar = (stellar * (1.0 - cfg.host_eclipse_share) + cfg.host_light_wm2
-                       + 4.0 * cfg.host_tidal_heating_wm2 / (1.0 - TIDAL_HEAT_ALBEDO))
+            stellar = (stellar * (1.0 - host["eclipse"]) + host["light"]
+                       + 4.0 * host["heat"] / (1.0 - TIDAL_HEAT_ALBEDO))
         flux_ratio = stellar / max(annual_mean_stellar_flux(reference), 1e-9)
         radiative_delta = 288.0 * (flux_ratio ** 0.25 - 1.0)
         q_orbit = annual_insolation_by_latitude(g.lat2d, orbit, samples=24)
@@ -3641,6 +3696,10 @@ class GeologicCycle:
             "mean_land_precipitation_mm": float(
                 np.mean(state.precipitation_mm[land])) if land.any() else 0.0,
             "orbital_state": dict(getattr(self, "_last_orbital_state", {})),
+            # A moon's orbit where the tide had moved it by this era.
+            **({"host_orbit": {key: round(value, 6) for key, value in
+                               host_orbit_terms(self.cfg, state.time_myr).items()}}
+               if self.cfg.host_orbit_recession_per_myr else {}),
             **self._feedback_metrics(state),
             **({"mantle": self._mantle_metrics(state)}
                if self.mantle is not None else {}),
@@ -4419,6 +4478,26 @@ def host_forcing(config: CycleConfig) -> Optional[Dict[str, object]]:
     if not (config.host_tidal_heating_wm2 or config.host_tidal_plumes
             or config.host_light_wm2 or config.host_eclipse_share):
         return None
+    drifts = bool(config.host_orbit_recession_per_myr)
+    present = float(config.duration_myr - config.lookahead_myr)
+    orbit = None
+    if drifts:
+        # Where the tide had the orbit at the start, the present and the end.
+        orbit = {"km_today": float(config.host_orbit_km), "present_myr": present,
+                 "eras": [{"age_myr": age,
+                           **{key: round(value, 6) for key, value in
+                              host_orbit_terms(config, age).items()},
+                           "distance_km": round(float(config.host_orbit_km)
+                                                * host_orbit_terms(config, age)["share"], 1)}
+                          for age in sorted({0.0, present, float(config.duration_myr)})],
+                 "moving": "outward" if config.host_orbit_recession_per_myr > 0 else "inward"}
+        # When the orbit meets its innermost bound: before it, for a moon
+        # pushed outward, it would have lain inside the Roche limit -- the
+        # moon is younger than the history, which holds it at the limit.
+        rate = float(config.host_orbit_recession_per_myr)
+        meets = present + (float(config.host_orbit_floor) ** 6.5 - 1.0) / rate
+        if 0.0 < meets < float(config.duration_myr):
+            orbit["at_roche_limit_myr"] = round(meets, 3)
     return {"tidal_heating_wm2": config.host_tidal_heating_wm2,
             "tidal_plumes": int(config.host_tidal_plumes),
             "sub_host_lon_deg": config.host_sub_lon_deg,
@@ -4427,11 +4506,18 @@ def host_forcing(config: CycleConfig) -> Optional[Dict[str, object]]:
             "day_length_hours": config.day_length_hours,
             "slow_rotation": round(float(smoothstep(*SLOW_DAY_HOURS,
                                                     float(config.day_length_hours))), 4),
-            "scope": ("Today's orbit round the host held through the run: tidal "
-                      "heat in the heat budget and its plumes fixed in the moon's "
-                      "frame, the host's light and eclipses, and a host-locked day "
-                      "whose slow turning widens the Hadley cells. The orbit does "
-                      "not evolve, and the tide does not move the plates.")}
+            **({"orbit": orbit} if orbit else {}),
+            "scope": (("The tide the moon raises on its host moves its orbit through "
+                       "the run, today's orbit at the present: the tide's heat, the "
+                       "host's light and eclipses and the host-locked day follow the "
+                       "distance. The eccentricity, the tide's plumes and the tilt's "
+                       "swing stay as today's, and the tide does not move the plates.")
+                      if drifts else
+                      ("Today's orbit round the host held through the run: tidal "
+                       "heat in the heat budget and its plumes fixed in the moon's "
+                       "frame, the host's light and eclipses, and a host-locked day "
+                       "whose slow turning widens the Hadley cells. The orbit does "
+                       "not evolve, and the tide does not move the plates."))}
 
 
 def save_history(history: GeologicHistory, output_dir: str,
