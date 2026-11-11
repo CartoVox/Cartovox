@@ -1060,7 +1060,7 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
         if not isinstance(tongue, Mapping):
             continue
         entries.append(_entry(
-            "tongues", str(key), str(key).title(), str(tongue.get("blurb") or "tongue"),
+            "tongues", str(key), _tongue_name(names, str(key)), str(tongue.get("blurb") or "tongue"),
             page=world.page_for("root", "Tongues"),
             aliases=list(tongue.get("hearth_names") or [])))
 
@@ -1402,6 +1402,15 @@ def _person_names(world: _World, language: str, count: int = 8) -> Tuple[List[di
             if len(rows) >= count:
                 break
     return rows, label
+
+
+def _tongue_name(names: Mapping[str, Any], language: str) -> str:
+    """A tongue as its page is titled: the author's name for one they
+    defined ("Low Ostrevic", not "Tongue:Low-Ostrevic")."""
+    meta = (names.get("tongues") or {}).get(language)
+    if isinstance(meta, Mapping) and meta.get("label"):
+        return str(meta["label"])
+    return str(language).title()
 
 
 def _tongue_spec(world: _World, language: str) -> Optional[Mapping[str, Any]]:
@@ -2381,11 +2390,11 @@ def _people_section(world: _World, realm_fid: Optional[str]) -> Tuple[Optional[d
             if culture.get(key):
                 facts.append(_fact(_CULTURE_LABELS[key], culture[key], AUTHORED))
     if language:
-        text = str(language).title()
+        text = _tongue_name(names, language)
         if isinstance(tongue, Mapping) and tongue.get("blurb"):
             text += f" — {tongue['blurb']}"
         facts.append(_fact(Text("Tongue"), text, DERIVED))
-        related.append({"id": f"tongues:{language}", "name": str(language).title(), "kind": "tongues",
+        related.append({"id": f"tongues:{language}", "name": _tongue_name(names, language), "kind": "tongues",
                         "relation": Text("tongue")})
     if lore.get("neighbours"):
         facts.append(_fact(Text("Mapped neighbours"), ", ".join(map(str, lore["neighbours"])), MEASURED))
@@ -3766,8 +3775,8 @@ def _culture_dossier(world: _World, fid: str) -> Dict[str, Any]:
         dossier["senses"] = _senses(world, cell, hearth["data"])
         dossier["figures"] = _figures_for(world, hearth["id"], hearth["name"])
     if language:
-        dossier["related"].append({"id": f"tongues:{language}", "name": str(language).title(), "kind": "tongues",
-                                   "relation": Text("tongue")})
+        dossier["related"].append({"id": f"tongues:{language}", "name": _tongue_name(world.names, language),
+                                   "kind": "tongues", "relation": Text("tongue")})
         dossier["lexicon"] = _lexicon(world, language)
     dossier["sections"].append(_story_material(world, name))
     page = world.page_for("cultures", name)
@@ -3841,7 +3850,7 @@ def _tongue_dossier(world: _World, fid: str) -> Dict[str, Any]:
     tongue = tongues.get(fid)
     if not isinstance(tongue, Mapping):
         raise KeyError(f"No tongue {fid!r} in this world")
-    name = fid.title()
+    name = _tongue_name(world.names, fid)
     dossier = _base("tongues", fid, name, str(tongue.get("blurb") or ""))
     facts = []
     if tongue.get("blurb"):

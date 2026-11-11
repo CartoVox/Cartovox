@@ -976,10 +976,11 @@ def test_a_tongue_page_holds_its_phrasebook_and_says_its_sound_changes(world: Pa
     path = world / "world_summary.json"
     summary = json.loads(path.read_text())
     summary["names"]["tongues"]["vahlen"] = {
-        "blurb": "Soft.", "stress": "penultimate", "hearth_ids": ["C1"], "hearth_names": ["Highport"],
+        "label": "Low Vahlen", "blurb": "Soft.", "stress": "penultimate", "hearth_ids": ["C1"], "hearth_names": ["Highport"],
         "loans": [], "parent": "Oldtongue", "changes": ["s > z / V_V", "k > ch / _VC"]}
     path.write_text(json.dumps(summary))
     tongue = build_gazetteer_entry(str(world), "tongues:vahlen")
+    assert tongue["name"] == "Low Vahlen"
     assert _facts(tongue, "tongue")["Descends from"]["value"] == "Oldtongue"
     changes = next(row for row in tongue["sections"] if row["id"] == "changes")
     assert changes["items"] == ["s becomes z between a vowel and a vowel.",
