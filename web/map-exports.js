@@ -1101,6 +1101,7 @@
         modal.dataset.worldId = worldId;
         modal.classList.remove('hidden');
         closeMenu();
+        restoreVectorChoices();
         followViewInVectorSetup();
         const choices = renderVectorSetup();
         node('vector-map-format')?.focus?.();
@@ -1109,6 +1110,39 @@
 
       function closeVectorSetup() {
         node('vector-map-modal')?.classList?.add('hidden');
+      }
+
+      /* The vector map's last choices (format, land, paper and layers) come
+         back the next time, in this session or the next: an author who makes
+         an A1 PDF of the realms each week sets it once. */
+      const VECTOR_CHOICES_KEY = 'cartovox.vectorMapChoices.v1';
+      const storage = context.storage === undefined ? globalThis.localStorage : context.storage;
+      let vectorChoicesRestored = false;
+      function rememberVectorChoices(choices) {
+        try {
+          storage?.setItem(VECTOR_CHOICES_KEY, JSON.stringify({
+            format: choices.format, land: choices.land, size: choices.size, layers: choices.layers,
+          }));
+        } catch (_error) { /* a full or blocked store just forgets */ }
+      }
+      function restoreVectorChoices() {
+        if (vectorChoicesRestored) return;
+        vectorChoicesRestored = true;
+        let saved = null;
+        try { saved = JSON.parse(storage?.getItem(VECTOR_CHOICES_KEY) || 'null'); } catch (_error) { saved = null; }
+        if (!saved || typeof saved !== 'object') return;
+        for (const [id, value] of [['vector-map-format', saved.format], ['vector-map-land', saved.land],
+          ['vector-map-size', saved.size]]) {
+          const select = node(id);
+          // Only a value the select still offers.
+          if (select && [...(select.options || [])].some(option => option.value === value)) select.value = value;
+        }
+        if (Array.isArray(saved.layers) && saved.layers.length) {
+          const chosen = new Set(saved.layers);
+          doc.querySelectorAll?.('input[name="vector-map-layer"]')?.forEach?.(box => {
+            box.checked = chosen.has(box.value);
+          });
+        }
       }
 
       /* The vector map starts from the view: its rivers ticked only while
@@ -1133,6 +1167,7 @@
         const worldId = node('vector-map-modal')?.dataset?.worldId || state.activeWorldId;
         const choices = renderVectorSetup();
         if (!worldId || (Array.isArray(choices.layers) && !choices.layers.length)) return false;
+        rememberVectorChoices(choices);
         const query = vectorQuery(choices);
         if (choices.format === 'pdf') {
           exportWork('the vector map', () => openExternal(

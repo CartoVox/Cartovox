@@ -786,6 +786,42 @@ def test_the_vector_map_follows_the_map_on_screen_and_the_setup_choices():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_vector_setup_remembers_its_last_choices():
+    result = _run("""
+      function select(id,values){const node=control(id);node.options=values.map(value=>({value}));
+        node.value=values[0];nodes.set(id,node);return node;}
+      for (const id of ['btn-dl-vector-map','vector-map-modal','vector-map-layers','vector-map-projection',
+        'vector-map-note','vector-map-status','btn-vector-map-export','btn-vector-map-close','btn-vector-map-cancel']) {
+        nodes.set(id, control(id));
+      }
+      select('vector-map-format',['svg','pdf']);select('vector-map-land',['bands','biomes']);
+      select('vector-map-size',['a3','a1']);
+      const boxes=['ocean','land','pins','labels'].map(value=>({value,checked:true}));
+      document.querySelectorAll=selector=>selector.includes('vector-map-layer')?boxes:[];
+      const saved=new Map();const storage={getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value)};
+      const event={preventDefault(){}};
+      const first=exportsModule.create({...base,storage});first.init();
+      first.showVectorSetup(event);
+      nodes.get('vector-map-format').value='pdf';nodes.get('vector-map-size').value='a1';
+      boxes[2].checked=false;
+      first.startVectorDownload(event);
+      first.dispose();
+      // A new session: everything back at its defaults until the setup opens.
+      nodes.get('vector-map-format').value='svg';nodes.get('vector-map-size').value='a3';
+      boxes.forEach(box=>{box.checked=true;});
+      saved.set('cartovox.vectorMapChoices.v1',JSON.stringify({...JSON.parse(saved.get('cartovox.vectorMapChoices.v1')),land:'gone'}));
+      const second=exportsModule.create({...base,storage});second.init();
+      second.showVectorSetup(event);
+      process.stdout.write(JSON.stringify({format:nodes.get('vector-map-format').value,
+        size:nodes.get('vector-map-size').value,land:nodes.get('vector-map-land').value,
+        layers:boxes.filter(box=>box.checked).map(box=>box.value)}));
+    """)
+    # A value the select no longer offers is left at its default.
+    assert result == {"format": "pdf", "size": "a1", "land": "bands",
+                      "layers": ["ocean", "land", "labels"]}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_pdf_plan_names_the_gazetteer_when_the_book_carries_one():
     result = _run("""
       const plan={page:'a4',page_mm:[210,297],labelled:true,plates:6,pages:15,
