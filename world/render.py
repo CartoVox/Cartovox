@@ -13,6 +13,7 @@ import contextlib
 import contextvars
 import os
 import shutil
+import threading
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -1414,6 +1415,66 @@ def render_winds(grid, land, season_name, data, out_path):
             out_path, cbar=im, label="sea-level pressure anomaly (hPa)")
 
 
+_STREAMLINES = threading.Lock()
+
+
+@contextlib.contextmanager
+def _plain_streamlines():
+    """Matplotlib's streamlines with its point lookups read from plain lists.
+
+    ``streamplot`` integrates every line a point at a time, and each step
+    reads its grids through ``interpgrid`` on masked arrays: four masked
+    scalar reads a call, some 280,000 for the currents map, two thirds of
+    its time. Here a read at one point takes the same corners from lists
+    made once per grid and does the same sums in the same order on the same
+    doubles, so every line, and every pixel, is the one matplotlib draws;
+    a masked corner ends the line as a masked sum does. Anything else (a
+    float32 grid, the per-line widths read along whole arrays) goes to
+    matplotlib's own ``interpgrid``.
+    """
+    from matplotlib import streamplot as module
+    with _STREAMLINES:
+        original = module.interpgrid
+        tables = {}
+
+        def interpgrid(a, xi, yi):
+            if type(xi) not in _SCALARS or type(yi) not in _SCALARS:
+                return original(a, xi, yi)
+            table = tables.get(id(a))
+            if table is None:
+                plain = (isinstance(a, np.ma.MaskedArray) and a.ndim == 2
+                         and a.dtype == np.float64)
+                # ``a`` is kept with its lists, so its id is not reused meanwhile.
+                table = tables[id(a)] = (a, plain and np.ma.getdata(a).tolist(),
+                                         plain and np.ma.getmaskarray(a).tolist())
+            _a, values, masked = table
+            if values is False:
+                return original(a, xi, yi)
+            ny, nx = len(values), len(values[0])
+            x = int(xi)
+            y = int(yi)
+            xn = x if x == nx - 1 else x + 1
+            yn = y if y == ny - 1 else y + 1
+            row, below = masked[y], masked[yn]
+            if row[x] or row[xn] or below[x] or below[xn]:
+                raise module.TerminateTrajectory
+            row, below = values[y], values[yn]
+            xt = xi - x
+            yt = yi - y
+            a0 = row[x] * (1 - xt) + row[xn] * xt
+            a1 = below[x] * (1 - xt) + below[xn] * xt
+            return np.float64(a0 * (1 - yt) + a1 * yt)
+
+        module.interpgrid = interpgrid
+        try:
+            yield
+        finally:
+            module.interpgrid = original
+
+
+_SCALARS = (int, float, np.float64)
+
+
 def render_currents(grid, land, climate, out_path):
     fig, ax = _base_fig(grid)
     im = ax.pcolormesh(grid.lon_deg, grid.lat_deg,
@@ -1426,10 +1487,11 @@ def render_currents(grid, land, climate, out_path):
     speed = np.hypot(climate.current_u, climate.current_v)
     u = np.ma.masked_where(land, climate.current_u / np.cos(grid.lat2d))
     v = np.ma.masked_where(land, climate.current_v)
-    ax.streamplot(grid.lon_deg, grid.lat_deg[::-1],
-                  u[::-1], v[::-1],
-                  density=2.2, linewidth=np.clip(speed[::-1] * 2.2, 0.2, 1.8),
-                  color="#0d0d0d", arrowsize=0.6)
+    with _plain_streamlines():
+        ax.streamplot(grid.lon_deg, grid.lat_deg[::-1],
+                      u[::-1], v[::-1],
+                      density=2.2, linewidth=np.clip(speed[::-1] * 2.2, 0.2, 1.8),
+                      color="#0d0d0d", arrowsize=0.6)
     _coast(ax, grid, land, color="#111", lw=0.9)
     _finish(fig, ax, "Wind-driven currents (relative strength) and the sea-surface temperature "
                      "anomaly of currents and upwelling", out_path, cbar=im,
