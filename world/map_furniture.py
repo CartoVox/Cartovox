@@ -59,7 +59,7 @@ LAYERS = tuple(DESIGNS)
 #: the compass's centre, the scale bar's left end, the centre of the rest.
 POSITIONS: Dict[str, Tuple[float, float]] = {
     "compass": (92.0, 14.0), "scale_bar": (5.0, 92.0), "cartouche": (15.0, 11.0),
-    "legend": (88.0, 76.0), "inset": (9.0, 76.0),
+    "legend": (88.0, 78.0), "inset": (9.0, 62.0),
 }
 
 #: Text keys a cartouche carries, and how long each may be.
@@ -482,6 +482,25 @@ class Look:
         px, py = POSITIONS[layer] if layer in POSITIONS else (50.0, 50.0)
         self.x = self.width * float(own.get("x", px)) / 100.0
         self.y = self.height * float(own.get("y", py)) / 100.0
+        # The frame a piece is kept inside: the neatline's inner edge when the
+        # sheet has a border, or a sliver of paper when it does not.
+        self.margin = self.unit * .8
+        if layer != "border" and "border" in (plan.get("layer_ids") or ()):
+            frame = style(plan, "border")
+            self.margin += (float(frame.get("inset", DEFAULT_BORDER_INSET)) * self.base / 100.0
+                            + 1.6 * self.unit * float(frame.get("size", 1)))
+
+    def settle(self, left: float, top: float, right: float, bottom: float) -> None:
+        """Move the anchor so a piece reaching ``left`` .. ``bottom`` from it
+        stays inside the frame, wherever the author dropped it."""
+        for attribute, low, high, extent in (("x", left, right, self.width),
+                                             ("y", top, bottom, self.height)):
+            at = getattr(self, attribute)
+            room_low, room_high = self.margin - low, extent - self.margin - high
+            if room_low <= room_high:
+                setattr(self, attribute, min(max(at, room_low), room_high))
+            else:
+                setattr(self, attribute, (room_low + room_high) / 2)
 
     def halo(self, size: float) -> float:
         """A halo as wide as the labels' own at this text size."""
@@ -564,11 +583,13 @@ def _fleur(x: float, y: float, h: float, ink: Colour, paper: Colour, weight: flo
 
 
 def compass(look: Look, cache: Dict[str, Any]) -> List[Dict[str, Any]]:
-    x, y = look.x, look.y
     r = look.unit * 2.3 * look.scale
+    letter = max(9.0, look.base / 100 * look.scale)
+    reach = r + letter * 1.4
+    look.settle(-reach, -max(reach, r * 1.5), reach, reach)
+    x, y = look.x, look.y
     ink, paper = look.ink, look.paper
     w = max(.6, r * .025)
-    letter = max(9.0, look.base / 100 * look.scale)
     face = look.spec.get("font") or "display"
     halo = look.halo(letter)
     ops: List[Dict[str, Any]] = []
@@ -691,7 +712,6 @@ def scale_bar(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str,
               ) -> List[Dict[str, Any]]:
     unit = plan["appearance"]["scale_unit"]
     radius = float(source.radius_km)
-    x, y = look.x, look.y
     weight = max(1.5, look.base / 700 * look.scale)
     size = max(9.0, look.base / 100 * look.scale)
     small = size * .78
@@ -699,6 +719,9 @@ def scale_bar(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str,
     ink, paper = look.ink, look.paper
     target = look.base * .16 * look.scale
     distance, length = scale_length(plan, radius, unit, target)
+    lead = length / 4 + size * 1.5 if look.design == "blocks" else size * 1.5
+    look.settle(-lead, -size * 2.2, length * 1.25 + size * 3.5, size * 3.2)
+    x, y = look.x, look.y
     ops: List[Dict[str, Any]] = []
     halo = look.halo(size)
 
@@ -811,6 +834,12 @@ def cartouche(look: Look, source: Any, cache: Dict[str, Any]) -> List[Dict[str, 
     if design == "ribbon":
         w = max(widths[0] + 6 * u, max(widths[1:] or [0]) + 2 * pad, 14 * u)
     h += top_room
+    half = w / 2 + (1.5 * u if design == "scroll" else 0.0)
+    if design == "ribbon":
+        half = max(half, widths[0] / 2 + 5.8 * u)
+    above = {"shield": 2.1 * u, "scroll": 1.4 * u}.get(design, 0.0)
+    below = 1.4 * u if design == "scroll" else 0.0
+    look.settle(-half, -h / 2 - above, half, h / 2 + below)
     x0, y0 = look.x - w / 2, look.y - h / 2
     x1, y1 = x0 + w, y0 + h
     weight = max(.8, u * .12)
@@ -1046,6 +1075,7 @@ def legend(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str, An
     title = "Legend"
     w = max(w, text_width(cache, title, title_size, "display") + 2 * pad)
     h = pad * 2 + title_size * 1.5 + row_h * per
+    look.settle(-w / 2, -h / 2, w / 2, h / 2)
     x0, y0 = look.x - w / 2, look.y - h / 2
     x1, y1 = x0 + w, y0 + h
     weight = max(.8, u * .1)
@@ -1319,6 +1349,8 @@ def inset(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str, Any
     ops: List[Dict[str, Any]] = []
     if look.design == "globe":
         r = 6.5 * u
+        reach = r + 2 * weight
+        look.settle(-reach, -reach, reach, reach)
         x, y = look.x, look.y
         ops.append(circle(x, y, r + 1.2 * weight, paper, ink, weight * 1.8))
         ops.append(circle(x, y, r, sea))
@@ -1353,6 +1385,7 @@ def inset(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str, Any
         ops.append(circle(x, y, r, None, ink, weight * 1.2))
     else:
         w, h = 16 * u, 8 * u
+        look.settle(-w / 2 - .6 * u, -h / 2 - .6 * u, w / 2 + .6 * u, h / 2 + .6 * u)
         x0, y0 = look.x - w / 2, look.y - h / 2
         ops.append(rect(x0 - .5 * u, y0 - .5 * u, x0 + w + .5 * u, y0 + h + .5 * u, paper, ink, weight * 1.6))
         ops.append(rect(x0, y0, x0 + w, y0 + h, sea))
@@ -1444,3 +1477,121 @@ def catalog() -> Dict[str, Any]:
             "cartouche_text": dict(CARTOUCHE_TEXT),
             "border_inset": {"min": BORDER_INSET[0], "max": BORDER_INSET[1],
                              "default": DEFAULT_BORDER_INSET}}
+
+
+# ---------------------------------------------------------------------------
+# The sheet as a PDF
+# ---------------------------------------------------------------------------
+
+#: The print resolution a sheet's pixels are laid out at in its PDF.
+PDF_DPI = 300.0
+SHEET_PDF_FILENAME = "sheet.pdf"
+#: Embeddable faces that ship with Matplotlib, as the vector map export uses.
+PDF_FACES = {"serif": ("DejaVu Serif", "normal", "normal"),
+             "italic": ("DejaVu Serif", "italic", "normal"),
+             "display": ("DejaVu Serif", "normal", "bold")}
+
+
+def _filtered(colour: Colour, name: str) -> Tuple[float, float, float, float]:
+    """An ink through the sheet's global filter, as matplotlib wants it."""
+    rgb = np.asarray(colour[:3], dtype=np.float64)
+    if name != "none":
+        grey = float(np.dot(rgb, [.2126, .7152, .0722]))
+        rgb = np.full(3, grey) if name == "grayscale" else np.clip(grey * np.array([1.08, .94, .74]), 0, 255)
+    return (*(rgb / 255.0), colour[3] / 255.0)
+
+
+def sheet_pdf(plan: Mapping[str, Any], source: Any, manifest: Mapping[str, Any], bundle_dir: str,
+              cache: Dict[str, Any], path: str) -> Optional[str]:
+    """The finished sheet as a print PDF: the map as one image and the
+    furniture over it as vectors with selectable text.
+
+    Written only for single-image sheets that carry furniture. The map
+    layers are flattened in their own order without the furniture, which is
+    then drawn above everything, so a vignette never dims the cartouche.
+    """
+    import logging
+
+    import matplotlib
+    from matplotlib import patheffects
+    from matplotlib.backends.backend_pdf import FigureCanvasPdf
+    from matplotlib.collections import LineCollection
+    from matplotlib.figure import Figure
+    from matplotlib.patches import Circle, PathPatch, Rectangle
+    from matplotlib.path import Path as MplPath
+
+    from .render_studio import flatten
+
+    chosen = [layer for layer in manifest["composite_order"] if layer in DESIGNS]
+    if manifest.get("tiled") or not chosen:
+        return None
+    ground = dict(manifest, layers=[layer for layer in manifest["layers"] if layer["id"] not in DESIGNS])
+    if not ground["layers"]:
+        return None
+    image = flatten(ground, bundle_dir)
+    width, height = image.size
+    scale = 72.0 / PDF_DPI
+    name = (manifest.get("appearance") or {}).get("filter", "none")
+    logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
+    with matplotlib.rc_context({"pdf.fonttype": 42, "pdf.compression": 6}):
+        figure = Figure(figsize=(width / PDF_DPI, height / PDF_DPI), dpi=PDF_DPI)
+        FigureCanvasPdf(figure)
+        axes = figure.add_axes((0, 0, 1, 1))
+        axes.axis("off")
+        axes.imshow(np.asarray(image), extent=(0, width, height, 0), interpolation="none", zorder=0)
+        z = 1
+        for layer in chosen:
+            opacity = float((manifest["appearance"].get("layer_styles", {}).get(layer) or {}).get("opacity", 1))
+            for op in operations(plan, source, layer, cache):
+                z += 1
+                kind = op["kind"]
+                if kind == "text":
+                    family, style, weight = PDF_FACES.get(op["face"], PDF_FACES["serif"])
+                    setting = dict(fontsize=op["size"] * scale * .92, family=family, style=style,
+                                   weight=weight,
+                                   ha={"l": "left", "r": "right"}.get(op["anchor"][0], "center"),
+                                   va={"a": "top", "t": "top", "s": "baseline", "b": "bottom",
+                                       "d": "bottom"}.get(op["anchor"][1], "center"))
+                    if op["halo"] and op["halo_width"] > 0:
+                        # The halo is a stroked outline underneath; the ink
+                        # above it stays text, so it can be selected and found.
+                        halo = _filtered(op["halo"], name)
+                        axes.text(*op["xy"], op["text"], color=halo[:3], alpha=halo[3] * opacity,
+                                  path_effects=[patheffects.Stroke(linewidth=op["halo_width"] * 2 * scale,
+                                                                   foreground=halo[:3])],
+                                  zorder=z, **setting)
+                        z += 1
+                    ink = _filtered(op["fill"], name)
+                    axes.text(*op["xy"], op["text"], color=ink[:3], alpha=ink[3] * opacity, zorder=z,
+                              **setting)
+                    continue
+                fill = _filtered(op["fill"], name) if op.get("fill") else None
+                stroke = _filtered(op["stroke"], name) if op.get("stroke") and op["width"] > 0 else None
+                if kind == "line":
+                    axes.add_collection(LineCollection(
+                        [np.asarray(op["points"])], colors=[stroke[:3]], alpha=stroke[3] * opacity,
+                        linewidths=op["width"] * scale, capstyle="round", joinstyle="round", zorder=z))
+                    continue
+                for colour, part in ((fill, "fill"), (stroke, "stroke")):
+                    if colour is None:
+                        continue
+                    style = dict(facecolor=colour[:3] if part == "fill" else "none",
+                                 edgecolor=colour[:3] if part == "stroke" else "none",
+                                 linewidth=op["width"] * scale if part == "stroke" else 0,
+                                 alpha=colour[3] * opacity, joinstyle="round", zorder=z)
+                    if kind == "circle":
+                        axes.add_patch(Circle(op["c"], op["r"], **style))
+                    elif kind == "box":
+                        x0, y0, x1, y1 = op["box"]
+                        axes.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, **style))
+                    else:
+                        vertices, codes = [], []
+                        for ring in op["rings"]:
+                            vertices += [list(point) for point in ring] + [list(ring[0])]
+                            codes += [MplPath.MOVETO] + [MplPath.LINETO] * (len(ring) - 1) + [MplPath.CLOSEPOLY]
+                        axes.add_patch(PathPatch(MplPath(vertices, codes), **style))
+        axes.set_xlim(0, width)
+        axes.set_ylim(height, 0)
+        figure.savefig(path, format="pdf", dpi=PDF_DPI, metadata={
+            "Title": "CartoVox map sheet", "Creator": "CartoVox"})
+    return path

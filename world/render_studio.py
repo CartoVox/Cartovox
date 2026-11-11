@@ -2572,6 +2572,10 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
             with open(os.path.join(out_dir, "furniture.svg"), "w", encoding="utf-8") as handle:
                 handle.write(drawn)
             manifest["furniture_svg"] = "furniture.svg"
+        if single and map_furniture.sheet_pdf(
+                plan_data, source, manifest, out_dir, cache,
+                os.path.join(out_dir, map_furniture.SHEET_PDF_FILENAME)):
+            manifest["sheet_pdf"] = map_furniture.SHEET_PDF_FILENAME
     if source is not None:
         from . import render_vectors
         drawn = render_vectors.geography_svg(source, plan_data, layer_ids, cache)
@@ -2615,6 +2619,8 @@ def readme(manifest: Dict[str, Any]) -> str:
         "the sheet shows as editable vector lines in its pixel space, one group per layer, to lay over the PNGs.",
         "When included, furniture.svg holds the compass, scale bar, cartouche, legend, border and inset",
         "as editable vector shapes and text, one group per layer, drawn from the same shapes as their PNGs.",
+        "When included, sheet.pdf is the whole sheet for print: the map layers as one 300 dpi image",
+        "and the furniture above them as vectors with selectable text.",
         "captions.svg contains editable caption text. Install the referenced fonts to preserve lettering; the PNG captures its exact rendered appearance.",
         "",
         "How each field was resampled",

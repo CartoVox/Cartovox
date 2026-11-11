@@ -105,3 +105,17 @@ def test_bundle_carries_furniture_svg_matching_its_layers(world, tmp_path):
     texts = [node.text for node in root.iter() if node.tag.endswith("text")]
     assert "The <Isles> & Seas" in texts
     assert "furniture.svg" in (tmp_path / "bundle" / "README.txt").read_text()
+
+
+def test_bundle_sheet_pdf_keeps_furniture_text_selectable(world, tmp_path):
+    from pypdf import PdfReader
+    layers = ["ocean", "land", "scale_bar", "cartouche", "vignette"]
+    manifest = rs.render(world, str(tmp_path / "bundle"), resolution=512, layers=layers,
+                         appearance={"layer_styles": {"cartouche": {"title": "Northmarch"}}})
+    assert manifest["sheet_pdf"] == "sheet.pdf"
+    page = PdfReader(str(tmp_path / "bundle" / "sheet.pdf")).pages[0]
+    assert float(page.mediabox.width) == pytest.approx(512 * 72 / 300, abs=.5)
+    words = page.extract_text()
+    assert "Northmarch" in words and "Scale true at" in words
+    bare = rs.render(world, str(tmp_path / "bare"), resolution=512, layers=["ocean", "land"])
+    assert "sheet_pdf" not in bare
