@@ -532,3 +532,23 @@ def test_a_drowned_river_past_the_largest_is_named_last_and_renames_nothing():
     kept = nc.keep_features({"sites": {"rivers": {"R3": sites["rivers"]["R4"]}}}, stats, grid)
     assert kept["pairs"]["rivers"] == {"R3": "R3"}
     assert stats["rivers"][2].get("drowned") and stats["rivers"][3].get("unnamed")
+
+
+def test_a_summit_keeps_its_name_while_its_range_is_the_same_range():
+    before = {"names": {"peaks": {"S2": "Gulloscaer Horn", "S3": "Mount Old"},
+                        "etymology": {"peaks": {"S2": {"name": "Gulloscaer Horn", "lang": "vahlen"},
+                                                "S3": {"name": "Mount Old", "lang": "motu"}}}}}
+    named = {"peaks": {"S1": "Burgofell", "S2": "Burgofell", "S3": "Mount New"},
+             "peak_sites": [{"id": "S2", "name": "Burgofell"}, {"id": "S1", "name": "Burgofell"}],
+             "etymology": {"peaks": {"S2": {"name": "Burgofell", "lang": "vahlen"}}}}
+    # Range M1 is new; M2 is the range it was, under its old number; M3
+    # speaks a tongue the author no longer allows.
+    kept = nc.carry_peaks(before, named, {"M2": "M2", "M3": "M3"}, spoken={"vahlen"})
+    assert kept == 1
+    assert named["peaks"] == {"S1": "Burgofell", "S2": "Gulloscaer Horn", "S3": "Mount New"}
+    assert named["etymology"]["peaks"]["S2"]["name"] == "Gulloscaer Horn"
+    assert [site["name"] for site in named["peak_sites"]] == ["Gulloscaer Horn", "Burgofell"]
+    # A range the rebuild renumbered takes its summit's name to its new number.
+    named = {"peaks": {"S5": "Fresh"}}
+    assert nc.carry_peaks(before, named, {"M5": "M2"}) == 1
+    assert named["peaks"]["S5"] == "Gulloscaer Horn"

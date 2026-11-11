@@ -3046,8 +3046,20 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                                  "name": named["built"][place["id"]]}
                                 for place in built_places]
     # The high ranges' summits, last of all, so naming them moves no other
-    # place's name (world/names.py name_peaks).
+    # place's name (world/names.py name_peaks). A summit whose range is the
+    # same range keeps its name; a new summit's draw avoids the kept ones.
+    if continuing:
+        range_pairs = kept["pairs"].get("ranges") or {}
+        old_peaks = (names_before.get("names") or {}).get("peaks") or {}
+        reserve(old_peaks[old_id] for old_id in _continuity.summit_pairs(range_pairs).values()
+                if isinstance(old_peaks.get(old_id), str))
     named.update(forge.name_peaks(_pre, named.get("ranges") or {}))
+    if continuing and named.get("peaks"):
+        summits_kept = _continuity.carry_peaks(
+            names_before, named, range_pairs,
+            spoken=_continuity.carried_tongues(names_before, forge),
+            retongued=_continuity.retongued(names_before, forge))
+        step(f"  summits kept their names with their ranges: {summits_kept} of {len(named['peaks'])}")
     _continuity.write_sites(out_dir, name_sites, story_seed, grid_rows=int(grid.h))
     from .naming import (write_name_registry, load_name_choices,
                          apply_name_choices)

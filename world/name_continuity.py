@@ -21,7 +21,8 @@ for everything that is still the same place:
   while its seat does;
 * a continent, range, river, lake, sea, ocean, desert or place of power is
   the same when it lies within its kind's reach of where it lay, matched one
-  to one, nearest first;
+  to one, nearest first; a range's summit is the same while its range is
+  (:func:`carry_peaks`);
 * the world keeps its own name.
 
 Settlement ids are positions in the placement lists (``s3`` is the third
@@ -1382,16 +1383,68 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
             "pairs": pairs}
 
 
+def summit_pairs(range_pairs: Mapping[str, str]) -> Dict[str, str]:
+    """The summits paired by their ranges' pairing (new id -> previous id):
+    ``S<i>`` is range ``M<i>``'s (world/names.name_peaks)."""
+    return {f"S{new_id[1:]}": f"S{old_id[1:]}" for new_id, old_id in range_pairs.items()}
+
+
+def carry_peaks(before: Optional[Mapping[str, Any]], named: Dict[str, Any],
+                range_pairs: Mapping[str, str], *, spoken: Optional[Iterable[str]] = None,
+                retongued: Any = False) -> int:
+    """Each summit keeps its previous generated name while its range is the
+    same range (``range_pairs``, :func:`carry`'s); returns how many kept one.
+
+    Summits are named last of all, after the natural regions, so their draws
+    take whatever the pass has left: a ridge raised on one continent renamed
+    a summit 8,000 km away on another, in the Tongues page and on the map.
+    ``spoken`` and ``retongued`` are :func:`carry`'s: a summit in a tongue
+    the author no longer allows, or whose ground now speaks a newly allowed
+    family, keeps its fresh name.
+    """
+    old_names = (before or {}).get("names") or {}
+    old_peaks = old_names.get("peaks") or {}
+    old_etymology = (old_names.get("etymology") or {}).get("peaks") or {}
+    peaks = named.get("peaks")
+    if not isinstance(peaks, dict) or not isinstance(old_peaks, Mapping):
+        return 0
+    etymology = named.setdefault("etymology", {}).setdefault("peaks", {})
+    speaks = set(spoken) if spoken is not None else None
+    kept = 0
+    for new_id, old_id in summit_pairs(range_pairs).items():
+        name = old_peaks.get(old_id)
+        record = old_etymology.get(old_id)
+        if new_id not in peaks or not isinstance(name, str) or not name:
+            continue
+        lang = record.get("lang") if isinstance(record, Mapping) else None
+        if speaks is not None and lang and lang not in speaks:
+            continue
+        if retongued and speech_changed(retongued, record, etymology.get(new_id)):
+            continue
+        peaks[new_id] = name
+        if isinstance(record, Mapping):
+            etymology[new_id] = copy.deepcopy(dict(record))
+        kept += 1
+    sync_site_names(named)
+    return kept
+
+
 def sync_site_names(named: Dict[str, Any]) -> None:
-    """Seas, enclosed waters and lakes are listed twice: by id (``O2``) and
-    as sites the atlas and gazetteer label. Site i is feature i; make each
-    site say the name its feature has now."""
+    """Seas, enclosed waters, lakes and summits are listed twice: by id
+    (``O2``) and as sites the atlas and gazetteer label. Site i is feature i
+    (a summit's site says its id); make each site say the name its feature
+    has now."""
     for listing, bucket, prefix in (("ocean_sites", "oceans", "O"), ("water_sites", "waters", "W"),
                                     ("lake_sites", "lakes", "K")):
         rows = named.get(bucket) or {}
         for index, record in enumerate(named.get(listing) or [], 1):
             if isinstance(record, dict) and isinstance(rows.get(f"{prefix}{index}"), str):
                 record["name"] = rows[f"{prefix}{index}"]
+    # A summit's site carries its own id (``S27``), not its place in the list.
+    peaks = named.get("peaks") or {}
+    for record in named.get("peak_sites") or []:
+        if isinstance(record, dict) and isinstance(peaks.get(record.get("id")), str):
+            record["name"] = peaks[record["id"]]
 
 
 def _in_step(named: Dict[str, Any]) -> None:

@@ -1002,6 +1002,41 @@ def test_names_outside_the_edit_stay_as_they_were(worlds):
         assert saved.get(bucket) == local.get(bucket), bucket
 
 
+def test_summits_away_from_the_edit_keep_their_names(worlds):
+    # Summits are named last, from whatever draws the pass has left; on this
+    # world the ridge renamed a summit 8,000 km away until they were carried.
+    region = _region(worlds)
+    saved = json.loads((worlds.built / "world_names.generated.json").read_text())
+    local = json.loads((worlds.local / "world_names.generated.json").read_text())
+    away = [site["id"] for site in saved.get("peak_sites") or []
+            if not region[int(site["row"]), int(site["col"])]]
+    assert away
+    assert {key: local["peaks"].get(key) for key in away} == {key: saved["peaks"][key] for key in away}
+    sites = {site["id"]: site["name"] for site in local["peak_sites"]}
+    assert all(sites[key] == local["peaks"][key] for key in away)
+    assert "summits kept their names with their ranges" in worlds.local_log
+
+
+def test_compendium_pages_of_realms_away_from_the_edit_are_as_they_were(worlds):
+    region = _region(worlds)
+    lore = json.loads((worlds.built / "world_lore.generated.json").read_text())["realms"]
+    realm = {name: _fields(world, "realm")["realm"]
+             for name, world in (("saved", worlds.built), ("local", worlds.local))}
+    saved_pages = worlds.built / "codex" / "_generated" / "realms"
+    kept = []
+    for index, row in enumerate(lore):
+        page = saved_pages / f"{row['name']}.md"
+        if not page.exists():
+            continue
+        reached = (realm["saved"][region] == index).any() or (realm["local"][region] == index).any()
+        if not reached and np.array_equal(realm["saved"] == index, realm["local"] == index):
+            kept.append(page.name)
+    assert kept
+    for name in kept:
+        after = worlds.local / "codex" / "_generated" / "realms" / name
+        assert after.read_bytes() == (saved_pages / name).read_bytes(), name
+
+
 def test_city_plans_are_drawn_again_only_where_their_town_changed(worlds):
     region = _region(worlds)
     places = _places(worlds.built)
