@@ -528,9 +528,9 @@
     function roadToolsMarkup() {
       const on = Boolean(state.travelRoadOn);
       return `<div class="travel-road-tools">
-          <label class="travel-road-switch"><input type="checkbox" data-travel-roll-road ${on ? 'checked' : ''}>
+          <label class="travel-road-switch" title="${escapeHtml(t('An encounter check on each day of the journey, drawn from your Encounters roll table for where the party is that day'))}"><input type="checkbox" data-travel-roll-road ${on ? 'checked' : ''}>
             <span data-i18n="Roll the road">Roll the road</span></label>
-          <label class="travel-road-seed"><span data-i18n="Road seed">Road seed</span>
+          <label class="travel-road-seed" title="${escapeHtml(t('The same journey and road seed always roll the same road; change it for other encounters'))}"><span data-i18n="Road seed">Road seed</span>
             <input type="number" min="0" max="2147483647" step="1" data-travel-road-seed ${on ? '' : 'disabled'}></label>
           <button type="button" class="btn btn-ghost btn-sm" data-travel-road-md disabled data-i18n="Download the rolled road (Markdown)">Download the rolled road (Markdown)</button>
         </div>

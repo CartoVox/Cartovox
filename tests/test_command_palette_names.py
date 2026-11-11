@@ -102,6 +102,20 @@ def test_every_tool_is_found_first_by_its_own_name(app_page):
     ('Wear', 'sculpt:weather'),
     ('weathering', 'sculpt:weather'),
     ('Weather', 'tool:btn-weather-year'),
+    # Delta V16's tools inside a section are found by their own names.
+    ('Treasure map handout', 'act:treasure-map'),
+    ('Roll the road', 'go:travel'),
+    ('Stops on the way', 'go:travel'),
+    ('Lifelines', 'go:chronicle'),
+    ('Threads', 'go:manuscript'),
+    ('Research shelf', 'go:manuscript'),
+    ('Start from a template', 'go:dossier'),
+    ('Add several', 'go:dossier'),
+    ('Decorate the seas', 'tool:btn-open-render'),
+    ('Wrecks', 'tool:btn-lore-overlay'),
+    ('Hoards', 'tool:btn-lore-overlay'),
+    ('Room key', 'page:scenes'),
+    ('Animated battle map', 'page:scenes'),
 ])
 def test_natural_names_lead_to_their_tool(app_page, query, wanted):
     assert _first(app_page, query)['id'] == wanted

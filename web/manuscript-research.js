@@ -49,8 +49,8 @@
       box.setAttribute('aria-labelledby', 'manuscript-research-title');
       box.innerHTML = `<div class="manuscript-scenes-head"><h3 id="manuscript-research-title">${escapeHtml(t('Research'))}</h3>
           <span class="ms-research-add">
-            <button type="button" class="btn btn-ghost btn-sm" data-research-file>${escapeHtml(t('＋ File'))}</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-research-clip>${escapeHtml(t('＋ Clipping'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-research-file title="${escapeHtml(t('Add a picture, a PDF or a text file to this book’s research shelf'))}">${escapeHtml(t('＋ File'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-research-clip title="${escapeHtml(t('Add a passage, notes or a quotation as a clipping'))}">${escapeHtml(t('＋ Clipping'))}</button>
           </span></div>
         <p class="manuscript-side-lead">${escapeHtml(t('Pictures, PDFs and clippings for this book. Open one beside the chapter, or link it with [[its title]]. Research never appears in exports.'))}</p>
         <input type="file" data-research-input accept="${ACCEPT}" hidden aria-label="${escapeHtml(t('Add research files'))}" multiple>
@@ -80,7 +80,7 @@
       list.innerHTML = rows.length ? rows.map(row => `<li class="ms-research-item${view.research?.file === row.file ? ' active' : ''}">
           <button type="button" class="ms-research-open" data-research-open="${escapeHtml(row.file)}"><strong>${escapeHtml(row.title)}</strong><small>${escapeHtml(kindLabel(row.kind))}</small></button>
           <span class="ms-research-tools">
-            <button type="button" class="btn btn-ghost btn-sm" data-research-link="${escapeHtml(row.file)}"${view.chapter ? '' : ' disabled'}>${escapeHtml(t('Link'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-research-link="${escapeHtml(row.file)}" title="${escapeHtml(t('Link it from the chapter at the cursor, as [[its title]]'))}"${view.chapter ? '' : ' disabled'}>${escapeHtml(t('Link'))}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-research-rename="${escapeHtml(row.file)}">${escapeHtml(t('Rename'))}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-research-remove="${escapeHtml(row.file)}">${escapeHtml(t('Remove'))}</button>
           </span></li>`).join('')
@@ -120,7 +120,7 @@
               ? `<iframe class="ms-research-pdf" src="${escapeHtml(fileUrl(row))}" title="${escapeHtml(row.title)}"></iframe>`
               : `<textarea class="ms-research-clipping" data-research-text="${escapeHtml(row.file)}" maxlength="100000" aria-label="${escapeHtml(t('Clipping text'))}" spellcheck="true"></textarea>`;
           box.innerHTML = `<div class="manuscript-pane-head ms-research-head"><strong>${escapeHtml(row.title)}</strong><small>${escapeHtml(kindLabel(row.kind))}</small>
-              <button type="button" class="btn btn-ghost btn-sm" data-research-link="${escapeHtml(row.file)}"${view.chapter ? '' : ' disabled'}>${escapeHtml(t('Link'))}</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-research-link="${escapeHtml(row.file)}" title="${escapeHtml(t('Link it from the chapter at the cursor, as [[its title]]'))}"${view.chapter ? '' : ' disabled'}>${escapeHtml(t('Link'))}</button>
               <button type="button" class="btn btn-ghost btn-sm" data-panel-close aria-label="${escapeHtml(t('Close research'))}" data-research-close>×</button></div>
             <div class="ms-research-body">${body}</div>`;
           if (row.kind === 'text') loadClipping(row);

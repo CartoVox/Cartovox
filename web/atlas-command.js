@@ -495,6 +495,13 @@
           keywords: 'sea lanes routes',
           needsWorld: true,
           run: () => win.AtlasEditorBridge?.realms?.reveal() },
+        /* The World export menu's handout (map-exports.js showTreasureSetup):
+           a map to a hoard on the landmarks overlay or to any named place. */
+        { id: 'act:treasure-map', group: 'Action', label: 'Treasure map handout',
+          hint: 'A torn map with a trail to an X and clues from the world, for a hoard or any named place',
+          keywords: 'treasure map hoard x marks the spot clues players handout',
+          needsWorld: true,
+          run: () => { go('studio'); after(() => click('btn-dl-treasure-map'), 80); } },
         { id: 'act:tongue', group: 'Action', label: 'Define a tongue', hint: 'Blend real-language sounds into a naming language',
           run: () => { go('explorer'); after(() => click('btn-add-tongue'), 80); } },
         { id: 'act:thesis', group: 'Action', label: 'Write what the world is about', hint: 'The thesis in the World Brief',

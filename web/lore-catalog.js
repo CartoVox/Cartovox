@@ -582,10 +582,12 @@
       bar.append(write, bring);
       if (starters) {
         const template = element('button', t('Start from a template'), { type: 'button', class: 'btn btn-ghost btn-sm',
-                                                                          id: 'lore-catalog-template' });
+                                                                          id: 'lore-catalog-template',
+                                                                          title: t('Make a set of pages from this world, a writer’s bible or a game master’s world book; you see every page before anything is made') });
         template.addEventListener('click', () => starters.open('sets'));
         const several = element('button', t('Add several'), { type: 'button', class: 'btn btn-ghost btn-sm',
-                                                              id: 'lore-catalog-several' });
+                                                              id: 'lore-catalog-several',
+                                                              title: t('Make one page for each name in a list you paste, one name per line') });
         several.addEventListener('click', () => starters.open('several'));
         bar.append(template, several);
       }
