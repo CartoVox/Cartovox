@@ -236,8 +236,9 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     # shows only on a view that has a vector layer and Under the ice only
     # on a world with ice sheets, which the fixture's summary does not record.
     # 36 in Delta V14 with the Icosahedron chip and Polyhedral map (c6ab114b)
-    # and the whole-world Large map (9762b048).
-    assert menu.get_by_role("menuitem").count() == 36
+    # and the whole-world Large map (9762b048); 38 in Delta V16 with the map
+    # pack (4d00d7b9) and {z}/{x}/{y} map tiles (2384cef3).
+    assert menu.get_by_role("menuitem").count() == 38
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"
     assert not page.locator("#btn-dl-view-svg").is_visible()
