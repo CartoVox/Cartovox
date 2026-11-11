@@ -103,6 +103,16 @@ This note grows as the work lands.
   the disc's own ground, and Tectonics gives each plate's size and share of
   continental crust on the disc, leaving out plates that lie wholly past the
   rim.
+- The storm belts of the mid-latitudes rain their air out more slowly and
+  their storms carry on toward the poles, so the belt of heaviest rain is
+  broader and less crowded at 40–45°, and the subpolar and polar lands get
+  more rain and snow than before (a fifth to a third more poleward of 75°).
+  The rain falling on 30–35° is slightly less.
+- Rainforest now evaporates at the rate measured over the Amazon, so the
+  deep jungle keeps more of its rain for its rivers: about half of a
+  rainforest's rain now runs off, as on Earth, against two fifths before,
+  and rainforest rivers run fuller. The deep interiors' rain is about 5%
+  lower.
 
 ## Speed and memory
 
