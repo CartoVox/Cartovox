@@ -141,7 +141,8 @@ def test_the_tide_moves_the_orbit_and_the_present_is_today_s():
     assert terms["host_orbit_recession_per_myr"] > 0.0
     today = host_orbit_terms(cfg, 300.0)
     assert today == {"share": 1.0, "eclipse": cfg.host_eclipse_share, "light": cfg.host_light_wm2,
-                     "heat": cfg.host_tidal_heating_wm2, "day_hours": cfg.day_length_hours}
+                     "heat": cfg.host_tidal_heating_wm2, "day_hours": cfg.day_length_hours,
+                     "plumes": cfg.host_tidal_plumes, "swing_years": cfg.obliquity_period_myr * 1e6}
     start = host_orbit_terms(cfg, 0.0)
     assert 0.9 < start["share"] < 1.0
     assert start["heat"] == pytest.approx(cfg.host_tidal_heating_uncapped_wm2 * start["share"] ** -7.5)
@@ -177,3 +178,56 @@ def test_a_planet_s_history_has_no_drifting_orbit():
     cfg = CycleConfig()
     assert host_orbit_terms(cfg, 0.0)["share"] == 1.0
     assert "host_orbit" not in _cycle()._metrics(_cycle().state)
+
+
+def test_the_tide_s_plumes_follow_its_heat_as_the_orbit_drifts():
+    from world.geologic_history import host_orbit_terms
+    terms, cfg = _drifting(1_000_000.0)
+    # Pushed outward, the moon was nearer and hotter: more plumes then.
+    assert terms["host_tidal_plumes"] == em.tidal_plume_count_for(
+        terms["host_tidal_heating_uncapped_wm2"], MOON["radius_km"])
+    start = host_orbit_terms(cfg, 0.0)
+    assert start["plumes"] == em.tidal_plume_count_for(
+        cfg.host_tidal_heating_uncapped_wm2 * start["share"] ** -7.5, MOON["radius_km"])
+    assert start["plumes"] > terms["host_tidal_plumes"] > 0
+    cycle = GeologicCycle(dataclasses.replace(cfg, **{**SMALL, "duration_myr": 300.0}))
+    tidal = [plume for plume in cycle.plumes if plume.get("tidal")]
+    assert len(tidal) == start["plumes"]
+    live = lambda age: sorted(p["tidal_rank"] for p in cycle._live_plumes(age) if p.get("tidal"))
+    assert live(0.0) == list(range(start["plumes"]))
+    # The last placed die out first; today's are today's count.
+    assert live(300.0) == list(range(terms["host_tidal_plumes"]))
+    # A held orbit keeps every plume alight, as before.
+    held = _cycle(**{**em.deep_time_terms(HOT_MOON), "host_orbit_recession_per_myr": 0.0})
+    assert len([p for p in held._live_plumes(0.0) if p.get("tidal")]) == em.tidal_plume_count(HOT_MOON)
+
+
+def test_the_tilt_s_swing_turns_at_the_pace_of_the_drifting_orbit():
+    from world.geologic_history import _swing_rate, host_orbit_terms, host_swing_phase
+    terms, cfg = _drifting(1_000_000.0)
+    # Today's two torques make today's period.
+    assert terms["host_swing_bulge_per_myr"] + terms["host_swing_star_per_myr"] == pytest.approx(
+        2.0 * np.pi / cfg.obliquity_period_myr, rel=1e-4)
+    # At the present the phase is the configured period's own.
+    assert host_swing_phase(cfg, 300.0) == 2.0 * np.pi * 300.0 / cfg.obliquity_period_myr
+    # Elsewhere it turns at the rate of the orbit there (the closed form
+    # against a small difference), quicker in the past for a moon pushed out.
+    for age in (20.0, 150.0, 290.0):
+        slope = (host_swing_phase(cfg, age + 1e-3) - host_swing_phase(cfg, age - 1e-3)) / 2e-3
+        share = host_orbit_terms(cfg, age)["share"]
+        assert slope == pytest.approx(_swing_rate(cfg, share), rel=1e-5)
+    assert host_orbit_terms(cfg, 0.0)["swing_years"] < host_orbit_terms(cfg, 300.0)["swing_years"]
+    # Through the floor the orbit rests on: a constant rate there.
+    _, close = _drifting(700_000.0)
+    meets = host_forcing(close)["orbit"]["at_roche_limit_myr"]
+    floor_rate = _swing_rate(close, close.host_orbit_floor)
+    assert (host_swing_phase(close, meets / 2.0) - host_swing_phase(close, meets / 4.0)
+            == pytest.approx(floor_rate * meets / 4.0, rel=1e-6))
+    # The climate takes the tilt from it; a planet's swing is as it was.
+    cycle = GeologicCycle(dataclasses.replace(cfg, **{**SMALL, "duration_myr": 300.0}))
+    cycle._climate(100.0, cycle.state.elevation_m)
+    from world.orbit import _seed_phase
+    assert cycle._last_orbital_state["obliquity_deg"] == pytest.approx(
+        cfg.obliquity_mean_deg + cfg.obliquity_amplitude_deg
+        * np.sin(host_swing_phase(cfg, 100.0) + _seed_phase(cycle.cfg.seed, 11)))
+    assert host_swing_phase(CycleConfig(), 100.0) is None

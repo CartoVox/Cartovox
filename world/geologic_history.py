@@ -34,7 +34,7 @@ from .geologic_mantle import SLAB_PULL, MantleDriver
 from .manifest import atomic_savez_compressed, atomic_write_json
 from .orbit import (OrbitalState, REFERENCE_SOLAR_CONSTANT_WM2,
                     annual_insolation_by_latitude, annual_mean_stellar_flux,
-                    fixed_stellar_insolation, milankovitch_state)
+                    fixed_stellar_insolation, milankovitch_state, _seed_phase)
 from .sphere import Grid, Noise3D, jump_flood_distance, normalize, smoothstep
 from .windows_safe import replacing
 
@@ -171,6 +171,13 @@ class CycleConfig:
     # Today's tidal heat before Io's cap, so a moon that drifts outward
     # cools from what its tide truly gives.
     host_tidal_heating_uncapped_wm2: float = 0.0
+    # The plumes each W/m^2 of that heat raises, so their count follows the
+    # drifting heat, and the two torques that turn the orbit's node today
+    # (the host's bulge, the star's ring; radians per Myr), so the tilt's
+    # swing turns at each distance's pace (``host_orbit_terms``).
+    host_plumes_per_wm2: float = 0.0
+    host_swing_bulge_per_myr: float = 0.0
+    host_swing_star_per_myr: float = 0.0
     width: int = 240
     height: int = 120
     radius_km: float = 6100.0
@@ -420,6 +427,9 @@ class CycleConfig:
                 <= self.host_orbit_ceiling
                 and self.host_tidal_heating_uncapped_wm2 >= 0.0):
             raise ValueError("a moon's drifting orbit needs today's distance and its bounds")
+        if min(self.host_plumes_per_wm2, self.host_swing_bulge_per_myr,
+               self.host_swing_star_per_myr) < 0.0:
+            raise ValueError("a moon's plume yield and node torques cannot be negative")
         if not 1.0 <= self.day_length_hours <= 2000.0:
             raise ValueError("day_length_hours must be between 1 and 2,000")
         if not 0.0 <= self.collision_escape_share <= 1.0:
@@ -641,28 +651,98 @@ def host_orbit_terms(config: "CycleConfig", time_myr: float) -> Dict[str, float]
     at a held eccentricity), the host's light as ``a^-2``, the share of the
     orbit in its shadow as ``a^-1`` (the shadow's reach, ``R/a``, is small),
     and the host-locked day as the orbit's period, ``a^1.5`` (the host's
-    year changes the synodic day by a fraction of a percent, left out). At
-    the present every term is exactly the configured one.
+    year changes the synodic day by a fraction of a percent, left out). The
+    tide's plumes follow its heat (``tidal_plume_count_for``: in proportion,
+    whole plumes, at most the cap), and the tilt's swing turns as the node's
+    two torques give at the distance: the host's bulge as ``a^-3.5``
+    (``n (R/a)^2``) and the star as ``a^1.5`` (``1/n``). At the present
+    every term is exactly the configured one.
     """
     cfg = config
     terms = {"share": 1.0, "eclipse": float(cfg.host_eclipse_share),
              "light": float(cfg.host_light_wm2), "heat": float(cfg.host_tidal_heating_wm2),
-             "day_hours": float(cfg.day_length_hours)}
+             "day_hours": float(cfg.day_length_hours), "plumes": int(cfg.host_tidal_plumes),
+             "swing_years": float(cfg.obliquity_period_myr) * 1.0e6}
     rate = float(cfg.host_orbit_recession_per_myr)
     present = float(cfg.duration_myr - cfg.lookahead_myr)
     if not rate or abs(float(time_myr) - present) < 1e-9:
         return terms
-    grown = 1.0 + rate * (float(time_myr) - present)
-    floor = float(cfg.host_orbit_floor)
-    share = floor if grown <= floor ** 6.5 else min(float(cfg.host_orbit_ceiling),
-                                                    grown ** (2.0 / 13.0))
+    share = _host_orbit_share(cfg, time_myr)
     terms.update(
         share=share,
         eclipse=min(0.999, terms["eclipse"] / share),
         light=terms["light"] / share ** 2,
         heat=min(HOST_HEAT_CAP_WM2, float(cfg.host_tidal_heating_uncapped_wm2) * share ** -7.5),
         day_hours=float(np.clip(terms["day_hours"] * share ** 1.5, 1.0, 2000.0)))
+    if cfg.host_plumes_per_wm2 > 0.0:
+        from .exomoon import TIDAL_PLUME_CAP
+        raised = (float(cfg.host_plumes_per_wm2)
+                  * float(cfg.host_tidal_heating_uncapped_wm2) * share ** -7.5)
+        terms["plumes"] = int(min(TIDAL_PLUME_CAP, math.floor(raised + 1e-9)))
+    turn = _swing_rate(cfg, share)
+    if turn > 0.0:
+        terms["swing_years"] = 2.0 * math.pi / turn * 1.0e6
     return terms
+
+
+def _host_orbit_share(cfg: "CycleConfig", time_myr: float) -> float:
+    """The moon's orbit at ``time_myr`` as a share of today's, held between
+    its floor and ceiling (``host_orbit_terms``)."""
+    present = float(cfg.duration_myr - cfg.lookahead_myr)
+    grown = 1.0 + float(cfg.host_orbit_recession_per_myr) * (float(time_myr) - present)
+    floor = float(cfg.host_orbit_floor)
+    return floor if grown <= floor ** 6.5 else min(float(cfg.host_orbit_ceiling),
+                                                   grown ** (2.0 / 13.0))
+
+
+def _swing_rate(cfg: "CycleConfig", share: float) -> float:
+    """How fast the node, and so the tilt's swing, turns with the orbit at
+    ``share`` of today's: radians per Myr, 0 when the torques are unknown."""
+    return (float(cfg.host_swing_bulge_per_myr) * share ** -3.5
+            + float(cfg.host_swing_star_per_myr) * share ** 1.5)
+
+
+def host_swing_phase(config: "CycleConfig", time_myr: float) -> Optional[float]:
+    """Where the tilt's swing stands at ``time_myr``, radians, as the node
+    has turned through the drifting orbit; None when the orbit is held, and
+    the swing turns at its configured period (world/orbit.py
+    ``milankovitch_state``).
+
+    At the present it is that period's own phase; elsewhere it adds the
+    node's turn since, integrated in closed form: with ``g = 1 + rate t``
+    the orbit's share is ``g^(2/13)``, so the bulge's ``a^-3.5`` is
+    ``g^(-7/13)`` and the star's ``a^1.5`` is ``g^(3/13)``, each a power of
+    ``g``; where the orbit rests at its floor or ceiling the rate is
+    constant.
+    """
+    cfg = config
+    rate = float(cfg.host_orbit_recession_per_myr)
+    if not rate or not (cfg.host_swing_bulge_per_myr or cfg.host_swing_star_per_myr):
+        return None
+    present = float(cfg.duration_myr - cfg.lookahead_myr)
+    start = 2.0 * math.pi * present / float(cfg.obliquity_period_myr)
+    time_myr = float(time_myr)
+    if abs(time_myr - present) < 1e-9:
+        return start
+    low, high = float(cfg.host_orbit_floor) ** 6.5, float(cfg.host_orbit_ceiling) ** 6.5
+    bulge, star = float(cfg.host_swing_bulge_per_myr), float(cfg.host_swing_star_per_myr)
+
+    def antiderivative(at: float) -> float:
+        g = 1.0 + rate * (at - present)
+        return (bulge * g ** (6.0 / 13.0) * 13.0 / 6.0
+                + star * g ** (16.0 / 13.0) * 13.0 / 16.0) / rate
+
+    first, last = min(present, time_myr), max(present, time_myr)
+    edges = [present + (low - 1.0) / rate, present + (high - 1.0) / rate]
+    points = sorted({first, last, *(edge for edge in edges if first < edge < last)})
+    turned = 0.0
+    for left, right in zip(points, points[1:]):
+        g = 1.0 + rate * (0.5 * (left + right) - present)
+        if low < g < high:
+            turned += antiderivative(right) - antiderivative(left)
+        else:
+            turned += _swing_rate(cfg, _host_orbit_share(cfg, 0.5 * (left + right))) * (right - left)
+    return start + (turned if time_myr > present else -turned)
 #: Silicate weathering, the carbon cycle's long-term thermostat (Walker, Hays
 #: and Kasting 1981; the weathering terms of Berner's GEOCARB III, Berner and
 #: Kothavala 2001). On each land cell it rises with temperature as
@@ -1607,11 +1687,17 @@ class GeologicCycle:
         The tide flexes the moon in its own frame, which turns with the
         moon and not with its plates, so these stand where the flexing is
         strongest, round the meridians under and opposite the host, as the
-        mantle's do, and erupt through the whole run: the orbit is held as
-        the star is. They come and go with no mantle, carry no head, and
-        draw on their own stream, so a planet's history is as it was.
+        mantle's do. With the orbit held they erupt through the whole run;
+        with the orbit drifting, as many as the tide's heat raises at the
+        time do (``host_orbit_terms``), so the most it ever raises are
+        placed and the last placed die out first. They come and go with no
+        mantle, carry no head, and draw on their own stream, so a planet's
+        history is as it was.
         """
         count = int(self.cfg.host_tidal_plumes)
+        if self.cfg.host_orbit_recession_per_myr:
+            count = max(count, *(int(host_orbit_terms(self.cfg, age)["plumes"])
+                                 for age in (0.0, float(self.cfg.duration_myr))))
         if count <= 0:
             return []
         from .exomoon import tidal_plume_sites
@@ -1622,15 +1708,20 @@ class GeologicCycle:
                  "strength": float(rng.uniform(0.62, 1.45)),
                  "plateau": False,
                  "radius_km": float(self.cfg.hotspot_radius_km * rng.uniform(0.72, 1.35)),
-                 "id": first_id + index, "born_myr": 0.0, "tidal": True}
+                 "id": first_id + index, "born_myr": 0.0, "tidal": True, "tidal_rank": index}
                 for index, site in enumerate(sites)]
 
     def _live_plumes(self, time_myr: float) -> List[Dict[str, object]]:
         """The plumes erupting at a time: all of them, without the mantle;
-        a host's tidal plumes always."""
+        a host's tidal plumes while its tide raises them."""
+        plumes = self.plumes
+        if self.cfg.host_orbit_recession_per_myr:
+            raised = int(host_orbit_terms(self.cfg, time_myr)["plumes"])
+            plumes = [plume for plume in plumes
+                      if not plume.get("tidal") or plume["tidal_rank"] < raised]
         if self.mantle is None:
-            return self.plumes
-        return [plume for plume in self.plumes
+            return plumes
+        return [plume for plume in plumes
                 if plume.get("tidal") or plume["born_myr"] <= time_myr + 1e-9
                 < plume["born_myr"] + plume["life_myr"]]
 
@@ -3203,6 +3294,13 @@ class GeologicCycle:
         if sea_level_m:
             elevation_m = elevation_m - np.float32(sea_level_m)
         orbit = milankovitch_state(cfg, time_myr)
+        # A moon's tilt swings as its node turns, and the node turns at the
+        # pace of the orbit the tide has moved it to (``host_swing_phase``).
+        phase = host_swing_phase(cfg, time_myr) if cfg.milankovitch_enabled else None
+        if phase is not None:
+            orbit = dataclasses.replace(orbit, obliquity_deg=float(
+                cfg.obliquity_mean_deg + cfg.obliquity_amplitude_deg
+                * np.sin(phase + _seed_phase(int(cfg.seed), 11))))
         self._last_orbital_state = orbit.to_dict()
         progress = np.clip(time_myr / max(cfg.duration_myr, 1e-9), 0.0, 1.0)
         co2 = cfg.co2_start_ppm * (cfg.co2_end_ppm / cfg.co2_start_ppm) ** progress
@@ -4518,10 +4616,11 @@ def host_forcing(config: CycleConfig) -> Optional[Dict[str, object]]:
                                                     float(config.day_length_hours))), 4),
             **({"orbit": orbit} if orbit else {}),
             "scope": (("The tide the moon raises on its host moves its orbit through "
-                       "the run, today's orbit at the present: the tide's heat, the "
-                       "host's light and eclipses and the host-locked day follow the "
-                       "distance. The eccentricity, the tide's plumes and the tilt's "
-                       "swing stay as today's, and the tide does not move the plates.")
+                       "the run, today's orbit at the present: the tide's heat and the "
+                       "plumes it raises, the host's light and eclipses, the host-locked "
+                       "day and the pace of the tilt's swing follow the distance. The "
+                       "eccentricity stays as today's, and the tide does not move the "
+                       "plates.")
                       if drifts else
                       ("Today's orbit round the host held through the run: tidal "
                        "heat in the heat budget and its plumes fixed in the moon's "

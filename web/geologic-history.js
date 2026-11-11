@@ -552,6 +552,12 @@
                 forcingNote.textContent += ` ${t('Before {age} Myr the orbit would lie inside the Roche limit: the moon is younger than this history, which holds it at the limit until then.',
                   { age: Math.round(Number(drift.at_roche_limit_myr)) })}`;
               }
+              // The tide's plumes follow its heat as the orbit drifts.
+              const raised = [drift.eras[0], today].map(row => Number(row.plumes));
+              if (raised.every(Number.isFinite) && raised[0] !== raised[1]) {
+                forcingNote.textContent += ` ${t('Its tide kept {start} volcanic plumes alight at the start and keeps {today} at the present.',
+                  { start: raised[0], today: raised[1] })}`;
+              }
             }
             forcingNote.hidden = false;
           } else if (giantHost()) {

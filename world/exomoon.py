@@ -177,9 +177,11 @@ APPROXIMATIONS = (
     "the past for a moon pushed outward, and scales the tide's heat (as "
     "a^-7.5), the host's light (a^-2), the eclipses (a^-1) and the host-locked "
     "day (a^1.5) with it; the orbit stops at the Roche limit and at the edge "
-    "of the stable Hill sphere. The eccentricity is held (as a resonance "
-    "would hold it), the tide's plumes and the tilt's swing stay as today's, "
-    "and the tide does not move the plates.",
+    "of the stable Hill sphere. The tide's plumes rise and die out with its "
+    "heat, and the tilt's swing turns at the pace the host's bulge (a^-3.5) "
+    "and the star (a^1.5) give each distance, between the same bounds. The "
+    "eccentricity is held (as a resonance would hold it), and the tide does "
+    "not move the plates.",
 )
 
 REFERENCES = (
@@ -952,6 +954,14 @@ def deep_time_terms(source: Mapping[str, Any] | object) -> Dict[str, Any]:
     low, high = orbit.node_precession()["tilt_range_deg"]
     period = orbit.node_period_days / EARTH_YEAR_DAYS / 1.0e6
     drift = orbit.tidal_recession()
+    # The node's two torques today, radians per million years, so the
+    # history can turn the tilt's swing at another distance: the host's
+    # bulge alone (no star), and the star's ring as the rest.
+    per_myr = EARTH_YEAR_DAYS * 1.0e6
+    bulge = node_regression_rate(orbit.host_radius_km, orbit.distance_km, orbit.orbit_days,
+                                 math.inf, orbit.host_eccentricity, orbit.inclination_deg,
+                                 orbit.max_tilt_deg)
+    total = 2.0 * math.pi / orbit.node_period_days if math.isfinite(orbit.node_period_days) else 0.0
     return {
         # The orbit the tide moves through the run (``tidal_recession``):
         # today's is the present's, and the others scale from it.
@@ -962,6 +972,12 @@ def deep_time_terms(source: Mapping[str, Any] | object) -> Dict[str, Any]:
         "host_tidal_heating_uncapped_wm2": round(heat, 9),
         "host_tidal_heating_wm2": round(min(heat, IO_HEAT_FLOW_WM2), 6),
         "host_tidal_plumes": tidal_plume_count_for(heat, orbit.radius_km),
+        # The plumes each W/m^2 of the tide's heat raises on this moon
+        # (``tidal_plume_count_for``), so the count follows the drifting heat.
+        "host_plumes_per_wm2": round(EARTH_LIKE_PLUMES / EARTH_HEAT_FLOW_WM2
+                                     * (orbit.radius_km / EARTH_RADIUS_KM) ** 2, 9),
+        "host_swing_bulge_per_myr": bulge * per_myr,
+        "host_swing_star_per_myr": max(0.0, total - bulge) * per_myr,
         "host_sub_lon_deg": round(orbit.sub_host_lon_deg, 6),
         # As starlight would add to it (``HostLight.mean_flux``): the host's
         # light at the point under it falls off over the near side as the
