@@ -487,8 +487,11 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                 document = universal_vtt(geojson, grid=grid, pixels_per_grid=int(pixels),
                                          image_png=image, extent=extent, lights_m=lights)
             else:
+                # The scene's tabletop goes with it: tokens and placed areas.
+                from world import tabletop
                 document = foundry_scene(geojson, name=name, grid=grid, pixels_per_grid=int(pixels),
-                                         extent=extent, lights_m=lights)
+                                         extent=extent, lights_m=lights,
+                                         table=lambda *size: tabletop.foundry_pieces(folder.name, *size))
             mime = "application/json"
         elif kind == "plan":
             return JsonResponse(plan(geojson, grid=grid))

@@ -322,6 +322,50 @@ def _view(folder, value, document, player=False, floor=None):
             templates=state['templates'])}
 
 
+def foundry_pieces(identifier, width, height, grid_px, distance, document='composition'):
+    """The table's tokens and areas as Foundry VTT tokens and measured templates.
+
+    ``width`` and ``height`` are the Foundry scene's pixels, ``grid_px`` one
+    square and ``distance`` the units one square stands for. A token kept for
+    the game master goes in hidden; the party is friendly, other creatures
+    hostile and markers neutral. Tokens carry no actor: the game master links
+    them to their own system's actors in Foundry.
+    """
+    try:
+        state = read(identifier, document)['state']
+    except (ValueError, FileNotFoundError):
+        return [], []  # a scene never set up for play has no table to carry
+    tokens = [{
+        "name": row["name"], "x": round(row["x"] / 100 * width - row["size"] * grid_px / 2, 2),
+        "y": round(row["y"] / 100 * height - row["size"] * grid_px / 2, 2),
+        "width": row["size"], "height": row["size"], "hidden": not row["visible"],
+        "disposition": {"party": 1, "npc": -1}.get(row["kind"], 0),
+        "texture": {"src": "icons/svg/mystery-man.svg", "tint": row["color"]},
+        "sight": {"enabled": row["vision"] > 0, "range": row["vision"]},
+        "flags": {"cartovox": {"label": row["label"], "conditions": row["conditions"]}},
+    } for row in state['tokens']]
+    templates = []
+    for row in state['templates']:
+        x, y = row['x'] / 100 * width, row['y'] / 100 * height
+        dx, dy = row['to_x'] / 100 * width - x, row['to_y'] / 100 * height - y
+        length = math.hypot(dx, dy) / grid_px * distance
+        item = {"x": round(x, 2), "y": round(y, 2), "direction": round(math.degrees(math.atan2(dy, dx)) % 360, 2),
+                "distance": round(length, 2), "fillColor": "#f08a5d"}
+        if row['shape'] == 'circle':
+            item.update(t='circle', direction=0)
+        elif row['shape'] == 'cone':
+            # As wide at its end as it is long: twice atan(1/2).
+            item.update(t='cone', angle=53.13)
+        elif row['shape'] == 'line':
+            item.update(t='ray', width=distance)
+        else:
+            side = max(abs(dx), abs(dy))
+            item.update(t='rect', distance=round(side * math.sqrt(2) / grid_px * distance, 2),
+                        direction=round(math.degrees(math.atan2(math.copysign(side, dy), math.copysign(side, dx))) % 360, 2))
+        templates.append(item)
+    return tokens, templates
+
+
 @documents.synchronized
 def read(identifier, document='composition', *, player=False, floor=None):
     folder = scenes.resolve(identifier); scenes.metadata(folder)

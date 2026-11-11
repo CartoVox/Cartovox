@@ -729,7 +729,7 @@ let renderStudioDomain;
         download(new Blob([bytes], {type: format === 'atlas' ? 'application/zip' : 'application/json'}), data.name);
         vttStatus(format === 'atlas' ? 'Atlas collection downloaded. In Atlas VTT for Obsidian, open Asset Manager → Import collection, select this zip, review and import. To bring edits back, export the collection in Atlas and import it from Bring your map in this scene library.' : format === 'dd2vtt'
           ? 'Universal VTT downloaded, with a picture of the scene. Foundry reads it with the Universal Battlemap Importer; Roll20, Fantasy Grounds and Arkenforge read it too.'
-          : 'Foundry scene downloaded. Import it as a scene, then set its background to a render of this scene.');
+          : 'Foundry scene downloaded, with the tokens and areas on its table (hidden tokens stay hidden). Import it as a scene, then set its background to a render of this scene.');
       } catch (e) { vttStatus(e.message); }
       finally { for (const id of ['scene-vtt-dd2vtt', 'scene-vtt-foundry', 'scene-vtt-atlas']) node(id).disabled = false; }
     }

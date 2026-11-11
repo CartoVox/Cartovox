@@ -373,6 +373,33 @@ def test_the_route_reads_a_saved_scene(tmp_path, monkeypatch):
     assert missing.status in (400, 404)
 
 
+def test_a_foundry_scene_carries_the_tables_tokens_and_areas(tmp_path, monkeypatch):
+    import base64
+    import json as jsonlib
+    from studio_routes.actions import post_vtt_export
+    from world import scene_projects as scenes, tabletop
+    from test_tabletop import act
+    monkeypatch.setattr(scenes, "data_root", lambda: tmp_path)
+    identifier = scenes.create("Ambush")["id"]
+    act(identifier, "options", snap=False)
+    act(identifier, "token", token=dict(name="Hidden ogre", label="Ogre", kind="npc", x=50, y=50, size=2))
+    act(identifier, "token", token=dict(name="Aldra", label="Aldra", kind="party", x=25, y=25, visible=True))
+    act(identifier, "template", template=dict(shape="circle", x=50, y=50, to_x=60, to_y=50))
+    act(identifier, "template", template=dict(shape="cone", x=25, y=25, to_x=25, to_y=45))
+    result = post_vtt_export({"format": "foundry", "scene_id": identifier}, {}, {})
+    assert result.status == 200
+    scene = jsonlib.loads(base64.b64decode(result.body["data_url"].split(",", 1)[1]))
+    ogre, aldra = scene["tokens"]
+    size = scene["grid"]["size"]
+    assert ogre["hidden"] is True and ogre["disposition"] == -1 and aldra["disposition"] == 1
+    # Token positions are their top-left corner; the ogre stands two squares wide in the middle.
+    assert ogre["x"] + size == pytest.approx(scene["width"] / 2) and ogre["width"] == 2
+    circle, cone = scene["templates"]
+    assert circle["t"] == "circle" and circle["distance"] == pytest.approx(scene["width"] / 10 / size * scene["grid"]["distance"])
+    assert cone["t"] == "cone" and cone["direction"] == pytest.approx(90)
+    assert tabletop.foundry_pieces(scenes.create("Empty")["id"], 100, 100, 10, 5) == ([], [])
+
+
 def test_a_scene_door_is_exported_across_its_opening_in_its_state():
     from world.vtt_export import scene_features, scene_plan
     # Two wall runs with a gap between x 45% and 55%, and a door across it.

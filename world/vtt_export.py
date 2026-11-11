@@ -349,8 +349,13 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
                   grid: Any = DEFAULT_GRID,
                   pixels_per_grid: int = DEFAULT_PIXELS_PER_GRID,
                   background: str = "", extent=None,
-                  lights_m: Sequence[Dict[str, Any]] = ()) -> Dict[str, Any]:
-    """A Foundry VTT scene, coordinates in pixels, readable with no module."""
+                  lights_m: Sequence[Dict[str, Any]] = (), table=None) -> Dict[str, Any]:
+    """A Foundry VTT scene, coordinates in pixels, readable with no module.
+
+    ``table`` is a callable given the scene's width, height, square size in
+    pixels and the units one square stands for, answering the tabletop's
+    tokens and measured templates (world/tabletop.py foundry_pieces).
+    """
     document = universal_vtt(geojson, grid=grid,
                              pixels_per_grid=pixels_per_grid, extent=extent,
                              lights_m=lights_m)
@@ -398,6 +403,8 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
             },
         })
 
+    tokens, templates = table(squares["x"] * scale, squares["y"] * scale, scale,
+                              round(metres if metric else feet, 3)) if table else ([], [])
     return {
         "name": (name or "CartoVox settlement")[:120],
         "width": squares["x"] * scale,
@@ -409,6 +416,8 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
         "background": {"src": background} if background else {},
         "walls": walls,
         "lights": lights,
+        "tokens": tokens,
+        "templates": templates,
         "tokenVision": True,
         "globalLight": False,
         "flags": {"cartovox": {"generator": "cartovox-vtt", "version": 1}},
