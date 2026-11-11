@@ -53,6 +53,13 @@
   ]);
   const MIN_PX = 1024;
   const MAX_PX = 16384;
+  /* Each summit's height after its name, as the World map's Peak heights
+     switch writes it (world/world_labels.py clean_heights). */
+  const PEAK_HEIGHTS = Object.freeze([
+    { value: '', label: 'Names only' },
+    { value: 'metric', label: 'In metres' },
+    { value: 'imperial', label: 'In feet' },
+  ]);
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -118,6 +125,7 @@
     if (choice.season) params.set('season', choice.season);
     params.set('format', choice.format);
     if (choice.text_scale) params.set('text_scale', choice.text_scale);
+    if (choice.peak_heights) params.set('peak_heights', choice.peak_heights);
     params.set('layers', choice.layers.length ? choice.layers.join(',') : 'none');
     return params.toString();
   }
@@ -159,6 +167,7 @@
         season: el('#large-map-season-field')?.hidden ? '' : (el('#large-map-season')?.value || ''),
         format: el('#large-map-format')?.value || 'png',
         text_scale: el('#large-map-lettering')?.value || '',
+        peak_heights: el('#large-map-peak-heights')?.value || '',
         projection: el('#large-map-projection')?.value || current?.subject?.projection || '',
         layers: [...panel.querySelectorAll('[data-large-map-layer]')].filter(box => box.checked).map(box => box.value),
       };
@@ -207,6 +216,8 @@
             <select id="large-map-format">${options(FORMATS, 'png')}</select></label>
           <label class="continent-export-field"><span>${escapeHtml(t('Lettering'))}</span>
             <select id="large-map-lettering">${options(LETTERING, '')}</select></label>
+          ${layers.some(layer => layer.value === 'labels') ? `<label class="continent-export-field"><span>${escapeHtml(t('Peak heights'))}</span>
+            <select id="large-map-peak-heights">${options(PEAK_HEIGHTS, '')}</select></label>` : ''}
           <fieldset class="continent-export-layers">
             <legend>${escapeHtml(t('Layers'))}</legend>
             ${layers.map(layer => `<label><input type="checkbox" data-large-map-layer value="${layer.value}"${layer.on ? ' checked' : ''}> ${escapeHtml(t(layer.label))}</label>`).join('')}
@@ -277,6 +288,7 @@
       const body = {
         subject, size: picked.size, view: picked.view, season: picked.season || null,
         format: picked.format, layers: picked.layers, text_scale: picked.text_scale || null,
+        ...(picked.peak_heights ? { peak_heights: picked.peak_heights } : {}),
         ...(graticuleStep(picked) ? { graticule_step: graticuleStep(picked) } : {}),
       };
       const { ok, body: answer } = await getJson(`/api/worlds/${encodeURIComponent(asked.worldId)}/large-map/export`, {

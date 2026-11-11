@@ -170,6 +170,17 @@ def test_memory_is_bounded_by_a_band(continent, tmp_path, monkeypatch):
 # Names and symbols at the export's scale
 # ---------------------------------------------------------------------------
 
+def test_a_continent_export_writes_summit_heights_when_asked(continent):
+    subject = lm.subject_for(str(continent), {"kind": "continent", "number": 1})
+    plain = [row["text"] for row in subject.labels()["placed"]["labels"] if row["kind"] == "peak"]
+    subject.peak_heights = "metric"
+    tall = [row["text"] for row in subject.labels()["placed"]["labels"] if row["kind"] == "peak"]
+    if not plain:
+        pytest.skip("the fixture continent names no summit")
+    assert all(text.endswith(" m") for text in tall)
+    assert {text.rsplit(" ", 2)[0] for text in tall} <= set(plain)
+
+
 @pytest.mark.parametrize("long_px,text_scale", [(2048, 1.0), (4096, 1.0), (4096, 2.0), (3000, 1.5)])
 def test_names_are_clear_of_each_other_at_the_export_scale(continent, long_px, text_scale):
     subject = lm.subject_for(str(continent), {"kind": "continent", "number": 1})

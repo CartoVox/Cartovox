@@ -32,7 +32,7 @@ def request_from_query(query: Query) -> dict[str, Any]:
         # The whole world, in one of the World map's projections.
         subject = {"kind": "world", "projection": query_value(query, "projection", "")}
     body: dict[str, Any] = {"subject": subject}
-    for key in ("size", "format", "view", "season", "text_scale", "title"):
+    for key in ("size", "format", "view", "season", "text_scale", "title", "peak_heights"):
         value = query_value(query, key)
         if value not in (None, ""):
             body[key] = value

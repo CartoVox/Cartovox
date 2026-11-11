@@ -168,6 +168,33 @@ def test_the_whole_world_carries_its_geographic_names_through_the_projection(tmp
     assert result["names"] >= 1
 
 
+def test_the_large_map_writes_summit_heights_when_asked(tmp_path):
+    """Export › Large map › Peak heights writes each summit's height after
+    its name in the units chosen; names alone otherwise."""
+    directory = tmp_path / "peaks"
+    directory.mkdir()
+    fields = _fields()
+    fields["land"] = fields["elevation"] > 0.0
+    np.savez_compressed(os.path.join(str(directory), "world_data.npz"), **fields)
+    (directory / "world_config.json").write_text(json.dumps({"seed": 5, "radius_km": 6100.0}))
+    (directory / "manifest.json").write_text(json.dumps({"name": "Rockfall"}))
+    rows, cols = np.nonzero(fields["land"])
+    middle = len(rows) // 2
+    (directory / "world_summary.json").write_text(json.dumps({"names": {
+        "peaks": {"S1": "Mount Ithra"},
+        "peak_sites": [{"id": "S1", "row": int(rows[middle]), "col": int(cols[middle]),
+                        "name": "Mount Ithra", "height_m": 2900, "range": "M1"}]}}))
+    assert "peak_heights" not in _request("equirectangular", peak_heights="off")
+    asked = _request("equirectangular", peak_heights="imperial", layers=["labels"])
+    assert asked["peak_heights"] == "imperial"
+    subject = wl.WorldSubject(str(directory), "equirectangular")
+    texts = lambda: [row["text"] for row in subject.labels()["placed"]["labels"]  # noqa: E731
+                     if row["id"] == "S1"]
+    assert texts() == ["Mount Ithra"]
+    subject.peak_heights = asked["peak_heights"]
+    assert texts() == ["Mount Ithra 9,514 ft"]
+
+
 def test_the_whole_world_colours_its_sea_from_a_softened_floor(world):
     """A large map of the whole world ends its shelves in a soft edge, as the
     World map does: the water's colour is read from the floor softened by

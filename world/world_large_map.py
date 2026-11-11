@@ -154,6 +154,8 @@ class WorldSubject:
     kind = "world"
     variant: Optional[str] = None
     choices: Any = None
+    #: Summits' heights after their names (large_maps.Subject.peak_heights).
+    peak_heights: Optional[str] = None
     LAYERS = WORLD_LAYERS
 
     def __init__(self, world_dir: str, projection: str):
@@ -365,7 +367,7 @@ class WorldSubject:
         sheet's projection (world/large_maps.export_labels)."""
         from . import world_labels
         try:
-            placed = world_labels.placed_names(self.world_dir)
+            placed = world_labels.placed_names(self.world_dir, self.peak_heights)
         except (OSError, KeyError, ValueError):
             return None
         return {"placed": placed, "shape": tuple(placed["shape"]), "geographic": True}

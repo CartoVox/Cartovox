@@ -222,6 +222,12 @@ def clean_request(body: Mapping[str, Any]) -> Dict[str, Any]:
             out["graticule_step"] = grid_step(body["graticule_step"])
         except ValueError as exc:
             raise LargeMapError(str(exc)) from exc
+    # Each summit's height after its name, in the reader's units, as the
+    # World map's Peak heights switch writes it (world/world_labels.py).
+    from .world_labels import clean_heights
+    heights = clean_heights(body.get("peak_heights"))
+    if heights:
+        out["peak_heights"] = heights
     # The World map key's choices for the view, as on screen
     # (world/continent_catalog.py ``Choices``).
     if body.get("variant"):
@@ -248,6 +254,9 @@ class Subject:
     #: (world/continent_catalog.py ``Choices``); None for its defaults.
     variant: Optional[str] = None
     choices: Any = None
+    #: The units summits' heights are written in after their names, or None
+    #: for names alone (the request's ``peak_heights``).
+    peak_heights: Optional[str] = None
 
     def choose(self, variant: Optional[str], choices) -> None:
         self.variant = variant or None
@@ -502,7 +511,23 @@ class ContinentSubject(Subject):
     def labels(self):
         from .continent_gazetteer import catalogue
         cat = catalogue(self.world_dir, self.number)
-        return {"placed": cat["labels"], "shape": cat["shape"]}
+        if not self.peak_heights:
+            return {"placed": cat["labels"], "shape": cat["shape"]}
+        # The summits with their heights: the names laid out again, as the
+        # longer names need their own room.
+        from .continent_labels import candidates, place
+        from .world_labels import height_text
+        features = [{**feature, "name": {**feature["name"], "name": (
+                        f"{feature['name']['name']} "
+                        f"{height_text(feature['height_m'], self.peak_heights)}")}}
+                    if feature.get("kind") == "peak" and feature.get("name")
+                    and feature.get("height_m") is not None else feature
+                    for feature in cat["features"]]
+        sheet = cat["sheet"]
+        land = np.asarray(sheet["fields"]["land"], dtype=bool) & sheet["inside"]
+        return {"placed": place(candidates(features, cat["places"], cat["shape"]),
+                                cat["shape"], land),
+                "shape": cat["shape"]}
 
 
 class RegionSubject(Subject):
@@ -1783,6 +1808,7 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
         scene.add("symbols", _symbols(subject, layout, scene, stop))
     if "labels" in layers or "places" in layers:
         progress(0.08, "Placing the names…")
+        subject.peak_heights = request.get("peak_heights")
         placed = subject.labels()
         if placed is not None:
             origin = placed.get("origin")
