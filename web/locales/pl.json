@@ -1021,6 +1021,7 @@
     "Arrangement of the map files. Drag a file to move it; arrow keys nudge the selected file.": "Układ plików mapy. Przeciągnij plik, aby go przesunąć; strzałki przesuwają zaznaczony plik.",
     "Arrival port": "Port docelowy",
     "Arrow drawn. Players do not see it until you tick it.": "Strzałka narysowana. Gracze jej nie widzą, dopóki jej nie zaznaczysz.",
+    "Arrow keys pan, + and − zoom, Enter reads the middle of the map": "Strzałki przesuwają, + i − przybliżają, Enter odczytuje środek mapy",
     "Arrow keys size the room and Shift with an arrow moves it; Enter lays it, Escape cancels.": "Strzałki zmieniają rozmiar pomieszczenia, a Shift ze strzałką je przesuwa; Enter je kładzie, Escape anuluje.",
     "Arrows go where the wind sends them.": "Strzały lecą tam, gdzie poniesie je wiatr.",
     "Arrows nudge · Delete removes · Enter finishes · Esc cancels": "Strzałki przesuwają · Delete usuwa · Enter kończy · Esc anuluje",

@@ -638,7 +638,8 @@
       stage.setAttribute('aria-label', t('Continent map'));
       stage.innerHTML = `
         <canvas class="continent-canvas" id="continent-canvas" tabindex="0"
-                aria-label="${escapeHtml(t('Continent map: drag to pan, scroll to zoom, click for a reading'))}"></canvas>
+                aria-label="${escapeHtml(t('Continent map: drag to pan, scroll to zoom, click for a reading'))}"
+                aria-description="${escapeHtml(t('Arrow keys pan, + and − zoom, Enter reads the middle of the map'))}"></canvas>
         <div class="continent-swipe" id="continent-swipe" hidden>
           <div class="continent-swipe-line" aria-hidden="true"></div>
           <div class="continent-swipe-chip" role="group" aria-label="${escapeHtml(t('Compare'))}">
@@ -653,7 +654,7 @@
           </div>
         </div>
         <div class="continent-bar" id="continent-bar">
-          <div class="continent-scope" role="group" aria-label="${escapeHtml(t('Map scope'))}">
+          <div class="continent-scope" role="navigation" aria-label="${escapeHtml(t('Map scope'))}">
             <button type="button" class="continent-scope-world" id="continent-scope-world"
                     title="${escapeHtml(t('Back to the world (Esc)'))}">${escapeHtml(t('World'))}</button>
             <span class="continent-scope-dot" aria-hidden="true">›</span>
@@ -3469,10 +3470,26 @@
         stopFlight();
         zoomBy(Math.exp(-event.deltaY * 0.0022), event.clientX - rect.left, event.clientY - rect.top);
       }, { passive: false });
+      // The keyboard's pan, zoom and reading: the arrows move the map an
+      // eighth of the window (Shift, half), + and − zoom, and Enter reads
+      // the ground at the middle of the map.
+      const PAN_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
       canvas.addEventListener('keydown', event => {
+        const pan = PAN_KEYS[event.key];
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
         if (event.key === '+' || event.key === '=') zoomBy(1.5);
         else if (event.key === '-' || event.key === '_') zoomBy(1 / 1.5);
-        else return;
+        else if (pan && open) {
+          const { width, height } = size();
+          const share = event.shiftKey ? 0.5 : 0.125;
+          stopFlight();
+          open.camera.cx += pan[0] * width * share / open.camera.scale;
+          open.camera.cy += pan[1] * height * share / open.camera.scale;
+          draw();
+        } else if (event.key === 'Enter' && open) {
+          const { width, height } = size();
+          readAt(width / 2, height / 2);
+        } else return;
         event.preventDefault();
       });
       stage.querySelector('#continent-scope-world').addEventListener('click', close);

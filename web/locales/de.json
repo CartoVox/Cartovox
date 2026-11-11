@@ -1021,6 +1021,7 @@
     "Arrangement of the map files. Drag a file to move it; arrow keys nudge the selected file.": "Anordnung der Kartendateien. Ziehe eine Datei, um sie zu verschieben; Pfeiltasten verschieben die gewählte Datei schrittweise.",
     "Arrival port": "Ankunftshafen",
     "Arrow drawn. Players do not see it until you tick it.": "Pfeil gezeichnet. Spieler sehen ihn erst, wenn du ihn ankreuzt.",
+    "Arrow keys pan, + and − zoom, Enter reads the middle of the map": "Pfeiltasten verschieben, + und − zoomen, Eingabe liest die Kartenmitte",
     "Arrow keys size the room and Shift with an arrow moves it; Enter lays it, Escape cancels.": "Die Pfeiltasten bestimmen die Größe des Raums, Umschalt mit einer Pfeiltaste verschiebt ihn; Eingabe legt ihn an, Escape bricht ab.",
     "Arrows go where the wind sends them.": "Pfeile fliegen, wohin der Wind sie trägt.",
     "Arrows nudge · Delete removes · Enter finishes · Esc cancels": "Pfeiltasten verschieben · Delete entfernt · Enter beendet · Esc bricht ab",

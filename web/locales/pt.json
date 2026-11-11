@@ -1021,6 +1021,7 @@
     "Arrangement of the map files. Drag a file to move it; arrow keys nudge the selected file.": "Disposição dos ficheiros do mapa. Arraste um ficheiro para o mover; as setas deslocam o ficheiro selecionado.",
     "Arrival port": "Porto de chegada",
     "Arrow drawn. Players do not see it until you tick it.": "Seta desenhada. Os jogadores não a veem até a marcar.",
+    "Arrow keys pan, + and − zoom, Enter reads the middle of the map": "As setas deslocam, + e − aproximam e afastam, Enter lê o centro do mapa",
     "Arrow keys size the room and Shift with an arrow moves it; Enter lays it, Escape cancels.": "As setas ajustam o tamanho da sala e Shift com uma seta move-a; Enter coloca-a, Escape cancela.",
     "Arrows go where the wind sends them.": "As flechas vão para onde o vento as leva.",
     "Arrows nudge · Delete removes · Enter finishes · Esc cancels": "As setas deslocam · Delete remove · Enter termina · Esc cancela",
