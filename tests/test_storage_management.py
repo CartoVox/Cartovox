@@ -389,3 +389,23 @@ def test_storage_module_previews_before_removing_and_never_sends_project_categor
     assert payload["calls"][2][1]["categories"] == ["derived_cache"]
     assert payload["result"]["removed_files"] == 2
     assert "rebuild" in payload["status"]
+
+
+def test_a_worlds_size_on_disk_is_cached_in_its_manifest_until_it_changes(tmp_path):
+    """The Library's size sort: the total is walked once, kept in the manifest
+    with a fingerprint of the folder, and walked again only when a file in
+    its top two levels changes. Writing it does not touch updated_at."""
+    from world.manifest import load_manifest
+    world = _world(tmp_path)
+    before = load_manifest(str(world))
+    walked = sum(path.stat().st_size for path in world.rglob("*") if path.is_file()
+                 and path.name != "world.json")
+    first = storage.world_disk_bytes(str(world), load_manifest(str(world)))
+    saved = load_manifest(str(world))
+    assert first >= walked and saved["disk_use"]["bytes"] == first
+    assert saved["updated_at"] == before["updated_at"]
+    with patch.object(storage, "_directory_size", side_effect=AssertionError("walked")):
+        assert storage.world_disk_bytes(str(world), saved) == first
+    (world / "plates").mkdir(exist_ok=True)
+    (world / "plates" / "new.png").write_bytes(b"x" * 5000)
+    assert storage.world_disk_bytes(str(world), load_manifest(str(world))) >= first + 5000

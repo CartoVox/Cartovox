@@ -665,12 +665,14 @@ def test_library_views_search_filter_and_sort_without_changing_the_source():
           accent:ids({query:'elan frozen'}),seed:ids({query:'#42'}),
           favourites:ids({filter:'favourites'}),unfinished:ids({filter:'unfinished'}),
           updates:ids({filter:'updates'}),combined:ids({filter:'favourites',query:'sea'}),
-          noMatch:ids({filter:'favourites',query:'north'}),unchanged:original===JSON.stringify(worlds)};
+          noMatch:ids({filter:'favourites',query:'north'}),unchanged:original===JSON.stringify(worlds),
+          size:library.selectWorlds(worlds.map((w,i)=>({...w,disk_bytes:[5,900,40][i]})),{order:'size'}).map(w=>w.id)};
     """)
     assert result == {'recent': ['b', 'c', 'a'], 'created': ['a', 'b', 'c'],
                       'names': ['b', 'a', 'c'], 'accent': ['a'], 'seed': ['c'],
                       'favourites': ['b', 'c'], 'unfinished': ['b'], 'updates': ['a'],
-                      'combined': ['c'], 'noMatch': [], 'unchanged': True}
+                      'combined': ['c'], 'noMatch': [], 'unchanged': True,
+                      'size': ['a', 'b', 'c']}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

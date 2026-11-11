@@ -44,6 +44,11 @@
     }).sort((a, b) => {
       const names = String(a.name || a.id).localeCompare(String(b.name || b.id));
       if (view.order === 'name') return names || String(a.id).localeCompare(String(b.id));
+      // Largest first: the whole folder, as the server last measured it.
+      if (view.order === 'size') {
+        return (Number(b.disk_bytes) || 0) - (Number(a.disk_bytes) || 0)
+          || names || String(a.id).localeCompare(String(b.id));
+      }
       const stamp = view.order === 'created' ? w => Number(w.created_at) || 0 : lastActivity;
       return stamp(b) - stamp(a) || names || String(a.id).localeCompare(String(b.id));
     });
@@ -206,7 +211,7 @@
        what it is searched for and filtered by is not, so a returning author
        never opens the Library to a shelf that seems to have lost worlds. */
     const VIEW_KEY = 'cartovox.libraryView.v1';
-    const ORDERS = ['recent', 'created', 'name'];
+    const ORDERS = ['recent', 'created', 'name', 'size'];
     const LAYOUTS = ['cards', 'list'];
     function readView() {
       try {
@@ -393,7 +398,12 @@
        it has any, with the whole world's size (those maps included). */
     function mapDisk(world) {
       const disk = world.map_disk;
-      if (!disk) return [];
+      // Sorted by size, every card says its own; one with continent or
+      // region maps says it in their tip below.
+      if (!disk) {
+        return shelfView.order === 'size' && Number(world.disk_bytes) > 0
+          ? [`<span>${escapeHtml(t('{size} on disk', { size: formatBytes(world.disk_bytes) }))}</span>`] : [];
+      }
       const tip = escapeHtml(t('{size} on disk in all, these maps included', { size: formatBytes(disk.world) }));
       return [
         disk.regions > 0 ? `<span data-tip="${tip}">${escapeHtml(t('Region maps {size}', { size: formatBytes(disk.regions) }))}</span>` : '',
@@ -651,7 +661,7 @@
       // row empty.
       const stampOf = shelfView.order === 'created' ? w => Number(w.created_at) || 0 : lastActivity;
       const now = Date.now();
-      const bands = shelfView.order === 'name' || shelfView.layout !== 'list' ? []
+      const bands = ['name', 'size'].includes(shelfView.order) || shelfView.layout !== 'list' ? []
         : worlds.map(w => whenBand(stampOf(w), now));
       const banded = new Set(bands).size > 1;
       // The newest generation wears a stamp.
