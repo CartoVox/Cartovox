@@ -289,12 +289,15 @@
           // An ice age is said in the era's own words: which ice sheets.
           const iceAge = metrics.glacial_epoch?.summary
             ? ` ${metrics.glacial_epoch.summary}` : '';
+          // The phase is stored lower case ("breakup"); it opens a sentence.
+          const phase = snapshot.phase
+            ? String(snapshot.phase).charAt(0).toUpperCase() + String(snapshot.phase).slice(1) : 'This era';
           elements.historyPlayNarration.textContent = (activeEvents.length
-            ? `${snapshot.phase || 'This era'}: ${activeEvents.slice(0, 3).map(
+            ? `${phase}: ${activeEvents.slice(0, 3).map(
               ([label, count]) =>
                 `${label.toLowerCase()} at ${count.toLocaleString()} cells`
             ).join(', ')}.`
-            : `${snapshot.phase || 'This era'}: no major boundary event was recorded since the previous frame.`)
+            : `${phase}: no major boundary event was recorded since the previous frame.`)
             + iceAge;
         }
 
