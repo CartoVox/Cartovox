@@ -112,7 +112,10 @@ import numpy as np
 #: drawn and cuts its valley as the trunk it is.
 #: 21: a river from beyond a window is let in on its course one cell short of
 #: the reported window, not two cells in from the padded edge.
-SCHEMA_VERSION = 21
+#: 22 (11 November 2026): a window holds the World map's drawn river courses
+#: (``_course_hold``) as a region's tiles do: its erosion and routing follow
+#: them, and its tributaries are its own.
+SCHEMA_VERSION = 22
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -122,6 +125,13 @@ ALLOWED_SCALES = (2, 4, 8)
 #: filling and flow routing never see the edge from inside the region asked
 #: about. Trimmed off before anything is reported.
 MARGIN_CELLS = 6
+
+#: How much of its height above the sea a window's routing surface loses
+#: on the World map's drawn courses (``_course_hold``), fading to nothing
+#: half a world cell from them; and the share less each fine cell down a
+#: course stands than the one before it.
+COURSE_HOLD_SHARE = 0.9
+COURSE_STEP_FALL = 1e-4
 
 #: How many world cells past a window's edge a river from beyond it is let
 #: in at least (``_world_inflow``): within the margin, away from its
@@ -573,7 +583,7 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
           cell_area: np.ndarray, km_per_cell: float, *,
           passes: int = EROSION_PASSES,
           strength: float = EROSION_STRENGTH, turn=None,
-          rise=1e-3) -> Dict[str, np.ndarray]:
+          rise=1e-3, hold=None) -> Dict[str, np.ndarray]:
     """Cut valleys into generated terrain with stream-power incision.
 
     This is the step that turns noise into a landscape. Fractal relief has
@@ -586,6 +596,11 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
     falls. Sediment is not tracked — this is the detachment-limited case,
     which is the right one for the uplands where the structure is most
     visible and the cheapest to solve.
+
+    ``hold`` (a window's ``_course_hold``: metres from the ground and its
+    land) lowers the surface the water is routed over, not the ground: the
+    most active channels run along the courses it holds and cut their
+    valleys there.
     """
     elevation = np.asarray(elevation, dtype=float).copy()
     land = np.asarray(land, dtype=bool)
@@ -603,7 +618,8 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
     accumulation = np.zeros(elevation.shape)
     receiver = np.full(elevation.shape, -1, dtype=np.int64)
     for _ in range(int(passes)):
-        filled = fill_depressions(elevation, drains, epsilon=rise)
+        routed = elevation if hold is None else elevation - hold(elevation, land)
+        filled = fill_depressions(routed, drains, epsilon=rise)
         flow = accumulate_flow(filled, land, np.where(land, cell_area, 0.0), turn=turn)
         accumulation = flow["accumulation"]
 
@@ -981,6 +997,203 @@ def _world_inflow(fields, rows, columns, height, width, scale, planet_radius_km,
     return out
 
 
+def window_courses(world_dir: str, bounds, height: int, width: int,
+                   radius_km: float, margin: int = MARGIN_CELLS) -> Optional[Dict[str, Any]]:
+    """The World map's drawn river courses round a window (``bounds`` with
+    its ``margin``), as a region's crop carries them
+    (continent_terrain.world_courses), or None without any. Only the reaches
+    with a cell in the padded window are drawn, with two rings of the
+    reaches they join, whose first and last legs bend their ends: each
+    course is then the one the World map draws. A course entering a lake
+    runs on across it to the reach leaving it."""
+    import os
+    from types import SimpleNamespace
+
+    from .continent_terrain import courses_near, world_courses
+    from .manifest import read_json
+    from .upsample import saved_river_reaches
+
+    graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
+    raw = graph.get("river_reaches") or []
+    if not raw:
+        return None
+    row0, row1, col0, col1 = _window_slice(bounds, height, width, 180.0 / height,
+                                           360.0 / width, margin)
+    wanted = set()
+    for reach in raw:
+        cells = np.asarray(reach.get("cells") or [], dtype=np.int64)
+        if reach.get("id") is None or not cells.size:
+            continue
+        rows, cols = np.divmod(cells, width)
+        if np.any((rows >= row0) & (rows < row1) & (np.mod(cols - col0, width) < col1 - col0)):
+            wanted.add(int(reach["id"]))
+    if not wanted:
+        return None
+    by_id = {int(reach["id"]): reach for reach in raw if reach.get("id") is not None}
+    for _ring in range(2):
+        for key in list(wanted):
+            reach = by_id.get(key) or {}
+            wanted.add(int(reach.get("downstream_reach", -1)))
+            wanted.update(int(value) for value in reach.get("upstream_reaches") or [])
+    wanted.discard(-1)
+    del graph, raw, by_id
+
+    def select(reaches):
+        return [reach for reach in reaches
+                if reach.get("id") is not None and int(reach["id"]) in wanted]
+
+    latitude = np.radians(90.0 - (np.arange(height) + 0.5) * (180.0 / height))
+    grid = SimpleNamespace(
+        w=width, h=height, dlat_km=math.pi * radius_km / height,
+        dlon_km=np.broadcast_to(np.maximum(2.0 * math.pi * radius_km / width * np.cos(latitude),
+                                           1e-6)[:, None], (height, width)))
+    onward = None
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        if "channel_receiver" in data.files:
+            onward = np.asarray(data["channel_receiver"]).reshape(-1).astype(np.int64)
+    if onward is not None and onward.size != height * width:
+        onward = None
+    reaches = []
+    for reach in saved_river_reaches(world_dir, grid, select=select, as_lists=False):
+        # A river runs on across the lake it enters to the reach leaving it
+        # (river_course.lake_crossing), as a drawing that hides the lake
+        # draws it: a course held to the shore ended in a hollow.
+        crossing = reach.get("lake_crossing_xy")
+        geometry = reach.get("geometry_xy")
+        if geometry is None or len(geometry) < 2:
+            continue
+        geometry = np.asarray(geometry, dtype=float)
+        if crossing is not None and crossing is not False and len(crossing) >= 2:
+            geometry = np.vstack((geometry, np.asarray(crossing, dtype=float)[1:]))
+        elif reach.get("path") is not None and len(reach["path"]) >= 1 and onward is not None:
+            # A course ending in a lake (or the sea) runs on to the centre
+            # of the cell its water goes to, into the water: held short of
+            # it, a trunk's water was walled off from the lake by the
+            # shore's few fine cells.
+            last = int(np.asarray(reach["path"]).reshape(-1)[-1])
+            ends = []
+            if int(reach.get("downstream_reach", -1)) < 0 and onward[last] >= 0:
+                ends = [last, int(onward[last])]
+            for cell in ends:
+                row, col = divmod(cell, width)
+                end = np.array([col + 0.5, row + 0.5])
+                end[0] += width * round((geometry[-1, 0] - end[0]) / width)
+                if np.hypot(*(geometry[-1] - end)) > 0.25:
+                    geometry = np.vstack((geometry, end))
+        reaches.append({**reach, "geometry_xy": geometry})
+    courses = world_courses(reaches, height, width)
+    return courses_near(courses, row0, row1, col0 % width, col1 - col0)
+
+
+def _course_hold(courses, rows, columns, width: int, scale: int, shape, sea_level: float):
+    """How far a window's routing surface is lowered along the World map's
+    drawn courses (``window_courses``), as a function of the ground and its
+    land, which gives metres on the window's fine cells; None without any
+    course in the window.
+
+    As a region's tiles hold theirs (continent_hydrology ``_course_hold``),
+    a corridor half a world cell either side of each course, fading as the
+    square of the distance from it, keeps a river the world carries in its
+    valley: there the height above the sea shrinks by up to
+    ``COURSE_HOLD_SHARE``, so the ground's order is kept and nothing sinks
+    past the sea to pour out at the rim. Each course's own cells are then
+    lowered to the least the corridor stands anywhere upstream along it,
+    each a little below the last, so the surface never rises down a course:
+    the fine relief laid over a world cell rose and fell along it, and a
+    trunk entering the window, held only by the corridor, ran up its own
+    course or a tributary's to the window's rim; and over a lowland a few
+    metres above the sea it ran as readily up a level corridor as down.
+    The window's erosion and routing run on the ground less the hold, so a
+    trunk keeps to the World map's course through the fine ridges and
+    hollows that would send it out of the margin or spill it the other way,
+    while every tributary is the window's own."""
+    from .regional_refinement_hydrology import corridor_depth
+
+    if not courses or not courses.get("starts"):
+        return None
+    rows = np.asarray(rows)
+    columns = np.asarray(columns)
+    row0, col0 = int(rows[0]), int(columns[0])
+    point_rows = np.asarray(courses["rows"], dtype=float)
+    point_cols = np.asarray(courses["cols"], dtype=float)
+    # Fine positions: a world cell's centre is at whole numbers.
+    y = (point_rows + 0.5 - row0) * scale
+    x = np.mod(point_cols + 0.5 - col0, width) * scale
+    inside = (y > -scale) & (y < shape[0] + scale) & (x < shape[1] + scale)
+    starts = list(courses["starts"]) + [point_rows.size]
+    fixed = []
+    lines = []
+    for a, b in zip(starts[:-1], starts[1:]):
+        cy, cx = y[a:b], x[a:b]
+        # A step from one point to the next of a course, both in the window;
+        # one wrapped across the window's columns (the seam) is no step.
+        step = (inside[a:b - 1] & inside[a + 1:b]
+                & (np.hypot(np.diff(cy), np.diff(cx)) < 2.0 * scale))
+        fixed.extend(((float(cy[k]), float(cx[k])), (float(cy[k + 1]), float(cx[k + 1])), 1.0)
+                     for k in np.flatnonzero(step))
+        # The course's own cells, upstream first, every third of a cell.
+        for run in np.split(np.arange(b - a), np.flatnonzero(~step) + 1):
+            if run.size < 2:
+                continue
+            along = np.concatenate(([0.0], np.cumsum(np.hypot(np.diff(cy[run]),
+                                                              np.diff(cx[run])))))
+            at = np.linspace(0.0, along[-1], max(int(along[-1] * 3.0), 1) + 1)
+            r = np.floor(np.interp(at, along, cy[run])).astype(np.int64)
+            c = np.floor(np.interp(at, along, cx[run])).astype(np.int64)
+            keep = (r >= 0) & (r < shape[0]) & (c >= 0) & (c < shape[1])
+            r, c = r[keep], c[keep]
+            if r.size < 2:
+                continue
+            # Edge to edge: the fill (fill_depressions) joins a cell to its
+            # four edge neighbours only, so a diagonal step goes by the cell
+            # beside both.
+            corner = (np.abs(np.diff(r)) == 1) & (np.abs(np.diff(c)) == 1)
+            r = np.insert(r, np.flatnonzero(corner) + 1, r[:-1][corner])
+            c = np.insert(c, np.flatnonzero(corner) + 1, c[1:][corner])
+            cells = r * shape[1] + c
+            cells = cells[np.concatenate(([True], np.diff(cells) != 0))]
+            lines.append(cells)
+    if not fixed:
+        return None
+    still = np.zeros(shape)
+    from .regional_refinement_settings import CORRIDOR_DEPTH_FLOOR_M
+    closeness = corridor_depth(shape, [], scale, still, None, warp_noise=(still, still),
+                               fixed=fixed) / CORRIDOR_DEPTH_FLOOR_M
+
+    def hold(elevation, land):
+        ground = np.asarray(elevation, dtype=float)
+        above = ground - sea_level
+        # Heights above the sea shrink toward it in the corridors, so their
+        # order is kept and nothing is lowered past the sea; the window's
+        # draining rim keeps its ground.
+        held = np.where(above > 0.0, above * (1.0 - COURSE_HOLD_SHARE * closeness), above)
+        held[0, :] = above[0, :]
+        held[-1, :] = above[-1, :]
+        held[:, 0] = above[:, 0]
+        held[:, -1] = above[:, -1]
+        flat = held.reshape(-1)
+        flat_land = np.asarray(land, dtype=bool).reshape(-1)
+        # Until nothing moves, so a course lowered where another joins or
+        # crosses it is lowered on below. Each cell stands a little below
+        # the last, never past the sea while above it.
+        for _ in range(8):
+            before = flat.copy()
+            for cells in lines:
+                cells = cells[flat_land[cells]]
+                if cells.size < 2:
+                    continue
+                lowest = np.minimum.accumulate(flat[cells])
+                steps = np.arange(cells.size)
+                level = np.where(lowest > 0.0, lowest * np.exp(-COURSE_STEP_FALL * steps),
+                                 lowest - 1e-3 * steps)
+                flat[cells] = np.minimum(flat[cells], level)
+            if np.array_equal(before, flat):
+                break
+        return np.where(land, above - held, 0.0)
+
+    return hold
+
+
 def _window_biomes(fields, window, cfg, coarse_biome, elevation, land, lake, temp, precip,
                    built, shaped, months, fine_lat, warp) -> np.ndarray:
     """The biomes of a window's refined ground, as a child map draws its own
@@ -1023,7 +1236,8 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
                      lapse_c_per_km: float = 6.2,
                      sea_level_m: float = 0.0,
                      margin: int = MARGIN_CELLS, cfg=None,
-                     edges=None, biomes: bool = True) -> Dict[str, Any]:
+                     edges=None, biomes: bool = True,
+                     courses: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Re-simulate one lat/lon window at `scale` times the global resolution.
 
     `fields` needs `elevation` and may carry `temp_annual`, `precip_annual`,
@@ -1032,6 +1246,9 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     (world/crisp_coasts.py edge_shapes): within a cell and a half of one the
     window's coast is the edge itself. With ``biomes`` and the world's
     ``biome_id``, the result carries the biomes of the refined ground.
+    ``courses`` are the World map's drawn river courses round the window
+    (``window_courses``): its erosion and routing hold its rivers along them
+    (``_course_hold``).
     """
     if int(scale) not in ALLOWED_SCALES:
         raise ValueError(
@@ -1161,10 +1378,14 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # The rivers the world brings in from beyond the window, each entering
     # with the land it already drains, so they cut their valleys and are
     # drawn as the rivers they are.
+    # The World map's courses hold the window's rivers: its erosion and
+    # routing run on the ground lowered along them, so a trunk crossing the
+    # window keeps to the course the World map draws.
+    hold = _course_hold(courses, rows, columns, width, scale, fine_elevation.shape, sea)
     inflow = _world_inflow(fields, rows, columns, height, width, scale, float(planet_radius_km),
                            fine_elevation, fine_land, rim, margin)
     carved = erode(fine_elevation, fine_land, drains, cell_area + inflow, km_per_cell,
-                   turn=_wandering(window_grid, fine_land, seed), rise=flat_rise)
+                   turn=_wandering(window_grid, fine_land, seed), rise=flat_rise, hold=hold)
     # Rivers cut their valleys down to the sea, not below it, as a child
     # map's do: a channel steeper than the most active one would otherwise
     # be cut without bound.
@@ -1244,12 +1465,19 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     if fine_precip is not None:
         reference = float(np.mean(fine_precip)) or 1.0
         runoff = np.clip(fine_precip / reference, 0.05, 8.0)
+    # The water is routed over the ground less the courses' hold; the lakes
+    # stand in the ground's own hollows (above).
+    held_ground = fine_elevation
+    routing = filled
+    if hold is not None:
+        held_ground = fine_elevation - hold(fine_elevation, fine_land)
+        routing = fill_depressions(held_ground, drains, epsilon=flat_rise)
     # Paving is sealed: no river rises on it, and one reaching it runs on in
     # culverts, unseen.
-    flow = accumulate_flow(filled, fine_land,
+    flow = accumulate_flow(routing, fine_land,
                            np.where(fine_land & ~fine_built, cell_area * runoff, 0.0)
                            + np.where(fine_land, inflow, 0.0),
-                           turn=_wandering(window_grid, fine_land, seed), ground=fine_elevation)
+                           turn=_wandering(window_grid, fine_land, seed), ground=held_ground)
     accumulation = flow["accumulation"]
     channel_threshold = (float(np.median(cell_area))
                          * RIVER_MIN_CATCHMENT_CELLS)
@@ -1360,7 +1588,7 @@ MIN_SPAN_DEG = 2.0
 #: months, for the window's own biomes (_window_biomes).
 SOURCE_FIELDS = ("elevation", "land", "temp_annual", "precip_annual",
                  "wind_u", "wind_v", "biome_id", "lake", "temp_warmest", "temp_coldest",
-                 "flow_receiver_a", "channel_receiver", "drainage_km2", "lake_id")
+                 "flow_receiver_a", "channel_receiver", "drainage_km2", "lake_id", "is_river")
 
 #: The sub-cell coast the window reads too, where the world saved it
 #: (world/regional_coasts.py COAST_FIELDS).
@@ -1465,13 +1693,15 @@ def _resimulate(world_dir: str, bounds, scale: int, biomes: bool = False) -> Dic
     height, width = fields["elevation"].shape
     served = fit_scale(bounds, scale, height, width)
     from .crisp_coasts import world_edges
+    radius_km = float(getattr(cfg, "radius_km", 6100.0))
     result = downscale_window(
         fields, bounds=bounds, scale=served,
         seed=int(getattr(cfg, "seed", 0)),
-        planet_radius_km=float(getattr(cfg, "radius_km", 6100.0)),
+        planet_radius_km=radius_km,
         lapse_c_per_km=float(getattr(cfg, "lapse_rate_c_per_km", 6.2)),
         sea_level_m=float(getattr(cfg, "sea_level_m", 0.0)), cfg=cfg,
-        edges=world_edges(world_dir)[0], biomes=biomes)
+        edges=world_edges(world_dir)[0], biomes=biomes,
+        courses=window_courses(world_dir, bounds, height, width, radius_km))
     result["requested_scale"] = int(scale)
     if len(_RECENT) >= _RECENT_LIMIT:
         _RECENT.pop(next(iter(_RECENT)))

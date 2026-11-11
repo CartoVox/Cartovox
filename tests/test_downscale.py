@@ -687,3 +687,36 @@ def test_a_river_from_beyond_is_let_in_past_a_lake_one_cell_short_of_the_window(
     row, column = where[0] // scale
     assert (row, column) == (10 - rows[0], margin - 1)
     assert inflow.sum() > 0.9e8
+
+
+def test_a_window_holds_the_world_maps_course_down_and_never_up_it():
+    # A course runs east along row 10 of a padded window over ground that
+    # rises and falls by tens of metres along it (fine relief over a world
+    # cell). Held, the routing surface never rises down the course, stays
+    # above the sea, and the draining rim keeps its ground; off the corridor
+    # nothing is held.
+    height, width, scale = 20, 40, 4
+    rows, columns = np.arange(4, 17), np.arange(8, 26)
+    cols = np.linspace(8.0, 25.5, 71)
+    courses = {"rows": (10.0 + 0.3 * np.sin(cols)).tolist(), "cols": cols.tolist(),
+               "drainage_km2": np.linspace(1e5, 2e5, cols.size).tolist(), "starts": [0],
+               "covered": [], "height": height, "width": width}
+    shape = (rows.size * scale, columns.size * scale)
+    hold = ds._course_hold(courses, rows, columns, width, scale, shape, 0.0)
+    assert hold is not None
+    y, x = np.indices(shape)
+    ground = 40.0 - 0.2 * x + 30.0 * np.sin(x / 3.0) ** 2 + 5.0 * np.cos(y / 2.0)
+    land = np.ones(shape, dtype=bool)
+    lowered = hold(ground, land)
+    held = ground - lowered
+    assert lowered.min() >= 0.0 and held.min() > 0.0
+    rim = np.zeros(shape, dtype=bool)
+    rim[0, :] = rim[-1, :] = rim[:, 0] = rim[:, -1] = True
+    assert np.all(lowered[rim & (x < shape[1] - 1)] == 0.0)
+    # Along the course, fine column by column, the lowest held cell falls.
+    row = (10.0 + 0.5 - rows[0]) * scale
+    band = np.abs(y + 0.5 - row) <= 1.5 * scale
+    along = np.where(band, held, np.inf).min(axis=0)[1:-1]
+    assert np.all(np.diff(along) <= 1e-9)
+    assert np.all(lowered[np.abs(y + 0.5 - row) > 3 * scale] == 0.0)
+    assert ds._course_hold(None, rows, columns, width, scale, shape, 0.0) is None
