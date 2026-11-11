@@ -452,9 +452,15 @@
     // The continents whose map is being built, as world|number: the card
     // says so and offers no second Generate while the job runs.
     const building = new Set();
-    // The continent map last finished in the build dock, which the dock's
-    // Open the map then opens: { worldId, number }.
+    // The continent or region map last finished in the build dock, which
+    // the dock's Open the map then opens: { worldId, kind, open }.
     let finished = null;
+
+    /* A continent or region map finished building: the dock's Open opens
+       it (``open``) rather than the world it was built from. */
+    function finishedInDock(worldId, kind, opener) {
+      finished = { worldId, kind, open: opener };
+    }
     let detailTimer = 0;
 
     function announce(text) {
@@ -572,7 +578,7 @@
       bridge().pollGenerationLogs?.(worldId, {
         kind: 'continent_map', onFailure: after, onCancel: after,
         onComplete: () => {
-          finished = { worldId, number };
+          finishedInDock(worldId, 'continent_map', () => openContinent(number));
           after();
         },
       });
@@ -3752,20 +3758,20 @@
           syncPlanet();
         }, 60);
       });
-      /* The dock's Open the map after a continent build opens that
-         continent, not the world map it was built from: the click is
-         taken before the dock's own handler, which would reopen the world. */
+      /* The dock's Open the map after a continent or region build opens
+         that map, not the world map it was built from: the click is taken
+         before the dock's own handler, which would reopen the world. */
       doc.addEventListener('click', event => {
         if (!event.target.closest?.('#btn-dock-open')) return;
         const dock = el('generation-dock');
-        if (dock?.dataset.jobKind !== 'continent_map' || !finished
+        if (!finished || dock?.dataset.jobKind !== finished.kind
             || finished.worldId !== appState().activeWorldId) return;
         event.stopPropagation();
         event.preventDefault();
-        const { number } = finished;
+        const opener = finished.open;
         finished = null;
         el('btn-dock-dismiss')?.click();
-        openContinent(number);
+        opener();
       }, true);
       // A continent's dossier, or any other door, opens its map.
       doc.addEventListener('click', event => {
@@ -3777,7 +3783,7 @@
     }
 
     return Object.freeze({
-      init, load, openContinent, openRegion, openHome, close, setView, zoomBy, fit,
+      init, load, openContinent, openRegion, openHome, close, setView, zoomBy, fit, finishedInDock,
       isOpen: () => Boolean(open),
       current: () => (open ? { number: open.number, region: open.region, level: open.level, home: open.home,
         view: open.view, season: open.season, projection: open.projection, disc: open.info.disc || null } : null),

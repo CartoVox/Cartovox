@@ -209,7 +209,13 @@
         building.delete(key);
         if (appState().activeWorldId === worldId) load();
       };
-      bridge().pollGenerationLogs?.(worldId, { kind: 'region_map', onComplete: after, onFailure: after, onCancel: after });
+      const done = () => {
+        say(t('The region map is ready'));
+        // The dock's Open the map opens this region, not the world.
+        viewer()?.finishedInDock?.(worldId, 'region_map', () => viewer()?.openRegion?.(region, level));
+        after();
+      };
+      bridge().pollGenerationLogs?.(worldId, { kind: 'region_map', onComplete: done, onFailure: after, onCancel: after });
       render();
     }
 
