@@ -19,6 +19,9 @@
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const { chapterLinks, resolveLinkTarget, encodePath, figureSrc } = Text;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   // Write can resume before the lazily loaded World scripts on a page reload.
   // Resolve the shared kit when used, rather than keeping an absent kit forever.
   const getGazetteerKit = () => gazetteerKit || globalThis.AtlasGazetteer;
@@ -120,7 +123,7 @@
       if (turn !== sideSequence) return null;
       if (!result.ok || !Array.isArray(result.body?.sections)) {
         view.sidePage = { title: String(entryId), path: '', kind: '', label: '', missing: true, failed: true, markdown: '' };
-        announceInteraction('failed', 'The world could not answer', result.body?.error || 'The dossier could not be read.');
+        announceInteraction('failed', t('The world could not answer'), result.body?.error || t('The dossier could not be read.'));
         renderSide();
         return null;
       }
@@ -167,10 +170,10 @@
       try {
         if (typeof copyText !== 'function') throw new Error('No clipboard');
         await copyText(dossier.brief_markdown);
-        announceInteraction('completed', 'Brief copied', `${dossier.name} is on the clipboard as Markdown.`);
+        announceInteraction('completed', t('Brief copied'), t('{name} is on the clipboard as Markdown.', { name: dossier.name }));
         return true;
       } catch (error) {
-        announceInteraction('failed', 'Brief not copied', error.message || 'The clipboard is not available.');
+        announceInteraction('failed', t('Brief not copied'), error.message || t('The clipboard is not available.'));
         return false;
       }
     }
@@ -183,12 +186,12 @@
       if (!dossier?.brief_markdown || !view.chapter || !notes) return false;
       const existing = String(notes.value || '');
       if (existing.includes(dossier.brief_markdown.trim())) {
-        announceInteraction('completed', 'Already pinned', `${dossier.name} is in this chapter's notes.`);
+        announceInteraction('completed', t('Already pinned'), t('{name} is in this chapter’s notes.', { name: dossier.name }));
         return true;
       }
       notes.value = (existing.trim() ? `${existing.replace(/\s+$/, '')}\n\n` : '') + dossier.brief_markdown;
       scheduleDetailsSave();
-      announceInteraction('completed', 'Pinned to chapter notes', `${dossier.name} now travels with this chapter's plan.`);
+      announceInteraction('completed', t('Pinned to chapter notes'), t('{name} now travels with this chapter’s plan.', { name: dossier.name }));
       return true;
     }
 
@@ -239,7 +242,7 @@
         if (!query && !view.sideGroup) {
           results.innerHTML = '';
         } else if (!view.linkTargets || (!view.gazetteer && view.gazetteerWorld !== view.worldId)) {
-          results.innerHTML = '<li class="manuscript-link-empty">Reading the world…</li>';
+          results.innerHTML = '<li class="manuscript-link-empty" data-i18n="Reading the world…">Reading the world…</li>';
           Promise.all([loadLinkTargets(), loadGazetteer()]).then(() => {
             if (!view.gazetteer) view.gazetteerWorld = view.worldId;
             renderSide();
@@ -548,9 +551,9 @@
           const name = character.dataset.addCharacter;
           // The button says it is working; on success the dossier replaces it.
           trackWork(() => hub.createCharacter(name, tongue ? { tongue } : {}), {
-            control: character, working: 'Making the page…',
-            notice: { title: `Still making a page for ${name}`,
-                      detail: 'The character page is being written into the world\'s Compendium.' },
+            control: character, working: t('Making the page…'),
+            notice: { title: t('Still making a page for {name}', { name }),
+                      detail: t('The character page is being written into the world’s Compendium.') },
           }).then(made => { if (made) openGazetteerEntry(`characters:${made.id}`); });
         }
       });

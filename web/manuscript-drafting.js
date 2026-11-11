@@ -6,6 +6,9 @@
   if (root) root.AtlasManuscriptDrafting = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function draftingModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   function placeholderPattern() {
     return /\\?\[TODO:[ \t]*(?![ \t]*\\?\])([^\]\r\n]{1,240}?)(?:\\)?\]/gi;
@@ -61,15 +64,15 @@
         <div class="ms-draft-actions">
           <button type="button" class="btn btn-ghost btn-sm" data-darling-restore="${escapeHtml(row.id)}" ${busy ? 'disabled' : ''} data-i18n="Restore original">Restore original</button>
           <button type="button" class="btn btn-ghost btn-sm" data-darling-insert="${escapeHtml(row.id)}" ${busy || !view.chapter ? 'disabled' : ''} data-i18n="Insert at cursor">Insert at cursor</button>
-        </div></li>`).join('') : '<li class="manuscript-scene-empty">No cut passages. Select prose and choose Keep passage.</li>');
+        </div></li>`).join('') : '<li class="manuscript-scene-empty" data-i18n="No cut passages. Select prose and choose Keep passage.">No cut passages. Select prose and choose Keep passage.</li>');
       const chapters = book?.chapters || [];
       const rows = chapters.flatMap(chapter => chapterPlaceholders(chapter).map((row, index) => ({ ...row, chapter, index })));
       const count = el(ids.placeholderCount);
-      if (count) count.textContent = `${rows.length} unfinished detail${rows.length === 1 ? '' : 's'}`;
+      if (count) count.textContent = rows.length === 1 ? t('1 unfinished detail') : t('{count} unfinished details', { count: rows.length });
       setHtml(el(ids.placeholdersList), rows.length ? rows.map(row => `<li class="ms-placeholder">
         <span class="ms-draft-source">${escapeHtml(row.chapter.title)}</span>
         <button type="button" data-placeholder-chapter="${escapeHtml(row.chapter.file)}" data-placeholder-index="${row.index}" ${busy ? 'disabled' : ''}>${escapeHtml(row.text)}</button>
-        </li>`).join('') : '<li class="manuscript-scene-empty">No unfinished details. Add a placeholder and keep writing.</li>');
+        </li>`).join('') : '<li class="manuscript-scene-empty" data-i18n="No unfinished details. Add a placeholder and keep writing.">No unfinished details. Add a placeholder and keep writing.</li>');
     }
 
     /* Exports and chapter switches wait for this operation through flush.
@@ -81,7 +84,7 @@
       if (!await hub.flush()) return null;
       if (view.draftBusy || ctx.activePane() !== pane || view.worldId !== worldId || view.bookId !== bookId
           || slot.chapter?.chapter !== chapter || (prepared && slot.text !== prepared.before)) {
-        announceInteraction('unavailable', 'Select the passage again', 'The chapter changed while saving.');
+        announceInteraction('unavailable', t('Select the passage again'), t('The chapter changed while saving.'));
         return null;
       }
       view.draftBusy = true;
@@ -113,7 +116,7 @@
           if (body.action === 'restore_darling') revealProse();
           return result;
         } catch (error) {
-          announceInteraction('failed', 'Draft change not completed', error.message);
+          announceInteraction('failed', t('Draft change not completed'), error.message);
           return null;
         } finally {
           view.draftBusy = false;
@@ -131,7 +134,7 @@
       if (!view.chapter || view.draftBusy) return null;
       const prepared = editor.surface?.prepareCut?.();
       if (!prepared?.excerpt?.trim()) {
-        announceInteraction('unavailable', 'Select a passage first', 'Select the prose you want to keep for later.');
+        announceInteraction('unavailable', t('Select a passage first'), t('Select the prose you want to keep for later.'));
         return null;
       }
       const result = await mutate({ action: 'keep_darling', markdown: prepared.markdown, excerpt: prepared.excerpt }, prepared);
@@ -146,7 +149,7 @@
       if (!row) return null;
       if (!atCursor) {
         if (!book.chapters.some(chapter => chapter.file === row.chapter)) {
-          announceInteraction('unavailable', 'Original chapter is in trash', 'Restore that chapter from Trash, or insert this passage at the cursor in another chapter.');
+          announceInteraction('unavailable', t('Original chapter is in trash'), t('Restore that chapter from Trash, or insert this passage at the cursor in another chapter.'));
           return null;
         }
         if (view.chapter?.chapter !== row.chapter && !await hub.openChapter(book.id, row.chapter)) return null;

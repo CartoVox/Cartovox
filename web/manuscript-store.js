@@ -20,6 +20,9 @@
   'use strict';
 
   const { wordCount, formatWords, draftKey, SELECTION_PREFIX, BESIDE_PREFIX, ZOOM_LEVELS, SIDE_TABS, STYLE_DEFAULTS } = Text;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   // Local preferences this module writes; the app-settings ownership table
   // lists them as clearable (see tests/test_app_settings.py).
   const SIDE_KEY = 'cartovox.manuscriptSide.v1';
@@ -100,10 +103,8 @@
         slot.draftKept = false;
         if (!draftCopyWarned && slot.text !== slot.savedText) {
           draftCopyWarned = true;
-          announceInteraction?.('unavailable', 'Recovery copy not kept',
-            'This browser has no room to keep a copy of unsaved text in case '
-            + 'CartoVox closes unexpectedly. Saving to the world still works, '
-            + 'and the copy resumes once the browser has room again.');
+          announceInteraction?.('unavailable', t('Recovery copy not kept'),
+            t('This browser has no room to keep a copy of unsaved text in case CartoVox closes unexpectedly. Saving to the world still works, and the copy resumes once the browser has room again.'));
         }
       }
     }
@@ -456,7 +457,7 @@
       }
       if (sequence !== loadSequence) return null;
       if (!result.ok) {
-        setStatus('error', result.body?.error || 'The manuscript could not be loaded');
+        setStatus('error', result.body?.error || t('The manuscript could not be loaded'));
         render();
         return null;
       }
@@ -524,12 +525,11 @@
       const draft = readDraft(view.worldId, bookId, chapterId);
       if (!draft || draft.text === slot.savedText) return;
       const restore = await requestConfirmation({
-        eyebrow: 'Unsaved draft',
-        title: `Restore unsaved writing in “${slot.chapter?.title || chapterId}”?`,
-        description: `A draft with ${formatWords(wordCount(draft.text))} was never saved. `
-          + `The saved chapter has ${formatWords(wordCount(slot.savedText))}. `
-          + 'Restoring keeps the draft in the editor and saves it; declining discards the draft.',
-        confirmLabel: 'Restore draft',
+        eyebrow: t('Unsaved draft'),
+        title: t('Restore unsaved writing in “{title}”?', { title: slot.chapter?.title || chapterId }),
+        description: t('A draft with {draft} was never saved. The saved chapter has {saved}. Restoring keeps the draft in the editor and saves it; declining discards the draft.',
+          { draft: formatWords(wordCount(draft.text)), saved: formatWords(wordCount(slot.savedText)) }),
+        confirmLabel: t('Restore draft'),
       });
       if (restore) {
         slot.text = draft.text;
@@ -565,7 +565,7 @@
       const result = await fetchChapter(bookId, chapterId);
       if (sequence !== loadSequence) return null;
       if (!result.ok) {
-        setStatus('error', result.body?.error || 'The chapter could not be opened');
+        setStatus('error', result.body?.error || t('The chapter could not be opened'));
         render();
         return null;
       }
@@ -635,13 +635,13 @@
               if (result.status === 409) {
                 slot.conflict = result.body.conflict || null;
                 setStatus('conflict', '', slot);
-                announceInteraction('failed', 'Chapter changed elsewhere',
-                  'The saved copy differs from the one you opened. Choose which to keep.');
+                announceInteraction('failed', t('Chapter changed elsewhere'),
+                  t('The saved copy differs from the one you opened. Choose which to keep.'));
               } else {
-                setStatus('error', result.body?.error || 'The chapter could not be saved', slot);
+                setStatus('error', result.body?.error || t('The chapter could not be saved'), slot);
                 if (reason !== 'idle') {
-                  announceInteraction('failed', 'Chapter not saved',
-                    slot.statusDetail, 'Your text is kept in this browser until it saves.');
+                  announceInteraction('failed', t('Chapter not saved'),
+                    slot.statusDetail, t('Your text is kept in this browser until it saves.'));
                 }
               }
               writeDraft(slot);
@@ -749,8 +749,8 @@
       }
       if (!result.ok) {
         if (announceError) {
-          announceInteraction('failed', 'Manuscript change not applied',
-            result.body?.error || 'The change could not be saved.');
+          announceInteraction('failed', t('Manuscript change not applied'),
+            result.body?.error || t('The change could not be saved.'));
         }
         return null;
       }

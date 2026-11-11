@@ -253,7 +253,7 @@
       try {
         return new RegExp(body, options.case ? 'gu' : 'giu');
       } catch (error) {
-        announceInteraction('unavailable', 'Not a valid pattern', error.message);
+        announceInteraction('unavailable', t('Not a valid pattern'), error.message);
         return null;
       }
     }
@@ -266,7 +266,7 @@
       const pattern = findPattern(findQuery());
       if (!pattern || !editor.surface?.findNext) return null;
       const hit = editor.surface.findNext(pattern);
-      if (!hit) announceInteraction('unavailable', 'Not in this chapter', `“${findQuery()}” was not found here.`);
+      if (!hit) announceInteraction('unavailable', t('Not in this chapter'), t('“{text}” was not found here.', { text: findQuery() }));
       return hit;
     }
 
@@ -293,7 +293,7 @@
     function replaceAllInChapterWithOptions() {
       if (!view.chapter) return 0;
       const pattern = findPattern(String(el(ids.replaceFind)?.value || ''));
-      if (!pattern) { announceInteraction('unavailable', 'No text replaced', 'Enter text to find.'); return 0; }
+      if (!pattern) { announceInteraction('unavailable', t('No text replaced'), t('Enter text to find.')); return 0; }
       const replacement = String(el(ids.replaceWith)?.value || '');
       let count = 0;
       const next = view.text.replace(pattern, (...args) => {
@@ -302,12 +302,12 @@
         return replacement.replace(/\$(\d)/g, (_, index) => args[Number(index)] ?? '');
       });
       if (!count) {
-        announceInteraction('unavailable', 'No text replaced', `“${el(ids.replaceFind)?.value || ''}” is not in this chapter.`);
+        announceInteraction('unavailable', t('No text replaced'), t('“{text}” is not in this chapter.', { text: el(ids.replaceFind)?.value || '' }));
         return 0;
       }
       replaceText(next);
-      announceInteraction('completed', `${count} replacement${count === 1 ? '' : 's'} ready`,
-        'The previous text stays in Versions.');
+      announceInteraction('completed', count === 1 ? t('1 replacement ready') : t('{count} replacements ready', { count }),
+        t('The previous text stays in Versions.'));
       return count;
     }
 
@@ -315,21 +315,21 @@
       const book = currentBook();
       const find = String(el(ids.replaceFind)?.value || '');
       const replacement = String(el(ids.replaceWith)?.value || '');
-      if (!book || !find.trim()) { announceInteraction('unavailable', 'No text replaced', 'Enter text to find.'); return null; }
+      if (!book || !find.trim()) { announceInteraction('unavailable', t('No text replaced'), t('Enter text to find.')); return null; }
       const options = findOptions();
       const confirmed = await requestConfirmation({
-        eyebrow: 'Replace in book',
-        title: `Replace “${find}” with “${replacement}” in every chapter of “${book.title}”?`,
-        description: 'Each chapter keeps its previous text in Versions.',
-        confirmLabel: 'Replace everywhere',
+        eyebrow: t('Replace in book'),
+        title: t('Replace “{find}” with “{replacement}” in every chapter of “{book}”?', { find, replacement, book: book.title }),
+        description: t('Each chapter keeps its previous text in Versions.'),
+        confirmLabel: t('Replace everywhere'),
       });
       if (!confirmed) return null;
       if (!await flush()) return null;
       const result = await trackWork(
         () => runCommand({ action: 'replace_book', book: book.id, find, replace: replacement, ...options }),
-        { control: el(ids.replaceBook), working: 'Replacing…',
-          notice: { title: `Still replacing across “${book.title}”`,
-                    detail: 'Every chapter is being rewritten and its previous text kept in history.' } });
+        { control: el(ids.replaceBook), working: t('Replacing…'),
+          notice: { title: t('Still replacing across “{book}”', { book: book.title }),
+                    detail: t('Every chapter is being rewritten and its previous text kept in history.') } });
       const replaced = result?.replaced;
       if (!replaced) return null;
       const open = view.chapter ? replaced.chapters.find(row => row.file === view.chapter.chapter) : null;
@@ -345,8 +345,9 @@
         hub.scheduleChapterInsights?.();
       }
       render();
-      announceInteraction('completed', `${replaced.replaced} replacement${replaced.replaced === 1 ? '' : 's'} made`,
-        replaced.chapters.length ? `In ${replaced.chapters.map(row => row.title).join(', ')}.` : 'Nothing matched.');
+      announceInteraction('completed', replaced.replaced === 1 ? t('1 replacement made')
+        : t('{count} replacements made', { count: replaced.replaced }),
+        replaced.chapters.length ? t('In {chapters}.', { chapters: replaced.chapters.map(row => row.title).join(', ') }) : t('Nothing matched.'));
       if (view.bookSearch) searchBook();
       return replaced;
     }
@@ -385,7 +386,7 @@
       if (!view.chapter || !editor.surface?.addNote) return null;
       const id = nextNoteId();
       if (!editor.surface.addNote(id)) {
-        announceInteraction('unavailable', 'Select the words first', '');
+        announceInteraction('unavailable', t('Select the words first'), '');
         return null;
       }
       setSideTab('plan');
@@ -593,7 +594,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-version-compare="${escapeHtml(row.stamp)}" data-i18n="Compare">Compare</button>
             <button type="button" class="btn btn-ghost btn-sm" data-version-restore="${escapeHtml(row.stamp)}" data-i18n="Restore">Restore</button>
           </span>
-        </li>`).join('') : '<li class="manuscript-scene-empty">No earlier versions yet.</li>');
+        </li>`).join('') : '<li class="manuscript-scene-empty" data-i18n="No earlier versions yet.">No earlier versions yet.</li>');
     }
 
     async function nameVersion(stamp, name) {
@@ -617,13 +618,13 @@
       try {
         result = await trackWork(
           () => api(manuscriptUrl(view.worldId, '/history', { book: view.bookId, chapter: view.chapter.chapter, stamp })),
-          { control, notice: { title: 'Still reading the earlier copy',
-                               detail: 'The saved version is being read so the two can be compared.' } });
+          { control, notice: { title: t('Still reading the earlier copy'),
+                               detail: t('The saved version is being read so the two can be compared.') } });
       } catch (error) {
         result = { ok: false, body: { error: error.message } };
       }
       if (!result.ok) {
-        announceInteraction('failed', 'Version not available', result.body?.error || 'The copy could not be read.');
+        announceInteraction('failed', t('Version not available'), result.body?.error || t('The copy could not be read.'));
         return null;
       }
       const markdown = result.body.markdown || '';
@@ -752,7 +753,7 @@
       const text = row.kind === 'change' ? row.before : row.text;
       setDiffOpen(false);
       editor.surface?.insertText?.(`\n\n${text}\n\n`);
-      announceInteraction('completed', 'Paragraph restored', 'The earlier paragraph is at the cursor; the chapter will save as usual.');
+      announceInteraction('completed', t('Paragraph restored'), t('The earlier paragraph is at the cursor; the chapter will save as usual.'));
       return true;
     }
 
@@ -887,8 +888,8 @@
       if (!view.chapter) return null;
       if (view.sprint) { stopSprint(); return null; }
       const answer = await requestTextInput({
-        title: 'Sprint', initial: '25 minutes, 500 words', confirmLabel: 'Start',
-        description: 'Minutes and a word goal',
+        title: t('Sprint'), initial: t('25 minutes, 500 words'), confirmLabel: t('Start'),
+        description: t('Minutes and a word goal'),
       });
       if (!answer) return null;
       const numbers = String(answer).match(/\d+/g) || [];
@@ -906,7 +907,9 @@
       renderSprint();
       if (sprint && finished) {
         const written = Math.max(0, wordCount(view.text) - sprint.startWords);
-        announceInteraction('completed', 'Sprint over', `${formatWords(written)} in ${sprint.minutes} minutes${sprint.goal ? ` (goal ${sprint.goal})` : ''}.`);
+        announceInteraction('completed', t('Sprint over'), sprint.goal
+          ? t('{words} in {minutes} minutes (goal {goal}).', { words: formatWords(written), minutes: sprint.minutes, goal: sprint.goal })
+          : t('{words} in {minutes} minutes.', { words: formatWords(written), minutes: sprint.minutes }));
       }
     }
 
@@ -931,7 +934,10 @@
       const minutes = Math.floor(left / 60000);
       const seconds = Math.floor((left % 60000) / 1000);
       const written = Math.max(0, wordCount(view.text) - view.sprint.startWords);
-      status.textContent = `Sprint ${minutes}:${String(seconds).padStart(2, '0')} · ${written}${view.sprint.goal ? ` / ${view.sprint.goal}` : ''} words`;
+      const clock = `${minutes}:${String(seconds).padStart(2, '0')}`;
+      status.textContent = view.sprint.goal
+        ? t('Sprint {clock} · {written} / {goal} words', { clock, written, goal: view.sprint.goal })
+        : t('Sprint {clock} · {written} words', { clock, written });
     }
 
     // ------------------------------------------------------------------

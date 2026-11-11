@@ -306,7 +306,7 @@
       }
       view.searchBusy = false;
       if (!result.ok) {
-        view.searchResults = { query: needle, matches: 0, chapters: [], error: result.body?.error || 'Search failed' };
+        view.searchResults = { query: needle, matches: 0, chapters: [], error: result.body?.error || t('Search failed') };
       } else {
         view.searchResults = result.body;
       }
@@ -334,12 +334,12 @@
       const replacement = String(el(ids.replaceWith)?.value || '');
       const changed = replaceAllLiteral(view.text, find, replacement);
       if (!changed.count) {
-        announceInteraction('unavailable', 'No text replaced', find ? `“${find}” is not in this chapter.` : 'Enter text to find.');
+        announceInteraction('unavailable', t('No text replaced'), find ? t('“{text}” is not in this chapter.', { text: find }) : t('Enter text to find.'));
         return 0;
       }
       replaceText(changed.text);
-      announceInteraction('completed', `${changed.count} replacement${changed.count === 1 ? '' : 's'} ready`,
-        'The previous text stays in Versions.');
+      announceInteraction('completed', counted(changed.count, '1 replacement ready', '{count} replacements ready'),
+        t('The previous text stays in Versions.'));
       return changed.count;
     }
 
@@ -556,7 +556,7 @@
       view.checksBusy = false;
       if (view.worldId !== worldId || currentBook()?.id !== book.id) return null;
       if (!result.ok) {
-        announceInteraction('failed', 'Checks did not run', result.body?.error || 'The report could not be built.');
+        announceInteraction('failed', t('Checks did not run'), result.body?.error || t('The report could not be built.'));
         renderChecks();
         return null;
       }
@@ -619,8 +619,10 @@
       checksTimer = schedule(checkFreshness, 5000);
     }
 
-    function plural(count, word, many = `${word}s`) {
-      return `${count} ${count === 1 ? word : many}`;
+    // A count in a whole message, the one and the many each its own, so
+    // every language words the number its way.
+    function counted(count, one, many) {
+      return Number(count) === 1 ? t(one) : t(many, { count: Number(count).toLocaleString() });
     }
 
     function findingById(id) {
@@ -648,11 +650,11 @@
       for (const action of issue.actions || []) {
         if (view.checks?.fresh === false && ['add_days', 'accept'].includes(action.kind)) continue;
         if (action.kind === 'route' && typeof deps.showRoute === 'function') {
-          buttons.push(`<button type="button" class="ms-check-action" data-check-route="${escapeHtml(issue.id)}" title="Open Travel with the journey from ${escapeHtml(action.from_name || '')} to ${escapeHtml(action.to_name || '')}" data-i18n="Show the route">Show the route</button>`);
+          buttons.push(`<button type="button" class="ms-check-action" data-check-route="${escapeHtml(issue.id)}" title="${escapeHtml(t('Open Travel with the journey from {from} to {to}', { from: action.from_name || '', to: action.to_name || '' }))}" data-i18n="Show the route">Show the route</button>`);
         } else if (action.kind === 'add_days') {
-          buttons.push(`<button type="button" class="ms-check-action" data-check-days="${escapeHtml(issue.id)}" title="Move this scene ${plural(action.days, 'day')} later so the journey fits">Add ${plural(action.days, 'travel day')}</button>`);
+          buttons.push(`<button type="button" class="ms-check-action" data-check-days="${escapeHtml(issue.id)}" title="${escapeHtml(counted(action.days, 'Move this scene 1 day later so the journey fits', 'Move this scene {count} days later so the journey fits'))}">${escapeHtml(counted(action.days, 'Add 1 travel day', 'Add {count} travel days'))}</button>`);
         } else if (action.kind === 'accept') {
-          buttons.push(`<button type="button" class="ms-check-action" data-check-accept="${escapeHtml(issue.id)}" title="This is how the book means it: keep it out of Checks" data-i18n-attrs="title">Accept</button>`);
+          buttons.push(`<button type="button" class="ms-check-action" data-check-accept="${escapeHtml(issue.id)}" title="This is how the book means it: keep it out of Checks" data-i18n="Accept" data-i18n-attrs="title">Accept</button>`);
         }
       }
       return buttons.length ? `<p class="ms-check-actions">${buttons.join('')}</p>` : '';
@@ -683,22 +685,22 @@
       const chapters = report.chapters || [];
       const rows = [];
       const attention = [
-        shown ? plural(shown, 'finding') : '',
-        totals.unresolved_links ? plural(totals.unresolved_links, 'unresolved reference') : '',
-        totals.below_target ? `${plural(totals.below_target, 'chapter')} below target` : '',
+        shown ? counted(shown, '1 finding', '{count} findings') : '',
+        totals.unresolved_links ? counted(totals.unresolved_links, '1 unresolved reference', '{count} unresolved references') : '',
+        totals.below_target ? counted(totals.below_target, '1 chapter below target', '{count} chapters below target') : '',
       ].filter(Boolean);
       const first = chapters.find(chapter => (chapter.scene_issues || []).some(issue => low.show || issue.confidence !== 'low')
         || (chapter.unresolved_links || []).length || chapter.below_target);
       if (attention.length) {
         rows.push(`<div class="ms-next-row" data-next="attention"><p><strong data-i18n="Needs attention">Needs attention</strong> ${escapeHtml(attention.join(' · '))}</p>${first
-          ? `<button type="button" class="ms-check-action" data-open-chapter="${escapeHtml(first.file)}">Open “${escapeHtml(first.title)}”</button>` : ''}</div>`);
+          ? `<button type="button" class="ms-check-action" data-open-chapter="${escapeHtml(first.file)}">${escapeHtml(t('Open “{title}”', { title: first.title }))}</button>` : ''}</div>`);
       }
       const checks = report.coverage?.checks || [];
       const failed = checks.filter(row => ['unavailable', 'failed'].includes(row.status) && row.id !== 'historical_state');
       if (failed.length || low.count) {
         const said = [
-          ...failed.map(row => `${row.label}: ${row.reason || 'could not run'}`),
-          low.count && !low.show ? `${plural(low.count, 'low-confidence finding')} hidden` : '',
+          ...failed.map(row => `${row.label}: ${row.reason || t('could not run')}`),
+          low.count && !low.show ? counted(low.count, '1 low-confidence finding hidden', '{count} low-confidence findings hidden') : '',
         ].filter(Boolean);
         rows.push(`<div class="ms-next-row" data-next="limits"><p><strong data-i18n="Known limits">Known limits</strong> ${escapeHtml(said.join(' · '))}</p>${failed.length
           ? '<button type="button" class="ms-check-action" data-check-retry data-i18n="Retry checks">Retry checks</button>' : ''}</div>`);
@@ -709,12 +711,12 @@
       if (history || journeys.length) {
         const year = history?.context?.year;
         const said = [
-          history ? `${history.label}: ${history.reason || 'not established'}` : '',
-          journeys.length ? `${plural(journeys.length, 'scene journey')} needs context` : '',
+          history ? `${history.label}: ${history.reason || t('not established')}` : '',
+          journeys.length ? counted(journeys.length, '1 scene journey needs context', '{count} scene journeys need context') : '',
         ].filter(Boolean);
         const action = history && Number.isFinite(Number(year)) && typeof deps.openChronicleYear === 'function'
-          ? `<button type="button" class="ms-check-action" data-check-history-year="${escapeHtml(String(year))}" data-check-history-branch="${escapeHtml(history.context.branch || 'canon')}">Establish the map for ${escapeHtml(String(year))}</button>`
-          : journeys.length ? `<button type="button" class="ms-check-action" data-open-chapter="${escapeHtml(journeys[0].chapter.file)}">Open “${escapeHtml(journeys[0].chapter.title)}”</button>` : '';
+          ? `<button type="button" class="ms-check-action" data-check-history-year="${escapeHtml(String(year))}" data-check-history-branch="${escapeHtml(history.context.branch || 'canon')}">${escapeHtml(t('Establish the map for {year}', { year: String(year) }))}</button>`
+          : journeys.length ? `<button type="button" class="ms-check-action" data-open-chapter="${escapeHtml(journeys[0].chapter.file)}">${escapeHtml(t('Open “{title}”', { title: journeys[0].chapter.title }))}</button>` : '';
         rows.push(`<div class="ms-next-row" data-next="context"><p><strong data-i18n="Context missing">Context missing</strong> ${escapeHtml(said.join(' · '))}</p>${action}</div>`);
       }
       if (!rows.length) {
@@ -729,7 +731,7 @@
       const book = currentBook();
       if (run) {
         run.disabled = !book || view.checksBusy;
-        run.textContent = view.checksBusy ? 'Checking…' : 'Run checks';
+        run.textContent = view.checksBusy ? t('Checking…') : t('Run checks');
       }
       if (!body) return;
       const report = view.checks;
@@ -744,21 +746,21 @@
       const shown = showLow ? open.length : open.length - low;
       const parts = [];
       if (report.fresh === false) {
-        parts.push(`<p class="manuscript-checks-status" role="status"><strong data-i18n="Checks are out of date.">Checks are out of date.</strong> ${escapeHtml(report.stale_reason || 'The inputs changed while these checks ran.')} <button type="button" class="ms-check-action" data-check-retry data-i18n="Run checks again">Run checks again</button></p>`);
+        parts.push(`<p class="manuscript-checks-status" role="status"><strong data-i18n="Checks are out of date.">Checks are out of date.</strong> ${escapeHtml(report.stale_reason || t('The inputs changed while these checks ran.'))} <button type="button" class="ms-check-action" data-check-retry data-i18n="Run checks again">Run checks again</button></p>`);
       }
       parts.push(nextActionsHtml(report, shown, { count: low, show: showLow }));
       const coverage = report.coverage;
       if (coverage) {
         const missing = (coverage.checks || []).filter(row => ['unavailable', 'failed'].includes(row.status));
-        parts.push(`<p class="manuscript-checks-status" role="status"><strong>${coverage.complete ? 'Checks completed' : 'Checks are incomplete'}</strong>${missing.length ? ` · ${plural(missing.length, 'check')} could not run.` : ''}</p>`);
-        const status = { checked: 'Checked', not_applicable: 'Nothing eligible', unavailable: 'Not checked', failed: 'Failed' };
-        parts.push(`<details class="manuscript-checks-kept"><summary data-i18n="Check coverage">Check coverage</summary>${(coverage.checks || []).map(row => `<p class="manuscript-checks-item"><strong>${escapeHtml(row.label)}</strong> · ${escapeHtml(status[row.status] || row.status)}${row.checked ? ` · ${Number(row.checked).toLocaleString()} examined` : ''}${row.reason ? `<br>${escapeHtml(row.reason)}` : ''}</p>`).join('')}</details>`);
+        parts.push(`<p class="manuscript-checks-status" role="status"><strong>${escapeHtml(coverage.complete ? t('Checks completed') : t('Checks are incomplete'))}</strong>${missing.length ? ` · ${escapeHtml(counted(missing.length, '1 check could not run.', '{count} checks could not run.'))}` : ''}</p>`);
+        const status = { checked: t('Checked'), not_applicable: t('Nothing eligible'), unavailable: t('Not checked'), failed: t('Failed') };
+        parts.push(`<details class="manuscript-checks-kept"><summary data-i18n="Check coverage">Check coverage</summary>${(coverage.checks || []).map(row => `<p class="manuscript-checks-item"><strong>${escapeHtml(row.label)}</strong> · ${escapeHtml(status[row.status] || row.status)}${row.checked ? ` · ${escapeHtml(t('{count} examined', { count: Number(row.checked).toLocaleString() }))}` : ''}${row.reason ? `<br>${escapeHtml(row.reason)}` : ''}</p>`).join('')}</details>`);
       }
-      parts.push(`<p class="manuscript-checks-summary">${plural(shown, 'finding')} · `
-        + `${plural(totals.unresolved_links || 0, 'unresolved reference')} · `
-        + `${plural(totals.below_target || 0, 'chapter')} below target</p>`);
+      parts.push(`<p class="manuscript-checks-summary">${escapeHtml(counted(shown, '1 finding', '{count} findings'))} · `
+        + `${escapeHtml(counted(totals.unresolved_links || 0, '1 unresolved reference', '{count} unresolved references'))} · `
+        + `${escapeHtml(counted(totals.below_target || 0, '1 chapter below target', '{count} chapters below target'))}</p>`);
       if (low) {
-        parts.push(`<label class="manuscript-checks-low"><input type="checkbox" data-checks-low${showLow ? ' checked' : ''}> Show ${plural(low, 'low-confidence finding')}</label>`);
+        parts.push(`<label class="manuscript-checks-low"><input type="checkbox" data-checks-low${showLow ? ' checked' : ''}> ${escapeHtml(counted(low, 'Show 1 low-confidence finding', 'Show {count} low-confidence findings'))}</label>`);
       }
       const undo = view.checksUndo;
       if (undo && undo.book === book.id) {
@@ -769,7 +771,7 @@
         const folded = (chapter.scene_issues || []).length - visible.length;
         const count = (chapter.unresolved_links?.length || 0) + visible.length;
         const state = report.fresh === false ? 'out of date' : chapter.complete === false ? 'not fully checked'
-          : count ? `${count} to look at` : folded ? `${plural(folded, 'low-confidence finding')}` : 'clear';
+          : count ? escapeHtml(t('{count} to look at', { count })) : folded ? escapeHtml(counted(folded, '1 low-confidence finding', '{count} low-confidence findings')) : escapeHtml(t('clear'));
         parts.push(`<section class="manuscript-checks-chapter">
           <h4><button type="button" class="manuscript-checks-open" data-open-chapter="${escapeHtml(chapter.file)}">${escapeHtml(chapter.title)}</button>
             <span>${state}</span></h4>`);
@@ -780,31 +782,31 @@
             : line.replace('{count}', Number(chapter.suggested_words).toLocaleString()))}</p>`);
         }
         if (chapter.below_target) {
-          parts.push(`<p class="manuscript-checks-item">${formatWords(chapter.words)} of a ${Number(chapter.target_words).toLocaleString()}-word target.</p>`);
+          parts.push(`<p class="manuscript-checks-item">${escapeHtml(t('{words} of a {target}-word target.', { words: formatWords(chapter.words), target: Number(chapter.target_words).toLocaleString() }))}</p>`);
         }
         for (const link of chapter.unresolved_links || []) {
           const meant = (link.suggestions || []).map(title => `<span class="manuscript-wikilink">${escapeHtml(title)}</span>`);
-          parts.push(`<p class="manuscript-checks-item" data-review-reference="${escapeHtml(link.target)}" data-review-chapter="${escapeHtml(chapter.file)}"><span class="manuscript-wikilink">${escapeHtml(link.target)}</span> ${link.kind === 'figure' ? 'is not an available map or plan of this world.' : 'has no page in the vault.'}${meant.length ? ` Did you mean ${meant.join(' or ')}?` : ''}</p>`);
+          parts.push(`<p class="manuscript-checks-item" data-review-reference="${escapeHtml(link.target)}" data-review-chapter="${escapeHtml(chapter.file)}"><span class="manuscript-wikilink">${escapeHtml(link.target)}</span> ${escapeHtml(link.kind === 'figure' ? t('is not an available map or plan of this world.') : t('has no page in the vault.'))}${meant.length ? ` ${escapeHtml(t('Did you mean {options}?', { options: '\u0000' })).replace('\u0000', meant.join(` ${escapeHtml(t('or'))} `))}` : ''}</p>`);
         }
         for (const issue of visible) parts.push(findingHtml(chapter, issue));
         const uncertain = (chapter.journeys || []).filter(journey => journey.status !== 'available');
-        if (uncertain.length) parts.push(`<details class="manuscript-checks-kept"><summary>${plural(uncertain.length, 'scene journey')} needs context</summary>${uncertain.map(journey => `<p class="manuscript-checks-item">${escapeHtml(journey.reason || journey.chronology_note || 'This journey could not be checked.')}</p>`).join('')}</details>`);
+        if (uncertain.length) parts.push(`<details class="manuscript-checks-kept"><summary>${escapeHtml(counted(uncertain.length, '1 scene journey needs context', '{count} scene journeys need context'))}</summary>${uncertain.map(journey => `<p class="manuscript-checks-item">${escapeHtml(journey.reason || journey.chronology_note || t('This journey could not be checked.'))}</p>`).join('')}</details>`);
         parts.push('</section>');
       }
       const settled = (report.chapters || []).flatMap(chapter =>
         (chapter.settled || []).map(issue => ({ chapter, issue })));
       if (settled.length) {
-        parts.push(`<details class="manuscript-checks-kept"><summary>${plural(settled.length, 'finding')} settled by your log</summary>`
+        parts.push(`<details class="manuscript-checks-kept"><summary>${escapeHtml(counted(settled.length, '1 finding settled by your log', '{count} findings settled by your log'))}</summary>`
           + settled.map(({ chapter, issue }) => `<div class="manuscript-checks-item ms-check-settled" data-finding="${escapeHtml(issue.id)}">
               <p class="ms-check-message">${sceneLabel(chapter, issue)} ${escapeHtml(issue.message)}</p>
-              <p class="ms-check-excerpt">${issue.settled?.by === 'overrides' ? 'Your lore edits' : 'Continuity Log'}: “${escapeHtml(issue.settled?.line || '')}”</p>
+              <p class="ms-check-excerpt">${escapeHtml(issue.settled?.by === 'overrides' ? t('Your lore edits') : t('Continuity Log'))}: “${escapeHtml(issue.settled?.line || '')}”</p>
             </div>`).join('')
           + '</details>');
       }
       const accepted = (report.chapters || []).flatMap(chapter =>
         (chapter.accepted || []).map(issue => ({ chapter, issue })));
       if (accepted.length) {
-        parts.push(`<details class="manuscript-checks-kept"><summary>${plural(accepted.length, 'finding')} you accepted</summary>`
+        parts.push(`<details class="manuscript-checks-kept"><summary>${escapeHtml(counted(accepted.length, '1 finding you accepted', '{count} findings you accepted'))}</summary>`
           + accepted.map(({ chapter, issue }) => `<div class="manuscript-checks-item ms-check-accepted" data-finding="${escapeHtml(issue.id)}">
               <p class="ms-check-message">${sceneLabel(chapter, issue)} ${escapeHtml(issue.message)}</p>
               <p class="ms-check-actions"><button type="button" class="ms-check-action" data-check-restore="${escapeHtml(issue.id)}" title="Report this finding again" data-i18n="Restore" data-i18n-attrs="title">Restore</button></p>
@@ -852,10 +854,11 @@
                                         scene: action.scene, days: action.days, checks_fingerprint: view.checks.input_fingerprint });
       const moved = result?.travel_days;
       if (!moved) return null;
-      const when = row => `day ${row.day}${row.year !== null && row.year !== undefined ? `, year ${row.year}` : ''}`;
+      const when = row => (row.year !== null && row.year !== undefined
+        ? t('day {day}, year {year}', { day: row.day, year: row.year }) : t('day {day}', { day: row.day }));
       view.checksUndo = { book: book.id, chapter: moved.chapter, scene: moved.scene, before: moved.before,
-                          text: `${found.issue.label} of ${found.chapter.title} moved from ${when(moved.before)} to ${when(moved.after)}.` };
-      announceInteraction('saved', 'Travel days added', view.checksUndo.text);
+                          text: t('{scene} of {chapter} moved from {before} to {after}.', { scene: found.issue.label, chapter: found.chapter.title, before: when(moved.before), after: when(moved.after) }) };
+      announceInteraction('saved', t('Travel days added'), view.checksUndo.text);
       await runChecks({ quiet: true });
       return moved;
     }
@@ -868,7 +871,7 @@
                                         details: { day: undo.before.day, year: undo.before.year } });
       if (!result) return null;
       view.checksUndo = null;
-      announceInteraction('saved', 'Travel days taken back', 'The scene is back on its own day.');
+      announceInteraction('saved', t('Travel days taken back'), t('The scene is back on its own day.'));
       await runChecks({ quiet: true });
       return result;
     }
@@ -880,7 +883,7 @@
       if (history) {
         if (!await flush() || typeof deps.openChronicleYear !== 'function') return;
         try { await deps.openChronicleYear(Number(history.dataset.checkHistoryYear), history.dataset.checkHistoryBranch || 'canon'); }
-        catch (error) { announceInteraction('unavailable', 'The dated map could not open', error.message); }
+        catch (error) { announceInteraction('unavailable', t('The dated map could not open'), error.message); }
         return;
       }
       const route = target?.closest?.('[data-check-route]');
