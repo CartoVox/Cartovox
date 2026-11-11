@@ -25,7 +25,11 @@ def test_parts_facing_heads_glossary_and_dialogue_lens(atlas_page):
                                             encoding='utf-8')
     create_book(str(world), book)
     create_chapter(str(world), book, 'The Ford', markdown='Ilse crossed at dawn.\n\n“Wait,” she said.\n')
-    create_chapter(str(world), book, 'The Coast', markdown='They reached [[Brinemoor]] at dusk.\n')
+    create_chapter(str(world), book, 'The Coast', markdown='They reached [[Brinemoor]] at dusk.\n\n'
+                   '<!-- atlas:scene id=s2 -->\n\nNight fell on the salt pans.\n')
+    # A long summary makes its card tall: the next card stands below it.
+    update_manuscript(str(world), {'action': 'set_scene', 'book': book, 'chapter': 'The Coast', 'scene': 'open',
+                                   'details': {'summary': 'The road ends at the shore. ' * 30}})
     set_book_style(str(world), book, {'header': 'paperback-title', 'author': 'Ana Vel', 'glossary': True})
     update_manuscript(str(world), {'action': 'set_scene', 'book': book, 'chapter': 'The Ford', 'scene': 'open',
                                    'details': {'location_id': 'cities:C1', 'location': 'Westhaven', 'day': 150}})
@@ -47,15 +51,22 @@ def test_parts_facing_heads_glossary_and_dialogue_lens(atlas_page):
     expect(page.locator('.ms-outline-part')).to_have_text('Part I: The Road North')
     # The corkboard: a card dragged by its strip keeps its new place.
     page.locator('#manuscript-outline-corkboard').click()
-    grip = page.locator('[data-cork-card="The Coast/open"] .ms-cork-grip')
+    tall = page.locator('[data-cork-chapter="The Coast"][data-cork-scene="open"]')
+    after = page.locator('[data-cork-chapter="The Coast"][data-cork-scene="s2"]')
+    tall_box = tall.bounding_box()
+    assert tall_box['height'] > 200
+    assert after.bounding_box()['y'] >= tall_box['y'] + tall_box['height']
+    grip = tall.locator('.ms-cork-grip')
     box = grip.bounding_box()
     page.mouse.move(box['x'] + 20, box['y'] + 8)
     page.mouse.down()
     page.mouse.move(box['x'] + 120, box['y'] + 208, steps=4)
     page.mouse.up()
+    # The card's place is kept under the chapter's own id, not its name.
+    card = rows()[1]['uid'] + '/open'
     board = lambda: json.loads(manifest.read_text(encoding='utf-8')).get('corkboard') or {}
-    assert wait_until(lambda: 'The Coast/open' in board(), 'the card placed', timeout=15)
-    assert board()['The Coast/open'][1] >= 190
+    assert wait_until(lambda: card in board(), 'the card placed', timeout=15)
+    assert board()[card][1] >= 190
     page.locator('#manuscript-outline-chapters').click()
     page.locator('#manuscript-outline-close').click()
 

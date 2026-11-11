@@ -261,12 +261,16 @@
         const scenes = view.chapter?.chapter === chapter.file ? hub.scenes() : (chapter.scenes || []);
         return scenes.map((scene, index) => {
           if (keep && !keep(scene, chapter)) return '';
-          const cardKey = `${chapter.file}/${scene.id}`;
-          const [x, y] = placed[cardKey] || [chapterIndex * (CARD_W + GAP_X), index * (CARD_H + GAP_Y)];
+          // Keyed by the chapter's own id, so a renamed chapter's cards
+          // stay where the author put them.
+          const cardKey = `${chapter.uid || chapter.file}/${scene.id}`;
+          const place = placed[cardKey];
+          const [x, y] = place || [chapterIndex * (CARD_W + GAP_X), index * (CARD_H + GAP_Y)];
           width = Math.max(width, x + CARD_W);
           height = Math.max(height, y + CARD_H);
           shown += 1;
-          return `<article class="ms-cork-card" data-cork-card="${escape(cardKey)}" data-colour="${escape(hub.colourOf?.(scene.colour) || '')}" style="left:${x}px;top:${y}px">
+          const column = place ? '' : ` data-cork-column="${chapterIndex}"`;
+          return `<article class="ms-cork-card" data-cork-card="${escape(cardKey)}" data-cork-chapter="${escape(chapter.file)}" data-cork-scene="${escape(scene.id)}"${column} data-colour="${escape(hub.colourOf?.(scene.colour) || '')}" style="left:${x}px;top:${y}px">
             <div class="ms-cork-grip" title="Drag to place the card" data-i18n-attrs="title">${escape(`${chapterIndex + 1} · ${Text.sceneLabel(scene, index)}`)}</div>
             <button type="button" class="ms-cork-open" data-outline-chapter="${escape(chapter.file)}" data-outline-scene="${index}">
               <strong>${escape(chapter.title || chapter.file)}</strong>
@@ -282,6 +286,26 @@
       }
       body.innerHTML = `<div class="ms-cork-bar"><button type="button" class="btn btn-ghost btn-sm" data-cork-tidy title="Put every card back in its chapter's column" data-i18n="Tidy the board" data-i18n-attrs="title">Tidy the board</button></div>
         <div class="ms-cork" style="width:${width + GAP_X}px;height:${height + GAP_Y}px">${cards}</div>`;
+      stackColumns(body.querySelector?.('.ms-cork'));
+    }
+
+    /* A card grows with its summary, so the board's own columns are laid
+       out by the cards' measured heights: a long summary pushes the next
+       card down instead of running under it. Placed cards stay put. */
+    function stackColumns(board) {
+      if (!board?.querySelectorAll) return;
+      const tops = new Map();
+      let bottom = 0;
+      for (const card of board.querySelectorAll('.ms-cork-card')) {
+        const tall = card.offsetHeight || CARD_H;
+        if (card.dataset.corkColumn !== undefined) {
+          const top = tops.get(card.dataset.corkColumn) || 0;
+          card.style.top = `${top}px`;
+          tops.set(card.dataset.corkColumn, top + tall + GAP_Y);
+        }
+        bottom = Math.max(bottom, (parseFloat(card.style.top) || 0) + tall);
+      }
+      board.style.height = `${bottom + GAP_Y}px`;
     }
 
     let drag = null;

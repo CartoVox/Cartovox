@@ -213,8 +213,24 @@ def clean_part(value: Any) -> str:
     return _clean_detail(value, limit=MAX_TITLE_CHARS)
 
 
+_CHAPTER_UID_RE = re.compile(r"^u[0-9a-f]{12}$")
+
+
+def new_chapter_uid() -> str:
+    """A new chapter's own id, which no rename changes."""
+    return "u" + os.urandom(6).hex()
+
+
+def _derived_uid(file: str, attempt: int = 0) -> str:
+    """The id of a chapter that has none saved yet, the same on every read
+    until the manifest keeps it."""
+    seed = file.casefold() + (f"#{attempt}" if attempt else "")
+    return "u" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:12]
+
+
 def _normalise_chapter(row: Mapping[str, Any]) -> dict[str, Any]:
     file = clean_title(row.get("file") or row.get("title"), what="Chapter")
+    uid = str(row.get("uid") or "")
     status = str(row.get("status") or DEFAULT_STATUS).strip().lower()
     if status not in STATUSES:
         status = DEFAULT_STATUS
@@ -229,6 +245,9 @@ def _normalise_chapter(row: Mapping[str, Any]) -> dict[str, Any]:
         updated = 0
     return {
         "file": file,
+        # What follows the chapter through a rename: its file is its name,
+        # so a key on the file (a corkboard card's place) would be lost.
+        "uid": uid if _CHAPTER_UID_RE.match(uid) else _derived_uid(file),
         "title": str(row.get("title") or file).strip() or file,
         "status": status,
         "target_words": target,
@@ -470,6 +489,15 @@ def _load_manifest(book_dir: str, *, include_missing: bool = False) -> dict[str,
             continue
         seen.add(stem.casefold())
         chapters.append(chapter)
+    # Two rows with one id (a copied manifest row, a file adopted under a
+    # renamed chapter's first name): the later one is given its own.
+    uids: set[str] = set()
+    for chapter in chapters:
+        attempt = 0
+        while chapter["uid"] in uids:
+            attempt += 1
+            chapter["uid"] = _derived_uid(chapter["file"], attempt)
+        uids.add(chapter["uid"])
     if not include_missing:
         chapters = [row for row in chapters
                     if os.path.isfile(os.path.join(book_dir, row["file"] + ".md"))]

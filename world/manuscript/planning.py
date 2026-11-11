@@ -32,7 +32,8 @@ FIELD_ID_RE = re.compile(r"^f[0-9]{1,4}$")
 _COLLECTION_ID_RE = re.compile(r"^c[0-9]{1,4}$")
 _FACT_ID_RE = re.compile(r"^k[0-9]{1,5}$")
 #: The corkboard: where the author has put each scene's card, keyed by
-#: "<chapter file>/<scene id>", in board pixels.
+#: "<chapter uid>/<scene id>" (the chapter's own id, which a rename keeps),
+#: in board pixels.
 MAX_CORKBOARD_CARDS = 5_000
 MAX_CORKBOARD_PX = 200_000
 

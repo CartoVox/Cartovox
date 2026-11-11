@@ -580,7 +580,7 @@ def test_manuscript_json_is_readable_and_versioned(tmp_path):
     assert manifest["schema_version"] == 3
     assert manifest["title"] == "Book"
     assert manifest["chapters"][0] == {
-        "file": "One", "title": "One", "status": "draft", "target_words": 0,
+        "file": "One", "uid": manifest["chapters"][0]["uid"], "title": "One", "status": "draft", "target_words": 0,
         "synopsis": "", "pov": "", "setting": "", "notes": "", "labels": [], "part": "", "colour": "",
         "updated_at": manifest["chapters"][0]["updated_at"],
         "scenes": [],

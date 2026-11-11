@@ -55,6 +55,7 @@ from .storage import (
     _write_trash_meta,
     clean_title,
     list_manuscript_trash,
+    new_chapter_uid,
     normalise_style,
     scene_rows,
 )
@@ -278,7 +279,7 @@ def create_chapters(world_dir: str, book: Any,
         # synopsis, notes, scene titles and the Part it opens); normalising
         # bounds every field.
         row = _normalise_chapter({
-            "file": stem, "title": stem, "updated_at": updated_at,
+            "file": stem, "title": stem, "uid": new_chapter_uid(), "updated_at": updated_at,
             **{key: chapter[key] for key in ("synopsis", "notes", "scenes", "status", "part")
                if chapter.get(key)},
         })

@@ -13,7 +13,7 @@ from .base import MANIFEST_NAME, STYLE_DEFAULTS, MAX_CHAPTER_BYTES, ManuscriptCo
 from .books import list_manuscript, read_chapter
 from .storage import (locked_write, _book_dir, _novels_root, _load_manifest, _save_manifest, _read_text,
                       _atomic_write_text, _normalise_chapter, _find_chapter, _version,
-                      _record_history, clean_title)
+                      _record_history, clean_title, new_chapter_uid)
 from .scenes import (SCENE_FIELDS, check_scene_time, clean_scene_id, next_scene_id,
                      scene_marker, split_scenes, with_scene_details, world_calendar)
 from ..windows_safe import replace_file
@@ -108,7 +108,7 @@ def start_scene(world_dir, command):
     if new_chapter:
         if os.path.exists(path) or any(row['file'].casefold() == chapter.casefold() for row in manifest['chapters']):
             raise ManuscriptError('A chapter with that name already exists')
-        row = _normalise_chapter({'file':chapter, 'title':chapter, 'updated_at':now})
+        row = _normalise_chapter({'file':chapter, 'title':chapter, 'uid':new_chapter_uid(), 'updated_at':now})
         manifest['chapters'].append(row)
         previous = text = ''
     else:
