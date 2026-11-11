@@ -58,8 +58,9 @@ def test_registries_are_unique_governed_and_match_examples():
     # Delta V16 retired the legacy-world migrate route: 48; the world tour
     # of saved views (4b906d548) is 49; the Sculptor's Erode measure
     # (sculpt-measure) 50; a journey's road rolls and stops on the way
-    # (travel/roll, travel/itinerary) 52; Render Studio's Decorate the seas 53.
-    assert len(world_patterns) == len(set(world_patterns)) == 53
+    # (travel/roll, travel/itinerary) 52; Render Studio's Decorate the seas 53;
+    # its live preview's layers (render-studio/preview-layers) 54.
+    assert len(world_patterns) == len(set(world_patterns)) == 54
     assert "/api/worlds/{world_id}/world-tour" in world_patterns
     assert "/api/worlds/{world_id}/city-names" in world_patterns
     assert "/api/worlds/{world_id}/city-ground" in world_patterns

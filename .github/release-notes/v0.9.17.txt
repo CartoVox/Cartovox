@@ -1150,6 +1150,14 @@ This note grows as the work lands.
   features rather than a stand-in. They look the same.
 - An empty tooltip box no longer lingers by the Preview button after a
   preview finishes.
+- Once you have drawn a preview, changing a layer's colour, opacity or blend
+  mode, the sheet's filter, or turning a layer off and on again now shows on
+  the preview at once, without waiting for it to be drawn again. Other
+  changes, such as a line width or a label setting, redraw the preview by
+  themselves a moment after you stop, and the Preview button says it is
+  drawing only while that happens. In Delta V15 every one of these changes
+  hid the preview until you pressed Preview and waited about a second.
+  Exports are drawn exactly as before.
 
 ## Maps and exports
 
@@ -3170,6 +3178,9 @@ This note grows as the work lands.
   memory.
 - The memory Create quotes before a Full build is no longer lower than what
   the build actually needs.
+- Compendium pages open faster: a realm's page takes about 0.2 seconds on a
+  Sketch world instead of about 0.35, and the index about 0.25 seconds
+  instead of 0.6 the first time it is opened.
 
 ## Saving, updating and the Library
 
