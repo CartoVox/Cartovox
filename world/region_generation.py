@@ -127,7 +127,10 @@ from .windows_safe import rename_path
 #: links between their centres.
 #: region-tiles-26: a low coast's gentle slopes gather their water to a few
 #: mouths (the continent-water-6 rule), on every step.
-TILE_ALGORITHM = "region-tiles-26"
+#: region-tiles-27: a procedural step's own streams hold ponds in the hollows
+#: they cross or fill them, never cut trenches through them, and no stream
+#: crosses another (region_steps.stream_ponds, uncrossed).
+TILE_ALGORITHM = "region-tiles-27"
 BUILD_NAME = "build.json"
 
 

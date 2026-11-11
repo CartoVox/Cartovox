@@ -417,6 +417,75 @@ def test_a_procedural_steps_streams_start_on_as_many_cells_as_the_step_aboves_ri
     assert rs.own_stream_km2(cfg, None, window) is None
 
 
+def test_streams_crossing_in_an_x_join_instead():
+    w = 4
+    receiver = np.full((4, w), -1, dtype=np.int64)
+    # A carried river steps south-west across the square (1, 1)-(2, 2); a
+    # stream steps south-east across it, and a smaller one crosses the
+    # stream lower down.
+    receiver[1, 2], receiver[2, 1] = 2 * w + 1, 3 * w + 1
+    receiver[0, 0], receiver[1, 1], receiver[2, 2] = 1 * w + 1, 2 * w + 2, 3 * w + 3
+    receiver[2, 3] = 3 * w + 2
+    rivers = receiver >= 0
+    kept = np.zeros(rivers.shape, dtype=bool)
+    kept[1, 2] = kept[2, 1] = True
+    drainage = np.where(rivers, 10.0, 0.0)
+    drainage[2, 3] = 1.0
+    out = rs.uncrossed(receiver, rivers, kept, drainage)
+    # The stream joins the carried river where that river steps to; the
+    # carried river keeps its course.
+    assert out[1, 1] == 2 * w + 1
+    assert out[1, 2] == receiver[1, 2] and out[2, 1] == receiver[2, 1]
+    # Of two streams, the smaller joins the larger where it steps to.
+    assert out[2, 3] == 3 * w + 3 and out[2, 2] == receiver[2, 2]
+    # Never onto a cell whose water comes back.
+    loop = receiver.copy()
+    loop[2, 1] = 1 * w + 1
+    out = rs.uncrossed(loop, rivers, kept, drainage)
+    assert out[1, 1] == receiver[1, 1]
+
+
+def _pitted_slope(f=8):
+    """A slope falling east, with a round hollow 12 m deep and a narrow
+    groove 20 m deep along one row, a stream running east through both."""
+    from types import SimpleNamespace
+    shape = (5 * f, 6 * f)
+    rows, cols = np.indices(shape)
+    z = 200.0 - 0.2 * cols
+    round_hollow = np.hypot(rows - 12, cols - 14) < 5
+    z = np.where(round_hollow, z - 12.0 * (1.0 - np.hypot(rows - 12, cols - 14) / 5.0) - 4.0, z)
+    groove = (rows == 30) & (cols >= 20) & (cols < 26)
+    z = np.where(groove, z - 20.0, z)
+    flowing = np.ones(shape, dtype=bool)
+    seeds = np.zeros(shape, dtype=bool)
+    seeds[:, -1] = True
+    from world.regional_refinement_hydrology import priority_flood
+    filled = priority_flood(z, flowing, seeds)[0]
+    streams = np.zeros(shape, dtype=bool)
+    streams[12, :] = streams[30, :] = True
+    frame = SimpleNamespace(w=shape[1])
+    window = SimpleNamespace(factor=f, row0=0, col0=0, frame=frame)
+    return window, z, flowing, streams, filled, round_hollow, groove
+
+
+def test_a_hollow_on_a_stream_holds_a_pond_and_a_groove_is_filled():
+    from world.continent_hydrology import FINE_ID_BASE
+    window, z, flowing, streams, filled, round_hollow, groove = _pitted_slope()
+    pond, level, ids, fill = rs.stream_ponds(window, z, flowing, streams, filled)
+    # The round hollow is a pond at its spill level, one lake.
+    assert pond[round_hollow].mean() > 0.8 and not pond[~round_hollow].any()
+    assert np.allclose(level[pond], filled[pond])
+    assert np.unique(ids[pond]).size == 1 and ids[pond][0] >= FINE_ID_BASE
+    # The groove is filled to where its water leaves it, not ponded.
+    assert not pond[groove].any()
+    assert np.isfinite(fill[groove]).all()
+    assert np.allclose(fill[groove], filled[groove])
+    # A carried river makes no pond, and fills only small hollows.
+    pond, _level, _ids, fill = rs.stream_ponds(window, z, flowing, streams, filled, ponds=False)
+    assert not pond.any()
+    assert np.isfinite(fill[groove]).all() and not np.isfinite(fill[round_hollow]).any()
+
+
 # ---------------------------------------------------------------------------
 # On a generated region
 # ---------------------------------------------------------------------------

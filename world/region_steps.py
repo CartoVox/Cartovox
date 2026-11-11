@@ -594,10 +594,142 @@ def own_stream_km2(cfg, above_factor: Optional[int], window: TileWindow) -> Opti
                MIN_CHANNEL_CELLS * float(window.cell_km) ** 2)
 
 
+#: A closed hollow an own stream crosses holds a pond at its spill level when
+#: it covers at least this share of a cell of the step above and is
+#: ``continent_hydrology.MIN_LAKE_DEPTH_M`` deep; a smaller one is filled
+#: (:func:`stream_ponds`).
+POND_MIN_SHARE = 0.25
+
+
+def uncrossed(receiver: np.ndarray, rivers: np.ndarray, kept: np.ndarray,
+              drainage: np.ndarray) -> np.ndarray:
+    """``receiver`` with no two river edges crossing.
+
+    Two diagonal steps across one square of four cells cross without
+    meeting: on the map two streams pass through each other in an X. Where
+    a river cell's diagonal step crosses another river's, the smaller of the
+    two (by ``drainage``; never one of the ``kept`` cells, the rivers the
+    step above holds) drains instead into the cell the other steps to, a
+    neighbour of its own square on: the streams join there, as two
+    streams meeting do. A step that would send water back up its own course
+    is left as it was."""
+    shape = receiver.shape
+    height, width = shape
+    target = np.asarray(receiver, dtype=np.int64).ravel().copy()
+    river = np.asarray(rivers, dtype=bool).ravel()
+    keep = np.asarray(kept, dtype=bool).ravel()
+    flow = np.asarray(drainage, dtype=float).ravel()
+    cells = np.flatnonzero(river & ~keep & (target >= 0))
+    rows, cols = np.divmod(cells, width)
+    dy = target[cells] // width - rows
+    dx = target[cells] % width - cols
+    diagonal = (np.abs(dy) == 1) & (np.abs(dx) == 1)
+    cells, rows, cols, dy, dx = (a[diagonal] for a in (cells, rows, cols, dy, dx))
+    for cell, r, c, sy, sx in zip(cells.tolist(), rows.tolist(), cols.tolist(),
+                                  dy.tolist(), dx.tolist()):
+        if not (0 <= r + sy < height and 0 <= c + sx < width):
+            continue
+        down = int(target[cell])
+        if down != (r + sy) * width + (c + sx):
+            continue
+        # The square's other two cells, each a neighbour of this one.
+        side = r * width + (c + sx)
+        below = (r + sy) * width + c
+        if river[side] and target[side] == below:
+            other, onto = side, below
+        elif river[below] and target[below] == side:
+            other, onto = below, side
+        else:
+            continue
+        if not keep[other] and (flow[cell], cell) > (flow[other], other):
+            continue
+        # Never onto a cell whose water comes back here.
+        cursor, steps = onto, 0
+        while cursor >= 0 and cursor != cell and steps <= target.size:
+            cursor = int(target[cursor])
+            steps += 1
+        if cursor == cell:
+            continue
+        target[cell] = onto
+    return target.reshape(shape)
+
+
+def stream_ponds(window: TileWindow, z: np.ndarray, flowing: np.ndarray, streams: np.ndarray,
+                 filled: np.ndarray, ponds: bool = True):
+    """The closed hollows a tile's own streams cross, as ponds or filled.
+
+    The fine ground is pitted, and a stream routed through a hollow leaves
+    it over its spill point: cut downhill from its floor (``continent_hydrology
+    .carve_channels`` only lowers a bed), its channel became a straight
+    trench as deep as the hollow, 25-45 m on a region's finest step. Here a
+    hollow a stream crosses (the ground ``filled`` raised more than
+    ``continent_hydrology.HOLLOW_DEPTH_M``, one per joined area and spill
+    level) holds water to its spill level, as a hollow on a stream fills and
+    spills: a pond, its stream leaving at the spill point, where it covers
+    :data:`POND_MIN_SHARE` of a cell of the step above and is
+    ``MIN_LAKE_DEPTH_M`` deep; a smaller one is filled to that level, as its
+    stream's sediment fills it (the world fills such small hollows too).
+    Without ``ponds`` (a carried river, whose lakes are the step above's) a
+    hollow smaller than a cell of the step above is filled and a larger one
+    left to its river's channel.
+
+    Returns the pond mask, each pond cell's level, its lake id (as a
+    simulated step numbers the lakes of its own hollows, by its deepest
+    cell on the frame) and the level each filled cell is raised to (NaN
+    elsewhere)."""
+    import cv2
+    from .continent_hydrology import FINE_ID_BASE, HOLLOW_DEPTH_M, MIN_LAKE_DEPTH_M
+    shape = z.shape
+    pond = np.zeros(shape, dtype=bool)
+    level = np.full(shape, np.nan)
+    ids = np.full(shape, -1, dtype=np.int64)
+    fill = np.full(shape, np.nan)
+    depth = np.where(flowing, filled - z, 0.0)
+    hollow = flowing & (depth > HOLLOW_DEPTH_M)
+    if not (hollow & streams).any():
+        return pond, level, ids, fill
+    _count, labels = cv2.connectedComponents(hollow.astype(np.uint8), connectivity=8)
+    flat = np.flatnonzero(hollow.ravel())
+    spill = filled.ravel()[flat]
+    keys = np.stack([labels.ravel()[flat].astype(np.float64), np.round(spill, 3)], axis=1)
+    _unique, group = np.unique(keys, axis=0, return_inverse=True)
+    group = group.ravel()
+    crossed = np.zeros(int(group.max()) + 1, dtype=bool)
+    crossed[group[streams.ravel()[flat]]] = True
+    size = np.bincount(group)
+    deepest = np.zeros(size.size)
+    np.maximum.at(deepest, group, depth.ravel()[flat])
+    # A pond is open water, not a groove: counted by its cells more than a
+    # cell from its shore, so a corridor's narrow trench is filled instead.
+    core = cv2.erode(hollow.astype(np.uint8), np.ones((3, 3), np.uint8),
+                     borderValue=0).astype(bool).ravel()[flat]
+    open_cells = np.bincount(group[core], minlength=size.size)
+    large = (open_cells >= POND_MIN_SHARE * int(window.factor) ** 2) \
+        & (deepest >= MIN_LAKE_DEPTH_M)
+    # Each pond's deepest cell names it.
+    order = np.lexsort((z.ravel()[flat], group))
+    pit = np.zeros(size.size, dtype=np.int64)
+    first = np.r_[True, group[order][1:] != group[order][:-1]]
+    pit[group[order][first]] = flat[order][first]
+    pit_row, pit_col = np.divmod(pit, shape[1])
+    pit_id = FINE_ID_BASE + (window.row0 + pit_row) * window.frame.w + (window.col0 + pit_col)
+    if not ponds:
+        large = np.zeros(size.size, dtype=bool)
+        crossed &= size < int(window.factor) ** 2
+    ponded = crossed[group] & large[group]
+    filling = crossed[group] & ~large[group]
+    pond.ravel()[flat[ponded]] = True
+    level.ravel()[flat[ponded]] = spill[ponded]
+    ids.ravel()[flat[ponded]] = pit_id[group[ponded]]
+    fill.ravel()[flat[filling]] = spill[filling]
+    return pond, level, ids, fill
+
+
 def own_streams(window: TileWindow, crop: LevelCrop, z: np.ndarray, flowing: np.ndarray,
                 rivers: np.ndarray, exits: np.ndarray, drainable: np.ndarray,
                 surface: np.ndarray, threshold_km2: float, seed: int,
-                waters: Optional[np.ndarray] = None, sea_level: Optional[float] = None):
+                waters: Optional[np.ndarray] = None, sea_level: Optional[float] = None,
+                carried: Optional[np.ndarray] = None):
     """A procedural tile's own streams, on its fine ground: its water routed
     (every flowing cell, into the sea, a lake it may enter, the window's
     edge or one of the carried ``rivers``), its even slopes swung and
@@ -605,7 +737,12 @@ def own_streams(window: TileWindow, crop: LevelCrop, z: np.ndarray, flowing: np.
     level ground and low coasts crossed down their own floors
     (``continent_hydrology.hollow_courses``), and a stream wherever a cell gathers
     ``threshold_km2`` of its own ground, on down to the river, lake or sea
-    it joins. Returns ``(streams, receiver, drainage_km2)``."""
+    it joins; no stream crosses another or a carried river
+    (:func:`uncrossed`; ``carried`` is the carried rivers' receiver).
+    Returns ``(streams, receiver, drainage_km2,
+    filled)``, ``filled`` the ground with its hollows filled to where the
+    water leaves them (:func:`stream_ponds`)."""
+    from .channel_wander import upstream_first
     from .continent_hydrology import (OFFSETS, _breach, _continue_downstream, _receivers,
                                       accumulate_many, even_scatter, hollow_courses,
                                       swing_on_plane, wander_fields)
@@ -639,10 +776,22 @@ def own_streams(window: TileWindow, crop: LevelCrop, z: np.ndarray, flowing: np.
     (drainage,) = accumulate_many([np.where(flowing, cell_km * cell_km, 0.0)], receiver, order,
                                   clamp=[False])
     drainage = np.where(flowing, drainage, 0.0)
-    heads = flowing & ~rivers & (drainage >= threshold_km2)
-    streams = prune_stubs(heads, receiver, drainage, MIN_HEAD_CELLS)
-    streams = _continue_downstream(streams, receiver, flowing & ~rivers)
-    return streams, receiver, drainage
+    # Streams that crossed now join, and the water gathers again.
+    for attempt in range(4):
+        heads = flowing & ~rivers & (drainage >= threshold_km2)
+        streams = prune_stubs(heads, receiver, drainage, MIN_HEAD_CELLS)
+        streams = _continue_downstream(streams, receiver, flowing & ~rivers)
+        if attempt == 3:
+            break
+        both = receiver if carried is None else np.where(rivers, carried, receiver)
+        joined = np.where(rivers, -1, uncrossed(both, streams | rivers, rivers, drainage))
+        if np.array_equal(joined, receiver):
+            break
+        receiver = joined
+        (drainage,) = accumulate_many([np.where(flowing, cell_km * cell_km, 0.0)], receiver,
+                                      upstream_first(receiver)[::-1], clamp=[False])
+        drainage = np.where(flowing, drainage, 0.0)
+    return streams, receiver, drainage, filled
 
 
 def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
@@ -676,7 +825,10 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     ``stream_km2`` of the fine ground (:func:`own_stream_km2`) and run down
     to the rivers carried, so the finer valleys the ground draws have their
     water; their flow is the nearest river above's per km² of catchment,
-    as no climate is solved here.
+    as no climate is solved here. The closed hollows they cross hold ponds
+    at their spill level or are filled, and the carried rivers' small
+    hollows are filled (:func:`stream_ponds`), so no channel is cut through
+    a hollow's rim as a trench.
     """
     from .continent_hydrology import (OFFSETS, _breach, _continue_downstream, _course_hold,
                                       _direction_codes, _drainable, _lake_entry, _move_to_land,
@@ -749,10 +901,21 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     outflow = corridor & above_river & (drainage > 0.0) \
         & (gathered.reshape(shape) >= most[block].reshape(shape))
     rivers = _continue_downstream(corridor & ((drainage >= need) | outflow), receiver, corridor)
+    sill = outlet_sills(window, crop, z, land, lake, level, lake_id)
+    # The small hollows in the carried rivers' corridors are filled, not cut
+    # through (stream_ponds).
+    rim = np.zeros(shape, dtype=bool)
+    rim[[0, -1], :] = True
+    rim[:, [0, -1]] = True
+    leaving = (np.any(drainable, axis=0) | boundary["exits"] | rim) & flowing
+    _pond, _level, _ids, fill = stream_ponds(window, z, flowing, rivers,
+                                             priority_flood(z, flowing, leaving)[0], ponds=False)
+    sill = np.fmax(sill, fill)
     if stream_km2 is not None:
-        streams, stream_receiver, stream_drainage = own_streams(
+        streams, stream_receiver, stream_drainage, stream_filled = own_streams(
             window, crop, z, flowing, rivers, boundary["exits"] & flowing, drainable,
-            surface, stream_km2, seed, waters=open_waters(land, lake_id), sea_level=sea_level)
+            surface, stream_km2, seed, waters=open_waters(land, lake_id), sea_level=sea_level,
+            carried=receiver)
         # A stream is never larger than the river it joins: that river's
         # catchment, the step above's, already holds the stream's ground.
         # Each stream cell's way down, jumped in doublings to the first cell
@@ -771,14 +934,20 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
         cap = np.where(joins_river, drainage.ravel()[join], np.inf).reshape(shape)
         receiver = np.where(streams, stream_receiver, receiver)
         drainage = np.where(streams, np.minimum(stream_drainage, cap), drainage)
-        rivers = rivers | streams
+        # The hollows they cross hold ponds or are filled, never cut through.
+        pond, pond_level, pond_id, fill = stream_ponds(window, z, flowing, streams,
+                                                       stream_filled)
+        lake = lake | pond
+        level = np.where(pond, pond_level, level)
+        lake_id = np.where(pond, pond_id, lake_id)
+        sill = np.where(pond, np.nan, np.fmax(sill, fill))
+        rivers = (rivers | streams) & ~pond
     per_km2 = river_flow_per_km2(fields, rivers_above)[row, col]
     discharge = np.where(rivers, per_km2 * drainage, 0.0)
     # The channels cut into the ground as a simulated step's are, each cell
     # above keeping its mean (its depth by the mean flow: no peak is kept).
     water_level = np.where(land, np.where(lake, level, np.nan), sea_level)
     depth = np.where(rivers, np.clip(0.42 * np.maximum(discharge, 0.01) ** 0.30, 0.18, 45.0), 0.0)
-    sill = outlet_sills(window, crop, z, land, lake, level, lake_id)
     carved = carve_channels(z, rivers, receiver, depth, water_level, window, crop, land & ~lake,
                             sill=sill)
     return {"elevation": carved,
