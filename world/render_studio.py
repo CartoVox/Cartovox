@@ -866,7 +866,8 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         have = availability(source, width, appearance["layer_styles"].get("labels", {}).get("size", 1),
             appearance["layer_styles"].get("labels", {}).get("font", "serif"), lay_out_labels=False)
         symbols, omitted = cartography.settlement_records(source, width,
-            appearance["settlement_density"], appearance["layer_styles"].get("settlements", {}).get("size", 1))
+            appearance["settlement_density"], appearance["layer_styles"].get("settlements", {}).get("size", 1),
+            {"window": resolve_window(source, window_box), "resolution": {"width": width, "height": height}})
         if symbols:
             have["settlements"]["source"] = f"{len(symbols)} saved settlement positions; {omitted} omitted for spacing or density"
         have["contours"].update(
@@ -895,6 +896,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
             source=f"{len(appearance['lighting']['lights'])} authored light sources")
         edited_records, label_dropped, label_editor = cartography.label_context(source, appearance, width)
         placed, collisions = place_labels(edited_records, {}, columns=source.columns, rows=source.rows,
+            window_cells=resolve_window(source, window_box)["cells"],
             sheet_width=width, sheet_height=height, label_scale=appearance["layer_styles"].get("labels", {}).get("size", 1),
             font_face=appearance["layer_styles"].get("labels", {}).get("font", "serif"),
             halo_width=appearance["layer_styles"].get("labels", {}).get("halo_width", 1),
@@ -2032,6 +2034,12 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
     # offset every name would be laid out for a world that is not on the page.
     wx0, wy0, wx1, wy1 = (window_cells if window_cells
                           else (0.0, 0.0, float(columns), float(rows)))
+    # Only a sheet as wide as the world meets itself at its edges. A regional
+    # one letters the places inside it, never a copy of one from beyond its
+    # west edge shifted by the sheet's width into its middle.
+    wraps = float(wx1 - wx0) >= columns - 1e-6
+    shifts = (-sheet_width, 0.0, sheet_width) if wraps else (0.0,)
+    centre_column = (wx0 + wx1) / 2
     fx = sheet_width / max(float(wx1 - wx0), 1e-9)
     fy = sheet_height / max(float(wy1 - wy0), 1e-9)
     base_size = max(9.0, sheet_width / 150.0) * label_scale
@@ -2065,7 +2073,7 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
         for other in boxes:
             # Compare across the seam too: a label near 180 degrees overlaps
             # things at -180 degrees, which are the same point on the globe.
-            for shift in (-sheet_width, 0.0, sheet_width):
+            for shift in shifts:
                 if (box[0] + shift < other[2] and box[2] + shift > other[0]
                         and box[1] < other[3] and box[3] > other[1]):
                     return True
@@ -2082,9 +2090,14 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
                           * edit.get("size", 1)))
         face = edit.get("font", font_face)
         font = _font_for(cache, size, face)
-        x = (record["column"] - wx0) * fx
+        column = record["column"]
+        if not wraps:
+            column += round((centre_column - column) / columns) * columns
+        x = (column - wx0) * fx
         y = (record["row"] - wy0) * fy
         manual = "x" in edit
+        if not wraps and not manual and not (0 <= x <= sheet_width and 0 <= y <= sheet_height):
+            continue
         preferred = edit.get("placement")
         options = list(directions)
         if record.get("water") and not preferred:

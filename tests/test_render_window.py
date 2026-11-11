@@ -216,3 +216,29 @@ def test_a_whole_world_sheet_does_not_move_because_the_renderer_can_crop(
     right = rs.flatten(second, str(tmp_path / "b")).tobytes()
     assert hashlib.sha256(left).digest() == hashlib.sha256(right).digest()
     assert first["window"]["whole_world"] is True
+
+
+def test_a_regional_sheet_draws_only_the_places_inside_it(world):
+    """A whole-world sheet draws a place by one edge at the other too. A
+    regional window has no far edge: the copy shifted by the sheet's width
+    put a capital from beyond the west edge in the middle of the sea."""
+    from world import cartography
+
+    source = rs.Source(world)
+    columns, rows = int(source.columns), int(source.rows)
+    # Harrowmoot (column 20) lies ten cells west of a twenty-cell window, so
+    # a copy shifted by the window's width would land well inside it.
+    c0, c1, r0, r1 = 30, 50, 8, 28
+    box = {"north": 90.0 - r0 / rows * 180.0, "south": 90.0 - r1 / rows * 180.0,
+           "west": -180.0 + c0 / columns * 360.0, "east": -180.0 + c1 / columns * 360.0}
+    plan = rs.plan(world, resolution=512, layers=["settlements", "labels"], window=box)
+    width, height = plan["resolution"]["width"], plan["resolution"]["height"]
+    kept, _ = cartography.settlement_records(source, width, 1, 1, plan)
+    assert kept and all(c0 <= record["column"] < c1 and r0 <= record["row"] < r1
+                        for record in kept)
+    records, _dropped = rs._label_records(source)
+    placed, _ = rs.place_labels(records, {}, columns=columns, rows=rows,
+                                sheet_width=width, sheet_height=height,
+                                window_cells=plan["window"]["cells"])
+    assert "Harrowmoot" not in {record["name"] for record in placed}
+    assert all(0 <= record["x"] <= width for record in placed)

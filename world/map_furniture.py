@@ -984,7 +984,7 @@ def legend_entries(plan: Mapping[str, Any], source: Any) -> List[Dict[str, Any]]
         width = int(plan["resolution"]["width"])
         kept, _ = cartography.settlement_records(
             source, width, appearance.get("settlement_density", 1),
-            cartography.style(plan, "settlements").get("size", 1))
+            cartography.style(plan, "settlements").get("size", 1), plan)
         ranks = {record["rank"] == 0 for record in kept
                  if _shows_point(plan, source, record["row"], record["column"])}
         if ranks and symbol == "default" and appearance.get("stamp_style") != "painted":

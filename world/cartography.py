@@ -665,8 +665,32 @@ def contours(window, cache):
     return np.asarray(_draw_polylines(window, lines, CONTOUR_INK, weight))
 
 
-def settlement_records(source, width, density=1, size=1):
-    """Select legible symbols once per sheet, with a seam-aware spacing guard."""
+def sheet_wraps(plan):
+    """Whether a sheet's east and west edges are the same meridian.
+
+    A whole-world sheet wraps, so a place by one edge is drawn at the other
+    too. A regional window does not: a copy shifted by the sheet's width
+    would put a place from beyond the west edge somewhere in the middle.
+    """
+    return (plan.get("window") or {}).get("whole_world", True)
+
+
+def window_column(column, plan, columns):
+    """A saved column as the equivalent nearest a regional window's centre,
+    since a regional box may run beyond the date line."""
+    cells = (plan.get("window") or {}).get("cells")
+    if not cells or sheet_wraps(plan):
+        return column
+    return column + round(((cells[0] + cells[2]) / 2 - column) / columns) * columns
+
+
+def settlement_records(source, width, density=1, size=1, plan=None):
+    """Select legible symbols once per sheet, with a seam-aware spacing guard.
+
+    Given the ``plan``, a regional sheet chooses among the places inside its
+    own window and spaces them in its own pixels, so a close-up shows the
+    towns its scale has room for rather than the whole world's few.
+    """
     from .render_studio import _label_records
     records, _ = _label_records(source)
     candidates = [row for row in records if not row.get("water")]
@@ -675,11 +699,23 @@ def settlement_records(source, width, density=1, size=1):
     limit = max(1, int(width / 10 * density))
     gap = max(7, width / 180) * size
     positions = []
+    regional = plan is not None and not sheet_wraps(plan) and (plan.get("window") or {}).get("cells")
+    if regional:
+        fx, fy, wx0, wy0 = _cell_scale(plan, source)
+        height = plan["resolution"]["height"]
     for record in candidates:
-        x = record["column"] / source.columns * width
-        y = record["row"] / source.rows * width / 2
-        if any(min(abs(x-px), width-abs(x-px)) ** 2 + (y-py) ** 2 < gap ** 2 for px, py in positions):
-            continue
+        if regional:
+            x = (window_column(record["column"], plan, source.columns) + CELL_CENTRE - wx0) * fx
+            y = (record["row"] + CELL_CENTRE - wy0) * fy
+            if not (0 <= x <= width and 0 <= y <= height):
+                continue
+            if any((x-px) ** 2 + (y-py) ** 2 < gap ** 2 for px, py in positions):
+                continue
+        else:
+            x = record["column"] / source.columns * width
+            y = record["row"] / source.rows * width / 2
+            if any(min(abs(x-px), width-abs(x-px)) ** 2 + (y-py) ** 2 < gap ** 2 for px, py in positions):
+                continue
         positions.append((x, y))
         kept.append(record)
         if len(kept) >= limit:
@@ -696,7 +732,7 @@ def settlements(window, cache):
     factor = style(window.plan, "settlements").get("size", 1)
     if "settlement_symbols" not in cache:
         cache["settlement_symbols"] = settlement_records(window.source, width,
-            window.plan["appearance"]["settlement_density"], factor)[0]
+            window.plan["appearance"]["settlement_density"], factor, window.plan)[0]
     records = cache["settlement_symbols"]
     symbol = style(window.plan, "settlements").get("symbol", "default")
     if symbol == "default" and (window.plan["appearance"].get("stamp_style") == "painted"):
@@ -708,9 +744,9 @@ def settlements(window, cache):
         radius = max(2, width / 700) * factor * (1.5 if record["rank"] == 0 else 1)
         # At its cell's centre, where the fills put the cell, on this sheet's
         # own window.
-        x = (record["column"] + CELL_CENTRE - wx0) * fx - ox
+        x = (window_column(record["column"], window.plan, window.source.columns) + CELL_CENTRE - wx0) * fx - ox
         y = (record["row"] + CELL_CENTRE - wy0) * fy - oy
-        for shift in (-width, 0, width):
+        for shift in ((-width, 0, width) if sheet_wraps(window.plan) else (0,)):
             box = (x + shift - radius, y - radius, x + shift + radius, y + radius)
             symbol = style(window.plan, "settlements").get("symbol", "default")
             if symbol == "default":
@@ -751,13 +787,14 @@ def painted_settlement_stamps(source, plan, cache):
     factor = style(plan, "settlements").get("size", 1)
     if "settlement_symbols" not in cache:
         cache["settlement_symbols"] = settlement_records(source, width,
-            plan["appearance"]["settlement_density"], factor)[0]
+            plan["appearance"]["settlement_density"], factor, plan)[0]
     summary = source.summary
     groups = {prefix: list(summary.get(group) or [])
               for prefix, group in (("C", "cradles"), ("s", "secondary_centres"), ("t", "towns"))}
     suitability = np.sort([float(row.get("suitability") or 0) for row in groups["t"]])
     radius = max(2, width / 700) * factor
     fx, fy, wx0, wy0 = _cell_scale(plan, source)
+    shifts = (-width, 0, width) if sheet_wraps(plan) else (0,)
     stamps = []
     for record in cache["settlement_symbols"]:
         if record.get("water"):
@@ -769,13 +806,13 @@ def painted_settlement_stamps(source, plan, cache):
         kind, radii = settlement_stamp(record["rank"], bool(record.get("port")), entry.get("kind") or "",
                                        bool(entry.get("landmass_seat")), town_tier(below))
         size = max(6, int(round(radius * radii)))
-        x = int(round((record["column"] + CELL_CENTRE - wx0) * fx))
+        x = int(round((window_column(record["column"], plan, source.columns) + CELL_CENTRE - wx0) * fx))
         point = (record["row"] + CELL_CENTRE - wy0) * fy
         y = int(round(point + size * PAINTED_FOOT_DROP))
         half = size * PAINTED_BODY_WIDTH / 2
         box = (x - half, y - size * PAINTED_BODY_HEIGHT, x + half, y)
         if any(box[0] + shift < other[2] and box[2] + shift > other[0] and box[1] < other[3] and box[3] > other[1]
-               for other in (stamp["box"] for stamp in stamps) for shift in (-width, 0, width)):
+               for other in (stamp["box"] for stamp in stamps) for shift in shifts):
             continue
         stamps.append({"id": record["id"], "kind": kind, "variant": zlib.crc32(record["id"].encode()) % VARIANTS,
                        "width": size, "x": x, "y": y, "point": point, "box": box,
@@ -813,7 +850,7 @@ def _painted_settlements(window, cache):
     for stamp in painted_settlement_stamps(window.source, window.plan, cache):
         # Never mirrored: the buildings are lit from the west, as the relief is.
         sprite, ax, ay = art.place(stamp["kind"], stamp["variant"], stamp["width"], False)
-        for shift in (-width, 0, width):
+        for shift in ((-width, 0, width) if sheet_wraps(window.plan) else (0,)):
             left, top = stamp["x"] + shift - ax - ox, stamp["y"] - ay - oy
             if left < window.size[0] and top < window.size[1] and left + sprite.width > 0 and top + sprite.height > 0:
                 _blit(image, sprite, left, top)
