@@ -74,7 +74,8 @@ LORE = {
         "primary_doctrine": None, "commandment": None,
         "sacred_site": "The Bay of Caeluil",
         "author_question": "Does Miyakoku recognise any public faith?",
-        "field_status": {"domain": "unset", "primary_doctrine": "unset",
+        "field_status": {"name": "generated_suggestion", "domain": "unset",
+                         "primary_doctrine": "unset",
                          "sacred_site": "generated"},
     }],
     "places_of_power": [{
@@ -130,9 +131,12 @@ def test_what_the_map_measured_is_never_offered_as_a_description():
                      "realms.territory_share_pct", "cultures.environment"):
         assert measured not in offered, f"{measured} is measured, not authored"
     # Names belong to the sheet next door, which records them against the
-    # name registry so the whole world follows the rename.
-    assert not any(name.endswith(".name") and not name.endswith("ruler.name")
+    # name registry so the whole world follows the rename -- except a
+    # faith's, which the world leaves unnamed, so writing one starts there.
+    assert not any(name.endswith(".name") and name not in {"realms.ruler.name", "religions.name"}
                    for name in offered)
+    assert offered.index("religions.name") == min(
+        i for i, name in enumerate(offered) if name.startswith("religions."))
     # And every status the sheet does show is one it has a word for.
     statuses = _run("""
       return [...new Set(sheet.entities(lore)
@@ -158,7 +162,7 @@ def test_the_blanks_the_generator_left_are_findable_and_counted():
         realm: only.find(e => e.id === 'realm_1').fields.map(f => f.key),
       };
     """)
-    assert result["blanks"] == 15
+    assert result["blanks"] == 16
     assert set(result["culture"]) == {"architecture", "attire", "diet",
                                       "military", "burial", "taboos"}
     assert result["realm"] == ["motto", "ruler.personality", "ruler.secret_motive"]
@@ -380,7 +384,7 @@ def test_four_hundred_blank_towns_do_not_become_the_open_questions():
         order: sheet.KINDS.indexOf('settlements') === sheet.KINDS.length - 1,
       };
     """)
-    assert result["blanks"] == 15, "settlements must not be in this number"
+    assert result["blanks"] == 16, "settlements must not be in this number"
     assert result["tally"][-1] == ["settlements", 4]
     assert result["order"] is True
 
@@ -512,3 +516,38 @@ def test_edits_left_in_another_world_are_saved_into_that_world():
     """)
     assert out["urls"] == ["/api/worlds/w1/lore_overrides"]
     assert out["pending"] == 0
+
+
+def test_a_faith_starts_with_a_name_box_saved_as_a_rename():
+    """The world asks "Faith question for Miyakoku" rather than naming a
+    faith; that question is not a name, so the box starts empty, a typed
+    name is a rename the engine applies everywhere, and an emptied box
+    leaves the name alone rather than clearing it."""
+    from world.lore_override import apply_lore_overrides
+
+    result = _run("""
+      const faith = sheet.entities(lore, {kind: 'religions'})[0];
+      const key = sheet.fieldKey('religions', 'religion_1', 'name');
+      return {
+        first: faith.fields[0].key, value: faith.fields[0].value,
+        patch: sheet.plan(new Map([[key, '  The Ebb  ']])),
+        emptied: sheet.plan(new Map([[key, '']])),
+        merged: sheet.merge({renames: {world: 'Kept', religions: {religion_2: 'Other'}}},
+                            sheet.plan(new Map([[key, 'The Ebb']]))),
+      };
+    """)
+    assert result["first"] == "name" and result["value"] == ""
+    assert result["patch"] == {"renames": {"religions": {"religion_1": "The Ebb"}}}
+    assert result["emptied"] == {}
+    assert result["merged"]["renames"] == {
+        "world": "Kept", "religions": {"religion_2": "Other", "religion_1": "The Ebb"}}
+
+    applied = apply_lore_overrides(json.loads(json.dumps(LORE)), result["patch"])
+    faith = applied["religions"][0]
+    assert faith["name"] == "The Ebb"
+    assert faith["field_status"]["name"] == "author"
+    named = _run(f"""
+      const named = {json.dumps(applied)};
+      return sheet.entities(named, {{kind: 'religions'}})[0].fields[0].value;
+    """)
+    assert named == "The Ebb"

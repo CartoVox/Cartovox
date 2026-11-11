@@ -73,7 +73,14 @@
         { key: 'burial', label: 'How they bury their dead', lines: 3 },
         { key: 'taboos', label: 'What they will not do', lines: 3 },
       ]),
+      /* A faith is the one kind the world leaves unnamed: it asks whether a
+         realm keeps one ("Faith question for …"), so writing one starts with
+         naming it. The name is saved as a rename (`renames.religions`), the
+         way the lineage editor names one, so the question's wording is
+         replaced wherever the world used it. */
       religions: Object.freeze([
+        { key: 'name', label: 'Name', lines: 1, rename: true,
+          placeholder: 'Name this faith' },
         { key: 'primary_doctrine', label: 'Doctrine', lines: 4 },
         { key: 'commandment', label: 'Its commandment', lines: 2 },
         { key: 'domain', label: 'Domain', lines: 1 },
@@ -175,6 +182,13 @@
         at = at[step];
       }
       return at === null || at === undefined ? '' : String(at);
+    }
+
+    /** The text a field's box starts with. A name the world only suggested
+        (an unnamed faith's question) is not a name, so its box starts empty. */
+    function boxValue(entity, field) {
+      if (field?.rename && statusAt(entity, field.key) === 'generated_suggestion') return '';
+      return valueAt(entity, field?.key);
     }
 
     /** What the world says about where a field's text came from. */
@@ -291,7 +305,7 @@
             .map(field => ({
               ...field,
               id: fieldKey(bucket, id, field.key),
-              value: valueAt(entry, field.key),
+              value: boxValue(entry, field),
               status: statusAt(entry, field.key),
             }))
             .filter(field => !blanksOnly || (!field.value && !field.extra));
@@ -347,6 +361,10 @@
       return String(value ?? '') !== String(current ?? '');
     }
 
+    function renameField(bucket, key) {
+      return Boolean((FIELDS[bucket] || []).find(field => field.key === key)?.rename);
+    }
+
     /** Edits as the nested patch the canon engine merges, nesting dotted
         fields (`ruler.name`) the way the engine reads them. */
     function plan(edits) {
@@ -365,6 +383,15 @@
         }
         if (parsed.bucket === 'trade') {
           (patch.trade || (patch.trade = {}))[parsed.key] = String(value ?? '');
+          continue;
+        }
+        // A name is a rename, and a name cannot be cleared: an emptied box
+        // leaves the name as it was.
+        if (renameField(parsed.bucket, parsed.key)) {
+          const name = String(value ?? '').trim();
+          if (!name) continue;
+          const renames = patch.renames || (patch.renames = {});
+          (renames[parsed.bucket] || (renames[parsed.bucket] = {}))[parsed.id] = name;
           continue;
         }
         const bucket = patch[parsed.bucket] || (patch[parsed.bucket] = {});
@@ -505,7 +532,8 @@
         const single = field.lines <= 1;
         const control = single
           ? `<input type="text" value="${escapeHtml(pending)}"
-                    data-describe-field="${escapeHtml(field.id)}"
+                    data-describe-field="${escapeHtml(field.id)}"${field.placeholder
+                      ? ` placeholder="${escapeHtml(field.placeholder)}" data-i18n-attrs="placeholder"` : ''}
                     aria-label="${escapeHtml(field.label)} for ${escapeHtml(entry.name)}">`
           : `<textarea rows="${field.lines}"
                        data-describe-field="${escapeHtml(field.id)}"
@@ -519,8 +547,8 @@
               >${escapeHtml(status)}</span>
             ${control}
           </label>
-          <button type="button" class="btn btn-ghost btn-sm" data-describe-insert-name
-            aria-label="Insert a name into ${escapeHtml(field.label)} for ${escapeHtml(entry.name)}" data-i18n="Insert a name">Insert a name</button>
+          ${field.rename ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-describe-insert-name
+            aria-label="Insert a name into ${escapeHtml(field.label)} for ${escapeHtml(entry.name)}" data-i18n="Insert a name">Insert a name</button>`}
         </div>`;
       }
 
@@ -788,7 +816,8 @@
         const rows = rowsFor(lore(), parsed.bucket, settlements());
         const entry = Array.isArray(rows)
           ? rows.find(row => entityKey(row) === parsed.id) : null;
-        return entry ? valueAt(entry, parsed.key) : '';
+        const field = (FIELDS[parsed.bucket] || []).find(row => row.key === parsed.key);
+        return entry ? boxValue(entry, field || { key: parsed.key }) : '';
       }
 
       function onInput(event) {
