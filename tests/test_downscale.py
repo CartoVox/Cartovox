@@ -545,11 +545,14 @@ def test_a_window_is_drawn_for_the_screen_with_its_rivers_and_coast_as_lines(tmp
     rivers = [path for path in geography["paths"] if path["kind"] == "rivers"]
     coast = [path for path in geography["paths"] if path["kind"] == "coastline"]
     assert len(rivers) == 1 and coast
-    # The river runs along its cells' centres, out to the sea.
+    # The river runs along its row of cells, drawn as the World map draws a
+    # course (swung gently within its cells, its ends on their centres),
+    # out to the sea.
     points = np.array([[float(v) for v in token[1:].split(",")]
                        for token in rivers[0]["d"].split()]) / 7
     # (The summit cell itself is flat, too flat to draw a river on.)
-    assert np.allclose(points[:, 1], 12.5) and points[0, 0] <= 17.5 and points[-1, 0] >= 25
+    assert np.all(np.abs(points[:, 1] - 12.5) < 0.5) and abs(points[0, 1] - 12.5) < 1e-6
+    assert points[0, 0] <= 17.5 and points[-1, 0] >= 25
     assert rivers[0]["width"] > 0.55
 
 
@@ -720,3 +723,40 @@ def test_a_window_holds_the_world_maps_course_down_and_never_up_it():
     assert np.all(np.diff(along) <= 1e-9)
     assert np.all(lowered[np.abs(y + 0.5 - row) > 3 * scale] == 0.0)
     assert ds._course_hold(None, rows, columns, width, scale, shape, 0.0) is None
+
+
+def test_a_windows_small_stream_is_drawn_as_a_course_not_a_stair_of_cells():
+    # A stream routed across the cells at a shallow angle steps east four
+    # times, then north-east... Corner-cut, it was drawn as runs square and diagonal to
+    # the grid, joined by small wiggles; drawn by the World map's course
+    # model it bends gently, its ends on their cells' centres.
+    height, width = 40, 60
+    rows = np.round(30 - 0.2 * np.arange(4, 56)).astype(int)
+    cols = np.arange(4, 56)
+    cells = rows * width + cols
+    receiver = np.full(height * width, -1, dtype=np.int64)
+    receiver[cells[:-1]] = cells[1:]
+    rivers = np.zeros((height, width), dtype=bool)
+    rivers[rows, cols] = True
+    flow = np.zeros((height, width))
+    flow[rows, cols] = np.linspace(500.0, 2000.0, cols.size)
+    elevation = 400.0 - 4.0 * np.indices((height, width))[1] + 0.0
+    result = {"is_river": rivers, "receiver": receiver.reshape(height, width),
+              "flow_accumulation_km2": flow, "land": np.ones((height, width), dtype=bool),
+              "elevation": elevation, "km_per_cell": 7.0, "extent": [10.0, 5.0, 20.0, 27.5]}
+    lines = ds.river_lines(result)
+    assert len(lines) == 1
+    points = lines[0]["points"]
+    assert np.allclose(points[0], (cols[0] + 0.5, rows[0] + 0.5))
+    assert np.allclose(points[-1], (cols[-1] + 0.5, rows[-1] + 0.5))
+    along = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))))
+    at = np.arange(0.0, along[-1], 0.5)
+    sampled = np.column_stack((np.interp(at, along, points[:, 0]),
+                               np.interp(at, along, points[:, 1])))
+    heading = np.degrees(np.arctan2(*np.diff(sampled, axis=0).T[::-1]))
+    square = np.abs(((heading + 22.5) % 45.0) - 22.5) < 3.0
+    assert square.mean() < 0.3, square.mean()      # corner-cut: 0.61
+    # Never more than a cell off the stream's own cells.
+    off = np.hypot(sampled[:, None, 0] - (cols + 0.5)[None, :],
+                   sampled[:, None, 1] - (rows + 0.5)[None, :]).min(axis=1)
+    assert off.max() < 1.0

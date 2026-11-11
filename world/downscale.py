@@ -115,7 +115,9 @@ import numpy as np
 #: 22 (11 November 2026): a window holds the World map's drawn river courses
 #: (``_course_hold``) as a region's tiles do: its erosion and routing follow
 #: them, and its tributaries are its own.
-SCHEMA_VERSION = 22
+#: 23: a window's rivers are drawn by the World map's course model
+#: (``_window_courses``), not as corner-cut chains of cells.
+SCHEMA_VERSION = 23
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -1870,12 +1872,14 @@ def drawn_rivers(result: Mapping[str, Any]) -> Optional[np.ndarray]:
 
 
 def river_lines(result: Mapping[str, Any], threshold_km2: float = 0.0) -> list:
-    """A window's rivers as lines through its fine cells' centres, each run
-    from a source or a confluence to the next confluence or its mouth, with
-    the flow at its foot. Smoothed by corner cutting, so a river is a curve
-    and not a stair of cells; its ends stay where they were, but a mouth,
-    which ran on to the centre of its sea cell, stops at the drawn coast and
-    meets it square on (world/river_display.py).
+    """A window's rivers as lines along its fine cells, each run from a
+    source or a confluence to the next confluence or its mouth, with the
+    flow at its foot. Each is drawn by the World map's course model
+    (``_window_courses``): corner cutting alone left a small stream as runs
+    square and diagonal to the grid joined by wiggles a cell long. Its ends
+    stay on their cells' centres, but a mouth, which ran on to the centre
+    of its sea cell, stops at the drawn coast and meets it square on
+    (world/river_display.py).
 
     ``threshold_km2`` leaves out the channels draining less, so a river is
     drawn from where it has gathered that much (``window_geography``)."""
@@ -1903,7 +1907,7 @@ def river_lines(result: Mapping[str, Any], threshold_km2: float = 0.0) -> list:
     joins = below[(below >= 0)]
     joins = joins[river[joins]]
     upstream = np.bincount(joins, minlength=river.size)
-    lines = []
+    chains = []
     for start in cells[upstream[cells] != 1]:
         chain = [int(start)]
         current = int(start)
@@ -1915,23 +1919,59 @@ def river_lines(result: Mapping[str, Any], threshold_km2: float = 0.0) -> list:
             if not river[following] or upstream[following] != 1:
                 break
             current = following
-        if len(chain) < 2:
-            continue
-        points = np.column_stack((np.array(chain) % width + 0.5,
-                                  np.array(chain) // width + 0.5)).astype(float)
-        for _ in range(2):
-            if len(points) < 3:
-                break
-            middle = np.empty((2 * (len(points) - 1), 2))
-            middle[0::2] = 0.75 * points[:-1] + 0.25 * points[1:]
-            middle[1::2] = 0.25 * points[:-1] + 0.75 * points[1:]
-            points = np.vstack((points[:1], middle, points[-1:]))
+        if len(chain) >= 2:
+            chains.append(chain)
+    courses = _window_courses(result, chains, flow, width, height)
+    lines = []
+    for chain, course in zip(chains, courses):
+        if course is None:
+            points = np.column_stack((np.array(chain) % width + 0.5,
+                                      np.array(chain) // width + 0.5)).astype(float)
+            for _ in range(2):
+                if len(points) < 3:
+                    break
+                middle = np.empty((2 * (len(points) - 1), 2))
+                middle[0::2] = 0.75 * points[:-1] + 0.25 * points[1:]
+                middle[1::2] = 0.25 * points[:-1] + 0.75 * points[1:]
+                points = np.vstack((points[:1], middle, points[-1:]))
+        else:
+            points = course
         foot = chain[-1] if river[chain[-1]] else chain[-2]
         mouth = not land.reshape(-1)[chain[-1]]
         if is_sea is not None and (mouth or bool(is_sea(points[-1:])[0])):
             points = meet_the_sea(points, is_sea, 1.0, mouth=mouth)
         lines.append({"points": points, "flow_km2": float(flow[foot])})
     return lines
+
+
+def _window_courses(result, chains, flow, width: int, height: int) -> list:
+    """Each chain of a window's river cells (``river_lines``) drawn by the
+    World map's course model (world/river_course.py): eased through its
+    cells and swung across even ground, joining its river square, as the
+    World map draws its rivers. None for a chain it gave no course."""
+    from .river_course import courses_for_reaches
+    first = {chain[0]: k for k, chain in enumerate(chains)}
+    reaches = []
+    for k, chain in enumerate(chains):
+        reaches.append({"id": k, "path": np.asarray(chain, dtype=np.int64),
+                        "downstream_reach": first.get(chain[-1], -1),
+                        "upstream_reaches": [],
+                        "mean_discharge_m3s": float(flow[chain[-2]])})
+    for k, reach in enumerate(reaches):
+        if reach["downstream_reach"] >= 0:
+            reaches[reach["downstream_reach"]]["upstream_reaches"].append(k)
+    km = float(result.get("km_per_cell") or 1.0)
+    north, south = (result.get("extent") or result.get("bounds") or (0.0, 0.0))[:2]
+    lat = np.linspace(float(north), float(south), height + 1)
+    lat = 0.5 * (lat[:-1] + lat[1:])
+    dlon = np.broadcast_to((km * np.cos(np.deg2rad(lat)))[:, None], (height, width))
+    lake = result.get("lake")
+    courses_for_reaches(reaches, width, height, land=np.asarray(result["land"], dtype=bool),
+                        lake=None if lake is None else np.asarray(lake, dtype=bool),
+                        elevation=np.asarray(result["elevation"], dtype=float),
+                        dlon_km=dlon, dlat_km=km)
+    return [None if reach.get("geometry_xy") is None else np.asarray(reach["geometry_xy"], float)
+            for reach in reaches]
 
 
 def window_geography(result: Mapping[str, Any], pixels=None) -> Dict[str, Any]:
