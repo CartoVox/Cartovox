@@ -501,7 +501,8 @@ class _World:
         """The author's lore, read once however many dossiers are built."""
         try:
             from .lore_scope import catalog
-            return catalog(self.dir)["entries"]
+            # With each page's text: "Mentioned in your lore" reads it.
+            return catalog(self.dir, text=True)["entries"]
         except Exception:  # noqa: BLE001 - lore that cannot be read must not cost a dossier
             return []
 
@@ -2556,6 +2557,81 @@ def _books_section(world: _World, dossier: Dict[str, Any]) -> Optional[Dict[str,
     return _section("books", Text("In your books"), facts)
 
 
+#: How many of the author's pages "Mentioned in your lore" lists, and how
+#: much of the sentence that names the entry it quotes.
+MENTION_LIMIT = 12
+MENTION_EXCERPT = 220
+
+
+def _mention_names(dossier: Mapping[str, Any]) -> List[str]:
+    """The names a page may call this entry by: its own, and without "The "."""
+    name = " ".join(str(dossier.get("name") or "").split())
+    names = [name] if len(name) >= 3 else []
+    if name.casefold().startswith("the ") and len(name) >= 8:
+        names.append(name[4:])
+    return names
+
+
+def _mention_sentence(text: str, pattern: "re.Pattern[str]") -> Optional[str]:
+    """The sentence of ``text`` that names the entry, links read as words."""
+    body = re.sub(r"^---\n.*?\n---\n", "", text, flags=re.S)
+    for paragraph in body.split("\n\n"):
+        if paragraph.lstrip().startswith("#"):
+            continue
+        plain = " ".join(_clean_markdown_links(paragraph).split())
+        match = pattern.search(plain)
+        if not match:
+            continue
+        starts = [m.end() for m in re.finditer(r"[.!?]\s+", plain[:match.start()])]
+        start = starts[-1] if starts else 0
+        stop = re.search(r"[.!?](\s|$)", plain[match.end():])
+        sentence = plain[start:match.end() + (stop.end() if stop else len(plain))].strip()
+        if len(sentence) > MENTION_EXCERPT:
+            sentence = sentence[:MENTION_EXCERPT].rsplit(" ", 1)[0] + "…"
+        return sentence
+    return None
+
+
+def _mentioned_section(world: _World, dossier: Dict[str, Any],
+                       filed: Iterable[str]) -> Optional[Dict[str, Any]]:
+    """The author's pages that name this entry without being filed to it.
+
+    A backlink, as Obsidian and Kanka keep one: a note about a trade war that
+    names a town is part of that town's story even though it was filed to the
+    realm. Pages already listed under "Your lore that applies here", and the
+    entry's own page, are left out.
+    """
+    names = _mention_names(dossier)
+    if not names or not world.author_lore:
+        return None
+    pattern = re.compile(r"(?<![\w'’])(?:" + "|".join(re.escape(name) for name in names)
+                         + r")(?![\w'’])", re.I)
+    skip = {str(dossier.get("id") or ""), *filed}
+    items = []
+    for row in world.author_lore:
+        if row.get("id") in skip:
+            continue
+        text = str(row.get("text") or "")
+        if not any(name.casefold() in text.casefold() for name in names):
+            continue
+        sentence = _mention_sentence(text, pattern)
+        if not sentence:
+            continue
+        items.append({"kind": "lore", "id": row["id"], "name": row["title"],
+                      "title": f"{row['title']} ({str(row.get('category_label') or '').lower()})",
+                      "text": sentence})
+        if len(items) >= MENTION_LIMIT:
+            break
+    if not items:
+        return None
+    for item in items:
+        dossier["related"].append({"id": item["id"], "name": item["name"], "kind": "lore",
+                                   "relation": Text("mentions it")})
+    return _section("mentioned", Text("Mentioned in your lore"),
+                    items=[{key: item[key] for key in ("kind", "id", "title", "text")} for item in items],
+                    status=AUTHORED)
+
+
 def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
     dossier["sections"].insert(0, _imported_section(world, dossier))
     # The author's lore filed as applying to this entry, or to the whole
@@ -2567,6 +2643,8 @@ def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
     for row in (scoped or {}).get("entries") or []:
         dossier["related"].append({"id": row["id"], "name": row["name"], "kind": "lore",
                                    "relation": str(row["category"]).lower()})
+    filed = [row["id"] for row in (scoped or {}).get("entries") or []]
+    dossier["sections"].insert(2, _mentioned_section(world, dossier, filed))
     dossier["sections"].append(_books_section(world, dossier))
     dossier["sections"] = [row for row in dossier["sections"] if row]
     dossier["related"] = _uniq(dossier["related"])

@@ -201,3 +201,30 @@ def test_a_realms_history_survives_a_rebuild_and_reaches_every_page(world):
     assert history["status"] == "authored"
     # A generated world without it is unchanged: no history key at all.
     assert "history" not in apply_lore_overrides(generated, {})["realms"][0]
+
+
+def test_a_dossier_lists_the_authors_pages_that_mention_it(world):
+    """Backlinks: a note that names a realm without being filed to it is
+    listed on the realm's dossier, quoting the sentence that names it; a page
+    filed to the realm stays under "Your lore that applies here" alone."""
+    from world.gazetteer import build_gazetteer_entry
+    first = build_gazetteer_entry(str(world), "realms:C1")["name"]
+    second = build_gazetteer_entry(str(world), "realms:C2")["name"]
+    church = f"# The Lantern Church\n\nIts chapels stand in {first}.\n"
+    imported(world, [source("church.md", church)],
+             {"1": {"type": "faith", "coordinates": False, "scope": {"entries": ["realms:C1"]}}})
+    overrides = get_lore_overrides(str(world))
+    overrides["notes"] = {"war": f"# The salt war\n\nNobody won. The fleets of [[{second}]] burned the "
+                                 f"pans at dawn. Then came the rain.",
+                          "dull": "# Weather\n\nIt rained."}
+    save_lore_overrides(str(world), overrides)
+    reapply_to_world(str(world))
+
+    realm = build_gazetteer_entry(str(world), "realms:C2")
+    section = next(row for row in realm["sections"] if row["id"] == "mentioned")
+    assert [item["title"] for item in section["items"]] == ["The salt war (note)"]
+    assert section["items"][0]["text"] == f"The fleets of {second} burned the pans at dawn."
+    assert any(row["relation"] == "mentions it" for row in realm["related"])
+    own = build_gazetteer_entry(str(world), "realms:C1")
+    assert not any(row["id"] == "mentioned" for row in own["sections"])
+    assert next(row for row in own["sections"] if row["id"] == "lore")
