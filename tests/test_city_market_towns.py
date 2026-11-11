@@ -211,3 +211,27 @@ out(rows);
     # the foot of each bridge; round both banks it is one circuit.
     assert one['runs'] >= 1 and one['wetPoints'] == 0 and one['bridgeGates'] == one['bridges'] >= 1, one
     assert both['runs'] == 0 and both['bridgeGates'] == 0, both
+
+
+def test_a_desert_towns_houses_are_roofed_flat():
+    result = run("""
+const rows={};
+for(const biome of ['desert','temperate']){
+ const recipe=recipeFor(3000,{seed:106});
+ Object.assign(recipe.settlement,{biome,temperature:biome==='desert'?28:12});
+ const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1')),roofs=chunk.enums['buildings.roof'],kinds=chunk.enums['buildings.kind'];
+ let houses=0,flat=0,churches=0,flatChurches=0;
+ for(let i=0;i<chunk.buildings.count;i++){
+  const roof=roofs[chunk.buildings.roof[i]],kind=kinds[chunk.buildings.kind[i]];
+  if(kind==='house'){houses++;if(roof==='flat')flat++;}
+  if(kind==='church'){churches++;if(roof==='flat')flatChurches++;}
+ }
+ rows[biome]={houses,flat,churches,flatChurches};
+}
+out(rows);
+""", timeout=300)
+    # The dry lands roof their houses flat; a church keeps its own roof, and a town in a
+    # temperate land is gabled as before.
+    assert result['desert']['flat'] == result['desert']['houses'] > 100, result
+    assert result['desert']['flatChurches'] == 0 and result['desert']['churches'] >= 1, result
+    assert result['temperate']['flat'] == 0, result

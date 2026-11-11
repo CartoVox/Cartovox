@@ -365,7 +365,16 @@ function codeFor(chunk,key,value){
  * lot, roof, angle}). `kind(b)` and `storeys(b)` name each building's kind and height.
  * Serials are given in this order, so the same fabric is always the same bytes.
  */
-export function chunkFrom(district,origin,{streets,blocks,lots,buildings,props=[]},{kind,storeys}){
+/* The roof a building takes in a town's climate: in the desert every house, hall and
+   barn is roofed flat (a terrace behind a low parapet), as the dry lands build; a church
+   or a castle keeps its own. Before, a desert city of 20,000 was gabled in tile like a
+   town in the rain. */
+export function roofFor(recipe){
+ if(recipe?.settlement?.biome!=='desert')return null;
+ return b=>b.church||b.castle||b.abbey||b.kind==='stall'?b.roof||'gable':'flat';
+}
+
+export function chunkFrom(district,origin,{streets,blocks,lots,buildings,props=[]},{kind,storeys,roof=null}){
  const chunk=emptyChunk(district,origin);
  // A feature the author locked keeps its serial (`serial`); the rest are numbered in order
  // round them, so no two share one.
@@ -408,7 +417,7 @@ export function chunkFrom(district,origin,{streets,blocks,lots,buildings,props=[
    lot:Uint32Array.from(list,b=>lotIndex.get(b.lot)??NONE),
    kind:Uint8Array.from(list,b=>codeFor(chunk,'buildings.kind',b.locked?b.kind:kind(b))),
    storeys:Uint8Array.from(list,b=>b.locked?b.storeys:storeys(b)),
-   roof:Uint8Array.from(list,b=>codeFor(chunk,'buildings.roof',b.roof||'gable')),
+   roof:Uint8Array.from(list,b=>codeFor(chunk,'buildings.roof',!b.locked&&roof?roof(b):b.roof||'gable')),
    material:Uint8Array.from(list,b=>b.material?codeFor(chunk,'buildings.material',b.material):0),angle:Float32Array.from(list,b=>b.angle||0),range_offsets:rangeOffsets,ranges});
  }
  if(props.length){
@@ -883,7 +892,7 @@ export function fillDistrict(spec){
  const bbox=boxOf([...fabric,...streets.map(s=>s.points)]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
  const chunk=chunkFrom(spec.district,origin,{streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings,props:heart},
-  {kind:b=>b.kind||(b.church?'church':BUILDING_KIND[b.ward]||'house'),storeys:b=>b.castle||b.abbey?b.storeys:b.church||b.kind==='barn'?1:STOREYS[b.ward]||1});
+  {kind:b=>b.kind||(b.church?'church':BUILDING_KIND[b.ward]||'house'),storeys:b=>b.castle||b.abbey?b.storeys:b.church||b.kind==='barn'?1:STOREYS[b.ward]||1,roof:roofFor(recipe)});
 
  // The site water the plan stood beside, and water the author drew.
  const water=[];
@@ -1351,7 +1360,7 @@ function fillBounded(spec){
  const fabricBox=boxOf([boundary,...buildings.map(b=>b.ring)]);
  const origin=[Math.round((box.x0+box.x1)/2),Math.round((box.y0+box.y1)/2)];
  const chunk=chunkFrom(spec.district,origin,{streets,blocks,lots,buildings},
-  {kind:b=>b.castle?b.kind:b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.storeys});
+  {kind:b=>b.castle?b.kind:b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.storeys,roof:roofFor(spec.recipe)});
  chunk.extra.push(['buildings.people','u16',people]);
  return {
   chunk,water:[],bridges:[],footprint:boundary,bbox:fabricBox,people:placed,
