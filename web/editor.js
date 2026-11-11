@@ -10505,9 +10505,12 @@ class MapEditor {
           : 'Review and re-simulate this world?',
         description, content: this.rebuildReviewContent(review),
         confirmLabel: editorText('Apply and re-simulate'),
-        // The whole world stays one choice away from a local rebuild.
+        // The whole world stays one choice away from a local rebuild; at a
+        // size where it takes no longer (Sketch), the choice says so.
         alternativeLabel: canRebuildLocally
-          ? localRebuildText('Rebuild the whole world instead') : '',
+          ? localRebuildText(review.plan?.estimate?.whole_as_fast
+            ? 'Rebuild the whole world, just as fast here'
+            : 'Rebuild the whole world instead') : '',
       });
       if (!answer) return;
       rebuildScope = canRebuildLocally && answer !== 'alternative' ? 'local' : 'whole';

@@ -492,6 +492,18 @@ def _with_band(record: Dict[str, Any], kind: Optional[str],
         return {**record, "band": band, "known": band["basis"] == "history",
                 "range_seconds": band["range_seconds"],
                 "text": f"Re-simulating runs the whole cascade again. {band['text']}"}
+    if kind == "local_rebuild":
+        # At Sketch a local rebuild is no faster than a whole one: the maps,
+        # names and lore it makes again everywhere are most of either. The
+        # review says so, and the editor offers the whole rebuild as the
+        # choice that costs nothing more.
+        whole = quote("rebuild", width=width, height=height, atlas=atlas, history=history)
+        if whole is not None and sum(whole["range_seconds"]) <= sum(band["range_seconds"]):
+            from world.ui_text import Text
+            said = Text("A whole rebuild takes about as long at this size ({time}).",
+                        time=whole["range_text"])
+            return {**record, "band": band, "whole_band": whole, "whole_as_fast": True,
+                    "text": f"{record['text']} {band['text']} {said}"}
     return {**record, "band": band, "text": f"{record['text']} {band['text']}"}
 
 

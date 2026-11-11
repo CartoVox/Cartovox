@@ -312,3 +312,15 @@ def test_both_save_paths_are_still_a_single_savez():
             f"{name} has more than one archive write; the drift check needs updating"
         assert "np.savez_compressed(" not in source, \
             f"{name} writes an archive in place; use atomic_savez_compressed"
+
+
+def test_a_local_rebuild_review_says_when_a_whole_one_is_as_fast():
+    """At Sketch a local rebuild takes about as long as a whole one (the maps,
+    names and lore it makes again everywhere are most of either): the review
+    says so and marks the whole rebuild as no slower; at Full it does not."""
+    record = {"known": False, "text": "Rebuilds the area around your edit."}
+    sketch = ep._with_band(dict(record), "local_rebuild", [], width=360, height=180, atlas=False)
+    full = ep._with_band(dict(record), "local_rebuild", [], width=1440, height=720, atlas=False)
+    assert sketch.get("whole_as_fast") is True
+    assert "A whole rebuild takes about as long at this size" in sketch["text"]
+    assert not full.get("whole_as_fast")
