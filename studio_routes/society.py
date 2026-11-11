@@ -87,7 +87,9 @@ def get_town_services(_world_id: str, world_dir: str, query: Query,
     """A settlement's services, named inns and smithies, notables and a roll of townsfolk."""
     from world.town_services import sheet
     try:
-        return JsonResponse(sheet(world_dir, _place(query), roll=_int(query, "roll", 0)))
+        from world.ui_text import sidecars
+        # Each line carries its message, so the sheet is said in the reader's language.
+        return JsonResponse(sidecars(sheet(world_dir, _place(query), roll=_int(query, "roll", 0))))
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
 

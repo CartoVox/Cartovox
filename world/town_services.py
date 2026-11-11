@@ -23,6 +23,8 @@ import os
 import random
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from .ui_text import Text
+
 #: Size words by reference residents, smallest first.
 SIZES = ((100, "hamlet"), (1000, "village"), (5000, "small town"), (15000, "town"),
          (50000, "city"), (math.inf, "great city"))
@@ -86,7 +88,8 @@ ROLES = (("innkeeper", "inns"), ("smith", "smiths"), ("priest", "temples"), ("gu
 
 
 def size_word(people: float) -> str:
-    return next(word for limit, word in SIZES if people < limit)
+    # Said in the reader's language on the sheet (world/ui_text.py).
+    return Text(next(word for limit, word in SIZES if people < limit))
 
 
 def _count(people: float, per: float, least: int = 0) -> int:
@@ -188,25 +191,33 @@ def _services(world_dir: str, place_id: str):
 
     travellers = (1 if seat else 0) + (1 if port else 0) + (1 if capital else 0)
     inns = _count(people, PEOPLE_PER_INN, 1 if people >= 150 else 0) + travellers
-    line("inns", inns, "inns and taverns", f"one to about {PEOPLE_PER_INN:,} people"
-         + (", and more for the travellers a market, a harbour or a court brings" if travellers else ""),
-         one="an inn")
+    # Each line is said in the reader's language on the sheet (world/ui_text.py);
+    # its English is what the downloaded sheet and every test read.
+    def per(count: int, more: str = "", **values) -> Text:
+        key = "one to about {count} people" + more
+        return Text(key, count=f"{count:,}", **values)
+
+    line("inns", inns, Text("inns and taverns"),
+         per(PEOPLE_PER_INN, ", and more for the travellers a market, a harbour or a court brings"
+             if travellers else ""), one=Text("an inn"))
     if people < 150:
-        line("inns", 1, "an alehouse in someone's front room", "too few people for an inn")
+        line("inns", 1, Text("an alehouse in someone's front room"), Text("too few people for an inn"))
     metal = sorted(METALWORK & set(goods))
     smiths = _count(people, PEOPLE_PER_SMITH, 1 if people >= 100 else 0) + (1 if metal else 0)
-    line("smiths", smiths, "smithies", f"one to about {PEOPLE_PER_SMITH:,} people"
-         + (f", and one more for the {', '.join(label(good) for good in metal)} worked here" if metal else ""),
-         one="a smithy")
+    line("smiths", smiths, Text("smithies"),
+         per(PEOPLE_PER_SMITH, ", and one more for the {goods} worked here",
+             goods=", ".join(label(good) for good in metal)) if metal else per(PEOPLE_PER_SMITH),
+         one=Text("a smithy"))
     shrines = _count(people, PEOPLE_PER_SHRINE, 1)
     temples = _count(people, PEOPLE_PER_TEMPLE, 1 if people >= 2000 or capital else 0)
-    faith_name = faith["name"] or "the realm's faith"
-    line("temples", temples, f"temples of {faith_name}", f"one to about {PEOPLE_PER_TEMPLE:,} people"
-         + (", and the realm's own at its seat" if capital else ""), one=f"a temple of {faith_name}")
-    line("shrines", shrines, "wayside shrines and household altars", f"one to about {PEOPLE_PER_SHRINE:,} people",
-         one="a wayside shrine")
-    line("healers", _count(people, PEOPLE_PER_HEALER, 1 if people >= 300 else 0), "healers and herb-wives",
-         f"one to about {PEOPLE_PER_HEALER:,} people", one="a healer")
+    faith_name = faith["name"] or Text("the realm's faith")
+    line("temples", temples, Text("temples of {faith}", faith=faith_name),
+         per(PEOPLE_PER_TEMPLE, ", and the realm's own at its seat" if capital else ""),
+         one=Text("a temple of {faith}", faith=faith_name))
+    line("shrines", shrines, Text("wayside shrines and household altars"), per(PEOPLE_PER_SHRINE),
+         one=Text("a wayside shrine"))
+    line("healers", _count(people, PEOPLE_PER_HEALER, 1 if people >= 300 else 0), Text("healers and herb-wives"),
+         per(PEOPLE_PER_HEALER), one=Text("a healer"))
     guilds = []
     if people >= GUILD_FROM:
         seen = set()
@@ -217,32 +228,37 @@ def _services(world_dir: str, place_id: str):
             seen.add(guild)
             guilds.append({"good": good, "good_label": label(good), "trade": trade, "name": f"Guild of {guild}"})
         guilds = guilds[:MAX_GUILDS]
-    line("guilds", len(guilds), "guilds", f"a town of {GUILD_FROM:,} or more people has a guild for each good it makes",
-         one="a guild",
+    line("guilds", len(guilds), Text("guilds"),
+         Text("a town of {count} or more people has a guild for each good it makes", count=f"{GUILD_FROM:,}"),
+         one=Text("a guild"),
          names=[row["name"] for row in guilds])
     if capital:
-        line("watch", 1, "the realm's garrison and palace guard", "the realm's seat")
+        line("watch", 1, Text("the realm's garrison and palace guard"), Text("the realm's seat"))
     elif people >= 2000:
-        line("watch", 1, "a town watch and a small garrison", "a town of 2,000 or more people")
+        line("watch", 1, Text("a town watch and a small garrison"),
+             Text("a town of {count} or more people", count="2,000"))
     else:
-        line("watch", 1, "a reeve and whoever can carry a spear", "too small for a standing watch")
+        line("watch", 1, Text("a reeve and whoever can carry a spear"), Text("too small for a standing watch"))
     if seat:
-        towns = len(((market.get("provenance") or {}).get("scope") or {}).get("settlements") or [])
-        line("market", 1, f"the {market.get('tier') or 'market'} of {market.get('name')}",
-             f"the market seat for {max(0, towns - 1)} {'town' if towns == 2 else 'towns'} around it")
+        towns = max(0, len(((market.get("provenance") or {}).get("scope") or {}).get("settlements") or []) - 1)
+        tier = market.get("tier")
+        line("market", 1, Text("the {tier} of {market}", tier=tier, market=market.get("name")) if tier
+             else Text("the market of {market}", market=market.get("name")),
+             Text("the market seat for one town around it") if towns == 1
+             else Text("the market seat for {count} towns around it", count=towns))
     elif market:
-        line("market", 1, f"a weekly market; bulk goods go to {market.get('name')}",
-             "it trades at a market elsewhere")
+        line("market", 1, Text("a weekly market; bulk goods go to {market}", market=market.get("name")),
+             Text("it trades at a market elsewhere"))
     if port:
-        line("harbour", 1, "a harbour, with chandlers and a harbourmaster", "a port")
+        line("harbour", 1, Text("a harbour, with chandlers and a harbourmaster"), Text("a port"))
         if {"timber", "lumber", "hardwoods"} & set(goods):
-            line("harbour", 1, "shipwrights", "a port with timber of its own")
+            line("harbour", 1, Text("shipwrights"), Text("a port with timber of its own"))
     if people >= 2000:
-        line("scribes", _count(people, 5000, 1), "scribes and notaries", "a town of 2,000 or more people",
-             one="a scribe and notary")
+        line("scribes", _count(people, 5000, 1), Text("scribes and notaries"),
+             Text("a town of {count} or more people", count="2,000"), one=Text("a scribe and notary"))
     if seat and people >= 3000:
-        line("money", _count(people, 10000, 1), "moneychangers", "a market seat of 3,000 or more people",
-             one="a moneychanger")
+        line("money", _count(people, 10000, 1), Text("moneychangers"),
+             Text("a market seat of {count} or more people", count="3,000"), one=Text("a moneychanger"))
     return {
         "schema_version": 1, "id": place_id, "name": row.get("name") or place_id,
         "people": int(round(people)), "people_source": source, "size": size_word(people),
@@ -252,8 +268,8 @@ def _services(world_dir: str, place_id: str):
                                    if market else None),
         "goods": [{"id": good, "label": label(good)} for good in goods],
         "guilds": guilds, "services": lines,
-        "caveat": "Rules of thumb for an author, read from the town's reference size, its goods and its place; "
-                  "not a census or a modelled economy.",
+        "caveat": Text("Rules of thumb for an author, read from the town's reference size, its goods and its "
+                       "place; not a census or a modelled economy."),
     }, summary, lore, realm
 
 

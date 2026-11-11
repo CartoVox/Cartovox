@@ -75,7 +75,9 @@
 
   function render() {
     const body = node('town-services-body');
-    const sheet = view?.sheet;
+    // The server sends each line with its message (world/ui_text.py): said
+    // here in the reader's language, English as it came.
+    const sheet = view?.sheet && sayAll(view.sheet);
     if (!body || !sheet) return;
     const line = row => `<tr><td class="society-num">${row.count > 1 ? escape(row.count) : ''}</td>
       <td>${escape(sayAll(row.what))}${row.names?.length ? `<br><span class="side-note">${escape(row.names.join(', '))}</span>` : ''}</td>

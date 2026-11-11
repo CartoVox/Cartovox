@@ -70,3 +70,16 @@ def test_an_unknown_place_is_refused_and_the_markdown_carries_the_sheet(world):
     sheet = town_services.sheet(world, "t1")
     text = town_services.sheet_markdown(sheet)
     assert text.startswith(f"# {sheet['name']}") and "## Notable people" in text and "not a census" in text
+
+
+def test_the_sheet_is_said_in_the_readers_language(world):
+    from world.ui_text import keys, say, sidecars
+    from tests.test_server_text_languages import catalog
+    seat = town_services.services(world, "C1")
+    answer = sidecars(seat)
+    # English as before for the download; every line carries its message.
+    assert all(row["i18n"]["what"] and row["i18n"]["why"] for row in answer["services"])
+    assert keys(answer) <= catalog()
+    inns = next(row for row in seat["services"] if row["kind"] == "inns")
+    assert say(inns["what"], "de") == "Gasthäuser und Schenken"
+    assert say(seat["caveat"], "fr").startswith("Des repères pour l’auteur")
