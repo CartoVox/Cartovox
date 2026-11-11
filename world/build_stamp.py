@@ -75,7 +75,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 161
+GENERATOR_EPOCH = 162
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -514,6 +514,8 @@ GENERATOR_CHANGES = (
      "Authored tongues are always spoken; clusters stay sayable; daughter tongues and native loanwords; y and wh said rightly."),
     (161, "Delta V16",
      "Temperature maps centre on freezing; aridity maps are keyed 0 to 2 with the arid line in the middle."),
+    (162, "Delta V16",
+     "Finer region and continent steps move cell means with their redrawn coast; procedural biomes follow finer ground."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -536,6 +538,7 @@ GROUND_KEEPING_EPOCHS = frozenset({
     158,  # Deep Time continent name suggestions
     160,  # tongues: authored tongues spoken, sayable clusters, daughters
     161,  # temperature and aridity plate keys
+    162,  # finer region and continent coasts move cell means
 })
 
 

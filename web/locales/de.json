@@ -4106,6 +4106,7 @@
     "Finer detail ready": "Feinere Details fertig",
     "Finer detail stopped": "Feinere Details angehalten",
     "Finer maps' sea floors stay within 300 m of the deepest world cell around them; dry hollows no longer pit.": "Der Meeresboden feinerer Karten bleibt höchstens 300 m unter der tiefsten Weltzelle in seiner Umgebung; trockene Senken bekommen keine Gruben mehr.",
+    "Finer region and continent steps move cell means with their redrawn coast; procedural biomes follow finer ground.": "Feinere Stufen von Regionen und Kontinenten verschieben Zellmittel mit ihrer neu gezeichneten Küste; prozedurale Biome folgen dem feineren Gelände.",
     "Finer seasonal sampling and the full numeric record.": "Feinere jahreszeitliche Abtastung und die vollständigen Zahlenwerte.",
     "Finest": "Feinste",
     "Finest detail is coming for this place…": "Feinste Details für diesen Ort werden erstellt…",

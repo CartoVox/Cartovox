@@ -543,6 +543,14 @@ This note grows as the work lands.
 - Explaining the climate of a place now opens with two plain sentences, such
   as "5 °C colder than the average for its latitude, most of all because of
   its height", before the detailed figures.
+- Describe on a continent or region map now paints every ground word you
+  type, in the order you write them, not just the first. "Volcanic hills
+  round a deep lake" raises volcanic ground, adds hills and cuts the lake.
+- Each area you describe on a continent or region map is also kept as a
+  place with your words as its lore, as described regions on the World map
+  are. It appears on the maps and in the Compendium at the next rebuild. If
+  your words name a kind of magic, such as firelands, it becomes a place of
+  power of that kind.
 
 ## Render Studio
 
@@ -1207,6 +1215,19 @@ This note grows as the work lands.
   the best ground your chosen starting settlement can reach, so the
   strongest places show at the top of the key; the Iron Age map used only
   the palest tenth of its colours before.
+- Region maps no longer show squares of pale shallow sea or of low land
+  along their coasts. Where a finer step redraws the coast, the sea it gains
+  takes the depth of the sea around it and the land takes the height of the
+  land around it, so a small island sits in open water instead of on a flat
+  square shelf.
+- Biomes and natural colour on region maps follow the finer ground as you
+  zoom in, much as Sharpen as I zoom does on the World map. Forests,
+  grassland, bogs and the rest have edges that wind over ridges and hollows
+  rather than following square blocks, and snow, rainfall and temperature
+  shade smoothly.
+- A continent map can export its ground as a 16-bit greyscale heightmap, as
+  region maps already can (Export › Heightmap, 16-bit greyscale PNG). The
+  scale that turns its greys back into metres is stored in the file.
 
 ## Writing, lore and history
 
