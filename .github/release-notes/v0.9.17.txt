@@ -54,6 +54,17 @@ This note grows as the work lands.
   flowing into the sharpened view from beyond it brings its water with it,
   so it no longer starts as a brook at the edge of the view or disappears.
 
+## Speed and memory
+
+- Worlds build faster at every size, with every map and number they save
+  exactly as before: the land's noise, the climate's smoothing, its look-
+  ahead over mountains and its ocean-current tracing, and the sweeps that
+  find lakes and basins for the rivers now run as compiled code, and the
+  search that sizes the continents no longer repeats its distance work.
+- The city builder names a large city's streets and quarters sooner: each
+  request reads the world once instead of three times, and the names'
+  pronunciations are worked out faster.
+
 ## Known limits
 
 - Finer continent detail builds a few tiles at a time: a screenful takes a
