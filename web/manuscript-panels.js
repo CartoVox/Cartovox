@@ -402,6 +402,7 @@
         trim: value('book-map-trim'), page: value('book-map-page'), dpi: value('book-map-dpi'),
         ink: value('book-map-ink'), focus: value('book-map-focus'),
         labels: el('book-map-labels')?.checked !== false, title: book.title || '',
+        borders: el('book-map-borders')?.checked !== false, roads: el('book-map-roads')?.checked === true,
       };
       const lang = globalThis.__atlasInterfaceLanguage?.language?.() || 'en';
       const query = Design.bookMapQuery(choices, currentStyle(),
@@ -430,9 +431,35 @@
       }
     }
 
+    /* The Ground choice gains the world's named continents, once per world
+       (GET …/book-map?continents=1), after its two fixed choices. */
+    let bookMapContinentsFor = '';
+    async function fillBookMapContinents() {
+      const select = el('book-map-focus');
+      const worldId = view.worldId;
+      if (!select || !worldId || bookMapContinentsFor === worldId) return;
+      bookMapContinentsFor = worldId;
+      select.querySelectorAll('option[data-continent]').forEach(option => option.remove());
+      try {
+        const response = await fetch(`/api/worlds/${encodeURIComponent(worldId)}/book-map?continents=1`);
+        const body = response.ok ? await response.json() : {};
+        if (view.worldId !== worldId) return;
+        for (const row of body.continents || []) {
+          const option = document.createElement('option');
+          option.value = row.id;
+          option.dataset.continent = '';
+          option.textContent = row.name;
+          select.append(option);
+        }
+      } catch (_error) {
+        bookMapContinentsFor = '';
+      }
+    }
+
     function renderStyleForm() {
       const section = el(ids.sideStyle);
       if (!section || typeof section.querySelectorAll !== 'function') return;
+      void fillBookMapContinents();
       const style = currentStyle();
       const book = currentBook();
       section.querySelectorAll('[data-style-key]').forEach(control => {

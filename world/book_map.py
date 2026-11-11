@@ -17,6 +17,11 @@ a chosen trim (5 x 8 in, 6 x 9 in, A5 and the other common sizes) at 300 or
 * **Names from the world.** Capitals, regional centres and as many towns as
   fit, the continents, seas and ranges, placed so they do not overlap and
   set with a white halo over the drawing.
+* **Borders and roads**, if asked: the realms' borders as a dash-and-dot
+  line (world/divisions.py ``realm_borders``) and the recorded roads as a
+  fine dashed one (transport_source.json), under the names.
+* **The ground**: the largest continent, any one continent the author picks
+  (:func:`continent_choices`), or all the land.
 * **The furniture** (world/map_furniture.py): the border, a scale bar true at
   the map's centre, a compass and a cartouche with the title.
 
@@ -79,8 +84,26 @@ PAPER = "#ffffff"
 MAX_TITLE = 120
 
 
+#: A continent asked for by its number in the summary's landmasses (L3).
+CONTINENT_FOCUS = re.compile(r"L[1-9][0-9]{0,4}")
+#: Continents smaller than this are not offered for a page of their own.
+CONTINENT_MIN_KM2 = 2.0e5
+#: The most continents the Ground choice lists.
+CONTINENT_CHOICES = 24
+#: The borders' and the roads' strokes, points: width and dash pattern.
+BORDER_STROKE = (0.7, (0, (5.0, 1.6, 1.0, 1.6)))
+ROAD_STROKE = (0.45, (0, (2.4, 1.6)))
+
+
 class BookMapError(ValueError):
     pass
+
+
+def _flag(values: Mapping[str, Any], name: str, default: bool) -> bool:
+    value = values.get(name)
+    if value is None or str(value).strip() == "":
+        return default
+    return str(value).strip().lower() not in ("0", "no", "off", "false")
 
 
 def clean_request(values: Mapping[str, Any]) -> Dict[str, Any]:
@@ -100,13 +123,18 @@ def clean_request(values: Mapping[str, Any]) -> Dict[str, Any]:
         raise BookMapError("dpi is 300 or 600") from exc
     if dpi not in DPIS:
         raise BookMapError("dpi is 300 or 600")
-    labels = str(values.get("labels", "1")).strip().lower() not in ("0", "no", "off", "false")
+    labels = _flag(values, "labels", True)
+    focus = str(values.get("focus") or "continent").strip()
+    if focus.lower() in FOCI:
+        focus = focus.lower()
+    elif not CONTINENT_FOCUS.fullmatch(focus):
+        raise BookMapError(f"focus must be one of {', '.join(FOCI)} or a continent (L1, L2, …)")
     title = " ".join(str(values.get("title") or "").split())[:MAX_TITLE]
     if any(ord(c) < 32 for c in title):
         raise BookMapError("The title must be printable")
     return {"trim": trim, "dpi": dpi, "ink": pick("ink", INKS, "black"),
             "page": pick("page", PAGES, "single"), "labels": labels,
-            "focus": pick("focus", FOCI, "continent"),
+            "focus": focus, "borders": _flag(values, "borders", True), "roads": _flag(values, "roads", False),
             "format": pick("format", tuple(FORMATS), "png"), "title": title,
             "units": pick("units", ("metric", "imperial"), "metric")}
 
@@ -184,13 +212,36 @@ def _span(columns: np.ndarray, width: int) -> Tuple[float, float]:
     return west, east
 
 
+def continent_choices(world_dir: str) -> List[Dict[str, Any]]:
+    """The named continents a book map may be drawn of, largest first:
+    ``{id, name, area_km2}``, the id the request's ``focus`` takes (L3)."""
+    from .manifest import read_json
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    names = ((summary.get("names") or {}).get("continents") or {}) if isinstance(summary, Mapping) else {}
+    rows = [row for row in (summary.get("landmasses") or []) if isinstance(row, Mapping)
+            and row.get("label") is not None and float(row.get("area_km2") or 0) >= CONTINENT_MIN_KM2]
+    rows.sort(key=lambda row: row.get("rank", 1e9))
+    out = []
+    for row in rows:
+        ident = f"L{int(row['label'])}"
+        if names.get(ident):
+            out.append({"id": ident, "name": str(names[ident]),
+                        "area_km2": int(round(float(row.get("area_km2") or 0)))})
+    return out[:CONTINENT_CHOICES]
+
+
 def window(world: _World, focus: str, aspect: float) -> Dict[str, float]:
-    """The ground the map shows: the largest landmass or every land, padded
-    and widened or heightened to the map's own shape."""
-    if focus == "continent" and world.landmass is not None:
-        ranked = [row for row in world.summary.get("landmasses") or [] if isinstance(row, Mapping)]
-        ranked.sort(key=lambda row: row.get("rank", 1e9))
-        label = ranked[0].get("label") if ranked else None
+    """The ground the map shows: the largest landmass, the one asked for
+    (``L3``) or every land, padded and widened or heightened to the map's
+    own shape."""
+    chosen = CONTINENT_FOCUS.fullmatch(str(focus))
+    if (focus == "continent" or chosen) and world.landmass is not None:
+        if chosen:
+            label = int(str(focus)[1:])
+        else:
+            ranked = [row for row in world.summary.get("landmasses") or [] if isinstance(row, Mapping)]
+            ranked.sort(key=lambda row: row.get("rank", 1e9))
+            label = ranked[0].get("label") if ranked else None
         cells = (world.landmass == label) if label is not None else world.land
         if not cells.any():
             cells = world.land
@@ -408,6 +459,48 @@ def _labels(world_dir: str, world: _World, view: Mapping[str, float], ppd: float
     return markers, names
 
 
+def _view_lines(lines: List[List[List[float]]], view: Mapping[str, float]) -> List[np.ndarray]:
+    """Lines of ``[lon, lat]`` in the map's own coordinates: brought round
+    to the side of the date line the map is on, cut where they jump across
+    it, and only those that reach into the map."""
+    k, lon0 = view["k"], view["lon0"]
+    out = []
+    for points in lines:
+        points = np.asarray(points, dtype=float)
+        if points.ndim != 2 or len(points) < 2:
+            continue
+        lon, lat = points[:, 0], points[:, 1]
+        lon = np.where(lon < view["west"], lon + 360.0, np.where(lon > view["east"], lon - 360.0, lon))
+        if not ((lat >= view["south"]) & (lat <= view["north"])
+                & (lon >= view["west"]) & (lon <= view["east"])).any():
+            continue
+        line = np.stack([(lon - lon0) * k, lat], axis=1)
+        jumps = np.nonzero(np.abs(np.diff(lon)) > 90.0)[0] + 1
+        out += [piece for piece in np.split(line, jumps) if len(piece) >= 2]
+    return out
+
+
+def border_lines(world_dir: str) -> List[List[List[float]]]:
+    """The realms' borders on land, as lines of ``[lon, lat]``."""
+    from .divisions import realm_borders
+    return [line for border in realm_borders(world_dir).get("borders") or [] for line in border["lines"]]
+
+
+def road_lines(world_dir: str) -> List[List[List[float]]]:
+    """The recorded roads, cell centre to cell centre, as lines of ``[lon, lat]``."""
+    from .transport_facts import read_transport_source
+    try:
+        source = read_transport_source(world_dir)
+    except (OSError, ValueError):
+        return []
+    if not source:
+        return []
+    width, height = int(source["grid"]["width"]), int(source["grid"]["height"])
+    return [[[(float(col) + 0.5) * 360.0 / width - 180.0, 90.0 - (float(row) + 0.5) * 180.0 / height]
+             for row, col in cells]
+            for cells in (source["settlement"].get("roads") or []) if len(cells) >= 2]
+
+
 def _page(world_dir: str, world: _World, request: Mapping[str, Any], layout: Mapping[str, Any],
           view: Mapping[str, float], offset_in: float, page_w: float, language: str):
     """One figure ``page_w`` inches wide, cut from the sheet ``offset_in``
@@ -485,6 +578,15 @@ def _page(world_dir: str, world: _World, request: Mapping[str, Any], layout: Map
     if segments:
         axes.add_collection(LineCollection(segments, colors=ink, linewidths=widths, capstyle="round",
                                            joinstyle="round", zorder=2.5))
+
+    # The roads, then the realms' borders, over the land and its symbols and
+    # under the names.
+    for wanted, lines, (width, dashes), z in ((request.get("roads"), road_lines, ROAD_STROKE, 3.4),
+                                               (request.get("borders"), border_lines, BORDER_STROKE, 3.5)):
+        drawn = _view_lines(lines(world_dir), view) if wanted else []
+        if drawn:
+            axes.add_collection(LineCollection(drawn, colors=ink, linewidths=width, linestyles=[dashes],
+                                               capstyle="butt", joinstyle="round", zorder=z))
 
     # The land's symbols, back to front.
     for shapes in _symbols(world_dir, view, ppd, request["ink"]):

@@ -62,8 +62,12 @@
       trim, page: choice(choices.page, ['single', 'spread'], 'single'),
       dpi: choice(String(choices.dpi), ['300', '600'], '300'),
       ink: choice(choices.ink, ['black', 'grey'], 'black'),
-      focus: choice(choices.focus, ['continent', 'world'], 'continent'),
+      // The largest continent, all the land, or one continent by its number (L3).
+      focus: /^L[1-9]\d{0,4}$/.test(String(choices.focus || '')) ? String(choices.focus)
+        : choice(choices.focus, ['continent', 'world'], 'continent'),
       labels: choices.labels === false ? '0' : '1',
+      borders: choices.borders === false ? '0' : '1',
+      roads: choices.roads ? '1' : '0',
       ...(choices.title ? { title: String(choices.title).slice(0, 120) } : {}),
       ...extra,
     };

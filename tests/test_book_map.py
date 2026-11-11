@@ -90,6 +90,37 @@ def test_the_window_holds_the_land_at_the_maps_shape(world):
     assert view["west"] <= -90.0 and view["east"] >= 120.0
 
 
+def test_a_continent_of_the_authors_choosing_and_borders_and_roads(world, monkeypatch):
+    request = bm.clean_request({"focus": "L3", "roads": "1"})
+    assert request["focus"] == "L3" and request["borders"] is True and request["roads"] is True
+    assert bm.clean_request({"borders": "0"})["borders"] is False and bm.clean_request({})["roads"] is False
+    with pytest.raises(bm.BookMapError):
+        bm.clean_request({"focus": "Lx"})
+    summary_path = os.path.join(world, "world_summary.json")
+    summary = json.load(open(summary_path, encoding="utf-8")) if os.path.isfile(summary_path) else {}
+    summary["landmasses"] = [{"label": 2, "rank": 1, "area_km2": 9e6}, {"label": 5, "rank": 2, "area_km2": 3e6},
+                             {"label": 7, "rank": 3, "area_km2": 1e3}]
+    summary.setdefault("names", {})["continents"] = {"L2": "Westmark", "L5": "Isles", "L7": "Speck"}
+    with open(summary_path, "w", encoding="utf-8") as handle:
+        json.dump(summary, handle)
+    # Named, large enough for a page, largest first.
+    assert [row["id"] for row in bm.continent_choices(world)] == ["L2", "L5"]
+    from studio_routes.book_map import get_book_map
+    assert get_book_map("w1", world, {"continents": ["1"]}, {}).body["continents"][0]["name"] == "Westmark"
+    # A line across the date line is cut there, not drawn back across the map.
+    view = {"west": 150.0, "east": 210.0, "south": -10.0, "north": 10.0, "lon0": 180.0, "k": 1.0}
+    pieces = bm._view_lines([[[170.0, 0.0], [179.0, 0.0], [-179.0, 0.0], [-170.0, 0.0]]], view)
+    assert len(pieces) == 1 and pieces[0][:, 0].tolist() == [-10.0, -1.0, 1.0, 10.0]
+    # The borders and roads are drawn when asked, and left off when not.
+    across = [[[float(lon), lon / 6.0] for lon in range(-80, 111, 10)]]
+    monkeypatch.setattr(bm, "border_lines", lambda _world: across)
+    monkeypatch.setattr(bm, "road_lines", lambda _world: across)
+    plain = bm.render(world, bm.clean_request({"focus": "world", "labels": "0", "borders": "0"}))
+    bordered = bm.render(world, bm.clean_request({"focus": "world", "labels": "0"}))
+    roads = bm.render(world, bm.clean_request({"focus": "world", "labels": "0", "borders": "0", "roads": "1"}))
+    assert len({plain, bordered, roads}) == 3
+
+
 def test_the_route_answers_files_and_saves(world):
     from studio_routes.book_map import get_book_map
     png = get_book_map("w1", world, {"trim": ["5x8"]}, {})
