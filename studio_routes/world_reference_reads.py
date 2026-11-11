@@ -221,10 +221,14 @@ def get_reading(_world_id: str, world_dir: str, query: Query,
 def get_cartographer_packs(world_id: str, world_dir: str, _query: Query,
                            _params: Mapping[str, str]) -> JsonResponse:
     from world.cartographer_packs import build_cartographer_packs
+    from world.manifest import shared_reads
     from world.map_catalog import build_map_catalog
 
-    return JsonResponse(build_cartographer_packs(
-        build_map_catalog(world_id, world_dir)))
+    # The whole catalogue again, as GET maps reads it: inside shared_reads
+    # its readers parse world_summary.json once, not 25 times (1.0 -> 0.4 s).
+    with shared_reads():
+        return JsonResponse(build_cartographer_packs(
+            build_map_catalog(world_id, world_dir)))
 
 
 def get_health(_world_id: str, world_dir: str, _query: Query,

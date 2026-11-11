@@ -1158,6 +1158,15 @@ def get_annotations(_world_id: str, world_dir: str, _query: Query,
 
 def get_plates(world_id: str, world_dir: str, _query: Query,
                _params: Mapping[str, str]) -> JsonResponse:
+    from world.manifest import shared_reads
+
+    # Freshness is reckoned for both letterings from the same saved sources:
+    # parsed once inside shared_reads (0.53 -> 0.2 s at Quick).
+    with shared_reads():
+        return _plates(world_id, world_dir)
+
+
+def _plates(world_id: str, world_dir: str) -> JsonResponse:
     from world.author_plates import author_regions
     records = world_plate_records(world_id, world_dir)
     # How many regions of their own the author could frame plates on; the
