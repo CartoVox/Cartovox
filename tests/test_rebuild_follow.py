@@ -405,3 +405,36 @@ def test_prose_in_chapters_codex_pages_and_notes_follows_its_place(tmp_path, mon
 def test_a_world_without_links_is_not_indexed(tmp_path):
     (tmp_path / "lore_overrides.json").write_text(json.dumps({"notes": {"a": "No links."}}))
     assert not follow.has_links(str(tmp_path))
+
+
+def test_plain_mentions_of_a_far_moved_or_vanished_place_go_to_the_rebuild_review(tmp_path):
+    """F-7: a chapter's plain words cannot follow a place, so they are listed."""
+    from world.manuscript.books import create_book, create_chapter
+    world = str(tmp_path)
+    before = {"cities": {"t1": [10.5, 20.5], "t2": [-5.5, 40.5], "t3": [30.5, -60.5], "t4": [0.5, 0.5]}}
+    after = {"cities": {"t1": [15.5, 20.5], "t2": [-5.5, 40.5], "t4": [1.5, 0.5]}}
+    pairs = {"cities": {"t1": "t1", "t2": "t2", "t4": "t4"}}
+    anchors = follow.Anchors(pairs, before, after, cell_km=CELL_KM, radius_km=6371.0)
+    names = {"t1": "Saltmere", "t2": "Eastmere", "t3": "The Varn", "t4": "Brindle"}
+    places = follow.changed_places(anchors, lambda _bucket, ident: names[ident])
+    # Saltmere moved five cells; The Varn is gone; Eastmere stayed and
+    # Brindle moved one cell, as a sculpt moves any town near it.
+    assert [(row["name"], row["fate"]) for row in places] == [("Saltmere", "moved"), ("The Varn", "gone")]
+    assert 500 < places[0]["km"] < 600
+    create_book(world, "Road")
+    create_chapter(world, "Road", "One", markdown=(
+        "The boats reached Saltmere at dusk. Saltmere slept.\n"
+        "They forded the Varn, and [[Saltmere]] was behind them.\n"
+        "Brindle and Eastmere are fine. `Saltmere` in code is not prose.\n"))
+    create_chapter(world, "Road", "Two", markdown="Only [[The Varn]] here, linked.\n")
+    rows = follow.plain_mentions(world, places)
+    assert [(row["name"], row["chapter"], row["count"]) for row in rows] == [
+        ("Saltmere", "One", 2), ("The Varn", "One", 1)]
+    assert rows[0]["owner"] == "Road — One" and rows[0]["book"] == "Road"
+    assert rows[0]["excerpt"] == "The boats reached Saltmere at dusk."
+    assert rows[1]["fate"] == "gone" and "forded the Varn" in rows[1]["excerpt"]
+    follow.write_mentions(world, rows)
+    assert follow.read_mentions(world) == rows
+    # The next rebuild's review replaces this one's; with nothing to check, it is gone.
+    follow.write_mentions(world, [])
+    assert follow.read_mentions(world) == [] and not (tmp_path / follow.MENTIONS_FILE).exists()

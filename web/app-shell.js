@@ -261,6 +261,24 @@
         return window.AtlasHelpers.trackWork(task, options);
       }
 
+      /* A chapter the rebuild review's Mentions to check names ("book/chapter"),
+         opened in the Write workspace. */
+      async function openBookChapter(reference) {
+        const [book, chapter] = String(reference || '').split('/');
+        const worldId = state.activeWorldId;
+        await services.workspaceAssets.ensure('manuscript');
+        const manuscript = services.manuscriptDomain;
+        if (state.activeWorldId !== worldId || !await manuscript.flush()) return false;
+        if (!await manuscript.load({ force: true }) || state.activeWorldId !== worldId) return false;
+        if (!await manuscript.openChapter(book, chapter) || state.activeWorldId !== worldId) {
+          announceInteraction('failed', 'The chapter did not open',
+            'It may have been renamed or removed since the rebuild.');
+          return false;
+        }
+        await switchTab('manuscript');
+        return true;
+      }
+
       function setupDelegatedActions() {
         const activate = (event) => {
           const control = event.target?.closest?.('[data-ui-action]');
@@ -421,6 +439,10 @@
               break;
             case 'restore-entry':
               services.codexContentDomain.restoreReleasedEntry(control.dataset.entityId);
+              break;
+            case 'open-book-chapter':
+              openBookChapter(control.dataset.entityId)
+                .catch(error => console.error('Opening the chapter failed:', error));
               break;
             case 'open-world':
               actions.loadWorldIntoStudio(control.dataset.worldId, { control, fresh: true });

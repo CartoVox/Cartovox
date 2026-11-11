@@ -40,7 +40,7 @@
   const SAFE_URL_SCHEME = /^(https?:|mailto:|#)/i;
   const MARKDOWN_WIKI_LINK_PREFIX = '#atlas-wikilink-';
   const MARKDOWN_ACTION_LINK_PREFIX = '#atlas-action-';
-  const TRUSTED_CODEX_ACTIONS = new Set(['apply-name-batch', 'lock-name', 'restore-name', 'restore-entry', 'name-meaning', 'name-since', 'name-by-meaning']);
+  const TRUSTED_CODEX_ACTIONS = new Set(['apply-name-batch', 'lock-name', 'restore-name', 'restore-entry', 'open-book-chapter', 'name-meaning', 'name-since', 'name-by-meaning']);
 
   function isSafeMarkdownHref(value) {
     const href = String(value || '').trim();

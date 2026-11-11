@@ -3383,6 +3383,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
             atomic_write_json(f"{o}/world_summary.json", stats)
     if places_before is not None and follow_pairs is not None:
         _follow_prose_links(ctx, places_before, follow_pairs, named)
+    if follow_pairs is not None:
+        _list_plain_mentions(ctx)
 
     actual_name = (named or {}).get("world", f"World {seed}")
     abs_lat = np.abs(grid.lat2d_deg)
@@ -3858,6 +3860,8 @@ def _follow_marks_and_regions(ctx: SimpleNamespace, sim: SimpleNamespace,
     try:
         anchors = follow.Anchors(pairs, before, name_sites, cell_km=math.pi * radius / grid.h,
                                  radius_km=radius)
+        # Read by the rebuild review's mentions once the world is written.
+        ctx.changed_places = follow.changed_places(anchors, old_name)
         marks = follow.follow_marks(out_dir, anchors, write=write)
         for name, what in (("regional_projects.json", "regional projects"),
                            ("historical_map.json", "the Chronicle"), ("campaigns.json", "campaigns"),
@@ -3906,6 +3910,25 @@ def _follow_prose_links(ctx: SimpleNamespace, places_before: Mapping[str, Any],
              f"{', '.join(places[:8])}" + (" …" if len(places) > 8 else ""))
         continuity.write_released(out_dir, {"previous": continuity.read_released(out_dir),
                                             "released_names": [], "released_entries": rows}, named)
+
+
+def _list_plain_mentions(ctx: SimpleNamespace) -> None:
+    """Chapters that name a moved or vanished place in plain words go to the rebuild review.
+
+    After the commit point, like the links; a failure is said and stepped over.
+    """
+    from . import rebuild_follow as follow
+    try:
+        rows = follow.plain_mentions(ctx.out_dir, getattr(ctx, "changed_places", None) or [])
+        follow.write_mentions(ctx.out_dir, rows)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        ctx.step(f"  your chapters were not read for places this rebuild moved: {type(exc).__name__}: {exc}")
+        return
+    if rows:
+        places = list(dict.fromkeys(row["name"] for row in rows))
+        ctx.step(f"  {len(rows)} chapter mention(s) of a place this rebuild moved or did not find "
+                 f"are listed under Mentions to check: {', '.join(places[:8])}"
+                 + (" …" if len(places) > 8 else ""))
 
 
 def _finish_generation(ctx: SimpleNamespace, stats: Dict[str, Any],

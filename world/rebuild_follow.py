@@ -25,6 +25,12 @@ author work were still left where the place used to be:
   *Released in a rebuild*, except that a natural region's number is taken
   out of it, since the number now belongs to another region and the World
   panel resolves a region's link by its number (:func:`follow_links`).
+* **Plain mentions.** A chapter that names a settlement or place of power
+  in plain words, with no link to follow, cannot be rewritten: whether
+  "the harbour of Saltmere" still holds once Saltmere stands 300 km inland,
+  or is gone, is the author's to judge. Each chapter's mentions of a place
+  the rebuild moved a long way or did not find are listed for the rebuild
+  review, *Mentions to check* (:func:`plain_mentions`).
 
 Each pass writes only what changed: a rebuild that moved nothing leaves
 every file as it was.
@@ -52,6 +58,12 @@ ANCHOR_BUCKETS = ("cities", "powers")
 GROUND_CHANGE_M = 1.0
 #: How many place names a regional note spells out before saying "and N more".
 NOTE_NAMES = 4
+#: A place moved further than this, in cells, has moved for the story too: a
+#: sculpt moves most disturbed towns by a cell, which no sentence notices.
+MOVED_MENTION_CELLS = 2.0
+#: The rebuild review's list of plain mentions, one row per place and chapter.
+MENTIONS_FILE = "rebuild_mentions.json"
+MAX_MENTIONS = 200
 
 
 def _read(path: str) -> Any:
@@ -85,6 +97,7 @@ class Anchors:
     def __init__(self, pairs: Mapping[str, Mapping[str, str]], before: Mapping[str, Any],
                  after: Mapping[str, Any], *, cell_km: float, radius_km: float):
         self.radius = float(radius_km)
+        self.cell_km = float(cell_km)
         self.reach = ANCHOR_CELLS * float(cell_km)
         rows = []
         for bucket in ANCHOR_BUCKETS:
@@ -723,6 +736,74 @@ def follow_links(world_dir: str, before: Mapping[str, List[Tuple[str, str, str]]
     followed = [row for row in found if row["fate"] == "follow"]
     gone = [row for row in found if row["fate"] == "gone"]
     return {"followed": followed, "gone": gone, "files": changed_files}
+
+
+def changed_places(anchors: Anchors, old_name: Callable[[str, str], str]) -> List[Dict[str, Any]]:
+    """The point places this rebuild moved a long way or did not find, by the name they had."""
+    rows = []
+    for bucket, old_id, lat, lon, _new_id, target in anchors.rows:
+        name = str(old_name(bucket, old_id) or "").strip()
+        if len(name) < 3:
+            continue
+        if target is None:
+            rows.append({"bucket": bucket, "feature_id": old_id, "name": name, "fate": "gone"})
+            continue
+        km = float(_km(lat, lon, np.array([target[0]]), np.array([target[1]]), anchors.radius)[0])
+        if km > MOVED_MENTION_CELLS * anchors.cell_km:
+            rows.append({"bucket": bucket, "feature_id": old_id, "name": name, "fate": "moved",
+                         "km": round(km)})
+    return rows
+
+
+def plain_mentions(world_dir: str, places: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """Each chapter's first plain mention of each changed place, with a line of it.
+
+    A mention inside a ``[[link]]`` is the link's (:func:`follow_links`); one
+    in code is not prose. Names match whole, as written (a leading article in
+    either case), the way the books' own checks read them.
+    """
+    from .manuscript.removed_places import _CODE, _mentions
+    from .manuscript.continuity_checks import excerpt
+    by_name: Dict[str, Mapping[str, Any]] = {}
+    for place in places:
+        by_name.setdefault(str(place["name"]).casefold(), place)
+    if not by_name:
+        return []
+    names = {key: str(place["name"]) for key, place in by_name.items()}
+    rows: List[Dict[str, Any]] = []
+    for book, chapter, path, owner in _chapters(world_dir):
+        text = _text(path)
+        if not text:
+            continue
+        # Same length, so every position still points into the chapter.
+        prose = LINK.sub(lambda match: " " * len(match.group(0)),
+                         _CODE.sub(lambda match: " " * len(match.group(0)), text))
+        for key, spans in _mentions(names, prose).items():
+            place = by_name[key]
+            rows.append({"bucket": place["bucket"], "feature_id": place["feature_id"],
+                         "name": place["name"], "fate": place["fate"],
+                         **({"km": place["km"]} if "km" in place else {}),
+                         "book": book, "chapter": chapter, "owner": owner, "count": len(spans),
+                         "excerpt": excerpt(text, *spans[0])})
+            if len(rows) >= MAX_MENTIONS:
+                return rows
+    return rows
+
+
+def write_mentions(world_dir: str, rows: List[Dict[str, Any]]) -> None:
+    """The rebuild review's mentions: this rebuild's, replacing the last one's."""
+    path = os.path.join(world_dir, MENTIONS_FILE)
+    if rows:
+        atomic_write_json(path, {"version": 1, "made_at": int(time.time()), "mentions": rows})
+    elif os.path.exists(path):
+        os.unlink(path)
+
+
+def read_mentions(world_dir: str) -> List[Dict[str, Any]]:
+    """The mentions the last rebuild left for the author to check."""
+    value = _read(os.path.join(world_dir, MENTIONS_FILE))
+    rows = value.get("mentions") if isinstance(value, dict) and value.get("version") == 1 else None
+    return [row for row in rows if isinstance(row, dict)][:MAX_MENTIONS] if isinstance(rows, list) else []
 
 
 def released_link_entries(gone: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:

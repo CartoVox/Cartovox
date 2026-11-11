@@ -304,6 +304,10 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     from world.name_reconciliation import released_entries, released_names
     world["released_names"] = released_names(world_dir)
     world["released_entries"] = released_entries(world_dir)
+    # Chapters that name, in plain words, a place the last rebuild moved a
+    # long way or did not find (world/rebuild_follow.py).
+    from world.rebuild_follow import read_mentions
+    world["rebuild_mentions"] = read_mentions(world_dir)
     return JsonResponse(world)
 
 

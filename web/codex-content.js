@@ -921,7 +921,7 @@ ${group.records.length > 40 ? `<p class="name-review-overflow">Showing 40 of ${g
   const selected = reviewName && reviewName.worldId === state.activeWorldId
     ? records.find(record => record.id === reviewName.id) : null;
   const selection = selected ? `<section class="name-review-selection"><h2 data-i18n="From Project review">From Project review</h2>${recordCard(selected)}</section>` : '';
-  const released = releasedNamesSection(world, actionTargets);
+  const released = releasedNamesSection(world, actionTargets) + rebuildMentionsSection(world, actionTargets);
   return `# Naming studio
 
 ${selection}
@@ -1083,6 +1083,42 @@ ${trustedActionLink(actionTargets, {
       ? `${waiting} of your notes ${waiting === 1 ? 'has' : 'have'} no place`
       : 'Notes removed with places the rebuild did not find'}</h2></div>
   </div>
+  <div class="name-studio-grid">${rows.map(card).join('')}</div>
+</section>
+
+`;
+}
+
+// Chapters that name, in plain words, a place the last rebuild moved a long
+// way or did not find (world.rebuild_mentions). A link follows its place; a
+// plain sentence cannot, and only the author can say whether it still holds,
+// so each row quotes the sentence and opens its chapter.
+function rebuildMentionsSection(world, actionTargets) {
+  const rows = Array.isArray(world?.rebuild_mentions) ? world.rebuild_mentions : [];
+  if (!rows.length) return '';
+  const card = row => {
+    const kind = releasedKind(row.bucket);
+    const fate = row.fate === 'moved'
+      ? `The rebuild moved this ${kind} ${Formatting.number(row.km)} km.`
+      : `This ${kind} was not found when the world was rebuilt.`;
+    const times = row.count > 1 ? ` The chapter names it ${Formatting.number(row.count)} times.` : '';
+    return `<article class="name-record released-name">
+<span class="eyebrow">mention · ${escapeHtml(row.owner || row.chapter)}</span>
+<h3>${escapeHtml(row.name)}</h3>
+<p>${escapeHtml(fate + times)}</p>
+<blockquote>${escapeHtml(row.excerpt || '')}</blockquote>
+${trustedActionLink(actionTargets, {
+    uiAction: 'open-book-chapter', entityId: `${row.book}/${row.chapter}`,
+  }, 'Open the chapter', 'btn btn-ghost btn-sm')}
+</article>`;
+  };
+  return `<section class="name-review-dashboard released-names rebuild-mentions">
+  <div class="name-review-heading">
+    <div><span class="eyebrow" data-i18n="Mentions to check">Mentions to check</span><h2>${rows.length === 1
+      ? 'One chapter names a place the rebuild changed'
+      : `${rows.length} chapter mentions of places the rebuild changed`}</h2></div>
+  </div>
+  <p data-i18n="These are plain words, not links, so the rebuild left them as you wrote them. Check that each still holds.">These are plain words, not links, so the rebuild left them as you wrote them. Check that each still holds.</p>
   <div class="name-studio-grid">${rows.map(card).join('')}</div>
 </section>
 
