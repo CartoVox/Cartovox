@@ -181,14 +181,75 @@ def _deposit_key(world_dir: str) -> str:
         if name == "world_summary.json":
             continue
         parts.append(f"{name}:{stat_stamp(os.path.join(world_dir, name))}")
-    summary = _read_json(os.path.join(world_dir, "world_summary.json")) or {}
+    parts.append(_saved_summary_parts(world_dir)["key"])
+    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+
+
+def ground_key(world_dir: str) -> str:
+    """Everything :func:`read` and the saved routes read from a world's
+    folder, as one key: the deposits' inputs (the grid, the settings, the
+    routes, the tongues) and the summary's parts. Equal keys, equal readings."""
+    return _deposit_key(os.path.abspath(world_dir))
+
+
+#: What the ground reading takes from each world's saved summary
+#: (``_summary_parts``), by the summary's file stamp: path -> (stamp, parts).
+_SUMMARY_PARTS: Dict[str, Tuple[tuple, Dict[str, Any]]] = {}
+
+
+def _summary_parts(summary: Mapping[str, Any]) -> Dict[str, Any]:
+    """The only parts of a world summary the ground reading depends on: the
+    settlements' places, which the deposits are placed near, and the cities'
+    and languages' names, which the deposits and ``Namer`` name things from.
+    ``key`` is all three as text, the deposits' cache key."""
     names = summary.get("names") or {}
     places = [[row.get("lat"), row.get("lon")] for key in ("cradles", "secondary_centres", "towns",
                                                            "villages", "settlements")
               for row in summary.get(key) or [] if isinstance(row, Mapping)]
-    parts.append(json.dumps([places, names.get("cities"), names.get("languages")],
-                            sort_keys=True, default=str))
-    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+    parts = {"cities": names.get("cities"), "languages": names.get("languages")}
+    parts["key"] = json.dumps([places, parts["cities"], parts["languages"]], sort_keys=True, default=str)
+    return parts
+
+
+def _saved_summary_parts(world_dir: str) -> Dict[str, Any]:
+    """``_summary_parts`` of the summary on disk, parsed only when its file
+    stamp is not the one last read or written (``summary_written``). Every
+    lore save rewrites the 10 MB summary, and the deposits' key and the
+    namer each parsed it again for these few parts."""
+    from .freshness import stat_stamp
+    path = os.path.join(os.path.abspath(world_dir), "world_summary.json")
+    stamp = stat_stamp(path)
+    held = _SUMMARY_PARTS.get(path)
+    if held and held[0] == stamp:
+        return held[1]
+    parts = _summary_parts(_read_json(path) or {})
+    _remember_summary(path, stamp, parts)
+    return parts
+
+
+def _remember_summary(path: str, stamp: tuple, parts: Dict[str, Any]) -> None:
+    _SUMMARY_PARTS.pop(path, None)
+    _SUMMARY_PARTS[path] = (stamp, parts)
+    if len(_SUMMARY_PARTS) > 8:
+        _SUMMARY_PARTS.pop(next(iter(_SUMMARY_PARTS)))
+
+
+def summary_written(world_dir: str, summary: Mapping[str, Any]) -> None:
+    """Say that world_summary.json was just written from ``summary``, so the
+    next ground reading takes its parts from it rather than parsing the file.
+
+    The parts go through JSON as the file did, so they are what a parse of
+    the file gives. Call it only straight after writing the file.
+    """
+    from .freshness import stat_stamp
+    path = os.path.join(os.path.abspath(world_dir), "world_summary.json")
+    names = summary.get("names") or {}
+    written = {key: [{"lat": row.get("lat"), "lon": row.get("lon")} for row in summary.get(key) or []
+                     if isinstance(row, Mapping)]
+               for key in ("cradles", "secondary_centres", "towns", "villages", "settlements")}
+    written["names"] = {"cities": names.get("cities"), "languages": names.get("languages")}
+    written = json.loads(json.dumps(written, ensure_ascii=False, default=str))
+    _remember_summary(path, stat_stamp(path), _summary_parts(written))
 
 
 def _minerals(world_dir: str, *, strict: bool = False) -> Optional[Dict[str, list]]:
@@ -308,8 +369,7 @@ class Namer:
     def __init__(self, world_dir: Optional[str], seed: int):
         self.seed = int(seed)
         self.languages: Dict[str, Any] = {}
-        summary = (_read_json(os.path.join(world_dir, "world_summary.json")) or {}) if world_dir else {}
-        names = summary.get("names") or {}
+        names = _saved_summary_parts(world_dir) if world_dir else {}
         self.families = dict(names.get("languages") or {})
         self.taken = {str(v).casefold() for v in (names.get("cities") or {}).values()}
         self.specs: Dict[str, Any] = {}

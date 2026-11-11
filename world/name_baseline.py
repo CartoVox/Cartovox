@@ -48,8 +48,35 @@ def publish(directory, generated_names, names_used):
     })
 
 
+#: The last verdicts, by the three files' stamps: directory -> (stamps,
+#: pickled verdict). Every lore save inspected the baseline, reading and
+#: hashing its three files (2.5 MB on a Sketch world) though none changed.
+_VERDICTS = {}
+
+
 def inspect(directory):
-    """Read-only evidence; legacy snapshots must not be certified by guessing."""
+    """Read-only evidence; legacy snapshots must not be certified by guessing.
+
+    Kept by the three files' stamps (size, modification and change times,
+    inode): writing any of them, or replacing it, changes its change time,
+    so a kept verdict is never one for other bytes."""
+    import pickle
+    from .freshness import stat_stamp
+    root = str(Path(directory).absolute())
+    stamps = tuple(stat_stamp(Path(root) / name) for name in (FILE, NAMES, LORE))
+    stamps += tuple(Path(root, name).is_symlink() for name in (FILE, NAMES, LORE))
+    held = _VERDICTS.get(root)
+    if held is not None and held[0] == stamps:
+        return pickle.loads(held[1])
+    verdict = _inspect(directory)
+    _VERDICTS.pop(root, None)
+    _VERDICTS[root] = (stamps, pickle.dumps(verdict, protocol=5))
+    while len(_VERDICTS) > 8:
+        _VERDICTS.pop(next(iter(_VERDICTS)))
+    return verdict
+
+
+def _inspect(directory):
     if not (Path(directory) / FILE).exists() and not (Path(directory) / FILE).is_symlink():
         return {"status": "missing", "message":
                 "No generation baseline was captured. Registry fallbacks are unverified; build a new comparison to capture fresh evidence."}

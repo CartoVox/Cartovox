@@ -135,14 +135,42 @@ def settings_for(world_dir: str, overrides: Any) -> Dict[str, Any]:
     Reading it must retain that depth and size rather than replace its data.
     """
     settings = dict(overrides) if isinstance(overrides, Mapping) else {}
-    saved = read(world_dir) or {}
-    first = provinces.read(world_dir) or {}
-    settings.setdefault("depth", clean_depth(saved.get("world_depth", saved.get("depth", DEFAULT_DEPTH))))
-    settings.setdefault("size", first.get("size") or saved.get("size") or "balanced")
+    saved = _saved_settings(world_dir)
+    settings.setdefault("depth", saved["depth"])
+    settings.setdefault("size", saved["size"])
     if ((not isinstance(overrides, Mapping) or "depth" not in overrides)
-            and "realm_depths" not in settings and saved.get("realm_depths")):
+            and "realm_depths" not in settings and saved["realm_depths"]):
         settings["realm_depths"] = dict(saved["realm_depths"])
     return settings
+
+
+#: What ``settings_for`` reads from each world's saved divisions and
+#: provinces, by the two files' stamps. Every read of the lore overrides
+#: asks for it, six times in a lore save, and each parsed both files whole.
+_SETTINGS: Dict[str, Tuple[tuple, Dict[str, Any]]] = {}
+
+
+def _saved_settings(world_dir: str) -> Dict[str, Any]:
+    from .freshness import stat_stamp
+    root = os.path.abspath(world_dir)
+    stamps = tuple(stat_stamp(os.path.join(root, name)) for name in (FILE, provinces.FILE))
+    # Without the files the divisions may be held in memory (``HELD``),
+    # which no stamp follows: read them afresh.
+    kept = all(stamp[0] not in ("missing", "unreadable") for stamp in stamps)
+    held = _SETTINGS.get(root) if kept else None
+    if held is not None and held[0] == stamps:
+        return held[1]
+    saved = read(world_dir) or {}
+    first = provinces.read(world_dir) or {}
+    facts = {"depth": clean_depth(saved.get("world_depth", saved.get("depth", DEFAULT_DEPTH))),
+             "size": first.get("size") or saved.get("size") or "balanced",
+             "realm_depths": copy.deepcopy(saved.get("realm_depths"))}
+    if kept:
+        _SETTINGS.pop(root, None)
+        _SETTINGS[root] = (stamps, facts)
+        while len(_SETTINGS) > 8:
+            _SETTINGS.pop(next(iter(_SETTINGS)))
+    return facts
 
 
 def realm_depths_of(overrides: Any) -> Dict[str, int]:

@@ -7,14 +7,17 @@ is asked for (``pack_codex_vault``), so it always carries the author's latest
 notes and a world does not keep a second copy of its vault on disk.
 """
 
+import contextlib
 import json
 import html
 import hashlib
+import io
 import os
 import re
-import shutil
+import threading
+import unicodedata
 import zipfile
-from typing import Dict, Any
+from typing import Any, Dict, Tuple
 from urllib.parse import quote
 
 from .allocator import release_freed_blocks
@@ -26,7 +29,7 @@ from .names import resolve_hearth_display_names
 from .government_reading import markdown_lines as government_markdown_lines
 from .physiography import region_details
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
-from .windows_safe import remove_tree, replace_file, replacing, windows_safe_name
+from .windows_safe import replace_file, replacing, windows_safe_name
 
 
 def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any]) -> str:
@@ -47,9 +50,173 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     generated_dir = os.path.join(codex_dir, "_generated")
     # Only the explicitly generated namespace may be replaced.  Never widen
     # this target to ``codex_dir``: that directory belongs to the author.
-    if os.path.isdir(generated_dir):
-        remove_tree(generated_dir)
-    os.makedirs(generated_dir, exist_ok=True)
+    # It is drawn over in place: each page is written only where its text
+    # changed (``_page``), and whatever this build did not write is taken
+    # away after it (``_take_away_unwritten``), which leaves the folder as
+    # emptying it first did.
+    _build.written, _build.made = set(), set()
+    try:
+        _draw_vault(out_dir, lore, stats, presentation, codex_dir, generated_dir)
+    finally:
+        _build.written = _build.made = None
+
+    # 13b. A page filed under another name than its own (a realm called Aux
+    #      is "Aux (realm)"): every link to it points at its file. Before the
+    #      author's vault edits, which were made on the pages as linked.
+    relink_folder(generated_dir, renamed_pages(generated_dir))
+
+    # 14. Edits the author made to these pages in Obsidian and brought back
+    #     (world/vault_sync.py), laid on the pages just drawn. Last, so every
+    #     page they may touch exists.
+    from .vault_sync import apply_page_edits
+    apply_page_edits(out_dir)
+
+    # 15. The author's own lore by category, and the lore of the whole world
+    #     on the Overview (world/lore_scope.py). Nothing is written for a
+    #     world with none, which is every world as it is generated.
+    from .lore_scope import write_vault_index
+    write_vault_index(out_dir)
+
+    # 10. Save JSON database
+    _write_lore(os.path.join(out_dir, "world_lore.json"), lore)
+
+    # 11. Worlds built before the vault was packed on request kept a zipped
+    #     second copy beside the folder. It is stale from here on.
+    legacy_zip = os.path.join(out_dir, LEGACY_VAULT_ZIP)
+    if os.path.isfile(legacy_zip):
+        os.remove(legacy_zip)
+
+    # The pages and the lore file were built as large strings, freed now; on
+    # macOS they stay resident until released (world/allocator.py).
+    release_freed_blocks()
+    return codex_dir
+
+
+#: The pages one build of the vault wrote (``_page``, ``_copy_media``) and
+#: the folders it made (``_folder``), so that it can take away the rest.
+_build = threading.local()
+
+
+def _note_written(path: str) -> None:
+    written = getattr(_build, "written", None)
+    if written is not None:
+        written.add(os.path.abspath(path))
+
+
+def _folder(path: str) -> None:
+    """``os.makedirs`` for a folder of the generated vault."""
+    os.makedirs(path, exist_ok=True)
+    made = getattr(_build, "made", None)
+    if made is not None:
+        made.add(os.path.abspath(path))
+
+
+@contextlib.contextmanager
+def _page(path: str):
+    """A generated page, written only when its text is not already the file's.
+
+    Every lore save draws the whole vault again, a thousand pages on a
+    Sketch world, and nearly all come out as they were: reading one back
+    is cheaper than deleting and writing it, and the pages that did not
+    change keep their file stamps.
+    """
+    buffer = io.StringIO()
+    yield buffer
+    text = buffer.getvalue()
+    _note_written(path)
+    # Read as written: "\n" is the platform's line ending in the file.
+    expected = text if os.linesep == "\n" else text.replace("\n", os.linesep)
+    try:
+        with open(path, encoding="utf-8", newline="") as handle:
+            if handle.read() == expected:
+                return
+    except (OSError, UnicodeDecodeError):
+        pass
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+#: The division pages (world/division_pages.py) are written and filed alike.
+vault_page = _page
+vault_folder = _folder
+
+
+def _copy_media(source: str, target: str) -> Tuple[int, str]:
+    """``shutil.copyfile`` unless ``target`` already holds those bytes;
+    returns their length and SHA-256.
+
+    A copy this process made or found equal is not read again while
+    neither file's stamp has moved since (``_MEDIA``)."""
+    from .freshness import stat_stamp
+    _note_written(target)
+    stamps = (stat_stamp(source), stat_stamp(target))
+    held = _MEDIA.get(os.path.abspath(target))
+    if held is not None and held[0] == stamps:
+        return held[1]
+    with open(source, "rb") as handle:
+        data = handle.read()
+    same = False
+    try:
+        if os.path.getsize(target) == len(data):
+            with open(target, "rb") as handle:
+                same = handle.read() == data
+    except OSError:
+        pass
+    if not same:
+        with open(target, "wb") as handle:
+            handle.write(data)
+    found = (len(data), hashlib.sha256(data).hexdigest())
+    _MEDIA.pop(os.path.abspath(target), None)
+    _MEDIA[os.path.abspath(target)] = ((stat_stamp(source), stat_stamp(target)), found)
+    while len(_MEDIA) > 512:
+        _MEDIA.pop(next(iter(_MEDIA)))
+    return found
+
+
+#: Vault media last copied or found equal: target -> ((source stamp,
+#: target stamp), (bytes, sha256)).
+_MEDIA: Dict[str, Tuple[tuple, Tuple[int, str]]] = {}
+
+
+def _page_key(path: str) -> str:
+    """A path as a folder that ignores case and Unicode form sees it."""
+    return unicodedata.normalize("NFC", path).casefold()
+
+
+def _take_away_unwritten(generated_dir: str) -> None:
+    """Remove every file this build did not write and every folder it left
+    empty and did not make: the folder as emptying it before the build
+    left it.
+
+    A page whose name changed only in case (a realm "Aux" written over an
+    old "aux.md") is renamed rather than removed where the disk ignores
+    case, since writing it went into the old file.
+    """
+    written, made = _build.written, _build.made
+    folded = {_page_key(path): path for path in written}
+    root = os.path.abspath(generated_dir)
+    for base, _dirs, files in os.walk(root, topdown=False):
+        present = set(files)
+        for name in files:
+            path = os.path.join(base, name)
+            if path in written:
+                continue
+            twin = folded.get(_page_key(path))
+            if twin is not None and os.path.dirname(twin) == base \
+                    and os.path.basename(twin) not in present:
+                interim = path + ".case"
+                os.rename(path, interim)
+                os.rename(interim, twin)
+                continue
+            os.remove(path)
+        if base != root and base not in made and not os.listdir(base):
+            os.rmdir(base)
+
+
+def _draw_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
+                presentation: Dict[str, Any], codex_dir: str, generated_dir: str) -> None:
+    """Every page the generator owns, under ``codex/_generated``."""
+    _folder(generated_dir)
 
     # Subdirectories
     realms_dir = os.path.join(generated_dir, "realms")
@@ -62,7 +229,7 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
 
     for d in (realms_dir, cultures_dir, poi_dir, geo_dir, cities_dir,
               lands_dir):
-        os.makedirs(d, exist_ok=True)
+        _folder(d)
 
     world_name = lore.get("world_name", "The Realm")
     culture_pages = _culture_page_targets(lore.get("cultures", []))
@@ -185,36 +352,8 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     _write_novel_scaffold(novels_dir, world_name, lore)
     _ensure_continuity_log(codex_dir)
 
-    # 13b. A page filed under another name than its own (a realm called Aux
-    #      is "Aux (realm)"): every link to it points at its file. Before the
-    #      author's vault edits, which were made on the pages as linked.
-    relink_folder(generated_dir, renamed_pages(generated_dir))
-
-    # 14. Edits the author made to these pages in Obsidian and brought back
-    #     (world/vault_sync.py), laid on the pages just drawn. Last, so every
-    #     page they may touch exists.
-    from .vault_sync import apply_page_edits
-    apply_page_edits(out_dir)
-
-    # 15. The author's own lore by category, and the lore of the whole world
-    #     on the Overview (world/lore_scope.py). Nothing is written for a
-    #     world with none, which is every world as it is generated.
-    from .lore_scope import write_vault_index
-    write_vault_index(out_dir)
-
-    # 10. Save JSON database
-    _write_lore(os.path.join(out_dir, "world_lore.json"), lore)
-
-    # 11. Worlds built before the vault was packed on request kept a zipped
-    #     second copy beside the folder. It is stale from here on.
-    legacy_zip = os.path.join(out_dir, LEGACY_VAULT_ZIP)
-    if os.path.isfile(legacy_zip):
-        os.remove(legacy_zip)
-
-    # The pages and the lore file were built as large strings, freed now; on
-    # macOS they stay resident until released (world/allocator.py).
-    release_freed_blocks()
-    return codex_dir
+    # 13a. What the last build wrote and this one did not.
+    _take_away_unwritten(generated_dir)
 
 
 def _write_lore(path: str, lore: Dict[str, Any]) -> None:
@@ -322,12 +461,10 @@ def _collect_vault_media(out_dir: str, generated_dir: str, stats: dict) -> dict:
             continue
         target_relative = "assets/" + relative
         target = os.path.join(generated_dir, target_relative)
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        shutil.copyfile(source, target)
-        with open(target, "rb") as handle:
-            digest = hashlib.file_digest(handle, "sha256").hexdigest()
+        _folder(os.path.dirname(target))
+        size, digest = _copy_media(source, target)
         media[key] = quote(target_relative, safe="/")
-        records.append({"path": target_relative, "bytes": os.path.getsize(target), "sha256": digest})
+        records.append({"path": target_relative, "bytes": size, "sha256": digest})
     # Each realm's arms (world/heraldry.py), drawn before the vault is.
     for row in [*(stats.get("arms") or []), *(stats.get("flags") or [])]:
         relative = str(row.get("path") or "")
@@ -336,13 +473,11 @@ def _collect_vault_media(out_dir: str, generated_dir: str, stats: dict) -> dict:
             continue
         target_relative = "assets/" + relative
         target = os.path.join(generated_dir, target_relative)
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        shutil.copyfile(source, target)
-        with open(target, "rb") as handle:
-            digest = hashlib.file_digest(handle, "sha256").hexdigest()
+        _folder(os.path.dirname(target))
+        size, digest = _copy_media(source, target)
         media[f"{relative.split('/')[0]}:{row.get('id')}"] = quote(target_relative, safe="/")
-        records.append({"path": target_relative, "bytes": os.path.getsize(target), "sha256": digest})
-    with open(os.path.join(generated_dir, "media-manifest.json"), "w", encoding="utf-8") as handle:
+        records.append({"path": target_relative, "bytes": size, "sha256": digest})
+    with _page(os.path.join(generated_dir, "media-manifest.json")) as handle:
         json.dump({"schema_version": 1, "media": records, "not_included": missing}, handle, indent=2)
     lines = ["# Maps and city plans", "",
              "This vault includes the available relief and biome maps and the city plans linked from its city pages. "
@@ -353,7 +488,7 @@ def _collect_vault_media(out_dir: str, generated_dir: str, stats: dict) -> dict:
         else:
             lines.extend([f"{title}: not yet rendered.", ""])
     lines.extend(["Media contents and checksums: [manifest](media-manifest.json).", "", "[[Overview]]"])
-    with open(os.path.join(generated_dir, "Maps.md"), "w", encoding="utf-8") as handle:
+    with _page(os.path.join(generated_dir, "Maps.md")) as handle:
         handle.write("\n".join(lines))
     return media
 
@@ -801,7 +936,7 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
         "---",
         "*Generated by CartoVox — Obsidian-ready world Compendium.*"
     ])
-    with open(os.path.join(codex_dir, "Overview.md"), "w", encoding="utf-8") as f:
+    with _page(os.path.join(codex_dir, "Overview.md")) as f:
         f.write("\n".join(lines))
 
 
@@ -834,8 +969,7 @@ def _write_other_polities(codex_dir: str, world_name: str, realms: list,
         cells = [cell.replace("|", "\\|").replace("\n", " ") for cell in cells]
         lines.append("| " + " | ".join(cells) + " |")
     lines.extend(["", "[[Overview]] | [[Timeline]] | [[Trade_and_Economy]]"])
-    with open(os.path.join(codex_dir, "Other_Polities.md"), "w",
-              encoding="utf-8") as handle:
+    with _page(os.path.join(codex_dir, "Other_Polities.md")) as handle:
         handle.write("\n".join(lines))
 
 
@@ -897,8 +1031,7 @@ def _write_author_questions(codex_dir: str, world_name: str,
                 lines.append(
                     f"- **Answer note:** [[Author_Notes#{title}|Write or read the answer]]")
             lines.append("")
-    with open(os.path.join(codex_dir, "Author_Questions.md"), "w",
-              encoding="utf-8") as handle:
+    with _page(os.path.join(codex_dir, "Author_Questions.md")) as handle:
         handle.write("\n".join(lines).rstrip() + "\n")
 
 
@@ -936,7 +1069,7 @@ def _write_timeline(codex_dir: str, world_name: str, timeline: list):
                 lines.append(
                     f"  - **Author decision:** {ev['author_question']}")
         lines.append("")
-    with open(os.path.join(codex_dir, "Timeline.md"), "w", encoding="utf-8") as f:
+    with _page(os.path.join(codex_dir, "Timeline.md")) as f:
         f.write("\n".join(lines))
 
 
@@ -1022,7 +1155,7 @@ def _write_religions(codex_dir: str, world_name: str, religions: list,
                 "> **Author prompt:** What symbol and binding practice make "
                 "this faith recognisable?")
         lines.append("")
-    with open(os.path.join(codex_dir, "Religions.md"), "w", encoding="utf-8") as f:
+    with _page(os.path.join(codex_dir, "Religions.md")) as f:
         f.write("\n".join(lines))
 
 
@@ -1123,7 +1256,7 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
         for fid, entry in town_specialties.items():
             lines.append(f"- **{(cities or {}).get(fid) or entry.get('settlement_name') or fid}** ({fid}): {specialty_line(entry)}")
 
-    with open(os.path.join(codex_dir, "Trade_and_Economy.md"), "w", encoding="utf-8") as f:
+    with _page(os.path.join(codex_dir, "Trade_and_Economy.md")) as f:
         f.write("\n".join(lines))
 
 
@@ -1177,7 +1310,7 @@ def _write_diplomacy(codex_dir: str, world_name: str, lore: dict,
         lines.extend([f"{neutral} further pair{'s are' if neutral != 1 else ' is'} neutral.", ""])
     lines.extend(["---", "[[Overview]] | [[Other_Polities]]" if other_polities
                   else "[[Overview]]"])
-    with open(os.path.join(codex_dir, "Diplomacy.md"), "w", encoding="utf-8") as handle:
+    with _page(os.path.join(codex_dir, "Diplomacy.md")) as handle:
         handle.write("\n".join(lines))
 
 
@@ -1226,7 +1359,7 @@ def _write_story_hooks(codex_dir: str, world_name: str, hooks: list,
             lines.append("")
         lines.append("---")
         lines.append("")
-    with open(os.path.join(codex_dir, "Story_Hooks.md"), "w", encoding="utf-8") as f:
+    with _page(os.path.join(codex_dir, "Story_Hooks.md")) as f:
         f.write("\n".join(lines))
 
 
@@ -1242,7 +1375,7 @@ def _write_lineages_file(folder: str, data: Dict[str, Any]):
             if row.get("description"):
                 lines.append("  " + row["description"].replace("\n", "\n  "))
         lines.append("")
-    with open(os.path.join(folder, "Lineages.md"), "w", encoding="utf-8") as handle:
+    with _page(os.path.join(folder, "Lineages.md")) as handle:
         handle.write("\n".join(lines))
 
 
@@ -1366,7 +1499,7 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
     ])
     stem = page_stem(realm['name'], "realms")
     filename = f"{_unique(stem, taken) if taken is not None else stem}.md"
-    with open(os.path.join(realms_dir, filename), "w", encoding="utf-8") as f:
+    with _page(os.path.join(realms_dir, filename)) as f:
         f.write("\n".join(lines))
 
 
@@ -1480,7 +1613,7 @@ def _write_culture_file(cultures_dir: str, culture: dict, page_target: str,
             "terrain shape daily life, warfare, and burial?")
     lines.extend(["", "---", "[[Overview]] | [[Religions]]"])
     filename = f"{page_stem(page_target, 'cultures')}.md"
-    with open(os.path.join(cultures_dir, filename), "w", encoding="utf-8") as f:
+    with _page(os.path.join(cultures_dir, filename)) as f:
         f.write("\n".join(lines))
 
 
@@ -1531,7 +1664,7 @@ def _write_poi_file(poi_dir: str, poi: dict, taken: set | None = None):
     lines.extend(["", "---", "[[Overview]] | [[Timeline]] | [[Story_Hooks]]"])
     stem = page_stem(poi['name'], "places_of_power")
     filename = f"{_unique(stem, taken) if taken is not None else stem}.md"
-    with open(os.path.join(poi_dir, filename), "w", encoding="utf-8") as f:
+    with _page(os.path.join(poi_dir, filename)) as f:
         f.write("\n".join(lines))
 
 
@@ -1553,7 +1686,7 @@ def _write_geography_files(geo_dir: str, stats: dict, lore: dict):
                      f"{lm.get('area_km2', 0)/1e6:.1f}M km² "
                      f"(Centroid: {lm.get('centroid', '—')})")
 
-    with open(os.path.join(geo_dir, "Continents_and_Ranges.md"), "w", encoding="utf-8") as f:
+    with _page(os.path.join(geo_dir, "Continents_and_Ranges.md")) as f:
         f.write("\n".join(lines))
 
 
@@ -1677,7 +1810,7 @@ def _write_tongues_file(codex_dir: str, world_name: str, stats: Dict[str, Any]):
                              f"{rec.get('say', '—')} |")
             lines.append("")
     lines += ["---", "[[Overview]]"]
-    with open(os.path.join(codex_dir, "Tongues.md"), "w", encoding="utf-8") as f:
+    with _page(os.path.join(codex_dir, "Tongues.md")) as f:
         f.write("\n".join(lines))
 
 
@@ -1804,7 +1937,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
             "---",
             f"[[Overview]]" + (f" | [[{realm}]]" if realm else "") + " | [[Timeline]]",
         ]
-        with open(_path(name, i + 1), "w", encoding="utf-8") as f:
+        with _page(_path(name, i + 1)) as f:
             f.write("\n".join(lines))
 
     # Most realms are seated in a regional centre or a town, not a founding
@@ -1848,7 +1981,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
             "> *Unwritten — this page is yours.*",
         ])
         lines.extend(["", "---", "[[Overview]]" + (f" | {realm}" if realm else "") + " | [[Timeline]]"])
-        with open(_path(name, i + 100), "w", encoding="utf-8") as f:
+        with _page(_path(name, i + 100)) as f:
             f.write("\n".join(lines))
 
     # A town the author has written about earns a page, and so does a town a
@@ -1884,7 +2017,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         lines.extend(_etymology_block(etymology_for(stats, "cities", tid)))
         lines.extend(_authored_settlement_block(lore, tid))
         lines.extend(["", "---", "[[Overview]]" + (f" | {realm}" if realm else "") + " | [[Timeline]]"])
-        with open(_path(name, i + 1000), "w", encoding="utf-8") as f:
+        with _page(_path(name, i + 1000)) as f:
             f.write("\n".join(lines))
 
 
@@ -1925,8 +2058,7 @@ def _write_lands_index(codex_dir: str, world_name: str, regions: list,
                 lines.append(f"- {target['wiki']}{suffix}")
             lines.append("")
         lines.extend(["---", "[[Overview]]"])
-    with open(os.path.join(codex_dir, "Lands.md"), "w",
-              encoding="utf-8") as handle:
+    with _page(os.path.join(codex_dir, "Lands.md")) as handle:
         handle.write("\n".join(lines).rstrip() + "\n")
 
 
@@ -2069,8 +2201,7 @@ def _write_land_files(lands_dir: str, regions: list,
                 neighbour_lines.append(f"- {neighbour_target['wiki']}")
         lines.extend(neighbour_lines or ["- *No touching natural region is recorded.*"])
         lines.extend(["", "---", "[[Lands]] | [[Overview]]"])
-        with open(os.path.join(lands_dir, target["filename"]), "w",
-                  encoding="utf-8") as handle:
+        with _page(os.path.join(lands_dir, target["filename"])) as handle:
             handle.write("\n".join(lines).rstrip() + "\n")
 
 
@@ -2117,7 +2248,7 @@ def _write_author_notes(codex_dir: str, notes: dict, questions: list | None = No
         lines.append("")
         lines.append(_note_body(md) if slug in notes else "*Unanswered — this decision is yours.*")
         lines.append("")
-    with open(os.path.join(codex_dir, "Author_Notes.md"), "w", encoding="utf-8") as f:
+    with _page(os.path.join(codex_dir, "Author_Notes.md")) as f:
         f.write("\n".join(lines))
 
 
@@ -2202,11 +2333,11 @@ def _write_novel_scaffold(novels_dir: str, world_name: str, lore: dict):
         "",
     ]
     codex_root = os.path.dirname(novels_dir)
-    with open(os.path.join(codex_root, "Novel_Series_Bible.md"), "w", encoding="utf-8") as f:
+    with _page(os.path.join(codex_root, "Novel_Series_Bible.md")) as f:
         f.write("\n".join(bible))
 
     template_dir = os.path.join(novels_dir, "_template")
-    os.makedirs(template_dir, exist_ok=True)
+    _folder(template_dir)
 
     plan = [
         "# Novel Plan — Working Title",
@@ -2232,7 +2363,7 @@ def _write_novel_scaffold(novels_dir: str, world_name: str, lore: dict):
         "- [ ] Names come from the correct language family",
         f"- [ ] New canon decisions recorded in [[{CONTINUITY_LOG}]] and `lore_overrides.json`",
     ]
-    with open(os.path.join(template_dir, "Novel_Plan.md"), "w", encoding="utf-8") as f:
+    with _page(os.path.join(template_dir, "Novel_Plan.md")) as f:
         f.write("\n".join(plan))
 
     chars = [
@@ -2254,7 +2385,7 @@ def _write_novel_scaffold(novels_dir: str, world_name: str, lore: dict):
         "## Supporting cast",
         "- ",
     ]
-    with open(os.path.join(template_dir, "Characters.md"), "w", encoding="utf-8") as f:
+    with _page(os.path.join(template_dir, "Characters.md")) as f:
         f.write("\n".join(chars))
 
     beats = [
@@ -2276,5 +2407,5 @@ def _write_novel_scaffold(novels_dir: str, world_name: str, lore: dict):
         "> Keep a travel map: trace the route on the atlas and check it against "
         "roads, sea lanes and realm frontiers.",
     ]
-    with open(os.path.join(template_dir, "Beat_Sheet.md"), "w", encoding="utf-8") as f:
+    with _page(os.path.join(template_dir, "Beat_Sheet.md")) as f:
         f.write("\n".join(beats))

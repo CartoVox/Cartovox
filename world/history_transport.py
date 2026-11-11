@@ -8,6 +8,9 @@ This is a connectivity model, not a traffic, speed or carrying-capacity model.
 from __future__ import annotations
 
 from types import SimpleNamespace
+import hashlib
+import os
+import pickle
 import math
 
 import numpy as np
@@ -37,8 +40,30 @@ def read_routes(world_dir, *, summary=None, shape=None, radius_km=None):
     if radius_km is not None and not math.isclose(float(radius_km), grid["radius_km"], rel_tol=1e-8):
         raise ValueError("History and saved transport planet sizes disagree")
     names = (summary or {}).get("names") or source["names"]
-    return routes_from_settlement(SimpleNamespace(**source["settlement"]), names,
+    # The routes drawn from one saved source and one set of names, kept by
+    # both: every lore save reads the population's routes again, and they
+    # change only when the roads or a town's name does.
+    from .freshness import stat_stamp
+    try:
+        key = (os.path.abspath(str(world_dir)), stat_stamp(os.path.join(world_dir, "transport_source.json")),
+               hashlib.blake2b(pickle.dumps(names, protocol=5), digest_size=24).hexdigest())
+    except (pickle.PicklingError, TypeError, AttributeError):
+        key = None
+    held = _ROUTES.get(key) if key else None
+    if held is not None:
+        return pickle.loads(held)
+    routes = routes_from_settlement(SimpleNamespace(**source["settlement"]), names,
         SimpleNamespace(h=grid["height"], w=grid["width"], radius_km=grid["radius_km"]))
+    if key:
+        _ROUTES.pop(key, None)
+        _ROUTES[key] = pickle.dumps(routes, protocol=5)
+        while len(_ROUTES) > 4:
+            _ROUTES.pop(next(iter(_ROUTES)))
+    return routes
+
+
+#: Routes drawn by :func:`read_routes`, pickled, by world, source stamp and names.
+_ROUTES: dict = {}
 
 
 def routes_from_settlement(settlement, names, grid):

@@ -115,6 +115,7 @@ def write_division_pages(generated_dir: str, world_dir: str, lore: Mapping[str, 
                          stats: Mapping[str, Any], divided: Optional[Mapping[str, Any]] = None) -> int:
     """Write the division pages and their index; returns how many pages.
     ``divided`` is ``vault_divisions`` already read, when the caller has it."""
+    from .codex import vault_folder, vault_page
     from .divisions import plural, term_word
     divided = vault_divisions(world_dir, lore, stats) if divided is None else divided
     rows = divided.get("rows") or []
@@ -141,7 +142,7 @@ def write_division_pages(generated_dir: str, world_dir: str, lore: Mapping[str, 
         return f"[[{name}]]" if fid[:1] in ("C", "s") or fid in described else name
 
     folder = os.path.join(generated_dir, "divisions")
-    os.makedirs(folder, exist_ok=True)
+    vault_folder(folder)
     for row in rows:
         fid = str(row["id"])
         word = term_word(str(row.get("term") or "Province of {}"))
@@ -180,7 +181,7 @@ def write_division_pages(generated_dir: str, world_dir: str, lore: Mapping[str, 
                 lines.append(f"- {division_link(child)} — {int(child.get('area_km2') or 0):,} km², "
                              f"{count} settlement{'' if count == 1 else 's'}")
         lines += ["", "---", "[[Divisions]]" + (f" | [[{realm}]]" if realm else "")]
-        with open(os.path.join(folder, f"{pages[fid]}.md"), "w", encoding="utf-8") as handle:
+        with vault_page(os.path.join(folder, f"{pages[fid]}.md")) as handle:
             handle.write("\n".join(lines))
 
     # The index: each realm's provinces and their first parts; deeper
@@ -199,6 +200,6 @@ def write_division_pages(generated_dir: str, world_dir: str, lore: Mapping[str, 
             for child in sorted(parts.get(str(row["id"])) or [], key=lambda item: -int(item.get("area_km2") or 0)):
                 index.append(f"  - {division_link(child)}")
         index.append("")
-    with open(os.path.join(generated_dir, "Divisions.md"), "w", encoding="utf-8") as handle:
+    with vault_page(os.path.join(generated_dir, "Divisions.md")) as handle:
         handle.write("\n".join(index).rstrip() + "\n")
     return len(rows)

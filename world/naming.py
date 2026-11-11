@@ -15,9 +15,11 @@ import re
 import unicodedata
 import copy
 import hashlib
+import pickle
+import threading
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from .manifest import atomic_write_json, read_json, content_revision
+from .manifest import atomic_write_json, atomic_write_json_if_changed, read_json, content_revision
 from .names import (Language, collision_signature,
                     resolve_hearth_display_names)
 
@@ -837,6 +839,14 @@ def write_name_registry(world_dir: str, named: Dict[str, Any], seed: int, *,
                 if value != (named.get(bucket) or {}).get(key) or entity_id in entities:
                     entities.setdefault(entity_id, {})['selected'] = value
     specs = specs_from_world_dir(world_dir)
+    key = _registry_key(world_dir, named, seed, choices, specs)
+    path = os.path.join(world_dir, REGISTRY_FILE)
+    with _REGISTRIES_LOCK:
+        held = _REGISTRIES.get(os.path.abspath(world_dir))
+    if key is not None and held is not None and held[0] == key:
+        registry = pickle.loads(held[1])
+        atomic_write_json_if_changed(path, registry)
+        return registry
     memo = _alternatives_memo(world_dir, seed, specs)
     with installed_tongues(specs):
         registry = build_name_registry(named, seed, choices, memo=memo)
@@ -846,8 +856,35 @@ def write_name_registry(world_dir: str, named: Dict[str, Any], seed: int, *,
         except OSError:
             pass  # a cache must never cost a save
     offer_past_names(world_dir, registry)
-    atomic_write_json(os.path.join(world_dir, REGISTRY_FILE), registry)
+    atomic_write_json(path, registry)
+    if key is not None:
+        with _REGISTRIES_LOCK:
+            _REGISTRIES.pop(os.path.abspath(world_dir), None)
+            _REGISTRIES[os.path.abspath(world_dir)] = (key, pickle.dumps(registry, protocol=5))
+            while len(_REGISTRIES) > 4:
+                _REGISTRIES.pop(next(iter(_REGISTRIES)))
     return registry
+
+
+#: The registry each world last drew (``write_name_registry``), by a digest of
+#: all it was drawn from. Drawing one compares every pair of major names,
+#: a tenth of a lore save, though a description or a note changes no name.
+_REGISTRIES: Dict[str, Tuple[str, bytes]] = {}
+_REGISTRIES_LOCK = threading.Lock()
+
+
+def _registry_key(world_dir: str, named: Dict[str, Any], seed: int,
+                  choices: Dict[str, Any], specs: Any) -> Optional[str]:
+    """What a registry is drawn from: the names, seed, choices and tongues.
+    None for a world built from a Deep Time era, whose registry also reads
+    its history's names off the map (``offer_past_names``)."""
+    if os.path.lexists(os.path.join(world_dir, FOUNDATION_FILE)):
+        return None
+    try:
+        return hashlib.blake2b(pickle.dumps((named, int(seed), choices, specs), protocol=5),
+                               digest_size=24).hexdigest()
+    except (pickle.PicklingError, TypeError, AttributeError, ValueError):
+        return None
 
 
 #: Where a world built from a Deep Time era keeps what its history held

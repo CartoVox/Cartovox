@@ -40,8 +40,11 @@ outputs through world/economic_facts.py.
 from __future__ import annotations
 
 import copy
+import hashlib
 import math
+import pickle
 import re
+import threading
 import zlib
 from functools import lru_cache, partial
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
@@ -1266,6 +1269,38 @@ def _bronze_paths(made_by: Mapping[str, Tuple[List[str], Any]], places: Mapping[
     return pairs
 
 
+#: The last few readings of the markets from a saved world (``generated``)
+#: and pricings of them (``reckon``), pickled, by a digest of everything each
+#: read. Every lore save read and priced every market again, a third of the
+#: save, though a description, a note or a timeline entry changes neither.
+_MEMO: Dict[str, bytes] = {}
+_MEMO_LIMIT = 6
+_MEMO_LOCK = threading.Lock()
+_ABSENT = "<no market counts>"
+
+
+def _memo_key(*parts: Any) -> str:
+    """A digest of ``parts``. Pickled, not encoded as JSON: 1 and 1.0, a
+    tuple and a list, all key apart, so an equal key is an equal input."""
+    return hashlib.blake2b(pickle.dumps(parts, protocol=5), digest_size=24).hexdigest()
+
+
+def _memo_get(key: str) -> Any:
+    with _MEMO_LOCK:
+        held = _MEMO.get(key)
+    # A fresh copy for every caller: what comes back is changed in place.
+    return None if held is None else pickle.loads(held)
+
+
+def _memo_put(key: str, value: Any) -> None:
+    held = pickle.dumps(value, protocol=5)
+    with _MEMO_LOCK:
+        _MEMO.pop(key, None)
+        _MEMO[key] = held
+        while len(_MEMO) > _MEMO_LIMIT:
+            _MEMO.pop(next(iter(_MEMO)))
+
+
 def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlements: Mapping[str, List[str]],
               names: Optional[Mapping[str, Any]] = None, radius_km: float = 6100.0, *,
               world_dir: Optional[str] = None, ground: Optional[Mapping[str, Any]] = None,
@@ -1279,7 +1314,42 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
     such a reading directly. Without either, from the summary's words alone.
     Prices are left to ``apply``, which reckons them from every market's goods
     once the author's changes are in.
+
+    A reading from a world's folder is kept (``_MEMO``) by everything it
+    reads: the settlements and names handed in, each realm's capital, the
+    counts the lore was written with, and the folder's ground
+    (``goods.ground_key``). The next lore save that changes none of them is
+    handed a copy.
     """
+    key = None
+    if world_dir and ground is None and transport is None:
+        from .goods import ground_key
+        try:
+            key = _memo_key(
+                "generated", MARKET_RULES_VERSION, ground_key(world_dir), bool(strict_ground), float(radius_km),
+                [summary.get(part) for part in ("cradles", "secondary_centres", "towns")],
+                names, None if names else summary.get("names"),
+                [(row.get("id"), row.get("capital")) for row in lore.get("realms") or []],
+                lore.get("market_counts"), realm_settlements)
+        except (pickle.PicklingError, TypeError, AttributeError):
+            key = None
+        held = _memo_get(key) if key else None
+        if held is not None:
+            out, counts = held
+            if counts != _ABSENT and isinstance(lore, dict):
+                lore["market_counts"] = counts
+            return out
+    out = _generated(lore, summary, realm_settlements, names, radius_km, world_dir=world_dir,
+                     ground=ground, transport=transport, strict_ground=strict_ground)
+    if key:
+        _memo_put(key, (out, lore.get("market_counts", _ABSENT) if isinstance(lore, dict) else _ABSENT))
+    return out
+
+
+def _generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlements: Mapping[str, List[str]],
+               names: Optional[Mapping[str, Any]], radius_km: float, *, world_dir: Optional[str],
+               ground: Optional[Mapping[str, Any]], transport: Optional[List[Dict[str, Any]]],
+               strict_ground: bool) -> List[Dict[str, Any]]:
     from .provinces import settlements as all_settlements
     rows = {f"{prefix}{index}": row for prefix, key in (("C", "cradles"), ("s", "secondary_centres"), ("t", "towns"))
             for index, row in enumerate(summary.get(key) or [], 1) if isinstance(row, Mapping)}
@@ -1523,7 +1593,32 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0,
     carried inland (``carried_inland``), is held in no market's goods: every
     market that reaches the town buys it there (``_carried``), its own along
     the road the town's goods come by, and the price says so.
+
+    The fields a reckoning writes are kept (``_MEMO``) by the rows and counts
+    it read, so a lore save that changed no market's goods prices none again.
     """
+    try:
+        key = _memo_key("reckon", MARKET_RULES_VERSION, rows, float(radius_km), held)
+    except (pickle.PicklingError, TypeError, AttributeError):
+        key = None
+    found = _memo_get(key) if key else None
+    if found is None:
+        counts = _reckon(rows, radius_km, held)
+        if key:
+            _memo_put(key, ([{field: row[field] for field in _RECKONED} for row in rows], counts))
+        return counts
+    priced, counts = found
+    for row, fields in zip(rows, priced):
+        row.update(fields)
+    return counts
+
+
+#: What :func:`reckon` writes into every market row, in the order it does.
+_RECKONED = ("prices", "buys", "generated_famous_for", "sells", "staples")
+
+
+def _reckon(rows: List[Dict[str, Any]], radius_km: float,
+            held: Optional[Mapping[str, Any]]) -> Dict[str, int]:
     local = [_local_ways(row, rows, radius_km) for row in rows]
     # Supplies and their makers do not change during a reckoning. Share their
     # ordered lists across buyers, without retaining anything across edits.
