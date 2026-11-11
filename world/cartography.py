@@ -1574,13 +1574,26 @@ def label_identity(record):
     return hashlib.sha256(json.dumps(key, ensure_ascii=True).encode()).hexdigest()[:16]
 
 
-def label_context(source, appearance, width):
-    """Bind edits to both a world and an unchanged saved place identity."""
+def label_context(source, appearance, width, window_cells=None):
+    """Bind edits to both a world and an unchanged saved place identity.
+
+    Given a regional sheet's ``window_cells``, the towns a sheet this size
+    has room to name are chosen among the towns inside it, not the world's
+    most suitable few, most of which a close-up does not show.
+    """
     import os
     from .render_studio import _label_records, label_town_limit
     all_records, _ = _label_records(source)
     density = clean_label_layout(appearance.get("label_layout"))["density"]
-    default, dropped = _label_records(source, label_town_limit(width, density))
+    inside = None
+    if window_cells and float(window_cells[2]) - float(window_cells[0]) < source.columns - 1e-6:
+        x0, y0, x1, y1 = (float(value) for value in window_cells)
+        middle = (x0 + x1) / 2
+
+        def inside(row, column):
+            column += round((middle - column) / source.columns) * source.columns
+            return x0 <= column + CELL_CENTRE <= x1 and y0 <= row + CELL_CENTRE <= y1
+    default, dropped = _label_records(source, label_town_limit(width, density), inside)
     saved = appearance.get("label_edits", {"world": "", "items": []})
     same_world = saved["world"] == os.path.basename(os.path.normpath(source.world_dir))
     edits = {item["id"]: item for item in saved["items"]} if same_world else {}

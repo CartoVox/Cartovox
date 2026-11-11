@@ -899,7 +899,8 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         have["lighting"].update(available=appearance["lighting"]["enabled"],
             reason="" if appearance["lighting"]["enabled"] else "lighting is off",
             source=f"{len(appearance['lighting']['lights'])} authored light sources")
-        edited_records, label_dropped, label_editor = cartography.label_context(source, appearance, width)
+        edited_records, label_dropped, label_editor = cartography.label_context(
+            source, appearance, width, resolve_window(source, window_box)["cells"])
         placed, collisions = place_labels(edited_records, {}, columns=source.columns, rows=source.rows,
             window_cells=resolve_window(source, window_box)["cells"],
             sheet_width=width, sheet_height=height, label_scale=appearance["layer_styles"].get("labels", {}).get("size", 1),
@@ -1952,7 +1953,8 @@ SETTLEMENT_GROUPS = (
 )
 
 
-def _label_records(source: Source, town_limit: Optional[int] = None
+def _label_records(source: Source, town_limit: Optional[int] = None,
+                   inside: Optional[Callable[[float, float], bool]] = None
                    ) -> Tuple[List[Dict[str, Any]], int]:
     """Named places with a position, and how many towns were left off.
 
@@ -1974,6 +1976,10 @@ def _label_records(source: Source, town_limit: Optional[int] = None
         # full list, so ranking before numbering would rename every town.
         numbered = [(f"{prefix}{index}", entry)
                     for index, entry in enumerate(rows, start=1)]
+        if group == "towns" and inside is not None:
+            # A regional sheet's room goes to the towns it shows.
+            numbered = [(feature_id, entry) for feature_id, entry in numbered
+                        if "row" in entry and "col" in entry and inside(*site_cell(entry))]
         if group == "towns" and town_limit is not None and len(numbered) > town_limit:
             numbered.sort(key=lambda item: float(
                 item[1].get("suitability") or 0.0), reverse=True)
@@ -2146,7 +2152,9 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
             candidate = (tx, ty, side, box, clash)
             if first is None:
                 first = candidate
-            if manual or (not clash and box[1] >= 0 and box[3] <= sheet_height):
+            # A regional sheet's edges cut a name as its top and bottom do.
+            inside_x = wraps or (box[0] >= 0 and box[2] <= sheet_width)
+            if manual or (not clash and inside_x and box[1] >= 0 and box[3] <= sheet_height):
                 chosen = candidate
                 break
         if chosen is None and edit.get("force"):
@@ -2167,7 +2175,9 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
     sheet_width = window.plan["resolution"]["width"]
     sheet_height = window.plan["resolution"]["height"]
     if placed is None:
-        records, _dropped, _editor = cartography.label_context(window.source, window.plan["appearance"], sheet_width)
+        records, _dropped, _editor = cartography.label_context(
+            window.source, window.plan["appearance"], sheet_width,
+            (window.plan.get("window") or {}).get("cells"))
         placed, _collided = place_labels(
             records, cache, columns=window.source.columns,
             rows=window.source.rows,

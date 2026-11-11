@@ -242,3 +242,25 @@ def test_a_regional_sheet_draws_only_the_places_inside_it(world):
                                 window_cells=plan["window"]["cells"])
     assert "Harrowmoot" not in {record["name"] for record in placed}
     assert all(0 <= record["x"] <= width for record in placed)
+
+
+def test_a_regional_sheet_names_the_towns_inside_it_within_its_edges(world):
+    """The towns a sheet has room to name are chosen among those it shows, and
+    no name runs off its side edges."""
+    from world import cartography
+
+    source = rs.Source(world)
+    columns, rows = int(source.columns), int(source.rows)
+    c0, c1, r0, r1 = 30, 50, 8, 28
+    box = {"north": 90.0 - r0 / rows * 180.0, "south": 90.0 - r1 / rows * 180.0,
+           "west": -180.0 + c0 / columns * 360.0, "east": -180.0 + c1 / columns * 360.0}
+    plan = rs.plan(world, resolution=512, layers=["labels"], window=box)
+    records, _dropped, _editor = cartography.label_context(
+        source, plan["appearance"], 512, plan["window"]["cells"])
+    towns = [record for record in records if record["id"].startswith("t")]
+    assert towns and all(c0 <= record["column"] + .5 <= c1 for record in towns)
+    width, height = plan["resolution"]["width"], plan["resolution"]["height"]
+    placed, _ = rs.place_labels(records, {}, columns=columns, rows=rows,
+                                sheet_width=width, sheet_height=height,
+                                window_cells=plan["window"]["cells"])
+    assert placed and all(0 <= record["box"][0] and record["box"][2] <= width for record in placed)
