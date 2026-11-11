@@ -3206,6 +3206,13 @@
                       </p>
                     </div>
                     <div class="sculpt-control-grid" id="sculpt-control-grid">
+                      <div class="sculpt-brush-presets" data-sculpt-control="presets" hidden>
+                        <span id="sculpt-brush-presets-title" title="Brushes you saved, with their tool, size, height and settings. Click one to paint with it." data-i18n="Saved brushes" data-i18n-attrs="title">Saved brushes</span>
+                        <div id="sculpt-brush-presets" class="sculpt-brush-preset-list" role="group"
+                             aria-labelledby="sculpt-brush-presets-title"></div>
+                        <button type="button" id="btn-sculpt-save-brush" class="btn btn-ghost btn-sm"
+                                title="Keep this tool with its size, height and settings as a saved brush, on every world" data-i18n="Save this brush" data-i18n-attrs="title">Save this brush</button>
+                      </div>
                       <label class="slider" data-sculpt-control="region" hidden>
                         <span data-i18n="Shape">Shape</span>
                         <select id="editor-region-shape">

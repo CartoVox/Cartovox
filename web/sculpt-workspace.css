@@ -502,3 +502,29 @@
 }
 #sculpt-change-before[aria-pressed="true"] { color: var(--dock-accent-hi); }
 }
+
+/* Saved brushes: a wrapping row of chips over the brush's settings, each a
+   tool with its size and height, and a small remove mark beside it. */
+#editor-toolbar .sculpt-brush-presets {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1);
+  color: var(--ink-3); font-size: var(--text-sm);
+}
+#editor-toolbar .sculpt-brush-preset-list {
+  display: flex; flex-wrap: wrap; gap: var(--space-1);
+}
+#editor-toolbar .sculpt-brush-preset {
+  display: inline-flex; align-items: stretch; max-width: 100%;
+  border: 1px solid var(--dock-line); background: var(--dock-surface);
+}
+#editor-toolbar .sculpt-brush-preset.is-current-tool { border-color: var(--dock-accent-hi); }
+#editor-toolbar .sculpt-brush-preset > button {
+  min-height: 28px; padding: 2px var(--space-2); border: 0; background: transparent;
+  color: var(--dock-ink); font: 500 var(--text-xs)/1.3 var(--sans);
+  white-space: normal; text-align: left; cursor: pointer;
+}
+#editor-toolbar .sculpt-brush-preset > button:hover,
+#editor-toolbar .sculpt-brush-preset > button:focus-visible { color: var(--dock-accent-hi); }
+#editor-toolbar .sculpt-brush-preset > .sculpt-brush-preset-remove {
+  padding-inline: var(--space-1); border-left: 1px solid var(--dock-line); color: var(--ink-3);
+}
+#editor-toolbar #btn-sculpt-save-brush { justify-self: start; }

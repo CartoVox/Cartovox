@@ -165,6 +165,11 @@ STATE_OWNERSHIP = {
         "generation-recipes.js", CLEAR,
         "the Advanced Settings sheet as it stood, so a reload does not put an "
         "author back at preset defaults. " + CREATE_REMEMBERED),
+    "cartovox.sculptBrushPresets.v1": (
+        "editor.js", RETAIN,
+        "the Sculptor brushes an author saved, each a tool with its size, height "
+        "and settings. Authored favourites like named recipes; a reset of the "
+        "app's preferences must not throw them away"),
     "cartovox.renderRecipes.v1": (
         "render-recipes.js", RETAIN,
         "named cartography recipes and each world's last composition. "

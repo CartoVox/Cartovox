@@ -128,6 +128,10 @@ const SCULPT_TOOL_KEYS = Object.freeze({
   w: 'road',
 });
 
+// Saved brushes (editor.js saveBrushPreset): kept for every world.
+const BRUSH_PRESETS_KEY = 'cartovox.sculptBrushPresets.v1';
+const BRUSH_PRESET_LIMIT = 12;
+
 class MapEditor {
   constructor() {
     this._initialized = false;
@@ -653,6 +657,17 @@ class MapEditor {
         this.brushCliffFlip = Boolean(event.target.checked);
         this.brushChanged();
       });
+    this.listen(document.getElementById('btn-sculpt-save-brush'),
+      'click', () => this.saveBrushPreset());
+    this.listen(document.getElementById('sculpt-brush-presets'), 'click', event => {
+      const remove = event.target?.closest?.('[data-preset-remove]');
+      if (remove) {
+        this.removeBrushPreset(Number(remove.dataset.presetRemove));
+        return;
+      }
+      const chip = event.target?.closest?.('[data-preset]');
+      if (chip) this.applyBrushPreset(Number(chip.dataset.preset));
+    });
     this.listen(document.getElementById('editor-mirror-select'),
       'change', event => this.setBrushMirror(String(event.target.value || 'off')));
     this.listen(document.getElementById('editor-pressure-select'),
@@ -1275,6 +1290,8 @@ class MapEditor {
     if (profile.kind === 'paint') {
       controls.add('stroke-shape');
       controls.add('mirror');
+      controls.add('presets');
+      this.renderBrushPresets();
     }
     if (this.islandDrawsOutline()) {
       // A drawn outline has no stretch, turn or coast detail of its own.
@@ -1958,6 +1975,109 @@ class MapEditor {
     }
     this.keepStroke(gesture.tool, this.live.endStroke(),
       gesture.truncated ? ` · ${editorText('stopped at the stroke limit; lift and carry on')}` : '');
+  }
+
+  /* ----- saved brushes ---------------------------------------------- */
+
+  /* A painter's favourites, as Photoshop's brush presets: a tool with its
+     size, height and settings, kept in this browser for every world. */
+  readBrushPresets() {
+    try {
+      const rows = JSON.parse(localStorage.getItem(BRUSH_PRESETS_KEY) || '[]');
+      return Array.isArray(rows) ? rows.filter(row => row && typeof row.tool === 'string'
+        && window.AtlasSculptPreview?.toolProfile(row.tool)?.kind === 'paint')
+        .slice(0, BRUSH_PRESET_LIMIT) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  writeBrushPresets(rows) {
+    try {
+      localStorage.setItem(BRUSH_PRESETS_KEY, JSON.stringify(rows.slice(0, BRUSH_PRESET_LIMIT)));
+    } catch (_) { /* private mode: the session keeps nothing, said by the empty list */ }
+    this.renderBrushPresets();
+  }
+
+  brushPresetName(preset) {
+    const profile = window.AtlasSculptPreview.toolProfile(preset.tool);
+    const parts = [editorText(profile.name), editorDisplayUnit('distance-km', Number(preset.radiusKm), 0)];
+    const controls = profile.controls || [];
+    if (controls.includes('intensity')) parts.push(editorDisplayUnit('length-m', Number(preset.intensityM), 0));
+    else if (controls.includes('target')) parts.push(editorText('to {height}', {
+      height: editorDisplayUnit('length-m', Number(preset.targetM), 0) }));
+    return parts.join(' · ');
+  }
+
+  saveBrushPreset() {
+    const tool = this.activeTool;
+    if (window.AtlasSculptPreview?.toolProfile(tool)?.kind !== 'paint') return;
+    const state = this.brushState(tool);
+    const preset = { tool, radiusKm: state.radiusKm, intensityM: state.intensityM,
+      strength: state.strength, hardness: state.hardness, targetM: state.targetM,
+      stepM: state.stepM, scaleKm: state.scaleKm, affect: state.affect,
+      keepCoast: Boolean(state.keepCoast) };
+    const same = row => JSON.stringify(row) === JSON.stringify(preset);
+    const rows = this.readBrushPresets().filter(row => !same(row));
+    this.writeBrushPresets([preset, ...rows]);
+    this.flashFeedback(editorText('Saved the brush {name}', { name: this.brushPresetName(preset) }));
+  }
+
+  removeBrushPreset(index) {
+    const rows = this.readBrushPresets();
+    const [gone] = rows.splice(index, 1);
+    if (!gone) return;
+    this.writeBrushPresets(rows);
+    this.flashFeedback(editorText('Removed the saved brush {name}', { name: this.brushPresetName(gone) }));
+  }
+
+  applyBrushPreset(index) {
+    const preset = this.readBrushPresets()[index];
+    if (!preset) return;
+    if (this.activeTool !== preset.tool && !this.selectTool(preset.tool)) return;
+    const number = (value, set) => { if (Number.isFinite(Number(value))) set(Number(value)); };
+    number(preset.radiusKm, value => this.setBrushRadiusKm(value, { quiet: true }));
+    number(preset.intensityM, value => this.setBrushIntensityM(value, { quiet: true }));
+    number(preset.strength, value => this.setBrushStrength(value, { quiet: true }));
+    number(preset.hardness, value => this.setBrushHardness(value));
+    number(preset.targetM, value => this.setBrushTargetM(value, { quiet: true }));
+    number(preset.stepM, value => this.setBrushStepM(value));
+    number(preset.scaleKm, value => this.setBrushScaleKm(value));
+    if (preset.affect) this.setBrushAffect(preset.affect);
+    this.brushKeepCoast = Boolean(preset.keepCoast);
+    const keep = document.getElementById('editor-keep-coast');
+    if (keep) keep.checked = this.brushKeepCoast;
+    this.brushChanged();
+    this.updateToolControls();
+    this.flashFeedback(editorText('Painting with {name}', { name: this.brushPresetName(preset) }));
+  }
+
+  renderBrushPresets() {
+    const host = document.getElementById('sculpt-brush-presets');
+    if (!host || !window.AtlasSculptPreview) return;
+    const rows = this.readBrushPresets();
+    const key = JSON.stringify([rows, this.activeTool]);
+    if (host.dataset.drawn === key) return;
+    host.dataset.drawn = key;
+    host.replaceChildren(...rows.map((preset, index) => {
+      const chip = document.createElement('span');
+      chip.className = 'sculpt-brush-preset';
+      chip.classList.toggle('is-current-tool', preset.tool === this.activeTool);
+      const use = document.createElement('button');
+      use.type = 'button';
+      use.dataset.preset = String(index);
+      use.textContent = this.brushPresetName(preset);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'sculpt-brush-preset-remove';
+      remove.dataset.presetRemove = String(index);
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', editorText('Remove the saved brush {name}', {
+        name: use.textContent }));
+      chip.append(use, remove);
+      return chip;
+    }));
+    host.hidden = !rows.length;
   }
 
   /* ----- mirror ----------------------------------------------------- */
