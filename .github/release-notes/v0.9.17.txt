@@ -470,6 +470,37 @@ This note grows as the work lands.
   without a rebuild.
 - An island moved on a region map leaves open sea where it stood; before, a
   few cells of its old shore could be left standing.
+- Mirror now works for every Sculptor tool that draws a shape, not only the
+  painted brushes: a peak, a ridge, a range, a plateau, a basin, a valley, a
+  crater, a drawn or round island, a filled polygon, a protected or
+  preserved area, and a described region (its mirror image is read again for
+  the place it lands in). A built island and a moved island are not
+  mirrored. Each pair is one step for Undo.
+- Continent and region maps have Mirror too: a painted stroke, a range or an
+  island is made again across the equator or the map's middle meridian, and
+  Undo takes both back. If the mirror image falls off the map, only the
+  stroke you painted is kept, and the panel says so.
+- Saved brushes also remember Mirror and Steady hand, and their chips say
+  "mirrored" or "steady" when they use them.
+- A new Erode brush: the world's own rivers and rain wear the ground you
+  paint, with the same erosion a build runs and the water of the whole
+  catchment above, so valleys deepen where rivers run and slopes soften into
+  them. Only the ground under the brush changes. The change shows a moment
+  after you lift the brush, exactly as the rebuild will make it.
+- A new River carve brush: draw a line and it carves a valley along it and
+  sends a river down it. The ground is lowered under the brush, the coast
+  stays put, and the line becomes a river line, so every rebuild keeps the
+  river there wherever the water can run downhill. Removing the river line
+  from Edits takes its valley too, and Undo takes both back.
+- A new Smooth coast brush, also on continent and region maps: it smooths a
+  ragged shoreline without flattening the hills behind it or the sea floor
+  in front.
+- With an edit selected in Edits, the Change view shades only what that edit
+  did, its ground before it against after it, so one stroke among many can
+  be seen for itself. Select it again to see every edit.
+- An edit that closes a small bay off from the sea, or opens a hollow to it,
+  now rebuilds the whole world, and the review says why; before, such an
+  edit could fail its rebuild near the coast.
 
 ## Render Studio
 
