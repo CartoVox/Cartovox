@@ -358,6 +358,7 @@
         if (button) openLinkTarget(button.dataset.worldLink);
       });
       listen(el(ids.sideDossier), 'click', event => {
+        if (getGazetteerKit()?.jumpToSection?.(event, el(ids.sideDossier))) return;
         const entry = event?.target?.closest?.('[data-gazetteer-id]');
         if (entry) { openGazetteerEntry(entry.dataset.gazetteerId); return; }
         const page = event?.target?.closest?.('[data-open-page]');

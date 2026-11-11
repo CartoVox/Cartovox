@@ -11584,6 +11584,13 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .ms-note, .ms-caveat { margin: 0 10px 10px; color: var(--ink-3); font-size: var(--text-xs); line-height: 1.45; }
 .ms-caveat { margin: var(--space-1) 0 0; font-style: italic; }
 .ms-provenance-key { margin: 0 0 var(--space-2); color: var(--ink-3); font-size: var(--text-xs); line-height: 1.6; }
+/* A long dossier's sections, one click each (web/gazetteer.js jumpHtml). */
+.ms-jump { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-2); }
+.ms-jump-link {
+  padding: 2px var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-xs); cursor: pointer;
+}
+.ms-jump-link:hover, .ms-jump-link:focus-visible { border-color: var(--accent); color: var(--ink); }
 .ms-senses { list-style: none; margin: 0 10px 10px; padding: 0; display: grid; gap: var(--space-1); }
 .ms-senses li { padding-left: 2px; color: var(--ink-2); }
 .ms-senses b { display: inline-block; min-width: 42px; color: var(--ink-3); font-size: var(--text-2xs); text-transform: uppercase; letter-spacing: .04em; }

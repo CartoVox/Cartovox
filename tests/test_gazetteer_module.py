@@ -111,8 +111,8 @@ def test_renderers_escape_everything_and_honour_their_options():
           figure: html.includes('src="/api/worlds/w1/file/city_plans/C1-z.png"') && !html.includes('evil'),
           insertDisabled: html.includes('data-insert-figure="city_plans/C1-z.png" data-caption="Plan" disabled'),
           noFigureWhenUnmapped: !all.includes('<summary>Figures</summary>'),
-          storyClosed: html.includes('<details class="ms-section"><summary>Story material</summary>'),
-          storyOpen: all.includes('<details class="ms-section" open><summary>Story material</summary>'),
+          storyClosed: html.includes('<details class="ms-section" data-ms-section="story"><summary>Story material</summary>'),
+          storyOpen: all.includes('<details class="ms-section" data-ms-section="story" open><summary>Story material</summary>'),
           local: html.includes('<small>high summer</small>'),
           chip: html.includes('data-gazetteer-id="realms:C1"'),
           results: closed.resultsHtml([{ title: 'A', label: 'City', gazetteerId: 'cities:C1', path: '' }], {}),
@@ -226,7 +226,7 @@ def test_codex_view_searches_opens_navigates_and_hands_over_to_the_manuscript():
         controller.dispose();
         return { beforeIndex, start: { chips: (start.match(/data-gazetteer-id=/g) || []).length, lead: start.includes('Gazetteer · Testland') },
                  results, listWhileOpen, article: { name: article.includes('<h3>Zhargundbar</h3>'), kind: article.includes('>Settlement<'),
-                   subtitle: article.includes('said zhar-gund-BAR, “home of the molten flow”'), sections: (article.match(/<details class="ms-section" open>/g) || []).length,
+                   subtitle: article.includes('said zhar-gund-BAR, “home of the molten flow”'), sections: (article.match(/<details class="ms-section"[^>]* open>/g) || []).length,
                    write: article.includes('data-gazetteer-action="manuscript"') },
                  pageBody, rendered, focused, handed, copied, announced, failed: failed.includes('No such thing'),
                  sideRows, resolved, worldChanged: controller.view.worldId, listeners,
@@ -296,3 +296,22 @@ def test_a_characters_other_name_resolves_after_every_real_name():
       return ['the pilot', 'Ada', 'Nobody'].map(name => gazetteer.gazetteerIdFor(index, name));
     """)
     assert result == ["characters:ada", "cities:C1", None]
+
+
+def test_a_long_dossier_lists_its_sections_and_a_short_one_does_not():
+    result = _run(DOSSIER + """
+        const draw = gazetteer.renderers({});
+        const short = draw.dossierHtml(dossier);
+        for (const id of ['climate', 'water', 'ground', 'market']) {
+          dossier.sections.push({ id, title: `The ${id} & more`, facts: [{ label: 'x', value: 'y' }], paragraphs: [], items: [] });
+        }
+        const long = draw.dossierHtml(dossier);
+        const ids = [...long.matchAll(/data-ms-jump="([^"]+)"/g)].map(m => m[1]);
+        return { short: short.includes('ms-jump'), first: long.indexOf('ms-jump') < long.indexOf('ms-section'), ids,
+                 escaped: long.includes('>The water &amp; more</button>') };
+    """)
+    assert result["short"] is False
+    assert result["first"] is True
+    assert result["ids"][:3] == ["place", "year", "senses"]
+    assert "market" in result["ids"] and "roads" in result["ids"] and "connected" in result["ids"]
+    assert result["escaped"] is True

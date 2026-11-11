@@ -41,6 +41,8 @@
   /* The panel's own words in the reader's language (web/interface-language.js). */
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  /* A dossier lists its sections under the key from this many on. */
+  const JUMP_FROM = 8;
   const FIGURE_RE = /^(?:(?:[0-9]{2}_[a-z0-9_]+|arms\/[A-Za-z0-9_-]+)\.png|(?:plates|city_plans)\/[A-Za-z0-9_.-]+\.(?:png|webp))$/;
 
   function pageKindRank(kind) {
@@ -196,7 +198,7 @@
     function sectionHtml(section, statuses, open) {
       if (!section) return '';
       const paragraphs = (section.paragraphs || []).map(text => `<p>${esc(text)}</p>`).join('');
-      return `<details class="ms-section"${open ? ' open' : ''}><summary>${esc(section.title)}${section.status ? badgeHtml(section.status, statuses) : ''}</summary>${paragraphs}${factsHtml(section.facts, statuses)}${itemsHtml(section.items, statuses)}</details>`;
+      return `<details class="ms-section" data-ms-section="${esc(section.id)}"${open ? ' open' : ''}><summary>${esc(section.title)}${section.status ? badgeHtml(section.status, statuses) : ''}</summary>${paragraphs}${factsHtml(section.facts, statuses)}${itemsHtml(section.items, statuses)}</details>`;
     }
 
     function seasonsHtml(seasons) {
@@ -208,14 +210,14 @@
           ? `<tr class="ms-season-notes"><td colspan="5">${esc(row.notes.join('; '))}</td></tr>` : '';
         return `<tr><th>${esc(row.label)}${local}</th><td>${row.temperature_c == null ? '—' : `${Math.round(row.temperature_c)} °C`}</td><td>${row.rain_mm == null ? '—' : `${row.rain_mm} mm`}</td><td>${row.daylight_hours == null ? '—' : `${row.daylight_hours} h`}</td><td>${esc(row.wind_from || '—')}</td></tr>${notes}`;
       }).join('');
-      return `<details class="ms-section" open><summary data-i18n="A year here">A year here</summary><table class="ms-seasons"><thead><tr><th>${esc(t('Season'))}</th><th>${esc(t('Temp'))}</th><th>${esc(t('Rain'))}</th><th>${esc(t('Daylight'))}</th><th>${esc(t('Wind'))}</th></tr></thead><tbody>${rows}</tbody></table><p class="ms-note" data-i18n="Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.">Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.</p></details>`;
+      return `<details class="ms-section" data-ms-section="year" open><summary data-i18n="A year here">A year here</summary><table class="ms-seasons"><thead><tr><th>${esc(t('Season'))}</th><th>${esc(t('Temp'))}</th><th>${esc(t('Rain'))}</th><th>${esc(t('Daylight'))}</th><th>${esc(t('Wind'))}</th></tr></thead><tbody>${rows}</tbody></table><p class="ms-note" data-i18n="Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.">Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.</p></details>`;
     }
 
     function sensesHtml(senses) {
       const keys = ['sight', 'sound', 'smell', 'touch', 'living'].filter(key => senses?.[key]?.length);
       if (!keys.length) return '';
       const words = { sight: t('sight'), sound: t('sound'), smell: t('smell'), touch: t('touch'), living: t('living') };
-      return `<details class="ms-section" open><summary>${esc(t('On the page'))} <span class="ms-badge ms-badge-prompt" data-i18n="prompt">prompt</span></summary><ul class="ms-senses">${keys.map(key => senses[key].map(text => `<li><b>${esc(words[key])}</b> ${esc(text)}</li>`).join('')).join('')}</ul></details>`;
+      return `<details class="ms-section" data-ms-section="senses" open><summary>${esc(t('On the page'))} <span class="ms-badge ms-badge-prompt" data-i18n="prompt">prompt</span></summary><ul class="ms-senses">${keys.map(key => senses[key].map(text => `<li><b>${esc(words[key])}</b> ${esc(text)}</li>`).join('')).join('')}</ul></details>`;
     }
 
     function chipHtml(row, note) {
@@ -229,23 +231,23 @@
         const via = row.route ? ` · ${t('by {route}', { route: t(String(row.route.kind)) })}${row.route.length_km ? ` (${Math.round(row.route.length_km)} km)` : ''}` : '';
         return `<li>${chipHtml(row, '')}<span>${esc(row.tier || '')}${row.realm ? `, ${esc(row.realm)}` : ''} · ${row.distance_km} km ${esc(row.bearing || '')}${via}</span>${travel ? `<small>${esc(travel)}</small>` : ''}</li>`;
       }).join('');
-      return `<details class="ms-section" open><summary data-i18n="Roads out">Roads out</summary><ul class="ms-neigh">${rows}</ul><p class="ms-note" data-i18n="Days are straight-line estimates; Travel routes the real ground.">Days are straight-line estimates; Travel routes the real ground.</p></details>`;
+      return `<details class="ms-section" data-ms-section="roads" open><summary data-i18n="Roads out">Roads out</summary><ul class="ms-neigh">${rows}</ul><p class="ms-note" data-i18n="Days are straight-line estimates; Travel routes the real ground.">Days are straight-line estimates; Travel routes the real ground.</p></details>`;
     }
 
-    function chipsSectionHtml(title, rows, noteOf, open) {
+    function chipsSectionHtml(id, title, rows, noteOf, open) {
       if (!rows?.length) return '';
-      return `<details class="ms-section"${open ? ' open' : ''}><summary>${esc(title)}</summary><div class="ms-chips">${rows.map(row => chipHtml(row, noteOf(row))).join('')}</div></details>`;
+      return `<details class="ms-section" data-ms-section="${esc(id)}"${open ? ' open' : ''}><summary>${esc(title)}</summary><div class="ms-chips">${rows.map(row => chipHtml(row, noteOf(row))).join('')}</div></details>`;
     }
 
     function lexiconHtml(lexicon) {
       if (!lexicon?.length) return '';
-      return `<details class="ms-section"><summary>${esc(t('Lexicon'))} <small>${esc(t('{count} roots', { count: lexicon.length }))}</small></summary><p class="ms-lexicon">${lexicon.map(row => `<span><b>${esc(row.form)}</b> ${esc(row.meaning)}</span>`).join('')}</p><p class="ms-note" data-i18n="Roots seen in this tongue&#x27;s place names; join two for a new name.">Roots seen in this tongue's place names; join two for a new name.</p></details>`;
+      return `<details class="ms-section" data-ms-section="lexicon"><summary>${esc(t('Lexicon'))} <small>${esc(t('{count} roots', { count: lexicon.length }))}</small></summary><p class="ms-lexicon">${lexicon.map(row => `<span><b>${esc(row.form)}</b> ${esc(row.meaning)}</span>`).join('')}</p><p class="ms-note" data-i18n="Roots seen in this tongue&#x27;s place names; join two for a new name.">Roots seen in this tongue's place names; join two for a new name.</p></details>`;
     }
 
     function figuresHtml(figures) {
       const rows = (figures || []).map(row => ({ ...row, src: figureSrc(row.path) })).filter(row => row.src);
       if (!rows.length) return '';
-      return `<details class="ms-section" open><summary data-i18n="Figures">Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)}${row.kind === 'arms' && !row.insert_path ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.insert_path || row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'} data-i18n="Insert figure">Insert figure</button>`}</figcaption></figure>`).join('')}</details>`;
+      return `<details class="ms-section" data-ms-section="figures" open><summary data-i18n="Figures">Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)}${row.kind === 'arms' && !row.insert_path ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.insert_path || row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'} data-i18n="Insert figure">Insert figure</button>`}</figcaption></figure>`).join('')}</details>`;
     }
 
     /* A character's family (world/family.py) as a ladder of generations,
@@ -285,7 +287,7 @@
         }
         return `<div class="ms-family-row"><span class="ms-family-label">${esc(labels[String(level)] || '')}</span><div class="ms-family-people">${parts.join('')}</div></div>`;
       });
-      return `<details class="ms-section" open><summary data-i18n="Family tree">Family tree</summary><div class="ms-family">${rows.join('')}</div></details>`;
+      return `<details class="ms-section" data-ms-section="family" open><summary data-i18n="Family tree">Family tree</summary><div class="ms-family">${rows.join('')}</div></details>`;
     }
 
     /* A tongue's given names for a character, each a page away. */
@@ -293,12 +295,12 @@
       const rows = dossier.person_names || [];
       if (!rows.length) return '';
       const tongue = dossier.tongue_label || dossier.name || '';
-      return `<details class="ms-section" open><summary>${esc(t('Names for a character'))} <small>${esc(t('in {tongue}', { tongue }))}</small></summary><ul class="ms-person-names">${rows.map(row => `<li><b>${esc(row.name)}</b> <small>${esc(row.say || '')}${row.meaning ? ` · “${esc(row.meaning)}”` : ''}</small>${canAddCharacter ? ` <button type="button" class="btn btn-ghost btn-sm" data-add-character="${esc(row.name)}" data-character-tongue="${esc(tongue)}" data-i18n="Add as character">Add as character</button>` : ''}</li>`).join('')}</ul><p class="ms-note">${esc(canAddCharacter ? t('Given names this tongue would give, from its own roots. Add one and it has a character page whose tongue is this one.') : t('Given names this tongue would give, from its own roots.'))}</p></details>`;
+      return `<details class="ms-section" data-ms-section="person-names" open><summary>${esc(t('Names for a character'))} <small>${esc(t('in {tongue}', { tongue }))}</small></summary><ul class="ms-person-names">${rows.map(row => `<li><b>${esc(row.name)}</b> <small>${esc(row.say || '')}${row.meaning ? ` · “${esc(row.meaning)}”` : ''}</small>${canAddCharacter ? ` <button type="button" class="btn btn-ghost btn-sm" data-add-character="${esc(row.name)}" data-character-tongue="${esc(tongue)}" data-i18n="Add as character">Add as character</button>` : ''}</li>`).join('')}</ul><p class="ms-note">${esc(canAddCharacter ? t('Given names this tongue would give, from its own roots. Add one and it has a character page whose tongue is this one.') : t('Given names this tongue would give, from its own roots.'))}</p></details>`;
     }
 
     function pagesHtml(pages) {
       if (!pages?.length) return '';
-      return `<details class="ms-section"><summary data-i18n="Pages">Pages</summary><div class="ms-chips">${pages.map(row => `<button type="button" class="ms-chip" data-open-page="${esc(row.path)}">${esc(row.title)}<small>${esc(t(row.label || 'Page'))}</small></button>`).join('')}</div></details>`;
+      return `<details class="ms-section" data-ms-section="pages"><summary data-i18n="Pages">Pages</summary><div class="ms-chips">${pages.map(row => `<button type="button" class="ms-chip" data-open-page="${esc(row.path)}">${esc(row.title)}<small>${esc(t(row.label || 'Page'))}</small></button>`).join('')}</div></details>`;
     }
 
     /* The dossier as HTML. Sections come in the server's order; the year and
@@ -334,14 +336,27 @@
       place();
       parts.push(familyHtml(dossier.family_tree));
       parts.push(neighboursHtml(dossier.neighbours));
-      parts.push(chipsSectionHtml(t('Within reach'), dossier.landmarks, row => `${row.kind_label || ''} · ${row.distance_km} km ${row.bearing || ''}`, true));
-      parts.push(chipsSectionHtml(t('Connected'), dossier.related, row => row.relation || '', true));
+      parts.push(chipsSectionHtml('reach', t('Within reach'), dossier.landmarks, row => `${row.kind_label || ''} · ${row.distance_km} km ${row.bearing || ''}`, true));
+      parts.push(chipsSectionHtml('connected', t('Connected'), dossier.related, row => row.relation || '', true));
       parts.push(lexiconHtml(dossier.lexicon));
       parts.push(personNamesHtml(dossier));
       parts.push(figuresHtml(dossier.figures));
       parts.push(pagesHtml(dossier.pages));
       for (const text of dossier.caveats || []) parts.push(`<p class="ms-caveat">${esc(text)}</p>`);
-      return parts.join('');
+      const html = parts.join('');
+      return jumpHtml(html) + html;
+    }
+
+    /* A settlement's dossier runs to a dozen sections and ten screens; a
+       row of its section titles under the key reaches any of them in one
+       click. Short dossiers do without. Each title is the summary's own
+       text, already escaped, up to its first badge. */
+    function jumpHtml(html) {
+      const rows = [...html.matchAll(/<details class="ms-section" data-ms-section="([^"]+)"[^>]*><summary[^>]*>([^<]*)/g)]
+        .map(match => ({ id: match[1], title: match[2].trim() })).filter(row => row.title);
+      if (rows.length < JUMP_FROM) return '';
+      return `<nav class="ms-jump" aria-label="${esc(t('Sections of this entry'))}">${rows.map(row =>
+        `<button type="button" class="ms-jump-link" data-ms-jump="${row.id}">${row.title}</button>`).join('')}</nav>`;
     }
 
     function quickStartHtml(gazetteer) {
@@ -451,6 +466,20 @@
       if (!node.hasAttribute?.('tabindex')) node.setAttribute?.('tabindex', '-1');
       node.focus({ preventScroll: true });
     }
+  }
+
+  /* A click on a dossier's section list: open that section and bring it up.
+     Answers whether the click was one. */
+  function jumpToSection(event, root) {
+    const button = event?.target?.closest?.('[data-ms-jump]');
+    if (!button || (root && !root.contains?.(button))) return false;
+    const scope = button.closest?.('.ms-jump')?.parentElement || root;
+    const section = [...(scope?.querySelectorAll?.('details[data-ms-section]') || [])]
+      .find(node => node.dataset.msSection === button.dataset.msJump);
+    if (!section) return false;
+    section.open = true;
+    revealNode(section.querySelector?.('summary') || section, { focus: true });
+    return true;
   }
 
   /* The Compendium tab's Gazetteer view: a search over every named thing, and one
@@ -837,6 +866,7 @@
 
     function onClick(event) {
       const target = host();
+      if (jumpToSection(event, target)) return true;
       const entry = event.target?.closest?.('[data-gazetteer-id]');
       if (entry && target?.contains?.(entry)) {
         view.query = '';
@@ -979,5 +1009,5 @@
   }
 
   return { create, renderers, searchWorld, gazetteerIdFor, figureUrl, encodePath, revealScrollTop, scrollParent,
-           revealNode, GROUPS, STATUS_BADGES };
+           revealNode, jumpToSection, GROUPS, STATUS_BADGES };
 }));
