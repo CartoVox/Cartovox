@@ -53,12 +53,17 @@
 .ms-outline-chapter-open { display: inline-flex; align-items: baseline; gap: var(--space-2); border: 0; background: transparent; color: var(--ink); font: 600 var(--text-lg)/1.3 var(--display); cursor: pointer; padding: 0; }
 .ms-outline-chapter-open:hover strong { color: var(--accent); }
 .ms-outline-chapter-meta { color: var(--ink-3); font-size: var(--text-sm); }
-.ms-outline-synopsis { margin: 0 0 var(--space-2); color: var(--ink-2); font-size: var(--text-base); line-height: 1.5; }
 .ms-outline-scenes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-2); }
-.ms-outline-scene-open { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 6px; padding: 10px var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-panel); color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
-.ms-outline-scene-open:hover { border-color: var(--accent-line); }
-.ms-outline-scene.active .ms-outline-scene-open { border-color: var(--accent); }
-.ms-outline-scene-open p { margin: 0; color: var(--ink-2); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+/* Cards are index cards: the head opens the scene, the summary under it is
+   a field on the card that saves when the author leaves it. */
+.ms-outline-scene { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-panel); }
+.ms-outline-scene:hover, .ms-outline-scene:focus-within { border-color: var(--accent-line); }
+.ms-outline-scene.active { border-color: var(--accent); }
+.ms-outline-scene-open { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 10px var(--space-3) var(--space-1); border: 0; border-radius: var(--r-md) var(--r-md) 0 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.ms-outline-scene-open:hover strong { color: var(--accent); }
+.ms-outline-note { display: block; width: auto; min-height: 3.2em; flex: 1 1 auto; margin: 0 var(--space-2) var(--space-2); padding: var(--space-1) var(--space-2); font: inherit; font-size: var(--text-sm); line-height: 1.45; resize: vertical; }
+.ms-outline-note::placeholder { color: var(--ink-3); font-style: italic; }
+.ms-outline-synopsis { width: 100%; margin: 0 0 var(--space-2); font-size: var(--text-base); line-height: 1.5; }
 .ms-outline-empty { color: var(--ink-3); font-size: var(--text-sm); }
 .ms-outline-meta { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ms-scene-chip { display: inline-block; padding: 1px var(--space-2); border-radius: var(--r-pill); background: var(--bg-sunken); color: var(--ink-3); font-size: var(--text-xs); }

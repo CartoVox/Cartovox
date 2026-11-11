@@ -647,13 +647,15 @@
         const rows = active ? scenes() : (Array.isArray(row.scenes) ? row.scenes : []);
         sceneCount += rows.length;
         const words = active ? Text.wordCount(view.text) : row.words;
+        // A card's summary is written on the card itself, as on an index
+        // card; the button above it still opens the scene.
         const sceneCards = rows.map((scene, index) => `
           <li class="ms-outline-scene${active && scene.id === view.sceneId ? ' active' : ''}">
             <button type="button" class="ms-outline-scene-open" data-outline-chapter="${escapeHtml(row.file)}" data-outline-scene="${index}">
               <strong>${escapeHtml(sceneLabel(scene, index))}</strong>
               <span class="ms-outline-meta">${chip('Point of view', scene.pov)}${chip('Place', scene.location)}${chip('When', scene.when)}<span class="ms-scene-chip ms-scene-words">${escapeHtml(formatWords(scene.words))}</span></span>
-              ${scene.summary ? `<p>${escapeHtml(scene.summary)}</p>` : '<p class="ms-outline-empty" data-i18n="No summary yet.">No summary yet.</p>'}
             </button>
+            <textarea class="ms-outline-note" rows="3" maxlength="4000" data-outline-summary="${escapeHtml(scene.id)}" data-outline-file="${escapeHtml(row.file)}" aria-label="Summary" placeholder="What happens, in a line or two" data-i18n-attrs="aria-label placeholder">${escapeHtml(scene.summary || '')}</textarea>
           </li>`).join('');
         return `<section class="ms-outline-chapter${active ? ' active' : ''}">
           <header>
@@ -663,7 +665,7 @@
             </button>
             <span class="ms-outline-chapter-meta">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${escapeHtml(formatWords(words))}${row.pov ? ` · ${escapeHtml(row.pov)}` : ''}</span>
           </header>
-          ${row.synopsis ? `<p class="ms-outline-synopsis">${escapeHtml(row.synopsis)}</p>` : ''}
+          <textarea class="ms-outline-note ms-outline-synopsis" rows="2" maxlength="4000" data-outline-synopsis="${escapeHtml(row.file)}" aria-label="Synopsis" placeholder="What changes in this chapter?" data-i18n-attrs="aria-label placeholder">${escapeHtml(row.synopsis || '')}</textarea>
           <ol class="ms-outline-scenes">${sceneCards || '<li class="ms-outline-empty">No text yet.</li>'}</ol>
         </section>`;
       });
@@ -686,6 +688,33 @@
       if (!['chapters', 'plotlines'].includes(mode) || !await flush()) return false;
       view.outlineMode = mode;
       return setOutlineOpen(true);
+    }
+
+    /* A card's summary or synopsis saves when the author leaves it. The
+       open chapter adopts the saved details, so the Plan tab shows the same
+       words without waiting for a reload. */
+    async function saveOutlineNote(field) {
+      const bookId = view.bookId;
+      const value = String(field?.value ?? '');
+      if (!bookId || field?.dataset?.savedValue === value) return null;
+      const sceneId = field.dataset.outlineSummary;
+      const file = sceneId ? field.dataset.outlineFile : field.dataset.outlineSynopsis;
+      if (!file) return null;
+      const result = await runCommand(sceneId
+        ? { action: 'set_scene', book: bookId, chapter: file, scene: sceneId, details: { summary: value } }
+        : { action: 'set_details', book: bookId, chapter: file, details: { synopsis: value } });
+      if (!result) return null;
+      field.dataset.savedValue = value;
+      if (view.chapter?.chapter === file && view.bookId === bookId) {
+        const row = (result.book?.chapters || []).find(item => item.file === file);
+        if (row) {
+          view.chapter.scenes = row.scenes || view.chapter.scenes;
+          if (!sceneId) view.chapter.synopsis = row.synopsis;
+        }
+        renderScenes();
+        hub.renderPlan?.();
+      }
+      return result;
     }
 
     async function openOutlineTarget(file, sceneIndex) {
@@ -768,6 +797,15 @@
       listen(el(ids.outlineClose), 'click', () => { setOutlineOpen(false); });
       listen(el(ids.outlineChapters), 'click', () => { setOutlineMode('chapters'); });
       listen(el(ids.outlinePlotlines), 'click', () => { setOutlineMode('plotlines'); });
+      listen(el(ids.outlineBody), 'focusin', event => {
+        const field = event?.target;
+        if (field?.classList?.contains?.('ms-outline-note') && field.dataset.savedValue === undefined) {
+          field.dataset.savedValue = field.value;
+        }
+      });
+      listen(el(ids.outlineBody), 'focusout', event => {
+        if (event?.target?.classList?.contains?.('ms-outline-note')) saveOutlineNote(event.target);
+      });
       listen(el(ids.outlineBody), 'click', event => {
         const scene = event?.target?.closest?.('[data-outline-scene]');
         if (scene) { openOutlineTarget(scene.dataset.outlineChapter, scene.dataset.outlineScene); return; }
@@ -787,7 +825,7 @@
       onSelectionChange, selectScene, jumpToScene, newScene, moveScene,
       saveSceneDetails, flushSceneDetails, cancelSceneDetails,
       renderScenes, renderPosition, chapterScenesHtml,
-      renderOutline, renderOutlineState, setOutlineOpen, setOutlineMode, openOutlineTarget,
+      renderOutline, renderOutlineState, setOutlineOpen, setOutlineMode, openOutlineTarget, saveOutlineNote,
       loadSceneContext: loadContext, sceneContext: () => context.data, pickPlace, insertSceneMap, insertChapterFigure,
       bindScenes: bind, disposeScenes: dispose,
     };
