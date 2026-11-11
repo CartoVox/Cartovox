@@ -10519,7 +10519,8 @@
   <script src="render-place-labels.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="render-lettering.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="render-feature-lettering.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
-  <script src="render-art-directions.js" defer></script>
+  <!-- Art directions: Render Studio and regional projects both draw their picker. -->
+  <script src="render-art-directions.js" defer type="application/x-cartovox-workspace" data-workspace-asset="art"></script>
   <script src="render-showcase-review.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="render-ramp.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="render-recipes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
@@ -10627,7 +10628,7 @@
   <script src="manuscript-handoff.js" defer></script>
   <script src="name-by-meaning.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lands-browser.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
-  <script src="world-charts.js" defer></script>
+  <script src="world-charts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="codex-content.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="codex-rename.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="codex-edit.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
@@ -10827,8 +10828,10 @@
   <script src="map-dock.js" defer></script>
   <script src="world-workspace.js" defer></script>
   <script src="create-workspace.js" defer></script>
-  <script src="write-workspace.js" defer></script>
-  <script src="compendium-workspace.js" defer></script>
+  <!-- The Write and Compendium shells rehome their tabs' controls when
+       those tabs' workspaces load, before either tab is first shown. -->
+  <script src="write-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
+  <script src="compendium-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-instruments.js" defer></script>
 </body>
 </html>

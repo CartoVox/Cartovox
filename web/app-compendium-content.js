@@ -102,8 +102,11 @@
       }
 
       function composeCodexBrowserDomain() {
-        const charts = window.AtlasWorldCharts.create({document, state,
-          fetch: (...args) => window.fetch(...args), host: () => elements.dossierContent});
+        // The charts page loads with the World workspace, so it is made on
+        // its first drawing rather than with the Library.
+        let charts = null;
+        const worldCharts = () => (charts ||= window.AtlasWorldCharts.create({document, state,
+          fetch: (...args) => window.fetch(...args), host: () => elements.dossierContent}));
         return window.AtlasCodexBrowser.create({
           document,
           state,
@@ -143,7 +146,7 @@
             story_hooks: (...args) => services.codexContentDomain.hooks(...args),
             names: (_lore, world) => services.codexContentDomain.namesDocument(world),
           },
-          renderCharts: () => charts.render(),
+          renderCharts: () => worldCharts().render(),
           renderLoreImport: () => services.loreImportDomain.render(),
           renderBulkRename: () => { services.codexBulkRenameDomain.init(); services.codexBulkRenameDomain.render(); },
           renderLexicon: () => { services.lexiconDomain.init(); services.lexiconDomain.render(); },
