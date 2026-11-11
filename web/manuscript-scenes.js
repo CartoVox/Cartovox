@@ -332,6 +332,38 @@
         : `<div class="ms-world-fact"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
     }
 
+    /* Where am I: the relief map around the scene's place, the place
+       marked, the place the journey came from joined to it, and a small
+       whole-world inset with the view's frame. Equirectangular, as the
+       book's paths map draws it (manuscript-world.js). */
+    const WHERE_SPAN = 240;
+    function whereMap(data) {
+      const entry = data.entry;
+      if (entry?.lat === null || entry?.lat === undefined || entry?.lon === null || entry?.lon === undefined) return '';
+      const xy = place => [(Number(place.lon) + 180) / 360 * 1000, (90 - Number(place.lat)) / 180 * 500];
+      const [x, y] = xy(entry);
+      const from = data.travel?.from?.lat !== undefined && data.travel?.from?.lat !== null ? data.travel.from : null;
+      const [fx, fy] = from ? xy(from) : [x, y];
+      // The view holds both places when the journey is not too long.
+      const span = Math.min(1000, Math.max(WHERE_SPAN, Math.abs(fx - x) * 1.4, Math.abs(fy - y) * 2.8));
+      const left = Math.max(0, Math.min(1000 - span, (x + fx) / 2 - span / 2));
+      const top = Math.max(0, Math.min(500 - span / 2, (y + fy) / 2 - span / 4));
+      const image = `/api/worlds/${encodeURIComponent(view.worldId)}/file/01_relief.png?projection=equirectangular&caption=0`;
+      const mark = span / 60;
+      const journey = from ? `<line class="ms-where-journey" x1="${fx.toFixed(1)}" y1="${fy.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke-width="${(mark / 3).toFixed(2)}" stroke-dasharray="${mark.toFixed(1)} ${(mark / 1.5).toFixed(1)}"/>
+        <circle class="ms-where-from" cx="${fx.toFixed(1)}" cy="${fy.toFixed(1)}" r="${(mark * 0.7).toFixed(2)}"><title>${escapeHtml(from.name)}</title></circle>` : '';
+      return `<figure class="ms-where" aria-label="Where the scene is" data-i18n-attrs="aria-label">
+        <svg viewBox="${left.toFixed(1)} ${top.toFixed(1)} ${span.toFixed(1)} ${(span / 2).toFixed(1)}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${escapeHtml(entry.name)}">
+          <image href="${image}" x="0" y="0" width="1000" height="500" preserveAspectRatio="none"/>
+          ${journey}<circle class="ms-where-here" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${mark.toFixed(2)}" stroke-width="${(mark / 3).toFixed(2)}"><title>${escapeHtml(entry.name)}</title></circle>
+        </svg>
+        <svg class="ms-where-world" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true">
+          <image href="${image}" x="0" y="0" width="1000" height="500" preserveAspectRatio="none"/>
+          <rect class="ms-where-frame" x="${left.toFixed(1)}" y="${top.toFixed(1)}" width="${span.toFixed(1)}" height="${(span / 2).toFixed(1)}"/>
+        </svg>
+      </figure>`;
+    }
+
     function renderContext() {
       const box = el(ids.sceneWorld);
       if (!box) return;
@@ -359,6 +391,7 @@
           ${data.entry.lat !== null && typeof focusMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-world-map="${escapeHtml(data.entry.id)}" data-i18n="Map">Map</button>` : ''}
           ${data.entry.lat !== null && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm" data-world-figure="${escapeHtml(data.entry.id)}" title="Crop the relief map around this place and place it in the chapter" data-i18n="Insert map" data-i18n-attrs="title">Insert map</button>` : ''}
         </span></div>`);
+      parts.push(whereMap(data));
       if (data.date) {
         parts.push(`<div class="ms-world-group"><h5 data-i18n="Date">Date</h5>${fact('Day', data.date.label)}${fact('Season here', data.date.local_season)}${fact('Moon', data.date.moon)}</div>`);
       }

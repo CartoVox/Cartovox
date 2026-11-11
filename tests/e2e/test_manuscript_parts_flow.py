@@ -1,7 +1,7 @@
 """A chapter opens a Part from its card: the chapter list and the Outline
 show the divider and Read prints its title page. Read shows a paperback's
 facing heads, the Glossary page of linked world pages, and its Dialogue
-only lens fades the narration."""
+only lens fades the narration. The scene card maps where the scene is."""
 import json
 
 import pytest
@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.viewports(
 
 
 def test_parts_facing_heads_glossary_and_dialogue_lens(atlas_page):
-    from world.manuscript import create_book, create_chapter, set_book_style
+    from world.manuscript import create_book, create_chapter, set_book_style, update_manuscript
     page, world = atlas_page.page, atlas_page.server.world_dir
     book = f"Salt road {atlas_page.viewport['name']}"
     pages_dir = world / 'codex' / 'cities'
@@ -26,6 +26,8 @@ def test_parts_facing_heads_glossary_and_dialogue_lens(atlas_page):
     create_chapter(str(world), book, 'The Ford', markdown='Ilse crossed at dawn.\n\n“Wait,” she said.\n')
     create_chapter(str(world), book, 'The Coast', markdown='They reached [[Brinemoor]] at dusk.\n')
     set_book_style(str(world), book, {'header': 'paperback-title', 'author': 'Ana Vel', 'glossary': True})
+    update_manuscript(str(world), {'action': 'set_scene', 'book': book, 'chapter': 'The Ford', 'scene': 'open',
+                                   'details': {'location_id': 'cities:C1', 'location': 'Westhaven', 'day': 150}})
     manifest = world / 'codex' / 'novels' / book / 'manuscript.json'
     rows = lambda: json.loads(manifest.read_text(encoding='utf-8'))['chapters']
     atlas_page.open_fixture_world()
@@ -33,8 +35,9 @@ def test_parts_facing_heads_glossary_and_dialogue_lens(atlas_page):
     page.locator('#manuscript-book-select').select_option(book)
     page.locator('#manuscript-title').filter(has_text='The Ford').wait_for()
 
-    # The chapter card opens a Part.
+    # The chapter card opens a Part; the scene's place is on its little map.
     open_panel(page, 'plan')
+    expect(page.locator('#manuscript-scene-world .ms-where .ms-where-here')).to_have_count(1, timeout=20_000)
     page.locator('#manuscript-plan-part').fill('The Road North')
     assert wait_until(lambda: rows()[0].get('part') == 'The Road North', 'the part saved', timeout=15)
     expect(page.locator('#manuscript-chapter-list .manuscript-part-divider')).to_have_text('Part I: The Road North')

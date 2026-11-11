@@ -239,7 +239,8 @@ def _travel(world: gz._World, here: dict, there: dict, mode: str = '', day=None,
     estimates = ([{'mode': solved['mode'], 'label': solved['mode_label'], 'days': solved['travel_days']}]
                  if solved else [])
     return {
-        "from": {"id": there["id"], "name": there["name"], "kind": there["kind"]},
+        "from": {"id": there["id"], "name": there["name"], "kind": there["kind"],
+                 "lat": there["lat"], "lon": there["lon"]},
         "distance_km": solved.get('distance_km', round(distance)),
         "bearing": gz._bearing(there["lat"], there["lon"], here["lat"], here["lon"]),
         "estimates": estimates,
