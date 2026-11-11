@@ -325,7 +325,7 @@
 
     /* The dossier as HTML. Sections come in the server's order; the year and
        the sensory prompts sit after the name, where a writer reaches first. */
-    function dossierHtml(dossier) {
+    function dossierHtml(dossier, { yearFirst = false } = {}) {
       if (!dossier) return '';
       dossier = sayAll(dossier);
       const statuses = dossier.statuses || {};
@@ -344,6 +344,9 @@
         parts.push(seasonsHtml(dossier.seasons));
         parts.push(sensesHtml(dossier.senses));
       };
+      // With its first section in the infobox, the page opens on the year
+      // and the senses, where it would have reached them after that section.
+      if (yearFirst && sections[0]?.id !== 'name') place();
       for (const section of sections) {
         if (section.id === 'name') {
           parts.push(sectionHtml(section, statuses, true));
@@ -1015,7 +1018,7 @@
       const shown = moved ? { ...dossier, sections: dossier.sections.slice(1) } : dossier;
       return {
         armsInInfobox: infobox.includes('gazetteer-infobox-arms'),
-        html: `<div class="gazetteer-article-body${infobox ? ' has-infobox' : ''}">${infobox}<div class="manuscript-dossier">${draw.dossierHtml(shown)}</div></div>`,
+        html: `<div class="gazetteer-article-body${infobox ? ' has-infobox' : ''}">${infobox}<div class="manuscript-dossier">${draw.dossierHtml(shown, { yearFirst: Boolean(moved) })}</div></div>`,
       };
     }
 
