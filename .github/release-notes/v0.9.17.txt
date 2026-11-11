@@ -2317,6 +2317,12 @@ This note grows as the work lands.
   seconds instead of about 2, because a save no longer rewrites files whose
   words did not change and no longer redraws city plans when no name on them
   changed.
+- A sculpt stroke that rebuilds only the area it reaches finishes several
+  seconds sooner on a Quick world: the rivers' drawn courses, the names'
+  drafts and alternatives, and the plan of the atlas sheets are taken back
+  from the last build wherever the edit did not reach, and the final checks
+  read the world's summary and river network once instead of a dozen times.
+  What every rebuild saves is exactly what it saved before.
 
 ## Saving, updating and the Library
 
