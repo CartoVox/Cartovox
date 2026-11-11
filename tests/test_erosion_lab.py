@@ -194,11 +194,12 @@ def test_the_approximation_says_a_round_is_not_a_unit_of_time(world):
     note = el.preview(world, {"passes": 3})["approximation"]
     assert note["headline"] == "3 rounds of erosion — not 3 units of time."
     joined = " ".join(note["reasons"])
-    assert "not a step in a time integration" in joined
-    assert "not tracked to where it lands" in joined
+    # Said in an author's words: no "time integration" or "sediment yield".
+    assert "It is not a step of time" in joined
+    assert "not followed to where it settles" in joined
     assert "removes no rock at all" in joined, (
         "landscape age must be named as the control that moves no rock")
-    assert "sediment yield" in note["fair_use"]
+    assert "how much sediment reaches the sea" in note["fair_use"]
 
 
 def test_one_round_is_singular():

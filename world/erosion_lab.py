@@ -321,18 +321,18 @@ def mass_balance(bench: _Bench, moved: Mapping[str, np.ndarray]
         comparison = (f"{ratio:,.0f} times as much" if ratio >= 2.0
                       else f"{ratio:.0%} of it")
         statement = (
-            f"Stream power removed {removed:,.0f} km³ of rock. The floodplain "
-            f"term added {added:,.0f} km³ — {comparison} — and hillslope creep "
-            f"shifted {shifted:,.0f} km³ between neighbouring cells without "
-            "carrying it any further. Nothing removed is tracked to where it "
-            f"lands, so the surface finished {abs(net):,.0f} km³ {direction} "
-            "than it started. That imbalance is the size of the "
-            "approximation, not a result about sediment.")
+            f"Rivers cut away {removed:,.0f} km³ of rock. Floodplains built "
+            f"up {added:,.0f} km³ — {comparison} — and slope creep moved "
+            f"{shifted:,.0f} km³ to the neighbouring ground without carrying "
+            "it further. Nothing cut away is followed to where it settles, so "
+            f"the ground finished {abs(net):,.0f} km³ {direction} than it "
+            "started. That gap is the size of the shortcut, not a result "
+            "about sediment.")
     elif added > 0.0:
         statement = (
-            f"Nothing was incised, and the floodplain term still added "
-            f"{added:,.0f} km³ from nowhere. At these settings the bench only "
-            "builds.")
+            f"Rivers cut nothing, and floodplains still built up "
+            f"{added:,.0f} km³ from nowhere. At these settings the preview "
+            "only builds.")
     else:
         statement = "Nothing moved at these settings."
 
@@ -350,9 +350,9 @@ def mass_balance(bench: _Bench, moved: Mapping[str, np.ndarray]
         # cells clear the floodplain test more easily — so what survives a
         # change of resolution is the sign and the order of magnitude, and
         # that is what a reader should carry away.
-        "caveat": ("These are the bench's own volumes at its coarser "
-                   "resolution. What holds at any resolution is the "
-                   "direction and the order of magnitude, not the figures."),
+        "caveat": ("These are the preview's own volumes on its coarser "
+                   "grid. What holds at any detail is the direction and the "
+                   "order of magnitude, not the figures."),
     }
 
 
@@ -537,21 +537,21 @@ def approximation(settings: Mapping[str, Any]) -> Dict[str, Any]:
             f"{rounds} round{'' if rounds == 1 else 's'} of erosion — not "
             f"{rounds} unit{'' if rounds == 1 else 's'} of time."),
         "reasons": [
-            "A round solves flow on the current surface and applies one "
-            "increment of incision, creep and floodplain build-up. It is not "
-            "a step in a time integration and carries no duration.",
-            "Material removed from a hillside is not tracked to where it "
-            "lands. The floodplain term adds rock that came from nowhere, and "
-            "the mass balance above says by how much.",
+            "A round lets water run over the ground as it is and cuts, "
+            "smooths and builds one step's worth. It is not a step of time "
+            "and lasts no number of years.",
+            "Rock cut from a hillside is not followed to where it settles, "
+            "and floodplains build up rock that came from nowhere; the "
+            "figures above say by how much.",
             "Landscape age changes how mature the channels look — meanders, "
             "braiding — and removes no rock at all.",
-            "Glacial scour is applied by the glaciation stage rather than by "
-            "these rounds, so this bench cannot show it.",
+            "The ice ages carve in a stage of their own rather than in these "
+            "rounds, so this preview cannot show glacial scour.",
         ],
         "fair_use": ("Good for: shaping how the ground reads, comparing two "
-                     "settings, seeing which process dominates. Not good for: "
-                     "sediment yield, denudation rates, or anything with "
-                     "years in the units."),
+                     "settings, seeing which process leads. Not good for: "
+                     "how much sediment reaches the sea, how fast land wears "
+                     "down, or anything measured in years."),
     }
 
 
