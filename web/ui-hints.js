@@ -417,64 +417,65 @@
        already removed it: a second removeAttribute changes nothing, raises
        no mutation, and leaves the old words on screen. */
     function convertTitles(scope) {
-      const nodes = scope.querySelectorAll('[title]');
-      nodes.forEach(node => {
-        if (node.namespaceURI && node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
-        if (node.matches('iframe, img, abbr, [data-keep-title]')) return;
-        const title = node.getAttribute('title');
-        const tipNow = node.getAttribute('data-tip');
-        const ours = tipNow === null || tipNow === node.hintTipFromTitle;
-        if (!title) {
-          if (ours) {
-            clearTip(node);
-            node.hintTipFromTitle = undefined;
-          }
-          if (node.hintLabelFromTitle && node.getAttribute('aria-label') === node.hintLabelFromTitle) {
-            node.removeAttribute('aria-label');
-            node.hintLabelFromTitle = undefined;
-          }
-          if (node.hintDescriptionFromTitle && node.getAttribute('aria-description') === node.hintDescriptionFromTitle) {
+      scope.querySelectorAll('[title]').forEach(convertTitle);
+    }
+
+    function convertTitle(node) {
+      if (node.namespaceURI && node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
+      if (node.matches('iframe, img, abbr, [data-keep-title]')) return;
+      const title = node.getAttribute('title');
+      const tipNow = node.getAttribute('data-tip');
+      const ours = tipNow === null || tipNow === node.hintTipFromTitle;
+      if (!title) {
+        if (ours) {
+          clearTip(node);
+          node.hintTipFromTitle = undefined;
+        }
+        if (node.hintLabelFromTitle && node.getAttribute('aria-label') === node.hintLabelFromTitle) {
+          node.removeAttribute('aria-label');
+          node.hintLabelFromTitle = undefined;
+        }
+        if (node.hintDescriptionFromTitle && node.getAttribute('aria-description') === node.hintDescriptionFromTitle) {
+          node.removeAttribute('aria-description');
+          node.hintDescriptionFromTitle = undefined;
+        }
+        node.removeAttribute('title');
+        return;
+      }
+      if (ours) {
+        setTip(node, title);
+        node.hintTipFromTitle = title;
+      }
+      // An icon-only control named itself by its title. Keep that name
+      // where assistive technology reads it, up to the first colon, and
+      // keep the rest as its description rather than dropping it: the
+      // sentence after the colon is usually the one that says what the
+      // control will do.
+      const name = title.split(':')[0].trim() || title;
+      const rest = title.slice(title.indexOf(':') + 1).trim();
+      const labelNow = node.getAttribute('aria-label');
+      // `labels` is read last: for a form control it walks the whole
+      // document, and most titled controls have words of their own.
+      if (!node.hasAttribute('aria-labelledby')
+          && !node.dataset.disabledReason && !(node.textContent || '').trim()
+          && (labelNow === null || labelNow === node.hintLabelFromTitle)
+          && !node.labels?.length) {
+        node.setAttribute('aria-label', name);
+        node.hintLabelFromTitle = name;
+        const describedNow = node.getAttribute('aria-description');
+        const describedByUs = describedNow === null
+          || describedNow === node.hintDescriptionFromTitle;
+        if (describedByUs && !node.hasAttribute('aria-describedby')) {
+          if (name !== title && rest) {
+            node.setAttribute('aria-description', rest);
+            node.hintDescriptionFromTitle = rest;
+          } else if (describedNow !== null) {
             node.removeAttribute('aria-description');
             node.hintDescriptionFromTitle = undefined;
           }
-          node.removeAttribute('title');
-          return;
         }
-        if (ours) {
-          setTip(node, title);
-          node.hintTipFromTitle = title;
-        }
-        // An icon-only control named itself by its title. Keep that name
-        // where assistive technology reads it, up to the first colon, and
-        // keep the rest as its description rather than dropping it: the
-        // sentence after the colon is usually the one that says what the
-        // control will do.
-        const name = title.split(':')[0].trim() || title;
-        const rest = title.slice(title.indexOf(':') + 1).trim();
-        const labelNow = node.getAttribute('aria-label');
-        // `labels` is read last: for a form control it walks the whole
-        // document, and most titled controls have words of their own.
-        if (!node.hasAttribute('aria-labelledby')
-            && !node.dataset.disabledReason && !(node.textContent || '').trim()
-            && (labelNow === null || labelNow === node.hintLabelFromTitle)
-            && !node.labels?.length) {
-          node.setAttribute('aria-label', name);
-          node.hintLabelFromTitle = name;
-          const describedNow = node.getAttribute('aria-description');
-          const describedByUs = describedNow === null
-            || describedNow === node.hintDescriptionFromTitle;
-          if (describedByUs && !node.hasAttribute('aria-describedby')) {
-            if (name !== title && rest) {
-              node.setAttribute('aria-description', rest);
-              node.hintDescriptionFromTitle = rest;
-            } else if (describedNow !== null) {
-              node.removeAttribute('aria-description');
-              node.hintDescriptionFromTitle = undefined;
-            }
-          }
-        }
-        node.removeAttribute('title');
-      });
+      }
+      node.removeAttribute('title');
     }
 
     function foldNote(note) {
@@ -575,6 +576,73 @@
       });
     }
 
+    /* A scan reads every note and titled element on the page, and the map
+       changes the page many times a second -- a tile, a readout, a cursor's
+       class -- none of it near a note. A batch of mutations is scanned for
+       only when one of them can change what a scan decides (a rewritten
+       title is converted on its own, below):
+         - a note, mark or titled element added or taken away;
+         - anything inside a note (its words, its hidden state, its controls),
+           or a note inside what changed (an ancestor turning `.ui-tip`);
+         - anything inside a sibling of a note or of one of its ancestors:
+           the note's own parent is where "is it the only content?" and
+           "which label does its mark sit beside?" are answered, so a change
+           anywhere below that parent counts;
+       and always while a tip is up, whose owner may just have gone. */
+    const NOTE_SELECTOR = `${HINT_SELECTOR}, .hint-mark, .hint-collapsed`;
+    const CARRIES_HINTS = `${NOTE_SELECTOR}, [title]`;
+
+    function hasNoteChild(element, except = null) {
+      if (!element?.children) return false;
+      for (const child of element.children) {
+        if (child !== except && (child.hintMark || child.hintControl || child.matches(NOTE_SELECTOR))) return true;
+      }
+      return false;
+    }
+
+    function carriesHints(node) {
+      return node.nodeType === 1 && (node.matches(CARRIES_HINTS) || Boolean(node.querySelector(CARRIES_HINTS)));
+    }
+
+    function mayChangeHints(record, seen) {
+      if (record.type === 'childList'
+          && (Array.from(record.addedNodes).some(carriesHints) || Array.from(record.removedNodes).some(carriesHints))) {
+        return true;
+      }
+      const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+      if (!target || !target.isConnected) return true;
+      if (seen.has(target)) return false;
+      seen.add(target);
+      if (target.closest(NOTE_SELECTOR) || target.querySelector(NOTE_SELECTOR)) return true;
+      if (hasNoteChild(target)) return true;
+      for (let node = target; node && node !== doc.documentElement; node = node.parentElement) {
+        if (hasNoteChild(node.parentElement, node)) return true;
+      }
+      return false;
+    }
+
+    /* A title rewritten on one control -- a reading, a count, a state --
+       is that control's tooltip and nothing else, so unless a scan is due
+       anyway it is converted where it stands rather than by a whole-page
+       scan. */
+    function onMutations(records) {
+      if (scanTimer) return;
+      const titled = [];
+      const rest = [];
+      records.forEach(record => {
+        if (record.type === 'attributes' && record.attributeName === 'title') titled.push(record.target);
+        else rest.push(record);
+      });
+      const seen = new Set();
+      if (tipOwner || pendingTipOwner || rest.some(record => mayChangeHints(record, seen))) {
+        scheduleScan();
+        return;
+      }
+      titled.forEach(node => {
+        if (node.isConnected && node.hasAttribute('title')) convertTitle(node);
+      });
+    }
+
     function scheduleScan() {
       if (scanTimer) return;
       scanTimer = win.setTimeout(() => {
@@ -599,7 +667,7 @@
       doc.addEventListener('keydown', onKey, true);
       win.addEventListener('scroll', onScroll, true);
       if (typeof win.MutationObserver === 'function') {
-        observer = new win.MutationObserver(scheduleScan);
+        observer = new win.MutationObserver(onMutations);
         observer.observe(doc.body, {
           childList: true,
           subtree: true,
