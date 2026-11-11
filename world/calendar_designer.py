@@ -71,6 +71,11 @@ SEASON_WORDS = {
 #: What each weekday is named for, in order.
 WEEKDAY_WORDS = ("sun", "moon", "fire", "water", "stone", "wind", "star", "tree",
                  "iron", "gold", "sky", "night")
+#: Words that join a name only through a root that means them, or one of
+#: the words after them: a month named for a raven because "moon" is a
+#: sky-word is no moon, but one named for the moon's silver is.
+HEADS = {"moon": ("moon", "silver", "night", "sky"), "day": ("day", "sun", "light", "dawn"),
+         "time": ("time", "age", "old"), "year": ("year", "age", "old"), "new": ("new", "first", "young")}
 #: The southern hemisphere's season at the same time of year.
 SOUTHERN = {"winter": "summer", "summer": "winter", "spring": "autumn", "autumn": "spring"}
 
@@ -251,8 +256,17 @@ class _Namer:
         import numpy as np
         from .name_by_meaning import roots_for
         from .names import _glue, _is_ugly, _stable_hash, _tidy, _title
-        options = [roots_for(word, self.roots, limit=4) for word in words]
-        options = [row for row in options if row]
+        options = []
+        for word in words:
+            found = []
+            for said in HEADS.get(word, (word,)):
+                found = roots_for(said, self.roots, limit=4)
+                if word in HEADS:
+                    found = [root for root in found if root.get("match") == "exact"]
+                if found:
+                    break
+            if found:
+                options.append(found)
         if self.spec and options:
             loose = {**self.spec, "min_len": 3, "max_len": max(int(self.spec.get("max_len", 12)), 14)}
             # The best roots first, then the next ones, so a name already
@@ -286,13 +300,26 @@ def world_calendar(world_dir: str) -> Optional[Dict[str, Any]]:
 
 
 def cultures(world_dir: str) -> List[Dict[str, Any]]:
-    """The world's cultures: key, name, tongue and hearth."""
+    """The world's cultures: key, name, tongue and hearth (its realms, when
+    the world names no peoples)."""
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     names = summary.get("names") or {}
     languages = names.get("languages") or {}
     hearths = summary.get("cradles") or []
+    known = dict(names.get("cultures") or {})
+    if not known:
+        # A world whose summary names no peoples still has its lore's
+        # cultures, numbered as their hearths are ("culture_1" is C1).
+        lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+        for row in lore.get("cultures") or []:
+            match = re.fullmatch(r"culture_(\d+)", str((row or {}).get("id") or ""))
+            if match and row.get("name"):
+                known[f"C{match.group(1)}"] = str(row["name"])
+    if not known:
+        # A world without peoples keeps its calendars by realm.
+        known = {key: str(name) for key, name in (names.get("realms") or {}).items()}
     rows = []
-    for key, name in (names.get("cultures") or {}).items():
+    for key, name in known.items():
         match = re.fullmatch(r"C(\d+)", str(key))
         if not match:
             continue
@@ -408,7 +435,9 @@ def generate(world_dir: str, culture: Mapping[str, Any],
             seen[season] = seen.get(season, 0) + 1
             parts = [word, "moon"] if shape["lunar"] else [word, "time"]
             made = namer.word(parts, f"{word.title()}{'moon' if shape['lunar'] else 'month'}",
-                              [word], [words[(seen[season] + 2) % len(words)], parts[1]])
+                              [word], [words[(seen[season] + 2) % len(words)], parts[1]],
+                              # Any of the season's words alone, before English.
+                              *([other] for other in words if other != word))
             months.append({**made, "season": season})
         week = (world_cal.get("week") or {}).get("whole_days") or 7
         weekdays = [namer.word([word, "day"], f"{word.title()}day", [word], [word, "time"])
@@ -418,12 +447,15 @@ def generate(world_dir: str, culture: Mapping[str, Any],
         hearth = hearth_seasons(world_dir, culture.get("lat"), culture.get("lon"), world_cal)
         festivals = _generated_festivals(world_dir, culture, world_cal, namer, southern, hearth)
         tongue = namer.language
+        from .names import family_label
+        tongue_label = family_label(tongue) if tongue else ""
     short = re.sub(r"[^A-Za-z]", "", era_word["name"])[:2].upper() or "Y"
     design = {
         "id": culture["id"],
         "culture": culture["id"],
         "name": Text("Reckoning of {people}", people=culture["name"].removeprefix("The ").strip() or culture["name"]),
         "language": tongue,
+        "tongue": tongue_label,
         "months": months,
         "weekdays": weekdays,
         "era": {"name": era_word["name"], "meaning": era_word["meaning"], "short": short, "start_year": 1},
