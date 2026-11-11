@@ -1427,8 +1427,8 @@
       const note = doc.getElementById('app-theme-system-note');
       if (note) {
         note.textContent = prefs.appearance.theme === 'system'
-          ? `Currently ${controller.resolvedTheme() === 'parchment-light'
-            ? 'Parchment Light' : 'CartoVox Dark'}`
+          ? t('Currently {theme}', { theme: t(controller.resolvedTheme() === 'parchment-light'
+            ? 'Parchment Light' : 'CartoVox Dark') })
           : '';
       }
     }
