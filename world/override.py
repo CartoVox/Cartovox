@@ -4308,8 +4308,13 @@ def _reckon_goods(out_dir: str, lore_data: Dict[str, Any], stats: Dict[str, Any]
     keys = ("markets", "market_counts")
     before = json.dumps({key: lore_data.get(key) for key in keys}, sort_keys=True, default=str)
     lore_data["market_counts"] = held_counts
-    rows = generated_markets(lore_data, stats, realms, named, radius_km,
-                             world_dir=out_dir, strict_ground=True)
+    # The goods, the deposits and their names each read the saved summary (11
+    # MB at Quick, four parses, 0.2 s): parsed once here and read-only, so a
+    # reader that tried to change it would fail rather than change the next.
+    from .manifest import shared_reads
+    with shared_reads(("world_summary.json",), frozen=True):
+        rows = generated_markets(lore_data, stats, realms, named, radius_km,
+                                 world_dir=out_dir, strict_ground=True)
     lore_data["markets"] = rows
     apply_markets(lore_data, author_lore.get("markets"), named)
     stats["lore"] = lore_data

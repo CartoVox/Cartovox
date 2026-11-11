@@ -104,15 +104,34 @@ def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: 
                                "land_samples": int(land[windows[cell][:2]].sum()),
                                "sea_samples": int(habitat.ocean[seas[cell][:2]].sum()) if cell in ports else 0}}
            for cell in cells}
+    # Every settlement's window read at once, a species at a time: the
+    # windows end to end, each one's best taken as np.argmax takes it (its
+    # first largest value).
+    joined = {}
+    for marine, reach in ((False, windows), (True, seas)):
+        kept = [(cell, window) for cell, window in reach.items() if window[0].size]
+        if kept:
+            sizes = np.array([window[0].size for _cell, window in kept])
+            starts = np.concatenate(([0], np.cumsum(sizes)[:-1]))
+            joined[marine] = (kept, starts, np.repeat(np.arange(len(kept)), sizes),
+                              np.concatenate([window[0] for _cell, window in kept]),
+                              np.concatenate([window[1] for _cell, window in kept]))
     for species in SPECIES:
         suit = habitat.native(species)
         marine = is_sea_species(species)
         key, domain = ("sea", habitat.ocean) if marine else ("species", land)
-        for cell, (rr, cc, distance) in (seas if marine else windows).items():
-            values = np.where(domain[rr, cc], suit[rr, cc], 0.0)
-            if not values.size:
-                continue
-            best = int(np.argmax(values))
+        if marine not in joined:
+            continue
+        kept, starts, owner, rr_all, cc_all = joined[marine]
+        values_all = np.where(domain[rr_all, cc_all], suit[rr_all, cc_all], 0.0)
+        bests = None
+        if not np.isnan(values_all).any():
+            top = np.maximum.reduceat(values_all, starts)
+            at = np.where(values_all == top[owner], np.arange(values_all.size), values_all.size)
+            bests = (np.minimum.reduceat(at, starts) - starts).tolist()
+        for number, (cell, (rr, cc, distance)) in enumerate(kept):
+            values = values_all[starts[number]:starts[number] + rr.size]
+            best = bests[number] if bests is not None else int(np.argmax(values))
             value = float(values[best])
             if value >= KEEP:
                 # Keep the true value for thresholds: 0.4996 must not become
