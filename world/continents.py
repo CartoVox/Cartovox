@@ -674,8 +674,11 @@ def continent_at(world_dir: str, lat: float, lon: float, reach_km: float = 0.0
         return None
     number = max(counts, key=lambda key: (counts[key], -key))
     continent = _find(analysis, number)
-    stored = continent_record(world_dir, number)
-    return {"number": number, "name": continent["name"], "status": stored.get("status")}
+    # Read, not written: a breadcrumb never writes the continent's record
+    # (continent_record caches one for a continent not generated yet).
+    from .manifest import read_json
+    status = status_of(read_json(record_path(world_dir, number), None), analysis)
+    return {"number": number, "name": continent["name"], "status": status}
 
 
 def _landmass_entry(analysis, label: int) -> Dict[str, Any]:

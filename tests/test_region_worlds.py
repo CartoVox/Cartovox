@@ -345,12 +345,15 @@ def small_world(tmp_path, monkeypatch):
 
 
 def _hashes(world):
-    """Every file of the world but its manifest and its regions."""
+    """Every file of the world but its manifest, its regions and the pictures
+    and courses it keeps drawn (world/render_cache.py: a cache, not the
+    world; a region's build keeps the world's river courses there)."""
+    from world import render_cache
     from world.manifest import manifest_path
     manifest = os.path.relpath(manifest_path(str(world)), world)
     out = {}
     for base, _dirs, files in os.walk(world):
-        if os.path.relpath(base, world).split(os.sep)[0] == rm.CACHE_DIR:
+        if os.path.relpath(base, world).split(os.sep)[0] in (rm.CACHE_DIR, render_cache.DIRNAME):
             continue
         for name in files:
             path = os.path.join(base, name)
