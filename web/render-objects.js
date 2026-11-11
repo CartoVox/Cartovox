@@ -2728,9 +2728,12 @@
       const box = roomBox(roomDrag), spec = sceneSpec();
       const across = Math.round((box.right - box.left) / box.cell), down = Math.round((box.bottom - box.top) / box.cell);
       const group = svg('g', {'data-room-box': '', 'pointer-events': 'none'}, stage);
-      svg('rect', {x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top,
-        fill: roomDrag.erase ? '#b2443a33' : '#cbbfa899', stroke: roomDrag.erase ? '#b2443a' : '#2879cd', 'stroke-width': 2,
-        'stroke-dasharray': '6 4', 'vector-effect': 'non-scaling-stroke'}, group);
+      const look = {fill: roomDrag.erase ? '#b2443a33' : '#cbbfa899', stroke: roomDrag.erase ? '#b2443a' : '#2879cd', 'stroke-width': 2,
+        'stroke-dasharray': '6 4', 'vector-effect': 'non-scaling-stroke'};
+      // Shift draws a round room: the cells whose middles fall in the oval.
+      if (roomDrag.round) svg('ellipse', {cx: (box.left + box.right) / 2, cy: (box.top + box.bottom) / 2,
+        rx: (box.right - box.left) / 2, ry: (box.bottom - box.top) / 2, ...look}, group);
+      else svg('rect', {x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top, ...look}, group);
       // How big the room is, in cells and in the scene's own distance.
       const label = spec.unit === 'squares' ? `${across} × ${down}`
         : `${across} × ${down} · ${across * spec.cell_size} × ${down * spec.cell_size} ${spec.unit}`;
@@ -2765,7 +2768,15 @@
         message(say(there ? 'Door taken out; the wall is closed again.' : 'Door added. Click it again with the room tool to take it out.'));
         return;
       }
-      const keys = roomTools.boxCells(spec, height, value.start, value.end);
+      let keys = roomTools.boxCells(spec, height, value.start, value.end);
+      if (value.round) {
+        const box = roomBox(value), cell = box.cell, cx = (box.left + box.right) / 2, cy = (box.top + box.bottom) / 2;
+        const rx = (box.right - box.left) / 2, ry = (box.bottom - box.top) / 2;
+        keys = keys.filter(key => {
+          const [c, r] = key.split(',').map(Number);
+          return ((c + .5) * cell - cx) ** 2 / rx ** 2 + ((r + .5) * cell - cy) ** 2 / ry ** 2 <= 1.05;
+        });
+      }
       let laid = cells;
       if (value.erase) for (const key of keys) laid.delete(key);
       else laid = roomTools.layRoom(cells, keys, crypto.randomUUID().replaceAll('-', '').slice(0, 6));
@@ -2774,7 +2785,10 @@
       if (change(() => {
         studio.appearance.objects = rebuildRooms(laid, objects());
         if (use) {
-          for (const piece of sceneTools.furnish(use, roomBox(value), 1000 / spec.columns, Math.floor(Math.random() * 2147483647))) {
+          const cell = 1000 / spec.columns, floor = new Set(keys);
+          for (const piece of sceneTools.furnish(use, roomBox(value), cell, Math.floor(Math.random() * 2147483647))) {
+            // A round room keeps only what stands on its own floor.
+            if (!floor.has(`${Math.floor(piece.x / cell)},${Math.floor(piece.y / cell)}`)) continue;
             objects().push(newObject(piece.kind, {...stampLook(piece.kind), name: say(studio.catalog.object_symbols[piece.kind].label),
               x: Math.round(piece.x / 10 * 1e4) / 1e4, y: Math.round(piece.y / yScale() * 1e4) / 1e4, angle: piece.angle,
               size: Math.round(clamp(piece.cells * 100 / spec.columns, .25, 100) * 1e4) / 1e4}));
@@ -3369,7 +3383,7 @@
         if (geographic()) { message(say('Rooms are drawn on a scene: use scene paper first (Canvas & grid).')); return; }
         const rect = canvas().getBoundingClientRect();
         const at = {x: clamp((event.clientX - rect.left) / rect.width * 1000, 0, 1000), y: clamp((event.clientY - rect.top) / rect.height * canvasHeight(), 0, canvasHeight())};
-        roomDrag = {id: event.pointerId, start: at, end: at, erase: event.altKey};
+        roomDrag = {id: event.pointerId, start: at, end: at, erase: event.altKey, round: event.shiftKey};
         canvas().setPointerCapture(event.pointerId);
         drawRoomBox(canvas());
         return;
