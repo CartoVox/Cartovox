@@ -1124,6 +1124,21 @@ export function generate(input,options={}){
    if(gates.some(g=>Det.hypot(g.centre[0]-c.centre[0],g.centre[1]-c.centre[1])<Math.max(c.width*1.5,30)))continue;
    gates.push(c);area('gate',ring(c.centre[0],c.centre[1],c.width,7,c.heading));
   }
+  // A bridge that carries a road over the river into the walls enters by a gate of its
+  // own, a tower on the town end of the bridge, as at Monmouth or Prague. The wall stops
+  // at the water there, so the road from the far bank never crossed it, and a town walled
+  // on one bank with its roads arriving across the river had only one land gate.
+  for(const deck of bridgeDecks){
+   const [p,q]=deck.points,inP=inside(p,wallBoundary),inQ=inside(q,wallBoundary);
+   if(inP===inQ)continue;
+   const end=inP?p:q,other=inP?q:p,length=Det.hypot(other[0]-end[0],other[1]-end[1]);
+   if(length<8)continue;
+   const u=[(other[0]-end[0])/length,(other[1]-end[1])/length],width=Math.max(12,(deck.road?.width||6)+4);
+   const centre=[end[0]+u[0]*3.5,end[1]+u[1]*3.5];
+   if(gates.some(g=>Det.hypot(g.centre[0]-centre[0],g.centre[1]-centre[1])<Math.max(width*1.5,30)))continue;
+   gates.push({i:-1,t:0,centre,width,heading:Det.atan2(u[1],u[0])+Math.PI/2});
+   area('gate',ring(centre[0],centre[1],width,7,Det.atan2(u[1],u[0])+Math.PI/2),{role:'bridge-gate',name:'Bridge gate'});
+  }
   const pieces=[];
   for(let i=0;i<wallBoundary.length;i++){
    const a=wallBoundary[i],z=wallBoundary[(i+1)%wallBoundary.length],dx=z[0]-a[0],dy=z[1]-a[1],length=Det.hypot(dx,dy);if(length<1e-6)continue;
