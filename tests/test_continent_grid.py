@@ -194,3 +194,30 @@ def test_large_maps_take_the_grid_spacing_and_the_world_lines(tmp_path):
     for pieces, _ink, _name in marked:
         inside = [p for part in pieces for p in part if 0 <= p[0] <= layout.width and 0 <= p[1] <= layout.height]
         assert inside
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_measure_area_is_the_area_the_closed_path_encloses():
+    """Area on a continent or region map: a 1° square at the equator holds
+    about 12,360 km², a polar cap's ring the cap's area either way round,
+    and a disc's flat square its own area."""
+    result = _node("""
+      const square = [{ lat: 0, lon: 0 }, { lat: 0, lon: 1 }, { lat: 1, lon: 1 }, { lat: 1, lon: 0 }];
+      const ring = Array.from({ length: 72 }, (_, k) => ({ lat: 80, lon: -180 + 5 * k }));
+      console.log(JSON.stringify({
+        square: measure.sphereAreaKm2(square, 6371),
+        backwards: measure.sphereAreaKm2(square.slice().reverse(), 6371),
+        cap: measure.sphereAreaKm2(ring, 6371),
+        disc: measure.discAreaKm2([{ lat: 89, lon: 0 }, { lat: 89, lon: 90 }, { lat: 89, lon: 180 },
+          { lat: 89, lon: 270 }], 6371),
+        two: measure.sphereAreaKm2(square.slice(0, 2), 6371),
+      }));
+    """)
+    assert result["square"] == pytest.approx(12364, rel=0.01)
+    assert result["backwards"] == pytest.approx(result["square"])
+    cap = 2 * math.pi * EARTH_KM ** 2 * (1 - math.sin(math.radians(80)))
+    assert result["cap"] == pytest.approx(cap, rel=0.01)
+    # Four points 1° from the hub: a square of side sqrt(2) times the arc.
+    side = 2 * EARTH_KM * math.sin(math.radians(1) / 2) * math.sqrt(2)
+    assert result["disc"] == pytest.approx(side ** 2, rel=0.001)
+    assert result["two"] == 0

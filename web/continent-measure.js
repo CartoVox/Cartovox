@@ -8,8 +8,10 @@
    the map's own frame, and its length is said in the author's units as it
    grows. A disc world is flat: on its disc the path runs straight and is
    measured on the disc's own plane, as its scale bar is. Undo takes the
-   last point back, Clear starts again and Done (or Esc) stops measuring. A
-   path is for reading the map, so it is not kept.
+   last point back, Clear starts again and Done (or Esc) stops measuring.
+   Area closes the path back to its first point and says the area it
+   encloses as well (on the sphere, or on a disc's own plane). A path is
+   for reading the map, so it is not kept.
 
    Loads with the World workspace, before continent-maps.js. */
 (function attachAtlasContinentMeasure(root, factory) {
@@ -78,6 +80,38 @@
     return { lat: 90 - arc / RAD, lon: rho > 1e-9 ? Math.atan2(x, -y) / RAD : 0 };
   }
 
+  /* The area enclosed by a closed path on a sphere, in km²: each edge's
+     share of the polygon by the trapezoid rule on the sphere (Chamberlain
+     and Duquette's formula), whichever way round the path goes. */
+  function sphereAreaKm2(points, radiusKm) {
+    if (points.length < 3) return 0;
+    let sum = 0;
+    for (let i = 0; i < points.length; i += 1) {
+      const a = points[i];
+      const b = points[(i + 1) % points.length];
+      let dl = (b.lon - a.lon) * RAD;
+      if (dl > Math.PI) dl -= 2 * Math.PI;
+      if (dl < -Math.PI) dl += 2 * Math.PI;
+      sum += dl * (2 + Math.sin(a.lat * RAD) + Math.sin(b.lat * RAD));
+    }
+    const area = Math.abs(sum) * radiusKm * radiusKm / 2;
+    // The smaller of the two pieces the path cuts the sphere into.
+    return Math.min(area, 4 * Math.PI * radiusKm * radiusKm - area);
+  }
+
+  /* The area enclosed by a closed path across a disc, in km². */
+  function discAreaKm2(points, radiusKm) {
+    if (points.length < 3) return 0;
+    const flat = points.map(p => discPlane(p, radiusKm));
+    let sum = 0;
+    for (let i = 0; i < flat.length; i += 1) {
+      const a = flat[i];
+      const b = flat[(i + 1) % flat.length];
+      sum += a.x * b.y - b.x * a.y;
+    }
+    return Math.abs(sum) / 2;
+  }
+
   /* The length of a path straight across a disc, in km. */
   function discPathKm(points, radiusKm) {
     let km = 0;
@@ -105,7 +139,7 @@
      redraw(), stage(). */
   function create({ doc, win, viewer }) {
     const el = id => doc.getElementById(id);
-    const measure = { on: false, points: [], card: null, nodes: {} };
+    const measure = { on: false, points: [], area: false, card: null, nodes: {} };
 
     function radiusKm() {
       return Number(viewer.current()?.info?.frame?.radius_km) || 6371;
@@ -115,8 +149,23 @@
       return Boolean(viewer.current()?.info?.disc);
     }
 
+    /* The points as drawn and measured: back to the first with Area on. */
+    function route() {
+      return measure.area && measure.points.length >= 3 ? [...measure.points, measure.points[0]] : measure.points;
+    }
+
     function lengthKm() {
-      return onDisc() ? discPathKm(measure.points, radiusKm()) : pathKm(measure.points, radiusKm());
+      return onDisc() ? discPathKm(route(), radiusKm()) : pathKm(route(), radiusKm());
+    }
+
+    function areaKm2() {
+      if (!measure.area || measure.points.length < 3) return 0;
+      return onDisc() ? discAreaKm2(measure.points, radiusKm()) : sphereAreaKm2(measure.points, radiusKm());
+    }
+
+    function areaText(km2) {
+      return win.AtlasUnits?.format?.('area-km2', km2, { digits: km2 < 10 ? 1 : 0 })
+        || `${Math.round(km2).toLocaleString('en-US')} km²`;
     }
 
     function distanceText(km) {
@@ -141,10 +190,17 @@
       measure.nodes.title = make('strong', null, { text: t('Measure') });
       measure.nodes.total = make('span', 'continent-measure-total', { id: 'continent-measure-total', role: 'status',
         'aria-live': 'polite' });
+      measure.nodes.area = make('button', 'map-grid-mode', { type: 'button', text: t('Area'),
+        'aria-pressed': 'false', title: t('Close the path to its first point and measure the area inside it') });
       measure.nodes.undo = make('button', 'map-grid-mode', { type: 'button', text: t('Undo') });
       measure.nodes.clear = make('button', 'map-grid-mode', { type: 'button', text: t('Clear') });
       measure.nodes.done = make('button', 'map-grid-off', { type: 'button', text: t('Done') });
-      card.append(measure.nodes.title, measure.nodes.total, measure.nodes.undo, measure.nodes.clear, measure.nodes.done);
+      card.append(measure.nodes.title, measure.nodes.total, measure.nodes.area, measure.nodes.undo,
+        measure.nodes.clear, measure.nodes.done);
+      measure.nodes.area.addEventListener('click', () => {
+        measure.area = !measure.area;
+        sync();
+      });
       measure.nodes.undo.addEventListener('click', () => {
         measure.points.pop();
         sync();
@@ -175,18 +231,24 @@
       measure.card.hidden = !measure.on;
       if (measure.on) place();
       const km = lengthKm();
+      const km2 = areaKm2();
       measure.nodes.total.textContent = measure.points.length < 2
         ? t('Click the map to set points')
-        : t('{distance} over {count} points', { distance: distanceText(km), count: measure.points.length });
+        : km2 > 0
+          ? t('{area} inside {distance} round', { area: areaText(km2), distance: distanceText(km) })
+          : t('{distance} over {count} points', { distance: distanceText(km), count: measure.points.length });
+      measure.nodes.area.setAttribute('aria-pressed', String(measure.area));
       measure.nodes.undo.disabled = !measure.points.length;
       measure.nodes.clear.disabled = !measure.points.length;
       const stage = viewer.stage();
       if (measure.on) {
         stage?.setAttribute('data-measure', 'on');
         stage?.setAttribute('data-measure-km', km.toFixed(3));
+        stage?.setAttribute('data-measure-km2', km2.toFixed(1));
       } else {
         stage?.removeAttribute('data-measure');
         stage?.removeAttribute('data-measure-km');
+        stage?.removeAttribute('data-measure-km2');
       }
       el('btn-map-measure')?.setAttribute('aria-pressed', String(measure.on));
       viewer.redraw();
@@ -217,11 +279,19 @@
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
       const path = [];
-      measure.points.forEach((point, i) => {
-        const run = !i ? [point] : onDisc() ? discLine(measure.points[i - 1], point, radiusKm())
-          : greatCircle(measure.points[i - 1], point);
+      const points = route();
+      points.forEach((point, i) => {
+        const run = !i ? [point] : onDisc() ? discLine(points[i - 1], point, radiusKm())
+          : greatCircle(points[i - 1], point);
         for (const at of run) path.push(project(at.lon, at.lat));
       });
+      if (areaKm2() > 0 && path.every(Boolean)) {
+        ctx.fillStyle = 'rgba(255, 214, 102, 0.16)';
+        ctx.beginPath();
+        path.forEach((at, i) => (i ? ctx.lineTo(at[0], at[1]) : ctx.moveTo(at[0], at[1])));
+        ctx.closePath();
+        ctx.fill();
+      }
       for (const [ink, width] of [['rgba(8, 12, 20, 0.75)', 4.5], [INK, 2]]) {
         ctx.strokeStyle = ink;
         ctx.lineWidth = width;
@@ -258,8 +328,10 @@
         viewer.stage()?.removeAttribute('data-measure-km');
       },
       totalKm: () => lengthKm(),
+      areaKm2: () => areaKm2(),
+      setArea: on => { measure.area = Boolean(on); sync(); },
     };
   }
 
-  return Object.freeze({ create, arcKm, pathKm, greatCircle, discPathKm });
+  return Object.freeze({ create, arcKm, pathKm, greatCircle, discPathKm, sphereAreaKm2, discAreaKm2 });
 }));
