@@ -243,3 +243,56 @@ def test_the_level_a_zoom_reads():
     assert cd.level_for(detail, 64.0)["level"] == "finest"
     assert cd.covers(rows[0], 9.5, 12, 9.5, 12) and not cd.covers(rows[1], 5, 6, 5, 6)
     assert cd.extra_levels(detail) == 2 and cd.extra_levels(None) == 0
+
+
+_BUILD_LEVEL = cd._build_level
+
+
+def test_the_tile_nearest_the_view_is_shown_first_and_the_world_read_once(world, monkeypatch):
+    """The new tile nearest the middle of the view is finished (ground,
+    water and life) before the others, a second request takes the world as
+    the first read it, and the tiles come out as one pass would build them."""
+    window = _window(world, 0.2)
+    planned = cd.plan(str(world), 1, "fine", window)
+    assert len(planned["new"]["fine"]) > 2
+    first = planned["new"]["fine"][0]
+    seen = []
+    save = cd._save
+
+    def watching(world_dir, number, record):
+        done = sorted(cd.built_tiles(record, "fine"))
+        if done and not seen:
+            seen.append(done)
+        save(world_dir, number, record)
+
+    reads = []
+    world_inputs = gen.world_inputs
+
+    def counted(*args, **kwargs):
+        reads.append(1)
+        return world_inputs(*args, **kwargs)
+
+    monkeypatch.setattr(cd, "_save", watching)
+    monkeypatch.setattr(gen, "world_inputs", counted)
+    cd._forget_inputs()
+    cd.generate(str(world), 1, "fine", window, workers=1)
+    assert seen == [[first]]
+    cd.generate(str(world), 1, "fine", window, workers=1)
+    assert len(reads) == 1
+    # A world whose files change is read afresh.
+    config = world / "world_config.json"
+    stamp = config.stat().st_mtime_ns + 10 ** 9
+    os.utime(config, ns=(stamp, stamp))
+    cd.generate(str(world), 1, "fine", window, workers=1)
+    assert len(reads) == 2
+    cd._forget_inputs()
+
+    def tiles():
+        return {tile_id: (t["digest"], t["water_digest"], t["surface_digest"])
+                for tile_id, t in cd.built_tiles(cd.read_record(str(world), 1), "fine").items()}
+
+    shown_first = tiles()
+    cd.free(str(world), 1)
+    monkeypatch.setattr(cd, "_build_level", lambda *a, first=None, **k: _BUILD_LEVEL(*a, **k))
+    cd.generate(str(world), 1, "fine", window, workers=1)
+    assert tiles() == shown_first

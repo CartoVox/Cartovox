@@ -129,6 +129,9 @@ class ContinentLayout:
 
     def __init__(self, world_dir: str, number: int):
         self.world_dir, self.number = world_dir, int(number)
+        #: A level whose tiles are listed only once their water is routed
+        #: (``_build_level``'s early tile), or None.
+        self.watered_only: Optional[str] = None
 
     def tile_path(self, sf, tile_id: str) -> str:
         return cg.tile_path(self.world_dir, self.number, tile_id, sf.level)
@@ -148,6 +151,8 @@ class ContinentLayout:
             if not os.path.isfile(path):
                 continue
             water = self.water_path(sf, tile["id"])
+            if sf.level == self.watered_only and not os.path.isfile(water):
+                continue
             surface = self.surface_path(sf, tile["id"])
             out.append({"id": tile["id"], "path": path,
                         "water": water if os.path.isfile(water) else None,
@@ -408,8 +413,7 @@ def generate(world_dir: str, number: int, level: Optional[str] = "fine",
     analysis = cn.analyse(world_dir)
     continent = cn._find(analysis, number)
     progress(0.01, "Reading the world for the finer detail…")
-    inputs = cg.world_inputs(world_dir, analysis["grid"],
-                             analysis["labels"] == continent["label"], fold_records(world_dir))
+    inputs = _world_inputs(world_dir, number, analysis, continent, fold_records(world_dir), stamp)
     edits = inputs["edits"]
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     seed = cg.continent_seed(int(config.get("seed") or 0), number)
@@ -432,9 +436,12 @@ def generate(world_dir: str, number: int, level: Optional[str] = "fine",
         def step_progress(fraction, label, base=base, share=share):
             progress(0.03 + 0.95 * (base + share * fraction), label)
 
+        # The level asked for shows the new tile nearest the middle of the
+        # view first (``_build_level`` ``first``).
+        first = asked["new"][name][0] if name == level and asked["new"][name] else None
         counts[name] = _build_level(world_dir, number, steps, k, tiles, record, inputs, edits,
                                     seed, layout, room, workers, step_progress, stop, log,
-                                    rg, rm, rs, rsf, WATER_ALGORITHM)
+                                    rg, rm, rs, rsf, WATER_ALGORITHM, first=first)
         done_before += sizes[name]
     _save(world_dir, number, record)
     out = summary(world_dir, number, standard)
@@ -444,11 +451,60 @@ def generate(world_dir: str, number: int, level: Optional[str] = "fine",
             "wanted": asked["wanted"], "seconds": seconds, "summary": out}
 
 
+#: How long the world as the finer tiles read it is kept after a job, so
+#: the next place the author looks at does not read the world again.
+INPUTS_KEPT_SECONDS = 300.0
+_INPUTS_LOCK = threading.Lock()
+_INPUTS: Dict[str, Any] = {"key": None, "inputs": None, "timer": None}
+
+
+def _world_signature(world_dir: str) -> tuple:
+    """The world's own files as they stand (name, size, time): a rebuild,
+    an edit or a new configuration changes it."""
+    rows = []
+    with os.scandir(world_dir) as entries:
+        for entry in entries:
+            if entry.is_file(follow_symlinks=False):
+                info = entry.stat(follow_symlinks=False)
+                rows.append((entry.name, info.st_size, info.st_mtime_ns))
+    return tuple(sorted(rows))
+
+
+def _forget_inputs() -> None:
+    with _INPUTS_LOCK:
+        _INPUTS.update(key=None, inputs=None, timer=None)
+
+
+def _world_inputs(world_dir: str, number: int, analysis, continent,
+                  edits: Sequence[Mapping[str, Any]], stamp: str) -> Dict[str, Any]:
+    """``continent_generation.world_inputs`` for the continent, kept for
+    :data:`INPUTS_KEPT_SECONDS` after its last job while the world's files
+    and the continent's Standard hold. The tiles only read it; each job is
+    given its own top-level copy."""
+    key = (os.path.realpath(world_dir), int(number), stamp, _world_signature(world_dir))
+    with _INPUTS_LOCK:
+        held = _INPUTS["inputs"] if _INPUTS["key"] == key else None
+        if _INPUTS["timer"] is not None:
+            _INPUTS["timer"].cancel()
+            _INPUTS["timer"] = None
+    if held is None:
+        held = cg.world_inputs(world_dir, analysis["grid"],
+                               analysis["labels"] == continent["label"], edits)
+    timer = threading.Timer(INPUTS_KEPT_SECONDS, _forget_inputs)
+    timer.daemon = True
+    with _INPUTS_LOCK:
+        _INPUTS.update(key=key, inputs=held, timer=timer)
+    timer.start()
+    return {**held, "fields": dict(held["fields"]), "edits": list(held["edits"])}
+
+
 def _build_level(world_dir, number, steps, k, tile_ids, record, inputs, edits, seed, layout,
-                 room, workers, progress, stop, log, rg, rm, rs, rsf, water_algorithm):
+                 room, workers, progress, stop, log, rg, rm, rs, rsf, water_algorithm,
+                 first=None):
     """Build, route and classify the tiles ``tile_ids`` of finer step ``k``
     (keeping each whose sources hold), and route and classify again the
-    built tiles round them whose neighbours changed."""
+    built tiles round them whose neighbours changed. A new tile ``first``
+    is finished before the others' water and life."""
     sf = steps[k]
     level = sf.level
     entry = record.setdefault("levels", {}).setdefault(level, {"tiles": {}})
@@ -521,71 +577,99 @@ def _build_level(world_dir, number, steps, k, tile_ids, record, inputs, edits, s
     finally:
         publish()
 
-    # -- water: every built tile whose ground round it changed --------------
     own = {t["id"]: t for t in layout.step_tiles(sf)}
     present = [by_id[tile_id] for tile_id in sorted(own) if tile_id in tiles]
-    water = {task["tile"]["id"]: task for task in tasks_for("water", present, scales)}
-    water_keys = {tile_id: cg.task_key(task, {
-        **_parents_of(task, above_digests),
-        **{f"own:{other}": tiles.get(other, {}).get("digest")
-           for other, _path in task["water"]["archives"]}})
-        for tile_id, task in water.items()}
-    thirsty = [water[t["id"]] for t in present
-               if not (tiles[t["id"]].get("water_key") == water_keys[t["id"]]
-                       and tiles[t["id"]].get("water_algorithm") == water_algorithm
-                       and cg.file_digest(layout.water_path(sf, t["id"]))
-                       == tiles[t["id"]].get("water_digest"))]
-    for task in thirsty:
-        for name in ("water_digest", "surface_digest", "surface_key"):
-            tiles[task["tile"]["id"]].pop(name, None)
     watered: List[str] = []
-
-    def watered_one(result):
-        tiles[result["id"]].update({"water_digest": result["digest"],
-                                    "water_bytes": result["bytes"],
-                                    "water_algorithm": water_algorithm,
-                                    "water_key": water_keys[result["id"]]})
-        watered.append(result["id"])
-        publish()
-        progress(0.6 + 0.25 * len(watered) / max(1, len(thirsty)),
-                 f"Routing the rivers of {level} detail: tile {len(watered)} of {len(thirsty)}")
-
-    try:
-        cg._run_all(thirsty, pool(len(thirsty)), watered_one, stop, log,
-                    runner=rs.run_nested_tile)
-    finally:
-        publish()
-
-    # -- surface and life ------------------------------------------------------
-    own = {t["id"]: t for t in layout.step_tiles(sf)}
-    surface = {task["tile"]["id"]: task for task in rsf.tasks(
-        world_dir, "", level, steps, k, inputs, scales, present, seed_k, layout=layout)}
-    surface_keys = {tile_id: cg.task_key(task, {
-        **_parents_of(task, above_digests),
-        **{f"own:{other}": f"{tiles.get(other, {}).get('digest')}|"
-                           f"{tiles.get(other, {}).get('water_digest')}"
-           for other, _path in task["surface"]["archives"]}})
-        for tile_id, task in surface.items()}
-    bare = [surface[t["id"]] for t in present
-            if not (tiles[t["id"]].get("surface_key") == surface_keys[t["id"]]
-                    and cg.file_digest(layout.surface_path(sf, t["id"]))
-                    == tiles[t["id"]].get("surface_digest"))]
     classified: List[str] = []
 
-    def surfaced_one(result):
-        tiles[result["id"]].update({"surface_digest": result["digest"],
-                                    "surface_bytes": result["bytes"],
-                                    "surface_key": surface_keys[result["id"]]})
-        classified.append(result["id"])
-        publish()
-        progress(0.85 + 0.15 * len(classified) / max(1, len(bare)),
-                 f"Classifying the ground and life of {level} detail: tile "
-                 f"{len(classified)} of {len(bare)}")
+    # -- water: every built tile whose ground round it changed --------------
+    def water_pass(chosen, low, high, routed=None):
+        water = {task["tile"]["id"]: task for task in tasks_for("water", chosen, scales)}
+        water_keys = {tile_id: cg.task_key(task, {
+            **_parents_of(task, above_digests),
+            **{f"own:{other}": tiles.get(other, {}).get("digest")
+               for other, _path in task["water"]["archives"]}})
+            for tile_id, task in water.items()}
+        thirsty = [water[t["id"]] for t in chosen
+                   if not (tiles[t["id"]].get("water_key") == water_keys[t["id"]]
+                           and tiles[t["id"]].get("water_algorithm") == water_algorithm
+                           and cg.file_digest(layout.water_path(sf, t["id"]))
+                           == tiles[t["id"]].get("water_digest"))]
+        for task in thirsty:
+            for name in ("water_digest", "surface_digest", "surface_key"):
+                tiles[task["tile"]["id"]].pop(name, None)
+        done: List[str] = []
 
-    try:
-        cg._run_all(bare, pool(len(bare)), surfaced_one, stop, log, runner=rsf.runner(k))
-    finally:
-        publish()
+        def watered_one(result):
+            tiles[result["id"]].update({"water_digest": result["digest"],
+                                        "water_bytes": result["bytes"],
+                                        "water_algorithm": water_algorithm,
+                                        "water_key": water_keys[result["id"]]})
+            done.append(result["id"])
+            watered.append(result["id"])
+            publish()
+            progress(low + (high - low) * len(done) / max(1, len(thirsty)),
+                     f"Routing the rivers of {level} detail: tile {len(done)} of "
+                     f"{len(thirsty)}")
+            if routed is not None:
+                routed(result["id"])
+
+        try:
+            cg._run_all(thirsty, pool(len(thirsty)), watered_one, stop, log,
+                        runner=rs.run_nested_tile)
+        finally:
+            publish()
+
+    # -- surface and life ------------------------------------------------------
+    def surface_pass(chosen, low, high):
+        surface = {task["tile"]["id"]: task for task in rsf.tasks(
+            world_dir, "", level, steps, k, inputs, scales, chosen, seed_k, layout=layout)}
+        surface_keys = {tile_id: cg.task_key(task, {
+            **_parents_of(task, above_digests),
+            **{f"own:{other}": f"{tiles.get(other, {}).get('digest')}|"
+                               f"{tiles.get(other, {}).get('water_digest')}"
+               for other, _path in task["surface"]["archives"]}})
+            for tile_id, task in surface.items()}
+        bare = [surface[t["id"]] for t in chosen
+                if not (tiles[t["id"]].get("surface_key") == surface_keys[t["id"]]
+                        and cg.file_digest(layout.surface_path(sf, t["id"]))
+                        == tiles[t["id"]].get("surface_digest"))]
+        done: List[str] = []
+
+        def surfaced_one(result):
+            tiles[result["id"]].update({"surface_digest": result["digest"],
+                                        "surface_bytes": result["bytes"],
+                                        "surface_key": surface_keys[result["id"]]})
+            done.append(result["id"])
+            classified.append(result["id"])
+            publish()
+            progress(low + (high - low) * len(done) / max(1, len(bare)),
+                     f"Classifying the ground and life of {level} detail: tile "
+                     f"{len(done)} of {len(bare)}")
+
+        try:
+            cg._run_all(bare, pool(len(bare)), surfaced_one, stop, log, runner=rsf.runner(k))
+        finally:
+            publish()
+
+    def early(tile_id):
+        # The tile nearest the middle of the view, its water routed (the
+        # first sent to the workers), is classified at once against the
+        # neighbours whose water is in, while the workers route the rest:
+        # the map shows it then, and it is classified again at the end.
+        if tile_id != first:
+            return
+        layout.watered_only = level
+        try:
+            surface_pass([by_id[first]], 0.6, 0.65)
+        finally:
+            layout.watered_only = None
+
+    if first in built and len(present) > 1:
+        water_pass(sorted(present, key=lambda t: t["id"] != first), 0.65, 0.85, early)
+    else:
+        water_pass(present, 0.6, 0.85)
+    surface_pass(present, 0.85, 1.0)
     log(f"[continent] {level} detail: {len(built)} tiles built, "
         f"{len(wanted) - len(built)} kept, {len(watered)} watered, {len(classified)} classified")
     return {"built": len(built), "kept": len(wanted) - len(built), "watered": len(watered),
