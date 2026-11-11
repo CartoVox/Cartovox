@@ -61,8 +61,12 @@ FINER = ("fine", "finest")
 #: The disk the finer levels of one continent may take, until the author
 #: chooses: enough for a Sketch world's whole continent at Fine.
 DEFAULT_BUDGET_BYTES = 2 * 1024 ** 3
-#: The budgets the author chooses from, in MB.
-BUDGET_CHOICES_MB = (500, 1000, 2000, 5000, 10000, 20000)
+#: The budgets the author chooses from, in MB (of 1024 KB, as the panel
+#: counts them): the default among them, so the panel's list shows the
+#: budget in force, and each a round size there (512 MB, 1.0 GB ... 20.0 GB;
+#: decimal megabytes read as 2.0, 4.9 and 19.5 GB beside a 2 GB default the
+#: list could not show).
+BUDGET_CHOICES_MB = (512, 1024, 2048, 5120, 10240, 20480)
 #: Bytes on disk per stored cell of a finer level, for the budget before a
 #: tile is built: a finer simulated step's ground, water and surface
 #: (region_maps.DISK_BYTES_PER_CELL and the surface's 30 bytes a cell). A

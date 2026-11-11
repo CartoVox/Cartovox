@@ -221,8 +221,10 @@ def test_the_disk_budget_leaves_tiles_out(world):
     window = _window(world)
     planned = cd.plan(str(world), 1, "fine", window, budget_bytes=1)
     assert planned["new"]["fine"] == [] and planned["left_out"] == planned["wanted"] > 0
-    cd.set_budget(str(world), 1, 500)
-    assert cd.read_record(str(world), 1)["budget_bytes"] == 500 * 1024 ** 2
+    cd.set_budget(str(world), 1, 512)
+    assert cd.read_record(str(world), 1)["budget_bytes"] == 512 * 1024 ** 2
+    # The budget in force before the author chooses is one the panel offers.
+    assert cd.DEFAULT_BUDGET_BYTES // 1024 ** 2 in cd.BUDGET_CHOICES_MB
     with pytest.raises(ValueError):
         cd.set_budget(str(world), 1, 7)
 
@@ -265,8 +267,8 @@ def test_the_routes_build_through_a_job_and_free(world):
     assert post(f"{base}/L1/detail").status == 404
     assert post(f"{base}/1/detail", {"level": "standard"}).status == 400
     assert post(f"{base}/1/detail", {"window": [5, 1, 0, 2]}).status == 400
-    saved = post(f"{base}/1/detail", {"budget_mb": 1000, "build": False})
-    assert saved.status == 200 and saved.body["detail"]["budget_bytes"] == 1000 * 1024 ** 2
+    saved = post(f"{base}/1/detail", {"budget_mb": 1024, "build": False})
+    assert saved.status == 200 and saved.body["detail"]["budget_bytes"] == 1024 * 1024 ** 2
     started = post(f"{base}/1/detail", {"level": "fine", "window": _window(world)})
     assert started.status == 200 and started.body["plan"]["new"]["fine"]
     deadline = time.time() + 600
