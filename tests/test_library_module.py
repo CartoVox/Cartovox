@@ -829,3 +829,37 @@ def test_a_shelf_heading_says_when_a_world_was_last_touched():
         return [0.1, 1, 3, 20, 90, 0].map(days => library.whenBand(days ? ago(days) : 0, noon));
     """)
     assert result == ["Today", "Yesterday", "This week", "This month", "Earlier", "Earlier"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_empty_shelf_says_what_would_put_a_world_on_it():
+    result = _run_library("""
+        const listeners = {};
+        const control = id => ({
+          id, value: '', addEventListener(type, handler) { listeners[`${id}:${type}`] = handler; },
+          removeEventListener() {},
+        });
+        const controls = Object.fromEntries(['trash-list', 'library-shelf-tools', 'library-search']
+          .map(id => [id, control(id)]));
+        const archiveGrid = {innerHTML: '', querySelectorAll() { return []; }, addEventListener() {}};
+        const state = {savedWorlds: [{id: 'one', name: 'One', project_status: 'committed', stats: {}}]};
+        const controller = library.create({
+          document: {getElementById: id => controls[id] || null},
+          state, elements: {archiveGrid}, fetch: () => {},
+          value: value => String(value), displayUnit: (_kind, value) => String(value),
+        });
+        controller.init();
+        const shelf = listeners['library-shelf-tools:input'];
+        const said = [];
+        for (const value of ['archived', 'favourites']) {
+          shelf({target: {id: 'library-filter', value}});
+          said.push(archiveGrid.innerHTML);
+        }
+        shelf({target: {id: 'library-search', value: 'nothing like it'}});
+        said.push(archiveGrid.innerHTML);
+        return said;
+    """)
+    assert "Nothing is archived." in result[0]
+    assert "More menu" in result[0]
+    assert "No favourites yet." in result[1]
+    assert "No worlds match this view." in result[2]

@@ -49,6 +49,16 @@
     });
   }
 
+  /* What an empty shelf says when nothing was searched for. */
+  const SHELF_EMPTY = Object.freeze({
+    favourites: ['No favourites yet.', 'Star a world’s card to keep it here.'],
+    archived: ['Nothing is archived.',
+      'Archive a world from its card’s More menu to take it off the main shelf without deleting anything.'],
+    unfinished: ['No unfinished projects.', 'Every build in the Library finished.'],
+    updates: ['Every world is up to date.',
+      'A world made by an older CartoVox appears here when an update is offered for it.'],
+  });
+
   /* When a world was last touched, as a shelf heading: the bands a file
      browser sorts its recent files under. `now` is passed in so the bands
      can be tested on any day. */
@@ -625,8 +635,12 @@
         return;
       }
       if (!worlds.length) {
-        elements.archiveGrid.innerHTML = `<div class="empty-state"><p>${escapeHtml(t('No worlds match this view.'))}</p>`
-          + `<p class="side-note">${escapeHtml(t('Change your search or choose Reset view above.'))}</p></div>`;
+        // A shelf that is empty by its nature says what would put a world
+        // on it; one emptied by a search says how to undo the search.
+        const shelf = !String(shelfView.query || '').trim() && SHELF_EMPTY[shelfView.filter];
+        const [said, next] = shelf || ['No worlds match this view.', 'Change your search or choose Reset view above.'];
+        elements.archiveGrid.innerHTML = `<div class="empty-state"><p>${escapeHtml(t(said))}</p>`
+          + `<p class="side-note">${escapeHtml(t(next))}</p></div>`;
         return;
       }
 
