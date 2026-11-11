@@ -19,6 +19,10 @@
   // Kinds a person can be made from: a given name, or a house's founder.
   const CHARACTER_KINDS = new Set(['person']);
 
+  // The app's state is a script-level binding in app.js, not a property of
+  // the window; a test page may set it on globalThis instead.
+  const activeWorldId = () => (typeof state !== 'undefined' ? state : globalThis.state)?.activeWorldId || '';
+
   let host = null;
   let view = null;
   let version = 0;
@@ -256,7 +260,7 @@
   /* Opens the forge: { document, fetch, worldId, tongue?, realm?, kind? }. */
   function open(options = {}) {
     const doc = options.document || globalThis.document;
-    const worldId = options.worldId || globalThis.state?.activeWorldId;
+    const worldId = options.worldId || activeWorldId();
     if (!doc || !worldId) return null;
     build(doc);
     if (!view || view.worldId !== worldId) {

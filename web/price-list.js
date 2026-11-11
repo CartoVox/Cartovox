@@ -18,6 +18,10 @@
   }[c]));
   const FILES = Object.freeze([['md', 'Markdown'], ['csv', 'CSV table']]);
 
+  // The app's state is a script-level binding in app.js, not a property of
+  // the window; a test page may set it on globalThis instead.
+  const activeWorldId = () => (typeof state !== 'undefined' ? state : globalThis.state)?.activeWorldId || '';
+
   let host = null;
   let view = null;
   let version = 0;
@@ -122,7 +126,7 @@
   /* Opens the list on a market: { document, fetch, worldId, market, name? }. */
   function open(options = {}) {
     const doc = options.document || globalThis.document;
-    const worldId = options.worldId || globalThis.state?.activeWorldId;
+    const worldId = options.worldId || activeWorldId();
     if (!doc || !worldId || !options.market) return null;
     build(doc);
     view = { worldId, market: options.market, name: options.name || '', sheet: null,

@@ -18,6 +18,10 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
 
+  // The app's state is a script-level binding in app.js, not a property of
+  // the window; a test page may set it on globalThis instead.
+  const activeWorldId = () => (typeof state !== 'undefined' ? state : globalThis.state)?.activeWorldId || '';
+
   let host = null;
   let view = null;
   let version = 0;
@@ -161,7 +165,7 @@
   /* Opens the sheet on a settlement: { document, fetch, worldId, place: { id, name } }. */
   function open(options = {}) {
     const doc = options.document || globalThis.document;
-    const worldId = options.worldId || globalThis.state?.activeWorldId;
+    const worldId = options.worldId || activeWorldId();
     const place = options.place || {};
     if (!doc || !worldId || !place.id) return null;
     build(doc);
