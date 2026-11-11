@@ -74,6 +74,25 @@
 @layer components {
 
 
+/* Read › Preview: the book reflowed as an e-reader or a phone shows its
+   EPUB -- one screen-wide column inside a bezel, no running headers, no
+   page breaks, the reader's narrow margins. */
+.manuscript-read-device { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-3); font-size: var(--text-sm); }
+#manuscript-read-pages[data-device] { gap: 0; padding-block: calc(var(--space-5) * 2); }
+#manuscript-read-pages[data-device] .manuscript-page {
+  width: min(100%, var(--ms-device-width)); padding: var(--space-5) var(--space-5) calc(var(--space-5) * 2);
+  font-size: calc(var(--ms-size, 17px) * var(--ms-device-scale)); box-shadow: none;
+  border: var(--ms-device-bezel) solid var(--ink-2); border-block-width: 0;
+}
+#manuscript-read-pages[data-device] .manuscript-page:first-child { border-top-width: var(--ms-device-bezel); border-radius: var(--ms-device-radius) var(--ms-device-radius) 0 0; }
+#manuscript-read-pages[data-device] .manuscript-page:last-child { border-bottom-width: calc(var(--ms-device-bezel) * 3); border-radius: 0 0 var(--ms-device-radius) var(--ms-device-radius); }
+#manuscript-read-pages[data-device] .manuscript-page + .manuscript-page { border-top: 1px dashed var(--page-rule); }
+#manuscript-read-pages[data-device] .ms-running-preview, #manuscript-read-pages[data-device] .manuscript-page-break { display: none; }
+#manuscript-read-pages[data-device] .manuscript-page-title { width: min(100%, var(--ms-device-width)); aspect-ratio: 2 / 3; }
+#manuscript-read-pages[data-device] .manuscript-page-chapter { margin: 1.4em 0 1.2em; }
+#manuscript-read-pages[data-device="ereader"] { --ms-device-width: 480px; --ms-device-scale: .94; --ms-device-bezel: 16px; --ms-device-radius: 16px; }
+#manuscript-read-pages[data-device="phone"] { --ms-device-width: 380px; --ms-device-scale: .88; --ms-device-bezel: 12px; --ms-device-radius: 28px; }
+
 /* Fit the whole cover on entry; chapters continue at readable text size. */
 #manuscript-read-pages { container-type: size; }
 #manuscript-read-pages .manuscript-page-title { width: min(100%, var(--ms-page-width), calc((100cqh - 12px) * var(--ms-page-ratio, .773))); }

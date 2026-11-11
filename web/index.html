@@ -7763,6 +7763,12 @@
                 <div class="manuscript-read-bar">
                   <button type="button" id="manuscript-read-close" class="btn btn-ghost btn-sm manuscript-view-back" data-i18n="Back to writing"><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
                   <span class="manuscript-read-info" id="manuscript-read-info" role="status" aria-live="polite"></span>
+                  <label class="manuscript-read-device"><span data-i18n="Preview">Preview</span>
+                    <select id="manuscript-read-device" title="See the book as printed pages, or as it reflows on an e-reader or a phone" data-i18n-attrs="title">
+                      <option value="print" data-i18n="Printed pages">Printed pages</option>
+                      <option value="ereader" data-i18n="E-reader">E-reader</option>
+                      <option value="phone" data-i18n="Phone">Phone</option>
+                    </select></label>
                   <button type="button" id="manuscript-edit-cover" class="btn btn-ghost btn-sm" data-i18n="Edit cover">Edit cover</button>
                   <button type="button" id="manuscript-read-print" class="btn btn-primary btn-sm" data-i18n="Print / PDF">Print / PDF</button>
                 </div>

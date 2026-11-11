@@ -254,6 +254,7 @@
       }
       if (sequence !== readSequence || view.worldId !== worldId || currentBook()?.id !== book.id) return false;
       pagesHost.replaceChildren();
+      setReadDevice(view.readDevice);
       pagesHost.style.setProperty('--ms-page-width', `${size.width}px`);
       pagesHost.style.setProperty('--ms-page-height', `${size.height}px`);
       pagesHost.style.setProperty('--ms-page-ratio', String(size.width / size.height));
@@ -304,6 +305,22 @@
       return true;
     }
 
+    /* Read previews the printed pages, or the same book reflowed the way an
+       e-reader or a phone shows its EPUB: one narrow column, no page
+       furniture, the reader's own margins. Only the screen changes; Print
+       and every export keep the book's page. */
+    function setReadDevice(device) {
+      view.readDevice = ['ereader', 'phone'].includes(device) ? device : 'print';
+      const pagesHost = el(ids.readPages);
+      if (pagesHost?.dataset) {
+        if (view.readDevice === 'print') delete pagesHost.dataset.device;
+        else pagesHost.dataset.device = view.readDevice;
+      }
+      const select = el(ids.readDevice);
+      if (select && select.value !== view.readDevice) select.value = view.readDevice;
+      return view.readDevice;
+    }
+
     function scrollReadToChapter(file) {
       const pagesHost = el(ids.readPages);
       const chapter = Array.from(pagesHost?.querySelectorAll?.('[data-chapter]') || [])
@@ -335,6 +352,7 @@
         })) printRoot.style.setProperty(`--ms-${key}`, value);
         const content = el(ids.readPages).cloneNode(true);
         content.id = 'manuscript-print-content';
+        delete content.dataset.device;
         printRoot.appendChild(content);
         const rules = document.createElement('style');
         rules.textContent = printStyles(book, style);
@@ -361,6 +379,7 @@
       listen(el(ids.readToggle), 'click', () => { setReading(!view.reading); });
       listen(el(ids.readClose), 'click', () => { setReading(false); });
       listen(el(ids.readPrint), 'click', () => { printBook(); });
+      listen(el(ids.readDevice), 'change', event => { setReadDevice(event?.target?.value); });
       listen(el(ids.readPages), 'click', event => {
         const jump = event?.target?.closest?.('[data-read-jump]');
         if (jump) scrollReadToChapter(jump.dataset.readJump);
@@ -369,7 +388,7 @@
     }
 
     const read = {
-      renderChapterBody, setReading, renderReadState, buildReadView, scrollReadToChapter, printBook, finishPrint,
+      renderChapterBody, setReading, renderReadState, buildReadView, scrollReadToChapter, printBook, finishPrint, setReadDevice,
       bindRead: bind, disposeRead: finishPrint,
     };
     Object.assign(hub, read);

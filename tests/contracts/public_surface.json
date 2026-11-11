@@ -1547,6 +1547,7 @@
     "id:manuscript-plotline-year-from": "input",
     "id:manuscript-plotline-year-to": "input",
     "id:manuscript-read-close": "button",
+    "id:manuscript-read-device": "select",
     "id:manuscript-read-print": "button",
     "id:manuscript-read-toggle": "button",
     "id:manuscript-rename-book": "button",

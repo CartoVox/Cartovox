@@ -296,6 +296,7 @@
       readPrint: 'manuscript-read-print',
       readInfo: 'manuscript-read-info',
       readPages: 'manuscript-read-pages',
+      readDevice: 'manuscript-read-device',
       linkMenu: 'manuscript-link-menu',
       side: 'manuscript-side',
       sideTabs: 'manuscript-side-tabs',
