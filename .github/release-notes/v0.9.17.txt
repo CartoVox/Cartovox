@@ -1040,6 +1040,31 @@ This note grows as the work lands.
 - When the Planet is folded or closed, a small locator in the corner of a
   continent or region map shows where the map lies on the world, with the
   part on screen outlined in gold; click it to move the map there.
+- The Foundry world module is made faster: on a Quick world it takes about
+  26 seconds instead of 42, with the same journals and pages.
+- A city or a scene can be exported as a square battle map picture for
+  Owlbear Rodeo or Roll20. Its file name ends in its columns and rows (as in
+  Harbour_49x28.png), which those tabletops read to lay their grid on it.
+- The vector map's PDF can be print-ready: choose Bleed and crop marks under
+  Page edges and the sheet is set on a larger page with 3 mm of bleed, crop
+  marks at its corners and the trim and bleed boxes a print shop reads. The
+  file is named "-print", like the bound atlas's print copy.
+- The vector map's key now carries a north arrow beside its scale bar.
+- Story pins stand on the Large map of the world, a continent or a region,
+  each with the icon and colour you chose and its name beside it, in PNG,
+  PDF and SVG.
+- Map tiles can now come as folders of tiles in a zip, the layout web maps
+  (Leaflet, OpenLayers, MapLibre) and static web hosts use, with a note on
+  how to point a web map or QGIS at them.
+- Measure's Viewshed at a click shows what a tower sees from any point you
+  click on the map, without drawing a route to it first.
+- The game master sees every battle of every campaign on the Battlefields
+  layer, with the hidden ones marked. Players, in player mode and in every
+  player export, see only the battles their own campaign has shown them.
+- The Large map and the city export remember your last choices, as the
+  vector map does.
+- The Foundry module, the VTT map and the bound atlas download under the
+  same file name the rest of a world's exports use.
 
 ## Writing, lore and history
 
