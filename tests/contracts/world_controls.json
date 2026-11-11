@@ -454,6 +454,7 @@
     "map-shallows-select": "MODE:view",
     "map-sharpen-zoom": "MODE:view",
     "map-style-select": "MODE:view",
+    "map-symbols-drawing": "MODE:view",
     "map-symbols-toggle": "MODE:view",
     "map-tasks": "MODE:library",
     "map-tools-menu": "PERSISTENT",

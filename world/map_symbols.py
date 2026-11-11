@@ -23,7 +23,9 @@ crowns, lit from the west, written as paths instead of painted into sprites.
 A **set** colours the roles for one map style. ``illustrated`` takes the
 Illustrated artwork's colours (``map_illustration.DEFAULT_COLOURS``);
 ``relief`` is a quieter ink drawing for the relief looks. A new style's set is
-a new entry in ``SETS``: a role-to-paint table, nothing else.
+a new entry in ``SETS``: a role-to-paint table, nothing else. ``line_art`` is
+the one set with drawings of its own: every subject again in pen and ink,
+hatched rather than shaded, for black-and-white maps and book maps.
 
 Every drawing comes from a fixed seed, so the library is the same in every
 world and every session, and a client may keep it for good.
@@ -480,6 +482,306 @@ def _drawing(kind: str, variant: int, snow: int = 0) -> List[Dict]:
     }[kind](variant)
 
 
+# ---------------------------------------------------------------------------
+# Line art: the same subjects in pen and ink, for black-and-white maps
+# ---------------------------------------------------------------------------
+#
+# The line-art family draws every subject again as a pen drawing in the
+# manner of a hand-inked book map: a mountain is its stroked outline with
+# hatching down its shaded east face and a bare summit where snow lies; a
+# forest is a stand of scalloped crowns or spiky firs on short trunks; a
+# marsh is tufts over ruled water, a desert stippled dunes. Nothing is
+# coloured: the ``paper`` role fills a symbol's body so the one in front hides
+# the one behind, the ``ink`` role strokes and ``dot`` stipples. The drawings
+# keep the colour families' ids, so the same placement serves both.
+
+
+def _ridge_line(rng, half: float, base_y: float, summit: Point, shoulders: int, side: int,
+                bump_side: int, bump_at: int, steep: bool) -> List[Point]:
+    x_start = -half if side == 0 else half
+    points = []
+    for index in range(1, shoulders + 1):
+        t = index / (shoulders + 1)
+        x = x_start + (summit[0] - x_start) * t + rng.uniform(-0.03, 0.03)
+        y = base_y + (summit[1] - base_y) * (t ** (1.0 if steep else 1.25)) + rng.uniform(-0.035, 0.025)
+        if side == bump_side and index == bump_at:
+            y -= rng.uniform(0.04, 0.1)
+        points.append((x, min(max(y, summit[1] + 0.02), base_y - 0.02)))
+    return points
+
+
+def _along(path: Sequence[Point], t: float) -> Point:
+    """The point a share ``t`` of the way along a polyline."""
+    lengths = [math.dist(a, b) for a, b in zip(path, path[1:])]
+    goal = max(0.0, min(1.0, t)) * sum(lengths)
+    for (a, b), length in zip(zip(path, path[1:]), lengths):
+        if goal <= length and length > 0:
+            u = goal / length
+            return a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u
+        goal -= length
+    return path[-1]
+
+
+def _ink_massif(variant: int, snow: int, steep: bool) -> List[Dict]:
+    """A pen mountain: its outline, hatching down the east face, and the
+    summit left bare where snow lies."""
+    rng = _rng(110 + int(steep), variant)
+    half = 0.34 if steep else 0.48
+    base_y = 0.3
+    summit = (rng.uniform(-0.08, 0.08) * half * 2, -0.5 if steep else rng.uniform(-0.38, -0.3))
+    shoulders = 2 + variant % 2 if steep else 3 + variant % 2
+    bump_side, bump_at = int(rng.integers(0, 2)), int(rng.integers(1, shoulders + 1))
+    left = _ridge_line(rng, half, base_y, summit, shoulders, 0, bump_side, bump_at, steep)
+    right = _ridge_line(rng, half, base_y, summit, shoulders, 1, bump_side, bump_at, steep)[::-1]
+    silhouette = [(-half, base_y)] + left + [summit] + right + [(half, base_y)]
+    east = [summit] + right + [(half, base_y)]
+    # A crease from the summit splits the lit face from the shaded one.
+    crease_foot = summit[0] + rng.uniform(0.05, 0.12) * half * 2
+    crease = [summit, (summit[0] + (crease_foot - summit[0]) * 0.5 + rng.uniform(-0.02, 0.02),
+                       (summit[1] + base_y) / 2), (crease_foot, base_y - 0.06)]
+    bare = (0.0, 0.18, 0.4)[min(int(snow), 2)]
+    lines = {1: [], 2: []}
+    count = 7 if steep else 6
+    for index in range(count):
+        t = bare + (1.0 - bare) * (index + 0.5) / count
+        top = _along(east, t * 0.92)
+        low = _along(crease, min(1.0, t + 0.15))
+        foot = (top[0] + (low[0] - top[0]) * 0.75, top[1] + (low[1] - top[1]) * 0.75 + 0.03)
+        foot = (foot[0], min(foot[1], base_y - 0.03))
+        lines[1 if index % 2 == 0 else 2].append([top, foot])
+    layers = [
+        _layer("paper", _poly(silhouette)),
+        _layer("ink", _poly(silhouette, closed=False), 0, stroke=True, width=0.04),
+        _layer("ink", _poly(crease[: 2 if snow else 3], closed=False), 1, stroke=True, width=0.02),
+        _layer("ink", _lines(lines[1]), 1, stroke=True, width=0.018),
+        _layer("ink", _lines(lines[2]), 2, stroke=True, width=0.016),
+    ]
+    # Short foot strokes either side, where the mountain meets the ground.
+    feet = [[(-half - 0.06, base_y), (-half + 0.04, base_y)], [(half - 0.04, base_y), (half + 0.08, base_y)]]
+    layers.append(_layer("ink", _lines(feet), 2, stroke=True, width=0.016))
+    return layers
+
+
+def _ink_hill(variant: int) -> List[Dict]:
+    rng = _rng(120, variant)
+    base_y = 0.18
+    rise = 0.26 + rng.uniform(-0.04, 0.04)
+    dome = [(math.cos(math.pi * (1 - t)) * 0.48, base_y - math.sin(math.pi * (1 - t)) * rise)
+            for t in np.linspace(0.0, 1.0, 15)]
+    hatch = []
+    for index in range(3):
+        x = 0.12 + index * 0.1 + rng.uniform(-0.02, 0.02)
+        y = base_y - math.sqrt(max(0.0, 0.23 - x * x)) * rise * 2.0
+        hatch.append([(x, y + 0.04), (x - 0.03, min(y + 0.15, base_y - 0.02))])
+    return [
+        _layer("paper", _poly(dome)),
+        _layer("ink", _poly(dome, closed=False), 0, stroke=True, width=0.034),
+        _layer("ink", _lines(hatch[:2]), 1, stroke=True, width=0.016),
+        _layer("ink", _lines(hatch[2:]), 2, stroke=True, width=0.016),
+    ]
+
+
+def _ink_ridge(variant: int) -> List[Dict]:
+    rng = _rng(125, variant)
+    xs = np.linspace(-0.5, 0.5, 11)
+    crest = [(x, -0.12 * math.cos(x * math.pi) - rng.uniform(0.0, 0.05) - 0.04) for x in xs]
+    body = crest + [(0.5, 0.12), (-0.5, 0.12)]
+    hachures = [[(x, y + 0.02), (x + 0.03, y + 0.13 + rng.uniform(0.0, 0.04))] for x, y in crest[1:-1]]
+    return [
+        _layer("paper", _poly(body)),
+        _layer("ink", _poly(crest, closed=False), 0, stroke=True, width=0.036),
+        _layer("ink", _lines(hachures[::2]), 1, stroke=True, width=0.016),
+        _layer("ink", _lines(hachures[1::2]), 2, stroke=True, width=0.016),
+    ]
+
+
+def _ink_volcano(variant: int) -> List[Dict]:
+    rng = _rng(130, variant)
+    base_y = 0.3
+    top = -0.2 + rng.uniform(-0.03, 0.03)
+    crater = 0.08 + rng.uniform(0.0, 0.03)
+    left = [(-0.5, base_y), (-0.3, 0.16), (-0.18, 0.0), (-crater, top)]
+    right = [(crater, top), (0.18, 0.0), (0.3, 0.16), (0.5, base_y)]
+    cone = left + right
+    hatch = [[_along(right, t), (_along(right, t)[0] - 0.08, min(_along(right, t)[1] + 0.12, base_y - 0.03))]
+             for t in (0.25, 0.45, 0.65, 0.85)]
+    puffs = []
+    for index in range(3):
+        cx = rng.uniform(-0.04, 0.12) + 0.05 * index
+        cy = top - 0.1 - 0.09 * index
+        r = 0.04 + 0.015 * index
+        puffs.append([(cx + r * math.cos(a), cy + r * math.sin(a)) for a in np.linspace(0.3, 2.0 * math.pi - 0.3, 9)])
+    return [
+        _layer("paper", _poly(cone)),
+        _layer("ink", _poly(cone, closed=False), 0, stroke=True, width=0.036),
+        _layer("ink", _ellipse(0.0, top, crater, 0.03), 0, stroke=True, width=0.022),
+        _layer("ink", _lines(hatch), 1, stroke=True, width=0.016),
+        _layer("ink", _lines(puffs), 1, stroke=True, width=0.016),
+    ]
+
+
+def _scallop(cx: float, cy: float, r: float, bumps: int, rng) -> List[Point]:
+    """A tree crown's outline: a circle edged with ``bumps`` scallops."""
+    points = []
+    for a in np.linspace(0.0, 2.0 * math.pi, bumps * 6 + 1):
+        lobe = abs(math.sin(a * bumps / 2.0))
+        points.append((cx + r * (0.84 + 0.16 * lobe) * math.cos(a),
+                       cy + r * (0.84 + 0.16 * lobe) * math.sin(a) * 0.92))
+    return points
+
+
+def _ink_forest(kind: str, variant: int) -> List[Dict]:
+    rng = _rng(140 + KINDS.index(kind), variant)
+    stand = _TAIGA_STAND if kind == "taiga" else _STAND
+    layers: List[Dict] = []
+    for x, foot, height in stand:
+        x += rng.uniform(-0.03, 0.03)
+        foot = foot + 0.08
+        height *= rng.uniform(0.92, 1.06)
+        if kind in ("conifer", "taiga"):
+            slim = 0.55 if kind == "taiga" else 0.8
+            top = foot - height
+            body = [(x, top)]
+            tiers = 3 if kind == "conifer" else 4
+            for index in range(1, tiers + 1):
+                y = top + height * 0.85 * index / tiers
+                w = height * 0.36 * slim * index / tiers
+                body += [(x + w, y), (x + w * 0.45, y - height * 0.05)] if index < tiers else [(x + w, y)]
+            left = [(2 * x - px, py) for px, py in body[1:]][::-1]
+            outline = body + left
+            trunk = [[(x, top + height * 0.85), (x, foot)]]
+            layers += [
+                _layer("paper", _poly(outline)),
+                _layer("ink", _poly(outline), 0, stroke=True, width=0.026),
+                _layer("ink", _lines(trunk), 1, stroke=True, width=0.022),
+                _layer("ink", _lines([[(x, top + height * 0.2), (x, top + height * 0.8)]]), 2,
+                       stroke=True, width=0.012),
+            ]
+        else:
+            wide = 1.3 if kind == "jungle" else 1.0
+            r = height * 0.34 * wide
+            cy = foot - height + r
+            crown = _scallop(x, cy, r, 7 if kind == "broadleaf" else 9, rng)
+            trunk = [[(x, cy + r * 0.8), (x, foot)]]
+            shade = [[(x + r * 0.2, cy + r * 0.1), (x + r * 0.55, cy + r * 0.45)],
+                     [(x + r * 0.4, cy - r * 0.15), (x + r * 0.7, cy + r * 0.15)]]
+            layers += [
+                _layer("paper", _poly(crown)),
+                _layer("ink", _poly(crown), 0, stroke=True, width=0.026),
+                _layer("ink", _lines(trunk), 0, stroke=True, width=0.022),
+                _layer("ink", _lines(shade), 2, stroke=True, width=0.012),
+            ]
+    return layers
+
+
+def _ink_marsh(variant: int) -> List[Dict]:
+    rng = _rng(150, variant)
+    water = [[(-0.42 + 0.08 * k, 0.24 + 0.07 * k), (-0.22 + 0.08 * k, 0.24 + 0.07 * k)] for k in range(3)]
+    water += [[(0.06, 0.38), (0.36, 0.38)]]
+    tufts = []
+    for tuft in (-0.2, 0.2):
+        for index in range(5):
+            angle = -math.pi / 2 + (index - 2) * 0.3 + rng.uniform(-0.06, 0.06)
+            length = rng.uniform(0.18, 0.3) * (1.0 if index == 2 else 0.8)
+            tufts.append([(tuft, 0.2), (tuft + math.cos(angle) * length, 0.2 + math.sin(angle) * length)])
+    return [
+        _layer("ink", _lines(tufts), 0, stroke=True, width=0.022),
+        _layer("ink", _lines(water), 1, stroke=True, width=0.02),
+    ]
+
+
+def _ink_reeds(variant: int) -> List[Dict]:
+    rng = _rng(155, variant)
+    stems, heads = [], []
+    for index in range(5):
+        x0 = -0.18 + 0.09 * index + rng.uniform(-0.02, 0.02)
+        x1 = x0 + rng.uniform(-0.08, 0.08)
+        y1 = rng.uniform(-0.4, -0.2)
+        stems.append([(x0, 0.3), (x1, y1)])
+        if index % 2 == 0:
+            heads.append(_ellipse(x1, y1 + 0.06, 0.022, 0.065))
+    return [
+        _layer("ink", _lines(stems), 0, stroke=True, width=0.02),
+        _layer("ink", "".join(heads), 1, stroke=True, width=0.016),
+        _layer("ink", _lines([[(-0.36, 0.32), (-0.1, 0.32)], [(0.06, 0.32), (0.34, 0.32)]]), 2,
+               stroke=True, width=0.016),
+    ]
+
+
+def _stipple(rng, count: int, box: Tuple[float, float, float, float], r: float) -> str:
+    x0, y0, x1, y1 = box
+    return _circles([(rng.uniform(x0, x1), rng.uniform(y0, y1), r) for _ in range(count)])
+
+
+def _ink_dunes(variant: int) -> List[Dict]:
+    rng = _rng(160, variant)
+    crests = []
+    for cx, cy, w in ((-0.18, -0.12, 0.5), (0.2, 0.16, 0.44), (-0.26, 0.32, 0.3))[: 2 + variant % 2]:
+        w *= rng.uniform(0.9, 1.1)
+        crests.append([(cx + w / 2 * math.cos(a), cy - w * 0.26 * math.sin(a)) for a in np.linspace(math.pi, 0.0, 9)])
+    return [
+        _layer("ink", _lines(crests), 0, stroke=True, width=0.026),
+        _layer("dot", _stipple(rng, 14, (-0.42, -0.1, 0.42, 0.4), 0.012), 1),
+        _layer("dot", _stipple(rng, 14, (-0.42, -0.3, 0.42, 0.42), 0.01), 2),
+    ]
+
+
+def _ink_scrub(variant: int) -> List[Dict]:
+    rng = _rng(165, variant)
+    bushes = [(rng.uniform(-0.3, 0.3), rng.uniform(-0.18, 0.22), rng.uniform(0.06, 0.1))
+              for _ in range(3 + variant % 2)]
+    return [
+        _layer("paper", _circles(bushes)),
+        _layer("ink", _circles(bushes), 0, stroke=True, width=0.022),
+        _layer("dot", _stipple(rng, 8, (-0.38, -0.2, 0.38, 0.36), 0.012), 1),
+    ]
+
+
+def _ink_grass(variant: int) -> List[Dict]:
+    return [dict(layer, role="ink") for layer in _grass(variant)]
+
+
+def _ink_farmland(variant: int) -> List[Dict]:
+    """The fields' hedges from the first, their furrows from closer in."""
+    hedges = [layer for layer in _farmland(variant) if layer["role"] == "hedge"]
+    return [dict(layer, role="ink", lod=index) for index, layer in enumerate(hedges)]
+
+
+def _ink_glacier(variant: int) -> List[Dict]:
+    layers = _glacier(variant)
+    rim, cracks = layers[0], layers[3]
+    return [
+        _layer("paper", rim["d"]),
+        _layer("ink", rim["d"], 0, stroke=True, width=0.026),
+        _layer("ink", cracks["d"], 1, stroke=True, width=0.016),
+    ]
+
+
+def _ink_cliff(variant: int) -> List[Dict]:
+    return [layer for layer in _cliff(variant) if layer["role"] == "ink"]
+
+
+def _ink_reef(variant: int) -> List[Dict]:
+    rng = _rng(190, variant)
+    arc = [(0.45 * math.cos(a), 0.18 * math.sin(a) - 0.05) for a in np.linspace(math.pi * 1.05, 1.95 * math.pi, 12)]
+    return [
+        _layer("dot", _circles([(x + rng.uniform(-0.02, 0.02), y, 0.022) for x, y in arc])),
+        _layer("dot", _circles([(x, y + 0.07, 0.012) for x, y in arc[1::2]]), 1),
+    ]
+
+
+def _line_drawing(kind: str, variant: int, snow: int = 0) -> List[Dict]:
+    if kind in ("mountain", "peak"):
+        return _ink_massif(variant, snow, kind == "peak")
+    if kind in ("conifer", "broadleaf", "jungle", "taiga"):
+        return _ink_forest(kind, variant)
+    return {
+        "hill": _ink_hill, "ridge": _ink_ridge, "volcano": _ink_volcano, "marsh": _ink_marsh,
+        "reeds": _ink_reeds, "dunes": _ink_dunes, "scrub": _ink_scrub, "grass": _ink_grass,
+        "farmland": _ink_farmland, "glacier": _ink_glacier, "cliff": _ink_cliff, "reef": _ink_reef,
+    }[kind](variant)
+
+
 def variants(kind: str) -> int:
     return VARIANTS if kind in ("mountain", "peak", "conifer", "broadleaf", "jungle", "taiga", "hill") else 3
 
@@ -538,9 +840,18 @@ def _relief_paint() -> Dict[str, str]:
     }
 
 
+def _line_art_paint() -> Dict[str, str]:
+    """Iron-gall ink on a warm paper, as a hand-inked map is drawn; a book
+    map (world/book_map.py) prints the same drawings black on white."""
+    return {"paper": "#f6f0e1", "ink": "#2b2620", "dot": "#2b2620"}
+
+
+#: The line-art family's name: its own drawings, painted in ink alone.
+LINE_ART = "line_art"
+
 #: Map style sets: name -> how its roles are painted. ``FOR_STYLE`` says which
 #: set each map look draws with; a look not listed draws the relief set.
-SETS = {"relief": _relief_paint, "illustrated": _illustrated_paint}
+SETS = {"relief": _relief_paint, "illustrated": _illustrated_paint, LINE_ART: _line_art_paint}
 FOR_STYLE = {"illustrated": "illustrated"}
 DEFAULT_SET = "relief"
 #: Looks whose symbols are on unless the author turns them off.
@@ -552,14 +863,17 @@ def set_for_style(map_style: str) -> str:
 
 
 @functools.lru_cache(maxsize=None)
-def _drawings() -> Dict[str, Dict]:
+def _drawings(family: str = "colour") -> Dict[str, Dict]:
+    """Every symbol of one drawing family: ``colour`` (the shaded drawings
+    the coloured sets paint) or ``line_art``."""
+    draw = _line_drawing if family == LINE_ART else _drawing
     out: Dict[str, Dict] = {}
     for kind in KINDS:
         for variant in range(variants(kind)):
             for snow in range(SNOW_LEVELS if kind in ("mountain", "peak") else 1):
                 out[symbol_id(kind, variant, snow)] = {
                     "kind": kind, "variant": variant, "snow": snow,
-                    "layers": _drawing(kind, variant, snow)}
+                    "layers": draw(kind, variant, snow)}
     return out
 
 
@@ -577,5 +891,5 @@ def library(set_name: str = DEFAULT_SET) -> Dict:
         "version": VERSION, "set": set_name, "lods": LODS, "lod_from_px": list(LOD_FROM_PX),
         "kinds": list(KINDS), "turned": sorted(TURNED),
         "paint": SETS[set_name](),
-        "symbols": _drawings(),
+        "symbols": _drawings(LINE_ART if set_name == LINE_ART else "colour"),
     }

@@ -29,6 +29,9 @@
 
   const SVG = 'http://www.w3.org/2000/svg';
   const STORAGE_PREFIX = 'cartovox.mapSymbols.';
+  // How the symbols are drawn, per world: the look's own set, or line art.
+  const DRAWING_PREFIX = 'cartovox.mapSymbolDrawing.';
+  const DRAWINGS = Object.freeze(['', 'line_art']);
   // A level is shown once its candidate cells are this many CSS pixels wide
   // (a level's symbols are about a cell across): at the whole world's fit a
   // few hundred small symbols, each zoom past twice adding a finer level.
@@ -86,6 +89,7 @@
     let initialized = false;
     let enabled = false;
     let explicit = false;
+    let drawing = '';
     let capability = null;
     let library = null;
     let loading = null;
@@ -118,6 +122,9 @@
       try { saved = storage?.getItem?.(storageKey()); } catch (_) { saved = null; }
       explicit = saved === '1' || saved === '0';
       enabled = saved === '1';
+      let chosen = '';
+      try { chosen = storage?.getItem?.(`${DRAWING_PREFIX}${state.activeWorldId || 'none'}`) || ''; } catch (_) { chosen = ''; }
+      drawing = DRAWINGS.includes(chosen) ? chosen : '';
     }
 
     function save() {
@@ -137,7 +144,7 @@
       if (loading && !options.force) return loading;
       const worldId = state.activeWorldId;
       const version = ++loadVersion;
-      loading = request(endpoint('kind=library')).then(async response => {
+      loading = request(endpoint(drawing ? `kind=library&set=${encodeURIComponent(drawing)}` : 'kind=library')).then(async response => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || 'Could not read the map symbols');
         if (version !== loadVersion || state.activeWorldId !== worldId) return null;
@@ -160,6 +167,26 @@
         input.checked = enabled;
         input.disabled = !state.activeWorldId;
       }
+      const select = node('map-symbols-drawing');
+      if (select) {
+        select.value = drawing;
+        select.disabled = !state.activeWorldId;
+      }
+    }
+
+    /* The look's own drawings or line art: the library is asked again in
+       the chosen family, and choosing a drawing shows the symbols. */
+    function setDrawing(value) {
+      drawing = DRAWINGS.includes(value) ? value : '';
+      if (state.activeWorldId) {
+        try { storage?.setItem?.(`${DRAWING_PREFIX}${state.activeWorldId}`, drawing); } catch (_) { /* local only */ }
+      }
+      stale = true;
+      if (drawing && !enabled) {
+        setEnabled(true);
+        return;
+      }
+      schedule();
     }
 
     function canShow() {
@@ -431,6 +458,7 @@
       if (initialized) return controller;
       initialized = true;
       listen(node('map-symbols-toggle'), 'change', event => setEnabled(event.target.checked));
+      listen(node('map-symbols-drawing'), 'change', event => setDrawing(event.target.value));
       // A new look may draw with another set: ask again when the map next draws.
       listen(node('map-style-select'), 'change', () => { stale = true; });
       listen(doc, 'cartovox:map-moved', moved);

@@ -1,7 +1,8 @@
 """Map symbols: the vector library and the placed tiles of a saved world.
 
 ``GET /api/worlds/<id>/map-symbols`` answers the library (``kind=library``,
-the default): the symbol drawings in the world's map style's set and what
+the default): the symbol drawings in the world's map style's set (or the
+``set`` asked for, such as ``line_art``) and what
 the browser needs to ask for tiles. With ``kind=tile`` and ``level``, ``x``,
 ``y`` (and ``rev``) it answers the symbols placed in that tile
 (world/symbol_placement.py). Neither writes the world.
@@ -22,6 +23,13 @@ def get_map_symbols(_world_id: str, world_dir: str, query: Query,
         kind = query_value(query, "kind", "library")
         if kind == "library":
             capability = symbol_placement.capability(world_dir)
+            # The author may draw the symbols in another family than the
+            # look's own: line art on any look (``set=line_art``).
+            chosen = query_value(query, "set", "") or ""
+            if chosen:
+                if chosen not in map_symbols.SETS:
+                    raise ValueError("unknown map symbol set")
+                capability = {**capability, "set": chosen}
             return JsonResponse({**capability, "library": map_symbols.library(capability["set"])})
         if kind != "tile":
             raise ValueError("map symbols kind must be library or tile")

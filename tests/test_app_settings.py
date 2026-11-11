@@ -251,6 +251,8 @@ PREFIXED_STATE_OWNERSHIP = {
         "deposits-layer.js", CLEAR, "per-world deposits layer choices"),
     "cartovox.mapSymbols.": (
         "map-symbols.js", CLEAR, "per-world choice to draw the map symbols"),
+    "cartovox.mapSymbolDrawing.": (
+        "map-symbols.js", CLEAR, "per-world choice of how the map symbols are drawn"),
     "cartovox.mapMeasurements.v1.": (
         "map-measurement.js", RETAIN,
         "finished map measurements, per world -- the author's own work"),
