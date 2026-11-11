@@ -140,6 +140,34 @@
       const jump = make('select'); jump.dataset.lorePresentation = '';
       jump.setAttribute('aria-label', 'Jump to a Lore editor section');
       label.append(caption, jump); commands.append(label);
+      /* Arms, diplomacy, armies and markets edit "the chosen realm", and the
+         realm list belongs to Realm details, which the one-section desk
+         hides. Those sections show this copy of it beside Section, so the
+         author can change realm without leaving the section they are in. */
+      const realmLabel = make('label', 'lore-desk-jump lore-desk-realm');
+      const realmCaption = make('span'); realmCaption.textContent = 'Realm';
+      realmCaption.dataset.i18n = 'Realm';
+      const realmPick = make('select'); realmPick.id = 'lore-desk-realm';
+      realmPick.setAttribute('aria-label', 'Realm to edit');
+      realmPick.dataset.i18nAttrs = 'aria-label';
+      realmLabel.append(realmCaption, realmPick); realmLabel.hidden = true;
+      commands.append(realmLabel);
+      const realmSource = doc.getElementById('le-realm-select');
+      function syncRealmPick() {
+        if (!realmSource) return;
+        realmPick.innerHTML = realmSource.innerHTML;
+        realmPick.value = realmSource.value;
+        realmPick.disabled = realmSource.disabled;
+      }
+      if (realmSource) {
+        new win.MutationObserver(syncRealmPick).observe(realmSource,
+          { childList: true, attributes: true, attributeFilter: ['disabled'] });
+        realmSource.addEventListener('change', syncRealmPick);
+        realmPick.addEventListener('change', () => {
+          realmSource.value = realmPick.value;
+          realmSource.dispatchEvent(new win.Event('change', { bubbles: true }));
+        });
+      }
       const history = body.querySelector('.le-history');
       if (history) commands.append(history);
       head.append(titleRow, commands);
@@ -164,6 +192,8 @@
         ['Advanced', 'Raw JSON overrides', 'le-json'],
       ];
       const targets = new Map();
+      // The sections that edit the realm chosen in Realm details.
+      const REALM_SECTIONS = new Set(['le-arms', 'le-diplomacy', 'le-regiments', 'le-markets']);
       function syncSections() {
         const prior = jump.value;
         const blank = make('option'); blank.value = ''; blank.textContent = 'Choose a section…'; blank.disabled = true;
@@ -203,6 +233,8 @@
         for (const candidate of new Set(targets.values())) candidate.hidden = candidate !== section;
         if (section.tagName === 'DETAILS') section.open = true;
         jump.value = section.id;
+        realmLabel.hidden = !REALM_SECTIONS.has(section.id);
+        if (!realmLabel.hidden) syncRealmPick();
       }
       function headSize() {
         if (head.offsetHeight) body.style.setProperty('--lore-desk-head-h', head.offsetHeight + 'px');
