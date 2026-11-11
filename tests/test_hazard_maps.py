@@ -296,3 +296,39 @@ def test_storm_dust_does_not_turn_cached_freshwater_into_a_salt_pan(tmp_path, mo
     pan = hm._storms_cached.__wrapped__(str(tmp_path), ())['dust']
     assert np.max(pan - baseline) > 0
     assert not fields['salt_pan'].any()
+
+
+def test_monsoon_arrows_keep_their_place_on_a_maps_own_frame(tmp_path, monkeypatch):
+    """A continent's tiles draw the wet-season arrows on frames of their
+    own, one a pixel at each zoom: an arrow stands on the same ground on a
+    frame and on one twice as fine over part of it, as a symbol must."""
+    from world.frames import LAEAFrame
+    world = str(tmp_path)
+    _world(world)
+    centres = []
+    real = hm._arrow_outline
+
+    def outline(x0, y0, x1, y1, half_width, head):
+        centres.append(((x0 + x1) / 2.0, (y0 + y1) / 2.0))
+        return real(x0, y0, x1, y1, half_width, head)
+
+    monkeypatch.setattr(hm, "_arrow_outline", outline)
+
+    def arrows(frame):
+        centres.clear()
+        hm.draw_marks(Image.new("RGB", (frame.w, frame.h)), world, "monsoon", {"arrows"}, 1,
+                      frame=frame)
+        # Each arrow's middle on the plane, in km.
+        return [(frame.x_min_km + x * frame.cell_km, frame.y_max_km - y * frame.cell_km)
+                for x, y in centres]
+
+    coarse = LAEAFrame(0.0, 60.0, 40.0, 220, 160, 6371.0)
+    fine = LAEAFrame(0.0, 60.0, 20.0, 240, 160, 6371.0,
+                     x_min_km=coarse.x_min_km + 1200.0, y_max_km=coarse.y_max_km - 800.0)
+    wide, close = arrows(coarse), arrows(fine)
+    inside = [(x, y) for x, y in wide
+              if fine.x_min_km + 200 < x < fine.x_min_km + fine.w * fine.cell_km - 200
+              and fine.y_max_km - fine.h * fine.cell_km + 200 < y < fine.y_max_km - 200]
+    assert len(inside) >= 3
+    for x, y in inside:
+        assert min(np.hypot(x - cx, y - cy) for cx, cy in close) < 1.0, (x, y)

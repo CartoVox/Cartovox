@@ -2743,8 +2743,7 @@ This note grows as the work lands.
 ## Known limits
 
 - Finer continent detail builds a few tiles at a time: a screenful takes a
-  few minutes on a Sketch world's continent. Map symbols do not yet keep
-  their place from one zoom to the next.
+  few minutes on a Sketch world's continent.
 - A region's finest detail is drawn to match the 1 km cells the climate is
   solved on, not simulated; the click reading says which a spot is.
 - A moon of a giant planet now drifts nearer or farther through its Deep

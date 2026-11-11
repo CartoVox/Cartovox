@@ -1266,6 +1266,7 @@ def draw_marks(image, world_dir: str, view_id: str, selected: set,
     from world.dynamic_map_paint import ImageColor_getrgb, _world_placer
     draw = ImageDraw.Draw(image)
     width, height = image.size
+    given_frame = frame
     frame, place = _world_placer(world_dir, image.size, (scale, scale), frame)
     copies = frame.copies(width)
     if view_id == "seismic_hazard":
@@ -1294,6 +1295,13 @@ def draw_marks(image, world_dir: str, view_id: str, selected: set,
         zone = data["arrow_zone"]
         h, w = native.shape
         factor_x, factor_y = width / w, height / h
+        if given_frame is not None:
+            # On a map's own frame (a continent's or a region's tile) the
+            # arrows stand on the world's cells, where ``place`` reads
+            # them, not on the picture's: so each keeps its place on the
+            # ground at every zoom and in every tile.
+            full_h, full_w = np.shape(data["classes"])[:2]
+            factor_x, factor_y = scale * full_w / w, scale * full_h / h
         # About ten degrees apart when the samples support it. Coarse frames
         # get fewer arrows, not arrows stretched across whole continents.
         step_x, step_y = max(1, int(round(w / 36))), max(1, int(round(h / 18)))
