@@ -551,6 +551,14 @@ This note grows as the work lands.
   are. It appears on the maps and in the Compendium at the next rebuild. If
   your words name a kind of magic, such as firelands, it becomes a place of
   power of that kind.
+- Erode, Smooth coast and River carve have keys in the Sculptor: G, O and U.
+- River carve works with Mirror: the reflected line carves its own valley
+  and gets its own river, and one Undo takes both valleys and both rivers
+  back.
+- On continent and region maps, Erode now shows among the paint tools,
+  marked as unavailable; clicking it explains that it wears the ground with
+  the whole planet's rivers, so it is painted on the World map, and the
+  change reaches the finer maps like any other world edit.
 
 ## Render Studio
 
@@ -2109,6 +2117,15 @@ This note grows as the work lands.
 - A world's map pages, lore and record now share one reading of the world's
   saved summary instead of each reading it again, so a world opens and
   switches pages faster.
+- A sculpt on a world with an illustrated atlas no longer redraws the atlas
+  plates far from the edit. Before, a small stroke redrew every plate, which
+  on a Quick world with twelve plates took about six minutes; now only the
+  plates the edit reaches are drawn again (two of twelve in our test), and
+  the rebuild takes under a minute and a half.
+- Rebuilding after a small sculpt is quicker on every world: the sea lanes
+  away from the edit are taken from the last build instead of being laid
+  again. On a Quick world without an atlas a small stroke now rebuilds in
+  about 30 seconds instead of 36, with exactly the same result.
 
 ## Saving, updating and the Library
 
