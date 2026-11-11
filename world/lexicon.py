@@ -707,6 +707,9 @@ def _dictionary_page(view: Mapping[str, Any],
             lines.append(f"- {sense}: " + ", ".join(f"**{form}**" for form in index[sense]))
         lines.append("")
         spec = (specs or {}).get(family["id"])
+        grammar = ((spec or {}).get("tongue") or {}).get("grammar")
+        if grammar:
+            lines += [f"### Grammar notes for {family['label']}", "", str(grammar), ""]
         if spec:
             hearths = family.get("hearths") or []
             lines += phrasebook_lines(spec, family["id"], family["label"],

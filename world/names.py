@@ -3304,6 +3304,8 @@ class NameForge:
                    if specs[k].get("parent") in specs else {}),
                 **({"changes": [_write_change(rule) for rule in specs[k]["changes"]]}
                    if specs[k].get("changes") else {}),
+                **({"grammar": specs[k]["tongue"]["grammar"]}
+                   if (specs[k].get("tongue") or {}).get("grammar") else {}),
                 # IDs remain useful provenance, but prose consumes the
                 # separately stored names through resolve_hearth_display_names.
                 "hearth_ids": hearth_ids,

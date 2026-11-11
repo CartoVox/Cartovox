@@ -34,6 +34,7 @@ from .tongue_sounds import (describe as describe_sounds, guide as sound_guide,
 KEY_PREFIX = "tongue:"
 MAX_TONGUES = 8
 MAX_SAMPLES = 24
+MAX_GRAMMAR_CHARS = 1200
 MAX_WEIGHT = 3.0
 #: How many generations a daughter tongue may sit below its eldest ancestor.
 MAX_GENERATIONS = 4
@@ -803,6 +804,12 @@ def normalise_tongue(raw: Any) -> Optional[Dict[str, Any]]:
     changes = sound_changes.clean(raw.get("changes"))
     if changes:
         out["changes"] = changes
+    # The author's grammar sketch: word order, plurals, how a question is
+    # asked. Read by people, not by the names: it travels to the tongue's
+    # page and its dictionary.
+    grammar = str(raw.get("grammar") or "").strip()[:MAX_GRAMMAR_CHARS]
+    if grammar:
+        out["grammar"] = grammar
     return out
 
 

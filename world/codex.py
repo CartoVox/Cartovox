@@ -1661,6 +1661,9 @@ def _write_tongues_file(codex_dir: str, world_name: str, stats: Dict[str, Any]):
             lines.append("**Sound rules**: " + " ".join(meta["sound_rules"]))
         if meta.get("loans"):
             lines.append("**Loanwords from**: " + ", ".join(meta["loans"]))
+        if meta.get("grammar"):
+            lines += ["", "**Grammar notes**", "", *[f"> {line}" if line else ">"
+                                                     for line in str(meta["grammar"]).splitlines()]]
         lines += ["", f"{len(rows)} names on the map.", ""]
         if rows:
             lines += ["| name | what it is | roots | means | said |",

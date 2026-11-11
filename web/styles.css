@@ -9059,6 +9059,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .tongue-line > summary { cursor: pointer; font-size: var(--text-sm); color: var(--ink); }
 .tongue-line-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: start; gap: 6px 10px; margin: 6px 0 var(--space-1); }
 .tongue-line-grid textarea { min-width: 0; resize: vertical; font-family: var(--mono); }
+.tongue-grammar textarea { width: 100%; min-width: 0; resize: vertical; margin-top: 6px; }
+.tongue-grammar .side-note { margin: 2px 0 0; font-size: var(--text-xs); }
 .tongue-spellings { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-1); }
 .tongue-cognates { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: var(--text-sm); }
 .tongue-cognates s { color: var(--ink-3); }

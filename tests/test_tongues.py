@@ -115,7 +115,8 @@ class BlendTests(unittest.TestCase):
 
 OLD_VARIC = {"id": "old-varic", "name": "Old Varic", "flavours": {"latin": 2, "greek": 1}}
 LOW_VARIC = {"id": "low-varic", "name": "Low Varic", "parent": "old-varic",
-             "changes": "p > f; a > e / _#; s > z / V_V", "samples": ["Ostra"]}
+             "changes": "p > f; a > e / _#; s > z / V_V", "samples": ["Ostra"],
+             "grammar": "Verbs come last.\nA plural adds -i."}
 
 
 class DaughterTongueTests(unittest.TestCase):
@@ -174,6 +175,9 @@ class DaughterTongueTests(unittest.TestCase):
                 page = handle.read()
         self.assertIn("**Descends from**: Old Varic", page)
         self.assertIn("`a > e / _#`", page)
+        self.assertEqual(meta["grammar"], "Verbs come last.\nA plural adds -i.")
+        self.assertIn("> Verbs come last.\n> A plural adds -i.", page)
+        self.assertNotIn("grammar", named["tongues"]["tongue:old-varic"])
 
     def test_a_tongue_may_write_its_sounds_with_marked_letters(self):
         """Sound changes can be a spelling: sh > š, aa > ā. A marked letter

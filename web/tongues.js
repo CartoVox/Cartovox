@@ -331,6 +331,12 @@
             </div>
             <div class="tongue-line-notes" data-tongue-line-notes>${lineNotes(preview.family, escapeHtml)}</div>
           </details>
+          <details class="tongue-line tongue-grammar"${tongue.grammar ? ' open' : ''}>
+            <summary data-i18n="Grammar notes">Grammar notes</summary>
+            <textarea data-tongue-field="grammar" rows="3" maxlength="1200" aria-label="Grammar notes" data-i18n-attrs="aria-label placeholder"
+                      placeholder="Word order, plurals, how a question is asked, how names are formed">${escapeHtml(tongue.grammar || '')}</textarea>
+            <p class="side-note" data-keep-note data-i18n="Read by people, not by the names: they go on the tongue's page and in its dictionary.">Read by people, not by the names: they go on the tongue's page and in its dictionary.</p>
+          </details>
           <details class="tongue-sounds"${hasSounds(tongue) || sounds.stress || sounds.accent ? ' open' : ''}>
             <summary data-tip="Letters listed first are used most; flavours still decide what names mean.">Sounds <span class="side-note" data-i18n="optional">optional</span></summary>
             <div class="tongue-sounds-grid">
@@ -604,6 +610,7 @@
       }
       if (field === 'samples') tongue.samples = samplesFromText(target.value);
       if (field === 'changes') tongue.changes = target.value;
+      if (field === 'grammar') tongue.grammar = target.value;
       if (field === 'parent') {
         if (target.value) tongue.parent = target.value; else delete tongue.parent;
       }
