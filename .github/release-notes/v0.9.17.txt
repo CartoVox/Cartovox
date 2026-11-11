@@ -1327,6 +1327,41 @@ This note grows as the work lands.
   named continent, not only the largest.
 - A town's arms are listed with the place's own facts in its dossier, so
   "What you have written" holds only your own words.
+- A book can be divided into Parts: give a chapter a Part title and the
+  chapter list and Outline show a divider above it, while Read, Print and
+  every export (Word, EPUB, HTML, Markdown, omnibus) print a Part title page
+  before it and list the Parts in Contents, labelled "Part II", "Teil II",
+  "Partie II"… in the book's language.
+- A book's Style has a Publication date: the standard copyright notice
+  prints that year and edition date in every export, instead of the day you
+  happen to export.
+- The character facts check now reads numbers written out in the book's
+  language ("einundzwanzig", "vingt et un", "dwadzieścia jeden"), and for a
+  book that follows the app's language it works out which language each
+  chapter is written in.
+- Read shows a paperback's running heads for both facing pages: the author
+  on the left-hand page beside the title or chapter on the right.
+- A long series stays quick to write in: the books it follows are no longer
+  re-read every time a chapter autosaves.
+- Style has a Glossary page: every place, people and power the chapters
+  link, once each and in alphabetical order, with its kind and the opening
+  of its world page, printed after the chapters in Read, Print, every export
+  and an omnibus.
+- Read can show the dialogue alone (narration fades and paragraphs without
+  speech fold away) or the narration alone (speech fades), to hear each
+  character's voice or check the pacing; Print and exports keep the whole
+  text.
+- The scene card opens with a small map of where the scene is: the relief
+  around its place, the place the journey came from joined to it, and a
+  whole-world inset showing where the view sits.
+- Checks now notices a name the book spells two ways, such as a character
+  written "Kaelith" thirty times and "Kaeleth" twice, and points at the rare
+  spelling; names the world itself knows are still checked against the
+  world's spelling.
+- The Outline has a Corkboard: every scene as an index card showing its
+  chapter and summary, which you can drag anywhere on the board to group and
+  regroup your story; the cards keep their places with the book, and Tidy
+  the board puts them back in chapter order.
 
 ## Campaigns and the tabletop
 
