@@ -580,3 +580,11 @@ def test_the_readings_are_said_in_the_readers_language(language):
             assert len(said) == len(english) == 2
             assert all(line != baked for line, baked in zip(said, english)), said
             assert "for this latitude" not in " ".join(said) and "{" not in " ".join(said)
+
+
+def test_the_tools_shown_offer_says_it_can_be_changed_later():
+    # A first-run choice that reads as final is a trap of its own: the
+    # offer says where the same setting lives afterwards.
+    fieldset = INDEX[INDEX.index('id="tour-tools-shown"'):]
+    fieldset = fieldset[:fieldset.index("</fieldset>")]
+    assert "You can change this later in App settings." in fieldset
