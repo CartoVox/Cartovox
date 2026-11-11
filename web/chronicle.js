@@ -895,6 +895,11 @@ function showEraControls(el, shown) {
   el.position?.parentElement?.classList.toggle('hidden', !shown);
   el.timeline?.classList.toggle('hidden', !shown);
   el.legend?.closest('section')?.classList.toggle('hidden', !shown);
+  // Playing, persisting and reading by year need eras to act on; Undo stays,
+  // since it may be what brings the eras back. "Edit this era" waits too.
+  for (const node of [el.play, el.cumulative?.closest('label'), el.scale?.closest('label'), el.editEra]) {
+    if (node) node.hidden = !shown;
+  }
 }
 
 function renderChronicle() {

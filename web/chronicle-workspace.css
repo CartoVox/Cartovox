@@ -1,6 +1,7 @@
 @layer workspaces {
 #app .chronicle-undo-controls { display: inline-flex; gap: var(--space-1); }
 #app .chronicle-add-participant { width: 100%; min-width: 0; }
+#app .chronicle-playback-controls [hidden], #app #chronicle-edit-era[hidden] { display: none; }
 #app #chronicle-date-views > summary {
   padding-block: var(--space-2);
   color: var(--ink-2);
