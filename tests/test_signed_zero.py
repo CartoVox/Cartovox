@@ -114,3 +114,15 @@ def test_a_unit_change_that_rounds_to_nothing_has_no_plus():
     result = subprocess.run([NODE, '-e', script], cwd=ROOT, capture_output=True, text=True, check=True)
     shown = json.loads(result.stdout)
     assert [text.split(' ')[0] for text in shown] == ['0', '0', '+3', '-3']
+
+
+def test_server_prose_writes_a_rounded_zero_without_a_sign():
+    from world import gazetteer, map_key
+    from world.ui_text import signed_figure
+
+    assert [signed_figure(value, 1) for value in (-0.04, 0.04, 0, 1.25, -1.25, 12)] == [
+        '0.0', '0.0', '0.0', '+1.2', '-1.2', '+12.0']
+    assert signed_figure(-0.4) == '0' and signed_figure(3) == '+3'
+    assert gazetteer._c(-0.04) == '0.0 °C' and gazetteer._c(-3.25) == '-3.2 °C'
+    assert gazetteer._m(-0.4) == '0 m' and gazetteer._m(-1234.4) == '-1,234 m'
+    assert map_key._number(-0.001) == '0' and map_key._number(-0.25) == '-0.25'

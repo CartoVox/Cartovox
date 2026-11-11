@@ -459,6 +459,6 @@ def describe(report: Mapping[str, Any]) -> str:
     land = report.get("land") or {}
     if not land:
         return "No land was calibrated."
-    return (f"Half the land lies below {land['median_m']:.0f} m and "
+    return (f"Half the land lies below {land['median_m']:z.0f} m and "
             f"{land['share_above_2000m']:.0%} of it above 2,000 m, against a "
-            f"{report['summit_m']:.0f} m ceiling.")
+            f"{report['summit_m']:z.0f} m ceiling.")

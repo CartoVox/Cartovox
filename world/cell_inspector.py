@@ -119,7 +119,7 @@ def _surface_detail(elevation, land) -> str:
     is below sea level, not a negative elevation."""
     if land and elevation is not None and elevation < 0:
         return Text("{depth} m below sea level", depth=f"{-elevation:,.0f}")
-    return Text("{height} m elevation", height=f"{elevation:,.0f}")
+    return Text("{height} m elevation", height=f"{elevation:z,.0f}")
 
 
 def _feature_actions(capability: str) -> list[str]:

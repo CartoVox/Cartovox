@@ -493,9 +493,9 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
                 else "numbered column then row")
     note = (f"Hexcrawl of {sheet['world'] or 'this world'}: {len(sheet['hexes']):,} {shape}, {sheet['size_km']:g} km "
             f"{across}, {numbered} from the north-west.\n"
-            f"Region: {region['north']:.2f}° to {region['south']:.2f}° latitude, {region['west']:.2f}° to "
-            f"{region['east']:.2f}° longitude.\n"
-            f"Hexes are laid on the map's sheet at {sheet['middle_latitude']:.1f}° latitude, where they are the stated "
+            f"Region: {region['north']:z.2f}° to {region['south']:z.2f}° latitude, {region['west']:z.2f}° to "
+            f"{region['east']:z.2f}° longitude.\n"
+            f"Hexes are laid on the map's sheet at {sheet['middle_latitude']:z.1f}° latitude, where they are the stated "
             "size; north and south of it they are slightly wider or narrower on the ground.\n")
     if sheet.get("read_from") == "refined child map":
         note += (f"Working map: {sheet['child_map'] or 'untitled'}. Terrain is each hex's commonest biome in the "

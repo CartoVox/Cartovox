@@ -81,6 +81,7 @@ from .feature_edits import (apply_biome_feature_removals,
                             report_author_roads,
                             report_route_feature_changes)
 from .terrain_footprint import decode_mask
+from .ui_text import signed_figure
 from worldbook import write_worldbook, measure_only
 
 
@@ -1371,7 +1372,7 @@ def steer_climate(clim, grid: Grid, cfg: PlanetConfig, land: np.ndarray, height:
     if sand_report and sand_report["applied"]:
         low, high = sand_report["summer_air_shift_c"]
         step(f"  described sand on {sand_report['cells']} cells: summer air "
-             f"{low:+.1f} to {high:+.1f} °C")
+             f"{signed_figure(low, 1)} to {signed_figure(high, 1)} °C")
     return zone_report, sand_report
 
 
@@ -1613,7 +1614,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         recenter_fields(tec, seam_shift, grid.h, grid.w)
         elev, land = tec.elevation, tec.land
         step(f"  seam {'kept' if frame_record.get('reused') else 'moved'} at "
-             f"{seam_shift * 360.0 / grid.w:+.0f}° of longitude")
+             f"{signed_figure(seam_shift * 360.0 / grid.w)}° of longitude")
     elif frame_record.get("held"):
         step("  seam left where it is so the pinned longitudes still hold")
     # The moon of a giant: its tidal heat raises volcanoes where the host's
@@ -1664,7 +1665,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                  f"{'' if len(shaped['lakes']) == 1 else 's'} cut to "
                  f"{'their' if len(shaped['lakes']) != 1 else 'its'} drawn extent")
     step(f"  land {grid.cell_area_km2[land].sum() / grid.total_area_km2:.1%}, "
-         f"relief {elev.min():.0f} m to {elev.max():.0f} m")
+         f"relief {elev.min():z.0f} m to {elev.max():z.0f} m")
     # The first moment there is a world to look at, rather than a bar.
     emit_preview("relief", grid=grid, elevation=elev, land=land)
 

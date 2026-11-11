@@ -39,6 +39,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 import numpy as np
 
 from .manifest import saved_world_stamp
+from .ui_text import signed_figure
 
 
 SEASONS = ("midwinter", "spring", "midsummer", "autumn")
@@ -1453,7 +1454,7 @@ def reading(world_dir: str, view_id: str, row: int, col: int) -> Dict[str, Any]:
         value = int(data["classes"][row, col])
         swing = float(data["grid_swing"][row, col])
         label = _label(MONSOON_CLASSES, value) or "No monsoon"
-        line = f"{label} · summer {swing:+.1f} mm/day"
+        line = f"{label} · summer {signed_figure(swing, 1)} mm/day"
         origin = _from_direction(float(data["grid_summer_u"][row, col]),
                                  float(data["grid_summer_v"][row, col]))
         if value >= 2 and origin:

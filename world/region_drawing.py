@@ -643,7 +643,7 @@ def guide_conflicts(shares: Mapping[str, float], temp_c: float, rain_mm: float) 
         if shares.get(name, 0.0) < FIGHT_SHARE or not fights(temp_c, rain_mm):
             continue
         why = "cold" if temp_c < -8.0 else "dry"
-        out.append(text.format(rain=f"{rain_mm:,.0f}", temp=f"{temp_c:.1f}", why=why))
+        out.append(text.format(rain=f"{rain_mm:,.0f}", temp=f"{temp_c:z.1f}", why=why))
     return out
 
 

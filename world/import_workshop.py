@@ -2939,7 +2939,7 @@ def import_report_markdown(report: Mapping[str, Any], result: Mapping[str, Any])
                 f"{part.get('height', '?')} px, sha256 {str(part.get('sha256') or '')[:12]}): "
                 f"{float(part.get('share') or 0):.1%} of the sheet, from {left:.0%}–{right:.0%} "
                 f"across and {top:.0%}–{bottom:.0%} down; scaled {float(placed.get('scale', 1)):.3f}, "
-                f"turned {float(placed.get('rotation', 0)):.2f}°.")
+                f"turned {float(placed.get('rotation', 0)):z.2f}°.")
         lines.append("")
     for key, title in (("preserved", "Preserved"), ("transformed", "Transformed"),
                        ("uncertain", "Uncertain: check these"),

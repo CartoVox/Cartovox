@@ -235,7 +235,7 @@ def _lairs(world: World, creature: Mapping[str, Any], inside: np.ndarray, limit:
         score = habitat.elevation if lair == "crag" else habitat.canopy if lair == "forest" else None
         if score is not None and inside.any():
             best = np.unravel_index(np.argmax(np.where(inside, score, -np.inf)), world.shape)
-            return [f"{world.lats[best[0]]:.1f}°, {world.lons[best[1]]:.1f}°"]
+            return [f"{world.lats[best[0]]:z.1f}°, {world.lons[best[1]]:z.1f}°"]
     return []
 
 

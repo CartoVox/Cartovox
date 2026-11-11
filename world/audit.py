@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .metrics import evaluate_topology, shape_distance
 from .preview import generate_preview
+from .ui_text import signed_figure
 
 
 METRICS = {
@@ -260,7 +261,7 @@ def format_report(analysis: Dict[str, Any]) -> str:
         for row in analysis["outliers"][:8]:
             lines.append(
                 f"- seed {row['seed']}: {row['metric']}={row['value']:g} "
-                f"(z {row['zscore']:+.2f})")
+                f"(z {signed_figure(row['zscore'], 2)})")
     return "\n".join(lines) + "\n"
 
 

@@ -1773,10 +1773,10 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
             f"**Coordinates**: `{_fmt_coord(c.get('lat', 0), c.get('lon', 0))}`",
             f"**Character**: {c.get('kind', 'settlement')}",
             f"**Biome**: {c.get('biome', '—')}",
-            f"**Climate**: {c.get('temp_annual_c', 0):.1f} °C mean · "
+            f"**Climate**: {c.get('temp_annual_c', 0):z.1f} °C mean · "
             f"{c.get('precip_mm', 0):,.0f} mm/yr · "
             f"{to_the_sea(c)}",
-            f"**Elevation**: {c.get('elevation_m', 0):,.0f} m · "
+            f"**Elevation**: {c.get('elevation_m', 0):z,.0f} m · "
             f"**Basin**: {c.get('drainage_km2', 0) / 1e3:,.0f} k km²",
         ]
         if culture:
@@ -1831,7 +1831,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
             f"**Character**: {c.get('kind', 'settlement')}",
             f"**Biome**: {c.get('biome', '—')}",
             f"**Rainfall**: {c.get('precip_mm', 0):,.0f} mm/yr · "
-            f"**Elevation**: {c.get('elevation_m', 0):,.0f} m",
+            f"**Elevation**: {c.get('elevation_m', 0):z,.0f} m",
         ]
         if settlement_lands.get(sid):
             lines.append(
@@ -1874,7 +1874,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
             f"**Coordinates**: `{_fmt_coord(c.get('lat', 0), c.get('lon', 0))}`",
             f"**Character**: {c.get('kind', 'settlement')}",
             f"**Biome**: {c.get('biome', '—')}",
-            f"**Elevation**: {c.get('elevation_m', 0):,.0f} m",
+            f"**Elevation**: {c.get('elevation_m', 0):z,.0f} m",
         ]
         if settlement_lands.get(tid):
             lines.append(
@@ -1934,7 +1934,7 @@ def _land_measurement(value: Any, suffix: str = "") -> str | None:
     if value is None or value == "":
         return None
     if isinstance(value, float):
-        text = f"{value:,.1f}"
+        text = f"{value:z,.1f}"
     elif isinstance(value, int):
         text = f"{value:,}"
     else:

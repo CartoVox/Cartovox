@@ -32,6 +32,7 @@ from .route_kinds import MPL_STYLE as ROAD_MPL_STYLE, kinds_of
 from .tectonics import (COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM,
                         BOUNDARY_NAMES)
 from .sphere import smoothstep, normalize
+from .ui_text import signed_figure
 
 
 # Fixed annual-rainfall classes, closely following the thresholds used by
@@ -1411,7 +1412,7 @@ def render_winds(grid, land, season_name, data, out_path):
     _coast(ax, grid, land, color="#111", lw=0.9)
     _finish(fig, ax,
             f"Pressure anomaly and prevailing winds — {season_name} "
-            f"(solar declination {data['declination_deg']:+.1f}°)",
+            f"(solar declination {signed_figure(data['declination_deg'], 1)}°)",
             out_path, cbar=im, label="sea-level pressure anomaly (hPa)")
 
 
@@ -1848,7 +1849,7 @@ def render_season_panel(grid, land, climate, out_path, key, title, cmap, label,
                            shading="auto", vmin=vmin, vmax=vmax)
         ax.contour(grid.lon_deg, grid.lat_deg, land.astype(float), levels=[0.5],
                    colors="k", linewidths=0.6)
-        ax.set_title(f"{name}  (declination {data['declination_deg']:+.1f}°)",
+        ax.set_title(f"{name}  (declination {signed_figure(data['declination_deg'], 1)}°)",
                      fontsize=10)
         ax.set_xticks([]); ax.set_yticks([])
     fig.suptitle(title, fontsize=14)

@@ -324,12 +324,12 @@ def _km(value: Any) -> str:
 
 def _m(value: Any) -> str:
     number = _num(value)
-    return "—" if number is None else f"{number:,.0f} m"
+    return "—" if number is None else f"{number:z,.0f} m"
 
 
 def _c(value: Any) -> str:
     number = _num(value)
-    return "—" if number is None else f"{number:.1f} °C"
+    return "—" if number is None else f"{number:z.1f} °C"
 
 
 def _mm(value: Any) -> str:
@@ -2651,7 +2651,7 @@ def _brief(dossier: Mapping[str, Any]) -> str:
             if row.get("local_label") and row["local_label"] != row["label"].lower():
                 bits[0] += f" (local {row['local_label']})"
             if row.get("temperature_c") is not None:
-                bits.append(f"{row['temperature_c']:.0f} °C")
+                bits.append(f"{row['temperature_c']:z.0f} °C")
             if row.get("rain_mm") is not None:
                 bits.append(f"{row['rain_mm']} mm")
             if row.get("daylight_hours") is not None:

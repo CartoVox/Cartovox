@@ -507,10 +507,10 @@ def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
                 "terrain.elevation_range", "Terrain", status,
                 Text("Elevation remains inside planetary relief rails"),
                 (Text("Relief spans {low} to {high} metres.",
-                      low=f"{lo:,.0f}", high=f"{hi:,.0f}")
+                      low=f"{lo:z,.0f}", high=f"{hi:z,.0f}")
                  if status == "pass" else
                  Text("Relief spans {low} to {high} metres. This is unusually extreme "
-                      "for the compact crust model.", low=f"{lo:,.0f}", high=f"{hi:,.0f}")),
+                      "for the compact crust model.", low=f"{lo:z,.0f}", high=f"{hi:z,.0f}")),
                 evidence={"minimum_m": round(lo, 1), "maximum_m": round(hi, 1)},
                 location=_first_location(grid, extreme if extreme.any() else unusual, "relief"),
                 place=lambda: mask_place(extreme if extreme.any() else unusual, "cells"),
@@ -811,7 +811,7 @@ def _climate_checks(report: _Report, grid: Grid,
             "climate.temperature_range", "Climate", status,
             Text("Surface temperature remains inside compact-model rails"),
             Text("Annual cell temperatures span {low} to {high} °C.",
-                 low=f"{np.nanmin(temp):.1f}", high=f"{np.nanmax(temp):.1f}"),
+                 low=f"{np.nanmin(temp):z.1f}", high=f"{np.nanmax(temp):z.1f}"),
             evidence={"minimum_c": _json_number(np.nanmin(temp), 2),
                       "maximum_c": _json_number(np.nanmax(temp), 2)},
             location=_first_location(grid, extreme if extreme.any() else unusual, "temperature"),
@@ -1073,8 +1073,8 @@ def _earth_extreme_checks(report: _Report, grid: Grid,
             if location is None:
                 layer = "precipitation" if field is rain else "temperature"
                 location = _peak_location(grid, field * sign, usable, layer)
-    words = {"temp_annual_min_c": Text("a coldest annual mean of {value} °C", value=f"{coldest:.1f}"),
-             "temp_annual_max_c": Text("a hottest annual mean of {value} °C", value=f"{hottest:.1f}"),
+    words = {"temp_annual_min_c": Text("a coldest annual mean of {value} °C", value=f"{coldest:z.1f}"),
+             "temp_annual_max_c": Text("a hottest annual mean of {value} °C", value=f"{hottest:z.1f}"),
              "precip_annual_max_mm": Text("up to {value} mm of rain a year", value=f"{wettest:,.0f}")}
     report.add(
         "climate.earth_extremes", "Climate", "info" if beyond else "pass",
@@ -1084,7 +1084,7 @@ def _earth_extreme_checks(report: _Report, grid: Grid,
               records=Joined((words[key] for key in beyond), "; "))
          if beyond else
          Text("Land annual means run from {coldest} to {hottest} °C, with up to {wettest} mm of rain a year.",
-              coldest=f"{coldest:.1f}", hottest=f"{hottest:.1f}", wettest=f"{wettest:,.0f}")),
+              coldest=f"{coldest:z.1f}", hottest=f"{hottest:z.1f}", wettest=f"{wettest:,.0f}")),
         evidence={"temp_annual_min_c": round(coldest, 2), "temp_annual_max_c": round(hottest, 2),
                   "precip_annual_max_mm": round(wettest, 1),
                   "earth_records": {key: value for key, (value, _where) in EARTH_EXTREMES.items()},

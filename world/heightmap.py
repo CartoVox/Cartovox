@@ -74,7 +74,7 @@ def heightmap_pnginfo(scale: Dict[str, Any], world_name: str = "") -> PngImagePl
     what = {"surface": "Elevation, ice sheets at their surface",
             "bed": "Elevation of the ground under the ice sheets"}.get(scale.get("ground"), "Elevation")
     info.add_text("Description", (
-        f"{what}, {scale['low_m']:.0f} m (black) to {scale['high_m']:.0f} m (white), "
+        f"{what}, {scale['low_m']:z.0f} m (black) to {scale['high_m']:z.0f} m (white), "
         f"{scale['metres_per_step']:.4g} m per grey step; sea level is grey "
         f"{scale['sea_level_grey']}. {PROJECTION_NAMES.get(scale.get('projection'), 'Equirectangular')}, "
         f"{scale['width']} x {scale['height']}."))

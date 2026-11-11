@@ -11,6 +11,7 @@ from world import hazard_maps as hm
 from world.grid_sampling import linear_grid, overlapping_mask
 from world.dynamic_map_controls import dynamic_map_spec
 from world.dynamic_maps import render_dynamic_map
+from world.ui_text import signed_figure
 
 
 def world(root, shape=(13, 29), seasons=(5, 11), *, gradient=False, year_days=365.25):
@@ -110,7 +111,7 @@ def test_inspector_uses_the_measures_that_classified_the_pixel(tmp_path):
         swing = data["grid_swing"][6, c]
         reading = hm.reading(str(tmp_path), "monsoon", 6, c)
         line = reading["line"]
-        assert f"summer {swing:+.1f} mm/day" in line
+        assert f"summer {signed_figure(swing, 1)} mm/day" in line
         assert reading["evidence"]["rain_swing_mm_per_local_day"] == swing
         assert reading["evidence"]["class_id"] == expected[6, c]
         assert reading["evidence"]["source_revision"]

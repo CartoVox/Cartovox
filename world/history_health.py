@@ -12,6 +12,8 @@ from typing import Any, Dict, List, Mapping, Sequence
 
 import numpy as np
 
+from .ui_text import signed_figure
+
 SCHEMA_VERSION = 1
 
 
@@ -127,7 +129,7 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
     add("history.population", _band(growth * 100, -0.1, 0.3, -0.3, 0.6),
         "Population growth stays within the scenario range",
         f"The world's people went from {initial_population / 1e6:.0f} to {population[-1] / 1e6:.0f} million: "
-        f"{growth * 100:+.3f}% a year.",
+        f"{signed_figure(growth * 100, 3)}% a year.",
         {"start": round(initial_population), "end": round(float(population[-1])),
          "annual_percent": round(growth * 100, 4)},
         "Pass between -0.1% and +0.3% a year on average.")

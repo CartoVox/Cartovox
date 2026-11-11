@@ -59,7 +59,7 @@ def _number(value: Any) -> str:
         return str(value)
     if abs(number) >= 100 or number == int(number):
         return f"{number:,.0f}"
-    return f"{number:.2f}".rstrip("0").rstrip(".")
+    return f"{number:z.2f}".rstrip("0").rstrip(".")
 
 
 def draw_width(draw: ImageDraw.ImageDraw, text: str, font) -> float:
@@ -564,7 +564,7 @@ def append_svg_key(svg: bytes, key: Mapping[str, Any]) -> bytes:
         baseline += size * 1.5
 
     def number(value):
-        return ('%.4f' % value).rstrip('0').rstrip('.')
+        return format(value, 'z.4f').rstrip('0').rstrip('.')
 
     def attribute(tag, name, value):
         pattern = rb'(\s' + name + rb'\s*=\s*)(?:"[^"]*"|\'[^\']*\')'

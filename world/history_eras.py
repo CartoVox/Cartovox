@@ -181,7 +181,7 @@ def edge_geography(world_dir: str, labels: np.ndarray, a: int, b: int, step: int
             evidence.update({"edge_elevation_m": round(ridge), "sides_elevation_m": round(side_elev)})
             if ridge - side_elev >= 400:
                 texts.append(f"the boundary sample includes high ground (75th-percentile elevation "
-                             f"{ridge:,.0f} m, compared with a {side_elev:,.0f} m area mean across both parcels)")
+                             f"{ridge:z,.0f} m, compared with a {side_elev:z,.0f} m area mean across both parcels)")
         elif key == "drainage_km2":
             biggest = float(values[edge].max())
             evidence["edge_drainage_km2"] = round(biggest)

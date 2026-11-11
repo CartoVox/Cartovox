@@ -454,7 +454,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
                 f"- **Position**: `{_fmt_coord(cradle.get('lat', 0), cradle.get('lon', 0))}`",
                 f"- **Character**: {cradle.get('kind', 'not classified')}",
                 f"- **Biome**: {cradle.get('biome', 'not classified')}",
-                f"- **Climate**: {cradle.get('temp_annual_c', 0):.1f} °C mean, "
+                f"- **Climate**: {cradle.get('temp_annual_c', 0):z.1f} °C mean, "
                 f"{cradle.get('precip_mm', 0):,.0f} mm/yr",
                 f"- **River basin**: {cradle.get('drainage_km2', 0)/1e3:,.0f} k km² · "
                 f"{to_the_sea(cradle)}",

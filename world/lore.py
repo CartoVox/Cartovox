@@ -1950,7 +1950,7 @@ class LoreForge:
                 "lat": round(float(reg.get("lat", 0.0)), 4),
                 "lon": round(float(reg.get("lon", 0.0)), 4),
                 "location": (
-                    f"{reg.get('lat', 0.0):.1f}°"
+                    f"{reg.get('lat', 0.0):z.1f}°"
                     f"{'N' if reg.get('lat', 0) >= 0 else 'S'}, "
                     f"{abs(reg.get('lon', 0.0)):.1f}°"
                     f"{'E' if reg.get('lon', 0) >= 0 else 'W'}"
@@ -2009,7 +2009,7 @@ class LoreForge:
             "magical": magical,
             "lat": round(lat, 4),
             "lon": round(lon, 4),
-            "location": (f"{lat:.1f}°{'N' if lat >= 0 else 'S'}, "
+            "location": (f"{lat:z.1f}°{'N' if lat >= 0 else 'S'}, "
                          f"{abs(lon):.1f}°{'E' if lon >= 0 else 'W'}"),
             "extent_km2": round(float(area)) if area else None,
             "origin_legend": description,

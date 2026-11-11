@@ -40,7 +40,7 @@ def _saved_report(world_dir: str) -> Mapping[str, Any]:
 def _shown(setting: str, value: Any) -> str:
     if setting == "biome_smoothing_passes":
         return f"{int(value)}"
-    return f"{float(value):,.0f} m"
+    return f"{float(value):z,.0f} m"
 
 
 def repair_plan(world_dir: str, check_id: str) -> Dict[str, Any]:
@@ -157,7 +157,7 @@ def _breach_preview(world_dir: str, check_id: str, value: float) -> Dict[str, An
     pits = int(reach.get("pits") or 0)
     broad = int(reach.get("drained_broad_basins") or 0)
     values = {"drained": f"{drained:,}", "pits": f"{pits:,}", "broad": f"{broad:,}",
-              "level": f"{value:,.0f} m"}
+              "level": f"{value:z,.0f} m"}
     if not broad:
         message = Text("{drained} of the {pits} pits drain at {level}; the setting reaches "
                        "the whole world.", **values)

@@ -240,7 +240,7 @@ def _actual(check: Mapping[str, Any]) -> str:
         if rounded == 0:
             text = "0"
         return text + unit
-    text = f"{value:.0f}" if abs(value) >= 10 or float(value).is_integer() else f"{value:.1f}"
+    text = f"{value:z.0f}" if abs(value) >= 10 or float(value).is_integer() else f"{value:z.1f}"
     return f"{text}{unit}"
 
 

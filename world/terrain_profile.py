@@ -409,7 +409,7 @@ def chart(reading: Mapping[str, Any], *, fmt: str = "svg", exaggeration: Any = N
         axes.plot([crossing["km"]], [at], marker="v", color="#2f6fb0", markersize=6, zorder=5)
     highest = (reading.get("summary") or {}).get("highest")
     if highest:
-        axes.annotate(f"{highest['m']:,.0f} m", (highest["km"], highest["m"] / 1000.0),
+        axes.annotate(f"{highest['m']:z,.0f} m", (highest["km"], highest["m"] / 1000.0),
                       xytext=(0, 6), textcoords="offset points", ha="center", fontsize=7, color=INK)
     axes.axhline(0.0, color="#4c7fa8", linewidth=0.6, linestyle=(0, (3, 2)), zorder=3)
     axes.set_xlabel(plain(say(Text("Distance along the line (km)"), language)), fontsize=8, color=INK)

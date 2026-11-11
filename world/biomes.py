@@ -1016,14 +1016,14 @@ def explain_wetland(key, *, warmest_c, coldest_c, annual_c, precip_mm,
                     "can evaporate, short of the 1.5 a bog builds on by itself.")
         return (f"Bog and fen: the year's rain is about {index:.1f} times what "
                 f"warmth can evaporate, and under summers peaking near "
-                f"{warmest:.0f} °C dead moss rots slower than it grows, so the "
+                f"{warmest:z.0f} °C dead moss rots slower than it grows, so the "
                 "ground, too flat to shed the water, has built up peat.")
     source = ("a closed hollow's floor, where its settled water stands shallow"
               if hollow else "the river's floodplain" if river else "the lake's shore"
               if lake_shore else "the tidal shore" if coast else "flat ground")
     if key == "swamp":
         return (f"Swamp forest: trees standing in water on {source}, where "
-                f"summers reach {warmest:.0f} °C and the climate grows closed "
+                f"summers reach {warmest:z.0f} °C and the climate grows closed "
                 "forest.")
     if key == "marsh":
         why = ("summers too cool for swamp forest and too little rain for peat"

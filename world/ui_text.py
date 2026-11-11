@@ -108,6 +108,15 @@ def sidecars(value: Any) -> Any:
     return value
 
 
+def signed_figure(value: float, digits: int = 0) -> str:
+    """A change as prose writes it, with its sign: +1.2, -0.4. A change that
+    rounds to nothing is 0.0, neither +0.0 nor -0.0 (web/formatting.js has the
+    same rule). A plain figure needs no helper: the ``z`` format option
+    (f"{x:z.1f}") already writes a rounded zero without its sign."""
+    shown = format(float(value), f"z.{int(digits)}f")
+    return shown if shown.startswith("-") or not shown.strip("0.") else f"+{shown}"
+
+
 def and_list(names: Iterable[Union[str, Text]]) -> Union[str, Text]:
     """"A", "A and B", "A and B and C": names joined the way the battle says them."""
     names = list(names)

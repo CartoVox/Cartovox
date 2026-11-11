@@ -1247,7 +1247,7 @@ def _disc_heading(lat: float, lon: float, east: float, north: float) -> Dict[str
 
 def _shown(control: Mapping[str, Any], value: float) -> str:
     if control.get("unit") == "m":
-        return f"{value:,.0f} m"
+        return f"{value:z,.0f} m"
     return f"{value:g}"
 
 

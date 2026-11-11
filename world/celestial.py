@@ -31,6 +31,7 @@ from .orbit import (
     star_temperature_k,
 )
 from .tides import semidiurnal_period_hours
+from .ui_text import signed_figure
 
 
 SCHEMA_VERSION = 1
@@ -70,7 +71,7 @@ def _system_warnings(flux_ratio_to_earth: float, temperature_offset_c: float,
     """Plain warnings for numbers that make a strange world. None refuses
     the numbers: the build runs with whatever is entered."""
     warnings = []
-    shift = f"{temperature_offset_c:+.0f} °C"
+    shift = f"{signed_figure(temperature_offset_c)} °C"
     if temperature_offset_c >= STARLIGHT_WARNING_C:
         warnings.append(
             f"Very hot: this starlight moves the world's mean temperature by "
@@ -126,7 +127,7 @@ def _number(source: Mapping[str, Any] | object, name: str, minimum: float,
 
 def _degrees(value: float) -> str:
     """A tilt as an author reads it: 97, 97.5, never 97.000."""
-    return f"{value:.1f}".rstrip("0").rstrip(".")
+    return f"{value:z.1f}".rstrip("0").rstrip(".")
 
 
 def _rotation_regime(hours: float) -> tuple[str, str]:

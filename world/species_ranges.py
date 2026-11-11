@@ -58,6 +58,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 
+from .ui_text import signed_figure
+
 #: Bumped when the catalogue or the picker's output changes shape (2: the
 #: sea, bees and silkworms, uses, needs and the key; river reach in km).
 SCHEMA_VERSION = 7
@@ -1223,6 +1225,6 @@ def envelope_reading(world_dir: str, latitude: float, longitude: float,
             bv = float(b[row, col])
             value = av - bv if variant == "difference" else min(av, bv)
             label = "first − second" if variant == "difference" else "shared minimum"
-            line += f" · {second['name']}: {bv:.2f} · {label}: {value:+.2f}"
+            line += f" · {second['name']}: {bv:.2f} · {label}: {signed_figure(value, 2)}"
         line += " · habitat envelope, not observed occurrence"
     return {"species": {"line": line}, "cell": {"row": row, "col": col}}

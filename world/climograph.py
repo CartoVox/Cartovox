@@ -330,7 +330,7 @@ def draw(chart: Mapping[str, Any], fmt: str = "svg", *, units: Any = "metric",
     axes.set_xticklabels([m["label"] for m in months], fontsize=7.5, color=INK)
     degree = "°F" if units == "imperial" else "°C"
     axes.yaxis.set_major_formatter(FuncFormatter(
-        lambda value, _p: f"{_temperature(value, units):.0f}{degree}"))
+        lambda value, _p: f"{_temperature(value, units):z.0f}{degree}"))
     axes.tick_params(axis="y", colors=TEMPERATURE_INK, labelsize=7.5)
     twin = axes.twinx()
     twin.set_ylim(low, high)
@@ -357,7 +357,7 @@ def draw(chart: Mapping[str, Any], fmt: str = "svg", *, units: Any = "metric",
     figure.text(0.11, 0.93, plain(title), fontsize=11, color=INK, weight="bold")
     summary = chart["year"]
     lines = [Text("{temperature} mean · {rain} a year · {dry} dry months",
-                  temperature=f"{_temperature(summary['temperature_c'], units):.1f}{degree}",
+                  temperature=f"{_temperature(summary['temperature_c'], units):z.1f}{degree}",
                   rain=(f"{_rain(summary['rain_mm'], units):.1f} in" if units == "imperial"
                         else f"{summary['rain_mm']:.0f} mm"),
                   dry=summary["dry_months"])]
