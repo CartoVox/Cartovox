@@ -12,6 +12,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function provinceEditorModule() {
   'use strict';
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const SIZES = [['fewer', 'Fewer, larger provinces'], ['balanced', 'Balanced'], ['more', 'More, smaller provinces']];
   // How many levels below each realm: the provinces, then their parts, and
   // so on. The words each realm uses for them are its own.
@@ -96,21 +99,21 @@
         <label data-i18n="Political hierarchy">Political hierarchy</label>
         <p class="side-note" data-i18n="Build countries, states and counties, or use your world&#x27;s own titles. Each border stays inside its parent territory.">Build countries, states and counties, or use your world's own titles. Each border stays inside its parent territory.</p>
         <div class="le-hierarchy-settings">
-          <label>Country / realm <select id="le-provinces-realm" aria-label="Country or realm to divide" data-i18n-attrs="aria-label"></select></label>
-          <label>Apply titles to <select id="le-hierarchy-scope"><option value="realm" data-i18n="This realm">This realm</option><option value="world" data-i18n="World default">World default</option></select></label>
-          <label>Hierarchy <select id="le-hierarchy-preset"><option value="culture" data-i18n="Culture&#x27;s own titles">Culture's own titles</option><option value="modern" data-i18n="Country → State → County">Country → State → County</option><option value="feudal" data-i18n="Kingdom → Duchy → County">Kingdom → Duchy → County</option><option value="custom" data-i18n="Custom titles">Custom titles</option></select></label>
+          <label data-i18n="Country / realm">Country / realm <select id="le-provinces-realm" aria-label="Country or realm to divide" data-i18n-attrs="aria-label"></select></label>
+          <label data-i18n="Apply titles to">Apply titles to <select id="le-hierarchy-scope"><option value="realm" data-i18n="This realm">This realm</option><option value="world" data-i18n="World default">World default</option></select></label>
+          <label data-i18n="Hierarchy">Hierarchy <select id="le-hierarchy-preset"><option value="culture" data-i18n="Culture&#x27;s own titles">Culture's own titles</option><option value="modern" data-i18n="Country → State → County">Country → State → County</option><option value="feudal" data-i18n="Kingdom → Duchy → County">Kingdom → Duchy → County</option><option value="custom" data-i18n="Custom titles">Custom titles</option></select></label>
         </div>
         <div id="le-hierarchy-names" class="le-hierarchy-names">${Array.from({length: 5}, (_, level) =>
-          `<label data-hierarchy-level="${level}">${level ? `Level ${level}` : 'Top level'}<input id="le-hierarchy-name-${level}" maxlength="40" placeholder="Culture's title" aria-label="${level ? `Title for political level ${level}` : 'Title for the country or realm'}" data-i18n-attrs="placeholder"></label>`).join('')}</div>
+          `<label data-hierarchy-level="${level}">${escapeHtml(level ? t('Level {level}', { level }) : t('Top level'))}<input id="le-hierarchy-name-${level}" maxlength="40" placeholder="Culture's title" aria-label="${escapeHtml(level ? t('Title for political level {level}', { level }) : t('Title for the country or realm'))}" data-i18n-attrs="placeholder"></label>`).join('')}</div>
         <p id="le-hierarchy-preview" class="le-hierarchy-preview" aria-live="polite"></p>
         <nav id="le-provinces-path" class="le-provinces-path hidden" aria-label="Which division's parts are shown" data-i18n-attrs="aria-label"></nav>
         <div id="le-provinces-rows" class="le-provinces-rows"></div>
-        <label class="le-provinces-size">Every realm <select id="le-provinces-size" aria-label="How finely every realm is divided" data-i18n-attrs="aria-label">${SIZES.map(([id, label]) =>
-          `<option value="${id}">${label}</option>`).join('')}</select></label>
-        <label class="le-provinces-size">Levels <select id="le-provinces-depth" aria-label="How many levels below each realm" data-i18n-attrs="aria-label">${DEPTHS.map(([id, label]) =>
-          `<option value="${id}">${label}</option>`).join('')}</select></label>
-        <label class="le-provinces-size">This realm <select id="le-provinces-realm-depth" aria-label="How many levels below the chosen realm" data-i18n-attrs="aria-label"><option value="" data-i18n="As every realm">As every realm</option>${DEPTHS.map(([id, label]) =>
-          `<option value="${id}">${label}</option>`).join('')}</select></label>
+        <label class="le-provinces-size" data-i18n="Every realm">Every realm <select id="le-provinces-size" aria-label="How finely every realm is divided" data-i18n-attrs="aria-label">${SIZES.map(([id, label]) =>
+          `<option value="${id}" data-i18n="${label}">${label}</option>`).join('')}</select></label>
+        <label class="le-provinces-size" data-i18n="Levels">Levels <select id="le-provinces-depth" aria-label="How many levels below each realm" data-i18n-attrs="aria-label">${DEPTHS.map(([id, label]) =>
+          `<option value="${id}" data-i18n="${label}">${label}</option>`).join('')}</select></label>
+        <label class="le-provinces-size" data-i18n="This realm">This realm <select id="le-provinces-realm-depth" aria-label="How many levels below the chosen realm" data-i18n-attrs="aria-label"><option value="" data-i18n="As every realm">As every realm</option>${DEPTHS.map(([id, label]) =>
+          `<option value="${id}" data-i18n="${label}">${label}</option>`).join('')}</select></label>
         <p class="side-note" data-i18n="Levels count below the country / realm. Two levels give states and their counties. Smaller divisions may use a manor as their seat.">Levels count below the country / realm. Two levels give states and their counties. Smaller divisions may use a manor as their seat.</p>
         <div class="btn-row">
           <button type="button" id="le-provinces-keep" class="btn btn-primary btn-sm" disabled data-i18n="Keep these provinces">Keep these provinces</button>
@@ -124,7 +127,7 @@
         if (event?.target?.id === 'le-provinces-realm' || event?.target?.id === 'le-hierarchy-scope') return;
         if (event?.target?.id?.startsWith('le-hierarchy-name-')) node('le-hierarchy-preset').value = 'custom';
         preview();
-        node('le-provinces-keep').disabled = false; status('Not kept yet.');
+        node('le-provinces-keep').disabled = false; status(t('Not kept yet.'));
       };
       group.addEventListener('input', changed);
       group.addEventListener('change', changed);
@@ -181,7 +184,7 @@
       const words = titleWords(), defaults = state.loreOverrides?.provinces?.level_names || {};
       const labels = ['Realm', 'Province', 'County', 'Barony', 'Domain'];
       node('le-hierarchy-preview').textContent = Array.from({length: levels + 1}, (_, level) =>
-        words[level] || (node('le-hierarchy-scope').value === 'realm' && defaults[level]) || labels[level]).join(' → ');
+        words[level] || (node('le-hierarchy-scope').value === 'realm' && defaults[level]) || t(labels[level])).join(' → ');
       for (const item of node('le-hierarchy-names').querySelectorAll('[data-hierarchy-level]')) {
         item.hidden = Number(item.dataset.hierarchyLevel) > levels;
       }
@@ -204,24 +207,24 @@
         if (mine !== turn) return;
         parts = response.ok ? {parent, rows: body.rows || []} : {parent, rows: [], error: body.error || ''};
       } catch (_) {
-        if (mine === turn) parts = {parent, rows: [], error: 'The divisions could not be read.'};
+        if (mine === turn) parts = {parent, rows: [], error: t('The divisions could not be read.')};
       }
       if (mine === turn) paint();
     }
 
     function rowHtml(row) {
       const count = (row.settlements || []).length;
-      const seat = row.manor ? `manor ${escapeHtml(row.seat || '')}` : `seat ${escapeHtml(row.seat || '')}`;
+      const seat = escapeHtml(row.manor ? t('manor {name}', { name: row.seat || '' }) : t('seat {name}', { name: row.seat || '' }));
       const inner = Number(row.children || 0);
       return `<div class="le-province" data-province="${escapeHtml(row.id)}">
           <input type="text" maxlength="120" data-province-name="${escapeHtml(row.id)}" data-generated="${escapeHtml(row.generated_name || row.name)}"
-                 value="${escapeHtml(row.name)}" aria-label="Name of ${escapeHtml(row.name)}">
-          <span class="le-province-meta">${seat}${row.capital ? ' (the capital)' : ''} · ${count} settlement${count === 1 ? '' : 's'} · ${km2(row.area_km2)}${row.authored ? ' · <em>yours</em>' : ''}</span>
-          <textarea rows="2" maxlength="2000" data-province-description="${escapeHtml(row.id)}" aria-label="What ${escapeHtml(row.name)} is"
-                    placeholder="What this ${escapeHtml(termWord(row.term).toLowerCase())} is: its people, its lord, its trouble">${escapeHtml(row.description || '')}</textarea>
+                 value="${escapeHtml(row.name)}" aria-label="${escapeHtml(t('Name of {name}', { name: row.name }))}">
+          <span class="le-province-meta">${seat}${row.capital ? ` ${escapeHtml(t('(the capital)'))}` : ''} · ${escapeHtml(count === 1 ? t('1 settlement') : t('{count} settlements', { count }))} · ${km2(row.area_km2)}${row.authored ? ` · <em>${escapeHtml(t('yours'))}</em>` : ''}</span>
+          <textarea rows="2" maxlength="2000" data-province-description="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('What {name} is', { name: row.name }))}"
+                    placeholder="${escapeHtml(t('What this {kind} is: its people, its lord, its trouble', { kind: termWord(row.term).toLowerCase() }))}">${escapeHtml(row.description || '')}</textarea>
           <span class="le-province-actions">
-            ${inner ? `<button type="button" class="btn btn-ghost btn-sm" data-province-open="${escapeHtml(row.id)}" data-province-label="${escapeHtml(row.name)}">${inner} ${escapeHtml(row.child_word || 'parts')} ›</button>` : ''}
-            ${typeof openChildMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-province-map="${escapeHtml(row.id)}" data-province-label="${escapeHtml(row.name)}" title="A working map framed on ${escapeHtml(row.name)}, its borders drawn in" data-i18n="Working map">Working map</button>` : ''}
+            ${inner ? `<button type="button" class="btn btn-ghost btn-sm" data-province-open="${escapeHtml(row.id)}" data-province-label="${escapeHtml(row.name)}">${inner} ${escapeHtml(row.child_word || t('parts'))} ›</button>` : ''}
+            ${typeof openChildMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-province-map="${escapeHtml(row.id)}" data-province-label="${escapeHtml(row.name)}" title="${escapeHtml(t('A working map framed on {name}, its borders drawn in', { name: row.name }))}" data-i18n="Working map">Working map</button>` : ''}
           </span>
         </div>`;
     }
@@ -230,14 +233,14 @@
       const realm = chosen(), rows = node('le-provinces-rows');
       const nav = node('le-provinces-path');
       nav.classList.toggle('hidden', !path.length);
-      nav.innerHTML = path.length ? [`<button type="button" class="btn btn-ghost btn-sm" data-province-up="0">${escapeHtml(realm?.name || 'Realm')}</button>`,
+      nav.innerHTML = path.length ? [`<button type="button" class="btn btn-ghost btn-sm" data-province-up="0">${escapeHtml(realm?.name || t('Realm'))}</button>`,
         ...path.map((step, index) => index === path.length - 1 ? `<strong>${escapeHtml(step.name)}</strong>`
           : `<button type="button" class="btn btn-ghost btn-sm" data-province-up="${index + 1}">${escapeHtml(step.name)}</button>`)].join(' › ') : '';
       if (path.length) {
         const list = parts && parts.parent === path[path.length - 1].id ? parts.rows : null;
         if (!list) { rows.innerHTML = '<p class="side-note" data-i18n="Reading its parts…">Reading its parts…</p>'; return; }
         if (!list.length) {
-          rows.innerHTML = `<p class="side-note le-provinces-none">${escapeHtml(parts.error || `${path[path.length - 1].name} is not divided further: it is too small for parts at this size.`)}</p>`;
+          rows.innerHTML = `<p class="side-note le-provinces-none">${escapeHtml(parts.error || t('{name} is not divided further: it is too small for parts at this size.', { name: path[path.length - 1].name }))}</p>`;
           return;
         }
         rows.innerHTML = list.map(rowHtml).join('');
@@ -253,7 +256,7 @@
       if (!mount()) return;
       const realm = chosen(), rows = node('le-provinces-rows'), keepButton = node('le-provinces-keep');
       keepButton.disabled = true;
-      keepButton.textContent = 'Keep these provinces';
+      keepButton.textContent = t('Keep these provinces');
       node('le-provinces-size').value = state.loreOverrides?.provinces?.size || 'balanced';
       node('le-provinces-depth').value = String(depthNow());
       const own = state.loreOverrides?.provinces?.realm_depths?.[realm?.id];
@@ -269,13 +272,13 @@
       node('le-provinces-path').classList.add('hidden');
       if (undivided()) {
         rows.innerHTML = '<p class="side-note le-provinces-none" data-i18n="This world has not been divided into provinces yet.">This world has not been divided into provinces yet.</p>';
-        keepButton.textContent = 'Divide every realm';
+        keepButton.textContent = t('Divide every realm');
         keepButton.disabled = false;
         return;
       }
       if (!realm) { rows.innerHTML = ''; return; }
       if (!provinces.length) {
-        rows.innerHTML = `<p class="side-note le-provinces-none">${escapeHtml(realm.name)} is not divided: it has too few towns, or too little ground, for provinces at this size.</p>`;
+        rows.innerHTML = `<p class="side-note le-provinces-none">${escapeHtml(t('{name} is not divided: it has too few towns, or too little ground, for provinces at this size.', { name: realm.name }))}</p>`;
         return;
       }
       paint();
@@ -335,14 +338,15 @@
       node('le-provinces-keep').disabled = true;
       const name = path.length ? path[path.length - 1].name : realm?.name || '';
       const levels = realmDepth(realm);
-      if (resized) status(deeper && levels > 1 ? `Dividing ${realm?.name || 'every realm'} ${levels} levels deep…` : 'Dividing every realm again…');
+      if (resized) status(deeper && levels > 1 ? t('Dividing {name} {levels} levels deep…', { name: realm?.name || t('every realm'), levels }) : t('Dividing every realm again…'));
       if (await save(resized ? 'a new division into provinces' : `the provinces of ${name}`)) {
         onChanged();
         render();
-        const count = `${provincesOf(chosen()).length} provinces in ${realm?.name || ''}`;
-        status(first ? `Every realm divided: ${count}.` : resized ? `Every realm divided again: ${count}`
-          + (levels > 1 ? `, ${levels} levels deep.` : '.')
-          : `Kept as the ${path.length ? 'parts' : 'provinces'} of ${name}.`);
+        const count = t('{count} provinces in {name}', { count: provincesOf(chosen()).length, name: realm?.name || '' });
+        status(first ? t('Every realm divided: {count}.', { count }) : resized
+          ? (levels > 1 ? t('Every realm divided again: {count}, {levels} levels deep.', { count, levels })
+            : t('Every realm divided again: {count}.', { count }))
+          : path.length ? t('Kept as the parts of {name}.', { name }) : t('Kept as the provinces of {name}.', { name }));
       }
     }
 
@@ -357,8 +361,8 @@
       if (await save(`going back to the world's names for ${name}`)) {
         onChanged();
         render();
-        status(path.length ? `The parts of ${name} have the world's names again.`
-          : `${name}'s provinces have the world's names again.`);
+        status(path.length ? t('The parts of {name} have the world\'s names again.', { name })
+          : t('{name}\'s provinces have the world\'s names again.', { name }));
       }
     }
 

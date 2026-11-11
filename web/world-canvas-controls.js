@@ -17,6 +17,11 @@
       canvasToGeo, radiusFromSlider, sliderFromRadius,
     } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    // `count` things, one or many, in the reader's language.
+    const counted = (count, one, many) => (count === 1 ? t(one) : t(many, { count }));
     function create(environment) {
       const { actions, node, state } = environment;
 
@@ -99,9 +104,9 @@
         if (apply) {
           apply.disabled = !usable;
           apply.textContent = usable
-            ? `Use this drawing (${(summary.land_share * 100).toFixed(1)}% land)`
+            ? t('Use this drawing ({percent}% land)', { percent: (summary.land_share * 100).toFixed(1) })
             : summary.land_share < MIN_LAND_SHARE
-              ? 'Raise some land first' : 'Leave some ocean first';
+              ? t('Raise some land first') : t('Leave some ocean first');
         }
         const download = node('world-canvas-download');
         if (download) download.disabled = !state.field;
@@ -109,26 +114,29 @@
         const hdButton = node('world-canvas-hd');
         if (hdButton) {
           hdButton.setAttribute?.('aria-pressed', String(Boolean(state.hd)));
-          hdButton.textContent = state.hd ? 'Fold back' : 'Sculpt finer';
+          hdButton.textContent = state.hd ? t('Fold back') : t('Sculpt finer');
           hdButton.classList?.toggle('active', Boolean(state.hd));
         }
         const banner = node('world-canvas-hd-banner');
         if (banner) banner.hidden = !state.hd;
         const bannerText = node('world-canvas-hd-text');
         if (bannerText && state.hd) {
-          bannerText.textContent = `${state.hd.factor}× · ${state.hd.w} × ${state.hd.h} cells of the world, now ${state.width} × ${state.height}. Sculpt as normal; fold back when done.`;
+          bannerText.textContent = t('{factor}× · {cellsWide} × {cellsHigh} cells of the world, now {width} × {height}. Sculpt as normal; fold back when done.', {
+            factor: state.hd.factor, cellsWide: state.hd.w, cellsHigh: state.hd.h, width: state.width, height: state.height });
         }
         const status = node('world-canvas-status');
         if (status && state.notice) {
-          status.textContent = state.notice.text;
+          status.textContent = t(state.notice.text);
         } else if (status) {
-          status.textContent = `${(summary.land_share * 100).toFixed(1)}% land · ${
-            state.strokes} stroke${state.strokes === 1 ? '' : 's'}${
-            state.rivers.length ? ` · ${state.rivers.length} river${state.rivers.length === 1 ? '' : 's'}` : ''}${
-            state.labels.length ? ` · ${state.labels.length} label${state.labels.length === 1 ? '' : 's'}` : ''}${
-            state.realms.length ? ` · ${state.realms.length} realm${state.realms.length === 1 ? '' : 's'}` : ''}${
-            state.cities.length ? ` · ${state.cities.length} cit${state.cities.length === 1 ? 'y' : 'ies'}` : ''} · ${
-            state.width}×${state.height}`;
+          status.textContent = [
+            t('{percent}% land', { percent: (summary.land_share * 100).toFixed(1) }),
+            counted(state.strokes, '1 stroke', '{count} strokes'),
+            state.rivers.length ? counted(state.rivers.length, '1 river', '{count} rivers') : null,
+            state.labels.length ? counted(state.labels.length, '1 label', '{count} labels') : null,
+            state.realms.length ? counted(state.realms.length, '1 realm', '{count} realms') : null,
+            state.cities.length ? counted(state.cities.length, '1 city', '{count} cities') : null,
+            `${state.width}×${state.height}`,
+          ].filter(Boolean).join(' · ');
         }
         const hint = node('world-canvas-hint');
         if (hint) {
@@ -137,14 +145,14 @@
               : state.activeRoad ? ['road', 'Road'] : state.activeRegion ? ['region', 'Region'] : null;
           const editing = actions.editableSelection();
           hint.textContent = editing
-            ? `${editing.row.points.length} points · Delete removes it`
+            ? t('{count} points · Delete removes it', { count: editing.row.points.length })
             : state.tool === 'pan'
             ? (paused
-              ? `${paused[1]} paused · Esc discards`
+              ? t('{shape} paused · Esc discards', { shape: t(paused[1]) })
               : '')
             : PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool) || state.tool === 'islands' || state.tool === 'range'
-              ? (TOOLS[state.tool].hint || '[ ] brush size')
-              : TOOLS[state.tool].hint;
+              ? t(TOOLS[state.tool].hint || '[ ] brush size')
+              : t(TOOLS[state.tool].hint || '');
         }
         const sizeSelect = node('world-canvas-size');
         if (sizeSelect) {
@@ -208,8 +216,7 @@
           }
           if (picked) {
             picked.value = wanted;
-            picked.textContent = globalThis.AtlasInterfaceLanguage?.t?.('Picked: h {height}', { height: wanted })
-              ?? `Picked: h ${wanted}`;
+            picked.textContent = t('Picked: h {height}', { height: wanted });
           }
         }
         syncControls();
@@ -233,7 +240,7 @@
         if (traceClear) {
           // Tracing always starts on a fresh canvas beside the drawing it set aside.
           traceClear.disabled = !state.trace || !state.drawingBeforeTrace;
-          traceClear.title = 'Remove the trace image and return to your previous drawing';
+          traceClear.title = t('Remove the trace image and return to your previous drawing');
           traceClear.setAttribute('data-tip', traceClear.title);
         }
         const regionBadge = node('world-canvas-region-count');

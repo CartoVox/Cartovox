@@ -10,6 +10,9 @@
       ? require('./world-canvas-settings.js') : globalThis.AtlasWorldCanvasSettings;
     const { clamp01, radiusFromSlider } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     function create(environment) {
       const { actions, cancel, doc, listen, node, removeListeners, session, state, win } = environment;
 
@@ -100,19 +103,21 @@
         listen(node('world-canvas-undo'), 'click', actions.undo);
         listen(node('world-canvas-redo'), 'click', actions.redo);
         listen(node('world-canvas-clear'), 'click', () => {
+          const counted = (count, one, many) => (count === 1 ? t(one) : t(many, { count }));
           const kept = [
-            state.strokes ? `${state.strokes} stroke${state.strokes === 1 ? '' : 's'}` : '',
-            state.rivers.length ? `${state.rivers.length} river${state.rivers.length === 1 ? '' : 's'}` : '',
-            state.ranges.length ? `${state.ranges.length} range${state.ranges.length === 1 ? '' : 's'}` : '',
-            state.labels.length ? `${state.labels.length} label${state.labels.length === 1 ? '' : 's'}` : '',
-            state.realms.length ? `${state.realms.length} realm${state.realms.length === 1 ? '' : 's'}` : '',
-            state.cities.length ? `${state.cities.length} cit${state.cities.length === 1 ? 'y' : 'ies'}` : '',
-            state.regions.length ? `${state.regions.length} cover region${state.regions.length === 1 ? '' : 's'}` : '',
+            state.strokes ? counted(state.strokes, '1 stroke', '{count} strokes') : '',
+            state.rivers.length ? counted(state.rivers.length, '1 river', '{count} rivers') : '',
+            state.ranges.length ? counted(state.ranges.length, '1 range', '{count} ranges') : '',
+            state.labels.length ? counted(state.labels.length, '1 label', '{count} labels') : '',
+            state.realms.length ? counted(state.realms.length, '1 realm', '{count} realms') : '',
+            state.cities.length ? counted(state.cities.length, '1 city', '{count} cities') : '',
+            state.regions.length ? counted(state.regions.length, '1 cover region', '{count} cover regions') : '',
           ].filter(Boolean);
           actions.confirmThen({
             eyebrow: 'Draw your world',
             title: 'Return the whole canvas to open ocean?',
-            description: `${kept.length ? `${kept.join(', ')} go` : 'Everything drawn goes'}. Undo brings the drawing back.`,
+            description: kept.length ? t('{things} go. Undo brings the drawing back.', { things: kept.join(', ') })
+              : t('Everything drawn goes. Undo brings the drawing back.'),
             confirmLabel: 'Clear the canvas',
           }, async () => {
             if (actions.saveDrawingCopy && !await actions.saveDrawingCopy('Before clearing canvas')) return;
@@ -163,7 +168,7 @@
           if (!count) return;
           actions.confirmThen({
             eyebrow: 'Draw your world',
-            title: `Discard ${count} outline${count === 1 ? '' : 's'}?`,
+            title: count === 1 ? t('Discard 1 outline?') : t('Discard {count} outlines?', { count }),
             description: 'The outlines go without filling anything. Undo brings them back.',
             confirmLabel: 'Discard outlines',
           }, actions.clearOutlines);
@@ -223,10 +228,12 @@
             : kind === 'road' ? state.roads : state.labels;
           const row = rows[state.labelEditor.index];
           const name = row?.text || row?.name || '';
-          const what = { city: 'this city', realm: 'this realm', road: 'this road' }[kind] || 'this label';
+          const titles = name
+            ? { city: 'Delete this city “{name}”?', realm: 'Delete this realm “{name}”?', road: 'Delete this road “{name}”?' }
+            : { city: 'Delete this city?', realm: 'Delete this realm?', road: 'Delete this road?' };
           actions.confirmThen({
             eyebrow: 'Draw your world',
-            title: `Delete ${what}${name ? ` “${name}”` : ''}?`,
+            title: t(titles[kind] || (name ? 'Delete this label “{name}”?' : 'Delete this label?'), { name }),
             description: 'Undo brings it back.',
             confirmLabel: 'Delete',
           }, () => {

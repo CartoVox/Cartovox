@@ -10,6 +10,9 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    // Interface text in the reader's language (web/interface-language.js).
+    const uiText = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     const MIN_ZOOM = 0.05;
     const MAX_ZOOM = 40;
@@ -757,9 +760,9 @@
         if (apply) {
           apply.disabled = counts.land === 0 && !detected;
           apply.textContent = counts.land
-            ? `Use traced coastline (${counts.land} land, ${counts.water} water)`
-            : detected ? `Use ${detected.corrected ? 'corrected' : 'detected'} coastline`
-              : 'Draw at least one land outline';
+            ? uiText('Use traced coastline ({land} land, {water} water)', { land: counts.land, water: counts.water })
+            : detected ? (detected.corrected ? uiText('Use corrected coastline') : uiText('Use detected coastline'))
+              : uiText('Draw at least one land outline');
         }
         const canFix = state.mode === 'inspect' && Boolean(state.regionFix);
         node('import-viewer-region-tools')?.classList.toggle('hidden', !canFix);
@@ -771,7 +774,8 @@
         if (regionApply) {
           regionApply.classList.toggle('hidden', !canFix || !state.regionFix.steps);
           const swapped = canFix ? state.regionFix.swapped : 0;
-          regionApply.textContent = `Use this coastline (${swapped} region${swapped === 1 ? '' : 's'} swapped)`;
+          regionApply.textContent = swapped === 1 ? uiText('Use this coastline (1 region swapped)')
+            : uiText('Use this coastline ({count} regions swapped)', { count: swapped });
         }
         const readingNote = node('import-viewer-reading');
         if (readingNote) readingNote.textContent = state.readingLabel || '';
@@ -781,36 +785,47 @@
           status.textContent = state.statusOverride;
         } else if (status) {
           if (reviewing && state.addingName) {
-            status.textContent = 'Click the map where the missing name is written, then type it · Esc cancels';
+            status.textContent = uiText('Click the map where the missing name is written, then type it · Esc cancels');
           } else if (reviewing) {
             const counts = nameCounts(state.labels);
-            status.textContent = `${counts.accepted} accepted, ${counts.rejected} rejected, ${counts.pending} to review · Shift-click adds to the choice`;
+            status.textContent = uiText('{accepted} accepted, {rejected} rejected, {pending} to review · Shift-click adds to the choice', counts);
           } else if (canFix && state.fixing) {
-            status.textContent = `Click a region to swap land and sea (green is land) · ${
-              state.regionFix.swapped} swapped`;
+            status.textContent = uiText('Click a region to swap land and sea (green is land) · {count} swapped', {
+              count: state.regionFix.swapped });
           } else if (!tracing) {
             status.textContent = '';
           } else if (state.active && state.tool === 'pan') {
-            const kind = state.active.kind === 'water' ? 'Water' : 'Land';
-            status.textContent = `${state.active.points.length} points so far · choose ${kind} to continue · Enter closes, Esc cancels`;
+            const count = state.active.points.length;
+            status.textContent = state.active.kind === 'water'
+              ? uiText('{count} points so far · choose Water to continue · Enter closes, Esc cancels', { count })
+              : uiText('{count} points so far · choose Land to continue · Enter closes, Esc cancels', { count });
           } else if (state.active) {
-            status.textContent = `${state.active.points.length} points · Close outline, Enter or the first point closes it · Esc cancels`;
+            status.textContent = uiText('{count} points · Close outline, Enter or the first point closes it · Esc cancels', {
+              count: state.active.points.length });
           } else if (state.tool === 'edit' && state.polygons[state.selected]) {
-            const kind = state.polygons[state.selected].kind === 'water' ? 'Water' : 'Land';
-            status.textContent = `${kind} outline ${state.selected + 1}, ${state.polygons[state.selected].points.length} points · drag a point to move it; a hollow midpoint adds one · Delete removes it`;
+            const values = { number: state.selected + 1, count: state.polygons[state.selected].points.length };
+            status.textContent = state.polygons[state.selected].kind === 'water'
+              ? uiText('Water outline {number}, {count} points · drag a point to move it; a hollow midpoint adds one · Delete removes it', values)
+              : uiText('Land outline {number}, {count} points · drag a point to move it; a hollow midpoint adds one · Delete removes it', values);
           } else if (state.tool === 'edit') {
             status.textContent = state.polygons.length
-              ? 'Click an outline to show its points.'
+              ? uiText('Click an outline to show its points.')
               : detected
-                ? `Nothing to edit yet: draw an outline, press Auto trace, or use the ${detected.corrected ? 'corrected' : 'detected'} coastline.`
-                : 'Nothing to edit yet: draw an outline or press Auto trace.';
+                ? (detected.corrected
+                  ? uiText('Nothing to edit yet: draw an outline, press Auto trace, or use the corrected coastline.')
+                  : uiText('Nothing to edit yet: draw an outline, press Auto trace, or use the detected coastline.'))
+                : uiText('Nothing to edit yet: draw an outline or press Auto trace.');
           } else if (state.polygons[state.selected]) {
-            const kind = state.polygons[state.selected].kind === 'water' ? 'Water' : 'Land';
-            status.textContent = `${kind} outline ${state.selected + 1} selected · Delete removes it`;
+            status.textContent = state.polygons[state.selected].kind === 'water'
+              ? uiText('Water outline {number} selected · Delete removes it', { number: state.selected + 1 })
+              : uiText('Land outline {number} selected · Delete removes it', { number: state.selected + 1 });
           } else if (state.tool === 'pan') {
             status.textContent = '';
           } else {
-            status.textContent = `Drawing ${state.tool}: click for corners, drag to sketch.`;
+            status.textContent = state.tool === 'water'
+              ? uiText('Drawing water: click for corners, drag to sketch.')
+              : state.tool === 'land' ? uiText('Drawing land: click for corners, drag to sketch.')
+                : uiText('Drawing {tool}: click for corners, drag to sketch.', { tool: state.tool });
           }
         }
         const opacity = node('import-viewer-opacity');
@@ -1008,7 +1023,7 @@
 
       function kindOptions(kind) {
         return NAME_KINDS.map(([id, text]) =>
-          `<option value="${id}"${id === kind ? ' selected' : ''}>${escapeHtml(text)}</option>`).join('');
+          `<option value="${id}"${id === kind ? ' selected' : ''}>${escapeHtml(uiText(text))}</option>`).join('');
       }
 
       /* The list beside the map, one row per reading. Rebuilt when the set
@@ -1020,12 +1035,12 @@
           const chosen = state.labelSelection.includes(label.id);
           const sure = Math.round((Number(label.confidence) || 0) * 100);
           return `<li class="import-name is-${escapeHtml(label.status || 'pending')}${chosen ? ' is-chosen' : ''}" data-name-id="${escapeHtml(label.id)}">
-            <input type="text" class="import-name-text" data-name-text value="${escapeHtml(label.text)}" aria-label="Name as read" spellcheck="false">
-            <select data-name-kind aria-label="Kind of name">${kindOptions(label.kind)}</select>
-            <span class="import-name-why" title="${escapeHtml(label.kind_reason || '')}">${sure}% sure · ${escapeHtml(label.kind_reason || '')}</span>
+            <input type="text" class="import-name-text" data-name-text value="${escapeHtml(label.text)}" aria-label="Name as read" data-i18n-attrs="aria-label" spellcheck="false">
+            <select data-name-kind aria-label="Kind of name" data-i18n-attrs="aria-label">${kindOptions(label.kind)}</select>
+            <span class="import-name-why" title="${escapeHtml(label.kind_reason || '')}">${escapeHtml(uiText('{percent}% sure · {reason}', { percent: sure, reason: label.kind_reason || '' }))}</span>
             <span class="import-name-actions">
-              <button type="button" class="btn btn-ghost btn-sm" data-name-status="accepted" aria-pressed="${label.status === 'accepted'}">Accept</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-name-status="rejected" aria-pressed="${label.status === 'rejected'}">Reject</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-name-status="accepted" aria-pressed="${label.status === 'accepted'}" data-i18n="Accept">Accept</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-name-status="rejected" aria-pressed="${label.status === 'rejected'}" data-i18n="Reject">Reject</button>
             </span>
           </li>`;
         }).join('');
@@ -1037,8 +1052,10 @@
         const summary = node('import-names-summary');
         if (summary) {
           summary.textContent = counts.total
-            ? `${counts.total} name${counts.total === 1 ? '' : 's'} read: ${counts.accepted} accepted, ${counts.rejected} rejected, ${counts.pending} to review.`
-            : 'No names were read on this picture.';
+            ? (counts.total === 1
+              ? uiText('1 name read: {accepted} accepted, {rejected} rejected, {pending} to review.', counts)
+              : uiText('{total} names read: {accepted} accepted, {rejected} rejected, {pending} to review.', counts))
+            : uiText('No names were read on this picture.');
         }
         const merge = node('import-names-merge');
         if (merge) merge.disabled = state.labelSelection.length < 2;
@@ -1271,7 +1288,7 @@
             const scratch = createCanvas();
             const ctx = scratch?.getContext?.('2d');
             if (!image || !scratch || !ctx) {
-              setStatusOnce('The coastline mask could not be read.');
+              setStatusOnce(uiText('The coastline mask could not be read.'));
               return false;
             }
             return traceImage(image, image.naturalWidth || image.width, image.naturalHeight || image.height);
@@ -1298,14 +1315,15 @@
         }).map(polygon => ({ kind: polygon.kind,
           points: polygon.points.map(point => editablePoint([point[0] * sx, point[1] * sy])) }));
         if (state.traceSummary?.limited) {
-          setStatusOnce('Too many outlines or points to edit safely. Increase smoothing or the minimum island size and trace again. Your existing outlines are kept.'); return false;
+          setStatusOnce(uiText('Too many outlines or points to edit safely. Increase smoothing or the minimum island size and trace again. Your existing outlines are kept.')); return false;
         }
-        if (!polygons.length) { setStatusOnce('No coastline remains at this detail. Lower the minimum island size.'); return false; }
+        if (!polygons.length) { setStatusOnce(uiText('No coastline remains at this detail. Lower the minimum island size.')); return false; }
         rememberPolygons(); state.polygons = polygons; state.active = null; state.selected = -1; state.tool = 'edit';
         const counts = polygonCounts(polygons);
         state.landMask = scratch.toDataURL?.('image/png') || state.landMask;
         requestDraw();
-        setStatusOnce(`Auto-traced ${counts.land} land and ${counts.water} water outlines at ${mw} × ${mh}; ${state.traceSummary.removed} small ones removed.`);
+        setStatusOnce(uiText('Auto-traced {land} land and {water} water outlines at {width} × {height}; {removed} small ones removed.', {
+          land: counts.land, water: counts.water, width: mw, height: mh, removed: state.traceSummary.removed }));
         return true;
       }
 
@@ -1545,13 +1563,14 @@
         if (x < 0 || y < 0 || x >= width || y >= height) return null;
         const swapped = fix.toggleAt(y * width + x);
         if (!swapped) {
-          setStatusOnce('That is outside the sheet: it is neither land nor sea.');
+          setStatusOnce(uiText('That is outside the sheet: it is neither land nor sea.'));
           return null;
         }
         paintRegions();
         requestDraw();
-        setStatusOnce(`Region swapped to ${swapped.land ? 'land' : 'sea'} · ${fix.swapped} swapped. `
-          + 'Undo swap reverses it; Use this coastline keeps the swaps.');
+        setStatusOnce(swapped.land
+          ? uiText('Region swapped to land · {count} swapped. Undo swap reverses it; Use this coastline keeps the swaps.', { count: fix.swapped })
+          : uiText('Region swapped to sea · {count} swapped. Undo swap reverses it; Use this coastline keeps the swaps.', { count: fix.swapped }));
         return swapped;
       }
 
@@ -1560,7 +1579,8 @@
         if (!undone) return null;
         paintRegions();
         requestDraw();
-        setStatusOnce(`Swap undone: that region is ${undone.land ? 'land' : 'sea'} again.`);
+        setStatusOnce(undone.land ? uiText('Swap undone: that region is land again.')
+          : uiText('Swap undone: that region is sea again.'));
         return undone;
       }
 
@@ -1603,7 +1623,7 @@
           && token.mask.every((value, index) => state.regionFix.mask[index] === value);
         const result = regionResult();
         if (!result?.counts.land) {
-          setStatusOnce('Every region is sea now: swap at least one region back to land.');
+          setStatusOnce(uiText('Every region is sea now: swap at least one region back to land.'));
           return false;
         }
         const callback = state.onTrace;
@@ -1611,10 +1631,11 @@
         try {
           if (typeof callback === 'function' && await callback(result, { isCurrent }) === false) return false;
           if (!isCurrent()) return false;
-        } catch (error) { if (isCurrent()) setStatusOnce(error.message || 'Could not apply coastline.'); return false; }
+        } catch (error) { if (isCurrent()) setStatusOnce(error.message || uiText('Could not apply coastline.')); return false; }
         finally { if (pendingApply === token) pendingApply = null; }
-        setStatusOnce(`Coastline applied with ${result.swapped} region${
-          result.swapped === 1 ? '' : 's'} swapped. Close this window to continue.`);
+        setStatusOnce(result.swapped === 1
+          ? uiText('Coastline applied with 1 region swapped. Close this window to continue.')
+          : uiText('Coastline applied with {count} regions swapped. Close this window to continue.', { count: result.swapped }));
         return true;
       }
 
@@ -1630,10 +1651,10 @@
         try {
           if (typeof callback === 'function' && await callback(result, { isCurrent }) === false) return false;
           if (!isCurrent()) return false;
-        } catch (error) { if (isCurrent()) setStatusOnce(error.message || 'Could not apply coastline.'); return false; }
+        } catch (error) { if (isCurrent()) setStatusOnce(error.message || uiText('Could not apply coastline.')); return false; }
         finally { if (pendingApply === token) pendingApply = null; }
         state.appliedText = token.polygons;
-        setStatusOnce('Coastline applied.');
+        setStatusOnce(uiText('Coastline applied.'));
         return true;
       }
 
@@ -2019,18 +2040,18 @@
         const title = node('import-viewer-title');
         if (title) {
           title.textContent = state.mode === 'trace'
-            ? `Trace the coastline · ${state.name}`
-            : state.mode === 'labels' ? `Review the names · ${state.name}`
-              : `Inspect the reading · ${state.name}`;
+            ? uiText('Trace the coastline · {name}', { name: state.name })
+            : state.mode === 'labels' ? uiText('Review the names · {name}', { name: state.name })
+              : uiText('Inspect the reading · {name}', { name: state.name });
         }
         const help = node('import-viewer-help');
         if (help) {
           // One fact each mode cannot show, and nothing for inspecting.
-          help.innerHTML = state.mode === 'trace'
-            ? 'Water outlines cut lakes out of land; everything outside is ocean.'
+          help.innerHTML = escapeHtml(state.mode === 'trace'
+            ? uiText('Water outlines cut lakes out of land; everything outside is ocean.')
             : state.mode === 'labels'
-              ? 'Accepted settlements become towns at their dots.'
-              : '';
+              ? uiText('Accepted settlements become towns at their dots.')
+              : '');
         }
         modal.classList.remove('hidden');
         state.open = true;
@@ -2164,8 +2185,13 @@
           confirmThen({
             eyebrow: 'Trace the coastline',
             title: 'Discard every outline?',
-            description: `${counts.land} land and ${counts.water} water outline${
-              counts.land + counts.water === 1 ? '' : 's'} go${state.active ? ', and the one being drawn' : ''}. Undo brings them back.`,
+            description: counts.land + counts.water === 1
+              ? (state.active
+                ? uiText('{land} land and {water} water outline go, and the one being drawn. Undo brings them back.', counts)
+                : uiText('{land} land and {water} water outline go. Undo brings them back.', counts))
+              : (state.active
+                ? uiText('{land} land and {water} water outlines go, and the one being drawn. Undo brings them back.', counts)
+                : uiText('{land} land and {water} water outlines go. Undo brings them back.', counts)),
             confirmLabel: 'Clear outlines',
           }, clearTrace);
         });
@@ -2184,8 +2210,8 @@
           if (!polygon) return;
           confirmThen({
             eyebrow: 'Trace the coastline',
-            title: `Delete this ${polygon.kind} outline?`,
-            description: `${polygon.points.length} points go. Undo brings it back.`,
+            title: polygon.kind === 'water' ? uiText('Delete this water outline?') : uiText('Delete this land outline?'),
+            description: uiText('{count} points go. Undo brings it back.', { count: polygon.points.length }),
             confirmLabel: 'Delete outline',
           }, deleteSelected);
         });

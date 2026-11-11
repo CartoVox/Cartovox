@@ -16,6 +16,9 @@
       amplifyDetail, conserveBlocks, cropField, enlargeField, foldRegion, hdFactor, resampleField,
     } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-terrain.js') : globalThis.AtlasWorldCanvasTerrain;
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     function create(environment) {
       const { actions, state } = environment;
 
@@ -49,16 +52,16 @@
         actions.ensureField();
         const rect = visibleCanvasRect();
         if (rect.w >= state.width * 0.9 && rect.h >= state.height * 0.9) {
-          actions.notice('Zoom into a region first, then press Sculpt finer.');
+          actions.notice(t('Zoom into a region first, then press Sculpt finer.'));
           return false;
         }
         if (rect.w < HD_MIN_SIDE || rect.h < HD_MIN_SIDE / 2) {
-          actions.notice('Zoom out a touch — the region is too small.');
+          actions.notice(t('Zoom out a touch — the region is too small.'));
           return false;
         }
         const factor = hdFactor(rect.w, rect.h);
         if (factor < 2) {
-          actions.notice('Zoom in further — a region this large is already as fine as the HD grid goes.');
+          actions.notice(t('Zoom in further — a region this large is already as fine as the HD grid goes.'));
           return false;
         }
         const { x0, y0, w, h } = rect;
@@ -105,7 +108,8 @@
         state.surfaceImage = null;
         actions.rebuildSurface();
         actions.fit();
-        actions.notice(`Sculpt finer ${factor}×: ${w} × ${h} cells of the world are now ${w * factor} × ${h * factor}. Sculpt as normal; press Fold back to fold it back into the world.`, 9000);
+        actions.notice(t('Sculpt finer {factor}×: {cellsWide} × {cellsHigh} cells of the world are now {width} × {height}. Sculpt as normal; press Fold back to fold it back into the world.', {
+          factor, cellsWide: w, cellsHigh: h, width: w * factor, height: h * factor }), 9000);
         actions.scheduleDraft();
         return true;
       }
@@ -170,7 +174,7 @@
           x: sw / 2 - (hd.x0 + hd.w / 2) * zoom,
           y: sh / 2 - (hd.y0 + hd.h / 2) * zoom,
         };
-        actions.notice('Folded the finer patch back into the world. Undo restores the world as it was before.');
+        actions.notice(t('Folded the finer patch back into the world. Undo restores the world as it was before.'));
         actions.requestDraw();
         actions.scheduleDraft();
         return true;

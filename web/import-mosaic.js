@@ -243,6 +243,9 @@
       const doc = context.document || {};
       const view = context.window || globalThis;
       const fetch = context.fetch || (async () => ({ ok: false, json: async () => ({}) }));
+      // Interface text in the reader's language (web/interface-language.js).
+      const uiText = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       const escapeHtml = context.escapeHtml || (value => String(value)
         .replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]));
       const FileReaderClass = context.FileReader;
@@ -298,24 +301,24 @@
               <details class="import-mosaic-grid" data-mosaic-grid>
                 <summary class="btn btn-ghost btn-sm" data-i18n="Arrange as a grid">Arrange as a grid</summary>
                 <div class="import-mosaic-grid-body">
-                  <label>Rows <input type="number" min="1" max="12" value="2" data-mosaic-grid-rows></label>
-                  <label>Columns <input type="number" min="1" max="12" value="2" data-mosaic-grid-columns></label>
-                  <label>Order <select data-mosaic-grid-order>
+                  <label data-i18n="Rows">Rows <input type="number" min="1" max="12" value="2" data-mosaic-grid-rows></label>
+                  <label data-i18n="Columns">Columns <input type="number" min="1" max="12" value="2" data-mosaic-grid-columns></label>
+                  <label data-i18n="Order">Order <select data-mosaic-grid-order>
                     <option value="rows" data-i18n="Across, then down">Across, then down</option>
                     <option value="columns" data-i18n="Down, then across">Down, then across</option>
                   </select></label>
-                  <label title="Pixels each file shares with its neighbour" data-i18n-attrs="title">Overlap <input type="number" min="0" max="5000" value="0" data-mosaic-grid-overlap> px</label>
+                  <label title="Pixels each file shares with its neighbour" data-i18n-attrs="title"><span data-i18n="Overlap">Overlap</span> <input type="number" min="0" max="5000" value="0" data-mosaic-grid-overlap> px</label>
                   <button type="button" class="btn btn-ghost btn-sm" data-mosaic-grid-apply data-i18n="Arrange">Arrange</button>
                 </div>
               </details>
               <button type="button" class="btn btn-ghost btn-sm" data-mosaic-coordinates disabled data-i18n="Place by latitude and longitude">Place by latitude and longitude</button>
-              <label class="import-mosaic-check"><input type="checkbox" data-mosaic-snap checked> Snap edges</label>
+              <label class="import-mosaic-check" data-i18n="Snap edges"><input type="checkbox" data-mosaic-snap checked> Snap edges</label>
               <span class="import-mosaic-zoom" role="group" aria-label="Zoom" data-i18n-attrs="aria-label">
                 <button type="button" class="btn btn-ghost btn-sm" data-mosaic-zoom="out" aria-label="Zoom out" data-i18n-attrs="aria-label">&minus;</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-mosaic-zoom="fit" data-i18n="Fit">Fit</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-mosaic-zoom="in" aria-label="Zoom in" data-i18n-attrs="aria-label">+</button>
               </span>
-              <label class="btn btn-ghost btn-sm import-mosaic-add">Add files…
+              <label class="btn btn-ghost btn-sm import-mosaic-add" data-i18n="Add files…">Add files…
                 <input type="file" multiple hidden data-mosaic-add
                        accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif"></label>
             </div>
@@ -334,16 +337,16 @@
             <div class="modal-foot import-mosaic-foot">
               <fieldset class="import-mosaic-choice">
                 <legend data-i18n="Where no file reaches">Where no file reaches</legend>
-                <label><input type="radio" name="mosaic-gaps" value="unknown" checked data-mosaic-gaps>
+                <label data-i18n="Generated with the world around it"><input type="radio" name="mosaic-gaps" value="unknown" checked data-mosaic-gaps>
                   Generated with the world around it</label>
-                <label><input type="radio" name="mosaic-gaps" value="sea" data-mosaic-gaps> Sea</label>
+                <label data-i18n="Sea"><input type="radio" name="mosaic-gaps" value="sea" data-mosaic-gaps> Sea</label>
               </fieldset>
               <fieldset class="import-mosaic-choice">
                 <legend data-i18n="Where files overlap">Where files overlap</legend>
-                <label><input type="radio" name="mosaic-blend" value="feather" checked data-mosaic-blend> Blend smoothly</label>
-                <label><input type="radio" name="mosaic-blend" value="best" data-mosaic-blend> Keep the sharper file</label>
+                <label data-i18n="Blend smoothly"><input type="radio" name="mosaic-blend" value="feather" checked data-mosaic-blend> Blend smoothly</label>
+                <label data-i18n="Keep the sharper file"><input type="radio" name="mosaic-blend" value="best" data-mosaic-blend> Keep the sharper file</label>
               </fieldset>
-              <label class="import-mosaic-check"
+              <label class="import-mosaic-check" data-i18n="Ignore margins and the table around paper"
                      title="A scan's plain black or white border, and the table or cloth around a photographed sheet of paper, become no part of the map" data-i18n-attrs="title">
                 <input type="checkbox" data-mosaic-trim checked> Ignore margins and the table around paper</label>
               <span class="import-mosaic-foot-actions">
@@ -358,7 +361,7 @@
 
       function readFile(file) {
         return new Promise((resolve, reject) => {
-          if (!FileReaderClass) { reject(new Error('The browser could not read that file')); return; }
+          if (!FileReaderClass) { reject(new Error(uiText('The browser could not read that file'))); return; }
           const reader = new FileReaderClass();
           reader.onload = () => resolve(String(reader.result || ''));
           reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
@@ -408,15 +411,15 @@
         const list = Array.from(files || []).filter(Boolean);
         if (!list.length) return 0;
         const room = MAX_SECTIONS - state.sections.length;
-        if (room <= 0) { setStatus(`Combine at most ${MAX_SECTIONS} files at once.`, 'warn'); return 0; }
+        if (room <= 0) { setStatus(uiText('Combine at most {count} files at once.', { count: MAX_SECTIONS }), 'warn'); return 0; }
         const taking = list.slice(0, room);
         const total = state.sections.reduce((sum, s) => sum + s.size, 0)
           + taking.reduce((sum, f) => sum + (f.size || 0), 0);
         if (total > maxBytes()) {
-          setStatus(`Those files together are larger than the ${Math.round(maxBytes() / 1048576)} MB an import can hold.`, 'warn');
+          setStatus(uiText('Those files together are larger than the {size} MB an import can hold.', { size: Math.round(maxBytes() / 1048576) }), 'warn');
           return 0;
         }
-        setStatus(`Reading ${taking.length} file${taking.length === 1 ? '' : 's'}…`);
+        setStatus(taking.length === 1 ? uiText('Reading 1 file…') : uiText('Reading {count} files…', { count: taking.length }));
         let added = 0;
         for (const file of taking) {
           try {
@@ -428,10 +431,10 @@
             added += 1;
           } catch (error) {
             if (opening !== openingSequence || !state.open) return added;
-            setStatus(error.message || `Could not read ${file.name}`, 'warn');
+            setStatus(error.message || uiText('Could not read {name}', { name: file.name }), 'warn');
           }
         }
-        if (list.length > room) setStatus(`Only the first ${MAX_SECTIONS} files were added.`, 'warn');
+        if (list.length > room) setStatus(uiText('Only the first {count} files were added.', { count: MAX_SECTIONS }), 'warn');
         if (state.selected < 0 && state.sections.length) state.selected = 0;
         state.pairs = null;
         refresh({ fit: true });
@@ -482,7 +485,7 @@
           body: JSON.stringify({ ...body, trim_margins: state.trim }),
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || 'The server could not combine these files');
+        if (!response.ok) throw new Error(data.error || uiText('The server could not combine these files'));
         return data;
       }
 
@@ -500,11 +503,11 @@
 
       async function autoPlace() {
         if (state.busy || state.sections.length < 2) {
-          if (state.sections.length < 2) setStatus('Add at least two files to place them against each other.');
+          if (state.sections.length < 2) setStatus(uiText('Add at least two files to place them against each other.'));
           return false;
         }
         setBusy(true);
-        setStatus('Looking for where the files overlap…');
+        setStatus(uiText('Looking for where the files overlap…'));
         try {
           const data = await post({ step: 'match', sections: payloadSections(false) });
           applyMatch(data);
@@ -557,8 +560,11 @@
         });
         state.extent = null;
         const left = state.sections.length - count;
-        setStatus(`Arranged ${count} file${count === 1 ? '' : 's'} as a grid${
-          left ? `; ${left} did not fit in it and stay where they were` : ''}.`, left ? 'warn' : 'ok');
+        const arranged = left
+          ? (count === 1 ? uiText('Arranged 1 file as a grid; {left} did not fit in it and stay where they were.', { left })
+            : uiText('Arranged {count} files as a grid; {left} did not fit in it and stay where they were.', { count, left }))
+          : (count === 1 ? uiText('Arranged 1 file as a grid.') : uiText('Arranged {count} files as a grid.', { count }));
+        setStatus(arranged, left ? 'warn' : 'ok');
         refresh({ fit: true });
         return true;
       }
@@ -579,13 +585,15 @@
           count += 1;
         });
         if (!count) {
-          setStatus('Give at least one file its west, east, south and north edges first.', 'warn');
+          setStatus(uiText('Give at least one file its west, east, south and north edges first.'), 'warn');
           return false;
         }
         state.extent = placed.extent;
         const e = placed.extent;
-        setStatus(`Placed ${count} file${count === 1 ? '' : 's'} by latitude and longitude: ${
-          e.west.toFixed(1)}° to ${e.east.toFixed(1)}° east, ${e.south.toFixed(1)}° to ${e.north.toFixed(1)}° north.`, 'ok');
+        const edges = { count, west: e.west.toFixed(1), east: e.east.toFixed(1), south: e.south.toFixed(1), north: e.north.toFixed(1) };
+        setStatus(count === 1
+          ? uiText('Placed 1 file by latitude and longitude: {west}° to {east}° east, {south}° to {north}° north.', edges)
+          : uiText('Placed {count} files by latitude and longitude: {west}° to {east}° east, {south}° to {north}° north.', edges), 'ok');
         refresh({ fit: true });
         return true;
       }
@@ -885,10 +893,11 @@
         list.innerHTML = ordered.map(pair => {
           const names = `${pair.a + 1} ↔ ${pair.b + 1}`;
           return pair.matched
-            ? `<li class="is-matched" data-mosaic-pair="${pair.a}-${pair.b}"><strong>${names}</strong> matched · ${
-              Math.round(pair.confidence * 100)}% sure <small>(${pair.inliers} shared details, ${
-              Number(pair.residual_px ?? 0).toFixed(1)} px apart)</small></li>`
-            : `<li class="is-unmatched" data-mosaic-pair="${pair.a}-${pair.b}"><strong>${names}</strong> not matched <small>${
+            ? `<li class="is-matched" data-mosaic-pair="${pair.a}-${pair.b}"><strong>${names}</strong> ${escapeHtml(uiText(
+              'matched · {percent}% sure', { percent: Math.round(pair.confidence * 100) }))} <small>${escapeHtml(uiText(
+              '({shared} shared details, {distance} px apart)', { shared: pair.inliers,
+                distance: Number(pair.residual_px ?? 0).toFixed(1) }))}</small></li>`
+            : `<li class="is-unmatched" data-mosaic-pair="${pair.a}-${pair.b}"><strong>${names}</strong> ${escapeHtml(uiText('not matched'))} <small>${
               escapeHtml(pair.reason || '')}</small></li>`;
         }).join('');
       }
@@ -902,13 +911,14 @@
                     aria-pressed="${index === state.selected}">
               <span class="import-mosaic-swatch" style="background:${PART_COLOURS[index % PART_COLOURS.length]}">${index + 1}</span>
               <span class="import-mosaic-name">${escapeHtml(section.name)}</span>
-              <small data-mosaic-method="${escapeHtml(section.method)}">${escapeHtml(METHOD_LABELS[section.method] || section.method)}${
-                section.perspective ? ' · perspective corrected' : ''}</small>
+              <small data-mosaic-method="${escapeHtml(section.method)}">${escapeHtml(METHOD_LABELS[section.method]
+                ? uiText(METHOD_LABELS[section.method]) : section.method)}${
+                section.perspective ? ` ${escapeHtml(uiText('· perspective corrected'))}` : ''}</small>
             </button>
-            <label class="import-mosaic-include" title="Include this file in the combined map" data-i18n-attrs="title">
+            <label class="import-mosaic-include" title="Include this file in the combined map" data-i18n-attrs="title" data-i18n="Use">
               <input type="checkbox" data-mosaic-include="${index}" ${section.include ? 'checked' : ''}> Use</label>
             <label class="import-mosaic-opacity" title="See through this file to judge an overlap" data-i18n-attrs="title">
-              <span class="sr-only">Opacity of ${escapeHtml(section.name)}</span>
+              <span class="sr-only">${escapeHtml(uiText('Opacity of {name}', { name: section.name }))}</span>
               <input type="range" min="0.1" max="1" step="0.05" value="${section.opacity}" data-mosaic-opacity="${index}"></label>
           </li>`).join('');
       }
@@ -938,12 +948,12 @@
         box.innerHTML = `
           <h4>${escapeHtml(section.name)} <small>${section.width} × ${section.height} px</small></h4>
           <div class="import-mosaic-fields">
-            <label>Across <input type="number" step="1" value="${t.x.toFixed(1)}" data-mosaic-field="x"></label>
-            <label>Down <input type="number" step="1" value="${t.y.toFixed(1)}" data-mosaic-field="y"></label>
-            <label>Size % <input type="number" step="0.1" min="0.1" value="${(t.scale * 100).toFixed(2)}" data-mosaic-field="scale"></label>
-            <label>Turn ° <input type="number" step="0.1" value="${t.rotation.toFixed(2)}" data-mosaic-field="rotation"></label>
+            <label data-i18n="Across">Across <input type="number" step="1" value="${t.x.toFixed(1)}" data-mosaic-field="x"></label>
+            <label data-i18n="Down">Down <input type="number" step="1" value="${t.y.toFixed(1)}" data-mosaic-field="y"></label>
+            <label data-i18n="Size %">Size % <input type="number" step="0.1" min="0.1" value="${(t.scale * 100).toFixed(2)}" data-mosaic-field="scale"></label>
+            <label data-i18n="Turn °">Turn ° <input type="number" step="0.1" value="${t.rotation.toFixed(2)}" data-mosaic-field="rotation"></label>
           </div>
-          <div class="import-mosaic-nudges" role="group" aria-label="Nudge ${escapeHtml(section.name)}">
+          <div class="import-mosaic-nudges" role="group" aria-label="${escapeHtml(uiText('Nudge {name}', { name: section.name }))}">
             <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="left" title="Left 1 px (Shift: 10)" data-i18n-attrs="title">←</button>
             <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="up" title="Up 1 px (Shift: 10)" data-i18n-attrs="title">↑</button>
             <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="down" title="Down 1 px (Shift: 10)" data-i18n-attrs="title">↓</button>
@@ -957,10 +967,10 @@
             <summary data-i18n="Where this file lies (optional)">Where this file lies (optional)</summary>
             <p class="side-note" data-i18n="Its edges in degrees, if the map says them. Files with edges can be placed by latitude and longitude.">Its edges in degrees, if the map says them. Files with edges can be placed by latitude and longitude.</p>
             <div class="import-mosaic-fields">
-              <label>West <input type="number" step="0.1" min="-180" max="360" value="${value(bounds.west)}" data-mosaic-bound="west"></label>
-              <label>East <input type="number" step="0.1" min="-180" max="360" value="${value(bounds.east)}" data-mosaic-bound="east"></label>
-              <label>South <input type="number" step="0.1" min="-90" max="90" value="${value(bounds.south)}" data-mosaic-bound="south"></label>
-              <label>North <input type="number" step="0.1" min="-90" max="90" value="${value(bounds.north)}" data-mosaic-bound="north"></label>
+              <label data-i18n="West">West <input type="number" step="0.1" min="-180" max="360" value="${value(bounds.west)}" data-mosaic-bound="west"></label>
+              <label data-i18n="East">East <input type="number" step="0.1" min="-180" max="360" value="${value(bounds.east)}" data-mosaic-bound="east"></label>
+              <label data-i18n="South">South <input type="number" step="0.1" min="-90" max="90" value="${value(bounds.south)}" data-mosaic-bound="south"></label>
+              <label data-i18n="North">North <input type="number" step="0.1" min="-90" max="90" value="${value(bounds.north)}" data-mosaic-bound="north"></label>
             </div>
           </details>
           <button type="button" class="text-btn" data-mosaic-remove data-i18n="Remove this file">Remove this file</button>`;
@@ -988,15 +998,17 @@
       async function build() {
         if (state.busy) return false;
         const included = state.sections.filter(s => s.include);
-        if (!included.length) { setStatus('Include at least one file.', 'warn'); return false; }
+        if (!included.length) { setStatus(uiText('Include at least one file.'), 'warn'); return false; }
         const waiting = included.filter(s => s.method === 'unmatched' || s.method === 'new');
         if (waiting.length && included.length > 1) {
-          setStatus(`${waiting.map(s => s.name).join(', ')} ${waiting.length === 1 ? 'is' : 'are'} not placed yet: drag ${
-            waiting.length === 1 ? 'it' : 'them'} into place, arrange a grid, or leave ${waiting.length === 1 ? 'it' : 'them'} out.`, 'warn');
+          const names = waiting.map(s => s.name).join(', ');
+          setStatus(waiting.length === 1
+            ? uiText('{names} is not placed yet: drag it into place, arrange a grid, or leave it out.', { names })
+            : uiText('{names} are not placed yet: drag them into place, arrange a grid, or leave them out.', { names }), 'warn');
           return false;
         }
         setBusy(true);
-        setStatus('Combining the files into one map…');
+        setStatus(uiText('Combining the files into one map…'));
         try {
           const data = await post({
             step: 'build', sections: payloadSections(true), gaps: state.gaps, blend: state.blend,
@@ -1073,7 +1085,7 @@
           state.pairs = Array.isArray(previous.pairs) ? previous.pairs : null;
           state.extent = previous.extent || null;
           state.selected = state.sections.length ? 0 : -1;
-          setStatus('Your arrangement, as it was combined.');
+          setStatus(uiText('Your arrangement, as it was combined.'));
           refresh({ fit: true });
         } else if (options.files) {
           const added = await addFiles(options.files);
@@ -1081,7 +1093,7 @@
           if (added >= 2 && options.autoPlace !== false) await autoPlace();
         } else {
           refresh({ fit: true });
-          setStatus('Add the files that make up your map.');
+          setStatus(uiText('Add the files that make up your map.'));
         }
         if (opening !== openingSequence || !state.open) return false;
         canvas()?.focus?.({ preventScroll: true });

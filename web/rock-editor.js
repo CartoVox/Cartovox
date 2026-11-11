@@ -6,6 +6,9 @@
   if (root) root.AtlasRockEditor = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   function create(context) {
     const fetchRequest = context.fetch;
     const escape = context.escapeHtml;
@@ -35,18 +38,18 @@
       function showReading(value) {
         caves.mount(host.querySelector('[data-cave-host]'), point, value);
         host.querySelector('[data-rock-reading]').innerHTML = `<dl class="rock-reading">
-          ${[['Named rock', `${value.rock_code || ''} · ${value.rock || 'Undifferentiated'}`],
+          ${[['Named rock', `${value.rock_code || ''} · ${value.rock || t('Undifferentiated')}`],
             ['Family', value.rock_family], ['Source', value.rock_source],
-            ['Surface deposits', value.surface_cover], ['Present ice', value.present_ice_cover ? 'Yes' : 'No'],
+            ['Surface deposits', value.surface_cover], ['Present ice', value.present_ice_cover ? t('Yes') : t('No')],
             ['Possible materials', value.material_uses]].map(([label, text]) =>
-            `<div><dt>${escape(label)}</dt><dd>${escape(text || 'Not recorded')}</dd></div>`).join('')}</dl>
-            <p class="cell-grid-note">${escape(value.rock_reason || '')} Material possibilities are not proven reserves.</p>`;
+            `<div><dt>${escape(t(label))}</dt><dd>${escape(text || t('Not recorded'))}</dd></div>`).join('')}</dl>
+            <p class="cell-grid-note">${escape(value.rock_reason || '')} ${escape(t('Material possibilities are not proven reserves.'))}</p>`;
       }
       showReading(reading || {});
       async function request(target, options = {}) {
         const response = await fetchRequest(target, { ...options, signal: options.method === 'POST' ? undefined : abort.signal });
         const body = await response.json();
-        if (!response.ok) throw new Error(body.error || 'Could not read geology');
+        if (!response.ok) throw new Error(body.error || t('Could not read geology'));
         return body;
       }
       function setBusy(value) {
@@ -57,17 +60,17 @@
         host.setAttribute('aria-busy', String(value));
       }
       function renderRegions() {
-        regionHost.innerHTML = `<h5>Saved rock regions (${catalogue.regions.length})</h5>
+        regionHost.innerHTML = `<h5>${escape(t('Saved rock regions ({count})', { count: catalogue.regions.length }))}</h5>
           ${catalogue.regions.length ? '<ol class="rock-region-list">' + catalogue.regions.map(region => {
             const rock = catalogue.rocks.find(row => row.key === region.rock);
             return `<li><span><strong>${escape(region.name)}</strong><small>${escape(rock?.name || region.rock)} · ${escape(region.radius_km)} km · ${Number(region.lat).toFixed(2)}°, ${Number(region.lon).toFixed(2)}°</small></span>
-              <button type="button" class="btn btn-ghost btn-sm" data-rock-delete="${escape(region.id)}" aria-label="Remove ${escape(region.name)}" data-i18n="Remove">Remove</button></li>`;
+              <button type="button" class="btn btn-ghost btn-sm" data-rock-delete="${escape(region.id)}" aria-label="${escape(t('Remove {name}', { name: region.name }))}" data-i18n="Remove">Remove</button></li>`;
           }).join('') + '</ol>' : '<p class="cell-grid-note" data-i18n="No authored regions. Bedrock follows the model.">No authored regions. Bedrock follows the model.</p>'}`;
       }
       function renderForm() {
         const families = [...new Set(catalogue.rocks.map(row => row.family))];
         formHost.innerHTML = `<form data-rock-region-form class="rock-region-form">
-          <p class="cell-grid-note">Centre: ${Number(point.lat).toFixed(2)}°, ${Number(point.lon).toFixed(2)}°</p>
+          <p class="cell-grid-note">${escape(t('Centre: {lat}°, {lon}°', { lat: Number(point.lat).toFixed(2), lon: Number(point.lon).toFixed(2) }))}</p>
           <div class="rock-editor-field"><label for="rock-region-type" data-i18n="Rock type">Rock type</label><select id="rock-region-type" name="rock" required>${families.map(family => `<optgroup label="${escape(family)}">${catalogue.rocks.filter(row => row.family === family).map(row =>
             `<option value="${escape(row.key)}" ${row.key === reading?.rock_key ? 'selected' : ''}>${escape(row.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
           <div class="rock-editor-field"><label for="rock-region-name" data-i18n="Region name">Region name</label><input id="rock-region-name" name="name" aria-label="Region name" maxlength="100" placeholder="Optional name" data-i18n-attrs="aria-label placeholder"></div>
@@ -87,7 +90,7 @@
       async function act(action, extra) {
         if (busy || !catalogue) return;
         setBusy(true);
-        status.textContent = action === 'preview' ? 'Measuring the region…' : 'Saving geology…';
+        status.textContent = action === 'preview' ? t('Measuring the region…') : t('Saving geology…');
         let committed = false;
         try {
           const removed = action === 'delete' ? { region: catalogue.regions.find(row => row.id === extra.id), position: catalogue.regions.findIndex(row => row.id === extra.id) } : null;
@@ -101,15 +104,15 @@
             preview = {region: extra.region, revision: result.revision};
             const figure = host.querySelector('[data-rock-preview]');
             figure.hidden = false;
-            figure.innerHTML = `<img src="${escape(result.image)}" alt="Proposed rock region highlighted on the world bedrock grid"><figcaption>Region preview · world grid</figcaption>`;
-            status.textContent = `${result.affected_cells.toLocaleString()} saved cells will use this rock. Bedrock beneath water is included; cover stays unchanged.`;
+            figure.innerHTML = `<img src="${escape(result.image)}" alt="Proposed rock region highlighted on the world bedrock grid" data-i18n-attrs="alt"><figcaption data-i18n="Region preview · world grid">Region preview · world grid</figcaption>`;
+            status.textContent = t('{count} saved cells will use this rock. Bedrock beneath water is included; cover stays unchanged.', { count: result.affected_cells.toLocaleString() });
           } else {
             committed = true;
             catalogue = result; preview = null; renderRegions();
             undo = removed;
             host.querySelector('[data-rock-undo]').hidden = !undo;
             host.querySelector('[data-rock-preview]').hidden = true;
-            status.textContent = action === 'restore' ? 'Rock region restored.' : action === 'delete' ? 'Region removed. Earlier regions or modelled bedrock are visible again.' : 'Rock region saved.';
+            status.textContent = action === 'restore' ? t('Rock region restored.') : action === 'delete' ? t('Region removed. Earlier regions or modelled bedrock are visible again.') : t('Rock region saved.');
             context.announce?.('completed', status.textContent);
             const cell = await request(`/api/worlds/${encodeURIComponent(worldId)}/cell?lat=${encodeURIComponent(point.lat)}&lon=${encodeURIComponent(point.lon)}`);
             if (owned()) showReading(cell.surface_geology);
@@ -123,7 +126,7 @@
               host.querySelector('[data-rock-undo]').hidden = true;
             }
             status.textContent = committed
-              ? `Geology was saved, but the view could not refresh: ${error.message}. Reopen the inspector to retry.`
+              ? t('Geology was saved, but the view could not refresh: {message}. Reopen the inspector to retry.', { message: error.message })
               : error.message;
             host.querySelector('[data-rock-preview]').hidden = true;
             // Refresh the revision after a conflict; preserve the author's

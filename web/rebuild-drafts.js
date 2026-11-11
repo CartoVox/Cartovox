@@ -1,6 +1,9 @@
 /* Full rebuild review is independent of the current map's sculpt draft. */
 'use strict';
 (() => {
+  // Interface text in the reader's language (web/interface-language.js).
+  const uiText = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const node = id => document.getElementById(id);
   const panel = node('rebuild-drafts-panel');
   if (!panel) return;
@@ -18,7 +21,7 @@
     const response = await fetch(`/api/worlds/${world}/rebuild-drafts`, {
       method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal:AbortSignal.timeout(30000)});
     const data = await response.json();
-    if (!response.ok) {const error=Error(data.error || 'The draft request failed.'); error.serverResponse=true; throw error;}
+    if (!response.ok) {const error=Error(data.error || uiText('The draft request failed.')); error.serverResponse=true; throw error;}
     return data;
   }
   function button(host, text, action, disabled = false) {
@@ -34,7 +37,7 @@
   function localRegenerationReview(card, boundary, draftId) {
     if(!boundary)return;
     const details=document.createElement('details');details.className='local-regeneration-review';
-    const summary=document.createElement('summary');summary.textContent=boundary.execution?.current_mode==='local_rebuild'?'Local rebuild boundary · solves the area around the edit':boundary.execution?.current_mode==='resume_at_peoples'?'Local rebuild boundary · starts at the peoples':boundary.execution?.selective_available?'Local rebuild boundary · starts at the names':'Local rebuild boundary · full-world rebuild required';details.append(summary);
+    const summary=document.createElement('summary');summary.textContent=boundary.execution?.current_mode==='local_rebuild'?uiText('Local rebuild boundary · solves the area around the edit'):boundary.execution?.current_mode==='resume_at_peoples'?uiText('Local rebuild boundary · starts at the peoples'):boundary.execution?.selective_available?uiText('Local rebuild boundary · starts at the names'):uiText('Local rebuild boundary · full-world rebuild required');details.append(summary);
     const footprint=boundary.requested_footprint||{},bounds=footprint.bounds;
     paragraph(details,bounds?`Authored footprint: ${Math.round(footprint.area_km2||0).toLocaleString()} km² across ${(footprint.cells||0).toLocaleString()} saved cells. Latitude ${bounds.south.toFixed(1)}° to ${bounds.north.toFixed(1)}°; longitude ${bounds.west.toFixed(1)}° to ${bounds.east.toFixed(1)}°${bounds.crosses_antimeridian?' across the date line':''}.`:`The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.`);
     paragraph(details,said(boundary.dependency_boundary,'statement'));
@@ -56,18 +59,28 @@
     paragraph(details,`Affected systems (${systems.length}): ${systems.join(', ')||'derived project files only'}.`);
     paragraph(details,`Protected elevation overlaps ${(boundary.protections?.terrain?.overlap_cells||0).toLocaleString()} footprint cells. ${said(boundary.protections,'statement')}`);
     paragraph(details,`Evidence ${boundary.review_id} · ${boundary.provenance?.algorithm||'boundary contract'}.`);
-    const download=button(details,'Download boundary evidence',()=>{
+    const download=button(details,uiText('Download boundary evidence'),()=>{
       window.AtlasHelpers.saveBlob(new Blob([JSON.stringify(boundary,null,2)],{type:'application/json'}),`rebuild-${draftId}-boundary.json`,{attach:false});
-    });download.dataset.tip='Save the reviewed footprint, dependencies, blockers, protection overlap and saved-world provenance.';
+    });download.dataset.tip=uiText('Save the reviewed footprint, dependencies, blockers, protection overlap and saved-world provenance.');
     card.append(details);
   }
   function canonDescription(impact) {
     const counts=impact?.canon_transfer_counts||{},entries=Object.entries(counts);
     if(!impact?.canon_transfer_count)return '';
-    if(entries.length===1&&counts.realms){return `${impact.canon_transfer_count} realm canon transfers are included. Ruler and motto fields move to your chosen realms; lore and exports rebuild in one temporary world copy. ${impact.canon_coordinated_count?'Occupied canon slots are vacated and refilled atomically as one reviewed plan. ':''}Realm identity and boundaries are not transferred. `;}
-    const names={realms:['realm','realms'],cultures:['culture','cultures'],religions:['faith','faiths'],places_of_power:['place of power','places of power']};
-    const detail=entries.map(([bucket,total])=>`${total} ${names[bucket]?.[total===1?0:1]||bucket}`).join(', ');
-    return `${impact.canon_transfer_count} reviewed canon transfers are included: ${detail}. Only the listed authored fields move; generated and measured anchors stay with their entities. Lore, Compendium pages and exports rebuild in one temporary world copy. ${impact.canon_coordinated_count?'Occupied canon slots are vacated and refilled atomically as one reviewed plan. ':''}`;
+    const coordinated=impact.canon_coordinated_count?`${uiText('Occupied canon slots are vacated and refilled atomically as one reviewed plan.')} `:'';
+    if(entries.length===1&&counts.realms){return `${uiText('{count} realm canon transfers are included. Ruler and motto fields move to your chosen realms; lore and exports rebuild in one temporary world copy.',{count:impact.canon_transfer_count})} ${coordinated}${uiText('Realm identity and boundaries are not transferred.')} `;}
+    const names={realms:['1 realm','{count} realms'],cultures:['1 culture','{count} cultures'],religions:['1 faith','{count} faiths'],places_of_power:['1 place of power','{count} places of power']};
+    const detail=entries.map(([bucket,total])=>names[bucket]?uiText(names[bucket][total===1?0:1],{count:total}):`${total} ${bucket}`).join(', ');
+    return `${uiText('{count} reviewed canon transfers are included: {detail}. Only the listed authored fields move; generated and measured anchors stay with their entities. Lore, Compendium pages and exports rebuild in one temporary world copy.',{count:impact.canon_transfer_count,detail})} ${coordinated}`;
+  }
+  // The Save-as-new-world question, sentence by sentence in the reader's language.
+  function acceptDescription(impact) {
+    const selected=impact?.selection_count||0,names=impact?.name_transfer_count||0,released=impact?.name_release_count||0;
+    let text=`${uiText('The original world stays unchanged. This creates a separate world with the rebuilt results and copied project files. Existing scene links still point to the original. Your pending sculpt edits remain on the original. Only confirmed correspondence pairs retain their identity in the copy; unreviewed and rejected pairs get separate identities.')} `;
+    text+=`${names||impact?.canon_transfer_count?uiText('{count} selected saved reference records will be applied.',{count:selected}):uiText('{count} selected campaign/regional reference changes will be applied.',{count:selected})} `;
+    if(names)text+=`${released?uiText('{count} settlement name changes are included.',{count:names}):names===1?uiText('1 settlement name transfer is included.'):uiText('{count} settlement name transfers are included.',{count:names})} ${uiText('Name transfers need one temporary full-world copy and time to rebuild lore, city plans and exports; rendered map labels need refresh.')} `;
+    if(released)text+=`${released===1?uiText('1 included name release archives the copied authored records, including locks and notes, before assigning incoming names.'):uiText('{count} included name releases archive the copied authored records, including locks and notes, before assigning incoming names.',{count:released})} ${uiText('Released records remain in this copy’s reconciliation archive and its backups.')} `;
+    return text+canonDescription(impact)+uiText('Other references still need review.');
   }
   async function act(world, row, action, control = null) {
     if (busy || pendingHandover || owner() !== world) return;
@@ -91,11 +104,11 @@
     } else if (action === 'accept' || action === 'discard') {
       const accepted = await window.AtlasEditorBridge?.requestConfirmation?.({
         title: action === 'accept' ? 'Save this rebuilt copy as a new world?' : 'Discard this comparison draft?',
-        description: action === 'accept' ? 'The original world stays unchanged. This creates a separate world with the rebuilt results and copied project files. Existing scene links still point to the original. Your pending sculpt edits remain on the original. Only confirmed correspondence pairs retain their identity in the copy; unreviewed and rejected pairs get separate identities. ' + `${row.report?.continuity?.reference_impact?.selection_count||0} selected ${row.report?.continuity?.reference_impact?.name_transfer_count||row.report?.continuity?.reference_impact?.canon_transfer_count?'saved reference records':'campaign/regional reference changes'} will be applied. ` + (row.report?.continuity?.reference_impact?.name_transfer_count?`${row.report.continuity.reference_impact.name_transfer_count} settlement name ${row.report.continuity.reference_impact.name_release_count?'changes are':row.report.continuity.reference_impact.name_transfer_count===1?'transfer is':'transfers are'} included. Name transfers need one temporary full-world copy and time to rebuild lore, city plans and exports; rendered map labels need refresh. `:'') + (row.report?.continuity?.reference_impact?.name_release_count?`${row.report.continuity.reference_impact.name_release_count} included name ${row.report.continuity.reference_impact.name_release_count===1?'release archives':'releases archive'} the copied authored records, including locks and notes, before assigning incoming names. Released records remain in this copy’s reconciliation archive and its backups. `:'') + canonDescription(row.report?.continuity?.reference_impact) + 'Other references still need review.' : 'Remove this draft and its comparison files. Your original world and pending sculpt edits remain available.',
+        description: action === 'accept' ? acceptDescription(row.report?.continuity?.reference_impact) : uiText('Remove this draft and its comparison files. Your original world and pending sculpt edits remain available.'),
         confirmLabel: action === 'accept' ? 'Save rebuilt copy' : 'Discard draft'});
       if (!accepted || !current(world, ticket)) return;
     }
-    busy = true; refreshSequence++; message('Updating draft…');
+    busy = true; refreshSequence++; message(uiText('Updating draft…'));
     // The card's own button carries the spinner; the status line below says what is happening.
     const working={accept:'Saving…',adopt:'Replacing…','restore-original':'Restoring…',cancel:'Cancelling…',discard:'Discarding…'}[action]||'Working…';
     const swapsFiles = ['adopt','restore-original'].includes(action);
@@ -118,9 +131,9 @@
       if (current(world,ticket) && swapsFiles && !['started','queued'].includes(result.status)) {
         await window.AtlasEditorBridge?.reloadWorld?.(world);
       }
-      if (current(world,ticket)) message(action === 'accept' ? ['started','queued'].includes(result.status)?'Saving the rebuilt copy in the background. Keep Atlas running while names, lore and exports are prepared.':'Rebuilt copy saved. Open it from this draft or the World Library.'
-      : action === 'adopt' ? ['started','queued'].includes(result.status)?'Replacing the world in the background. Keep Atlas running while names, lore and exports are prepared.':'World replaced by its rebuilt draft. The original is kept until you let it go.'
-      : action === 'restore-original' ? 'The original world is back.' : 'Draft updated.');}
+      if (current(world,ticket)) message(action === 'accept' ? ['started','queued'].includes(result.status)?uiText('Saving the rebuilt copy in the background. Keep Atlas running while names, lore and exports are prepared.'):uiText('Rebuilt copy saved. Open it from this draft or the World Library.')
+      : action === 'adopt' ? ['started','queued'].includes(result.status)?uiText('Replacing the world in the background. Keep Atlas running while names, lore and exports are prepared.'):uiText('World replaced by its rebuilt draft. The original is kept until you let it go.')
+      : action === 'restore-original' ? uiText('The original world is back.') : uiText('Draft updated.'));}
     catch(error) {if(current(world,ticket)) message(error.message);}
     finally {
       busy = false;
@@ -130,50 +143,50 @@
   }
   function spatialReview(card, report, draftId) {
     const section=document.createElement('details'); section.className='rebuild-change-maps';
-    const title=document.createElement('summary'); title.textContent='Where did things change?'; section.append(title);
+    const title=document.createElement('summary'); title.textContent=uiText('Where did things change?'); section.append(title);
     const maps=report.change_maps || [];
     if(!maps.length) {
-      paragraph(section,'Spatial maps are unavailable for this saved comparison. New comparison drafts include them; you can still review the measured table and before/after thumbnails.');
+      paragraph(section,uiText('Spatial maps are unavailable for this saved comparison. New comparison drafts include them; you can still review the measured table and before/after thumbnails.'));
       card.append(section); return;
     }
-    const label=document.createElement('label'); label.textContent='Map changes in';
+    const label=document.createElement('label'); label.textContent=uiText('Map changes in');
     const select=document.createElement('select'); select.id=`rebuild-change-field-${draftId}`; label.htmlFor=select.id;
-    for(const map of maps) {const option=document.createElement('option'); option.value=map.key; option.textContent=map.label; select.append(option);}
+    for(const map of maps) {const option=document.createElement('option'); option.value=map.key; option.textContent=uiText(map.label); select.append(option);}
     section.append(label,select);
     const status=document.createElement('p'); status.setAttribute('role','status'); section.append(status);
-    const figure=document.createElement('figure'); const img=document.createElement('img'); const caption=document.createElement('figcaption'); caption.textContent='North at top · Longitude −180° to +180° · Click a place to read it'; figure.append(img,caption); section.append(figure);
+    const figure=document.createElement('figure'); const img=document.createElement('img'); const caption=document.createElement('figcaption'); caption.textContent=uiText('North at top · Longitude −180° to +180° · Click a place to read it'); figure.append(img,caption); section.append(figure);
     const legend=document.createElement('ul'); legend.className='rebuild-change-legend'; section.append(legend);
     const note=document.createElement('p'); section.append(note);
-    const download=document.createElement('a'); download.className='btn btn-ghost btn-sm'; download.textContent='Download change map PNG'; section.append(download);
+    const download=document.createElement('a'); download.className='btn btn-ghost btn-sm'; download.textContent=uiText('Download change map PNG'); section.append(download);
     // Pick a cell: click the map, or give a latitude and longitude, and read
     // every compared field there before and after, from the draft's own pair.
     const probe=document.createElement('form'); probe.className='rebuild-cell-probe';
     const place=(text,min,max)=>{const field=document.createElement('label'); field.textContent=text; const input=document.createElement('input'); input.type='number'; input.step='0.1'; input.min=String(min); input.max=String(max); input.required=true; field.append(input); probe.append(field); return input;};
     const latInput=place('Latitude',-90,90), lonInput=place('Longitude',-180,180);
-    const read=document.createElement('button'); read.type='submit'; read.className='btn btn-ghost btn-sm'; read.textContent='Read this cell'; probe.append(read);
+    const read=document.createElement('button'); read.type='submit'; read.className='btn btn-ghost btn-sm'; read.textContent=uiText('Read this cell'); probe.append(read);
     const readout=document.createElement('div'); readout.className='rebuild-cell-readout'; readout.setAttribute('role','status'); readout.setAttribute('aria-live','polite');
     section.append(probe,readout);
     const shown=value=>typeof value==='boolean'?(value?'yes':'no'):typeof value==='number'?value.toLocaleString():String(value??'—');
     async function readCell(row,col) {
       const world=owner(), ticket=epoch;
-      readout.textContent='Reading the cell…';
+      readout.textContent=uiText('Reading the cell…');
       try {
         const cell=await api(world,{action:'cell',id:draftId,row,col});
         if(!current(world,ticket)) return;
         const head=document.createElement('p');
-        head.textContent=`Cell ${cell.col}, ${cell.row} · ${Math.abs(cell.lat).toFixed(1)}° ${cell.lat>=0?'N':'S'}, ${Math.abs(cell.lon).toFixed(1)}° ${cell.lon>=0?'E':'W'}`
-          +(cell.inside_protection===true?' · inside protected ground':cell.inside_protection===false?' · outside protected ground':'')
-          +` · ${cell.changed.length?`changed: ${cell.changed.join(', ')}`:'nothing measured changed here'}`;
+        head.textContent=uiText('Cell {col}, {row} · {lat}° {ns}, {lon}° {ew}',{col:cell.col,row:cell.row,lat:Math.abs(cell.lat).toFixed(1),ns:cell.lat>=0?'N':'S',lon:Math.abs(cell.lon).toFixed(1),ew:cell.lon>=0?'E':'W'})
+          +(cell.inside_protection===true?uiText(' · inside protected ground'):cell.inside_protection===false?uiText(' · outside protected ground'):'')
+          +` · ${cell.changed.length?uiText('changed: {fields}',{fields:cell.changed.join(', ')}):uiText('nothing measured changed here')}`;
         const table=document.createElement('table'); table.className='rebuild-cell-table';
         const top=table.createTHead().insertRow(); for(const text of ['Field','Before','After','']){const th=document.createElement('th'); th.scope='col'; th.textContent=text; top.append(th);}
         const body=table.createTBody();
         for(const field of cell.fields){
           const tr=body.insertRow(); const th=document.createElement('th'); th.scope='row'; th.textContent=field.label; tr.append(th);
-          if(!field.available){const td=tr.insertCell(); td.colSpan=3; td.textContent='Not saved in both copies'; continue;}
+          if(!field.available){const td=tr.insertCell(); td.colSpan=3; td.textContent=uiText('Not saved in both copies'); continue;}
           const unit=field.unit?` ${field.unit}`:'';
           tr.insertCell().textContent=shown(field.before)+(typeof field.before==='number'?unit:'');
           tr.insertCell().textContent=shown(field.after)+(typeof field.after==='number'?unit:'');
-          tr.insertCell().textContent=field.changed?(Number.isFinite(field.delta)?`${field.delta>0?'+':''}${field.delta.toLocaleString()}${unit}`:'changed'):'';
+          tr.insertCell().textContent=field.changed?(Number.isFinite(field.delta)?`${field.delta>0?'+':''}${field.delta.toLocaleString()}${unit}`:uiText('changed')):'';
         }
         readout.replaceChildren(head,table);
       } catch(error) { if(current(world,ticket)) readout.textContent=error.message; }
@@ -197,9 +210,10 @@
     img.classList.add('is-pickable');
     function update() {
       const map=maps.find(item=>item.key===select.value) || maps[0];
-      status.textContent=`${map.label}: ${map.changed_cells.toLocaleString()} source cells changed (${map.percent.toFixed(2)}%)`
-        +(Number.isFinite(map.changed_inside_protection)?`, ${map.changed_inside_protection.toLocaleString()} of them inside protected ground.`:'.');
-      img.src=map.preview_png || map.png; img.alt=`${map.label} change map, north at top. ${status.textContent} Full color legend follows.`;
+      status.textContent=Number.isFinite(map.changed_inside_protection)
+        ?uiText('{label}: {count} source cells changed ({percent}%), {inside} of them inside protected ground.',{label:uiText(map.label),count:map.changed_cells.toLocaleString(),percent:map.percent.toFixed(2),inside:map.changed_inside_protection.toLocaleString()})
+        :uiText('{label}: {count} source cells changed ({percent}%).',{label:uiText(map.label),count:map.changed_cells.toLocaleString(),percent:map.percent.toFixed(2)});
+      img.src=map.preview_png || map.png; img.alt=uiText('{label} change map, north at top. {status} Full color legend follows.',{label:uiText(map.label),status:status.textContent});
       legend.replaceChildren();
       for(const item of map.legend) {const li=document.createElement('li'); const swatch=document.createElement('span'); swatch.className='rebuild-change-swatch'; swatch.style.backgroundColor=item.color; swatch.setAttribute('aria-hidden','true'); li.append(swatch,`${item.label}${Number.isFinite(item.cells) ? `: ${item.cells.toLocaleString()} source cells` : ''}`); legend.append(li);}
       note.textContent=map.note;
@@ -216,22 +230,22 @@
       const prior=previous.get(row.id), key=JSON.stringify(row);
       if(prior && renderKeys.get(prior)===key) {content.append(prior); continue;}
       const card = document.createElement('details'); card.className = 'rebuild-draft-card'; card.dataset.id=row.id; renderKeys.set(card,key); card.open=prior?.open || false;
-      const summary = document.createElement('summary'); summary.textContent = `${row.name} · ${row.status}${row.stale ? ' · source changed' : ''}`; card.append(summary);
+      const summary = document.createElement('summary'); summary.textContent = `${row.name} · ${row.status}${row.stale ? uiText(' · source changed') : ''}`; card.append(summary);
       paragraph(card, `Started ${new Date(row.created_at*1000).toLocaleString()}`);
       if (row.error) paragraph(card, row.error);
-      if (row.stale) paragraph(card, 'The source changed since this draft began. It cannot be accepted; build a fresh draft to compare the current world.');
-      if (['queued','building','saving'].includes(row.status)) paragraph(card, row.step || 'Building the isolated draft…');
+      if (row.stale) paragraph(card, uiText('The source changed since this draft began. It cannot be accepted; build a fresh draft to compare the current world.'));
+      if (['queued','building','saving'].includes(row.status)) paragraph(card, row.step || uiText('Building the isolated draft…'));
       localRegenerationReview(card,row.local_regeneration,row.id);
       if (row.report) {
         paragraph(card, row.report.notice);
         const table = document.createElement('table');
-        const caption = document.createElement('caption'); caption.textContent = 'Measured changes across the saved grid'; table.append(caption);
-        const head = table.createTHead().insertRow(); for(const text of ['System','Changed cells','Range / detail']) {const th=document.createElement('th'); th.scope='col'; th.textContent=text; head.append(th);}
+        const caption = document.createElement('caption'); caption.textContent = uiText('Measured changes across the saved grid'); table.append(caption);
+        const head = table.createTHead().insertRow(); for(const text of ['System','Changed cells','Range / detail']) {const th=document.createElement('th'); th.scope='col'; th.textContent=uiText(text); head.append(th);}
         const body = table.createTBody();
         for(const field of row.report.fields) {
           const tr=body.insertRow();
-          const values=[field.label, field.available ? `${field.changed_cells.toLocaleString()} (${field.percent.toFixed(2)}%)` : 'Unavailable',
-            field.available && field.unit ? `${field.minimum.toFixed(2)} to ${field.maximum.toFixed(2)} ${field.unit}; tolerance ${field.tolerance}` : field.available ? 'Cells with a different classification' : 'Missing or incompatible saved field'];
+          const values=[uiText(field.label), field.available ? `${field.changed_cells.toLocaleString()} (${field.percent.toFixed(2)}%)` : uiText('Unavailable'),
+            field.available && field.unit ? uiText('{minimum} to {maximum} {unit}; tolerance {tolerance}',{minimum:field.minimum.toFixed(2),maximum:field.maximum.toFixed(2),unit:field.unit,tolerance:field.tolerance}) : field.available ? uiText('Cells with a different classification') : uiText('Missing or incompatible saved field')];
           values.forEach(text=>{const td=tr.insertCell(); td.textContent=text;});
         }
         card.append(table);
@@ -240,11 +254,11 @@
           editable:row.status==='ready' && !row.stale,
           accepted:row.status==='accepted',
           save:async payload=>{
-            if(busy || owner()!==world) throw Error('Another draft action is in progress, or the active world changed.');
+            if(busy || owner()!==world) throw Error(uiText('Another draft action is in progress, or the active world changed.'));
             const ticket=epoch; busy=true; refreshSequence++;
             try {
               const updated=await api(world,{...payload,action:payload.action==='review-reference'?'review-reference':'review-identity',id:row.id});
-              if(!current(world,ticket)) throw Error('The active world changed. Reopen this draft to see its saved decision.');
+              if(!current(world,ticket)) throw Error(uiText('The active world changed. Reopen this draft to see its saved decision.'));
               Object.assign(row,updated);
               const accept=card.querySelector('.rebuild-accept');if(accept)accept.disabled=row.stale || !!updated.report.continuity?.reference_impact?.blocked_count;
               renderKeys.set(card,JSON.stringify(updated));
@@ -253,7 +267,7 @@
           }
         });
         for(const record of row.report.records) paragraph(card, `${record.label}: ${record.available ? record.changed ? 'saved collection changed' : 'unchanged' : 'comparison unavailable'}`);
-        const maps=document.createElement('details'); const title=document.createElement('summary'); title.textContent='Compare map thumbnails'; maps.append(title);
+        const maps=document.createElement('details'); const title=document.createElement('summary'); title.textContent=uiText('Compare map thumbnails'); maps.append(title);
         for(const pair of row.report.images) {
           const group=document.createElement('div'); group.className='rebuild-draft-images';
           for(const side of ['before','after']) {const figure=document.createElement('figure'); const img=document.createElement('img'); img.src=pair[side]; img.alt=`${pair.label} — ${side === 'before' ? 'original' : 'rebuilt draft'}`; const label=document.createElement('figcaption'); label.textContent=img.alt; figure.append(img,label); group.append(figure);}
@@ -264,26 +278,26 @@
       const actions=document.createElement('div'); actions.className='btn-row';
       const blocked=row.stale || !!row.report?.continuity?.reference_impact?.blocked_count;
       if(row.status === 'ready') {
-        button(actions,'Save rebuilt copy',event=>act(world,row,'accept',event.currentTarget),blocked).classList.add('rebuild-accept');
-        button(actions,'Replace this world',event=>act(world,row,'adopt',event.currentTarget),blocked).classList.add('rebuild-adopt');
+        button(actions,uiText('Save rebuilt copy'),event=>act(world,row,'accept',event.currentTarget),blocked).classList.add('rebuild-accept');
+        button(actions,uiText('Replace this world'),event=>act(world,row,'adopt',event.currentTarget),blocked).classList.add('rebuild-adopt');
       }
       if(row.status === 'accepted' && row.adopted) {
         paragraph(card, row.original_kept
-          ? 'This world was replaced by the rebuilt draft. The original is kept beside the draft until you let it go.'
-          : 'This world was replaced by the rebuilt draft.');
+          ? uiText('This world was replaced by the rebuilt draft. The original is kept beside the draft until you let it go.')
+          : uiText('This world was replaced by the rebuilt draft.'));
         if(row.original_kept) {
-          button(actions,'Put the original back',event=>act(world,row,'restore-original',event.currentTarget)).classList.add('rebuild-restore');
-          button(actions,'Let the original go',event=>act(world,row,'discard',event.currentTarget));
+          button(actions,uiText('Put the original back'),event=>act(world,row,'restore-original',event.currentTarget)).classList.add('rebuild-restore');
+          button(actions,uiText('Let the original go'),event=>act(world,row,'discard',event.currentTarget));
         }
       }
-      else if(row.status === 'accepted') {const link=document.createElement('a'); link.className='btn btn-ghost btn-sm'; link.href='/?scene_world='+encodeURIComponent(row.target_id); link.textContent='Open rebuilt copy'; actions.append(link);}
-      else if(['building','queued'].includes(row.status)) button(actions,'Cancel draft build',event=>act(world,row,'cancel',event.currentTarget));
-      else if(!['saving','restored'].includes(row.status)) button(actions,'Discard draft',event=>act(world,row,'discard',event.currentTarget));
+      else if(row.status === 'accepted') {const link=document.createElement('a'); link.className='btn btn-ghost btn-sm'; link.href='/?scene_world='+encodeURIComponent(row.target_id); link.textContent=uiText('Open rebuilt copy'); actions.append(link);}
+      else if(['building','queued'].includes(row.status)) button(actions,uiText('Cancel draft build'),event=>act(world,row,'cancel',event.currentTarget));
+      else if(!['saving','restored'].includes(row.status)) button(actions,uiText('Discard draft'),event=>act(world,row,'discard',event.currentTarget));
       card.append(actions); content.append(card);
     }
     host.replaceChildren(content);
     if(focused?.isConnected) focused.focus({preventScroll:true});
-    if(!host.children.length) paragraph(host,'No comparison drafts yet. Your pending edits stay on the original until you choose what to keep.');
+    if(!host.children.length) paragraph(host,uiText('No comparison drafts yet. Your pending edits stay on the original until you choose what to keep.'));
   }
   async function refresh(clearMessage = true) {
     clearTimeout(timer); const world=owner(), ticket=epoch, sequence=++refreshSequence;
@@ -298,9 +312,9 @@
           try {
             if (completed?.adopted && completed.status==='accepted') {
               await window.AtlasEditorBridge?.reloadWorld?.(world);
-              if(current(world,ticket)) message('World replaced by its rebuilt draft. The original is kept until you let it go.');
+              if(current(world,ticket)) message(uiText('World replaced by its rebuilt draft. The original is kept until you let it go.'));
             } else if(current(world,ticket)) {
-              message(completed?.error || 'Replacement did not finish. Refresh drafts to review its state.');
+              message(completed?.error || uiText('Replacement did not finish. Refresh drafts to review its state.'));
             }
           } finally {
             if(pendingHandover===handover) {pendingHandover=null;handover.resume?.();}
@@ -314,17 +328,17 @@
         const row = data.drafts.find(item=>item.id===saving.id);
         if (!row || row.error || !['saving','queued'].includes(row.status)) {
           pendingSave = null;
-          message(row?.status==='accepted' && !row.error ? 'Rebuilt copy saved. Open it from this draft or the World Library.'
-            : `The rebuilt copy was not saved: ${row?.error || 'the save stopped before it finished.'} The draft is still here to retry.`);
+          message(row?.status==='accepted' && !row.error ? uiText('Rebuilt copy saved. Open it from this draft or the World Library.')
+            : uiText('The rebuilt copy was not saved: {reason} The draft is still here to retry.',{reason:row?.error || uiText('the save stopped before it finished.')}));
           clearMessage = false;
         }
       }
       render(world,data.drafts);
-      if(clearMessage && !pendingHandover) message('Drafts refreshed. The original world is unchanged.');
+      if(clearMessage && !pendingHandover) message(uiText('Drafts refreshed. The original world is unchanged.'));
       if(pendingHandover || pendingSave || data.drafts.some(row=>['building','queued','saving'].includes(row.status))) timer=setTimeout(()=>refresh(false),2500);
     } catch(error) {
       if(current(world,ticket) && sequence===refreshSequence) {
-        message(`Could not refresh drafts: ${error.message} Use Refresh drafts to retry.`);
+        message(uiText('Could not refresh drafts: {message} Use Refresh drafts to retry.',{message:error.message}));
         if(pendingHandover) timer=setTimeout(()=>refresh(false),2500);
       }
     }
@@ -336,11 +350,11 @@
     const approved=await window.AtlasEditorBridge?.requestConfirmation?.({title:'Build a separate comparison draft?',
       description:'This runs the full simulation and copies the project files, which needs additional time and disk space. The original world stays unchanged. You will review completed results before saving a separate world.',confirmLabel:'Build comparison draft'});
     if(!approved || !current(world,ticket)) return;
-    if(key!==JSON.stringify(window.mapEditor.rebuildSubmission())) {message('The edits changed during confirmation. Review them and try again.'); return;}
-    busy=true; refreshSequence++; node('btn-build-draft').disabled=true; message('Starting isolated rebuild…');
+    if(key!==JSON.stringify(window.mapEditor.rebuildSubmission())) {message(uiText('The edits changed during confirmation. Review them and try again.')); return;}
+    busy=true; refreshSequence++; node('btn-build-draft').disabled=true; message(uiText('Starting isolated rebuild…'));
     if(!retrySubmission || retrySubmission.key!==key) retrySubmission={key,id:crypto.randomUUID().replaceAll('-','')};
-    try {const result=await trackWork(()=>api(world,{...submission,action:'start',id:retrySubmission.id}),{control:node('btn-build-draft'),working:'Starting…',notice:{title:'Still starting the comparison draft',detail:'The world is being copied so the rebuild can run beside it. The draft list updates once it starts.'}}); retrySubmission=null; if(current(world,ticket)) message(['started','queued','building'].includes(result.status) ? 'Draft started. Pending edits remain on your original world.' : 'Previous request found. Review its status below; use Build comparison draft again for a new run.');}
-    catch(error) {if(error.serverResponse) retrySubmission=null; if(current(world,ticket)) message(error.serverResponse ? error.message : `${error.message} Refresh drafts before retrying; the build may already have started.`);}
+    try {const result=await trackWork(()=>api(world,{...submission,action:'start',id:retrySubmission.id}),{control:node('btn-build-draft'),working:'Starting…',notice:{title:'Still starting the comparison draft',detail:'The world is being copied so the rebuild can run beside it. The draft list updates once it starts.'}}); retrySubmission=null; if(current(world,ticket)) message(['started','queued','building'].includes(result.status) ? uiText('Draft started. Pending edits remain on your original world.') : uiText('Previous request found. Review its status below; use Build comparison draft again for a new run.'));}
+    catch(error) {if(error.serverResponse) retrySubmission=null; if(current(world,ticket)) message(error.serverResponse ? error.message : uiText('{message} Refresh drafts before retrying; the build may already have started.',{message:error.message}));}
     finally {busy=false; node('btn-build-draft').disabled=false; if(current(world,ticket)) await refresh(false);}
   });
   node('btn-refresh-drafts').addEventListener('click',()=>trackWork(()=>refresh(),{control:node('btn-refresh-drafts'),notice:false}));

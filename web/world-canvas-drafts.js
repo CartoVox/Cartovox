@@ -5,6 +5,9 @@
   if (root) root.AtlasWorldCanvasDrafts = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function() {
   const IDENTITY_KEY = 'cartovox.worldCanvasDraft.identity';
+  const fill = (key, values = {}) => String(key).replace(/\{(\w+)\}/g, (match, word) => (word in values ? String(values[word]) : match));
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values) ?? fill(key, values);
   function create(environment) {
     const {actions, context, doc, node, state, storage, win} = environment;
     if (!context.durableDrafts) return {flushDraft: async () => true};
@@ -18,20 +21,23 @@
         id = held.id; revision = held.revision; name = held.name || name;
       }
     } catch (_) { /* Legacy drafts are migrated on their first save. */ }
-    function status(message) {
+    // `message` is the English (the short badge is chosen from it); `said`
+    // is the same words in the reader's language.
+    function statusText(message, said = message) {
       const el = node('world-canvas-save-status');
       if (el) {
-        el.title = message;
+        el.title = said;
         el.textContent = /not saved|could not|still saving/i.test(message)
-          ? 'Draft not saved. Open Drawings & drafts.'
-          : message.startsWith('Saving') ? 'Saving draft…'
-          : message.startsWith('Editable copy saved') ? 'Editable copy saved'
-          : message.startsWith('Draft saved') ? 'Draft saved'
-          : message.startsWith('Opened') ? 'Drawing restored' : '';
+          ? t('Draft not saved. Open Drawings & drafts.')
+          : message.startsWith('Saving') ? t('Saving draft…')
+          : message.startsWith('Editable copy saved') ? t('Editable copy saved')
+          : message.startsWith('Draft saved') ? t('Draft saved')
+          : message.startsWith('Opened') ? t('Drawing restored') : '';
       }
       const note = node('drawing-drafts-status');
-      if (note) note.textContent = message;
+      if (note) note.textContent = said;
     }
+    function status(key, values = {}) { statusText(fill(key, values), t(key, values)); }
     function remember() {
       try { storage?.setItem?.(IDENTITY_KEY, JSON.stringify({id, revision, name})); }
       catch (_) { /* Disk recovery does not rely on this cache. */ }
@@ -94,7 +100,7 @@
           return true;
         } catch (error) {
           conflict = Boolean(error.conflict);
-          status(`Draft not saved on disk: ${error.message}. Keep this canvas open; save a copy or download a draft backup.`);
+          status('Draft not saved on disk: {message}. Keep this canvas open; save a copy or download a draft backup.', {message: error.message});
           context.notifySaveFailure?.(error.message + ' Keep the canvas open, or download an editable draft backup from Drawings & drafts.');
           return false;
         } finally { task = null; }
@@ -160,7 +166,7 @@
       actions.rebuildSurface(); actions.requestDraw(); actions.syncControls();
       node('drawing-drafts-modal')?.classList.add('hidden');
       node('drawing-draft-name').value = name;
-      status(`Opened ${name}. Edits are kept as a draft.`);
+      status('Opened {name}. Edits are kept as a draft.', {name});
     }
     function recoverDrawing(hadLocal) {
       if (ready) return ready;
@@ -169,12 +175,12 @@
       let recoveryDraftId = environment.session.draftLoadId || 0;
       const currentRecovery = () => recoveryLoadId === environment.session.traceLoadId
         && recoveryDraftId === (environment.session.draftLoadId || 0);
-      async function restoreRow(row, message) {
+      async function restoreRow(row, message, values) {
         recoveryLoadId += 1;
         recoveryDraftId += 1;
         recovering = true;
         try { await restore(row, true); } finally { recovering = false; }
-        status(message);
+        status(message, values);
       }
       ready = (async () => {
         try {
@@ -233,15 +239,15 @@
           // Never replace drawing strokes made while the disk read was
           // pending, nor save them over the drawing that was not read.
           if (!row || initial !== actions.draftText(true)) { if (revision > 0) forkOpenDrawing(); return; }
-          await restoreRow(row, `Opened ${row.name || 'Untitled drawing'}. Edits are kept as a draft.`);
+          await restoreRow(row, 'Opened {name}. Edits are kept as a draft.', {name: row.name || t('Untitled drawing')});
         } catch (error) {
           if (!currentRecovery()) return;
           // The disk copy could not be read, so it is never overwritten:
           // this canvas saves as a draft of its own.
           if (revision > 0) forkOpenDrawing();
-          const text = `Could not read saved drawings: ${error.message}. This canvas is saved as a separate draft; the copy on disk is kept in Drawings & drafts.`;
-          status(text);
-          actions.notice?.(text, 15000);
+          const text = 'Could not read saved drawings: {message}. This canvas is saved as a separate draft; the copy on disk is kept in Drawings & drafts.';
+          status(text, {message: error.message});
+          actions.notice?.(t(text, {message: error.message}), 15000);
         }
       })();
       // Migrate a recoverable browser draft even if its cache has no identity.
@@ -266,7 +272,7 @@
         desired = actions.draftText(true); remember();
         status('Editable copy saved in Drawings & drafts');
         return true;
-      } catch (error) { status(`Copy not saved in the app: ${error.message}. Download a draft backup to keep your edits.`); return false; }
+      } catch (error) { status('Copy not saved in the app: {message}. Download a draft backup to keep your edits.', {message: error.message}); return false; }
     }
     function backup() {
       const text = actions.draftText(true);
@@ -285,26 +291,26 @@
         if (!await flushDraft()) return false;
         await restore({text, id: uuid(), revision: 0, name: file.name.replace(/\.cartovox-drawing\.json$/, ''), kind: 'draft'});
         savedText = null; return flushDraft();
-      } catch (error) { status(`Could not open draft backup: ${error.message}`); return false; }
+      } catch (error) { status('Could not open draft backup: {message}', {message: error.message}); return false; }
     }
     const KIND_LABELS = {draft: 'Draft', saved: 'Saved drawing', backup: 'Automatic copy'};
     async function deleteDrawing(row) {
-      const kind = KIND_LABELS[row.kind] || 'Drawing';
+      const kind = t(KIND_LABELS[row.kind] || 'Drawing');
       // The confirmation opens beneath this shelf, so the shelf steps aside.
       node('drawing-drafts-modal')?.classList.add('hidden');
       const confirmed = context.requestConfirmation ? await context.requestConfirmation({
-        eyebrow: 'Drawings & drafts', title: `Delete ${row.name}?`,
-        description: `${kind} saved ${new Date(row.saved_at).toLocaleString()}. It is removed from this computer and cannot be restored. Your other drawings and copies are kept.`,
+        eyebrow: 'Drawings & drafts', title: t('Delete {name}?', {name: row.name}),
+        description: t('{kind} saved {date}. It is removed from this computer and cannot be restored. Your other drawings and copies are kept.', {kind, date: new Date(row.saved_at).toLocaleString()}),
         confirmLabel: 'Delete drawing',
       }) : true;
-      let note = '';
+      let note = null;
       if (confirmed) {
-        try { await api({action: 'delete', id: row.id}); note = `Deleted ${row.name}.`; }
-        catch (error) { note = error.missing ? `${row.name} was already deleted.` : `Could not delete ${row.name}: ${error.message}.`; }
+        try { await api({action: 'delete', id: row.id}); note = ['Deleted {name}.', {name: row.name}]; }
+        catch (error) { note = error.missing ? ['{name} was already deleted.', {name: row.name}] : ['Could not delete {name}: {message}.', {name: row.name, message: error.message}]; }
       }
       await openDrawingLibrary(note);
     }
-    async function openDrawingLibrary(note = '') {
+    async function openDrawingLibrary(note = null) {
       initDrawingLibrary();
       const modal = node('drawing-drafts-modal'), list = node('drawing-drafts-list');
       modal?.classList.remove('hidden'); list?.replaceChildren();
@@ -316,22 +322,24 @@
       const settled = await flushDraft();
       try {
         const data = await api({action: 'list'});
-        status(`${note ? `${note} ` : ''}${settled ? '' : 'Your open edits are not saved on disk. '}${data.damaged
-          ? `${data.damaged} unreadable drawing file(s) were preserved. ` : ''}${data.drafts.length
-          ? 'Choose a drawing to continue. Saved copies keep the complete editable drawing.'
-          : 'No saved drawings yet. Draw on the canvas to start an automatic draft.'}`);
+        const parts = [note, settled ? null : ['Your open edits are not saved on disk.'],
+          data.damaged ? ['{count} unreadable drawing file(s) were preserved.', {count: data.damaged}] : null,
+          data.drafts.length ? ['Choose a drawing to continue. Saved copies keep the complete editable drawing.']
+            : ['No saved drawings yet. Draw on the canvas to start an automatic draft.']].filter(Boolean);
+        statusText(parts.map(([key, values]) => fill(key, values)).join(' '),
+          parts.map(([key, values]) => t(key, values)).join(' '));
         for (const row of data.drafts) {
           const item = doc.createElement('div');
           item.className = 'drawing-draft-item';
           const button = doc.createElement('button');
           button.type = 'button'; button.className = 'btn btn-ghost tracing-draft-row';
-          button.textContent = `${row.name} · ${KIND_LABELS[row.kind] || 'Drawing'} · ${new Date(row.saved_at).toLocaleString()} · ${row.width} × ${row.height}`;
+          button.textContent = `${row.name} · ${t(KIND_LABELS[row.kind] || 'Drawing')} · ${new Date(row.saved_at).toLocaleString()} · ${row.width} × ${row.height}`;
           button.addEventListener('click', async () => {
             button.disabled = true;
             try {
               if (!await flushDraft()) return;
               await restore((await api({action: 'read', id: row.id})).draft);
-            } catch (error) { status(`Could not open drawing: ${error.message}. Your current drawing was kept.`); }
+            } catch (error) { status('Could not open drawing: {message}. Your current drawing was kept.', {message: error.message}); }
             finally { button.disabled = false; }
           });
           item.appendChild(button);
@@ -339,14 +347,14 @@
           if (row.kind !== 'draft' || row.id !== id) {
             const remove = doc.createElement('button');
             remove.type = 'button'; remove.className = 'btn btn-ghost btn-sm drawing-draft-delete';
-            remove.textContent = 'Delete';
-            remove.setAttribute('aria-label', `Delete ${row.name} (${KIND_LABELS[row.kind] || 'Drawing'})`);
+            remove.textContent = t('Delete');
+            remove.setAttribute('aria-label', t('Delete {name} ({kind})', {name: row.name, kind: t(KIND_LABELS[row.kind] || 'Drawing')}));
             remove.addEventListener('click', () => { void deleteDrawing(row); });
             item.appendChild(remove);
           }
           list.appendChild(item);
         }
-      } catch (error) { status(`Could not list drawings: ${error.message}. You can download or open a draft backup below.`); }
+      } catch (error) { status('Could not list drawings: {message}. You can download or open a draft backup below.', {message: error.message}); }
       node('drawing-drafts-close')?.focus();
     }
     async function resetDrawingDraft(beforeClear) {

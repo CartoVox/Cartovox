@@ -18,6 +18,9 @@
       ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
     const {fromBase64, deserializeDraft} = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-draft-codec.js') : globalThis.AtlasWorldCanvasDraftCodec;
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     const MIB = 1024 * 1024;
     const DRAFT_LIMIT_BYTES = 96 * MIB;
     function create(environment) {
@@ -34,7 +37,7 @@
 
       function changeTrace(action) {
         const task = (activeTrace || Promise.resolve()).then(action).catch(error => {
-          actions.notice(`Could not change the tracing image: ${error.message}. Your drawing was kept.`);
+          actions.notice(t('Could not change the tracing image: {message}. Your drawing was kept.', { message: error.message }));
           return false;
         });
         activeTrace = task;
@@ -52,7 +55,7 @@
         const exported = activeExport ? await activeExport : true;
         const saved = await actions.flushDraft();
         if (actions.hasPendingLabelEdits()) {
-          const text = 'Save or cancel the open name before closing CartoVox.';
+          const text = t('Save or cancel the open name before closing CartoVox.');
           actions.notice(text);
           context.notifySaveFailure?.(text);
           return false;
@@ -77,8 +80,9 @@
         if (!file || !Reader || !Picture) return Promise.resolve(false);
         const limit = referenceLimitBytes();
         if (file.size > limit) {
-          actions.notice(`Choose a reference image smaller than ${Math.floor(limit / MIB)} MB${limit < 32 * MIB
-            ? ' for a canvas this large, or start the drawing on a smaller canvas' : ''}.`);
+          actions.notice(limit < 32 * MIB
+            ? t('Choose a reference image smaller than {size} MB for a canvas this large, or start the drawing on a smaller canvas.', { size: Math.floor(limit / MIB) })
+            : t('Choose a reference image smaller than {size} MB.', { size: Math.floor(limit / MIB) }));
           return Promise.resolve(false);
         }
         const loadId = ++session.traceLoadId;
@@ -87,10 +91,10 @@
           // Decode before changing anything: a bad image must keep the drawing.
           const image = await new Promise((resolve, reject) => {
             const reader = new Reader();
-            reader.onerror = () => reject(new Error('The reference image could not be read'));
+            reader.onerror = () => reject(new Error(t('The reference image could not be read')));
             reader.onload = () => {
               const picture = new Picture();
-              picture.onerror = () => reject(new Error('The reference image could not be decoded'));
+              picture.onerror = () => reject(new Error(t('The reference image could not be decoded')));
               picture.onload = () => resolve(picture);
               picture.src = String(reader.result || '');
             };
@@ -115,14 +119,14 @@
           await session.coastline?.setReference(image.src);
           actions.rebuildSurface(); actions.requestDraw(); actions.syncControls();
           actions.saveDraft();
-          actions.notice('Fresh trace. Clear returns to your drawing.');
+          actions.notice(t('Fresh trace. Clear returns to your drawing.'));
           return true;
         });
       }
 
       async function keepBeforeTraceChange() {
         if (actions.hasPendingLabelEdits()) {
-          actions.notice('Save or cancel the open name before changing the tracing image.');
+          actions.notice(t('Save or cancel the open name before changing the tracing image.'));
           return false;
         }
         if (!await actions.flushDraft()) return false;
@@ -154,7 +158,7 @@
           actions.setTool(state.tool);
           actions.rebuildSurface(); actions.requestDraw(); actions.syncControls();
           actions.saveDraft();
-          actions.notice('Drawing restored. Trace kept in Drawings & drafts.');
+          actions.notice(t('Drawing restored. Trace kept in Drawings & drafts.'));
           return true;
         });
       }
@@ -279,16 +283,16 @@
                 body: JSON.stringify({ format, data_url: result.data_url }),
               });
               return { response: answer, data: await answer.json() };
-            }, { control: button, working: 'Saving…',
-              notice: { title: 'Still saving the drawing',
-                detail: `The ${format.toUpperCase()} is being built from the drawing on the server.` } });
-            if (!response.ok || data.error || !data.data_url) throw new Error(data.error || 'Could not save this drawing.');
+            }, { control: button, working: t('Saving…'),
+              notice: { title: t('Still saving the drawing'),
+                detail: t('The {format} is being built from the drawing on the server.', { format: format.toUpperCase() }) } });
+            if (!response.ok || data.error || !data.data_url) throw new Error(data.error || t('Could not save this drawing.'));
             result = data;
           } catch (error) {
             const limited = /mesh.*exceed|triangle.*limit/i.test(error.message);
             const text = limited
-              ? 'The drawing file was not saved: the 3D mesh is too large. Choose Heightmap PNG beside Save drawing, then save again.'
-              : `The drawing file was not saved: ${error.message}. Choose Heightmap PNG to save a terrain copy.`;
+              ? t('The drawing file was not saved: the 3D mesh is too large. Choose Heightmap PNG beside Save drawing, then save again.')
+              : t('The drawing file was not saved: {message}. Choose Heightmap PNG to save a terrain copy.', { message: error.message });
             const status = node('world-canvas-export-text');
             if (status) status.textContent = text;
             if (message) message.hidden = false;
@@ -319,7 +323,7 @@
         link.click?.();
         link.remove?.();
         if (href !== result.data_url) environment.schedule(() => win.URL.revokeObjectURL(href), 60000);
-        actions.notice(`Download started: ${result.name}`);
+        actions.notice(t('Download started: {name}', { name: result.name }));
         return true;
       }
 

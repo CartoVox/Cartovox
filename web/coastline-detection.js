@@ -6,6 +6,9 @@
   if (root) root.AtlasCoastlineDetection = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -420,7 +423,7 @@
       if (!samples.length) return;
       confirmThen({
         eyebrow: 'Detect coastline',
-        title: `Clear ${samples.length} mark${samples.length === 1 ? '' : 's'}?`,
+        title: samples.length === 1 ? t('Clear 1 mark?') : t('Clear {count} marks?', { count: samples.length }),
         description: 'The land and water samples are cleared. Detect again to update the preview; painted corrections and protection remain.',
         confirmLabel: 'Clear marks',
       }, () => { samples = []; invalidate(); say('Samples cleared. Detect again to update the preview.'); });

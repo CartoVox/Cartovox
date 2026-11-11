@@ -22,6 +22,9 @@
       fillOutlines, raiseRange, rangeSnapPoint, roughenCoasts, weatherField,
     } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-terrain.js') : globalThis.AtlasWorldCanvasTerrain;
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     function create(environment) {
       const { actions, cancel, context, node, schedule, state } = environment;
 
@@ -169,7 +172,7 @@
         state.activeRange = null;
         if (!range || range.points.length < 2) { actions.requestDraw(); return false; }
         if (state.ranges.length >= MAX_RANGES) {
-          actions.notice(`The canvas holds ${MAX_RANGES} ranges at most. Delete one to draw another.`);
+          actions.notice(t('The canvas holds {count} ranges at most. Delete one to draw another.', { count: MAX_RANGES }));
           actions.requestDraw();
           return false;
         }
@@ -195,8 +198,8 @@
         };
         state.ranges.push(row);
         if (joinStart || row.joinEnd) {
-          actions.notice(joinStart && row.joinEnd ? 'Range joined at both ends.'
-            : 'Range joined to the one it touches.');
+          actions.notice(joinStart && row.joinEnd ? t('Range joined at both ends.')
+            : t('Range joined to the one it touches.'));
         }
         // One more range stamps onto the layer; a change to any range rebuilds it.
         if (!state.rangeLayer || state.rangeLayer.length !== state.width * state.height) {
@@ -223,7 +226,7 @@
          Undoable like any stroke. */
       function bakeRanges() {
         if (!state.ranges.length) {
-          actions.notice('There are no ranges to bake.');
+          actions.notice(t('There are no ranges to bake.'));
           actions.requestDraw();
           return false;
         }
@@ -241,7 +244,8 @@
         state.strokes += 1;
         actions.rebuildSurface();
         actions.rebuildCover();
-        actions.notice(`${count} range${count === 1 ? '' : 's'} baked into the ground: sculpt them like any other terrain.`);
+        actions.notice(count === 1 ? t('1 range baked into the ground: sculpt them like any other terrain.')
+          : t('{count} ranges baked into the ground: sculpt them like any other terrain.', { count }));
         actions.requestDraw();
         actions.scheduleDraft();
         return true;
@@ -276,7 +280,7 @@
         const region = state.activeRegion;
         state.activeRegion = null;
         if (!region || region.points.length < 3 || state.regions.length >= MAX_REGIONS) {
-          if (state.regions.length >= MAX_REGIONS) actions.notice(`The canvas holds ${MAX_REGIONS} regions at most.`);
+          if (state.regions.length >= MAX_REGIONS) actions.notice(t('The canvas holds {count} regions at most.', { count: MAX_REGIONS }));
           actions.requestDraw();
           return false;
         }

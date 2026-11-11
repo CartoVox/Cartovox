@@ -8,6 +8,9 @@
     'use strict';
     const { canvasToScreen, fitView } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     function create(environment) {
       const { actions, cancel, node, schedule, state, win } = environment;
 
@@ -67,22 +70,24 @@
         const panel = node('world-canvas-checks');
         const count = geoResult.notes.length;
         if (button) {
-          button.textContent = count ? `Geography · ${count}` : 'Geography';
+          button.textContent = count ? t('Geography · {count}', { count }) : t('Geography');
           button.classList?.toggle('has-mistakes', geoResult.mistakes > 0);
           button.setAttribute?.('aria-label', count
-            ? `Geography notes: ${geoResult.mistakes} mistake${geoResult.mistakes === 1 ? '' : 's'}, ${geoResult.tips} tip${geoResult.tips === 1 ? '' : 's'}`
-            : 'Geography notes: nothing to flag');
+            ? t('Geography notes: {mistakes}, {tips}', {
+              mistakes: geoResult.mistakes === 1 ? t('1 mistake') : t('{count} mistakes', { count: geoResult.mistakes }),
+              tips: geoResult.tips === 1 ? t('1 tip') : t('{count} tips', { count: geoResult.tips }) })
+            : t('Geography notes: nothing to flag'));
         }
         if (!panel || panel.hidden) return;
         const escape = value => String(value).replace(/[&<>"]/g, char => (
           { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]);
         panel.innerHTML = `<div class="world-canvas-checks-head"><strong data-i18n="Geography notes">Geography notes</strong>
-            <button type="button" class="btn btn-ghost btn-sm" data-geo-close data-panel-close aria-label="Close geography notes">×</button></div>
+            <button type="button" class="btn btn-ghost btn-sm" data-geo-close data-panel-close aria-label="Close geography notes" data-i18n-attrs="aria-label">×</button></div>
           ${count ? `<ol>${geoResult.notes.map((note, index) => `
-            <li class="is-${note.kind}"><span class="geo-kind">${note.kind === 'mistake' ? 'Mistake' : 'Tip'}</span>
-              <strong>${escape(note.title)}</strong><p>${escape(note.detail)}</p>
+            <li class="is-${note.kind}"><span class="geo-kind">${escape(note.kind === 'mistake' ? t('Mistake') : t('Tip'))}</span>
+              <strong>${escape(t(note.title))}</strong><p>${escape(t(note.detail))}</p>
               <button type="button" class="text-btn" data-geo-show="${index}" data-i18n="Show on the map">Show on the map</button></li>`).join('')}</ol>`
-            : '<p class="side-note">Nothing to flag: rivers run downhill to one sea, and the ranges and coasts read as grown rather than drawn.</p>'}`;
+            : '<p class="side-note" data-i18n="Nothing to flag: rivers run downhill to one sea, and the ranges and coasts read as grown rather than drawn.">Nothing to flag: rivers run downhill to one sea, and the ranges and coasts read as grown rather than drawn.</p>'}`;
       }
 
 

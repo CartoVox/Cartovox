@@ -5,6 +5,9 @@
   if (root) root.AtlasTracingDrafts = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const MAX_BYTES = 96 * 1024 * 1024;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   /* What a draft holds, in words: the server's list rows carry these
      counts and an opened draft is counted here, so an empty draft reads as
      empty instead of as a press that did nothing. */
@@ -23,11 +26,15 @@
     const parts = [];
     const outlines = (counts?.land || 0) + (counts?.water || 0);
     if (outlines) {
-      parts.push(`${counts.land} land and ${counts.water} water outline${outlines === 1 ? '' : 's'}`);
+      const values = { land: counts.land, water: counts.water };
+      parts.push(outlines === 1 ? t('{land} land and {water} water outline', values)
+        : t('{land} land and {water} water outlines', values));
     }
-    if (counts?.open) parts.push('an unfinished outline');
-    if (counts?.corrections) parts.push('painted corrections');
-    if (counts?.marks) parts.push(`${counts.marks} detection mark${counts.marks === 1 ? '' : 's'}`);
+    if (counts?.open) parts.push(t('an unfinished outline'));
+    if (counts?.corrections) parts.push(t('painted corrections'));
+    if (counts?.marks) {
+      parts.push(counts.marks === 1 ? t('1 detection mark') : t('{count} detection marks', { count: counts.marks }));
+    }
     return parts.join(', ');
   }
   function create(context) {
@@ -39,9 +46,9 @@
     let generation = 0;
     const node = name => doc.getElementById(name);
     const uuid = () => win.crypto.randomUUID().replaceAll('-', '');
-    function status(message) {
+    function status(message, values = {}) {
       const el = node('tracing-draft-status');
-      if (el) el.textContent = message;
+      if (el) el.textContent = t(message, values);
     }
     async function api(body) {
       const controller = win.AbortController ? new win.AbortController() : null;
@@ -52,7 +59,7 @@
           ...(controller ? { signal: controller.signal } : {}),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Could not read or save tracing drafts');
+        if (!response.ok) throw new Error(data.error || t('Could not read or save tracing drafts'));
         return data;
       } finally { if (timeout) cancel(timeout); }
     }
@@ -98,7 +105,7 @@
           status(dirty() ? 'Saving latest tracing edits…' : 'Tracing draft saved on this device');
           return true;
         } catch (error) {
-          status(`Draft not saved: ${error.message}. Use Save draft file to keep a copy.`);
+          status('Draft not saved: {message}. Use Save draft file to keep a copy.', { message: error.message });
           return false;
         } finally { task = null; }
       })();
@@ -142,14 +149,14 @@
       return true;
     }
     async function restore(draft) {
-      if (!await settle()) throw new Error('The current trace has unsaved edits. Close this list and use Save draft file or retry Save now before switching sessions');
+      if (!await settle()) throw new Error(t('The current trace has unsaved edits. Close this list and use Save draft file or retry Save now before switching sessions'));
       const restored = await context.restoreDraft(draft);
-      if (!restored) throw new Error('The reference image could not be opened; your current trace was kept');
+      if (!restored) throw new Error(t('The reference image could not be opened; your current trace was kept'));
       node('tracing-drafts-modal')?.classList.add('hidden');
       const held = describe(contents(draft));
-      const name = draft.name || 'the draft';
-      status(held ? `Opened ${name}: ${held}.`
-        : `Opened ${name}. It has no outlines or corrections yet, so there was nothing more to bring back.`);
+      const name = draft.name || t('the draft');
+      status(held ? 'Opened {name}: {held}.'
+        : 'Opened {name}. It has no outlines or corrections yet, so there was nothing more to bring back.', { name, held });
       return true;
     }
     async function loadFile(file) {
@@ -157,16 +164,16 @@
       // Reading, validating and reopening a large draft is long enough to
       // read as nothing having happened; say the file was picked up.
       const el = node('tracing-drafts-message');
-      if (el) el.textContent = `Loading ${file.name || 'the draft file'}…`;
+      if (el) el.textContent = t('Loading {name}…', { name: file.name || t('the draft file') });
       try {
-        if (file.size > MAX_BYTES) throw new Error('Tracing draft files must be smaller than 96 MB');
+        if (file.size > MAX_BYTES) throw new Error(t('Tracing draft files must be smaller than 96 MB'));
         const parsed = JSON.parse(await file.text());
         // Validate the complete portable file before changing any live editor state.
         const { draft } = await api({ action: 'validate', draft: parsed });
         return await restore({ ...draft, id: uuid(), revision: 0 });
       } catch (error) {
         const el = node('tracing-drafts-message');
-        if (el) el.textContent = `Could not load draft: ${error.message}. Your current trace is unchanged.`;
+        if (el) el.textContent = t('Could not load draft: {message}. Your current trace is unchanged.', { message: error.message });
         return false;
       }
     }
@@ -174,33 +181,33 @@
       node('tracing-drafts-modal')?.classList.remove('hidden');
       const list = node('tracing-drafts-list');
       const message = node('tracing-drafts-message');
-      list.replaceChildren(); message.textContent = 'Loading saved tracing sessions…';
+      list.replaceChildren(); message.textContent = t('Loading saved tracing sessions…');
       try {
         await settle();
         const data = await api({ action: 'list' });
-        message.textContent = data.damaged ? `${data.damaged} unreadable draft file(s) were preserved. You can load a saved copy below.`
-          : data.drafts.length ? 'Choose a tracing session to continue.' : 'No saved tracing sessions yet. Start tracing a map, or load a draft file.';
+        message.textContent = data.damaged ? t('{count} unreadable draft file(s) were preserved. You can load a saved copy below.', { count: data.damaged })
+          : data.drafts.length ? t('Choose a tracing session to continue.') : t('No saved tracing sessions yet. Start tracing a map, or load a draft file.');
         for (const row of data.drafts) {
           const button = doc.createElement('button');
           button.type = 'button'; button.className = 'btn btn-ghost tracing-draft-row';
           const held = describe(row.contents);
           button.textContent = `${row.name} · ${new Date(row.saved_at).toLocaleString()} · ${
-            held || 'nothing traced or corrected yet'}`;
+            held || t('nothing traced or corrected yet')}`;
           button.addEventListener('click', async () => {
             button.disabled = true;
             // Say that the press landed before the read and the image decode,
             // which together are long enough on a large trace to read as
             // nothing having happened at all.
-            message.textContent = `Opening ${row.name}…`;
+            message.textContent = t('Opening {name}…', { name: row.name });
             try {
               const opened = await restore((await api({ action: 'read', id: row.id })).draft);
-              if (!opened) message.textContent = `Could not open ${row.name}. Your current trace is unchanged.`;
-            } catch (error) { message.textContent = `Could not open draft: ${error.message}`; }
+              if (!opened) message.textContent = t('Could not open {name}. Your current trace is unchanged.', { name: row.name });
+            } catch (error) { message.textContent = t('Could not open draft: {message}', { message: error.message }); }
             finally { button.disabled = false; }
           });
           list.append(button);
         }
-      } catch (error) { message.textContent = `Could not list drafts: ${error.message}. You can still load a draft file.`; }
+      } catch (error) { message.textContent = t('Could not list drafts: {message}. You can still load a draft file.', { message: error.message }); }
     }
     function init() {
       if (initialized) return;

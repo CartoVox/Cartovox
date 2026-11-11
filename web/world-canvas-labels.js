@@ -14,6 +14,9 @@
       CITY_KINDS, LABEL_KINDS, MAX_CITIES, MAX_LABELS, MAX_LABEL_CHARS, ROAD_RANKS,
     } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-settings.js') : globalThis.AtlasWorldCanvasSettings;
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     function create(environment) {
       const { actions, node, state } = environment;
 
@@ -28,7 +31,7 @@
         node('world-canvas-road-class')?.classList?.toggle('hidden', kind !== 'road');
         const eyebrow = node('world-canvas-label-eyebrow');
         if (eyebrow) {
-          eyebrow.textContent = { realm: 'Realm', city: 'City', road: 'Road' }[kind] || 'Label';
+          eyebrow.textContent = t({ realm: 'Realm', city: 'City', road: 'Road' }[kind] || 'Label');
         }
       }
 
@@ -69,7 +72,7 @@
         state.labelEditor = { kind: 'realm', index: target.index };
         showEditorFields('realm');
         const text = node('world-canvas-label-text');
-        if (text) { text.value = realm.name; text.placeholder = 'Kingdom, empire, league…'; }
+        if (text) { text.value = realm.name; text.placeholder = t('Kingdom, empire, league…'); }
         const colour = node('world-canvas-label-colour');
         if (colour) colour.value = realm.colour;
         node('world-canvas-label-delete')?.classList?.remove('hidden');
@@ -86,7 +89,7 @@
         state.labelEditor = city ? { kind: 'city', index: target.index } : { kind: 'city', x: target.x, y: target.y };
         showEditorFields('city');
         const text = node('world-canvas-label-text');
-        if (text) { text.value = city?.name || ''; text.placeholder = 'City name'; }
+        if (text) { text.value = city?.name || ''; text.placeholder = t('City name'); }
         const kind = node('world-canvas-city-kind');
         if (kind) kind.value = city?.kind || state.lastCityKind || 'capital';
         const realmSelect = node('world-canvas-city-realm');
@@ -113,7 +116,7 @@
         state.labelEditor = { kind: 'road', index: target.index };
         showEditorFields('road');
         const text = node('world-canvas-label-text');
-        if (text) { text.value = road.name || ''; text.placeholder = 'Named after the towns it joins'; }
+        if (text) { text.value = road.name || ''; text.placeholder = t('Named after the towns it joins'); }
         const rank = node('world-canvas-road-class');
         if (rank) rank.value = ROAD_RANKS.includes(road.road_class) ? road.road_class : 'spur';
         node('world-canvas-label-delete')?.classList?.remove('hidden');
@@ -155,7 +158,7 @@
         state.labelEditor = label ? { kind: 'label', index: target.index } : { kind: 'label', x: target.x, y: target.y };
         showEditorFields('label');
         const text = node('world-canvas-label-text');
-        if (text) { text.value = label?.text || ''; text.placeholder = 'Name'; }
+        if (text) { text.value = label?.text || ''; text.placeholder = t('Name'); }
         const kind = node('world-canvas-label-kind');
         if (kind) kind.value = label?.kind || state.lastLabelKind || 'place';
         state.labelEditor.initialValues = namingValues();

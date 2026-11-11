@@ -23,6 +23,10 @@
       return Formatting.escapeHtml(value);
     }
 
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
     function questions(interview) {
       return Array.isArray(interview?.questions) ? interview.questions : [];
     }
@@ -58,9 +62,12 @@
       if (!total) return '';
       const answered = answeredCount(interview, answers);
       const given = measured ? measuredCount(interview, measured) : 0;
-      const measures = given ? ` · ${given} measured` : '';
-      if (!answered) return `${total} question${total === 1 ? '' : 's'} · all left to CartoVox${measures}`;
-      return `${answered} of ${total} answered · the rest left to CartoVox${measures}`;
+      const measures = given ? ` ${t('· {count} measured', { count: given })}` : '';
+      if (!answered) {
+        return `${total === 1 ? t('1 question · all left to CartoVox')
+          : t('{count} questions · all left to CartoVox', { count: total })}${measures}`;
+      }
+      return `${t('{answered} of {total} answered · the rest left to CartoVox', { answered, total })}${measures}`;
     }
 
     /** Every settings field any option of this question can touch. */
@@ -159,7 +166,7 @@
         ? '' : String(entry.value);
       const units = (row.units || []).length > 1
         ? `<select data-measure-unit="${escapeHtml(row.id)}"
-             aria-label="Units for ${escapeHtml(row.title)}">${
+             aria-label="${escapeHtml(t('Units for {name}', { name: row.title }))}">${
           (row.units || []).map(item => `<option value="${escapeHtml(item.id)}"${
             item.id === unit?.id ? ' selected' : ''}>${escapeHtml(item.label)}</option>`).join('')
         }</select>`
@@ -185,10 +192,10 @@
       if (!rows.length) return '';
       const count = measuredCount(interview, measured);
       return `<div class="import-measures" data-import-measures>
-          <h4>Your map's own measurements<span>${
-            count ? `${count} given` : 'optional'}</span></h4>
+          <h4 data-i18n="Your map's own measurements">Your map's own measurements<span>${
+            escapeHtml(count ? t('{count} given', { count }) : t('optional'))}</span></h4>
           <p class="side-note">${escapeHtml(interview.measurements_note
-            || 'Leave one blank to let CartoVox decide.')}</p>
+            || t('Leave one blank to let CartoVox decide.'))}</p>
           ${rows.map(row => renderMeasurement(row, measured[row.id])).join('')}
         </div>`;
     }
@@ -238,7 +245,7 @@
           <summary><span data-i18n="What your map doesn&#x27;t say">What your map doesn't say</span>
             <b data-import-interview-summary>${escapeHtml(summary(interview, answers, options.measured))}</b></summary>
           <p class="side-note import-interview-note">${escapeHtml(interview.note
-            || 'Each answer is an ordinary Advanced setting.')}</p>
+            || t('Each answer is an ordinary Advanced setting.'))}</p>
           ${rows.map(row => renderQuestion(row, chosen(interview, answers, row.id))).join('')}
           ${renderMeasurements(interview, options.measured || {})}
         </details>`;
