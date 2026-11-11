@@ -25,8 +25,8 @@ def test_towns_get_real_tracks_and_city_backbone_survives(tmp_path):
     settle.build_routes()
     assert linked(settle.road_ends)==set(names['cities'])
     assert ['C1','C2'] in settle.road_ends
-    for ends,rank in zip(settle.road_ends,settle.road_class):
-        if any(role.startswith('t') for role in ends): assert rank=='track'
+    # Ranks follow traffic (world/road_network.ranks_by_traffic), not tiers.
+    assert set(settle.road_class)<={'trunk','spur','track'} and len(settle.road_class)==len(settle.roads)
     issues,_=native_route_issues(saved(tmp_path,settle,names),land,settle.hyd.lake)
     assert not issues
     original=[p.copy() for p in settle.roads]; ends=settle.road_ends[:]
@@ -126,5 +126,5 @@ def test_road_network_policy_is_retained_with_native_source(tmp_path):
     settle.build_routes()
     source=saved(tmp_path,settle,names)
     assert source['settlement']['routing_model']==1
-    assert source['settlement']['road_network_model']==1
+    assert source['settlement']['road_network_model']==2
     assert source['settlement']['road_ends']==[['t1','t2']]

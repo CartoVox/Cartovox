@@ -40,6 +40,12 @@ REALM_SEAT_CEILING = 60
 #: grid, and the shortfall closes geometrically, so a handful is plenty.
 REALM_SEAT_PASSES = 6
 
+#: How much cheaper a generated road makes the ground under it for the roads
+#: laid after it, so the network shares trunks and bridges instead of running
+#: parallel lines a cell apart (on a Quick world 23% of road cells ran beside
+#: another road without joining it).
+ROAD_REUSE = 0.6
+
 #: A held pass is where a road crosses between higher ground. Across the road,
 #: within this reach on both sides, the land must rise at least
 #: :data:`PASS_FLANK_RISE_M` above the crossing; a road's high point on a
@@ -911,11 +917,25 @@ class Settlements:
             pairs = self.held.road_pairs(pairs, roles, pts, removed, vectors=vectors,
                                          radius_km=g.radius_km, max_link_km=cfg.road_max_link_km)
 
-        def rank(a, b):
-            if a >= major_count or b >= major_count:
-                return "track"
-            prime = (a < len(self.civ.cradles)) + (b < len(self.civ.cradles))
-            return "trunk" if prime == 2 else "spur" if prime == 1 else "track"
+        # Roads share their ground: a road already built is cheaper to travel
+        # than the country beside it (ROAD_REUSE), so a later road between
+        # nearby places joins it rather than running alongside, and the
+        # network grows trunks, junctions and shared bridges. The backbone
+        # between the larger places is laid first (their indices lead).
+        travel = cost.copy()
+        router.prepare(travel)
+        on_road = np.zeros(cost.shape, dtype=bool)
+        pair_index = []
+
+        def lay(path, a, b, change):
+            path = np.asarray(path, dtype=int)
+            self.roads.append(path)
+            self.road_ends.append([roles[a], roles[b]])
+            self._record_route_edit(change)
+            pair_index.append((a, b))
+            fresh = path[~on_road[path[:, 0], path[:, 1]]]
+            on_road[fresh[:, 0], fresh[:, 1]] = True
+            router.lower(travel, fresh, ROAD_REUSE)
 
         for a, b in pairs:
             seen_pairs.add((a, b))
@@ -923,13 +943,11 @@ class Settlements:
             path = (self.held.road(roles[a], pts[a], roles[b], pts[b])
                     if self.held is not None and change is None else None)
             if path is None:
-                edited_cost = self._edited_route_cost(cost, change, 1, pts[a], pts[b], ground)
+                edited_cost = (travel if change is None else
+                               self._edited_route_cost(travel, change, 1, pts[a], pts[b], ground))
                 path = router.solve(edited_cost, pts[a], pts[b])
             if path and len(path) > 1:
-                self.roads.append(np.asarray(path, dtype=int))
-                self.road_ends.append([roles[a], roles[b]])
-                self._record_route_edit(change)
-                self.road_class.append(rank(a, b))
+                lay(path, a, b, change)
         # A road the author kept joins its two places even when they are no
         # longer among each other's nearest neighbours or within the usual
         # reach: it was a road, and the author asked for it to stay one.
@@ -948,14 +966,31 @@ class Settlements:
             seen_pairs.add((a, b))
             path = router.solve(self._kept_route_cost(cost, change, ground), pts[a], pts[b])
             if path and len(path) > 1:
-                self.roads.append(np.asarray(path, dtype=int))
-                self.road_ends.append([roles[a], roles[b]])
-                self._record_route_edit(change)
-                self.road_class.append(rank(a, b))
+                lay(path, a, b, change)
+        self.road_class = self._traffic_ranks(nodes, pair_index)
         if self.held is not None:
             # A local rebuild: every road keeps its number (world/local_peoples.py).
             self.held.number_roads(self)
         return self.roads
+
+    def _traffic_ranks(self, nodes, pair_index):
+        """Each generated road's rank by the traffic its places send along
+        it (world/road_network.traffic)."""
+        from .road_network import ranks_by_traffic, traffic
+        from .settlement_context import DESIGN_POPULATION
+        tiers = (["Capital"] * len(self.civ.cradles)
+                 + ["Regional centre"] * len(self.civ.secondary)
+                 + ["Town"] * (len(nodes) - len(self.civ.cradles) - len(self.civ.secondary)))
+        weights = [float(node.get("population") or DESIGN_POPULATION[tier])
+                   for node, tier in zip(nodes, tiers)]
+        xyz = self.g.xyz
+        lengths = []
+        for path in self.roads:
+            vectors = xyz[path[:, 0], path[:, 1]]
+            dots = np.einsum("ij,ij->i", vectors[1:], vectors[:-1])
+            lengths.append(float(np.arccos(np.clip(dots, -1.0, 1.0)).sum() * self.g.radius_km))
+        flow = traffic(pair_index, lengths, weights)
+        return ranks_by_traffic(flow)
 
     # ------------------------------------------------------------------
 

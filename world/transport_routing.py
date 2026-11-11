@@ -117,6 +117,21 @@ class NativeRouter:
                 distance = self.vertical if dr else self.horizontal[row]
             yield rr, cc, float(distance)
 
+    def lower(self, cost, cells, factor):
+        """Make ``cells`` of the prepared ``cost`` cheaper by ``factor``, in
+        place, keeping the search's lower bound true: a road already built
+        is cheaper to travel than the ground it crosses."""
+        cost = self.prepare(cost)
+        cells = np.asarray(cells, dtype=int).reshape(-1, 2)
+        if not len(cells):
+            return cost
+        rows, cols = cells[:, 0], cells[:, 1]
+        cost[rows, cols] *= factor
+        open_cells = self.mask[rows, cols]
+        if open_cells.any():
+            self._minimum_cost = min(self._minimum_cost, float(cost[rows, cols][open_cells].min()))
+        return cost
+
     #: Paths an earlier build found on its own field (:class:`SolveMemo`).
     memo = None
 
