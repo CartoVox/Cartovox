@@ -140,3 +140,14 @@ def test_a_saved_world_route_refuses_nonsense_and_no_ops(tmp_path):
     assert bad.status == 400
     same = post_generated_lore("world_x", str(world), {"mode": "none"}, {})
     assert same.status == 409 and same.body["reason"] == "unchanged"
+
+
+def test_measurements_said_with_about_are_rounded_to_what_the_model_knows():
+    """"about 1,601 mm of rain" claimed a one-cell climate's precision;
+    prose that says "about" keeps two significant figures."""
+    from world.lore import about
+    assert about(1601) == "1,600"
+    assert about(931.4) == "930"
+    assert about(12_345) == "12,000"
+    assert about(88) == "88"
+    assert about(None) == "0"

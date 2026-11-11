@@ -159,7 +159,21 @@ def sea_words(shore: Optional[float], unknown: str = "at an unrecorded distance 
         return unknown
     if shore <= 0.0:
         return "on the coast"
-    return f"about {round(shore):,} km from the coast"
+    return f"about {about(shore)} km from the coast"
+
+
+def about(value: Any) -> str:
+    """A measurement said with "about": two significant figures, grouped.
+
+    "about 1,601 mm" claims a precision a one-cell climate does not have;
+    "about 1,600 mm" says what the model knows. Values under 100 keep their
+    whole number, since rounding 88 mm to 90 hides nothing worth hiding.
+    """
+    number = round(float(value or 0))
+    if abs(number) >= 100:
+        step = 10 ** (len(str(abs(number))) - 2)
+        number = int(round(number / step) * step)
+    return f"{number:,}"
 
 
 def to_the_sea(place: Dict[str, Any]) -> str:
@@ -472,16 +486,16 @@ class LoreForge:
             if is_coastal(cradle):
                 # A port or near the sea's edge; how near, said as it is.
                 sit = (f"on the coast at {where}" if shore is None or shore <= 0.0 else
-                       f"near the coast at {where}, about {round(shore):,} km from the shore")
+                       f"near the coast at {where}, about {about(shore)} km from the shore")
             elif elev > 1200:
-                sit = f"in the highlands at {where}, {elev:.0f} m above the sea"
+                sit = f"in the highlands at {where}, {round(elev):,} m above the sea"
             else:
                 sit = f"inland at {where}"
             para = (
                 f"{people[0].upper() + people[1:]} are centred on [[{city}]], "
                 f"{KIND_LABEL.get(kind, 'a settled people')} {sit}. "
                 f"The ground around the hearth is {biome.lower()}, "
-                f"with about {precip:.0f} mm of rain a year. "
+                f"with about {about(precip)} mm of rain a year. "
                 f"What they wear, eat and build is yours to write."
             )
             cultures.append({
@@ -1014,13 +1028,13 @@ class LoreForge:
             # Measured to the river's course, a capital can stand on it.
             river_fact = (
                 (f"{realm.get('capital')} stands on {river['name']}" if not river['distance_km'] else
-                 f"{river['name']} lies about {river['distance_km']:,} km from "
+                 f"{river['name']} lies about {about(river['distance_km'])} km from "
                  f"{realm.get('capital')}") if river else
                 "no named river lies within the local-feature radius")
             shore = shore_km(pressure)
             coast_fact = (
                 "the capital stands on the coast" if shore is not None and shore <= 0.0 else
-                f"the coast is about {round(shore):,} km from the capital"
+                f"the coast is about {about(shore)} km from the capital"
                 if shore is not None else
                 "the capital's coast distance is not recorded")
             frontier_fact = (f"{len(realm.get('neighbours') or [])} mapped neighbouring realms; "
@@ -1230,7 +1244,7 @@ class LoreForge:
                 "participants": [first["name"]],
                 "location": first["capital"],
                 "cause": (
-                    f"The saved site is a {settlement}, with about {rainfall:,} "
+                    f"The saved site is a {settlement}, with about {about(rainfall)} "
                     f"mm of annual rain, {sea_words(shore)}."),
                 "result": (
                     "If accepted, the site becomes an early chronological anchor."),
@@ -1469,18 +1483,18 @@ class LoreForge:
                 # no water feature above.
                 water_relation = (f"; it stands on {water_feature['name']}" + (
                     ", on the coast" if shore <= 0.0
-                    else f", and the coast is about {round(shore):,} km away"))
+                    else f", and the coast is about {about(shore)} km away"))
             elif water_feature is not None:
                 water_relation = (
                     f"; {water_feature['name']} lies about "
                     f"{round(_distance_km(water_feature)):,} km away, nearer than "
-                    f"the coast at about {round(shore):,} km")
+                    f"the coast at about {about(shore)} km")
             elif shore is None:
                 water_relation = " and its distance from the coast is not recorded"
             elif shore <= 0.0:
                 water_relation = " and it stands on the coast"
             else:
-                water_relation = f" and the coast is about {round(shore):,} km away"
+                water_relation = f" and the coast is about {about(shore)} km away"
             water_evidence = [
                 {"label": "Annual rainfall", "value": f"{rainfall:,} mm/year",
                  "source": "realm.pressures.annual_rainfall_mm"},
@@ -1497,7 +1511,7 @@ class LoreForge:
             add(
                 "water",
                 f"Who decides how water is shared around {capital}, and what remains outside that authority?",
-                (f"The saved climate at {capital} records about {rainfall:,} mm of rain each year"
+                (f"The saved climate at {capital} records about {about(rainfall)} mm of rain each year"
                  f"{water_relation}. The social rule is not authored."),
                 ["climate", "water"], water_evidence, capital_focus,
                 [str((water_feature or {}).get("id") or "")])
@@ -1587,7 +1601,7 @@ class LoreForge:
                 add(
                     "power",
                     f"What relationship, if any, does {realm_name} choose with {place_name}?",
-                    (f"{place_name} lies about {distance:,} km from {capital}. Its presence is mapped;"
+                    (f"{place_name} lies about {about(distance)} km from {capital}. Its presence is mapped;"
                      " ownership, access, and meaning remain open."),
                     ["places_of_power", "travel"], evidence, place_focus,
                     [place_id])
@@ -1669,7 +1683,7 @@ class LoreForge:
             rainfall = round(float(pressure.get("annual_rainfall_mm") or 0))
             climate_detail = f"a {settlement}"
             if rainfall:
-                climate_detail += f" receiving about {rainfall:,} mm of rain each year"
+                climate_detail += f" receiving about {about(rainfall)} mm of rain each year"
             question = (
                 f"Who controls the land and water around {realm['capital']}, and "
                 "what obligation could make that control change hands?")
@@ -1737,7 +1751,7 @@ class LoreForge:
                         + (f" from [[{source_name}]]" if source_name else "")
                         + ". "
                         f"[[{realm['capital']}]], the nearest promoted capital, lies "
-                        f"about {distance:,} km from its mapped center."),
+                        f"about {about(distance)} km from its mapped center."),
                     factions=f"[[{realm['name']}]]",
                     location=place_name,
                     chain=(
@@ -1752,7 +1766,7 @@ class LoreForge:
                                 "places_of_power.kind + physical_consequence"),
                             self._story_chain(
                                 realm["capital"],
-                                f"nearest promoted capital, about {distance:,} km away",
+                                f"nearest promoted capital, about {about(distance)} km away",
                                 "realm.provenance.seat + places_of_power.location"),
                         ]),
                     question=question,
@@ -1807,7 +1821,7 @@ class LoreForge:
                     synopsis=(
                         f"[[{place_name}]] persists where there is {consequence}. "
                         f"[[{realm['capital']}]] is the nearest promoted capital, "
-                        f"about {distance:,} km away."),
+                        f"about {about(distance)} km away."),
                     factions=f"[[{realm['name']}]]",
                     location=place_name,
                     chain=[
@@ -1819,7 +1833,7 @@ class LoreForge:
                             "places_of_power.system.physical_consequence"),
                         self._story_chain(
                             realm["capital"],
-                            f"nearest promoted capital, about {distance:,} km away",
+                            f"nearest promoted capital, about {about(distance)} km away",
                             "realm.provenance.seat + places_of_power.location"),
                     ],
                     question=question,
