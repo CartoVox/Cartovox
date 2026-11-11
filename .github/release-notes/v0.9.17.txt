@@ -1180,6 +1180,32 @@ This note grows as the work lands.
 - Summit names are listed in the Naming studio with the other names: rename
   them, write your own, name them by meaning or give them a meaning, and the
   World map letters the new name on the peak.
+- A book now has its own language in Style, which follows the app's language
+  unless you pick another. Contents, chapter labels, the headings of the
+  back pages and an omnibus's book labels print in that language in Read,
+  Print/PDF, Word, EPUB, web page and Markdown.
+- The copyright page can start with a standard notice: the copyright line,
+  "all rights reserved", a fiction notice and this edition's date, all in
+  the book's language, followed by your own lines.
+- Two new paperback running heads put the author on left-hand pages and the
+  title or the chapter on right-hand pages, in Print/PDF and Word. The
+  Paperback export preset uses the chapter one.
+- A saved collection or Outline filter now also narrows the Plotlines grid
+  and the Timeline, not just the chapter cards.
+- A book can follow another book in a series (World panel, Character facts).
+  It opens with the character facts the earlier book ends with, and an
+  omnibus treats its books as one series.
+- An optional Dramatis personae page after the chapters lists each
+  character's facts as they stand at the end of the book, in every export
+  and in Read.
+- Checks now flags a scene that gives a character a fact before it holds or
+  after it has changed, such as "Queen Ilse" three chapters before her
+  crowning.
+- A Session log in the Chapter panel shows the last fortnight's words for
+  each book, a writing streak across every book, the words written this
+  sitting and a chart of the hours you write in.
+- Full screen (Ctrl/Cmd+Shift+Enter) shows only the page over the whole
+  window. Escape or the corner button takes you back.
 
 ## Campaigns and the tabletop
 
