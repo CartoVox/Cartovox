@@ -516,7 +516,7 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                 from world import render_studio
                 from world.vtt_export import every_floor
 
-                def picture(level):
+                def picture(level: int) -> bytes:
                     options = {key: value for key, value in settings.items() if key != "resolution"}
                     options["appearance"] = {**appearance, "scene": {**appearance["scene"], "level": level}}
                     with tempfile.TemporaryDirectory(prefix="cartovox-floor-") as scratch:
