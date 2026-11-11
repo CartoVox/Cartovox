@@ -429,6 +429,8 @@
       let failure = '';
       let savedOnce = false;
       let autosaveTimer = null;
+      /* The entry whose earlier versions are open, and what was read. */
+      let history = { key: '', versions: [] };
       const setTimer = context.setTimeout || ((callback, delay) => globalThis.setTimeout(callback, delay));
       const clearTimer = context.clearTimeout || (handle => { if (handle) globalThis.clearTimeout(handle); });
       let initialized = false;
@@ -525,12 +527,126 @@
             <h2>${escapeHtml(entry.name)}</h2>
             <span class="bulk-describe-kind">${escapeHtml(
               entry.subtitle || kindLabel(entry.bucket))}</span>
+            <button type="button" class="btn btn-ghost btn-sm bulk-describe-history-toggle"
+                    data-describe-history="${escapeHtml(entry.bucket + KEY_SEP + entry.id)}"
+                    aria-expanded="${history.key === entry.bucket + KEY_SEP + entry.id}"
+                    aria-label="Earlier versions of ${escapeHtml(entry.name)}"
+                    data-i18n="Earlier versions">Earlier versions</button>
           </header>
+          ${history.key === entry.bucket + KEY_SEP + entry.id ? historyHtml(entry) : ''}
           ${entry.question
             ? `<p class="bulk-describe-question">${escapeHtml(entry.question)}</p>` : ''}
           <div class="bulk-describe-fields">${
             entry.fields.map(field => fieldHtml(entry, field)).join('')}</div>
         </section>`;
+      }
+
+      /* Earlier versions of one entry, as the world's revisions kept them
+         (world/lore_entry_history.py): each one the author can put back. */
+      function stamp(seconds) {
+        if (!Number.isFinite(seconds)) return '';
+        try {
+          return new Date(seconds * 1000).toLocaleString(undefined,
+            { dateStyle: 'medium', timeStyle: 'short' });
+        } catch (_error) {
+          return new Date(seconds * 1000).toISOString();
+        }
+      }
+
+      function versionHtml(entry, version, index) {
+        const rows = (FIELDS[entry.bucket] || [])
+          .map(field => ({ label: field.label, value: valueAt(version.value || {}, field.key) }))
+          .filter(row => row.value);
+        const body = rows.length
+          ? `<dl>${rows.map(row => `<dt>${escapeHtml(row.label)}</dt><dd>${escapeHtml(row.value)}</dd>`).join('')}</dl>`
+          : `<p class="side-note" data-i18n="None of your words: the world’s own.">None of your words: the world’s own.</p>`;
+        return `<li class="bulk-describe-version${version.current ? ' is-current' : ''}">
+          <header>
+            <span>${escapeHtml(stamp(version.saved_at))}</span>
+            ${version.current
+              ? `<span class="bulk-describe-status" data-i18n="Current">Current</span>`
+              : `<button type="button" class="btn btn-ghost btn-sm" data-describe-restore="${index}"
+                   ${busy ? 'disabled' : ''} data-i18n="Restore this version">Restore this version</button>`}
+          </header>
+          ${body}
+        </li>`;
+      }
+
+      function historyHtml(entry) {
+        let body;
+        if (history.loading) body = `<p class="side-note" data-i18n="Reading earlier versions…">Reading earlier versions…</p>`;
+        else if (history.error) body = `<p class="side-note">${escapeHtml(history.error)}</p>`;
+        else if (history.versions.length < 2 && !history.versions.some(row => !row.current)) {
+          body = `<p class="side-note" data-i18n="No earlier versions yet. Each save keeps one.">No earlier versions yet. Each save keeps one.</p>`;
+        } else {
+          body = `<ol class="bulk-describe-versions">${
+            history.versions.map((version, index) => versionHtml(entry, version, index)).join('')}</ol>`;
+        }
+        return `<div class="bulk-describe-history" role="region"
+                     aria-label="Earlier versions of ${escapeHtml(entry.name)}">${body}</div>`;
+      }
+
+      async function toggleHistory(key) {
+        if (history.key === key) {
+          history = { key: '', versions: [] };
+          render();
+          return;
+        }
+        const parsed = parseKey(`${key}${KEY_SEP}x`);
+        const worldId = state.activeWorldId;
+        if (!parsed || !worldId) return;
+        history = { key, loading: true, versions: [] };
+        render();
+        try {
+          const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/lore_entry_history?bucket=${
+            encodeURIComponent(parsed.bucket)}&id=${encodeURIComponent(parsed.id)}`);
+          const body = await response.json();
+          if (!response.ok) throw new Error(body.error || 'The earlier versions could not be read');
+          if (history.key !== key || state.activeWorldId !== worldId) return;
+          history = { key, versions: Array.isArray(body.versions) ? body.versions : [] };
+        } catch (error) {
+          if (history.key === key) history = { key, versions: [], error: error.message };
+        }
+        render();
+      }
+
+      /* Restoring is one canon save of the entry as it was, so Undo takes it
+         back. Pending edits to that entry give way to the version chosen. */
+      async function restoreVersion(index) {
+        const version = history.versions[index];
+        const parsed = parseKey(`${history.key}${KEY_SEP}x`);
+        const worldId = state.activeWorldId;
+        if (!version || !parsed || !worldId || busy) return;
+        const prefix = history.key + KEY_SEP;
+        for (const key of [...edits.keys()]) if (key.startsWith(prefix)) edits.delete(key);
+        const path = parsed.bucket === 'eras' ? ['timeline', 'eras', parsed.id]
+          : parsed.bucket === 'trade' ? ['trade'] : [parsed.bucket, parsed.id];
+        const name = entryName(parsed);
+        busy = true;
+        syncBar();
+        try {
+          await Helpers.updateLoreOverrides({ fetch: request, label: `restoring an earlier ${name}` }, worldId,
+            held => {
+              let at = held;
+              for (const step of path.slice(0, -1)) {
+                if (!at[step] || typeof at[step] !== 'object') at[step] = {};
+                at = at[step];
+              }
+              const leaf = path.at(-1);
+              if (version.value && typeof version.value === 'object') at[leaf] = Helpers.cloneJson(version.value);
+              else delete at[leaf];
+              return held;
+            });
+          savedOnce = true;
+          history = { key: '', versions: [] };
+          await context.refreshWorldData?.();
+          announce('completed', say('Earlier version restored'), say('Undo canon edit takes it back.'));
+        } catch (error) {
+          announce('failed', say('That version was not restored'), error.message, '');
+        } finally {
+          busy = false;
+          if (showing()) render();
+        }
       }
 
       function render() {
@@ -802,6 +918,10 @@
       }
 
       function onClick(event) {
+        const toggle = event.target?.closest?.('[data-describe-history]');
+        if (toggle) { toggleHistory(toggle.dataset.describeHistory); return; }
+        const restore = event.target?.closest?.('[data-describe-restore]');
+        if (restore) { restoreVersion(Number(restore.dataset.describeRestore)); return; }
         const insert = event.target?.closest?.('[data-describe-insert-name]');
         if (insert && !busy) {
           const input = insert.closest('[data-describe-row]')?.querySelector('[data-describe-field]');

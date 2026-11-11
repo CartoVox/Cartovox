@@ -513,6 +513,7 @@
     "GET /api/worlds/{world_id}/lineages": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/lore-detail": {"service": "world.lore", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/lore-map": {"service": "world.lore_map", "side_effect": "derived-artifact-write"},
+    "GET /api/worlds/{world_id}/lore_entry_history": {"service": "world.lore", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/lore_overrides": {"service": "world.lore_override", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/manuscript": {"service": "world.manuscript", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/manuscript/book-paths": {"service": "world.manuscript", "side_effect": "read-only"},

@@ -3104,6 +3104,24 @@ body.cmdk-open .ui-tip { display: none; }
   border-color: var(--accent-line, var(--line-strong));
 }
 #app .bulk-describe-overflow { margin: var(--space-3) 0 0; color: var(--ink-3); font-size: var(--text-base); }
+#app .bulk-describe-history-toggle { margin-left: auto; }
+#app .bulk-describe-history {
+  margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-panel);
+}
+#app .bulk-describe-versions { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+#app .bulk-describe-version { padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+#app .bulk-describe-version:last-child { padding-bottom: 0; border-bottom: 0; }
+#app .bulk-describe-version > header {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
+  color: var(--ink-2); font-size: var(--text-sm);
+}
+#app .bulk-describe-version dl {
+  display: grid; grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3); margin: var(--space-1) 0 0; font-size: var(--text-sm);
+}
+#app .bulk-describe-version dt { color: var(--ink-3); }
+#app .bulk-describe-version dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 }
 
 @layer overrides {

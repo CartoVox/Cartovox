@@ -733,6 +733,20 @@ def get_lore_overrides(_world_id: str, world_dir: str, _query: Query,
         return unreadable_project_file(exc)
 
 
+def get_lore_entry_history(_world_id: str, world_dir: str, query: Query,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    """Earlier versions of what the author wrote for one entry
+    (world/lore_entry_history.py), for the Describe sheet's History."""
+    from world.lore_entry_history import entry_history
+
+    bucket = str((query.get("bucket") or [""])[0])
+    entry_id = str((query.get("id") or [""])[0])
+    try:
+        return JsonResponse(entry_history(world_dir, bucket, entry_id))
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_names(_world_id: str, world_dir: str, _query: Query,
               _params: Mapping[str, str]) -> JsonResponse:
     from world.naming import load_name_choices, names_revision
