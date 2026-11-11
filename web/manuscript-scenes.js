@@ -663,7 +663,7 @@
               <span class="manuscript-chapter-index">${chapterIndex + 1}</span>
               <strong>${escapeHtml(row.title)}</strong>
             </button>
-            <span class="ms-outline-chapter-meta">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${escapeHtml(formatWords(words))}${row.pov ? ` · ${escapeHtml(row.pov)}` : ''}</span>
+            <span class="ms-outline-chapter-meta" data-status="${escapeHtml(row.status)}">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${escapeHtml(formatWords(words))}${row.pov ? ` · ${escapeHtml(row.pov)}` : ''}</span>
           </header>
           <textarea class="ms-outline-note ms-outline-synopsis" rows="2" maxlength="4000" data-outline-synopsis="${escapeHtml(row.file)}" aria-label="Synopsis" placeholder="What changes in this chapter?" data-i18n-attrs="aria-label placeholder">${escapeHtml(row.synopsis || '')}</textarea>
           <ol class="ms-outline-scenes">${sceneCards || '<li class="ms-outline-empty">No text yet.</li>'}</ol>

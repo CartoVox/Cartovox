@@ -631,10 +631,11 @@
       const book = currentBook();
       const bookWords = el(ids.bookWords);
       if (bookWords) {
+        // The book's own target (Plan → Book target) wins over the sum of
+        // its chapters' targets.
+        const target = Number(book?.goals?.book_words || book?.target_words || 0);
         bookWords.textContent = book
-          ? (book.target_words
-            ? `${formatWords(book.words)} of ${Number(book.target_words).toLocaleString()}`
-            : formatWords(book.words))
+          ? (target ? `${formatWords(book.words)} of ${target.toLocaleString()}` : formatWords(book.words))
           : '';
       }
       for (const id of [ids.renameBook, ids.deleteBook, ids.newChapter, ids.export]) {
@@ -678,7 +679,7 @@
             title="${inOther ? 'Open beside the chapter you are writing; click to write in it' : 'Drag to reorder, or Alt+Up / Alt+Down'}">
           <span class="manuscript-chapter-index">${index + 1}</span>
           <span class="manuscript-chapter-title">${escapeHtml(row.title)}</span>
-          <span class="manuscript-chapter-meta">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${formatWords(words)}${inOther ? ' · beside' : ''}</span>
+          <span class="manuscript-chapter-meta" data-status="${escapeHtml(row.status)}">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${formatWords(words)}${inOther ? ' · beside' : ''}</span>
           ${(hub.chapterPlaceholders?.(row) || []).length ? `<span class="ms-placeholder-badge" title="Unfinished details in this chapter" data-i18n-attrs="title">${hub.chapterPlaceholders(row).length} to revisit</span>` : ''}
           ${labels.length ? `<span class="manuscript-labels">${labels.map(label => `<span class="manuscript-label">${escapeHtml(label)}</span>`).join('')}</span>` : ''}
           ${target ? `<span class="manuscript-progress" aria-label="${progress}% of target"><span style="width:${progress}%"></span></span>` : ''}

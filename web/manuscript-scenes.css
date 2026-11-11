@@ -60,6 +60,13 @@
 .ms-outline-chapter-open { display: inline-flex; align-items: baseline; gap: var(--space-2); border: 0; background: transparent; color: var(--ink); font: 600 var(--text-lg)/1.3 var(--display); cursor: pointer; padding: 0; }
 .ms-outline-chapter-open:hover strong { color: var(--accent); }
 .ms-outline-chapter-meta { color: var(--ink-3); font-size: var(--text-sm); }
+/* A chapter's status as a coloured pip before its name, in the binder and
+   the Outline, so a book's progress reads at a glance: outline, draft,
+   revising, done. */
+.manuscript-chapter-meta[data-status]::before, .ms-outline-chapter-meta[data-status]::before { content: ""; display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.4em; border-radius: 50%; background: var(--ink-3); vertical-align: 0.08em; }
+[data-status="draft"].manuscript-chapter-meta::before, [data-status="draft"].ms-outline-chapter-meta::before { background: var(--info); }
+[data-status="revising"].manuscript-chapter-meta::before, [data-status="revising"].ms-outline-chapter-meta::before { background: var(--warning); }
+[data-status="done"].manuscript-chapter-meta::before, [data-status="done"].ms-outline-chapter-meta::before { background: var(--success); }
 .ms-outline-scenes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-2); }
 /* Cards are index cards: the head opens the scene, the summary under it is
    a field on the card that saves when the author leaves it. */
