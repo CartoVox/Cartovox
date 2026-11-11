@@ -497,12 +497,6 @@ def _stale_lore(world_dir: str, body: Body,
 
 def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
                          _params: Mapping[str, str]) -> JsonResponse:
-    from world.lore_override import (
-        get_lore_overrides, lore_overrides_revision, reapply_to_world,
-        save_lore_overrides,
-    )
-    from world.manager import invalidate_search_index, lore_changes
-
     overrides = body.get("overrides")
     # A whole-document save over a file that cannot be read would replace
     # the author's canon with whatever the browser happened to hold. Refuse
@@ -515,6 +509,68 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
         return refused
     if not isinstance(overrides, dict):
         return JsonResponse({"error": "Send the whole overrides document"}, 400)
+    return _save_canon(_world_id, world_dir, overrides)
+
+
+def merge_lore_patch(current: Mapping[str, Any], patch: Mapping[str, Any]) -> dict:
+    """``patch`` folded into ``current`` the way the describe sheet folds it
+    (web/codex-bulk-describe.js merge): bucket, then entry, then field, and
+    one level further for a nested field such as a ruler's."""
+    out = dict(current or {})
+    for bucket, entries in patch.items():
+        if not isinstance(entries, dict):
+            raise ValueError(f"{bucket} must be an object")
+        kept = dict(out.get(bucket) or {})
+        for key, fields in entries.items():
+            if not isinstance(fields, dict):
+                kept[key] = fields
+                continue
+            before = kept.get(key)
+            after = dict(before) if isinstance(before, dict) else {}
+            for field, value in fields.items():
+                if isinstance(value, dict):
+                    prior = after.get(field)
+                    after[field] = {**(prior if isinstance(prior, dict) else {}), **value}
+                else:
+                    after[field] = value
+            kept[key] = after
+        out[bucket] = kept
+    return out
+
+
+def patch_lore_overrides_merge(_world_id: str, world_dir: str, body: Body,
+                               _params: Mapping[str, str]) -> JsonResponse:
+    """Save edits a closing window or a page going away still held.
+
+    Such a page cannot read the overrides, merge and write them back before
+    it is gone, so it sends only its edits and they are merged here into
+    what the project holds, under the same document lock. No revision is
+    named: the edits name their own fields, and merging them onto the
+    newest overrides is what a stale save's retry would have done.
+    """
+    from world.lore_override import get_lore_overrides
+
+    patch = body.get("patch")
+    if not isinstance(patch, dict):
+        return JsonResponse({"error": "Send the edits to merge"}, 400)
+    try:
+        merged = merge_lore_patch(get_lore_overrides(world_dir), patch)
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return _save_canon(_world_id, world_dir, merged)
+
+
+def _save_canon(world_id: str, world_dir: str, overrides: dict) -> JsonResponse:
+    """Write a whole overrides document, apply it to the world and take the
+    canon edit revision; the answer names the revision the next save names."""
+    from world.lore_override import (
+        get_lore_overrides, lore_overrides_revision, reapply_to_world,
+        save_lore_overrides,
+    )
+    from world.manager import invalidate_search_index, lore_changes
+
     name_before = (load_manifest(world_dir) or {}).get("name")
     try:
         save_lore_overrides(world_dir, overrides)
@@ -535,7 +591,7 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
     # "Rename the whole world" is a canon edit; the folder follows the name.
     return _saved(_follow_name(
-        _world_id, world_dir, name_before,
+        world_id, world_dir, name_before,
         {"overrides": saved, "revision": revision, "lore_changes": changes,
          "incomplete": incomplete}))
 
@@ -798,6 +854,8 @@ WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/lexicon", "lexicon", patch_lexicon),
     _world_route("/api/worlds/{world_id}/lore_overrides", "lore_overrides",
                  patch_lore_overrides),
+    _world_route("/api/worlds/{world_id}/lore_overrides/merge", "lore_overrides/merge",
+                 patch_lore_overrides_merge),
     _world_route("/api/worlds/{world_id}/nation-colour", "nation-colour",
                  patch_nation_colour),
     _world_route("/api/worlds/{world_id}/nation-powers", "nation-powers",

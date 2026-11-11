@@ -54,6 +54,12 @@ from __future__ import annotations
 # and broke apart (world/geologic_history_eras.py cycle_supercontinents),
 # for the cycle's story. No route is added, renamed or removed.
 
+# Delta V16 lore saved on close: one route is added, PATCH
+# lore_overrides/merge. A closing desktop window or a page going away sends
+# Describe everything's waiting edits as a patch, and the server merges them
+# into the overrides it holds (no revision named) and saves as PATCH
+# lore_overrides does. Nothing is renamed or removed.
+
 # Delta V16 world record: GET /api/worlds/<id> stops sending its lore twice
 # (summary.lore is gone; `lore` stays) and the summary sections no client
 # reads (world/manager.py RECORD_OMITS_SUMMARY); summary.simulation_health

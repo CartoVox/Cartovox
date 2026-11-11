@@ -36,6 +36,8 @@
        world), so a save at every pause in a sentence would fill the disk
        with near-identical revisions. */
     const AUTOSAVE_MS = 20000;
+    /* The largest body a browser lets a request carry past its page. */
+    const KEEPALIVE_LIMIT = 60000;
     /* Separates bucket, entity and field in one DOM-safe key. Lore ids are
        `realm_1`-shaped and names are words, so neither contains it. */
     const KEY_SEP = '|';
@@ -1016,7 +1018,48 @@
         listen(target, 'focusout', event => {
           if (event.target?.closest?.('[data-describe-field]') && edits.size) apply({ quiet: true });
         });
+        // A page put away saves as a pause does; a page going away cannot
+        // wait for that read-merge-write, so it sends its words in one.
+        listen(doc, 'visibilitychange', () => {
+          if (doc.visibilityState === 'hidden' && edits.size) apply({ quiet: true });
+        });
+        listen(doc.defaultView, 'pagehide', () => { flush(); });
         return controller;
+      }
+
+      /* Save what is waiting now: the window is closing or the page is going
+         away. One request carries only the edits and the server merges them
+         into the overrides it holds (PATCH lore_overrides/merge), so there
+         is no read first, and `keepalive` lets it outlive the page. The
+         desktop close waits for the answer (desktop/launcher.py). True when
+         nothing is left unsaved. */
+      async function flush() {
+        if (!edits.size) return true;
+        const worldId = editsWorld || state.activeWorldId;
+        if (!worldId) return true;
+        clearTimer(autosaveTimer);
+        autosaveTimer = null;
+        const sent = new Map(edits);
+        const body = JSON.stringify({ patch: plan(sent) });
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/lore_overrides/merge`, {
+              method: 'PATCH',
+              // A browser refuses a keepalive body over 64 KB; a larger one
+              // still goes, and the desktop close waits for it.
+              keepalive: body.length < KEEPALIVE_LIMIT,
+              headers: { 'Content-Type': 'application/json' },
+              body,
+            });
+          if (!response.ok) return false;
+        } catch (error) {
+          return false;
+        }
+        for (const [key, value] of sent) {
+          if (edits.get(key) === value) edits.delete(key);
+        }
+        if (!edits.size) editsWorld = null;
+        return !edits.size;
       }
 
       function dispose() {
@@ -1030,7 +1073,7 @@
       }
 
       const controller = Object.freeze({
-        init, dispose, render, apply, revert, focus, reset,
+        init, dispose, render, apply, flush, revert, focus, reset,
         pendingCount: () => edits.size,
         isInitialized: () => initialized,
       });

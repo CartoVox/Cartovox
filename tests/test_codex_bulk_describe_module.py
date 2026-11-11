@@ -455,7 +455,7 @@ def _run_async(script):
         const fetch = async (url, options = {{}}) => {{
           if (options.method === 'PATCH') {{
             const body = JSON.parse(options.body);
-            sent.push({{ url, overrides: body.overrides }});
+            sent.push({{ url, overrides: body.overrides, patch: body.patch, keepalive: Boolean(options.keepalive) }});
             if (release === null) await new Promise(done => {{ release = done; }});
             return {{ ok: true, status: 200, json: async () => ({{ overrides: body.overrides, revision: 'r2' }}) }};
           }}
@@ -468,7 +468,8 @@ def _run_async(script):
         const host = {{ innerHTML: '', addEventListener: (type, fn) => {{ handlers[type] = fn; }},
                        querySelector: () => null, querySelectorAll: () => [], contains: () => false }};
         const state = {{ activeWorldId: 'w1', activeWorldData: {{ lore }} }};
-        const controller = sheet.create({{ document: {{ activeElement: null }}, state, fetch,
+        const page = {{ addEventListener: (type, fn) => {{ handlers["page:" + type] = fn; }} }};
+        const controller = sheet.create({{ document: {{ activeElement: null, defaultView: page }}, state, fetch,
           host: () => host, setTimeout: fn => {{ timers.push(fn); return timers.length; }},
           clearTimeout: () => {{}}, refreshWorldData: async () => {{}} }});
         controller.init();
@@ -516,6 +517,30 @@ def test_edits_left_in_another_world_are_saved_into_that_world():
     """)
     assert out["urls"] == ["/api/worlds/w1/lore_overrides"]
     assert out["pending"] == 0
+
+
+def test_words_still_waiting_when_the_page_goes_away_are_sent_in_one_request():
+    """Before the 20-second pause, closing the tab or the window lost them.
+    A page going away cannot read, merge and write; it sends its edits for
+    the server to merge, kept alive past the page, and the desktop close
+    awaits the same flush."""
+    out = _run_async("""
+        release = () => {};
+        type('realms|realm_1|motto', 'Salt');
+        handlers['page:pagehide']();
+        for (let i = 0; i < 3; i += 1) await settle();
+        const left = controller.pendingCount();
+        type('religions|religion_1|name', 'The Ebb');
+        const closed = await controller.flush();
+        const empty = await controller.flush();
+        return { sent, left, closed, empty, pending: controller.pendingCount() };
+    """)
+    assert [row["url"] for row in out["sent"]] == ["/api/worlds/w1/lore_overrides/merge"] * 2
+    assert all(row["keepalive"] for row in out["sent"])
+    assert out["sent"][0]["patch"] == {"realms": {"realm_1": {"motto": "Salt"}}}
+    assert out["sent"][1]["patch"] == {"renames": {"religions": {"religion_1": "The Ebb"}}}
+    assert out["left"] == 0 and out["pending"] == 0
+    assert out["closed"] is True and out["empty"] is True
 
 
 def test_a_faith_starts_with_a_name_box_saved_as_a_rename():

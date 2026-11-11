@@ -412,8 +412,10 @@ const lexiconDomain = workspaceAssets.defer('world', () => appActions.composeLex
 
 /* The other half of "rename/redescribe": the prose of every realm, culture,
    faith and place of power, including the fields the generator left blank on
-   purpose. Writes the per-entity override buckets the canon engine merges. */
-const codexBulkDescribeDomain = workspaceAssets.defer('world', () => appActions.composeCodexBulkDescribeDomain());
+   purpose. Writes the per-entity override buckets the canon engine merges.
+   A sheet never loaded has nothing to save when the window closes. */
+const codexBulkDescribeDomain = workspaceAssets.defer('world', () => appActions.composeCodexBulkDescribeDomain(),
+  { flush: () => Promise.resolve(true) });
 
 /* Your lore: the author's imported and written lore by category and by what
    it applies to -- the whole world, some of its entries, or the map. */

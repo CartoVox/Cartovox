@@ -655,6 +655,7 @@
     "PATCH /api/worlds/{world_id}/hotspots": {"service": "world.world_hotspots", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/lexicon": {"service": "world.lexicon", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/lore_overrides": {"service": "world.lore_override", "side_effect": "local-project-mutation"},
+    "PATCH /api/worlds/{world_id}/lore_overrides/merge": {"service": "world.lore_override", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/manuscript": {"service": "world.manuscript", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/map-measurements": {"service": "world.map_measurements", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/names": {"service": "world.names", "side_effect": "local-project-mutation"},

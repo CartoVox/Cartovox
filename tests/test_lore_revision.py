@@ -190,3 +190,34 @@ def test_the_realm_roster_names_its_revision_too(tmp_path):
         fresh = post({"brief": {"realms": []}, "revision": read.body["revision"]})
     assert fresh.status == 200 and fresh.body["saved"] is True
     save.assert_called_once()
+
+
+def test_a_closing_page_merges_its_edits_into_the_newest_lore(tmp_path):
+    """A page going away sends only what it held, with no revision: it is
+    merged into what the project holds now, so nothing saved meanwhile in
+    another window is lost and nothing it typed is either."""
+    world = _world(tmp_path)
+    save_lore_overrides(str(world), {
+        "renames": {"world": "Kept", "religions": {"religion_2": "The Tide"}},
+        "realms": {"realm_1": {"motto": "Salt", "ruler": {"name": "Ana", "title": "Queen"}}},
+        "timeline": {"eras": {"The Long Peace": {"summary": "Quiet"}}},
+    })
+    patch_body = {"patch": {
+        "renames": {"religions": {"religion_1": "The Ebb"}},
+        "realms": {"realm_1": {"history": "Long.", "ruler": {"personality": "Patient."}}},
+        "timeline": {"eras": {"The Long Peace": {"summary": "Not so quiet"}}},
+        "trade": {"currency_system": "salt"},
+    }}
+    with _quiet_reapply():
+        saved = _patch(tmp_path, "lore_overrides/merge", patch_body)
+        refused = _patch(tmp_path, "lore_overrides/merge", {"patch": {"realms": "no"}})
+    assert saved.status == 200 and saved.body["revision"] == lore_overrides_revision(str(world))
+    on_disk = json.loads((world / "lore_overrides.json").read_text())
+    assert on_disk["renames"]["world"] == "Kept"
+    assert on_disk["renames"]["religions"] == {"religion_2": "The Tide", "religion_1": "The Ebb"}
+    assert on_disk["realms"]["realm_1"] == {
+        "motto": "Salt", "history": "Long.",
+        "ruler": {"name": "Ana", "title": "Queen", "personality": "Patient."}}
+    assert on_disk["timeline"]["eras"]["The Long Peace"]["summary"] == "Not so quiet"
+    assert on_disk["trade"]["currency_system"] == "salt"
+    assert refused.status == 400
