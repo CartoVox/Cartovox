@@ -1327,6 +1327,15 @@ def inspect_world_cell(world_dir: str, latitude: float,
         fixed_light = _fixed_light(data, read, world_dir, row, col, shape,
                                    center_lat, center_lon, biome_id,
                                    land and not water_body)
+        # Under an ice sheet: the rock pressed down by its weight and the ice
+        # reaching down to it; the surface, their sum, is the saved one's
+        # (world/ice_sheets.py).
+        from .ice_sheets import bed_depression
+        ground_m = _cell(data, "elevation", row, col, shape)
+        ice_m = _cell(data, "ice_thickness_m", row, col, shape)
+        if land and ground_m is not None and ice_m:
+            sunk = float(bed_depression(ice_m))
+            ground_m, ice_m = ground_m - sunk, ice_m + sunk
         result = {
             "schema_version": CELL_RESPONSE_SCHEMA_VERSION,
             "coordinates": {
@@ -1342,11 +1351,10 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "surface": {
                 "kind": "water" if water_body else "land",
                 "water_body": water_body,
-                "elevation_m": _round(_cell(data, "elevation", row, col, shape), 1),
-                # An ice sheet stands above the ground; elevation_m stays
-                # the ground under it (world/ice_sheets.py).
-                "ice_thickness_m": _round(_cell(
-                    data, "ice_thickness_m", row, col, shape), 0),
+                # Under an ice sheet, elevation_m is the ground under it,
+                # pressed down by its weight (world/ice_sheets.py).
+                "elevation_m": _round(ground_m, 1),
+                "ice_thickness_m": _round(ice_m, 0),
                 'terrain_slope_m_m': _terrain_slope(data,row,col,shape),
                 "continental_crust": bool(_cell(
                     data, "continental_crust", row, col, shape, False)),

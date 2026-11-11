@@ -25,8 +25,23 @@ size glaciologists draw between an ice cap and an ice sheet. Smaller cover on
 a grid this coarse is mountain ice, valley glaciers and small caps among the
 cell's own peaks, whose surface is the mountains' and is left at the ground.
 
-The bed stays the ground (``elevation``); the ice surface is the bed plus this
-thickness, and it is what the air's lapse rate and the relief sheets read.
+The world's ``elevation`` stays the ground as it would stand unloaded; the ice
+surface is that ground plus this thickness, and it is what the air's lapse
+rate and the relief sheets read.
+
+**The sheet presses its bed down.** A sheet's weight sinks the rock under it
+until the mantle it displaces balances the ice (Airy isostasy, as Deep Time
+presses its own sheets, world/geologic_history.py): a depression of
+rho_ice / rho_mantle of the ice above it. The ice surface stays where the
+profile sets it, so the ice reaches down into its hollow:
+the true thickness is the profile's rise plus the depression, and the
+depression is rho_ice / rho_mantle of that, ``ICE_DEPRESSION_SHARE`` of the
+rise. Greenland's interior bed lies near sea level under 3 km of ice, about
+0.8 km below where the same balance would let it rebound. The sheets on a finished
+world are in balance with its climate, so the depression is the equilibrium
+one; nothing beneath a grounded sheet reads the bed but the bed's own readings
+(``ground_under_ice``: the inspector, the heightmap of the ground under the
+ice), and every other reading keeps ``elevation``.
 """
 
 from __future__ import annotations
@@ -49,6 +64,15 @@ ICE_SHEET_MIN_AREA_KM2 = 50_000.0
 #: square-root profile outruns it only on sheets wider than any real one, where
 #: low snowfall flattens the dome (Vialov's profile), so it stops here.
 ICE_SHEET_MAX_THICKNESS_M = 4000.0
+#: Mantle rock, kg/m3, as Deep Time presses its sheets with.
+MANTLE_DENSITY_KG_M3 = 3300.0
+#: The depression in balance, as a share of the profile's rise: d = r (rise + d)
+#: with r = rho_ice / rho_mantle, so d = rise r / (1 - r) (0.385).
+ICE_DEPRESSION_SHARE = (ICE_DENSITY_KG_M3 / MANTLE_DENSITY_KG_M3) / (
+    1.0 - ICE_DENSITY_KG_M3 / MANTLE_DENSITY_KG_M3)
+#: The thickest ice measured on Earth (East Antarctica's 4.8 km): the rise and
+#: its hollow together stop there.
+ICE_MAX_MEASURED_M = 4800.0
 
 
 def ice_sheet_thickness(grid, cfg, elevation, ice_fraction, land) -> np.ndarray:
@@ -90,6 +114,28 @@ def ice_surface(elevation, land, ice_thickness):
     if not lift.any():
         return elevation
     return np.add(np.asarray(elevation, dtype=float), lift, out=lift)
+
+
+def bed_depression(ice_thickness) -> np.ndarray:
+    """How far each sheet's weight has pressed its bed below ``elevation``, m:
+    Airy balance under the profile's rise (``ice_thickness``, the saved
+    ``ice_thickness_m``), the ice standing at most ``ICE_MAX_MEASURED_M`` deep."""
+    rise = np.maximum(np.asarray(ice_thickness, dtype=float), 0.0)
+    return np.minimum(rise * ICE_DEPRESSION_SHARE, np.maximum(ICE_MAX_MEASURED_M - rise, 0.0))
+
+
+def ground_under_ice(elevation, land, ice_thickness):
+    """(bed, ice thickness) as they stand: the rock under a sheet pressed down
+    by its weight (``bed_depression``) and the ice reaching down to it. The
+    ice surface, bed plus thickness, is ``ice_surface``'s. Without any sheet
+    ``elevation`` and the thickness come back as they were given."""
+    if ice_thickness is None:
+        return elevation, ice_thickness
+    rise = np.where(np.asarray(land, dtype=bool), np.asarray(ice_thickness, dtype=float), 0.0)
+    if not rise.any():
+        return elevation, ice_thickness
+    sunk = bed_depression(rise)
+    return np.asarray(elevation, dtype=float) - sunk, rise + sunk
 
 
 #: The white an ice sheet is washed toward on a tinted sheet, and how far.

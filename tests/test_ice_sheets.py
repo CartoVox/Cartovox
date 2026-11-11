@@ -12,8 +12,9 @@ import numpy as np
 
 from world.climate import Climate
 from world.config import CONFIG
-from world.ice_sheets import (ICE_DENSITY_KG_M3, ICE_SHEET_MAX_THICKNESS_M,
-                              ICE_YIELD_STRESS_PA, ice_sheet_thickness, ice_surface)
+from world.ice_sheets import (ICE_DENSITY_KG_M3, ICE_MAX_MEASURED_M, ICE_SHEET_MAX_THICKNESS_M,
+                              ICE_YIELD_STRESS_PA, bed_depression, ground_under_ice,
+                              ice_sheet_thickness, ice_surface)
 from world.sphere import Grid
 
 EARTH = SimpleNamespace(gravity=9.81)
@@ -110,3 +111,23 @@ def test_the_air_over_a_sheet_is_measured_at_its_surface():
     reference._precompute_annual()
     reference.surface_km = reference.elev_km
     assert np.allclose(bare, reference.base_temperature(0.0))
+
+
+def test_a_sheet_presses_its_bed_down_and_keeps_its_surface():
+    """Airy balance: the hollow is rho_ice / rho_mantle of the ice above it,
+    so a 2.4 km rise over unloaded ground sinks the bed 0.92 km, and the
+    ice surface stays where the profile put it (packet
+    docs/scientific-evidence/terrain-limits-2026-11-10)."""
+    ground = np.array([[900.0, 300.0]])
+    rise = np.array([[2400.0, 0.0]])
+    land = np.ones(ground.shape, dtype=bool)
+    bed, thickness = ground_under_ice(ground, land, rise)
+    sunk = ground[0, 0] - bed[0, 0]
+    assert abs(sunk - 0.278 * thickness[0, 0]) < 1.0
+    assert abs(sunk - 924.0) < 2.0 and bed[0, 1] == 300.0
+    np.testing.assert_allclose(bed + thickness, ice_surface(ground, land, rise))
+    # The rise and its hollow together never pass the thickest ice measured.
+    assert bed_depression(np.array([4000.0]))[0] == ICE_MAX_MEASURED_M - 4000.0
+    # No sheet, no hollow.
+    zero = np.zeros(ground.shape)
+    assert ground_under_ice(ground, land, zero)[0] is ground

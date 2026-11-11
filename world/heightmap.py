@@ -111,6 +111,10 @@ def export_heightmap(world_dir: str, bits: Any = DEFAULT_BITS,
     if ground == "surface" and thickness is not None:
         from .ice_sheets import ice_surface
         elevation = ice_surface(elevation, land, thickness)
+    elif thickness is not None:
+        # The rock under a sheet, pressed down by its weight.
+        from .ice_sheets import ground_under_ice
+        elevation = ground_under_ice(elevation, land, thickness)[0]
     levels, scale = heightmap_levels(elevation, bits)
     if thickness is not None:
         # Said only where there is an ice sheet to tell apart, so the
