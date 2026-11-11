@@ -113,7 +113,7 @@ export function chunkMaterials(chunk,ctx){
   const lotOf=t.lot[i],blockOf=lotOf!==NONE?chunk.lots.block[lotOf]:NONE;
   const single=(h&0xffff)/65536,shared=blockOf!==NONE?(hash32(salt,0xb10c,chunk.blocks.serial[blockOf])&0xffff)/65536:single;
   const u=((h>>>20)&15)<11?shared:single;
-  if(kind==='church'){out[i]=index(h%3===0?'copper':'lead');continue;}
+  if(kind==='church'||kind==='abbey'){out[i]=index(h%3===0?'copper':'lead');continue;}
   if(kind==='stall'){out[i]=index('canvas');continue;}
   const lot=t.lot[i],block=lot!==NONE?chunk.lots.block[lot]:NONE,ward=block!==NONE?wards[chunk.blocks.ward[block]]:'residential';
   if(roof==='flat'){out[i]=index(ctx.climate==='hot'?'plaster':u<.7?'lead':'plaster');continue;}
@@ -195,7 +195,7 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
  const add=(key,i)=>(groups.get(key)||groups.set(key,[]).get(key)).push(i);
  for(const i of items){
   if(mode==='tint')add('w:'+wardOf(chunk,i),i);
-  else if(mode==='outline'||mode==='wash')add('m:'+(kinds[t.kind[i]]==='church'?'church':'house'),i);
+  else if(mode==='outline'||mode==='wash')add('m:'+(kinds[t.kind[i]]==='church'||kinds[t.kind[i]]==='abbey'?'church':'house'),i);
   // Three tones of each material, by the house: old tiles and new, weathered slate.
   else add('m:'+MATERIALS[mats[i]]+'|'+hash32(t.serial[i],0x70e)%3,i);
  }
@@ -240,7 +240,7 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
    const key=m.texture+'|'+bucket;
    (textures.get(key)||textures.set(key,{texture:m.texture,angle:bucket*Math.PI/12,list:[]}).get(key)).list.push(i);
   }
-  if(full&&kind==='church'&&form!=='flat'){
+  if(full&&(kind==='church'||kind==='abbey')&&form!=='flat'){
    const r=best.S*.85,at=[best.cx+best.along[0]*(best.L-r*.9),best.cy+best.along[1]*(best.L-r*.9)];
    domes.push(at[0],at[1],r);
    for(let k=0;k<8;k++){const a=k*Math.PI/4;ribs.push([at,[at[0]+Math.cos(a)*r,at[1]+Math.sin(a)*r]]);}

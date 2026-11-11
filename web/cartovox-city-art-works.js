@@ -225,10 +225,10 @@ export function landmarkPoints(doc,mpp,cache){
  if(!cache.churches){
   const list=[];
   for(const view of doc.chunks.values()){
-   const chunk=view.chunk,t=chunk.buildings,code=chunk.enums['buildings.kind'].indexOf('church'),[ox,oy]=chunk.origin;
-   if(code<0)continue;
+   const chunk=view.chunk,t=chunk.buildings,code=chunk.enums['buildings.kind'].indexOf('church'),abbey=chunk.enums['buildings.kind'].indexOf('abbey'),[ox,oy]=chunk.origin;
+   if(code<0&&abbey<0)continue;
    for(let i=0;i<t.count;i++){
-    if(t.kind[i]!==code)continue;
+    if(t.kind[i]!==code&&t.kind[i]!==abbey)continue;
     let x=0,y=0,a=0;const v0=t.offsets[i],v1=t.offsets[i+1];
     for(let v=v0;v<v1;v++){
      x+=t.coords[2*v];y+=t.coords[2*v+1];

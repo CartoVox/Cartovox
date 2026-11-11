@@ -49,8 +49,8 @@ export function namedFeatures(doc,{districts=null}={}){
    out.push(row);
   }
   // Churches are the landmarks a district's own fabric holds.
-  const kinds=chunk.enums['buildings.kind']||[],church=kinds.indexOf('church'),b=chunk.buildings;
-  if(church>=0)for(let i=0;i<b.count;i++)if(b.kind[i]===church)out.push({id:featureId(d.id,'buildings',b.serial[i]),kind:'landmark',type:'temple'});
+  const kinds=chunk.enums['buildings.kind']||[],church=kinds.indexOf('church'),abbey=kinds.indexOf('abbey'),b=chunk.buildings;
+  if(church>=0||abbey>=0)for(let i=0;i<b.count;i++)if(b.kind[i]===church||b.kind[i]===abbey)out.push({id:featureId(d.id,'buildings',b.serial[i]),kind:'landmark',type:'temple'});
  }
  for(const wall of wallLines(header)){
   inferGates(wall,views).forEach((_gate,k)=>out.push({id:`${wall.id}:gate:${k}`,kind:'gate'}));

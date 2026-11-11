@@ -526,6 +526,40 @@ def _named_rivers(around, named):
              'on_sheet': bool(river.get('on_sheet'))}]
 
 
+#: How far a faith's seat reaches its abbeys and priories: about a day's ride.
+FAITH_SEAT_REACH_KM = 35
+
+
+def faith_seat_near(lore, rows, lat, lon, radius_km=6371, reach_km=FAITH_SEAT_REACH_KM):
+    """The nearest faith seat within ``reach_km`` of (lat, lon): the settlement a
+    religion of the lore names as its sacred site (or centre), as
+    {'faith', 'seat', 'distance_km'}; None when no religion's seat is that near."""
+    if lat is None or lon is None:
+        return None
+    places = {}
+    for row in rows or []:
+        name = str(row.get('name') or '').strip().casefold()
+        if name and _number(row.get('lat')) is not None and _number(row.get('lon')) is not None:
+            places.setdefault(name, row)
+    best = None
+    for religion in (lore or {}).get('religions') or []:
+        if not isinstance(religion, dict):
+            continue
+        site = str(religion.get('sacred_site') or religion.get('centre') or '').strip()
+        row = places.get(site.casefold()) if site else None
+        if row is None:
+            continue
+        p1, p2 = math.radians(lat), math.radians(_number(row['lat']))
+        dp, dl = p2 - p1, math.radians(_number(row['lon']) - lon)
+        h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        km = 2 * radius_km * math.asin(min(1, math.sqrt(h)))
+        if km <= reach_km and (best is None or km < best['distance_km']):
+            name = str(religion.get('name') or '')
+            best = {'faith': '' if name.startswith('Faith question for ') else name[:80],
+                    'seat': str(row.get('name'))[:80], 'distance_km': round(km, 1)}
+    return best
+
+
 def settlement_context(folder, world_id, settlement_id, season='annual', region=None, *, for_city=False):
     """The recipe a settlement plans from, with the evidence it was read from.
 
@@ -981,6 +1015,11 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     from .city_names import place_culture
     culture = place_culture(folder, settlement_id, region=region, site=site)
     context['culture'] = culture
+    # A faith's seat within a day's ride: a village near one has its abbey
+    # (web/cartovox-city-fill.js).
+    seat = faith_seat_near(_json(folder, 'world_lore.json', {}) or {}, rows, lat, lon, radius)
+    if seat:
+        context['faith_seat'] = seat
     if culture.get('people'):
         recipe['settlement']['culture'] = culture['people'][:80]
     named_river = (_river_name(summary, features, lat, lon, math.hypot(north_km, east_km) * .75, start=river.get('reach'))

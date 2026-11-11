@@ -60,6 +60,7 @@ export function placeholderName(kind,id,cls=''){
  switch(kind){
   case 'street':return `${pick(STEMS,h)} ${pick(SUFFIX[cls]||SUFFIX.local,h>>>8)}`;
   case 'church':return `St ${pick(SAINTS,h)}’s`;
+  case 'abbey':return `St ${pick(SAINTS,h)}’s Abbey`;
   case 'gate':return `${pick(STEMS,h)} Gate`;
   case 'water':return cls==='river'?`River ${pick(SAINTS,h)}`:cls==='sea'?`${pick(STEMS,h)} Bay`:`${pick(STEMS,h)} Mere`;
   case 'quarter':return `${pick(STEMS,h)} ${QUARTER_WORD[cls]||'Quarter'}`;
@@ -412,15 +413,15 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null}={}){
  // Landmarks and gates, close up.
  if(lod==='buildings'||lod==='full'){
   for(const view of doc.chunks.values()){
-   // Churches, and a village's mill (cartovox-city-fill.js).
-   const chunk=view.chunk,t=chunk.buildings,church=chunk.enums['buildings.kind'].indexOf('church'),mill=chunk.enums['buildings.kind'].indexOf('mill'),[ox,oy]=chunk.origin;
-   if(church<0&&mill<0)continue;
+   // Churches, a village's mill and its abbey (cartovox-city-fill.js).
+   const chunk=view.chunk,t=chunk.buildings,kinds=chunk.enums['buildings.kind'],church=kinds.indexOf('church'),mill=kinds.indexOf('mill'),abbey=kinds.indexOf('abbey'),[ox,oy]=chunk.origin;
+   if(church<0&&mill<0&&abbey<0)continue;
    for(let i=0;i<t.count;i++){
-    if(t.kind[i]!==church&&t.kind[i]!==mill)continue;
+    if(t.kind[i]!==church&&t.kind[i]!==mill&&t.kind[i]!==abbey)continue;
     let x=0,y=0,y1=-Infinity;const a=t.offsets[i],b=t.offsets[i+1];
     for(let v=a;v<b;v++){x+=t.coords[2*v];y+=t.coords[2*v+1];y1=Math.max(y1,t.coords[2*v+1]);}
     const id=featureId(chunk.district,'buildings',t.serial[i]);
-    const text=nameOf(id,t.kind[i]===mill?'Mill':placeholderName('church',id));
+    const text=nameOf(id,t.kind[i]===mill?'Mill':placeholderName(t.kind[i]===abbey?'abbey':'church',id));
     const cx=x/(b-a)+ox,cy=y1+oy+type.landmark.size*mpp*1.1;
     tryPlace(make('landmark',text,type.landmark,cx,cy,0));
    }

@@ -56,7 +56,7 @@ const SKY_SHARE=.05;
 export function buildingHeight(kind,storeys,areaM2){
  if(kind==='stall')return 2.6;
  // A church's one storey is a nave: its height grows with its floor, to a cathedral's.
- if(kind==='church')return Math.min(38,9+Math.sqrt(Math.max(0,areaM2))*.85);
+ if(kind==='church'||kind==='abbey')return Math.min(38,9+Math.sqrt(Math.max(0,areaM2))*.85);
  return Math.max(1,storeys||1)*STOREY_M+ROOF_M;
 }
 

@@ -173,7 +173,7 @@ function compose(form,cx,cy,w,d,u,v,rng){
  * Marching the local-frame rectangles keeps the result a simple polygon, which the
  * scene schema requires.
  */
-function unionRanges(ranges,u,v){
+export function unionRanges(ranges,u,v){
  const pts=[];
  for(const r of ranges)pts.push(...rectRing(r.cx,r.cy,r.w,r.d,u,v));
  // A convex hull of the ranges loses the notch that makes an L an L, so walk the

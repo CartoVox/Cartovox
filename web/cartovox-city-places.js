@@ -63,12 +63,12 @@ function candidates(view){
    const c=centre(chunk.buildings,i),id=featureId(chunk.district,'buildings',chunk.buildings.serial[i]);
    out.push({id,kind:'mill',x:c.x+ox,y:c.y+oy,weight:150,name:nameOf(id,'Mill')});
   }
-  // The churches, the largest first.
-  const kinds=chunk.enums['buildings.kind']||[],church=kinds.indexOf('church'),b=chunk.buildings;
-  if(church>=0)for(let i=0;i<b.count;i++){
-   if(b.kind[i]!==church)continue;
+  // The churches, the largest first, and a village's abbey.
+  const kinds=chunk.enums['buildings.kind']||[],church=kinds.indexOf('church'),abbey=kinds.indexOf('abbey'),b=chunk.buildings;
+  if(church>=0||abbey>=0)for(let i=0;i<b.count;i++){
+   if(b.kind[i]!==church&&b.kind[i]!==abbey)continue;
    const c=centre(b,i),id=featureId(chunk.district,'buildings',b.serial[i]);
-   out.push({id,kind:'church',x:c.x+ox,y:c.y+oy,weight:200+Math.min(199,c.area/20),area:c.area,name:nameOf(id,placeholderName('church',id)),
+   out.push({id,kind:'church',x:c.x+ox,y:c.y+oy,weight:200+Math.min(199,c.area/20),area:c.area,name:nameOf(id,placeholderName(b.kind[i]===abbey?'abbey':'church',id)),
     ring:()=>{const ring=[];for(let v=b.offsets[i];v<b.offsets[i+1];v++)ring.push([b.coords[2*v]+ox,b.coords[2*v+1]+oy]);return ring;}});
   }
  }

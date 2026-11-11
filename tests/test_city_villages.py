@@ -114,3 +114,41 @@ out({forest:await look('forest'),open:await look(null)});
     assert forest['wood'] > .35 and open_['wood'] < .15, result
     # Fields cut out of the woods beyond the clearing.
     assert forest['assarts'] >= 1, result
+
+
+def test_a_village_near_its_faiths_seat_has_its_abbey_by_it():
+    result = run("""
+const tiles=await import('./web/cartovox-city-tiles.js');
+const labels=await import('./web/cartovox-city-labels.js');
+const look=async seat=>{
+ const input=inputFor(300,seat?{worldContext:{version:1,design:{forest_fraction:.2,farm_fraction:.6},faith_seat:{faith:'The Lantern',seat:'Holyford',distance_km:12}}}:{});
+ Object.assign(input.recipe.settlement,{walls:false,roadBearings:[0,180]});
+ const g=await city.generateCity(input),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const kinds=chunk.enums['buildings.kind'],count={};
+ for(let i=0;i<chunk.buildings.count;i++){const k=kinds[chunk.buildings.kind[i]];count[k]=(count[k]||0)+1;}
+ const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
+ const named=labels.placeLabels({...view,labelCache:{}},.5,'plan').filter(l=>/Abbey$/.test(l.text)).length;
+ return {count,named,people:g.header.population.placed};
+};
+out({seat:await look(true),none:await look(false)});
+""", timeout=300)
+    seat, none = result['seat'], result['none']
+    # The abbey church, its cloister ranges and its barn, named on the map; none without a seat.
+    assert seat['count'].get('abbey') == 1 and seat['count'].get('hall', 0) >= 3, seat
+    assert seat['named'] == 1, seat
+    assert 'abbey' not in none['count'] and none['named'] == 0, none
+    # The monks are not counted among the village's people.
+    assert seat['people'] == none['people'], result
+
+
+def test_the_faith_seat_nearest_a_place_within_a_days_ride():
+    from world.settlement_context import faith_seat_near
+    rows = [{'name': 'Holyford', 'lat': 10.0, 'lon': 20.0}, {'name': 'Farshrine', 'lat': 14.0, 'lon': 20.0}]
+    lore = {'religions': [{'name': 'The Lantern', 'sacred_site': 'Holyford'},
+                          {'name': 'Faith question for Arn', 'sacred_site': 'Farshrine'}]}
+    seat = faith_seat_near(lore, rows, 10.2, 20.0)
+    assert seat['seat'] == 'Holyford' and seat['faith'] == 'The Lantern' and 20 < seat['distance_km'] < 25
+    # Four degrees off is far past a day's ride; an unwritten faith keeps no name.
+    assert faith_seat_near(lore, rows, 12.0, 20.0) is None
+    assert faith_seat_near(lore, rows, 14.1, 20.0)['faith'] == ''
+    assert faith_seat_near({}, rows, 10.0, 20.0) is None

@@ -35,7 +35,7 @@ export const SHEET_PALETTES=Object.keys(PALETTES);
 
 /* Chunk building kinds in the settlement maker's words (world/scene_interiors.py
    BUILDINGS knows these). A kind it has no word for is a house. */
-const BUILDING_KIND={house:'house',church:'temple',stall:'house',hall:'hall',works:'forge',warehouse:'granary',
+const BUILDING_KIND={house:'house',church:'temple',abbey:'temple',stall:'house',hall:'hall',works:'forge',warehouse:'granary',
  keep:'keep',tower:'tower',gatehouse:'gatehouse',chapel:'chapel',kitchen:'kitchen',stable:'stable',barracks:'barracks',
  granary:'granary',forge:'forge',smithy:'forge',temple:'temple',market:'market',mill:'mill',windmill:'windmill',watermill:'watermill'};
 /* Open blocks, as the settlement maker lays them: the market place, the green, gardens. */
@@ -181,7 +181,7 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
    for(let r=u.range_offsets[i];r<u.range_offsets[i+1];r++)ranges.push({cx:round(u.ranges[4*r]+ox),cy:round(u.ranges[4*r+1]+oy),w:round(u.ranges[4*r+2]),d:round(u.ranges[4*r+3])});
    add(`${d.id}:building:${u.serial[i]}`,{type:'Polygon',coordinates:[closed(ring)]},{kind,ward:ward||'residential',storeys:u.storeys[i],
     angle:round(u.angle[i]),variant:u.serial[i]%6,...(ranges.length?{roof:{form:e['buildings.roof'][u.roof[i]]||'gable',ranges}}:{}),
-    ...(raw==='church'?{landmark:true}:{})});
+    ...(raw==='church'||raw==='abbey'?{landmark:true}:{})});
   }
   const p=chunk.props;
   for(let i=0;i<p.count;i++){

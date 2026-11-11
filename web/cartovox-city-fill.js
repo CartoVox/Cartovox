@@ -28,6 +28,7 @@ import {blankRoadAngles} from './cartovox-settlement-transport.js';
 import {carveCitadel,siteTownCitadel,citadelPlan} from './cartovox-city-citadel.js';
 import {siteTerrain} from './cartovox-settlement-terrain.js';
 import {FARMSTEAD_PEOPLE} from './cartovox-settlement-castle.js';
+import {siteAbbey} from './cartovox-city-abbey.js';
 import * as Det from './cartovox-settlement-math.js';
 
 /* generate()'s seeded draw (cartovox-settlement.js), so the plan axis it takes from the
@@ -685,12 +686,23 @@ export function fillDistrict(spec){
   :(town.site?.bodies||[]).filter(body=>body.kind==='river'&&body.ring?.length>=3).map(body=>body.ring),wet,streets}):[];
  // The farmhouses' barns and byres round their yards: they house no one.
  if(village)town.buildings.push(...farmsteads(town,recipe.seed>>>0));
+ // A village within a day's ride of its faith's seat has its abbey by it, and a lane
+ // from the abbey's gate to the village.
+ let abbey=null;
+ if(village&&!town.hamlet&&recipe.worldContext?.faith_seat){
+  abbey=siteAbbey(town,{streets:[...streets,...out],wet,seed:rngHash(recipe.seed^0xabbe7)});
+  if(abbey){
+   town.blocks.push(abbey.block);town.lots.push(abbey.lot);town.buildings.push(...abbey.buildings);
+   if(abbey.lane)streets.push(abbey.lane);
+   fabric.push(abbey.block.ring);
+  }
+ }
  town.buildings.push(...castle);
  streets.push(...out);
  const bbox=boxOf([...fabric,...streets.map(s=>s.points)]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
  const chunk=chunkFrom(spec.district,origin,{streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings,props:heart},
-  {kind:b=>b.kind||(b.church?'church':BUILDING_KIND[b.ward]||'house'),storeys:b=>b.castle?b.storeys:b.church||b.kind==='barn'?1:STOREYS[b.ward]||1});
+  {kind:b=>b.kind||(b.church?'church':BUILDING_KIND[b.ward]||'house'),storeys:b=>b.castle||b.abbey?b.storeys:b.church||b.kind==='barn'?1:STOREYS[b.ward]||1});
 
  // The site water the plan stood beside, and water the author drew.
  const water=[];
