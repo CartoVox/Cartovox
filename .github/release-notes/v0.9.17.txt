@@ -2406,6 +2406,11 @@ This note grows as the work lands.
   like an older one is quicker, and the coats of arms are painted while the
   city maps are drawn instead of afterwards. Every world comes out exactly
   as before.
+- The Library appears sooner when CartoVox starts, about a fifth faster:
+  Create's description, candidates and Advanced settings, and the map's pan,
+  zoom and key, now load once the Library is on screen instead of before it.
+  Your unsaved Advanced changes are restored exactly as before, and Create
+  opens on them straight away.
 
 ## Saving, updating and the Library
 
