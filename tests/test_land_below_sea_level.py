@@ -156,7 +156,9 @@ def test_the_resimulated_window_keeps_the_hollow_on_land():
     hollow = np.zeros(fields["land"].shape, dtype=bool)
     hollow[86:91, 176:183] = True
     fields["elevation"] = np.where(hollow, np.float32(-120.0), fields["elevation"])
-    result = ds.downscale_window({name: fields[name] for name in ds.SOURCE_FIELDS},
+    # Like world/downscale.py's own reader, take the source fields the
+    # world saved: the routing ones (channel_receiver, lake_id) are optional.
+    result = ds.downscale_window({name: fields[name] for name in ds.SOURCE_FIELDS if name in fields},
                                  bounds=(6.0, -6.0, -8.0, 8.0), scale=4, seed=11)
     below = result["elevation"] < 0.0
     assert below.any() and result["land"][below].sum() > 100
