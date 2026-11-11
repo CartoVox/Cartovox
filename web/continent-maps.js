@@ -698,6 +698,8 @@
             <div class="continent-export-items" id="continent-export-items" role="menu" hidden>
               <button type="button" role="menuitem" data-continent-export="large-map">${escapeHtml(t('Large map'))}</button>
               <button type="button" role="menuitem" data-continent-export="plates">${escapeHtml(t('Atlas plates'))}</button>
+              <button type="button" role="menuitem" data-continent-export="heightmap" id="continent-export-heightmap"
+                      hidden>${escapeHtml(t('Heightmap, 16-bit greyscale PNG'))}</button>
             </div>
           </div>
         </div>
@@ -1013,6 +1015,8 @@
 
     function syncBar() {
       if (!open) return;
+      // A region's heightmap; a continent's ground goes out as a large map.
+      el('continent-export-heightmap').hidden = !open.region;
       el('continent-scope-here').textContent = open.info.name
         || (open.region ? t('Region') : t('Continent {number}', { number: open.number }));
       el('continent-find-input')?.setAttribute('placeholder',
@@ -3288,12 +3292,31 @@
       panel.innerHTML = '';
     }
 
+    /* A region's ground as a 16-bit greyscale PNG on its own plane, for
+       terrain tools (GET …/region-heightmap); its scale is in its text. */
+    function downloadHeightmap() {
+      closeExportMenu();
+      if (!open?.region) return;
+      const name = String(open.info.name || 'region').toLowerCase()
+        .normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'region';
+      const link = doc.createElement('a');
+      link.href = `/api/worlds/${encodeURIComponent(open.worldId)}/region-heightmap?region=${
+        encodeURIComponent(open.region)}&level=${encodeURIComponent(open.level || 'standard')}`;
+      link.download = `${name}_heightmap_16bit.png`;
+      doc.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+
     function onStageClick(event) {
       const target = event.target;
       if (target.closest?.('#continent-export-button')) { toggleExportMenu(); return; }
       const exportItem = target.closest?.('[data-continent-export]');
       if (exportItem) {
-        if (exportItem.dataset.continentExport === 'plates') openPlates(); else openLargeMap();
+        const kind = exportItem.dataset.continentExport;
+        if (kind === 'plates') openPlates();
+        else if (kind === 'heightmap') downloadHeightmap();
+        else openLargeMap();
         return;
       }
       if (target.closest?.('[data-continent-plates-close]')) { closePlates(); return; }

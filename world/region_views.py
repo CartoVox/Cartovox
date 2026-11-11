@@ -917,6 +917,37 @@ def picture_size(width: int, height: int, short_px: int, long_px: int) -> tuple:
     return max(1, round(width * scale)), max(1, round(height * scale))
 
 
+#: The most cells across a region's heightmap: it is drawn from the finest
+#: step no wider than this (an Ultra region's 16,000 cells from the step
+#: above them).
+HEIGHTMAP_MAX_CELLS = 8192
+
+
+def region_heightmap(world_dir: str, rid: str, level: str, bits: int = 16) -> tuple:
+    """The region's ground as a greyscale PNG (16-bit or 8-bit, as the World
+    map's heightmap, world/heightmap.py) on its own plane, one pixel a cell
+    of its finest step no more than :data:`HEIGHTMAP_MAX_CELLS` across, with
+    the scale that reads the greys back as metres in its text; and that
+    scale."""
+    from .heightmap import heightmap_levels, heightmap_png, heightmap_pnginfo
+    from .region_generation import level_fields
+    plan, _record = _plan(world_dir, rid, level)
+    steps = plan["steps"]
+    sf = next((s for s in reversed(steps) if max(s.frame.w, s.frame.h) <= HEIGHTMAP_MAX_CELLS),
+              steps[0])
+    elevation = level_fields(world_dir, rid, level, ["elevation"], step=sf.step,
+                             plan=plan)["elevation"]
+    levels, scale = heightmap_levels(elevation, int(bits))
+    frame = sf.frame
+    scale.update({"projection": "laea", "cell_m": round(frame.cell_km * 1000.0, 3),
+                  "lat0": round(float(frame.lat0), 6), "lon0": round(float(frame.lon0), 6),
+                  "detail": level})
+    buffer = io.BytesIO()
+    heightmap_png(levels, scale).save(
+        buffer, format="PNG", pnginfo=heightmap_pnginfo(scale, str(plan["spec"].get("name") or "")))
+    return buffer.getvalue(), scale
+
+
 def picture_step(steps: Sequence[rm.StepFrame], width_px: int, height_px: int) -> rm.StepFrame:
     """The step a ``width_px`` by ``height_px`` picture of the whole region
     is drawn from (:data:`PICTURE_CELLS_PER_PIXEL`)."""

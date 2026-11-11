@@ -27,6 +27,11 @@ GROUNDS = ("surface", "bed")
 DEFAULT_GROUND = "surface"
 
 
+#: The projections a heightmap may be drawn in, as its PNG text names them:
+#: a world's sheet, or a region map's own plane (world/region_views.py).
+PROJECTION_NAMES = {"equirectangular": "Equirectangular", "laea": "Lambert azimuthal equal-area"}
+
+
 def heightmap_levels(elevation: np.ndarray, bits: int = DEFAULT_BITS):
     """Grey levels for an elevation grid, and the scale that reads them back.
 
@@ -71,7 +76,8 @@ def heightmap_pnginfo(scale: Dict[str, Any], world_name: str = "") -> PngImagePl
     info.add_text("Description", (
         f"{what}, {scale['low_m']:.0f} m (black) to {scale['high_m']:.0f} m (white), "
         f"{scale['metres_per_step']:.4g} m per grey step; sea level is grey "
-        f"{scale['sea_level_grey']}. Equirectangular, {scale['width']} x {scale['height']}."))
+        f"{scale['sea_level_grey']}. {PROJECTION_NAMES.get(scale.get('projection'), 'Equirectangular')}, "
+        f"{scale['width']} x {scale['height']}."))
     info.add_text("Software", "CartoVox")
     info.add_text("cartovox:heightmap", json.dumps(scale, sort_keys=True))
     return info

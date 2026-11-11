@@ -7,6 +7,9 @@ world/region_views.py).
 * ``GET …/region-world/sheet?view=V&size=S[&marks=0]``: the whole region as
   one picture with its roads and places, and ``…/sheet-info`` its size on
   the ground (world/region_sheet.py), for Travel and the tabletop.
+* ``GET …/region-heightmap?region=R&level=L[&bits=8]``: the region's ground
+  as a 16-bit (or 8-bit) greyscale PNG on its own plane
+  (world/region_views.py ``region_heightmap``).
 * ``GET …/region-view?region=R&level=L``: a built region map's frame, tile
   pyramid, steps and views.
 * ``GET …/region-tile?region=R&level=L&view=V&z=Z&x=X&y=Y[&season=S]``: one
@@ -92,6 +95,18 @@ def get_region_world_picture(_world_id: str, world_dir: str, query: Query) -> Ro
     except FileNotFoundError:
         body = render_tile(world_dir, str(record["region"]), str(record["level"]),
                            "natural_colour", 0, 0, 0)
+    return BinaryResponse(body, "image/png", cache_control="private, no-cache")
+
+
+@_guarded
+def get_region_heightmap(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
+    """The region's ground as a greyscale PNG, its scale in the PNG's text."""
+    from world.region_views import region_heightmap
+    rid, level = _region(query)
+    bits = str(query_value(query, "bits", "16") or "16")
+    if bits not in ("16", "8"):
+        raise ValueError("A heightmap is 16-bit or 8-bit.")
+    body, _scale = region_heightmap(world_dir, rid, level, int(bits))
     return BinaryResponse(body, "image/png", cache_control="private, no-cache")
 
 

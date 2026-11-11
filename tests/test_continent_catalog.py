@@ -650,6 +650,38 @@ def test_a_region_view_is_worked_out_on_a_finer_simulated_step_once_zoomed_in(bu
     assert np.abs(finer - coarse).mean() > 0.5
 
 
+def test_a_region_s_heightmap_is_its_finest_ground_in_16_bit_grey(built):
+    """Export › Heightmap on a region map: its finest step's ground as a
+    16-bit PNG on the region's own plane, the greys read back as metres by
+    the scale in its text."""
+    import io
+    import json
+
+    from PIL import Image
+
+    from studio_routes.region_world_reads import get_region_heightmap
+    from world import region_generation as rg
+    from world import region_views as rv
+    world, rid = built["world"], built["rid"]
+    body, scale = rv.region_heightmap(world, rid, "standard")
+    plan, _record = rv._plan(world, rid, "standard")
+    finest = plan["steps"][-1]
+    image = Image.open(io.BytesIO(body))
+    assert image.mode.startswith("I;16") or image.mode == "I"
+    assert image.size == (finest.frame.w, finest.frame.h)
+    told = json.loads(image.text["cartovox:heightmap"])
+    assert told["projection"] == "laea" and "Lambert azimuthal" in image.text["Description"]
+    assert told["cell_m"] == pytest.approx(finest.frame.cell_km * 1000.0, abs=1e-3)
+    ground = rg.level_fields(world, rid, "standard", ["elevation"], plan=plan)["elevation"]
+    grey = np.asarray(image, dtype=float)
+    metres = scale["low_m"] + grey * scale["metres_per_step"]
+    assert np.abs(metres - ground).max() <= scale["metres_per_step"]
+    answer = get_region_heightmap("w", world, {"region": [rid], "level": ["standard"], "bits": ["8"]}, {})
+    assert answer.content_type == "image/png" and Image.open(io.BytesIO(answer.body)).mode == "L"
+    refused = get_region_heightmap("w", world, {"region": [rid], "bits": ["12"]}, {})
+    assert refused.status == 400
+
+
 def test_a_region_says_which_continent_it_lies_on(built):
     """The region map's breadcrumb (World › continent › region) reads the
     continent the region was drawn on."""
