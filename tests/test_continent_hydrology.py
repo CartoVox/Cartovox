@@ -438,6 +438,54 @@ def test_water_on_an_even_slope_wanders_and_joins_rather_than_running_down_its_c
     assert foot.max() >= 4 * shape[0]
 
 
+def test_a_low_coast_gathers_its_water_to_a_few_mouths():
+    # A coastal plain falling half a metre a kilometre to the sea: down its
+    # columns every shore cell was a mouth carrying its own column's water.
+    # Crossed as a flat along a shore is (continent_hydrology.low_coast), its
+    # water reaches the sea by a few larger mouths, and all of it still does.
+    import cv2
+    from types import SimpleNamespace
+
+    from world.continent_hydrology import (_breach, _receivers, accumulate_many, hollow_courses,
+                                           low_coast, open_waters)
+    from world.regional_refinement_hydrology import _downstream_order, priority_flood
+    from world.regional_refinement_settings import _OFFSETS
+    shape = (40, 120)
+    rows, cols = np.indices(shape)
+    cell = 6.65
+    rng = np.random.default_rng(3)
+    noise = cv2.GaussianBlur(rng.standard_normal(shape).astype(np.float32), (0, 0), 2)
+    land = rows < 36
+    z = np.where(land, 1.0 + (35 - rows) * cell * 0.5 + noise / np.abs(noise).max(), -20.0)
+    seeds = land & (rows == 35)
+    exits = np.zeros(shape, dtype=bool)
+    filled, parent, flood_order = priority_flood(z, land, seeds)
+    routing = _breach(z, land, filled, parent, seeds)
+    steps = [np.full(shape, np.hypot(dy, dx) * cell) for dy, dx in _OFFSETS]
+    drainable = np.zeros((len(_OFFSETS),) + shape, dtype=bool)
+    for k, (dy, dx) in enumerate(_OFFSETS):
+        drainable[k] = ~np.roll(np.roll(land, -dy, axis=0), -dx, axis=1)
+    receiver = _receivers(routing, land, parent, exits, steps, np.zeros(shape), drainable)
+    waters = open_waters(land, np.full(shape, -1))
+    assert low_coast(receiver, land, routing, exits, waters, cell, 0.0).sum() > 0.3 * land.sum()
+    window = SimpleNamespace(lat=10.0 - rows * 0.06, lon=20.0 + cols * 0.06, cell_km=cell,
+                             row0=0, col0=0)
+    moved, order = hollow_courses(window, 6100.0, 7, receiver, land, filled - z, routing, exits,
+                                  None, waters=waters, sea_level=0.0)
+
+    def mouths(down, ordering):
+        (drainage,) = accumulate_many([land.astype(float)], down, ordering, clamp=[False])
+        flat = down.ravel()
+        into_sea = land.ravel() & (flat >= 0) & ~land.ravel()[np.maximum(flat, 0)]
+        return drainage.ravel()[into_sea]
+
+    before = mouths(receiver, _downstream_order(routing, flood_order))
+    after = mouths(moved, order)
+    assert after.sum() == before.sum() == land.sum()
+    assert (before >= 30).sum() >= 100
+    assert (after >= 30).sum() <= 0.25 * (before >= 30).sum()
+    assert after.max() >= 10 * before.max()
+
 
 def test_a_finer_region_step_holds_the_step_above_s_rivers_along_bends():
     # Held along the straight links between the step above's cell centres, a

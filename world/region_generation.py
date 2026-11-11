@@ -125,7 +125,9 @@ from .windows_safe import rename_path
 #: region-tiles-25: a finer step holds the step above's rivers along bends
 #: through its cells (continent_terrain.bent_links), not along the straight
 #: links between their centres.
-TILE_ALGORITHM = "region-tiles-25"
+#: region-tiles-26: a low coast's gentle slopes gather their water to a few
+#: mouths (the continent-water-6 rule), on every step.
+TILE_ALGORITHM = "region-tiles-26"
 BUILD_NAME = "build.json"
 
 

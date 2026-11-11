@@ -70,7 +70,9 @@ SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 #: continent-water-5: water on an even slope is turned by a grain of the
 #: tile's own size and scattered cell by cell (:func:`even_scatter`), so its
 #: courses wander and join rather than run straight down the grid.
-WATER_ALGORITHM = "continent-water-5"
+#: continent-water-6: a low coast's gentle slopes gather their water to a few
+#: mouths (:func:`low_coast`), not one for every shore cell.
+WATER_ALGORITHM = "continent-water-6"
 
 #: The world's fields the water reads, cell by cell.
 FIELDS = ("elevation", "land", "is_river", "lake", "lake_outlet", "lake_id", "lake_depth_m",
@@ -826,9 +828,63 @@ def _lake_regime(record: Mapping[str, Any], cfg, area_km2: float, depth_m: float
     return int(REGIME_IDS["small_freshwater_lake"] if small else REGIME_IDS["open"])
 
 
+#: A low coast: land falling no more than this many metres a kilometre to
+#: where its water goes, within :data:`LOW_COAST_REACH_KM` of the sea, whose
+#: water runs on over such ground to the sea (:func:`low_coast`).
+LOW_COAST_M_PER_KM = 1.5
+LOW_COAST_REACH_KM = 100.0
+
+
+def low_coast(receiver: np.ndarray, flowing: np.ndarray, routing: np.ndarray,
+              exits: np.ndarray, waters: np.ndarray, cell_km: float,
+              sea_level: float, held: Optional[np.ndarray] = None) -> np.ndarray:
+    """The cells of a low, gently sloping coast whose water :func:`hollow_courses`
+    gathers as it gathers a flat's along a shore.
+
+    Down an even slope to the sea steepest descent sends every cell's water
+    straight to the shore, and every shore cell is a mouth of its own: on
+    continent 3 of Quick seed 7 three in five of the low coast's ways into
+    the sea drained their own cell alone, a comb of parallel runs. A low
+    coastal plain's water gathers behind its beach ridges, dunes and levees
+    into a few streams (relief its cells do not hold) and reaches the sea
+    by them. These are the land cells within :data:`LOW_COAST_REACH_KM` of
+    the sea falling no more than :data:`LOW_COAST_M_PER_KM` to their
+    receiver (a shore cell to ``sea_level``), whose water stays on such
+    ground until it enters the sea (``waters`` 0). The ``held`` cells (a
+    river the step above or the world holds) keep their course, and water
+    reaching one is not gathered."""
+    import cv2
+    shape = receiver.shape
+    flat = routing.ravel()
+    target = receiver.ravel()
+    sea = np.asarray(waters).ravel() == 0
+    ahead = np.maximum(target, 0)
+    rows, cols = np.indices(shape)
+    step_km = np.hypot(rows.ravel() - ahead // shape[1], cols.ravel() - ahead % shape[1]) * cell_km
+    below = np.where(sea[ahead], float(sea_level), flat[ahead])
+    fall = (flat - below) / np.maximum(step_km, 1e-9)
+    near = cv2.distanceTransform((~sea.reshape(shape)).astype(np.uint8), cv2.DIST_L2, 5)
+    kept = np.asarray(exits, dtype=bool)
+    if held is not None:
+        kept = kept | np.asarray(held, dtype=bool)
+    gentle = (np.asarray(flowing, dtype=bool) & ~kept
+              & (target >= 0).reshape(shape) & (fall <= LOW_COAST_M_PER_KM).reshape(shape)
+              & (near * cell_km <= LOW_COAST_REACH_KM)).ravel()
+    # Only those whose water stays on the low coast until it enters the sea.
+    cells = np.arange(target.size)
+    jump = np.where(gentle, target, cells)
+    for _ in range(64):
+        following = jump[jump]
+        if np.array_equal(following, jump):
+            break
+        jump = following
+    return (gentle & sea[jump]).reshape(shape)
+
+
 def hollow_courses(window: TileWindow, radius_km: float, seed: int, receiver: np.ndarray,
                    flowing: np.ndarray, depth: np.ndarray, routing: np.ndarray,
-                   exits: np.ndarray, wander, waters: Optional[np.ndarray] = None):
+                   exits: np.ndarray, wander, waters: Optional[np.ndarray] = None,
+                   sea_level: Optional[float] = None, held: Optional[np.ndarray] = None):
     """``receiver`` with the courses across the hollows the flood filled
     (``depth`` metres above the routing surface) and across level ground
     (a cell whose receiver on ``routing`` is no lower: its flood parent)
@@ -847,7 +903,10 @@ def hollow_courses(window: TileWindow, radius_km: float, seed: int, receiver: np
     heading by the wander field, so courses gather and bend as water's do;
     every cell's water still leaves its hollow where it did, or for open
     water (``waters``: the sea 0, each lake its id and one, -1 off them),
-    by the flat's natural outlets along that shore. The grain, the
+    by the flat's natural outlets along that shore. Given ``sea_level``, a
+    low coast's gentle slopes (:func:`low_coast`) are crossed the same way:
+    their water gathers to a few mouths rather than one for every shore
+    cell; the ``held`` cells (the rivers a step holds) keep their course. The grain, the
     dither and the wander are read off the sphere and the frame's own rows
     and columns, so neighbouring tiles agree."""
     from .channel_wander import cell_dither, flat_courses, flat_grain, upstream_first
@@ -856,6 +915,9 @@ def hollow_courses(window: TileWindow, radius_km: float, seed: int, receiver: np
     target = receiver.ravel()
     level = ((target >= 0) & (flat[np.maximum(target, 0)] >= flat)).reshape(receiver.shape)
     hollow = flowing & ~exits & ((depth > 0.0) | level)
+    if waters is not None and sea_level is not None:
+        hollow |= low_coast(receiver, flowing, routing, exits, waters, window.cell_km,
+                            sea_level, held)
     if not hollow.any():
         return receiver, None
     shape = receiver.shape
@@ -1141,7 +1203,8 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     # Across the hollows the flood filled, down their own floors.
     receiver, order = hollow_courses(window, float(crop.radius_km), seed, receiver, flowing,
                                      filled - routing_z, routing, exits, wander,
-                                     waters=open_waters(land, lake_ids))
+                                     waters=open_waters(land, lake_ids), sea_level=sea_level,
+                                     held=hold > 0.0)
     if order is None:
         order = _downstream_order(routing, flood_order)
     discharge_names = ("discharge_mean_m3s", *(f"discharge_{s}_m3s" for s in SEASONS))

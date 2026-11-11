@@ -597,13 +597,13 @@ def own_stream_km2(cfg, above_factor: Optional[int], window: TileWindow) -> Opti
 def own_streams(window: TileWindow, crop: LevelCrop, z: np.ndarray, flowing: np.ndarray,
                 rivers: np.ndarray, exits: np.ndarray, drainable: np.ndarray,
                 surface: np.ndarray, threshold_km2: float, seed: int,
-                waters: Optional[np.ndarray] = None):
+                waters: Optional[np.ndarray] = None, sea_level: Optional[float] = None):
     """A procedural tile's own streams, on its fine ground: its water routed
     (every flowing cell, into the sea, a lake it may enter, the window's
     edge or one of the carried ``rivers``), its even slopes swung and
-    scattered (``continent_hydrology.swing_on_plane``), its filled hollows
-    and level ground crossed down their own floors (``continent_hydrology
-    .hollow_courses``), and a stream wherever a cell gathers
+    scattered (``continent_hydrology.swing_on_plane``), its filled hollows,
+    level ground and low coasts crossed down their own floors
+    (``continent_hydrology.hollow_courses``), and a stream wherever a cell gathers
     ``threshold_km2`` of its own ground, on down to the river, lake or sea
     it joins. Returns ``(streams, receiver, drainage_km2)``."""
     from .continent_hydrology import (OFFSETS, _breach, _continue_downstream, _receivers,
@@ -632,7 +632,8 @@ def own_streams(window: TileWindow, crop: LevelCrop, z: np.ndarray, flowing: np.
     receiver = np.where((swung >= 0) & ~flowing.ravel()[np.maximum(swung, 0)].reshape(shape),
                         receiver, swung)
     receiver, order = hollow_courses(window, float(crop.radius_km), seed, receiver, flowing,
-                                     filled - z, routing, ends, wander, waters=waters)
+                                     filled - z, routing, ends, wander, waters=waters,
+                                     sea_level=sea_level)
     if order is None:
         order = _downstream_order(routing, flood_order)
     (drainage,) = accumulate_many([np.where(flowing, cell_km * cell_km, 0.0)], receiver, order,
@@ -751,7 +752,7 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     if stream_km2 is not None:
         streams, stream_receiver, stream_drainage = own_streams(
             window, crop, z, flowing, rivers, boundary["exits"] & flowing, drainable,
-            surface, stream_km2, seed, waters=open_waters(land, lake_id))
+            surface, stream_km2, seed, waters=open_waters(land, lake_id), sea_level=sea_level)
         # A stream is never larger than the river it joins: that river's
         # catchment, the step above's, already holds the stream's ground.
         # Each stream cell's way down, jumped in doublings to the first cell
