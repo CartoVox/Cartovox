@@ -523,7 +523,7 @@ GENERATOR_CHANGES = (
     (165, "Delta V16",
      "Deep Time worlds inherit their history's ore belts, old-sea limestone and continent names; default generation is unchanged."),
     (166, "Delta V16",
-     "Deep Time worlds offer ocean names and mark supercontinent dates measured; a moon's plumes and tilt swing follow its drifting orbit."),
+     "Deep Time worlds offer ocean names and measured supercontinent dates; a moon's plumes and tilt follow its drifting orbit."),
     (167, "Delta V16",
      "A moved island set down on a region's finer step stands at its new place instead of sinking."),
     (168, "Delta V16",
