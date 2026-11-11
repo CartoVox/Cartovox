@@ -25,7 +25,7 @@ import {STYLES as ART_STYLES,STYLE_IDS as ART_STYLE_IDS,LAYERS as ART_LAYERS,sty
 import {texture} from './cartovox-city-art-textures.js';
 import {paintBuildings} from './cartovox-city-art-roofs.js';
 import {blockGreenery,yardTrees} from './cartovox-city-art-vegetation.js';
-import {treeOps} from './cartovox-city-art-ground.js';
+import {treeOps,climateStyle} from './cartovox-city-art-ground.js';
 import {chunkHarbour,harbourOps} from './cartovox-city-art-works.js';
 export {paintGround} from './cartovox-city-art-ground.js';
 
@@ -104,6 +104,21 @@ function squareMonuments(chunk){
  return out;
 }
 
+/* Date palms' dark crowns, as the desert's fields draw them (paintGround). */
+const palmStyle=style=>({...style,tree:mix(style.tree,style.treeDark,.45)});
+
+/* A desert town's yard trees: those near water, and one in four of the rest, chosen by
+   where the tree stands so a tile and an export keep the same ones. */
+function oasisYards(trees,origin,field){
+ const out=[];
+ for(let k=0;k<trees.length;k+=3){
+  const x=trees[k]+origin[0],y=trees[k+1]+origin[1];
+  const wet=!!field&&[[0,0],[OASIS_M,0],[-OASIS_M,0],[0,OASIS_M],[0,-OASIS_M]].some(([dx,dy])=>field.isWet([x+dx,y+dy]));
+  if(wet||(hash32(Math.round(x*4),Math.round(y*4))&0xffff)/65536<DRY_YARD_SHARE)out.push(trees[k],trees[k+1],trees[k+2]);
+ }
+ return Float32Array.from(out);
+}
+
 /**
  * The operations for one district inside `box` [x0, y0, x1, y1] (frame metres).
  * view is an indexed chunk (cartovox-city-index.js). extra (optional): {field, ctx:
@@ -119,8 +134,17 @@ function villageChunk(chunk){
  return used.has('green')||used.size>0&&[...used].every(w=>w==='toft'||w==='residential');
 }
 
+/* A desert town's open ground is earth, not grass: its greens, churchyards and cottage
+   plots are drawn as beaten earth, its gardens kept as plots. */
+const DESERT_TEXTURE={green:'dirt',cemetery:'dirt',toft:'dirt'};
+
+/* A desert town's yard trees: palms, in a yard within this many metres of water, and in
+   one yard in this many elsewhere. */
+const OASIS_M=60,DRY_YARD_SHARE=.25;
+
 export function paint(view,styleId,lod,box,extra={}){
- const style=styleFor(styleId),chunk=view.chunk,ops=[],art=view.art||(view.art={});
+ const farming=extra.ctx?.farming||'temperate',desert=farming==='desert';
+ const style=climateStyle(styleFor(styleId),farming),chunk=view.chunk,ops=[],art=view.art||(view.art={});
  const [x0,y0,x1,y1]=box,origin=chunk.origin;
  const items=cls=>query(view,cls,x0,y0,x1,y1);
  const overview=lod==='overview',close=lod==='buildings'||lod==='full',full=lod==='full';
@@ -137,7 +161,7 @@ export function paint(view,styleId,lod,box,extra={}){
    const tint=cottages?mix(style.wards.residential||style.lot,style.wards.toft||style.lot,.75):style.wards[ward]||style.lot;
    const fill=overview?mix(tint,style.mass,.35):lod==='blocks'?mix(tint,style.mass,.3):tint;
    (groups.get(fill)||groups.set(fill,{ward,list:[]}).get(fill)).list.push(i);
-   const tex=close&&style.textures.ground?(cottages?'grass':BLOCK_TEXTURE[ward])||(full?'dirt':null):null;
+   const tex=close&&style.textures.ground?(desert?(cottages?'dirt':DESERT_TEXTURE[ward]||BLOCK_TEXTURE[ward]):cottages?'grass':BLOCK_TEXTURE[ward])||(full?'dirt':null):null;
    if(tex)(detail.get(tex)||detail.set(tex,[]).get(tex)).push(i);
   }
   for(const [fill,{ward,list}] of groups){
@@ -185,7 +209,7 @@ export function paint(view,styleId,lod,box,extra={}){
     if(full&&style.textures.ground)ops.push({layer:LAYERS.blockDetail,kind:'lines',texture:'dirt',width:3,cap:'round',source:{rings:paths,origin}});
    }
    if(stones.length&&close)ops.push({layer:LAYERS.blockDetail,kind:'circles',fill:mix(style.stone,style.ink,.3),source:{points:Float32Array.from(stones),origin}});
-   ops.push(...treeOps(style,trees,origin,lod,extra.ctx?.light,extra.mpp));
+   ops.push(...treeOps(desert?palmStyle(style):style,trees,origin,lod,extra.ctx?.light,extra.mpp));
   }
  }
  if(close){
@@ -276,13 +300,13 @@ export function paint(view,styleId,lod,box,extra={}){
  if(close&&buildings.length)ops.push(...paintBuildings(view,buildings,style,lod,extra.ctx||{climate:'temperate'},extra.mpp));
  if(close){
   // A tree in the yard behind some of the houses: most of the gentry's, few of the rows'.
-  if(!art.yards)art.yards=yardTrees(chunk);
+  if(!art.yards)art.yards=desert?oasisYards(yardTrees(chunk),origin,extra.field):yardTrees(chunk);
   const y=art.yards,inBox=[];
   for(let k=0;k<y.length;k+=3){
    const x=y[k]+origin[0],yy=y[k+1]+origin[1];
    if(x>=x0&&x<=x1&&yy>=y0&&yy<=y1)inBox.push(y[k],y[k+1],y[k+2]);
   }
-  if(inBox.length)ops.push(...treeOps(style,Float32Array.from(inBox),origin,lod,extra.ctx?.light,extra.mpp));
+  if(inBox.length)ops.push(...treeOps(desert?palmStyle(style):style,Float32Array.from(inBox),origin,lod,extra.ctx?.light,extra.mpp));
  }
  if(style.night&&(lod==='blocks'||overview)){
   // From afar by night the town is its lights: a point of lamplight at about one house in

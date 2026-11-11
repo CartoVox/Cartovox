@@ -830,3 +830,32 @@ out({n:list.length,numbers:list.map(p=>p.n),kinds:[...new Set(list.map(p=>p.kind
     # The key's inset is the plan of its greatest church, and the list carries no rings.
     assert result['inset']['same'] and result['inset']['ring'] >= 4
     assert result['inset']['church'] == 'church' and result['inset']['plain']
+
+
+def test_a_desert_towns_yards_are_earth_not_grass():
+    """A desert town's yards, courts and greens are drawn as packed earth and sand, not a
+    temperate sheet's green; its yard trees are a few palms (Delta V16). A temperate town
+    draws exactly as before."""
+    result = run(LOADED + """
+const lum=c=>{const m=String(c).match(/^#(..)(..)(..)/);return m?[1,2,3].map(i=>parseInt(m[i],16)):null;};
+// Greenness: green over red (sand and earth are redder than they are green).
+const green=c=>{const v=lum(c);return v?v[1]-v[0]:0;};
+const z=Math.min(zmax,2),[x,y]=centre(z);
+const draw=farming=>{
+ view.ctx={...view.ctx,farming};
+ for(const c of view.chunks.values())c.art={};
+ const {ops}=tiles.tileOps(view,z,x,y,'adventure');
+ const blocks=ops.filter(o=>o.layer===styles.LAYERS.blocks&&o.fill&&['ward:residential','ward:craft','ward:townhouse'].includes(o.legend)).map(o=>o.fill);
+ const textures=ops.filter(o=>o.texture).map(o=>o.texture);
+ const trees=ops.filter(o=>o.layer===styles.LAYERS.trees&&o.kind==='circles').reduce((n,o)=>n+o.source.points.length/3,0);
+ return {blocks,grass:textures.filter(t=>t==='grass').length,trees,json:JSON.stringify(ops)};
+};
+const before=JSON.stringify(tiles.tileOps(view,z,x,y,'adventure').ops);
+const temperate=draw('temperate'),desert=draw('desert');
+out({same:before===temperate.json,temperateGreen:Math.max(...temperate.blocks.map(green)),desertGreen:Math.max(...desert.blocks.map(green)),
+ blocks:desert.blocks.length,trees:[temperate.trees,desert.trees]});
+""")
+    assert result['same']
+    assert result['blocks'] > 0, result
+    assert result['desertGreen'] < result['temperateGreen'] and result['desertGreen'] <= -12, result
+    assert result['trees'][1] < result['trees'][0], result

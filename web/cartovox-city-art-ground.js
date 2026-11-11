@@ -217,12 +217,27 @@ function cliffHachures(field,line,mpp){
    steppe, a summer-parched warm land, a lusher green in the tropics, the grey-green of the
    cold. Its fields take a little of it, its grazing as much. A survey sheet stays white. */
 const CLIMATE_TINT={desert:['#dcc48e',.42,.25],steppe:['#cfc58c',.28,.15],mediterranean:['#d9c994',.18,.1],tropical:['#93b877',.16,.08],cold:['#d3d8cd',.3,.18]};
-function climateStyle(style,farming){
+/* The town's own ground under a dry climate: its yards, courts and open ground packed
+   earth and sand, not a temperate sheet's green; its watered gardens and parks keep a
+   little of their green. A survey sheet, the night's dark and the flat palettes keep
+   their own. */
+const DRY_TOWN={desert:['#dcc28c',.8],steppe:['#d3c48f',.35]};
+const WATERED={garden:.35,park:.5};
+export function climateStyle(style,farming){
  const tint=CLIMATE_TINT[farming];
  if(!tint||style.family==='survey')return style;
  const [colour,ground,fields]=tint;
  // The grazing (the fifth colour, pasture's) is the open country's, not a watered field's.
- return {...style,countryside:mix(style.countryside,colour,ground),fields:style.fields.map((f,i)=>mix(f,colour,i===4?ground:fields))};
+ const out={...style,countryside:mix(style.countryside,colour,ground),fields:style.fields.map((f,i)=>mix(f,colour,i===4?ground:fields))};
+ const dry=DRY_TOWN[farming];
+ if(!dry||style.family==='night'||style.family==='flat')return out;
+ const [sand,k]=dry;
+ out.land=mix(style.land,sand,k);
+ out.lot=mix(style.lot,sand,k);
+ out.block=mix(style.block,sand,k*.8);
+ out.green=mix(style.green,sand,k*.5);
+ out.wards=Object.fromEntries(Object.entries(style.wards).map(([ward,c])=>[ward,mix(c,sand,k*(WATERED[ward]??.8))]));
+ return out;
 }
 
 export function paintGround(field,footprint,styleId,lod,box,extra={}){

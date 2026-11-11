@@ -13,6 +13,7 @@ import {indexChunk,query} from './cartovox-city-index.js';
 import {paint,paintGround,drawOps,lodFor,STYLES,LAYERS} from './cartovox-city-paint.js';
 import {styleFor} from './cartovox-city-art-styles.js';
 import {climateOf} from './cartovox-city-art-roofs.js';
+import {farmingFor} from './cartovox-city-art-vegetation.js';
 import {paintWorks,wallLines,inferGates,landmarkPoints} from './cartovox-city-art-works.js';
 import {placeLabels,labelOp,labelsIn,labelKey,labelCovered} from './cartovox-city-labels.js';
 import {legendKeys} from './cartovox-city-furniture.js';
@@ -60,7 +61,7 @@ function placeContext(header){
  const rings=header.plan.footprint||[];
  let reach=0;
  for(const ring of rings)for(const p of ring)reach=Math.max(reach,Math.hypot(p[0],p[1]));
- return {climate:climateOf(header.recipe),core:[0,0],reach:reach||1000};
+ return {climate:climateOf(header.recipe),farming:farmingFor(header),core:[0,0],reach:reach||1000};
 }
 
 /**
