@@ -16878,3 +16878,6 @@ From {from}.	Ab {from}.	À partir de {from}.	Desde {from}.	A partir de {from}.	O
 Before {to}.	Vor {to}.	Avant {to}.	Antes de {to}.	Antes de {to}.	Przed {to}.
 Founded in {year}: the old town stands where it was first settled.	Gegründet im Jahr {year}: Die Altstadt steht dort, wo die erste Siedlung lag.	Fondée en {year} : la vieille ville se dresse là où s’établit le premier peuplement.	Fundada en {year}: el casco antiguo está donde se asentó el primer poblado.	Fundada em {year}: a cidade velha fica onde surgiu o primeiro povoado.	Założone w roku {year}: stare miasto stoi tam, gdzie powstała pierwsza osada.
 In its history: {events}.	In seiner Geschichte: {events}.	Dans son histoire : {events}.	En su historia: {events}.	Na sua história: {events}.	W jego historii: {events}.
+From the {side}	Aus dem {side}	Côté {side}	Desde el {side}	Do {side}	Z kierunku: {side}
+No shadows	Keine Schatten	Sans ombres	Sin sombras	Sem sombras	Bez cieni
+The side the sun lights the city from, and the shadows it casts	Die Seite, von der die Sonne die Stadt beleuchtet, und die Schatten, die sie wirft	Le côté d’où le soleil éclaire la ville, et les ombres qu’il projette	El lado desde el que el sol ilumina la ciudad y las sombras que proyecta	O lado de onde o sol ilumina a cidade e as sombras que projeta	Strona, z której słońce oświetla miasto, i rzucane przez nie cienie

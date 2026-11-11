@@ -7,7 +7,7 @@
  * and contours meet across tile edges. A flat field (Phase 0's constant ground) draws no
  * relief at all.
  */
-import {LAYERS,styleFor,rgba,mix} from './cartovox-city-art-styles.js';
+import {LAYERS,styleFor,rgba,mix,lightOf} from './cartovox-city-art-styles.js';
 import {countryside,fieldRoads,farmingFor,FADED,fadeEase} from './cartovox-city-art-vegetation.js';
 
 /* Styles, by family or id, that draw slopes with hachures as well as shading. */
@@ -82,8 +82,9 @@ export function contourInterval(relief,mpp){
  return NICE.find(n=>n>=want)||1000;
 }
 
-/** Hill shading over `box`: a small RGBA raster, light from the north-west. */
-export function shadeRaster(field,box,mpp,style){
+/** Hill shading over `box`: a small RGBA raster, light from the sun's side
+    (`lighting`, lightOf: the north-west by default). */
+export function shadeRaster(field,box,mpp,style,lighting=null){
  const relief=fieldRelief(field);
  const w=box[2]-box[0],h=box[3]-box[1];
  // About two pixels a sample, so a slope's edge is not a blur when the tile is drawn.
@@ -94,7 +95,7 @@ export function shadeRaster(field,box,mpp,style){
  // valley side exaggerated further goes flat dark as a slab across the sheet.
  const zoomed=Math.min(4,1+mpp/4),zf=(relief.steep>0?Math.max(1,Math.min(zoomed,.5/relief.steep)):zoomed)*(style.relief.strength||1);
  const shadow=rgba(style.relief.shadow,1).match(/\d+/g).map(Number),light=rgba(style.relief.light,1).match(/\d+/g).map(Number);
- const L=[-.5,-.5,Math.SQRT1_2],flat=L[2];
+ const sun=lightOf(lighting),L=[sun.hill[0],sun.hill[1],Math.SQRT1_2],flat=L[2];
  let any=false;
  for(let j=0;j<m;j++)for(let i=0;i<n;i++){
   const x=box[0]+(i+.5)*sx,y=box[1]+(j+.5)*sy,d=Math.max(sx,sy,field.cellM);
@@ -109,7 +110,7 @@ export function shadeRaster(field,box,mpp,style){
   if(data[o+3]>2)any=true;
  }
  if(!any)return null;
- return {width:n,height:m,data,box:[...box],key:`${box.join(',')}|${relief.min}`};
+ return {width:n,height:m,data,box:[...box],key:`${box.join(',')}|${relief.min}|${sun.sun}`};
 }
 
 /* Marching squares over a lattice fixed in the frame: segments [x0, y0, x1, y1, ...]. */
@@ -276,7 +277,7 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
     const own=trees.filter(t=>(tints[t.kind]?t.kind:null)===kind);
     if(!own.length)continue;
     const points=Float32Array.from(own.flatMap(t=>Array.from(t.points)));
-    ops.push(...treeOps(kind?{...style,tree:tints[kind]}:style,points,null,lod));
+    ops.push(...treeOps(kind?{...style,tree:tints[kind]}:style,points,null,lod,extra.light));
    }
   }
  }
@@ -295,7 +296,7 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
  const relief=fieldRelief(field);
  if(!relief.flat&&onGround){
   if(extra.relief!==false){
-   const raster=shadeRaster(field,ground,mpp,style);
+   const raster=shadeRaster(field,ground,mpp,style,extra.light);
    if(raster)ops.push({layer:LAYERS.relief,kind:'image',alpha:overview?.9:.75,raster,source:{rings:[]}});
   }
   const contours=style.relief.contours;
@@ -348,8 +349,9 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
  return ops;
 }
 
-/** Tree canopies with shadows and, close up, a lit side. points: [x, y, r, ...]. */
-export function treeOps(style,points,origin,lod){
+/** Tree canopies with shadows and, close up, a lit side. points: [x, y, r, ...]. `light`
+    (lightOf) sets the side the shadow falls and the crown is lit from. */
+export function treeOps(style,points,origin,lod,light=null){
  if(!points.length)return [];
  const src=pts=>origin?{points:pts,origin}:{points:pts};
  const ops=[];
@@ -357,11 +359,12 @@ export function treeOps(style,points,origin,lod){
   ops.push({layer:LAYERS.trees,kind:'circles',fill:style.tree,minPx:.8,legend:'trees',source:src(points)});
   return ops;
  }
- ops.push({layer:LAYERS.shadows,kind:'circles',fill:style.shadow,offset:[1.2,1.2],source:src(points)});
+ const sun=lightOf(light),[castX,castY]=sun.cast;
+ if(sun.shadows)ops.push({layer:LAYERS.shadows,kind:'circles',fill:style.shadow,offset:[1.2*castX,1.2*castY],source:src(points)});
  ops.push({layer:LAYERS.trees,kind:'circles',fill:style.tree,stroke:style.family==='engraved'||style.family==='wash'||style.family==='survey'?style.treeDark:null,width:.25,minPx:.4,legend:'trees',source:src(points)});
  if(lod==='full'&&style.family!=='survey'){
   const lit=new Float32Array(points.length);
-  for(let k=0;k<points.length;k+=3){lit[k]=points[k]-points[k+2]*.28;lit[k+1]=points[k+1]-points[k+2]*.28;lit[k+2]=points[k+2]*.5;}
+  for(let k=0;k<points.length;k+=3){lit[k]=points[k]-points[k+2]*.28*castX;lit[k+1]=points[k+1]-points[k+2]*.28*castY;lit[k+2]=points[k+2]*.5;}
   ops.push({layer:LAYERS.trees,kind:'circles',fill:mix(style.tree,'#fffbe0',.25),alpha:.7,source:src(lit)});
  }
  return ops;

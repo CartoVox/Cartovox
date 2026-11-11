@@ -156,7 +156,7 @@ export function paint(view,styleId,lod,box,extra={}){
     if(full&&style.textures.ground)ops.push({layer:LAYERS.blockDetail,kind:'lines',texture:'dirt',width:3,cap:'round',source:{rings:paths,origin}});
    }
    if(stones.length&&close)ops.push({layer:LAYERS.blockDetail,kind:'circles',fill:mix(style.stone,style.ink,.3),source:{points:Float32Array.from(stones),origin}});
-   ops.push(...treeOps(style,trees,origin,lod));
+   ops.push(...treeOps(style,trees,origin,lod,extra.ctx?.light));
   }
  }
  if(close){
@@ -241,7 +241,7 @@ export function paint(view,styleId,lod,box,extra={}){
    const x=chunk.props.coords[2*i],y=chunk.props.coords[2*i+1],r=Math.max(.5,(chunk.props.size[i]||4)/2);
    if(kinds[chunk.props.kind[i]]==='tree')trees.push(x,y,r);else if(close)wells.push(x,y,Math.min(r,1.2));
   }
-  ops.push(...treeOps(style,Float32Array.from(trees),origin,lod));
+  ops.push(...treeOps(style,Float32Array.from(trees),origin,lod,extra.ctx?.light));
   if(wells.length)ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.water,stroke:style.ink,width:.25,minPx:.4,source:{points:Float32Array.from(wells),origin}});
  }
  return ops;

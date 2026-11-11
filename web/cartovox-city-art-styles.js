@@ -188,6 +188,28 @@ export const STYLE_IDS=Object.keys(STYLES);
 export const FEATURED_STYLES=['plan','adventure','engraved','tabletop','ink-and-wash','atlas-colour','survey'];
 export function styleFor(id){return STYLES[id]||STYLES.plan;}
 
+/* ---- the light ---------------------------------------------------------------- */
+
+/** The sun a city is drawn under by default: from the north-west, as maps are shaded. */
+export const DEFAULT_LIGHT=Object.freeze({sun:315,shadows:true});
+/** The compass bearings the city view offers for the sun, north first. */
+export const SUN_BEARINGS=[0,45,90,135,180,225,270,315];
+
+/**
+ * The light a city is drawn in, from {sun, shadows} (sun: the compass bearing the light
+ * comes from, 0 north, clockwise). Returns {sun, shadows, toward, cast, hill}: `toward`
+ * the unit vector toward the sun in the frame (x east, y south); `cast` the way a shadow
+ * falls, scaled so the north-west sun's is exactly [1, 1] (the art's offsets were set for
+ * it); `hill` the hill shading's light across the ground. The default sun gives exactly
+ * the numbers the art always drew with.
+ */
+export function lightOf(light){
+ const sun=Number.isFinite(light?.sun)?((Math.round(light.sun)%360)+360)%360:DEFAULT_LIGHT.sun,shadows=light?.shadows!==false;
+ if(sun===315)return {sun,shadows,toward:[-Math.SQRT1_2,-Math.SQRT1_2],cast:[1,1],hill:[-.5,-.5]};
+ const a=sun*Math.PI/180,toward=[Math.sin(a),-Math.cos(a)];
+ return {sun,shadows,toward,cast:[-toward[0]*Math.SQRT2,-toward[1]*Math.SQRT2],hill:[toward[0]*Math.SQRT1_2,toward[1]*Math.SQRT1_2]};
+}
+
 /* ---- deterministic hashing -------------------------------------------------- */
 
 /** A 32-bit hash of integers: the same features draw the same way on every tile. */

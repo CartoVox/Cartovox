@@ -22,9 +22,19 @@
  */
 import {tileSquare,maxZoom,tileBox,tileKey,TILE_PX} from './cartovox-city-tiles.js';
 import {STYLES,lodFor,drawOps} from './cartovox-city-paint.js';
-import {FEATURED_STYLES} from './cartovox-city-art-styles.js';
+import {FEATURED_STYLES,SUN_BEARINGS,DEFAULT_LIGHT} from './cartovox-city-art-styles.js';
 import {furnitureOps,furnitureBoxes} from './cartovox-city-furniture.js';
 import {labelCovered} from './cartovox-city-labels.js';
+
+/* The sun the author chose to draw cities under, kept between sessions. */
+const LIGHT_KEY='cartovox.cityLight.v1';
+function savedLight(){
+ try{
+  const saved=JSON.parse(globalThis.localStorage?.getItem(LIGHT_KEY)||'null');
+  return saved&&SUN_BEARINGS.includes(saved.sun)?{sun:saved.sun,shadows:saved.shadows!==false}:{...DEFAULT_LIGHT};
+ }catch{return {...DEFAULT_LIGHT};}
+}
+const COMPASS={0:'north',45:'north-east',90:'east',135:'south-east',180:'south',225:'south-west',270:'west',315:'north-west'};
 
 /* 256 tiles of 512 × 512 RGBA: the 256 MB the plan's tile cache allows. */
 const MAX_TILES=256;
@@ -79,6 +89,9 @@ export class CityView extends EventTarget{
   this.cache=new Map();this.pending=new Map();this.byPlace=new Map();
   this.dragging=null;this.pointers=new Map();this.gestureUntil=0;this.frameQueued=false;
   this.furniture={scale:true,compass:true,legend:false,title:false,places:false};
+  // The sun's side and whether things cast shadows: every tile and export is drawn so.
+  this.light=savedLight();
+  this._sendLight();
   this.legendKeys=[];
   // The names drawn over the tiles: {labels, z, style, generation}, in frame metres.
   this.names=null;this.namesAsked=0;
@@ -124,6 +137,19 @@ export class CityView extends EventTarget{
   this.style=style;
   if(this.styleSelect)this.styleSelect.value=style;
   this.dispatchEvent(new CustomEvent('style',{detail:{style}}));
+ }
+ /** Light the city from the sun's compass bearing `sun`, casting shadows or not. */
+ setLight({sun=this.light.sun,shadows=this.light.shadows}={}){
+  if(!SUN_BEARINGS.includes(sun))return;
+  this.light={sun,shadows:shadows!==false};
+  try{globalThis.localStorage?.setItem(LIGHT_KEY,JSON.stringify(this.light));}catch{/* a full or blocked store just forgets */}
+  if(this.sunSelect)this.sunSelect.value=this.light.shadows?String(sun):'none';
+  this._sendLight().then(()=>{this.clearCache();this.requestFrame();});
+ }
+ _sendLight(){
+  // The default sun is sent as none, so the tiles are drawn exactly as they always were.
+  const light=this.light.sun===DEFAULT_LIGHT.sun&&this.light.shadows?null:this.light;
+  return Promise.resolve(this.pool?.broadcast?.('light',{light})).catch(()=>{});
  }
  /** Names (names.json) for the open document: every tile worker places its labels again. */
  async setNames(names){
@@ -403,6 +429,26 @@ export class CityView extends EventTarget{
   select.value=this.style;
   select.addEventListener('change',()=>this.setStyle(select.value));
   label.append(caption,select);
+  // The sun: the side the light comes from, and the shadows it casts (or none).
+  const sun=document.createElement('label');
+  sun.className='city-view-style city-view-sun';
+  const sunCaption=document.createElement('span');
+  sunCaption.textContent=t('Sun');sunCaption.dataset.i18n='Sun';
+  const sunSelect=document.createElement('select');
+  sunSelect.id='city-sun';
+  sunSelect.title=t('The side the sun lights the city from, and the shadows it casts');sunSelect.dataset.i18nAttrs='title';
+  for(const bearing of SUN_BEARINGS){
+   const o=document.createElement('option');
+   o.value=String(bearing);o.textContent=t('From the {side}',{side:t(COMPASS[bearing])});
+   sunSelect.append(o);
+  }
+  const none=document.createElement('option');
+  none.value='none';none.textContent=t('No shadows');none.dataset.i18n='No shadows';
+  sunSelect.append(none);
+  sunSelect.value=this.light.shadows?String(this.light.sun):'none';
+  sunSelect.addEventListener('change',()=>this.setLight(sunSelect.value==='none'?{shadows:false}:{sun:Number(sunSelect.value),shadows:true}));
+  this.sunSelect=sunSelect;
+  sun.append(sunCaption,sunSelect);
   const key=document.createElement('button');
   key.type='button';key.id='city-key-toggle';key.className='btn btn-ghost';
   key.textContent=t('Map key');key.dataset.i18n='Map key';
@@ -432,7 +478,7 @@ export class CityView extends EventTarget{
    const {openObliqueDialog}=await import('./city-oblique.js');
    openObliqueDialog(this,{opener:tilt});
   });
-  bar.append(label,key,places,tilt,exp);
+  bar.append(label,sun,key,places,tilt,exp);
   // The map's own pointer and key handling never sees clicks on its tools.
   for(const type of ['pointerdown','wheel','keydown'])bar.addEventListener(type,event=>event.stopPropagation());
   this.host.append(bar);

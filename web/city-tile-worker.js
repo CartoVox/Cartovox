@@ -5,6 +5,8 @@
  * {action: 'update', payload: {districtId, bytes, sha256, header?}} → {district}: one district's chunk
  *   replaced after an edit, regeneration or undo (tiles touching it miss the view's cache by sha256)
  * {action: 'names', payload: {names}}          → {names}: names.json arrived or changed; labels re-placed
+ * {action: 'light', payload: {light}}          → {light}: the sun's side and shadows ({sun, shadows}) every tile
+ *   and export is drawn with from now on (null: the default sun from the north-west)
  * {action: 'tile', payload: {z, x, y, style, labels?}} → {bitmap, ms}, the bitmap transferred;
  *   with labels false the tile carries no names (the live view draws them over it)
  * {action: 'labels', payload: {z, style, box, avoid}} → {labels, mpp}: the names the live
@@ -21,19 +23,28 @@
  *   one part of the tilted view's sheet (cartovox-city-oblique.js sheetPart), transferred
  */
 import {placesWithInset} from './cartovox-city-places.js';
-import {loadDocView,renderTile,liveLabels,setNames,updateDistrict,renderPagePart,legendFor,areaSvg,areaPdf,areaFeatures} from './cartovox-city-tiles.js';
+import {loadDocView,renderTile,liveLabels,setNames,setLight,updateDistrict,renderPagePart,legendFor,areaSvg,areaPdf,areaFeatures} from './cartovox-city-tiles.js';
 import {pick} from './cartovox-city-index.js';
 import {featureId} from './cartovox-city-doc.js';
 import {joinBytes} from './cartovox-city-art-png.js';
 import {sheetPart} from './cartovox-city-oblique.js';
 
 let view=null;
+// The light the page asked for, kept across documents: each one opened is drawn in it.
+let light=null;
 
 self.onmessage=async event=>{
  const {id,action,payload}=event.data||{};
  try{
+  if(action==='light'){
+   light=payload.light||null;
+   if(view)setLight(view,light);
+   self.postMessage({id,result:{light}});
+   return;
+  }
   if(action==='load'){
    view=loadDocView(payload.header,payload);
+   setLight(view,light);
    self.postMessage({id,result:{districts:view.chunks.size}});
    return;
   }

@@ -89,6 +89,12 @@ export function loadDocView(header,files){
  return {header,field,chunks,names:files.names?.names||{},cache:{},ctx:placeContext(header)};
 }
 
+/** The light the city is drawn in ({sun, shadows}, cartovox-city-art-styles.js lightOf),
+    or null for the default sun from the north-west. Every sink drawn after reads it. */
+export function setLight(view,light){
+ view.light=light&&typeof light==='object'?{sun:Number(light.sun),shadows:light.shadows!==false}:null;
+}
+
 /** New names (names.json) for a loaded document: labels are placed again. */
 export function setNames(view,names){
  view.names=names?.names||names||{};
@@ -140,12 +146,12 @@ export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=tr
  const lod=lodFor(mpp);
  // Lines reach past a box's edge by their own width; look a little beyond it.
  const pad=Math.max(12,4*mpp),query=[box[0]-pad,box[1]-pad,box[2]+pad,box[3]+pad];
- const ops=paintGround(view.field,view.header.plan.footprint||[],style,lod,query,{mpp,header:view.header,cache:view.cache,chunks:view.chunks,relief});
+ const ops=paintGround(view.field,view.header.plan.footprint||[],style,lod,query,{mpp,header:view.header,cache:view.cache,chunks:view.chunks,relief,light:view.light});
  const doc={header:view.header,chunks:view.chunks,field:view.field,mpp};
  ops.push(...paintWorks(doc,styleFor(style),lod,query,view.cache));
  for(const d of tileDistricts(view.header,query)){
   const chunk=view.chunks.get(d.id);
-  if(chunk)ops.push(...paint(chunk,style,lod,query,{field:view.field,ctx:view.ctx,mpp,planned:view.chunks.has('arterials')}));
+  if(chunk)ops.push(...paint(chunk,style,lod,query,{field:view.field,ctx:view.light?{...view.ctx,light:view.light}:view.ctx,mpp,planned:view.chunks.has('arterials')}));
  }
  if(lod==='overview'||lod==='blocks'){
   const pts=landmarkPoints(doc,mpp,view.cache).filter(p=>p[0]>=query[0]&&p[0]<=query[2]&&p[1]>=query[1]&&p[1]<=query[3]);

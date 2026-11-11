@@ -9,13 +9,12 @@
  *
  * Roof shapes come from each building's roof ranges (cx, cy, w, d along the building's
  * angle): a gable is two planes either side of a ridge, a hip four planes, a flat roof
- * a parapet. Planes facing away from the sun (from the north-west) are shaded. Churches
+ * a parapet. Planes facing away from the sun (from the north-west unless the view sets it,
+ * ctx.light, cartovox-city-art-styles.js lightOf) are shaded. Churches
  * carry a lead or copper dome at the end of their nave; market stalls a striped awning.
  */
-import {MATERIALS,LAYERS,hash32,rgba,darker,mix} from './cartovox-city-art-styles.js';
+import {MATERIALS,LAYERS,hash32,rgba,darker,mix,lightOf} from './cartovox-city-art-styles.js';
 
-/* Sun from the north-west: frame x east, y south, so the light lies towards (-1, -1). */
-const SUN=[-Math.SQRT1_2,-Math.SQRT1_2];
 const NONE=0xffffffff;
 
 /** The climate a recipe describes: 'hot', 'cold' or 'temperate'. */
@@ -107,7 +106,7 @@ function rangePlanes(cx,cy,w,d,u,v,form){
 
 /**
  * The operations for buildings `items` of an indexed chunk view at `lod`
- * ('buildings' or 'full'). ctx: {climate, core, reach}. `mpp`, the scale drawn at,
+ * ('buildings' or 'full'). ctx: {climate, core, reach, light}. `mpp`, the scale drawn at,
  * keeps the cast shadows short and light close up.
  */
 export function paintBuildings(view,items,style,lod,ctx,mpp=null){
@@ -118,18 +117,20 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
  const mats=art.materials,full=lod==='full',mode=style.buildings,origin=chunk.origin;
  const kinds=chunk.enums['buildings.kind'],roofs=chunk.enums['buildings.roof'];
  const source=list=>({chunk,cls:'buildings',items:Uint32Array.from(list)});
+ const light=lightOf(ctx.light),SUN=light.toward,[castX,castY]=light.cast;
 
  // Cast shadows, longer for taller buildings. Close up the roofs read first: a shadow
  // casts no more than a few pixels past its building (about 3 for a cottage, 6 for a
  // tower) and grows lighter, so a street's roofs are not each doubled by a dark slab.
- if(mode!=='outline'){
+ // They fall away from the sun, and not at all when the view turns shadows off.
+ if(mode!=='outline'&&light.shadows){
   const byStoreys=new Map();
   for(const i of items){const s=Math.min(6,Math.max(1,t.storeys[i]));(byStoreys.get(s)||byStoreys.set(s,[]).get(s)).push(i);}
   const alpha=Number.isFinite(mpp)?Math.max(.55,Math.min(1,.55+.45*mpp)):1;
   for(const [s,list] of byStoreys){
    let d=Math.min(9,1.1+s*1.25)*.7;
    if(Number.isFinite(mpp))d=Math.min(d,(2.5+.6*s)*mpp);
-   ops.push({layer:LAYERS.shadows,kind:'polygons',fill:style.shadow,offset:[d,d],...(alpha<1?{alpha}:{}),source:source(list)});
+   ops.push({layer:LAYERS.shadows,kind:'polygons',fill:style.shadow,offset:[d*castX,d*castY],...(alpha<1?{alpha}:{}),source:source(list)});
   }
  }
 
@@ -191,7 +192,8 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
   if(full&&kind==='house'&&form!=='flat'&&h%3===0&&best.L>2.5){
    const side=(h>>4)%2?1:-1,c=[best.cx+best.along[0]*best.L*.55*side,best.cy+best.along[1]*best.L*.55*side],s=.45;
    const sq=(dx,dy)=>[[c[0]-s+dx,c[1]-s+dy],[c[0]+s+dx,c[1]-s+dy],[c[0]+s+dx,c[1]+s+dy],[c[0]-s+dx,c[1]+s+dy]];
-   chimneyShadows.push(sq(.7,.7));chimneys.push(sq(0,0));
+   if(light.shadows)chimneyShadows.push(sq(.7*castX,.7*castY));
+   chimneys.push(sq(0,0));
   }
  }
  const rings=list=>({rings:list,origin});
@@ -207,7 +209,7 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
   if(mode==='wash')ops.push({layer:LAYERS.roofDetail,kind:'polygons',texture:'hatch',textureAngle:0,source:source(items)});
   if(ridges.length)ops.push({layer:LAYERS.roofDetail,kind:'lines',stroke:style.ink,width:.2,minPx:.4,alpha:mode==='outline'?.35:.5,cap:'round',source:rings(ridges)});
   if(chimneys.length){
-   ops.push({layer:LAYERS.roofDetail,kind:'polygons',fill:style.shadow,source:rings(chimneyShadows)});
+   if(chimneyShadows.length)ops.push({layer:LAYERS.roofDetail,kind:'polygons',fill:style.shadow,source:rings(chimneyShadows)});
    ops.push({layer:LAYERS.roofDetail,kind:'polygons',fill:mix(style.stone,style.roof,.3),stroke:style.ink,width:.12,minPx:.3,source:rings(chimneys)});
   }
   if(domes.length){

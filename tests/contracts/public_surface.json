@@ -2574,6 +2574,7 @@
     "cartovox.capabilityTourDismissed.v1",
     "cartovox.cellInspectorGroups.v1",
     "cartovox.cityExportChoices.v1",
+    "cartovox.cityLight.v1",
     "cartovox.collapsedPanels.v1",
     "cartovox.commandRecent.v1",
     "cartovox.continentGrid",
