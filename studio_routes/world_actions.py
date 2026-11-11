@@ -564,6 +564,8 @@ def render_studio_options(body: Body) -> dict[str, Any]:
         "detail": float(body.get("detail") or 0.0),
         "appearance": body.get("appearance"),
         "layer_order": body.get("layer_order"),
+        # The interface language the sheet's own words are lettered in.
+        "language": body.get("language"),
     }
 
 

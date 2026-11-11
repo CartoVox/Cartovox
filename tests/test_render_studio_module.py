@@ -145,6 +145,8 @@ def test_open_loads_catalog_plan_and_render_list_without_html_injection():
         ["/api/worlds/world%201/render-studio/plan", "POST", {
             "resolution": "4k", "base": "full",
             "layers": ["ocean", "land"], "detail": 0, "textures": {},
+            # The sheet's own words are lettered in the reader's language.
+            "language": "en",
         }],
         ["/api/worlds/world%201/render-studio/renders", "GET", None],
     ]
@@ -191,11 +193,11 @@ def test_preview_replaces_and_disposes_object_urls():
     assert result["calls"] == [
         ["/api/worlds/w1/render-studio/preview", {
             "resolution": "4k", "base": "full", "layers": None,
-            "detail": 0, "textures": {},
+            "detail": 0, "textures": {}, "language": "en",
         }],
         ["/api/worlds/w1/render-studio/preview", {
             "resolution": "4k", "base": "full", "layers": None,
-            "detail": 0, "textures": {},
+            "detail": 0, "textures": {}, "language": "en",
         }],
     ]
     assert result["urls"] == ["blob:1", "blob:2"]
@@ -231,7 +233,7 @@ def test_bundle_button_sends_current_settings_instead_of_click_event():
     """)
     assert result == ["/api/worlds/w1/render-studio/render", {
         "resolution": "4k", "base": "full", "layers": None,
-        "detail": 0, "textures": {},
+        "detail": 0, "textures": {}, "language": "en",
     }]
 
 

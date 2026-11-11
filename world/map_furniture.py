@@ -28,6 +28,8 @@ from xml.sax.saxutils import escape
 import numpy as np
 from PIL import Image, ImageChops, ImageColor, ImageDraw
 
+from .ui_text import Text, say
+
 #: The designs each piece of furniture offers, the first being the default.
 DESIGNS: Dict[str, Tuple[str, ...]] = {
     "compass": ("simple", "sixteen", "fleur", "nautical", "arrow", "star", "engraved"),
@@ -69,6 +71,9 @@ BORDER_INSET = (0.0, 12.0)
 DEFAULT_BORDER_INSET = 2.0
 
 SUPERSAMPLE = 3
+#: How each interface language groups thousands and points decimals.
+NUMBER_MARKS = {"de": (".", ","), "es": (".", ","), "pt": (".", ","),
+                "fr": ("\u00a0", ","), "pl": ("\u00a0", ",")}
 DEFAULT_INK = (40, 38, 33, 255)
 DEFAULT_PAPER = (246, 241, 226, 255)
 #: The inset's mark for the ground the sheet shows.
@@ -482,6 +487,9 @@ class Look:
         self.halo_width = float(own.get("halo_width", lettering.get("halo_width", 1)))
         self.face = own.get("font") or lettering.get("font") or "serif"
         self.design = own.get("design", DESIGNS[layer][0])
+        # The sheet's own words (Legend, Scale true at...) are lettered in
+        # the interface language the author asked for the sheet in.
+        self.language = plan.get("language") or "en"
         px, py = POSITIONS[layer] if layer in POSITIONS else (50.0, 50.0)
         self.x = self.width * float(own.get("x", px)) / 100.0
         self.y = self.height * float(own.get("y", py)) / 100.0
@@ -504,6 +512,15 @@ class Look:
                 setattr(self, attribute, min(max(at, room_low), room_high))
             else:
                 setattr(self, attribute, (room_low + room_high) / 2)
+
+    def words(self, value: Any) -> str:
+        """``value`` said in the sheet's language; author words pass through."""
+        return say(value, self.language)
+
+    def number(self, value: float) -> str:
+        """A scale's figure grouped and pointed as the sheet's language writes it."""
+        group, point = NUMBER_MARKS.get(self.language, (",", "."))
+        return f"{value:,g}".replace(",", "\0").replace(".", point).replace("\0", group)
 
     def halo(self, size: float) -> float:
         """A halo as wide as the labels' own at this text size."""
@@ -532,10 +549,11 @@ def km_per_pixel(plan: Mapping[str, Any], radius_km: float, latitude: Optional[f
     return max(ground, 1e-9) / max(int(plan["resolution"]["width"]), 1)
 
 
-def latitude_words(latitude: float) -> str:
+def latitude_words(latitude: float) -> Any:
     if abs(latitude) < .5:
-        return "the equator"
-    return f"{abs(latitude):.0f}°{'N' if latitude > 0 else 'S'}"
+        return Text("the equator")
+    return Text("{degrees}°{hemisphere}", degrees=f"{abs(latitude):.0f}",
+                hemisphere=Text("N" if latitude > 0 else "S"))
 
 
 def _nice(target: float) -> float:
@@ -601,8 +619,8 @@ def compass(look: Look, cache: Dict[str, Any]) -> List[Dict[str, Any]]:
         for word, angle in zip("NESW", (0, 90, 180, 270)):
             if word in which:
                 a = math.radians(angle)
-                ops.append(text(x + math.sin(a) * distance, y - math.cos(a) * distance, word,
-                                size, face_, ink, "mm", paper, halo))
+                ops.append(text(x + math.sin(a) * distance, y - math.cos(a) * distance,
+                                look.words(Text(word)), size, face_, ink, "mm", paper, halo))
 
     design = look.design
     if design == "simple":
@@ -729,12 +747,12 @@ def scale_bar(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str,
     halo = look.halo(size)
 
     def label(at: float, value: float, up: bool = True, lift: float = 3.0):
-        ops.append(text(at, y - weight * lift if up else y + weight * lift, f"{value:,g}", size,
+        ops.append(text(at, y - weight * lift if up else y + weight * lift, look.number(value), size,
                         face, ink, "ms" if up else "ma", paper, halo))
 
     def unit_word(at: float, words: str, dy: float = 0.0, value: Optional[float] = None):
         # Clear of the last number, which is centred on the bar's end.
-        clear = text_width(cache, f"{(distance if value is None else value):,g}", size, face) / 2
+        clear = text_width(cache, look.number(distance if value is None else value), size, face) / 2
         ops.append(text(at + clear + size * .35, y + dy, words, size, face, ink, "lm", paper, halo))
 
     design = look.design
@@ -791,7 +809,8 @@ def scale_bar(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str,
         unit_word(reach, other, size * .7, second)
         note_y = y + weight * 3 + size * 1.5
     latitude = centre_latitude(plan)
-    ops.append(text((x + end) / 2, note_y, f"Scale true at {latitude_words(latitude)}", small,
+    ops.append(text((x + end) / 2, note_y,
+                    look.words(Text("Scale true at {latitude}", latitude=latitude_words(latitude))), small,
                     "italic", ink, "ma", paper, look.halo(small)))
     return ops
 
@@ -992,46 +1011,48 @@ def legend_entries(plan: Mapping[str, Any], source: Any) -> List[Dict[str, Any]]
                  if _shows_point(plan, source, record["row"], record["column"])}
         if ranks and symbol == "default" and appearance.get("stamp_style") != "painted":
             if True in ranks:
-                entries.append({"kind": "symbol", "symbol": "square", "colour": colour, "label": "Capital"})
+                entries.append({"kind": "symbol", "symbol": "square", "colour": colour, "label": Text("Capital")})
             if False in ranks:
-                entries.append({"kind": "symbol", "symbol": "circle", "colour": colour, "label": "Town"})
+                entries.append({"kind": "symbol", "symbol": "circle", "colour": colour, "label": Text("Town")})
         elif ranks and symbol != "default":
-            entries.append({"kind": "symbol", "symbol": symbol, "colour": colour, "label": "Settlement"})
+            entries.append({"kind": "symbol", "symbol": symbol, "colour": colour, "label": Text("Settlement")})
     if "landmarks" in chosen:
         colour = ink("landmarks", (125, 61, 52))
         categories = {record.get("category") for record in cartography.lore_records(source, "landmarks")
                       if _shows_point(plan, source, (90 - float(record.get("lat", 0))) / 180 * source.rows,
                                       (float(record.get("lon", 0)) + 180) / 360 * source.columns)}
-        for category, symbol, words in (("wonders", "star", "Wonder"), ("passes", "triangle", "Mountain pass")):
+        for category, symbol, words in (("wonders", "star", Text("Wonder")), ("passes", "triangle", Text("Mountain pass"))):
             if category in categories:
                 entries.append({"kind": "symbol", "symbol": symbol, "colour": colour, "label": words})
         if categories - {"wonders", "passes"}:
-            entries.append({"kind": "symbol", "symbol": "diamond", "colour": colour, "label": "Story pin"})
+            entries.append({"kind": "symbol", "symbol": "diamond", "colour": colour, "label": Text("Story pin")})
     if "roads" in chosen and cartography.lore_records(source, "roads"):
-        entries.append({"kind": "line", "colour": ink("roads", (142, 92, 52)), "width": .22, "label": "Road"})
+        entries.append({"kind": "line", "colour": ink("roads", (142, 92, 52)), "width": .22, "label": Text("Road")})
     if "sea_lanes" in chosen and cartography.lore_records(source, "sea_lanes"):
         entries.append({"kind": "line", "colour": ink("sea_lanes", cartography.DIVISION_INK),
-                        "width": .22, "label": "Sea lane"})
+                        "width": .22, "label": Text("Sea lane")})
     if "borders" in chosen:
         entries.append({"kind": "line", "colour": ink("borders", (168, 74, 62)), "width": .26,
-                        "label": "Realm border"})
+                        "label": Text("Realm border")})
     if "divisions" in chosen and cartography.lore_records(source, "divisions"):
         entries.append({"kind": "line", "colour": ink("divisions", cartography.DIVISION_INK),
-                        "width": .18, "label": "Region boundary"})
+                        "width": .18, "label": Text("Region boundary")})
     if "rivers" in chosen and (bool(np.any(_in_window(plan, source, source.is_river)))
                                or float(np.max(_in_window(plan, source, source.drainage))) > 0.0):
-        entries.append({"kind": "line", "colour": ink("rivers", inks["river"]), "width": .26, "label": "River"})
+        entries.append({"kind": "line", "colour": ink("rivers", inks["river"]), "width": .26, "label": Text("River")})
     if "lakes" in chosen and bool(np.any(_in_window(plan, source, source.lake))):
-        entries.append({"kind": "swatch", "colour": ink("lakes", inks["lake"]), "label": "Lake"})
+        entries.append({"kind": "swatch", "colour": ink("lakes", inks["lake"]), "label": Text("Lake")})
     if "lakes" in chosen and bool(np.any(_in_window(plan, source, source.salt_pan))):
-        entries.append({"kind": "swatch", "colour": (226, 222, 208, 255), "label": "Salt pan"})
+        entries.append({"kind": "swatch", "colour": (226, 222, 208, 255), "label": Text("Salt pan")})
     surface = _in_window(plan, source, getattr(source, "surface", source.elevation))
     if "contours" in chosen and float(np.max(surface)) >= float(appearance.get("contour_interval", 500)):
         entries.append({"kind": "line", "colour": ink("contours", cartography.CONTOUR_INK[:3]), "width": .12,
-                        "label": f"Contour every {appearance.get('contour_interval', 500):g} m"})
+                        "label": Text("Contour every {interval} m",
+                                      interval=f"{appearance.get('contour_interval', 500):g}")})
     if "graticule" in chosen:
         entries.append({"kind": "line", "colour": ink("graticule", INK), "width": .1,
-                        "label": f"Parallels and meridians every {appearance.get('graticule_step', 30):g}°"})
+                        "label": Text("Parallels and meridians every {step}°",
+                                      step=f"{appearance.get('graticule_step', 30):g}")})
     if "biomes" in chosen:
         from .biomes import BIOME_COLORS, BIOME_NAMES
         from .map_appearance import grade_colors
@@ -1039,13 +1060,13 @@ def legend_entries(plan: Mapping[str, Any], source: Any) -> List[Dict[str, Any]]
         for index, _share in _present_biomes(plan, source):
             if 0 <= index < len(BIOME_NAMES):
                 colour = tuple(int(v) for v in np.clip(palette[index], 0, 255)) + (255,)
-                entries.append({"kind": "swatch", "colour": colour, "label": BIOME_NAMES[index]})
+                entries.append({"kind": "swatch", "colour": colour, "label": Text(BIOME_NAMES[index])})
     elif "land" in chosen and plan.get("base") != "mono":
         from .map_appearance import land_ramp, ramp_stops
         stops = ramp_stops(plan.get("map_style"), appearance.get("custom_ramp"))[0]
         heights = np.array([50.0, 400.0, 900.0, 1600.0, 2600.0, 4000.0])
         colours = [tuple(int(v) for v in np.clip(c, 0, 255)) + (255,) for c in land_ramp(heights, stops)]
-        entries.append({"kind": "ramp", "colours": colours, "label": "Lowland to high mountain"})
+        entries.append({"kind": "ramp", "colours": colours, "label": Text("Lowland to high mountain")})
     return entries
 
 
@@ -1096,13 +1117,13 @@ def legend(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str, An
     chip_w, chip_h = 2.2 * u, 1.1 * u
     row_h = max(chip_h, size) * 1.45
     gap = .7 * u
-    labels = [entry["label"] for entry in entries]
+    labels = [look.words(entry["label"]) for entry in entries]
     column_w = [chip_w + gap + max(text_width(cache, words, size, face)
                                    for words in labels[c * per:(c + 1) * per])
                 for c in range(columns)]
     pad = 1.1 * u
     w = sum(column_w) + 1.6 * u * (columns - 1) + 2 * pad
-    title = "Legend"
+    title = look.words(Text("Legend"))
     w = max(w, text_width(cache, title, title_size, "display") + 2 * pad)
     h = pad * 2 + title_size * 1.5 + row_h * per
     look.settle(-w / 2, -h / 2, w / 2, h / 2)
@@ -1129,7 +1150,7 @@ def legend(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str, An
         for row, entry in enumerate(entries[c * per:(c + 1) * per]):
             cy = top + row_h * row + row_h / 2
             ops += _chip(entry, left, cy - chip_h / 2, chip_w, chip_h, u, ink, paper)
-            ops.append(text(left + chip_w + gap, cy, entry["label"], size, face, ink, "lm",
+            ops.append(text(left + chip_w + gap, cy, labels[c * per + row], size, face, ink, "lm",
                             paper if plain else None, halo))
         left += column_w[c] + 1.6 * u
     return ops
@@ -1147,12 +1168,12 @@ def _degree_step(span: float, pixels: float, unit: float) -> float:
     return 90.0
 
 
-def _degree_words(value: float, positive: str, negative: str) -> str:
+def _degree_words(value: float, positive: str, negative: str, language: str = "en") -> str:
     rounded = round(value, 2)
     if abs(rounded) < 1e-9:
         return "0°"
     words = f"{abs(rounded):g}°"
-    return words + (positive if rounded > 0 else negative)
+    return words + say(Text(positive if rounded > 0 else negative), language)
 
 
 def _meander(start: Point, along: Point, across: Point, length: float, band: float) -> List[Point]:
@@ -1220,7 +1241,7 @@ def border(look: Look, plan: Mapping[str, Any], cache: Dict[str, Any]) -> List[D
                 ops.append(rect(left, b0, right, b0 + band, ink))
                 ops.append(rect(left, b1 - band, right, b1, ink))
             if label and degrees["west"] < lon and a0 + band < x_of(lon) < a1 - band:
-                words = _degree_words(lon, "E", "W")
+                words = _degree_words(lon, "E", "W", look.language)
                 ops.append(text(x_of(lon), b0 - inset * .45, words, label, "serif", ink, "mm"))
                 ops.append(text(x_of(lon), b1 + inset * .45, words, label, "serif", ink, "mm"))
             lon += step
@@ -1233,7 +1254,7 @@ def border(look: Look, plan: Mapping[str, Any], cache: Dict[str, Any]) -> List[D
                 ops.append(rect(a0, top, a0 + band, bottom, ink))
                 ops.append(rect(a1 - band, top, a1, bottom, ink))
             if label and degrees["south"] < lat and b0 + band < y_of(lat) < b1 - band:
-                words = _degree_words(lat, "N", "S")
+                words = _degree_words(lat, "N", "S", look.language)
                 ops.append(text(a0 - inset * .5, y_of(lat), words, label * .85, "serif", ink, "mm"))
                 ops.append(text(a1 + inset * .5, y_of(lat), words, label * .85, "serif", ink, "mm"))
             lat += step

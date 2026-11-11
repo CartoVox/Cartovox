@@ -798,7 +798,8 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
          detail: float = 0.0, tile: int = TILE_SIZE,
          texture_root: Optional[str] = None, appearance: Optional[dict] = None,
          layer_order: Optional[list] = None,
-         window: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+         window: Optional[Mapping[str, Any]] = None,
+         language: Optional[str] = None) -> Dict[str, Any]:
     """Everything about a render except the pixels.
 
     Separated from `render` so the UI can show the honesty statement, the tile
@@ -1013,6 +1014,10 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     }
     # Where each placed piece of furniture stands, so the preview can offer
     # it to be dragged and resized where it is drawn.
+    # The sheet's own words -- the legend, the scale's note, the compass
+    # points -- in this interface language; English when none is named.
+    from .ui_text import language as interface_language
+    planned["language"] = interface_language(language)
     planned["furniture_extents"] = (
         map_furniture.extents(planned, source, chosen) if source is not None else {})
     return planned

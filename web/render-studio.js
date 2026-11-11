@@ -200,6 +200,15 @@
         return result;
       }
 
+      /* A request letters the sheet's own words (Legend, Scale true at...)
+         in the reader's interface language. It is not a setting of the
+         composition, so it stays out of payload(), which recipes and the
+         undo history keep. */
+      function lettered(settings) {
+        const language = globalThis.AtlasInterfaceLanguage?.language?.() || 'en';
+        return {...settings, language};
+      }
+
       function payload() {
         return {
           resolution: studio.resolution,
@@ -460,7 +469,7 @@
             const answer = await request(
               `/api/worlds/${encodeURIComponent(worldId)}/render-studio/plan`,
               { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload()) });
+                body: JSON.stringify(lettered(payload())) });
             return { response: answer, plan: await answer.json() };
           }, { region: [honesty, estimate, outputSummary], notice: false });
           if (!response.ok) {
@@ -552,7 +561,7 @@
         const response = await request(
           `/api/worlds/${encodeURIComponent(worldId)}/render-studio/preview`,
           { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(settingsOverride || payload()) });
+            body: JSON.stringify(lettered(settingsOverride || payload())) });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
           throw new Error(data.error || t('the preview could not be drawn'));
@@ -625,7 +634,7 @@
             const answer = await request(
               `/api/worlds/${encodeURIComponent(worldId)}/render-studio/render`,
               { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(settingsOverride || payload()) });
+                body: JSON.stringify(lettered(settingsOverride || payload())) });
             return { response: answer, data: await answer.json() };
           }, { control: doc.getElementById?.('btn-render-bundle'), working: t('Starting…'), notice: false });
           if (!response.ok) {

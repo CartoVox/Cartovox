@@ -161,3 +161,25 @@ def test_the_plan_says_where_each_placed_piece_stands_for_dragging(world):
     width, height = plan["resolution"]["width"], plan["resolution"]["height"]
     assert xs.min() / width * 100 >= left - 1 and xs.max() / width * 100 <= right + 1
     assert ys.min() / height * 100 >= top - 1 and ys.max() / height * 100 <= bottom + 1
+
+
+def test_the_sheet_letters_its_own_words_in_the_interface_language(world):
+    """Legend, the scale's note, its figures and the compass points follow the
+    language the author reads CartoVox in; English when none is named."""
+    layers = ["land", "rivers", "legend", "scale_bar", "compass"]
+
+    def words(language):
+        plan = rs.plan(world, resolution=2048, layers=layers, language=language)
+        cache = {}
+        return {op["text"] for layer in ("legend", "scale_bar", "compass")
+                for op in mf.operations(plan, rs.Source(world), layer, cache) if op["kind"] == "text"}
+
+    english, german = words(None), words("de")
+    assert {"Legend", "River"} <= english
+    assert any(word.startswith("Scale true at") for word in english)
+    assert {"Legende", "Fluss"} <= german
+    assert any(word.startswith("Maßstab gilt für") for word in german)
+    grouped = [word for word in english if "," in word and word.replace(",", "").isdigit()]
+    assert grouped, "a scale this wide has a figure in the thousands"
+    assert {word.replace(",", ".") for word in grouped} <= german
+    assert words("xx") == english, "an unknown language letters the sheet in English"
