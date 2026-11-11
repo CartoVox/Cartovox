@@ -129,6 +129,9 @@
           </div>
           <button type="button" id="campaign-session-start" class="btn btn-ghost btn-sm"
                   title="Snapshots what the party knows, then opens a new session" data-i18n="Start the next session" data-i18n-attrs="title">Start the next session</button>
+          <button type="button" id="campaign-session-sheet" class="btn btn-ghost btn-sm"
+                  title="One page to run the session from: the date and weather, supplies, open clocks, the strong start and secrets, and rumours and encounters rolled for where the party stands"
+                  data-i18n="Print the session sheet" data-i18n-attrs="title">Print the session sheet</button>
           <div class="campaign-table-line campaign-calendar-line">
             <label class="campaign-clock-days"><span data-i18n="Calendar">Calendar</span>
               <select id="campaign-calendar" aria-label="Calendar the clock is read in" data-i18n-attrs="aria-label">
@@ -701,6 +704,8 @@
       if (!host) return;
       const shown = node('campaign-weather-shown');
       if (shown) { shown.checked = Boolean(current?.clock?.weather_shown); shown.disabled = !current; shown.closest('label').hidden = playerMode(); }
+      // The session sheet is the game master's: its secrets are not the players'.
+      if (node('campaign-session-sheet')) node('campaign-session-sheet').hidden = playerMode() || !current;
       if (!current || !state.activeWorldId || (playerMode() && !current.clock?.weather_shown)) { host.innerHTML = ''; return; }
       const key = todayKey(current);
       if (today.key === key && today.data) { host.innerHTML = todayMarkup(today.data, current); return; }
@@ -760,6 +765,22 @@
         const said = days === 1 ? t('1 day passes.') : t('{count} days pass.', {count: days});
         command({action: 'advance_clock', days}, said, {control: node('campaign-clock-advance'), working: t('Advancing…')})
           .then(result => suppliesNote(result, said));
+      });
+      // The game master's page for tonight (world/session_sheet.py); its
+      // rumours and encounters are rolled afresh each time.
+      node('campaign-session-sheet').addEventListener('click', async () => {
+        const current = active();
+        if (!current || !state.activeWorldId) return;
+        try {
+          const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/export/session-sheet?campaign=${encodeURIComponent(current.id)}`);
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.error || t('The session sheet could not be made.'));
+          }
+          const Helpers = globalThis.AtlasHelpers;
+          Helpers.saveBlob(await response.blob(), `${Helpers.safeFilename(current.name || 'Campaign')}-session-sheet.pdf`, {document: doc});
+          status(t('Session sheet downloaded, with rumours and encounters rolled for where the party stands.'));
+        } catch (error) { status(error.message); }
       });
       node('campaign-session-start').addEventListener('click', async () => {
         const result = await command({action: 'start_session', played_on: new Date().toISOString().slice(0, 10)}, null,

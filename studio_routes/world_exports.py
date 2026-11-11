@@ -701,6 +701,39 @@ def get_campaign_board(world_id: str, world_dir: str, query: Query,
                         content_type="text/markdown")
 
 
+def get_session_sheet(world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str]) -> RouteResponse:
+    """The game master's session sheet (world/session_sheet.py): one printed
+    page, or its Markdown with ``format=md``. Its rumours and encounters are
+    rolled afresh each time."""
+    import tempfile
+    from world import session_sheet
+    try:
+        fmt = _query_value(query, "format", "pdf")
+        if fmt not in ("pdf", "md"):
+            raise ValueError("The session sheet downloads as PDF or Markdown")
+        sheet = session_sheet.build(world_dir, _query_value(query, "campaign", "") or None)
+        data = (session_sheet.pdf(sheet, _query_value(query, "paper", "a4")) if fmt == "pdf"
+                else session_sheet.markdown(sheet).encode("utf-8"))
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, f"session-sheet-{sheet['campaign']}.{fmt}")
+        fd, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+            replace_file(temporary, target)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, ValueError, TypeError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_session_sheet.{fmt}",
+                        content_type="application/pdf" if fmt == "pdf" else "text/markdown")
+
+
 def get_mbtiles(world_id: str, world_dir: str, query: Query,
                 _params: Mapping[str, str]) -> RouteResponse:
     """A saved whole-world sheet as an MBTiles pyramid for GIS and map apps."""
@@ -1112,6 +1145,8 @@ WORLD_EXPORT_ROUTES = (
                  get_player_handout),
     _world_route("/api/worlds/{world_id}/export/campaign-board", "export/campaign-board",
                  get_campaign_board),
+    _world_route("/api/worlds/{world_id}/export/session-sheet", "export/session-sheet",
+                 get_session_sheet),
     _world_route("/api/worlds/{world_id}/export/player-vault", "export/player-vault",
                  get_player_vault),
     _world_route("/api/worlds/{world_id}/export/player-atlas", "export/player-atlas",

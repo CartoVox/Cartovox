@@ -303,3 +303,21 @@ def test_a_weather_table_tallies_the_seasons_days_where_the_scope_lies(saved, mo
     tables.update(saved, dict(action='generate', revision=1, scope='realm:0', kind='weather', season='summer'))
     # A season reads its own quarter of the year.
     assert len(seen) == 40 and max(seen) - min(seen) < whole_year / 3
+
+
+def test_the_table_for_where_a_party_stands_is_its_realms_then_its_grounds(saved):
+    import numpy as np
+    from world.biomes import BIOMES
+    with np.load(saved / 'world_data.npz') as data:
+        realm, biome = data['realm'], data['biome_id']
+        h, w = realm.shape
+        rows, cols = np.nonzero((realm >= 0) & (biome >= 0))
+        row, col = int(rows[0]), int(cols[0])
+        lat, lon = 90 - (row + .5) * 180 / h, -180 + (col + .5) * 360 / w
+        here_realm, here_biome = int(realm[row, col]), BIOMES[int(biome[row, col])][0]
+    assert tables.table_at(saved, 'rumours', lat, lon) is None
+    revision = generate(saved, scope=f'biome:{here_biome}', kind='rumours')['revision']
+    assert tables.table_at(saved, 'rumours', lat, lon)['scope']['id'] == f'biome:{here_biome}'
+    generate(saved, scope=f'realm:{here_realm}', kind='rumours', revision=revision)
+    assert tables.table_at(saved, 'rumours', lat, lon)['scope']['id'] == f'realm:{here_realm}'
+    assert tables.table_at(saved, 'rumours', lat, lon, ground_first=True)['scope']['id'] == f'biome:{here_biome}'

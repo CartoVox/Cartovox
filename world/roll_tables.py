@@ -270,6 +270,52 @@ def draw(table, randbelow=secrets.randbelow):
     raise AssertionError('Unreachable weighted result')
 
 
+def table_at(world_dir, kind, lat, lon, ground_first=False):
+    """The table of a kind made for where a point stands, or None.
+
+    A child map's table whose region holds the point comes first (the
+    smallest such region), then the table of the realm there, then the one
+    made for the biome there, then the one whose ground holds most of that
+    biome, then any table of the kind. ``ground_first`` puts the biome's
+    own table first (what a forager finds is the ground's, not the realm's).
+    """
+    import numpy as np
+    tables = [row for row in read(world_dir)['tables'] if row['kind'] == kind]
+    if not tables:
+        return None
+    lat, lon = float(lat), float(lon)
+    with np.load(Path(world_dir) / 'world_data.npz', allow_pickle=False) as data:
+        biome = data['biome_id']
+        h, w = biome.shape
+        row = min(h - 1, max(0, int((90 - lat) / 180 * h)))
+        col = int((lon + 180) % 360 / 360 * w) % w
+        index = int(biome[row, col])
+        realm = int(data['realm'][row, col]) if 'realm' in data.files else -1
+    here = BIOMES[index][0] if 0 <= index < len(BIOMES) else None
+    own = next((table for table in tables if table['scope']['id'] == f'biome:{here}'), None)
+    if ground_first and own:
+        return own
+    if any(table['scope']['id'].startswith('region:') for table in tables):
+        from .regional_projects import load_regional_projects
+        holding = []
+        for project in load_regional_projects(str(world_dir), decorate=False).get('projects', []):
+            south, north, west, east = project['bounds']
+            if south <= lat <= north and (lon - west) % 360 <= east - west:
+                holding.append(((north - south) * (east - west), 'region:' + project['id']))
+        for _area, scope in sorted(holding):
+            chosen = next((table for table in tables if table['scope']['id'] == scope), None)
+            if chosen:
+                return chosen
+    for scope in ([f'realm:{realm}'] if realm >= 0 else []) + [f'biome:{here}']:
+        chosen = next((table for table in tables if table['scope']['id'] == scope), None)
+        if chosen:
+            return chosen
+
+    def share(table):
+        return next((item['share'] for item in table['scope']['biomes'] if item['id'] == here), 0)
+    return max(tables, key=share)
+
+
 def forage(world_dir, lat, lon, randbelow=secrets.randbelow):
     """Draw from the foraging table for the ground at a point.
 
@@ -277,21 +323,8 @@ def forage(world_dir, lat, lon, randbelow=secrets.randbelow):
     ground holds most of that biome, then any foraging table. Answers the
     draw with the table's title and the days of supplies it restocks.
     """
-    import numpy as np
-    tables = [row for row in read(world_dir)['tables'] if row['kind'] == 'foraging']
-    if not tables:
+    chosen = table_at(world_dir, 'foraging', lat, lon, ground_first=True)
+    if chosen is None:
         raise ValueError('Create a foraging roll table first: Roll tables, kind Foraging.')
-    with np.load(Path(world_dir) / 'world_data.npz', allow_pickle=False) as data:
-        biome = data['biome_id']
-        h, w = biome.shape
-        row = min(h - 1, max(0, int((90 - float(lat)) / 180 * h)))
-        col = int((float(lon) + 180) % 360 / 360 * w) % w
-        index = int(biome[row, col])
-    here = BIOMES[index][0] if 0 <= index < len(BIOMES) else None
-
-    def share(table):
-        return next((item['share'] for item in table['scope']['biomes'] if item['id'] == here), 0)
-    chosen = next((table for table in tables if table['scope']['id'] == f'biome:{here}'), None) \
-        or max(tables, key=share)
     result = draw(chosen, randbelow)
     return {**result, 'table': chosen['title'], 'table_id': chosen['id']}
