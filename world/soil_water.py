@@ -383,24 +383,51 @@ def _saturated_steps(water, demand, capacity):
     shrink = np.where(small, 1.0, -np.expm1(-safe_fall) / safe_fall)
     rise = np.exp(fall)
 
+    # Each step computes, cell by cell, only the branch that cell takes: the
+    # tanh rise or the coth fall of a wetting store, or the Bernoulli
+    # drawdown of a drying one. A cell's value is the expression the whole
+    # plane used to compute and then select with np.where, so every number
+    # is the same; the cells gathered for a branch are contiguous, as the
+    # planes were, so NumPy computes each one the same way.
+    wet_cells = [np.flatnonzero(season) for season in wet]
+    dry_cells = [np.flatnonzero(~season) for season in wet]
+    cap = np.broadcast_to(capacity, water.shape[1:]).reshape(-1)
+
     def step(index, store):
-        w, e = water[index], demand[index]
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ratio = store / np.maximum(level[index], tiny)
-            below = level[index] * np.tanh(
-                rate[index] + np.arctanh(np.minimum(ratio, 1.0 - 1e-15)))
-            above = level[index] / np.tanh(
-                rate[index] + np.arctanh(np.minimum(1.0 / np.maximum(ratio, tiny), 1.0 - 1e-15)))
-            filled = np.where(ratio < 1.0, below, above)
-            drawn = store / (rise[index] + pull[index] * store * grow[index])
-            held = pull[index] * store * shrink[index]
-            given = fall[index] * np.where(pull[index] > tiny,
-                                           np.log1p(held) / np.where(pull[index] > tiny, pull[index], 1.0),
-                                           store * shrink[index])
-        after = np.clip(np.where(wet[index], filled, drawn), 0.0, capacity)
-        ran_off = np.where(wet[index], gain[index] - (after - store),
-                           store - after - given)
-        ran_off = np.clip(ran_off, 0.0, w)
+        w = water[index]
+        flat_store = store.reshape(-1)
+        after = np.empty(flat_store.shape)
+        ran_off = np.empty(flat_store.shape)
+        wi, di = wet_cells[index], dry_cells[index]
+        if wi.size:
+            s = flat_store[wi]
+            lev, r = level[index].reshape(-1)[wi], rate[index].reshape(-1)[wi]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                ratio = s / np.maximum(lev, tiny)
+                filled = np.empty(wi.shape)
+                below = ratio < 1.0
+                lo, hi = np.flatnonzero(below), np.flatnonzero(~below)
+                filled[lo] = lev[lo] * np.tanh(
+                    r[lo] + np.arctanh(np.minimum(ratio[lo], 1.0 - 1e-15)))
+                filled[hi] = lev[hi] / np.tanh(
+                    r[hi] + np.arctanh(np.minimum(1.0 / np.maximum(ratio[hi], tiny), 1.0 - 1e-15)))
+            kept = np.clip(filled, 0.0, cap[wi])
+            after[wi] = kept
+            ran_off[wi] = gain[index].reshape(-1)[wi] - (kept - s)
+        if di.size:
+            s = flat_store[di]
+            p = pull[index].reshape(-1)[di]
+            shr = shrink[index].reshape(-1)[di]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                drawn = s / (rise[index].reshape(-1)[di] + p * s * grow[index].reshape(-1)[di])
+                held = p * s * shr
+                given = fall[index].reshape(-1)[di] * np.where(
+                    p > tiny, np.log1p(held) / np.where(p > tiny, p, 1.0), s * shr)
+            kept = np.clip(drawn, 0.0, cap[di])
+            after[di] = kept
+            ran_off[di] = s - kept - given
+        after = after.reshape(store.shape)
+        ran_off = np.clip(ran_off.reshape(store.shape), 0.0, w)
         return after, w + store - after - ran_off, ran_off
 
     return step

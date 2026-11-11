@@ -284,3 +284,53 @@ def test_the_saved_runoff_must_be_the_soils_surplus():
     assert check()["status"] == "error"
     # Reading the archive never changes it.
     assert land.all()
+
+
+def _whole_plane_step(water, demand, capacity, index, store):
+    """The step as every cell computed both branches and np.where chose."""
+    tiny = 1e-12
+    wet = water > demand
+    gain = np.maximum(water - demand, 0.0)
+    fall = np.maximum(demand - water, 0.0) / capacity
+    pull = water / capacity ** 2
+    level = capacity * np.sqrt(gain / np.maximum(water, tiny))
+    rate = np.sqrt(gain * water) / capacity
+    small = fall < 1e-9
+    safe_fall = np.where(small, 1.0, fall)
+    grow = np.where(small, 1.0, np.expm1(safe_fall) / safe_fall)
+    shrink = np.where(small, 1.0, -np.expm1(-safe_fall) / safe_fall)
+    rise = np.exp(fall)
+    w = water[index]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ratio = store / np.maximum(level[index], tiny)
+        below = level[index] * np.tanh(rate[index] + np.arctanh(np.minimum(ratio, 1.0 - 1e-15)))
+        above = level[index] / np.tanh(
+            rate[index] + np.arctanh(np.minimum(1.0 / np.maximum(ratio, tiny), 1.0 - 1e-15)))
+        filled = np.where(ratio < 1.0, below, above)
+        drawn = store / (rise[index] + pull[index] * store * grow[index])
+        held = pull[index] * store * shrink[index]
+        given = fall[index] * np.where(pull[index] > tiny,
+                                       np.log1p(held) / np.where(pull[index] > tiny, pull[index], 1.0),
+                                       store * shrink[index])
+    after = np.clip(np.where(wet[index], filled, drawn), 0.0, capacity)
+    ran_off = np.where(wet[index], gain[index] - (after - store), store - after - given)
+    ran_off = np.clip(ran_off, 0.0, w)
+    return after, w + store - after - ran_off, ran_off
+
+
+def test_a_step_takes_each_cells_own_branch_and_the_same_numbers():
+    from world.soil_water import _saturated_steps
+    rng = np.random.default_rng(11)
+    n = 5000
+    water = rng.gamma(0.6, 40.0, (4, n))
+    demand = rng.gamma(2.0, 25.0, (4, n))
+    water[:, :7] = 0.0
+    demand[:, 7:15] = 0.0
+    capacity = rng.uniform(10.0, 300.0, n)
+    step = _saturated_steps(water, demand, capacity)
+    for index in range(4):
+        # Stores below, at and above each cell's level, empty and full.
+        store = capacity * rng.choice([0.0, 0.2, 0.7, 1.0, 1.3], n) * rng.uniform(0.5, 1.5, n)
+        got = step(index, store)
+        want = _whole_plane_step(water, demand, capacity, index, store)
+        assert all(a.tobytes() == b.tobytes() for a, b in zip(got, want))
