@@ -73,18 +73,59 @@
   }
 
   function verdictFor(report) {
-    if (!report) return { title: 'What do the checks show?', text: 'Reading the saved fields…', tone: 'pending' };
+    if (!report) return { title: t('What do the checks show?'), text: t('Reading the saved fields…'), tone: 'pending' };
     const counts = report.counts || {};
     if (report.status === 'attention') {
-      return { tone: 'attention', title: 'Checks need attention.',
-        text: `${counts.errors || 0} integrity issue${counts.errors === 1 ? '' : 's'} contradict${counts.errors === 1 ? 's' : ''} the rest of the world. Resolve ${counts.errors === 1 ? 'it' : 'them'} before exporting.` };
+      const count = counts.errors || 0;
+      return { tone: 'attention', title: t('Checks need attention.'),
+        text: count === 1
+          ? t('1 integrity issue contradicts the rest of the world. Resolve it before exporting.')
+          : t('{count} integrity issues contradict the rest of the world. Resolve them before exporting.', { count }) };
     }
     if (report.status === 'review') {
-      return { tone: 'review', title: 'Inspect flagged patterns.',
-        text: `${counts.warnings || 0} unusual pattern${counts.warnings === 1 ? '' : 's'} flagged by the saved checks deserve${counts.warnings === 1 ? 's' : ''} a closer look. Read the findings before accepting the world.` };
+      const count = counts.warnings || 0;
+      return { tone: 'review', title: t('Inspect flagged patterns.'),
+        text: count === 1
+          ? t('1 unusual pattern flagged by the saved checks deserves a closer look. Read the finding before accepting the world.')
+          : t('{count} unusual patterns flagged by the saved checks deserve a closer look. Read the findings before accepting the world.', { count }) };
     }
-    return { tone: 'healthy', title: 'No flagged issues.',
-      text: 'The saved report flags no issues in the checks it ran. Physical accuracy requires independent calibration.' };
+    return { tone: 'healthy', title: t('No flagged issues.'),
+      text: t('The saved report flags no issues in the checks it ran. Physical accuracy requires independent calibration.') };
+  }
+
+  /* A finding's title in an author's words, by check id (world/health.py
+     _ISSUE_TITLES); the model's own title stays beneath it, smaller. A
+     tester read "repeated raster hairpins" and "isolated-cell noise" and
+     could not tell what was wrong with their world. */
+  const PLAIN_TITLES = Object.freeze({
+    'ecology.biome_speckle': 'Some biomes are scattered as single specks',
+    'hydrology.hairpin_turns': 'Some rivers zigzag back and forth',
+    'hydrology.orthogonal_turns': 'Some rivers turn in sharp right angles',
+    'hydrology.river_loops': 'Some rivers loop back on themselves',
+    'hydrology.dominant_basin': 'One river basin drains most of the land',
+    'hydrology.network_form': 'Rivers branch unlike real river networks',
+    'hydrology.reach_monotonicity': 'Some rivers run uphill',
+    'hydrology.dry_channel_heights': 'Some dry riverbeds climb uphill',
+    'hydrology.lake_outlets': 'Some lakes drain in a way their water does not explain',
+    'hydrology.lake_water_balance': 'Some lakes gain or lose water from nowhere',
+    'hydrology.basin_coverage': 'Some land drains nowhere',
+    'hydrology.river_standing_water_overlap': 'Some rivers run through lakes or the sea',
+    'hydrology.river_presence': 'The land has no rivers',
+    'climate.unresolved_moisture': 'Some wet places get rain the model cannot trace',
+    'climate.moisture_transport_drift': 'The rain was carried with some numerical error',
+    'climate.moisture_budget_closure': 'The rain’s bookkeeping does not add up',
+    'climate.moisture_source_closure': 'The rain’s sources do not add up to the rain',
+    'climate.water_budget': 'The total rain misses the planet’s setting',
+    'climate.ice_target': 'The ice cover misses the amount asked for',
+    'climate.temperature_range': 'Temperatures go past what the model is built for',
+    'terrain.elevation_range': 'Heights go past what the model is built for',
+    'terrain.compact_inland_seas': 'A large inland sea is oddly round and compact',
+    'tectonics.coastal_elevation_transition_present': 'Coasts rise straight from the sea to high ground',
+    'tectonics.triple_junction_topology_only': 'Plates meet at odd four-way corners',
+  });
+
+  function plainTitle(id) {
+    return PLAIN_TITLES[id] ? t(PLAIN_TITLES[id]) : '';
   }
 
   function groupChecks(report, disc = null) {
@@ -200,7 +241,8 @@
         const where = centre ? onDisc(centre.latitude, centre.longitude) : '';
         return `<li class="advisor-finding is-${escapeHtml(check.status)}">
           <span class="advisor-finding-icon" aria-hidden="true">${check.status === 'error' ? '!' : '△'}</span>
-          <span class="advisor-finding-text"><strong>${escapeHtml(checkText(check, 'title') || check.id)}</strong>
+          <span class="advisor-finding-text"><strong>${escapeHtml(plainTitle(check.id) || checkText(check, 'title') || check.id)}</strong>
+            ${plainTitle(check.id) ? `<small class="advisor-finding-term">${escapeHtml(checkText(check, 'title') || '')}</small>` : ''}
             <small>${escapeHtml(checkText(check, 'message') || '')}</small>
             ${detail ? `<em>${escapeHtml(detail)}</em>` : ''}${ground}${whole}${where}</span>
           ${actions.length ? `<span class="advisor-finding-actions">${actions.join('')}</span>` : ''}
@@ -210,10 +252,11 @@
       const systems = groups.map(group => `<div class="advisor-system ${group.findings.length ? 'has-findings' : 'is-clear'}">
           <div class="advisor-system-head" data-tip="${escapeHtml(group.question)}">
             <strong>${escapeHtml(group.label)}</strong>
-            <span>${group.findings.length ? `${group.findings.length} to review` : `${group.passed.length} check${group.passed.length === 1 ? '' : 's'} agree`}</span>
+            <span>${escapeHtml(group.findings.length ? t('{count} to review', { count: group.findings.length })
+              : group.passed.length === 1 ? t('1 check agrees') : t('{count} checks agree', { count: group.passed.length }))}</span>
           </div>
           ${group.findings.length ? `<ul class="advisor-findings">${group.findings.map(checkRow).join('')}</ul>` : ''}
-          ${group.limits.length ? `<small class="advisor-limits" data-tip="${escapeHtml(group.limits.map(row => row.message || row.title).join(' '))}">${group.limits.length} model limit${group.limits.length === 1 ? '' : 's'} noted</small>` : ''}
+          ${group.limits.length ? `<small class="advisor-limits" data-tip="${escapeHtml(group.limits.map(row => row.message || row.title).join(' '))}">${escapeHtml(group.limits.length === 1 ? t('1 model limit noted') : t('{count} model limits noted', { count: group.limits.length }))}</small>` : ''}
         </div>`).join('');
 
       const chain = CHAIN.map((rung, index) => {
@@ -331,7 +374,7 @@
     return Object.freeze({ init, open, close, toggle, load, render });
   }
 
-  const api = { create: createApi, verdictFor, groupChecks, CHAIN, SYSTEMS };
+  const api = { create: createApi, verdictFor, groupChecks, plainTitle, CHAIN, SYSTEMS };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
     api.instance = instance;

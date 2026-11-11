@@ -30,6 +30,24 @@ def _run(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")
+def test_jargon_findings_have_a_plain_title_and_every_one_names_a_real_check():
+    result = _run("""
+      process.stdout.write(JSON.stringify({
+        hairpins:advisor.plainTitle('hydrology.hairpin_turns'),
+        speckle:advisor.plainTitle('ecology.biome_speckle'),
+        unknown:advisor.plainTitle('no.such_check')}));
+    """)
+    assert result == {"hairpins": "Some rivers zigzag back and forth",
+                      "speckle": "Some biomes are scattered as single specks", "unknown": ""}
+    # Every plain title is for a check the health report can raise.
+    source = (WEB / "planet-advisor.js").read_text(encoding="utf-8")
+    table = source[source.index("const PLAIN_TITLES"):source.index("function plainTitle")]
+    health = (ROOT / "world" / "health.py").read_text(encoding="utf-8")
+    for check_id in re.findall(r"'([a-z_]+\.[a-z_]+)':", table):
+        assert f'"{check_id}"' in health, check_id
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
 def test_the_verdict_follows_the_health_report_status():
     result = _run("""
       const v=advisor.verdictFor;

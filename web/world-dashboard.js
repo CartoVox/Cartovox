@@ -1486,7 +1486,7 @@
             ? `<small class="health-check-ground">${escapeHtml(say(check.ground.i18n?.message, check.ground.message || ''))}</small>` : '';
           return `<div class="health-check health-${escapeHtml(check.status)}${authored(check) ? ' is-authored' : ''}">
             <span class="health-check-icon">${check.status === 'error' ? '!' : check.status === 'warning' ? '△' : check.status === 'pass' ? '✓' : 'i'}</span>
-            <span><strong>${escapeHtml(checkText(check, 'title') || check.id)}</strong><small>${escapeHtml(checkText(check, 'message') || '')}</small>${ground}${placeNote(check)}${renderCheckExplanation(check)}${repairCard(check)}</span>
+            <span><strong>${escapeHtml(globalThis.AtlasPlanetAdvisor?.plainTitle?.(check.id) || checkText(check, 'title') || check.id)}</strong>${globalThis.AtlasPlanetAdvisor?.plainTitle?.(check.id) ? `<small class="health-check-term">${escapeHtml(checkText(check, 'title') || '')}</small>` : ''}<small>${escapeHtml(checkText(check, 'message') || '')}</small>${ground}${placeNote(check)}${renderCheckExplanation(check)}${repairCard(check)}</span>
             ${actions.length ? `<span class="health-check-actions">${actions.join('')}</span>` : ''}
           </div>`;
         };
