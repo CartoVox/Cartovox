@@ -800,9 +800,21 @@ async function describePlace(){
   if(!response.ok)throw Error(answer.error||response.status);
   if(node('city-place').value!==id)return;
   const place=answer.settlement||{},evidence=answer.context?.evidence||{};
+  const people=Number(answer.recipe?.settlement?.population||place.population||0);
   about.textContent=t('{name}: {people} people, {biome}, {height} m above the sea.',{name:place.name||id,
-   people:number(answer.recipe?.settlement?.population||place.population||0),biome:t(String(evidence.biome||'')),height:number(Math.round(Number(evidence.elevation)||0))});
+   people:number(people),biome:t(String(evidence.biome||'')),height:number(Math.round(Number(evidence.elevation)||0))});
+  placeForm={name:place.name||'',people};
+  followPlace();
  }catch(error){about.textContent=t('This place could not be read: {error}',{error:error.message||String(error)});}
+}
+/* With "A settlement in a world" chosen, the form's name and population are
+   the chosen settlement's, not Blank ground's 200,000-person Westmarch, which
+   sat beside "Kawakura: 91,000 people" as if both would be planned. */
+let placeForm=null;
+function followPlace(){
+ if(!placeForm||!node('city-start-world').checked||node('city-start-world').disabled)return;
+ if(placeForm.name)node('city-name').value=placeForm.name;
+ if(placeForm.people>0)setPopulation(placeForm.people);
 }
 function offerWorld(){
  const fromUrl=!!(state.worldId&&state.placeId),choosing=!!state.worldId&&!state.placeId;
@@ -906,7 +918,8 @@ node('city-new').addEventListener('submit',event=>{
 });
 let placeTimer=null;
 node('city-place-search').addEventListener('input',()=>{clearTimeout(placeTimer);placeTimer=setTimeout(listPlaces,250);});
-node('city-place').addEventListener('change',()=>{describePlace();offerWorld();node('city-start-world').checked=true;});
+node('city-place').addEventListener('change',()=>{node('city-start-world').checked=true;describePlace();offerWorld();});
+node('city-start-world').addEventListener('change',followPlace);
 node('city-cancel').addEventListener('click',()=>cancel());
 node('city-save').addEventListener('click',save);
 node('city-open').addEventListener('click',()=>{if(node('city-saved').value)open(node('city-saved').value);});
@@ -1001,5 +1014,8 @@ else if(state.worldId){
  // Scene maps' "New settlement from <world>" asks for the world's own
  // settlement (start=world). Left on Blank ground, Generate planned a
  // 200,000-person Westmarch that had nothing to do with the world.
- if(params.get('start')==='world'&&!node('city-start-world').disabled)node('city-start-world').checked=true;
+ if(params.get('start')==='world'&&!node('city-start-world').disabled){
+  node('city-start-world').checked=true;
+  followPlace();
+ }
 }
