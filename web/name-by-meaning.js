@@ -257,7 +257,7 @@
           <p>${escapeHtml(rootsLine(candidate, open.draft))}</p>
           ${candidate.taken ? `<p class="name-meaning-warn">Already the name of another place in this world.</p>` : ''}
           ${!candidate.taken && candidate.like ? `<p class="name-meaning-warn">Sounds like ${escapeHtml(candidate.like)}, already in this world.</p>` : ''}
-          <button type="button" class="btn btn-ghost btn-sm" data-name-meaning-use="${index}"${busy || candidate.taken ? ' disabled' : ''}>${selection ? 'Put in name field' : 'Use this name'}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-name-meaning-use="${index}"${busy || candidate.taken ? ' disabled' : ''}>${selection ? 'Put in name field' : 'Use this name'}<span class="sr-only"> ${escapeHtml(candidate.name)}</span></button>
         </article>`).join('');
       panel.querySelector('#name-meaning-results').innerHTML = `
         ${notes(result).map(line => `<p class="side-note">${escapeHtml(line)}</p>`).join('')}
