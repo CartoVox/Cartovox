@@ -186,8 +186,9 @@ def released_names(directory):
 
 
 #: Released canon filed one level down in the overrides: a town's market
-#: specialty and the author's arms for a town.
-NESTED_SECTIONS = ('markets.town_specialties', 'arms.places')
+#: specialty, the author's arms for a town, and a province's or division's
+#: name and description (keyed by its seat with a ``prefix``, province_t3).
+NESTED_SECTIONS = ('markets.town_specialties', 'arms.places', 'provinces.edits')
 
 
 def _nested(overrides, section):
@@ -222,10 +223,12 @@ def released_entries(directory):
                           else overrides.get(section))
             for key, current in (candidates if isinstance(candidates, dict) else {}).items():
                 if current == entry:
-                    held_by = str(key).removeprefix(f'{bucket}:'); break
+                    held_by = str(key).removeprefix(f'{bucket}:').removeprefix(str(row.get('prefix') or ''))
+                    break
         fields = sorted(str(key) for key in (entry or {}) if key != 'field_status')
         words = sum(len(str(value).split()) for value in (entry or {}).values() if isinstance(value, str))
         out.append({'index': index, 'section': section, 'bucket': bucket, 'released_from': source,
                     'released_from_name': str(row.get('name') or ''), 'owner': str(row.get('owner') or ''),
-                    'fields': fields, 'words': words, 'entry': entry, 'held_by': held_by})
+                    'fields': fields, 'words': words, 'entry': entry, 'held_by': held_by,
+                    'prefix': str(row.get('prefix') or '')[:12]})
     return out

@@ -263,3 +263,34 @@ def test_a_local_rebuild_offers_a_realm_the_towns_it_was_seated_among_first():
     gone, _gone_raster = divide(seats_of={"C1": ["C1", "s1"]})     # s1 is the other realm's
     assert [row["seat_id"] for row in gone["provinces"]] == ["C1", "t3"]
     assert provinces.saved_seats(kept) == {"C1": ["C1", "t4"]}
+
+
+def test_a_provinces_name_and_description_follow_its_seat_through_a_rebuild(tmp_path):
+    """Province and division edits are keyed by their seat (``province_t1``,
+    ``d2_t2``). A rebuild that renumbers the towns re-keys them with the
+    seat; one whose seat it did not find goes to the released review, and
+    can be given to another town's province from there."""
+    from tests.test_name_continuity import _sites
+    from world.name_continuity import carry_author_data, write_released
+    from world.name_reconciliation import released_entries
+    crown = {"name": "The Crownlands"}
+    shire = {"name": "Westshire", "description": "Sheep and slate."}
+    hundred = {"name": "The Hundred"}
+    lost = {"name": "The Lost March"}
+    manor = {"name": "Old Hall"}
+    path = tmp_path / "lore_overrides.json"
+    path.write_text(json.dumps({"provinces": {"size": "more", "edits": {
+        "province_C1": crown, "province_t1": shire, "d2_t2": hundred, "province_t3": lost, "d3_m7": manor}}}))
+    before = _sites(cities=["C1", "t1", "t2", "t3"])
+    report = carry_author_data(str(tmp_path), {"cities": {"C1": "C1", "t4": "t1", "t5": "t2"}}, before)
+    saved = json.loads(path.read_text())["provinces"]
+    assert saved["size"] == "more"
+    assert saved["edits"] == {"province_C1": crown, "d3_m7": manor, "province_t4": shire, "d2_t5": hundred}
+    write_released(str(tmp_path), report, {"cities": {"t4": "New One", "t5": "New Two"}})
+    rows = [row for row in released_entries(str(tmp_path)) if row["section"] == "provinces.edits"]
+    assert [(row["released_from"], row["prefix"], row["entry"], row["held_by"]) for row in rows] == [
+        ("t3", "province_", lost, None)]
+    # Given back under another seat, it reads as given to that town.
+    saved["edits"]["province_t5"] = lost
+    path.write_text(json.dumps({"provinces": saved}))
+    assert released_entries(str(tmp_path))[0]["held_by"] == "t5"

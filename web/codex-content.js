@@ -1243,6 +1243,13 @@ async function restoreReleasedEntry(index) {
           const arms = { ...(overrides.arms || {}) };
           return {...overrides, arms: {...arms, places: {...(arms.places || {}), [place]: {...row.entry}}}};
         }
+        if (row.section === 'provinces.edits') {
+          // A province's name and description go to the one seated at the
+          // chosen town (province_t4), or the division at its level (d2_t4).
+          const provinces = { ...(overrides.provinces || {}) };
+          const edits = { ...(provinces.edits || {}), [`${row.prefix || 'province_'}${place}`]: {...row.entry} };
+          return {...overrides, provinces: {...provinces, edits}};
+        }
         const section = { ...(overrides[row.section] || {}) };
         section[key] = { ...(section[key] || {}), ...row.entry };
         return { ...overrides, [row.section]: section };

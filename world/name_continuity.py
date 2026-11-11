@@ -840,6 +840,26 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
                     released_entry("arms.places", "cities", seat, entry=spec)
                     changed = True
             arms["places"] = {**kept, **moving}
+        # A province's name and description are keyed by its seat too, and a
+        # deeper division's by its level and seat (``d2_t45``,
+        # world/divisions.py); a manor's seat is no town's and stays as it is.
+        province_settings = overrides.get("provinces")
+        if isinstance(province_settings, dict) and isinstance(province_settings.get("edits"), dict):
+            kept, moving = {}, {}
+            for ident, edit in province_settings["edits"].items():
+                match = re.fullmatch(r"(province_|d\d+_)(.+)", str(ident))
+                prefix, seat = (match.group(1), match.group(2)) if match else ("", str(ident))
+                fate, new = fates.of("cities", seat) if match else ("keep", seat)
+                if fate == "keep":
+                    kept[ident] = edit
+                elif fate == "move":
+                    moving[prefix + new] = edit
+                    moved("cities", seat, new)
+                    changed = True
+                else:
+                    released_entry("provinces.edits", "cities", seat, entry=edit, prefix=prefix)
+                    changed = True
+            province_settings["edits"] = {**kept, **moving}
         if changed:
             write("lore_overrides.json", overrides)
 
