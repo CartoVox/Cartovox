@@ -66,7 +66,7 @@ def test_advanced_draft_status_is_visible_and_immediate_close_is_guarded():
     assert 'id="settings-draft-status"' in html
     assert "add(win, 'pagehide', flushSettingsDraft)" in recipes
     assert "doc.visibilityState === 'hidden'" in recipes
-    assert "Recovered ${count} Advanced change" in recipes
+    assert "Recovered {count} Advanced changes" in recipes
 
 
 def test_reset_clears_old_planet_before_brief_starter_and_advanced_baseline():
