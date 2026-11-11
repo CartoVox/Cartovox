@@ -152,6 +152,22 @@ def test_a_session_opens_with_what_changed_and_players_see_only_what_they_are_to
     assert living_world.player_news(campaign(world)) == []
 
 
+def test_told_news_keeps_its_message_for_the_players_language(world):
+    from world.ui_text import english, sidecars
+    act(world, action='save_token', token={'name': 'The party', 'kind': 'party', 'lat': -33.75, 'lon': -33.75})
+    act(world, action='advance_clock', days=30)
+    # The news as the route sends it: English with its sidecar beside it.
+    row = sidecars(living_world.heard(world, campaign(world)))['heard'][0]
+    act(world, action='reveal_news', news={'id': row['id'], 'text': row['text'], 'message': row['i18n']['text'],
+                                           'day': row['heard_day']})
+    told = campaign(world)['living']['revealed'][0]
+    assert told['message']['key'] == row['i18n']['text']['key'] and '{town}' in told['message']['key']
+    assert english(told['message']) == told['text']
+    # Anything that is not a message is dropped, the English kept.
+    cleaned = living_world.clean_living({'revealed': [{'id': 'x', 'text': 'Word', 'message': {'nope': 1}}]})
+    assert cleaned['revealed'] == [{'id': 'x', 'text': 'Word', 'day': 0}]
+
+
 def test_an_applied_battle_is_news_told_by_its_players_summary(world):
     current = campaign(world)
     town3 = living_world.facts(world).by_id['C3']

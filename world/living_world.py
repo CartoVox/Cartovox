@@ -1205,8 +1205,38 @@ def session_digest(world_dir: str, campaign: Mapping[str, Any], session_id: Any 
 # What the players are told
 # ---------------------------------------------------------------------------
 
+#: How deep and how long a told piece of news's message may be.
+MESSAGE_DEPTH = 6
+MESSAGE_CHARS = 4000
+
+
+def _message(value: Any, depth: int = 0) -> Any:
+    """A news message as world/ui_text.py writes it (``{"key", "values"}``
+    or ``{"join", "separator"}``, its values numbers, words or messages),
+    or None when it is not one."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return value if math.isfinite(value) else None
+    if isinstance(value, str):
+        return value[:400]
+    if not isinstance(value, Mapping) or depth >= MESSAGE_DEPTH:
+        return None
+    if isinstance(value.get("key"), str) and value["key"]:
+        values = value.get("values") if isinstance(value.get("values"), Mapping) else {}
+        cleaned = {str(name)[:40]: _message(item, depth + 1) for name, item in list(values.items())[:12]}
+        return {"key": value["key"][:400], "values": {name: item for name, item in cleaned.items() if item is not None}}
+    if isinstance(value.get("join"), list):
+        parts = [_message(part, depth + 1) for part in value["join"][:12]]
+        separator = value.get("separator") if isinstance(value.get("separator"), str) else " "
+        return {"join": [part for part in parts if part is not None], "separator": separator[:8]}
+    return None
+
+
 def clean_living(value: Any) -> Dict[str, Any]:
-    """The campaign's living-world record: the news told to the players."""
+    """The campaign's living-world record: the news told to the players,
+    each in English and as the message the reader's language says it from."""
+    import json
     from . import annotations as anno
     value = value if isinstance(value, Mapping) else {}
     revealed, seen = [], set()
@@ -1221,18 +1251,27 @@ def clean_living(value: Any) -> Dict[str, Any]:
             day = max(0, int(row.get("day") or 0))
         except (TypeError, ValueError):
             day = 0
-        revealed.append({"id": ident, "text": text, "day": day})
+        row_out = {"id": ident, "text": text, "day": day}
+        said = _message(row.get("message"))
+        if isinstance(said, Mapping) and len(json.dumps(said, ensure_ascii=False)) <= MESSAGE_CHARS:
+            row_out["message"] = said
+        revealed.append(row_out)
     return {"revealed": revealed[-MAX_REVEALED:]}
 
 
 def reveal(campaign: Dict[str, Any], news: Any, shown: Any) -> None:
-    """Tell the players one piece of news, or take it back."""
+    """Tell the players one piece of news, or take it back. The news comes
+    as the Today card shows it: its English and, beside it, its message
+    (the ``i18n`` sidecar's ``text``), which player mode says in the
+    player's own language."""
     if not isinstance(news, Mapping) or not news.get("id"):
         raise ValueError("Say which news to tell the players")
     living = clean_living(campaign.get("living"))
     rows = [row for row in living["revealed"] if row["id"] != str(news["id"])]
     if shown is not False:
-        rows.append({"id": news["id"], "text": news.get("text"), "day": news.get("day")})
+        text = news.get("text")
+        message = news.get("message") or (text.message() if isinstance(text, Text) else None)
+        rows.append({"id": news["id"], "text": text, "day": news.get("day"), "message": message})
     campaign["living"] = clean_living({"revealed": rows})
 
 

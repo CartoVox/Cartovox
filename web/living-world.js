@@ -16,6 +16,8 @@
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   // Server text in the reader's language, from the sidecars it sent beside its English.
   const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
+  // One told piece of news in the reader's language, from the message kept beside its English.
+  const say = (message, english) => (message && globalThis.AtlasInterfaceLanguage?.say?.(message, english)) || english;
   const KINDS = {war: 'War', storm: 'Storm', heatwave: 'Heatwave', cold_snap: 'Cold snap',
     harvest: 'Harvest', sighting: 'Sighting', battle: 'Battle', conquest: 'Conquest', peace: 'Peace'};
   const BY = {sea: 'by sea', land: 'by land', here: 'here'};
@@ -136,7 +138,7 @@
       const told = [...(current?.living?.revealed || [])].sort((a, b) => b.day - a.day);
       if (!told.length) return '';
       return `<p><strong>${escape(t('News the party has heard'))}</strong></p>
-        <ul class="living-world-list">${told.map(row => `<li>${escape(row.text)}</li>`).join('')}</ul>`;
+        <ul class="living-world-list">${told.map(row => `<li>${escape(say(row.message, row.text))}</li>`).join('')}</ul>`;
     }
 
     function render(current) {
@@ -181,7 +183,7 @@
         const row = [...shown.raw.heard, ...shown.raw.on_the_road].find(item => item.id === button.dataset.livingTell);
         if (!row) return;
         const telling = button.getAttribute('aria-pressed') !== 'true';
-        await command({action: 'reveal_news', news: {id: row.id, text: row.text, day: row.heard_day ?? row.day}, revealed: telling},
+        await command({action: 'reveal_news', news: {id: row.id, text: row.text, message: row.i18n?.text, day: row.heard_day ?? row.day}, revealed: telling},
           telling ? t('The players are told: {news}', {news: row.text}) : t('The news is kept from the players again.'),
           {control: button, working: t('Saving…')});
       });
