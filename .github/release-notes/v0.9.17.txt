@@ -457,6 +457,8 @@ This note grows as the work lands.
   mark and more) in a colour you pick: choose it when adding a story pin, or
   change it any time from the pin's panel or the child map's pin list,
   without a rebuild.
+- An island moved on a region map leaves open sea where it stood; before, a
+  few cells of its old shore could be left standing.
 
 ## Render Studio
 
@@ -1323,6 +1325,8 @@ This note grows as the work lands.
   like "Frostmoon".
 - The book map can show realm borders and roads, and can be drawn of any
   named continent, not only the largest.
+- A town's arms are listed with the place's own facts in its dossier, so
+  "What you have written" holds only your own words.
 
 ## Campaigns and the tabletop
 
@@ -1886,6 +1890,10 @@ This note grows as the work lands.
   another window or tab now sends a system notification; clicking it brings
   CartoVox back. The desktop app keeps showing the build's progress in its
   window title instead.
+- Go anywhere finds a tool first by its own name: "Weather" opens the
+  Sculptor's Weather brush, "Weather year" the weather year.
+- The Name forge and Trade flows show their own icons in the map's Tools
+  grid.
 
 ## Known limits
 
