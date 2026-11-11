@@ -284,7 +284,7 @@
           catalog.resolutions.forEach((entry) => {
             const option = doc.createElement('option');
             option.value = entry.id;
-            option.textContent = entry.label;
+            option.textContent = t(entry.label);
             resolution.appendChild(option);
           });
         }
@@ -469,7 +469,7 @@
         const resolution = doc.getElementById?.('render-resolution');
         if (resolution && studio.catalog) for (const option of resolution.options) {
           const entry = studio.catalog.resolutions.find(item => item.id === option.value);
-          if (entry) option.textContent = scene ? `${entry.id.toUpperCase()} long edge` : entry.label;
+          if (entry) option.textContent = scene && !entry.print ? `${entry.id.toUpperCase()} long edge` : t(entry.label);
         }
         recipes?.persist();
         documents?.changed();

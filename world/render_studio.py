@@ -74,6 +74,14 @@ RESOLUTIONS: Tuple[Dict[str, Any], ...] = (
     {"id": "4k", "width": 4096, "label": "4K"},
     {"id": "8k", "width": 8192, "label": "8K"},
     {"id": "16k", "width": 16384, "label": "16K"},
+    # Paper sizes: the sheet's width across the paper's long side at 300
+    # dots an inch, which is the resolution sheet.pdf is laid out at, so the
+    # print PDF of an A3 sheet comes out exactly A3 wide.
+    {"id": "a4", "width": 3508, "label": "A4 print, 300 dpi", "print": True},
+    {"id": "letter", "width": 3300, "label": "US Letter print, 300 dpi", "print": True},
+    {"id": "a3", "width": 4960, "label": "A3 print, 300 dpi", "print": True},
+    {"id": "tabloid", "width": 5100, "label": "Tabloid print, 300 dpi", "print": True},
+    {"id": "a2", "width": 7016, "label": "A2 print, 300 dpi", "print": True},
 )
 
 RESOLUTION_IDS = tuple(entry["id"] for entry in RESOLUTIONS)
