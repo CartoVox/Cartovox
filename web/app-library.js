@@ -175,12 +175,17 @@
         let opened = false;
         return actions.trackWork(async () => {
           try {
+            // The world's own record is asked for while its workspace's
+            // scripts load: neither waits on the other, and the first open
+            // of a session spent both in turn.
+            const detail = fetch(`/api/worlds/${worldId}`);
+            detail.catch(() => {});
             await services.workspaceAssets.ensure('world');
             // A range input can still be inside the short draft debounce when the
             // author opens or imports a world. Commit that pending sheet before the
             // saved-world preset is allowed to touch the shared controls.
             actions.flushSettingsDraft();
-            const res = await fetch(`/api/worlds/${worldId}`);
+            const res = await detail;
             const world = await res.json();
             if (!res.ok) throw new Error(world.error || 'Could not open that world');
             if (world.ready === false) {
