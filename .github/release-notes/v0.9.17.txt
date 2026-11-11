@@ -1252,6 +1252,14 @@ This note grows as the work lands.
   downloaded with.
 - The project backup's badge in the Export menu reads CARTOVOX, like the
   other format badges.
+- Map sheets draw trunk roads heavier and tracks lighter, draw regional
+  centres a size larger than towns, and draw towns larger as their
+  population grows. When a sheet is too crowded to name every town, the
+  biggest towns get their names first, and the largest towns are lettered a
+  size up.
+- The map key now has rows for capitals, regional centres and towns, and for
+  trunk roads, roads and tracks, each drawn at its size on the map. You can
+  leave any of them out of the key.
 
 ## Writing, lore and history
 
@@ -2117,6 +2125,23 @@ This note grows as the work lands.
 - The Weather year has an Aurora switch that draws the auroral oval from
   your sky setup over the year's map, and over the World map itself when the
   weather is laid on it.
+- Every town, regional centre and capital on the World map now has its own
+  population, worked out from the farmland around it, its market, its
+  harbour or river and, for a capital, its court. Big cities and small
+  market towns now fall away smoothly from the largest down, instead of
+  every town being the same size. Settlement Studio plans each place at its
+  own size.
+- The road network is now a real web instead of a tree of dead-end branches:
+  towns are joined into loops, so the road between two towns rarely wanders
+  far out of the way. Roads share stretches and bridges instead of running
+  side by side.
+- Roads are ranked by how much traffic they carry between the places they
+  join, so trunk roads now run between the big, busy towns and quiet tracks
+  reach the small ones.
+- A town's page in the World panel now gives how many people live there and
+  why it stands where it does: on a river or a great river, a sheltered
+  harbour or the coast, a crossroads, fertile soil, the farmland that feeds
+  it, and minerals nearby.
 
 ## Speed and memory
 

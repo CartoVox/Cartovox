@@ -75,7 +75,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 163
+GENERATOR_EPOCH = 164
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -518,6 +518,8 @@ GENERATOR_CHANGES = (
      "Finer region and continent steps move cell means with their redrawn coast; procedural biomes follow finer ground."),
     (163, "Delta V16",
      "Plates, resources and geological survey recoloured for colour-blind readers; look-alike biome and vegetation swatches told apart."),
+    (164, "Delta V16",
+     "Towns get populations from their farmland and markets; roads form loops, share their ground, and rank by traffic."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -542,6 +544,7 @@ GROUND_KEEPING_EPOCHS = frozenset({
     161,  # temperature and aridity plate keys
     162,  # finer region and continent coasts move cell means
     163,  # colour-blind-safe class colours
+    164,  # town populations and road network
 })
 
 
