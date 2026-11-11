@@ -58,7 +58,8 @@ function candidates(view){
   if(church>=0)for(let i=0;i<b.count;i++){
    if(b.kind[i]!==church)continue;
    const c=centre(b,i),id=featureId(chunk.district,'buildings',b.serial[i]);
-   out.push({id,kind:'church',x:c.x+ox,y:c.y+oy,weight:200+Math.min(199,c.area/20),name:nameOf(id,placeholderName('church',id))});
+   out.push({id,kind:'church',x:c.x+ox,y:c.y+oy,weight:200+Math.min(199,c.area/20),area:c.area,name:nameOf(id,placeholderName('church',id)),
+    ring:()=>{const ring=[];for(let v=b.offsets[i];v<b.offsets[i+1];v++)ring.push([b.coords[2*v]+ox,b.coords[2*v+1]+oy]);return ring;}});
   }
  }
  for(const wall of wallLines(header))inferGates(wall,chunks).forEach((g,k)=>{
@@ -110,5 +111,18 @@ export function cityPlaces(view,{area=null,limit=PLACES_MAX,gap=null}={}){
  // Reading order: in bands a sixth of the area tall, then west to east.
  const band=(box[3]-box[1])/6||1;
  kept.sort((p,q)=>Math.floor((p.y-box[1])/band)-Math.floor((q.y-box[1])/band)||p.x-q.x);
- return kept.map((p,i)=>({n:i+1,id:p.id,kind:p.kind,x:Math.round(p.x*10)/10,y:Math.round(p.y*10)/10,name:p.name}));
+ return kept.map((p,i)=>({n:i+1,id:p.id,kind:p.kind,x:Math.round(p.x*10)/10,y:Math.round(p.y*10)/10,name:p.name,...(p.ring?{area:p.area,ring:p.ring}:{})}));
+}
+
+/**
+ * The numbered places and, for the key's inset, the plan of the greatest building among
+ * them (the largest church or temple): {places, inset: {n, name, ring, area_m2} | null}.
+ * A town plan often gave its minster a plan of its own in a corner, drawn large.
+ */
+export function placesWithInset(view,options={}){
+ const list=cityPlaces(view,options);
+ let best=null;
+ for(const p of list)if(p.ring&&(!best||p.area>best.area))best=p;
+ const inset=best?{n:best.n,name:best.name,ring:best.ring().map(q=>[Math.round(q[0]*100)/100,Math.round(q[1]*100)/100]),area_m2:Math.round(best.area)}:null;
+ return {places:list.map(({ring,area,...rest})=>rest),inset};
 }

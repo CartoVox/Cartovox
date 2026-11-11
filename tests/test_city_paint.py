@@ -659,7 +659,8 @@ for(const p of list)for(const q of list)if(p!==q&&Math.hypot(p.x-q.x,p.y-q.y)<ga
 const band=h/6,order=list.every((p,i)=>!i||Math.floor((p.y-y)/band)>=Math.floor((list[i-1].y-y)/band));
 const inner=places.cityPlaces(view,{area:[x+w/4,y+h/4,x+3*w/4,y+3*h/4]});
 out({n:list.length,numbers:list.map(p=>p.n),kinds:[...new Set(list.map(p=>p.kind))],names:new Set(list.map(p=>p.name)).size,close,order,
- minster:list.some(p=>p.name==='Minster of Hild'),inner:inner.every(p=>p.x>=x+w/4&&p.x<=x+3*w/4),innerFirst:inner[0]?.n,gates:list.filter(p=>p.kind==='gate').length});
+ minster:list.some(p=>p.name==='Minster of Hild'),inner:inner.every(p=>p.x>=x+w/4&&p.x<=x+3*w/4),innerFirst:inner[0]?.n,gates:list.filter(p=>p.kind==='gate').length,
+ inset:(()=>{const {places:keyed,inset}=places.placesWithInset(view);return {same:keyed.length===list.length,ring:inset?.ring?.length||0,church:keyed.find(p=>p.n===inset?.n)?.kind,plain:keyed.every(p=>!('ring' in p))};})()});
 """)
     assert 8 <= result['n'] <= 24
     assert result['numbers'] == list(range(1, result['n'] + 1))
@@ -667,3 +668,6 @@ out({n:list.length,numbers:list.map(p=>p.n),kinds:[...new Set(list.map(p=>p.kind
     assert result['minster'] and {'church', 'gate'} <= set(result['kinds'])
     assert result['gates'] <= 6
     assert result['inner'] and result['innerFirst'] == 1
+    # The key's inset is the plan of its greatest church, and the list carries no rings.
+    assert result['inset']['same'] and result['inset']['ring'] >= 4
+    assert result['inset']['church'] == 'church' and result['inset']['plain']

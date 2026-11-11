@@ -297,10 +297,11 @@ export class CityView extends EventTarget{
 
  /* ---- furniture ---- */
  /** The furniture specification for a page at `mpp`: what an export lays out too. */
- furnitureSpec({unit=1,show=this.furniture,places=this.places,project=p=>{const s=this.toScreen(p);return [s[0]*this.dpr,s[1]*this.dpr];}}={}){
+ furnitureSpec({unit=1,show=this.furniture,places=this.places,inset=this.inset,project=p=>{const s=this.toScreen(p);return [s[0]*this.dpr,s[1]*this.dpr];}}={}){
   const header=this.header,words=header?titleFor(header):{title:'',subtitle:''};
   return {show,title:words.title,subtitle:words.subtitle,legend:legendEntries(this.legendKeys),legendHeading:t('Map key'),
    places:(places||[]).map(p=>{const [px,py]=project([p.x,p.y]);return {n:p.n,name:p.name,px,py};}),placesHeading:t('Places'),
+   inset:inset?{...inset,heading:t('Plan of {name}',{name:inset.name})}:null,
    units:document.documentElement.dataset.unitSystem==='imperial'?'imperial':'metric',northRad:header?.frame?.site?.north_rad||0,north:t('N'),unit};
  }
  _drawFurniture(W,H){
@@ -322,7 +323,7 @@ export class CityView extends EventTarget{
   this._legendTimer=setTimeout(async()=>{
    try{
     const {box,mpp}=this.viewport;
-    if(this.furniture.places)this.places=await this.pool.run('places',{area:box},{priority:-100});
+    if(this.furniture.places)({places:this.places,inset:this.inset}=await this.pool.run('places',{area:box},{priority:-100}));
     if(this.furniture.legend)this.legendKeys=await this.pool.run('legend',{area:box,mpp:mpp/this.dpr,style:this.style},{priority:-100});
     this.requestFrame();
    }catch(error){if(!error.cancelled)this.dispatchEvent(new CustomEvent('error',{detail:error}));}

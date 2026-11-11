@@ -64,10 +64,10 @@ async function furnitureFor(view,area,width,height,mpp,show,unit){
  if(!Object.values(show).some(Boolean))return [];
  if(show.legend)view.legendKeys=await legendKeys(view,area,mpp);
  // The numbered places of the area exported, on the page's own scale.
- let places=[];
- if(show.places){try{places=await view.pool.run('places',{area},{priority:5});}catch{places=[];}}
+ let places=[],inset=null;
+ if(show.places){try{({places,inset}=await view.pool.run('places',{area},{priority:5}));}catch{places=[];}}
  const project=p=>[(p[0]-area[0])/mpp,(p[1]-area[1])/mpp];
- const spec={...view.furnitureSpec({unit,show,places,project}),legend:show.legend?legendEntries(view.legendKeys):[]};
+ const spec={...view.furnitureSpec({unit,show,places,inset,project}),legend:show.legend?legendEntries(view.legendKeys):[]};
  return furnitureOps(spec,view.style,width,height,mpp);
 }
 

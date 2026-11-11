@@ -181,6 +181,37 @@ export function placesKey({x,y,places,heading,style,family,unit=1,maxHeight=Infi
 }
 
 /**
+ * An inset plan of one building, drawn large in its own frame: its footprint, its number
+ * from the key, its name and a scale bar of its own. inset: {n, heading, ring (frame
+ * metres)}; the inset is `size` units square, its top-left at (x, y).
+ */
+export function insetPlan({x,y,size,inset,style,family,unit=1}){
+ const ring=inset.ring;
+ if(!Array.isArray(ring)||ring.length<3)return [];
+ const pad=12*unit,head=20*unit,foot=24*unit,inner=size-2*pad;
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(const p of ring){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
+ const k=Math.min(inner/(x1-x0||1),(inner-head-foot)/(y1-y0||1));
+ const ox=x+pad+(inner-(x1-x0)*k)/2,oy=y+pad+head+(inner-head-foot-(y1-y0)*k)/2;
+ const shape=ring.map(p=>[ox+(p[0]-x0)*k,oy+(p[1]-y0)*k]),ops=[],items=[];
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,alpha:.96,source:{rings:[rect(x,y,size,size)]}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit*1.2,source:{rings:[rect(x,y,size,size),rect(x+3*unit,y+3*unit,size-6*unit,size-6*unit)]}});
+ // The walls of the building as a plan draws them: solid ink, its floor hatched pale.
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:mix(style.paper,style.ink,.12),stroke:style.ink,width:unit*2.4,source:{rings:[shape]}});
+ const title=inset.heading||'';
+ const words=text(title,x+size/2,y+pad+head*.55,11*unit,{...style.type.small,italic:true,fill:style.ink},family);
+ // A long name is set smaller rather than run past the frame.
+ if(words.width>size-2*pad){const s=(size-2*pad)/words.width;words.size*=s;words.width*=s;}
+ items.push(words);
+ // Its own scale: a round number of metres about a third of the inset across.
+ const metres=niceLength(inner/3/k),bar=metres*k,by=y+size-pad-6*unit,bx=x+pad;
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.ink,source:{rings:[rect(bx,by,bar,3*unit)]}});
+ items.push(text(`${metres} m`,bx+bar+6*unit+measureEm(`${metres} m`)*9*unit/2,by+4*unit,9*unit,{fill:style.ink},family));
+ ops.push({layer:LAYERS.labels,kind:'text',items,source:{rings:[]}});
+ return ops;
+}
+
+/**
  * All the furniture for a page of `width` × `height` pixels showing the map at `mpp`.
  * spec: {show: {title, legend, scale, compass, places}, title, subtitle, legend: [{key, label}],
  * legendHeading, places: [{n, name, px, py}] (page units), placesHeading, units, northRad,
@@ -193,7 +224,11 @@ export function furnitureOps(spec,styleId,width,height,mpp){
  // The numbered places: their figures on the map, and their key down the left side.
  if(show.places&&spec.places?.length){
   ops.push(...placeMarkers({places:spec.places,style,family,unit}));
-  ops.push(...placesKey({x:m,y:below,places:spec.places,heading:spec.placesHeading,style,family,unit,maxHeight:height-below-60*unit}).ops);
+  const key=placesKey({x:m,y:below,places:spec.places,heading:spec.placesHeading,style,family,unit,maxHeight:height-below-60*unit});
+  ops.push(...key.ops);
+  // The greatest building's own plan under the key, where the page has room for it.
+  const size=Math.min(180*unit,key.width);
+  if(spec.inset&&below+key.height+10*unit+size<height-60*unit&&size>=110*unit)ops.push(...insetPlan({x:m,y:below+key.height+10*unit,size,inset:spec.inset,style,family,unit}));
  }
  if(show.compass){const size=34*unit;ops.push(...compassRose({cx:width-m-size*1.2,cy:m+size*1.4,size,northRad:spec.northRad||0,style,family,north:spec.north||'N'}));}
  if(show.scale)ops.push(...scaleBar({x:m+8*unit,y:height-m-14*unit,mpp,unit,units:spec.units,style,family}).ops);
