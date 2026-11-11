@@ -703,6 +703,8 @@
                aria-labelledby="continent-focus-title"></aside>
         <aside class="continent-panel continent-plates" id="continent-plates" hidden
                aria-labelledby="continent-plates-title"></aside>
+        <canvas class="continent-locator" id="continent-locator" hidden
+                aria-label="${escapeHtml(t('Where this map lies on the world: click to go there'))}"></canvas>
         <p class="continent-note" id="continent-note" role="status" aria-live="polite"></p>
         <p class="continent-drawing" id="continent-drawing" role="status" hidden>${escapeHtml(t('Drawing the map…'))}</p>`;
       const container = el('map-container');
@@ -1444,6 +1446,7 @@
       livingLayer?.reset();
       measurer?.reset();
       releasePlanet();
+      hideLocator();
       if (el('continent-swipe')) el('continent-swipe').hidden = true;
       showDrawing(false);
       const wasHome = open.home;
@@ -2022,8 +2025,13 @@
 
     function syncPlanet() {
       const globe = win.planetGlobe;
-      if (!globe?.showPlace || !open?.camera || open.camera.pending || open.info.disc
-          || open.projection !== 'laea') return;
+      if (!open?.camera || open.camera.pending || open.info.disc || open.projection !== 'laea') {
+        hideLocator();
+        return;
+      }
+      // The Planet shows the place where it is on screen; where it is put
+      // away or folded, the locator in the map's corner does.
+      const globeShown = Boolean(globe?.showPlace && globe.canvas?.offsetParent);
       const view = screenView();
       const frame = view.frame;
       // The part of the screen the map covers.
@@ -2032,8 +2040,8 @@
       const x1 = Math.min(view.width, frame.x + frame.width);
       const y1 = Math.min(view.height, frame.y + frame.height);
       if (!(x1 > x0 && y1 > y0)) return;
-      const key = [x0, y0, x1, y1, open.camera.cx * 100, open.camera.cy * 100, open.camera.scale * 1e4]
-        .map(Math.round).join(',');
+      const key = [x0, y0, x1, y1, open.camera.cx * 100, open.camera.cy * 100, open.camera.scale * 1e4,
+        view.width, view.height, globeShown ? 1 : 0].map(Math.round).join(',');
       if (key === planetKey) return;
       const middle = view.unproject((x0 + x1) / 2, (y0 + y1) / 2);
       if (!middle) return;
@@ -2061,7 +2069,133 @@
             middle.lon + PLANET_RING_DEG * Math.sin(angle) / cosine]);
         }
       }
-      globe.showPlace(middle.lat, middle.lon, ring);
+      if (globeShown) {
+        hideLocator();
+        globe.showPlace(middle.lat, middle.lon, ring);
+      } else {
+        paintLocator(middle, ring);
+      }
+    }
+
+    // -- the locator: where the map lies on the world, without the Planet --
+
+    /* A small map of the world round the open map, in its corner above the
+       zoom buttons, while the Planet is put away: the world's natural
+       colour, the open map's frame and, in gold, the part of it on screen.
+       A click there moves the map to that place. */
+    const LOCATOR_W = 200;
+    const LOCATOR_H = 100;
+    let locatorPicture = null;
+    let locatorBox = null;
+
+    function hideLocator() {
+      const node = el('continent-locator');
+      if (node) node.hidden = true;
+      locatorBox = null;
+    }
+
+    function locatorImage() {
+      const url = `/api/worlds/${encodeURIComponent(open.worldId)}/dynamic-map?view=natural_colour&globe=1`;
+      if (locatorPicture?.url !== url) {
+        const picture = new win.Image();
+        locatorPicture = { url, picture, ready: false };
+        const entry = locatorPicture;
+        picture.onload = () => {
+          entry.ready = true;
+          planetKey = '';
+          schedulePlanet();
+        };
+        picture.src = url;
+      }
+      return locatorPicture.ready ? locatorPicture.picture : null;
+    }
+
+    function paintLocator(middle, ring) {
+      const node = el('continent-locator');
+      const laeaApi = laea();
+      if (!node || !laeaApi) return;
+      const frame = open.info.frame;
+      // The frame's outline in degrees, and the window round it: about two
+      // and a half times its reach, at least 30° wide, 2:1.
+      const outline = [];
+      for (const [ax, ay, bx, by] of [[0, 0, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 0, 0]]) {
+        for (let k = 0; k < 16; k += 1) {
+          const at = laeaApi.fromFraction(frame, ax + (bx - ax) * k / 16, ay + (by - ay) * k / 16);
+          if (at && Number.isFinite(at.lat)) outline.push([at.lat, at.lon]);
+        }
+      }
+      const lonC = frame.lon0;
+      const wrap = lon => ((lon - lonC + 540) % 360) - 180;
+      const reach = outline.reduce((most, [lat, lon]) => Math.max(most, Math.abs(wrap(lon)),
+        2 * Math.abs(lat - frame.lat0)), 0);
+      const spanLon = Math.min(360, Math.max(30, reach * 2 * 2.4));
+      const spanLat = spanLon / 2;
+      const latC = Math.max(-90 + spanLat / 2, Math.min(90 - spanLat / 2, frame.lat0));
+      locatorBox = { lonC, latC, spanLon, spanLat };
+      const ratio = win.devicePixelRatio || 1;
+      if (node.width !== LOCATOR_W * ratio) {
+        node.width = LOCATOR_W * ratio;
+        node.height = LOCATOR_H * ratio;
+      }
+      const ctx = node.getContext('2d');
+      if (!ctx) return;
+      const x = lon => LOCATOR_W / 2 + wrap(lon) / spanLon * LOCATOR_W;
+      const y = lat => LOCATOR_H / 2 + (latC - lat) / spanLat * LOCATOR_H;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, LOCATOR_W, LOCATOR_H);
+      ctx.fillStyle = 'rgb(12, 35, 64)';
+      ctx.fillRect(0, 0, LOCATOR_W, LOCATOR_H);
+      const picture = locatorImage();
+      if (picture) {
+        for (const turn of [-360, 0, 360]) {
+          const left = LOCATOR_W / 2 + (-180 - lonC + turn) / spanLon * LOCATOR_W;
+          ctx.drawImage(picture, left, y(90), 360 / spanLon * LOCATOR_W, 180 / spanLat * LOCATOR_H);
+        }
+      }
+      const ringPath = points => {
+        ctx.beginPath();
+        points.forEach(([lat, lon], i) => (i ? ctx.lineTo(x(lon), y(lat)) : ctx.moveTo(x(lon), y(lat))));
+        ctx.closePath();
+      };
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+      ringPath(outline);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 214, 102, 0.25)';
+      ctx.strokeStyle = 'rgb(255, 214, 102)';
+      ctx.lineWidth = 1.5;
+      ringPath(ring);
+      ctx.fill();
+      ctx.stroke();
+      node.hidden = false;
+      placeLocator();
+    }
+
+    /* In the corner above the zoom buttons and the living world's line. */
+    function placeLocator() {
+      const node = el('continent-locator');
+      if (!node || node.hidden || !stage) return;
+      const box = stage.getBoundingClientRect();
+      const above = ['#map-viewport .zoom-controls', '#continent-living']
+        .map(selector => doc.querySelector(selector))
+        .filter(item => item?.offsetParent && !item.hidden)
+        .reduce((least, item) => Math.min(least, item.getBoundingClientRect().top), box.bottom);
+      node.style.bottom = `${Math.max(8, Math.round(box.bottom - above + 8))}px`;
+    }
+
+    function onLocatorClick(event) {
+      if (!open || !locatorBox) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      const { lonC, latC, spanLon, spanLat } = locatorBox;
+      const lon = lonC + ((event.clientX - rect.left) / rect.width - 0.5) * spanLon;
+      const lat = latC - ((event.clientY - rect.top) / rect.height - 0.5) * spanLat;
+      const at = laea()?.toFraction(open.info.frame, lat, ((lon + 540) % 360) - 180);
+      if (!at || !(at.fx >= 0 && at.fx <= 1 && at.fy >= 0 && at.fy <= 1)) {
+        note(t('That place is off this map'));
+        return;
+      }
+      stopFlight();
+      flyTo(at.fx, at.fy, open.camera.scale);
     }
 
     function releasePlanet() {
@@ -3200,6 +3334,7 @@
       stage.querySelector('#continent-scope-world').addEventListener('click', close);
       stage.querySelector('#continent-scope-continent').addEventListener('click', openParent);
       wireSwipe();
+      stage.querySelector('#continent-locator').addEventListener('click', onLocatorClick);
       stage.querySelector('#continent-sculpt-toggle').addEventListener('click', () => sculpt()?.toggle());
       stage.querySelector('#continent-finer').addEventListener('click', () => addDetail());
       stage.querySelector('#continent-view-select').addEventListener('change', event => setView(event.target.value, null));
@@ -3432,6 +3567,13 @@
       doc.addEventListener('click', onLibraryClick, true);
       doc.addEventListener('keydown', onKey);
       doc.addEventListener('keydown', onModeKey, true);
+      doc.addEventListener('click', event => {
+        if (!open || !event.target.closest?.('#btn-fold-planet, #btn-toggle-planet, #world-planet .panel-close, [aria-controls~="world-planet"]')) return;
+        win.setTimeout(() => {
+          planetKey = '';
+          syncPlanet();
+        }, 60);
+      });
       // A continent's dossier, or any other door, opens its map.
       doc.addEventListener('click', event => {
         const door = event.target.closest?.('[data-open-continent-map]');

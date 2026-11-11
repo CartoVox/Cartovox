@@ -124,6 +124,16 @@
   pointer-events: none;
 }
 #app .continent-drawing[hidden] { display: none; }
+/* Where the open map lies on the world while the Planet is put away
+   (continent-maps.js paintLocator): above the zoom buttons. */
+#app .continent-locator {
+  position: absolute; right: var(--space-2); bottom: var(--space-2);
+  width: 200px; height: 100px;
+  border: 1px solid var(--dock-line); border-radius: var(--r-sm);
+  box-shadow: var(--shadow-instrument);
+  cursor: pointer;
+}
+#app .continent-locator[hidden] { display: none; }
 /* The weather year's date, or the night's hour, while they are drawn over
    the map (continent-weather.js): in the corner above the zoom controls. */
 #app .continent-living {
