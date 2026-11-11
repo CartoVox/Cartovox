@@ -1817,7 +1817,12 @@
           ? `a gazetteer of ${Number(plan.gazetteer.entries).toLocaleString('en-US')} places, ` : '';
         if (summary) summary.textContent = hasPlates
           ? `${plan.pages} pages: ${plan.plates} map plate${plan.plates === 1 ? '' : 's'}, title, contents, ${gazetteer}and production notes.`
-          : 'Create the illustrated atlas first.';
+          // A world built without its plates keeps their framing, and
+          // Refresh draws them; telling the author to make an atlas first
+          // sent them away from the button that does it.
+          : plan.freshness?.can_refresh
+            ? 'Its plates are framed but not drawn yet. Refresh sheets and export draws them, then binds the PDF.'
+            : 'Create the illustrated atlas first.';
         const counts = plan.counts || {};
         const sheets = node('atlas-pdf-plan-sheets');
         if (sheets) sheets.textContent = hasPlates

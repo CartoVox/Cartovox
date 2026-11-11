@@ -806,6 +806,25 @@ def test_the_pdf_plan_names_the_gazetteer_when_the_book_carries_one():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_world_without_drawn_plates_points_at_the_button_that_draws_them():
+    result = _run("""
+      const plan={page:'a4',page_mm:[210,297],labelled:true,plates:0,pages:0,world:'Kaguroka',
+        counts:{world:0,continent:0,region:0},estimated_bytes:120000,density:{},limitations:[],
+        gazetteer:{pages:0,entries:0},available:false,ready:false,
+        freshness:{status:'not_drawn',plates:12,not_drawn:12,can_refresh:true}};
+      const fetch=async()=>({ok:true,json:async()=>plan,blob:async()=>({size:1})});
+      const controller=exportsModule.create({...base,fetch});controller.init();
+      await controller.exportPdfAtlas({preventDefault(){}});
+      const framed=nodes.get('atlas-pdf-plan-summary').textContent;
+      plan.freshness={status:'none',can_refresh:false};
+      await controller.exportPdfAtlas({preventDefault(){}});
+      process.stdout.write(JSON.stringify([framed,nodes.get('atlas-pdf-plan-summary').textContent]));
+    """)
+    assert result == ["Its plates are framed but not drawn yet. Refresh sheets and export draws "
+                      "them, then binds the PDF.", "Create the illustrated atlas first."]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_species_provenance_names_both_envelopes_and_comparison():
     result = _run("""
       state.activeLayer='species_ranges';
