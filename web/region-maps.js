@@ -25,6 +25,7 @@
   const LEVEL_NAMES = Object.freeze({ standard: 'Standard', high: 'High', ultra: 'Ultra (16K)' });
   const STATUS_LABELS = Object.freeze({
     not_generated: 'Not built', partial: 'Partly built', generated: 'Built', out_of_date: 'Out of date',
+    building: 'Building…',
   });
   const HERE_SIZES = Object.freeze([50, 100, 300]);
 
@@ -58,16 +59,18 @@
       : t('{size} m cells', { size: grouped(value * 1000, value < 0.01 ? 1 : 0) });
   }
 
-  /* What one region's card says, from the listing. */
-  function cardModel(row, index) {
+  /* What one region's card says, from the listing; `building` holds the
+     levels whose job runs, which the listing does not know of. */
+  function cardModel(row, index, building = new Set()) {
     const side = row?.frame?.bounds_km || [0, 0, 0, 0];
     const levels = LEVELS.map(level => {
       const entry = row?.levels?.[level] || {};
-      const status = String(entry.status || 'not_generated');
+      const status = building.has(level) ? 'building' : String(entry.status || 'not_generated');
       const steps = entry.steps || [];
       const finest = steps[steps.length - 1] || {};
       const estimate = entry.estimate || {};
-      const detail = status === 'generated' || status === 'partial'
+      const detail = status === 'building' ? t('follow it in the build dock')
+        : status === 'generated' || status === 'partial'
         ? t('{size} on disk', { size: bytesText(entry.disk_bytes) })
         : estimate.fits === false ? (estimate.refusal?.message || t('Too large for this machine'))
           : t('{time} · {disk}', { time: timeText(estimate.seconds), disk: bytesText(estimate.disk_bytes) });
@@ -75,10 +78,10 @@
         level, name: t(LEVEL_NAMES[level]), status, statusLabel: t(STATUS_LABELS[status] || STATUS_LABELS.not_generated),
         cell: cellText(finest.cell_km), detail, refused: estimate.fits === false,
         open: status === 'generated' || status === 'out_of_date',
-        generate: status !== 'generated',
+        generate: status !== 'generated' && status !== 'building',
         // A finer level built goes alone, as a continent's finer detail does;
         // Standard stays.
-        free: level !== 'standard' && status !== 'not_generated',
+        free: level !== 'standard' && status !== 'not_generated' && status !== 'building',
       };
     });
     return {
@@ -100,6 +103,9 @@
     let listingWorld = null;
     let message = '';
     let drawing = null;
+    // The levels being built, as world|region|level: the card says so and
+    // offers no second Generate while the job runs.
+    const building = new Set();
 
     async function request(url, options) {
       const response = await win.fetch(url, options);
@@ -131,7 +137,7 @@
         </div>
         ${listing?.error ? `<p class="region-maps-note">${escapeHtml(listing.error)}</p>` : ''}
         ${rows.length ? `<ul class="continent-list">${rows.map((row, index) => {
-          const card = cardModel(row, index);
+          const card = cardModel(row, index, new Set(LEVELS.filter(level => building.has(`${listingWorld}|${row?.id}|${level}`))));
           return `<li class="continent-card" data-region-map="${escapeHtml(card.id)}">
             <div class="continent-card-head">
               <strong class="continent-card-name">${escapeHtml(card.name)}</strong>
@@ -183,8 +189,14 @@
       if (!ok) { say(data.error || t('The region map could not start.')); return; }
       if (data.status === 'ready') { say(t('The region map is ready')); load(); return; }
       say(t('Building the region map; follow it in the build dock.'));
-      const after = () => { if (appState().activeWorldId === worldId) load(); };
+      const key = `${worldId}|${region}|${level}`;
+      building.add(key);
+      const after = () => {
+        building.delete(key);
+        if (appState().activeWorldId === worldId) load();
+      };
       bridge().pollGenerationLogs?.(worldId, { kind: 'region_map', onComplete: after, onFailure: after, onCancel: after });
+      render();
     }
 
     async function remove(region) {

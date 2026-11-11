@@ -68,6 +68,7 @@
   });
   const STATUS_LABELS = Object.freeze({
     not_generated: 'Not generated',
+    building: 'Building…',
     partial: 'Partly generated',
     generated: 'Generated',
     out_of_date: 'Out of date',
@@ -149,10 +150,11 @@
     return t('about {count} min', { count: Math.round(value / 60) });
   }
 
-  /* What a card says about one continent, from the listing. */
-  function cardModel(row) {
+  /* What a card says about one continent, from the listing; `building`
+     while its map's job runs, which the listing does not know of. */
+  function cardModel(row, building = false) {
     const standard = row?.levels?.standard || {};
-    const status = String(row?.status || 'not_generated');
+    const status = building ? 'building' : String(row?.status || 'not_generated');
     const measured = standard.measured || null;
     const estimate = standard.estimate || {};
     const facts = [
@@ -162,7 +164,7 @@
         : t('{cell} km cells · {tiles} tiles', {
           cell: grouped(standard.cell_km || 0, 1), tiles: grouped(standard.tile_count || 0) }) },
     ];
-    if (measured && status !== 'not_generated') {
+    if (measured && status !== 'not_generated' && status !== 'building') {
       facts.push({ label: t('On disk'), value: bytesText(measured.disk_bytes) });
     } else {
       facts.push({ label: t('Estimate'), value: t('{time} · {size} on disk', {
@@ -183,8 +185,8 @@
         size: bytesText(detail.disk_bytes), budget: bytesText(detail.budget_bytes) }) });
       actions.push({ action: 'free-detail', label: t('Free finer detail'), primary: false });
     }
-    if (status !== 'not_generated') actions.push({ action: 'delete', label: t('Delete'), primary: false });
-    const budget = detail && status !== 'not_generated' ? {
+    if (status !== 'not_generated' && status !== 'building') actions.push({ action: 'delete', label: t('Delete'), primary: false });
+    const budget = detail && status !== 'not_generated' && status !== 'building' ? {
       chosen: Math.round(Number(detail.budget_bytes) / 1024 ** 2),
       choices: (detail.budget_choices_mb || []).map(Number),
     } : null;
@@ -436,6 +438,9 @@
     // asked for, and its wait for the map to come to rest.
     let detailJob = null;
     const detailAsked = new Set();
+    // The continents whose map is being built, as world|number: the card
+    // says so and offers no second Generate while the job runs.
+    const building = new Set();
     let detailTimer = 0;
 
     function announce(text) {
@@ -477,8 +482,8 @@
       }
       host.innerHTML = `<p class="continents-intro">${escapeHtml(t('Each continent can be built at several times the world’s detail and opened as its own map.'))}</p>
         <ul class="continent-list">${rows.map(row => {
-          const card = cardModel(row);
-          return `<li class="continent-card" data-continent="${card.number}">
+          const card = cardModel(row, building.has(`${listingWorld}|${row?.number}`));
+          return `<li class="continent-card" data-continent="${card.number}"${card.status === 'building' ? ' aria-busy="true"' : ''}>
             <div class="continent-card-head">
               <strong class="continent-card-name">${escapeHtml(card.name)}</strong>
               <span class="continent-card-status" data-status="${escapeHtml(card.status)}">${escapeHtml(card.statusLabel)}</span>
@@ -544,7 +549,12 @@
         return;
       }
       announce(t('Building the continent map; follow it in the build dock.'));
-      const after = () => { if (appState().activeWorldId === worldId) load(); };
+      const key = `${worldId}|${number}`;
+      building.add(key);
+      const after = () => {
+        building.delete(key);
+        if (appState().activeWorldId === worldId) load();
+      };
       bridge().pollGenerationLogs?.(worldId, {
         kind: 'continent_map', onComplete: after, onFailure: after, onCancel: after,
       });
@@ -963,6 +973,7 @@
     function note(text) {
       const line = el('continent-note');
       if (line) line.textContent = text || '';
+      if (text && !stage?.hidden) placeNote();
     }
 
     function syncBar() {
@@ -1085,7 +1096,18 @@
       if (!subject.home && !el('tab-studio')?.classList.contains('active')) await win.switchTab?.('studio');
       hidePanel();
       note(subject.region ? t('Opening the region…') : t('Opening the continent…'));
-      const { ok, body } = await getJson(`/api/worlds/${encodeURIComponent(worldId)}/${describe}`);
+      // The stage, and the note in it, show only once the map is read: the
+      // World map's busy card says so meanwhile, or the click on Open
+      // looked like nothing for the seconds a region takes to describe.
+      const busy = el('map-loading-state');
+      if (busy) {
+        busy.querySelector('strong').textContent = subject.region ? t('Opening the region map')
+          : t('Opening the continent map');
+        busy.querySelector('small').textContent = t('Reading its ground, names and routes…');
+        busy.classList.remove('hidden');
+      }
+      const { ok, body } = await getJson(`/api/worlds/${encodeURIComponent(worldId)}/${describe}`)
+        .finally(() => busy?.classList.add('hidden'));
       if (!ok) {
         note('');
         announce(body.error || (subject.region ? t('The region map could not be opened.')
@@ -1948,6 +1970,19 @@
         panel.style.maxHeight = `${Math.max(160, Math.round(box.height - top - bottom))}px`;
         if (id === 'continent-focus') panel.style.bottom = `${bottom}px`;
       }
+      placeNote(box);
+    }
+
+    /* The status line stands above the World dock at the foot of the map:
+       at the stage's foot it sat under the dock, so "Fine detail is
+       coming…" and the budget's word were never seen. */
+    function placeNote(box = stage?.getBoundingClientRect()) {
+      const line = el('continent-note');
+      if (!line || !box) return;
+      // The dock and the grip that raises the World drawer above it.
+      const top = ['map-dock', 'map-dock-grip'].map(el).filter(node => node?.offsetParent)
+        .reduce((least, node) => Math.min(least, node.getBoundingClientRect().top), box.bottom);
+      line.style.bottom = `${Math.max(8, Math.round(box.bottom - top + 8))}px`;
     }
 
     function polyline(ctx, points, toScreen) {

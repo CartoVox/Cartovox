@@ -62,6 +62,14 @@ def test_finer_detail_is_built_where_the_author_looks_and_freed(atlas_page):
     page.wait_for_function(
         "() => document.getElementById('continent-stage').dataset.finer === 'building'",
         timeout=60_000)
+    # The note saying so stands clear of the World dock at the map's foot.
+    assert "coming" in page.locator("#continent-note").inner_text()
+    covered = page.evaluate("""() => {
+      const box = document.getElementById('continent-note').getBoundingClientRect();
+      const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return top?.closest('#continent-note') ? '' : `${top?.id}.${top?.className}`;
+    }""")
+    assert covered == ''
     page.wait_for_function(
         "() => document.getElementById('continent-stage').dataset.finer === 'idle'",
         timeout=900_000)

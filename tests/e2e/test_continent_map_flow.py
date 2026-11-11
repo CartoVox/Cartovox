@@ -106,15 +106,26 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     assert "Estimate" in card.inner_text() and smallest["name"] in card.inner_text()
     _nothing_clipped(page, "#continents-panel")
 
-    # Generate runs as a job; the card turns generated and offers Open.
+    # Generate runs as a job: the card says it is building and offers no
+    # second Generate meanwhile; then it turns generated and offers Open.
     card.locator('[data-continent-action="generate"]').click()
+    card.locator('.continent-card-status[data-status="building"]').wait_for(timeout=30_000)
+    assert card.locator('[data-continent-action="generate"]').count() == 0
     card.locator('.continent-card-status[data-status="generated"]').wait_for(timeout=600_000)
     assert (world_dir / "continents" / str(number) / "standard").is_dir()
     assert "On disk" in card.inner_text()
 
-    # Open: the continent in the World map's shell, "World · <name>".
+    # Open: the World map's busy card while it is read, then the continent
+    # in the World map's shell, "World · <name>".
+    held = []
+    page.route(f"**/continent-map?number={number}", lambda route: held.append(route))
     card.locator('[data-continent-action="open"]').click()
+    page.locator("#map-loading-state:not(.hidden)").wait_for(timeout=10_000)
+    assert "Opening the continent map" in page.locator("#map-loading-state").inner_text()
+    held[0].continue_()
+    page.unroute(f"**/continent-map?number={number}")
     _drawn(page, "relief")
+    assert page.locator("#map-loading-state").is_hidden()
     assert page.locator("#continents-panel").is_hidden()
     assert page.locator("#continent-scope-here").inner_text() == smallest["name"]
     assert page.locator("#continent-scope-world").is_visible()
