@@ -77,8 +77,15 @@
     author: '', subtitle: '', font: 'georgia', heading_font: 'display', font_size: 17,
     line_height: '1.65', measure: 'normal', paragraphs: 'spaced', page_margin: 'normal', header: 'author-title',
     footer: 'page', page_size: 'letter', chapter_numbers: true, opening: 'plain', scene_break: 'stars',
+    copyright: '', dedication: '', acknowledgements: '', about_author: '', contents_page: false,
     ...Design.defaults,
   });
+  /* Front and back matter pages, in print order (world/manuscript/base.py
+     MATTER_PAGES): the field, its page's heading, and where it goes. */
+  const MATTER_PAGES = Object.freeze([
+    ['copyright', '', 'front'], ['dedication', '', 'front'],
+    ['acknowledgements', 'Acknowledgements', 'back'], ['about_author', 'About the author', 'back'],
+  ]);
   /* What a scene break prints as (world/manuscript/base.py SCENE_BREAK_MARKS);
      "space" is a blank line. */
   const SCENE_BREAK_MARKS = Object.freeze({
@@ -464,7 +471,8 @@
       ${box('top-' + style.header_align, header)} ${box('bottom-' + style.footer_align, footer)}
     }`;
     const start = Math.max(1, Number(style.page_start) || 1);
-    const rules = [page('atlas-ms-title', 'none', 'none', `counter-increment: page ${start - 1};`)];
+    const rules = [page('atlas-ms-title', 'none', 'none', `counter-increment: page ${start - 1};`),
+      page('atlas-ms-matter', 'none', 'none')];
     book.chapters.forEach((row, index) => {
       const chapter = chapterHeading(row, index, style);
       const values = runningText(book, style, chapter);
@@ -528,6 +536,7 @@
     STATUS_LABELS,
     STYLE_DEFAULTS,
     SCENE_BREAK_MARKS,
+    MATTER_PAGES,
     PAGE_SIZES,
     PAGE_MARGINS,
   });

@@ -14,7 +14,7 @@
   'use strict';
 
   const { wordCount, formatWords, figureSrc, figureEmbeds, styleToCss, printStyles,
-          chapterHeading, withoutTitleHeading, runningText, PAGE_SIZES, SCENE_BREAK_MARKS } = Text;
+          chapterHeading, withoutTitleHeading, runningText, PAGE_SIZES, SCENE_BREAK_MARKS, MATTER_PAGES } = Text;
 
   function create(ctx) {
     const { view, editor, ids, hub, deps, el, listen } = ctx;
@@ -178,6 +178,53 @@
       return body;
     }
 
+    /* A front or back matter page: its heading (none for the copyright and
+       dedication pages) and its paragraphs with their line breaks kept. */
+    function matterPage(key, heading, text) {
+      const article = document.createElement('article');
+      article.className = `manuscript-page manuscript-matter manuscript-matter-${key.replace('_', '-')}`;
+      article.style.page = 'atlas-ms-matter';
+      if (heading) {
+        const title = document.createElement('h2');
+        title.className = 'manuscript-page-chapter';
+        title.textContent = heading;
+        article.appendChild(title);
+      }
+      for (const block of String(text).split(/\n\s*\n/)) {
+        if (!block.trim()) continue;
+        const paragraph = document.createElement('p');
+        paragraph.textContent = block;
+        article.appendChild(paragraph);
+      }
+      return article;
+    }
+
+    function contentsPage(book, style) {
+      const article = document.createElement('article');
+      article.className = 'manuscript-page manuscript-matter manuscript-matter-contents';
+      article.style.page = 'atlas-ms-matter';
+      const title = document.createElement('h2');
+      title.className = 'manuscript-page-chapter';
+      title.textContent = 'Contents';
+      const list = document.createElement('ol');
+      book.chapters.forEach((row, index) => {
+        const item = document.createElement('li');
+        const link = document.createElement('button');
+        link.type = 'button';
+        link.className = 'ms-contents-link';
+        link.dataset.readJump = row.file;
+        link.textContent = chapterHeading(row, index, style);
+        item.appendChild(link);
+        list.appendChild(item);
+      });
+      article.append(title, list);
+      return article;
+    }
+
+    function matterText(style, where) {
+      return MATTER_PAGES.filter(([key, , place]) => place === where && String(style[key] || '').trim());
+    }
+
     async function buildReadView() {
       const book = currentBook();
       const worldId = view.worldId;
@@ -214,6 +261,8 @@
         titlePage.innerHTML = Design.coverHtml(worldId, book, style);
         pagesHost.appendChild(titlePage);
       }
+      for (const [key, heading] of matterText(style, 'front')) pagesHost.appendChild(matterPage(key, heading, style[key]));
+      if (style.contents_page && book.chapters.length) pagesHost.appendChild(contentsPage(book, style));
       book.chapters.forEach((row, index) => {
         const article = document.createElement('article');
         article.className = 'manuscript-page manuscript-read-chapter';
@@ -241,6 +290,7 @@
         article.appendChild(article.querySelector('.ms-running-footer') || document.createTextNode(''));
         pagesHost.appendChild(article);
       });
+      for (const [key, heading] of matterText(style, 'back')) pagesHost.appendChild(matterPage(key, heading, style[key]));
       if (printButton) printButton.disabled = false;
       if (info) info.textContent = `${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${formatWords(texts.reduce((sum, text) => sum + wordCount(text), 0))} · Print: ${size.label}`;
       return true;
@@ -303,6 +353,10 @@
       listen(el(ids.readToggle), 'click', () => { setReading(!view.reading); });
       listen(el(ids.readClose), 'click', () => { setReading(false); });
       listen(el(ids.readPrint), 'click', () => { printBook(); });
+      listen(el(ids.readPages), 'click', event => {
+        const jump = event?.target?.closest?.('[data-read-jump]');
+        if (jump) scrollReadToChapter(jump.dataset.readJump);
+      });
       listen(window, 'afterprint', finishPrint);
     }
 

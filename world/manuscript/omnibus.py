@@ -75,8 +75,11 @@ def export_omnibus(world_dir: str, books: Any, fmt: Any, title: Any = 'Omnibus')
                 data = _figure(world_dir, figure)
                 if data is not None:
                     figure_shas[figure] = hashlib.sha256(data).hexdigest()
+    # The first book's copyright page and author note serve the collection;
+    # its dedication and thanks belong to that book alone.
     combined = {'title': title, 'style': {**sources[0][1]['style'], 'chapter_numbers': False,
-                                        'subtitle': '', 'author': ''}}
+                                        'subtitle': '', 'author': '',
+                                        'dedication': '', 'acknowledgements': ''}}
     record = json.dumps({'format': 'cartovox-omnibus-v1', 'title': title, 'books': metadata,
                          'figure_sha256': figure_shas,
                          'layout': 'First selected book style; original styles retained in metadata'},

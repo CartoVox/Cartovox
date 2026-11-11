@@ -15,6 +15,7 @@ from .base import (
     DOCX_FONTS,
     EXPORT_DIR,
     EXPORT_FORMATS,
+    MATTER_PAGES,
     ManuscriptError,
     PAGE_MARGINS_TWIPS,
     PAGE_SIZES_TWIPS,
@@ -132,6 +133,32 @@ def _docx_ornament(mark: str = "* * *") -> str:
     return ('<w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
             + (f'<w:r><w:t xml:space="preserve">{html.escape(mark, quote=False)}</w:t></w:r>' if mark else '')
             + '</w:p>')
+
+
+def _matter(style: dict[str, Any], where: str) -> list[tuple[str, str, str]]:
+    """The book's front or back matter pages that have text, in print order:
+    (field, heading, text). The front pages carry no heading."""
+    return [(key, heading, str(style.get(key) or "").strip()) for key, heading, place in MATTER_PAGES
+            if place == where and str(style.get(key) or "").strip()]
+
+
+def _matter_blocks(text: str) -> list[list[str]]:
+    """A matter page's paragraphs, each a list of its lines."""
+    return [block.split("\n") for block in re.split(r"\n\s*\n", text) if block.strip()]
+
+
+def _matter_html(key: str, heading: str, text: str) -> str:
+    """One matter page's body as XHTML, its line breaks kept."""
+    body = "".join("<p>" + "<br/>".join(_inline_html(line) for line in block) + "</p>"
+                   for block in _matter_blocks(text))
+    title = f"<h2>{html.escape(heading, quote=False)}</h2>" if heading else ""
+    return f'<section class="matter matter-{key.replace("_", "-")}">{title}{body}</section>'
+
+
+def _contents_html(pages: list[dict[str, Any]], href) -> str:
+    rows = "".join(f'<li><a href="{href(index)}">{html.escape(page["title"], quote=False)}</a></li>'
+                   for index, page in enumerate(pages, 1))
+    return f'<nav class="matter matter-contents"><h2>Contents</h2><ol>{rows}</ol></nav>'
 
 
 #: A chapter's first words: optional opening quotes, then up to four words
@@ -287,6 +314,27 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
                     f'<w:pgSz w:w="{width}" w:h="{height}"/>'
                     f'<w:pgMar w:top="{margin}" w:right="{margin}" w:bottom="{margin}" w:left="{margin}"/>'
                     '</w:sectPr></w:pPr></w:p>')
+    def matter_paragraphs(text, extra, italic=False):
+        # One Word paragraph per blank-line block, its lines joined by breaks.
+        for block in _matter_blocks(text):
+            runs = '<w:r><w:br/></w:r>'.join(_docx_runs(line) for line in block)
+            if italic:
+                runs = (runs.replace("<w:r><w:rPr>", "<w:r><w:rPr><w:i/>")
+                        .replace("<w:r><w:t", "<w:r><w:rPr><w:i/></w:rPr><w:t"))
+            body.append(f'<w:p><w:pPr>{extra}</w:pPr>{runs}</w:p>')
+
+    page_break = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
+    for key, _heading, text in _matter(style, "front"):
+        if key == "dedication":
+            matter_paragraphs(text, '<w:jc w:val="center"/><w:spacing w:before="2400" w:after="240"/>', italic=True)
+        else:
+            matter_paragraphs(text, '<w:spacing w:after="160"/>')
+        body.append(page_break)
+    if style.get("contents_page") and pages:
+        body.append(_docx_para("Contents", "Heading1", f'<w:jc w:val="{style.get("heading_align", "center")}"/>'))
+        for page in pages:
+            body.append(_docx_para(page["title"], "", '<w:spacing w:after="120"/>'))
+        body.append(page_break)
     indent = style.get("paragraphs") in ("indent", "both")
     spaced = style.get("paragraphs") in ("spaced", "both")
     mark = SCENE_BREAK_MARKS.get(style.get("scene_break"), "* * *")
@@ -354,6 +402,10 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
                     made = frame + made.replace("</w:pPr>", "</w:pPr>" + runs, 1)
                 body.append(made); first = False
             if line.strip(): layout = None
+    for _key, heading, text in _matter(style, "back"):
+        body.append(page_break)
+        body.append(_docx_para(heading, "Heading1", f'<w:jc w:val="{style.get("heading_align", "center")}"/>'))
+        matter_paragraphs(text, '<w:spacing w:after="240"/>')
     if appendix:
         from .report_files import docx_appendix
         body.append(docx_appendix(appendix, lambda text, level: _docx_para(text, f"Heading{level}"),
@@ -514,6 +566,10 @@ def _book_markdown(manifest: dict[str, Any], pages: Iterable[dict[str, Any]]) ->
         parts.append(f"*{style['subtitle']}*")
     if style.get("author"):
         parts.append(f"by {style['author']}")
+    for _key, _heading, text in _matter(style, "front"):
+        parts.extend(["", text])
+    if style.get("contents_page") and pages:
+        parts.extend(["", "## Contents", ""] + [f"{index}. {page['title']}" for index, page in enumerate(pages, 1)])
     for page in pages:
         parts.append("")
         parts.append(f"## {page['title']}")
@@ -521,6 +577,8 @@ def _book_markdown(manifest: dict[str, Any], pages: Iterable[dict[str, Any]]) ->
         # Chapters are `##`, so a chapter's own headings sit two levels down.
         parts.append(re.sub(r"^(#{1,6})\s", lambda m: "#" * min(len(m.group(1)) + 2, 6) + " ",
                             _portable(page["markdown"]).rstrip(), flags=re.M))
+    for _key, heading, text in _matter(style, "back"):
+        parts.extend(["", f"## {heading}", "", text])
     return "\n".join(parts).rstrip() + "\n"
 
 
@@ -705,6 +763,11 @@ aside.footnotes hr { border: 0; border-top: 1px solid #ccc; width: 30%; margin: 
 aside.footnotes li { margin-bottom: 0.5em; text-indent: 0; } a.fn-back { text-decoration: none; }
 .page-break { page-break-after: always; }
 p.scene-space { margin: 0.75em 0; }
+section.matter, nav.matter { margin-top: 4em; } section.matter p, nav.matter li { text-indent: 0; }
+section.matter-copyright p { font-size: 0.85em; margin-bottom: 0.6em; }
+section.matter-dedication p { text-align: center; font-style: italic; margin-top: 3em; }
+section.matter > h2, nav.matter > h2 { text-align: center; margin-bottom: 2em; }
+nav.matter-contents ol { list-style: none; padding: 0; } nav.matter-contents li { margin: 0 0 0.5em; } nav.matter-contents a { text-decoration: none; color: inherit; }
 section.opening-drop-cap p.opening::first-letter, section.opening-both p.opening::first-letter { float: left; font-size: 3.4em; line-height: 0.85; margin: 0.06em 0.08em 0 0; }
 section.opening-small-caps p.opening::first-line, section.opening-both p.opening::first-line { font-variant: small-caps; letter-spacing: 0.04em; }
 """
@@ -722,6 +785,10 @@ def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_
     figures: list[str] = []
     mark = SCENE_BREAK_MARKS.get(style.get("scene_break"), "* * *")
     opening = html.escape(style.get("opening", "plain"), quote=True)
+    pages = list(pages)
+    head.extend(_matter_html(*row) for row in _matter(style, "front"))
+    if style.get("contents_page") and pages:
+        head.append(_contents_html(pages, lambda index: f"#chapter-{index}"))
     for index, page in enumerate(pages, 1):
         body, used = _chapter_html(page["markdown"], image_prefix, f"c{index}", mark)
         figures.extend(used)
@@ -731,7 +798,9 @@ def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_
         sections.append(f'<section class="chapter opening-{opening}" id="chapter-{index}"><h2>{chapter_title}</h2>\n{body}\n</section>')
     document = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"/>'
                 f'<title>{title}</title><style>{BOOK_CSS}</style></head><body>\n'
-                + "\n".join(head) + "\n" + "\n".join(sections) + "\n</body></html>\n")
+                + "\n".join(head) + "\n" + "\n".join(sections)
+                + "".join("\n" + _matter_html(*row) for row in _matter(style, "back"))
+                + "\n</body></html>\n")
     return document, figures
 
 
@@ -751,6 +820,30 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
             compress_type=zipfile.ZIP_DEFLATED)
         archive.writestr("OEBPS/style.css", BOOK_CSS, compress_type=zipfile.ZIP_DEFLATED)
         items, spine, nav, figures_used = [], [], [], []
+
+        def xhtml(name, page_title, body):
+            archive.writestr(f"OEBPS/{name}", (
+                '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
+                '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head>'
+                f'<title>{page_title}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>'
+                f'<body>{body}</body></html>\n'), compress_type=zipfile.ZIP_DEFLATED)
+            ident = name.rsplit(".", 1)[0]
+            items.append(f'<item id="{ident}" href="{name}" media-type="application/xhtml+xml"/>')
+            spine.append(f'<itemref idref="{ident}"/>')
+
+        epub_types = {"copyright": "copyright-page", "dedication": "dedication",
+                      "acknowledgements": "acknowledgments", "about_author": "appendix"}
+        title_page = [f'<h1 class="book">{title}</h1>']
+        if style.get("subtitle"):
+            title_page.append(f'<p class="author">{html.escape(style["subtitle"], quote=False)}</p>')
+        if author:
+            title_page.append(f'<p class="author">{author}</p>')
+        xhtml("title.xhtml", title, '<section epub:type="titlepage">' + "".join(title_page) + "</section>")
+        for key, heading, text in _matter(style, "front"):
+            xhtml(f"{key.replace('_', '-')}.xhtml", html.escape(heading or key.capitalize(), quote=False),
+                  _matter_html(key, heading, text).replace("<section ", f'<section epub:type="{epub_types[key]}" ', 1))
+        if style.get("contents_page") and pages:
+            spine.append('<itemref idref="nav"/>')
         mark = SCENE_BREAK_MARKS.get(style.get("scene_break"), "* * *")
         opening = html.escape(style.get("opening", "plain"), quote=True)
         for index, page in enumerate(pages, 1):
@@ -772,6 +865,11 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
             items.append(f'<item id="c{index}" href="{name}" media-type="application/xhtml+xml"/>')
             spine.append(f'<itemref idref="c{index}"/>')
             nav.append(f'<li><a href="{name}">{chapter_title}</a></li>')
+        for key, heading, text in _matter(style, "back"):
+            name = f"{key.replace('_', '-')}.xhtml"
+            xhtml(name, html.escape(heading, quote=False),
+                  _matter_html(key, heading, text).replace("<section ", f'<section epub:type="{epub_types[key]}" ', 1))
+            nav.append(f'<li><a href="{name}">{html.escape(heading, quote=False)}</a></li>')
         seen = set()
         for path in figures_used:
             if path in seen:

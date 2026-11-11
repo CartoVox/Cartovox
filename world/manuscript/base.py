@@ -85,7 +85,19 @@ STYLE_DEFAULTS: dict[str, Any] = {
     "cover_background": "#183544", "cover_color": "#fff7e6", "cover_shade": 40,
     "cover_title_size": 44,
     "opening": "plain", "scene_break": "stars",
+    # Front and back matter: pages around the chapters, written in Style.
+    "copyright": "", "dedication": "", "acknowledgements": "", "about_author": "",
+    "contents_page": False,
 }
+#: The matter fields, in the order their pages print, with each page's
+#: heading ("" for the front pages that carry none) and where it goes.
+MATTER_PAGES: tuple[tuple[str, str, str], ...] = (
+    ("copyright", "", "front"),
+    ("dedication", "", "front"),
+    ("acknowledgements", "Acknowledgements", "back"),
+    ("about_author", "About the author", "back"),
+)
+MAX_MATTER_CHARS = 4_000
 MIN_FONT_SIZE, MAX_FONT_SIZE = 13, 26
 DOCX_FIGURE_MAX_PX = 2400
 PAGE_SIZES_TWIPS = {"letter": (12240, 15840), "a4": (11906, 16838), "trade": (8640, 12960)}

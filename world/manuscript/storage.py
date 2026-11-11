@@ -48,6 +48,8 @@ from .base import (
     MAX_LABEL_CHARS,
     MAX_NOTES_CHARS,
     MAX_SYNOPSIS_CHARS,
+    MATTER_PAGES,
+    MAX_MATTER_CHARS,
     MAX_TARGET_WORDS,
     MAX_TITLE_CHARS,
     ManuscriptError,
@@ -344,9 +346,18 @@ def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[s
         if size < MIN_FONT_SIZE or size > MAX_FONT_SIZE:
             raise ManuscriptError(f"Font size must be between {MIN_FONT_SIZE} and {MAX_FONT_SIZE}")
         style["font_size"] = size
-    for key in ("chapter_numbers", "cover_enabled"):
+    for key in ("chapter_numbers", "cover_enabled", "contents_page"):
         if key in incoming:
             style[key] = bool(incoming.get(key))
+    # Matter pages keep their line breaks: a copyright page is several short
+    # lines, and an author's note may run to paragraphs.
+    for key, _heading, _where in MATTER_PAGES:
+        if key in incoming:
+            text = str(incoming.get(key) or "").replace("\r\n", "\n").replace("\r", "\n")
+            text = re.sub(r"[ \t]+\n", "\n", re.sub(r"\n{3,}", "\n\n", text)).strip()
+            if len(text) > MAX_MATTER_CHARS:
+                raise ManuscriptError(f"Front and back matter pages hold at most {MAX_MATTER_CHARS:,} characters")
+            style[key] = text
     for key, low, high in (("page_start", 1, 9999), ("cover_shade", 0, 85), ("cover_title_size", 24, 80)):
         if key in incoming:
             try:

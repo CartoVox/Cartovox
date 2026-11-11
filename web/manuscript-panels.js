@@ -396,6 +396,8 @@
         const key = control.dataset.styleKey;
         control.disabled = !book;
         if (control.type === 'checkbox') control.checked = Boolean(style[key]);
+        // A matter page being typed keeps its words until it is left.
+        else if (control.ownerDocument?.activeElement === control && control.tagName === 'TEXTAREA') return;
         else if (String(control.value) !== String(style[key] ?? '')) control.value = style[key] ?? '';
       });
       const preview = el('manuscript-cover-preview');

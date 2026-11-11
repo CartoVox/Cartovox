@@ -148,3 +148,66 @@ def test_a_plain_book_keeps_its_stars_and_no_drop_cap(tmp_path):
         document = bundle.read("word/document.xml").decode("utf-8")
     assert "dropCap" not in document and "smallCaps" not in document
     assert document.count("* * *") == 1
+
+
+# --------------------------------------------------------------------------
+# Front and back matter
+# --------------------------------------------------------------------------
+
+MATTER = {
+    "copyright": "© 2026 A. Writer\nAll rights reserved.",
+    "dedication": "For the ferryman",
+    "acknowledgements": "Thanks to the river.",
+    "about_author": "A. Writer lives by the sea.",
+    "contents_page": True,
+}
+
+
+def _in_order(text, parts):
+    places = [text.index(part) for part in parts]
+    return places == sorted(places)
+
+
+def test_matter_pages_wrap_the_chapters_in_every_export(tmp_path):
+    from world.manuscript import set_book_style
+    world = _world(tmp_path)
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown="The road ran north.\n")
+    create_chapter(world, "Book", "Two", markdown="Morning came grey.\n")
+    set_book_style(world, "Book", MATTER)
+
+    markdown = Path(export_book(world, "Book", "markdown")["path"]).read_text(encoding="utf-8")
+    assert _in_order(markdown, (
+        "All rights reserved.", "For the ferryman", "## Contents", "1. Chapter 1: One",
+        "## Chapter 1: One", "## Chapter 2: Two", "## Acknowledgements", "## About the author"))
+
+    html = Path(export_book(world, "Book", "html")["path"]).read_text(encoding="utf-8")
+    assert "A. Writer<br/>All rights reserved." in html
+    assert '<a href="#chapter-2">Chapter 2: Two</a>' in html
+    assert _in_order(html, ("matter-dedication", 'id="chapter-1"', "matter-about-author"))
+
+    with zipfile.ZipFile(export_book(world, "Book", "docx")["path"]) as bundle:
+        document = bundle.read("word/document.xml").decode("utf-8")
+    assert _in_order(document, ("For the ferryman", ">Contents<", "The road ran north",
+                                "Morning came grey", ">About the author<"))
+    assert "A. Writer</w:t></w:r><w:r><w:br/></w:r>" in document
+
+    with zipfile.ZipFile(export_book(world, "Book", "epub")["path"]) as bundle:
+        names = set(bundle.namelist())
+        opf = bundle.read("OEBPS/content.opf").decode("utf-8")
+        assert 'epub:type="dedication"' in bundle.read("OEBPS/dedication.xhtml").decode("utf-8")
+    assert {"OEBPS/title.xhtml", "OEBPS/copyright.xhtml", "OEBPS/about-author.xhtml"} <= names
+    spine = opf[opf.index("<spine>"):]
+    assert _in_order(spine, [f'idref="{ident}"' for ident in (
+        "title", "copyright", "dedication", "nav", "c1", "acknowledgements")])
+
+
+def test_a_book_without_matter_prints_no_extra_pages(tmp_path):
+    world = _world(tmp_path)
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown="The road ran north.\n")
+    html = Path(export_book(world, "Book", "html")["path"]).read_text(encoding="utf-8")
+    assert "matter" not in html.split("<body>", 1)[1]
+    with zipfile.ZipFile(export_book(world, "Book", "epub")["path"]) as bundle:
+        opf = bundle.read("OEBPS/content.opf").decode("utf-8")
+    assert 'idref="nav"' not in opf and 'idref="title"' in opf

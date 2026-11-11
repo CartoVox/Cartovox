@@ -14,6 +14,16 @@
 .ms-cover-type .ms-cover-author { margin-top: 3em; letter-spacing: .09em; text-transform: uppercase; font-size: 2cqw; }
 #manuscript-cover-preview { width: 180px; aspect-ratio: 2 / 3; margin: 10px auto; box-shadow: 0 8px 20px color-mix(in srgb, var(--shadow-ink) 33.3%, transparent); }
 #manuscript-read-pages .manuscript-page-title { display: block; padding: 0; min-height: 0; }
+/* Front and back matter pages: the copyright page sits low and small, the
+   dedication centred in italic, the contents a plain list of chapters. */
+.manuscript-matter p { margin: 0 0 1em; white-space: pre-line; text-indent: 0; }
+.manuscript-matter-copyright { display: flex; flex-direction: column; justify-content: flex-end; min-height: 24em; }
+.manuscript-matter-copyright p { font-size: 0.82em; margin-bottom: 0.7em; }
+.manuscript-matter-dedication p { margin: 6em auto 0; max-width: 28em; text-align: center; font-style: italic; }
+.manuscript-matter-contents ol { margin: 0 auto; padding: 0; max-width: 30em; list-style: none; }
+.manuscript-matter-contents li { margin: 0 0 0.55em; }
+#manuscript-read-pages .ms-contents-link, #manuscript-print-content .ms-contents-link { min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#manuscript-read-pages .ms-contents-link:hover { text-decoration: underline; text-underline-offset: .15em; }
 .manuscript-page-title > .ms-cover { position: absolute; inset: 0; }
 .manuscript-page-body, .manuscript-prose { text-align: var(--ms-align, left); }
 .manuscript-page .manuscript-page-chapter { text-align: var(--ms-heading-align, center); }
@@ -53,6 +63,7 @@
 @layer components {
 
   #manuscript-print-content .ms-running-preview { display: none; }
+  #manuscript-print-content .manuscript-matter { break-before: page; }
   #manuscript-print-content .manuscript-page-title { position: relative; padding: 0; height: calc(var(--ms-page-height) - 2 * var(--ms-page-margin) - 2px); min-height: 0; }
   #manuscript-print-content .ms-cover { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   #manuscript-print-content .manuscript-page-break { break-before: page; border: 0; margin: 0; padding: 0; height: 0; font-size: 0; }
