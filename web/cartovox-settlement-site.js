@@ -314,6 +314,67 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
  return null;
 }
 
+/* A drawn shore counts as the town's waterfront when its water is at least this wide on
+   the whole (twice its area over its outline): a sea or a lake, not a river drawn as a
+   ribbon, which the plan crosses by its bridges. */
+const DRAWN_SHORE_WIDTH_M=120,DRAWN_SHORE_MIN_M2=20000;
+
+/**
+ * The shore an author drew (or a world's field gives) as a town's site: the town is
+ * built down to it, its streets meeting the water at its quays and strand, as a village
+ * is to the water it lays (planSite). The shore cannot move, so the plan does: at each
+ * radius the calibration tries, the town moves toward the water, strip by strip across
+ * its bearing, until the street that reaches furthest toward it meets the shore less a
+ * bite (`shift`), never by more than 1.4 times the radius. A shore further than
+ * the town could reach that way (more than about twice its first radius past its edge)
+ * is not its waterfront, and none is laid. Returns {kind, drawn, at} or null.
+ */
+export function drawnShoreSite(polygons,{r0,sheetHalf}){
+ const wide=polygons.filter(ring=>{
+  if(!Array.isArray(ring)||ring.length<3||pointInRing([0,0],ring))return false;
+  let twice=0,length=0;
+  for(let k=0;k<ring.length;k++){const a=ring[k],b=ring[(k+1)%ring.length];twice+=a[0]*b[1]-b[0]*a[1];length+=Det.hypot(b[0]-a[0],b[1]-a[1]);}
+  const a=Math.abs(twice)/2;
+  return a>=DRAWN_SHORE_MIN_M2&&length>0&&2*a/length>=DRAWN_SHORE_WIDTH_M;
+ });
+ // The nearest point of any wide water to the town's middle.
+ let near=null;
+ for(const ring of wide)for(let k=0;k<ring.length;k++){
+  const a=ring[k],b=ring[(k+1)%ring.length],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1;
+  const t=Math.max(0,Math.min(1,-(a[0]*dx+a[1]*dy)/L2)),p=[a[0]+dx*t,a[1]+dy*t],d=Det.hypot(p[0],p[1]);
+  if(!near||d<near.d)near={d,p,ring};
+ }
+ if(!near||near.d<1||near.d>r0*2.2+150)return null;
+ const u=[near.p[0]/near.d,near.p[1]/near.d],v=[-u[1],u[0]];
+ // The shore's nearest reach, strip by strip across the bearing: only the water ahead of
+ // the town (a shore behind it is not the one it moves toward).
+ const shoreStrips=new Map();
+ for(const ring of wide)for(let k=0;k<ring.length;k++){
+  const a=ring[k],b=ring[(k+1)%ring.length],n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/SHORE_STRIP_M));
+  for(let i=0;i<=n;i++){
+   const p=[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n],x=p[0]*u[0]+p[1]*u[1];
+   if(x<=0)continue;
+   const key=Math.floor((p[0]*v[0]+p[1]*v[1])/SHORE_STRIP_M);
+   shoreStrips.set(key,Math.min(shoreStrips.get(key)??Infinity,x));
+  }
+ }
+ const bodies=wide.map((ring,i)=>({kind:'coast',ring,corridor:grownRing(ring,{grow:QUAY_M,cell:2,window:Math.max(sheetHalf,r0*3)}),name:'Coast',
+  properties:{showLabel:false,drawn:true,notes:'The shore as drawn.'},index:i}));
+ const at=(radius,archetype=null,lines=null)=>{
+  let k=Infinity;
+  for(const {pts:[a,b]} of lines||[]){
+   const n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/SHORE_STRIP_M));
+   for(let i=0;i<=n;i++){
+    const p=[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n],key=Math.floor((p[0]*v[0]+p[1]*v[1])/SHORE_STRIP_M);
+    if(shoreStrips.has(key))k=Math.min(k,shoreStrips.get(key)-(p[0]*u[0]+p[1]*u[1]));
+   }
+  }
+  const t=Number.isFinite(k)?Math.max(0,Math.min(radius*1.4,k+VILLAGE_SHORE_BITE_M)):0;
+  return {bodies,bars:[],basin:null,straddle:false,side:()=>1,shift:[round(u[0]*t),round(u[1]*t)]};
+ };
+ return {kind:'coast',drawn:true,toward:u,at};
+}
+
 /* Fraction of a ring's interior that lies in any of `rings`, on a coarse sample grid. */
 export function wetShare(ring,rings){
  const box=bbox(ring);let inside=0,wet=0;
@@ -408,7 +469,7 @@ function rayHit(p,d,ring,limit){
  * within two channel widths of it and turned square to the flow; it runs from the quay
  * on one bank to the quay on the other, so it lands on a street at both ends.
  */
-export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],toward=[0,0]}){
+export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],toward=[0,0],centre=[0,0]}){
  const bodies=site?.bodies||[];
  const corridors=bodies.map(b=>b.corridor||b.ring).filter(Boolean);
  const blocking=[...corridors,...obstacles];
@@ -443,8 +504,10 @@ export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],t
   // A lake small enough to lie wholly within the reach has its whole shore to lay a quay
   // on, from its far side round: cut to the disc it had none, so the streets the water
   // cut were left hanging and a lake village lost every block on its lakeside.
-  let runs=clipRingToDisc(ring,quayReach);
-  if(!runs.length&&ring.every(p=>Det.hypot(p[0],p[1])<quayReach)){
+  // (About the plan's middle: a town moved down to a drawn shore has its quays there.)
+  const [cx,cy]=centre,moved=cx||cy;
+  let runs=moved?clipRingToDisc(ring.map(p=>[p[0]-cx,p[1]-cy]),quayReach).map(run=>run.map(p=>[round(p[0]+cx),round(p[1]+cy)])):clipRingToDisc(ring,quayReach);
+  if(!runs.length&&ring.every(p=>Det.hypot(p[0]-cx,p[1]-cy)<quayReach)){
    const far=ring.reduce((best,p,i)=>dist(p,toward)>dist(ring[best],toward)?i:best,0);
    runs=[[...ring.slice(far),...ring.slice(0,far+1)]];
   }

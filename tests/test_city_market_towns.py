@@ -152,6 +152,39 @@ out(rows);
         assert row['met'] >= .8, row
 
 
+def test_a_town_on_a_drawn_shore_is_built_down_to_it_where_it_was_drawn():
+    """A coastline the author drew stays where it was drawn; the town is moved down to it
+    and meets it at its quays (Delta V16). Before, a town of 2,500 stood 236 m back from
+    a shore drawn 300 to 400 m from its marker, and one of 1,200 stood 158 m back."""
+    result = run("""
+const geom=await import('./web/cartovox-settlement-geom.js');
+const seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+const rows=[];
+for(const [population,seed,settlement] of [
+ [2500,71,{port:true,roadBearings:[200,290,340],coastlineGeometry:[[[380,-3000],[3000,-3000],[3000,3000],[300,3000],[330,600],[420,250],[360,-200],[410,-700]]]}],
+ [1200,72,{roadBearings:[200,290],coastlineGeometry:[[[-3000,-300],[3000,-260],[3000,-3000],[-3000,-3000]]]}]]){
+ const recipe=recipeFor(population,{seed});
+ Object.assign(recipe.settlement,settlement);
+ const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const shore=settlement.coastlineGeometry[0];
+ let gap=Infinity,wet=0;
+ for(let i=0;i<chunk.buildings.count;i++){
+  const ring=doc.ringOf(chunk,'buildings',i);
+  if(geom.pointInRing(geom.centroid(ring),shore))wet++;
+  for(const p of ring)for(let k=0;k<shore.length;k++)gap=Math.min(gap,seg(p,shore[k],shore[(k+1)%shore.length]));
+ }
+ const roles=chunk.enums['streets.role'];
+ const quays=[...Array(chunk.streets.count).keys()].filter(i=>roles[chunk.streets.role[i]]==='quay').length;
+ rows.push({population,people:g.header.population.placed,gap,wet,quays});
+}
+out(rows);
+""", timeout=300)
+    for row in result:
+        assert row['people'] >= row['population'] * .85, row
+        assert row['wet'] == 0 and row['quays'] > 0, row
+        assert row['gap'] <= 25, row
+
+
 def test_a_ports_jetties_stand_at_the_water_spaced_along_its_quays():
     result = run("""
 const works=await import('./web/cartovox-city-art-works.js'),tiles=await import('./web/cartovox-city-tiles.js');

@@ -134,15 +134,21 @@ function attempt(archetype,radius,seed,context){
  // whole line, re-laid in ramps all the way to the top.
  // (Its rings are laid on their contours first, so its roads in end on them as they run.)
  const approaches=clipApproaches(approachLines(context.bearings||[],radius,radius*1.55,anchors,s.stream('plan.approach')),archetype==='hilltop'&&!hillStreet&&!climb?[]:climb?conformStreets(lines,ground):lines);
- let planLines=conformStreets([...lines,...approaches],ground);
  // The site's water is laid down first (cartovox-settlement-site.js): streets stop at its
  // quays and cross only at the bridges the plan builds.
  // A village's water is brought in to the streets it keeps on dry ground: the plan's
- // core, without the spokes and lane ends the graph would prune as spurs.
- const site=context.site?context.site(radius,archetype,context.village?coreSegments(planLines):null):null,obstacles=context.obstacles||[];
+ // core, without the spokes and lane ends the graph would prune as spurs. A shore that
+ // was drawn stays where it was drawn, and the town is moved down to it (`shift`).
+ let planLines=conformStreets([...lines,...approaches],ground);
+ const site=context.site?context.site(radius,archetype,context.village||context.site.drawn?coreSegments(planLines):null):null,obstacles=context.obstacles||[];
+ if(site?.shift&&(site.shift[0]||site.shift[1])){
+  const [dx,dy]=site.shift,move=p=>[p[0]+dx,p[1]+dy];
+  for(const a of anchors)a.pt=move(a.pt);
+  planLines=conformStreets([...lines,...approaches].map(line=>({...line,pts:line.pts.map(move)})),ground);
+ }
  const wetRings=[...(site?.bodies||[]).map(body=>body.corridor||body.ring).filter(Boolean),...obstacles];
  let fitted=null;
- if(wetRings.length){fitted=fitPlanToWater(planLines,site,{radius,population:context.population,obstacles,toward:anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0]});planLines=fitted.lines;}
+ if(wetRings.length){fitted=fitPlanToWater(planLines,site,{radius,population:context.population,obstacles,toward:anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0],centre:site?.shift||[0,0]});planLines=fitted.lines;}
  planLines=constrainStreetPlan(planLines,context.lockedStreets,wetRings,radius);
  let graph=buildStreetGraph(planLines);
  if(fitted){const middle=anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0],home=wetRings.some(r=>pointInRing(middle,r))?[0,0]:middle;graph=keepComponentNear(graph,home);

@@ -10,7 +10,7 @@
  * is not in a v1 chunk.
  */
 import {planTown} from './cartovox-settlement-town.js';
-import {planSite,firstRadius} from './cartovox-settlement-site.js';
+import {planSite,firstRadius,drawnShoreSite} from './cartovox-settlement-site.js';
 import {validateWaterSystem} from './cartovox-settlement-water.js';
 import {partitionPathByPolygons,pathLength,trimLooseLane} from './cartovox-settlement-paths.js';
 import {convexHull,area,centroid,orientedBox,pointInRing,distToSegment,insetVariable,UniformGrid} from './cartovox-settlement-geom.js';
@@ -62,6 +62,18 @@ export function townOptions(recipe){
   :site?(siteBearing*Math.PI/180+Math.PI)+(random(recipe.seed^0x4a11)()-.5)*.3:angle;
  const stretch=site&&!site.island?kind=>['linear','harbour','hilltop'].includes(kind)?null:site.kind==='river'?(site.straddle?[1.15,.87]:[1.3,.78]):[1.25,.8]:null;
  const obstacles=(b.coastlineGeometry||[]).map(polygon=>polygon.map(p=>Array.isArray(p)?[p[0],p[1]]:[p.x,p.y]));
+ // A shore drawn by the author (or the world's, on its own ground) with no water of the
+ // recipe's own: the town is built down to it where it is drawn (drawnShoreSite).
+ if(!site&&obstacles.length){
+  const drawn=drawnShoreSite(obstacles,{r0,sheetHalf:sheetGuess});
+  if(drawn){
+   const at=(...args)=>drawn.at(...args);
+   at.drawn=true;
+   // The plan faces its water and spreads along it, as a laid shore's does.
+   const facing=Det.atan2(drawn.toward[1],drawn.toward[0])+1.5*Math.PI+(random(recipe.seed^0x4a11)()-.5)*.3;
+   return {axis:facing,site:at,stretch:kind=>['linear','harbour','hilltop'].includes(kind)?null:[1.25,.8],obstacles,lockedStreets:[],archetype};
+  }
+ }
  return {axis,site:site?site.at:null,stretch,obstacles,lockedStreets:[],archetype};
 }
 
