@@ -79,6 +79,8 @@
   // shows it, over this long; from this much further out than its fit
   // when the World map does not show it.
   const DIVE_MS = 760;
+  // The Compare divider's line keeps this far from the bar and the dock.
+  const SWIPE_CLEAR_PX = 6;
   const DIVE_FROM = 0.55;
   const DIVE_WAIT_MS = 1500;
   // Tiles still coming this long after a move: the map says it is drawing.
@@ -1107,14 +1109,31 @@
       el('continent-swipe-grip').setAttribute('aria-valuenow', String(Math.round(open.compare.at * 100)));
     }
 
-    /* The divider where the split is; hidden on a reprojected sheet. */
+    /* The divider where the split is; hidden on a reprojected sheet. Its
+       line runs from under the map's bar to over the World dock at the
+       foot of the map where it passes them, so it never crosses their
+       controls. */
     function placeSwipe(width) {
       const swipe = el('continent-swipe');
       if (!swipe) return;
       const on = Boolean(open?.compare) && open.projection === 'laea';
       if (swipe.hidden === on) swipe.hidden = !on;
       if (!on) return;
-      swipe.style.left = `${Math.round(open.compare.at * width)}px`;
+      const left = Math.round(open.compare.at * width);
+      swipe.style.left = `${left}px`;
+      const box = stage.getBoundingClientRect();
+      const x = box.left + left;
+      const across = node => {
+        const rect = node?.getBoundingClientRect();
+        return rect && rect.height > 0 && x >= rect.left - SWIPE_CLEAR_PX && x <= rect.right + SWIPE_CLEAR_PX
+          ? rect : null;
+      };
+      const bar = across(el('continent-bar'));
+      const dock = across(doc.getElementById('map-dock'));
+      const top = bar ? Math.max(0, bar.bottom - box.top + SWIPE_CLEAR_PX) : 0;
+      const bottom = dock && dock.top > box.top + top ? Math.max(0, box.bottom - dock.top + SWIPE_CLEAR_PX) : 0;
+      swipe.style.top = `${Math.round(top)}px`;
+      swipe.style.bottom = `${Math.round(bottom)}px`;
       fitSelect(el('continent-swipe-select'));
     }
 
