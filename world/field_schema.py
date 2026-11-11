@@ -7,8 +7,12 @@ from __future__ import annotations
 
 from typing import Dict
 
-CURRENT_UNITS = "relative vector"
-CURRENT_BASIS = (
+from .ui_text import Text
+
+# The inspector and the weather year show these two to the reader, so
+# they are messages (world/ui_text.py); saved files read their English.
+CURRENT_UNITS = Text("relative vector")
+CURRENT_BASIS = Text(
     "Wind-driven circulation normalized by the ocean's 98th-percentile vector "
     "magnitude before smoothing and coastal projection. Direction and relative "
     "strength only; not calibrated metres per second or an absolute comparison "

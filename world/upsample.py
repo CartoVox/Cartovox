@@ -29,6 +29,7 @@ from .natural_colour import (
     REQUIRED_FIELDS as NATURAL_COLOUR_FIELDS,
     OPTIONAL_FIELDS as NATURAL_COLOUR_OPTIONAL_FIELDS,
 )
+from .ui_text import Text
 from .windows_safe import replace_file
 
 
@@ -1541,22 +1542,21 @@ def validate_scale(scale) -> int:
     """
     if isinstance(scale, str):
         if scale not in {str(value) for value in SUPPORTED_SCALES}:
-            raise ValueError("scale must be one of 1, 2, 3, or 4")
+            raise ValueError(Text("scale must be one of 1, 2, 3, or 4"))
         value = int(scale)
     elif isinstance(scale, Integral) and not isinstance(scale, bool):
         value = int(scale)
     else:
-        raise ValueError("scale must be one of 1, 2, 3, or 4")
+        raise ValueError(Text("scale must be one of 1, 2, 3, or 4"))
     if value not in SUPPORTED_SCALES:
-        raise ValueError("scale must be one of 1, 2, 3, or 4")
+        raise ValueError(Text("scale must be one of 1, 2, 3, or 4"))
     return value
 
 
 def _validate_source(source_key: str) -> str:
     source_key = str(source_key or "")
     if source_key not in SCALED_SOURCE_FILES:
-        raise ValueError(
-            "view must be one of " + ", ".join(SCALED_SOURCE_FILES))
+        raise ValueError(Text("view must be one of {views}", views=", ".join(SCALED_SOURCE_FILES)))
     return source_key
 
 
@@ -1567,12 +1567,12 @@ def validate_view_variant(source_key: str,
     rows = SCALED_VIEW_REGISTRY[source_key].get("variants") or ()
     if not rows:
         if variant not in (None, ""):
-            raise ValueError(f"{source_key} does not accept a map property")
+            raise ValueError(Text("{view} does not accept a map property", view=source_key))
         return None
     chosen = str(variant or rows[0]["key"])
     valid = {str(row["key"]) for row in rows}
     if chosen not in valid:
-        raise ValueError("map property must be one of " + ", ".join(sorted(valid)))
+        raise ValueError(Text("map property must be one of {properties}", properties=", ".join(sorted(valid))))
     return chosen
 
 
@@ -1629,8 +1629,7 @@ def scaled_source_cache_key(world_dir: str, source_key: str,
     variant = validate_view_variant(source_key, variant)
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
-        raise FileNotFoundError(
-            "world_data.npz is required to re-render this world")
+        raise FileNotFoundError(Text("world_data.npz is required to re-render this world"))
     payload = {
         "cache_schema_version": SCALED_RENDER_CACHE_SCHEMA_VERSION,
         "renderer_version": SCALED_RENDER_VERSION,
@@ -2352,8 +2351,7 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
     scale = validate_scale(scale)
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
-        raise FileNotFoundError(
-            "world_data.npz is required to re-render this world")
+        raise FileNotFoundError(Text("world_data.npz is required to re-render this world"))
 
     cfg, saved = load_saved_config(world_dir)
     from .manifest import read_json
@@ -2425,8 +2423,7 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
         if need_biomes:
             raw_biome = field("biome_id")
             if raw_biome is None:
-                raise KeyError(
-                    "world_data.npz has no biome_id field for a biome map")
+                raise KeyError(Text("world_data.npz has no biome_id field for a biome map"))
             biome_id = classes_on_drawn_side(
                 raw_biome.astype(np.int64), native_land, land, scale)
             raw_canopy = field("canopy")

@@ -320,10 +320,14 @@
     /* A failed run keeps what went wrong in its checkpoint, so the card can
        still say it after CartoVox restarts. */
     function failureSentence(failure) {
-      const stage = String(failure.stage || '').replace(/…$/, '').trim();
-      return (stage ? t('It stopped during “{stage}”: {error}', { stage, error: failure.error })
-        : t('It stopped: {error}', { error: failure.error }))
-        + (failure.advice ? ` ${failure.advice}` : '');
+      // The checkpoint's messages, said in the reader's language (world/jobs.py).
+      const said = name => globalThis.AtlasInterfaceLanguage?.say?.(failure.i18n?.[name], failure[name] || '')
+        ?? String(failure[name] || '');
+      const stage = said('stage').replace(/…$/, '').trim();
+      const error = said('error');
+      return (stage ? t('It stopped during “{stage}”: {error}', { stage, error })
+        : t('It stopped: {error}', { error }))
+        + (failure.advice ? ` ${said('advice')}` : '');
     }
 
     function statusLabelFor(w) {

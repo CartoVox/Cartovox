@@ -206,6 +206,19 @@ def say(value: Any, code: str) -> str:
     return said(value)
 
 
+def revive(value: Any, fallback: Any = None) -> Any:
+    """A saved message (``{"key", "values"}`` or ``{"join", "separator"}``)
+    as the ``Text`` it was written from, so text read back from a file says
+    itself again; ``fallback`` when ``value`` is not a message."""
+    if isinstance(value, Mapping) and isinstance(value.get("join"), list):
+        separator = value.get("separator") if isinstance(value.get("separator"), str) else " "
+        return Joined([revive(part, part) for part in value["join"]], separator)
+    if isinstance(value, Mapping) and isinstance(value.get("key"), str):
+        values = value.get("values") if isinstance(value.get("values"), Mapping) else {}
+        return Text(value["key"], **{str(name): revive(item, item) for name, item in values.items()})
+    return fallback
+
+
 def kept(record: Mapping[str, Any], fields: Iterable[str]) -> Optional[Dict[str, Any]]:
     """A saved record's sidecar, for the fields that still say what it says.
 

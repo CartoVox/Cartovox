@@ -45,7 +45,10 @@
   function readingText(kind, reading) {
     if (!reading) return '';
     if (kind === 'layer') return reading.layer_reading?.line || 'No saved reading at this cell';
-    if (kind === 'species') return reading.species?.line || '';
+    if (kind === 'species') {
+      const line = reading.species?.line || '';
+      return globalThis.AtlasInterfaceLanguage?.say?.(reading.species?.i18n?.line, line) ?? line;
+    }
     if (kind === 'hazard') return reading.hazard ? reading.hazard.line : '';
     if (kind === 'koppen') {
       if (!reading.land) return reading.biome ? reading.biome.name : 'Sea';

@@ -58,7 +58,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 
-from .ui_text import signed_figure
+from .ui_text import Joined, Text, sidecars, signed_figure
 
 #: Bumped when the catalogue or the picker's output changes shape (2: the
 #: sea, bees and silkworms, uses, needs and the key; river reach in km).
@@ -1205,26 +1205,30 @@ def envelope_reading(world_dir: str, latitude: float, longitude: float,
     col = min(w - 1, int(((longitude + 180) % 360) / 360 * w))
     home = bool((ocean if is_sea_species(first) else land)[row, col])
     compared = variant != "suitability"
+    # The hover line is said in the reader's language (world/ui_text.py);
+    # a species' and a realm's names pass through as they are.
     if compared and second is None:
-        line = "Choose a second species to compare habitat envelopes"
+        line = Text("Choose a second species to compare habitat envelopes")
     elif compared and is_sea_species(first) != is_sea_species(second):
-        line = "Land and sea habitat envelopes are incomparable; no shared domain"
+        line = Text("Land and sea habitat envelopes are incomparable; no shared domain")
     elif is_sea_species(first) and not sea_known:
-        line = "Marine habitat data unavailable; missing sea ice field is not zero suitability"
+        line = Text("Marine habitat data unavailable; missing sea ice field is not zero suitability")
     elif not home:
-        line = "Outside the selected habitat domain (including unmapped lake surfaces); plain geography"
+        line = Text("Outside the selected habitat domain (including unmapped lake surfaces); plain geography")
     else:
         av = float(a[row, col])
-        line = f"{first['name']}: {av:.2f} habitat suitability"
+        parts = [Text("{name}: {value} habitat suitability", name=first["name"], value=f"{av:.2f}")]
         if (not compared and absent is not None and av >= LIVES
                 and int(absent[0][row, col]) not in absent[2] and int(absent[0][row, col]) >= 0):
             realm = absent[1][int(absent[0][row, col])]
-            line = (f"{first['name']}: {av:.2f} habitat suitability, but it never reached "
-                    f"the {realm}: native range 0.00")
+            parts = [Text("{name}: {value} habitat suitability, but it never reached the {realm}: native range 0.00",
+                          name=first["name"], value=f"{av:.2f}", realm=realm)]
         if compared:
             bv = float(b[row, col])
             value = av - bv if variant == "difference" else min(av, bv)
-            label = "first − second" if variant == "difference" else "shared minimum"
-            line += f" · {second['name']}: {bv:.2f} · {label}: {signed_figure(value, 2)}"
-        line += " · habitat envelope, not observed occurrence"
-    return {"species": {"line": line}, "cell": {"row": row, "col": col}}
+            label = Text("first − second") if variant == "difference" else Text("shared minimum")
+            parts += [Text("{name}: {value}", name=second["name"], value=f"{bv:.2f}"),
+                      Text("{label}: {value}", label=label, value=signed_figure(value, 2))]
+        parts.append(Text("habitat envelope, not observed occurrence"))
+        line = Joined(parts, " · ")
+    return sidecars({"species": {"line": line}, "cell": {"row": row, "col": col}})

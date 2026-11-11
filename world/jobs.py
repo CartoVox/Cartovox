@@ -33,7 +33,7 @@ from typing import Any
 from . import usage
 from .manifest import atomic_write_json, read_json
 from .sheet_files import is_sheet
-from .ui_text import Joined, Text, message, sidecars
+from .ui_text import Joined, Text, kept, message, revive, sidecars
 
 
 JOB_SCHEMA_VERSION = 1
@@ -150,8 +150,8 @@ def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
 #: same request can be made again.
 UNCHANGED_FAILURE = {
     "kind": "world_unchanged", "retryable": True,
-    "advice": ("The world is as it was before this rebuild, and nothing was "
-               "lost. Try again, or rebuild the whole world instead."),
+    "advice": Text("The world is as it was before this rebuild, and nothing was "
+                   "lost. Try again, or rebuild the whole world instead."),
 }
 
 
@@ -166,32 +166,32 @@ def classify_failure(error: BaseException, *, kind: str = "generation",
 
     if isinstance(error, GenerationCancelled):
         return {"kind": "cancelled", "retryable": True,
-                "advice": "The run stopped at a safe boundary."}
+                "advice": Text("The run stopped at a safe boundary.")}
     render_context = kind in RENDER_KINDS or atlas_phase
     if isinstance(error, MemoryError):
         return {
             "kind": "memory", "retryable": True,
-            "advice": ("Not enough memory for this drawing. Retry the "
-                       "deferred plates at Draft quality, or close other "
-                       "large applications first."
+            "advice": (Text("Not enough memory for this drawing. Retry the "
+                            "deferred plates at Draft quality, or close other "
+                            "large applications first.")
                        if render_context else
-                       "Not enough memory for this simulation. Try Quick "
-                       "quality or a smaller grid."),
+                       Text("Not enough memory for this simulation. Try Quick "
+                            "quality or a smaller grid.")),
         }
     if isinstance(error, OSError) and getattr(error, "errno", None) in (
             errno.ENOSPC, errno.EDQUOT):
         return {"kind": "storage", "retryable": True,
-                "advice": "The save folder is full. Free space and retry."}
+                "advice": Text("The save folder is full. Free space and retry.")}
     if render_context:
         return {
             "kind": "render", "retryable": True,
-            "advice": ("The simulation is intact. Retry the plates from the "
-                       "saved world; Draft quality uses less memory."),
+            "advice": Text("The simulation is intact. Retry the plates from the "
+                           "saved world; Draft quality uses less memory."),
         }
     return {
         "kind": "simulation", "retryable": False,
-        "advice": ("The simulation itself failed. Review the transcript; "
-                   "your remembered recipe remains available in Create."),
+        "advice": Text("The simulation itself failed. Review the transcript; "
+                       "your remembered recipe remains available in Create."),
     }
 
 
@@ -209,7 +209,7 @@ def output_state(world_dir: str | None) -> dict[str, Any]:
         "map_count": 0,
         "plate_count": 0,
         "deferred_plate_count": 0,
-        "summary": "No project folder was written.",
+        "summary": Text("No project folder was written."),
     }
     if not state["world_dir_exists"]:
         return state
@@ -234,18 +234,23 @@ def output_state(world_dir: str | None) -> dict[str, Any]:
     render = summary.get("atlas_render") or {}
     state["deferred_plate_count"] = len(render.get("deferred") or [])
     parts = []
-    parts.append("numerical archive saved" if state["numerical_archive"]
-                 else "no numerical archive")
-    parts.append(f"{state['map_count']} saved map"
-                 f"{'' if state['map_count'] == 1 else 's'}")
-    if state["plate_count"] or state["deferred_plate_count"]:
-        parts.append(f"{state['plate_count']} atlas plate"
-                     f"{'' if state['plate_count'] == 1 else 's'}"
-                     + (f", {state['deferred_plate_count']} deferred"
-                        if state["deferred_plate_count"] else ""))
+    parts.append(Text("numerical archive saved") if state["numerical_archive"]
+                 else Text("no numerical archive"))
+    maps = state["map_count"]
+    parts.append(Text("{count} saved map", count=maps) if maps == 1
+                 else Text("{count} saved maps", count=maps))
+    plates, deferred = state["plate_count"], state["deferred_plate_count"]
+    if plates or deferred:
+        if deferred:
+            parts.append(Text("{count} atlas plate, {deferred} deferred", count=plates, deferred=deferred)
+                         if plates == 1 else
+                         Text("{count} atlas plates, {deferred} deferred", count=plates, deferred=deferred))
+        else:
+            parts.append(Text("{count} atlas plate", count=plates) if plates == 1
+                         else Text("{count} atlas plates", count=plates))
     if state["manifest_status"]:
-        parts.append(f"project status {state['manifest_status']}")
-    state["summary"] = "; ".join(parts) + "."
+        parts.append(Text("project status {status}", status=state["manifest_status"]))
+    state["summary"] = Text("{parts}.", parts=Joined(parts, "; "))
     return state
 
 
@@ -268,12 +273,12 @@ def _resume_action(kind: str, world_id: str,
 
     if kind == 'atlas_pdf':
         return {'resumable': True, 'route': f'/api/worlds/{world_id}/export/atlas_pdf',
-                'note': 'Review atlas freshness and retry the export. The previous PDF was kept.'}
+                'note': Text('Review atlas freshness and retry the export. The previous PDF was kept.')}
     if kind == "version_update":
         return {
             "resumable": False, "route": None,
-            "note": ("Review the saved world and the previous-version copy in "
-                     "the Library before starting the update again."),
+            "note": Text("Review the saved world and the previous-version copy in "
+                         "the Library before starting the update again."),
         }
     if kind in {"atlas_variants", "atlas_unlabelled", "atlas_deferred"} or (
             kind == "generation" and state.get("numerical_archive")):
@@ -281,27 +286,27 @@ def _resume_action(kind: str, world_id: str,
             return {
                 "resumable": True,
                 "route": f"/api/worlds/{world_id}/atlas/render-deferred",
-                "note": ("Completed plates were kept; deferred plates can be "
-                         "rendered from the saved world."),
+                "note": Text("Completed plates were kept; deferred plates can be "
+                             "rendered from the saved world."),
             }
     if kind == "living_history":
         return {
             "resumable": True,
             "route": f"/api/worlds/{world_id}/history/run",
-            "note": ("Run history again with the same settings and pins; it "
-                     "carries on from the last checkpoint."),
+            "note": Text("Run history again with the same settings and pins; it "
+                         "carries on from the last checkpoint."),
         }
     if kind == "render_studio":
         return {
             "resumable": True,
             "route": f"/api/worlds/{world_id}/render-studio/render",
-            "note": "Start the render again; finished sheets are not reused.",
+            "note": Text("Start the render again; finished sheets are not reused."),
         }
     return {
         "resumable": False,
         "route": None,
-        "note": ("This run cannot be resumed from partway; start it again "
-                 "from the saved recipe."),
+        "note": Text("This run cannot be resumed from partway; start it again "
+                     "from the saved recipe."),
     }
 
 
@@ -347,17 +352,27 @@ class Checkpoint:
             "failure": job.get("failure"),
             # The error itself, so a failed run can still say what went wrong
             # after CartoVox restarts and the in-memory job is gone.
-            "error": (str(job.get("error"))[:2000] if job.get("status") == "failed"
+            "error": (_bounded_error(job.get("error")) if job.get("status") == "failed"
                       and job.get("error") else None),
             "output_state": state,
             "resume": _resume_action(
                 self.kind, self.world_id, state or {}),
         }
         try:
-            atomic_write_json(checkpoint_path(self.world_dir), payload)
+            # Beside the English, the messages it was written in, so a run
+            # explained after a restart is said in the reader's language.
+            atomic_write_json(checkpoint_path(self.world_dir), sidecars(payload))
         except OSError:
             # A checkpoint is explanatory metadata; never let it fail a run.
             pass
+
+
+def _bounded_error(error: Any) -> str:
+    """A job's error as its checkpoint keeps it: at most 2,000 characters,
+    and the message it was written in when it fits whole."""
+    if isinstance(error, (Text, Joined)) and len(error) <= 2000:
+        return error
+    return str(error)[:2000]
 
 
 def explain_failed_job(world_dir: str) -> dict[str, Any] | None:
@@ -366,7 +381,7 @@ def explain_failed_job(world_dir: str) -> dict[str, Any] | None:
     if not checkpoint or checkpoint.get("status") != "failed":
         return None
     failure = checkpoint.get("failure") if isinstance(checkpoint.get("failure"), Mapping) else {}
-    return {
+    explained = {
         "kind": checkpoint.get("kind"),
         "stage": checkpoint.get("stage"),
         "failed_at": checkpoint.get("updated_at"),
@@ -375,6 +390,11 @@ def explain_failed_job(world_dir: str) -> dict[str, Any] | None:
         "advice": failure.get("advice"),
         "retryable": failure.get("retryable"),
     }
+    # The messages the checkpoint kept, while its English still says them.
+    said = {**(kept(checkpoint, ("stage", "error")) or {}), **(kept(failure, ("advice",)) or {})}
+    if said:
+        explained["i18n"] = said
+    return explained
 
 
 def explain_interrupted_job(world_dir: str) -> dict[str, Any] | None:
@@ -388,20 +408,22 @@ def explain_interrupted_job(world_dir: str) -> dict[str, Any] | None:
         str(checkpoint.get("kind") or "generation"),
         str(checkpoint.get("world_id") or os.path.basename(world_dir)), state)
     progress = checkpoint.get("progress")
-    stage = checkpoint.get("stage") or "an unknown stage"
-    return {
+    stage = (revive((kept(checkpoint, ("stage",)) or {}).get("stage"), checkpoint.get("stage"))
+             or Text("an unknown stage"))
+    explanation = (Text("The local CartoVox process stopped during {stage} at {percent}%. {summary}",
+                        stage=stage, percent=f"{float(progress):.0f}", summary=state["summary"])
+                   if isinstance(progress, (int, float)) else
+                   Text("The local CartoVox process stopped during {stage}. {summary}",
+                        stage=stage, summary=state["summary"]))
+    return sidecars({
         "kind": checkpoint.get("kind"),
         "stage": stage,
         "progress": progress,
         "interrupted_at": checkpoint.get("updated_at"),
-        "explanation": (
-            f"The local CartoVox process stopped during {stage}"
-            + (f" at {float(progress):.0f}%" if isinstance(
-                progress, (int, float)) else "")
-            + f". {state['summary']}"),
+        "explanation": explanation,
         "output_state": state,
         "resume": resume,
-    }
+    })
 
 
 # ---------------------------------------------------------------------------
@@ -938,9 +960,9 @@ class JobRegistry:
             "running": running,
             "finished": finished,
             "busy": any(row["status"] == "running" for row in running),
-            "note": ("One full simulation at a time. Everything else in CartoVox "
-                     "stays usable while it runs, and navigating away will "
-                     "not stop it."),
+            "note": Text("One full simulation at a time. Everything else in CartoVox "
+                         "stays usable while it runs, and navigating away will "
+                         "not stop it."),
         }
 
     def status_snapshot(self, world_id: str, seed: str,
