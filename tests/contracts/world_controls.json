@@ -333,6 +333,7 @@
     "btn-weather-year-forget": "NESTED:btn-weather-year",
     "btn-weather-year-play": "NESTED:btn-weather-year",
     "btn-weather-year-randomize": "NESTED:btn-weather-year",
+    "btn-weather-year-record": "NESTED:btn-weather-year",
     "btn-weather-year-save": "NESTED:btn-weather-year",
     "btn-weather-year-season-map": "NESTED:btn-weather-year",
     "btn-world-facts": "MODE:tools",

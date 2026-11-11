@@ -885,6 +885,7 @@
     "id:btn-weather-year-forget": "button",
     "id:btn-weather-year-play": "button",
     "id:btn-weather-year-randomize": "button",
+    "id:btn-weather-year-record": "button",
     "id:btn-weather-year-save": "button",
     "id:btn-weather-year-season-map": "button",
     "id:btn-work-elsewhere": "button",

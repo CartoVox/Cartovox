@@ -675,3 +675,16 @@ def test_the_whole_year_draws_every_track_coloured_by_its_wind():
     # The same bands as world/weather_events.py category_for.
     from world.weather_events import category_for
     assert result["bands"] == [category_for(w) for w in (10, 33, 45, 57.9, 69, 90)]
+
+
+def test_the_live_loop_films_into_the_first_video_the_window_offers():
+    result = _run("""
+      const only = types => ({ isTypeSupported: type => types.includes(type) });
+      return [
+        weatherYear.recordingType(only(['video/webm', 'video/mp4'])),
+        weatherYear.recordingType(only(['video/mp4'])),
+        weatherYear.recordingType(only([])),
+        weatherYear.recordingType(undefined),
+      ];
+    """)
+    assert result == ["video/webm", "video/mp4", None, None]

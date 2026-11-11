@@ -215,6 +215,17 @@
       });
     }
 
+    /* The video a window can film a canvas into: WebM where it can
+       (Chromium, Firefox), MP4 where only that is offered (Safari and the
+       macOS app's WebKit), or none. Exported for tests. */
+    const RECORD_TYPES = Object.freeze([
+      'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4',
+    ]);
+    function recordingType(Recorder) {
+      if (!Recorder || typeof Recorder.isTypeSupported !== 'function') return null;
+      return RECORD_TYPES.find(type => Recorder.isTypeSupported(type)) || null;
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const state = context.state || {};
@@ -243,6 +254,7 @@
         playing: false,
         playTimer: null,
         animation: null,
+        recording: null,
       };
       const ownedListeners = [];
       let initialized = false;
@@ -287,6 +299,7 @@
       // ---- loading -------------------------------------------------------
 
       function clearYear() {
+        finishRecording(true);
         observatory?.invalidate();
         pause();
         stopAnimation();
@@ -821,6 +834,101 @@
         win.setTimeout(() => win.URL.revokeObjectURL(url), 1000);
       }
 
+      function recordStatus(text) {
+        const line = node('weather-year-record-status');
+        if (line) line.textContent = text;
+      }
+
+      /* Films the radar as it plays: each animation frame lays the layer,
+         the particles and the storms on one canvas with the date beneath,
+         and a MediaRecorder turns it into a video. The year plays once from
+         its first step; Stop, closing the panel or another world ends it. */
+      function recordLoop() {
+        if (year.recording) { finishRecording(false); return; }
+        const Recorder = win?.MediaRecorder;
+        const type = recordingType(Recorder);
+        const frame = node('weather-year-canvas');
+        const out = doc.createElement?.('canvas');
+        if (!type || !year.index || !frame || typeof out?.captureStream !== 'function') {
+          recordStatus(t('This window cannot film the loop. Export saved frames makes a GIF or MP4 instead.'));
+          return;
+        }
+        const band = Math.round(frame.height / 9);
+        out.width = frame.width;
+        out.height = frame.height + band;
+        const ctx = out.getContext('2d');
+        let recorder;
+        try {
+          recorder = new Recorder(out.captureStream(30), { mimeType: type, videoBitsPerSecond: 8000000 });
+        } catch (_error) {
+          recordStatus(t('This window cannot film the loop. Export saved frames makes a GIF or MP4 instead.'));
+          return;
+        }
+        const chunks = [];
+        const session = { recorder, chunks, type, worldId: year.worldId, frame: null, seen: 0, last: -1, cancelled: false };
+        year.recording = session;
+        recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+        recorder.onstop = () => saveRecording(session);
+        const button = node('btn-weather-year-record');
+        if (button) { button.textContent = t('Stop recording'); button.setAttribute('aria-pressed', 'true'); }
+        recordStatus(t('Recording the year…'));
+        pause();
+        setStep(0);
+        recorder.start(1000);
+        const paint = () => {
+          if (year.recording !== session) return;
+          ctx.fillStyle = '#0d1118';
+          ctx.fillRect(0, 0, out.width, out.height);
+          for (const id of ['weather-year-canvas', 'weather-year-particles', 'weather-year-storms']) {
+            const layer = node(id);
+            if (layer?.width) ctx.drawImage(layer, 0, 0, out.width, frame.height);
+          }
+          ctx.fillStyle = '#e6e9ee';
+          ctx.font = `${Math.round(band * 0.42)}px sans-serif`;
+          ctx.textBaseline = 'middle';
+          ctx.fillText(node('weather-year-date')?.textContent || '', band * 0.4, frame.height + band / 2, out.width - band * 0.8);
+          // The year is done once every step has been shown and it wraps.
+          if (year.step !== session.last) {
+            session.seen += 1;
+            session.last = year.step;
+            if (session.seen > year.steps) { finishRecording(false); return; }
+          }
+          session.frame = win.requestAnimationFrame(paint);
+        };
+        session.frame = win.requestAnimationFrame(paint);
+        play();
+      }
+
+      /* Stop keeps what was filmed; closing the panel or leaving the world
+         (`discard`) throws it away. */
+      function finishRecording(discard) {
+        const session = year.recording;
+        if (!session) return;
+        year.recording = null;
+        session.cancelled = discard || session.seen <= 1;
+        if (session.frame !== null) win?.cancelAnimationFrame?.(session.frame);
+        pause();
+        const button = node('btn-weather-year-record');
+        if (button) { button.textContent = t('Record the live loop'); button.setAttribute('aria-pressed', 'false'); }
+        if (session.recorder.state !== 'inactive') session.recorder.stop();
+      }
+
+      function saveRecording(session) {
+        if (session.cancelled || !session.chunks.length || session.worldId !== year.worldId) {
+          recordStatus(t('Recording stopped.'));
+          return;
+        }
+        const extension = session.type.startsWith('video/mp4') ? 'mp4' : 'webm';
+        const blob = new win.Blob(session.chunks, { type: session.type.split(';')[0] });
+        const url = win.URL.createObjectURL(blob);
+        const link = doc.createElement('a');
+        link.href = url;
+        link.download = 'weather-year-' + year.layer + '.' + extension;
+        link.click();
+        win.setTimeout(() => win.URL.revokeObjectURL(url), 1000);
+        recordStatus(t('The year’s video is downloaded ({format}).', { format: extension.toUpperCase() }));
+      }
+
       function renderSummary() {
         const host = node('weather-year-summary');
         if (!host) return;
@@ -986,7 +1094,7 @@
           'weather-year-ice', 'weather-year-cloud', 'weather-year-drift', 'weather-year-seed', 'btn-weather-year-randomize',
           'weather-year-frequency', 'weather-year-intensity',
           'weather-year-variability', 'weather-year-storms-toggle', 'weather-year-season-tracks',
-          'btn-weather-year-season-map', 'btn-weather-year-save'].forEach(id => {
+          'btn-weather-year-season-map', 'btn-weather-year-record', 'btn-weather-year-save'].forEach(id => {
           const control = node(id);
           if (control) control.disabled = !enabled;
         });
@@ -1471,6 +1579,7 @@
       }
 
       function close() {
+        finishRecording(true);
         observatory?.close();
         const panel = node('weather-year-panel');
         const toggle = node('btn-weather-year');
@@ -1546,6 +1655,7 @@
           renderLog();
         });
         listen(node('btn-weather-year-season-map'), 'click', downloadSeasonMap);
+        listen(node('btn-weather-year-record'), 'click', recordLoop);
         listen(node('weather-year-log'), 'click', event => {
           const button = event.target?.closest?.('button[data-event-id]');
           if (button) jumpToEvent(button.getAttribute('data-event-id'));
@@ -1619,6 +1729,7 @@
       stormColour,
       categoryForWind,
       seasonTracks,
+      recordingType,
       activeSpells,
       vortexLine,
       SPELL_COLOURS,
