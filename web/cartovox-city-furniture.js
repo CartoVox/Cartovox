@@ -127,18 +127,28 @@ export function cartouche({x,y,title,subtitle,style,family,unit=1}){
  const t=style.type.title,size=t.size*unit,sub=12*unit;
  const tw=measureEm(title,{caps:t.caps,tracking:t.tracking})*size,sw=subtitle?measureEm(subtitle,{italic:true})*sub:0;
  const w=Math.max(tw,sw)+48*unit,h=size*1.5+(subtitle?sub*2:0)+22*unit,ops=[];
- const corners=[];
- for(const [cx,cy] of [[x,y],[x+w,y],[x+w,y+h],[x,y+h]])corners.push(cx,cy,5*unit);
- ops.push({layer:LAYERS.labels,kind:'polygons',fill:lighter(style.paper,.15),alpha:.96,source:{rings:[rect(x,y,w,h)]}});
- ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit*1.6,source:{rings:[rect(x,y,w,h)]}});
- ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit*.7,source:{rings:[rect(x+5*unit,y+5*unit,w-10*unit,h-10*unit)]}});
- ops.push({layer:LAYERS.labels,kind:'circles',fill:style.paper,stroke:style.ink,width:unit,source:{points:Float32Array.from(corners)}});
+ // An engraver's frame: the outer line with its corners cut, a fine line inside with a
+ // lozenge at each corner and the middle of each long side, lifted off the map by a
+ // faint shadow.
+ const cut=7*unit,inner=rect(x+5*unit,y+5*unit,w-10*unit,h-10*unit);
+ const outer=[[x+cut,y],[x+w-cut,y],[x+w,y+cut],[x+w,y+h-cut],[x+w-cut,y+h],[x+cut,y+h],[x,y+h-cut],[x,y+cut]];
+ const lozenge=(cx,cy,r)=>[[cx,cy-r],[cx+r,cy],[cx,cy+r],[cx-r,cy]];
+ const studs=[[x+5*unit,y+5*unit],[x+w-5*unit,y+5*unit],[x+w-5*unit,y+h-5*unit],[x+5*unit,y+h-5*unit],[x+w/2,y+5*unit],[x+w/2,y+h-5*unit]].map(([cx,cy])=>lozenge(cx,cy,3.2*unit));
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.ink,alpha:.16,offset:[2.5*unit,2.5*unit],source:{rings:[outer]}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:lighter(style.paper,.15),alpha:.96,source:{rings:[outer]}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit*1.6,source:{rings:[outer]}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit*.7,source:{rings:[inner]}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,stroke:style.ink,width:unit*.8,source:{rings:studs}});
  const items=[text(title,x+w/2,y+11*unit+size*.7,size,{...t,fill:style.ink},family)];
  if(subtitle)items.push(text(subtitle,x+w/2,y+11*unit+size*1.45+sub*.6,sub,{italic:true,fill:mix(style.ink,style.paper,.2)},family));
- // A rule between the name and its line.
- if(subtitle)ops.push({layer:LAYERS.labels,kind:'lines',stroke:style.ink,width:unit*.8,source:{rings:[[[x+w*.3,y+11*unit+size*1.22],[x+w*.7,y+11*unit+size*1.22]]]}});
+ // A rule between the name and its line, parted by a small lozenge.
+ if(subtitle){
+  const ry=y+11*unit+size*1.22,gap=5*unit;
+  ops.push({layer:LAYERS.labels,kind:'lines',stroke:style.ink,width:unit*.8,source:{rings:[[[x+w*.28,ry],[x+w/2-gap,ry]],[[x+w/2+gap,ry],[x+w*.72,ry]]]}});
+  ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.ink,source:{rings:[lozenge(x+w/2,ry,2.4*unit)]}});
+ }
  ops.push({layer:LAYERS.labels,kind:'text',items,source:{rings:[]}});
- return {ops,width:w,height:h};
+ return {ops,width:w,height:h,y};
 }
 
 /** The numbered places' figures on the map: a small paper disc with its number. */
@@ -220,7 +230,13 @@ export function insetPlan({x,y,size,inset,style,family,unit=1}){
 export function furnitureOps(spec,styleId,width,height,mpp){
  const style=styleFor(styleId),family=style.type.family,unit=spec.unit||1,m=18*unit,ops=[],show=spec.show||{};
  let below=m;
- if(show.title&&spec.title){const c=cartouche({x:m,y:m,title:spec.title,subtitle:spec.subtitle,style,family,unit});ops.push(...c.ops);below=m+c.height+10*unit;}
+ if(show.title&&spec.title){
+  // Below whatever stands in the top corner (`clear`: the view's tool strip) when the
+  // cartouche would reach under it, so the city's name is never hidden.
+  let c=cartouche({x:m,y:m,title:spec.title,subtitle:spec.subtitle,style,family,unit});
+  if(spec.clear&&m+c.width>spec.clear.x)c=cartouche({x:m,y:spec.clear.bottom+m/2,title:spec.title,subtitle:spec.subtitle,style,family,unit});
+  ops.push(...c.ops);below=c.y+c.height+10*unit;
+ }
  // The numbered places: their figures on the map, and their key down the left side.
  if(show.places&&spec.places?.length){
   ops.push(...placeMarkers({places:spec.places,style,family,unit}));
