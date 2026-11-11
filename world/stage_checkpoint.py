@@ -960,6 +960,21 @@ def _array_digest(array: np.ndarray) -> str:
     return hashlib.blake2b(np.ascontiguousarray(array).view(np.uint8), digest_size=20).hexdigest()
 
 
+#: Threads a checkpoint's array digests are taken on: the hash lets go of
+#: the interpreter, and a Full world's held fields are a few hundred MB.
+DIGEST_WORKERS = 4
+
+
+def _digests(arrays: List[np.ndarray]) -> List[str]:
+    """:func:`_array_digest` of each array, in order, side by side."""
+    arrays = list(arrays)
+    if len(arrays) < 2:
+        return [_array_digest(array) for array in arrays]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=DIGEST_WORKERS, thread_name_prefix="checkpoint-digest") as pool:
+        return list(pool.map(_array_digest, arrays))
+
+
 def capture(ctx: SimpleNamespace, sim: SimpleNamespace) -> Capture:
     """Round the fields the second half reads, then hold the simulated world."""
     objects = _stage_objects(sim)
@@ -985,7 +1000,7 @@ def capture(ctx: SimpleNamespace, sim: SimpleNamespace) -> Capture:
     from .name_continuity import SETTLEMENT_LISTS
     return Capture(
         state=stream.getvalue(), buffers=pickler.buffers,
-        digests=[_array_digest(array) for array in pickler.buffers],
+        digests=_digests(pickler.buffers),
         placed_order=sim.placed_order,
         kept_order={attribute: list(getattr(civ, attribute, None) or [])
                     for _prefix, attribute in SETTLEMENT_LISTS})
@@ -1210,7 +1225,7 @@ def save(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, step=None) -
     """Write the checkpoint for the next rebuild, or say why there is none."""
     out_dir = ctx.out_dir
     discard(out_dir, keep_terrain=True)
-    if any(_array_digest(array) != digest for array, digest in zip(held.buffers, held.digests)):
+    if _digests(held.buffers) != list(held.digests):
         return "a field of the simulated world changed after the simulation"
     components, decided, reason = _fixed_point(ctx, sim, held)
     if components is None:
@@ -1752,7 +1767,7 @@ def capture_terrain(ctx: SimpleNamespace, terrain: SimpleNamespace) -> Capture:
     pickler = _Pickler(stream, ctx, stages, round_floats=True)
     pickler.dump(world)
     return Capture(state=stream.getvalue(), buffers=pickler.buffers,
-                   digests=[_array_digest(array) for array in pickler.buffers],
+                   digests=_digests(pickler.buffers),
                    placed_order={}, kept_order={})
 
 
@@ -1802,7 +1817,7 @@ def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture) -> O
             os.unlink(os.path.join(folder, name))
         except FileNotFoundError:
             pass
-    if any(_array_digest(array) != digest for array, digest in zip(held.buffers, held.digests)):
+    if _digests(held.buffers) != list(held.digests):
         return "a field of the ground changed after the ground was simulated"
     components, reason = _terrain_fixed_point(ctx, sim)
     if components is None:
