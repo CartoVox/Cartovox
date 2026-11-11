@@ -155,3 +155,21 @@ def test_the_year_sheet_and_simple_calendar(earth):
     assert calendar["leapYear"] == {"rule": "custom", "customMod": 4}
     assert len(calendar["weekdays"]) == 7 and calendar["moons"][0]["cycleLength"] == pytest.approx(29.5306, abs=1e-3)
     assert exported["notes"][calendar["id"]][0]["name"] == "Year's Turning"
+
+
+def test_a_scene_day_reads_in_the_nearest_cultures_calendar_and_checks_flag_its_festivals(world):
+    from world.manuscript.links import _festival_issues
+    near_second = cd.local_date(world, -10.0, 10.0, 0)
+    assert near_second["calendar"] == "C2" and near_second["text"].startswith("1 ")
+    keeper = cd.list_calendars(world)["calendars"][0]
+    keeper["festivals"] = [{"id": "f", "name": "Lantern Night", "day_of_year": 40, "recurrence": "yearly",
+                            "kind": "custom"}]
+    cd.update_calendars(world, {"calendar": keeper})
+    feast = cd.local_date(world, 23.0, -46.0, 40)
+    assert feast["calendar"] == "C1" and feast["festivals"] == ["Lantern Night"]
+    assert cd.local_date(world, None, None, 40) is None
+    place = {"name": "Celebion", "lat": 23.0, "lon": -46.0}
+    readings = {}
+    found, = _festival_issues(world, {"id": "s1"}, "Chapter 1", place, 41, readings)
+    assert found["kind"] == "festival" and found["confidence"] == "low" and "Lantern Night" in found["message"]
+    assert _festival_issues(world, {"id": "s1"}, "Chapter 1", place, 42, readings) == []

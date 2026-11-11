@@ -713,6 +713,37 @@ def list_calendars(world_dir: str) -> Dict[str, Any]:
             "kinds": list(FESTIVAL_KINDS), "rules": list(RULES)}
 
 
+def local_date(world_dir: str, lat: Optional[float], lon: Optional[float], day_of_year: float,
+               calendars: Optional[Sequence[Mapping[str, Any]]] = None) -> Optional[Dict[str, Any]]:
+    """A day of the year as the culture whose homeland is nearest a place
+    writes it: the day and month (no year: a scene's day says none), and the
+    festivals that fall on it. ``calendars`` may be :func:`list_calendars`'s
+    rows, read once for many places. None where no calendar can be read."""
+    world_cal = world_calendar(world_dir)
+    if not world_cal or lat is None or lon is None:
+        return None
+    if calendars is None:
+        calendars = list_calendars(world_dir)["calendars"]
+    hearths = {row["id"]: row for row in cultures(world_dir) if row.get("lat") is not None and row.get("lon") is not None}
+    if not calendars or not hearths:
+        return None
+
+    def apart(row: Mapping[str, Any]) -> float:
+        hearth = hearths.get(str(row.get("id")))
+        if not hearth:
+            return math.inf
+        a, b = math.radians(float(lat)), math.radians(float(hearth["lat"]))
+        cosine = math.sin(a) * math.sin(b) + math.cos(a) * math.cos(b) * math.cos(math.radians(float(lon) - float(hearth["lon"])))
+        return math.acos(max(-1.0, min(1.0, cosine)))
+    design = min(calendars, key=apart)
+    if apart(design) == math.inf:
+        return None
+    date = civil_date(design, world_cal, float(day_of_year))
+    return {"calendar": str(design.get("id")), "culture": str(design.get("name") or ""),
+            "text": f"{date['day_of_month']} {date['month_name']}",
+            "festivals": list(date.get("festivals") or [])}
+
+
 def find(world_dir: str, calendar_id: Any,
          world_cal: Optional[Mapping[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """One calendar by its id (a culture's key), decorated; None if absent."""

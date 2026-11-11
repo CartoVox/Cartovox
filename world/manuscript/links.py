@@ -301,6 +301,28 @@ def _sky_issues(scene: dict[str, Any], label: str, text: str, entry: dict[str, A
     return issues
 
 
+def _festival_issues(world_dir: str, scene: dict[str, Any], label: str, entry: dict[str, Any],
+                     day: float, readings: dict) -> list[dict[str, Any]]:
+    """A scene set on a festival day of the calendar kept nearest its place:
+    a note for the author (the day may be meant), not a mistake."""
+    from ..calendar_designer import list_calendars, local_date
+    from .continuity_checks import finding
+    if "festival_calendars" not in readings:
+        try:
+            readings["festival_calendars"] = list_calendars(world_dir)["calendars"]
+        except (OSError, ValueError, LookupError):
+            readings["festival_calendars"] = []
+    if not readings["festival_calendars"]:
+        return []
+    named = local_date(world_dir, entry["lat"], entry.get("lon"), day - 1, readings["festival_calendars"])
+    if not named or not named["festivals"]:
+        return []
+    feasts = ", ".join(named["festivals"])
+    world = f"In the {named['culture'] or 'local'} calendar, day {int(day)} is {named['text']}: {feasts}."
+    return [finding(scene["id"], label, "festival", f"is set on a festival day at {entry['name']}. {world}",
+                    world=world, confidence="low", subjects=[entry["name"], f"day {int(day)}"])]
+
+
 def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
                  family: str | None = None, readings: dict | None = None) -> list[dict[str, Any]]:
     """Scenes against the world: order, travel, season, sky and births.
@@ -436,6 +458,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
         if family in {None, "sky"} and day is not None and entry is not None and entry.get("lat") is not None and calendar:
             issues.extend(_sky_issues(scene, label, segments.get(scene["id"], ""), entry,
                                       calendar, year_days, tilt, day_hours, moonless, illumination))
+            issues.extend(_festival_issues(world_dir, scene, label, entry, day, readings))
         if family in {None, "characters"} and people:
             names = [str(scene.get("pov") or "")]
             names += [match.group(2).split("#")[0].split("/")[-1]

@@ -76,6 +76,7 @@ KIND_LABELS = {
     "gone": "After its end", "later-name": "Name before its time", "spelling": "Spelling",
     "distance": "Journey time", "distance-claim": "Distance", "realm": "Wrong realm",
     "kind": "Wrong kind", "renamed": "Old name", "removed-place": "Removed place",
+    "festival": "Festival day",
 }
 #: The words a line of canon uses about a kind of finding (see ``canon.py``);
 #: kinds not listed are settled by a line saying the words the book quotes.
@@ -90,6 +91,7 @@ CLAIM_WORDS = {
     "death": ("died", "death", "dead", "alive", "ghost", "survive", "year"),
     "gone": ("ruin", "destroy", "rebuilt", "survive", "still", "year", "fall", "fell", "end"),
     "name": ("name", "tongue", "spell", "spelt", "apostrophe"),
+    "festival": ("festival", "feast", "holiday", "holy day"),
     "later-name": ("name", "called", "year"),
 }
 _BOUNDARY = re.compile(r"[.!?…][\"'”’)]*\s+|\n")

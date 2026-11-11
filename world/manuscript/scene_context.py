@@ -353,8 +353,19 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
             "day": int(day_number), "label": label, "season": season, "local_season": local,
             "month_index": date.get("month_index"), "day_of_month": date.get("day_of_month"),
             "moon_phase": date.get("moon_phase"), "moon": _moon_word(date.get("moon_phase")),
-            "hour": hour_number,
+            "hour": hour_number, "named": None,
         }
+        # The day as the culture whose homeland is nearest writes it, and
+        # its festivals (world/calendar_designer.py).
+        try:
+            from ..calendar_designer import local_date
+            named = local_date(world_dir, lat, lon, day_number - 1)
+        except (OSError, ValueError, LookupError):
+            named = None
+        if named:
+            out["date"]["named"] = named
+            prose.append(f"In the {named['culture'] or 'local'} calendar it is {named['text']}"
+                         + (f", the festival of {', '.join(named['festivals'])}." if named["festivals"] else "."))
         if fixed_light and season:
             prose.append(f"The calendar calls this phase {season}, day {int(day_number)} of the year; fixed stellar geometry has no axial light seasons.")
         elif local:
