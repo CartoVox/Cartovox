@@ -240,27 +240,132 @@ def hex_line(a: Tuple[int, int], b: Tuple[int, int]) -> List[Tuple[int, int]]:
     return out
 
 
+# Squares meet four neighbours edge to edge: east, south, west, north. The
+# edge facing direction d runs between corners d and d + 1 (corner k at
+# 90k - 45 degrees, y down).
+_SQUARE = ((1, 0), (0, 1), (-1, 0), (0, -1))
+
+
+def _square_line(a: Tuple[int, int], b: Tuple[int, int]) -> List[Tuple[int, int]]:
+    """The squares from a to b, each sharing an edge with the one before,
+    stepping across or down as the straight line between them does."""
+    (x, y), (x1, y1) = a, b
+    across, down = abs(x1 - x), abs(y1 - y)
+    sx, sy = (1 if x1 > x else -1), (1 if y1 > y else -1)
+    out = [(x, y)]
+    ix = iy = 0
+    while ix < across or iy < down:
+        if (0.5 + ix) * down < (0.5 + iy) * across:
+            x, ix = x + sx, ix + 1
+        else:
+            y, iy = y + sy, iy + 1
+        out.append((x, y))
+    return out
+
+
+def cell_centre(grid: str, column: int, row: int, hex_px: float) -> Tuple[float, float]:
+    """A cell's middle in a picture's pixels, before its paper margin, from
+    its 0-based column and row as the sheet numbers them: pointy-top hexes
+    with odd rows half a hex east, flat-top hexes with odd columns half a
+    hex south, or squares. ``hex_px`` is flat side to flat side (a square's
+    side)."""
+    radius = hex_px / SQRT3
+    if grid == "square":
+        return hex_px * (column + 0.5), hex_px * (row + 0.5)
+    if grid == "flat":
+        return radius + 1.5 * radius * column, hex_px * (row + 0.5 * (column & 1)) + hex_px / 2.0
+    return hex_px * (column + 0.5 * (row & 1)) + hex_px / 2.0, radius + 1.5 * radius * row
+
+
+class Layout:
+    """How a sheet's cells lie, for reading them and painting them.
+
+    A flat-top sheet is a pointy-top one with its axes swapped
+    (world/hexcrawl.py lays it so), so a reading works in its own column and
+    row (``inner``), where a flat-top sheet's hexes are pointy-top ones on
+    the swapped sheet and keep their pointy-top neighbours and lines; only
+    the sheet's numbers and the picture turn them back (``outer``). Squares
+    meet their four neighbours edge to edge.
+    """
+
+    def __init__(self, grid: str = "pointy"):
+        if grid not in hexcrawl.GRIDS:
+            raise ValueError("Lay the sheet as pointy-top hexes, flat-top hexes or squares")
+        self.grid = grid
+        self.sides = 4 if grid == "square" else 6
+
+    def inner(self, column: int, row: int) -> Tuple[int, int]:
+        """A sheet's (column, row) as the reading's, and back again."""
+        return (row, column) if self.grid == "flat" else (column, row)
+
+    outer = inner
+
+    def neighbours(self, column: int, row: int) -> List[Tuple[int, int, int]]:
+        if self.grid == "square":
+            return [(d, column + dc, row + dr) for d, (dc, dr) in enumerate(_SQUARE)]
+        return neighbours(column, row)
+
+    def line(self, a: Tuple[int, int], b: Tuple[int, int]) -> List[Tuple[int, int]]:
+        return _square_line(a, b) if self.grid == "square" else hex_line(a, b)
+
+    def distance(self, a: Tuple[int, int], b: Tuple[int, int]) -> int:
+        if self.grid == "square":
+            return abs(a[0] - b[0]) + abs(a[1] - b[1])
+        return hex_distance(a, b)
+
+    def corners(self, hex_px: float) -> List[Tuple[float, float]]:
+        """Each corner's offset from a cell's middle in the picture, corner
+        d and d + 1 bounding the edge towards neighbour d."""
+        if self.grid == "square":
+            half = hex_px / 2.0
+            return [(half * a, half * b) for a, b in ((1, -1), (1, 1), (-1, 1), (-1, -1))]
+        radius = hex_px / SQRT3
+        if self.grid == "flat":
+            return [(radius * y, radius * x) for x, y in _CORNERS]
+        return [(radius * x, radius * y) for x, y in _CORNERS]
+
+    def centre(self, column: int, row: int, hex_px: float) -> Tuple[float, float]:
+        """The middle of the reading's (column, row), before the margin."""
+        return cell_centre(self.grid, *self.outer(column, row), hex_px)
+
+    def spread(self) -> Tuple[np.ndarray, float]:
+        """The directions of a cell's corners from its middle (degrees, y
+        down, as the picture turns) and how far they lie, in hex widths."""
+        if self.grid == "square":
+            return np.arange(4) * 90.0 + 45.0, 1.0 / math.sqrt(2.0)
+        return np.arange(6) * 60.0 - (0.0 if self.grid == "flat" else 30.0), 1.0 / SQRT3
+
+
 # ---------------------------------------------------------------------------
 # The picture's size
 # ---------------------------------------------------------------------------
 
-def pixel_plan(columns: int, rows: int, long_side: int, minimum: int = MIN_HEX_PX) -> Dict[str, Any]:
+def pixel_plan(columns: int, rows: int, long_side: int, minimum: int = MIN_HEX_PX,
+               grid: str = "pointy") -> Dict[str, Any]:
     """How big a picture of ``columns`` by ``rows`` hexes is at a long side.
 
     Hexes are a whole number of pixels across so a VTT grid can match them.
-    Mirrored in web/map-exports.js (hexMapPlan); keep the arithmetic in the
-    same order so both round alike.
+    A flat-top sheet is a pointy-top one turned, and squares fill a plain
+    grid. Mirrored in web/map-exports.js (hexMapPlan); keep the arithmetic
+    in the same order so both round alike.
     """
     long_side = int(long_side)
     if long_side not in LONG_SIDES and long_side != PREVIEW_LONG_SIDE:
         raise ValueError("Choose a picture of 2K, 4K, 8K, 12K or 16K")
     margin = int(round(long_side * MARGIN_SHARE))
     room = long_side - 2 * margin
-    across = columns + 0.5
-    down = (2 + 1.5 * (rows - 1)) / SQRT3
+    if grid == "square":
+        across, down = float(columns), float(rows)
+    else:
+        if grid == "flat":
+            columns, rows = rows, columns
+        across = columns + 0.5
+        down = (2 + 1.5 * (rows - 1)) / SQRT3
     hex_px = int(math.floor(room / max(across, down)))
     width = int(math.ceil(hex_px * across)) + 2 * margin
     height = int(math.ceil(hex_px * down)) + 2 * margin
+    if grid == "flat":
+        width, height = height, width
     out = {"hex_px": hex_px, "width": width, "height": height, "margin": margin,
            "pixels": width * height, "ok": True, "reason": ""}
     if hex_px < minimum:
@@ -352,7 +457,7 @@ class Reading:
     """The hexcrawl sheet with what painting needs on top of it."""
 
     def __init__(self, world_dir: str, size_km: float, bounds: Any = None, project_id: str = "",
-                 players: bool = False):
+                 players: bool = False, grid: str = "pointy", numbering: str = "ccrr"):
         from .biomes import BIOMES
         from .manifest import read_json
 
@@ -369,12 +474,16 @@ class Reading:
             if project_id else (None, {}, None)
         self.sites = ((self.project.get("refinement") or {}).get("settlements") or {}) \
             if self.refined is not None else None
-        self.sheet = hexcrawl.build(world_dir, size_km, bounds, refined=self.refined, sites=self.sites)
+        # The sheet's own grid and numbers; the reading works in its own
+        # column and row (``Layout``), and ``key`` turns a hex into them.
+        self.layout = Layout(grid)
+        self.sheet = hexcrawl.build(world_dir, size_km, bounds, refined=self.refined, sites=self.sites,
+                                    grid=grid, numbering=numbering)
         self._rivers: Optional[List[Dict[str, Any]]] = None
         self._braided: Optional[set] = None
         sheet = self.sheet
         self.size_km = float(size_km)
-        self.columns, self.rows = sheet["columns"], sheet["rows"]
+        self.columns, self.rows = self.layout.inner(sheet["columns"], sheet["rows"])
         config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
         self.summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
         self.seed = int(config.get("seed") or 0)
@@ -417,7 +526,7 @@ class Reading:
         self.terrain = np.full((self.rows, self.columns), "", dtype=object)
         self.index = {}
         for i, cell in enumerate(cells):
-            column, row = cell["column"] - 1, cell["row"] - 1
+            column, row = self.key(cell)
             present[row, column] = True
             self.index[(column, row)] = i
             points_r, points_c = spread[0][i], spread[1][i]
@@ -434,8 +543,9 @@ class Reading:
         self.present = present
         self.places = self._places()
         self._farm()
-        for i, cell in enumerate(cells):
-            self.terrain[cell["row"] - 1, cell["column"] - 1] = cell["kind"]
+        for cell in cells:
+            column, row = self.key(cell)
+            self.terrain[row, column] = cell["kind"]
         self.sea_ring = self._sea_rings()
         # The sheet and VTT notes describe the selected paths the picture
         # draws, including on world, regional and unrefined child maps.
@@ -444,9 +554,13 @@ class Reading:
         self._rivers = self.rivers()
         drawn = {key for river in self._rivers for key in river["hexes"]}
         for cell in cells:
-            cell["river"] = (cell["column"] - 1, cell["row"] - 1) in drawn
+            cell["river"] = self.key(cell) in drawn
 
     # -- positions --------------------------------------------------------
+
+    def key(self, cell: Mapping[str, Any]) -> Tuple[int, int]:
+        """A sheet hex's (column, row) in the reading, 0-based."""
+        return self.layout.inner(cell["column"] - 1, cell["row"] - 1)
 
     def _cells_of(self, lats, lons):
         height, width = self.grid_shape
@@ -456,12 +570,13 @@ class Reading:
         return rr, cc
 
     def _spread_points(self, cells):
-        """Each hex's middle and six points half-way to its corners, as
-        (latitudes, longitudes), one row of seven a hex."""
-        radius_deg = self.size_km / SQRT3 * 0.5 / self.km_per_degree
+        """Each hex's middle and the points half-way to its corners, as
+        (latitudes, longitudes), one row a hex."""
+        directions, reach = self.layout.spread()
+        radius_deg = self.size_km * reach * 0.5 / self.km_per_degree
         lat = np.array([cell["latitude"] for cell in cells])[:, None]
         lon = np.array([cell["longitude"] for cell in cells])[:, None]
-        angles = np.radians(np.arange(6) * 60.0 - 30.0)
+        angles = np.radians(directions)
         dlat = np.concatenate([[0.0], -np.sin(angles)]) * radius_deg
         dlon = np.concatenate([[0.0], np.cos(angles)]) * radius_deg / self.squeeze
         return np.clip(lat + dlat[None, :], -89.99, 89.99), lon + dlon[None, :]
@@ -488,7 +603,8 @@ class Reading:
         """The (column, row) of the hex holding each point, 0-based."""
         x = ((np.asarray(lon, dtype=float) - self.west) % 360) * self.km_per_degree * self.squeeze
         y = (self.north - np.asarray(lat, dtype=float)) * self.km_per_degree
-        return hexcrawl._hex_of(x, y, self.size_km)
+        column, row = hexcrawl._cell_of(x, y, self.size_km, self.layout.grid)
+        return self.layout.inner(column, row)
 
     def terrain_at(self, key: Tuple[int, int]) -> str:
         return self.sheet["hexes"][self.index[key]]["kind"] if key in self.index else ""
@@ -552,7 +668,7 @@ class Reading:
         for _ in range(reach):
             nxt = []
             for c, r in frontier:
-                for _d, nc, nr in neighbours(c, r):
+                for _d, nc, nr in self.layout.neighbours(c, r):
                     if (nc, nr) not in seen and self.inside(nc, nr):
                         seen.add((nc, nr))
                         nxt.append((nc, nr))
@@ -569,7 +685,7 @@ class Reading:
             queue.append((int(column), int(row)))
         while queue:
             column, row = queue.popleft()
-            for _d, nc, nr in neighbours(column, row):
+            for _d, nc, nr in self.layout.neighbours(column, row):
                 if 0 <= nc < self.columns and 0 <= nr < self.rows and ring[nr, nc] > ring[row, column] + 1:
                     ring[nr, nc] = ring[row, column] + 1
                     queue.append((nc, nr))
@@ -698,7 +814,7 @@ class Reading:
                 previous = None
                 for key in self._reach_hexes(reach):
                     if key is not None:
-                        for hex_key in (hex_line(previous, key) if previous is not None else [key]):
+                        for hex_key in (self.layout.line(previous, key) if previous is not None else [key]):
                             if hex_key not in owner or claim[:2] > owner[hex_key][:2]:
                                 owner[hex_key] = claim
                     previous = key
@@ -720,7 +836,7 @@ class Reading:
             queue = deque([start])
             while queue:
                 column, row = queue.popleft()
-                for _d, nc, nr in neighbours(column, row):
+                for _d, nc, nr in self.layout.neighbours(column, row):
                     if (nc, nr) not in landmass and self.inside(nc, nr) and self.land[nr, nc]:
                         landmass[(nc, nr)] = label
                         sizes[label] += 1
@@ -794,7 +910,7 @@ class Reading:
                     continue
                 flow[key] = max(flow.get(key, 0.0), q)
                 if previous is not None and previous != key:
-                    steps = hex_line(previous, key)
+                    steps = self.layout.line(previous, key)
                     for a, b in zip(steps, steps[1:]):
                         if not self.inside(*b):
                             break
@@ -872,7 +988,7 @@ class Reading:
                     if key in course:
                         return True
                 return False
-            beside = [(flow.get((c, r), 0.0), (c, r)) for _d, c, r in neighbours(*first)
+            beside = [(flow.get((c, r), 0.0), (c, r)) for _d, c, r in self.layout.neighbours(*first)
                       if (c, r) in nodes and (c, r) not in course and self.land[r, c] and not meets((c, r))]
             if beside:
                 best_flow, best = max(beside)
@@ -1484,13 +1600,16 @@ def _cover(sheet: Image.Image, width: int, height: int) -> Image.Image:
     return Image.fromarray(np.pad(pixels, pad, mode="symmetric"), sheet.mode)
 
 
-def _hex_mask(radius: float) -> Tuple[Image.Image, int, int]:
-    """An antialiased hex a touch larger than the hex, so neighbours overlap."""
+def _hex_mask(radius: float, layout: Optional["Layout"] = None) -> Tuple[Image.Image, int, int]:
+    """An antialiased hex (or square) a touch larger than the cell, so
+    neighbours overlap."""
     ss = 4
-    r = radius + 0.7
-    w, h = int(math.ceil(SQRT3 * r)) + 2, int(math.ceil(2 * r)) + 2
+    layout = layout or Layout()
+    corners = layout.corners(SQRT3 * (radius + 0.7))
+    w = int(math.ceil(2 * max(x for x, _y in corners))) + 2
+    h = int(math.ceil(2 * max(y for _x, y in corners))) + 2
     big = Image.new("L", (w * ss, h * ss), 0)
-    ImageDraw.Draw(big).polygon([((w / 2 + r * cx) * ss, (h / 2 + r * cy) * ss) for cx, cy in _CORNERS], fill=255)
+    ImageDraw.Draw(big).polygon([((w / 2 + cx) * ss, (h / 2 + cy) * ss) for cx, cy in corners], fill=255)
     return big.resize((w, h), Image.Resampling.BOX), w, h
 
 
@@ -1580,17 +1699,22 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
            stamp_style: str = "drawn", names: bool = True, borders: bool = False, numbers: bool = True,
            compass: bool = True, pins: bool = False, pin_names: bool = True, project_id: str = "",
            players: bool = False, map_style: Optional[str] = None, preview: bool = False,
+           grid: str = "pointy", numbering: str = "ccrr",
            reading: Optional[Reading] = None) -> Tuple[Image.Image, Dict[str, Any]]:
     """Paint the hex map; returns the picture and what a VTT needs to know.
 
     ``project_id`` reads the region as that child map (its refined ground,
     lakes and rivers, and its pins); ``pins`` marks the map's pins, named
-    when ``pin_names``; ``players`` paints a players' copy (``Reading``). A
-    ``reading`` passed in brings its own child map and players' copy.
+    when ``pin_names``; ``players`` paints a players' copy (``Reading``).
+    ``grid`` lays pointy-top hexes, flat-top hexes or squares, numbered as
+    ``numbering`` says (world/hexcrawl.py). A ``reading`` passed in brings
+    its own child map, players' copy and grid.
     """
-    read = reading or Reading(world_dir, size_km, bounds, project_id=project_id, players=players)
-    shape = pixel_plan(read.columns, read.rows, PREVIEW_LONG_SIDE if preview else long_side,
-                       minimum=2 if preview else MIN_HEX_PX)
+    read = reading or Reading(world_dir, size_km, bounds, project_id=project_id, players=players,
+                              grid=grid, numbering=numbering)
+    layout = read.layout
+    shape = pixel_plan(read.sheet["columns"], read.sheet["rows"], PREVIEW_LONG_SIDE if preview else long_side,
+                       minimum=2 if preview else MIN_HEX_PX, grid=layout.grid)
     if not shape["ok"]:
         raise ValueError(shape["reason"])
     plan = look_plan(world_dir, stamp_style, map_style)
@@ -1603,17 +1727,23 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
     cells = read.sheet["hexes"]
     seed = read.seed
 
+    # Every position below is the reading's own (column, row); ``Layout``
+    # turns a flat-top sheet's back the right way round on the picture.
+    sides = layout.sides
+    offsets = layout.corners(hex_w)
+
     def centre(column: int, row: int) -> Tuple[float, float]:
-        return (margin + hex_w * (column + 0.5 * (row & 1)) + hex_w / 2.0, margin + radius + 1.5 * radius * row)
+        x, y = layout.centre(column, row, hex_w)
+        return margin + x, margin + y
 
     def corner(column: int, row: int, k: int) -> Tuple[float, float]:
         cx, cy = centre(column, row)
-        return cx + radius * _CORNERS[k % 6][0], cy + radius * _CORNERS[k % 6][1]
+        return cx + offsets[k % sides][0], cy + offsets[k % sides][1]
 
     # -- ground -----------------------------------------------------------
     tex_size = int(max(48, min(1024, math.ceil(radius * 4.2))))
     textures: Dict[Any, Image.Image] = {}
-    mask, mw, mh = _hex_mask(radius)
+    mask, mw, mh = _hex_mask(radius, layout)
 
     def texture(kind: str, ring: int) -> Image.Image:
         key = (kind, ring if kind == "sea" else 0)
@@ -1625,7 +1755,7 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
 
     rings = len(paint["rings"])
     for cell in cells:
-        column, row = cell["column"] - 1, cell["row"] - 1
+        column, row = read.key(cell)
         kind = cell["kind"]
         ring = min(int(read.sea_ring[row, column]), rings) - 1 if kind == "sea" else 0
         sheet = texture(kind, max(ring, 0))
@@ -1644,10 +1774,10 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
     border = _Ink(BORDER_INK, 200)
     line = max(1.0, hex_w * 0.03)
     for cell in cells:
-        column, row = cell["column"] - 1, cell["row"] - 1
-        outline.add([corner(column, row, k) for k in range(6)], line, closed=True, round_ends=False)
+        column, row = read.key(cell)
+        outline.add([corner(column, row, k) for k in range(sides)], line, closed=True, round_ends=False)
         is_land = bool(read.land[row, column])
-        for d, nc, nr in neighbours(column, row):
+        for d, nc, nr in layout.neighbours(column, row):
             if not read.inside(nc, nr):
                 continue
             other_land = bool(read.land[nr, nc])
@@ -1778,7 +1908,7 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
     icons: Dict[Tuple[str, int], Tuple[Image.Image, int, int]] = {}
     label_rows = []
     for cell in sorted(cells, key=lambda c: (c["row"], c["column"])):
-        column, row = cell["column"] - 1, cell["row"] - 1
+        column, row = read.key(cell)
         cx, cy = centre(column, row)
         place = read.places.get((column, row))
         rng = _rng(seed, STAMP_STREAM, column, row)
@@ -1844,10 +1974,11 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
     pin_size = max(6 if preview else 12, int(round(hex_w * 0.42)))
     markers: Dict[Tuple[int, int, int], Tuple[Image.Image, int, int]] = {}
     pin_rows = []
+    # The first cell's middle stands on the region's north-west corner.
+    x0, y0 = centre(0, 0)
     for pin in marked:
-        x = margin + hex_w / 2.0 + ((pin["lon"] - read.west) % 360) * read.km_per_degree * read.squeeze \
-            / read.size_km * hex_w
-        y = margin + radius + (read.north - pin["lat"]) * read.km_per_degree / read.size_km * hex_w
+        x = x0 + ((pin["lon"] - read.west) % 360) * read.km_per_degree * read.squeeze / read.size_km * hex_w
+        y = y0 + (read.north - pin["lat"]) * read.km_per_degree / read.size_km * hex_w
         if pin["colour"] not in markers:
             markers[pin["colour"]] = _pin_marker(pin_size, pin["colour"])
         sprite, ax, ay = markers[pin["colour"]]
@@ -1880,9 +2011,11 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
                       stroke_width=stroke, stroke_fill=(246, 240, 224))
     if numbers and hex_w >= 44:
         font = _font(hex_w * 0.13)
+        # Under a pointy-top hex's top corner, or a flat top edge.
+        lift = radius * (0.86 if layout.grid == "pointy" else 0.74)
         for cell in cells:
-            cx, cy = centre(cell["column"] - 1, cell["row"] - 1)
-            draw.text((cx, cy - radius * 0.86), cell["hex"], font=font, fill=(48, 42, 34), anchor="ma")
+            cx, cy = centre(*read.key(cell))
+            draw.text((cx, cy - lift), cell["hex"], font=font, fill=(48, 42, 34), anchor="ma")
 
     # -- furniture ----------------------------------------------------------
     width, height = image.size
@@ -1906,9 +2039,8 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
         meta["child_map"] = read.project.get("title") or ""
         meta["rivers_from"] = "refined child map" if read.refined is not None else "world river graph"
     if pins:
-        digits = len(cells[0]["hex"]) // 2 if cells else 2
         meta["pins"] = [{"name": pin["name"], "kind": pin["kind"],
-                         "hex": f"{pin['column'] + 1:0{digits}d}{pin['row'] + 1:0{digits}d}"} for pin in marked]
+                         "hex": cells[read.index[(pin["column"], pin["row"])]]["hex"]} for pin in marked]
     if read.players:
         meta["players_copy"] = PLAYERS_COPY
     return image, meta
@@ -1977,14 +2109,25 @@ def metadata(read: Reading, shape: Dict[str, Any], plan: Dict[str, Any]) -> Dict
     hex_w = shape["hex_px"]
     radius = hex_w / SQRT3
     region = read.sheet["region"]
+    grid = read.layout.grid
+    first = cell_centre(grid, 0, 0, hex_w)
+    if grid == "square":
+        lay = {"hex_height_px": hex_w, "hex_radius_px": round(hex_w / 2.0, 4), "row_spacing_px": hex_w,
+               "orientation": "square", "offset": "none"}
+    elif grid == "flat":
+        lay = {"hex_height_px": hex_w, "hex_radius_px": round(radius, 4),
+               "column_spacing_px": round(1.5 * radius, 4),
+               "orientation": "flat-top", "offset": "odd columns shifted half a hex south"}
+    else:
+        lay = {"hex_height_px": round(2 * radius, 4), "hex_radius_px": round(radius, 4),
+               "row_spacing_px": round(1.5 * radius, 4),
+               "orientation": "pointy-top", "offset": "odd rows shifted half a hex east"}
     return {
         "format": "CartoVox illustrated hex map",
         "width_px": shape["width"], "height_px": shape["height"],
-        "hex_width_px": hex_w, "hex_height_px": round(2 * radius, 4), "hex_radius_px": round(radius, 4),
-        "row_spacing_px": round(1.5 * radius, 4),
-        "orientation": "pointy-top", "offset": "odd rows shifted half a hex east",
-        "first_hex_centre_px": [shape["margin"] + hex_w / 2.0, round(shape["margin"] + radius, 4)],
-        "columns": read.columns, "rows": read.rows, "hexes": len(read.sheet["hexes"]),
+        "hex_width_px": hex_w, **lay, "grid": grid,
+        "first_hex_centre_px": [round(shape["margin"] + first[0], 4), round(shape["margin"] + first[1], 4)],
+        "columns": read.sheet["columns"], "rows": read.sheet["rows"], "hexes": len(read.sheet["hexes"]),
         "size_km": read.size_km, "size_mi": round(read.size_km / 1.609344, 3),
         "region": region, "middle_latitude": read.sheet["middle_latitude"],
         "map_look": plan["map_style"], "stamp_style": plan["appearance"]["stamp_style"],

@@ -59,6 +59,24 @@ def test_native_hex_centres_notes_and_background_share_the_grid(saved, monkeypat
     assert (saved / 'world_data.npz').read_bytes() == before
 
 
+@pytest.mark.parametrize('grid, foundry_type', [('flat', 4), ('square', 1)])
+def test_a_flat_top_or_square_hexcrawl_keeps_its_grid_in_foundry(saved, grid, foundry_type):
+    data, meta = vtt_maps.build(saved, 'foundry', 500, BOUNDS,
+                                options=dict(long_side=2048, compass=False, grid=grid, numbering='letters'))
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        prefix = next(name for name in archive.namelist() if name.endswith('/module.json')).split('/')[0]
+        scene = json.loads(archive.read(prefix + '/content.json'))['scenes'][0]['document']
+        sheet = json.loads(archive.read(prefix + '/hexes.json'))
+    assert scene['grid']['type'] == foundry_type and scene['grid']['size'] == meta['hex_width_px']
+    assert sheet['grid'] == grid and sheet['hexes'][0]['hex'] == 'A01'
+    rows = {row['hex']: row for row in sheet['hexes']}
+    for note in scene['notes']:
+        cell = rows[note['text']]
+        assert (note['x'], note['y']) == pytest.approx(
+            hex_map.cell_centre(grid, cell['column'] - 1, cell['row'] - 1, meta['hex_width_px']))
+    assert meta['first_hex_centre_px'] == pytest.approx(list(hex_map.cell_centre(grid, 0, 0, meta['hex_width_px'])))
+
+
 def test_universal_vtt_embeds_exact_image_and_exposes_hex_calibration_limits(saved):
     data, meta = bundle(saved, 'dd2vtt')
     with zipfile.ZipFile(io.BytesIO(data)) as archive:

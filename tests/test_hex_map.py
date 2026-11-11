@@ -281,11 +281,11 @@ def test_the_setup_sizes_the_picture_as_the_server_does():
     module = (Path(__file__).resolve().parents[1] / "web" / "map-exports.js").as_posix()
     cases = [(161, 118, 4096), (161, 118, 16384), (99, 91, 8192), (108, 116, 16384), (400, 300, 2048),
              (12, 9, 2048), (51, 26, 12288)]
-    for columns, rows, side in cases:
+    for (columns, rows, side), grid in [(case, grid) for case in cases for grid in ("pointy", "flat", "square")]:
         script = (f"const m=require({json.dumps(module)});"
-                  f"process.stdout.write(JSON.stringify(m.hexMapPlan({columns},{rows},{side})))")
+                  f"process.stdout.write(JSON.stringify(m.hexMapPlan({columns},{rows},{side},24,'{grid}')))")
         browser = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
-        server = hex_map.pixel_plan(columns, rows, side)
+        server = hex_map.pixel_plan(columns, rows, side, grid=grid)
         assert (browser["hex_px"], browser["width"], browser["height"], browser["ok"]) == \
             (server["hex_px"], server["width"], server["height"], server["ok"])
         assert browser["reason"] == server["reason"]
@@ -936,3 +936,49 @@ def test_the_routes_pass_the_players_copy_through(world, monkeypatch):
     assert "players_copy" not in stored({})
     meta = stored({"players": ["1"]})
     assert meta["players_copy"] and not {pin["name"] for pin in meta["pins"]} & {"Old Watchtower", "Ferry"}
+    # The sheet's grid goes through to the picture.
+    assert stored({"grid": ["flat"]})["orientation"] == "flat-top"
+
+
+@pytest.mark.parametrize("grid", ["flat", "square"])
+def test_a_flat_top_or_square_sheet_paints_in_its_own_grid(world, grid):
+    """The hexcrawl's grid carries into the picture: its cells are the
+    sheet's, numbered as the sheet numbers them, and rivers still step from
+    each cell to one beside it."""
+    read = hex_map.Reading(str(world), 300, REGION, grid=grid, numbering="letters")
+    sheet = hexcrawl.build(str(world), 300, REGION, grid=grid, numbering="letters")
+    assert [cell["hex"] for cell in read.sheet["hexes"]] == [cell["hex"] for cell in sheet["hexes"]]
+    rivers = read.rivers()
+    assert rivers
+    for river in rivers:
+        for a, b in zip(river["hexes"], river["hexes"][1:]):
+            assert read.layout.distance(a, b) == 1, (grid, a, b)
+    image, meta = hex_map.render(str(world), 300, REGION, long_side=2048, grid=grid, numbering="letters")
+    plan = hexcrawl.plan(6371.0, 300, REGION, grid)
+    shape = hex_map.pixel_plan(plan["columns"], plan["rows"], 2048, grid=grid)
+    assert image.size == (shape["width"], shape["height"])
+    assert meta["grid"] == grid and meta["orientation"] == {"flat": "flat-top", "square": "square"}[grid]
+    assert (meta["columns"], meta["rows"]) == (plan["columns"], plan["rows"])
+    # The first cell's middle is where the metadata says, on painted ground.
+    x, y = (int(round(v)) for v in meta["first_hex_centre_px"])
+    assert image.getpixel((x, y)) != hex_map.PAPER
+
+
+def test_square_lines_step_edge_to_edge():
+    layout = hex_map.Layout("square")
+    for a, b in (((0, 0), (5, 2)), ((3, 7), (0, 0)), ((2, 2), (2, 6)), ((1, 1), (1, 1))):
+        line = layout.line(a, b)
+        assert line[0] == a and line[-1] == b
+        assert all(layout.distance(p, q) == 1 for p, q in zip(line, line[1:]))
+    assert len(layout.neighbours(4, 4)) == 4
+    with pytest.raises(ValueError):
+        hex_map.Layout("triangle")
+
+
+def test_a_flat_top_picture_is_a_pointy_top_one_turned():
+    for columns, rows in ((20, 31), (7, 4)):
+        pointy = hex_map.pixel_plan(rows, columns, 4096)
+        flat = hex_map.pixel_plan(columns, rows, 4096, grid="flat")
+        assert (flat["width"], flat["height"], flat["hex_px"]) == (pointy["height"], pointy["width"], pointy["hex_px"])
+    assert hex_map.cell_centre("flat", 1, 0, 60) == pytest.approx((60 / math.sqrt(3) * 2.5, 60.0))
+    assert hex_map.cell_centre("square", 2, 3, 40) == (100.0, 140.0)

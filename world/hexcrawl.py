@@ -13,10 +13,10 @@ on every north-south line; away from it a hex is a few per cent narrower or
 wider on the ground. The export says so. Nothing is simulated or changed.
 
 A sheet can also be laid as flat-top hexes or as squares (``grid``), and
-numbered column then row ("0712") or by column letter ("G12"). A nested
+numbered column then row ("0712") or by column letter ("G12"). The
+illustrated hex map and the VTT bundles are laid the same way. A nested
 sheet reads every hex again at a finer size and keys each fine hex to the
-hex it lies in, so a 24-mile hex opens as its 6-mile hexes. The illustrated
-hex map and the VTT bundles stay pointy-top.
+hex it lies in, so a 24-mile hex opens as its 6-mile hexes.
 
 A child map refined on its own ground (world/regional_refinement.py) is read
 from its refinement instead of the world's cells: its biomes, land, heights,
@@ -395,7 +395,8 @@ COLUMNS = ("hex", "column", "row", "latitude", "longitude", "terrain", "land_sha
            "highest_m", "river", "lake", "coast", "realm", "settlements")
 
 
-def child_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str = "") -> Dict[str, Any]:
+def child_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str = "", *,
+                grid: str = "pointy", numbering: str = "ccrr") -> Dict[str, Any]:
     """An export sheet, read as its illustrated hex map reads it.
 
     A refined child map's hexes are its refinement's ground, lakes and town
@@ -404,7 +405,7 @@ def child_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str = "
     """
     from .hex_map import Reading
 
-    reading = Reading(world_dir, size_km, bounds, project_id=project_id)
+    reading = Reading(world_dir, size_km, bounds, project_id=project_id, grid=grid, numbering=numbering)
     sheet = {**reading.sheet, "hexes": [{key: cell[key] for key in COLUMNS} for cell in reading.sheet["hexes"]]}
     if project_id:
         sheet.update(child_map=str(reading.project.get("title") or ""),
@@ -430,15 +431,6 @@ def _direct_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str, 
     if project_id:
         sheet.update(child_map=title, read_from="refined child map" if refined is not None else "world")
     return sheet
-
-
-def renumber(sheet: Dict[str, Any], numbering: str) -> Dict[str, Any]:
-    """The same sheet numbered another way."""
-    if numbering == sheet.get("numbering", "ccrr"):
-        return sheet
-    digits = max(2, len(str(max(sheet["columns"], sheet["rows"]))))
-    hexes = [{**cell, "hex": label(cell["column"] - 1, cell["row"] - 1, digits, numbering)} for cell in sheet["hexes"]]
-    return {**sheet, "hexes": hexes, "numbering": numbering}
 
 
 def nested(world_dir: str, sheet: Mapping[str, Any], across: int, bounds: Any = None,
@@ -479,17 +471,14 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
             nest: int = 0) -> Tuple[bytes, Dict[str, Any]]:
     """A zip of hexes.csv, hexes.json, hexmap.svg and a note on how it was read.
 
-    With ``project_id`` the region is read as that child map
-    (``child_sheet``), so the sheet agrees with its illustrated hex map. A
-    flat-top or square sheet is laid straight from the cells. ``nest`` adds
-    nested.csv and a sheet per hex of its fine hexes (``nested``).
+    The sheet is read as its illustrated hex map reads it (``child_sheet``),
+    in the same grid, so the two agree; with ``project_id`` the region is
+    read as that child map. ``nest`` adds nested.csv and a sheet per hex of
+    its fine hexes (``nested``).
     """
     if grid not in GRIDS or numbering not in NUMBERINGS or nest not in NESTINGS:
         raise ValueError("Choose a grid, a numbering and a nesting the sheet offers")
-    if grid == "pointy":
-        sheet = renumber(child_sheet(world_dir, size_km, bounds, project_id), numbering)
-    else:
-        sheet = _direct_sheet(world_dir, size_km, bounds, project_id, grid, numbering)
+    sheet = child_sheet(world_dir, size_km, bounds, project_id, grid=grid, numbering=numbering)
     fine = nested(world_dir, sheet, nest, bounds, project_id) if nest else None
     table = io.StringIO()
     writer = csv.writer(table, lineterminator="\r\n")
@@ -522,9 +511,6 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
                  "settlements are read from the saved world. River flags mark the selected world river graph "
                  "paths drawn by the illustrated hex map, rather than every raw river cell. Without usable "
                  "graph paths, no rivers are drawn or flagged. Nothing was simulated.\n")
-    if sheet.get("rivers_from") == "cells":
-        note += ("This sheet is laid straight from the cells, so a hex is flagged for a river wherever a river "
-                 "cell lies in it. The illustrated hex map and the VTT bundles are drawn as pointy-top hexes.\n")
     # The keyed booklet: the author's notes on each hex and what the world
     # puts there (world/hex_key.py), and a copy safe to hand to players.
     from .hex_key import booklet, whats_here

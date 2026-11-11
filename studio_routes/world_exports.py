@@ -741,7 +741,8 @@ def get_vtt_map(world_id: str, world_dir: str, query: Query,
             stamp_style=_query_value(query, 'stamps', 'drawn'), names=query_flag(query, 'names', True),
             borders=query_flag(query, 'borders', False), numbers=query_flag(query, 'numbers', True),
             compass=query_flag(query, 'compass', True), pins=query_flag(query, 'pins', True),
-            pin_names=query_flag(query, 'pin_names', True), players=query_flag(query, 'players', False))
+            pin_names=query_flag(query, 'pin_names', True), players=query_flag(query, 'players', False),
+            grid=_query_value(query, 'grid', 'pointy'), numbering=_query_value(query, 'numbering', 'ccrr'))
         path, _meta = vtt_maps.export(world_dir, kind, float(_query_value(query, 'size_km', '100')), bounds,
             project_id=_query_value(query, 'project', ''), reference=query_flag(query, 'reference', False), options=options,
             world_material=query_flag(query, 'world_material', True), pin_mode=_query_value(query, 'pin_mode', 'sparse'))
@@ -815,6 +816,9 @@ def _hex_map(world_id: str, world_dir: str, query: Query, size: float,
         "project_id": _query_value(query, "project", ""),
         # A players' copy leaves out what player mode keeps from players.
         "players": query_flag(query, "players", False),
+        # The sheet's grid and numbers: the picture is laid as the sheet is.
+        "grid": _query_value(query, "grid", "pointy"),
+        "numbering": _query_value(query, "numbering", "ccrr"),
     }
     too_big = ("This hex map needs more memory than this computer has free. "
                "Choose a smaller size in pixels, or larger hexes.")

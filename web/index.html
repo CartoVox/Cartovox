@@ -8672,7 +8672,7 @@
             <label><span data-i18n="Pages across">Pages across</span><input id="hexcrawl-poster-across" type="number" min="1" max="20" step="1" value="2"></label>
             <label><span data-i18n="Pages down">Pages down</span><input id="hexcrawl-poster-down" type="number" min="1" max="20" step="1" value="2"></label>
           </div>
-          <div id="hexcrawl-sheet-options" class="atlas-pdf-fields">
+          <div id="hexcrawl-grid-options" class="atlas-pdf-fields">
             <label><span data-i18n="Grid">Grid</span><select id="hexcrawl-grid">
               <option value="pointy" selected data-i18n="Pointy-top hexes">Pointy-top hexes</option>
               <option value="flat" data-i18n="Flat-top hexes">Flat-top hexes</option>
@@ -8682,6 +8682,8 @@
               <option value="ccrr" selected data-i18n="Column then row (0712)">Column then row (0712)</option>
               <option value="letters" data-i18n="Column letter and row (G12)">Column letter and row (G12)</option>
             </select></label>
+          </div>
+          <div id="hexcrawl-sheet-options" class="atlas-pdf-fields">
             <label><span data-tip="Every hex read again at a finer size, keyed to the hex it lies in" data-i18n="Nested sheets">Nested sheets</span><select id="hexcrawl-nest">
               <option value="0" selected data-i18n="None">None</option>
               <option value="3" data-i18n="3 hexes across each hex">3 hexes across each hex</option>
@@ -8699,7 +8701,7 @@
               <option value="all">All (can overlap at whole-world fit)</option>
               <option value="none">None (keep notes in the library)</option>
             </select></label>
-            <p class="side-note" data-keep-note data-i18n="Foundry targets native odd-row hex grids. Atlas VTT imports maps and linked notes through its Obsidian Asset Manager. Atlas hex maps and regional references stay gridless, with scale notes included. Universal VTT needs grid calibration from the included metadata. Terrain supplies no walls or lights.">Foundry targets native odd-row hex grids. Atlas VTT imports maps and linked notes through its Obsidian Asset Manager. Atlas hex maps and regional references stay gridless, with scale notes included. Universal VTT needs grid calibration from the included metadata. Terrain supplies no walls or lights.</p>
+            <p class="side-note" data-keep-note data-i18n="Foundry gets its native grid as the sheet is laid: pointy-top or flat-top hexes, or squares. Atlas VTT imports maps and linked notes through its Obsidian Asset Manager. Atlas hex maps and regional references stay gridless, with scale notes included. Universal VTT needs grid calibration from the included metadata. Terrain supplies no walls or lights.">Foundry gets its native grid as the sheet is laid: pointy-top or flat-top hexes, or squares. Atlas VTT imports maps and linked notes through its Obsidian Asset Manager. Atlas hex maps and regional references stay gridless, with scale notes included. Universal VTT needs grid calibration from the included metadata. Terrain supplies no walls or lights.</p>
           </div>
           <div id="hexcrawl-illustrated" class="hexmap-options" hidden>
             <div class="atlas-pdf-fields">

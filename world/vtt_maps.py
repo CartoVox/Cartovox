@@ -26,6 +26,8 @@ MAX_NOTES = 20_000
 HEX_NOTE_TARGET = 2000
 MAX_MAP_PINS = 128
 MAX_LONG_SIDE = 8192
+#: Foundry's CONST.GRID_TYPES for each hexcrawl grid (SQUARE, HEXODDR, HEXODDQ).
+FOUNDRY_GRID_TYPES = {'square': 1, 'pointy': 2, 'flat': 4}
 
 
 def _world_stamp(root):
@@ -155,16 +157,19 @@ def _hexes(root, size_km, bounds, options, kind):
     if long_side not in hex_map.LONG_SIDES or long_side > MAX_LONG_SIDE:
         raise ValueError('VTT bundles support 2K, 4K or 8K pictures')
     cfg = _json(root, 'world_config.json', {})
-    layout = hexcrawl.plan(float(cfg.get('radius_km') or 6371), size_km, bounds)
+    # The hexcrawl's own grid: pointy-top or flat-top hexes, or squares.
+    grid = options.get('grid', 'pointy')
+    layout = hexcrawl.plan(float(cfg.get('radius_km') or 6371), size_km, bounds, grid)
     if not layout['within_limit']:
         raise ValueError('Choose larger hexes or a smaller region: exports support at most 100,000 hexes')
     shape = hex_map.pixel_plan(layout['columns'], layout['rows'], long_side,
-                               minimum=50 if kind == 'foundry' else hex_map.MIN_HEX_PX)
+                               minimum=50 if kind == 'foundry' else hex_map.MIN_HEX_PX, grid=grid)
     native_pixels = (shape['width'] - 2*shape['margin']) * (shape['height'] - 2*shape['margin'])
     if not shape['ok'] or native_pixels > MAX_PIXELS:
         raise ValueError(shape['reason'] or 'VTT maps support at most 32 million pixels; choose a smaller picture')
     reading = hex_map.Reading(str(root), size_km, bounds, project_id=options.get('project_id', ''),
-                              players=bool(options.get('players')))
+                              players=bool(options.get('players')), grid=grid,
+                              numbering=options.get('numbering', 'ccrr'))
     image, meta = hex_map.render(str(root), size_km, bounds, reading=reading, **options)
     # Each hex's notes name the pins the picture marks in it: on a players'
     # copy only the ones players may see.
@@ -179,8 +184,9 @@ def _hexes(root, size_km, bounds, options, kind):
     # with native grid (0,0). No background shifts or guessed offsets.
     margin = shape['margin']
     image = image.crop((margin, margin, image.width - margin, image.height - margin))
+    first = hex_map.cell_centre(grid, 0, 0, meta['hex_width_px'])
     meta.update(width_px=image.width, height_px=image.height, source='illustrated hexcrawl',
-                first_hex_centre_px=[meta['hex_width_px'] / 2, meta['hex_radius_px']], paper_margin_removed_px=margin)
+                first_hex_centre_px=[round(first[0], 4), round(first[1], 4)], paper_margin_removed_px=margin)
     stream = io.BytesIO(); image.save(stream, format='PNG')
     journals, pins = [], []
     if kind in ('foundry', 'atlas'):
@@ -204,9 +210,7 @@ def _hexes(root, size_km, bounds, options, kind):
             title = group[0]['hex'] + (' – ' + group[-1]['hex'] if len(group) > 1 else ' · ' + group[0]['terrain'])
             journals.append(_journal(key, title, ''.join(bodies)))
             for cell in group:
-                column, row = cell['column'] - 1, cell['row'] - 1
-                x = (column + .5 * (row & 1) + .5) * meta['hex_width_px']
-                y = (row * 1.5 + 1) * meta['hex_radius_px']
+                x, y = hex_map.cell_centre(grid, cell['column'] - 1, cell['row'] - 1, meta['hex_width_px'])
                 if x < image.width and y < image.height:
                     pins.append(dict(key='hex:' + cell['hex'], journal=key, text=cell['hex'], x=x, y=y,
                                      priority=0 if cell.get('settlements') or cell.get('pins') else 5))
@@ -287,9 +291,11 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
                 'reference' if reference else size_km]
     module_id = 'cartovox-map-' + hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
     density = 100 if reference else meta['hex_width_px']
+    grid = None if reference else meta.get('grid', 'pointy')
     meta.update(source_revision=manifest.get('active_revision'), name=name, native_qualification='pending',
                 scale_note=('Geographic reference: disable the consumer grid; no metric distance is assigned.' if reference else
-                            'Hex size is flat-side to flat-side, correct at the middle latitude; east-west ground scale changes with latitude.'),
+                            ('Square size is side to side' if grid == 'square' else 'Hex size is flat-side to flat-side')
+                            + ', correct at the middle latitude; east-west ground scale changes with latitude.'),
                 wall_note='No walls, doors or lights are inferred from terrain, coasts, rivers or realm borders.')
     if kind == 'atlas':
         from . import atlas_vtt
@@ -331,14 +337,21 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
     if kind == 'dd2vtt':
         files['map.dd2vtt'] = json.dumps(uvtt(image, meta['width_px'], meta['height_px'], density, meta)).encode()
         files['pins.json'] = json.dumps(dict(journals=journals, pins=pins), ensure_ascii=False).encode()
+        laid = ('a square grid of the stated size and distance' if grid == 'square' else
+                'flat-top hexes, odd columns shifted south' if grid == 'flat' else
+                'pointy-top hexes, odd rows shifted east')
         instructions = ('Import map.dd2vtt through a Universal VTT importer. The embedded image equals map.png. '
             'UVTT cannot declare hex orientation, gridless mode or kilometre distance: use grid.json to configure '
-            'pointy-top, odd rows shifted east, hex width and distance in the consumer; disable its square grid. '
+            f'{laid}, the cell width and distance in the consumer'
+            + ('. ' if grid == 'square' else '; disable its square grid. ') +
             'For a regional reference, use gridless mode. pins.json is a reference; UVTT does not import journals/pins. ')
     else:
         scene_id = hashlib.sha256((module_id + ':map').encode()).hexdigest()[:16]
+        # Foundry's grid types: 1 square, 2 hexagonal rows with odd rows
+        # shifted (pointy-top), 4 hexagonal columns with odd columns shifted
+        # (flat-top). Its size is a hex's flat side to flat side.
         grid = dict(type=0, size=100, distance=1, units='px') if reference else dict(
-            type=2, size=meta['hex_width_px'], distance=size_km, units='km', alpha=0)
+            type=FOUNDRY_GRID_TYPES[grid], size=meta['hex_width_px'], distance=size_km, units='km', alpha=0)
         document = dict(_id=scene_id, name=name, width=meta['width_px'], height=meta['height_px'], padding=0,
             background={'src':f'modules/{module_id}/map.png'}, grid=grid, active=False, navigation=False,
             tokenVision=False, fog={'exploration':False}, ownership={'default':0}, walls=[], lights=[],

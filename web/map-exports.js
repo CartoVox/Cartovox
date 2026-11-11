@@ -163,15 +163,18 @@
        match them. The arithmetic runs in the same order so both round alike. */
     const HEX_MAP_MIN_PX = 24;
     const HEX_MAP_MAX_PIXELS = 180000000;
-    function hexMapPlan(columns, rows, longSide, minimum = HEX_MAP_MIN_PX) {
+    function hexMapPlan(columns, rows, longSide, minimum = HEX_MAP_MIN_PX, grid = 'pointy') {
       const side = Number(longSide);
       const margin = Math.round(side * 0.02);
       const room = side - 2 * margin;
-      const across = columns + 0.5;
-      const down = (2 + 1.5 * (rows - 1)) / Math.sqrt(3);
+      // A flat-top sheet is a pointy-top one turned; squares fill a plain grid.
+      if (grid === 'flat') [columns, rows] = [rows, columns];
+      const across = grid === 'square' ? columns : columns + 0.5;
+      const down = grid === 'square' ? rows : (2 + 1.5 * (rows - 1)) / Math.sqrt(3);
       const hexPx = Math.floor(room / Math.max(across, down));
-      const width = Math.ceil(hexPx * across) + 2 * margin;
-      const height = Math.ceil(hexPx * down) + 2 * margin;
+      let width = Math.ceil(hexPx * across) + 2 * margin;
+      let height = Math.ceil(hexPx * down) + 2 * margin;
+      if (grid === 'flat') [width, height] = [height, width];
       let reason = '';
       if (hexPx < minimum) {
         reason = `Each hex would be ${hexPx} px across, too small to paint; choose a larger picture, larger hexes or a smaller region (at least ${minimum} px a hex).`;
@@ -1469,20 +1472,23 @@
         const region = hexRegion();
         const sheet = node('hexcrawl-format')?.value === 'sheet';
         if (node('hexcrawl-sheet-options')) node('hexcrawl-sheet-options').hidden = !sheet;
+        // The grid and numbering lay every hexcrawl download but a gridless reference.
+        if (node('hexcrawl-grid-options')) node('hexcrawl-grid-options').hidden = hexReference();
+        const grid = node('hexcrawl-grid')?.value || 'pointy';
         if (node('hexcrawl-poster-options')) {
           node('hexcrawl-poster-options').hidden = node('hexcrawl-format')?.value !== 'poster';
           const fit = node('hexcrawl-poster-scale')?.value === 'fit';
           for (const id of ['hexcrawl-poster-across', 'hexcrawl-poster-down']) node(id).disabled = !fit;
         }
         const plan = hexPlan(world.planet_radius_km || world.summary?.planet?.radius_km,
-          node('hexcrawl-size')?.value, region, sheet ? node('hexcrawl-grid')?.value || 'pointy' : 'pointy');
+          node('hexcrawl-size')?.value, region, grid);
         // A nested sheet reads every hex again, nest × nest finer.
         const nest = sheet ? Number(node('hexcrawl-nest')?.value || 0) : 0;
         if (nest && !plan.error) plan.within_limit = plan.within_limit && plan.hexes * nest * nest <= MAX_HEXES;
         const illustrated = hexIllustrated();
         const picture = illustrated && !plan.error
           ? hexMapPlan(plan.columns, plan.rows, node('hexcrawl-pixels')?.value || 4096,
-            node('hexcrawl-format')?.value === 'foundry' ? 50 : HEX_MAP_MIN_PX) : null;
+            node('hexcrawl-format')?.value === 'foundry' ? 50 : HEX_MAP_MIN_PX, grid) : null;
         if (picture && hexVtt()) {
           picture.width -= 2 * picture.margin;
           picture.height -= 2 * picture.margin;
@@ -1513,7 +1519,7 @@
               + (plan.within_limit && node('hexcrawl-region')?.value === 'view' && !region ? ' Zoom in for a smaller region.' : '');
           if (picture && plan.within_limit) {
             text += picture.ok
-              ? ` Picture ${picture.width.toLocaleString('en-US')} × ${picture.height.toLocaleString('en-US')} px; set a VTT's hex grid to ${picture.hex_px} px (pointy-top, odd rows shifted east).`
+              ? ` Picture ${picture.width.toLocaleString('en-US')} × ${picture.height.toLocaleString('en-US')} px; set a VTT's ${grid === 'square' ? 'square grid' : 'hex grid'} to ${picture.hex_px} px (${grid === 'square' ? 'squares' : grid === 'flat' ? 'flat-top, odd columns shifted south' : 'pointy-top, odd rows shifted east'}).`
               : ` ${picture.reason}`;
           }
           if (['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) && !reference) {
@@ -1541,10 +1547,11 @@
         const size = encodeURIComponent(node('hexcrawl-size').value);
         let query = `size_km=${size}`
           + (region ? `&north=${region.north}&south=${region.south}&west=${region.west}&east=${region.east}` : '');
+        // Every download and the preview are laid in the sheet's grid and numbers.
+        query += `&grid=${encodeURIComponent(node('hexcrawl-grid')?.value || 'pointy')}`
+          + `&numbering=${encodeURIComponent(node('hexcrawl-numbering')?.value || 'ccrr')}`;
         if (node('hexcrawl-format')?.value === 'sheet' && !preview) {
-          query += `&grid=${encodeURIComponent(node('hexcrawl-grid')?.value || 'pointy')}`
-            + `&numbering=${encodeURIComponent(node('hexcrawl-numbering')?.value || 'ccrr')}`
-            + `&nest=${encodeURIComponent(node('hexcrawl-nest')?.value || '0')}`;
+          query += `&nest=${encodeURIComponent(node('hexcrawl-nest')?.value || '0')}`;
         }
         if (hexIllustrated()) {
           const flag = id => (node(id)?.checked ? '1' : '0');
@@ -1658,7 +1665,7 @@
           column = Number(text.slice(0, text.length / 2)); row = Number(text.slice(text.length / 2));
         } else return null;
         if (!(column >= 1 && row >= 1)) return null;
-        const grid = node('hexcrawl-format')?.value === 'sheet' ? node('hexcrawl-grid')?.value || 'pointy' : 'pointy';
+        const grid = node('hexcrawl-grid')?.value || 'pointy';
         return `${grid}:${String(Number(node('hexcrawl-size')?.value))}:${column}:${row}`;
       }
       async function loadHexKey() {
