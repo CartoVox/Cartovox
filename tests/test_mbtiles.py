@@ -62,3 +62,27 @@ def test_an_unknown_sheet_is_refused(tmp_path):
     with pytest.raises(ValueError):
         mbtiles.build(str(_world(tmp_path)), str(tmp_path / "x.mbtiles"), "political")
     assert not (tmp_path / "x.mbtiles").exists()
+
+
+def test_the_tile_folders_hold_the_same_tiles_counted_from_the_north(tmp_path):
+    import json
+    import zipfile
+    world = _world(tmp_path)
+    mbtiles.build(str(world), str(tmp_path / "w.mbtiles"))
+    result = mbtiles.build_xyz(str(world), str(tmp_path / "w.zip"), world_name="Dulbar")
+    assert result["max_zoom"] == 2 and result["tiles"] == 21
+    with zipfile.ZipFile(tmp_path / "w.zip") as archive:
+        names = set(archive.namelist())
+        tiles = {name for name in names if name.startswith("tiles/")}
+        assert len(tiles) == 21 and "tiles/2/3/3.jpg" in tiles
+        meta = json.loads(archive.read("tiles.json"))
+        assert meta["scheme"] == "xyz" and meta["tiles"] == ["tiles/{z}/{x}/{y}.jpg"]
+        assert meta["maxzoom"] == 2 and "Dulbar" in meta["name"]
+        assert "{z}/{x}/{y}.jpg" in archive.read("README.txt").decode("utf-8")
+        # XYZ (0, 0) at zoom 1 is the north-west quarter, the MBTiles' TMS row 1,
+        # byte for byte.
+        with sqlite3.connect(tmp_path / "w.mbtiles") as db:
+            for zoom, column, row in ((1, 0, 0), (1, 1, 1), (2, 3, 0)):
+                stored = db.execute("SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? "
+                                    "AND tile_row=?", (zoom, column, 2 ** zoom - 1 - row)).fetchone()[0]
+                assert archive.read(f"tiles/{zoom}/{column}/{row}.jpg") == stored

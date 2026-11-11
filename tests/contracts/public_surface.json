@@ -602,6 +602,7 @@
     "id:btn-dl-vector-zip": "a",
     "id:btn-dl-view-svg": "a",
     "id:btn-dl-waterman": "a",
+    "id:btn-dl-xyz-tiles": "a",
     "id:btn-dock-collapse": "button",
     "id:btn-dock-details": "button",
     "id:btn-dock-dismiss": "button",

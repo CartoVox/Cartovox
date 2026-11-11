@@ -770,6 +770,34 @@ def get_mbtiles(world_id: str, world_dir: str, query: Query,
                         content_type="application/x-sqlite3")
 
 
+def get_xyz_tiles(world_id: str, world_dir: str, query: Query,
+                  _params: Mapping[str, str]) -> RouteResponse:
+    """The MBTiles pyramid as a zip of {z}/{x}/{y}.jpg folders, for web maps."""
+    import tempfile
+    from world.mbtiles import build_xyz
+    source = _query_value(query, "source", "relief")
+    manifest = load_manifest(world_dir) or {}
+    radius = None
+    try:
+        with open(os.path.join(world_dir, "world_summary.json"), encoding="utf-8") as stream:
+            radius = float(((json.load(stream).get("planet") or {}).get("radius_km")) or 0) or None
+    except (OSError, ValueError, TypeError):
+        radius = None
+    directory = os.path.join(world_dir, "exports")
+    try:
+        os.makedirs(directory, exist_ok=True)
+        # Each request its own zip, removed once sent.
+        descriptor, target = tempfile.mkstemp(prefix=".xyz-tiles-", suffix=".zip", dir=directory)
+        os.close(descriptor)
+        build_xyz(world_dir, target, source, str(manifest.get("name") or world_id), radius)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(Text("Could not build the tiles: {error}", error=str(exc))), 400)
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_{source}_tiles.zip",
+                        content_type="application/zip", remove_after=True)
+
+
 def get_vtt_map(world_id: str, world_dir: str, query: Query,
                 _params: Mapping[str, str]) -> RouteResponse:
     from world import vtt_maps
@@ -1266,6 +1294,7 @@ WORLD_EXPORT_ROUTES = (
     _world_route("/api/worlds/{world_id}/export/reader-packet", "export/reader-packet",
                  get_reader_packet),
     _world_route("/api/worlds/{world_id}/export/mbtiles", "export/mbtiles", get_mbtiles),
+    _world_route("/api/worlds/{world_id}/export/xyz-tiles", "export/xyz-tiles", get_xyz_tiles),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf", "export/atlas_pdf",
                  get_pdf_atlas),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf/plan",

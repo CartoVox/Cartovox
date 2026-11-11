@@ -394,6 +394,7 @@
         listen(node('btn-dl-interactive'), 'click', exportInteractive);
         listen(node('btn-dl-foundry-module'), 'click', exportFoundryModule);
         listen(node('btn-dl-mbtiles'), 'click', exportTiles);
+        listen(node('btn-dl-xyz-tiles'), 'click', exportTileFolders);
         listen(node('btn-dl-map-pack'), 'click', exportMapPack);
         listen(node('btn-dl-stl'), 'click', event => exportTerrainMesh(event, 'stl'));
         listen(node('btn-dl-obj'), 'click', event => exportTerrainMesh(event, 'obj'));
@@ -1888,6 +1889,19 @@
         if (worldId) {
           exportWork('the map tiles',
             () => openExternal(`/api/worlds/${worldId}/export/mbtiles?source=relief`, '_blank'));
+        }
+      }
+
+      /* The same tiles as {z}/{x}/{y}.jpg folders in a zip, for a web map
+         or a static host (world/mbtiles.py build_xyz). */
+      function exportTileFolders(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'Map tiles need a saved world',
+          'Open or generate a committed world before exporting it.');
+        if (worldId) {
+          exportWork('the map tiles',
+            () => openExternal(`/api/worlds/${worldId}/export/xyz-tiles?source=relief`, '_blank'));
         }
       }
 
