@@ -547,7 +547,7 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
     if check_saved_ground and not any(row["code"] in ("replay", "nothing") for row in blockers):
         reason = saved_ground_reason(world_dir, stored)
         if reason:
-            block("saved_ground", reason)
+            block("updated" if isinstance(reason, Text) else "saved_ground", reason)
 
     report = {
         "schema_version": 1,
@@ -578,9 +578,18 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
 
 
 def saved_ground_reason(world_dir: str, stored: Mapping[str, Any]) -> str:
-    """Why the saved ground cannot carry a local rebuild; empty when it can."""
-    from .stage_checkpoint import would_resume_terrain
+    """Why the saved ground cannot carry a local rebuild; empty when it can.
+
+    Ground another version of CartoVox made differently is said once, as
+    what it is and what happens next (a ``Text``); every other reason is the
+    saved ground's own.
+    """
+    from .stage_checkpoint import GROUND_CODE_REASON, would_resume_terrain
     ok, reason = would_resume_terrain(world_dir, stored)
-    if not ok:
-        return f"the saved ground cannot be read back: {reason}"
-    return ""
+    if ok:
+        return ""
+    if reason == GROUND_CODE_REASON:
+        return Text("this version of CartoVox makes the ground differently from the one "
+                    "that saved this world's, so this rebuild solves the whole world once; "
+                    "edits after it rebuild only the area they reach")
+    return f"the saved ground cannot be read back: {reason}"

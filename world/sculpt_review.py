@@ -181,6 +181,6 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
             # Only a full re-simulation reaches the ground: made by another
             # generator, the same seed gives different continents
             # (world/build_stamp.py). The editor puts this first.
-            "generator": (None if resumes or at_peoples
+            "generator": (None if resumes or at_peoples or local_share is not None
                           else world_generator_notice(world_dir)),
             "recovery": "The current revision keeps its recorded inputs. A new revision is saved after a successful rebuild; restoring an earlier revision also rebuilds the world."}

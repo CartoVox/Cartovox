@@ -1136,7 +1136,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
              f"the peoples ({reason}); the ground is the one it stood on")
         try:
             return _publish_world(ctx, _simulate_peoples(ctx, terrain))
-        except stage_checkpoint.CheckpointMiss as exc:
+        except (stage_checkpoint.CheckpointMiss, AttributeError) as exc:
+            if not _ground_fell_short(exc, terrain):
+                raise
             stage_checkpoint.discard(out_dir)
             step(f"  the saved ground did not hold {exc}; simulating the whole world")
             ctx.build_kind = "rebuild"
@@ -1144,11 +1146,15 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         from . import climate_rebuild
         step("  only the planet's rainfall or temperature, or a disc's warm ring, changed "
              "since the last rebuild, so this one keeps the terrain and starts at the climate")
+        saved_climate_ground = climate_ground
         try:
             ground = climate_rebuild.rebuild_ground(ctx, climate_ground)
             climate_ground = None
             stats = _publish_world(ctx, _simulate_peoples(ctx, _hold_terrain(ctx, ground)))
-        except (climate_rebuild.ClimateRebuildUnavailable, stage_checkpoint.CheckpointMiss) as exc:
+        except (climate_rebuild.ClimateRebuildUnavailable, stage_checkpoint.CheckpointMiss,
+                AttributeError) as exc:
+            if not _ground_fell_short(exc, saved_climate_ground):
+                raise
             stage_checkpoint.discard(out_dir)
             step(f"  the terrain could not be kept ({exc}); simulating the whole world")
             ctx.build_kind = "rebuild"
@@ -1167,13 +1173,17 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         reach = report.get("share_of_world", report["share_of_land"])
         step(f"  the edit reaches {local_share_text(reach)} of the world, so this "
              "rebuild solves that area again and keeps the rest of the world as it was")
+        saved = None
         try:
             # The ground read back and worn again is the bar's first phase:
             # on a Full world it is half a minute the bar used to sit at 0%.
             prog.enter("sculpt", "reading the saved ground back")
             saved = local_rebuild.saved_ground(ctx, stored_overrides)
             ground = local_rebuild.rebuild_ground(ctx, saved, influence)
-        except (local_rebuild.LocalUnavailable, stage_checkpoint.CheckpointMiss) as exc:
+        except (local_rebuild.LocalUnavailable, stage_checkpoint.CheckpointMiss,
+                AttributeError) as exc:
+            if not _ground_fell_short(exc, saved):
+                raise
             step(f"  a local rebuild was not possible ({exc}); simulating the whole world")
             ctx.build_kind = "rebuild"
         else:
@@ -1186,7 +1196,16 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             # The area the edit reached, final once the ground is solved:
             # plates framed away from it are kept (``_render_plates``).
             ctx.local_influence = influence
-            stats = _publish_world(ctx, _simulate_peoples(ctx, _hold_terrain(ctx, ground)))
+            try:
+                stats = _publish_world(ctx, _simulate_peoples(ctx, _hold_terrain(ctx, ground)))
+            except AttributeError as exc:
+                if not _ground_fell_short(exc, saved):
+                    raise
+                stage_checkpoint.discard(out_dir)
+                step(f"  the saved ground did not hold {exc}; simulating the whole world")
+                ctx.build_kind = "rebuild"
+                ctx.held_peoples = ctx.local_influence = None
+                return _publish_world(ctx, _simulate_world(ctx))
             # Told to the Studio, not saved: the summary's ``local_rebuild``
             # gathers every local solve since the last full rebuild. The
             # finish message gives the area as solved beside the review's.
@@ -1298,6 +1317,39 @@ def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     :func:`_publish_world`.
     """
     return _simulate_peoples(ctx, _hold_terrain(ctx, _simulate_terrain(ctx)))
+
+
+def _kept_stamp(ctx: SimpleNamespace) -> Optional[Dict[str, Any]]:
+    """The build stamp a local rebuild leaves on a world an older generator made.
+
+    A local rebuild keeps the ground, and away from the edit the towns, roads
+    and realms, as the build that made them left them, so it does not stamp
+    the world as this generator's own: Update to this version
+    (world/version_update.py) still offers to bring the rest up to date.
+    None (stamp it as this build) for every other rebuild.
+    """
+    if getattr(ctx, "local_influence", None) is None:
+        return None
+    from .build_stamp import GENERATOR_EPOCH, STAMP_FIELD, read_stamp
+    saved = read_json(os.path.join(ctx.out_dir, "world_config.json"), {}) or {}
+    stamp = read_stamp(saved)
+    if stamp is None or stamp["generator_epoch"] >= GENERATOR_EPOCH:
+        return None
+    return dict(saved[STAMP_FIELD])
+
+
+def _ground_fell_short(exc: BaseException, ground: Any) -> bool:
+    """Whether a rebuild on saved ground should start again from tectonics.
+
+    Every refusal of the saved ground does (a part the checkpoint left out, a
+    local or climate rebuild that cannot carry the edit). A missing attribute
+    does only on ground another build saved, whose stage objects this build's
+    code may read differently (world/stage_checkpoint.py ``other_build``);
+    anywhere else it is a fault and is raised.
+    """
+    if isinstance(exc, AttributeError):
+        return bool(getattr(ground, "other_build", False))
+    return True
 
 
 def _hold_terrain(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleNamespace:
@@ -3375,7 +3427,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         stats["acceleration"] = acceleration
     if cfg.save_json:
         atomic_write_json(f"{o}/world_summary.json", stats)
-    write_world_config(o, cfg, **(ctx.local_paths or {}))
+    write_world_config(o, cfg, stamp=_kept_stamp(ctx), **(ctx.local_paths or {}))
     # What each place makes is read from the finished world: the species
     # ranges from its archive, the worked deposits from its archive, summary,
     # roads and features. Only now are all of them written, so the markets

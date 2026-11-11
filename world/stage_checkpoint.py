@@ -52,6 +52,17 @@ use. Experimental Metal cannot qualify reuse because its float32 kernels are
 chosen by local precision/speed checks rather than bitwise CPU equivalence.
 Old opaque identities are never translated into compatible byte keys.
 
+The saved ground of an installed build is the one exception
+(:func:`_ground_code_fingerprint`). Every update changes the executable, so
+binding its bytes refused every local rebuild after every update until one
+whole rebuild, whether or not the update touched the ground. An installed
+build binds the ground's generator epoch instead (world/build_stamp.py
+``ground_epoch``): the project bumps the epoch whenever the same seed and
+settings stop making the same ground, and an epoch counts as the ground's
+unless it is listed as one that left the ground alone, so a forgotten listing
+costs a whole rebuild, never a stale one. A source checkout, where ground code
+changes between commits without an epoch, keeps the byte identity.
+
 **Safety.** The checkpoint is a pickle, so it is signed with a secret kept
 outside every world folder (:func:`_secret`) and refused unless the signature
 matches: a world folder shared or imported from elsewhere cannot bring a
@@ -494,6 +505,38 @@ def _grid_code_fingerprint(grid: Any = None) -> str:
     if getattr(grid, "gpu_backend", "cpu") != "cpu":
         return "unqualified-bytes-v2:" + secrets.token_hex(16)
     return _code_fingerprint()
+
+
+def _ground_code_fingerprint(grid: Any = None) -> str:
+    """The code part of the saved ground's key.
+
+    A source checkout binds the code's bytes (:func:`_grid_code_fingerprint`).
+    An installed build binds the ground's generator epoch and the runtime it
+    runs on: Python, NumPy, SciPy and whether the native transport kernel and
+    allocator are in use, but not their bytes, which every build links anew.
+    The kernel reproduces the NumPy reference bit for bit
+    (world/transport_kernel.py) and an allocator moves no number. The
+    processor rules are the source checkout's: Metal never qualifies.
+    """
+    if not getattr(sys, "frozen", False):
+        return _grid_code_fingerprint(grid)
+    from .build_stamp import ground_epoch
+    from .gpu_acceleration import choice
+    runtime = _process_execution_identity()
+    native = _native_execution_identity()
+    if (getattr(grid, "gpu_backend", "cpu") != "cpu" or choice() != "cpu"
+            or native != runtime[-1]):
+        return "unqualified-bytes-v2:" + secrets.token_hex(16)
+    transport_enabled, _transport, allocator_wanted, _allocator = native
+    runtime = runtime[:-1] + (bool(transport_enabled), bool(allocator_wanted))
+    return (f"ground-epoch-v1:{ground_epoch()}:runtime-v1:"
+            + _digest_bytes(_canonical(runtime).encode()))
+
+
+def _build_identity() -> Dict[str, Any]:
+    """The build that saves a checkpoint, as its world stamp names it."""
+    from .build_stamp import current_stamp
+    return current_stamp()
 
 
 def _clear_code_identity() -> None:
@@ -1764,13 +1807,43 @@ def _recipe_digest(world_dir: str,
     return _digest_bytes(_canonical(recipe).encode())
 
 
+def _field_default(cls: type, name: str) -> Any:
+    for item in dataclasses.fields(cls):
+        if item.name == name:
+            if item.default is not dataclasses.MISSING:
+                return item.default
+            if item.default_factory is not dataclasses.MISSING:
+                return item.default_factory()
+    return dataclasses.MISSING
+
+
+def _terrain_config_digest(cfg: Any, saved_fields: Optional[Iterable[str]] = None) -> str:
+    """The ground's settings as a digest.
+
+    ``saved_fields`` are the settings the saved ground's build knew. A setting
+    added since is left out while it stands at its default: the ground was
+    made without it, and a new setting's default changes nothing (one that
+    did would have moved the ground's epoch, world/build_stamp.py). Set to
+    anything else it is part of the digest, and a setting the saved build
+    knew that is gone changes the digest too.
+    """
+    config = _terrain_config(cfg)
+    if saved_fields is not None:
+        known = set(saved_fields)
+        config = {key: value for key, value in config.items()
+                  if key in known or value != _field_default(type(cfg), key)}
+    return _digest_bytes(_canonical(config).encode())
+
+
 def terrain_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
-                   protection: Any = "ctx", previous_summary: Any = None) -> Dict[str, Any]:
+                   protection: Any = "ctx", previous_summary: Any = None,
+                   saved_fields: Optional[Iterable[str]] = None) -> Dict[str, Any]:
     """Everything the ground reads, as digests, for one rebuild.
 
     :func:`head_inputs` without what only the peoples read: the Peoples
     settings, the realm roster, the drawn towns and borders, the peoples'
-    edits and where each town stood.
+    edits and where each town stood. ``saved_fields``: the settings the saved
+    ground's build knew (:func:`_terrain_config_digest`).
     """
     cfg = ctx.cfg if cfg is None else cfg
     overrides = ctx.overrides_data if overrides is None else overrides
@@ -1778,9 +1851,9 @@ def terrain_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = No
     previous_summary = ctx.previous_summary if previous_summary is None else previous_summary
     return {
         "schema": SCHEMA_VERSION,
-        "code": _grid_code_fingerprint(getattr(ctx, "grid", None)),
+        "code": _ground_code_fingerprint(getattr(ctx, "grid", None)),
         "seed": int(ctx.seed),
-        "config": _digest_bytes(_canonical(_terrain_config(cfg)).encode()),
+        "config": _terrain_config_digest(cfg, saved_fields),
         "climate": _digest_bytes(_canonical(_climate_config(cfg)).encode()),
         "edits": _digest_bytes(_canonical(terrain_edits(overrides)).encode()),
         "protection": _protection_digest(protection),
@@ -1791,9 +1864,13 @@ def terrain_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = No
     }
 
 
+#: Why saved ground made by another build of CartoVox is not read back, as
+#: the rebuild review and log say it (world/edit_influence.py).
+GROUND_CODE_REASON = "this version of CartoVox makes the ground differently from the one that saved it"
+
 #: How a changed input of the ground is named in the rebuild's log.
 _TERRAIN_REASONS = dict(
-    _REASONS, edits="a terrain, river, lake or biome edit changed",
+    _REASONS, code=GROUND_CODE_REASON, edits="a terrain, river, lake or biome edit changed",
     config="a setting the ground reads changed",
     climate="the planet's rainfall or temperature, or a disc's warm ring, changed",
     files="the world brief's climate zones or the import recipe changed")
@@ -1922,6 +1999,10 @@ def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, *,
         "written_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "buffers": specs,
         "outputs": _terrain_outputs(out_dir),
+        # The settings this build knew, so a later one that adds a setting
+        # still reads this ground while the setting stands at its default.
+        "config_fields": sorted(_terrain_config(ctx.cfg)),
+        "made_with": _build_identity(),
     }
     data = _zip_members(meta, held.state, stored)
     secret = _secret(create=True)
@@ -2008,10 +2089,14 @@ def _open_terrain(ctx: SimpleNamespace, *, allowed: Tuple[str, ...] = ()
     if meta.get("schema_version") != SCHEMA_VERSION:
         archive.close()
         return None, {}, _TERRAIN_REASONS["schema"]
-    components = terrain_inputs(ctx)
+    components = terrain_inputs(ctx, saved_fields=meta.get("config_fields"))
     if _key(components) != meta.get("key"):
         changed = [key for key in _changed(meta.get("components") or {}, components)
                    if key not in allowed]
+        if "code" in changed:
+            # Another build's ground: that is the reason, said once, not
+            # beside the settings a new build reads differently.
+            changed = ["code"]
         if changed or not allowed:
             archive.close()
             return None, {}, ("; ".join(_TERRAIN_REASONS.get(key, key) for key in changed)
@@ -2108,6 +2193,10 @@ def _resume_terrain(ctx: SimpleNamespace, *, allowed: Tuple[str, ...] = ()
     terrain = SimpleNamespace(**state)
     terrain.resumed = True
     terrain.kept = None
+    # Saved by another build on the same ground epoch: its stage objects may
+    # lack what this build's code reads of them (world/override.py then
+    # rebuilds the whole world rather than fail).
+    terrain.other_build = meta.get("made_with") != _build_identity()
     return terrain, ""
 
 

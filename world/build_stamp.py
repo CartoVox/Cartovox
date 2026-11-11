@@ -15,8 +15,9 @@ on every new world and every rebuild -- and the app says so, before an edit
 is applied, when the running generator differs.
 
 The stamp is provenance, not configuration: ``load_saved_config`` skips it,
-and the stage checkpoints key on the configuration's fields (and on the app
-version in their own code fingerprint), so writing it invalidates nothing.
+and the stage checkpoints key on the configuration's fields (and on the code
+in their own fingerprint; an installed build's saved ground on the ground's
+epoch, :func:`ground_epoch`), so writing it invalidates nothing.
 """
 from __future__ import annotations
 
@@ -86,7 +87,8 @@ STAMP_FIELD = "made_with"
 #: stamp counts as epoch 0: it was made before Delta V4, and its rows start
 #: at Delta V3, the oldest change still worth naming.
 #:
-#: Bump GENERATOR_EPOCH and add a row here together.
+#: Bump GENERATOR_EPOCH and add a row here together; a change that leaves the
+#: World map's ground as it was also joins :data:`GROUND_KEEPING_EPOCHS`.
 GENERATOR_CHANGES = (
     (1, "Delta V3",
      "Continents sit nearer the poles and polar summers are warmer, "
@@ -489,6 +491,28 @@ GENERATOR_CHANGES = (
     (149, "Delta V16",
      "Generated lore rounds its approximate figures and names five market goods, counting the rest."),
 )
+
+#: The epochs whose change left the World map's ground as it was: its
+#: terrain, climate, ice, water, biomes, resources, natural regions and
+#: aquifers, everything the saved ground (``terrain.ckpt``,
+#: world/stage_checkpoint.py) holds. Changes to continent and region maps,
+#: towns, names and lore belong here. When in doubt, leave an epoch out: an
+#: installed build reads saved ground another build made only when no epoch
+#: outside this set lies between them (:func:`ground_epoch`), so an update
+#: keeps a world's local rebuilds unless it changed how the ground is made.
+GROUND_KEEPING_EPOCHS = frozenset({
+    126, 130, 131,  # continent and region rivers
+    134,  # town sites inside their cells
+    140, 141, 142, 143, 144, 145, 147, 148,  # continent and region water and coasts
+    146, 149,  # division names, lore figures
+})
+
+
+def ground_epoch(epoch: Optional[int] = None) -> int:
+    """The newest epoch up to ``epoch`` (this build's) that changed the World map's ground."""
+    epoch = GENERATOR_EPOCH if epoch is None else epoch
+    return max((since for since in range(1, int(epoch) + 1)
+                if since not in GROUND_KEEPING_EPOCHS), default=0)
 
 
 def epoch_of(saved_config: Any) -> int:

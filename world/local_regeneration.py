@@ -297,6 +297,7 @@ FULL_REBUILD_TITLES = {
     "glacial_history": "The ground was worn by the ice age",
     "too_large": "The edit reaches too much of the land",
     "saved_ground": "The saved ground cannot be read back",
+    "updated": "CartoVox was updated",
     "unmeasured": "The edit's reach could not be measured",
 }
 

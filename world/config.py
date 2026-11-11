@@ -1574,7 +1574,8 @@ _NON_FIELD_KEYS = {SCHEMA_VERSION_FIELD, BUILD_STAMP_FIELD}
 _SAVED_WORLD_FILLS = {"terrain_sea_level_auto": False}
 
 
-def write_world_config(world_dir: str, cfg: "PlanetConfig", **replacements) -> dict:
+def write_world_config(world_dir: str, cfg: "PlanetConfig", *, stamp: "dict | None" = None,
+                       **replacements) -> dict:
     """Write `world_config.json`: every field, stamped with this schema.
 
     Every path that finishes a world goes through here — a new build, a
@@ -1587,7 +1588,8 @@ def write_world_config(world_dir: str, cfg: "PlanetConfig", **replacements) -> d
     The file also records the build that wrote it (``made_with``: app
     version, release name and generator epoch), so a later build can say,
     before it rebuilds the world, that its generator is not the one that
-    made it (world/build_stamp.py).
+    made it (world/build_stamp.py). ``stamp`` keeps another one: a local
+    rebuild leaves an older generator's stamp on the ground it kept.
     """
     from .build_stamp import current_stamp
     from .manifest import atomic_write_json
@@ -1595,7 +1597,7 @@ def write_world_config(world_dir: str, cfg: "PlanetConfig", **replacements) -> d
     record = {item.name: getattr(cfg, item.name) for item in fields(cfg)}
     record.update(replacements)
     record[SCHEMA_VERSION_FIELD] = CONFIG_SCHEMA_VERSION
-    record[BUILD_STAMP_FIELD] = current_stamp()
+    record[BUILD_STAMP_FIELD] = current_stamp() if stamp is None else dict(stamp)
     atomic_write_json(os.path.join(world_dir, "world_config.json"), record)
     return record
 
