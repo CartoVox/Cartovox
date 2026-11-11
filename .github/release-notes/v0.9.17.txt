@@ -655,6 +655,10 @@ This note grows as the work lands.
   the whole planet's rivers, so it is painted on the World map, and the
   change reaches the finer maps like any other world edit.
 - An island moved out to sea on a region now stands where you set it down.
+- An island you move on a region map now leaves open sea where it stood. In
+  Delta V15 an islet lifted off a steep coast could leave a hill of new land
+  at its old place on the region's coarser view, which then came back on the
+  detailed map too.
 
 ## Render Studio
 
