@@ -13,7 +13,7 @@ import {planTown} from './cartovox-settlement-town.js';
 import {planSite,firstRadius} from './cartovox-settlement-site.js';
 import {validateWaterSystem} from './cartovox-settlement-water.js';
 import {partitionPathByPolygons,pathLength,trimLooseLane} from './cartovox-settlement-paths.js';
-import {convexHull,area,centroid,pointInRing,distToSegment,insetVariable,UniformGrid} from './cartovox-settlement-geom.js';
+import {convexHull,area,centroid,orientedBox,pointInRing,distToSegment,insetVariable,UniformGrid} from './cartovox-settlement-geom.js';
 import {streams,hash32 as rngHash} from './cartovox-settlement-rng.js';
 import {simplifyLine,simplifyRing,traceLoops,loopArea} from './cartovox-city-footprint.js';
 import {planSeed,chooseArchetype} from './cartovox-settlement-plan.js';
@@ -631,6 +631,96 @@ function farmsteads(town,seed){
  return out;
 }
 
+/* Towns up to this size have their coaching inns and market house laid by marketTown. */
+const MARKET_TOWN_MAX=30000;
+/* The streets a coaching inn stands on: the town's high streets and its roads in. */
+const INN_STREETS=new Set(['main','spoke','approach','bridge-street']);
+/* The quarters whose house plots an inn may take: the town's own houses, not a manor's. */
+const INN_WARDS=new Set(['townhouse','residential','craft','docks']);
+
+/**
+ * A market town's coaching inns and its market house. The inns stand on the high street
+ * where the roads come in and by the market: each takes a house plot on it, its front
+ * range across the plot's frontage with the carriage way through it, and a stable range
+ * down one side of the long yard behind. The market house, an open hall on posts with a
+ * room over it, stands at one end of the market place. Replaces the houses the inns take
+ * (in place) and returns the market house ({kind}); the market house houses no one.
+ */
+function marketTown(town,streets,{seed,population}){
+ const out=[];
+ const lots=new Map(town.lots.map(l=>[l.id,l]));
+ const market=town.blocks.find(b=>b.ward==='market');
+ const middle=market?market.centroid:[0,0];
+ // Where the roads come into the town: the inner ends of its roads in.
+ const entries=streets.filter(s=>s.role==='approach').map(s=>{
+  const a=s.points[0],z=s.points.at(-1);
+  return Det.hypot(a[0]-middle[0],a[1]-middle[1])<Det.hypot(z[0]-middle[0],z[1]-middle[1])?a:z;
+ });
+ const homes=town.buildings.filter(b=>{
+  const lot=lots.get(b.lot);
+  if(!lot?.frontage||b.church||b.kind||b.castle||!INN_WARDS.has(b.ward))return false;
+  const street=lot.frontage.street;
+  return street.cls>=CLASS.TOWN&&(INN_STREETS.has(street.role)||street.cls>=CLASS.MAIN&&street.role!=='quay');
+ });
+ const count=Math.max(1,Math.min(5,Math.round(population/1500)));
+ const inns=[];
+ for(const target of [middle,...entries]){
+  if(inns.length>=count)break;
+  // The nearest house on the high street with the room behind it for the yard.
+  const near=homes.map(b=>{const c=centroid(b.ring);return {b,c,d:Det.hypot(c[0]-target[0],c[1]-target[1])};})
+   .filter(x=>x.d<=160&&!x.b.kind&&!inns.some(inn=>Det.hypot(inn.c[0]-x.c[0],inn.c[1]-x.c[1])<70)).sort((p,q)=>p.d-q.d);
+  for(const {b,c} of near){
+   const inn=innOn(b,lots.get(b.lot),seed);
+   if(!inn)continue;
+   Object.assign(b,inn);
+   inns.push({c});
+   break;
+  }
+ }
+ // The market house at one end of the market place, along its length.
+ if(market&&market.area>=900){
+  const box=market.box||orientedBox(market.ring),u=box.axis,v=[-u[1],u[0]];
+  const w=Math.min(22,box.long*.3),d=Math.min(9,box.short*.3);
+  for(const along of [.28,-.28,.15,-.15]){
+   const c=[box.centre[0]+u[0]*box.long*along,box.centre[1]+u[1]*box.long*along],ring=frameRect(c,u,v,w,d);
+   if(w<10||!ring.every(p=>pointInRing(p,market.ring)))continue;
+   out.push({ring,ranges:[{cx:c[0],cy:c[1],w,d}],roof:'hip',ward:'market',lot:null,angle:Det.atan2(u[1],u[0]),area:w*d,frontage:false,kind:'hall'});
+   break;
+  }
+ }
+ return out;
+}
+
+/* A house on a high street plot rebuilt as a coaching inn (the fields to assign to it),
+   or null where the plot has no room for its yard. */
+function innOn(house,lot,seed){
+ if(!lot)return null;
+ const rnd=random((seed^Math.imul((lot.id>>>0)+7,0x85ebca6b))>>>0);
+ const u=[Det.cos(house.angle),Det.sin(house.angle)],h=centroid(house.ring),l=centroid(lot.ring);
+ let v=[-u[1],u[0]];
+ if((l[0]-lot.frontage.mid[0])*v[0]+(l[1]-lot.frontage.mid[1])*v[1]<0)v=[-v[0],-v[1]];
+ // The house's own frontage: its extent along the street and its front wall.
+ let u0=Infinity,u1=-Infinity,v0=Infinity;
+ for(const p of house.ring){const du=(p[0]-h[0])*u[0]+(p[1]-h[1])*u[1],dv=(p[0]-h[0])*v[0]+(p[1]-h[1])*v[1];u0=Math.min(u0,du);u1=Math.max(u1,du);v0=Math.min(v0,dv);}
+ const width=u1-u0;
+ if(width<7)return null;
+ const at=(du,dv)=>[h[0]+u[0]*du+v[0]*dv,h[1]+u[1]*du+v[1]*dv];
+ const front=Math.min(11,Math.max(8,width*.6)),side=Math.min(6,width*.42),flip=rnd()<.5;
+ // The stable range down the yard's far side, as long as the plot allows.
+ for(const length of [30,24,18,13,9]){
+  const s0=flip?u0:u1-side,s1=flip?u0+side:u1;
+  const local=[[u0,v0],[u1,v0],[u1,v0+front],...(flip?[[s1,v0+front],[s1,v0+front+length],[s0,v0+front+length]]
+   :[[s1,v0+front+length],[s0,v0+front+length],[s0,v0+front]]),[u0,v0+front]];
+  const ring=local.map(([du,dv])=>at(du,dv));
+  if(!ring.every(p=>pointInRing(p,lot.ring)||lot.ring.some((q,j)=>distToSegment(p,q,lot.ring[(j+1)%lot.ring.length])<.6)))continue;
+  const fc=at((u0+u1)/2,v0+front/2),sc=at((s0+s1)/2,v0+front+length/2);
+  return {ring,ranges:[{cx:fc[0],cy:fc[1],w:width,d:front},{cx:sc[0],cy:sc[1],w:side,d:length}],roof:'gable',area:width*front+side*length,kind:'inn'};
+ }
+ // A plot too shallow for a stable range: the house itself, if it is broad enough to have
+ // a carriage way through it, is the inn, its yard behind it.
+ return width>=9?{kind:'inn'}:null;
+}
+
 export function fillDistrict(spec){
  if(spec.network)return fillNetwork(spec);
  if(spec.boundary)return fillBounded(spec);
@@ -693,6 +783,8 @@ export function fillDistrict(spec){
   :(town.site?.bodies||[]).filter(body=>body.kind==='river'&&body.ring?.length>=3).map(body=>body.ring),wet,streets,dry:['desert','steppe'].includes(recipe.settlement.biome)}):[];
  // The farmhouses' barns and byres round their yards: they house no one.
  if(village)town.buildings.push(...farmsteads(town,recipe.seed>>>0));
+ // A market town's coaching inns on its high street, and its market house.
+ else if(recipe.settlement.population<=MARKET_TOWN_MAX)town.buildings.push(...marketTown(town,streets,{seed:recipe.seed>>>0,population:recipe.settlement.population}));
  // A village within a day's ride of its faith's seat has its abbey by it, and a lane
  // from the abbey's gate to the village.
  let abbey=null;

@@ -37,7 +37,7 @@ export const SHEET_PALETTES=Object.keys(PALETTES);
    BUILDINGS knows these). A kind it has no word for is a house. */
 const BUILDING_KIND={house:'house',church:'temple',abbey:'temple',stall:'house',hall:'hall',works:'forge',warehouse:'granary',
  keep:'keep',tower:'tower',gatehouse:'gatehouse',chapel:'chapel',kitchen:'kitchen',stable:'stable',barracks:'barracks',
- granary:'granary',forge:'forge',smithy:'forge',temple:'temple',market:'market',mill:'mill',windmill:'windmill',watermill:'watermill'};
+ granary:'granary',forge:'forge',smithy:'forge',temple:'temple',market:'market',mill:'mill',windmill:'windmill',watermill:'watermill',inn:'inn'};
 /* Open blocks, as the settlement maker lays them: the market place, the green, gardens. */
 const OPEN_WARD={market:{kind:'market',role:'market-place'},green:{kind:'meadow',role:'village-green'},garden:{kind:'field',asset:'orchard',role:'town-garden'}};
 const WATER_KIND={sea:'coast',lake:'lake',river:'river',canal:'canal',pond:'pond'};

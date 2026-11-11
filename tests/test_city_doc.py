@@ -65,10 +65,14 @@ const recipe=recipeFor(6000,{json.dumps(extra)});
 const filled=fill.fillDistrict({{district:'d1',seed:recipe.seed,recipe,boundary:null,pattern:'auto'}});
 const town=planTown(recipe,fill.townOptions(recipe));
 const chunk=filled.chunk;
+// A market town's fill adds its market house after the town's own buildings, and
+// rebuilds a house or two on the high street as its coaching inns.
+const kinds=chunk.enums['buildings.kind'],inn=i=>kinds[chunk.buildings.kind[i]]==='inn';
 for(const [cls,list] of [['blocks',town.blocks],['lots',town.lots],['buildings',town.buildings]]){{
- assert.equal(chunk[cls].count,list.length,cls);
+ assert.equal(chunk[cls].count,list.length+(cls==='buildings'?1:0),cls);
  let worst=0;
  list.forEach((item,i)=>{{
+  if(cls==='buildings'&&inn(i))return;
   const ring=doc.ringOf(chunk,cls,i);
   assert.equal(ring.length,item.ring.length);
   ring.forEach((p,k)=>{{worst=Math.max(worst,Math.abs(p[0]-item.ring[k][0]),Math.abs(p[1]-item.ring[k][1]));}});
@@ -77,6 +81,7 @@ for(const [cls,list] of [['blocks',town.blocks],['lots',town.lots],['buildings',
 }}
 const wards=chunk.enums['blocks.ward'];
 town.blocks.forEach((b,i)=>assert.equal(wards[chunk.blocks.ward[i]],b.ward));
+assert.equal(kinds[chunk.buildings.kind[town.buildings.length]],'hall');
 out({{bridges:filled.bridges.length,water:filled.water.length,town_bridges:(town.bridges||[]).length}});
 """)
     assert result['bridges'] == result['town_bridges']
