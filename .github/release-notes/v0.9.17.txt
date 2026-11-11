@@ -1688,6 +1688,13 @@ This note grows as the work lands.
 - Read has a Read aloud button: your computer's own voice reads the book
   from the first paragraph on screen, marking each paragraph as it goes, so
   you can proof by ear. Click any paragraph to carry on from there.
+- Writing a faith in Describe everything now starts with a Name box. A faith
+  the world only asked about ("Faith question for …") opens with the box
+  empty; the name you type replaces the question wherever the world used it,
+  and emptying the box never clears a name.
+- Words still waiting to be saved in Describe everything are saved when you
+  close the CartoVox window, close the browser tab or leave the page,
+  instead of being lost if you closed it before the next save.
 
 ## Campaigns and the tabletop
 
@@ -2190,6 +2197,10 @@ This note grows as the work lands.
   away from the edit are taken from the last build instead of being laid
   again. On a Quick world without an atlas a small stroke now rebuilds in
   about 30 seconds instead of 36, with exactly the same result.
+- Saving lore is faster: an edit on a Sketch world saves in about 1.2
+  seconds instead of about 2, because a save no longer rewrites files whose
+  words did not change and no longer redraws city plans when no name on them
+  changed.
 
 ## Saving, updating and the Library
 
@@ -2264,6 +2275,12 @@ This note grows as the work lands.
   divisions stay with them when a rebuild or a finer-detail upgrade
   renumbers their seat towns; if a seat town is gone, what you wrote waits
   in the naming review to be given to another town's province.
+- Lore edits no longer fill the disk. Saves made a few minutes apart are
+  kept as one restore point (it holds what you wrote at each save, so
+  Earlier versions still lists them), and of older automatic lore edits
+  CartoVox keeps the newest twenty and then one per day. Checkpoints you
+  named, builds and restores are always kept. Thirty edits on a Sketch world
+  used to add about 450 MB to the world; they now add about 16 MB.
 
 ## Settings and the app
 
