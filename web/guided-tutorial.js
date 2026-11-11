@@ -13,7 +13,9 @@
    doing anything, and closing keeps the place, so Help and the command
    palette offer "Resume the tutorial" until the last step is done. Show me is
    the guided path: it opens the workspace, the menu or the panel the control
-   lives in and scrolls to it.
+   lives in, shows it for now if Tools shown is holding it back, and scrolls
+   to it. When the step is over it folds back what it opened, unless the
+   reader went on to use it.
 
    Each step says how it knows it is done by reading what the app already
    shows -- the brief's text, the open map view, the inspector, a rebuild
@@ -322,7 +324,7 @@
           needsWorld: true,
           /* The map dock keeps Render Studio in its Tools menu. */
           targets: ['#btn-open-render', '#map-tools-menu > summary'],
-          prepare: probe => probe.setOpen('#map-tools-menu', true),
+          prepare: probe => probe.unfold('#map-tools-menu'),
           done: probe => probe.open('#render-studio'),
         },
         {
@@ -334,7 +336,7 @@
           /* Render Studio opens on its Look tab, where the recipe is. */
           targets: ['#render-recipe', '#render-task-look', '#render-studio'],
           prepare: probe => {
-            probe.setOpen('#render-studio', true);
+            probe.unfold('#render-studio');
             if (!probe.visible('#render-recipe')) probe.click('#render-task-look');
           },
           done: probe => probe.changed('#render-recipe') || probe.clicked('#btn-render-save-recipe'),
@@ -347,7 +349,7 @@
           needsWorld: true,
           targets: ['#render-layers', '#render-task-layers', '#render-studio'],
           prepare: probe => {
-            probe.setOpen('#render-studio', true);
+            probe.unfold('#render-studio');
             if (!probe.visible('#render-layers')) probe.click('#render-task-layers');
           },
           done: probe => probe.changed('#render-layers') || probe.clicked('[data-furniture-handle]'),
@@ -418,6 +420,14 @@
          step's selectors. */
       let clicks = [];
       let changes = [];
+      /* What Show me unfolded for this step, so the step can fold it back
+         when it is over: a closed menu or group ({ details }), a place whose
+         "More" entry Tools shown was holding shut ({ scope }), a control
+         Essentials hides outright ({ held }). */
+      let folds = [];
+      /* True while the card presses a control itself, so its own clicks
+         are not taken for the reader's. */
+      let acting = false;
       let initialized = false;
 
       function node(id) { return doc.getElementById?.(id) || null; }
@@ -438,6 +448,17 @@
         return rows.some(element => {
           try { return Boolean(element?.closest?.(selector)); } catch (_error) { return false; }
         });
+      }
+
+      function quietly(action) {
+        acting = true;
+        try { return action(); } finally { acting = false; }
+      }
+
+      function openDetails(element) {
+        if (!element || element.tagName !== 'DETAILS' || element.open) return;
+        element.open = true;
+        folds.push({ details: element });
       }
 
       const probe = Object.freeze({
@@ -465,16 +486,17 @@
         },
         clicked: selector => matches(clicks, selector),
         changed: selector => matches(changes, selector),
-        click: selector => query(selector)?.click?.(),
+        click: selector => quietly(() => query(selector)?.click?.()),
         /* The World map's Export menu, opened by its own button so it
            closes the way it always does. */
         openExport: () => {
-          if (node('export-dropdown-menu')?.classList?.contains('hidden')) node('btn-export-dropdown')?.click?.();
+          if (node('export-dropdown-menu')?.classList?.contains('hidden')) {
+            quietly(() => node('btn-export-dropdown')?.click?.());
+          }
         },
-        setOpen: (selector, value) => {
-          const element = query(selector);
-          if (element && 'open' in element) element.open = value;
-        },
+        /* Opened here, a menu or panel is folded again with the step
+           unless the reader used it. */
+        unfold: selector => openDetails(query(selector)),
       });
 
       function step() { return tutorial?.steps[index] || null; }
@@ -525,7 +547,30 @@
         onProgress(readProgress(storage));
       }
 
+      function depthOpen(scope) {
+        return String(node('app')?.dataset?.depthOpen || '').split(/\s+/).includes(scope);
+      }
+
+      /* Put back what Show me unfolded for the step that is ending. What the
+         reader clicked or changed inside since is theirs now and stays as
+         they left it; so does anything they folded again themselves. */
+      function foldBack() {
+        const used = [...clicks, ...changes];
+        const inside = element => used.some(row => Boolean(element?.contains?.(row)));
+        for (const fold of folds.splice(0).reverse()) {
+          if (fold.details) {
+            if (fold.details.open && !inside(fold.details)) fold.details.open = false;
+          } else if (fold.held) {
+            if (!inside(fold.held)) fold.held.setAttribute('data-depth', 'advanced');
+          } else if (fold.scope && depthOpen(fold.scope)
+                     && !matches(used, `[data-depth-scope="${fold.scope}"], [data-depth-more="${fold.scope}"]`)) {
+            quietly(() => query(`[data-depth-more="${fold.scope}"]`)?.click?.());
+          }
+        }
+      }
+
       function begin() {
+        foldBack();
         clicks = [];
         changes = [];
         const current = step();
@@ -616,6 +661,7 @@
       function advance() {
         if (index >= tutorial.steps.length - 1) {
           finished = true;
+          foldBack();
           outline(null);
           save();
           render();
@@ -665,6 +711,7 @@
       function close() {
         open = false;
         stopTimer();
+        foldBack();
         outline(null);
         render();
       }
@@ -699,6 +746,31 @@
         }, 0);
       }
 
+      /* A control Tools shown is holding back at Essentials. Where its place
+         has a "More" entry, that entry is pressed, as the reader would, so
+         the place shows what it holds for now; a control Essentials hides
+         outright is shown on its own. Neither changes the depth
+         (surface-depth.js), and the step folds both back. */
+      function showHeldBack(element) {
+        if (node('app')?.dataset?.surface !== 'essentials') return;
+        const scope = element.closest?.('[data-depth-scope]')?.getAttribute?.('data-depth-scope');
+        // The map library filters its own list and draws its own entry.
+        if (scope && scope !== 'maps' && !depthOpen(scope)) {
+          const more = query(`[data-depth-more="${scope}"]`);
+          if (more) {
+            quietly(() => more.click?.());
+            folds.push({ scope });
+          }
+        }
+        const outright = '[data-depth="advanced"]:not([data-depth-scope])';
+        let held = element.closest?.(outright);
+        while (held && !folds.some(fold => fold.held === held)) {
+          held.removeAttribute('data-depth');
+          folds.push({ held });
+          held = element.closest?.(outright);
+        }
+      }
+
       function reveal() {
         let element = null;
         for (const selector of targetsOf(step())) {
@@ -707,8 +779,9 @@
         }
         if (!element) return;
         win.AtlasCreateWorkspaceController?.revealStageOf?.(element);
+        showHeldBack(element);
         for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-          if (parent.tagName === 'DETAILS' && !parent.open) parent.open = true;
+          openDetails(parent);
           if (parent.tagName === 'MAIN' || parent.id === 'app') break;
         }
         /* Only a control that is on screen is outlined; one still behind a
@@ -741,7 +814,7 @@
         });
         /* Captured, so a control that stops its own click is still seen. */
         const record = rows => event => {
-          if (!open || card?.contains?.(event.target)) return;
+          if (!open || acting || card?.contains?.(event.target)) return;
           rows().push(event.target);
           if (rows().length > 40) rows().shift();
           later(tick, 0);

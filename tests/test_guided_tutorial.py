@@ -245,6 +245,74 @@ def test_show_me_does_not_animate_the_scroll_when_motion_is_reduced():
     assert out["scrolled"]["behavior"] == "auto"
 
 
+def test_show_me_unfolds_a_menu_and_the_step_folds_it_back_unless_it_was_used():
+    out = _run("""
+      state.activeWorldId = 'w1';
+      const menu = element(['#write-book-menu'], { attributes: {} });
+      menu.tagName = 'DETAILS';
+      const outline = element(['#manuscript-outline-toggle']);
+      outline.parentElement = menu;
+      menu.contains = target => target === outline;
+      tutorial.start('novelist', 2);
+      tutorial.showMe();
+      out.opened = menu.open;
+      tutorial.skip();
+      out.foldedBack = menu.open;
+      tutorial.back();
+      tutorial.showMe();
+      document.fire('click', { target: outline });
+      tutorial.skip();
+      out.kept = menu.open;
+    """)
+    assert out["opened"] is True
+    assert out["foldedBack"] is False
+    # The reader used it, so it is theirs to close.
+    assert out["kept"] is True
+
+
+def test_show_me_shows_what_essentials_holds_back_and_puts_it_back_after():
+    out = _run("""
+      state.activeWorldId = 'w1';
+      const app = element(['#app']);
+      app.dataset.surface = 'essentials';
+      const tool = element(['#btn-open-render', '[data-depth-scope]', '[data-depth-scope="tools"]'],
+                           { attributes: { 'data-depth-scope': 'tools' } });
+      const more = element(['[data-depth-more="tools"]']);
+      more.click = () => {
+        app.dataset.depthOpen = app.dataset.depthOpen ? '' : 'tools';
+        document.fire('click', { target: more });
+      };
+      tutorial.start('map-maker', 0);
+      tutorial.showMe();
+      out.shown = app.dataset.depthOpen;
+      // The card's own press of More is not the reader's click.
+      out.counted = tutorial.probe().clicked('[data-depth-more="tools"]');
+      tutorial.skip();
+      out.heldAgain = app.dataset.depthOpen;
+
+      tutorial.back();
+      tutorial.showMe();
+      document.fire('click', { target: tool });
+      tutorial.skip();
+      out.keptForUse = app.dataset.depthOpen;
+
+      // A control Essentials hides outright, with no More entry.
+      app.dataset.depthOpen = '';
+      const hidden = '[data-depth="advanced"]:not([data-depth-scope])';
+      const picker = element(['#render-recipe', hidden], { attributes: { 'data-depth': 'advanced' } });
+      tutorial.showMe();
+      out.unmarked = picker.getAttribute('data-depth');
+      tutorial.close();
+      out.marked = picker.getAttribute('data-depth');
+    """)
+    assert out["shown"] == "tools"
+    assert out["counted"] is False
+    assert out["heldAgain"] == ""
+    assert out["keptForUse"] == "tools"
+    assert out["unmarked"] is None
+    assert out["marked"] == "advanced"
+
+
 def test_clicks_on_the_steps_own_controls_finish_it():
     out = _run("""
       state.activeWorldId = 'w1';
