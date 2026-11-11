@@ -186,6 +186,27 @@ BATTLE_SYMBOLS = {
     "standing_stone": {"label": "Standing stone", "group": "outdoors", "look": {"cells": 1, "fill": "#9a968c", "height_ft": 8},
                        "paths": [path([[-.5, -.85], [.35, -.95], [.6, .2], [.3, .9], [-.4, .85], [-.65, .1]], True, True),
                                  path([[-.2, -.5], [.1, 0]])]},
+    "pine_canopy": {"label": "Pine from above", "group": "outdoors", "look": {"cells": 2.4, "fill": "#5c7444", "height_ft": 30},
+                    "paths": [path(_star(.95, .72, 12), True, True), path(_star(.55, .38, 8), True), _ring(.08, 8)]},
+    "palm_canopy": {"label": "Palm from above", "group": "outdoors", "look": {"cells": 2.4, "fill": "#7d9a4e", "height_ft": 20},
+                    "paths": [*[path([[0, 0], [round(math.cos(a - .22) * .55, 6), round(math.sin(a - .22) * .55, 6)],
+                                      [round(math.cos(a) * .95, 6), round(math.sin(a) * .95, 6)],
+                                      [round(math.cos(a + .22) * .55, 6), round(math.sin(a + .22) * .55, 6)]], True, True)
+                                for a in [i * math.tau / 7 for i in range(7)]], _ring(.12, 10)]},
+    "dead_canopy": {"label": "Bare tree from above", "group": "outdoors", "look": {"cells": 2.2, "fill": "#7d6f5c", "height_ft": 15},
+                    "paths": [*[path([[0, 0], [round(math.cos(a) * .6, 6), round(math.sin(a) * .6, 6)],
+                                      [round(math.cos(a - .35) * .95, 6), round(math.sin(a - .35) * .95, 6)]]) for a in
+                                [i * math.tau / 5 + .3 for i in range(5)]],
+                              *[path([[round(math.cos(a) * .6, 6), round(math.sin(a) * .6, 6)],
+                                      [round(math.cos(a + .3) * .9, 6), round(math.sin(a + .3) * .9, 6)]]) for a in
+                                [i * math.tau / 5 + .3 for i in range(5)]], _ring(.14, 10)]},
+    "house_roof": {"label": "House from above", "group": "outdoors", "look": {"cells": 3, "fill": "#a7613f", "height_ft": 15},
+                   "paths": [_box(-1, -.66, 1, .66), path([[-.6, 0], [.6, 0]]), path([[-1, -.66], [-.6, 0], [-1, .66]]),
+                             path([[1, -.66], [.6, 0], [1, .66]])]},
+    "well": {"label": "Well", "group": "outdoors", "look": {"cells": 1.4, "fill": "#9a9488", "height_ft": 3},
+             "paths": [path(_oval(0, 0, .9, .9, 28), True, True), _ring(.55, 24), path([[-.9, 0], [.9, 0]])]},
+    "market_stall": {"label": "Market stall", "group": "outdoors", "look": {"cells": 2, "fill": "#c9a13b", "height_ft": 8},
+                     "paths": [_box(-1, -.6, 1, .6), *[path([[x, -.6], [x, .6]]) for x in (-.6, -.2, .2, .6)]]},
 }
 SYMBOLS.update(BATTLE_SYMBOLS)
 

@@ -69,19 +69,29 @@
       add('line',50,30.5,16.5,{angle:90,width:10,height:10,name:'Dividing wall, north'});
       add('line',50,70.5,15.5,{angle:90,width:10,height:10,name:'Dividing wall, south'});
       add('door',51.78,51,4,{angle:90,fill:'#966744',stroke:'#493d30',width:3,name:'Interior door'});
-      add('rectangle',30,45,10,{aspect:1.8,fill:'#a38458',name:'Long table'});
-      for(const y of [28,68])for(const x of [62,72])add('rectangle',x,y,6,{aspect:.6,fill:'#ded8c9',name:'Bed'});
-      for(const y of [25,75])add('ellipse',20,y,3,{fill:'#88816e',name:'Pillar',shadow:.5});
+      // Furnished with the battle-map pieces seen from above (map_objects.py
+      // BATTLE_SYMBOLS), at the sizes they take on a forty-column grid.
+      add('table_long',30,45,7.5,{fill:'#a0784c',name:'Long table',height:3,shadow:.35});
+      for(const x of [24,30,36])for(const [y,angle] of [[39,0],[51,180]])add('chair',x,y,1.75,{angle,fill:'#8a6440',name:'Chair',height:3});
+      add('fireplace',30,24.5,5,{fill:'#7d776d',name:'Hearth',height:6});
+      add('rug',30,64,6,{fill:'#9c4a3a',name:'Rug'});
+      for(const y of [28,68])for(const x of [62,72])add('bed',x,y,5,{fill:'#d8cdb5',name:'Bed',height:2});
+      add('chest',82,50,2.5,{angle:90,fill:'#8a5a32',name:'Chest',height:2});
+      for(const y of [25,75])add('pillar',20,y,2.5,{fill:'#9a9488',name:'Pillar',shadow:.5,height:12});
     }else if(id==='camp'){
-      for(const [x,y,size]of [[15,20,12],[25,74,10],[38,14,8],[80,20,14],[88,70,10],[66,80,9]])add('tree',x,y,size,{fill:'#809764',shadow:.35,name:'Woodland tree'});
-      for(const [x,y]of [[42,38],[57,35],[48,65]])add('camp',x,y,9,{fill:'#d0b483',shadow:.25});
-      add('ellipse',51,50,3,{fill:'#e2944d',stroke:'#8d5535',name:'Campfire'});
-      add('path',50,50,65,{points:[[-1,.1],[-.5,.5],[.1,.1],[.55,.2],[1,-.1]],width:18,stroke:'#ae9c77',fill:'none',name:'Winding trail'});
+      for(const [x,y,size]of [[15,20,12],[25,74,10],[38,14,8],[80,20,14],[88,70,10],[66,80,9]])add('tree_canopy',x,y,size*.7,{fill:'#6f8a52',shadow:.35,name:'Woodland tree',height:20});
+      for(const [x,y,angle]of [[42,38,-20],[57,35,15],[48,65,80]])add('tent_top',x,y,5,{angle,fill:'#cdb48a',shadow:.25,name:'Tent',height:7});
+      add('campfire',51,50,2.5,{fill:'#e2944d',stroke:'#5a4a3a',name:'Campfire'});
+      for(const [x,y]of [[46,49],[56,52]])add('log',x,y,3.5,{angle:90,fill:'#7a5a3c',name:'Log seat',height:2});
+      add('path',50,50,65,{points:[[-1,.1],[-.5,.5],[.1,.1],[.55,.2],[1,-.1]],width:18,stroke:'#ae9c77',fill:'none',name:'Winding trail',
+        cap:'round',handles:[]});
       objects.unshift(objects.pop());
     }else if(id==='village'){
       add('rectangle',50,50,18,{aspect:1.6,fill:'#cbbfaa',name:'Village square'});
-      for(const [x,y]of [[25,26],[45,24],[69,24],[22,74],[46,78],[76,70]])add('house',x,y,9,{fill:'#c5a776',shadow:.4});
-      add('ellipse',50,50,4,{fill:'#81aab0',width:4,name:'Town well'});
+      for(const [x,y,angle]of [[25,26,0],[45,22,0],[69,24,0],[22,74,0],[46,79,0],[76,70,0]])add('house_roof',x,y,7.5,{angle,fill:'#a7613f',shadow:.4,name:'House',height:15});
+      add('well',50,50,3.5,{fill:'#9a9488',name:'Town well',height:3});
+      for(const [x,y]of [[38,44],[62,56]])add('market_stall',x,y,5,{fill:'#c9a13b',name:'Market stall',height:8});
+      for(const [x,y]of [[40,58],[60,42]])add('barrel',x,y,2.2,{fill:'#94693f',name:'Barrel',height:4});
     }
     return fit(objects,aspect);
   }

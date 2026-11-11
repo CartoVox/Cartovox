@@ -28,13 +28,13 @@ def test_a_river_town_in_the_forest_has_its_river_bridge_road_houses_and_trees()
     rows = objects_of(result)
     names = [row["name"] for row in rows if "name" in row]
     assert "River" in names and "Bridge" in names and "Road" in names and "Ford stone" not in names
-    assert sum(row["kind"] == "house" for row in rows) >= 4
-    assert sum(row["kind"] == "broadleaf_tree" for row in rows) >= 18
+    assert sum(row["kind"] == "house_roof" for row in rows) >= 4
+    assert sum(row["kind"] == "tree_canopy" for row in rows) >= 18
     assert result["background"] == battle_ground.GROUND["forest"]
     keys = [row["key"] for row in result["reading"]]
     assert "a river about {width} m wide" in keys and "houses along the road" in keys
     # The middle of the sheet stays open for the fight.
-    assert not any(row["kind"] == "broadleaf_tree" and abs(row["x"] - 50) < 9 and abs(row["y"] - 50) < 9 for row in rows)
+    assert not any(row["kind"] == "tree_canopy" and abs(row["x"] - 50) < 9 and abs(row["y"] - 50) < 9 for row in rows)
     assert battle_ground.layout(ground, "seed") == result  # the same place always gives the same map
 
 
@@ -45,7 +45,7 @@ def test_wild_ground_reads_as_its_biome():
     assert {"Dune", "Boulder", "Cave mouth", "Ridge edge"} <= kinds and "Road" not in kinds
     assert desert["background"] == battle_ground.GROUND["sand"]
     taiga = objects_of(battle_ground.layout(battle_ground.summary(cell("Boreal forest (taiga)", canopy=.6), {}), "b"))
-    assert any(row["kind"] == "tree" for row in taiga)
+    assert any(row["kind"] == "pine_canopy" for row in taiga)
     river = objects_of(battle_ground.layout(battle_ground.summary(cell(canopy=.2, river=True, width=5), {}), "c"))
     assert sum(row.get("name") == "Ford stone" for row in river) == 3
     sea = battle_ground.layout(battle_ground.summary(cell(water=True, canopy=0), {"category": "sea_vents"}), "d")
@@ -69,7 +69,7 @@ def test_a_season_lays_snow_ice_mud_or_turning_leaves():
     assert "Frozen river" in names and "River" not in names and "Snow drift" in names and "Bare tree" in names
     assert winter["background"] != battle_ground.layout(ground, "s", "summer")["background"]
     autumn = objects_of(battle_ground.layout(ground, "s", "autumn"))
-    assert {row["fill"] for row in autumn if row["kind"] == "broadleaf_tree"} == {"#b5763a"}
+    assert {row["fill"] for row in autumn if row["kind"] == "tree_canopy"} == {"#b5763a"}
     spring = battle_ground.layout(ground, "s", "spring")
     assert "Mud" in {row.get("name") for row in objects_of(spring)}
     assert "spring mud" in [row["key"] for row in spring["reading"]]
@@ -87,7 +87,7 @@ def test_a_region_maps_finer_cell_overrides_the_world_cell():
     assert (refined["family"], refined["canopy"], refined["rock"], refined["coldest_c"]) == ("forest", .7, "Basalt", -15.0)
     result = battle_ground.layout(refined, "r")
     assert "read from the region map's {size} km cells" in [row["key"] for row in result["reading"]]
-    assert any(row["kind"] == "tree" for row in objects_of(result))
+    assert any(row["kind"] == "pine_canopy" for row in objects_of(result))
     assert battle_ground.refine(ground, {"land": False}) is ground
     assert battle_ground.refine(ground, None) is ground
 

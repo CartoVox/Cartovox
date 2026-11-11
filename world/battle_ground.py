@@ -59,6 +59,11 @@ def _family(biome: str) -> str:
     return "grass"
 
 
+#: Each kind of tree's crown seen from above (world/map_objects.py
+#: BATTLE_SYMBOLS), as a battle map draws it.
+CROWNS = {"tree": "pine_canopy", "broadleaf_tree": "tree_canopy", "palm_tree": "palm_canopy", "dead_tree": "dead_canopy"}
+
+
 def _tree_kind(biome: str, family: str) -> str:
     name = biome.lower()
     if any(word in name for word in ("boreal", "taiga", "conifer", "montane", "alpine")):
@@ -230,7 +235,7 @@ def layout(ground: Dict[str, Any], seed: str, season: Any = None) -> Dict[str, A
             y = 14 + index * (72 / max(1, houses - 1)) if houses > 1 else 30
             hx = road_x + side * sheet.rng.uniform(9, 13)
             if sheet.free(hx, y, clearing=10):
-                sheet.add("house", hx, y, sheet.rng.uniform(6, 8), fill="#c5a776", stroke=INK, shadow=.4,
+                sheet.add("house_roof", hx, y, sheet.rng.uniform(6, 8), fill="#a7613f", stroke=INK, shadow=.4,
                           angle=round(sheet.rng.uniform(-8, 8), 1), height=6)
         if houses:
             say("houses along the road")
@@ -258,7 +263,8 @@ def layout(ground: Dict[str, Any], seed: str, season: Any = None) -> Dict[str, A
             kind, colour, name = "dead_tree", "#7d6f5c", "Bare tree"
         elif kind == "tree" and snowy:
             colour = _mix(colour, SNOW, .35)
-        placed = sheet.scatter(trees, kind, (6, 11), fill=colour, stroke=INK, shadow=.35, name=name, height=12)
+        # A battle map is seen from straight above: crowns, not side views.
+        placed = sheet.scatter(trees, CROWNS[kind], (6, 11), fill=colour, stroke=INK, shadow=.35, name=name, height=12)
         say("{count} trees", count=placed)
         if season == "autumn" and kind == "broadleaf_tree":
             say("autumn leaves")
