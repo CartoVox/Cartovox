@@ -301,6 +301,34 @@ def test_the_finish_says_the_tier_and_rebuild_the_job_reports(outputs, expected)
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("scrolled_back", [False, True])
+def test_a_finished_log_ends_on_its_last_line_unless_the_author_scrolled_back(scrolled_back):
+    """The finish redraws the window round the log; a log that was following
+    its last line is left on it, one the author scrolled back stays put."""
+    result = _run("""
+      const payload={status:'completed',world_id:'world-1',log_from:0,logs:['saved'],log_total:1,
+        progress:100,elapsed:3,eta:0,outputs:{}};
+      const log=elements.generationLogTerminal;
+      log.scrollHeight=500;log.clientHeight=100;log.scrollTop=%s;
+      const controller=generationRunner.create({document,elements,
+        state:{isGenerating:true,activeJobId:'world-1'},
+        fetch:async()=>({ok:true,async json(){return payload;}}),
+        sessionStorage:{setItem(){}},formatDuration:value=>`${value}s`,
+        interactionState:{setDisabled(){}},setInterval,clearInterval,showDock(){},
+        // The finished window grows round the log and leaves it short of its end.
+        setGenerationRecipeNote(){if(log.scrollTop>300)log.scrollTop=300;},
+        loadArchive:async()=>{},loadWorldIntoStudio(){},logError(){}});
+      controller.init();controller.poll('world-1',{});
+      timerCallbacks.get(2)().then(()=>process.stdout.write(JSON.stringify({
+        top:log.scrollTop,height:log.scrollHeight})));
+    """ % ("0" if scrolled_back else "400"))
+    if scrolled_back:
+        assert result["top"] == 0
+    else:
+        assert result["top"] == result["height"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 @pytest.mark.parametrize("kind,status,deferred,title", [
     ('atlas_deferred', 'completed', 0, 'Atlas ready'),
     ('atlas_variants', 'completed', 2, 'Atlas partially ready'),

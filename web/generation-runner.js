@@ -175,11 +175,25 @@
         return copy;
       }
 
+      function logAtEnd(term) {
+        return term.scrollTop + term.clientHeight >= term.scrollHeight - 24;
+      }
+
+      /* The finish redraws the window round the log (the picture, the
+         closing line, "Open the map"), which can leave a log that was
+         following its last line short of it; it is followed again once
+         the window has settled. */
+      function keepLogAtEnd(pinned) {
+        const term = elements.generationLogTerminal;
+        if (!term || !pinned) return;
+        term.scrollTop = term.scrollHeight;
+        win.requestAnimationFrame?.(() => { term.scrollTop = term.scrollHeight; });
+      }
+
       function appendLogLines(lines) {
         if (!lines?.length || !elements.generationLogTerminal) return;
         const term = elements.generationLogTerminal;
-        const pinned = term.scrollTop + term.clientHeight
-          >= term.scrollHeight - 24;
+        const pinned = logAtEnd(term);
         const fragment = doc.createDocumentFragment();
         lines.forEach(line => {
           const row = doc.createElement('div');
@@ -737,6 +751,8 @@
               atlasStop);
             state.generationAtlasPhase = atlasStop;
 
+            const followingLog = elements.generationLogTerminal
+              ? logAtEnd(elements.generationLogTerminal) : false;
             if (data.log_from === seen && data.logs) {
               appendLogLines(data.logs);
               seen = data.log_total;
@@ -832,6 +848,7 @@
               }
               elements.btnViewGeneratedWorld?.classList?.remove('hidden');
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
+              keepLogAtEnd(followingLog);
 
               await refreshArchive();
               if (!currentRequest()) return;
