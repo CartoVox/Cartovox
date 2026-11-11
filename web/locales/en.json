@@ -4688,6 +4688,7 @@
     "Imported": "Imported",
     "Imported and drawn maps are read again by this version, so their coastlines can change too.": "Imported and drawn maps are read again by this version, so their coastlines can change too.",
     "Imported coastlines stand on rolling ground everywhere, so rivers wander; rebuilding imported worlds may change heights, rivers and lakes.": "Imported coastlines stand on rolling ground everywhere, so rivers wander; rebuilding imported worlds may change heights, rivers and lakes.",
+    "Imported maps whose land is one colour read as plain land; smooth greyscale heightmaps are read as heights.": "Imported maps whose land is one colour read as plain land; smooth greyscale heightmaps are read as heights.",
     "Imported note": "Imported note",
     "Imported rules": "Imported rules",
     "Imported scene: choose a world to reconnect its saved context": "Imported scene: choose a world to reconnect its saved context",

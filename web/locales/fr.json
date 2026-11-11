@@ -4688,6 +4688,7 @@
     "Imported": "Importé",
     "Imported and drawn maps are read again by this version, so their coastlines can change too.": "Les cartes importées et dessinées sont relues par cette version, donc leur littoral peut changer aussi.",
     "Imported coastlines stand on rolling ground everywhere, so rivers wander; rebuilding imported worlds may change heights, rivers and lakes.": "Les côtes importées reposent partout sur un terrain vallonné, si bien que les rivières serpentent ; reconstruire un monde importé peut changer les reliefs, les rivières et les lacs.",
+    "Imported maps whose land is one colour read as plain land; smooth greyscale heightmaps are read as heights.": "Les cartes importées dont la terre est d’une seule couleur sont lues comme terre simple ; les cartes de hauteur en niveaux de gris comme des hauteurs.",
     "Imported note": "Note importée",
     "Imported rules": "Règles importées",
     "Imported scene: choose a world to reconnect its saved context": "Scène importée : choisissez un monde pour rétablir son contexte",
