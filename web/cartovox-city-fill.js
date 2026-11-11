@@ -682,6 +682,10 @@ function districtWards(blocks,spec,centre,water){
  if(!mix){
   const slum={'old-town':.05,residential:.08,market:.03,town:.12}[type]??0;
   assignWards(blocks,{population:Math.max(1500,spec.people||0),anchors:[{kind:'market',pt:centre,importance:1,label:spec.district}],water,slumShare:slum,temple:true,trades:false});
+  // A city's old town is built wall to wall: its houses are town houses in rows, roofed
+  // over most of their plots, all but at its outer edge. Planned as a town's ordinary
+  // houses, with side yards, a metropolis's old town was roofed over a third of its ground.
+  if(type==='old-town')for(const b of blocks)if(b.ward==='residential'&&b.dCore<.8)b.ward='townhouse';
   if(type==='temple'||type==='civic'){
    const near=[...blocks].sort((p,q)=>Det.hypot(p.centroid[0]-centre[0],p.centroid[1]-centre[1])-Det.hypot(q.centroid[0]-centre[0],q.centroid[1]-centre[1])||p.id-q.id);
    const pick=near.find(b=>b.ward!=='market'&&b.area>=600);

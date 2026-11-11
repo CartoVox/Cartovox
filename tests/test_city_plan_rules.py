@@ -196,3 +196,21 @@ out({city40,same:city40.sha===again.sha,town});
     # A whole town of 4,000 on its river: its guild hall, smiths, shambles and tanyard.
     assert all(town['count'][t] for t in ('tannery', 'smithy', 'shambles', 'guild')), town['count']
     assert min(town['downstream']) > .5
+
+
+def test_a_citys_old_town_is_built_in_rows_of_town_houses():
+    """A city's old town is built wall to wall (Delta V16): its ordinary houses are town
+    houses in rows, all but at its outer edge, where a metropolis's old town was planned
+    as a market town's detached houses and roofed over a third of its ground."""
+    result = run("""
+const made=await city.generateCity(inputFor(60000));
+const types=new Map(made.header.plan.districts.map(d=>[d.id,d.type]));
+const wards={};
+for(const [id,bytes] of made.chunks){
+ if(types.get(id)!=='old-town')continue;
+ const c=doc.decodeChunk(bytes),e=c.enums['blocks.ward'];
+ for(let i=0;i<c.blocks.count;i++){const w=e[c.blocks.ward[i]];wards[w]=(wards[w]||0)+1;}
+}
+out(wards);
+""")
+    assert result.get('townhouse', 0) > 3 * result.get('residential', 0), result
