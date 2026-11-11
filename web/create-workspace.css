@@ -4195,6 +4195,12 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   box-shadow: inset 3px 0 0 var(--ok);
 }
 
+/* A file held over a guide card: dropping it adds that guide. */
+#import-workshop .import-guide-card.is-dropping {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
 :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-guide-picture {
   margin: 0;
   min-width: 0;

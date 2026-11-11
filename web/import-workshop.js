@@ -1429,7 +1429,7 @@
         if (!read) {
           const note = guideNotes[kind];
           return `<p class="import-guide-status${note ? ' is-removed' : ''}" data-import-guide-status role="status">${
-            escapeHtml(t(note || 'Not added. Nothing changes until you add one.'))}</p>`;
+            escapeHtml(t(note || 'Not added. Nothing changes until you add one or drop a file on this card.'))}</p>`;
         }
         const facts = [chosen?.name || read.filename, formatBytes(read.file_bytes || chosen?.size),
           formatPixels(read.shape)].filter(Boolean).join(' · ');
@@ -3743,6 +3743,27 @@
         }));
         listen(drop, 'drop', event => readImportFiles(
           event.dataTransfer?.files));
+        // A file dropped on a guide card is that guide, as Add would choose.
+        if (panel) {
+          const cardUnder = event => event.target?.closest?.('[data-import-guide-row]');
+          ['dragenter', 'dragover'].forEach(name => listen(panel, name, event => {
+            const card = cardUnder(event);
+            if (!card) return;
+            event.preventDefault();
+            card.classList.add('is-dropping');
+          }));
+          listen(panel, 'dragleave', event => {
+            cardUnder(event)?.classList.remove('is-dropping');
+          });
+          listen(panel, 'drop', event => {
+            const card = cardUnder(event);
+            if (!card) return;
+            event.preventDefault();
+            card.classList.remove('is-dropping');
+            const file = event.dataTransfer?.files?.[0];
+            if (file) readGuideFile(card.dataset.importGuideRow, file);
+          });
+        }
         listen(node('import-psd-close'), 'click', closePsdLayers);
         listen(node('import-psd-cancel'), 'click', closePsdLayers);
         listen(node('import-psd-use'), 'click', usePsdLayers);
