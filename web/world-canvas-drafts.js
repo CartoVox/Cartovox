@@ -55,7 +55,7 @@
         });
         const data = await response.json();
         if (!response.ok || data.error) {
-          const error = new Error(data.error || 'Could not save the drawing');
+          const error = new Error(data.error || t('Could not save the drawing'));
           error.conflict = response.status === 409;
           error.missing = response.status === 404;
           throw error;
@@ -129,7 +129,7 @@
     }
     async function restore(row, recoverHistory = false) {
       const text = row.text;
-      if (!actions.restoreDraft(text)) throw Error('The saved drawing is unreadable. Your open drawing was kept.');
+      if (!actions.restoreDraft(text)) throw Error(t('The saved drawing is unreadable. Your open drawing was kept.'));
       const loadId = ++environment.session.traceLoadId;
       const draftLoadId = environment.session.draftLoadId;
       const currentRestore = () => loadId === environment.session.traceLoadId

@@ -96,7 +96,7 @@
           })
           : await context.fetch(`/api/worlds/${encodeURIComponent(world)}/map-documents${query}`, {...options, method: 'GET'});
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Map documents could not be read or saved');
+        if (!response.ok) throw new Error(result.error || t('Map documents could not be read or saved'));
         return result;
       } finally { if (timer) cancel(timer); }
     }
@@ -114,7 +114,7 @@
       if (node('map-document-name')) node('map-document-name').value = session.name;
       options(node('map-document-select'), session.rows.map(row => ({value: row.id, label: row.name})), session.id);
       options(node('map-document-history'), [...session.history].reverse().map(row => ({
-        value: String(row.revision), label: `Version ${row.revision} · ${new Date(row.saved_at * 1000).toLocaleString()}`,
+        value: String(row.revision), label: t('Version {revision} · {date}', { revision: row.revision, date: new Date(row.saved_at * 1000).toLocaleString() }),
       })), String(session.revision));
     }
     function accept(session, document) {
@@ -216,14 +216,14 @@
           if (version !== generation || !owns(session)) return;
           session.rows = index.documents;
           if (index.damaged.length) {
-            throw new Error('A map document is damaged. Its files were preserved; restore a project backup before editing.');
+            throw new Error(t('A map document is damaged. Its files were preserved; restore a project backup before editing.'));
           }
           const selectedRow = index.documents.find(row => row.id === session.id);
           if (selectedRow) {
             const loaded = await api(world, `?id=${encodeURIComponent(session.id)}`);
             if (version !== generation || !owns(session)) return;
             accept(session, loaded.document);
-          } else if (selected) throw new Error('That document is no longer available');
+          } else if (selected) throw new Error(t('That document is no longer available'));
           session.ready = true; sessions.set(world, session);
           display(session);
           if (session.revision) context.opened?.({world, id: session.id, revision: session.revision});

@@ -929,7 +929,7 @@
         children.setAttribute('aria-label', t('Working maps'));
         children.title = t('Your own map of one area for notes, pins and routes, to refine and sculpt; the world is unchanged');
         children.dataset.i18nAttrs = 'aria-label title';
-        const childrenLabel = element('span', '', 'Working maps');
+        const childrenLabel = element('span', '', t('Working maps'));
         childrenLabel.dataset.i18n = 'Working maps';
         children.append(childrenLabel);
         listen(children, 'click', async () => {

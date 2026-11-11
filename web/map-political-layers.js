@@ -50,7 +50,7 @@
       host.innerHTML = `<details class="map-political-fold"${foldOpen ? ' open' : ''}>
         <summary><strong class="map-political-title" data-i18n="Borders and places">Borders and places</strong>${shown ? `<span class="map-political-count">${escapeHtml(t('{count} shown', { count: shown }))}</span>` : ''}</summary>
         ${rows.length ? `<div class="map-political-list">${rows.map(row => `
-          <label title="${escapeHtml(row.count ? `Draw ${row.label.toLowerCase()} over this map` : `No ${row.label.toLowerCase()} in this world`)}">
+          <label title="${escapeHtml(row.count ? t('Draw {layer} over this map', { layer: row.label.toLowerCase() }) : t('No {layer} in this world', { layer: row.label.toLowerCase() }))}">
             <input type="checkbox" data-political-layer="${escapeHtml(row.id)}"${on(row.id) ? ' checked' : ''}${row.count ? '' : ' disabled'}>
             <i class="${row.geometry === 'line' ? 'is-route' : row.geometry === 'area' ? 'is-area' : ''}" style="--marker-colour:${escapeHtml(row.colour)}"></i>
             <span>${escapeHtml(row.label)}</span>

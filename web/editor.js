@@ -6410,7 +6410,7 @@ class MapEditor {
       const data = await response.json();
       if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(
-        data.error || `${isRealm ? 'realm' : isFantasy ? 'magical region' : 'biome'} edit failed`);
+        data.error || editorText(isRealm ? 'realm edit failed' : isFantasy ? 'magical region edit failed' : 'biome edit failed'));
       if (sequence !== this._featureClassSequence
           || worldId !== this.currentWorldId
           || feature.id !== this.selectedFeature?.id
@@ -10953,8 +10953,13 @@ class MapEditor {
     const area = editorDisplayUnit('area-km2', footprint.area_km2 || 0, 0);
     const bounds = footprint.bounds;
     addText(details, 'local-regeneration-footprint', bounds
-      ? `Authored footprint · ${area} across ${(footprint.cells || 0).toLocaleString()} saved cells · ${editorUnsignedZero(bounds.south.toFixed(1))}° to ${editorUnsignedZero(bounds.north.toFixed(1))}° latitude · ${editorUnsignedZero(bounds.west.toFixed(1))}° to ${editorUnsignedZero(bounds.east.toFixed(1))}° longitude${bounds.crosses_antimeridian ? ' across the date line' : ''}.`
-      : `Authored footprint · ${area}. Some changed edits have no recoverable saved-grid geometry.`);
+      ? editorText(bounds.crosses_antimeridian
+        ? 'Authored footprint · {area} across {cells} saved cells · {south}° to {north}° latitude · {west}° to {east}° longitude across the date line.'
+        : 'Authored footprint · {area} across {cells} saved cells · {south}° to {north}° latitude · {west}° to {east}° longitude.', {
+        area, cells: (footprint.cells || 0).toLocaleString(), south: editorUnsignedZero(bounds.south.toFixed(1)),
+        north: editorUnsignedZero(bounds.north.toFixed(1)), west: editorUnsignedZero(bounds.west.toFixed(1)),
+        east: editorUnsignedZero(bounds.east.toFixed(1)) })
+      : editorText('Authored footprint · {area}. Some changed edits have no recoverable saved-grid geometry.', { area }));
     addText(details, 'local-regeneration-note', editorSaid(footprint, 'statement'));
 
     const dependency = local.dependency_boundary || {};
@@ -11190,7 +11195,7 @@ class MapEditor {
         })
       });
       if (!this.isCurrent(lifecycle)) return;
-      if (!res.ok) throw new Error((await res.json()).error || 're-simulation request failed');
+      if (!res.ok) throw new Error((await res.json()).error || editorText('re-simulation request failed'));
 
       // One poller serves both pipelines: it reports the phase the server
       // declares, ticks a clock between phases, and streams only new log lines.

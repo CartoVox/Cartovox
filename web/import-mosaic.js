@@ -366,7 +366,7 @@
           if (!FileReaderClass) { reject(new Error(uiText('The browser could not read that file'))); return; }
           const reader = new FileReaderClass();
           reader.onload = () => resolve(String(reader.result || ''));
-          reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
+          reader.onerror = () => reject(new Error(uiText('Could not read {name}', { name: file.name })));
           reader.readAsDataURL(file);
         });
       }
@@ -387,7 +387,7 @@
         const image = await loadImage(preview?.preview_data_url || entry.data_url);
         const width = number(preview?.width, 0) || image?.naturalWidth || 0;
         const height = number(preview?.height, 0) || image?.naturalHeight || 0;
-        if (!image || !width || !height) throw new Error(`${entry.name} is not a picture this window can show`);
+        if (!image || !width || !height) throw new Error(uiText('{name} is not a picture this window can show', { name: entry.name }));
         return {
           id: state.nextId++, name: String(entry.name || 'section.png'),
           size: number(entry.size, entry.data_url.length), data_url: entry.data_url,

@@ -34,7 +34,7 @@
     function write() {
       const next = JSON.stringify(Object.fromEntries(saved));
       try {
-        if (!storage?.setItem) throw new Error('Storage unavailable');
+        if (!storage?.setItem) throw new Error(t('Storage unavailable'));
         storage.setItem(STORAGE_KEY, next); raw = next; temporary = false;
       } catch (_error) { temporary = true; }
     }

@@ -100,7 +100,7 @@
       const response = await request(
         `/api/worlds/${encodeURIComponent(state.activeWorldId)}/deposits?${params}`);
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error || 'Could not read deposits');
+      if (!response.ok) throw new Error(body.error || t('Could not read deposits'));
       return body;
     }
 

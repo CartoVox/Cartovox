@@ -600,7 +600,7 @@
           const data = await response.json();
           if (!initialized || version !== operationVersion) return false;
           if (!response.ok) {
-            throw new Error(data.error || 'generation request failed');
+            throw new Error(data.error || t('generation request failed'));
           }
           if (Number.isInteger(data.seed) && elements.headerSeedInput) elements.headerSeedInput.value = String(data.seed);
           state.activeJobId = data.world_id || null;
@@ -767,7 +767,7 @@
             const data = await response.json();
             if (activePollRequest === pending) activePollRequest = null;
             if (!currentRequest()) return;
-            if (!response.ok) throw new Error(data.error || 'Could not read job status');
+            if (!response.ok) throw new Error(data.error || t('Could not read job status'));
             kind = data.kind || kind;
             if (changesOpenWorld(kind)) {
               // Reload recovery can attach before the open world loads.

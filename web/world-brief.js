@@ -1202,7 +1202,7 @@
           const response = await request('/api/briefs');
           const data = await response.json();
           if (!response.ok) {
-            throw new Error(data.error || 'could not load World Brief starters');
+            throw new Error(data.error || t('could not load World Brief starters'));
           }
           if (!initialized || version !== loadVersion) return null;
           state.briefStarters = data.briefs || [];
@@ -1776,7 +1776,7 @@
         if (vocabularyCache) return vocabularyCache;
         const response = await request('/api/brief/vocabulary');
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'could not read the vocabulary');
+        if (!response.ok) throw new Error(data.error || t('could not read the vocabulary'));
         vocabularyCache = data;
         return data;
       }
@@ -1838,13 +1838,13 @@
             body: JSON.stringify({ kind, index: Number(index) }),
           });
           const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'could not build the preview');
+          if (!response.ok) throw new Error(data.error || t('could not build the preview'));
           if (version !== keywordVersion) return;
           card.innerHTML = keywordCardMarkup(data, evidence);
         } catch (error) {
           if (version !== keywordVersion) return;
           card.innerHTML = `<p class="brief-message error" role="alert">${
-            escapeHtml(error.message || 'could not build the preview')}</p>
+            escapeHtml(error.message || t('could not build the preview'))}</p>
             <button type="button" class="text-btn" data-keyword-close data-i18n="Close">Close</button>`;
         } finally {
           card.removeAttribute('aria-busy');
@@ -1897,7 +1897,7 @@
           renderVocabulary(host, await loadVocabulary());
         } catch (error) {
           host.innerHTML = `<p class="brief-message error" role="alert">${
-            escapeHtml(error.message || 'could not read the vocabulary')}</p>`;
+            escapeHtml(error.message || t('could not read the vocabulary'))}</p>`;
         }
       }
 
@@ -1933,7 +1933,7 @@
           });
           const data = await response.json();
           if (!initialized || version !== readingVersion) return null;
-          if (!response.ok) throw new Error(data.error || 'could not read your description');
+          if (!response.ok) throw new Error(data.error || t('could not read your description'));
           lastReading = data;
           state.briefReading = data;
           renderReading(host, data);

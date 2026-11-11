@@ -130,7 +130,7 @@
             return { response: answer, data: await answer.json() };
           }, { region: card, notice: false });
           if (!response.ok) {
-            throw new Error(data.error || 'that combination is not buildable');
+            throw new Error(data.error || t('that combination is not buildable'));
           }
           if (requestVersion !== resolveVersion) return;
           taxonomy.resolved = data;

@@ -6,6 +6,8 @@
   if (root) root.AtlasAppCampaign = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     function create(environment) {
       const { Formatting, actions, services, state } = environment;
 
@@ -95,7 +97,7 @@
               if (!await services.manuscriptDomain.load({ force: true }) || state.activeWorldId !== worldId) return false;
               if (!await services.manuscriptDomain.openChapter(scene.book, scene.chapter) || state.activeWorldId !== worldId) return false;
               if (!services.manuscriptDomain.selectScene(scene.scene, { reveal: true })) {
-                throw new Error('This manuscript scene is no longer in the book. Remove the link, or link the scene again.');
+                throw new Error(t('This manuscript scene is no longer in the book. Remove the link, or link the scene again.'));
               }
               await actions.switchTab('manuscript');
               return true;

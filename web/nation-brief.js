@@ -197,7 +197,7 @@
           try {
             const response = await request('/api/government/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ government: input }) });
             const data = await response.json();
-            if (!response.ok) throw new Error(data.error || 'Could not read government choices.');
+            if (!response.ok) throw new Error(data.error || t('Could not read government choices.'));
             if (!initialized || !roster.realms.includes(realm) || token !== view.token) return;
             const result = data.government;
             view.html = result ? `<strong>${escapeHtml(result.government_type)}</strong><p>${escapeHtml(result.government_desc)}</p><small>${escapeHtml(result.ruler_title)} · ${escapeHtml(result.authority_source === 'chosen' ? t('Authority chosen by you. Authored worldbuilding.') : t('Authority inferred from your choices. Authored worldbuilding.'))}</small>${(result.warnings || []).map(warning => `<p class="nation-government-help">${escapeHtml(warning)}</p>`).join('')}` : '';
@@ -215,7 +215,7 @@
         try {
           const response = await request('/api/government/catalog');
           const data = await response.json();
-          if (!response.ok || !Array.isArray(data.government?.origins)) throw new Error(data.error || 'Government choices could not be loaded. Your saved choices are retained.');
+          if (!response.ok || !Array.isArray(data.government?.origins)) throw new Error(data.error || t('Government choices could not be loaded. Your saved choices are retained.'));
           if (!initialized || version !== catalogVersion) return;
           governmentCatalog = data.government;
         } catch (error) {
@@ -670,7 +670,7 @@
             });
           const data = await response.json();
           if (!response.ok) {
-            throw new Error(data.error || 'could not check the realm roster');
+            throw new Error(data.error || t('could not check the realm roster'));
           }
           if (!initialized || version !== checkVersion
               || state.activeWorldId !== worldId
@@ -702,7 +702,7 @@
             `/api/worlds/${encodeURIComponent(worldId)}/nation-brief`);
           const data = await response.json();
           if (!response.ok) {
-            throw new Error(data.error || 'could not load the realm roster');
+            throw new Error(data.error || t('could not load the realm roster'));
           }
           if (!initialized || version !== vocabularyVersion
               || state.activeWorldId !== worldId) return null;

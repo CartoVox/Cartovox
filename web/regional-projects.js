@@ -441,7 +441,7 @@ function setRegionalProjectStatus(message, isError = false) {
 // options.busy names the control (or region) that started the command, so
 // it shows the work until the answer is back (interaction-state.js track).
 async function regionalProjectCommand(command, options = {}) {
-  if (!state.activeWorldId) throw new Error('Open a generated world first');
+  if (!state.activeWorldId) throw new Error(t('Open a generated world first'));
   const worldId = state.activeWorldId, epoch = ++dataEpoch;
   const send = async () => {
     const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/regional-projects`, {
@@ -452,7 +452,7 @@ async function regionalProjectCommand(command, options = {}) {
     return { response: answer, result: await answer.json() };
   };
   const { response, result } = options.busy ? await trackWork(send, options.busy) : await send();
-  if (!response.ok) throw new Error(result.error || 'Could not update the regional project');
+  if (!response.ok) throw new Error(result.error || t('Could not update the regional project'));
   result.worldId = worldId;
   if (worldId !== state.activeWorldId || epoch !== dataEpoch) return result;
   state.regionalProjectData = result;
@@ -479,7 +479,7 @@ async function loadRegionalProjects(options = {}) {
   try {
     const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/regional-projects`);
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not load working maps');
+    if (!response.ok) throw new Error(result.error || t('Could not load working maps'));
     if (worldId !== state.activeWorldId || epoch !== dataEpoch) return;
     result.worldId = worldId;
     state.regionalProjectData = result;

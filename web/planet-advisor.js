@@ -232,7 +232,7 @@
 
       const hearthRows = hearths.map((cradle, index) => `<li class="advisor-hearth">
           <i>${index + 1}</i>
-          <span><strong>${escapeHtml(cradle.name || titleCase(cradle.kind) || `Hearth ${index + 1}`)}</strong><small>${escapeHtml(cradleLine(cradle))}</small>${onDisc(cradle.lat, cradle.lon)}</span>
+          <span><strong>${escapeHtml(cradle.name || titleCase(cradle.kind) || t('Hearth {number}', { number: index + 1 }))}</strong><small>${escapeHtml(cradleLine(cradle))}</small>${onDisc(cradle.lat, cradle.lon)}</span>
           <button type="button" class="advisor-action" data-advisor="focus" data-latitude="${Number(cradle.lat)}" data-longitude="${Number(cradle.lon)}" data-layer="civilization" data-i18n="Show me">Show me</button>
         </li>`).join('');
 

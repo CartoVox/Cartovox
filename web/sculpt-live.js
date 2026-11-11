@@ -56,6 +56,8 @@
   if (root) root.AtlasSculptLive = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function sculptLive(root) {
   'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   /* world/preview.py LAND_STOPS / SEA_STOPS. */
   const LAND_STOPS = [
@@ -134,7 +136,7 @@
   function decodeField(buffer) {
     const bytes = new Uint8Array(buffer);
     const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
-    if (magic !== 'CVSF') throw new Error('The saved terrain came back in an unknown format');
+    if (magic !== 'CVSF') throw new Error(t('The saved terrain came back in an unknown format'));
     const view = new DataView(buffer);
     const headerLength = view.getUint32(4, true);
     const header = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + headerLength)));

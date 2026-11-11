@@ -71,7 +71,7 @@
                       detail: t('Every chosen page is being written; the download starts when it finishes.') } });
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
-          throw Error(body.error || 'The companion could not be written.');
+          throw Error(body.error || t('The companion could not be written.'));
         }
         Helpers.saveBlob(await response.blob(),
           `${Helpers.safeFilename(title || 'Reader companion')}.zip`, { document: doc });
@@ -89,7 +89,7 @@
       try {
         const response = await trackWork(() => request(`/api/worlds/${encodeURIComponent(world)}/export/free-reader`),
           { control: host()?.querySelector?.('#reader-download-free') });
-        if (!response.ok) throw Error('The reader could not be prepared.');
+        if (!response.ok) throw Error(t('The reader could not be prepared.'));
         Helpers.saveBlob(await response.blob(), 'CartoVox-Reader.html', { document: doc });
         if (world === state.activeWorldId) { status = t('Offline reader downloaded. Open it in a browser, then choose a world backup or packet.'); render(); }
       } catch (error) { if (world === state.activeWorldId) { status = error.message; render(); } }

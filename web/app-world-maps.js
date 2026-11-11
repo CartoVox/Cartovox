@@ -6,6 +6,8 @@
   if (root) root.AtlasAppWorldMaps = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     function create(environment) {
       const { BEST_MAP_DRAWING_KEY_PREFIX, Formatting, InteractionState, actions, elements, services, state } = environment;
 
@@ -238,7 +240,7 @@
           escapeHtml: actions.escapeHtml,
           capture: () => {
             if (document.getElementById('map-viewport')?.getAttribute('aria-busy') === 'true') {
-              throw new Error('Wait for the map appearance to finish changing before saving a view.');
+              throw new Error(t('Wait for the map appearance to finish changing before saving a view.'));
             }
             const view = savedState.capture();
             // On a continent or region map, the view is that map's: which
@@ -257,7 +259,9 @@
               return;
             }
             if (!await maps?.restoreMap(view.map)) {
-              throw new Error(`${view.map.name || 'That map'} can no longer be opened. The saved view has been kept.`);
+              throw new Error(view.map.name
+                ? t('{name} can no longer be opened. The saved view has been kept.', { name: view.map.name })
+                : t('That map can no longer be opened. The saved view has been kept.'));
             }
           },
           preview: () => window.AtlasContinentMaps?.instance?.canvas?.() || null,

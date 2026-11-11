@@ -319,7 +319,7 @@
         context.setupMapCatalog?.();
         listen(node('btn-dl-rebuild-map'), 'click', event => {
           event.preventDefault();
-          const id = requireWorld('Rebuild map needs a saved world', 'Open a saved world first.');
+          const id = requireWorld(t('Rebuild map needs a saved world'), t('Open a saved world first.'));
           if (id) exportWork('the rebuild map', () => openExternal(`/api/worlds/${id}/export/heightmap?format=rebuild`, '_blank'));
         });
         listen(node('btn-keep-current-terrain'), 'click', keepCurrentTerrain);
@@ -673,8 +673,8 @@
       function exportMercator(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'Mercator export needs a saved world',
-          'Open or generate a committed world before exporting it.');
+          t('Mercator export needs a saved world'),
+          t('Open or generate a committed world before exporting it.'));
         if (!worldId) return;
         const source = exportSource();
         if (!source) {
@@ -703,8 +703,8 @@
       function saveOnScreen(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'Saving the map needs a saved world',
-          'Open or generate a committed world before saving its map.');
+          t('Saving the map needs a saved world'),
+          t('Open or generate a committed world before saving its map.'));
         if (!worldId) return null;
         if (!onScreen()) {
           announce(
@@ -771,7 +771,7 @@
         const label = labels[projection] || 'Projection';
         const worldId = requireWorld(
           t('{label} export needs a saved world', { label }),
-          'Open or generate a committed world before exporting it.');
+          t('Open or generate a committed world before exporting it.'));
         if (!worldId) return;
         const source = exportSource();
         if (!source) {
@@ -849,8 +849,8 @@
       function exportHeightmap(event, bits, ground = '') {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'Heightmap export needs a saved world',
-          'Open or generate a committed world before exporting it.');
+          t('Heightmap export needs a saved world'),
+          t('Open or generate a committed world before exporting it.'));
         if (!worldId) return;
         const under = ground === 'bed' ? '&ground=bed' : '';
         exportWork('the heightmap', () => openExternal(
@@ -881,8 +881,8 @@
       function downloadMapProvenance(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'Map provenance needs a saved world',
-          'Open a committed world and choose a map before exporting its evidence.');
+          t('Map provenance needs a saved world'),
+          t('Open a committed world and choose a map before exporting its evidence.'));
         if (!worldId) return;
         const view = (state.mapCatalog || []).find(
           row => row.id === state.activeLayer);
@@ -964,8 +964,8 @@
       async function downloadTectonics(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'Tectonic provenance needs a saved world',
-          'Open or generate a committed world before downloading its report.');
+          t('Tectonic provenance needs a saved world'),
+          t('Open or generate a committed world before downloading its report.'));
         if (!worldId) return;
         await exportWork('the tectonic provenance report', async () => {
           const response = await request(
@@ -984,8 +984,8 @@
       async function downloadOrbit(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'Orbital provenance needs a saved world',
-          'Open or generate a committed world before downloading its report.');
+          t('Orbital provenance needs a saved world'),
+          t('Open or generate a committed world before downloading its report.'));
         if (!worldId) return;
         await exportWork('the orbital provenance report', async () => {
           const response = await request(
@@ -1004,8 +1004,8 @@
       async function downloadHealth(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'Simulation health needs a saved world',
-          'Open or generate a committed world before downloading its report.');
+          t('Simulation health needs a saved world'),
+          t('Open or generate a committed world before downloading its report.'));
         if (!worldId) return;
         await exportWork('the simulation health report', async () => {
           const response = await request(`/api/worlds/${worldId}/health`);
@@ -1024,8 +1024,8 @@
       function exportSvg(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'SVG export needs a saved world',
-          'Open or generate a committed world before exporting it.');
+          t('SVG export needs a saved world'),
+          t('Open or generate a committed world before exporting it.'));
         if (worldId) {
           const query = vectorQuery({ ...vectorView(), land: 'bands', size: 'a3', layers: null });
           exportWork('the vector map', () => openExternal(
@@ -1130,8 +1130,8 @@
 
       function showVectorSetup(event) {
         event?.preventDefault?.();
-        const worldId = requireWorld('A vector map needs a saved world',
-          'Open or generate a committed world before exporting a vector map.');
+        const worldId = requireWorld(t('A vector map needs a saved world'),
+          t('Open or generate a committed world before exporting a vector map.'));
         if (!worldId) return null;
         const modal = node('vector-map-modal');
         if (!modal) return null;
@@ -1339,8 +1339,8 @@
 
       async function openWorldLargeMap(event) {
         event?.preventDefault?.();
-        const worldId = requireWorld('A large map needs a saved world',
-          'Open or generate a committed world before exporting a large map.');
+        const worldId = requireWorld(t('A large map needs a saved world'),
+          t('Open or generate a committed world before exporting a large map.'));
         const host = node('map-viewport');
         const exporter = globalThis.AtlasLargeMapExport;
         if (!worldId || !host || !exporter) return null;
@@ -1379,8 +1379,8 @@
 
       function showPolyhedralSetup(event) {
         event?.preventDefault?.();
-        const worldId = requireWorld('A polyhedral map needs a saved world',
-          'Open or generate a committed world before exporting a polyhedral map.');
+        const worldId = requireWorld(t('A polyhedral map needs a saved world'),
+          t('Open or generate a committed world before exporting a polyhedral map.'));
         if (!worldId) return null;
         const modal = node('polyhedral-map-modal');
         if (!modal) return null;
@@ -1423,8 +1423,8 @@
 
       function exportTerrainMesh(event, kind) {
         event?.preventDefault?.();
-        const worldId = requireWorld('Terrain export needs a saved world',
-          'Open or generate a committed world before exporting terrain.');
+        const worldId = requireWorld(t('Terrain export needs a saved world'),
+          t('Open or generate a committed world before exporting terrain.'));
         if (worldId) {
           if (kind === 'stl') {
             exportWork('the STL terrain', () => openExternal(`/api/worlds/${worldId}/export/stl`, '_blank'));
@@ -1515,8 +1515,8 @@
 
       function showPrintSetup(event) {
         event?.preventDefault?.();
-        const worldId = requireWorld('A printable terrain needs a saved world',
-          'Open or generate a committed world before exporting terrain.');
+        const worldId = requireWorld(t('A printable terrain needs a saved world'),
+          t('Open or generate a committed world before exporting terrain.'));
         if (!worldId) return null;
         const modal = node('print-stl-modal');
         if (!modal) return null;
@@ -1745,7 +1745,7 @@
           if (!response.ok) {
             let reason = '';
             try { reason = (await response.json())?.error || ''; } catch (_error) { reason = ''; }
-            throw new Error(reason || `The server answered ${response.status}.`);
+            throw new Error(reason || t('The server answered {status}.', { status: response.status }));
           }
           const blob = await response.blob();
           if (version !== hexPreviewVersion) return false;
@@ -1764,8 +1764,8 @@
 
       function showHexSetup(event, options = {}) {
         event?.preventDefault?.();
-        const worldId = requireWorld('A hexcrawl needs a saved world',
-          'Open or generate a committed world before exporting a hexcrawl.');
+        const worldId = requireWorld(t('A hexcrawl needs a saved world'),
+          t('Open or generate a committed world before exporting a hexcrawl.'));
         if (!worldId) return null;
         const modal = node('hexcrawl-modal');
         if (!modal) return null;
@@ -1813,7 +1813,7 @@
         try {
           const response = await request(`/api/worlds/${worldId}/hex-keys`);
           hexKeys = await response.json();
-          if (!response.ok) throw Error(hexKeys.error || 'The hex key could not be read.');
+          if (!response.ok) throw Error(hexKeys.error || t('The hex key could not be read.'));
           const row = hexKeys.keys[hexKeyAddress()] || {title: '', notes: '', gm_only: false};
           node('hexcrawl-key-title').value = row.title; node('hexcrawl-key-notes').value = row.notes;
           node('hexcrawl-key-gm').checked = row.gm_only;
@@ -1830,7 +1830,7 @@
             body: JSON.stringify({revision: hexKeys?.revision ?? 0, key, title: node('hexcrawl-key-title').value,
               notes: node('hexcrawl-key-notes').value, gm_only: node('hexcrawl-key-gm').checked})});
           const value = await response.json();
-          if (!response.ok) throw Error(value.error || 'The hex key could not be saved.');
+          if (!response.ok) throw Error(value.error || t('The hex key could not be saved.'));
           hexKeys = value;
           node('hexcrawl-key-status').textContent = keyText('Saved. The next sheet you download carries it.');
         } catch (error) { node('hexcrawl-key-status').textContent = error.message; }
@@ -1893,7 +1893,7 @@
             const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/export/vtt-map?${query}`);
             if (!response.ok) {
               let reason = ''; try { reason = (await response.json()).error; } catch (_) { /* Transport fallback. */ }
-              throw Error(reason || `The server answered ${response.status}.`);
+              throw Error(reason || t('The server answered {status}.', { status: response.status }));
             }
             const url = urlApi.createObjectURL(await response.blob());
             const served = attachmentName(response, format === 'atlas' ? `${worldId}.atlas-collection.zip` : `${worldId}_${format}_map.zip`);
@@ -1919,8 +1919,8 @@
       function exportKml(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'KML export needs a saved world',
-          'Open or generate a committed world before exporting it.');
+          t('KML export needs a saved world'),
+          t('Open or generate a committed world before exporting it.'));
         if (worldId) {
           exportWork('the KML places, roads and deposits', () => openExternal(`/api/worlds/${worldId}/export/kml`, '_blank'));
         }
@@ -1931,8 +1931,8 @@
       function exportGeoPackage(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'GeoPackage export needs a saved world',
-          'Open or generate a committed world before exporting it.');
+          t('GeoPackage export needs a saved world'),
+          t('Open or generate a committed world before exporting it.'));
         if (worldId) {
           exportWork('the GeoPackage', () => openExternal(`/api/worlds/${worldId}/export/gpkg`, '_blank'));
         }
@@ -2094,8 +2094,8 @@
 
       async function exportFoundryModule(event) {
         event?.preventDefault?.();
-        const worldId = requireWorld('Foundry export needs a saved world',
-          'Open a committed world before exporting its saved maps and gazetteer.');
+        const worldId = requireWorld(t('Foundry export needs a saved world'),
+          t('Open a committed world before exporting its saved maps and gazetteer.'));
         if (worldId) await exportWork('the Foundry world module', async () => {
           if (context.flushDocuments && !await context.flushDocuments()) {
             announce('unavailable', 'Map changes could not be saved',
@@ -2113,7 +2113,7 @@
           const served = attachmentName(response, `${worldId}_foundry_module.zip`);
           try {
             const link = doc.createElement?.('a');
-            if (!link) throw new Error('The browser could not create the download');
+            if (!link) throw new Error(t('The browser could not create the download'));
             link.href = href;
             link.download = served;
             link.click?.();
@@ -2126,8 +2126,8 @@
       function exportInteractive(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'The interactive map needs a saved world',
-          'Open or generate a committed world before exporting it.');
+          t('The interactive map needs a saved world'),
+          t('Open or generate a committed world before exporting it.'));
         if (worldId) {
           exportWork('the interactive map',
             () => openExternal(`/api/worlds/${worldId}/export/interactive?source=relief`, '_blank'));
@@ -2137,8 +2137,8 @@
       function exportTiles(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'Map tiles need a saved world',
-          'Open or generate a committed world before exporting it.');
+          t('Map tiles need a saved world'),
+          t('Open or generate a committed world before exporting it.'));
         if (worldId) {
           exportWork('the map tiles',
             () => openExternal(`/api/worlds/${worldId}/export/mbtiles?source=relief`, '_blank'));
@@ -2150,8 +2150,8 @@
       function exportTileFolders(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'Map tiles need a saved world',
-          'Open or generate a committed world before exporting it.');
+          t('Map tiles need a saved world'),
+          t('Open or generate a committed world before exporting it.'));
         if (worldId) {
           exportWork('the map tiles',
             () => openExternal(`/api/worlds/${worldId}/export/xyz-tiles?source=relief`, '_blank'));
@@ -2164,8 +2164,8 @@
       function exportMapPack(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'A map pack needs a saved world',
-          'Open or generate a committed world before exporting it.');
+          t('A map pack needs a saved world'),
+          t('Open or generate a committed world before exporting it.'));
         if (worldId) {
           exportWork('the map pack',
             () => openExternal(`/api/worlds/${worldId}/export/map-pack`, '_blank'));
@@ -2175,8 +2175,8 @@
       function exportGeoJson(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'GeoJSON export needs a saved world',
-          'Open or generate a committed world before exporting it.');
+          t('GeoJSON export needs a saved world'),
+          t('Open or generate a committed world before exporting it.'));
         if (worldId) {
           exportWork('the GeoJSON features',
             () => openExternal(`/api/worlds/${worldId}/export/geojson`, '_blank'));
@@ -2315,7 +2315,7 @@
               + `&labels=${labelled ? 'named' : 'unlabelled'}&edges=${edges}&colour=${colour}${allowOlder ? '&allow_older=1' : ''}`);
           const plan = await response.json();
           if (!initialized || version !== pdfPlanVersion) return null;
-          if (!response.ok) throw new Error(plan.error || 'The PDF plan could not be read');
+          if (!response.ok) throw new Error(plan.error || t('The PDF plan could not be read'));
           renderPdfPlan(plan);
           modal.dataset.interactionState = plan.ready ? 'ready' : 'unavailable';
           setPdfStatus('');
@@ -2332,8 +2332,8 @@
       async function exportPdfAtlas(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'The bound atlas needs a saved world',
-          'Open or generate a committed world with illustrated plates first.');
+          t('The bound atlas needs a saved world'),
+          t('Open or generate a committed world with illustrated plates first.'));
         if (!worldId) return false;
         showPdfSetup(worldId);
         return loadPdfPlan();
@@ -2344,8 +2344,8 @@
       async function exportPdfAtlasQuick(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'The bound atlas needs a saved world',
-          'Open or generate a committed world with illustrated plates first.');
+          t('The bound atlas needs a saved world'),
+          t('Open or generate a committed world with illustrated plates first.'));
         if (!worldId) return false;
         const page = node('atlas-pdf-page');
         const labels = node('atlas-pdf-labels');
@@ -2387,21 +2387,21 @@
             source_fingerprint:pdfPlan.source_fingerprint,
           })});
         const started = await response.json();
-        if (!response.ok) throw new Error(started.error || 'The export could not start.');
+        if (!response.ok) throw new Error(started.error || t('The export could not start.'));
         pdfJobWorld = started.world_id;
         node('btn-atlas-pdf-stop')?.classList?.remove('hidden');
         for (;;) {
-          if (!initialized || version !== pdfExportVersion) throw new Error('The export view was closed. The job can be reviewed in Jobs.');
+          if (!initialized || version !== pdfExportVersion) throw new Error(t('The export view was closed. The job can be reviewed in Jobs.'));
           const status = await request(`/api/generate/status?world_id=${encodeURIComponent(pdfJobWorld)}`);
           const job = await status.json();
-          if (!status.ok) throw new Error(job.error || 'The export progress could not be read. Review Jobs before retrying.');
+          if (!status.ok) throw new Error(job.error || t('The export progress could not be read. Review Jobs before retrying.'));
           setPdfStatus(t('{step} · {percent}% · {seconds}s elapsed.', { step: t(job.current_step || 'Preparing atlas…'),
             percent: Math.round(Number(job.progress || 0)), seconds: Math.round(Number(job.elapsed || 0)) }));
           if (job.status === 'completed') {
-            if (!job.outputs?.atlas_pdf) throw new Error(job.current_step || 'The export did not produce a PDF.');
+            if (!job.outputs?.atlas_pdf) throw new Error(job.current_step || t('The export did not produce a PDF.'));
             return job.outputs.atlas_pdf;
           }
-          if (job.status === 'failed' || job.status === 'cancelled') throw new Error(job.error || job.current_step || 'The export stopped; the previous PDF was kept.');
+          if (job.status === 'failed' || job.status === 'cancelled') throw new Error(job.error || job.current_step || t('The export stopped; the previous PDF was kept.'));
           await new Promise(resolve => setTimeoutFn(resolve, 700));
         }
       }
@@ -2451,7 +2451,7 @@
           if (!initialized || version !== pdfExportVersion) return false;
           const href = urlApi.createObjectURL(blob);
           const link = doc.createElement?.('a');
-          if (!link) throw new Error('The browser could not create the download');
+          if (!link) throw new Error(t('The browser could not create the download'));
           link.href = href;
           const served = attachmentName(response, `${worldId}_atlas_${page}${pdfSuffix({ ...options, edges, colour })}.pdf`);
           link.download = served;
@@ -2490,8 +2490,8 @@
       function exportVectorBundle(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'Vector bundle export needs a saved world',
-          'Open or generate a committed world before exporting its vector data.');
+          t('Vector bundle export needs a saved world'),
+          t('Open or generate a committed world before exporting its vector data.'));
         if (worldId) {
           exportWork('the vector bundle',
             () => openExternal(`/api/worlds/${worldId}/export/vector_zip`, '_blank'));
@@ -2501,8 +2501,8 @@
       function exportScientificBundle(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'Scientific bundle export needs a saved world',
-          'Open or generate a committed world before exporting its measured data.');
+          t('Scientific bundle export needs a saved world'),
+          t('Open or generate a committed world before exporting its measured data.'));
         if (worldId) {
           exportWork('the scientific bundle', () => openExternal(
             `/api/worlds/${worldId}/export/scientific_zip`, '_blank'));
@@ -2512,8 +2512,8 @@
       function exportTerrainKit(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'Terrain kit needs a saved world',
-          'Open or generate a saved world before exporting its terrain.');
+          t('Terrain kit needs a saved world'),
+          t('Open or generate a saved world before exporting its terrain.'));
         if (worldId) {
           return exportWork('the Terrain kit', () => openExternal(
             `/api/worlds/${worldId}/export/terrain-kit`, '_blank'));
@@ -2523,8 +2523,8 @@
       async function exportProjectBackup(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
-          'Project backup needs a saved world',
-          'Open a committed world before exporting its project backup.');
+          t('Project backup needs a saved world'),
+          t('Open a committed world before exporting its project backup.'));
         if (worldId) {
           await exportWork('the project backup', async () => {
             if (context.flushDocuments && !await context.flushDocuments()) {
@@ -2584,7 +2584,7 @@
           });
           if (version !== operationVersion || !initialized) return;
           if (!response.ok) {
-            throw new Error(result.error || 'Project import failed');
+            throw new Error(result.error || t('Project import failed'));
           }
           await context.loadArchive?.();
           if (version !== operationVersion || !initialized) return;

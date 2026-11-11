@@ -51,7 +51,7 @@
       const source = typeof raw === 'string' ? JSON.parse(raw) : raw;
       if (!source || typeof source !== 'object' || source.kind !== RULES_KIND
           || !source.rules || typeof source.rules !== 'object') {
-        throw new Error('not a rules file');
+        throw new Error(t('not a rules file'));
       }
       const known = new Map((fields || []).map(field => [field.name, field]));
       const rules = {};
@@ -465,7 +465,7 @@
             escapeHtml(title)}</span><span class="settings-nav-count" data-group-count="${
             escapeHtml(id)}">${escapeHtml(count)}</span></button>`;
         if (nav) {
-          nav.innerHTML = navItem(RECIPES, 'Recipes', String(readRecipes().length || ''))
+          nav.innerHTML = navItem(RECIPES, t('Recipes'), String(readRecipes().length || ''))
             + groups.map(group => navItem(group.id, groupTitle(group.name),
               groupCountText(group))).join('');
         }
@@ -1340,7 +1340,7 @@
           const box = doc.getElementById?.('settings-link-year');
           if (box && box.checked) {
             box.checked = false;
-            announceLink('Year length is yours now; it no longer follows the orbit.');
+            announceLink(t('Year length is yours now; it no longer follows the orbit.'));
           }
           return;
         }
@@ -1365,8 +1365,8 @@
             String(next) !== String(state.settingsBaseline.year_length_days));
         }
         context.onSettingChange?.('year_length_days', next);
-        announceLink(`Year length set to ${next} local days to match the orbit.`
-          + (next !== Math.round(days * 10) / 10 ? ' (clamped to its range)' : ''));
+        announceLink(t('Year length set to {days} local days to match the orbit.', { days: next })
+          + (next !== Math.round(days * 10) / 10 ? ` ${t('(clamped to its range)')}` : ''));
       }
 
       function announceLink(message) {

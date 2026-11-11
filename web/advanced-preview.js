@@ -147,7 +147,7 @@
         await new Promise((resolve, reject) => {
           const image = new ImageConstructor();
           image.onload = resolve;
-          image.onerror = () => reject(new Error('The preview image could not be decoded.'));
+          image.onerror = () => reject(new Error(t('The preview image could not be decoded.')));
           image.src = url;
         });
       }
@@ -173,7 +173,7 @@
             const wanted = latest;
             let data = cache.get(wanted.key) || null;
             if (!data) {
-              setState('Drawing…', 'loading');
+              setState(t('Drawing…'), 'loading');
               const started = now();
               try {
                 const response = await request('/api/preview', {
@@ -184,7 +184,7 @@
                 const payload = await response.json();
                 if (!response.ok || typeof payload?.thumbnail !== 'string'
                     || !payload.thumbnail.startsWith('data:image/')) {
-                  throw new Error(payload?.error || 'The preview returned no map.');
+                  throw new Error(payload?.error || t('The preview returned no map.'));
                 }
                 await decode(payload.thumbnail);
                 data = payload;
@@ -194,7 +194,7 @@
                 remember(wanted.key, data);
               } catch (_error) {
                 if (latest === wanted) {
-                  setState('Could not draw this map', 'failed');
+                  setState(t('Could not draw this map'), 'failed');
                   latest = null;
                 }
                 continue;

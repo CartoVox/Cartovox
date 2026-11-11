@@ -478,7 +478,7 @@
         const response = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/town-plans`, { signal: abort.signal });
         const data = await response.json();
         if (indexRequest !== request || worldId !== id) return;
-        if (!response.ok) throw new Error(data.error || 'Town plans unavailable');
+        if (!response.ok) throw new Error(data.error || t('Town plans unavailable'));
         index = { plans: data.plans || [], unplanned: data.unplanned || [], note: data.note || '' };
         indexAt = Date.now();
         const seen = new Set();
@@ -517,7 +517,7 @@
           { signal: abort.signal });
         const data = await response.json();
         if (worldId !== id || plans.get(plan.row.id) !== plan) return;
-        if (!response.ok) throw new Error(data.error || 'Town plan unavailable');
+        if (!response.ok) throw new Error(data.error || t('Town plan unavailable'));
         plan.drawing = data;
       } catch (_error) {
         // A plan that cannot be read stays its marker.

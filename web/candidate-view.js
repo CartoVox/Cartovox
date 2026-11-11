@@ -638,7 +638,7 @@
         await new Promise((resolve, reject) => {
           const image = new ImageConstructor();
           image.onload = resolve;
-          image.onerror = () => reject(new Error('The preview image could not be decoded.'));
+          image.onerror = () => reject(new Error(t('The preview image could not be decoded.')));
           image.src = url;
         });
       }
@@ -659,7 +659,7 @@
         const data = await response.json();
         if (!response.ok || typeof data?.thumbnail !== 'string'
             || !data.thumbnail.startsWith('data:image/')) {
-          throw new Error(data?.error || 'The preview returned no map.');
+          throw new Error(data?.error || t('The preview returned no map.'));
         }
         await decode(data.thumbnail);
         return data;
@@ -690,7 +690,7 @@
               if (queued && sharpKeyFor(queued) !== key) break;
               let data = sharpCache.get(key)?.[pass.width] || null;
               if (!data) {
-                if (current() && shown.key !== key) setPreviewState('loading', 'Sharpening…');
+                if (current() && shown.key !== key) setPreviewState('loading', t('Sharpening…'));
                 try {
                   data = await fetchPreview(subject, pass);
                   remember(key, pass.width, data);
@@ -698,8 +698,8 @@
                   // A larger pass that fails leaves the smaller one standing.
                   if (current()) {
                     setPreviewState('failed', pass.tier
-                      ? 'Could not check this map at the selected build detail.'
-                      : 'Could not sharpen this map.');
+                      ? t('Could not check this map at the selected build detail.')
+                      : t('Could not sharpen this map.'));
                   }
                   break;
                 }

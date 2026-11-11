@@ -806,7 +806,7 @@
         <div class="lore-feature-meta">${meta.map(
           value => `<span>${escapeHtml(value)}</span>`).join('')}</div>
         <p>${escapeHtml(feature.summary
-          || 'A mapped place awaiting the author’s interpretation.')}</p>
+          || t('A mapped place awaiting the author’s interpretation.'))}</p>
         ${hooks}
         ${settlement ? '<section class="living-world-heard" data-living-heard aria-live="polite"></section>' : ''}
         ${placeRow}
@@ -1012,7 +1012,7 @@
           `/api/worlds/${encodeURIComponent(worldId)}/region?${params}`);
         const region = await response.json();
         if (!response.ok) {
-          throw new Error(region.error || 'Could not read this region');
+          throw new Error(region.error || t('Could not read this region'));
         }
         if (!owns()) return;
         if (title) region.title = title;
@@ -1068,10 +1068,10 @@
         const lore = await loreResponse.json();
         const regions = await regionResponse.json();
         if (!loreResponse.ok) {
-          throw new Error(lore.error || 'Could not load map lore');
+          throw new Error(lore.error || t('Could not load map lore'));
         }
         if (!regionResponse.ok) {
-          throw new Error(regions.error || 'Could not load regions');
+          throw new Error(regions.error || t('Could not load regions'));
         }
         if (version !== loadVersion || state.activeWorldId !== worldId) return;
         lore.worldId = worldId;

@@ -956,13 +956,13 @@
         // action bar, whose way on is the review of a map already kept.
         const first = element('div', 'create-doors-step');
         const head = element('header', 'create-stage-head create-doors-head');
-        const title = element('h2', '', 'Import or draw');
+        const title = element('h2', '', t('Import or draw'));
         title.id = 'create-doors-title';
         title.tabIndex = -1;
         head.appendChild(title);
         const foot = element('div', 'create-stage-foot create-doors-foot');
         foot.dataset.createStatusFor = 'map';
-        const next = element('button', 'btn btn-ghost create-stage-next', 'Continue →');
+        const next = element('button', 'btn btn-ghost create-stage-next', t('Continue →'));
         next.type = 'button';
         next.id = 'btn-create-doors-next';
         next.dataset.createGo = 'review';

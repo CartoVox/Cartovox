@@ -26,6 +26,8 @@
   if (root?.document && typeof module === 'undefined') api.start(root);
 }(typeof globalThis !== 'undefined' ? globalThis : this, function mapSymbolsModule() {
   'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const SVG = 'http://www.w3.org/2000/svg';
   const STORAGE_PREFIX = 'cartovox.mapSymbols.';
@@ -153,7 +155,7 @@
       const version = ++loadVersion;
       loading = request(endpoint(drawing ? `kind=library&set=${encodeURIComponent(drawing)}` : 'kind=library')).then(async response => {
         const body = await response.json();
-        if (!response.ok) throw new Error(body.error || 'Could not read the map symbols');
+        if (!response.ok) throw new Error(body.error || t('Could not read the map symbols'));
         if (version !== loadVersion || state.activeWorldId !== worldId) return null;
         const { library: drawings, ...rest } = body;
         if (capability?.revision !== rest.revision || capability?.set !== rest.set) tiles.clear();
@@ -357,7 +359,7 @@
         `kind=tile&level=${level}&x=${x}&y=${y}&rev=${encodeURIComponent(capability.revision)}`), { signal });
       const body = await response.json();
       if (!response.ok) {
-        throw Object.assign(new Error(body.error || 'Could not place the map symbols'),
+        throw Object.assign(new Error(body.error || t('Could not place the map symbols')),
           { status: response.status });
       }
       tiles.set(key, body.symbols || []);

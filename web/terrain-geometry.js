@@ -7,6 +7,8 @@
   if (root) root.AtlasTerrainGeometry = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (source) {
   'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const wrap = (v, size) => ((v % size) + size) % size;
   const {fullWorld, sampling} = source;
@@ -51,7 +53,7 @@
   function build(data, options = {}) {
     source.validate(data);
     const sphere = options.surface === 'planet';
-    if (sphere && !fullWorld(data)) throw new Error('Planet view requires a whole-world sample.');
+    if (sphere && !fullWorld(data)) throw new Error(t('Planet view requires a whole-world sample.'));
     const w=data.width,h=data.height,columns=w*h,stride=w+1,count=stride*(h+1);
     const cell=160/Math.max(w,h), radius=sphere?50:0;
     const scale=(sphere?.0002:.0012)*clamp(Number(options.relief)||1,.25,4);
@@ -103,13 +105,13 @@
       const i=z*stride+x, sx=x-.5,sz=z-.5;
       const e=sphere&&(z===0||z===h)?polar[z===0?0:1]:sample.bilinear(sample.heights,sx,sz);
       const y=shown(e);
-      if(!Number.isFinite(y)||Math.abs(y)>500) throw new Error('Elevation exceeds the 3D display range.');
+      if(!Number.isFinite(y)||Math.abs(y)>500) throw new Error(t('Elevation exceeds the 3D display range.'));
       min=Math.min(min,y);max=Math.max(max,y);nodeHeights[i]=y;
       let direction=[0,1,0];
       if(sphere) {
         const latitude=Math.PI/2-z/h*Math.PI,longitude=(x===w?-Math.PI:-Math.PI+x/w*Math.PI*2);
         direction=z===0?[0,1,0]:z===h?[0,-1,0]:[Math.cos(latitude)*Math.sin(longitude),Math.sin(latitude),Math.cos(latitude)*Math.cos(longitude)];
-        if(radius+y<radius*.6) throw new Error('Seafloor depth exceeds the planet display range.');
+        if(radius+y<radius*.6) throw new Error(t('Seafloor depth exceeds the planet display range.'));
         terrain.position.set(direction.map(v=>v*(radius+y)),i*3);
         water.position.set(direction.map(v=>v*(radius+waterLevel)),i*3);
       } else {

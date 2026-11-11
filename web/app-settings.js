@@ -740,6 +740,8 @@
     if (host.settingsSurface) return host.settingsSurface;
     let surface = null, pending = null, intent = 0;
     const launchers = () => Array.from(doc.querySelectorAll('[data-app-settings-launcher]'));
+    const t = (key, values = {}) => context.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     const report = message => {
       host.setAttribute('role', 'status');
       host.setAttribute('aria-live', 'polite');
@@ -769,7 +771,7 @@
         if (!surface) throw new Error('Settings could not initialize');
         return surface;
       }).catch(error => {
-        if (!surface) report('App settings could not load. Open settings again to retry.');
+        if (!surface) report(t('App settings could not load. Open settings again to retry.'));
         return null;
       }).finally(() => {
         pending = null;
@@ -984,7 +986,7 @@
           const response = await context.fetch(
             `/api/legal?document=${encodeURIComponent(current)}`);
           const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'Unavailable');
+          if (!response.ok) throw new Error(data.error || t('Unavailable'));
           body.textContent = data.text;
           setMeta(data);
         } catch (error) {
@@ -999,7 +1001,7 @@
         try {
           const response = await context.fetch('/api/legal');
           const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'Unavailable');
+          if (!response.ok) throw new Error(data.error || t('Unavailable'));
           summary.textContent = t('{title}, version {version}, effective {date}. Recorded when you unlocked this build.', {
             title: data.title, version: data.version, date: data.effective_date });
         } catch (_error) {
@@ -1376,8 +1378,8 @@
         baseTokens: baseTokensFor(draft.base),
       });
       report(check.problems.length
-        ? ['This theme cannot be applied yet:', ...check.problems]
-        : ['Previewing a draft. Nothing is saved until you apply it.',
+        ? [t('This theme cannot be applied yet:'), ...check.problems]
+        : [t('Previewing a draft. Nothing is saved until you apply it.'),
           ...check.notes]);
     }
 
@@ -1687,10 +1689,10 @@
           // theme back on and the message becomes untrue.
           closeDraft();
           controller.set({ appearance: { theme: 'cartovox-dark' } });
-          report('That theme was in use, so CartoVox Dark was restored.');
+          report(t('That theme was in use, so CartoVox Dark was restored.'));
         } else {
           if (draft && draft.id === id) closeDraft();
-          report('Theme deleted.');
+          report(t('Theme deleted.'));
         }
         return;
       }
@@ -1698,7 +1700,7 @@
         openDraft({ ...draft, tokens: baseTokensFor(draft.base) });
         return;
       }
-      if (action === 'cancel') { closeDraft('Preview cancelled.'); return; }
+      if (action === 'cancel') { closeDraft(t('Preview cancelled.')); return; }
       if (action === 'export' && draft) { exportDraft(); return; }
       if (action === 'import') {
         doc.getElementById('custom-theme-file')?.click();
@@ -1715,7 +1717,7 @@
       });
       if (!check.theme) {
         // Blocked, and told exactly which pairs to correct.
-        report(['This theme cannot be applied yet:', ...check.problems]);
+        report([t('This theme cannot be applied yet:'), ...check.problems]);
         return;
       }
       customThemes = replacing
@@ -1725,7 +1727,7 @@
       appliedCustomId = check.theme.id;
       draft = check.theme;
       previewDraft();
-      report(['Theme applied and saved.', ...check.notes]);
+      report([t('Theme applied and saved.'), ...check.notes]);
     }
 
     function exportDraft() {
@@ -1743,10 +1745,9 @@
           .toLowerCase() || 'atlas-theme'}.json`;
         link.click();
         context.URL.revokeObjectURL(url);
-        report('Theme exported. It contains colours and a name — no paths, '
-          + 'no worlds, no other preferences.');
+        report(t('Theme exported. It contains colours and a name — no paths, no worlds, no other preferences.'));
       } catch (_error) {
-        report('Could not start the download.');
+        report(t('Could not start the download.'));
       }
     }
 
@@ -1755,12 +1756,12 @@
       event.target.value = '';
       if (!file) return;
       if (file.size > MAX_THEME_BYTES) {
-        report(`That file is larger than the ${
-          Math.round(MAX_THEME_BYTES / 1024)} KB a theme may be.`);
+        report(t('That file is larger than the {size} KB a theme may be.', {
+          size: Math.round(MAX_THEME_BYTES / 1024) }));
         return;
       }
       const reader = new context.FileReader();
-      reader.onerror = () => report('That file could not be read.');
+      reader.onerror = () => report(t('That file could not be read.'));
       reader.onload = () => {
         // Parsed as data and previewed. Selecting a file never applies a theme.
         const check = validateTheme(String(reader.result), {
@@ -1768,11 +1769,11 @@
           baseTokens: baseTokensFor('dark'),
         });
         if (!check.theme) {
-          report(['That theme was not imported:', ...check.problems]);
+          report([t('That theme was not imported:'), ...check.problems]);
           return;
         }
         openDraft(check.theme);
-        report(['Imported as a draft. Review it, then apply it.',
+        report([t('Imported as a draft. Review it, then apply it.'),
           ...check.notes]);
       };
       reader.readAsText(file);

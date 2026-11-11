@@ -31,6 +31,8 @@
   if (root?.document && typeof module === 'undefined') api.start(root);
 }(typeof globalThis !== 'undefined' ? globalThis : this, function mapNamesModule() {
   'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const SVG = 'http://www.w3.org/2000/svg';
   const STORE_KEY = 'cartovox.mapNames';
@@ -247,7 +249,7 @@
       const response = await request(
         `/api/worlds/${encodeURIComponent(worldId)}/map-names?z=${zoom}${units ? `&heights=${units}` : ''}`);
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error || 'Could not read the map names');
+      if (!response.ok) throw new Error(body.error || t('Could not read the map names'));
       if (revision && body.revision !== revision) zoomsHeld.clear();
       revision = body.revision;
       zooms = body.zooms;

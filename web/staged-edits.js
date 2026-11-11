@@ -304,7 +304,7 @@
       const reason = problem(bucket, value);
       if (reason) throw new Error(reason);
       if (count() >= MAX_STAGED) {
-        throw new Error(`At most ${MAX_STAGED} edits can be staged; apply these first.`);
+        throw new Error(t('At most {count} edits can be staged; apply these first.', { count: MAX_STAGED }));
       }
       let record = { ...value };
       if (prepare) record = prepare(bucket, record) || record;

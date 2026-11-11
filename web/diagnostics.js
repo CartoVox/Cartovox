@@ -411,8 +411,8 @@
       if (event.target?.name !== 'local-diagnostics') return;
       const enabled = controller.setEnabled(event.target.value === 'on');
       renderSurface(enabled
-        ? 'Local diagnostics enabled. Nothing will be uploaded automatically.'
-        : 'Local diagnostics off. Existing events remain until you delete them.');
+        ? t('Local diagnostics enabled. Nothing will be uploaded automatically.')
+        : t('Local diagnostics off. Existing events remain until you delete them.'));
     });
 
     doc.addEventListener('click', event => {
@@ -420,7 +420,7 @@
         ?.dataset.diagnosticsAction;
       if (action === 'delete') {
         controller.clear();
-        renderSurface('Recorded local diagnostics deleted.');
+        renderSurface(t('Recorded local diagnostics deleted.'));
       } else if (action === 'export') {
         const payload = JSON.stringify(controller.supportBundle(), null, 2);
         try {
@@ -432,9 +432,9 @@
             new Date().toISOString().slice(0, 10)}.json`;
           link.click();
           context.URL.revokeObjectURL(url);
-          renderSurface('Local diagnostics support bundle exported. Inspect it before sharing.');
+          renderSurface(t('Local diagnostics support bundle exported. Inspect it before sharing.'));
         } catch (_error) {
-          renderSurface('Could not start the local diagnostics download.');
+          renderSurface(t('Could not start the local diagnostics download.'));
         }
       }
     });

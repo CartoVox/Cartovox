@@ -483,7 +483,7 @@
         if (view?.dynamic?.mode === 'natural') {
           const filter = context.dynamicMapFilter?.(view) || {};
           target.innerHTML = `
-            <div class="map-property-head"><strong>${escape(view.title || 'Natural colour')}</strong></div>
+            <div class="map-property-head"><strong>${escape(view.title || t('Natural colour'))}</strong></div>
             ${(view.dynamic.parameters || []).map(parameter => `
               <label class="map-browse-pick"><span>${escape(parameter.label)}</span>
                 <select data-map-parameter="${escape(parameter.key)}" aria-label="${escape(parameter.label)}">
@@ -523,7 +523,7 @@
             // one-choice property radio would only repeat it.
             target.innerHTML = `
               <div class="map-property-head">
-                <strong>${escape(view.title || 'Map')}</strong>
+                <strong>${escape(view.title || t('Map'))}</strong>
                 <span>${escape(active.label)} · ${escape(active.unit || '')}</span>
               </div>
               ${browsing.map(parameter => browseParameter(parameter, filter, view)).join('')}

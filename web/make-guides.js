@@ -110,10 +110,10 @@
       let handingOff = false;
       busy = true; render(); node('notice').textContent = t('Opening the workspace…');
       try {
-        if (!await flush()) throw Error('Save or resolve the open draft before following this guide.');
+        if (!await flush()) throw Error(t('Save or resolve the open draft before following this guide.'));
         if (token !== generation || !visible()
             || (state.primaryNavigationRevision || 0) !== navigation) return;
-        if (requiresWorld && worldId !== state.activeWorldId) throw Error('The active world changed. Reopen Make.');
+        if (requiresWorld && worldId !== state.activeWorldId) throw Error(t('The active world changed. Reopen Make.'));
         handingOff = true;
         await openTarget(action, worldId, () => token === generation);
       } catch (error) {

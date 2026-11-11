@@ -123,7 +123,7 @@
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(id)}/lexicon`);
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'the lexicon could not be read');
+        if (!response.ok) throw new Error(data.error || t('the lexicon could not be read'));
         if (worldId() !== id) return null;
         adopt(data, id);
       } catch (error) {
@@ -342,7 +342,7 @@
         body: JSON.stringify({ family: family()?.id, ...body }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'the lexicon was not changed');
+      if (!response.ok) throw new Error(data.error || t('the lexicon was not changed'));
       return data;
     }
 
@@ -439,7 +439,7 @@
           body: JSON.stringify(ui.rules),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'the rebuild could not start');
+        if (!response.ok) throw new Error(data.error || t('the rebuild could not start'));
         ui.data.rules = { ...ui.data.rules, allowed: [...data.allowed], forbidden: [...data.forbidden] };
         setStatus(`${data.label}. ${priceText(data.price)}`);
         announce('loading', data.label, priceText(data.price));

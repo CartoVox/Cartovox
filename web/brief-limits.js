@@ -23,16 +23,17 @@
     const min = read(minimum), max = read(maximum);
     const integer = metric?.integer || ['major_continent_count', 'island_count', 'land_component_count'].includes(metric?.id);
     if (!metric || (min == null && max == null) || (metric.both && (min == null || max == null))) {
-      throw Error(metric?.both ? 'Set both bounds for a continent range.' : 'Enter a minimum, a maximum, or both.');
+      throw Error(metric?.both ? t('Set both bounds for a continent range.') : t('Enter a minimum, a maximum, or both.'));
     }
     for (const value of [min, max]) {
       if (value == null) continue;
       if (!Number.isFinite(value) || value < metric.min || value > metric.max
           || (integer && !Number.isInteger(value))) {
-        throw Error(`Use ${metric.min}–${metric.max}${metric.unit ? ' ' + metric.unit : ''}${integer ? ', in whole numbers' : ''}.`);
+        throw Error(t(integer ? 'Use {min}–{max}{unit}, in whole numbers.' : 'Use {min}–{max}{unit}.',
+          { min: metric.min, max: metric.max, unit: metric.unit ? ' ' + metric.unit : '' }));
       }
     }
-    if (min != null && max != null && min > max) throw Error('The minimum cannot exceed the maximum.');
+    if (min != null && max != null && min > max) throw Error(t('The minimum cannot exceed the maximum.'));
     if (metric.id === 'major_continent_count') {
       const rule = min === max ? `exactly ${min} major continents` : `${min} to ${max} major continents`;
       return {rule};
@@ -50,7 +51,7 @@
   function reviseRule(previous, label, metric, minimum, maximum) {
     const held = typeof previous==='string'?{rule:previous}:previous;
     if (held?.metric) {
-      if (!metric) throw Error('This measurement is unavailable. Add a supported range check instead.');
+      if (!metric) throw Error(t('This measurement is unavailable. Add a supported range check instead.'));
       const result = rangeRule(metric,minimum,maximum);
       if (!result.metric) Object.assign(result,{metric:metric.id,
         ...(minimum!==''?{min:Number(minimum)}:{}),...(maximum!==''?{max:Number(maximum)}:{}),unit:metric.unit || ''});
@@ -62,7 +63,7 @@
       if (held.weight!=null) result.weight=held.weight;
       return result;
     }
-    if (!label.trim()) throw Error('Write a request before saving the check.');
+    if (!label.trim()) throw Error(t('Write a request before saving the check.'));
     return {...held,rule:label.trim().slice(0,2000),...(held?.label?{label:label.trim().slice(0,2000)}:{})};
   }
 
@@ -166,7 +167,7 @@
       loading = (async () => {
         try {
           const data = await loadCatalog();
-          if (!data?.features?.length || !data?.metrics?.length) throw Error('The supported choices could not be read.');
+          if (!data?.features?.length || !data?.metrics?.length) throw Error(t('The supported choices could not be read.'));
           catalog = data;
           const feature = node('brief-limit-feature');
           if (feature) feature.innerHTML = [...new Set(data.features.map(row => row.group))].map(group =>

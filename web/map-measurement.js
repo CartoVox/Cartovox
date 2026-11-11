@@ -292,7 +292,7 @@
         notice = '';
         if (list.length > MAX_MEASUREMENTS) {
           const dropped = list.splice(0, list.length - MAX_MEASUREMENTS);
-          notice = `${measurementName(dropped[0])} removed · ${MAX_MEASUREMENTS} are kept`;
+          notice = t('{name} removed · {count} are kept', { name: measurementName(dropped[0]), count: MAX_MEASUREMENTS });
         }
         state.mapMeasurePoints = [];
         state.mapMeasureHover = null;
@@ -675,9 +675,9 @@
       function setCopy(total, detail) {
         if (elements.mapMeasureTotal) elements.mapMeasureTotal.textContent = total;
         const status = projectStore?.status();
-        const saved = status ? status.error ? `Not saved: ${status.error}${status.durable ? '' : ' · Copy kept in this tab only; keep it open.'}`
-          : !status.ready ? 'Loading world measurements…' : status.saving || status.pending
-            ? 'Saving to world…' : status.exists ? 'Saved in world folder' : 'World measurements ready' : '';
+        const saved = status ? status.error ? `${t('Not saved: {error}', { error: status.error })}${status.durable ? '' : ` · ${t('Copy kept in this tab only; keep it open.')}`}`
+          : !status.ready ? t('Loading world measurements…') : status.saving || status.pending
+            ? t('Saving to world…') : status.exists ? t('Saved in world folder') : t('World measurements ready') : '';
         if (elements.mapMeasureDetail) elements.mapMeasureDetail.textContent = detail + (saved ? ` · ${saved}` : '');
       }
 
@@ -685,24 +685,26 @@
          closed shape always was. */
       function selectedCopy(item, radius) {
         const points = item.points;
-        const tail = `${state.mapMeasureReopenable === item.id ? ' · Undo reopens' : ''}`
-          + ' · Delete removes · Esc exits';
+        const tail = `${state.mapMeasureReopenable === item.id ? ` · ${t('Undo reopens')}` : ''}`
+          + ` · ${t('Delete removes · Esc exits')}`;
         if (item.closed) {
           const perimeter = geometry.pathDistanceKm?.([...points, points[0]], radius);
           const area = geometry.sphericalPolygonAreaKm2?.(points, radius);
-          setCopy(area != null ? `${formatMapArea(area)} inside the shape` : 'Shape closed',
-            `${measurementName(item)} · ${formatMapDistance(perimeter)} around · `
-            + `${points.length} corners${tail}`);
+          setCopy(area != null ? t('{area} inside the shape', { area: formatMapArea(area) }) : t('Shape closed'),
+            t('{name} · {distance} around · {count} corners', {
+              name: measurementName(item), distance: formatMapDistance(perimeter), count: points.length })
+            + tail);
           return;
         }
         const total = geometry.pathDistanceKm?.(points, radius);
         const legs = points.slice(1).map((to, index) => Number(
           geometry.greatCircleDistanceKm?.(points[index], to, radius) || 0));
         const longest = legs.length > 1
-          ? ` · longest leg ${formatMapDistance(Math.max(...legs))}` : '';
-        setCopy(`${formatMapDistance(total)} total`,
-          `${measurementName(item)} · ${points.length} points · ${legs.length} ${
-            legs.length === 1 ? 'leg' : 'legs'}${longest}${tail}`);
+          ? ` · ${t('longest leg {distance}', { distance: formatMapDistance(Math.max(...legs)) })}` : '';
+        const legValues = { name: measurementName(item), points: points.length, count: legs.length };
+        setCopy(t('{distance} total', { distance: formatMapDistance(total) }),
+          (legs.length === 1 ? t('{name} · {points} points · {count} leg', legValues)
+            : t('{name} · {points} points · {count} legs', legValues)) + `${longest}${tail}`);
       }
 
       function updateUI() {
@@ -717,32 +719,32 @@
             points[points.length - 1], state.mapMeasureHover, radius)
           : 0;
         if (!radius) {
-          setCopy('Saved planet radius unavailable',
-            'This world cannot be measured without its saved radius.');
+          setCopy(t('Saved planet radius unavailable'),
+            t('This world cannot be measured without its saved radius.'));
         } else if (selected) {
           selectedCopy(selected, radius);
         } else if (!points.length) {
           setCopy(saved.length
-            ? 'Click the map to start another measurement'
-            : 'Click the map to set the start',
-          notice || `${displayUnit('distance-km', radius, 0)} planet radius · Esc exits`);
+            ? t('Click the map to start another measurement')
+            : t('Click the map to set the start'),
+          notice || t('{radius} planet radius · Esc exits', { radius: displayUnit('distance-km', radius, 0) }));
         } else {
           const previewTotal = Number(fixedTotal || 0)
             + Number(liveDistance || 0);
           setCopy(liveDistance
-            ? `${formatMapDistance(previewTotal)} to pointer`
+            ? t('{distance} to pointer', { distance: formatMapDistance(previewTotal) })
             : points.length === 1
-              ? 'Start point set' : `${formatMapDistance(fixedTotal)} total`,
+              ? t('Start point set') : t('{distance} total', { distance: formatMapDistance(fixedTotal) }),
           (() => {
-            const pointLabel = `${points.length} fixed ${
-              points.length === 1 ? 'point' : 'points'}`;
+            const pointLabel = points.length === 1 ? t('1 fixed point')
+              : t('{count} fixed points', { count: points.length });
             const liveLabel = liveDistance
-              ? ` · +${formatMapDistance(liveDistance)} live` : '';
+              ? ` · ${t('+{distance} live', { distance: formatMapDistance(liveDistance) })}` : '';
             const closeHint = points.length > 2
-              ? ' · Finish path, or Close shape for its area'
-              : points.length === 2 ? ' · Finish path keeps the route' : '';
-            return `${pointLabel}${liveLabel}${closeHint} · ${displayUnit(
-              'distance-km', radius, 0)} radius · Esc exits`;
+              ? ` · ${t('Finish path, or Close shape for its area')}`
+              : points.length === 2 ? ` · ${t('Finish path keeps the route')}` : '';
+            return `${pointLabel}${liveLabel}${closeHint} · ${t('{radius} radius · Esc exits', {
+              radius: displayUnit('distance-km', radius, 0) })}`;
           })());
         }
         const reopenable = !points.length && state.mapMeasureReopenable
@@ -861,8 +863,8 @@
         if (enabled) {
           updateUI();
           if (!canPlace) {
-            setCopy('Choose a whole-world map',
-              'Measurement pauses on composite and illustrated sheets · Esc exits');
+            setCopy(t('Choose a whole-world map'),
+              t('Measurement pauses on composite and illustrated sheets · Esc exits'));
             if (elements.mapMouseCoords) {
               elements.mapMouseCoords.textContent =
                 t('Choose a whole-world map to continue measuring');

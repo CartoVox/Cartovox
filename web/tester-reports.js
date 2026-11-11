@@ -59,7 +59,7 @@
           const response = await request('/api/tester-report');
           const data = await response.json();
           if (!response.ok) {
-            throw new Error(data.error || 'report options could not be loaded');
+            throw new Error(data.error || t('report options could not be loaded'));
           }
           report.catalog = data;
           if (!report.share) {
@@ -347,7 +347,7 @@
                 body: JSON.stringify(payload()) });
             const answer = await response.json();
             if (!response.ok) {
-              throw new Error(answer.error || 'could not collect the report');
+              throw new Error(answer.error || t('could not collect the report'));
             }
             return answer;
           }, {
@@ -380,7 +380,7 @@
                 body: JSON.stringify({ ...payload(), screenshot: screenshot() }) });
             const answer = await response.json();
             if (!response.ok) {
-              throw new Error(answer.error || 'could not write the report');
+              throw new Error(answer.error || t('could not write the report'));
             }
             return answer;
           }, {

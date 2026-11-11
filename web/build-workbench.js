@@ -44,7 +44,7 @@
   function decodeLiveField(buffer) {
     const bytes = new Uint8Array(buffer);
     const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
-    if (magic !== 'CVLF') throw new Error('The build handed back a field in an unknown format');
+    if (magic !== 'CVLF') throw new Error(t('The build handed back a field in an unknown format'));
     const length = new DataView(buffer).getUint32(4, true);
     const header = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + length)));
     const start = 8 + length;
@@ -288,8 +288,8 @@
       const response = await request(`/api/worlds/${id}/file/${path}`);
       if (!response.ok) {
         throw new Error(state.status === 'running'
-          ? 'The build did not hand over its field. Try again in a moment.'
-          : 'The build has ended, and its working fields went with it.');
+          ? t('The build did not hand over its field. Try again in a moment.')
+          : t('The build has ended, and its working fields went with it.'));
       }
       return decodeLiveField(await response.arrayBuffer());
     }
@@ -449,7 +449,7 @@
           const height = Number(node('build-workbench-height')?.value || 1200);
           const bearing = Number(node('build-workbench-bearing')?.value || 0);
           const record = preview()?.operationForTool?.(spec.tool, radius, height, bearing);
-          if (!record) throw new Error('The Sculptor’s tools have not loaded yet.');
+          if (!record) throw new Error(t('The Sculptor’s tools have not loaded yet.'));
           const label = record.label || spec.label;
           delete record.label;
           edit = queue.add('elevation_nudges', { ...record, lat: point.lat, lon: point.lon },
@@ -745,7 +745,7 @@
         if (bridge.state?.activeWorldId !== worldId) await bridge.reloadWorld(worldId);
         const editor = win.mapEditor;
         if (!editor || editor.currentWorldId !== worldId) {
-          throw new Error('The saved world did not open, so the edits are still staged.');
+          throw new Error(t('The saved world did not open, so the edits are still staged.'));
         }
         node('build-workbench')?.classList.add('hidden');
         node('generation-modal')?.classList.add('hidden');

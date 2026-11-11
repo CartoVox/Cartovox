@@ -123,7 +123,7 @@
           const preload = new ImageConstructor();
           preload.onload = resolve;
           preload.onerror = () => reject(
-            new Error('The preview map image could not be decoded.'));
+            new Error(t('The preview map image could not be decoded.')));
           preload.src = dataUrl;
         });
       }
@@ -217,12 +217,12 @@
           if (!isCurrent(version)) return null;
           if (!response.ok) {
             throw new Error(
-              data.error || 'The preview service could not build this candidate.');
+              data.error || t('The preview service could not build this candidate.'));
           }
           if (typeof data.thumbnail !== 'string'
               || !data.thumbnail.startsWith('data:image/')) {
             throw new Error(
-              'The preview completed without a usable map image.');
+              t('The preview completed without a usable map image.'));
           }
 
           // Decode off-screen first. A malformed or truncated data URL must

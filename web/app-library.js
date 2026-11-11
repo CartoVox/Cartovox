@@ -187,11 +187,11 @@
             actions.flushSettingsDraft();
             const res = await detail;
             const world = await res.json();
-            if (!res.ok) throw new Error(world.error || 'Could not open that world');
+            if (!res.ok) throw new Error(world.error || t('Could not open that world'));
             if (world.ready === false) {
               throw new Error(world.project_status === 'generating'
-                ? 'This world is still generating. It can be opened after its first save completes.'
-                : 'This world has no completed save and cannot be opened safely.');
+                ? t('This world is still generating. It can be opened after its first save completes.')
+                : t('This world has no completed save and cannot be opened safely.'));
             }
             actions.cancelCandidatePreview({ hide: true });
             const changedWorld = state.activeWorldId !== world.id;

@@ -16,13 +16,13 @@
   function text(host,tag,value) {const el=document.createElement(tag); el.textContent=value; host.append(el); return el;}
   function evidence(host,value,caption) {
     const detail=document.createElement('dl'); text(detail,'dt',caption);
-    text(detail,'dd',`${value.name} · ${value.tier} · saved ID ${value.id}`);
-    if(value.position) text(detail,'dd',`Location: ${value.position[0]}°, ${value.position[1]}°`);
-    if(value.kind) text(detail,'dd',`Character: ${value.kind}`);
-    if(typeof value.port==='boolean') text(detail,'dd',value.port?'Port':'Not a port');
-    if(value.endpoints) text(detail,'dd',`Saved endpoints: ${value.endpoints.join(' ↔ ')}`);
-    if(value.route_class) text(detail,'dd',`Route class: ${value.route_class}`);
-    if(Number.isFinite(value.length_km)) text(detail,'dd',`Saved length: ${value.length_km.toFixed(2)} km`);
+    text(detail,'dd',uiText('{name} · {tier} · saved ID {id}',{name:value.name,tier:value.tier,id:value.id}));
+    if(value.position) text(detail,'dd',uiText('Location: {latitude}°, {longitude}°',{latitude:value.position[0],longitude:value.position[1]}));
+    if(value.kind) text(detail,'dd',uiText('Character: {kind}',{kind:value.kind}));
+    if(typeof value.port==='boolean') text(detail,'dd',value.port?uiText('Port'):uiText('Not a port'));
+    if(value.endpoints) text(detail,'dd',uiText('Saved endpoints: {endpoints}',{endpoints:value.endpoints.join(' ↔ ')}));
+    if(value.route_class) text(detail,'dd',uiText('Route class: {route}',{route:value.route_class}));
+    if(Number.isFinite(value.length_km)) text(detail,'dd',uiText('Saved length: {length} km',{length:value.length_km.toFixed(2)}));
     host.append(detail);
   }
   function sceneReconnection(card,row) {
@@ -30,7 +30,7 @@
     const status=text(area,'p',uiText('Review the current scene link against this saved copy. Reconnecting changes this scene only; artwork, child scenes and geographic bounds stay as saved.'));status.setAttribute('role','status');
     const review=text(area,'button',uiText('Review scene reconnection'));review.type='button';review.className='btn btn-ghost btn-sm';
     const controls=document.createElement('div');area.append(controls);
-    async function request(body){const url=`/api/scenes/${encodeURIComponent(row.scene_id)}/link`+(body?'':`?rebuild_world_id=${encodeURIComponent(row.target_world_id)}`);const response=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':document.querySelector('meta[name="atlas-session-token"]').content},body:JSON.stringify(body)}:{});const data=await response.json();if(!response.ok)throw Error(data.error||'Scene reconnection failed');return data;}
+    async function request(body){const url=`/api/scenes/${encodeURIComponent(row.scene_id)}/link`+(body?'':`?rebuild_world_id=${encodeURIComponent(row.target_world_id)}`);const response=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':document.querySelector('meta[name="atlas-session-token"]').content},body:JSON.stringify(body)}:{});const data=await response.json();if(!response.ok)throw Error(data.error||uiText('Scene reconnection failed'));return data;}
     const trackWork = (task, options) => window.AtlasHelpers.trackWork(task, options);
     review.addEventListener('click',async()=>{
       review.disabled=true;controls.replaceChildren();status.textContent=uiText('Checking current scene and rebuilt world…');
@@ -66,8 +66,8 @@
     text(coverage,'p',uiText('Checks authored name choices; realm, culture, religion and place-of-power override keys; campaign reveal IDs; regional inherited feature IDs; structured lore feature IDs; and active scene links. Checks at most 5,000 references, files up to 8 MiB and lore nesting up to 32 levels. Prose, wiki links, historical snapshots, arbitrary imported relationships and other entity types need separate review. Scene context is a captured snapshot; check its current link before editing.'));section.append(coverage);
     const notice=text(section,'p','');notice.setAttribute('role','status');notice.setAttribute('aria-label',uiText('Reference coverage'));
     function field(caption,tag){const label=text(section,'label',caption),el=document.createElement(tag);el.id=`reference-${id}-${tag}`;label.htmlFor=el.id;section.append(el);return el;}
-    const search=field('Find a reference','input');search.type='search';search.placeholder=uiText('Owner, name or saved ID');
-    const filter=field('Reference outcome','select');
+    const search=field(uiText('Find a reference'),'input');search.type='search';search.placeholder=uiText('Owner, name or saved ID');
+    const filter=field(uiText('Reference outcome'),'select');
     const labels={canon_review:'Choose canon destination',canon_transfer:'Canon transfer selected',release_name:'Review copied-name release',applied:'Applied in rebuilt copy',retarget:'Different confirmed ID',unresolved:'Identity needs review',unsupported:'Manual reference review',context:'Scene or lore context review',same_id:'Confirmed ID retained'};
     for(const [value,label] of [['attention','Needs attention'],['all','Every reference'],['selected','Selected changes'],['author_names','Author names'],...Object.entries(labels)]) text(filter,'option',label).value=value;
     const count=text(section,'p','');count.setAttribute('role','status');count.setAttribute('aria-label',uiText('Reference results'));
@@ -88,49 +88,49 @@
       for(const row of rows.slice(page*pageSize,(page+1)*pageSize)){
         const card=document.createElement('details');card.className='reference-result';card.dataset.location=row.location;card.open=opened.has(row.location);
         text(card,'summary',`${row.canon_review?.label||row.owner} · ${row.original_name||row.feature_id} · ${kinds[row.kind]} · ${labels[row.status]}`);
-        if(!(accepted&&row.kind==='scene'))text(card,'p',`Original reference: ${row.original_name||row.feature_id} (${row.feature_id})`);
-        if(!(accepted&&row.kind==='scene')&&row.target_feature_id&&row.name_resolution!=='release')text(card,'p',`Confirmed destination: ${row.target_name} (${row.target_feature_id}) in the rebuilt copy.`);
+        if(!(accepted&&row.kind==='scene'))text(card,'p',uiText('Original reference: {name} ({id})',{name:row.original_name||row.feature_id,id:row.feature_id}));
+        if(!(accepted&&row.kind==='scene')&&row.target_feature_id&&row.name_resolution!=='release')text(card,'p',uiText('Confirmed destination: {name} ({id}) in the rebuilt copy.',{name:row.target_name,id:row.target_feature_id}));
         if(!(accepted&&row.kind==='scene'))text(card,'p',row.explanation);
         if(row.application_hint)text(card,'p',row.application_hint);
         if(row.can_review_name_owner){
           const releasing=row.name_resolution==='release';
-          text(card,'p',row.status==='applied'?'The released owner’s saved name records are archived in this rebuilt copy, including their lock and notes.':releasing?'Release proposed: archive this owner’s authored name records in the rebuilt copy, including any lock and notes. The combined preview shows the final label. Include the changes separately to apply them.':'This copied name has no confirmed destination. Keep it unchanged while you review identity, or propose releasing it from the reused saved ID. Release archives the authored records in the rebuilt copy; the original world keeps them.');
-          if(editable){const button=text(card,'button',releasing?'Keep copied name instead':'Review release of copied name');button.type='button';button.className='btn btn-ghost btn-sm';button.disabled=!releasing&&!(data.name_evidence?.application?.version===1&&data.name_evidence?.generation_baseline?.status==='verified');button.dataset.tip=button.disabled?'Build a new comparison draft with verified naming evidence to review this release.':'Save a reversible name-ownership proposal. This clears selected reference changes so their combined effects can be reviewed again. No identity is confirmed and no name changes until you include the changes and save the copy.';button.addEventListener('click',()=>onSelect({action:'review-reference',location:row.location,name_resolution:releasing?'keep':'release'},row.location));}
+          text(card,'p',row.status==='applied'?uiText('The released owner’s saved name records are archived in this rebuilt copy, including their lock and notes.'):releasing?uiText('Release proposed: archive this owner’s authored name records in the rebuilt copy, including any lock and notes. The combined preview shows the final label. Include the changes separately to apply them.'):uiText('This copied name has no confirmed destination. Keep it unchanged while you review identity, or propose releasing it from the reused saved ID. Release archives the authored records in the rebuilt copy; the original world keeps them.'));
+          if(editable){const button=text(card,'button',releasing?uiText('Keep copied name instead'):uiText('Review release of copied name'));button.type='button';button.className='btn btn-ghost btn-sm';button.disabled=!releasing&&!(data.name_evidence?.application?.version===1&&data.name_evidence?.generation_baseline?.status==='verified');button.dataset.tip=button.disabled?'Build a new comparison draft with verified naming evidence to review this release.':'Save a reversible name-ownership proposal. This clears selected reference changes so their combined effects can be reviewed again. No identity is confirmed and no name changes until you include the changes and save the copy.';button.addEventListener('click',()=>onSelect({action:'review-reference',location:row.location,name_resolution:releasing?'keep':'release'},row.location));}
         }
         if(row.name_review){
           const detail=document.createElement('details');detail.className='name-transfer-preview';detail.open=!!namePanels.get(row.location)?.preview;text(detail,'summary',uiText('Preview author-name transfer'));card.append(detail);
           const review=row.name_review,hasRelease=row.name_resolution==='release'||review.group?.moves.some(move=>move.action==='release');
-          if(hasRelease)text(detail,'p',row.status==='applied'?'Reviewed name changes applied. Released authored records are archived in this copy; lore and exports are current. Rendered map labels need refresh.':'Include the combined changes below to apply them when saving the copy. Released names and their notes remain in the archive.');
-          if(!hasRelease)text(detail,'p',row.status==='applied'?'Name transfer applied. Lore and text/vector exports were refreshed; rendered map labels need refresh.':row.selectable?(row.selected?'Selected transfer: saving this copy will move the related name records together and rebuild lore and exports. Rendered map labels will need refresh.':'Optional transfer: include this name below to move its related saved name records together when saving the copy. Lore and text/vector exports will be rebuilt; rendered map labels need refresh.'):'Review only: saving this copy does not transfer author names or rebuild their text.');
+          if(hasRelease)text(detail,'p',row.status==='applied'?uiText('Reviewed name changes applied. Released authored records are archived in this copy; lore and exports are current. Rendered map labels need refresh.'):uiText('Include the combined changes below to apply them when saving the copy. Released names and their notes remain in the archive.'));
+          if(!hasRelease)text(detail,'p',row.status==='applied'?uiText('Name transfer applied. Lore and text/vector exports were refreshed; rendered map labels need refresh.'):row.selectable?(row.selected?uiText('Selected transfer: saving this copy will move the related name records together and rebuild lore and exports. Rendered map labels will need refresh.'):uiText('Optional transfer: include this name below to move its related saved name records together when saving the copy. Lore and text/vector exports will be rebuilt; rendered map labels need refresh.')):uiText('Review only: saving this copy does not transfer author names or rebuild their text.'));
           if(review.group){
-            text(detail,'p',`${review.group.moves.length} related name ${hasRelease?'changes':'moves'} must be reviewed and selected together. Transferred names keep their lock setting; released records retain theirs in the archive.`);
-            for(const move of review.group.moves)text(detail,'p',`${move.name||'Unnamed'}${move.locked?' (locked)':''}: ${move.source_id} → ${move.action==='release'?'archive copied name':move.destination_id||'confirm destination first'}`);
+            text(detail,'p',uiText(hasRelease?'{count} related name changes must be reviewed and selected together. Transferred names keep their lock setting; released records retain theirs in the archive.':'{count} related name moves must be reviewed and selected together. Transferred names keep their lock setting; released records retain theirs in the archive.',{count:review.group.moves.length}));
+            for(const move of review.group.moves)text(detail,'p',`${move.name||uiText('Unnamed')}${move.locked?` ${uiText('(locked)')}`:''}: ${move.source_id} → ${move.action==='release'?uiText('archive copied name'):move.destination_id||uiText('confirm destination first')}`);
           }
-          if(review.author_name&&(!hasRelease||!review.group))text(detail,'p',`Authored name: ${review.author_name}`);
-          if(review.destination_feature_id&&!hasRelease)text(detail,'p',`Confirmed destination: ${review.destination_name||'Unnamed'} (${review.destination_feature_id})`);
-          if(review.generated_fallback&&!hasRelease)text(detail,'p',review.group?`Generated baseline name for ${row.feature_id}: ${review.generated_fallback}. The combined changes below show its final name.`:review.baseline_status==='verified'?`Verified generated fallback for ${row.feature_id}: ${review.generated_fallback}.`:`Recorded generated fallback for ${row.feature_id}: ${review.generated_fallback}. This registry value needs verification against the generated lore.`);
-          if(review.lore_input_name&&!hasRelease)text(detail,'p',`Name used when generating lore for ${row.feature_id}: ${review.lore_input_name}. Transferring the name must also reconcile this prose.`);
-          for(const change of review.effects)text(detail,'p',`${change.role==='destination'?'Name the destination':'Release the old saved ID'}: ${change.feature_id} · ${change.before} → ${change.after}`);
+          if(review.author_name&&(!hasRelease||!review.group))text(detail,'p',uiText('Authored name: {name}',{name:review.author_name}));
+          if(review.destination_feature_id&&!hasRelease)text(detail,'p',uiText('Confirmed destination: {name} ({id})',{name:review.destination_name||uiText('Unnamed'),id:review.destination_feature_id}));
+          if(review.generated_fallback&&!hasRelease)text(detail,'p',uiText(review.group?'Generated baseline name for {id}: {name}. The combined changes below show its final name.':review.baseline_status==='verified'?'Verified generated fallback for {id}: {name}.':'Recorded generated fallback for {id}: {name}. This registry value needs verification against the generated lore.',{id:row.feature_id,name:review.generated_fallback}));
+          if(review.lore_input_name&&!hasRelease)text(detail,'p',uiText('Name used when generating lore for {id}: {name}. Transferring the name must also reconcile this prose.',{id:row.feature_id,name:review.lore_input_name}));
+          for(const change of review.effects)text(detail,'p',`${change.role==='destination'?uiText('Name the destination'):uiText('Release the old saved ID')}: ${change.feature_id} · ${change.before} → ${change.after}`);
           if(review.notice&&!row.selectable&&row.status!=='applied')text(detail,'p',review.notice);
           for(const issue of review.issues)text(detail,'p',issue.message);
           if(review.coupled_sources.length){const sources=document.createElement('details');sources.className='name-transfer-sources';sources.open=!!namePanels.get(row.location)?.sources;text(sources,'summary',uiText('Related saved name records'));for(const value of review.coupled_sources)text(sources,'p',value);detail.append(sources);}
           const coverage=document.createElement('details');coverage.className='name-transfer-coverage';coverage.open=!!namePanels.get(row.location)?.coverage;text(coverage,'summary',uiText('Name evidence coverage'));
-          if(hasRelease){if(review.generated_fallback)text(coverage,'p',`Generated baseline for ${row.feature_id}: ${review.generated_fallback}.`);if(review.lore_input_name)text(coverage,'p',`Name used by generated lore: ${review.lore_input_name}.`);}
+          if(hasRelease){if(review.generated_fallback)text(coverage,'p',uiText('Generated baseline for {id}: {name}.',{id:row.feature_id,name:review.generated_fallback}));if(review.lore_input_name)text(coverage,'p',uiText('Name used by generated lore: {name}.',{name:review.lore_input_name}));}
           if(review.baseline_message)text(coverage,'p',review.baseline_message);
           const warnings=(data.name_evidence?.warnings||[]).filter(message=>message!==review.baseline_message);
-          text(coverage,'p',!review.available?'Name-specific evidence was not captured for this report.':warnings.join(' ')||'Map labels, name choices and city rename overrides were captured with this draft.');detail.append(coverage);
+          text(coverage,'p',!review.available?uiText('Name-specific evidence was not captured for this report.'):warnings.join(' ')||uiText('Map labels, name choices and city rename overrides were captured with this draft.'));detail.append(coverage);
         }
         if(row.canon_review){
           const review=row.canon_review;
           const singular=review.singular||'realm';
           const pretty=key=>key.split('.').map(part=>part.replaceAll('_',' ')).join(' · ').replace(/^./,letter=>letter.toUpperCase());
-          const display=value=>typeof value==='string'?value:value==null?'No generated value':JSON.stringify(value);
+          const display=value=>typeof value==='string'?value:value==null?uiText('No generated value'):JSON.stringify(value);
           const bucketRecords=bucket=>data.canon_evidence?.version===2?data.canon_evidence?.buckets?.[bucket]?.records||[]:bucket==='realms'?data.canon_evidence?.realms||[]:[];
-          text(card,'p','Fields to move: '+Object.keys(review.fields).map(pretty).join(', ')+'. Generated and measured identity anchors stay with their current entities.');
-          if(review.remaining_fields.length)text(card,'p','Kept at the copied key: '+review.remaining_fields.join(', '));
+          text(card,'p',uiText('Fields to move: {fields}. Generated and measured identity anchors stay with their current entities.',{fields:Object.keys(review.fields).map(pretty).join(', ')}));
+          if(review.remaining_fields.length)text(card,'p',uiText('Kept at the copied key: {fields}',{fields:review.remaining_fields.join(', ')}));
           const preview=document.createElement('div');card.append(preview);
-          function show(target,expanded=false){preview.replaceChildren();const option=review.options.find(item=>item.id===target);if(!option)return;const context=(option.context||[]).map(item=>`${item.label}: ${display(item.value)}`).join(' · ');text(preview,'p','Destination: '+option.name+(option.capital?' · Capital: '+option.capital:context?' · '+context:''));if(option.reason)text(preview,'p',option.reason);const changes=document.createElement('details');changes.className='canon-field-preview';changes.open=expanded;text(changes,'summary',`Preview ${Object.keys(review.fields).length} field ${Object.keys(review.fields).length===1?'change':'changes'}`);for(const [key,value] of Object.entries(review.fields)){if(key==='ruler'){for(const [field,detail] of Object.entries(value)){if(field.startsWith('_'))continue;text(changes,'p','Ruler '+field.replaceAll('_',' ')+': '+display(option.fields.ruler?.[field])+' → '+display(detail));}}else text(changes,'p',pretty(key)+': '+display(option.fields[key])+' → '+display(value));}const original=bucketRecords(review.bucket||'realms').find(item=>item.id===review.copied_owner);if(original)text(changes,'p',`The copied ${singular}, ${original.name}, returns to its generated values for the moved fields. Its remaining authored fields stay there. No ${singular} identity or generated anchor is transferred.`);preview.append(changes);}
-          if(review.plan){const plan=document.createElement('details');plan.className='canon-transfer-plan';text(plan,'summary',review.plan.ready?'Coordinated canon plan ready':'Complete the coordinated canon plan');for(const move of review.plan.moves){const bucket=move.bucket||'realms',original=bucketRecords(bucket).find(item=>item.id===(move.source_entity||move.source_realm));text(plan,'p',`${move.label?move.label+' · ':''}${original?.name||move.source_key} → ${move.target_name} · ${move.fields.map(pretty).join(', ')}`);}if(!review.plan.ready)text(plan,'p',uiText('At least one selected destination still owns an authored field, or two moves compete for the same field. Move the related owner elsewhere or remove a selection.'));for(const owner of review.required_owners||[]){const key=owner.key||owner,location=owner.location;const related=text(plan,'button',`Review ${key} canon`);related.type='button';related.className='btn btn-ghost btn-sm';related.addEventListener('click',()=>{search.value=key;filter.value='all';draw(true);const match=[...list.querySelectorAll('.reference-result')].find(item=>location?item.dataset.location===location:item.dataset.location.endsWith('/'+key));if(match){match.open=true;match.querySelector('summary').focus();}});}card.append(plan);}
+          function show(target,expanded=false){preview.replaceChildren();const option=review.options.find(item=>item.id===target);if(!option)return;const context=(option.context||[]).map(item=>`${item.label}: ${display(item.value)}`).join(' · ');text(preview,'p',uiText('Destination: {name}',{name:option.name})+(option.capital?' · '+uiText('Capital: {name}',{name:option.capital}):context?' · '+context:''));if(option.reason)text(preview,'p',option.reason);const changes=document.createElement('details');changes.className='canon-field-preview';changes.open=expanded;text(changes,'summary',Object.keys(review.fields).length===1?uiText('Preview 1 field change'):uiText('Preview {count} field changes',{count:Object.keys(review.fields).length}));for(const [key,value] of Object.entries(review.fields)){if(key==='ruler'){for(const [field,detail] of Object.entries(value)){if(field.startsWith('_'))continue;text(changes,'p',uiText('Ruler {field}',{field:field.replaceAll('_',' ')})+': '+display(option.fields.ruler?.[field])+' → '+display(detail));}}else text(changes,'p',pretty(key)+': '+display(option.fields[key])+' → '+display(value));}const original=bucketRecords(review.bucket||'realms').find(item=>item.id===review.copied_owner);if(original)text(changes,'p',uiText('The copied {kind}, {name}, returns to its generated values for the moved fields. Its remaining authored fields stay there. No {kind} identity or generated anchor is transferred.',{kind:uiText(singular),name:original.name}));preview.append(changes);}
+          if(review.plan){const plan=document.createElement('details');plan.className='canon-transfer-plan';text(plan,'summary',review.plan.ready?uiText('Coordinated canon plan ready'):uiText('Complete the coordinated canon plan'));for(const move of review.plan.moves){const bucket=move.bucket||'realms',original=bucketRecords(bucket).find(item=>item.id===(move.source_entity||move.source_realm));text(plan,'p',`${move.label?move.label+' · ':''}${original?.name||move.source_key} → ${move.target_name} · ${move.fields.map(pretty).join(', ')}`);}if(!review.plan.ready)text(plan,'p',uiText('At least one selected destination still owns an authored field, or two moves compete for the same field. Move the related owner elsewhere or remove a selection.'));for(const owner of review.required_owners||[]){const key=owner.key||owner,location=owner.location;const related=text(plan,'button',uiText('Review {key} canon',{key}));related.type='button';related.className='btn btn-ghost btn-sm';related.addEventListener('click',()=>{search.value=key;filter.value='all';draw(true);const match=[...list.querySelectorAll('.reference-result')].find(item=>location?item.dataset.location===location:item.dataset.location.endsWith('/'+key));if(match){match.open=true;match.querySelector('summary').focus();}});}card.append(plan);}
           if(editable){
             const searchLabel=text(card,'label',uiText('Find a destination {kind}',{kind:uiText(singular)})),search=document.createElement('input');search.type='search';searchLabel.append(search);
             const label=text(card,'label',uiText('Destination {kind}',{kind:uiText(singular)})),select=document.createElement('select');select.setAttribute('aria-label',uiText('Destination {kind}',{kind:uiText(singular)}));label.append(select);
@@ -143,14 +143,14 @@
           show(review.target);
         }
         if(editable && !row.canon_review && (row.selectable||row.selected)){
-          const select=text(card,'button',row.name_review?.group?(row.selected?'Remove related name moves':`Include ${row.name_review.group.moves.length} related name ${row.name_review.group.moves.some(move=>move.action==='release')?'changes':'moves'}`):(row.selected?'Remove selected change':'Include change when saving copy'));
+          const select=text(card,'button',row.name_review?.group?(row.selected?uiText('Remove related name moves'):uiText(row.name_review.group.moves.some(move=>move.action==='release')?'Include {count} related name changes':'Include {count} related name moves',{count:row.name_review.group.moves.length})):(row.selected?uiText('Remove selected change'):uiText('Include change when saving copy')));
           select.type='button';select.className='btn btn-ghost btn-sm';select.setAttribute('aria-pressed',String(row.selected));
           select.dataset.tip=row.kind==='author_name'?'Apply all reviewed name changes together, including their name choices, rename overrides and lock settings. Released records are archived. Saving prepares one temporary world copy and rebuilds lore, city plans and exports. This can take time and extra disk space.':'Queue or remove this ID change for copy acceptance. Regional bounds, campaign history and scene context are not updated.';
           select.addEventListener('click',()=>onSelect({action:'review-reference',location:row.location,selected:!row.selected},row.location));
         }
         if(row.kind==='scene'&&accepted)sceneReconnection(card,row);
-        if(row.region_id)text(card,'p',`Scene regional context also needs review: ${row.region_id}`);
-        text(card,'p',`Saved field: ${row.location}`);list.append(card);
+        if(row.region_id)text(card,'p',uiText('Scene regional context also needs review: {region}',{region:row.region_id}));
+        text(card,'p',uiText('Saved field: {location}',{location:row.location}));list.append(card);
       }
       prev.disabled=page===0;next.disabled=(page+1)*pageSize>=rows.length;
     }
@@ -171,17 +171,17 @@
     if(!data) {text(section,'p',uiText('Individual correspondence is unavailable for this older report. Build a new comparison draft to include it. The existing table and save-copy workflow remain available.')); return;}
     const editable=options.editable && data.identity_review_version===1;
     const updateReferences=referenceReview(section,id,editable,(payload,location)=>save(payload,null,false,location),options.accepted);updateReferences(data.reference_impact);
-    if(data.identity_review_version===1) text(section,'p',editable ? 'Confirm a pair to keep its identity in the rebuilt copy. Rejected or unreviewed pairs get separate identities. Choose Every result to review unchanged pairs too.' : 'Saved identity decisions are read-only for this draft.');
+    if(data.identity_review_version===1) text(section,'p',editable ? uiText('Confirm a pair to keep its identity in the rebuilt copy. Rejected or unreviewed pairs get separate identities. Choose Every result to review unchanged pairs too.') : uiText('Saved identity decisions are read-only for this draft.'));
     else text(section,'p',uiText('Identity decisions need a new comparison draft; this older report remains readable.'));
     const reviewMessage=text(section,'p',''); reviewMessage.setAttribute('role','status'); reviewMessage.setAttribute('aria-label',uiText('Identity review status')); reviewMessage.className='identity-review-status';
     const counts=data.counts || {};
     const countsText=text(section,'p',Object.entries(labels).map(([key,label])=>`${label}: ${counts[key] || 0}`).join(' · '));
     const help=document.createElement('details'); text(help,'summary',uiText('How these matches are judged')); text(help,'p',data.notice); section.append(help);
-    if(data.missing_settlement_groups.length) text(section,'p',`Unavailable on one or both sides: ${data.missing_settlement_groups.join(', ')}. These groups are excluded, not counted as missing settlements.`);
+    if(data.missing_settlement_groups.length) text(section,'p',uiText('Unavailable on one or both sides: {groups}. These groups are excluded, not counted as missing settlements.',{groups:data.missing_settlement_groups.join(', ')}));
     if(!data.routes_available) text(section,'p',uiText('Route comparison unavailable: one or both saved route exports are missing.'));
-    if(data.invalid_records) text(section,'p',`${data.invalid_records} malformed records were excluded from comparison.`);
+    if(data.invalid_records) text(section,'p',uiText('{count} malformed records were excluded from comparison.',{count:data.invalid_records}));
     if(!data.radius_km) text(section,'p',uiText('The original world radius is unavailable. Distance-based name matching is disabled.'));
-    function control(caption,tag) {const label=text(section,'label',caption); const el=document.createElement(tag); el.id=`continuity-${id}-${caption.replaceAll(' ','-')}`; label.htmlFor=el.id; section.append(el);return el;}
+    function control(caption,tag) {const label=text(section,'label',uiText(caption)); const el=document.createElement(tag); el.id=`continuity-${id}-${caption.replaceAll(' ','-')}`; label.htmlFor=el.id; section.append(el);return el;}
     const search=control('Find a place or route','input'); search.type='search'; search.placeholder=uiText('Search names, endpoints or matching evidence');
     const kind=control('Record type','select');
     for(const [value,label] of [['all','Settlements and routes'],['settlement','Settlements'],['route','Routes']]) {const option=text(kind,'option',label); option.value=value;}
@@ -214,12 +214,12 @@
       text(picker,'summary',uiText('Choose a rebuilt record'));card.append(picker);
       const remembered=pickerState.get(row.review_key) || {query:'',page:0,key:'',open:false};pickerState.set(row.review_key,remembered);
       picker.open=remembered.open;picker.addEventListener('toggle',()=>{remembered.open=picker.open;});
-      text(picker,'p',row.category==='settlement' ? 'Choose an unmatched settlement, including one whose tier changed. Check its name, tier and location. Distance does not prove identity.' : 'Choose an unmatched route of the same travel type. Its corresponding endpoint settlements must be confirmed before this route can carry identity.');
+      text(picker,'p',row.category==='settlement' ? uiText('Choose an unmatched settlement, including one whose tier changed. Check its name, tier and location. Distance does not prove identity.') : uiText('Choose an unmatched route of the same travel type. Its corresponding endpoint settlements must be confirmed before this route can carry identity.'));
       function field(caption,tag) {const label=text(picker,'label',caption),el=document.createElement(tag);el.id=`pair-${id}-${row.review_key}-${tag}`;label.htmlFor=el.id;picker.append(el);return el;}
-      const query=field('Find rebuilt candidates','input');query.type='search';query.value=remembered.query;query.placeholder=uiText('Name, saved ID, tier or endpoints');
+      const query=field(uiText('Find rebuilt candidates'),'input');query.type='search';query.value=remembered.query;query.placeholder=uiText('Name, saved ID, tier or endpoints');
       const candidates=data.rows.filter(item=>item.status==='rebuilt_only' && item.manual_pairable && item.category===row.category && (row.category==='settlement'||item.after.tier===row.before.tier)).sort((a,b)=>a.after.name.localeCompare(b.after.name)||a.review_key.localeCompare(b.review_key));
       const count=text(picker,'p','');count.setAttribute('role','status');count.setAttribute('aria-label',uiText('Rebuilt candidates'));
-      const select=field('Rebuilt candidate','select');
+      const select=field(uiText('Rebuilt candidate'),'select');
       const nav=document.createElement('div');nav.className='btn-row';picker.append(nav);
       const back=text(nav,'button',uiText('Previous candidates')),forward=text(nav,'button',uiText('Next candidates'));
       const preview=document.createElement('div');preview.className='continuity-candidate-preview';preview.setAttribute('aria-live','polite');picker.append(preview);
@@ -231,7 +231,7 @@
       function selected() {
         remembered.key=select.value;preview.replaceChildren();
         const chosen=candidates.find(item=>item.review_key===select.value);
-        if(chosen){evidence(preview,chosen.after,'Selected rebuilt record');locationMap(preview,{category:row.category,before:row.before,after:chosen.after},`candidate:${row.review_key}:${chosen.review_key}`);}
+        if(chosen){evidence(preview,chosen.after,uiText('Selected rebuilt record'));locationMap(preview,{category:row.category,before:row.before,after:chosen.after},`candidate:${row.review_key}:${chosen.review_key}`);}
         if(window.AtlasInteractionState) window.AtlasInteractionState.setDisabled(use,saving || !chosen,saving?'Wait for the current review to finish saving.':'Select a rebuilt candidate to review this pair.');
         else use.disabled=saving || !chosen;
       }
@@ -257,11 +257,11 @@
     function reassignment(card,row) {
       if(!row.can_release_proposal && !row.released_proposal) return;
       const detail=document.createElement('details');detail.className='continuity-reassignment';card.append(detail);
-      text(detail,'summary',row.released_proposal?'Original automatic proposal':'Reassign this rejected match');
+      text(detail,'summary',row.released_proposal?uiText('Original automatic proposal'):uiText('Reassign this rejected match'));
       if(row.released_proposal) {
-        text(detail,'p',`Original matching evidence: ${row.released_proposal.basis}`);
-        evidence(detail,row.released_proposal.after,'Previously proposed rebuilt record');
-        text(detail,'p',!editable?'This original proposal is retained as read-only evidence.':row.can_restore_proposal?'Restore this proposal with its rejected decision. Confirm it separately if you now accept the original match.':'Remove the manual pairs using either of these records before restoring this proposal. Other records and their decisions stay in place.');
+        text(detail,'p',uiText('Original matching evidence: {basis}',{basis:row.released_proposal.basis}));
+        evidence(detail,row.released_proposal.after,uiText('Previously proposed rebuilt record'));
+        text(detail,'p',!editable?uiText('This original proposal is retained as read-only evidence.'):row.can_restore_proposal?uiText('Restore this proposal with its rejected decision. Confirm it separately if you now accept the original match.'):uiText('Remove the manual pairs using either of these records before restoring this proposal. Other records and their decisions stay in place.'));
       } else {
         text(detail,'p',uiText('Release the original and rebuilt records shown above so either can be paired differently. They become two unmatched records. This does not confirm an identity or change your original world.'));
         if(row.category==='settlement') text(detail,'p',uiText('Rejecting this settlement already cleared dependent route confirmations. Reassignment never restores those confirmations automatically.'));
@@ -269,7 +269,7 @@
       }
       if(!editable) return;
       const decision=row.released_proposal?'restore':'release';
-      const button=text(detail,'button',decision==='restore'?'Restore rejected proposal':'Release both records for pairing');button.type='button';button.className='btn btn-ghost btn-sm';
+      const button=text(detail,'button',decision==='restore'?uiText('Restore rejected proposal'):uiText('Release both records for pairing'));button.type='button';button.className='btn btn-ghost btn-sm';
       button.dataset.tip=decision==='restore'?'Restore the original proposal as rejected; identity confirmation stays separate.':'Make both records available to the manual pairing picker. No identity is confirmed.';
       const disabled=saving || decision==='restore'&&!row.can_restore_proposal;
       if(window.AtlasInteractionState) window.AtlasInteractionState.setDisabled(button,disabled,saving?'Wait for the review to finish saving.':'Remove the manual pairs using these two records before restoring this proposal.');
@@ -298,13 +298,13 @@
         text(card,'summary',`${name} · ${labels[row.status]}`);
         text(card,'p',row.basis);
         if(row.source_identity?.registered) text(card,'p',uiText('The original record already has a saved identity.'));
-        if(row.decision) text(card,'p',`Your decision: ${row.decision==='confirm'?'confirmed identity':row.decision==='reject'?'rejected match':'not reviewed'}`);
+        if(row.decision) text(card,'p',uiText('Your decision: {decision}',{decision:row.decision==='confirm'?uiText('confirmed identity'):row.decision==='reject'?uiText('rejected match'):uiText('not reviewed')}));
         if(row.changes.length) text(card,'p',row.changes.join(' · '));
-        if(Number.isFinite(row.distance_km)) text(card,'p',`Site separation: ${row.distance_km.toFixed(2)} km, using the original world radius.`);
-        if(Number.isFinite(row.length_delta_km)) text(card,'p',`Saved route length change: ${signedChange(row.length_delta_km.toFixed(2))} km.`);
+        if(Number.isFinite(row.distance_km)) text(card,'p',uiText('Site separation: {distance} km, using the original world radius.',{distance:row.distance_km.toFixed(2)}));
+        if(Number.isFinite(row.length_delta_km)) text(card,'p',uiText('Saved route length change: {change} km.',{change:signedChange(row.length_delta_km.toFixed(2))}));
         for(const side of ['before','after']) {
           const value=row[side]; if(!value) continue;
-          evidence(card,value,side==='before'?'Original':'Rebuilt');
+          evidence(card,value,side==='before'?uiText('Original'):uiText('Rebuilt'));
         }
         locationMap(card,row,row.review_key);
         if(editable && row.reviewable) {

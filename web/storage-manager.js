@@ -146,7 +146,7 @@
       try {
         const response = await request('/api/storage');
         const report = await response.json();
-        if (!response.ok) throw new Error(report.error || 'Could not read storage');
+        if (!response.ok) throw new Error(report.error || t('Could not read storage'));
         renderTable(report);
         say('');
         return report;
@@ -176,7 +176,7 @@
             body: JSON.stringify(body),
           });
           const answer = await response.json();
-          if (!response.ok) throw new Error(answer.error || 'Could not save');
+          if (!response.ok) throw new Error(answer.error || t('Could not save'));
           return answer;
         }, { control: element('btn-storage-save-policy'), working: 'Saving…', notice: false });
         say(t('Retention preference saved. Cache beyond the limit is trimmed automatically.'));
@@ -234,7 +234,7 @@
           body: JSON.stringify({ categories: ['derived_cache'] }),
         });
         const candidate = await response.json();
-        if (!response.ok) throw new Error(candidate.error || 'Could not preview');
+        if (!response.ok) throw new Error(candidate.error || t('Could not preview'));
         renderPreview(candidate);
         say(candidate.entry_count
           ? t('Review the list, then choose Remove display cache.')
@@ -272,7 +272,7 @@
           }),
         });
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Could not remove');
+        if (!response.ok) throw new Error(result.error || t('Could not remove'));
         renderPreview(null);
         await load();
         say(result.removed_files === 1

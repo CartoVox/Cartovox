@@ -627,7 +627,7 @@
                   language: upload.names_language || 'en' }),
             });
             const data = await response.json();
-            if (!response.ok) throw new Error(data.error || 'the names could not be read');
+            if (!response.ok) throw new Error(data.error || t('the names could not be read'));
             if (upload !== state.terrainImportUpload) return false;
             if (!data.available) {
               if (status) status.textContent = data.note || t('No text reader is available on this computer.');
@@ -971,7 +971,7 @@
           });
           const data = await response.json();
           if (!response.ok) {
-            throw new Error(data.error || 'could not read that file');
+            throw new Error(data.error || t('could not read that file'));
           }
           if (requestId !== cleanup.request_id
               || upload !== state.terrainImportUpload) return false;
@@ -1615,7 +1615,7 @@
                 <output>${Math.round(tolerance)}</output></label>
               <label class="import-painted-field"><span data-i18n="Bridge gaps up to">Bridge gaps up to</span>
                 <input type="range" data-import-painted-gap min="0" max="10" step="0.5" value="${gap}">
-                <output>${escapeHtml(`${gap}% of the width`)}</output></label>
+                <output>${escapeHtml(t('{gap}% of the width', { gap }))}</output></label>
             </fieldset>
             <fieldset class="import-painted-controls">
               <legend data-i18n="Place it on your map">Place it on your map</legend>
@@ -1839,7 +1839,7 @@
           setGuideStatus(kind, `<p class="workshop-warn import-guide-status is-error" data-import-guide-status role="status">${escapeHtml(text)}</p>`);
         };
         if (file.size > maxSourceBytes) {
-          refuse(`${file.name} is larger than the current ${maxSourceMegabytes} MB limit, so it was not added.`);
+          refuse(t('{name} is larger than the current {size} MB limit, so it was not added.', { name: file.name, size: maxSourceMegabytes }));
           return false;
         }
         if (!FileReaderClass) return false;
@@ -1865,7 +1865,7 @@
           updateOverrideCount();
           inspectImportSource();
         };
-        reader.onerror = () => refuse(`The browser could not read ${file.name}.`);
+        reader.onerror = () => refuse(t('The browser could not read {name}.', { name: file.name }));
         say(`Reading ${file.name}…`);
         reader.readAsDataURL(file);
         return true;
@@ -2733,7 +2733,7 @@
           });
           const preserved = await response.json();
           if (!current()) return false;
-          if (!response.ok) throw new Error(preserved.error || 'Could not preserve the combined map gaps');
+          if (!response.ok) throw new Error(preserved.error || t('Could not preserve the combined map gaps'));
           result = { ...result, data_url: preserved.data_url };
         }
         if (!current()) return false;
@@ -3253,7 +3253,7 @@
       const readAsDataUrl = file => new Promise((resolve, reject) => {
         const reader = new FileReaderClass();
         reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error(`The browser could not read ${file.name}.`));
+        reader.onerror = () => reject(new Error(t('The browser could not read {name}.', { name: file.name })));
         reader.readAsDataURL(file);
       });
 
@@ -3266,7 +3266,7 @@
         const say = text => { if (status) status.textContent = text; };
         const large = list.find(file => file.size > maxSourceBytes);
         if (large) {
-          say(`${large.name} is larger than the current ${maxSourceMegabytes} MB limit.`);
+          say(t('{name} is larger than the current {size} MB limit.', { name: large.name, size: maxSourceMegabytes }));
           return false;
         }
         if (!FileReaderClass) return false;
@@ -3280,7 +3280,7 @@
             body: JSON.stringify({ files }),
           });
           const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'the files could not be combined');
+          if (!response.ok) throw new Error(data.error || t('the files could not be combined'));
           resetImportCleanup();
           state.terrainImportOriginal = null;
           state.terrainImportTrace = null;

@@ -340,7 +340,7 @@
         if (!loading) {
           loading = (async () => {
             const response = await request('/api/variation-controls');
-            if (!response.ok) throw new Error(`variation controls returned ${response.status}`);
+            if (!response.ok) throw new Error(t('variation controls returned {status}', { status: response.status }));
             catalog = await response.json();
             build();
             const remembered = clean(state.candidateVariationOptions, catalog);

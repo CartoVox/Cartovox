@@ -1593,7 +1593,7 @@
               || state.activeWorldId !== worldId) return;
           if (!response.ok) {
             throw new Error(
-              result.error || 'Could not create the no-label plate');
+              result.error || t('Could not create the no-label plate'));
           }
           state.activeJobId = result.world_id;
           context.pollGenerationLogs?.(result.world_id, {
@@ -1738,11 +1738,11 @@
             `/api/worlds/${encodeURIComponent(worldId)}/presentation`,
             { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(updates) });
-          if (!response.ok) throw new Error(`presentation request failed (${response.status})`);
+          if (!response.ok) throw new Error(t('presentation request failed ({status})', { status: response.status }));
           if (state.activeWorldId !== worldId || !initialized) return false;
           if ('rivers' in updates) followRivers(worldId, updates.rivers);
           const loaded = await loadMapCatalog();
-          if (!loaded) throw new Error('Appearance saved, but maps could not be refreshed. Reopen the world to retry.');
+          if (!loaded) throw new Error(t('Appearance saved, but maps could not be refreshed. Reopen the world to retry.'));
           if (layer && state.activeWorldId === worldId) selectMapView(layer);
           await waitForMapImage(previousSrc);
           // Existing Library images must also refetch when returning to it.
@@ -1895,13 +1895,13 @@
               catalog = text ? JSON.parse(text) : {};
             } catch (_parseError) {
               const error = new Error(
-                `The map service returned an unreadable response (HTTP ${response.status}).`);
+                t('The map service returned an unreadable response (HTTP {status}).', { status: response.status }));
               error.serviceResponded = true;
               throw error;
             }
             if (!response.ok) {
               const error = new Error(catalog.error
-                || `map catalogue request failed (${response.status})`);
+                || t('map catalogue request failed ({status})', { status: response.status }));
               error.serviceResponded = true;
               throw error;
             }
@@ -1955,7 +1955,7 @@
           title: serviceResponded ? 'Saved maps could not be loaded' : null,
           message: serviceResponded
             ? t('CartoVox is running, but could not load the saved map list. {error}', { error: lastError.message })
-            : 'The saved maps are still on disk, but the local CartoVox service could not be reached. Restart CartoVox if needed, then retry.',
+            : t('The saved maps are still on disk, but the local CartoVox service could not be reached. Restart CartoVox if needed, then retry.'),
           recovery: serviceResponded
             ? 'The map files remain on disk. Retry maps; if this continues, restart CartoVox and open this world again.'
             : null,

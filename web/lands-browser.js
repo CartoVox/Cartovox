@@ -125,8 +125,8 @@
     function addLandFact(grid, label, value) {
       const fact = createLandElement('div', 'land-fact');
       fact.append(
-        createLandElement('dt', 'land-fact-label', label),
-        createLandElement('dd', 'land-fact-value', value == null ? 'Not recorded' : value),
+        createLandElement('dt', 'land-fact-label', t(label)),
+        createLandElement('dd', 'land-fact-value', value == null ? t('Not recorded') : value),
       );
       grid.append(fact);
     }
@@ -158,14 +158,14 @@
       const save = createLandElement('button', 'btn btn-primary btn-sm', t('Save'));
       save.type = 'button';
       save.setAttribute('data-land-rename-save', regionId);
-      const cancel = createLandElement('button', 'btn btn-ghost btn-sm', 'Cancel');
+      const cancel = createLandElement('button', 'btn btn-ghost btn-sm', t('Cancel'));
       cancel.type = 'button';
       cancel.setAttribute('data-land-rename-cancel', 'true');
       const status = createLandElement('span', 'land-rename-status', '');
       status.setAttribute('role', 'status');
       form.append(input, save, cancel, status);
       if (context.suggestNames) {
-        const suggest = createLandElement('button', 'btn btn-ghost btn-sm', 'Suggest names');
+        const suggest = createLandElement('button', 'btn btn-ghost btn-sm', t('Suggest names'));
         suggest.type = 'button';
         suggest.addEventListener('click', () => context.suggestNames({bucket: 'regions', target: regionId, name: input.value}, candidate => {
           if (!form.isConnected || form.dataset.saving === 'true') return;
@@ -242,13 +242,15 @@
       const root = createLandElement('article', 'lands-browser');
       const header = createLandElement('header', 'lands-index-head');
       header.append(
-        createLandElement('p', 'eyebrow', 'Measured natural regions'),
-        createLandElement('h1', '', 'Lands'),
+        createLandElement('p', 'eyebrow', t('Measured natural regions')),
+        createLandElement('h1', '', t('Lands')),
         createLandElement(
           'p', 'lands-count',
           state.codexSearchQuery
-            ? `${Formatting.number(visibleCount)} of ${Formatting.number(regions.length)} regions match this search.`
-            : `${Formatting.number(regions.length)} named regions, grouped by landform and ordered by area.`,
+            ? t('{count} of {total} regions match this search.', {
+              count: Formatting.number(visibleCount), total: Formatting.number(regions.length) })
+            : t('{count} named regions, grouped by landform and ordered by area.', {
+              count: Formatting.number(regions.length) }),
         ),
       );
       root.append(header);
@@ -256,7 +258,7 @@
       if (!visibleCount) {
         root.append(createLandElement(
           'p', 'lands-empty',
-          'No natural region matches this search. Try a name, landform, or character such as arid or frozen.',
+          t('No natural region matches this search. Try a name, landform, or character such as arid or frozen.'),
         ));
         elements.dossierContent.replaceChildren(root);
         return;
@@ -280,11 +282,11 @@
             createLandElement('span', 'land-region-name', landRegionName(region)),
             createLandElement(
               'span', 'land-region-meta',
-              `${humanizeLandValue(region.label)} · ${region.area_km2 == null ? 'unknown' : displayUnit('area-km2', region.area_km2, 0)}`,
+              `${humanizeLandValue(region.label)} · ${region.area_km2 == null ? t('unknown') : displayUnit('area-km2', region.area_km2, 0)}`,
             ),
           );
           item.append(button);
-          if (renameRegion) item.append(createRenameButton(region, 'Rename'));
+          if (renameRegion) item.append(createRenameButton(region, t('Rename')));
           list.append(item);
         });
         section.append(list);
@@ -295,7 +297,7 @@
 
     function renderLandRegionDetail(detail) {
       const root = createLandElement('article', 'lands-browser land-detail');
-      const back = createLandElement('button', 'land-back-button', 'Back to all lands');
+      const back = createLandElement('button', 'land-back-button', t('Back to all lands'));
       back.type = 'button';
       back.setAttribute('data-land-index', 'true');
       root.append(back);
@@ -305,7 +307,7 @@
         createLandElement('p', 'eyebrow', humanizeLandValue(detail.label)),
         createLandElement('h1', '', landRegionName(detail)),
       );
-      if (renameRegion) header.append(createRenameButton(detail, 'Rename this region'));
+      if (renameRegion) header.append(createRenameButton(detail, t('Rename this region')));
       root.append(header);
 
       const regionLatitude = Number(detail.centroid?.latitude_deg);
@@ -313,8 +315,8 @@
       if (Number.isFinite(regionLatitude) && Number.isFinite(regionLongitude)) {
         const actions = createLandElement('div', 'land-detail-actions');
         [
-          ['land-show-map', 'Show on natural-regions map'],
-          ['land-open-lens', 'Open a close-up here'],
+          ['land-show-map', t('Show on natural-regions map')],
+          ['land-open-lens', t('Open a close-up here')],
         ].forEach(([action, label]) => {
           const button = createLandElement('button', 'land-detail-action', label);
           button.type = 'button';
@@ -327,18 +329,18 @@
       }
 
       const identity = createLandElement('section', 'land-detail-section');
-      identity.append(createLandElement('h2', '', 'What it is made of'));
+      identity.append(createLandElement('h2', '', t('What it is made of')));
       const identityFacts = createLandElement('dl', 'land-fact-grid');
       addLandFact(identityFacts, 'Landform', humanizeLandValue(detail.landform));
       addLandFact(identityFacts, 'Dominant biome', detail.dominant_biome?.name);
       addLandFact(identityFacts, 'Dominant bedrock', detail.dominant_bedrock?.name);
       addLandFact(identityFacts, 'Isolated landmass', detail.isolated == null
-        ? null : detail.isolated ? 'Yes' : 'No');
+        ? null : detail.isolated ? t('Yes') : t('No'));
       identity.append(identityFacts);
       root.append(identity);
 
       const measured = createLandElement('section', 'land-detail-section');
-      measured.append(createLandElement('h2', '', 'What happens there'));
+      measured.append(createLandElement('h2', '', t('What happens there')));
       const measuredFacts = createLandElement('dl', 'land-fact-grid');
       addLandFact(measuredFacts, 'Character', humanizeLandValue(detail.character));
       addLandFact(measuredFacts, 'Area', formatLandNumber(detail.area_km2, 1) == null
@@ -362,7 +364,7 @@
           ? null : displayUnit('temperature-c', detail.temperature_c, 2, { fixed: true }));
       addLandFact(measuredFacts, 'Moisture index',
         formatLandNumber(detail.moisture_index, 3) == null
-          ? null : `${formatLandNumber(detail.moisture_index, 3)} · unitless index`);
+          ? null : t('{value} · unitless index', { value: formatLandNumber(detail.moisture_index, 3) }));
       addLandFact(measuredFacts, 'Distance to coast',
         formatLandNumber(detail.coast_distance_km, 1) == null
           ? null : displayUnit('distance-km', detail.coast_distance_km, 1, { fixed: true }));
@@ -376,7 +378,7 @@
       root.append(measured);
 
       const neighbours = createLandElement('section', 'land-detail-section');
-      neighbours.append(createLandElement('h2', '', 'Neighbours'));
+      neighbours.append(createLandElement('h2', '', t('Neighbours')));
       const neighbourList = createLandElement('div', 'land-neighbour-list');
       (Array.isArray(detail.neighbours) ? detail.neighbours : []).forEach(neighbour => {
         if (!neighbour?.id) return;
@@ -389,13 +391,13 @@
       });
       if (!neighbourList.childElementCount) {
         neighbourList.append(createLandElement(
-          'p', 'lands-empty', 'No neighbouring natural region is recorded.'));
+          'p', 'lands-empty', t('No neighbouring natural region is recorded.')));
       }
       neighbours.append(neighbourList);
       root.append(neighbours);
 
       const record = createLandElement('section', 'land-detail-section land-record');
-      record.append(createLandElement('h2', '', 'Record'));
+      record.append(createLandElement('h2', '', t('Record')));
       const recordFacts = createLandElement('dl', 'land-fact-grid');
       addLandFact(recordFacts, 'Stable region ID', detail.id);
       addLandFact(recordFacts, 'Naming vocabulary', humanizeLandValue(detail.naming_kind));

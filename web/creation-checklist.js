@@ -172,15 +172,15 @@
             payload = await response.json();
           } catch (_error) {
             if (response.ok) {
-              throw new Error('Run details returned unreadable data.');
+              throw new Error(t('Run details returned unreadable data.'));
             }
           }
           if (!response.ok) {
             throw new Error(payload.error
-              || `The run details request failed (${response.status}).`);
+              || t('The run details request failed ({status}).', { status: response.status }));
           }
           if (!payload || !Array.isArray(payload.steps)) {
-            throw new Error('Run details returned incomplete data.');
+            throw new Error(t('Run details returned incomplete data.'));
           }
           if (fingerprint !== JSON.stringify(checklistPayload())) {
             checklist.refreshQueued = true;

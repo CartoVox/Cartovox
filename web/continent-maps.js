@@ -364,7 +364,7 @@
     return new Promise((resolve, reject) => {
       const image = new Image();
       image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('the picture could not load'));
+      image.onerror = () => reject(new Error(t('the picture could not load')));
       image.src = url;
     });
   }
@@ -375,7 +375,7 @@
      URL. */
   async function discPicture(url, disc, pixels = 320) {
     const source = globePixels(await loadImage(url));
-    if (!source) throw new Error('the picture could not be read');
+    if (!source) throw new Error(t('the picture could not be read'));
     const half = Number(disc.rim_km) * DISC_PAST_RIM;
     const canvas = layFlat(source, { width: pixels, height: pixels }, (fx, fy) => {
       const x = (2 * fx - 1) * half;

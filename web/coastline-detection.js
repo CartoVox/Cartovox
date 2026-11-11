@@ -219,7 +219,7 @@
       return new Promise((resolve, reject) => {
         const image = new context.Image();
         image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error('The coastline preview could not be decoded.'));
+        image.onerror = () => reject(new Error(t('The coastline preview could not be decoded.')));
         image.src = dataUrl;
       });
     }
@@ -252,14 +252,14 @@
           } }),
         });
         const data = await response.json();
-        if (!response.ok || data.error) throw new Error(data.error || 'Could not detect this coastline.');
+        if (!response.ok || data.error) throw new Error(data.error || t('Could not detect this coastline.'));
         const [preview, landMask] = await Promise.all([
           loadImage(data.overlay_data_url), loadImage(data.mask_data_url),
         ]);
         if (request !== revision) return false;
         const current = context.getSize();
         if (current.width !== data.width || current.height !== data.height) {
-          throw new Error('Canvas size changed. Detect again at the new size.');
+          throw new Error(t('Canvas size changed. Detect again at the new size.'));
         }
         result = data;
         overlay = preview;

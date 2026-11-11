@@ -1333,7 +1333,7 @@
       try {
         const response = await request('/api/worlds');
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || `the server answered ${response.status}`);
+        if (!response.ok) throw new Error(data.error || t('the server answered {status}', { status: response.status }));
         // Where the worlds are on disk: a world's folder is its id inside it.
         state.libraryFolder = data.folder
           ? { path: String(data.folder), separator: String(data.separator || '/') } : null;

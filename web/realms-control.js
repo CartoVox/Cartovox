@@ -363,7 +363,7 @@
           body: JSON.stringify(body),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'the rebuild could not start');
+        if (!response.ok) throw new Error(data.error || t('the rebuild could not start'));
         return data;
       }
 

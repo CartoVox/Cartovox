@@ -54,7 +54,7 @@
       try {
         const response = await fetch('/api/performance', {cache: 'no-store'});
         const value = await response.json();
-        if (!response.ok) throw Error(value.error || 'The memory setting could not be read');
+        if (!response.ok) throw Error(value.error || t('The memory setting could not be read'));
         fill(value);
       } catch (error) {note.textContent = error.message;}
       finally {select.disabled = false;}
@@ -68,7 +68,7 @@
           method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({memory_allowance_gb: select.value ? Number(select.value) : null})});
         const value = await response.json();
-        if (!response.ok) throw Error(value.error || 'The memory setting was not saved');
+        if (!response.ok) throw Error(value.error || t('The memory setting was not saved'));
         fill(value);
         note.textContent += ` ${t('Saved; it applies from the next atlas drawn.')}`;
       } catch (error) {
@@ -80,7 +80,7 @@
       gpuSelect.disabled=true;gpuNote.textContent=t('Saving acceleration…');
       try {
         const response=await fetch('/api/performance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({gpu_backend:gpuSelect.value})});
-        const value=await response.json();if(!response.ok)throw Error(value.error || 'Acceleration was not saved');
+        const value=await response.json();if(!response.ok)throw Error(value.error || t('Acceleration was not saved'));
         fill(value);gpuNote.textContent+=` ${t('Saved; new generation and rendering use this choice.')}`;
       } catch(error){gpuSelect.value=savedGpu;gpuSelect.disabled=false;gpuNote.textContent=error.message;}
     });

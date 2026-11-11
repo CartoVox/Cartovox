@@ -26,6 +26,8 @@
   if (root) root.AtlasSculptEngine = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function sculptEngine() {
   'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const DEG = Math.PI / 180;
   const TWO_PI = 2 * Math.PI;
@@ -1615,7 +1617,7 @@
     const raw = op?.target_m;
     const value = Number(raw === undefined || raw === null ? LEVEL_DEFAULT_M : raw);
     if (!Number.isFinite(value) || value < 20 || value > 3000) {
-      throw new Error('Levelled land stands 20 to 3000 m above the sea');
+      throw new Error(t('Levelled land stands 20 to 3000 m above the sea'));
     }
     return value;
   }
@@ -1697,7 +1699,7 @@
     const raw = op?.height_m;
     const value = Number(raw === undefined || raw === null ? BUILT_DEFAULT_M : raw);
     if (!Number.isFinite(value) || value < BUILT_MIN_M || value > BUILT_MAX_M) {
-      throw new Error(`A built island stands ${BUILT_MIN_M} to ${BUILT_MAX_M} m above the sea`);
+      throw new Error(t('A built island stands {min} to {max} m above the sea', { min: BUILT_MIN_M, max: BUILT_MAX_M }));
     }
     return value;
   }

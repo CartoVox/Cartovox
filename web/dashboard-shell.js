@@ -1312,7 +1312,7 @@
       if (applyPreset) {
         const applied = LayoutPresets.preset(applyPreset.dataset.layoutPresetApply);
         applyLayoutPreset(applied.id);
-        sayLayout(`Panel arrangement: ${applied.label} applied.`);
+        sayLayout(t('Panel arrangement: {preset} applied.', { preset: t(applied.label) }));
         return;
       }
       if (event.target.closest('[data-layout-preset-cancel]')) {
@@ -1340,7 +1340,7 @@
         writeLayoutState();
         applyLayoutState();
         renderLayoutGroups();
-        sayLayout('Every panel is visible again.');
+        sayLayout(t('Every panel is visible again.'));
       }
     });
     document.getElementById('layout-drawer')?.addEventListener('change', event => {

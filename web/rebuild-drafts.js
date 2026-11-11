@@ -41,7 +41,7 @@
     const details=document.createElement('details');details.className='local-regeneration-review';
     const summary=document.createElement('summary');summary.textContent=boundary.execution?.current_mode==='local_rebuild'?uiText('Local rebuild boundary · solves the area around the edit'):boundary.execution?.current_mode==='resume_at_peoples'?uiText('Local rebuild boundary · starts at the peoples'):boundary.execution?.selective_available?uiText('Local rebuild boundary · starts at the names'):uiText('Local rebuild boundary · full-world rebuild required');details.append(summary);
     const footprint=boundary.requested_footprint||{},bounds=footprint.bounds;
-    paragraph(details,bounds?`Authored footprint: ${Math.round(footprint.area_km2||0).toLocaleString()} km² across ${(footprint.cells||0).toLocaleString()} saved cells. Latitude ${unsignedZero(bounds.south.toFixed(1))}° to ${unsignedZero(bounds.north.toFixed(1))}°; longitude ${unsignedZero(bounds.west.toFixed(1))}° to ${unsignedZero(bounds.east.toFixed(1))}°${bounds.crosses_antimeridian?' across the date line':''}.`:`The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.`);
+    paragraph(details,bounds?uiText(bounds.crosses_antimeridian?'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}° across the date line.':'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}°.',{area:Math.round(footprint.area_km2||0).toLocaleString(),cells:(footprint.cells||0).toLocaleString(),south:unsignedZero(bounds.south.toFixed(1)),north:unsignedZero(bounds.north.toFixed(1)),west:unsignedZero(bounds.west.toFixed(1)),east:unsignedZero(bounds.east.toFixed(1))}):uiText('The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.'));
     paragraph(details,said(boundary.dependency_boundary,'statement'));
     // How Apply carries the batch, from the local rebuild's own decision.
     const execution=boundary.execution||{},reasons=execution.blockers||[];
@@ -58,9 +58,9 @@
     if(execution.fallback)paragraph(details,said(execution,'fallback'));
     if(boundary.keeps?.statement)paragraph(details,said(boundary.keeps,'statement'));
     const systems=(boundary.dependency_boundary?.systems||[]).map(item=>item.name);
-    paragraph(details,`Affected systems (${systems.length}): ${systems.join(', ')||'derived project files only'}.`);
-    paragraph(details,`Protected elevation overlaps ${(boundary.protections?.terrain?.overlap_cells||0).toLocaleString()} footprint cells. ${said(boundary.protections,'statement')}`);
-    paragraph(details,`Evidence ${boundary.review_id} · ${boundary.provenance?.algorithm||'boundary contract'}.`);
+    paragraph(details,uiText('Affected systems ({count}): {systems}.',{count:systems.length,systems:systems.join(', ')||uiText('derived project files only')}));
+    paragraph(details,`${uiText('Protected elevation overlaps {count} footprint cells.',{count:(boundary.protections?.terrain?.overlap_cells||0).toLocaleString()})} ${said(boundary.protections,'statement')}`);
+    paragraph(details,uiText('Evidence {id} · {algorithm}.',{id:boundary.review_id,algorithm:boundary.provenance?.algorithm||uiText('boundary contract')}));
     const download=button(details,uiText('Download boundary evidence'),()=>{
       window.AtlasHelpers.saveBlob(new Blob([JSON.stringify(boundary,null,2)],{type:'application/json'}),`rebuild-${draftId}-boundary.json`,{attach:false});
     });download.dataset.tip=uiText('Save the reviewed footprint, dependencies, blockers, protection overlap and saved-world provenance.');
@@ -164,7 +164,7 @@
     // every compared field there before and after, from the draft's own pair.
     const probe=document.createElement('form'); probe.className='rebuild-cell-probe';
     const place=(text,min,max)=>{const field=document.createElement('label'); field.textContent=text; const input=document.createElement('input'); input.type='number'; input.step='0.1'; input.min=String(min); input.max=String(max); input.required=true; field.append(input); probe.append(field); return input;};
-    const latInput=place('Latitude',-90,90), lonInput=place('Longitude',-180,180);
+    const latInput=place(uiText('Latitude'),-90,90), lonInput=place(uiText('Longitude'),-180,180);
     const read=document.createElement('button'); read.type='submit'; read.className='btn btn-ghost btn-sm'; read.textContent=uiText('Read this cell'); probe.append(read);
     const readout=document.createElement('div'); readout.className='rebuild-cell-readout'; readout.setAttribute('role','status'); readout.setAttribute('aria-live','polite');
     section.append(probe,readout);
@@ -217,7 +217,7 @@
         :uiText('{label}: {count} source cells changed ({percent}%).',{label:uiText(map.label),count:map.changed_cells.toLocaleString(),percent:map.percent.toFixed(2)});
       img.src=map.preview_png || map.png; img.alt=uiText('{label} change map, north at top. {status} Full color legend follows.',{label:uiText(map.label),status:status.textContent});
       legend.replaceChildren();
-      for(const item of map.legend) {const li=document.createElement('li'); const swatch=document.createElement('span'); swatch.className='rebuild-change-swatch'; swatch.style.backgroundColor=item.color; swatch.setAttribute('aria-hidden','true'); li.append(swatch,`${item.label}${Number.isFinite(item.cells) ? `: ${item.cells.toLocaleString()} source cells` : ''}`); legend.append(li);}
+      for(const item of map.legend) {const li=document.createElement('li'); const swatch=document.createElement('span'); swatch.className='rebuild-change-swatch'; swatch.style.backgroundColor=item.color; swatch.setAttribute('aria-hidden','true'); li.append(swatch,Number.isFinite(item.cells) ? uiText('{label}: {count} source cells',{label:item.label,count:item.cells.toLocaleString()}) : `${item.label}`); legend.append(li);}
       note.textContent=map.note;
       download.href=map.png; download.download=`rebuild-${draftId}-${map.key}-changes.png`;
     }
@@ -233,7 +233,7 @@
       if(prior && renderKeys.get(prior)===key) {content.append(prior); continue;}
       const card = document.createElement('details'); card.className = 'rebuild-draft-card'; card.dataset.id=row.id; renderKeys.set(card,key); card.open=prior?.open || false;
       const summary = document.createElement('summary'); summary.textContent = `${row.name} · ${row.status}${row.stale ? uiText(' · source changed') : ''}`; card.append(summary);
-      paragraph(card, `Started ${new Date(row.created_at*1000).toLocaleString()}`);
+      paragraph(card, uiText('Started {time}', {time:new Date(row.created_at*1000).toLocaleString()}));
       if (row.error) paragraph(card, row.error);
       if (row.stale) paragraph(card, uiText('The source changed since this draft began. It cannot be accepted; build a fresh draft to compare the current world.'));
       if (['queued','building','saving'].includes(row.status)) paragraph(card, row.step || uiText('Building the isolated draft…'));
@@ -268,7 +268,7 @@
             } finally {busy=false;}
           }
         });
-        for(const record of row.report.records) paragraph(card, `${record.label}: ${record.available ? record.changed ? 'saved collection changed' : 'unchanged' : 'comparison unavailable'}`);
+        for(const record of row.report.records) paragraph(card, `${record.label}: ${record.available ? record.changed ? uiText('saved collection changed') : uiText('unchanged') : uiText('comparison unavailable')}`);
         const maps=document.createElement('details'); const title=document.createElement('summary'); title.textContent=uiText('Compare map thumbnails'); maps.append(title);
         for(const pair of row.report.images) {
           const group=document.createElement('div'); group.className='rebuild-draft-images';

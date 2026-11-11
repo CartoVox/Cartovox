@@ -18,6 +18,8 @@
   if (root) root.AtlasHelpers = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function helpersModule() {
   'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   /* Work the author starts and then waits on says so on the control that
      started it (interaction-state.js). Without the tracker -- Node tests, or
@@ -313,14 +315,14 @@
       const result = await response.json();
       if (response.ok) return { ...result, replaced: attempt.replaced, merged: attempt.merged };
       if (response.status !== 409 || !result.conflict) {
-        throw new Error(result.error || 'The canon edit could not be saved');
+        throw new Error(result.error || t('The canon edit could not be saved'));
       }
       const current = result.conflict.overrides || {};
       const next = await rebase(cloneJson(current));
       if (next == null) return null;
       attempt = { revision: result.conflict.revision, overrides: next, replaced: current, merged: true };
     }
-    throw new Error('Not saved: the lore kept changing in another window while this was saving. Try again.');
+    throw new Error(t('Not saved: the lore kept changing in another window while this was saving. Try again.'));
   }
 
   /* Read the overrides, apply one change to them and save, putting the change
@@ -330,7 +332,7 @@
     const request = transport.fetch;
     const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/lore_overrides`);
     const held = await response.json();
-    if (!response.ok) throw new Error(held.error || 'The canon edits could not be read');
+    if (!response.ok) throw new Error(held.error || t('The canon edits could not be read'));
     const apply = async current => {
       const result = await change(current);
       return result === undefined ? current : result;
@@ -374,7 +376,7 @@
       const request = (async () => {
         const response = await transport.fetch(`/api/worlds/${encodeURIComponent(world.id)}/lore-detail`);
         const answer = await response.json();
-        if (!response.ok) throw new Error(answer.error || 'The world’s markets and trade could not be read');
+        if (!response.ok) throw new Error(answer.error || t('The world’s markets and trade could not be read'));
         // A save may have sent some of these sections meanwhile (adoptWorldLore):
         // only the ones still left out are taken from this read.
         for (const key of world.lore_deferred || []) {
@@ -405,7 +407,7 @@
       const request = (async () => {
         const response = await transport.fetch(`/api/worlds/${encodeURIComponent(world.id)}/names`);
         const answer = await response.json();
-        if (!response.ok) throw new Error(answer.error || 'The world’s names could not be read');
+        if (!response.ok) throw new Error(answer.error || t('The world’s names could not be read'));
         world.summary = { ...(world.summary || {}), name_registry: answer.registry || {} };
         delete world.name_registry_deferred;
         return world.summary.name_registry;

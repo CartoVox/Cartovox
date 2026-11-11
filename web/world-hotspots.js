@@ -82,7 +82,7 @@
       if (!world) return null;
       const response = await fetch(`/api/worlds/${encodeURIComponent(world)}/hotspots`);
       const value = await response.json();
-      if (!response.ok) throw Error(value.error || 'Hotspots could not be read.');
+      if (!response.ok) throw Error(value.error || t('Hotspots could not be read.'));
       if (state.activeWorldId === world) publish(value);
       return value;
     }
@@ -94,7 +94,7 @@
         body: JSON.stringify({ revision: data.revision, pins }),
       });
       const value = await response.json();
-      if (!response.ok) throw Error(value.error || 'Hotspots could not be saved.');
+      if (!response.ok) throw Error(value.error || t('Hotspots could not be saved.'));
       publish(value);
       await context.refreshOverlay?.();
       return value;

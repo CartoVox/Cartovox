@@ -435,7 +435,7 @@
           const response = await request('/api/tectonic-director');
           const data = await response.json();
           if (!response.ok) {
-            throw new Error(data.error || 'Tectonic Director could not load');
+            throw new Error(data.error || t('Tectonic Director could not load'));
           }
           if (version === catalogVersion) director.catalog = data;
           return data;
@@ -1511,7 +1511,7 @@
             notice: { title: 'Still checking the tectonic draft',
               detail: 'Every plate and margin is read against the others before the answer shows.' } });
           if (!response.ok) {
-            throw new Error(data.error || 'that intent could not be read');
+            throw new Error(data.error || t('that intent could not be read'));
           }
           if (!initialized || version !== checkVersion) return null;
           if (JSON.stringify(checkedDraft) !== JSON.stringify(director.doc)) {
@@ -1652,7 +1652,7 @@
           const response = await request(
             `/api/worlds/${encodeURIComponent(worldId)}/tectonic-director/audit`);
           const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'the audit failed');
+          if (!response.ok) throw new Error(data.error || t('the audit failed'));
           if (!initialized || version !== auditVersion
               || state.activeWorldId !== worldId) return null;
           /* A world built without a plate plan has nothing to check against;

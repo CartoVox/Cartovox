@@ -120,8 +120,8 @@ def test_lands_renames_travel_through_the_lore_editor_path():
     """)
     assert result == {"hills": "Hills", "other": "Salt flat", "calls": []}
     source = (WEB / "lands-browser.js").read_text(encoding="utf-8")
-    assert "createRenameButton(region, 'Rename')" in source
-    assert "createRenameButton(detail, 'Rename this region')" in source
+    assert "createRenameButton(region, t('Rename'))" in source
+    assert "createRenameButton(detail, t('Rename this region'))" in source
     assert "await renameRegion(regionId, name)" in source
     assert "innerHTML" not in source
 

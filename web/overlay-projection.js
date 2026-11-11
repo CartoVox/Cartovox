@@ -21,6 +21,8 @@
   if (root) root.AtlasOverlayProjection = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function overlayProjection(root) {
   'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const MAX_WIDTH = 2048;
   const CACHE_SIZE = 6;
@@ -71,7 +73,7 @@
     return new Promise((resolve, reject) => {
       const image = new root.Image();
       image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('The overlay picture could not be read.'));
+      image.onerror = () => reject(new Error(t('The overlay picture could not be read.')));
       image.src = src;
     });
   }

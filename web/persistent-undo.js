@@ -141,7 +141,7 @@
   function applyDelta(from, delta) {
     if (!delta) return null;
     if (delta.full) return delta.full.slice();
-    if (!from || from.length !== delta.length) throw new Error('A kept undo step does not fit this document.');
+    if (!from || from.length !== delta.length) throw new Error(t('A kept undo step does not fit this document.'));
     const result = from.slice();
     let at = 0;
     for (let r = 0; r < delta.runs.length; r += 2) {
@@ -185,7 +185,7 @@
   function indexedDbBackend(factory) {
     let opening = null;
     function open() {
-      if (!factory) return Promise.reject(new Error('IndexedDB is unavailable.'));
+      if (!factory) return Promise.reject(new Error(t('IndexedDB is unavailable.')));
       opening ||= new Promise((resolve, reject) => {
         const request = factory.open(DB_NAME, DB_VERSION);
         request.onupgradeneeded = () => {
@@ -201,7 +201,7 @@
           resolve(db);
         };
         request.onerror = () => { opening = null; reject(request.error); };
-        request.onblocked = () => { opening = null; reject(new Error('The undo store is held open by another window.')); };
+        request.onblocked = () => { opening = null; reject(new Error(t('The undo store is held open by another window.'))); };
       });
       return opening;
     }
@@ -214,7 +214,7 @@
           .then(value => { result = value; }, reject);
         tx.oncomplete = () => resolve(result);
         tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error || new Error('The undo store write was abandoned.'));
+        tx.onabort = () => reject(tx.error || new Error(t('The undo store write was abandoned.')));
       });
     }
     return {

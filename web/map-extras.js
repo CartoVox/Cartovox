@@ -648,7 +648,7 @@
           method: 'PATCH', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ graticule: value }) });
         const body = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(body.error || `The server answered ${response.status}.`);
+        if (!response.ok) throw new Error(body.error || t('The server answered {status}.', { status: response.status }));
         if (worldId() !== world) return false;
         if (held) {
           if (body.graticule) held.graticule = body.graticule; else delete held.graticule;

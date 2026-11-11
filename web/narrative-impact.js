@@ -37,7 +37,7 @@
       const response = await request(url(), {method: 'PATCH', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(body)});
       const result = await response.json();
-      if (!response.ok) throw Error(result.error || 'The books could not be read.');
+      if (!response.ok) throw Error(result.error || t('The books could not be read.'));
       return result;
     }
 

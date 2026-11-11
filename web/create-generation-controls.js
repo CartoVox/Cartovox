@@ -637,7 +637,7 @@
         const peak = node('create-build-memory');
         if (peak) peak.textContent = memory ? t('{amount} at peak', { amount: memory }) : '';
         if (!runActive) {
-          writeStatus(seed === null ? 'Enter a whole-number seed to build'
+          writeStatus(seed === null ? t('Enter a whole-number seed to build')
             : [MAKE_NAMES[makeValue()], time, memory].filter(Boolean).join(' · '));
         }
         return building;
@@ -1075,7 +1075,7 @@
           const result = await response.json();
           if (!initialized || version !== cancelVersion) return false;
           if (!response.ok) {
-            throw new Error(result.error || 'cancel request failed');
+            throw new Error(result.error || t('cancel request failed'));
           }
           return true;
         } catch (error) {

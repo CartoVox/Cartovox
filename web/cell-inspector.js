@@ -629,12 +629,12 @@
             + `?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
           const data = await response.json();
           if (version !== inspectVersion || state.activeWorldId !== worldId) return;
-          if (!response.ok) throw new Error(data.error || 'cell query failed');
+          if (!response.ok) throw new Error(data.error || t('cell query failed'));
           if (!data || Number(data.schema_version || 0) < 1
               || Number(data.schema_version || 0) > schemaVersion
               || !data.coordinates || !data.surface) {
             throw new Error(
-              'CartoVox components are out of sync. Fully close CartoVox, reopen it, and try again.'
+              t('CartoVox components are out of sync. Fully close CartoVox, reopen it, and try again.')
             );
           }
           if (options.openNaturalRegion && data.natural_region?.id) {
@@ -1252,7 +1252,7 @@
           if (version !== explanationVersion || state.activeWorldId !== worldId
               || doc.getElementById?.('cell-why') !== target) return;
           if (!response.ok) {
-            throw new Error(data.error || 'could not explain this cell');
+            throw new Error(data.error || t('could not explain this cell'));
           }
           renderClimateWhy(target, data);
           // Fetched after the attribution so the main answer appears at once.

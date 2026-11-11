@@ -6,17 +6,19 @@
   if (root) root.AtlasProjectReviewModel = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const array = (value, label) => {
-    if (!Array.isArray(value)) throw new Error(`${label} is unavailable in this saved world.`);
+    if (!Array.isArray(value)) throw new Error(t('{label} is unavailable in this saved world.', { label }));
     return value;
   };
   function atlas(data) {
     const reports = data.atlas_freshness_by_lettering;
-    if (!reports?.named || !reports?.unlabelled) throw new Error('Sheet freshness could not be read.');
+    if (!reports?.named || !reports?.unlabelled) throw new Error(t('Sheet freshness could not be read.'));
     const items = [];
     let examined = 0;
     for (const variant of ['named', 'unlabelled']) {
-      for (const plate of array(reports[variant].plates, 'Sheet freshness')) {
+      for (const plate of array(reports[variant].plates, t('Sheet freshness'))) {
         examined += 1;
         if (plate.status === 'current') continue;
         const label = {older: 'Needs refresh', unknown: 'Unverified', not_drawn: 'Not drawn'}[plate.status] || 'Unverified';
@@ -29,7 +31,7 @@
     return {items, note: `${examined} sheet variants examined. City plans are outside these freshness checks.`};
   }
   function naming(data) {
-    const records = array(data.registry?.records, 'Name registry'), items = [], seen = new Set();
+    const records = array(data.registry?.records, t('Name registry')), items = [], seen = new Set();
     for (const record of records) {
       for (const conflict of record.conflicts || []) {
         const pair = [record.id, conflict.with || conflict.name].sort().join('\u0000');
@@ -47,7 +49,7 @@
     return {items, note: `${records.length} names examined. Similarity is a prompt for your judgment.`};
   }
   function questions(world) {
-    const rows = array(world.lore?.author_questions, 'Author questions');
+    const rows = array(world.lore?.author_questions, t('Author questions'));
     const notes = {...world.lore?.author_notes, ...world.lore_overrides?.notes};
     const unanswered = rows.filter(row => {
       let text = String(notes[row.override_target?.note_slug || row.id] || '').trim();
@@ -61,7 +63,7 @@
     note: `${rows.length - unanswered.length} answered · ${unanswered.length} without a saved answer.`};
   }
   function continuity(report) {
-    const chapters = array(report.chapters, 'Continuity chapters'), items = [];
+    const chapters = array(report.chapters, t('Continuity chapters')), items = [];
     const base = {source: 'continuity', action: 'Open checks'};
     const target = chapter => ({book: report.book, chapter: chapter?.file});
     const incomplete = !report.coverage || report.coverage.complete !== true;

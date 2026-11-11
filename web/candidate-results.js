@@ -520,7 +520,7 @@
           if (!response.ok) {
             // A refused search says why, in the reader's language.
             const refused = await response.json().catch(() => ({}));
-            throw new Error(refused?.error || `search returned ${response.status}`);
+            throw new Error(refused?.error || t('search returned {status}', { status: response.status }));
           }
           /* A poll carries only what changed since the revision already
              here (world/search_jobs.py): new shortlist rows with their
@@ -575,11 +575,11 @@
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ job_id: data.job_id, since }),
             });
-            if (!polled.ok) throw new Error(`search returned ${polled.status}`);
+            if (!polled.ok) throw new Error(t('search returned {status}', { status: polled.status }));
             data = absorb(await polled.json());
           }
           if (['failed', 'cancelled'].includes(data.status)) {
-            throw new Error(data.error || 'Candidate search cancelled');
+            throw new Error(data.error || t('Candidate search cancelled'));
           }
           if (!initialized || version !== searchVersion) return null;
           state.candidateCompareOpen = false;

@@ -679,7 +679,7 @@
                   body: JSON.stringify({ action: 'put-back' }),
                 });
               const data = await response.json();
-              if (!response.ok) throw new Error(data.error || 'The previous version was not put back');
+              if (!response.ok) throw new Error(data.error || t('The previous version was not put back'));
               return data;
             }, { control: actionControl('put-back-world-version'), working: 'Putting back…', notice: false });
           } catch (error) {
@@ -707,7 +707,7 @@
               body: JSON.stringify({ preview: true }),
             });
             const result = await response.json();
-            if (!response.ok) throw new Error(result.error || 'The update could not be planned');
+            if (!response.ok) throw new Error(result.error || t('The update could not be planned'));
             return result;
           }, { control: actionControl('update-world-version'), working: 'Checking…', notice: false });
         } catch (error) {
@@ -740,7 +740,7 @@
           });
           const result = await response.json();
           if (!initialized || version !== commandVersion) return;
-          if (!response.ok) throw new Error(result.error || 'The update did not start');
+          if (!response.ok) throw new Error(result.error || t('The update did not start'));
           state.activeJobId = worldId;
           context.pollGenerationLogs?.(worldId, {
             kind: 'version_update',
@@ -822,7 +822,7 @@
               || state.activeWorldId !== sourceWorldId) return;
           if (!response.ok) {
             throw new Error(
-              result.error || 'Could not start the full-resolution rebuild');
+              result.error || t('Could not start the full-resolution rebuild'));
           }
           state.activeJobId = result.world_id;
           context.pollGenerationLogs?.(result.world_id, {
@@ -850,7 +850,7 @@
           if (!initialized || version !== buildRecordVersion
               || state.activeWorldId !== worldId
               || host !== node('world-build-record')) return;
-          if (!response.ok) throw new Error(data.error || 'Could not read it');
+          if (!response.ok) throw new Error(data.error || t('Could not read it'));
           host.innerHTML = renderBuildRecord(data);
         } catch (error) {
           if (!initialized || version !== buildRecordVersion
@@ -1073,7 +1073,7 @@
             working: 'Preparing…', notice: false,
           });
           if (state.activeWorldId !== worldId) return null;
-          if (!response.ok) throw new Error(result.error || 'This world cannot be reseeded.');
+          if (!response.ok) throw new Error(result.error || t('This world cannot be reseeded.'));
           plan = result.plan;
         } catch (error) {
           if (state.activeWorldId !== worldId) return null;
@@ -1108,7 +1108,7 @@
           const result = await response.json();
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== worldId) return null;
-          if (!response.ok) throw new Error(result.error || 'reseed failed');
+          if (!response.ok) throw new Error(result.error || t('reseed failed'));
           state.activeJobId = result.world_id || null;
           context.pollGenerationLogs?.(result.world_id, {
             doneText: t('Reseeded world ready beside {name}.', { name }),
@@ -1226,7 +1226,7 @@
           if (state.activeWorldId !== worldId) return;
           if (!response.ok || !data.recorded) {
             throw new Error(
-              data.note || 'This world did not save what it was built with.');
+              data.note || t('This world did not save what it was built with.'));
           }
         } catch (error) {
           if (state.activeWorldId !== worldId) return;
@@ -1563,7 +1563,7 @@
           if (!initialized || version !== healthVersion
               || state.activeWorldId !== worldId) return;
           if (!response.ok) {
-            throw new Error(report.error || 'health assessment failed');
+            throw new Error(report.error || t('health assessment failed'));
           }
           world.simulation_health = report;
           state.activeWorldData = world;
@@ -1609,7 +1609,7 @@
           });
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== worldId) return;
-          if (!response.ok) throw new Error(result.error || 'checkpoint failed');
+          if (!response.ok) throw new Error(result.error || t('checkpoint failed'));
           state.activeWorldData = result.world;
           context.updateActiveWorldBadge?.(result.world);
           render(result.world);
@@ -1649,7 +1649,7 @@
           const result = await response.json();
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== worldId) return;
-          if (!response.ok) throw new Error(result.error || 'restore failed');
+          if (!response.ok) throw new Error(result.error || t('restore failed'));
           context.pollGenerationLogs?.(worldId, {
             doneText: t('Saved version restored and rebuilt.'),
           });

@@ -332,7 +332,7 @@
               <circle class="map-point-hit" r="20"></circle>
               <circle class="map-point-affordance" r="12"></circle>
               <text class="map-point-label" aria-hidden="true">${escape(marker.glyph || '')}</text></g>
-            <title>${escape(marker.label || 'Located point')}${marker.detail ? ` — ${escape(marker.detail)}` : ''}</title>
+            <title>${escape(marker.label || t('Located point'))}${marker.detail ? ` — ${escape(marker.detail)}` : ''}</title>
           </g>`);
         overlay.classList?.remove('hidden');
         syncMapPointOverlay();

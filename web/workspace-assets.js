@@ -5,6 +5,8 @@
   if (root) root.AtlasWorkspaceAssets = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const documents = new WeakMap();
   function whenDOMReady(doc) {
@@ -64,7 +66,7 @@
         tag.onerror = () => {
           scripts.delete(url.href);
           tag.remove();
-          reject(new Error('Could not load this workspace. Open it again to retry.'));
+          reject(new Error(t('Could not load this workspace. Open it again to retry.')));
         };
         doc.head.appendChild(tag);
       });

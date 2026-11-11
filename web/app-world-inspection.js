@@ -6,6 +6,8 @@
   if (root) root.AtlasAppWorldInspection = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     function create(environment) {
       const { CELL_RESPONSE_SCHEMA_VERSION, actions, elements, services, state } = environment;
 
@@ -49,7 +51,7 @@
           announce: actions.announceInteraction,
           onChanged: async worldId => {
             if (state.activeWorldId === worldId && !await actions.loadMapCatalog()) {
-              throw new Error("Map catalogue is temporarily unavailable");
+              throw new Error(t('Map catalogue is temporarily unavailable'));
             }
           },
         });
@@ -83,7 +85,7 @@
             const response = await window.fetch(
               `/api/worlds/${encodeURIComponent(worldId)}/geosites?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
             const body = await response.json();
-            if (!response.ok) throw new Error(body.error || 'Could not read landforms');
+            if (!response.ok) throw new Error(body.error || t('Could not read landforms'));
             return state.activeWorldId === worldId ? (body.sites || []) : [];
           },
           openCanon: place => {

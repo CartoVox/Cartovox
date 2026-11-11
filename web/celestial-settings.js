@@ -484,7 +484,7 @@
           });
           const data = await response.json();
           if (!initialized || version !== requestVersion) return null;
-          if (!response.ok) throw new Error(data.error || 'celestial summary failed');
+          if (!response.ok) throw new Error(data.error || t('celestial summary failed'));
           renderConsequences(data);
           return data;
         } catch (error) {

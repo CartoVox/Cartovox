@@ -5,6 +5,8 @@
   if (root) root.AtlasMapMeasurementStore = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   function create({ request, storage, key, clean, snapshot, apply, changed }) {
     let current = null;
     let alive = true;
@@ -41,9 +43,9 @@
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       } : {});
       const data = await response.json();
-      if (!response.ok) { const error = Error(data.error || 'World measurements could not be saved.'); error.status = response.status; throw error; }
+      if (!response.ok) { const error = Error(data.error || t('World measurements could not be saved.')); error.status = response.status; throw error; }
       if (data.version !== 1 || !Number.isSafeInteger(data.revision) || data.revision < 0
-          || !Array.isArray(data.items) || typeof data.exists !== 'boolean') throw Error('Unsupported saved measurement response.');
+          || !Array.isArray(data.items) || typeof data.exists !== 'boolean') throw Error(t('Unsupported saved measurement response.'));
       return data;
     }
     function drain(session) {

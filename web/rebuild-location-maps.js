@@ -39,7 +39,7 @@
     const signature=JSON.stringify([row.category,row.before,row.after]);
     if(state.signature!==signature){delete state.view;state.signature=signature;}
     const detail=document.createElement('details');detail.className='continuity-location-maps';detail.open=!!state.open;host.append(detail);
-    add(detail,'summary','Compare locations on maps');
+    add(detail,'summary',t('Compare locations on maps'));
     let built=false;
     function build(){
       if(built)return;built=true;
@@ -62,8 +62,8 @@
         add(figure,'figcaption',label);views.push({svg,side});
         const record=row[side];add(figure,'p',record?`${t(side==='before'?'Original: {name} ({id})':'Rebuilt: {name} ({id})',{name:record.name,id:record.id})}${valid(record.position)?` · ${record.position[0]}°, ${record.position[1]}°`:''}`:t('No record on this side.'));
         if(shapes[side].reason)add(figure,'p',shapes[side].reason);
-        if(shapes[side].simplified)add(figure,'p','Route preview simplified from '+shapes[side].source_points+' saved points; bends may be omitted. Identity comparison uses the complete path fingerprint.');
-        if(!snapshot?.[side]?.land_png)add(figure,'p','Land backdrop unavailable. Grid only.');
+        if(shapes[side].simplified)add(figure,'p',t('Route preview simplified from {count} saved points; bends may be omitted. Identity comparison uses the complete path fingerprint.',{count:shapes[side].source_points}));
+        if(!snapshot?.[side]?.land_png)add(figure,'p',t('Land backdrop unavailable. Grid only.'));
         svg.addEventListener('keydown',event=>{
           if(event.key==='Home'){view=fitView.slice();}
           else if(event.key==='+'||event.key==='='){event.preventDefault();zoom(0.5);return;}
@@ -97,13 +97,13 @@
         }
         description.textContent=t('Shared view: {longitude}° longitude × {latitude}° latitude. Map proximity does not confirm identity.',{longitude:view[2].toFixed(2),latitude:view[3].toFixed(2)});
         const exported=element('svg',{xmlns:NS,width:960,height:370,viewBox:'0 0 960 370'});
-        exported.append(element('title',{},`Location comparison: ${row.before?.name||'No original record'} / ${row.after?.name||'No rebuilt record'}`));
+        exported.append(element('title',{},t('Location comparison: {before} / {after}',{before:row.before?.name||t('No original record'),after:row.after?.name||t('No rebuilt record')})));
         exported.append(element('rect',{width:960,height:370,fill:'#1b2b3b'}));
-        views.forEach(({svg,side},index)=>{const clone=svg.cloneNode(true);clone.removeAttribute('tabindex');clone.setAttribute('x',String(index*480));clone.setAttribute('y','40');clone.setAttribute('width','480');clone.setAttribute('height','240');exported.append(clone);exported.append(element('text',{x:index*480+12,y:24,fill:'white','font-size':15},`${side==='before'?'Original':'Rebuilt'}: ${(row[side]?.name||'No record').slice(0,48)+((row[side]?.name||'').length>48?'…':'')}`));});
-        views.forEach(({side},index)=>exported.append(element('text',{x:index*480+12,y:291,fill:'white','font-size':12},shapes[side].reason?'Location geometry unavailable':shapes[side].simplified?'Simplified route preview':'Saved location geometry')));
-        exported.append(element('text',{x:12,y:310,fill:'white','font-size':14},'Original: gold circle / dashed path. Rebuilt: blue square / solid path. North at top.'));
-        exported.append(element('text',{x:12,y:335,fill:'white','font-size':14},'Saved comparison evidence. Land downsampled; routes may be simplified. Proximity is not identity.'));
-        exported.append(element('text',{x:12,y:357,fill:'white','font-size':12},`View center: ${unsignedZero((-view[1]-view[3]/2).toFixed(2))}° latitude, ${unsignedZero(near(view[0]+view[2]/2,0).toFixed(2))}° longitude. Span: ${view[2].toFixed(2)}° × ${view[3].toFixed(2)}°.`));
+        views.forEach(({svg,side},index)=>{const clone=svg.cloneNode(true);clone.removeAttribute('tabindex');clone.setAttribute('x',String(index*480));clone.setAttribute('y','40');clone.setAttribute('width','480');clone.setAttribute('height','240');exported.append(clone);exported.append(element('text',{x:index*480+12,y:24,fill:'white','font-size':15},t(side==='before'?'Original: {name}':'Rebuilt: {name}',{name:(row[side]?.name||t('No record')).slice(0,48)+((row[side]?.name||'').length>48?'…':'')})));});
+        views.forEach(({side},index)=>exported.append(element('text',{x:index*480+12,y:291,fill:'white','font-size':12},shapes[side].reason?t('Location geometry unavailable'):shapes[side].simplified?t('Simplified route preview'):t('Saved location geometry'))));
+        exported.append(element('text',{x:12,y:310,fill:'white','font-size':14},t('Original: gold circle / dashed path. Rebuilt: blue square / solid path. North at top.')));
+        exported.append(element('text',{x:12,y:335,fill:'white','font-size':14},t('Saved comparison evidence. Land downsampled; routes may be simplified. Proximity is not identity.')));
+        exported.append(element('text',{x:12,y:357,fill:'white','font-size':12},t('View center: {latitude}° latitude, {longitude}° longitude. Span: {width}° × {height}°.',{latitude:unsignedZero((-view[1]-view[3]/2).toFixed(2)),longitude:unsignedZero(near(view[0]+view[2]/2,0).toFixed(2)),width:view[2].toFixed(2),height:view[3].toFixed(2)})));
         download.href='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(exported));
       }
       draw();

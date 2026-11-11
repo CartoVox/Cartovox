@@ -194,7 +194,7 @@
         }
         const response = await request(`/api/worlds/${encodeURIComponent(world)}/names/by-meaning?${params}`);
         const body = await response.json();
-        if (!response.ok) throw Error(body.error || 'No names could be found.');
+        if (!response.ok) throw Error(body.error || t('No names could be found.'));
         if (state.activeWorldId !== world || session !== version || !open) return;
         result = body;
         status = body.candidates.length ? '' : 'No names fit these preferences. Try different starting sounds, balanced length or other meaning words.';

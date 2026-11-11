@@ -73,7 +73,7 @@
     async function load(){
       if(!mount()||!state.activeWorldId)return;const world=state.activeWorldId,version=++epoch;++previewEpoch;valid=false;enable();
       try{const response=await request(`/api/worlds/${encodeURIComponent(world)}/flags`);const value=await response.json();
-        if(world!==state.activeWorldId||version!==epoch)return;if(!response.ok)throw Error(value.error||'Flags could not be read');data=value;
+        if(world!==state.activeWorldId||version!==epoch)return;if(!response.ok)throw Error(value.error||t('Flags could not be read'));data=value;
         const realms=state.activeWorldData?.lore?.realms||[],id=node('le-realm-select').value;
         realm=realms.find(r=>r.id===id||r.name===id)||null;
         node('le-flag-realm-select').innerHTML=realms.map(r=>`<option value="${esc(r.id||r.name)}" ${r===realm?'selected':''}>${esc(r.name)}</option>`).join('');
@@ -85,7 +85,7 @@
     async function preview(){
       if(!realm||!data)return;const world=state.activeWorldId,target=realm.id,version=++previewEpoch;valid=false;enable();
       try{const response=await request(`/api/worlds/${encodeURIComponent(world)}/flags/preview`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({spec:spec()})});const value=await response.json();
-        if(version!==previewEpoch||world!==state.activeWorldId||target!==realm?.id)return;if(!response.ok)throw Error(value.error||'Flag could not be drawn');
+        if(version!==previewEpoch||world!==state.activeWorldId||target!==realm?.id)return;if(!response.ok)throw Error(value.error||t('Flag could not be drawn'));
         vector=value.svg;node('le-flag-image').src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(vector);node('le-flag-image').alt=t('Flag of {name}',{name:realm.name});valid=true;enable();status('Draft changes. Save realm flag to keep them.');
       }catch(error){if(version===previewEpoch)status(error.message);}
     }
@@ -101,7 +101,7 @@
       if(!valid||!realm)return;const design=spec(),name=realm.name,world=state.activeWorldId;
       try{
         let blob=new Blob([vector],{type:'image/svg+xml'});
-        if(format==='png'){const response=await request(`/api/worlds/${encodeURIComponent(world)}/flags/preview`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({spec:design,format:'png'})});if(!response.ok)throw Error('PNG could not be exported.');blob=await response.blob();}
+        if(format==='png'){const response=await request(`/api/worlds/${encodeURIComponent(world)}/flags/preview`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({spec:design,format:'png'})});if(!response.ok)throw Error(t('PNG could not be exported.'));blob=await response.blob();}
         if(world!==state.activeWorldId)return;
         const url=URL.createObjectURL(blob),link=doc.createElement('a');link.href=url;link.download=`${name.replace(/[^a-zA-Z0-9_-]/g,'_')}-flag.${format}`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
       }catch(error){if(world===state.activeWorldId)status(error.message);}

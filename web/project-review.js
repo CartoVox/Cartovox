@@ -56,7 +56,7 @@
     }
     async function read(url) {
       const result = await request(url), data = await result.json();
-      if (!result.ok) throw new Error(data.error || 'This report could not be read. Try Refresh reports.');
+      if (!result.ok) throw new Error(data.error || t('This report could not be read. Try Refresh reports.'));
       return data;
     }
     async function reload() {
@@ -78,10 +78,10 @@
         load('naming', async () => model.naming(await read(`${base}/names`))),
         load('questions', async () => model.questions(await read(base))),
         load('continuity', async () => {
-          if (!await flush()) throw new Error('Save or resolve the open manuscript draft before checking continuity.');
+          if (!await flush()) throw new Error(t('Save or resolve the open manuscript draft before checking continuity.'));
           if (!current(token)) return {items: []};
           const listing = await read(`${base}/manuscript`);
-          if (!Array.isArray(listing.books)) throw new Error('The book listing could not be read.');
+          if (!Array.isArray(listing.books)) throw new Error(t('The book listing could not be read.'));
           const queue = [...listing.books], results = new Map();
           const worker = async () => {
             while (queue.length && current(token)) {
@@ -115,7 +115,7 @@
       if (worldId !== state.activeWorldId) { node('notice').textContent = t('The active world changed. Close and reopen Project review.'); return; }
       opening = true; render();
       try {
-        if (!await flush()) throw new Error('Save or resolve the open manuscript draft before leaving it.');
+        if (!await flush()) throw new Error(t('Save or resolve the open manuscript draft before leaving it.'));
         if (!current(token)) return;
         generation += 1;
         for (const source of Object.values(sources)) if (source.loading) { source.loading = false; source.error = 'Reading interrupted. Refresh reports to finish.'; }

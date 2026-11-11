@@ -440,14 +440,14 @@
       if (!response.ok) {
         let reason = '';
         try { reason = (await response.json())?.error || ''; } catch (_error) { reason = ''; }
-        throw new Error(reason || `The server answered ${response.status}.`);
+        throw new Error(reason || t('The server answered {status}.', { status: response.status }));
       }
       return decode(await response.blob());
     }
 
     function canvasBlob(canvas) {
       return new Promise((resolve, reject) => {
-        canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('The picture could not be encoded.'))),
+        canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error(t('The picture could not be encoded.')))),
           'image/png');
       });
     }
@@ -471,7 +471,7 @@
        author can act on. */
     async function save({ grey = false } = {}) {
       const described = describe();
-      if (!described) throw new Error('Open a whole-world map of a saved world first.');
+      if (!described) throw new Error(t('Open a whole-world map of a saved world first.'));
       const { view } = described;
       const { url } = pictureAddress(view);
       const grid = extras()?.gridDrawing?.() || null;

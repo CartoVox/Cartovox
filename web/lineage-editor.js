@@ -212,7 +212,7 @@
       const world=state.activeWorldId, version=++epoch;
       try {const response=await request(`/api/worlds/${encodeURIComponent(world)}/lineages`);const value=await response.json();
         if(world!==state.activeWorldId||version!==epoch)return;
-        if(!response.ok)throw Error(value.error||'The trees could not be read');
+        if(!response.ok)throw Error(value.error||t('The trees could not be read'));
         const unchanged=loadedWorld===world&&JSON.stringify(data)===JSON.stringify(value);
         if(loadedWorld!==world){selected=null;zoom=null;}
         loadedWorld=world;data=value;

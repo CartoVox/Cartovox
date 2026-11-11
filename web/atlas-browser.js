@@ -541,7 +541,7 @@
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/region-atlas?lang=${encodeURIComponent(language)}`);
         data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'The region’s plates could not be read.');
+        if (!response.ok) throw new Error(data.error || t('The region’s plates could not be read.'));
       } catch (error) {
         if (version !== loadVersion || state.activeWorldId !== worldId) return;
         list.innerHTML = `<div class="empty-state"><p>${escapeHtml(t(error.message || 'The region’s plates could not be read.'))}</p></div>`;
@@ -784,7 +784,7 @@
             return { response: answer, data: await answer.json() };
           }, { region: packs, notice: false });
           if (!response.ok) {
-            throw new Error(data.error || 'Could not assemble the reading desks');
+            throw new Error(data.error || t('Could not assemble the reading desks'));
           }
           if (version !== loadVersion || state.activeWorldId !== worldId) return;
           state.cartographerPacks = data;
@@ -851,7 +851,7 @@
             }) });
         const result = await response.json();
         if (!response.ok) {
-          throw new Error(result.error || 'Could not resume the atlas');
+          throw new Error(result.error || t('Could not resume the atlas'));
         }
         state.activeJobId = result.world_id;
         pollGenerationLogs(result.world_id, {
@@ -893,7 +893,7 @@
           { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
         const result = await response.json();
         if (!response.ok) {
-          throw new Error(result.error || 'Could not draw the city plans');
+          throw new Error(result.error || t('Could not draw the city plans'));
         }
         state.activeJobId = result.world_id;
         pollGenerationLogs(result.world_id, {
@@ -963,7 +963,7 @@
             }) });
         const result = await response.json();
         if (!response.ok) {
-          throw new Error(result.error || 'Could not redraw atlas variants');
+          throw new Error(result.error || t('Could not redraw atlas variants'));
         }
         state.activeJobId = result.world_id;
         pollGenerationLogs(result.world_id, {
@@ -1315,7 +1315,7 @@
 
     async function openReview({file, variant, missing}, worldId) {
       await loadAtlasPlates();
-      if (state.activeWorldId !== worldId || sheetView.worldId !== worldId) throw new Error('The atlas changed. Refresh Project review.');
+      if (state.activeWorldId !== worldId || sheetView.worldId !== worldId) throw new Error(t('The atlas changed. Refresh Project review.'));
       selectCollection('plates');
       if (missing) {
         const form = doc.getElementById('atlas-generate-form');
@@ -1326,7 +1326,7 @@
         return;
       }
       const sheet = sheetView.sheets.find(row => row.variants[variant]?.file === file);
-      if (!sheet) throw new Error('This sheet is no longer available. Refresh Project review.');
+      if (!sheet) throw new Error(t('This sheet is no longer available. Refresh Project review.'));
       sheetView.kind = 'all'; sheetView.query = ''; sheetView.review = false;
       setLettering(variant); showSheet(sheet.source);
       const status = doc.getElementById('atlas-sheet-status');

@@ -6,12 +6,14 @@
   if (root) root.AtlasAppMakeGuides = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   function create({state, services, actions}) {
     function composeMakeGuidesDomain() {
       const node = id => document.getElementById(id);
       function reveal(id) {
         const target = node(id);
-        if (!target) throw Error('This tool could not be opened. Try its workspace again.');
+        if (!target) throw Error(t('This tool could not be opened. Try its workspace again.'));
         for (let parent = target.parentElement; parent; parent = parent.parentElement) {
           if (parent.tagName === 'DETAILS') parent.open = true;
           if (parent.classList.contains('is-panel-collapsed')) {
@@ -27,7 +29,7 @@
         let navigation = state.primaryNavigationRevision || 0;
         function current() {
           if (!isCurrent() || state.activeWorldId !== worldId || (state.primaryNavigationRevision || 0) !== navigation) {
-            const error = Error('You changed worlds or workspaces.'); error.name = 'AbortError'; throw error;
+            const error = Error(t('You changed worlds or workspaces.')); error.name = 'AbortError'; throw error;
           }
         }
         async function move(tab, options) {
@@ -35,7 +37,7 @@
           const pending = actions.switchTab(tab, options);
           navigation = state.primaryNavigationRevision || 0;
           await pending; current();
-          if (!node(`tab-${tab}`)?.classList.contains('active')) throw Error('The workspace could not be opened. Try again.');
+          if (!node(`tab-${tab}`)?.classList.contains('active')) throw Error(t('The workspace could not be opened. Try again.'));
         }
         try {
           current();
@@ -47,7 +49,7 @@
             const query = new URLSearchParams({world_id:worldId});
             if (action === 'scene-new') query.set('start', 'blank');
             if (!await services.embeddedPagesDomain.open(`${studio}?${query}`)) {
-              throw Error('Save or finish the open studio, then follow this step again.');
+              throw Error(t('Save or finish the open studio, then follow this step again.'));
             }
             return;
           }
@@ -59,7 +61,7 @@
             await services.workspaceAssets.ensure('manuscript'); current();
             const manuscript = services.manuscriptDomain;
             const loaded = await manuscript.load(); current();
-            if (!loaded) throw Error('The book could not be loaded. Try opening the writing desk again.');
+            if (!loaded) throw Error(t('The book could not be loaded. Try opening the writing desk again.'));
             await move('manuscript');
             manuscript.setFocus(false);
             if (manuscript.writeState() !== 'writing') {
@@ -69,7 +71,7 @@
               await manuscript.setReading(false); current();
               await manuscript.loadFigures(); current(); reveal('manuscript-figure');
             } else if (action === 'chapter-read') {
-              if (!await manuscript.setReading(true)) throw Error('The book preview could not be opened. Check the writing desk and try again.');
+              if (!await manuscript.setReading(true)) throw Error(t('The book preview could not be opened. Check the writing desk and try again.'));
               current(); reveal('manuscript-read-toggle');
             } else if (action === 'chapter-export') {
               await manuscript.setReading(false); current(); reveal('manuscript-export');

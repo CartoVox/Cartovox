@@ -90,7 +90,7 @@
        so the art is regenerated rather than retouched. */
     function plate(name, alt) {
       return `<img class="tour-art tour-plate" src="tour/${name}.webp"
-                   width="960" height="840" decoding="async" alt="${alt}">`;
+                   width="960" height="840" decoding="async" alt="${alt}" data-i18n-attrs="alt">`;
     }
 
     /* The first panel's readings, baked by tools/build_tour_why.py from the
