@@ -4242,7 +4242,7 @@
                   <details id="render-lighting-controls" class="render-lighting-controls" data-disabled-hint="Add or select a light first."><summary data-i18n="Lighting and atmosphere">Lighting and atmosphere</summary>
                     <p class="side-note" data-i18n="Lighting is an export layer; it does not change climate or visibility.">Lighting is an export layer; it does not change climate or visibility.</p>
                     <div class="render-row">
-                      <label>Starting mood <select id="render-lighting-preset"><option value="warm" data-i18n="Warm interior">Warm interior</option><option value="moon" data-i18n="Moonlit exterior">Moonlit exterior</option><option value="dusk" data-i18n="Dusk">Dusk</option><option value="off" data-i18n="Daylight — lighting off">Daylight — lighting off</option></select></label>
+                      <label>Starting mood <select id="render-lighting-preset"><option value="warm" data-i18n="Warm interior">Warm interior</option><option value="moon" data-i18n="Moonlit exterior">Moonlit exterior</option><option value="dusk" data-i18n="Dusk">Dusk</option><option value="cave" data-i18n="Cave or dungeon dark">Cave or dungeon dark</option><option value="off" data-i18n="Daylight — lighting off">Daylight — lighting off</option></select></label>
                       <button id="btn-lighting-preset" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply mood">Apply mood</button>
                       <label><input id="render-lighting-enabled" type="checkbox"> Use lighting layer</label>
                     </div>
@@ -4252,6 +4252,7 @@
                         <label>Shadow color <input id="render-lighting-shade" type="color" value="#172033"></label>
                       </div>
                     </details>
+                    <label id="render-light-kind-row" title="What a new light is: its reach on the scene's grid and its colour" data-i18n-attrs="title"><span data-i18n="New lights are">New lights are</span> <select id="render-light-kind"><option value="torch" data-i18n="Torch · 40 ft">Torch · 40 ft</option><option value="lantern" data-i18n="Lantern · 60 ft">Lantern · 60 ft</option><option value="candle" data-i18n="Candle · 10 ft">Candle · 10 ft</option><option value="campfire" data-i18n="Campfire · 40 ft">Campfire · 40 ft</option><option value="brazier" data-i18n="Brazier · 30 ft">Brazier · 30 ft</option><option value="magic" data-i18n="Magical glow · 30 ft">Magical glow · 30 ft</option><option value="daylight" data-i18n="Daylight through a window · 25 ft">Daylight through a window · 25 ft</option><option value="custom" data-i18n="Plain light">Plain light</option></select></label>
                     <label>Light sources <select id="render-light-list" size="4" aria-describedby="render-lighting-status"></select></label>
                     <div class="btn-row">
                       <button id="btn-light-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add light at center">Add light at center</button>

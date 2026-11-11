@@ -552,6 +552,7 @@
     "render-light-color": "MODE:render",
     "render-light-details": "MODE:render",
     "render-light-intensity": "MODE:render",
+    "render-light-kind": "MODE:render",
     "render-light-list": "MODE:render",
     "render-light-name": "MODE:render",
     "render-light-radius": "MODE:render",

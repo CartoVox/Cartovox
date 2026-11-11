@@ -1863,6 +1863,7 @@
     "id:render-layers-in-use": "input",
     "id:render-light-color": "input",
     "id:render-light-intensity": "input",
+    "id:render-light-kind": "select",
     "id:render-light-list": "select",
     "id:render-light-name": "input",
     "id:render-light-radius": "input",

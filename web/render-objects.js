@@ -1803,8 +1803,40 @@
       warm: {enabled: true, darkness: .55, shade: '#21171a', color: '#ffc36b', radius: 18, intensity: .85, softness: .72},
       moon: {enabled: true, darkness: .68, shade: '#10192c', color: '#9ec5ff', radius: 24, intensity: .65, softness: .85},
       dusk: {enabled: true, darkness: .32, shade: '#34233f', color: '#ffad82', radius: 30, intensity: .5, softness: .9},
+      cave: {enabled: true, darkness: .82, shade: '#0b0e14', color: '#ffb35c', radius: 10, intensity: .85, softness: .6},
       off: {enabled: false},
     };
+    /* Kinds of light a scene's light tool places, as tabletops know them
+       (Foundry's torch is 20 ft bright and 20 dim; a hooded lantern 30 and
+       30): the reach in feet, read in the scene's own grid. */
+    const LIGHT_KINDS = {
+      torch: {name: 'Torch', feet: 40, color: '#ffb35c', intensity: .85, softness: .6},
+      lantern: {name: 'Lantern', feet: 60, color: '#ffdca8', intensity: .8, softness: .5},
+      candle: {name: 'Candle', feet: 10, color: '#ffd08a', intensity: .7, softness: .75},
+      campfire: {name: 'Campfire', feet: 40, color: '#ff9a4d', intensity: .9, softness: .65},
+      brazier: {name: 'Brazier', feet: 30, color: '#ff8a3d', intensity: .85, softness: .6},
+      magic: {name: 'Magical glow', feet: 30, color: '#9fc6ff', intensity: .7, softness: .8},
+      daylight: {name: 'Daylight through a window', feet: 25, color: '#fff4dc', intensity: .9, softness: .9},
+    };
+    /* A distance in feet as a light radius: a percentage of the canvas's
+       width, through the scene's grid. A world map has no feet; its lights
+       keep the plain default. */
+    function feetToRadius(feet) {
+      if (geographic()) return null;
+      const spec = sceneSpec(), unitFeet = {ft: 1, m: 3.2808, squares: 5, mi: 5280, km: 3280.8}[spec.unit] || 1;
+      return Math.round(clamp(feet / unitFeet / spec.cell_size / spec.columns * 100, .5, 100) * 10) / 10;
+    }
+    function radiusInScene(radius) {
+      if (geographic()) return '';
+      const spec = sceneSpec(), distance = radius / 100 * spec.columns * spec.cell_size;
+      return spec.unit === 'squares' ? `${Math.round(distance * 10) / 10} ${say('squares')}` : `${Math.round(distance)} ${spec.unit}`;
+    }
+    function lightOfKind() {
+      const kind = LIGHT_KINDS[node('render-light-kind')?.value];
+      const radius = kind && feetToRadius(kind.feet);
+      if (!kind || radius === null) return null;
+      return {name: say(kind.name), color: kind.color, radius, intensity: kind.intensity, softness: kind.softness};
+    }
 
     function ensureLightingLayer() {
       if (!studio.layers.includes('lighting')) studio.layers.push('lighting');
@@ -1881,7 +1913,8 @@
       const list = node('render-light-list'); list.replaceChildren();
       for (const item of spec.lights) {
         const option = doc.createElement('option'); option.value = item.id;
-        option.textContent = `${item.name} · ${item.radius}% radius`;
+        const reach = radiusInScene(item.radius);
+        option.textContent = reach ? `${item.name} · ${reach}` : `${item.name} · ${item.radius}% radius`;
         list.append(option);
       }
       list.value = activeLight;
@@ -1895,7 +1928,9 @@
       node('btn-light-apply').disabled = !item;
       node('btn-light-add').disabled = spec.lights.length >= lightingTools.maxLights;
       const state = spec.enabled ? 'Lighting is on' : 'Lighting is off';
-      node('render-lighting-status').textContent = `${state} · ${spec.lights.length} / ${lightingTools.maxLights} light sources.${item ? ` Selected: ${item.name}.` : ' Add a light, or choose a mood that starts one for you.'} Choose Place or move a light under All canvas tools to work directly on the map.`;
+      const reach = item ? radiusInScene(item.radius) : '';
+      node('render-lighting-status').textContent = `${state} · ${spec.lights.length} / ${lightingTools.maxLights} light sources.${item ? ` Selected: ${item.name}${reach ? `, reaching ${reach}` : ''}.` : ' Add a light, or choose a mood that starts one for you.'} Choose Place or move a light under All canvas tools to work directly on the map.`;
+      if (node('render-light-kind-row')) node('render-light-kind-row').hidden = geographic();
     }
 
     function editLighting(fn, label) {
@@ -1913,11 +1948,12 @@
         message(`A lighting rig can contain up to ${lightingTools.maxLights} light sources.`);
         return;
       }
-      const id = crypto.randomUUID();
+      const id = crypto.randomUUID(), kind = lightOfKind();
       editLighting(spec => {
         spec.enabled = true;
-        spec.lights.push({...lightingTools.lightDefaults, id, name: `Light ${spec.lights.length + 1}`,
-          x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10});
+        const count = spec.lights.length + 1;
+        spec.lights.push({...lightingTools.lightDefaults, id, name: `Light ${count}`, ...kind,
+          ...(kind ? {name: `${kind.name} ${count}`} : {}), x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10});
         activeLight = id;
       }, label);
     }
