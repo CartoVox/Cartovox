@@ -359,6 +359,13 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
                 0.48 + 0.18 * order + 0.16 * np.log10(q + 1.0), 0.62, 2.8))
 
         by_id = {int(reach.get("id", index)): reach for index, reach in enumerate(reaches)}
+        # A river carried across a lake the sheet hides feeds the reach
+        # leaving the lake as a tributary feeds its trunk: that reach starts
+        # as wide as the widest river drawn into it, not narrower.
+        through = {}
+        for reach in reaches:
+            if reach.get("through_hidden_lake"):
+                through.setdefault(int(reach.get("lake_outlet_reach", -1)), []).append(reach)
         # Each reach is drawn twice, casing then core, along the same split
         # geometry: split it once.
         split = {}
@@ -375,6 +382,7 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
             geometry = reach.get("geometry_xy")
             own = stroke_width(reach) + extra
             feeders = [by_id[int(v)] for v in reach.get("upstream_reaches", []) or [] if int(v) in by_id]
+            feeders += through.get(int(reach.get("id", -1)), [])
             start_width = (max(stroke_width(f) for f in feeders) + extra) if feeders else own * 0.72
             if geometry is None:
                 draw_paths([reach], own, fill)
