@@ -607,7 +607,9 @@ def test_opaque_legacy_code_identity_is_refused_before_unpickling(library, monke
                         lambda *a: pytest.fail('A legacy opaque identity must not unpickle'))
     ctx = checkpoint._planning_ctx(str(world), {})
     resumed, reason = (checkpoint.resume_terrain(ctx) if ground else checkpoint.resume(ctx))
-    assert resumed is None and reason == 'CartoVox itself changed'
+    # The saved ground names its own code reason, as the rebuild review says it.
+    assert resumed is None and reason == (
+        checkpoint.GROUND_CODE_REASON if ground else 'CartoVox itself changed')
     (folder / signature_name).write_text('0' * 64)
     resumed, reason = (checkpoint.resume_terrain(ctx) if ground else checkpoint.resume(ctx))
     assert resumed is None and 'not written by this installation' in reason
@@ -647,7 +649,7 @@ def test_touch_only_source_reuses_both_checkpoints_real_bytes_refuse_both(
         os.utime(physical, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         assert physical.stat().st_size == stat.st_size
         assert decisions() == ((False, 'CartoVox itself changed'),
-                               (False, 'CartoVox itself changed'))
+                               (False, checkpoint.GROUND_CODE_REASON))
     finally:
         checkpoint._code_fingerprint.cache_clear()
 
