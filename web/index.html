@@ -2121,7 +2121,7 @@
                 </section>
                 <div id="create-seed-path" class="create-seed-path"
                      role="group" aria-labelledby="create-seed-path-title" hidden>
-                  <strong id="create-seed-path-title">Building <span id="create-seed-path-seed" data-i18n="this seed">this seed</span> without a search</strong>
+                  <strong id="create-seed-path-title" data-i18n-html="Building {c1} without a search">Building <span id="create-seed-path-seed" data-i18n="this seed">this seed</span> without a search</strong>
                   <button type="button" id="btn-create-seed-exit"
                           class="text-btn" data-i18n="Search for candidates instead">Search for candidates instead</button>
                 </div>
@@ -3320,7 +3320,7 @@
                           <option value="sided" data-i18n="Polygon">Polygon</option>
                           <option value="polygon" data-i18n="Freeform polygon">Freeform polygon</option>
                         </select>
-                        <output id="editor-region-hint">Drag on the map to size it</output>
+                        <output id="editor-region-hint" data-i18n="Drag on the map to size it">Drag on the map to size it</output>
                       </label>
                       <label class="slider" data-sculpt-control="stroke-shape" hidden>
                         <span title="Paint freehand, drag a straight line, drag out a polygon from its centre, or click the corners of a freeform polygon; the brush fills a polygon with a hard edge" data-i18n="Stroke" data-i18n-attrs="title">Stroke</span>
@@ -3394,7 +3394,7 @@
                       <label class="slider" data-sculpt-control="blend" hidden>
                         <span title="Blend the ground around the preserved area into it over this distance; Hard edge keeps a step" data-i18n="Soft edge" data-i18n-attrs="title">Soft edge</span>
                         <input type="range" id="editor-blend-slider" min="0" max="1000" step="1" value="0" data-scale="log0" data-min="10" data-max="500">
-                        <output id="editor-blend-val">Hard edge</output>
+                        <output id="editor-blend-val" data-i18n="Hard edge">Hard edge</output>
                       </label>
                       <label class="slider" data-sculpt-control="intensity" hidden>
                         <span id="editor-intensity-label" data-i18n="Height">Height</span>
@@ -3438,7 +3438,7 @@
                       <label class="slider" data-sculpt-control="scale" hidden>
                         <span title="How big the bumps are; 0 follows the brush size" data-i18n="Grain" data-i18n-attrs="title">Grain</span>
                         <input type="range" id="editor-scale-slider" min="0" max="1000" step="1" value="0" data-scale="log0" data-min="20" data-max="3000">
-                        <output id="editor-scale-val">Follows brush</output>
+                        <output id="editor-scale-val" data-i18n="Follows brush">Follows brush</output>
                       </label>
                       <fieldset class="sculpt-affect" data-sculpt-control="affect" hidden>
                         <legend title="Judged on the ground before each stroke" data-i18n="Affect" data-i18n-attrs="title">Affect</legend>
@@ -4035,7 +4035,7 @@
                   </label>
                   <label data-i18n="Decorative detail">Decorative detail
                     <input type="range" id="render-detail" min="0" max="1" step="0.05" value="0">
-                    <output id="render-detail-val">off</output>
+                    <output id="render-detail-val" data-i18n="off">off</output>
                   </label>
                 </div>
                 <p id="render-base-note" class="side-note"></p>
@@ -5582,7 +5582,7 @@
                     </button>
                     <div id="export-dropdown-menu" class="dropdown-menu export-menu hidden"
                          role="menu" aria-label="Export this world" data-i18n-attrs="aria-label">
-                      <p class="capability-crosslink" data-capability-crosslink="export">
+                      <p class="capability-crosslink" data-capability-crosslink="export" data-i18n-html="Need editable paths or a large finished sheet? {c1}.">
                         Need editable paths or a large finished sheet?
                         <button type="button" class="text-btn"
                                 data-capability-task="render_studio" data-i18n="Open Render Studio">Open Render Studio</button>.
@@ -7093,7 +7093,7 @@
             <div class="chronicle-timeline-panel">
               <div><span id="chronicle-position" data-i18n="Era 0 of 0">Era 0 of 0</span><strong id="chronicle-year" data-i18n="Undated">Undated</strong></div>
               <input id="chronicle-timeline" type="range" min="0" max="0" value="0" step="1" aria-label="Chronicle era of people and realms" data-i18n-attrs="aria-label">
-              <label class="chronicle-compare hidden">Compare with year <input id="chronicle-compare" type="number" step="1" inputmode="numeric"
+              <label class="chronicle-compare hidden" data-i18n-html="Compare with year {c1} in {c2}">Compare with year <input id="chronicle-compare" type="number" step="1" inputmode="numeric"
                      aria-label="Compare the chronicle with another year" data-i18n-attrs="aria-label">
                 in <select id="chronicle-compare-branch" aria-label="The history to compare with" data-i18n-attrs="aria-label"></select></label>
               <div class="chronicle-growth-controls hidden">
@@ -7445,7 +7445,7 @@
                 <option value="" data-i18n="Export book">Export book</option>
                 <option value="docx" data-i18n="Word document (.docx)">Word document (.docx)</option>
                 <option value="docx-insights" data-i18n="Word + Insights report (.docx)">Word + Insights report (.docx)</option>
-                <option value="markdown">Markdown (.md)</option>
+                <option value="markdown" data-i18n="Markdown (.md)">Markdown (.md)</option>
                 <option value="scrivener" data-i18n="Scrivener package (.zip)">Scrivener package (.zip)</option>
                 <option value="html" data-i18n="Web page (.html)">Web page (.html)</option>
                 <option value="epub" data-i18n="E-book (.epub)">E-book (.epub)</option>
@@ -7622,7 +7622,7 @@
                     <label data-i18n="Map">Map <select id="manuscript-brew-map" aria-label="Insert world map in brew" data-i18n-attrs="aria-label"><option value="" data-i18n="Choose a map">Choose a map</option></select></label>
                     <button type="button" id="manuscript-brew-print" class="btn btn-ghost btn-sm" data-i18n="Print / PDF">Print / PDF</button>
                     <button type="button" id="manuscript-brew-close" class="btn btn-ghost btn-sm" data-i18n="Close preview">Close preview</button>
-                    <details class="ms-brew-help"><summary data-i18n="Writing guide">Writing guide</summary><p>Use # headings, **bold**, *italics*, &gt; notes and Markdown tables. Snippets insert at the caret without replacing your text. Maps use ![[map.png|Caption]]. Rulebook layout and paper save with the book; Print / PDF prints the whole book. The preview flows continuously; the print dialog creates pages. Homebrewery's custom CSS and {{blocks}} are not supported.</p></details>
+                    <details class="ms-brew-help"><summary data-i18n="Writing guide">Writing guide</summary><p data-i18n-html="Use # headings, **bold**, *italics*, {c1} notes and Markdown tables. Snippets insert at the caret without replacing your text. Maps use ![[map.png|Caption]]. Rulebook layout and paper save with the book; Print / PDF prints the whole book. The preview flows continuously; the print dialog creates pages. Homebrewery&#x27;s custom CSS and {{blocks}} are not supported.">Use # headings, **bold**, *italics*, <span>&gt;</span> notes and Markdown tables. Snippets insert at the caret without replacing your text. Maps use ![[map.png|Caption]]. Rulebook layout and paper save with the book; Print / PDF prints the whole book. The preview flows continuously; the print dialog creates pages. Homebrewery's custom CSS and {{blocks}} are not supported.</p></details>
                   </div>
                   <div class="ms-brew-desk" id="manuscript-brew-desk">
                     <div id="manuscript-editor-mount" class="manuscript-editor-mount hidden" data-i18n-ignore></div>
@@ -7662,7 +7662,7 @@
                     </section>
                     <section aria-labelledby="manuscript-placeholders-title">
                       <div class="manuscript-scenes-head"><h3 id="manuscript-placeholders-title" data-i18n="Unresolved details">Unresolved details</h3><button type="button" id="manuscript-placeholder-add" class="btn btn-ghost btn-sm" data-i18n="＋ Placeholder">＋ Placeholder</button></div>
-                      <p class="manuscript-side-lead">Mark a missing name, fact or date as <code>[TODO: detail]</code>. Click a detail below to replace it with prose. These visible markers remain in exports until you resolve them.</p>
+                      <p class="manuscript-side-lead" data-i18n-html="Mark a missing name, fact or date as {c1}. Click a detail below to replace it with prose. These visible markers remain in exports until you resolve them.">Mark a missing name, fact or date as <code>[TODO: detail]</code>. Click a detail below to replace it with prose. These visible markers remain in exports until you resolve them.</p>
                       <p id="manuscript-placeholder-count" class="manuscript-side-lead"></p>
                       <ol id="manuscript-placeholders-list" class="ms-draft-list"></ol>
                     </section>
@@ -7780,7 +7780,7 @@
                   </div>
                   <div class="manuscript-side-facts" id="manuscript-side-facts" hidden></div>
                   <div class="manuscript-side-empty" id="manuscript-side-empty">
-                    <p>Search the world, or type <span class="manuscript-wikilink">[[</span> in the chapter.</p>
+                    <p data-i18n-html="Search the world, or type {c1} in the chapter.">Search the world, or type <span class="manuscript-wikilink">[[</span> in the chapter.</p>
                   </div>
                   <article class="manuscript-side-article hidden" id="manuscript-side-article">
                     <header>
@@ -8476,7 +8476,7 @@
             <ol id="make-steps"></ol>
           </div>
           <p id="make-notice" role="status" aria-live="polite"></p>
-          <p class="make-return">Every step opens its usual editor. Return to <strong data-i18n="Make">Make</strong> whenever you want the next step.</p>
+          <p class="make-return" data-i18n-html="Every step opens its usual editor. Return to {c1} whenever you want the next step.">Every step opens its usual editor. Return to <strong data-i18n="Make">Make</strong> whenever you want the next step.</p>
         </div>
       </section>
 
@@ -9923,7 +9923,7 @@
 
           <label for="report-steps" data-i18n="How did you get there?">How did you get there? <span class="side-note" data-i18n="optional">optional</span></label>
           <textarea id="report-steps" rows="2"
-                    placeholder="1. Opened the world&#10;2. Switched to 07 precipitation"></textarea>
+                    placeholder="1. Opened the world&#10;2. Switched to 07 precipitation" data-i18n-attrs="placeholder"></textarea>
 
           <label for="report-checklist" data-i18n="Checklist">Checklist <span class="side-note" data-i18n="optional">optional</span></label>
           <select id="report-checklist"></select>
@@ -9979,7 +9979,7 @@
           <!-- The first panel's answer: what the cell inspector says about
                the place the reader clicked (first-run-tour.js). -->
           <div class="tour-why hidden" id="tour-why" data-disabled-hint="Wait for the map to load its reading.">
-            <p class="tour-why-try">Try
+            <p class="tour-why-try" data-i18n-html="Try {c1} or {c2}.">Try
               <button type="button" class="text-btn" data-tour-why-pick="dry" data-i18n="a dry place">a dry place</button>
               or <button type="button" class="text-btn" data-tour-why-pick="wet" data-i18n="a wet place">a wet place</button>.</p>
             <div class="tour-why-reading" id="tour-why-reading" aria-live="polite"></div>
@@ -10077,7 +10077,7 @@
           <div class="manual-grid">
             <section class="manual-section">
               <h3 data-i18n="Create screen">Create screen</h3>
-              <p>The step bar says where you are: Describe, Candidates, Build.
+              <p data-i18n-html="The step bar says where you are: Describe, Candidates, Build. {c1} searches a batch of previews against your brief; nothing is saved. Click a candidate to choose it, or compare two to six side by side. Brief constraints decide eligibility; favourites and rejection reasons gently guide later searches. {c2} keeps the chosen world&#x27;s seed and plate layout, tries small changes to its coasts and relief, and shows the closest candidates. Each variation keeps its own settings through comparison, preview, reload and build. {c3} is always a new search, with a fresh seed; choosing a card does not change what it finds, and {c4} keeps the last ten sets. Build combines its large preview, seed and statistics with the output choices and estimates. Open {c5} to enter a seed without searching: {c6} evaluates that one seed, and building it makes the saved world.">The step bar says where you are: Describe, Candidates, Build.
                  <strong data-i18n="Find 12 strong matches">Find 12 strong matches</strong> searches a batch of previews
                  against your brief; nothing is saved. Click a candidate to choose it, or
                  compare two to six side by side. Brief constraints decide eligibility;
@@ -10093,21 +10093,21 @@
                  with the output choices and estimates. Open <strong data-i18n="Build">Build</strong>
                  to enter a seed without searching: <strong data-i18n="Preview this seed">Preview this seed</strong> evaluates that one
                  seed, and building it makes the saved world.</p>
-              <p><strong data-i18n="Surprise me">Surprise me</strong>, beside New brief, rolls a land shape, a planet,
+              <p data-i18n-html="{c1}, beside New brief, rolls a land shape, a planet, the climate, rainfall, seasons, age, coasts and mountains, and lists what it picked; anything you set yourself stays, and pressing it again re-rolls only its own picks. A region&#x27;s and a disc world&#x27;s sheet have one too. {c2}, beside the seed on the Build step, copies one line holding the seed, the description and every setting; paste such a code into the description box and CartoVox offers to load it."><strong data-i18n="Surprise me">Surprise me</strong>, beside New brief, rolls a land shape, a planet,
                  the climate, rainfall, seasons, age, coasts and mountains, and lists what it picked;
                  anything you set yourself stays, and pressing it again re-rolls only its own picks.
                  A region's and a disc world's sheet have one too.
                  <strong data-i18n="Copy sharing code">Copy sharing code</strong>, beside the seed on the Build step,
                  copies one line holding the seed, the description and every setting; paste such a
                  code into the description box and CartoVox offers to load it.</p>
-              <p>Use <strong data-i18n="Advanced settings">Advanced settings</strong> for exact planet, climate, tectonic,
+              <p data-i18n-html="Use {c1} for exact planet, climate, tectonic, hydrology, civilisation, naming, and output values—or to import a heightfield. Moons added in the planetarium raise tides of their own, and it warns when a set of moons would not last.">Use <strong data-i18n="Advanced settings">Advanced settings</strong> for exact planet, climate, tectonic,
                  hydrology, civilisation, naming, and output values—or to import a heightfield.
                  Moons added in the planetarium raise tides of their own, and it warns when a set
                  of moons would not last.</p>
             </section>
             <section class="manual-section">
               <h3 data-i18n="What a full build does">What a full build does</h3>
-              <p>A finished world derives elevation, seasonal climate, glacial history, oceans,
+              <p data-i18n-html="A finished world derives elevation, seasonal climate, glacial history, oceans, rivers, bedrock, soils, resource prospects, biomes, settlements, realms, names, lore, and exportable data from the same seed and settings. Enable {c1} for coarser testing; publication atlas plates can account for much of the total runtime.">A finished world derives elevation, seasonal climate, glacial history, oceans,
                  rivers, bedrock, soils, resource prospects, biomes, settlements, realms, names,
                  lore, and exportable data from the same seed and settings. Enable
                  <strong data-i18n="Quick">Quick</strong> for coarser testing; publication atlas plates can account
@@ -10127,7 +10127,7 @@
                 and settings can take longer, and Draft finish or a single world sheet
                 cuts the wait sharply. Keep the progress window open—the elapsed clock
                 continues during long phases.</div>
-              <p>Before you select <strong data-i18n="Generate this world">Generate this world</strong>, the preflight reports
+              <p data-i18n-html="Before you select {c1}, the preflight reports time, output, and free disk for the exact grid, atlas finish, and selected sheets. It learns from completed builds of the same shape on this machine. Until then, its current reference bands are 120–240 MiB for Quick, 310–590 MiB for Full without illustrated plates, and 428–982 MiB for Full with every publication plate selected. CartoVox warns above 500 MiB and when the upper estimate plus a 1 GiB safety reserve will not fit.">Before you select <strong data-i18n="Generate this world">Generate this world</strong>, the preflight reports
                  time, output, and free disk for the exact grid, atlas finish, and selected
                  sheets. It learns from completed builds of the same shape on this machine.
                  Until then, its current reference bands are 120–240 MiB for Quick, 310–590 MiB
@@ -10137,7 +10137,7 @@
             </section>
             <section class="manual-section">
               <h3 data-i18n="World workspace">World workspace</h3>
-              <p>The <strong data-i18n="Generated views">Generated views</strong> library groups every available terrain,
+              <p data-i18n-html="The {c1} library groups every available terrain, climate, seasonal, wind, water, society, cartographic, atlas, and projection image, including Mercator, Gott double-disk and the other projections as live views rather than exports only. Use {c2}, {c3}, or {c4} drawing density on eligible saved-field maps, then {c5} to save the exact view. Higher density reduces zoom blur but interpolates the same simulated cells; it does not add terrain or increase simulation resolution. Static illustrated and composite sheets remain Original-only, while the vector sheet keeps linework sharp at arbitrary scale.">The <strong data-i18n="Generated views">Generated views</strong> library groups every available terrain,
                  climate, seasonal, wind, water, society, cartographic, atlas, and projection
                  image, including Mercator, Gott double-disk and the other projections as live views
                  rather than exports only. Use <strong data-i18n="Auto">Auto</strong>, <strong data-i18n="Original">Original</strong>, or
@@ -10146,12 +10146,12 @@
                  but interpolates the same simulated cells; it does not add terrain or increase
                  simulation resolution. Static illustrated and composite sheets remain
                  Original-only, while the vector sheet keeps linework sharp at arbitrary scale.</p>
-              <p>On rainfall, biome, soil, bedrock, resource, realm, watershed, stream-order,
+              <p data-i18n-html="On rainfall, biome, soil, bedrock, resource, realm, watershed, stream-order, river-permanence, and lake-regime views, the colour key is interactive. Choose {c1}, {c2}, or individual classes; context controls can independently hide rivers and lakes or add a 30 degree grid. Filtering reads saved scientific data and does not edit the world.">On rainfall, biome, soil, bedrock, resource, realm, watershed, stream-order,
                  river-permanence, and lake-regime views, the colour key is interactive. Choose
                  <strong data-i18n="All">All</strong>, <strong data-i18n="None">None</strong>, or individual classes; context controls
                  can independently hide rivers and lakes or add a 30 degree grid. Filtering reads
                  saved scientific data and does not edit the world.</p>
-              <p>Click an inspectable map cell to read its elevation, climate, hydrology, glacial legacy,
+              <p data-i18n-html="Click an inspectable map cell to read its elevation, climate, hydrology, glacial legacy, soil, bedrock, biome, realm, and model warnings. Hydrology V2 cells include watershed, lake regime and outlet, four-season runoff and discharge, snowmelt, groundwater, river permanence, stream order, channel form, dimensions, and floodplain width. Terrain edits are staged first: review their impact, then apply them to create a restore point and re-run dependent systems. {c1} can {c2} so saved elevation survives regeneration, and {c3} keeps a region safe from later brushes. Before you commit, a rebuild review reports the measured pending changes and the real scope of the run; a comparison draft can build the rebuilt world beside the original and show exactly which cells, coasts, rivers and biomes moved, then you keep it or discard it.">Click an inspectable map cell to read its elevation, climate, hydrology, glacial legacy,
                  soil, bedrock, biome, realm, and model warnings. Hydrology V2 cells include watershed,
                  lake regime and outlet, four-season runoff and discharge, snowmelt, groundwater,
                  river permanence, stream order, channel form, dimensions, and floodplain width.
@@ -10163,7 +10163,7 @@
                  measured pending changes and the real scope of the run; a comparison draft can build
                  the rebuilt world beside the original and show exactly which cells, coasts, rivers
                  and biomes moved, then you keep it or discard it.</p>
-              <p>Most edits rebuild only the ground they reach, a coast moved a little and ground
+              <p data-i18n-html="Most edits rebuild only the ground they reach, a coast moved a little and ground the last ice age wore included; a new island, joined or split landmasses, an opened or closed strait, or ice-worn ground near a fjord still rebuild the whole world, and the review says which and how long it will take on this world. The Sculptor&#x27;s brushes can {c1} across the equator or the middle meridian, trail the pointer with {c2}, and be kept with {c3}; the {c4} brush (E) wears new ground older, {c5} wears it with the world&#x27;s own rivers, {c6} cuts a valley and a river along a line, and {c7} tidies a ragged shore. Story pins can wear one of 42 icons in a colour you pick.">Most edits rebuild only the ground they reach, a coast moved a little and ground
                  the last ice age wore included; a new island, joined or split landmasses, an opened
                  or closed strait, or ice-worn ground near a fjord still rebuild the whole world, and
                  the review says which and how long it will take on this world. The Sculptor's
@@ -10173,17 +10173,17 @@
                  ground older, <strong data-i18n="Erode">Erode</strong> wears it with the world's own rivers,
                  <strong data-i18n="River carve">River carve</strong> cuts a valley and a river along a line, and
                  <strong data-i18n="Smooth coast">Smooth coast</strong> tidies a ragged shore. Story pins can wear one of 42 icons in a colour you pick.</p>
-              <p>Turn on <strong data-i18n="Lore">Lore</strong> over the main map to filter and inspect capitals,
+              <p data-i18n-html="Turn on {c1} over the main map to filter and inspect capitals, settlements, ports, places of power, story pins, and passes. Choose {c2} from a marker—or enable {c3} and click anywhere—to open a measured summary and a sharper crop of that area. Change its radius or switch among relief, biome, realm, and rainfall views without leaving the dashboard.">Turn on <strong data-i18n="Lore">Lore</strong> over the main map to filter and inspect capitals,
                  settlements, ports, places of power, story pins, and passes. Choose
                  <strong data-i18n="Explore region">Explore region</strong> from a marker—or enable <strong data-i18n="Close-up">Close-up</strong>
                  and click anywhere—to open a measured summary and a sharper crop of that area.
                  Change its radius or switch among relief, biome, realm, and rainfall views without
                  leaving the dashboard.</p>
-              <p>Choose <strong data-i18n="Open as working map">Open as working map</strong> from a close-up when a place needs
+              <p data-i18n-html="Choose {c1} from a close-up when a place needs its own working canvas. The working map remains anchored to the parent world&#x27;s coordinates and stable feature identities, while keeping independent notes, local pins, and hand-drawn routes.">Choose <strong data-i18n="Open as working map">Open as working map</strong> from a close-up when a place needs
                  its own working canvas. The working map remains anchored to the parent world's
                  coordinates and stable feature identities, while keeping independent notes,
                  local pins, and hand-drawn routes.</p>
-              <p><strong data-i18n="Atlas">Atlas</strong> holds illustrated plates and six curated cartographer
+              <p data-i18n-html="{c1} holds illustrated plates and six curated cartographer reading desks. Each desk gathers the useful available views for a particular task and clearly marks recommendations omitted from this build. During creation, {c2} can produce labeled sheets, a no-label painting base version, or both versions for the world, continents, and regions. Project names and lore are still generated. A saved atlas source can add a missing version later or refresh labeled sheets after canon names change, without re-running the world simulation. {c3} compares fast, safe, balanced, and trade-minded journeys between named places using terrain, roads, realms, rivers, currents, seasons, hazards, and resource provinces. It also reports elevation, current advantage, supplies, dry stretches, markets and tolls; a solved route can be saved and adjusted in Campaign. {c4} keeps multiple author profiles with spoiler-safe player layers, visible lore, secret reveals, regional maps and routes. Use presentation mode to show the player map without author controls. {c5} contains the editable Compendium. {c6} reopens committed worlds."><strong data-i18n="Atlas">Atlas</strong> holds illustrated plates and six curated cartographer
                  reading desks. Each desk gathers the useful available views for a particular task
                  and clearly marks recommendations omitted from this build. During creation,
                  <strong data-i18n="Atlas lettering">Atlas lettering</strong> can produce labeled sheets, a no-label painting base
@@ -10206,7 +10206,7 @@
               <p data-i18n="World › Tools › Continents &amp; regions builds any continent of your world, or any region you draw on it, as its own finer map. Open shows it in the World map with every view, a key, four projections, its own borders, roads and names, Sculpt, atlas plates and a large map export up to 16,384 pixels. Esc goes back to the world.">World › Tools › Continents &amp; regions builds any continent of your world, or any region you draw on it, as its own finer map. Open shows it in the World map with every view, a key, four projections, its own borders, roads and names, Sculpt, atlas plates and a large map export up to 16,384 pixels. Esc goes back to the world.</p>
               <p data-i18n="Create › Region world makes a world that is one region at its true size, from 50 miles across to a continent, at Standard, High or Ultra (16K) detail; an imported or drawn map can be one too. Climate and water are simulated down to cells of about 1 km, finer relief, coasts and streams are drawn to match them, and a click on the map says which. A region world has its own towns, roads and divisions, and its own Travel and Campaign tables.">Create › Region world makes a world that is one region at its true size, from 50 miles across to a continent, at Standard, High or Ultra (16K) detail; an imported or drawn map can be one too. Climate and water are simulated down to cells of about 1 km, finer relief, coasts and streams are drawn to match them, and a click on the map says which. A region world has its own towns, roads and divisions, and its own Travel and Campaign tables.</p>
               <p data-i18n="In the Satellite map look, the clouds and the night side show on continent and region maps too, and the Weather panel&#x27;s year plays over them. Move island in the Sculptor picks up any island and sets it down elsewhere on the globe.">In the Satellite map look, the clouds and the night side show on continent and region maps too, and the Weather panel's year plays over them. Move island in the Sculptor picks up any island and sets it down elsewhere on the globe.</p>
-              <p><strong data-i18n="Finer detail here">Finer detail here</strong> builds a continent's Fine and
+              <p data-i18n-html="{c1} builds a continent&#x27;s Fine and Finest detail, or a region&#x27;s High and Ultra, for just the place on screen, within a disk budget set on its card; {c2} adds more where the map comes to rest, and {c3} removes it again. On these maps the number keys 1 to 9 switch views, {c4} splits the map at a divider, {c5} can measure an area, the Planet (or a small locator in the corner) outlines in gold the part on screen, and a saved view brings you back to the same map."><strong data-i18n="Finer detail here">Finer detail here</strong> builds a continent's Fine and
                  Finest detail, or a region's High and Ultra, for just the place on screen, within a
                  disk budget set on its card; <strong data-i18n="Sharpen as I zoom">Sharpen as I zoom</strong> adds more where the
                  map comes to rest, and <strong data-i18n="Free finer detail">Free finer detail</strong> removes it again. On these
@@ -10217,7 +10217,7 @@
             </section>
             <section class="manual-section">
               <h3 data-i18n="Drawing on top of the simulation">Drawing on top of the simulation</h3>
-              <p><strong data-i18n="Render Studio">Render Studio</strong> is the drawing desk for a finished world. Coordinate
+              <p data-i18n-html="{c1} is the drawing desk for a finished world. Coordinate the whole sheet with {c2}, {c3} or {c4}, preview the real result, then apply palette, linework, lettering, markers and atmosphere as one undoable step. {c5} saved realms, regions, rivers, roads and sea lanes: the chooser reads the open world&#x27;s own masks and route geometry, places names with a hierarchy-aware layout that tries eight sides before omitting anything, and never renames or moves canonical geography."><strong data-i18n="Render Studio">Render Studio</strong> is the drawing desk for a finished world. Coordinate
                  the whole sheet with <strong data-i18n="Illustrated adventure">Illustrated adventure</strong>,
                  <strong data-i18n="Engraved parchment">Engraved parchment</strong> or <strong data-i18n="Clear tabletop">Clear tabletop</strong>, preview the
                  real result, then apply palette, linework, lettering, markers and atmosphere as one
@@ -10238,7 +10238,7 @@
                  portrait proportions. Scenes nest into parent/child trees, link back to a world,
                  region or mapped place, and export as portable backups. Reusable artwork lives in a
                  shared on-device structure and art library.</p>
-              <p>Render Studio's map furniture (compass rose, scale bar true at the sheet's centre
+              <p data-i18n-html="Render Studio&#x27;s map furniture (compass rose, scale bar true at the sheet&#x27;s centre latitude, cartouche, legend, neatline border and inset locator) comes in several designs, letters itself in your interface language, and is dragged and resized on the preview, which opens larger beside the panel with {c1}. Every layer has a blend mode, a paper texture can lie over the sheet, the tilted view can stand names upright under a sky, output sizes include A4 to A2 at 300 dpi, and the History list goes straight back to any step. Bundles carry the names as data, the furniture as vectors and, up to 8K, a print-ready {c2}.">Render Studio's map furniture (compass rose, scale bar true at the sheet's centre
                  latitude, cartouche, legend, neatline border and inset locator) comes in several
                  designs, letters itself in your interface language, and is dragged and resized on
                  the preview, which opens larger beside the panel with
@@ -10257,7 +10257,7 @@
                  belts come from saved hydrology and seasonal evidence. Steer it by hand with street
                  density, plot size, coverage, irregularity and countryside depth, or draw a quarter
                  and rebuild only that part.</p>
-              <p>The city builder plans an old town of terraced houses round an irregular market
+              <p data-i18n-html="The city builder plans an old town of terraced houses round an irregular market square, trades in their own quarters, harbours with quays and boats, walls that stop at water gates where they meet a river, roads out over the fields, and farmland as the climate farms it (or as the {c1} choice says on blank ground). {c2} numbers the city&#x27;s sights with a key and an inset plan of its greatest church, and a city exports as a battle map picture for Owlbear Rodeo or Roll20 or as a poster.">The city builder plans an old town of terraced houses round an irregular market
                  square, trades in their own quarters, harbours with quays and boats, walls that stop
                  at water gates where they meet a river, roads out over the fields, and farmland as the
                  climate farms it (or as the <strong data-i18n="Farming">Farming</strong> choice says on blank ground).
@@ -10275,7 +10275,7 @@
                  era into the normal world pipeline. Play the result at four speeds, pause on any
                  frame, loop the history, or drag the wide era control; the narration identifies
                  the dominant event in each frame. Playback never promotes an era automatically.</p>
-              <p>Deep Time eras draw as Climate, Rock age, Height, Plates or Last shaped by, with a
+              <p data-i18n-html="Deep Time eras draw as Climate, Rock age, Height, Plates or Last shaped by, with a key, {c1} arrows, {c2} for landmasses and oceans and {c3} another era; the timeline charts the supercontinent cycle, a click asks what the ground is, and Earlier, Later and Kept era step through it. {c4} follows a moon of a giant planet through its whole history.">Deep Time eras draw as Climate, Rock age, Height, Plates or Last shaped by, with a
                  key, <strong data-i18n="Plate motions">Plate motions</strong> arrows, <strong data-i18n="Past names">Past names</strong> for landmasses
                  and oceans and <strong data-i18n="Compare with">Compare with</strong> another era; the timeline charts the
                  supercontinent cycle, a click asks what the ground is, and Earlier, Later and Kept
@@ -10295,7 +10295,7 @@
               <p data-i18n="holds the editable lore vault and can import CSV rows and Markdown files as author-owned pages, typed as places, characters, factions or events, with pins on the world map and reviewed relationships between records."><strong data-i18n="Compendium">Compendium</strong> holds the editable lore vault and can import CSV rows and
                  Markdown files as author-owned pages, typed as places, characters, factions or
                  events, with pins on the world map and reviewed relationships between records.</p>
-              <p>Exports include map images, SVG/GeoJSON vector bundles, GeoTIFF scientific rasters
+              <p data-i18n-html="Exports include map images, SVG/GeoJSON vector bundles, GeoTIFF scientific rasters and metadata, STL and OBJ terrain surfaces, markdown worldbooks, realm handbooks, an Obsidian vault, and a complete {c1} that can be imported into another installation. Coastlines and terrain come back in the same way: heightfields, painted maps, GeoJSON outlines, STL and OBJ all enter through coastline review.">Exports include map images, SVG/GeoJSON vector bundles, GeoTIFF scientific rasters
                  and metadata, STL and OBJ terrain surfaces, markdown worldbooks, realm handbooks, an
                  Obsidian vault, and a complete <strong data-i18n=".cartovox project backup">.cartovox project backup</strong> that can be
                  imported into another installation. Coastlines and terrain come back in the same way:
@@ -10305,13 +10305,13 @@
             </section>
             <section class="manual-section">
               <h3 data-i18n="Reading the map">Reading the map</h3>
-              <p>The World map names its oceans, seas, continents, ranges, summits, rivers, lakes,
+              <p data-i18n-html="The World map names its oceans, seas, continents, ranges, summits, rivers, lakes, deserts and natural regions as you zoom ({c1} and {c2} under Text and symbols), and has four more looks: Vintage atlas, Ink and wash, Modern minimal and Night atlas. {c3} draws any look&#x27;s symbols in pen and ink, and {c4} rings every coast with water lines.">The World map names its oceans, seas, continents, ranges, summits, rivers, lakes,
                  deserts and natural regions as you zoom (<strong data-i18n="Geographic names">Geographic names</strong>
                  and <strong data-i18n="Peak heights">Peak heights</strong> under Text and symbols), and
                  has four more looks: Vintage atlas, Ink and wash, Modern minimal and Night atlas.
                  <strong data-i18n="Symbol drawing › Line art">Symbol drawing › Line art</strong> draws any look's symbols in pen and ink,
                  and <strong data-i18n="Shallows › Ripple lines">Shallows › Ripple lines</strong> rings every coast with water lines.</p>
-              <p>Click a place for its <strong data-i18n="Climate chart">Climate chart</strong>, its <strong data-i18n="Almanac">Almanac</strong>
+              <p data-i18n-html="Click a place for its {c1}, its {c2} (daylight, moons, eclipses and tides) and {c3}. {c4} draws a {c5} of the ground, what a watchtower sees, beacon chains and, on continent and region maps, areas. {c6} holds {c7} and the {c8}; Landmarks adds roadside sites, mines and battlefields; saved views become a {c9} to play full screen or download as one web page.">Click a place for its <strong data-i18n="Climate chart">Climate chart</strong>, its <strong data-i18n="Almanac">Almanac</strong>
                  (daylight, moons, eclipses and tides) and <strong data-i18n="Night sky here">Night sky here</strong>.
                  <strong data-i18n="Measure distance">Measure distance</strong> draws a <strong data-i18n="Profile">Profile</strong>
                  of the ground, what a watchtower sees, beacon chains and, on continent and region
@@ -10320,7 +10320,7 @@
                  <strong data-i18n="Name forge">Name forge</strong>; Landmarks adds roadside sites,
                  mines and battlefields; saved views become a <strong data-i18n="World tour">World tour</strong>
                  to play full screen or download as one web page.</p>
-              <p>The Weather panel's year plays <strong data-i18n="On the map">On the map</strong>
+              <p data-i18n-html="The Weather panel&#x27;s year plays {c1} itself, shows the {c2}&#x27;s storms at once, draws isobars and the aurora, and can {c3}. Sky &amp; planet lists the year&#x27;s eclipses, prints star charts and a planisphere, names the constellations in the world&#x27;s tongues and sets the world {c4}. The weather, the sky and the Satellite look share one date.">The Weather panel's year plays <strong data-i18n="On the map">On the map</strong>
                  itself, shows the <strong data-i18n="Whole year">Whole year</strong>'s storms at once,
                  draws isobars and the aurora, and can <strong data-i18n="Record the live loop">Record the live loop</strong>.
                  Sky &amp; planet lists the year's eclipses, prints star charts and a planisphere,
@@ -10330,13 +10330,13 @@
             </section>
             <section class="manual-section">
               <h3 data-i18n="Writing the book">Writing the book</h3>
-              <p>The Manuscript's <strong data-i18n="Plan">Plan</strong> tab takes a whole-book target and a finish date;
+              <p data-i18n-html="The Manuscript&#x27;s {c1} tab takes a whole-book target and a finish date; chapters carry a status, colour labels and your own scene fields. {c2} is a planning board with drag and drop, story-structure templates, filters and saved collections, a {c3} in story time and a {c4}. The Draft tab keeps an {c5}, and {c6} shows only the page.">The Manuscript's <strong data-i18n="Plan">Plan</strong> tab takes a whole-book target and a finish date;
                  chapters carry a status, colour labels and your own scene fields. <strong data-i18n="Book › Outline">Book ›
                  Outline</strong> is a planning board with drag and drop, story-structure templates,
                  filters and saved collections, a <strong data-i18n="Timeline">Timeline</strong> in story time and a
                  <strong data-i18n="Corkboard">Corkboard</strong>. The Draft tab keeps an <strong data-i18n="Ideas inbox">Ideas inbox</strong>, and
                  <strong data-i18n="Full screen">Full screen</strong> shows only the page.</p>
-              <p>The World panel keeps character facts that change over the book (and across a
+              <p data-i18n-html="The World panel keeps character facts that change over the book (and across a series), draws {c1}, and puts a small map on each scene card; {c2} catches facts out of time, names spelled two ways and festival days. {c3} sets drop caps and scene breaks, front and back matter (copyright notice, contents, dramatis personae, glossary), Parts, the book&#x27;s language, trims, gutter and running heads, export presets, and a black-and-white {c4} sized to the trim. EPUBs carry the cover, and Read previews printed pages or an e-reader&#x27;s column.">The World panel keeps character facts that change over the book (and across a
                  series), draws <strong data-i18n="Paths through the book">Paths through the book</strong>, and puts a small map on each
                  scene card; <strong data-i18n="Checks">Checks</strong> catches facts out of time, names spelled two ways
                  and festival days. <strong data-i18n="Style">Style</strong> sets drop caps and scene breaks, front and
@@ -10344,7 +10344,7 @@
                  book's language, trims, gutter and running heads, export presets, and a
                  black-and-white <strong data-i18n="book map">book map</strong> sized to the trim. EPUBs carry the cover,
                  and Read previews printed pages or an e-reader's column.</p>
-              <p>Dossiers show where your lore mentions a place and its own Chronicle timeline, with
+              <p data-i18n-html="Dossiers show where your lore mentions a place and its own Chronicle timeline, with {c1}. Noble houses, towns and provinces bear arms you can redraw, every culture keeps its own calendar and festivals, and family trees export as GEDCOM and the web of relations as an Obsidian canvas, GraphML or SVG.">Dossiers show where your lore mentions a place and its own Chronicle timeline, with
                  <strong data-i18n="Write lore about it">Write lore about it</strong>. Noble houses, towns and provinces bear arms you
                  can redraw, every culture keeps its own calendar and festivals, and family trees
                  export as GEDCOM and the web of relations as an Obsidian canvas, GraphML or SVG.</p>
@@ -10353,14 +10353,14 @@
             </section>
             <section class="manual-section">
               <h3 data-i18n="At the table">At the table</h3>
-              <p>The tabletop's turn order is a combat tracker: <strong data-i18n="Roll the rest">Roll the rest</strong>,
+              <p data-i18n-html="The tabletop&#x27;s turn order is a combat tracker: {c1}, hit points typed as -8 or +5, temporary hit points, a Defeated tick, condition chips that count down and group initiative. The {c2} tool places circles, cones, lines and squares; dice keep the highest or lowest ({c3}); {c4} names someone the party might meet there; and Scene Studio lays a battle map out {c5}, in any season.">The tabletop's turn order is a combat tracker: <strong data-i18n="Roll the rest">Roll the rest</strong>,
                  hit points typed as -8 or +5, temporary hit points, a Defeated tick, condition chips
                  that count down and group initiative. The <strong data-i18n="Area">Area</strong> tool places circles,
                  cones, lines and squares; dice keep the highest or lowest (<code>2d20kh1</code>);
                  <strong data-i18n="Quick NPC">Quick NPC</strong> names someone the party might meet
                  there; and Scene Studio lays a battle map out <strong data-i18n="From the linked place">From the linked place</strong>,
                  in any season.</p>
-              <p>Each session has <strong data-i18n="Prep">Prep</strong> (a strong start, secrets and clues) and a
+              <p data-i18n-html="Each session has {c1} (a strong start, secrets and clues) and a printable session sheet; tokens carry supplies and forage; board cards carry progress clocks; the {c2} card gives the weather where the party stands. Every settlement has {c3}, every market {c4}. The Journey Lab flies and goes by river boat, and draws how far a traveller gets in so many days, when the news arrives, distance charts and pointcrawls. Hexcrawls can be flat-top or square, with a hex key booklet and a poster across ordinary pages; roll tables add weather, rumours, loot, travel events and your own bestiary.">Each session has <strong data-i18n="Prep">Prep</strong> (a strong start, secrets and clues) and a
                  printable session sheet; tokens carry supplies and forage; board cards carry
                  progress clocks; the <strong data-i18n="Today">Today</strong> card gives the weather where the party
                  stands. Every settlement has <strong data-i18n="Services and townsfolk">Services and townsfolk</strong>, every market
@@ -10374,11 +10374,11 @@
             </section>
             <section class="manual-section">
               <h3 data-i18n="Library, keys and settings">Library, keys and settings</h3>
-              <p>A Library card's <strong data-i18n="More">More</strong> menu holds Rename, <strong data-i18n="Duplicate">Duplicate</strong>,
+              <p data-i18n-html="A Library card&#x27;s {c1} menu holds Rename, {c2}, Archive (Show › Archived brings it back) and {c3}. The shelf shows cards or a list, sorts by size on disk, and walks by arrow keys; {c4} searches it.">A Library card's <strong data-i18n="More">More</strong> menu holds Rename, <strong data-i18n="Duplicate">Duplicate</strong>,
                  Archive (Show › Archived brings it back) and <strong data-i18n="Build another like this">Build another like this</strong>.
                  The shelf shows cards or a list, sorts by size on disk, and walks by arrow keys;
                  <code>/</code> searches it.</p>
-              <p>The command palette (<code>Ctrl</code>/<code>⌘</code> <code>K</code>) sets any
+              <p data-i18n-html="The command palette ({c1}/{c2} {c3}) sets any preference by name, finds this manual&#x27;s sections and lists {c4}. App settings has a search field. {c5} opens the shortcut sheet, where map-tool keys can be changed, and {c6}/{c7} {c8}–{c9} switch workspaces. The window&#x27;s title names the open world and shows a build&#x27;s progress.">The command palette (<code>Ctrl</code>/<code>⌘</code> <code>K</code>) sets any
                  preference by name, finds this manual's sections and lists
                  <strong data-i18n="Messages from this session">Messages from this session</strong>. App settings has a search field.
                  <code>?</code> opens the shortcut sheet, where map-tool keys can be changed, and
@@ -10417,7 +10417,7 @@
               <li data-i18n="Settlement streets, plots and farm belts are planning assumptions drawn from regional evidence, not surveyed ground truth.">Settlement streets, plots and farm belts are planning assumptions drawn from regional evidence, not surveyed ground truth.</li>
               <li data-i18n="Finished projects stay in your local CartoVox worlds folder; brief and shortlist notes stay in this app unless you export or share them.">Finished projects stay in your local CartoVox worlds folder; brief and shortlist notes stay in this app unless you export or share them.</li>
             </ul>
-            <p>With a bug report, include the seed, preset, Quick/Full mode and
+            <p data-i18n-html="With a bug report, include the seed, preset, Quick/Full mode and any Advanced Settings overrides; {c1} in App settings adds the build details.">With a bug report, include the seed, preset, Quick/Full mode and
               any Advanced Settings overrides; <em data-i18n="Copy app info">Copy app info</em> in App
               settings adds the build details.</p>
           </section>

@@ -65,6 +65,15 @@ def test_the_scan_leaves_catalogue_words_code_units_and_data_alone():
     """, keys=frozenset({'Start a new brief?'})) == []
 
 
+def test_a_page_paragraph_around_its_own_markup_is_one_message():
+    page = scanner().scan_page(
+        '<p data-i18n-html="Click a place for its {c1} or {c2}.">Click a place for its '
+        '<strong data-i18n="Almanac">Almanac</strong> or <em>night sky</em>.</p>'
+        '<p>Read the <strong data-i18n="Key">Key</strong> before you start.</p>')
+    assert [(kind, text) for _path, kind, text, _line in page] == [
+        ('html-text', 'night sky'), ('html-text', 'Read the'), ('html-text', 'before you start.')]
+
+
 def test_no_script_gains_english_outside_the_catalogue():
     tool = scanner()
     now = tool.keyed(tool.scan_web())

@@ -118,6 +118,11 @@ STAYS_ENGLISH = {
     ('web/tongues.js', 'soundField()', 'CV CVC (C)V(N)'): 'an example syllable pattern',
     ('web/weather-year.js', 'fetchVectors()', 'wind'): 'a vector layer kind',
     ('web/weather-year.js', 'fetchVectors()', 'current'): 'a vector layer kind',
+    ('web/index.html', 'html-attr', 'placeholder={author} · {chapter}'): 'running-head template tokens the author types',
+    ('web/index.html', 'html-attr', 'placeholder={title} · {page}'): 'running-head template tokens the author types',
+    ('web/index.html', 'html-attr', 'placeholder=The Ashen Road'): 'a sample campaign name',
+    ('web/index.html', 'html-attr', 'placeholder=Westhaven → Saltmere'): 'a sample journey between sample places',
+    ('web/index.html', 'html-text', 'The Salt Road'): "a sample book title in the running-head preview",
 }
 # Errors no reader sees in these words: a catch puts its own translated
 # message in their place (or reads them as a signal), or they are checks
@@ -355,8 +360,9 @@ class _Markup(HTMLParser):
         if not words or self._quiet() or re.search(r'[\w-]="', data):
             return
         # data-i18n on the element (or, for a label's words around its
-        # control, any open element) names the message.
-        if self.stack and 'data-i18n' in self.stack[-1][1]:
+        # control, any open element) names the message; data-i18n-html
+        # names one for its words around its child elements.
+        if self.stack and ('data-i18n' in self.stack[-1][1] or 'data-i18n-html' in self.stack[-1][1]):
             return
         self.found.append(('text', words))
 

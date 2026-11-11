@@ -89,7 +89,7 @@ def mark(source,keys):
 # markup names its message in data-i18n="…" or dataset.i18n = '…'. A literal
 # key that is not a catalog message would stay English in every language.
 CALL=re.compile(r"(?<![\w$])(?:t|uiText|editorText|localRebuildText)(?:\?\.)?\(\s*(?:'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"|`([^`$\\]*)`)")
-MARKED=re.compile(r"""data-i18n="([^"$]*)"|\.dataset\.i18n\s*=\s*'([^'\\]*)'""")
+MARKED=re.compile(r"""data-i18n(?:-html)?="([^"$]*)"|\.dataset\.i18n\s*=\s*'([^'\\]*)'""")
 OPENING=re.compile(r'<[a-zA-Z][^<>]*\bdata-i18n-attrs="([^"$]*)"[^<>]*>')
 
 

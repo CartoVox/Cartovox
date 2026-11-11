@@ -64,14 +64,44 @@
         if(Object.hasOwn(messages,key)) element.lang=language;
       }
     }
+    // data-i18n-html="Click a place for its {c1}, its {c2}…": an element's
+    // own words between its child elements are one message, {cN} standing
+    // for its Nth child element. The children stay the page's own nodes
+    // (each says its own data-i18n) and a translation only ever becomes
+    // text nodes, so no message can add markup. English, a missing message,
+    // or words the page has since changed leave the element as it is.
+    const own=element=>{
+      let count=0;
+      return [...element.childNodes].map(node=>node.nodeType===1?'{c'+(++count)+'}':node.nodeType===3?node.nodeValue:'').join('').split(/\s+/).filter(Boolean).join(' ');
+    };
+    function rich(element) {
+      let record=records.get(element);if(!record) {record={attrs:new Map()};records.set(element,record);}
+      const key=element.getAttribute('data-i18n-html'),nodes=[...element.childNodes];
+      const same=list=>list && list.length===nodes.length && list.every((node,index)=>node===nodes[index]);
+      if(!record.rich || !(same(record.rich.nodes) || same(record.rich.built))) {
+        if(own(element)!==key) {record.rich=null;return;}
+        record.rich={nodes,children:[...element.children],built:null};
+      }
+      const saved=record.rich,result=Object.hasOwn(messages,key)?messages[key]:null;
+      const parts=result===null?null:result.split(/\{c(\d+)\}/);
+      const slots=parts?parts.filter((_part,index)=>index%2).map(Number):[];
+      if(!parts || slots.length!==saved.children.length || new Set(slots).size!==slots.length || slots.some(slot=>!saved.children[slot-1])) {
+        if(!same(saved.nodes)) element.replaceChildren(...saved.nodes);
+        saved.built=null;element.removeAttribute('lang');return;
+      }
+      if(saved.built && same(saved.built) && saved.language===language) return;
+      saved.built=parts.map((part,index)=>index%2?saved.children[Number(part)-1]:doc.createTextNode(part)).filter(node=>node.nodeType===1 || node.nodeValue);
+      saved.language=language;element.replaceChildren(...saved.built);element.lang=language;
+    }
     function apply(element) {
       if(element.nodeType!==1 || element.closest('[data-i18n-ignore], [contenteditable]:not([contenteditable="false"]), pre, code')) return;
-      if(element.hasAttribute('data-i18n')) text(element);
+      if(element.hasAttribute('data-i18n-html')) rich(element);
+      else if(element.hasAttribute('data-i18n')) text(element);
       if(element.hasAttribute('data-i18n-attrs')) attributes(element);
     }
     function scan(node) {
       if(node.nodeType===1) apply(node);
-      node.querySelectorAll?.('[data-i18n], [data-i18n-attrs]').forEach(apply);
+      node.querySelectorAll?.('[data-i18n], [data-i18n-attrs], [data-i18n-html]').forEach(apply);
     }
     function load(chosen) {
       if(!cache.has(chosen)) cache.set(chosen,(async()=>{

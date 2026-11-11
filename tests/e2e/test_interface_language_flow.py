@@ -103,3 +103,24 @@ def test_a_catalog_that_failed_before_settings_opened_is_reported_there(atlas_pa
     page.locator('[data-app-settings-launcher]:visible').click()
     expect(page.locator('#interface-language')).to_have_value('fr')
     expect(page.locator('#interface-language-status')).to_have_text('Language could not load. English remains available.')
+
+
+def test_a_manual_paragraph_is_one_message_around_its_own_markup(atlas_page):
+    """data-i18n-html: the words between a paragraph's child elements are one
+    message, {cN} its Nth child, which stays the page's own node; switching
+    back to English puts the paragraph back exactly as the page wrote it."""
+    page=atlas_page.page
+    paragraph=page.locator('p[data-i18n-html^="The command palette"]')
+    before=paragraph.evaluate("p=>{window.__paletteKids=[...p.children];return p.innerHTML}")
+    page.locator('[data-app-settings-launcher]:visible').click()
+    selector=page.locator('#interface-language')
+    selector.select_option('de')
+    expect(paragraph).to_have_attribute('lang','de')
+    said=paragraph.evaluate("""p=>({text:p.textContent,kids:p.children.length,
+      same:[...p.children].every((kid,index)=>kid===window.__paletteKids[index]),
+      onlyText:[...p.childNodes].every(node=>node.nodeType===3 || window.__paletteKids.includes(node))})""")
+    assert said['text'].startswith('Die Befehlspalette (Ctrl/⌘ K) setzt jede Einstellung')
+    assert said['kids']==9 and said['same'] and said['onlyText']
+    selector.select_option('en')
+    expect(page.locator('html')).to_have_attribute('lang','en')
+    assert paragraph.evaluate('p=>p.innerHTML')==before
