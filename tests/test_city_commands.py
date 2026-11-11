@@ -62,7 +62,9 @@ const total=base.header.plan.districts.length;
 const plaza=await commands.apply(base,{type:'add-plaza',point:middle,size:80});
 const pattern=await commands.apply(base,{type:'set-pattern',district:biggest.id,pattern:'grid'});
 const road=await commands.apply(base,{type:'draw-arterial',points:[[middle[0]-300,middle[1]-40],[middle[0]+300,middle[1]+40]],class:'avenue'});
-const landmark=await commands.apply(base,{type:'add-landmark',point:middle,kind:'cathedral'});
+// A palace, not a cathedral: the block at the district's middle may already be its
+// principal church, and a cathedral there changes nothing to replan.
+const landmark=await commands.apply(base,{type:'add-landmark',point:middle,kind:'palace'});
 const wall=await commands.apply(base,{type:'add-wall',era:base.header.plan.eras[0].id});
 const removed=await commands.apply(road.doc,{type:'delete',id:road.doc.header.intent.arterials[0].id});
 out({total,plaza:plaza.patch,pattern:pattern.patch,road:road.patch,landmark:landmark.patch.districts,

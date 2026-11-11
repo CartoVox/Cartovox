@@ -150,7 +150,7 @@ export function paint(view,styleId,lod,box,extra={}){
    const source={chunk,cls:'streets',items:Uint32Array.from(list)};
    if(overview){
     // Drawn boldly: a dark casing and a light road at least three and two pixels wide.
-    const high=width>=14;
+    const high=width>=12;
     ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.ink,width:width+4,minPx:isMajor?(high?4:3.2):1.8,cap:'round',alpha:isMajor?.9:.55,source});
     ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.road,width,minPx:isMajor?(high?2.4:1.8):.9,cap:'round',legend:'arterials',source});
     continue;

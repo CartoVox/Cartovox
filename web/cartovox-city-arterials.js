@@ -11,8 +11,10 @@
 import {travel,cellCentre,cellOf,nearestBuildable,traceLoops,loopArea,simplifyLine,smoothLoop,chaikin,lineLength} from './cartovox-city-footprint.js';
 import * as Det from './cartovox-settlement-math.js';
 
-/** Road classes, as the chunk's `streets.class` names them, and their widths in metres. */
-export const ARTERIAL_CLASS={high:{cls:'royal',width:16},avenue:{cls:'main',width:12},street:{cls:'town',width:9},lane:{cls:'local',width:6}};
+/** Road classes, as the chunk's `streets.class` names them, and their widths in metres.
+    A high road is twelve metres between the house fronts, a medieval high street's width:
+    at sixteen the roads through an old town read as boulevards cut through it. */
+export const ARTERIAL_CLASS={high:{cls:'royal',width:12},avenue:{cls:'main',width:12},street:{cls:'town',width:9},lane:{cls:'local',width:6}};
 /** A wall's thickness, added to the ring road that runs along it. */
 export const WALL_M=5;
 
@@ -221,7 +223,8 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    const runs=freeRuns(ring,[...walls.map(w=>w.ring),...shores],Math.max(30,3*grid.cell));
    if(runs&&!runs.length)return;
    const paths=runs||[[...ring,ring[0]]];
-   paths.forEach((points,k)=>lines.push({id:k?`${roadId}-${k+1}`:roadId,points,class:'main',width:Math.round(ARTERIAL_CLASS.avenue.width*scale)+WALL_M,kind:'ring',wall:id}));
+   // The way along a wall is a town street's width beside it, not an avenue's.
+   paths.forEach((points,k)=>lines.push({id:k?`${roadId}-${k+1}`:roadId,points,class:'main',width:Math.round(ARTERIAL_CLASS.street.width*scale)+WALL_M,kind:'ring',wall:id}));
    walls.push({id,era:wall.era,ring,...(runs?{runs}:{}),gates:[],length_m:Math.round(paths.reduce((sum,p)=>sum+lineLength(p),0)),demolished:!!wall.demolished,arterial:roadId});
   });
  }
