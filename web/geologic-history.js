@@ -315,7 +315,7 @@
         const present = Number(history?.selected_foundation?.selected_age_myr);
         if (!Number.isFinite(present)) return '';
         const offset = Math.round(Number(snapshot.age_myr) - present);
-        if (offset === 0) return 'the present · the era the world is built from';
+        if (offset === 0) return 'The present · the era the world is built from';
         if (offset < 0) return `${-offset} million years before the present`;
         return `${offset} million years after the present`;
       }
@@ -740,6 +740,8 @@
             setRunBusy(false);
             updateRunAvailability();
             if (cancelButton) cancelButton.hidden = true;
+            // A finished, cancelled or failed cycle leaves no bar behind.
+            if (jobProgress) jobProgress.hidden = true;
           } catch (error) {
             if (version !== pollVersion || !initialized) return;
             // A disconnected request never means that the worker stopped.

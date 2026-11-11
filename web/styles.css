@@ -1500,6 +1500,8 @@ a { color: inherit; text-decoration: none; }
 }
 .history-frame-caption strong { font-family: var(--display); font-size: var(--text-lg); }
 .history-frame-caption span { color: var(--ink-3); font-size: var(--text-xs); text-transform: capitalize; }
+/* A sentence, not a title: capitalised, every word of it read as a heading. */
+.history-frame-caption #history-relative { text-transform: none; }
 .history-playback {
   display: flex;
   align-items: center;

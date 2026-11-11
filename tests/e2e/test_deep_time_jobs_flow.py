@@ -66,6 +66,8 @@ def test_actual_cycle_runs_as_job_reconnects_and_cancel_keeps_completed_history(
         page.locator('#btn-cancel-history').click()
     assert response.value.status == 200
     expect(page.locator('#history-run-status')).to_contain_text('Cycle cancelled', timeout=90000)
+    # A stopped cycle leaves no progress bar behind.
+    expect(page.locator('#history-job-progress')).to_be_hidden()
     assert page.evaluate("localStorage.getItem('cartovox.deepTimeJob.v1')") is None
     assert not (atlas_page.server.data_root / 'worlds/.geologic-history' / second['history_id']).exists()
     assert (folder / 'history_data.npz').read_bytes() == before
