@@ -85,3 +85,32 @@ out({village:await look(300,[0,90,180,270]),street:await look(150,[0,180]),hamle
         assert 'church' not in h['count'] and h['count'].get('barn', 0) >= h['houses'] * .6, h
         assert 5 <= h['houses'] <= 16 and h['wells'] == 1, h
         assert set(h['roles']) <= {'main', 'approach', 'bridge', 'quay'}, h
+
+
+def test_a_village_in_the_forest_stands_in_its_clearing_with_assarts_in_the_woods():
+    result = run("""
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const look=async biome=>{
+ const input=inputFor(250);
+ Object.assign(input.recipe.settlement,{walls:false,roadBearings:[20,200]},biome?{biome}:{});
+ const g=await city.generateCity(input);
+ const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+ const land=veg.countryside(field,g.header.plan.footprint,g.header.frame.extent,g.header.seed,[],'temperate',veg.forestFor(g.header));
+ const area=r=>Math.abs(r.reduce((s,p,i)=>{const q=r[(i+1)%r.length];return s+p[0]*q[1]-q[0]*p[1];},0))/2;
+ const total=land.plots.reduce((s,p)=>s+area(p.ring),0),wood=land.plots.filter(p=>p.kind==='wood').reduce((s,p)=>s+area(p.ring),0);
+ const fp=g.header.plan.footprint.flat(),mid=[fp.reduce((s,p)=>s+p[0],0)/fp.length,fp.reduce((s,p)=>s+p[1],0)/fp.length];
+ // A field out in the woods: one with woods on every side of it, well clear of the village.
+ const centre=r=>[r.reduce((s,p)=>s+p[0],0)/r.length,r.reduce((s,p)=>s+p[1],0)/r.length];
+ const inside=(p,r)=>{let s=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])s=!s;}return s;};
+ const woods=land.plots.filter(p=>p.kind==='wood');
+ const assarts=land.parcels.filter(p=>p.kind!=='wood').map(p=>centre(p.ring)).filter(c=>[[90,0],[-90,0],[0,90],[0,-90]].every(([dx,dy])=>woods.some(w=>inside([c[0]+dx,c[1]+dy],w.ring)))).length;
+ return {wood:wood/Math.max(1,total),assarts,forest:veg.forestFor(g.header)};
+};
+out({forest:await look('forest'),open:await look(null)});
+""", timeout=300)
+    forest, open_ = result['forest'], result['open']
+    # The forest village's fields are a clearing in the woods; an open village's are not.
+    assert forest['forest'] > .5 and open_['forest'] == 0
+    assert forest['wood'] > .35 and open_['wood'] < .15, result
+    # Fields cut out of the woods beyond the clearing.
+    assert forest['assarts'] >= 1, result

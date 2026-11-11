@@ -476,7 +476,10 @@ async function work(task){
    world would give its place, so its fields, and its roofs, follow them
    (cartovox-city-art-vegetation.js farmingFor). Temperate asks for neither. */
 const FARMING_CLIMATE={mediterranean:{biome:'temperate',temperature:18},tropical:{biome:'tropical',temperature:26},
- desert:{biome:'desert',temperature:24},steppe:{biome:'steppe',temperature:10},cold:{biome:'tundra',temperature:1}};
+ desert:{biome:'desert',temperature:24},steppe:{biome:'steppe',temperature:10},cold:{biome:'tundra',temperature:1},
+ // A village in the forest stands in its clearing, the woods round its fields
+ // (cartovox-city-art-vegetation.js forestFor).
+ forest:{biome:'forest'}};
 
 function recipeFromForm(){
  const water=node('city-water').value;

@@ -499,19 +499,35 @@ function farmedAs(kind,u,farming,slope){
  }
 }
 
-export function countryside(field,footprint,extent,seed,roads=[],farming='temperate'){
+/** How wooded a city's country is, 0 to 1: the world's canopy at its place (its design's
+    forest_fraction), or a village the author set in the forest (biome 'forest'). */
+export function forestFor(header){
+ const recipe=header?.recipe||{},own=Number(recipe.worldContext?.design?.forest_fraction);
+ if(Number.isFinite(own))return Math.max(0,Math.min(1,own));
+ return recipe.settlement?.biome==='forest'?.85:0;
+}
+
+/* A village whose country is wooded at least this much stands in a clearing in the woods. */
+const CLEARING_FOREST=.55;
+
+export function countryside(field,footprint,extent,seed,roads=[],farming='temperate',forest=0){
  const [ex,ey,ew,eh]=extent,salt=seed>>>0;
  // How far the farmland reaches: about half the town's width, at least 1.2 km.
  const area=footprint.reduce((sum,ring)=>sum+ringArea(ring),0);
  const R=Math.sqrt(area/Math.PI)||500,full=Math.max(1200,Math.min(3000,.45*R+800));
  // A village's built ground is a disc of 250 m or less across.
  const village=R<250;
+ // A village in the forest stands in its clearing: its fields end at the woods' edge, a
+ // ragged edge of woods closing in on them, and past it the woods run to the sheet's edge
+ // with its assarts, fields cut out of the woods, among them.
+ const clearing=village&&forest>=CLEARING_FOREST;
  // A town small on its sheet (a village on its 2 km sheet) has its farmland end well
  // inside the sheet, so the farmland's edge is its own; with less than that room it was
  // the sheet's, cut to a square. A city that fills its sheet keeps its band of fields,
  // giving out towards the sheet's edge and running on to it where it meets it.
  const room=Math.min(ew,eh)/2-R,roomy=Math.max(0,Math.min(1,room/R-1));
- const reach=full+(Math.min(full,Math.max(250,.6*room))-full)*roomy;
+ // A clearing reaches a few fields past the village, about 150 to 300 m.
+ const reach=clearing?Math.max(150,Math.min(300,.55*R+80)):full+(Math.min(full,Math.max(250,.6*room))-full)*roomy;
  const edgeOf=(x,y)=>Math.max(0,Math.min(x-ex,ex+ew-x,y-ey,ey+eh-y));
  // Farms string out along a high road: narrowly round a village, broadly round a city.
  const band=600-200*roomy;
@@ -554,6 +570,21 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
  // How far out into the farmland a point is: under 1 is farmed. Along a high road the
  // fields reach further, as farms string out along it; up a hillside they give out
  // sooner, the plough leaving the steep ground to wood and grazing.
+ // The assarts: a few clearings out in the woods, a field or two each, past the
+ // farmland's edge and short of the sheet's, where the woods have room for them.
+ const assarts=[];
+ if(clearing){
+  const box=ringBox(footprint.flat()),mid=[(box[0]+box[2])/2,(box[1]+box[3])/2],rnd=seeded(hash32(salt,0xa55a));
+  const n=3+Math.floor(rnd()*3),turn0=rnd()*Math.PI*2;
+  for(let k=0;k<n;k++){
+   const a=turn0+k/n*Math.PI*2+(rnd()-.5)*.9,r=45+rnd()*50,u=[Math.cos(a),Math.sin(a)];
+   // As far out as the sheet allows along this way, up to twice the farmland's reach.
+   const edge=Math.min(...[[u[0],mid[0],ex,ex+ew],[u[1],mid[1],ey,ey+eh]].filter(([d])=>Math.abs(d)>1e-9).map(([d,m,lo,hi])=>((d>0?hi:lo)-m)/d));
+   const out=Math.min(R+reach*(1.5+rnd()*.5),edge-r-40);
+   if(out<R+reach*1.05+r*.4)continue;
+   assarts.push({at:[mid[0]+u[0]*out,mid[1]+u[1]*out],r});
+  }
+ }
  const memo=new Map();
  const reachAt=(x,y)=>{
   const k=`${Math.round(x)},${Math.round(y)}`;
@@ -569,8 +600,11 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   // A town with room round it has its farmland end short of the sheet, even out along a
   // high road: a street village lies along its road, and its fields strung out along it
   // ran off both ends of the sheet.
-  const short=roomy>=1&&edgeOf(x,y)<80?1:0;
-  found={d,t:Math.max(d/(reach*along*fray(x,y)),sheet,short)+steep};
+  const short=roomy>=1&&edgeOf(x,y)<80&&!clearing?1:0;
+  let t=Math.max(d/(reach*along*fray(x,y)),sheet,short)+steep;
+  // An assart's fields are farmed ground out in the woods.
+  for(const a of assarts){const g=Math.hypot(x-a.at[0],y-a.at[1])/(a.r*fray(y,x));if(g<1)t=Math.min(t,.55+.4*g+steep);}
+  found={d,t};
   memo.set(k,found);
   return found;
  };
@@ -580,22 +614,27 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   const centre=[(c[0][0]+c[2][0])/2,(c[0][1]+c[2][1])/2];
   return [...c,centre,lerp(c[0],c[1],.5),lerp(c[1],c[2],.5),lerp(c[2],c[3],.5),lerp(c[3],c[0],.5)].every(p=>onGrid(p[0],p[1])&&outside(p[0],p[1])&&!field.isWet(p));
  };
- const quads=[];
+ const quads=[],woods=[];
  // A parcel the town's edge or the farmland's edge cuts is split in four, and a quarter
  // still cut in four again, down to a parcel about 30 m across: the fields run up to the
  // houses, and fray out at their far edge, rather than stopping a whole parcel short.
  const split=(c,key,depth)=>{
   const centre=[(c[0][0]+c[2][0])/2,(c[0][1]+c[2][1])/2];
   const ts=[...c,centre].map(p=>reachAt(p[0],p[1]).t);
-  if(ts.every(t=>t>=1))return;
+  if(ts.every(t=>t>=1)){
+   // Past a clearing's edge, the woods: on dry ground, where the town is not.
+   if(!clearing)return;
+   if(fits(c)){woods.push({ring:c,t:ts[4]});return;}
+   if(depth>=3)return;
+  }
   const farmed=ts.every(t=>t<1);
   // The farmland reads as far as its hedges and its colour go, both well short of its
   // last field: a parcel those limits cross is split too, so they follow the farmland's
   // own wandering edge rather than the lattice's straight runs of whole parcels.
   const crosses=level=>Math.min(...ts)<level&&Math.max(...ts)>=level;
-  const fraying=depth<2&&(crosses(HEDGED_T)||crosses(TINTED_T));
+  const fraying=depth<2&&!clearing&&(crosses(HEDGED_T)||crosses(TINTED_T))||clearing&&depth<2&&crosses(1);
   if(fits(c)&&(farmed&&!fraying||depth>=2)){
-   if(farmed||ts[4]<1)quads.push({c,key,small:depth>=2,ts});
+   if(farmed||ts[4]<1||clearing)quads.push({c,key,small:depth>=2,ts});
    return;
   }
   if(depth>=3)return;
@@ -638,8 +677,25 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   // small sheet, as a tint over the country. A wood there would stand out as a block of
   // trees at the farmland's edge, so it is rough grazing instead; so is a small piece
   // of a parcel split at that edge, which as a wood is a lone square of trees.
-  const fade=Math.max(0,Math.min(1,(t-.5)/.5));
-  if((fade>=FADED||small)&&kind==='wood'&&slope<=.16)kind='pasture';
+  // A clearing's fields run full-coloured to the woods' edge, which cuts them: no fading
+  // out into open country.
+  const fade=clearing?0:Math.max(0,Math.min(1,(t-.5)/.5));
+  if((fade>=FADED||small)&&kind==='wood'&&slope<=.16&&!clearing)kind='pasture';
+  if(clearing){
+   // The woods take back what lies past the edge; the field is the part short of it.
+   // The fields by their edge are the woods' fringes as often as fields.
+   if(t>.8&&kind!=='wood'&&u>.72)kind='wood';
+   if(ts.some(x=>x>=1)&&kind==='wood'){woods.push({ring:c,t:1});continue;}
+   if(ts.some(x=>x>=1)){
+    const wood=clipBand(c,ts.slice(0,4),1,Infinity),field=clipBand(c,ts.slice(0,4),-Infinity,1);
+    if(wood&&ringArea(wood)>4)woods.push({ring:wood,t:1});
+    if(!field||ringArea(field)<40)continue;
+    const fb=ringBox(field);
+    plots.push({ring:field,box:fb,colour:kind==='pasture'||kind==='orchard'?4:Math.floor(rnd()*4),angle:0,kind,fade:0,frayed:true});
+    if(!small)parcels.push({ring:field,box:fb,kind,fade:0});
+    continue;
+   }
+  }
   if(farming!=='temperate')kind=farmedAs(kind,((h>>>24)&0xff)/256,farming,slope);
   const box=ringBox(c);
   // A small corner by the town has no hedge of its own: hedged, the corners read as a
@@ -648,7 +704,7 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   // A faded field, a small piece split where the hedges give out, or one the farmland's
   // edge cuts, fades out in bands along that edge: one colour, no furrows or strips of
   // its own (`frayed`), and nothing past it.
-  const frayed=fade>=FADED||small&&Math.max(...ts)>=HEDGED_T||ts.some(t=>t>=1)?frayPieces(c,ts,p=>reachAt(p[0],p[1]).t):null;
+  const frayed=!clearing&&(fade>=FADED||small&&Math.max(...ts)>=HEDGED_T||ts.some(t=>t>=1))?frayPieces(c,ts,p=>reachAt(p[0],p[1]).t):null;
   const axis=(h>>17)&1,[a0,a1,a2,a3]=axis?[c[1],c[2],c[3],c[0]]:c;
   let furrow=Math.atan2(a3[1]-a0[1],a3[0]-a0[0]);
   // On a slope the plough runs along the hill, not up and down it.
@@ -683,5 +739,17 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
    if(points.length)trees.push({box,points:Float32Array.from(points),...(kind==='wood'?{}:{kind})});
   }
  }
- return {parcels,plots,trees};
+ // The woods: their floor in the woods' green, and their trees, thick by the clearing's
+ // edge and the assarts and thinner deep in.
+ for(const {ring,t} of woods){
+  const box=ringBox(ring),rnd=seeded(hash32(salt,Math.round(box[0]),Math.round(box[1]),0x3d));
+  plots.push({ring,box,colour:2,angle:0,kind:'wood',fade:0});
+  const points=[],step=9.5,dense=t<1.4?.9:.5;
+  for(let y=box[1];y<box[3];y+=step)for(let x=box[0];x<box[2];x+=step){
+   const px=x+(rnd()-.5)*step,py=y+(rnd()-.5)*step;
+   if(rnd()<dense&&pointInRing(px,py,ring))points.push(px,py,3.2+rnd()*2.6);
+  }
+  if(points.length)trees.push({box,points:Float32Array.from(points)});
+ }
+ return {parcels,plots,trees,assarts};
 }
