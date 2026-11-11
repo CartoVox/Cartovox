@@ -423,7 +423,10 @@ def get_foundry_module(world_id: str, world_dir: str, _query: Query,
         return JsonResponse({'error': f'A saved Foundry source is unavailable: {exc}'}, 404)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         return JsonResponse({'error': f'Could not export the Foundry module: {error_text(exc)}'}, 400)
-    return FileResponse(path, download_name=f'{_stem(world_dir)}_foundry_module.zip', content_type='application/zip')
+    # Each export writes its own uniquely named zip (concurrent downloads
+    # never share one); it is removed once sent rather than left in exports/.
+    return FileResponse(path, download_name=f'{_stem(world_dir)}_foundry_module.zip',
+                        content_type='application/zip', remove_after=True)
 
 
 def get_free_reader(_world_id: str, world_dir: str, _query: Query,
@@ -779,7 +782,7 @@ def get_vtt_map(world_id: str, world_dir: str, query: Query,
         path, _meta = vtt_maps.export(world_dir, kind, float(_query_value(query, 'size_km', '100')), bounds,
             project_id=_query_value(query, 'project', ''), reference=query_flag(query, 'reference', False), options=options,
             world_material=query_flag(query, 'world_material', True), pin_mode=_query_value(query, 'pin_mode', 'sparse'))
-        return FileResponse(path, download_name=f'{_stem(world_dir)}.atlas-collection.zip' if kind == 'atlas' else f'{_stem(world_dir)}_{kind}_map.zip', content_type='application/zip')
+        return FileResponse(path, download_name=f'{_stem(world_dir)}.atlas-collection.zip' if kind == 'atlas' else f'{_stem(world_dir)}_{kind}_map.zip', content_type='application/zip', remove_after=True)
     except vtt_maps.NotReady as exc:
         return JsonResponse({'error': str(exc), 'reason':'vtt_not_ready'}, 409)
     except MemoryError:
