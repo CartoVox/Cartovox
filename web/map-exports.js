@@ -616,6 +616,20 @@
          is what stays on screen to say the file is being made. The download
          helper shows its own "Preparing your export…" notice for the first
          seconds; the held notice takes over once that one has gone. */
+      /* The name the server gave an attachment (its Content-Disposition,
+         the world's export stem: world/world_ids.py export_stem), so a file
+         fetched here is named as the same file opened from its address is;
+         ``fallback`` when it gave none. */
+      function attachmentName(response, fallback) {
+        const disposition = response?.headers?.get?.('Content-Disposition') || '';
+        const extended = /(?:^|;)\s*filename\*=UTF-8''([^;]+)/i.exec(disposition);
+        if (extended) {
+          try { return decodeURIComponent(extended[1].trim()); } catch (_) { /* damaged: the plain name */ }
+        }
+        const named = /(?:^|;)\s*filename="([^"]+)"/i.exec(disposition);
+        return named ? named[1] : fallback;
+      }
+
       function exportWork(what, task) {
         return trackWork(task, {
           control: node('btn-export-dropdown'),
@@ -1799,7 +1813,8 @@
               throw Error(reason || `The server answered ${response.status}.`);
             }
             const url = urlApi.createObjectURL(await response.blob());
-            try { const link = doc.createElement('a'); link.href = url; link.download = format === 'atlas' ? `${worldId}.atlas-collection.zip` : `${worldId}_${format}_map.zip`; link.click(); }
+            const served = attachmentName(response, format === 'atlas' ? `${worldId}.atlas-collection.zip` : `${worldId}_${format}_map.zip`);
+            try { const link = doc.createElement('a'); link.href = url; link.download = served; link.click(); }
             finally { urlApi.revokeObjectURL(url); }
             announce('completed', 'VTT map downloaded', 'Read the included installation and grid-calibration notes before using the map.');
             if (node('hexcrawl-modal')?.dataset?.worldId === worldId) closeHexSetup();
@@ -1858,11 +1873,12 @@
           }
           const blob = await response.blob();
           const href = urlApi.createObjectURL(blob);
+          const served = attachmentName(response, `${worldId}_foundry_module.zip`);
           try {
             const link = doc.createElement?.('a');
             if (!link) throw new Error('The browser could not create the download');
             link.href = href;
-            link.download = `${worldId}_foundry_module.zip`;
+            link.download = served;
             link.click?.();
             announce('completed', 'Foundry module downloaded',
               'Extract the module into Foundry Data/modules, enable it and import as the active GM.');
@@ -2189,7 +2205,8 @@
           const link = doc.createElement?.('a');
           if (!link) throw new Error('The browser could not create the download');
           link.href = href;
-          link.download = `${worldId}_atlas_${page}${pdfSuffix({ ...options, edges, colour })}.pdf`;
+          const served = attachmentName(response, `${worldId}_atlas_${page}${pdfSuffix({ ...options, edges, colour })}.pdf`);
+          link.download = served;
           link.click?.();
           urlApi.revokeObjectURL?.(href);
           if (modal) modal.dataset.interactionState = 'completed';

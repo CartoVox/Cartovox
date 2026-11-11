@@ -302,6 +302,8 @@ COMPUTED_PAGE_NAMES = {
     ("library.js", "filename"): "card.id + '.png' or '.cartovox'",
     ("lineage-editor.js", "filename"): "`${kind}-tree.svg`",
     ("map-catalog.js", "downloadName"): "the map catalogue's file names (map-detail.js downloadName)",
+    ("map-exports.js", "served"):
+        "attachmentName(): the server's Content-Disposition name, else one ending .zip or .pdf",
     ("map-view-picture.js", "name"): "fileName() ends '.png'",
     ("render-artwork-library.js", "name"): "'cartovox-artwork-library.json'",
     ("render-structure-library.js", "name"): "'cartovox-structure-library.json' and '.structure-library.json'",

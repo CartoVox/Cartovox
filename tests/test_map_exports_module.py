@@ -161,6 +161,24 @@ def test_foundry_export_control_has_one_owned_listener_and_requires_a_world():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")
+def test_a_fetched_export_keeps_the_name_the_server_gave_it():
+    """The Foundry module fetched here is named as the server names it (the
+    world's export stem), as the same file opened from its address is."""
+    result = _run("""
+      const button=control('btn-dl-foundry-module');nodes.set(button.id,button);
+      const disposition='attachment; filename="Ashen Reach_foundry_module.zip"; '
+        +"filename*=UTF-8''Ashen%20Reach%C3%A9_foundry_module.zip";
+      const controller=exportsModule.create({...base,fetch:async()=>({ok:true,
+        headers:{get:name=>name==='Content-Disposition'?disposition:null},blob:async()=>({})})});
+      controller.init();
+      await [...button.listeners.get('click')][0]({preventDefault(){}});
+      controller.dispose();
+      process.stdout.write(JSON.stringify({download:created[0].download}));
+    """)
+    assert result == {"download": "Ashen Reaché_foundry_module.zip"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
 def test_foundry_export_waits_for_saved_map_and_captures_requested_world():
     result = _run("""
       const button=control('btn-dl-foundry-module');nodes.set(button.id,button);
