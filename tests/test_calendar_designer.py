@@ -173,3 +173,26 @@ def test_a_scene_day_reads_in_the_nearest_cultures_calendar_and_checks_flag_its_
     found, = _festival_issues(world, {"id": "s1"}, "Chapter 1", place, 41, readings)
     assert found["kind"] == "festival" and found["confidence"] == "low" and "Lantern Night" in found["message"]
     assert _festival_issues(world, {"id": "s1"}, "Chapter 1", place, 42, readings) == []
+
+
+def test_a_tongue_with_a_small_dictionary_names_its_months_in_its_own_words(world, monkeypatch):
+    """A tongue with no root for the moon, frost or the sun is given roots
+    coined from its own stems, never the English 'Frostmoon'."""
+    from world import names, tongues
+    tiny = {**names.FAMILIES["aeloria"], "prefixes": [], "suffixes": [],
+            "stems": names._parse_lex("""
+korvan|a stone wall|stone
+teshu|the river ford|water
+mirak|a high pass|stone,land
+""")}
+    monkeypatch.setattr(tongues, "specs_from_world_dir", lambda _world: {"tongue:tiny": tiny})
+    culture = {"id": "C1", "name": "The Tiny", "language": "tongue:tiny", "lat": 23.5, "lon": -46.5}
+    made = cd.generate(world, culture, cd.world_calendar(world))
+    english = {f"{word.title()}{end}" for words in cd.SEASON_WORDS.values() for word in words
+               for end in ("moon", "month")}
+    given = [row["name"] for row in made["months"]]
+    assert not english & set(given) and len(set(given)) == len(given)
+    assert not {f"{word.title()}day" for word in cd.WEEKDAY_WORDS} & {row["name"] for row in made["weekdays"]}
+    # The coined roots say what they mean, and the same world coins them again.
+    assert any("moon" in row["meaning"] for row in made["months"])
+    assert cd.generate(world, culture, cd.world_calendar(world))["months"] == made["months"]

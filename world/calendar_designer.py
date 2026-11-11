@@ -232,6 +232,12 @@ class _Namer:
             dialect = Language(self.language, _stable_hash(("calendar", self.key)) % (2 ** 31))
             self.roots = _roots({"prefixes": dialect.prefixes, "stems": dialect.stems,
                                  "suffixes": dialect.suffixes})
+            # A word the dialect has no root for is looked up in the rest of
+            # the tongue, after the dialect's own words.
+            kept = {(row["bank"], row["form"]) for row in self.roots}
+            self.roots += [row for row in _roots(self.spec) if (row["bank"], row["form"]) not in kept]
+        self.forms = {str(row.get("form") or "").casefold() for row in self.roots}
+        self.coined: Dict[str, Optional[Dict[str, Any]]] = {}
         return self
 
     def __exit__(self, *exc):
@@ -240,19 +246,52 @@ class _Namer:
 
     def word(self, words: Sequence[str], fallback: str,
              *others: Sequence[str]) -> Dict[str, str]:
-        """A name meaning ``words``, or else one of ``others``; the English
-        ``fallback`` if the tongue has a root for none of them."""
-        for variant in (words, *others):
-            made = self._made(variant)
-            if made:
-                return made
+        """A name meaning ``words``, or else one of ``others``. When the
+        tongue has no root for any of them (a small dictionary has no moon,
+        no frost) or every name they make is taken, it is given roots coined
+        in its own sounds; the English ``fallback`` only for a tongue with
+        no words to coin from."""
+        for coin in (False, True):
+            for variant in (words, *others):
+                made = self._made(variant, coin)
+                if made:
+                    return made
         name = fallback
         while name.lower() in self.used:
             name += "'"
         self.used.add(name.lower())
         return {"name": name, "meaning": " ".join(words)}
 
-    def _made(self, words: Sequence[str]) -> Optional[Dict[str, str]]:
+    def _coin(self, word: str) -> Optional[Dict[str, Any]]:
+        """A root meaning ``word``, coined for a tongue whose whole dictionary
+        has none: spelled in the tongue's own Sounds when it has them, else
+        two syllables of its own stems. The same root on every read."""
+        if word in self.coined:
+            return self.coined[word]
+        import numpy as np
+        from . import tongue_sounds
+        from .names import _stable_hash, _syllables
+        sounds = self.spec.get("sounds") if self.spec else None
+        pieces = sorted({piece for row in self.roots if row.get("bank") == "stems"
+                         for piece in _syllables(row.get("form") or "") if piece})
+        root = None
+        for attempt in range(24):
+            if sounds and tongue_sounds.ready(sounds):
+                form = tongue_sounds.spell(sounds, 1 + attempt % 2, "calendar", self.language, word, attempt)
+            elif len(pieces) >= 2:
+                rng = np.random.default_rng(_stable_hash(("calendar root", self.language, word, attempt)) % (2 ** 31))
+                form = "".join(pieces[int(index)] for index in rng.choice(len(pieces), 2, replace=False))
+            else:
+                break
+            if 3 <= len(form) <= 9 and form.casefold() not in self.forms:
+                self.forms.add(form.casefold())
+                root = {"form": form, "meaning": word, "tags": [], "bank": "stems",
+                        "match": "exact", "sense": word, "coined": True}
+                break
+        self.coined[word] = root
+        return root
+
+    def _made(self, words: Sequence[str], coin: bool = False) -> Optional[Dict[str, str]]:
         import numpy as np
         from .name_by_meaning import roots_for
         from .names import _glue, _is_ugly, _stable_hash, _tidy, _title
@@ -265,6 +304,11 @@ class _Namer:
                     found = [root for root in found if root.get("match") == "exact"]
                 if found:
                     break
+            if coin:
+                # The last resort: a word of the tongue's own coining, after
+                # any it has (whose names may all be taken by now).
+                coined = self._coin(word)
+                found = found + ([coined] if coined else [])
             if found:
                 options.append(found)
         if self.spec and options:
