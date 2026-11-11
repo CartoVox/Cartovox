@@ -268,7 +268,7 @@ def get_bestiary(_world_id: str, world_dir: str, _query: Query,
 
 
 def get_bestiary_range(_world_id: str, world_dir: str, query: Query,
-                       _params: Mapping[str, str]):
+                       _params: Mapping[str, str]) -> RouteResponse:
     """A creature's range drawn on the world, as a PNG."""
     from studio_routes.parsers import BinaryResponse
     from world.bestiary import range_png

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from typing import Any
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query
@@ -81,7 +82,8 @@ def get_calendar_foundry(_world_id: str, world_dir: str, query: Query,
         return _error(exc)
 
 
-def patch_calendars(_world_id: str, world_dir: str, body, _params: Mapping[str, str]) -> JsonResponse:
+def patch_calendars(_world_id: str, world_dir: str, body: Mapping[str, Any] | None,
+                    _params: Mapping[str, str]) -> JsonResponse:
     """Save a calendar whole (``{"calendar": {...}}``) or forget one
     (``{"action": "reset", "calendar_id": "C1"}``)."""
     from world.calendar_designer import update_calendars
