@@ -118,6 +118,77 @@ class NormaliseTests(unittest.TestCase):
         self.assertTrue(ts.ready(vowel_only))
 
 
+OSTREVIC = {"id": "ostrevic", "name": "Ostrevic", "flavours": {"russian": 2, "norse": 1},
+            "sounds": {"consonants": "k t v r s z m n l d g str", "vowels": "a o e i u",
+                       "syllables": "CV CVC CCVC"}}
+
+
+class ClusterTests(unittest.TestCase):
+    """A tester's CCVC tongue came back as Dtastetok and Nimrestrzid: any two
+    consonants could open a syllable. Clusters now rise towards the vowel and
+    fall after it, unless the author allows any cluster."""
+
+    def test_onsets_rise_and_codas_fall_with_s_free(self):
+        for good in (["t", "r"], ["k", "l"], ["s", "t"], ["s", "m"], ["str"], ["k", "v"]):
+            self.assertTrue(ts.onset_ok(good), good)
+        for bad in (["d", "t"], ["r", "k"], ["t", "t"], ["str", "z"], ["m", "d"]):
+            self.assertFalse(ts.onset_ok(bad), bad)
+        self.assertTrue(ts.coda_ok(["n", "t"]) and ts.coda_ok(["k", "s"]))
+        self.assertFalse(ts.coda_ok(["t", "n"]))
+        # A letter the table does not know is the author's own, and stands.
+        self.assertTrue(ts.onset_ok(["ʘ", "q"]))
+
+    def test_a_ccvc_tongue_spells_only_clusters_it_can_say(self):
+        spec = tg.build_family(tg.normalise_tongue(OSTREVIC))
+        sounds = spec["sounds"]
+        for bank in ("prefixes", "stems", "suffixes"):
+            for morpheme in spec[bank]:
+                self.assertTrue(ts.word_ok(morpheme["form"], sounds), morpheme["form"])
+        shown = [row["name"] for seed in range(4) for row in tg.preview(OSTREVIC, seed=seed)["names"]]
+        for name in shown:
+            for word in re.findall(r"[A-Za-z]+", name):
+                if word.lower() not in SCAFFOLDING:
+                    self.assertTrue(ts.word_ok(word, sounds), name)
+
+    def test_the_author_may_allow_any_cluster(self):
+        tongue = {**OSTREVIC, "sounds": {**OSTREVIC["sounds"], "clusters": "any"}}
+        stored = tg.normalise_tongue(tongue)["sounds"]
+        self.assertEqual(stored["clusters"], "any")
+        self.assertTrue(ts.word_ok("dtastrz", stored))
+        self.assertNotIn("clusters", tg.normalise_tongue(OSTREVIC)["sounds"])
+
+    def test_a_cv_tongue_spells_exactly_as_before(self):
+        """No shape with two consonants side by side draws again."""
+        # Drawn by the code before the cluster rule.
+        for shapes, before in (("CV", ["ra", "ka", "ka", "ta", "ri", "ka"]),
+                               ("CV CVC", ["rak", "ka", "ki", "kar", "rat", "kak"])):
+            sounds = ts.normalise_sounds({"consonants": "k t r", "vowels": "a i",
+                                          "syllables": shapes})[0]
+            rng = np.random.default_rng(5)
+            self.assertEqual([ts.syllable(rng, sounds) for _ in range(6)], before)
+
+    def test_the_rules_are_said_in_plain_words(self):
+        sounds = tg.normalise_tongue(OSTREVIC)["sounds"]
+        lines = ts.rule_lines(sounds)
+        self.assertIn("A syllable begins with up to 2 consonants.", lines)
+        self.assertIn("A syllable may end with one consonant.", lines)
+        self.assertTrue(any("rise towards the vowel" in line for line in lines))
+        self.assertIn("Used most: k, a.", lines)
+        self.assertEqual(ts.rule_lines({**sounds, "syllables": ["V"]})[:2],
+                         ["Every syllable begins with a vowel.", "Every syllable ends in its vowel."])
+        family = tg.preview(OSTREVIC)["family"]
+        self.assertEqual([row["text"] for row in family["rules"]],
+                         [row["text"] for row in ts.rules(sounds)])
+
+    def test_the_guide_says_each_letter_without_audio(self):
+        sounds = ts.normalise_sounds({"consonants": "k sh str", "vowels": "a ei"})[0]
+        rows = {row["letter"]: row for row in ts.guide(sounds)}
+        self.assertEqual(list(rows), ["a", "ei", "k", "sh", "str"])
+        self.assertEqual((rows["sh"]["ipa"], rows["sh"]["as_in"]), ("ʃ", "shoe"))
+        self.assertEqual((rows["ei"]["ipa"], rows["ei"]["as_in"]), ("eɪ", "day"))
+        self.assertNotIn("as_in", rows["str"])
+
+
 class SpellingTests(unittest.TestCase):
     def setUp(self):
         self.spec = tg.build_family(tg.normalise_tongue(STRAKISH))

@@ -24,9 +24,9 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 import numpy as np
 
 from .names import _parse_lex
-from .tongue_sounds import (describe as describe_sounds, normalise_sounds,
-                            readiness_notes, ready as sounds_ready, respell,
-                            writes_acute)
+from .tongue_sounds import (describe as describe_sounds, guide as sound_guide,
+                            normalise_sounds, readiness_notes, ready as sounds_ready,
+                            respell, rules as sound_rules, writes_acute)
 
 #: A tongue's key in the family tables. Keys are ``tongue:<slug>`` so they
 #: can never collide with an installed family.
@@ -1063,6 +1063,10 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12) -> Dict[s
                if example else {}),
             "morphemes": sum(len(spec[b]) for b in ("prefixes", "stems", "suffixes")),
             "sounds": describe_sounds(spec.get("sounds")),
+            # Its sound rules in plain sentences and how each letter is said,
+            # for the card under the author's letters.
+            "rules": sound_rules(spec.get("sounds")),
+            "guide": sound_guide(spec.get("sounds")),
         },
         "warnings": warnings,
     }

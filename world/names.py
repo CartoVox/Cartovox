@@ -625,8 +625,12 @@ def _is_ugly(name, spec):
         # The author's letters and syllable shapes already decide what can
         # be said; the vowel and cluster tests below are English ones and
         # would throw away the very clusters the author asked for.
+        # Where two roots meet, their consonants may still pile up past
+        # what the tongue's own clusters allow (z + str).
+        from .tongue_sounds import word_ok
         return bool(re.search(r"(.)\1\1", core, re.I) or core.count("-") > 1
-                    or re.search(r"(.{3,})\1", letters) or letters in _BANNED)
+                    or re.search(r"(.{3,})\1", letters) or letters in _BANNED
+                    or not word_ok(_unaccent(core), spec["sounds"]))
     if re.search(r"[aeiouy]{4,}", letters):
         return True
     if re.search(r"(.)\1\1", core, re.I):
