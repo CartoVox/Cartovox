@@ -16852,3 +16852,5 @@ Old hands say a storm is coming within the week.	Erfahrene Leute sagen, binnen e
 {realm} is at war with {enemy}	{realm} führt Krieg gegen {enemy}	{realm} est en guerre contre {enemy}	{realm} está en guerra con {enemy}	{realm} está em guerra com {enemy}	{realm} prowadzi wojnę z {enemy}
 moves every {count} days while {realm} is at war	rückt alle {count} Tage vor, solange {realm} im Krieg ist	avance tous les {count} jours tant que {realm} est en guerre	avanza cada {count} días mientras {realm} esté en guerra	avança a cada {count} dias enquanto {realm} estiver em guerra	przesuwa się co {count} dni, dopóki {realm} prowadzi wojnę
 moves at each bad harvest in {where}	rückt bei jeder schlechten Ernte in {where} vor	avance à chaque mauvaise récolte à {where}	avanza con cada mala cosecha en {where}	avança a cada má colheita em {where}	przesuwa się przy każdym złym zbiorze w {where}
+Battle	Schlacht	Bataille	Batalla	Batalha	Bitwa
+A battle near {town}: {summary}	Eine Schlacht bei {town}: {summary}	Une bataille près de {town} : {summary}	Una batalla cerca de {town}: {summary}	Uma batalha perto de {town}: {summary}	Bitwa w pobliżu {town}: {summary}

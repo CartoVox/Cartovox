@@ -151,6 +151,21 @@ def test_a_session_opens_with_what_changed_and_players_see_only_what_they_are_to
     assert living_world.player_news(campaign(world)) == []
 
 
+def test_an_applied_battle_is_news_told_by_its_players_summary(world):
+    current = campaign(world)
+    town3 = living_world.facts(world).by_id['C3']
+    battle = {'id': 'battle_1', 'title': 'The ford', 'day': 5, 'applied': True,
+              'place': {'lat': town3['lat'], 'lon': town3['lon']},
+              'player_summary': 'The Gray Company held the ford against the raiders.'}
+    found = living_world.events(world, {**current, 'battles': [battle]}, 0, 10)
+    rows = [row for row in found if row['kind'] == 'battle']
+    assert [(row['place'], row['day']) for row in rows] == [('C3', 5)]
+    assert str(rows[0]['text']) == 'A battle near Town 3: The Gray Company held the ford against the raiders.'
+    # A battle the game master has not applied is not news.
+    unapplied = living_world.events(world, {**current, 'battles': [{**battle, 'applied': False}]}, 0, 10)
+    assert not [row for row in unapplied if row['kind'] == 'battle']
+
+
 def test_the_routes_answer_the_day_a_town_and_a_digest(world):
     from studio_routes.living_world import get_campaign_heard, get_campaign_living, get_campaign_since
     act(world, action='save_token', token={'name': 'The party', 'kind': 'party', 'lat': -33.75, 'lon': -33.75})

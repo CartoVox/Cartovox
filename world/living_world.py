@@ -17,6 +17,9 @@ asked:
   makes it a poor harvest; two of them make it fail.
 * **Creatures** of the bestiary (world/bestiary.py) are seen near the towns
   inside their range, the more dangerous ones more often.
+* **Battles** the game master fought with the simulator and applied
+  (world/campaign_battles.py) are told from the town nearest the field, by
+  their players' summary.
 
 News travels: a town hears of a thing on the day the news table's courier
 (world/travel_reach.py) brings it, a port by sea when that is sooner. Market
@@ -89,7 +92,8 @@ WAR_GOODS = frozenset({"iron", "steel", "bronze", "horses", "hides", "timber", "
 TIER_RANK = {"Capital": 0, "Regional centre": 1, "Town": 2}
 
 KIND_LABELS = {"war": Text("War"), "storm": Text("Storm"), "heatwave": Text("Heatwave"),
-               "cold_snap": Text("Cold snap"), "harvest": Text("Harvest"), "sighting": Text("Sighting")}
+               "cold_snap": Text("Cold snap"), "harvest": Text("Harvest"), "sighting": Text("Sighting"),
+               "battle": Text("Battle")}
 
 
 def _hash(*parts: Any) -> int:
@@ -487,6 +491,25 @@ def _sightings(world: Facts, first: int, last: int) -> List[Dict[str, Any]]:
     return out
 
 
+def _battle_events(world: Facts, campaign: Mapping[str, Any], first: int, last: int) -> List[Dict[str, Any]]:
+    """The campaign's own battles, once the game master has applied them:
+    word of each spreads from the town nearest the field, told as the
+    players' summary of it (who met, who held the field), never its numbers."""
+    out = []
+    for battle in campaign.get("battles") or []:
+        place = battle.get("place") or {}
+        if not battle.get("applied") or place.get("lat") is None or not first <= int(battle.get("day") or 0) <= last:
+            continue
+        town = world.nearest(float(place["lat"]), float(place["lon"]))
+        if town is None:
+            continue
+        summary = battle.get("player_summary") or battle.get("title") or ""
+        out.append(_event("battle", int(battle["day"]), town, Text("A battle near {town}: {summary}",
+                                                                   town=town["name"], summary=summary),
+                          str(battle.get("id")), 2))
+    return out
+
+
 def events(world_dir: str, campaign: Mapping[str, Any], first: int, last: int) -> List[Dict[str, Any]]:
     """Everything that happened in the world between two campaign days, in order."""
     world = facts(world_dir)
@@ -495,7 +518,8 @@ def events(world_dir: str, campaign: Mapping[str, Any], first: int, last: int) -
     if last < first:
         return []
     found = (_war_events(world, first, last) + _weather_events(world, start, first, last)
-             + _harvest_events(world, start, first, last) + _sightings(world, first, last))
+             + _harvest_events(world, start, first, last) + _sightings(world, first, last)
+             + _battle_events(world, campaign, first, last))
     found.sort(key=lambda row: (row["day"], row["kind"], row["id"]))
     label = date_label(world_dir, campaign)
     for row in found:
