@@ -1000,6 +1000,16 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     def coast_after(ground_edit):
         near = _dilate(ground_edit != 0, 1) & ~hidden
         gained, lost = coast_moved(grid, unworn, ground_edit)
+        if (gained & (unworn + ground_edit <= 0.0)).any() or (lost & (unworn <= 0.0)).any():
+            # Water the edit cuts off from the sea becomes a hollow (a raise
+            # closing a bay's mouth: sea_basins.land_mask), and a hollow it
+            # opens floods: the whole body changes side, most of it far from
+            # the stroke, and the lake it makes or drains is settled by a
+            # whole rebuild. Cut at the edit's edge, the hollow lay open to
+            # the sea (OceanBoundaryError in the erosion passes).
+            raise LocalUnavailable("the edit closes water off from the sea or opens a hollow "
+                                   "to it, and the lake that makes or drains is settled by a "
+                                   "whole rebuild")
         return gained & near, lost & near
 
     gained, lost = coast_after(worn_delta)

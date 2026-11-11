@@ -1368,3 +1368,28 @@ def test_a_crisp_island_keeps_its_drawn_edge_through_the_rebuild(worlds, tmp_pat
     assert "solves that area again" in log, log[-2000:]
     land = _fields(again, "land")["land"].astype(bool)
     assert np.array_equal(land[near], inside[near])
+
+
+def test_a_raise_that_closes_a_bay_off_the_sea_rebuilds_the_whole_world():
+    """A raise across a bay's mouth leaves the bay below the datum but cut
+    off from the sea: a hollow, land to the rebuild, however far it reaches
+    from the stroke. Rebuilt locally only within a cell of the edit, the
+    rest of the hollow lay open to the sea and the erosion passes refused
+    it (OceanBoundaryError, Delta V16's coastal sweep, stroke 8); the
+    analysis now sends it whole, and so does the local rebuild itself."""
+    from world.edit_influence import coast_moved, coast_reason
+    from world.sea_basins import land_mask
+    from world.sphere import Grid
+    grid = Grid(360, 180, 6371.0)
+    ground = np.full((180, 360), -50.0)
+    ground[40:80, 50:100] = 100.0
+    # A bay smaller than an inland sea (sea_basins.INLAND_SEA_MIN_AREA_KM2).
+    ground[55:57, 96:100] = -40.0
+    delta = np.zeros_like(ground)
+    delta[54:58, 99] = 300.0
+    gained, lost = coast_moved(grid, ground, delta)
+    assert (gained & (ground + delta <= 0)).sum() == 6
+    before = land_mask(grid, ground)
+    assert "closes water off" in coast_reason(grid, before, gained, lost, ground, ground + delta)
+    # Without the ground the old reading let it through as a coast moved.
+    assert coast_reason(grid, before, gained, lost) is None

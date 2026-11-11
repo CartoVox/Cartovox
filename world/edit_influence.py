@@ -87,7 +87,8 @@ def coast_moved(grid, elevation: np.ndarray, delta: np.ndarray
 
 
 def coast_reason(grid, before: np.ndarray, gained: np.ndarray,
-                 lost: np.ndarray) -> Optional[Text]:
+                 lost: np.ndarray, ground: Optional[np.ndarray] = None,
+                 edited: Optional[np.ndarray] = None) -> Optional[Text]:
     """Why a coast the edit moves needs the whole planet solved, or None.
 
     The ocean's currents are solved over the whole sea, and a local rebuild
@@ -98,6 +99,13 @@ def coast_reason(grid, before: np.ndarray, gained: np.ndarray,
     over more than :data:`COAST_LOCAL_MAX_KM2`
     (docs/scientific-evidence/local-coasts-2-2026-11-11)."""
     from .sea_basins import water_components
+    if ground is not None and edited is not None and (
+            (gained & (edited <= 0.0)).any() or (lost & (ground <= 0.0)).any()):
+        # Sea cut off by the edit stays below the datum as a hollow
+        # (sea_basins.land_mask), and a hollow opened to the sea floods: a
+        # lake made or drained, whole, however far it reaches from the edit.
+        return Text("the edit closes water off from the sea or opens a hollow to it, and "
+                    "the lake that makes or drains is settled by a whole rebuild")
     if float(grid.cell_area_km2[gained | lost].sum()) > COAST_LOCAL_MAX_KM2:
         return Text("the edit moves the coast, which reaches the ocean currents "
                     "and the planet's air")
@@ -391,7 +399,8 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
         reasons["water"].append(f"{int(height.sum())} cells change height")
         gained, lost = coast_moved(grid, elevation, delta)
         if gained.any() or lost.any():
-            reason = coast_reason(grid, land_mask(grid, elevation), gained, lost)
+            reason = coast_reason(grid, land_mask(grid, elevation), gained, lost,
+                                  elevation, new_elevation)
             if reason is not None:
                 block("coast", reason)
             else:
