@@ -2738,19 +2738,26 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         del ctx.drawn_beside
 
 
-def _drawn_beside(ctx: SimpleNamespace, draw: Callable[..., Any], *args, log=None, **kwargs):
+#: What a drawing done beside the build is allowed to add to it, unless the
+#: call says: the city plans' sheets and their resampling at Quick and Full.
+DRAWN_BESIDE_BYTES = 512 * 1024 ** 2
+
+
+def _drawn_beside(ctx: SimpleNamespace, draw: Callable[..., Any], *args, log=None,
+                  room: int = DRAWN_BESIDE_BYTES, **kwargs):
     """``draw(*args, **kwargs)`` on a worker thread; a call that waits for it.
 
     ``log``, when given, is passed on as ``draw``'s own; the waiting call
     returns the result (or raises the error) and replays those log lines in
-    order, on the caller's thread. Low memory, and any run held to one
-    worker, draws in place.
+    order, on the caller's thread. Low memory, any run held to one worker,
+    and a machine without ``room`` to spare beyond the build's reserve draw
+    in place: the drawing waits its turn rather than stacking on the build.
     """
-    from .generation_performance import current_limit, worker_limit
+    from .generation_performance import artwork_workers, current_limit, worker_limit
     if log is not None:
         kwargs["log"] = log
     limit = current_limit()
-    if limit <= 1:
+    if limit <= 1 or artwork_workers(2, room) < 2:
         result = draw(*args, **kwargs)
         return lambda quiet=False: result
     import contextvars
@@ -3673,7 +3680,11 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     checks = None
     if cfg.save_npz:
         from .scientific_validation import validate_saved_world
-        checks = _drawn_beside(ctx, validate_saved_world, out_dir)
+        # The checks read the archive back and the deposits and markets from
+        # it: 402 MiB at their height on a Quick world (seed 20260914), about
+        # 1,600 bytes a cell.
+        checks = _drawn_beside(ctx, validate_saved_world, out_dir,
+                               room=int(cfg.width) * int(cfg.height) * 1600)
     # The two checkpoints are written side by side (world/stage_checkpoint.py).
     why_not, ground_not = stage_checkpoint.save_both(ctx, sim, simulation_kept, terrain_kept)
     if simulation_kept is not None:

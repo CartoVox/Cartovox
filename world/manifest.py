@@ -216,6 +216,8 @@ def atomic_savez_compressed(path: str, **arrays: Any) -> None:
 #: Members compressed at once beside the one being written (``write_deflated``),
 #: at most; never more than the machine has cores.
 DEFLATE_WORKERS = 8
+#: What one of them may hold: two members raw and compressed, at Full.
+DEFLATE_BYTES_PER_WORKER = 32 * 1024 ** 2
 
 
 class _Recorded:
@@ -299,7 +301,16 @@ def write_deflated(archive, members) -> None:
             for data in recorded.writes:
                 handle.write(data)
 
-    workers = max(1, min(DEFLATE_WORKERS, os.cpu_count() or 1))
+    # Each worker has about two members in hand, raw and compressed: a Full
+    # world's largest are 8 MB planes. A machine without that to spare
+    # beyond the build's reserve compresses with fewer, or member by member.
+    from .generation_performance import artwork_workers
+    workers = artwork_workers(min(DEFLATE_WORKERS, os.cpu_count() or 1), DEFLATE_BYTES_PER_WORKER)
+    if workers <= 1:
+        for open_member, fill in members:
+            with open_member() as handle:
+                fill(handle)
+        return
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="deflate") as pool:
         ahead: deque = deque()
         for open_member, fill in members:
