@@ -118,6 +118,13 @@
     return count;
   }
 
+  /* Words in a passage, by the same rules, without touching the memo that
+     holds the open chapter's count: counting a selection must not make the
+     next count of a long chapter start again. */
+  function passageWordCount(text) {
+    return Prose().wordCount(String(text || ''));
+  }
+
   function chapterOutline(markdown) {
     const rows = [];
     String(markdown || '').split(/\r?\n/).forEach((line, lineIndex) => {
@@ -494,6 +501,7 @@
   return Object.freeze({
     applySceneCalendar,
     wordCount,
+    passageWordCount,
     chapterOutline,
     chapterScenes,
     nextSceneId,

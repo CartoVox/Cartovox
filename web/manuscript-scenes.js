@@ -120,6 +120,7 @@
       selectionTimer = schedule(() => {
         selectionTimer = null;
         followCaret();
+        hub.renderSelectionWords?.();
       }, SELECTION_DEBOUNCE_MS);
     }
 

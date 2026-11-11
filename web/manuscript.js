@@ -489,15 +489,32 @@
       if (save_) save_.disabled = !store.isDirty() || view.saving || Boolean(view.conflict);
     }
 
+    /* The words in the selection join the status line's count while there
+       is one, as in a word processor. Read after the caret settles. */
+    function renderSelectionWords() {
+      const selected = editor.surface?.selectionText?.() || '';
+      const next = selected.trim() ? Text.passageWordCount(selected) : 0;
+      if (next === (view.selectionWords || 0)) return;
+      view.selectionWords = next;
+      renderWords();
+    }
+
+    // A chapter opened since the count was taken has no selection yet.
+    function selectionShown() {
+      if (view.selectionWords && !(editor.surface?.selectionText?.() || '').trim()) view.selectionWords = 0;
+      return Boolean(view.selectionWords);
+    }
+
     function renderWords() {
       split.renderPaneHeads();
       const words = el(ids.words);
       if (!words || !view.chapter) return;
       const count = wordCount(view.text);
       const target = Number(view.chapter.target_words || 0);
-      words.textContent = target
+      words.textContent = (target
         ? `${formatWords(count)} of ${target.toLocaleString()}`
-        : formatWords(count);
+        : formatWords(count))
+        + (selectionShown() ? ` · ${view.selectionWords.toLocaleString()} selected` : '');
       // An empty title, not a removed one: the hint layer already took the
       // attribute away when it made the tooltip, so removing it again would
       // leave the previous chapter's figures on screen.
@@ -728,7 +745,7 @@
       }
     }
 
-    Object.assign(hub, { render, renderStatus, renderWords, renderEditor, handleTextChange, onInput });
+    Object.assign(hub, { render, renderStatus, renderWords, renderSelectionWords, renderEditor, handleTextChange, onInput });
 
     function init() {
       if (initialized) return controller;
