@@ -158,6 +158,23 @@ class DaughterTongueTests(unittest.TestCase):
         alone = tg.preview(LOW_VARIC)
         self.assertTrue(any("descends from" in warning for warning in alone["warnings"]))
 
+    def test_the_world_records_the_line_and_the_tongues_page_prints_it(self):
+        from types import SimpleNamespace
+        from tests.test_expanded_naming_styles import forge
+        from world.codex import _write_tongues_file
+        with names.installed_tongues(tg.family_specs_for([OLD_VARIC, LOW_VARIC])):
+            named = forge(seed=3).name_world({}, SimpleNamespace(rivers=[]))
+        meta = named["tongues"]["tongue:low-varic"]
+        self.assertEqual(meta["parent"], "Old Varic")
+        self.assertEqual(meta["changes"], ["p > f", "a > e / _#", "s > z / V_V"])
+        self.assertNotIn("parent", named["tongues"]["tongue:old-varic"])
+        with tempfile.TemporaryDirectory() as codex:
+            _write_tongues_file(codex, "Test", {"names": named})
+            with open(os.path.join(codex, "Tongues.md"), encoding="utf-8") as handle:
+                page = handle.read()
+        self.assertIn("**Descends from**: Old Varic", page)
+        self.assertIn("`a > e / _#`", page)
+
     def test_a_line_that_loops_builds_each_tongue_from_its_own_flavours(self):
         looped = tg.family_specs_for([{**OLD_VARIC, "parent": "low-varic"}, LOW_VARIC])
         self.assertFalse(any(spec.get("parent") for spec in looped.values()))

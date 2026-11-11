@@ -36,7 +36,8 @@ import unicodedata
 
 import numpy as np
 
-from .tongue_sounds import describe as _describe_sounds
+from .sound_changes import write as _write_change
+from .tongue_sounds import describe as _describe_sounds, rule_lines as _sound_rule_lines
 
 
 #: A hearth's feature id: a cradle (``C``), or a secondary centre (``s``) or
@@ -3275,8 +3276,14 @@ class NameForge:
                 "custom": k not in FAMILIES,
                 **({"meaning_scope": "invented", "sound_description": specs[k]["sound_description"]}
                    if specs[k].get("meaning_scope") == "invented" else {}),
-                **({"sounds": _describe_sounds(specs[k]["sounds"])}
+                **({"sounds": _describe_sounds(specs[k]["sounds"]),
+                    "sound_rules": _sound_rule_lines(specs[k]["sounds"])}
                    if specs[k].get("sounds") else {}),
+                # A daughter tongue's line and the changes that made it.
+                **({"parent": family_label(specs[k]["parent"])}
+                   if specs[k].get("parent") in specs else {}),
+                **({"changes": [_write_change(rule) for rule in specs[k]["changes"]]}
+                   if specs[k].get("changes") else {}),
                 # IDs remain useful provenance, but prose consumes the
                 # separately stored names through resolve_hearth_display_names.
                 "hearth_ids": hearth_ids,

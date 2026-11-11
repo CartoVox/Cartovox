@@ -1651,8 +1651,14 @@ def _write_tongues_file(codex_dir: str, world_name: str, stats: Dict[str, Any]):
                                  else "no living hearth — the old tongue"),
             f"**Stress**: {_stress_words(meta.get('stress', 'penultimate'))}",
         ]
+        if meta.get("parent"):
+            lines.append(f"**Descends from**: {meta['parent']}")
+        if meta.get("changes"):
+            lines.append("**Sound changes**: " + "; ".join(f"`{rule}`" for rule in meta["changes"]))
         if meta.get("sounds"):
             lines.append(f"**Sounds**: {meta['sounds']}")
+        if meta.get("sound_rules"):
+            lines.append("**Sound rules**: " + " ".join(meta["sound_rules"]))
         if meta.get("loans"):
             lines.append("**Loanwords from**: " + ", ".join(meta["loans"]))
         lines += ["", f"{len(rows)} names on the map.", ""]
