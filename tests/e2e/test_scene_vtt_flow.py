@@ -22,8 +22,8 @@ def test_scene_exports_walls_objects_and_a_picture_for_a_tabletop(atlas_page, tm
     if not page.locator('#scene-vtt').evaluate('el => el.open'):
         page.locator('#scene-vtt > summary').click()
     plan = page.locator('#scene-vtt-plan')
-    plan.get_by_text('1 wall', exact=False).wait_for(timeout=30_000)
-    assert '1 low obstacle' in plan.inner_text() and '0 lights' in plan.inner_text()
+    plan.get_by_text('walls: 1', exact=False).wait_for(timeout=30_000)
+    assert 'low obstacles: 1' in plan.inner_text() and 'lights: 0' in plan.inner_text()
     with page.expect_download(timeout=60_000) as download:
         page.locator('#scene-vtt-dd2vtt').click()
     target = tmp_path / download.value.suggested_filename
