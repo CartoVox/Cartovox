@@ -85,6 +85,8 @@ DICT_CACHES = (
     ("world.vector_map", "_REACH_CACHE", None),
     ("world.downscale", "_RECENT", None),
     ("world.cell_inspector", "_IRRIGATION_SOURCES", None),
+    # The newest worlds' parsed summaries, shared between requests.
+    ("world.manifest", "_documents", "_documents_lock"),
 )
 #: Read caches a module clears itself (module, how many bytes it holds, how
 #: it is cleared): drawn pictures kept beside their copy on disk, saved cells.
