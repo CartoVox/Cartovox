@@ -1355,6 +1355,9 @@ This note grows as the work lands.
 - The map key now has rows for capitals, regional centres and towns, and for
   trunk roads, roads and tracks, each drawn at its size on the map. You can
   leave any of them out of the key.
+- A region's Large map export no longer offers Peak heights, which did
+  nothing there: a region's map names its realms and towns, not its summits.
+  The World map and continents still offer it.
 
 ## Writing, lore and history
 
