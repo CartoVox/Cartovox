@@ -2226,6 +2226,33 @@ This note grows as the work lands.
   and make nothing.
 - Before the first book, the Book list reads "No books yet" instead of
   showing an empty dropdown.
+- Characters now have ages. Give a character page a Born year (and Died, if
+  they die) and every scene with a Year shows "Mira, aged 34" for its
+  people, on the scene list and the Outline cards. A Chronicle event shows
+  its participants' ages, a character's dossier gives their age at each
+  event in "In the Chronicle", and the Chronicle's event views gain
+  Lifelines: one bar per character from birth to death with their events and
+  dated scenes on it, filtered by house.
+- A tongue's page now has "Say it in…": type any English line and get it
+  said in the tongue word for word, with how each word sounds, which words
+  are the tongue's own roots and which are invented, and the line written in
+  the tongue's script. Download the script as SVG, or insert it into the
+  open chapter as a figure. Your own tongues can choose their word order
+  (subject, verb, object; subject, object, verb; or verb, subject, object)
+  beside their grammar notes; other tongues have one of their own.
+- Setup and payoff threads in Write. Mark the words that make a promise as
+  the setup of a named thread, and the words that keep it as its payoff,
+  from the comment on those words. The Outline gains a Threads view that
+  draws each thread across the chapters, and Checks report a setup that is
+  never paid off, a payoff that comes before its setup, and a thread whose
+  two ends are very far apart. Exports leave the marks out, as they do
+  comments.
+- Each book now has a research shelf in Write's Draft tab: add pictures,
+  PDFs and text clippings, open any of them beside the chapter you are
+  writing (a clipping can be edited there), and link one from the prose with
+  [[its title]]. A Scrivener project brings its Research folder's documents,
+  pictures and PDFs onto the shelf. Research travels with the book and its
+  backups but never appears in exports.
 
 ## Campaigns and the tabletop
 
