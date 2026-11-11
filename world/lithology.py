@@ -63,7 +63,7 @@ ROCKS = (
 )
 INDEX = {r[0]: i for i, r in enumerate(ROCKS)}
 FAMILIES = ((0, 'Undifferentiated', 'Un', '#abb4bc'),
-            (1, 'Igneous', 'Ig', '#b47798'),
+            (1, 'Igneous', 'Ig', '#d98c9a'),
             (2, 'Sedimentary', 'Se', '#bca55d'),
             (3, 'Metamorphic', 'Mt', '#5788a7'))
 FAMILY_IDS = np.array([r[2] for r in ROCKS], dtype=np.int16)

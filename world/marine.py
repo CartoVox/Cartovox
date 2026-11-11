@@ -49,8 +49,8 @@ MARINE_CLASSES = (
     # Sea-floor habitats fed by chemistry, not sunlight: marked round the
     # vent fields and seeps the geosites find (world/geosites.py), never by
     # classify_arrays itself.
-    ("vents", "Hydrothermal vents · life without sunlight", (150, 110, 168), 10),
-    ("seeps", "Cold seeps · methane-fed beds", (120, 170, 140), 11),
+    ("vents", "Hydrothermal vents · life without sunlight", (242, 119, 90), 10),
+    ("seeps", "Cold seeps · methane-fed beds", (159, 216, 198), 11),
 )
 MARINE_BY_VALUE = {row[3]: row for row in MARINE_CLASSES}
 

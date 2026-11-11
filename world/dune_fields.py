@@ -104,7 +104,7 @@ DUNE_TYPES: Tuple[Tuple[str, str, Tuple[int, int, int]], ...] = (
     ("transverse", "Transverse dunes", (214, 160, 84)),
     ("linear", "Linear (seif) dunes", (196, 120, 72)),
     ("star", "Star dunes", (156, 84, 60)),
-    ("parabolic", "Parabolic dunes", (176, 178, 104)),
+    ("parabolic", "Parabolic dunes", (79, 91, 34)),
     # A belt along the shore, narrower than a cell: a coastline feature,
     # not a cell under sand.
     ("coastal", "Coastal dune belt", (222, 178, 46)),

@@ -64,8 +64,8 @@ SEAFLOOR_CLASSES = (
     ("abyssal", "Abyssal floor", "#293d6a"),
     ("ridge", "Oceanic ridge", "#cb8e65"),
     ("trench", "Hadal trench", "#201e40"),
-    ("canyon", "Submarine canyon candidate", "#895b9e"),
-    ("fan", "Abyssal fan candidate", "#a1a270"),
+    ("canyon", "Submarine canyon candidate", "#c99fd6"),
+    ("fan", "Abyssal fan candidate", "#e3dc8c"),
 )
 DRYLAND_CLASSES = (
     ("dune", "Sand dune habitat potential", "#e7c878"),
@@ -352,6 +352,10 @@ SCALED_VIEWS["ocean_biodiversity"]["recipe_version"] = 4
 # fades in from the ground, bird habitat leaves the sea alone.
 for _key in ("bathymetry", "mantle_activity", "bird_migration"):
     SCALED_VIEWS[_key]["recipe_version"] = 3
+# Recoloured so no two classes fall together for red-green colour-blind
+# readers (tests/test_map_colour_vision.py).
+for _key in ("seafloor", "biogeographic_regions", "dune_fields"):
+    SCALED_VIEWS[_key]["recipe_version"] = 3
 SCALED_VIEWS["ocean_biodiversity"]["optional_fields"] = ("sst_anomaly", "current_v", "discharge_mean_m3s")
 from .deposits import FIELDS as DEPOSIT_FIELDS, FINGERPRINT_FILES as DEPOSIT_FILES
 for metallurgy_view in ("bronze_age", "iron_age"):
@@ -365,8 +369,8 @@ CATALOG_VIEWS = tuple({k: v for k, v in row.items()
 
 
 #: One colour per realm, in the realm table's order (largest first).
-REALM_COLOURS = ("#6f9b5f", "#c58b4c", "#5f8fb0", "#b5677d", "#8f7fb8", "#c9b45a",
-                 "#4f9e95", "#a8704f", "#7f9a3d", "#5d6fa3", "#c47a9e", "#8a8a5c")
+REALM_COLOURS = ("#6f9b5f", "#c58b4c", "#5f8fb0", "#b5677d", "#d7a6d9", "#c9b45a",
+                 "#4f9e95", "#7a4b2e", "#7f9a3d", "#5d6fa3", "#c47a9e", "#8a8a5c")
 
 
 def realm_categories(world_dir):

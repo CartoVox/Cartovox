@@ -128,7 +128,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
     "landmark_sites": {
         "output": "__scaled_landmark_sites.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land"), "primary_field": "landmark_ground",
-        "dynamic_filter": True, "computed": "landmark_sites", "recipe_version": 1,
+        "dynamic_filter": True, "computed": "landmark_sites", "recipe_version": 2,
         "cache_dependencies": GEOSITE_DEPENDENCIES,
     },
     "relief": {
@@ -292,7 +292,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "bedrock_id"),
         "primary_field": "rock_family_id", "computed": "lithology",
         "optional_fields": ("lithology_id", "rock_family_id", "surface_cover_id", "present_ice_cover", "continental_crust", "boundary_type", "soil_id", "biome_id", "ice_fraction", "glacial_deposition_m", "geologic_crust_age_myr", "salt_pan", "resource_evaporites"),
-        "dynamic_filter": True, "recipe_version": 1,
+        "dynamic_filter": True, "recipe_version": 2,
         "cache_dependencies": ("rock_overrides.json",),
     },
     "resources": {
@@ -913,7 +913,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "elevation", "land", "temp_annual", "temp_coldest",
             "ice_fraction"),
         "primary_field": "marine_zone_class", "dynamic_filter": True,
-        "computed": "marine_zones", "recipe_version": 2,
+        "computed": "marine_zones", "recipe_version": 3,
         "cache_dependencies": GEOSITE_DEPENDENCIES,
     },
     "fisheries": {
@@ -936,7 +936,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_volcanoes.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "boundary_type"),
         "primary_field": "volcanic_ground", "dynamic_filter": True,
-        "computed": "volcanoes", "recipe_version": 2,
+        "computed": "volcanoes", "recipe_version": 3,
         "cache_dependencies": GEOSITE_DEPENDENCIES,
     },
     "karst": {
