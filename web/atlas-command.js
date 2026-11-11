@@ -1163,7 +1163,7 @@
           ['[ ]', 'Smaller or larger brush'],
           [MAC ? '⇧[ ⇧]' : 'Shift+[ ]', 'Weaker or stronger brush'],
         ]],
-        ['In the Library', [['/', 'Search worlds']]],
+        ['In the Library', [['/', 'Search worlds'], ['← → ↑ ↓', 'Move between worlds']]],
         ['In App settings', [[mod('F'), 'Find a setting']]],
       ];
     }
