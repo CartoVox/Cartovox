@@ -56,11 +56,18 @@ const SURFACE_FRAGMENT = `
   uniform float glint;
   uniform sampler2D night;
   uniform float hasNight;
+  uniform sampler2D snow;
+  uniform float hasSnow;
   varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vWorld;
   void main() {
     vec3 albedo = hasMap > 0.5 ? texture2D(map, vUv).rgb : baseColor;
+    // The season's snow lies on the ground, lit as the ground is.
+    if (hasSnow > 0.5) {
+      vec4 cover = texture2D(snow, vUv);
+      albedo = mix(albedo, cover.rgb, cover.a);
+    }
     vec3 n = normalize(vNormal);
     vec3 v = normalize(cameraPosition - vWorld);
     vec3 l = normalize(sunDirection);
@@ -340,6 +347,8 @@ class PlanetGlobe {
         glint: { value: 1 },
         night: { value: null },
         hasNight: { value: 0 },
+        snow: { value: null },
+        hasSnow: { value: 0 },
       },
       vertexShader: SURFACE_VERTEX,
       fragmentShader: SURFACE_FRAGMENT,
@@ -377,6 +386,7 @@ class PlanetGlobe {
     this.sky = {
       realistic,
       clouds: realistic && sky.clouds ? String(sky.clouds) : null,
+      snow: realistic && sky.snow ? String(sky.snow) : null,
       night: realistic && sky.night?.url ? String(sky.night.url) : null,
       subsolar: realistic && Array.isArray(sky.night?.subsolar) ? sky.night.subsolar.slice(0, 2) : null,
     };
@@ -390,7 +400,8 @@ class PlanetGlobe {
       ? this._surfacePoint(lat, lon, 1).normalize() : null;
     this._syncSun();
     this._wearClouds(this.sky.clouds);
-    this._wearNight(this.sky.night);
+    this._wearSurface('night', this.sky.night);
+    this._wearSurface('snow', this.sky.snow);
   }
 
   _syncSun() {
@@ -438,23 +449,26 @@ class PlanetGlobe {
     });
   }
 
-  /* The night picture the map lays over its sheet (darkness, dusk and
-     town lights for the hour), laid over the planet's ground. */
-  _wearNight(url) {
+  /* A picture the map lays over its sheet, laid on the planet's ground:
+     `night` (darkness, dusk and town lights for the hour) or `snow` (the
+     season's snow). */
+  _wearSurface(name, url) {
     const uniforms = this.material?.uniforms;
     if (!uniforms) return;
+    const shown = name === 'night' ? 'hasNight' : 'hasSnow';
+    this.surfaceUrls = this.surfaceUrls || {};
     if (!url) {
-      uniforms.hasNight.value = 0;
-      this.nightUrl = null;
+      uniforms[shown].value = 0;
+      this.surfaceUrls[name] = null;
       return;
     }
-    if (url === this.nightUrl) return;
-    this.nightUrl = url;
+    if (url === this.surfaceUrls[name]) return;
+    this.surfaceUrls[name] = url;
     this._loadLayer(url, (texture) => {
-      if (this.nightUrl !== url) { texture.dispose(); return; }
-      const previous = uniforms.night.value;
-      uniforms.night.value = texture;
-      uniforms.hasNight.value = 1;
+      if (this.surfaceUrls[name] !== url) { texture.dispose(); return; }
+      const previous = uniforms[name].value;
+      uniforms[name].value = texture;
+      uniforms[shown].value = 1;
       previous?.dispose();
     });
   }

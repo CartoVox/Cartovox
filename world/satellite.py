@@ -15,8 +15,11 @@ What is a photograph and what is a choice:
   radiative-transfer model of leaves and soil.
 * Rocky desert is told from a dune sea by how rough the saved ground is
   (hamada against erg); where the ground is described, its sand colours it.
-* Snow is the saved snow reflection proxy averaged over the year, so the
-  Satellite look is an annual composite, as orbital mosaics are.
+* Snow is the saved snow reflection proxy at its least over the year: the
+  snow that lies in every season. The sheet is a snow-free composite, as
+  orbital mosaics are, and the season's own snow is laid over it as a
+  layer (world/satellite_overlays.py ``snow_sheet``), as the monthly Blue
+  Marble shows snow advancing and retreating.
 * Sea ice is the saved annual ice fraction; turquoise shallows need warm
   water, from the saved annual temperature.
 """
@@ -29,7 +32,8 @@ import numpy as np
 from PIL import Image
 
 #: Bump when the native inputs below are derived differently.
-INPUTS_VERSION = 1
+#: 2: the ground's snow is the year's least, not its mean.
+INPUTS_VERSION = 2
 
 #: Photographic tones per biome id (world/biomes.py BIOMES order), sRGB.
 #: Water classes are never drawn from this table: the sea, lakes and salt
@@ -237,14 +241,16 @@ def land_albedo(biome_id, canopy, elevation, land, *, snow=None,
 
 
 def _annual_snow(data, shape):
-    """The year's mean snow cover fraction, from whichever evidence is saved."""
+    """The snow that lies all year, as a cover fraction, from whichever
+    evidence is saved: the least of the saved seasons, or the one annual
+    figure a world without seasons keeps."""
     from .snow_reflection import reflection_fraction, saved_reflection
     try:
         reflection = saved_reflection(data, shape)
     except ValueError:
         reflection = None
     if reflection is not None:
-        return reflection.mean(axis=0).astype(np.float32)
+        return reflection.min(axis=0).astype(np.float32)
     if "snowpack_mm" in data.files:
         return reflection_fraction(data["snowpack_mm"]).astype(np.float32)
     return None

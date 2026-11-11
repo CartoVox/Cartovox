@@ -798,6 +798,26 @@ def get_satellite_night(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_satellite_snow(_world_id: str, world_dir: str, query: Query,
+                       _params: Mapping[str, str]) -> RouteResponse:
+    """The Satellite look's snow for a season, beyond the snow that lies all
+    year (world/satellite_overlays.py). A WebP with alpha, turned and
+    projected as the map's own sheet is."""
+    from world import satellite_overlays
+    try:
+        projection, _caption, centre_lon = _viewing(query, world_dir)
+        body = satellite_overlays.snow_layer(
+            world_dir, query_value(query, "season", "midsummer"),
+            projection=projection, centre_lon=centre_lon)
+        return BinaryResponse(body, "image/webp", cache_control="private, no-cache",
+                              body_etag=True)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (LookupError, ValueError, TypeError, KeyError, EOFError,
+            zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_satellite_edge(_world_id: str, world_dir: str, query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
     """The Satellite look's edge: an atmosphere at the limb of a curved
@@ -822,8 +842,9 @@ def _with_satellite_layers(response: RouteResponse, world_dir: str, query: Query
     """
     clouds = query_value(query, "clouds", "") or ""
     night = query_value(query, "night", "") or ""
+    snow = query_value(query, "snow", "") or ""
     edge = (query_value(query, "edge", "") or "") == "1"
-    if (not (clouds or night or edge) or view != "relief"
+    if (not (clouds or night or edge or snow) or view != "relief"
             or getattr(response, "status", 200) != 200):
         return response
     from world.presentation import load_presentation
@@ -840,7 +861,7 @@ def _with_satellite_layers(response: RouteResponse, world_dir: str, query: Query
         projection, _caption, centre_lon = _viewing(query, world_dir)
         night_at = ((query_value(query, "night_season", "midsummer"), night) if night else None)
         return BinaryResponse(composite_png(world_dir, body, clouds=clouds or None, night=night_at,
-                                            edge=edge, projection=projection,
+                                            edge=edge, snow=snow or None, projection=projection,
                                             centre_lon=centre_lon),
                               "image/png", cache_control="private, no-cache", body_etag=True)
     except (LookupError, ValueError) as exc:
@@ -859,7 +880,11 @@ def get_satellite_clouds_info(_world_id: str, world_dir: str, query: Query,
             night = satellite_overlays.night_summary(world_dir, season)
         except (LookupError, ValueError, TypeError, KeyError, OSError) as exc:
             night = {"available": False, "note": str(exc)}
-        return JsonResponse({**summary, "night": night})
+        try:
+            snow = satellite_overlays.snow_summary(world_dir, season)
+        except (LookupError, ValueError, TypeError, KeyError, OSError) as exc:
+            snow = {"available": False, "note": str(exc)}
+        return JsonResponse({**summary, "night": night, "snow": snow})
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 409)
     except (LookupError, ValueError, TypeError, KeyError, EOFError,

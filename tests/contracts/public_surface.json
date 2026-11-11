@@ -1709,6 +1709,7 @@
     "id:map-satellite-hour": "input",
     "id:map-satellite-night": "input",
     "id:map-satellite-season": "select",
+    "id:map-satellite-snow": "input",
     "id:map-shallows-select": "select",
     "id:map-sharpen-zoom": "input",
     "id:map-style-select": "select",

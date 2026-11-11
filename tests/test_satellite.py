@@ -612,3 +612,53 @@ def test_a_cloud_sheet_is_drawn_in_bands(tmp_path):
     # A 1024-wide sheet's whole float64 plane is 4 MB; drawn whole, the
     # sheet held dozens of them.
     assert _peak_mb(lambda: clouds.cloud_sheet(str(world), "spring", 0, width=1024)) < 40
+
+
+def _snowy_world(path):
+    """Land whose northern half is snowy in midwinter only, with a cap that
+    is white all year."""
+    from world.snow_reflection import FIELDS, VERSION_FIELD
+    height, width = 24, 48
+    land = np.zeros((height, width), dtype=bool)
+    land[2:22, 8:40] = True
+    fields = {"elevation": np.where(land, 300.0, -2000.0).astype(np.float32), "land": land,
+              VERSION_FIELD: np.int64(1)}
+    for name in FIELDS:
+        cover = np.zeros((height, width), np.float32)
+        cover[2:5] = 1.0                       # the cap: white in every season
+        if "midwinter" in name:
+            cover[5:12] = 0.9                  # winter snow on the north
+        fields[name] = cover
+    np.savez_compressed(path / "world_data.npz", **fields)
+    return path
+
+
+def test_the_ground_keeps_the_years_least_snow_and_the_season_lays_its_own(tmp_path):
+    import io
+    from world import satellite, satellite_overlays as overlays
+    world = str(_snowy_world(tmp_path))
+    albedo = satellite.native_inputs(world)["albedo"]
+    # The cap is white on the ground; winter's snow is not.
+    assert albedo[3, 20].min() > 220 and albedo[8, 20].max() < 200
+    winter = overlays.season_snow(world, "midwinter")
+    assert winter[8, 20] == pytest.approx(0.9) and winter[3, 20] == 0 and winter[15, 20] == 0
+    assert winter[8, 2] == 0                  # sea takes none
+    assert not overlays.season_snow(world, "midsummer").any()
+    sheet = overlays.snow_sheet(world, "midwinter", width=256)
+    assert sheet[int(8.5 / 24 * 128), 128, 3] > 180 and sheet[100, 128, 3] == 0
+    assert not overlays.snow_sheet(world, "midsummer", width=256)[..., 3].any()
+    summary = overlays.snow_summary(world, "midwinter")
+    assert summary["available"] and 0.3 < summary["land_share"] < 0.45
+    # A download in midwinter carries the snow, under everything else.
+    plain = io.BytesIO()
+    Image.new("RGB", (256, 128), (60, 90, 40)).save(plain, format="PNG")
+    out = Image.open(io.BytesIO(overlays.composite_png(world, plain.getvalue(), snow="midwinter"))).convert("RGB")
+    assert min(out.getpixel((128, 45))) > 180 and out.getpixel((128, 100)) == (60, 90, 40)
+
+
+def test_a_world_without_seasonal_snow_lays_none(tmp_path):
+    from world import satellite_overlays as overlays
+    world = _seasonal_world(tmp_path)
+    assert overlays.season_snow(str(world), "midwinter") is None
+    assert not overlays.snow_sheet(str(world), "midwinter", width=128)[..., 3].any()
+    assert overlays.snow_summary(str(world), "midwinter") == {"available": False}

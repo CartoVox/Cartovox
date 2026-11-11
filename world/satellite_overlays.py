@@ -37,6 +37,7 @@ import math
 import os
 import re
 import threading
+from functools import lru_cache
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -539,6 +540,91 @@ def subsolar_points(cfg, setup, day, steps=HOUR_STEPS):
 
 
 # ---------------------------------------------------------------------------
+# The season's snow
+# ---------------------------------------------------------------------------
+
+#: The Satellite look's ground carries only the snow that lies all year
+#: (world/satellite.py). The season's own snow is this layer: the saved
+#: snow reflection proxy for the season beyond the year's least, as a
+#: share of the ground it could still cover, drawn this colour and at most
+#: this opaque, so the relief under it still reads.
+SNOW_RGB = (238.0, 242.0, 246.0)
+SNOW_OPACITY = 0.86
+
+
+def season_snow(world_dir, season):
+    """The season's snow beyond the year's least (0-1, on the native grid,
+    land only), or None when the world saves no seasonal snow."""
+    from .freshness import stat_stamp
+    from .satellite_clouds import normalise_season
+    path = os.path.realpath(os.path.join(world_dir, "world_data.npz"))
+    return _season_snow(path, stat_stamp(path), normalise_season(season))
+
+
+@lru_cache(maxsize=4)
+def _season_snow(path, stamp, season):
+    del stamp
+    from .snow_reflection import SEASONS, saved_reflection
+    with np.load(path, allow_pickle=False) as data:
+        land = np.asarray(data["land"], dtype=bool)
+        try:
+            stack = saved_reflection(data, land.shape)
+        except ValueError:
+            return None
+    if stack is None or stack.shape[0] != len(SEASONS) or season not in SEASONS:
+        return None
+    stack = np.asarray(stack, dtype=np.float32)
+    least = stack.min(axis=0)
+    extra = np.clip((stack[SEASONS.index(season)] - least) / np.maximum(1.0 - least, 1e-3), 0.0, 1.0)
+    extra = (extra * land).astype(np.float32)
+    extra.setflags(write=False)
+    return extra
+
+
+def snow_sheet(world_dir, season, width=SHEET_WIDTH):
+    """The equirectangular snow layer as RGBA pixels (H, W, 4), uint8:
+    transparent everywhere when the world saves no seasonal snow."""
+    extra = season_snow(world_dir, season)
+    height = width // 2
+    out = np.zeros((height, width, 4), dtype=np.uint8)
+    if extra is None or not extra.any():
+        return out
+    # Drawn smooth between cells, as the sheet's own ground is.
+    cover = np.asarray(Image.fromarray(extra, "F").resize((width, height), Image.Resampling.BILINEAR),
+                       dtype=np.float32)
+    out[..., :3] = np.array(SNOW_RGB, dtype=np.float32)
+    out[..., 3] = np.clip(np.clip(cover, 0.0, 1.0) * SNOW_OPACITY * 255.0, 0, 255)
+    return out
+
+
+def snow_layer(world_dir, season, *, projection="equirectangular", centre_lon=0.0):
+    """The season's snow as served: WebP bytes, in the map's projection."""
+    from .freshness import stat_stamp
+    from .presentation import normalise_projection
+    from .satellite_clouds import normalise_season
+    projection = normalise_projection(projection)
+    centre = _centre(centre_lon)
+    path = os.path.realpath(os.path.join(world_dir, "world_data.npz"))
+    key = ("snow", path, tuple(stat_stamp(path)), normalise_season(season), projection, round(centre, 3))
+    kept = _kept(key)
+    if kept is not None:
+        return kept
+    return _keep(key, _webp(_projected(snow_sheet(world_dir, season), projection, centre)))
+
+
+def snow_summary(world_dir, season):
+    """Whether the world keeps seasonal snow, and the share of its land the
+    season's snow covers beyond the year's least."""
+    extra = season_snow(world_dir, season)
+    if extra is None:
+        return {"available": False}
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        land = np.asarray(data["land"], dtype=bool)
+    share = float((extra[land] > 0.5).mean()) if land.any() else 0.0
+    return {"available": True, "land_share": round(share, 4)}
+
+
+# ---------------------------------------------------------------------------
 # Edge glow
 # ---------------------------------------------------------------------------
 
@@ -594,13 +680,16 @@ def edge_layer(projection="equirectangular"):
     return _keep(key, _webp(Image.fromarray(edge_sheet(projection)[0], "RGBA")))
 
 
-def composite_png(world_dir, sheet_png, *, clouds=None, night=None, edge=False,
+def composite_png(world_dir, sheet_png, *, clouds=None, night=None, edge=False, snow=None,
                   projection="equirectangular", centre_lon=0.0):
     """A map sheet (PNG bytes) with the Satellite look's layers the author is
-    looking at drawn over it, for a download: ``clouds`` a season,
-    ``night`` a (season, hour), ``edge`` the glow inside the sheet's box."""
+    looking at drawn over it, for a download: ``snow`` and ``clouds`` a
+    season, ``night`` a (season, hour), ``edge`` the glow inside the
+    sheet's box. The snow lies on the ground, under everything else."""
     from .satellite_clouds import cloud_layer
     layers = []
+    if snow:
+        layers.append(snow_layer(world_dir, snow, projection=projection, centre_lon=centre_lon))
     if clouds:
         layers.append(cloud_layer(world_dir, clouds, 0, projection=projection, centre_lon=centre_lon))
     if night:

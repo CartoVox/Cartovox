@@ -71,6 +71,15 @@
     return `${url.pathname}${url.search}`;
   }
 
+  /* The season's snow, turned and projected as the map's own sheet is.
+     Exported for tests. */
+  function snowUrl(worldId, season, sheetUrl) {
+    const url = new URL(cloudUrl(worldId, season, 0, sheetUrl), 'http://atlas.local');
+    url.pathname = url.pathname.replace(/satellite-clouds$/, 'satellite-snow');
+    url.searchParams.delete('frame');
+    return `${url.pathname}${url.search}`;
+  }
+
   /* The edge picture for the projection the sheet is drawn in. Exported
      for tests. */
   function edgeUrl(worldId, sheetUrl) {
@@ -97,12 +106,13 @@
   }
 
   /* A download of the sheet with the layers the author is looking at drawn
-     into it: `layers` is { clouds: season|null, night: {season, hour}|null,
-     edge: boolean }. Exported for tests. */
+     into it: `layers` is { snow: season|null, clouds: season|null,
+     night: {season, hour}|null, edge: boolean }. Exported for tests. */
   function withLayers(href, layers = {}) {
     if (!href || href === '#') return href;
     const url = new URL(href, 'http://atlas.local');
-    for (const key of ['clouds', 'night', 'night_season', 'edge']) url.searchParams.delete(key);
+    for (const key of ['snow', 'clouds', 'night', 'night_season', 'edge']) url.searchParams.delete(key);
+    if (layers.snow) url.searchParams.set('snow', layers.snow);
     if (layers.clouds) url.searchParams.set('clouds', layers.clouds);
     if (layers.night) {
       url.searchParams.set('night', String(Number(layers.night.hour).toFixed(3)));
@@ -122,7 +132,7 @@
     const node = id => doc.getElementById(id);
     const Helpers = globalThis.AtlasHelpers;
     const appState = () => Helpers?.appState?.() || {};
-    let settings = { clouds: true, season: 'midsummer', night: false, hourStep: DEFAULT_HOUR_STEP };
+    let settings = { clouds: true, snow: true, season: 'midsummer', night: false, hourStep: DEFAULT_HOUR_STEP };
     let drift = false;
     let frame = 0;
     let timer = null;
@@ -130,6 +140,7 @@
     let observers = [];
     let shown = '';
     let nightShown = '';
+    let snowShown = '';
     let infoKey = '';
     let info = null;
     let initialized = false;
@@ -138,7 +149,7 @@
       const saved = JSON.parse(win.localStorage?.getItem(STORAGE_KEY) || 'null');
       if (saved && typeof saved === 'object') {
         const step = Number(saved.hourStep);
-        settings = { clouds: saved.clouds !== false,
+        settings = { clouds: saved.clouds !== false, snow: saved.snow !== false,
           season: SEASONS.includes(saved.season) ? saved.season : 'midsummer',
           night: saved.night === true,
           hourStep: Number.isInteger(step) && step >= 0 && step < HOUR_STEPS ? step : DEFAULT_HOUR_STEP };
@@ -196,6 +207,10 @@
       return layer('map-night-layer', 'map-cloud-layer map-night-layer', 2);
     }
 
+    function snowLayer() {
+      return layer('map-snow-layer', 'map-cloud-layer map-snow-layer', 2);
+    }
+
     function edgeLayer() {
       return layer('map-edge-layer', 'map-cloud-layer map-edge-layer', 1);
     }
@@ -206,7 +221,7 @@
       const view = appState().mapCatalog?.find?.(row => row.id === 'relief');
       const plate = win.AtlasMapGeometry?.geoRectInLayout?.(image, view?.geo_frame || null);
       if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
-      for (const id of ['map-cloud-layer', 'map-night-layer']) {
+      for (const id of ['map-snow-layer', 'map-cloud-layer', 'map-night-layer']) {
         const holder = node(id);
         if (holder) {
           Object.assign(holder.style, { left: `${plate.left}px`, top: `${plate.top}px`,
@@ -222,9 +237,14 @@
       }
     }
 
+    /* Up close the ground is the subject, and the sheet's own sharp tiles
+       outdraw a world-wide picture: clouds and the season's snow fade. */
     function fade() {
-      const holder = node('map-cloud-layer');
-      if (holder) holder.style.opacity = String(cloudOpacity(appState().mapZoom));
+      const opacity = String(cloudOpacity(appState().mapZoom));
+      for (const id of ['map-cloud-layer', 'map-snow-layer']) {
+        const holder = node(id);
+        if (holder) holder.style.opacity = opacity;
+      }
     }
 
     function status(text) {
@@ -251,8 +271,16 @@
         { day: Math.floor(Number(night.day_of_year) || 0) + 1, time: clockText(hour()), towns: night.towns });
     }
 
+    function snowText() {
+      const snow = info?.snow;
+      if (!snow?.available) return '';
+      return t("{share}% of the land under this season's snow.",
+        { share: Math.round(Number(snow.land_share || 0) * 100) });
+    }
+
     function describeNow() {
       const parts = [];
+      if (settings.snow) parts.push(snowText());
       if (settings.clouds) parts.push(cloudText());
       if (settings.night) parts.push(nightText());
       status(parts.filter(Boolean).join(' '));
@@ -340,7 +368,7 @@
       const season = node('map-satellite-season');
       if (season) {
         season.value = settings.season;
-        season.disabled = !settings.clouds && !settings.night;
+        season.disabled = !settings.clouds && !settings.night && !settings.snow;
       }
       const driftBox = node('map-satellite-drift');
       if (driftBox) {
@@ -349,6 +377,8 @@
       }
       const nightBox = node('map-satellite-night');
       if (nightBox) nightBox.checked = settings.night;
+      const snowBox = node('map-satellite-snow');
+      if (snowBox) snowBox.checked = settings.snow;
       syncHour();
       node('map-viewport')?.setAttribute('data-map-look', satellite ? 'satellite' : '');
     }
@@ -360,6 +390,7 @@
       if (!href || href === '#') return;
       const edge = node('map-edge-layer');
       const wanted = withLayers(href, {
+        snow: snowShown ? settings.season : null,
         clouds: shown ? settings.season : null,
         night: nightShown ? { season: settings.season, hour: hour() } : null,
         edge: Boolean(edge && !edge.classList.contains('hidden')),
@@ -381,6 +412,7 @@
       const subsolar = described ? info.night?.subsolar?.[settings.hourStep] : null;
       return {
         realistic: true,
+        snow: settings.snow ? snowUrl(st.activeWorldId, settings.season, '') : null,
         clouds: settings.clouds ? cloudUrl(st.activeWorldId, settings.season, drift ? frame : 0, '') : null,
         night: settings.night && described && info.night?.available
           ? { url: nightUrl(st.activeWorldId, settings.season, hour(), ''), subsolar: subsolar || null }
@@ -398,11 +430,16 @@
       const st = appState();
       const image = node('active-map-img');
       const sheet = Boolean(satelliteLook() && onRelief() && st.activeWorldId && image?.getAttribute('src'));
+      // Made in drawing order: the snow lies on the ground under the clouds.
+      const snowHolder = snowLayer();
       const cloudHolder = layers();
       const nightHolder = nightLayer();
       const edgeHolder = edgeLayer();
       const cloudy = sheet && settings.clouds;
       const dark = sheet && settings.night;
+      const snowy = sheet && settings.snow;
+      snowHolder.classList.toggle('hidden', !snowy);
+      if (!snowy) snowShown = '';
       cloudHolder.classList.toggle('hidden', !cloudy);
       nightHolder.classList.toggle('hidden', !dark);
       edgeHolder.classList.toggle('hidden', !sheet);
@@ -418,6 +455,10 @@
       const src = image.getAttribute('src');
       place();
       show(edgeHolder, edgeUrl(st.activeWorldId, src));
+      if (snowy) {
+        snowShown = snowUrl(st.activeWorldId, settings.season, src);
+        show(snowHolder, snowShown);
+      }
       if (cloudy) {
         shown = cloudUrl(st.activeWorldId, settings.season, drift ? frame : 0, src);
         fade();
@@ -429,7 +470,8 @@
         nightShown = nightUrl(st.activeWorldId, settings.season, hour(), src);
         show(nightHolder, nightShown, () => status(t('The night side is unavailable for this world.')));
       }
-      if (cloudy || dark) describe(st.activeWorldId);
+      fade();
+      if (cloudy || dark || snowy) describe(st.activeWorldId);
       else status('');
       syncDownload();
     }
@@ -494,6 +536,11 @@
         syncControls();
         sync();
       });
+      node('map-satellite-snow')?.addEventListener('change', event => {
+        settings.snow = Boolean(event.target.checked);
+        save();
+        sync();
+      });
       node('map-satellite-drift')?.addEventListener('change', event => {
         drift = Boolean(event.target.checked);
         if (!drift) frame = 0;
@@ -536,7 +583,7 @@
       settings: () => ({ ...settings, drift, frame, hour: hour() }) });
   }
 
-  const api = { create, cloudOpacity, cloudUrl, nightUrl, edgeUrl, stepHour, clockText, withLayers,
+  const api = { create, cloudOpacity, cloudUrl, nightUrl, snowUrl, edgeUrl, stepHour, clockText, withLayers,
     withClouds, SEASONS, DRIFT_FRAMES, HOUR_STEPS, EDGE_MARGIN };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create({ document, window });

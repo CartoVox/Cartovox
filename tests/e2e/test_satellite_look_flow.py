@@ -60,10 +60,18 @@ def test_satellite_look_with_clouds_zoom_export_and_back(atlas_page, tmp_path):
     page.evaluate('state.mapZoom = 1; updateMapTransform()')
     page.wait_for_function("Number(document.getElementById('map-cloud-layer').style.opacity) === 1")
 
-    # Clouds off and on again, then another season.
+    # Clouds off and on again, then another season. The season's snow still
+    # reads the season; with it off too, the season has nothing to choose.
     page.locator('#map-satellite-clouds').uncheck()
     expect(layer).to_be_hidden()
+    expect(page.locator('#map-satellite-season')).to_be_enabled()
+    snow = page.locator('#map-snow-layer')
+    expect(snow).to_have_attribute('data-state', 'ready', timeout=90_000)
+    assert 'satellite-snow' in snow.locator('img.is-shown').get_attribute('src')
+    page.locator('#map-satellite-snow').uncheck()
+    expect(snow).to_be_hidden()
     expect(page.locator('#map-satellite-season')).to_be_disabled()
+    page.locator('#map-satellite-snow').check()
     page.locator('#map-satellite-clouds').check()
     expect(layer).to_be_visible()
     page.locator('#map-satellite-season').select_option('spring')
