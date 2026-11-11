@@ -578,3 +578,15 @@
   }
   .codex-hatnote-link:hover { color: var(--ink); }
 }
+
+/* A history event's or a faith's details (Status, Participants, Cause...)
+   are a list inside a list: set them as the event's small print, close
+   under it, rather than as a second column of full-size paragraphs. */
+@layer workspaces {
+  #app #tab-dossier #dossier-content li > :is(ul, ol) { margin: var(--space-1) 0 var(--space-3); }
+  #app #tab-dossier #dossier-content li li {
+    margin-bottom: 2px; font-family: var(--sans); font-size: var(--text-sm); line-height: 1.55; color: var(--ink-3);
+  }
+  #app #tab-dossier #dossier-content li li::marker { content: '– '; }
+  #app #tab-dossier #dossier-content > :is(ul, ol) > li { max-width: 72ch; }
+}
