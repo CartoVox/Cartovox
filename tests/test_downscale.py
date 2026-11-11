@@ -656,3 +656,34 @@ def test_a_river_from_beyond_the_window_enters_it_with_the_land_it_drains():
     # And no more: nothing it brings is counted twice.
     total = routed["flow_accumulation_km2"].max()
     assert total < drainage[32, 99] + alone["flow_accumulation_km2"].max()
+
+
+def test_a_river_from_beyond_is_let_in_past_a_lake_one_cell_short_of_the_window():
+    # The world's river runs east along row 10 into a padded window with a
+    # margin of four cells, through a lake in the margin at column 11. Let in
+    # at the padded edge or above the lake, a trunk could take the fine
+    # ground's way out of the window; it is let in past the lake, one cell
+    # short of the reported window.
+    height, width, scale, margin = 20, 40, 2, 4
+    rows, columns = np.arange(6, 16), np.arange(10, 22)
+    receiver = np.full((height, width), -1, dtype=np.int64)
+    drainage = np.zeros((height, width))
+    lake = np.zeros((height, width))
+    lake_id = np.full((height, width), -1)
+    for column in range(10, 22):
+        receiver[10, column] = 10 * width + column + 1
+        drainage[10, column] = 1e8 + 1e6 * (column - 10)
+    lake[10, 11] = 1.0
+    lake_id[10, 11] = 0
+    fields = {"channel_receiver": receiver, "drainage_km2": drainage, "lake": lake,
+              "lake_id": lake_id}
+    shape = (len(rows) * scale, len(columns) * scale)
+    rim = np.zeros(shape, dtype=bool)
+    rim[0, :] = rim[-1, :] = rim[:, 0] = rim[:, -1] = True
+    inflow = ds._world_inflow(fields, rows, columns, height, width, scale, 6100.0,
+                              np.zeros(shape), np.ones(shape, dtype=bool), rim, margin)
+    where = np.argwhere(inflow > 0)
+    assert len(where) == 1
+    row, column = where[0] // scale
+    assert (row, column) == (10 - rows[0], margin - 1)
+    assert inflow.sum() > 0.9e8

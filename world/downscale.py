@@ -110,7 +110,9 @@ import numpy as np
 #: 20 (10 November 2026): the world's rivers enter a window with the land
 #: they drain beyond it (``_world_inflow``), so a trunk river crossing it is
 #: drawn and cuts its valley as the trunk it is.
-SCHEMA_VERSION = 20
+#: 21: a river from beyond a window is let in on its course one cell short of
+#: the reported window, not two cells in from the padded edge.
+SCHEMA_VERSION = 21
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -122,7 +124,9 @@ ALLOWED_SCALES = (2, 4, 8)
 MARGIN_CELLS = 6
 
 #: How many world cells past a window's edge a river from beyond it is let
-#: in (``_world_inflow``): within the margin, away from its draining rim.
+#: in at least (``_world_inflow``): within the margin, away from its
+#: draining rim. A river the world carries on into the reported window is
+#: let in on its course one cell short of it.
 INFLOW_STEPS = 2
 #: The least a window lets in from beyond it, in the world's cells of land:
 #: below it the difference is the world's split flow, not a river.
@@ -853,7 +857,7 @@ def _window_slice(bounds, height, width, scale_deg_lat, scale_deg_lon,
 
 
 def _world_inflow(fields, rows, columns, height, width, scale, planet_radius_km,
-                  fine_elevation, fine_land, rim) -> np.ndarray:
+                  fine_elevation, fine_land, rim, margin=MARGIN_CELLS) -> np.ndarray:
     """The land the world's rivers drain beyond a window, in square
     kilometres at the fine cell where it joins them; zeros without the
     world's routing (``drainage_km2`` and ``channel_receiver``, or
@@ -867,11 +871,13 @@ def _world_inflow(fields, rows, columns, height, width, scale, planet_radius_km,
     more the world says it drains came from beyond: a river entering, a
     lake fed from outside letting out (``lake_id`` tells a lake's cells
     apart). That excess, where it is more than ``INFLOW_MIN_CELLS`` cells'
-    land, joins at the lowest dry fine cell of
-    the cell the world's course reaches ``INFLOW_STEPS`` cells further in,
-    off the window's draining rim; the margin carries it to the reported
-    window on the window's own ground. A river that left the window and
-    comes back brings back only what it gathered outside.
+    land, joins at the lowest dry fine cell of the cell on the world's
+    course one short of the reported window (``margin`` world cells in), or
+    ``INFLOW_STEPS`` cells in where the course does not reach it: let in at
+    the padded edge, a trunk's water could take the fine ground's way out
+    of the margin, and the plate drew the river the World map draws as a
+    brook. A river that left the window and comes back brings back only
+    what it gathered outside.
     """
     out = np.zeros(fine_elevation.shape)
     drainage = fields.get("drainage_km2")
@@ -910,6 +916,9 @@ def _world_inflow(fields, rows, columns, height, width, scale, planet_radius_km,
     # A lake fed from beyond the window (a lake upstream of it, its own
     # shore outside) lets the difference out where its water leaves it.
     lake_id = fields.get("lake_id")
+    # Where each lake's water leaves it, by the lake's cell: a river's course
+    # runs on through a lake to its outlet.
+    lake_exit = {}
     if lake.any() and lake_id is not None and np.size(lake_id) == height * width:
         ids = np.asarray(lake_id).reshape(-1)[flat_cells].astype(np.int64)
         for key in np.unique(ids[lake]):
@@ -919,6 +928,8 @@ def _world_inflow(fields, rows, columns, height, width, scale, planet_radius_km,
             leaves = leaves[~lake[leaves]]
             if leaves.size == 0:
                 continue
+            for member in np.flatnonzero(members):
+                lake_exit[int(member)] = int(np.bincount(leaves).argmax())
             into = fed & np.isin(drains_to, np.flatnonzero(members)) & ~members
             own = float(area[into & ~lake].sum())
             for other in np.unique(ids[into & lake]):
@@ -936,12 +947,29 @@ def _world_inflow(fields, rows, columns, height, width, scale, planet_radius_km,
                 excess[local[onward]] -= area[k]
                 break
             cursor = onward
+    def reported(cell):
+        i, j = divmod(int(cell), shape[1])
+        return margin <= i < shape[0] - margin and margin <= j < shape[1] - margin
+
     for k in np.flatnonzero(excess > INFLOW_MIN_CELLS * cell_km2):
-        entered = k
-        for _step in range(INFLOW_STEPS):
-            if drains_to[entered] < 0 or lake[drains_to[entered]]:
+        course = [int(k)]
+        crossed = 0
+        for _step in range(4 * margin + INFLOW_STEPS):
+            onward = int(drains_to[course[-1]])
+            if reported(course[-1]) or onward < 0:
                 break
-            entered = int(drains_to[entered])
+            if lake[onward]:
+                # On across the lake, from its outlet: let in above it, a
+                # trunk could take the fine ground's way round it.
+                if onward not in lake_exit or lake_exit[onward] in course:
+                    break
+                onward = lake_exit[onward]
+                crossed = len(course)
+            course.append(onward)
+        if len(course) > 1 and reported(course[-1]):
+            entered = course[max(len(course) - 2, crossed, min(INFLOW_STEPS, len(course) - 1))]
+        else:
+            entered = course[max(crossed, min(INFLOW_STEPS, len(course) - 1))]
         i, j = divmod(int(entered), shape[1])
         block = (slice(i * scale, (i + 1) * scale), slice(j * scale, (j + 1) * scale))
         dry = fine_land[block] & ~rim[block]
@@ -1134,7 +1162,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # with the land it already drains, so they cut their valleys and are
     # drawn as the rivers they are.
     inflow = _world_inflow(fields, rows, columns, height, width, scale, float(planet_radius_km),
-                           fine_elevation, fine_land, rim)
+                           fine_elevation, fine_land, rim, margin)
     carved = erode(fine_elevation, fine_land, drains, cell_area + inflow, km_per_cell,
                    turn=_wandering(window_grid, fine_land, seed), rise=flat_rise)
     # Rivers cut their valleys down to the sea, not below it, as a child
