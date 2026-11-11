@@ -349,6 +349,45 @@ This note grows as the work lands.
   and wells its people need.
 - A great city no longer has long, straight empty strips running across its
   quarters where no road runs; its quarters now meet along their streets.
+- A great city's small triangles of ground where its high roads, ring roads
+  and river meet are no longer left bare: in the old town each is a paved
+  square or, on the larger ones, a churchyard round its church; further out
+  a green or garden, now and then a churchyard. Before, about a hectare and
+  a half round a capital's castle stood empty.
+- A desert town's yards, courtyards and open ground are drawn as packed
+  earth and sand on every sheet style, its greens and churchyards as beaten
+  earth and its gardens as plots; its yard trees are a few date palms, most
+  of them near water. A steppe town's ground is drier too. Before, on the
+  greener styles a desert town's yards were drawn as green ground with a
+  tree in every third yard.
+- A town by a shore you drew is built down to it: the shore stays where you
+  drew it and the town comes to the water, facing it and spread along it,
+  its streets meeting the sea or lake at quays and a strand, as villages and
+  island towns already did. Before, a town of 2,500 could stand more than
+  200 m back from the coast drawn beside it, across its fields.
+- The city builder's map can be drawn in any season: a Season choice beside
+  Style draws the sheet in spring (fresh green fields, orchards in blossom),
+  summer (as before), autumn (russet woods, stubble fields) or winter (snow
+  on the ground, yards and roofs, bare trees, frozen ponds and small lakes),
+  in every style but the survey and the flat palettes, and by night as well
+  as by day. Exports are drawn in the season shown.
+- A hill town the city builder plans on open ground now stands on its hill
+  on the sheet too: the hill its streets wind up, and the slope of its
+  country, are drawn in the relief, the contours and the woods on its
+  flanks. Before, a mountain town's sheet was a level plain.
+- A crossroads market town's roads run on straight into its market place as
+  its main streets, rather than meeting its ring streets between them and
+  reaching the market by side lanes.
+- A walled town's castle stands inside its town wall, the wall carried round
+  it, rather than outside the gates on the fields.
+- A fishing village has a landing for every 160 or so of its people (two to
+  five) along its shore, each with its slipway, stage and boats, rather than
+  one.
+- An abbey's precinct is labelled with the abbey's own name only, not also
+  as a quarter of the village.
+- A city's cemetery is a few hectares at its edge; an outer district too
+  large for one (fifty hectares of graves on a city of 60,000) is houses
+  instead.
 
 ## Create
 
