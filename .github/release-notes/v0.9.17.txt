@@ -1239,6 +1239,19 @@ This note grows as the work lands.
 - On the live city map, street and district names no longer sit under the
   map key, the title cartouche or the map tools: names the furniture would
   cover move to other ground or step aside, as they already did in exports.
+- Tectonic plates, resource prospects and the geological survey now use
+  colours that stay distinct for red-green colour-blind readers, and the
+  plate sheet, the World map's plates, their key and the continent's plates
+  all show each plate in the same colour.
+- On the Biomes and Vegetation types maps, look-alike swatches (desert and
+  sand dunes, boreal forest and swamp, the prairies) are now easy to tell
+  apart, each keeping its natural colour.
+- The map provenance, plate, orbit and simulation health reports download
+  under the world's name, like every other export.
+- The polyhedral map and hexcrawl dialogs open on the choices you last
+  downloaded with.
+- The project backup's badge in the Export menu reads CARTOVOX, like the
+  other format badges.
 
 ## Writing, lore and history
 
@@ -1963,6 +1976,8 @@ This note grows as the work lands.
   wall, A area, B brush, E erase, L light.
 - "Light every fire" puts a light of the right kind and reach on every
   campfire, brazier and fireplace in a scene that has none yet.
+- Exporting a Foundry module takes about half as long, with the same
+  contents.
 
 ## The living world
 
@@ -2293,6 +2308,12 @@ This note grows as the work lands.
   Sculptor's Weather brush, "Weather year" the weather year.
 - The Name forge and Trade flows show their own icons in the map's Tools
   grid.
+- Simulation health and the Planet Advisor name every finding in plain
+  words, such as "Some rivers zigzag back and forth", in every interface
+  language.
+- The Erosion Lab's before-and-after summary and the Climate Lab's notes
+  about a comparison and the seasons now follow the interface language,
+  numbers included.
 
 ## Known limits
 
