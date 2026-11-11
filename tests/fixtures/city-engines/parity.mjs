@@ -53,7 +53,8 @@ const CITIES={
  'town-4000-river':recipe(1,4000,water('river',30)),
  'town-9000-hilltop':recipe(3,9000,{layout:'hilltop',...water('river',30)}),
  'town-12000-coast':recipe(5,12000,water('coast',200)),
- 'city-60000-river':recipe(42,60000,water('river',30)),
+ // A realm's seat, so its citadel is sited and raised in both engines too.
+ 'city-60000-river':(r=>({...r,settlement:{...r.settlement,capital:true,citadel:true}}))(recipe(42,60000,water('river',30))),
 };
 const SETTLEMENTS={
  'castle-concentric':{version:1,engine:'castle',seed:6,settlement:{name:'Keep',population:800},castle:{style:'concentric',moat:'wet'}},

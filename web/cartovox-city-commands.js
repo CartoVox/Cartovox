@@ -117,7 +117,8 @@ function editIntent(header,command){
   }
   case 'add-wall':{
    // The first wall the author sets replaces the automatic circuits, so they are kept.
-   if(!intent.walls.length)for(const w of header.plan.walls||[])if(!intent.walls.some(x=>x.id===w.id.replace(/-\d+$/,'')))intent.walls.push({id:w.id,era:w.era,circuit:'auto',gates:'auto'});
+   // (A citadel's curtain is its castle's, planned with it, not a circuit of the author's.)
+   if(!intent.walls.length)for(const w of (header.plan.walls||[]).filter(w=>!w.citadel))if(!intent.walls.some(x=>x.id===w.id.replace(/-\d+$/,'')))intent.walls.push({id:w.id,era:w.era,circuit:'auto',gates:'auto'});
    upsert(intent.walls,{id:c.id??freshId(intent.walls,'wall'),era:c.era??null,circuit:Array.isArray(c.circuit)?c.circuit:'auto',gates:'auto',...(c.demolished?{demolished:true}:{})});
    break;
   }

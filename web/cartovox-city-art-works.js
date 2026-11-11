@@ -272,9 +272,10 @@ function ditchTicks(line,width){
  return out;
 }
 
-/** A castle's dry ditches (city-castle.js): a hollow with its banks' edges ticked. */
+/** A castle's dry ditches (city-castle.js), or a city's citadel's
+    (cartovox-city-citadel.js): a hollow with its banks' edges ticked. */
 export function ditchOps(header,style,lod,box){
- const ditches=(header.plan?.castle?.ditches||[]).map(d=>({line:(d.line||[]).map(asPoint).filter(finite),width:Number(d.width_m)||9}))
+ const ditches=[...(header.plan?.castle?.ditches||[]),...(header.plan?.citadel?.ditches||[])].map(d=>({line:(d.line||[]).map(asPoint).filter(finite),width:Number(d.width_m)||9}))
   .filter(d=>d.line.length>=2&&meets(boxOf(d.line,d.width),box));
  if(!ditches.length)return [];
  const ops=[];

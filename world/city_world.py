@@ -128,7 +128,8 @@ def stats(header: Mapping[str, Any], names: Mapping[str, str]) -> Dict[str, Any]
                      'area_km2': None if area is None else round(area / 1e6, 3)})
     footprint = plan.get('footprint') or []
     area_km2 = round(sum(_area_m2(ring) for ring in footprint) / 1e6, 3) if footprint else None
-    walls = [w for w in plan.get('walls') or [] if isinstance(w, Mapping)]
+    # A citadel's curtain (web/cartovox-city-citadel.js) is its castle's, not a circuit.
+    walls = [w for w in plan.get('walls') or [] if isinstance(w, Mapping) and not w.get('citadel')]
     gates = 0
     wall_m = 0.0
     for wall in walls:

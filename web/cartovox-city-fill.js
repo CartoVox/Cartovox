@@ -25,6 +25,7 @@ import {buildingsFor} from './cartovox-settlement-buildings.js';
 import {isWetFace} from './cartovox-settlement-site.js';
 import {emptyChunk,packRings,encodeChunk,sha256Hex,specHash,chunkCounts,NONE,STREET_FLAGS,LOT_FLAGS} from './cartovox-city-doc.js';
 import {blankRoadAngles} from './cartovox-settlement-transport.js';
+import {carveCitadel} from './cartovox-city-citadel.js';
 import * as Det from './cartovox-settlement-math.js';
 
 /* generate()'s seeded draw (cartovox-settlement.js), so the plan axis it takes from the
@@ -917,12 +918,18 @@ function fillBounded(spec){
    role:['lane','street','quay'].includes(meta.role)?meta.role:'street',width:graph.ewidth[e],flags:stepped?STREET_FLAGS.stepped:0});
  }
  keepLocked({streets,buildings},spec.locked);
- const {storeys,people,placed}=housePeople(buildings,spec);
+ // The citadel's ground is cleared; the district it stands in raises it, its people
+ // housed in the town's houses rather than counted into the castle's halls.
+ const castle=spec.citadel?carveCitadel(spec.citadel,{owner:!!spec.citadel.owner,streets,blocks,lots,buildings,
+  roads:boundary.flatMap((p,i)=>edges[i]?[[p,boundary[(i+1)%boundary.length]]]:[])}):[];
+ const {storeys,people:housed,placed}=housePeople(buildings,spec);
  buildings.forEach((b,i)=>{if(!b.locked)b.storeys=storeys[i];});
+ let people=housed;
+ if(castle.length){buildings.push(...castle);people=new Uint16Array(buildings.length);people.set(housed);}
  const fabricBox=boxOf([boundary,...buildings.map(b=>b.ring)]);
  const origin=[Math.round((box.x0+box.x1)/2),Math.round((box.y0+box.y1)/2)];
  const chunk=chunkFrom(spec.district,origin,{streets,blocks,lots,buildings},
-  {kind:b=>b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.storeys});
+  {kind:b=>b.castle?b.kind:b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.storeys});
  chunk.extra.push(['buildings.people','u16',people]);
  return {
   chunk,water:[],bridges:[],footprint:boundary,bbox:fabricBox,people:placed,

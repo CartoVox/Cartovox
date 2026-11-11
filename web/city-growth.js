@@ -70,7 +70,8 @@ export function growthSteps(doc,{cache=new Map()}={}){
  };
  const districts=plan.districts.filter(d=>d.type!=='network');
  const total=districts.reduce((n,d)=>n+(d.counts?.buildings||0),0);
- const walls=(plan.walls||[]).filter(w=>wallRing(w));
+ // A citadel's curtain is its castle's, not one of the city's circuits.
+ const walls=(plan.walls||[]).filter(w=>wallRing(w)&&!w.citadel);
  if(eras.length&&districts.some(d=>d.era)){
   const index=new Map(eras.map((e,i)=>[e.id,i]));
   const eraOf=d=>index.get(d.era)??eras.length-1;

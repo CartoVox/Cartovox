@@ -4,10 +4,10 @@
  * A printed town plan keys its sights by number: a small circled figure on the map and
  * a list beside it ("1 St Aldric's, 2 the Market, 3 North Gate"), so the plan stays
  * readable where the names would not fit. The places are the landmarks the author
- * placed, the squares, the market places, the largest churches, the gates, the harbours
- * and the bridges, most important first, kept apart so no two figures sit on each other,
- * and numbered in reading order (north to south, west to east) so a figure is easy to
- * find from the list.
+ * placed, a capital's citadel, the squares, the market places, the largest churches,
+ * the gates, the harbours and the bridges, most important first, kept apart so no two
+ * figures sit on each other, and numbered in reading order (north to south, west to
+ * east) so a figure is easy to find from the list.
  *
  * Names are the ones the labels use (names.json, else the same placeholders), so the
  * key and the map agree. Runs wherever the tiles do: the tile workers answer 'places'.
@@ -30,6 +30,9 @@ function candidates(view){
  const header=view.header,names=view.names||{},out=[];
  const nameOf=(id,fallback)=>typeof names[id]==='string'&&names[id].trim()?names[id].trim().slice(0,80):fallback;
  for(const l of landmarkList(header))out.push({id:l.id,kind:'landmark',x:l.at[0],y:l.at[1],weight:1000,name:nameOf(l.id,kindWord(l.kind))});
+ // A capital's citadel (cartovox-city-citadel.js), by its own name.
+ const citadel=header.plan?.citadel;
+ if(Array.isArray(citadel?.at))out.push({id:'citadel',kind:'castle',x:citadel.at[0],y:citadel.at[1],weight:950,name:nameOf('citadel',citadel.name||'Castle')});
  for(const [i,p] of (header.intent?.plazas||[]).entries()){
   const at=p.point||p.at;
   if(!Array.isArray(at))continue;

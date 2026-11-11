@@ -20,6 +20,7 @@ import {planDistricts,MEAN_TYPE_PEOPLE} from './cartovox-city-districts.js';
 import {countryWay} from './cartovox-city-fill.js';
 import {distToSegment,pointInRing} from './cartovox-settlement-geom.js';
 import {goodsTrades} from './cartovox-settlement-blocks.js';
+import {siteCitadel,citadelPlan} from './cartovox-city-citadel.js';
 import * as Det from './cartovox-settlement-math.js';
 
 /* The recipe validator caps population at today's Settlement Studio limit; the city's own
@@ -752,11 +753,33 @@ export function planCity(raw){
    ||bounded.reduce((best,spec)=>!best||Det.hypot(spec.centre[0]-t.point[0],spec.centre[1]-t.point[1])<Det.hypot(best.centre[0]-t.point[0],best.centre[1]-t.point[1])?spec:best,null);
   if(owner)(owner.trades||(owner.trades=[])).push(t);
  }
+ // The citadel of a realm's seat (or of a city that asks for one), on the most
+ // defensible ground near the old town: each district it reaches clears its ground,
+ // and the one it stands in raises it (cartovox-city-citadel.js).
+ const citadel=siteCitadel({recipe,field,grid,owner:parts.owner,market,cityRadius:radius,
+  walls:net.walls.map(w=>w.ring),avoid:[...(intent.landmarks||[]).map(m=>m.point).filter(Array.isArray),...trades.map(t=>t.point)],
+  oldTown:parts.districts.indexOf(oldTown),seed:districtSeed(citySeed,'citadel')});
+ let citadelLayout=null;
+ if(citadel){
+  const {plan:kept,walls:curtain}=citadelPlan(citadel);
+  const home=bounded.find(spec=>pointInRing(citadel.at,spec.boundary))
+   ||bounded.reduce((best,spec)=>!best||Det.hypot(spec.centre[0]-citadel.at[0],spec.centre[1]-citadel.at[1])<Det.hypot(best.centre[0]-citadel.at[0],best.centre[1]-citadel.at[1])?spec:best,null);
+  const fx0=Math.min(...kept.footprint.map(p=>p[0]))-20,fx1=Math.max(...kept.footprint.map(p=>p[0]))+20;
+  const fy0=Math.min(...kept.footprint.map(p=>p[1]))-20,fy1=Math.max(...kept.footprint.map(p=>p[1]))+20;
+  for(const spec of bounded){
+   const xs=spec.boundary.map(p=>p[0]),ys=spec.boundary.map(p=>p[1]);
+   if(Math.max(...xs)<fx0||Math.min(...xs)>fx1||Math.max(...ys)<fy0||Math.min(...ys)>fy1)continue;
+   spec.citadel={...citadel,owner:spec===home};
+  }
+  citadelLayout={plan:{...kept,district:home?.district??null},walls:curtain};
+ }
  const layout={
   eras,people_scale:scale,extent:[ex0,ey0,ex1-ex0,ey1-ey0],footprint,
   arterials:{nodes:net.nodes.map(n=>({...n,point:[round2(n.point[0]),round2(n.point[1])]})),edges:network,
    ports:parts.ports.map(p=>({id:p.id,arterial:p.arterial,s:p.s,point:[round2(p.point[0]),round2(p.point[1])],districts:p.districts}))},
-  walls:net.walls.map(w=>({id:w.id,era:w.era,ring:roundPoints(w.ring),...(w.runs?{runs:w.runs.map(roundPoints)}:{}),gates:w.gates.map(g=>({point:[round2(g.point[0]),round2(g.point[1])],arterial:g.arterial})),length_m:w.length_m,demolished:w.demolished,arterial:w.arterial})),
+  walls:[...net.walls.map(w=>({id:w.id,era:w.era,ring:roundPoints(w.ring),...(w.runs?{runs:w.runs.map(roundPoints)}:{}),gates:w.gates.map(g=>({point:[round2(g.point[0]),round2(g.point[1])],arterial:g.arterial})),length_m:w.length_m,demolished:w.demolished,arterial:w.arterial})),
+   ...(citadelLayout?.walls||[])],
+  ...(citadelLayout?{citadel:citadelLayout.plan}:{}),
   // The high roads' bridges, and those a world road crosses on its way out of the town.
   bridges:[...net.bridges,...country.filter(l=>l.kind==='bridge').map((l,k)=>({id:`arterials:bridge:${net.bridges.length+k}`,a:l.points[0],b:l.points.at(-1),width:l.width,arterial:l.id}))]
    .map(b=>({id:b.id,a:[round2(b.a[0]),round2(b.a[1])],b:[round2(b.b[0]),round2(b.b[1])],width:b.width,arterial:b.arterial})),

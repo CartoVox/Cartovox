@@ -190,6 +190,7 @@ export function finishHeader({input,intent,layout,districts,people,population,te
   intent,
   plan:{footprint:layout.footprint,arterials:layout.arterials,districts,walls:layout.walls,bridges:layout.bridges,harbours:layout.harbours,
    eras:layout.eras,centres:layout.centres,people_scale:layout.people_scale,planned_from:recipeKey(recipe),
+   ...(layout.citadel?{citadel:layout.citadel}:{}),
    ...(layout.footprint_cells?{footprint_cells:layout.footprint_cells}:{})},
   index:tileIndex(districts),
   stats:{districts:districts.filter(d=>d.type!=='network').length,...counts,people:placed},
