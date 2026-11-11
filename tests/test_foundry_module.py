@@ -37,7 +37,13 @@ def test_real_gazetteer_package_has_resolvable_maps_journals_and_pins(saved):
     built = module.build(saved)
     archive, value = content(built)
     assert built['scenes'] == 1 and built['pins'] > 0
-    assert built['journals'] == len(build_gazetteer_index(str(saved))['entries'])
+    # A journal per gazetteer entry, and one per culture's calendar, whose
+    # Simple Calendar file travels beside it.
+    calendars = [row for row in value['journals'] if row['key'].startswith('calendar:')]
+    assert built['journals'] == len(build_gazetteer_index(str(saved))['entries']) + len(calendars)
+    files = [name for name in archive.namelist() if name.endswith('.simple-calendar.json')]
+    assert len(files) == len(calendars) and calendars
+    assert json.loads(archive.read(files[0]))['calendars'][0]['months']
     manifest = json.loads(archive.read(built['module'] + '/module.json'))
     assert manifest['compatibility'] == {'minimum': '13', 'maximum': '14'}
     assert 'packs' not in manifest and 'download' not in manifest
