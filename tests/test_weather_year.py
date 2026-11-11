@@ -234,7 +234,8 @@ class DerivedFields(Fixture):
         index = wy.year_index(self.world)
         layers = {row["id"]: row for row in index["layers"]}
         self.assertEqual(layers["rain"]["min"], 0.0)
-        self.assertGreaterEqual(layers["rain"]["max"], 3.9)
+        # The raw scale; the index reads it in millimetres a day.
+        self.assertGreaterEqual(wy.load_year(self.world).bounds["rain"][1], 3.9)
         self.assertEqual(layers["pressure"]["min"], -layers["pressure"]["max"])
         self.assertEqual(layers["temperature"]["min"],
                          -layers["temperature"]["max"])
@@ -253,6 +254,14 @@ class Frames(Fixture):
         self.assertEqual(wy.display_factor((30, 60)), 4)
         self.assertEqual(image.size, (240, 120))
         self.assertEqual(image.mode, "RGB")
+
+    def test_the_rain_scale_reads_in_millimetres_a_day(self):
+        year = wy.load_year(self.world)
+        rain = next(row for row in wy.year_index(self.world)["layers"] if row["id"] == "rain")
+        self.assertEqual(rain["unit"], "mm/d")
+        self.assertAlmostEqual(rain["max"], round(year.bounds["rain"][1] * year.rain_mm_day, 2), places=2)
+        # The colours and every reading of the raw field stay as they were.
+        self.assertEqual(year.bounds["rain"][0], 0.0)
 
     def test_an_overlay_is_the_colours_alone_in_the_maps_lens(self):
         from PIL import Image

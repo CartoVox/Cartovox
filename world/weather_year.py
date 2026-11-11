@@ -225,6 +225,9 @@ class YearData:
     #: The saved land at the simulation's own grid: the coast a display
     #: frame inks, finer than the seasonal frames' (paint_frame ``factor``).
     land_native: Optional[np.ndarray] = None
+    #: Millimetres of rain a day (the world's own day) per unit of the
+    #: solver's raw rain, the world's typical calibration (_rain_calibration).
+    rain_mm_day: Optional[float] = None
     #: Heatwave, gust and polar-vortex climatology, read once on first use
     #: (world/weather_extremes.py).
     extremes: Optional[dict] = field(default=None, repr=False)
@@ -373,6 +376,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         coastal_tide = None
         if "coastal_tidal_range_m" in available:
             coastal_tide = context(data["coastal_tidal_range_m"], maximum=True)
+        annual_rain = context(data["precip_annual"]) if "precip_annual" in available else None
         diagnostic_inputs = {'elevation': elevation,
                              'hadley_edge_deg': float(cfg.hadley_edge_deg),
                              'ferrel_edge_deg': float(cfg.ferrel_edge_deg),
@@ -459,7 +463,33 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         radius_km=float(cfg.radius_km),
         diagnostics=diagnostic_inputs,
         land_native=land_full,
+        rain_mm_day=_rain_calibration(frames, annual_rain,
+                                      float(getattr(cfg, "year_length_days", 365.25))),
     )
+
+
+def _rain_calibration(frames: Dict[str, Dict[str, np.ndarray]],
+                      annual_mm: Optional[np.ndarray], year_days: float
+                      ) -> Optional[float]:
+    """Millimetres a day per unit of raw seasonal rain.
+
+    The solver's raw rain has arbitrary units; the saved annual rain is in
+    millimetres. Their ratio is nearly the same everywhere (within a few per
+    cent over most of a world), so its median over the cells that get rain
+    turns the radar's scale into millimetres a day without touching any
+    reading made from the raw field.
+    """
+    if annual_mm is None or year_days <= 0:
+        return None
+    raw = np.mean([season["precip_raw"] for season in frames.values()], axis=0)
+    wet = (raw >= float(np.percentile(raw, 10.0))) & (raw > 1e-9)
+    if not wet.any():
+        return None
+    ratio = np.asarray(annual_mm, dtype=np.float64)[wet] / raw[wet]
+    ratio = ratio[np.isfinite(ratio) & (ratio > 0)]
+    if not ratio.size:
+        return None
+    return float(np.median(ratio)) / year_days
 
 
 def _coast_mask(land: np.ndarray) -> np.ndarray:
@@ -1111,10 +1141,17 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
                     "note": Text("Projected stellar illumination proxy; stationary in longitude, "
                                  "not a simulated ITCZ or convergence diagnosis.")}
         lo, hi = year.bounds[key]
+        unit = spec["unit"]
+        if key == "rain" and year.rain_mm_day:
+            # The scale in millimetres a day; the colours are the same.
+            spec = {**spec, "note": Text("Rain in millimetres a day of this world, "
+                                         "brightest where the most falls in that "
+                                         "part of the year.")}
+            lo, hi, unit = lo * year.rain_mm_day, hi * year.rain_mm_day, "mm/d"
         layers.append({
             "id": key,
             "label": spec["label"],
-            "unit": spec["unit"],
+            "unit": unit,
             "covers": spec["covers"],
             "moves": spec["moves"],
             "note": spec["note"],
