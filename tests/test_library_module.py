@@ -497,31 +497,32 @@ def _change_rows(*counts):
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_update_list_names_each_release_once_and_counts_what_it_does_not_show():
     rows = {"few": _change_rows(0, 0, 2, 3), "nine": _change_rows(9),
-            "many": _change_rows(1, 2, 17)}
+            "many": _change_rows(3, 4, 5)}
     result = _run_library(f"""
         const rows = {json.dumps(rows)};
         const text = changes => library.versionUpdateText({{estimate: {{text: 'About 8 minutes'}},
           changes}}).split('\\n');
         return {{few: text(rows.few), nine: text(rows.nine), many: text(rows.many)}};
     """)
-    # Chronological, the release once over its own changes, nothing counted.
+    # Newest first, the release once over its own changes, nothing counted.
     assert result["few"][1:8] == [
         "Continents and coasts may come out differently:",
-        "Delta V3", "· Change 3.1", "· Change 3.2",
-        "Delta V4", "· Change 4.1", "· Change 4.2"]
-    assert result["few"][8] == "· Change 4.3"
+        "Delta V4", "· Change 4.3", "· Change 4.2", "· Change 4.1",
+        "Delta V3", "· Change 3.2"]
+    assert result["few"][8] == "· Change 3.1"
     assert not any("more change" in line for line in result["few"])
-    # Eight shown, the ninth counted in the singular.
+    # Eight shown, the oldest counted in the singular.
     nine = result["nine"]
     assert sum(line.startswith("· ") for line in nine) == 8
-    assert "· Change 1.8" in nine and "· Change 1.9" not in nine
+    assert "· Change 1.9" in nine and "· Change 1.1" not in nine
     assert "…and 1 more change (see Settings › Release notes)" in nine
-    # Several releases behind: the oldest eight, each heading once, the rest counted.
+    # Several releases behind: the newest eight, each heading once, the
+    # older rest counted.
     many = result["many"]
-    shown = many[2:many.index("…and 12 more changes (see Settings › Release notes)")]
-    assert shown == ["Delta V1", "· Change 1.1", "Delta V2", "· Change 2.1", "· Change 2.2",
-                     "Delta V3", "· Change 3.1", "· Change 3.2", "· Change 3.3",
-                     "· Change 3.4", "· Change 3.5"]
+    shown = many[2:many.index("…and 4 more changes (see Settings › Release notes)")]
+    assert shown == ["Delta V3", "· Change 3.5", "· Change 3.4", "· Change 3.3",
+                     "· Change 3.2", "· Change 3.1",
+                     "Delta V2", "· Change 2.4", "· Change 2.3", "· Change 2.2"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -550,12 +551,12 @@ def test_the_update_dialog_shows_releases_as_headings_over_real_lists():
     assert children[0][:3] == ["p", "version-update-intro",
                                "Continents and coasts may come out differently:"]
     sections = [child for child in children if child[0] == "section"]
-    assert [section[3][0][2] for section in sections] == ["Delta V2", "Delta V3"]
+    assert [section[3][0][2] for section in sections] == ["Delta V3", "Delta V2"]
     assert [section[3][0][0] for section in sections] == ["h3", "h3"]
     lists = [section[3][1] for section in sections]
     assert [item[0] for item in lists] == ["ul", "ul"]
     assert [[li[2] for li in item[3]] for item in lists] == [
-        ["Change 2.1", "Change 2.2"], [f"Change 3.{n}" for n in range(1, 7)]]
+        [f"Change 3.{n}" for n in range(7, 0, -1)], ["Change 2.2"]]
     assert children[3][:3] == ["p", "version-update-more",
                                "…and 1 more change (see Settings › Release notes)"]
     assert [child[2] for child in children[4:]] == [
@@ -563,7 +564,7 @@ def test_the_update_dialog_shows_releases_as_headings_over_real_lists():
         "The world as it is now stays in your Library as “Old (Delta V1)”."]
     # No document: the whole plain text, typed bullets and all.
     assert "content" not in result["plain"]
-    assert "\nDelta V2\n· Change 2.1\n" in result["plain"]["description"]
+    assert "\nDelta V2\n· Change 2.2\n" in result["plain"]["description"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -593,8 +594,8 @@ def test_update_all_lists_every_change_the_oldest_world_lacks():
     """)
     assert len(result) == 1
     lines = result[0]
-    assert lines[2:9] == ["Delta V2", "· Change 2.1", "· Change 2.2",
-                          "Delta V3", "· Change 3.1", "· Change 3.2", "· Change 3.3"]
+    assert lines[2:9] == ["Delta V3", "· Change 3.3", "· Change 3.2", "· Change 3.1",
+                          "Delta V2", "· Change 2.2", "· Change 2.1"]
 
 
 def test_workspace_boot_starts_the_library_before_create_requests():

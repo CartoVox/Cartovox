@@ -69,14 +69,14 @@
   const SHOWN_CHANGES = 8;
 
   /* The confirmation's parts, already in the reader's language. The changes
-     keep the order they were made in, grouped under their release's name;
-     a world several releases behind lacks dozens, so the first
-     SHOWN_CHANGES are listed and the rest counted (Settings › Release notes
-     holds them all). */
+     come newest first, grouped under their release's name; a world several
+     releases behind lacks dozens, so the latest SHOWN_CHANGES are listed and
+     the older rest counted (Settings › Release notes holds them all). The
+     server lists them in the order they were made. */
   function versionUpdateParts(plan, batch = null) {
     const estimate = plan.estimate?.text
       ? say(plan.estimate.i18n?.text, String(plan.estimate.text)) : t('As long as building it took');
-    const changes = plan.changes || [];
+    const changes = [...(plan.changes || [])].reverse();
     const releases = [];
     changes.slice(0, SHOWN_CHANGES).forEach(row => {
       const name = String(row.release ?? '');
