@@ -247,6 +247,35 @@ This note grows as the work lands.
   small one.
 - A hill village's road no longer runs through houses where it climbs past
   the edge of a block.
+- A village on a lake or by the sea is now built down to its water: its
+  lakeside lane runs along the shore, with its houses and gardens on that
+  side too, instead of the village standing back across a field from a lake
+  a hundred metres away. Where its strand comes nearest the green it has a
+  landing, a slipway and a short stage with boats tied up and a few more
+  drawn up on the shore, rather than a port's row of jetties. This holds in
+  Settlement Studio too.
+- A village on a hill now winds up it in one street, from where the road
+  arrives round the hill to a green and the church on the top, with its
+  cottages along the street on both sides and stepped lanes running straight
+  up the slope between its turns. Before, a hill village was a hill town's
+  rings with the road zigzagging across them through the gardens.
+- A market town's high streets are now lined with burgage plots: long narrow
+  strips running back from the street to the lane behind, a house wall to
+  wall across the front of each and its yard and garden behind, instead of
+  every block built round all four sides like a city's. This holds in
+  Settlement Studio too.
+- A market town's market place is now a good-sized open place on its high
+  street, with a market house standing in it, instead of whatever block lay
+  in the middle, which on the coast could be a square twenty metres across
+  at a junction.
+- A market town now has its coaching inns on the high street, by the market
+  and where the roads come in: each a broad front range with the carriage
+  way through it and a long stable range down one side of the yard behind.
+- A town from your world is now walled only where its size or its history
+  warrants it: a realm's capital, a town of 5,000 people or more, or a town
+  the world's history says was besieged, sacked, raided or fought over.
+  Before, every regional centre was walled and a large town that was not a
+  regional centre never was.
 
 ## Create
 
