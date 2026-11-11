@@ -129,9 +129,9 @@ class ClusterTests(unittest.TestCase):
     fall after it, unless the author allows any cluster."""
 
     def test_onsets_rise_and_codas_fall_with_s_free(self):
-        for good in (["t", "r"], ["k", "l"], ["s", "t"], ["s", "m"], ["str"], ["k", "v"]):
+        for good in (["t", "r"], ["k", "l"], ["s", "t"], ["s", "m"], ["str"], ["f", "r"], ["k", "w"]):
             self.assertTrue(ts.onset_ok(good), good)
-        for bad in (["d", "t"], ["r", "k"], ["t", "t"], ["str", "z"], ["m", "d"]):
+        for bad in (["d", "t"], ["r", "k"], ["t", "t"], ["str", "z"], ["m", "d"], ["v", "m"]):
             self.assertFalse(ts.onset_ok(bad), bad)
         self.assertTrue(ts.coda_ok(["n", "t"]) and ts.coda_ok(["k", "s"]))
         self.assertFalse(ts.coda_ok(["t", "n"]))

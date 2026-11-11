@@ -331,7 +331,9 @@ def _loudness(unit: str, edge: int = 0) -> Optional[int]:
 
 
 def onset_ok(units: Sequence[str]) -> bool:
-    """Whether consonants opening a syllable rise towards its vowel."""
+    """Whether consonants opening a syllable rise towards its vowel, and
+    steeply: a stop or hiss before a liquid (tr, fl), not before another
+    hiss or a nasal (kv, vm)."""
     for first, second in zip(units, units[1:]):
         if first == second:
             return False
@@ -340,7 +342,7 @@ def onset_ok(units: Sequence[str]) -> bool:
             continue
         if first in _SIBILANTS and b in (1, 3):
             continue
-        if b <= a:
+        if b - a < 2:
             return False
     return True
 
@@ -518,7 +520,13 @@ def split_syllables(word: str, sounds: Mapping[str, Any]) -> List[str]:
     cuts = []
     for left, right in zip(nuclei, nuclei[1:]):
         between = right - left - 1
-        cuts.append(right - min(between, onset))
+        take = min(between, onset)
+        # The next syllable takes the longest opening it can say: lo-kvov-mu,
+        # not lo-kvo-vmu.
+        while take > 1 and natural(sounds) and not onset_ok(
+                [unit for unit, _v in tokens[right - take:right]]):
+            take -= 1
+        cuts.append(right - take)
     out, start = [], 0
     for cut in cuts:
         out.append("".join(u for u, _v in tokens[start:cut]))
