@@ -114,3 +114,39 @@ out(out_);
     # Its roads from the north, the east and the south, not two on bearings of its seed's.
     for bearing in (0, 90, 180):
         assert any(abs((b - bearing + 180) % 360 - 180) < 35 for b in result), result
+
+
+def test_an_island_town_is_built_down_to_its_shore_all_round_with_a_causeway_in():
+    result = run("""
+const geom=await import('./web/cartovox-settlement-geom.js'),tiles=await import('./web/cartovox-city-tiles.js');
+const rows=[];
+for(const [population,seed,port] of [[2000,78,false],[3000,79,true]]){
+ const recipe=recipeFor(population,{seed,waterSystem:{version:1,basis:'authored',surface:'coast',shoreForm:'island',bearingDeg:30}});
+ Object.assign(recipe.settlement,{port,roadBearings:[210]});
+ const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
+ const sea=view.field.water.filter(w=>w.kind==='sea');
+ const streets=[];for(let i=0;i<chunk.streets.count;i++)streets.push(doc.ringOf(chunk,'streets',i));
+ const houses=[];for(let i=0;i<chunk.buildings.count;i++)houses.push(doc.ringOf(chunk,'buildings',i));
+ // The island's shore within reach of the town, every few metres, and how much of it
+ // has a street within 25 m (the quay or strand along it).
+ const ring=sea[0].polygon,near=[];
+ for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/5);for(let k=0;k<n;k++){const p=[a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n];if(Math.hypot(...p)<600)near.push(p);}}
+ const gap=(p,line)=>Math.min(...line.slice(1).map((q,j)=>{const a=line[j],dx=q[0]-a[0],dy=q[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);}));
+ const met=near.filter(p=>streets.some(line=>gap(p,line)<=25)).length;
+ const dryHouses=houses.filter(h=>!sea.some(w=>geom.pointInRing(geom.centroid(h),w.polygon))).length;
+ // Round the island: the sea on every side of the town but the causeway's.
+ const round=[0,90,180,270].map(d=>[Math.cos(d*Math.PI/180)*500,Math.sin(d*Math.PI/180)*500]).filter(p=>geom.pointInRing(p,ring)).length;
+ rows.push({population,people:g.header.population.placed,bodies:sea.length,round,shore:near.length,met:met/near.length,houses:houses.length,dryHouses});
+}
+out(rows);
+""", timeout=300)
+    for row in result:
+        # One sea round the island (a causeway keeps it one ring, not a ring with a hole).
+        assert row['bodies'] == 1 and row['round'] >= 3, row
+        # The town holds its people, every house on dry ground, and its streets run along
+        # its shore all round: before, a town on a drawn island stood in its fields with
+        # the shore hundreds of metres off, and a blank recipe offered no island at all.
+        assert row['people'] >= row['population'] * .8, row
+        assert row['dryHouses'] == row['houses'], row
+        assert row['met'] >= .8, row

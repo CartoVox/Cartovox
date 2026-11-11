@@ -260,6 +260,47 @@ export function coastShore({half,radius,shore,bearingDeg,relief=null,seed=0,bay=
  return traced(F,W,H,(gx,gy)=>{const lx=x0+gx*cell,ly=y0+gy*cell;return [lx*c-ly*sn,lx*sn+ly*c];},Math.max(cell*.8,radius*.01));
 }
 
+/**
+ * The sea round an island town: everything beyond a shore `shore` metres from the
+ * centre, indented as a coast is, but for a causeway `neck` metres wide running from
+ * the island to the mainland, away from `bearingDeg` (the open sea's side). With the
+ * causeway the sea is one ring round three sides of the island and both sides of it,
+ * not a ring with a hole, which nothing downstream draws or reads.
+ */
+export function islandShore({half,radius,shore,bearingDeg,relief=null,seed=0,neck=20}){
+ const rng=random(seed^0x15a1d);
+ const rocky=Number.isFinite(relief)&&relief>150;
+ const amp=radius*(rocky?.12:.06),base=Math.max(50,radius*.7);
+ // The shore is traced on a grid a little wider than the island, at the island's own
+ // scale; the sea's rim on that grid's edge is then carried out to the sheet's (below).
+ const reach=shore+amp*3+Math.max(60,shore*.6),far=Math.max(half*1.7,reach*1.5);
+ const x0=-reach,x1=reach,y0=-reach,y1=reach;
+ const octaves=(rocky?[1,.45,.2]:[1,.35]).map((weight,o)=>({weight,field:noise2(rng,base/Det.pow(2,o),Math.ceil((x1-x0+y1-y0)/(base/Det.pow(2,o)))+2)}));
+ const total=octaves.reduce((s,o)=>s+o.weight,0);
+ const cell=Math.max(2,radius/40);
+ const W=Math.ceil((x1-x0)/cell)+1,H=Math.ceil((y1-y0)/cell)+1,F=new Float64Array(W*H);
+ for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+  const x=x0+i*cell,y=y0+j*cell;let n=0;
+  for(const o of octaves)n+=o.weight*o.field(x-x0,y-y0);
+  let f=Det.hypot(x,y)-shore+amp*n/total*1.5;
+  // The causeway, on the landward side (local -x), standing out of the water.
+  if(x<0)f=Math.min(f,Math.abs(y)-neck/2);
+  F[j*W+i]=f;
+ }
+ for(let j=0;j<H;j++){F[j*W]=Math.min(F[j*W],-1);F[j*W+W-1]=Math.min(F[j*W+W-1],-1);}
+ for(let i=0;i<W;i++){F[i]=Math.min(F[i],-1);F[(H-1)*W+i]=Math.min(F[(H-1)*W+i],-1);}
+ const angle=bearingDeg*Math.PI/180-Math.PI/2,c=Det.cos(angle),sn=Det.sin(angle);
+ // A point on the grid's rim (the sea's edge there) is carried straight out to the sheet's
+ // rim, so the causeway runs on at its own width and the sea's corners stay square.
+ const edge=reach-cell*1.5;
+ return traced(F,W,H,(gx,gy)=>{
+  let lx=x0+gx*cell,ly=y0+gy*cell;
+  if(Math.abs(lx)>=edge)lx=Math.sign(lx)*far;
+  if(Math.abs(ly)>=edge)ly=Math.sign(ly)*far;
+  return [lx*c-ly*sn,lx*sn+ly*c];
+ },Math.max(cell*.8,radius*.01));
+}
+
 /* The ground falls to a lake at 2% (the valley side the height model gives a shore). */
 export const LAKE_SHORE_RISE=.02;
 

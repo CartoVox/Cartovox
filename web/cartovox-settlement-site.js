@@ -15,7 +15,7 @@
  * reach and landing on a street on both banks. The plan's calibration then grows the
  * town to carry its people on the ground that is actually dry.
  */
-import {riverChannel,lakeShore,coastShore} from './cartovox-settlement-banks.js';
+import {riverChannel,lakeShore,coastShore,islandShore} from './cartovox-settlement-banks.js';
 import {villagePlan,hamletPlan,FARMSTEAD_PEOPLE} from './cartovox-settlement-castle.js';
 import {grownRing} from './cartovox-settlement-outline.js';
 import {partitionPathByPolygons,pathLength} from './cartovox-settlement-paths.js';
@@ -230,6 +230,27 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
     side:p=>Math.sign(sideOf(p))===home?1:-1,width,offset};
   };
   return {kind:'river',width,straddle,at};
+ }
+ if(surface==='coast'&&plan.shoreForm==='island'){
+  // An island town: the sea all round it but for a causeway to the mainland on the far
+  // side from the sea's bearing, its shore just beyond the plan's outer streets so the
+  // town is built down to the water all round, its quays and strand on it. (A village's
+  // shore comes in to the street that reaches furthest out, less a bite, as on a coast.)
+  // Laid again for each radius the calibration tries, so the town always meets it. The
+  // causeway stays wider than the quays either side of it, or their setback closed it
+  // and the sea's edge became a ring round the whole town.
+  const name=plan.waterName||'Sea';
+  const properties={showLabel:!!plan.waterName,island:true,notes:'Shoreline of the island traced at this scale; reshape it to match a site survey.'};
+  const village=villagePlan(recipe);
+  const at=(radius,archetype=null,lines=null)=>{
+   let shore=radius*(archetype==='harbour'?.98:.9);
+   if(village&&lines?.length)shore=Math.max(...lines.flatMap(line=>line.pts).map(p=>Det.hypot(p[0],p[1])))-VILLAGE_SHORE_BITE_M;
+   const ring=islandShore({half:Math.max(sheetHalf*2,radius*8),radius,shore,bearingDeg:plan.bearingDeg,relief,seed,neck:Math.max(QUAY_M*2+16,Math.min(48,radius*.12))});
+   if(!ring)return null;
+   const corridor=grownRing(ring,{grow:QUAY_M,cell:2,window:Math.max(sheetHalf,radius*3)});
+   return {bodies:[{kind:'coast',ring,corridor,name,properties}],bars:[],basin:null,straddle:false,side:()=>1};
+  };
+  return {kind:'coast',island:true,at};
  }
  if(surface==='lake'||surface==='coast'){
   const u=[Det.sin(plan.bearingDeg*Math.PI/180),-Det.cos(plan.bearingDeg*Math.PI/180)];

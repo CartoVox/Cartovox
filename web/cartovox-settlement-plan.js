@@ -67,7 +67,8 @@ export function chooseArchetype(recipe,rng){
  const b=recipe.settlement||{},evidence=recipe.worldContext?.evidence||{};
  const water=recipe.waterSystem?.surface,relief=Number(evidence.regional_relief_m)||0;
  const bearings=(Array.isArray(b.roadBearings)?b.roadBearings:[]).map(r=>typeof r==='number'?r:r?.bearing_deg).filter(Number.isFinite);
- if(b.port||water==='coast')return 'harbour';
+ // An island town that is no port is planned as the roads into it ask, as a town inland.
+ if(b.port||water==='coast'&&recipe.waterSystem?.shoreForm!=='island')return 'harbour';
  if(relief>220)return 'hilltop';
  if(b.population>=12000)return 'boroughs';
  if(bearings.length>=4)return 'radial';

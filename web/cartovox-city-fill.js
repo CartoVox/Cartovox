@@ -59,7 +59,7 @@ export function townOptions(recipe){
  const site=surfaceKind!=='none'?planSite(recipe,{...waterPlan,surface:surfaceKind,bearingDeg:siteBearing},{seed:recipe.seed,relief,sheetHalf:sheetGuess}):null;
  const axis=site?.kind==='river'?(waterPlan.bearingDeg*Math.PI/180-Math.PI/2)+(site.facing||0)+(random(recipe.seed^0x4a11)()-.5)*.3
   :site?(siteBearing*Math.PI/180+Math.PI)+(random(recipe.seed^0x4a11)()-.5)*.3:angle;
- const stretch=site?kind=>['linear','harbour','hilltop'].includes(kind)?null:site.kind==='river'?(site.straddle?[1.15,.87]:[1.3,.78]):[1.25,.8]:null;
+ const stretch=site&&!site.island?kind=>['linear','harbour','hilltop'].includes(kind)?null:site.kind==='river'?(site.straddle?[1.15,.87]:[1.3,.78]):[1.25,.8]:null;
  const obstacles=(b.coastlineGeometry||[]).map(polygon=>polygon.map(p=>Array.isArray(p)?[p[0],p[1]]:[p.x,p.y]));
  return {axis,site:site?site.at:null,stretch,obstacles,lockedStreets:[],archetype};
 }

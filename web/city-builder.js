@@ -487,7 +487,12 @@ function recipeFromForm(){
  const seed=Math.round(Number(node('city-seed').value));
  const name=node('city-name').value.trim()||'City';
  const recipe={version:1,engine:'auto',seed,settlement:{name,population,temple:true,plaza:true,...FARMING_CLIMATE[node('city-farming').value]}};
- if(water!=='none'){
+ if(water==='island'){
+  // The sea all round, but for the causeway its one road comes in over, from the
+  // mainland on the far side from the open sea.
+  recipe.waterSystem={version:1,basis:'authored',surface:'coast',shoreForm:'island',bearingDeg:30};
+  recipe.settlement.roadBearings=[210];
+ }else if(water!=='none'){
   recipe.waterSystem={version:1,basis:'authored',surface:water,bearingDeg:30};
   // A river the size of the place on it: a stream by a village, a broad river through
   // a city (the settlement maker's 8 m stream ran under a city's quays).
@@ -742,7 +747,7 @@ async function planFromWorld({keepForm=false}={}){
  // The water the world gives the place, as the form's Water says it: a river town
  // read "None" there while its river ran through the map.
  const surface=recipe.waterSystem?.surface;
- node('city-water').value=['river','coast','lake'].includes(surface)?surface:'none';
+ node('city-water').value=recipe.waterSystem?.shoreForm==='island'?'island':['river','coast','lake'].includes(surface)?surface:'none';
  const field=await fieldFromSite(state.site);
  const files=fieldToDocument(field);
  const terrain={meta:files.meta,height:files.height,water:files.water};
