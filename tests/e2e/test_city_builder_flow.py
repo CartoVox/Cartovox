@@ -150,3 +150,14 @@ def test_the_water_menus_island_builds_a_town_on_an_island_with_its_causeway(atl
     assert found['people'] >= 1600, found
     assert found['menu'] == 'island', found
     assert scan(page) == [], format_rows(scan(page))
+
+    # The sheet's season (Delta V16): winter is the style under snow, and back to summer
+    # is the style as it was.
+    style = page.evaluate(f'{BUILDER}.view.style')
+    page.locator('#city-season').select_option('winter')
+    page.wait_for_function(f"{BUILDER}.view.style==='{style}@winter'")
+    tiles_settled(page)
+    assert page.locator('#city-style').input_value() == style
+    page.locator('#city-season').select_option('summer')
+    page.wait_for_function(f"{BUILDER}.view.style==='{style}'")
+    assert scan(page) == [], format_rows(scan(page))

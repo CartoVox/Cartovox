@@ -213,6 +213,56 @@ for(const [id,colours] of Object.entries(PALETTES))STYLES[id]=derive(id,PALETTE_
 /** Styles in the order a picker lists them: the hand-drawn seven first. */
 export const STYLE_IDS=Object.keys(STYLES);
 export const FEATURED_STYLES=['plan','adventure','engraved','tabletop','ink-and-wash','atlas-colour','survey','night','old-map'];
+
+/* ---- the seasons ------------------------------------------------------------ */
+
+/** The seasons a sheet can be drawn in. Summer is each style as it is; the others are
+    the style's id with `@season` after it ('plan@winter'). */
+export const SEASONS=['spring','summer','autumn','winter'];
+/** A style id's own style and season: 'plan@winter' is ['plan', 'winter']. */
+export function seasonOf(id){
+ const [base,season]=String(id||'').split('@');
+ return [base,SEASONS.includes(season)?season:'summer'];
+}
+/** The style id of `base` in `season` (summer is the base itself). */
+export function withSeason(base,season){return season&&season!=='summer'&&STYLES[`${base}@${season}`]?`${base}@${season}`:base;}
+
+/* A style in a season other than summer. Spring greens the fields and trees and brings
+   blossom; autumn turns the woods russet and the fields to stubble; winter lays snow on
+   the ground, the yards and the roofs, strips the trees bare and freezes the ponds and
+   lakes (style.ice). A dark style's snow is moonlit. */
+function seasonal(style,season){
+ const dark=parseColour(style.paper).slice(0,3).reduce((a,b)=>a+b,0)<300;
+ const out={...style,id:`${style.id}@${season}`,season};
+ const wards=(colour,t)=>Object.fromEntries(Object.entries(style.wards).map(([ward,c])=>[ward,['green','garden','park','cemetery','farm','toft'].includes(ward)?mix(c,colour,t):c]));
+ if(season==='spring'){
+  const leaf='#9cc46a';
+  return {...out,countryside:mix(style.countryside,'#c9dca0',.18),fields:style.fields.map((f,i)=>mix(f,i%2?leaf:'#c7d98c',.3)),
+   green:mix(style.green,leaf,.3),tree:mix(style.tree,'#8fc05e',.35),treeDark:mix(style.treeDark,'#4f7a32',.2),hedge:mix(style.hedge,leaf,.25),
+   wards:wards(leaf,.22),blossom:dark?'#b49aa8':'#f3d6df'};
+ }
+ if(season==='autumn'){
+  return {...out,countryside:mix(style.countryside,'#d2b57c',.22),fields:style.fields.map((f,i)=>mix(f,i%2?'#c79a52':'#d8b36a',.4)),
+   green:mix(style.green,'#b39a55',.35),tree:mix(style.tree,'#b8742e',.55),treeDark:mix(style.treeDark,'#6b3d1c',.45),hedge:mix(style.hedge,'#8a6a3a',.4),
+   wards:wards('#c29a5c',.3)};
+ }
+ const snow=dark?'#8a96a8':'#f1f4f7',k=dark?.45:.72;
+ const roofs=Object.fromEntries(Object.entries(style.materials).map(([name,m])=>{const base=mix(m.base,snow,.6);return [name,{...m,base,shade:mix(m.shade,snow,.35),line:mix(m.line,snow,.15)}];}));
+ return {...out,land:mix(style.land,snow,k),countryside:mix(style.countryside,snow,k),lot:mix(style.lot,snow,k*.85),block:mix(style.block,snow,k*.7),
+  fields:style.fields.map(f=>mix(f,snow,k*1.05>1?1:k*1.05)),green:mix(style.green,snow,k),
+  tree:mix(style.tree,dark?'#3a3430':'#7a6b5c',.65),treeDark:mix(style.treeDark,dark?'#1c1815':'#4a3e33',.5),hedge:mix(style.hedge,'#7a6e64',.5),
+  wards:Object.fromEntries(Object.entries(style.wards).map(([ward,c])=>[ward,mix(c,snow,k*.75)])),
+  roof:mix(style.roof,snow,.6),mass:mix(style.mass,snow,.45),materials:roofs,
+  ice:mix(style.water,snow,.55),iceEdge:mix(style.waterEdge,snow,.3)};
+}
+// The hand-drawn and palette styles in spring, autumn and winter. A survey sheet and
+// the flat palettes (black and white, blueprint) draw no season.
+for(const id of STYLE_IDS){
+ const style=STYLES[id];
+ if(style.family==='survey'||style.family==='flat')continue;
+ for(const season of ['spring','autumn','winter'])STYLES[`${id}@${season}`]=seasonal(style,season);
+}
+
 export function styleFor(id){return STYLES[id]||STYLES.plan;}
 
 /* ---- the light ---------------------------------------------------------------- */

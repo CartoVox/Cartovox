@@ -22,7 +22,7 @@
  */
 import {tileSquare,maxZoom,tileBox,tileKey,TILE_PX} from './cartovox-city-tiles.js';
 import {STYLES,lodFor,drawOps} from './cartovox-city-paint.js';
-import {FEATURED_STYLES,SUN_BEARINGS,DEFAULT_LIGHT} from './cartovox-city-art-styles.js';
+import {FEATURED_STYLES,SUN_BEARINGS,DEFAULT_LIGHT,SEASONS,seasonOf,withSeason} from './cartovox-city-art-styles.js';
 import {furnitureOps,furnitureBoxes} from './cartovox-city-furniture.js';
 import {labelCovered} from './cartovox-city-labels.js';
 
@@ -135,8 +135,15 @@ export class CityView extends EventTarget{
  }
  _setStyle(style){
   this.style=style;
-  if(this.styleSelect)this.styleSelect.value=style;
+  this._showStyle();
   this.dispatchEvent(new CustomEvent('style',{detail:{style}}));
+ }
+ /* The style and season choices show the style drawn; a style with no seasons (the
+    survey, the flat palettes) has its season choice greyed. */
+ _showStyle(){
+  const [base,season]=seasonOf(this.style);
+  if(this.styleSelect)this.styleSelect.value=base;
+  if(this.seasonSelect){this.seasonSelect.value=season;this.seasonSelect.disabled=withSeason(base,'winter')===base;}
  }
  /** Light the city from the sun's compass bearing `sun`, casting shadows or not. */
  setLight({sun=this.light.sun,shadows=this.light.shadows}={}){
@@ -424,11 +431,28 @@ export class CityView extends EventTarget{
   for(const id of FEATURED_STYLES)add(id,select);
   const more=document.createElement('optgroup');
   more.label=t('Settlement palettes');more.dataset.i18nAttrs='label';
-  for(const id of Object.keys(STYLES))if(!FEATURED_STYLES.includes(id))add(id,more);
+  // A style in another season is the same style ('plan@winter'): the season has its own choice.
+  for(const id of Object.keys(STYLES))if(!FEATURED_STYLES.includes(id)&&!id.includes('@'))add(id,more);
   select.append(more);
-  select.value=this.style;
-  select.addEventListener('change',()=>this.setStyle(select.value));
+  select.addEventListener('change',()=>this.setStyle(withSeason(select.value,this.seasonSelect?.value)));
   label.append(caption,select);
+  // The season the sheet is drawn in; summer is each style as it is.
+  const season=document.createElement('label');
+  season.className='city-view-style city-view-season';
+  const seasonCaption=document.createElement('span');
+  seasonCaption.textContent=t('Season');seasonCaption.dataset.i18n='Season';
+  const seasonSelect=document.createElement('select');
+  seasonSelect.id='city-season';
+  seasonSelect.title=t('The season the city is drawn in: snow and bare trees in winter, blossom in spring, russet woods in autumn');seasonSelect.dataset.i18nAttrs='title';
+  const SEASON_NAMES={spring:'Spring',summer:'Summer',autumn:'Autumn',winter:'Winter'};
+  for(const id of SEASONS){
+   const o=document.createElement('option');
+   o.value=id;o.textContent=t(SEASON_NAMES[id]);o.dataset.i18n=SEASON_NAMES[id];
+   seasonSelect.append(o);
+  }
+  seasonSelect.addEventListener('change',()=>this.setStyle(withSeason(seasonOf(this.style)[0],seasonSelect.value)));
+  this.seasonSelect=seasonSelect;
+  season.append(seasonCaption,seasonSelect);
   // The sun: the side the light comes from, and the shadows it casts (or none).
   const sun=document.createElement('label');
   sun.className='city-view-style city-view-sun';
@@ -478,11 +502,12 @@ export class CityView extends EventTarget{
    const {openObliqueDialog}=await import('./city-oblique.js');
    openObliqueDialog(this,{opener:tilt});
   });
-  bar.append(label,sun,key,places,tilt,exp);
+  bar.append(label,season,sun,key,places,tilt,exp);
   // The map's own pointer and key handling never sees clicks on its tools.
   for(const type of ['pointerdown','wheel','keydown'])bar.addEventListener(type,event=>event.stopPropagation());
   this.host.append(bar);
   this.toolbar=bar;this.styleSelect=select;this.keyToggle=key;
+  this._showStyle();
  }
 
  /* ---- input ---- */

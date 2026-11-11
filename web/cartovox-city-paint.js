@@ -339,7 +339,7 @@ export function paint(view,styleId,lod,box,extra={}){
   }
   ops.push(...treeOps(style,Float32Array.from(trees),origin,lod,extra.ctx?.light,extra.mpp));
   // A village pond on its green, over the grass and under the trees round it.
-  if(ponds.length)ops.push({layer:LAYERS.blockDetail,kind:'circles',fill:style.water,stroke:style.waterEdge||style.ink,width:.35,minPx:.4,source:{points:Float32Array.from(ponds),origin}});
+  if(ponds.length)ops.push({layer:LAYERS.blockDetail,kind:'circles',fill:style.ice||style.water,stroke:style.iceEdge||style.waterEdge||style.ink,width:.35,minPx:.4,source:{points:Float32Array.from(ponds),origin}});
   if(wells.length)ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.water,stroke:style.ink,width:.25,minPx:.4,source:{points:Float32Array.from(wells),origin}});
  }
  return ops;

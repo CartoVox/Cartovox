@@ -240,6 +240,10 @@ export function climateStyle(style,farming){
  return out;
 }
 
+/* The largest lake winter freezes over on the sheet, in square metres. */
+const FROZEN_MAX_M2=1.5e6;
+const ringArea=ring=>{let s=0;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];s+=a[0]*b[1]-b[0]*a[1];}return Math.abs(s)/2;};
+
 export function paintGround(field,footprint,styleId,lod,box,extra={}){
  const farming=extra.header?farmingFor(extra.header):'temperate';
  const style=climateStyle(styleFor(styleId),farming),ops=[],mpp=extra.mpp??1,cache=extra.cache||{};
@@ -287,8 +291,9 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
    if(hedges.length)ops.push({layer:LAYERS.fields,kind:'polygons',stroke:style.hedge,width:1.6,minPx:.5,alpha:.8,source:{rings:hedges}});
    const trees=land.trees.filter(t=>meets(t.box,box));
    // Olives are a grey-green, date palms a dark crown; woods and orchards the style's own.
-   const tints={olive:mix(style.tree,'#b4b49a',.35),palm:mix(style.tree,style.treeDark,.45)};
-   for(const kind of [null,'olive','palm']){
+   // In spring the orchards are in blossom.
+   const tints={olive:mix(style.tree,'#b4b49a',.35),palm:mix(style.tree,style.treeDark,.45),...(style.blossom?{orchard:style.blossom}:{})};
+   for(const kind of style.blossom?[null,'olive','palm','orchard']:[null,'olive','palm']){
     const own=trees.filter(t=>(tints[t.kind]?t.kind:null)===kind);
     if(!own.length)continue;
     const points=Float32Array.from(own.flatMap(t=>Array.from(t.points)));
@@ -343,7 +348,17 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
  }
 
  // Water: banks, the body, its depth towards the middle, ripples and its edge.
- const polygons=field.water.filter(body=>body.polygon&&meets(boxOf(body.polygon),box)).map(body=>body.polygon);
+ // In winter a pond or small lake is frozen over (style.ice): drawn as ice, not open
+ // water. A great lake or a coast drawn as one stays open.
+ const iced=body=>!!style.ice&&body.kind==='lake'&&ringArea(body.polygon)<=FROZEN_MAX_M2;
+ const frozen=style.ice?field.water.filter(body=>body.polygon&&iced(body)&&meets(boxOf(body.polygon),box)).map(body=>body.polygon):[];
+ if(frozen.length){
+  const source={rings:frozen};
+  ops.push({layer:LAYERS.banks,kind:'polygons',stroke:style.bank,width:5,minPx:1,source});
+  ops.push({layer:LAYERS.water,kind:'polygons',fill:style.ice,legend:'water',source});
+  ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.iceEdge,width:1,minPx:.75,source});
+ }
+ const polygons=field.water.filter(body=>body.polygon&&!iced(body)&&meets(boxOf(body.polygon),box)).map(body=>body.polygon);
  const lines=field.water.filter(body=>body.centreline&&meets(boxOf(body.centreline),box));
  if(polygons.length){
   const source={rings:polygons};

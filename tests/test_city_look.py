@@ -121,3 +121,32 @@ out({frames:old.filter(o=>o.frame).length,plainFrames:plain.filter(o=>o.frame).l
     # The frame is no furniture a name must keep clear of; the title stands inside it.
     assert not result['whole'] and result['titleOld'] > result['titlePlain']
     assert 'Chancery' in result['family'] and result['featured'] and result['paints']
+
+
+def test_a_city_sheet_can_be_drawn_in_each_season_and_summer_is_as_before():
+    """Every hand-drawn and palette style has spring, autumn and winter (Delta V16):
+    winter lays snow on the ground and the roofs, strips the trees and freezes the ponds
+    and small lakes; autumn turns the woods; summer is the style exactly as it was."""
+    result = run("""
+const styles=await import('./web/cartovox-city-art-styles.js');
+const tiles=await import('./web/cartovox-city-tiles.js');
+const made=await city.generateCity(inputFor(1500,{seed:61,waterSystem:{version:1,basis:'authored',surface:'lake',bearingDeg:60}}));
+const view=tiles.loadDocView(made.header,{terrain:{height:made.terrainFiles.height,water:made.terrainFiles.water},chunks:Object.fromEntries(made.chunks)});
+const light=c=>styles.parseColour(c).slice(0,3).reduce((a,b)=>a+b,0);
+const [ex,ey,ew,eh]=made.header.frame.extent;
+const ops=style=>{for(const c of view.chunks.values())c.art={};view.cache={};return tiles.opsForBox(view,[ex,ey,ex+ew,ey+eh],2,style,{labels:false}).ops;};
+const summer=JSON.stringify(ops('plan')),winter=ops('plan@winter');
+const base=styles.styleFor('plan'),snow=styles.styleFor('plan@winter'),fall=styles.styleFor('plan@autumn');
+out({ids:styles.STYLE_IDS.some(id=>id.includes('@')),seasons:styles.SEASONS,
+ same:summer===JSON.stringify(ops('plan')),differs:summer!==JSON.stringify(winter),
+ ice:winter.some(o=>o.fill===snow.ice),
+ lighter:[light(snow.land)>light(base.land),light(snow.materials.tile.base)>light(base.materials.tile.base)],
+ autumn:fall.tree!==base.tree,survey:styles.withSeason('survey','winter'),round:styles.seasonOf(styles.withSeason('old-map','winter')),
+ summerId:styles.withSeason('plan','summer')});
+""")
+    assert not result['ids'] and result['seasons'] == ['spring', 'summer', 'autumn', 'winter']
+    assert result['same'] and result['differs']
+    assert result['ice'], 'the lake beside the town is frozen in winter'
+    assert result['lighter'] == [True, True]
+    assert result['autumn']
+    assert result['survey'] == 'survey' and result['round'] == ['old-map', 'winter'] and result['summerId'] == 'plan'
