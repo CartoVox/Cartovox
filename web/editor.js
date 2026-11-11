@@ -167,6 +167,9 @@ class MapEditor {
     // Mirror: each finished stroke painted again, reflected across the
     // equator or a meridian, kept with it as one undo step.
     this.brushMirror = 'off';
+    // Steady hand (Photoshop's stroke smoothing): the share of the way the
+    // painted point stays behind the pointer at each sample; 0 is off.
+    this.brushSteady = 0;
     this.mirrorMeridian = 0;
     // How a brush is drawn: freehand, a straight line, or a filled polygon.
     this.strokeShape = 'freehand';
@@ -667,6 +670,10 @@ class MapEditor {
       }
       const chip = event.target?.closest?.('[data-preset]');
       if (chip) this.applyBrushPreset(Number(chip.dataset.preset));
+    });
+    this.listen(document.getElementById('editor-steady-select'), 'change', event => {
+      const value = Number(event.target.value);
+      this.brushSteady = Number.isFinite(value) ? Math.max(0, Math.min(0.9, value)) : 0;
     });
     this.listen(document.getElementById('editor-mirror-select'),
       'change', event => this.setBrushMirror(String(event.target.value || 'off')));
@@ -1290,6 +1297,7 @@ class MapEditor {
     if (profile.kind === 'paint') {
       controls.add('stroke-shape');
       controls.add('mirror');
+      controls.add('steady');
       controls.add('presets');
       this.renderBrushPresets();
     }
@@ -1930,6 +1938,7 @@ class MapEditor {
     this.gesture = {
       tool, phase: 'paint', last: null, count: 0, truncated: false,
       lastPoint: point, lastEvent: event,
+      steady: { lat: point.lat, lon: point.lon },
     };
     this.addPaintNode(event, point, true);
     this.layoutLive();
@@ -3387,6 +3396,27 @@ class MapEditor {
     status.textContent = text;
   }
 
+  /* Steady hand: the painted point follows the pointer on a leash, a
+     share of the way behind at each sample, so a tremor is smoothed out of
+     the line; the release paints on to where the hand stopped
+     (finishPaintStroke), as Photoshop's catch-up does. */
+  steadyPoint(gesture, point) {
+    const keep = this.brushSteady;
+    const held = gesture.steady;
+    if (!(keep > 0) || !held) {
+      gesture.steady = { lat: point.lat, lon: point.lon };
+      return point;
+    }
+    // The short way round the seam.
+    const dlon = ((point.lon - held.lon + 540) % 360) - 180;
+    const lon = held.lon + dlon * (1 - keep);
+    gesture.steady = {
+      lat: held.lat + (point.lat - held.lat) * (1 - keep),
+      lon: ((lon + 540) % 360) - 180,
+    };
+    return gesture.steady;
+  }
+
   addPaintNodeForce(gesture, event, point) {
     this.gesture = gesture;
     this.addPaintNode(event, point, true);
@@ -3991,7 +4021,9 @@ class MapEditor {
         const point = this.mapCoordinate(sample, true);
         if (point) {
           this.pointerCoordinate = point;
-          this.addPaintNode(sample, point);
+          this.addPaintNode(sample, this.steadyPoint(gesture, point));
+          // The hand's own last place, where the stroke ends on release.
+          gesture.lastPoint = point;
         }
       }
       this.scheduleBrushCursor();

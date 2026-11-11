@@ -1195,6 +1195,7 @@
     "id:editor-settlement-name": "input",
     "id:editor-settlement-tier": "select",
     "id:editor-show-landmarks": "input",
+    "id:editor-steady-select": "select",
     "id:editor-step-slider": "input",
     "id:editor-strength-slider": "input",
     "id:editor-stroke-shape": "select",

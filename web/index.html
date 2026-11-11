@@ -3354,6 +3354,14 @@
                           <input type="checkbox" id="editor-keep-coast"> <span data-i18n="Keep the coastline">Keep the coastline</span>
                         </label>
                       </fieldset>
+                      <label class="slider" data-sculpt-control="steady" hidden>
+                        <span title="The brush trails the pointer on a short leash, so a shaky hand still paints a smooth line; the stroke still ends where you let go" data-i18n="Steady hand" data-i18n-attrs="title">Steady hand</span>
+                        <select id="editor-steady-select">
+                          <option value="0" data-i18n="Off">Off</option>
+                          <option value="0.55" data-i18n="Light">Light</option>
+                          <option value="0.8" data-i18n="Strong">Strong</option>
+                        </select>
+                      </label>
                       <label class="slider" data-sculpt-control="mirror" hidden>
                         <span title="Paint every stroke a second time, reflected across a line on the globe, as one edit" data-i18n="Mirror" data-i18n-attrs="title">Mirror</span>
                         <select id="editor-mirror-select">
