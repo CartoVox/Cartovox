@@ -140,7 +140,7 @@
         const casing = drawn >= paths.length - rivers.length && drawn < paths.length;
         drawn += 1;
         element.setAttribute('stroke', casing ? '#244354' : path.colour);
-        element.setAttribute('stroke-opacity', casing ? '0.65' : '1');
+        element.setAttribute('stroke-opacity', casing ? '0.65' : String(Number.isFinite(path.opacity) ? path.opacity : 1));
         const width = Math.min(4, Math.max(0.35, Number(path.width) || 0.7) + (casing ? 0.65 : 0));
         element.dataset.inkWidth = width;
         // SVG's vector-effect handles the viewBox. The map container's CSS

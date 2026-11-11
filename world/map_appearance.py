@@ -52,6 +52,12 @@ SHALLOWS = {
              "floor_m": 2000.0, "relief": 0.35},
     "flat": {"label": "Flat sea", "note": "Every sea one colour: no shelf, no depth.",
              "floor_m": None, "relief": 0.0},
+    # The hand-drawn chart's water lines: soft shallows, and lines that
+    # follow every coast out to sea, each fainter than the last (the World
+    # map's relief tiles, world/map_tiles._ripples).
+    "ripples": {"label": "Ripple lines",
+                "note": "Soft shallows, with lines that follow every coast out to sea, as on a hand-drawn chart.",
+                "floor_m": 2000.0, "relief": 0.35, "ripples": 4},
 }
 DEFAULT_SHALLOWS = "glow"
 #: The depth whose colour a flat sea takes.
@@ -79,6 +85,11 @@ def sea_colour_depth(elevation, shallows=DEFAULT_SHALLOWS):
     if floor is None:
         return np.full_like(depth, FLAT_SEA_DEPTH_M)
     return np.minimum(depth, -floor) if floor else depth
+
+
+def coast_ripples(shallows=DEFAULT_SHALLOWS) -> int:
+    """How many water lines follow each coast out to sea (0 for none)."""
+    return int(SHALLOWS[normalise_shallows(shallows)].get("ripples") or 0)
 
 
 def sea_relief_shading(shallows=DEFAULT_SHALLOWS) -> float:

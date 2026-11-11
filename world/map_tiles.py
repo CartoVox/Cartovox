@@ -47,7 +47,8 @@ BLEED = 2
 #: 10: meanders as long as the river is wide (world/river_course.py).
 #: 11: a river through a hidden lake runs on to the lake drawn below it.
 #: 12: the sea's colour read from its floor softened by SEA_SOFTENING_CELLS.
-VERSION = 12
+#: 13: ripple lines along the coast (Shallows: Ripple lines).
+VERSION = 13
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -79,6 +80,13 @@ SIDE_REACH_CELLS = 3
 #: the cells as they are, a shallow sea's edge was a staircase of pale
 #: squares at the whole world's fit. The saved bathymetry is unchanged.
 SEA_SOFTENING_CELLS = 0.8
+#: Ripple lines (Shallows: Ripple lines): tile pixels between one line and
+#: the next out from the coast, the first line's opacity, and how much each
+#: further line keeps of the one before. A tile is drawn at one to two of
+#: its pixels a screen pixel, so the spacing holds on screen at every zoom.
+RIPPLE_SPACING_PX = 4.5
+RIPPLE_OPACITY = 0.55
+RIPPLE_FADE = 0.62
 #: An author's drawn edge is the coast within this many cells of it.
 DRAWN_EDGE_BAND_CELLS = 1.5
 #: Drawn shapes considered per world; more fall back to the smoothed sign.
@@ -666,6 +674,63 @@ def _path(points: np.ndarray) -> str:
                     for i, (x, y) in enumerate(points))
 
 
+def _padded_shore(source, bounds: dict, pad: int, projection: str) -> tuple:
+    """The coast's sign over the tile and ``pad`` pixels round it, and where
+    the projection holds the sphere: the same sampling the tile's own coast
+    is drawn from, carried far enough out for lines a few pixels offshore to
+    meet their neighbours' at the seams."""
+    from .render_studio import sample_continuous
+    size = TILE_SIZE + 2 * pad
+    if projection == 'equirectangular':
+        scale = bounds["width"] / source.columns
+        box = ((bounds["x"] - pad) / scale, (bounds["y"] - pad) / scale,
+               (bounds["x"] + TILE_SIZE + pad) / scale, (bounds["y"] + TILE_SIZE + pad) / scale)
+        return sample_continuous(source.coast_sign, box, (size, size)), np.ones((size, size), dtype=bool)
+    from .presentation import inverse_fraction
+    fx = (bounds['x'] - pad + np.arange(size) + .5) / bounds['width']
+    fy = (bounds['y'] - pad + np.arange(size) + .5) / bounds['height']
+    longitude, latitude, valid = inverse_fraction(projection, fx[None, :], fy[:, None])
+    valid = valid & (fx[None, :] >= 0) & (fx[None, :] <= 1) & (fy[:, None] >= 0) & (fy[:, None] <= 1)
+    sx = (longitude + 180) / 360 * source.columns - .5
+    sy = (90 - latitude) / 180 * source.rows - .5
+    shore = _sample_points(source.coast_sign, sx, sy)
+    return np.where(valid, shore, -1.0), valid
+
+
+def _ripples(source, bounds: dict, halo: int, projection: str, lines: int, colour: str) -> list:
+    """Water lines along every coast of a tile, out to sea: each the same
+    distance in pixels from the last, each fainter. Distances are measured
+    on the tile's own drawn coast, so the lines run with it at every zoom."""
+    import cv2
+    reach = int(math.ceil(RIPPLE_SPACING_PX * (lines + 1))) + 4
+    pad = halo + reach
+    shore, valid = _padded_shore(source, bounds, pad, projection)
+    land = shore > 0
+    if not land.any() or land.all():
+        return []
+    # Pixels from the coast, read off the sign's crossing to a fraction of a
+    # pixel near it and smoothed, so the lines are curves, not staircases.
+    distance = cv2.distanceTransform((~land).astype(np.uint8), cv2.DIST_L2,
+                                     cv2.DIST_MASK_PRECISE).astype(np.float32)
+    distance = cv2.GaussianBlur(distance, (0, 0), 1.0)
+    distance = np.where(land, -1.0, distance)
+    field = np.ma.array(distance, mask=~valid)
+    out = []
+    for k in range(1, lines + 1):
+        level = RIPPLE_SPACING_PX * k
+        if not (field.min() < level < field.max()):
+            continue
+        opacity = round(RIPPLE_OPACITY * RIPPLE_FADE ** (k - 1), 3)
+        for points in _contours(field, level):
+            points = points + 0.5 - pad
+            if (points[:, 0].max() < -8 or points[:, 0].min() > TILE_SIZE + 8
+                    or points[:, 1].max() < -8 or points[:, 1].min() > TILE_SIZE + 8):
+                continue
+            out.append({"d": _path(points), "colour": colour, "width": 0.7,
+                        "opacity": opacity, "kind": "ripples"})
+    return out
+
+
 def _draw(source, view: str, bounds: dict, options: dict):
     from .render_studio import sample_continuous, sample_categorical, sample_mask
     from .render import render_relief
@@ -821,6 +886,13 @@ def _draw(source, view: str, bounds: dict, options: dict):
                 points = points + 0.5 - halo
                 paths.append({"d": _path(points), "colour": colour,
                               "width": weight, "kind": kind})
+    if view == "relief" and not satellite_look:
+        from .map_appearance import coast_ripples
+        lines = coast_ripples(shallows)
+        if lines:
+            ink = ramp(np.array(-6000.0), ramp_stops(style)[1])
+            ink = "#{:02x}{:02x}{:02x}".format(*np.clip(ink * 0.6, 0, 255).astype(int))
+            paths.extend(_ripples(source, bounds, halo, projection, lines, ink))
     if projection != 'equirectangular' and options['rivers']:
         low = np.array((bounds['x'] - 8, bounds['y'] - 8)) / (bounds['width'], bounds['height'])
         high = np.array((bounds['x'] + TILE_SIZE + 8, bounds['y'] + TILE_SIZE + 8)) / (bounds['width'], bounds['height'])

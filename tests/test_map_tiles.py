@@ -495,3 +495,24 @@ def test_a_drawn_coast_is_the_line_the_author_drew(drawn_world):
     assert sea_near.any() and sea_far.any()
     near, far = image[sea_near].mean(axis=0), image[sea_far].mean(axis=0)
     assert np.abs(near - far).max() < 12
+
+
+
+@pytest.mark.parametrize("projection", ["equirectangular", "equal-earth"])
+def test_ripple_lines_follow_the_coast_out_to_sea_each_fainter(world, projection):
+    """Shallows: Ripple lines. Water lines run offshore, at a fixed pixel
+    spacing from the tile's own drawn coast, each fainter than the last;
+    every other look draws none."""
+    def paths():
+        out = []
+        for x in range(4):
+            out += json.loads(map_tiles.render_tile(str(world), "relief", 1, x, 0, geography=True,
+                                                    projection=projection).read_text())["paths"]
+        return out
+    assert not any(p["kind"] == "ripples" for p in paths())
+    (world / "presentation.json").write_text('{"shallows":"ripples"}')
+    ripples = [p for p in paths() if p["kind"] == "ripples"]
+    assert ripples
+    opacities = sorted({p["opacity"] for p in ripples}, reverse=True)
+    assert len(opacities) >= 2 and opacities[0] == map_tiles.RIPPLE_OPACITY
+    assert all(a > b for a, b in zip(opacities, opacities[1:]))
