@@ -139,6 +139,24 @@ body[data-manuscript-dim] .ProseMirror > :not(.ms-dim) { opacity: 1; }
 .ms-idea-new { display: grid; gap: var(--space-1); justify-items: start; margin-top: var(--space-2); }
 .ms-idea-new textarea, .ms-idea textarea { width: 100%; resize: vertical; font: inherit; font-size: var(--text-sm); line-height: 1.45; }
 .ms-idea textarea { margin: 0 0 var(--space-1); }
+/* Research: the book's shelf in the Draft tab, and the item open beside the
+   chapter (web/manuscript-research.js). */
+.ms-research-add { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.ms-research-item { display: grid; gap: var(--space-1); }
+.ms-research-item.active { border-color: var(--accent); }
+.ms-research-open { display: grid; gap: 2px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.ms-research-open strong, .ms-research-open small { overflow-wrap: anywhere; }
+.ms-research-open small { color: var(--ink-3); font-size: var(--text-xs); }
+.ms-research-tools { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.manuscript-research-viewer { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.manuscript-research-viewer.hidden { display: none; }
+.ms-research-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); }
+.ms-research-head strong { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+.ms-research-head small { color: var(--ink-3); font-size: var(--text-xs); }
+.ms-research-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--space-3); }
+.ms-research-picture { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.ms-research-pdf { width: 100%; height: 100%; min-height: 60vh; border: 0; background: var(--bg-raised); }
+.ms-research-clipping { width: 100%; height: 100%; min-height: 50vh; resize: none; font: inherit; line-height: 1.5; }
 
 /* Full screen: the writing alone over the whole window, the app's bars and
    the toolbar under it. The corner button is the way out besides Escape. */

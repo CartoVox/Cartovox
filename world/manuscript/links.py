@@ -14,10 +14,12 @@ from .storage import _book_dir, _load_manifest, _read_text
 
 
 MAX_LINK_TARGETS = 6000
+#: Research shelf files a link may name besides its Markdown clippings.
+_RESEARCH_FILES = frozenset((".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf"))
 _KIND_LABELS = {
     "characters": "Character", "realms": "Realm", "cities": "City", "cultures": "Culture",
     "religions": "Religion", "places_of_power": "Place of power",
-    "lands": "Natural region", "geography": "Geography", "novels": "Chapter",
+    "lands": "Natural region", "geography": "Geography", "novels": "Chapter", "research": "Research",
 }
 
 
@@ -68,9 +70,15 @@ def list_link_targets(world_dir: str, *, strict: bool = False) -> dict[str, Any]
         if parts and parts[0] == "_generated":
             parts = parts[1:]
         kind = parts[0] if parts else ""
+        # A book's research shelf (research.py): its pictures and PDFs are
+        # linked by title as its clippings are.
+        research = len(parts) == 3 and parts[0] == "novels" and parts[2] == "research"
+        if research:
+            kind = "research"
         for entry in entries:
             name = entry.name
-            if not name.lower().endswith(".md") or name.startswith(".") or entry.is_dir():
+            shelved = research and os.path.splitext(name)[1].lower() in _RESEARCH_FILES
+            if not (name.lower().endswith(".md") or shelved) or name.startswith(".") or entry.is_dir():
                 continue
             full = entry.path
             if entry.is_symlink():
@@ -79,7 +87,7 @@ def list_link_targets(world_dir: str, *, strict: bool = False) -> dict[str, Any]
                 if not full.startswith(codex + os.sep):
                     continue
             rows.append({
-                "title": name[:-3],
+                "title": os.path.splitext(name)[0],
                 "path": os.path.relpath(full, root).replace(os.sep, "/"),
                 "kind": kind,
                 "label": _KIND_LABELS.get(kind, kind.replace("_", " ").title() if kind else "Page"),

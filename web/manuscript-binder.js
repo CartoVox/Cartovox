@@ -178,11 +178,11 @@
       });
     }
 
-    /* The files of a Scrivener project the import reads: its binder, and
-       each document's text, synopsis and notes in either layout (the same
-       list as world/scrivener_project.py). Media, snapshots and search
-       indexes stay on the author's disk. */
-    const SCRIVENER_PART = /(?:^|\/)(?:[^/]+\.scrivx|Files\/Data\/[^/]+\/(?:content\.rtf|synopsis\.txt|notes\.rtf)|Files\/Docs\/\d+(?:\.rtf|_synopsis\.txt|_notes\.rtf))$/i;
+    /* The files of a Scrivener project the import reads: its binder, each
+       document's text, synopsis and notes in either layout, and pictures and
+       PDFs for the research shelf (the same list as world/scrivener_project.py).
+       Other media, snapshots and search indexes stay on the author's disk. */
+    const SCRIVENER_PART = /(?:^|\/)(?:[^/]+\.scrivx|Files\/Data\/[^/]+\/(?:content\.rtf|synopsis\.txt|notes\.rtf)|Files\/Docs\/\d+(?:\.rtf|_synopsis\.txt|_notes\.rtf)|Files\/Data\/[^/]+\/content\.(?:png|jpe?g|gif|webp|pdf)|Files\/Docs\/\d+\.(?:png|jpe?g|gif|webp|pdf))$/i;
 
     function scrivenerProject(files) {
       const all = Array.from(files || []);

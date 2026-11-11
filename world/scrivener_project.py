@@ -20,9 +20,11 @@ Two layouts exist. Scrivener 3 (macOS and Windows) names documents by UUID
 under ``Files/Data/<uuid>/content.rtf``; Scrivener 2 and Scrivener 1 for
 Windows number them under ``Files/Docs/<id>.rtf``. Both are read.
 
-Only the Draft (the "Manuscript" folder) becomes the book. Research and Trash
-stay behind, and a document the author has excluded from compile is left out,
-as Scrivener's own compile would leave it out.
+Only the Draft (the "Manuscript" folder) becomes the book's chapters, and a
+document the author has excluded from compile is left out, as Scrivener's own
+compile would leave it out. The Research folder becomes the book's research
+shelf (world/manuscript/research.py): its text documents as clippings, its
+pictures and PDFs as they are. Trash stays behind.
 """
 
 from __future__ import annotations
@@ -50,8 +52,14 @@ _SCRIVX = re.compile(r"\.scrivx$", re.IGNORECASE)
 _WANTED = re.compile(
     r"(?:^|/)(?:[^/]+\.scrivx"
     r"|Files/Data/[^/]+/(?:content\.rtf|synopsis\.txt|notes\.rtf)"
-    r"|Files/Docs/\d+(?:\.rtf|_synopsis\.txt|_notes\.rtf))$",
+    r"|Files/Docs/\d+(?:\.rtf|_synopsis\.txt|_notes\.rtf)"
+    # A Research folder's pictures and PDFs, for the book's research shelf.
+    r"|Files/Data/[^/]+/content\.(?:png|jpe?g|gif|webp|pdf)"
+    r"|Files/Docs/\d+\.(?:png|jpe?g|gif|webp|pdf))$",
     re.IGNORECASE)
+#: The research a project may bring, as the shelf holds at most.
+MAX_RESEARCH_ITEMS = 200
+_RESEARCH_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf")
 # Inline annotations are the author's notes to themselves inside the prose;
 # they are not the book.
 _INLINE_ANNOTATION = re.compile(r"\{\\Scrv_annot.*?\\end_Scrv_annot\s*\}", re.DOTALL)
@@ -293,6 +301,50 @@ def _chapter(item: _Item, number: int, documents: _Documents,
         "notes": documents.notes(item.key),
         "scenes": scenes,
     }
+
+
+def read_research(files: Mapping[str, bytes], *,
+                  rtf_to_markdown: Callable[[bytes], str]) -> list[dict[str, Any]]:
+    """The Research folder's items in binder order: ``{title, text}`` for a
+    text document, ``{title, name, data}`` (base64) for a picture or PDF.
+    Anything else in it (a web archive, a movie) is left behind."""
+    import base64
+    binders = sorted((path for path in files if _SCRIVX.search(path)),
+                     key=lambda path: path.count("/"))
+    if not binders:
+        return []
+    try:
+        root = ET.fromstring(files[binders[0]])
+    except ET.ParseError:
+        return []
+    folder = next((node for node in root.findall("Binder/BinderItem")
+                   if node.get("Type") == "ResearchFolder"), None)
+    if folder is None:
+        return []
+    documents = _Documents(files, rtf_to_markdown)
+    lowered = {path.lower(): data for path, data in files.items()}
+    out: list[dict[str, Any]] = []
+
+    def visit(item: _Item) -> None:
+        for child in item.children:
+            if len(out) >= MAX_RESEARCH_ITEMS:
+                return
+            title = child.title or "Research"
+            text = documents.text(child.key) if child.kind == "Text" else ""
+            if text:
+                out.append({"title": title, "text": text})
+            else:
+                for extension in _RESEARCH_EXTENSIONS:
+                    data = (lowered.get(f"files/data/{child.key}/content{extension}".lower())
+                            or lowered.get(f"files/docs/{child.key}{extension}".lower()))
+                    if data:
+                        out.append({"title": title, "name": f"{title}{extension}",
+                                    "data": base64.b64encode(data).decode("ascii")})
+                        break
+            visit(child)
+
+    visit(_item(folder))
+    return out
 
 
 def read_project(files: Mapping[str, bytes], *,

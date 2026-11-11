@@ -1669,13 +1669,18 @@ def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, An
         raise ValueError(f"{source.title()} import accepts {accepted}")
     stem = _safe_stem(original_name)
     transfer = None
+    research: list[dict[str, Any]] = []
     if extension == ".zip":
         # A Scrivener project: its binder already says where every chapter
         # begins, so nothing is guessed from headings.
         stem = _safe_stem(re.sub(r"\.scriv$", "", Path(original_name).stem, flags=re.I))
         from .manuscript.transfer import read_transfer
         transfer = read_transfer(raw)
-        sections = transfer['sections'] if transfer else scrivener_sections(scrivener_project.files_from_zip(raw))
+        project = None if transfer else scrivener_project.files_from_zip(raw)
+        sections = transfer['sections'] if transfer else scrivener_sections(project)
+        # The project's Research folder, for the book's research shelf.
+        research = [] if transfer else scrivener_project.read_research(
+            project, rtf_to_markdown=lambda raw: _portable_markdown(_rtf_to_markdown(raw)))
         markdown = "\n\n".join(
             f"# {section['title']}\n\n{_without_scene_markers(section['markdown'])}"
             for section in sections).strip()
@@ -1693,6 +1698,7 @@ def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, An
         "markdown": markdown,
         "sections": sections,
         **({'world_reference':transfer['world_reference']} if transfer else {}),
+        **({"research": research} if extension == ".zip" and research else {}),
     }
 
 

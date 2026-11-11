@@ -124,6 +124,7 @@
         return holder.slot.chapter;
       }
       if (bookId !== view.bookId || !activePane().slot.chapter) return openChapter(bookId, chapterId);
+      hub.closeResearch?.();
       const target = otherPane();
       const slot = target.slot;
       if (slot.chapter && !await hub.flushSlot(slot)) return null;
@@ -207,9 +208,11 @@
        every chapter but the other pane's, which is how the same chapter
        never opens twice. */
     function renderPaneHeads() {
-      const split = isSplit();
+      // A research item open beside the chapter splits the desk too
+      // (manuscript-research.js); the beside pane stays for a chapter.
+      const split = isSplit() || Boolean(hub.researchOpen?.());
       const beside = el(panes.beside.ids.pane);
-      if (beside) beside.classList?.toggle?.('hidden', !split);
+      if (beside) beside.classList?.toggle?.('hidden', !isSplit());
       const mainPane = el(panes.main.ids.pane);
       mainPane?.parentNode?.classList?.toggle?.('is-split', split);
       el(ids.main)?.classList?.toggle?.('manuscript-split', split);

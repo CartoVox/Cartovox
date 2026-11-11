@@ -328,6 +328,10 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
                 create_book(world_dir, manuscript_book)
             book = create_chapters(
                 world_dir, manuscript_book, chapter_specs, after=body.get("after"))
+            if prepared.get("research"):
+                # A Scrivener project's Research folder goes on the book's shelf.
+                from world.manuscript.research import shelve_research
+                payload["research"] = shelve_research(world_dir, manuscript_book, prepared["research"])
             chapters = [
                 next(row for row in book["chapters"]
                      if row["file"].casefold() == title.casefold())

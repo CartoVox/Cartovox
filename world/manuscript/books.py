@@ -1316,6 +1316,18 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
     elif action == "reply_note":
         result = {"notes": reply_to_annotation(world_dir, book, chapter, command.get("note"), command.get("text"),
                                                by=command.get("by"), remove=command.get("remove"))}
+    elif action in ("add_research", "rename_research", "set_clipping", "delete_research"):
+        from . import research
+        if action == "add_research":
+            result = {"research": research.add_research(
+                world_dir, book, command.get("title"), name=command.get("name"),
+                data=command.get("data"), text=command.get("text"))}
+        elif action == "rename_research":
+            result = {"research": research.rename_research(world_dir, book, command.get("file"), command.get("title"))}
+        elif action == "set_clipping":
+            result = {"research": research.set_clipping(world_dir, book, command.get("file"), command.get("text"))}
+        else:
+            result = {"research": research.delete_research(world_dir, book, command.get("file"))}
     elif action == "set_goal":
         result = {"book": set_goal(
             world_dir, book, command.get("daily_words"),

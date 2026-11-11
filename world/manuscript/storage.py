@@ -647,6 +647,7 @@ def _chapter_summary(book_dir: str, row: dict[str, Any]) -> dict[str, Any]:
 
 def _book_summary(book_dir: str) -> dict[str, Any]:
     from .drafting import list_darlings
+    from .research import list_research
     manifest = _load_manifest(book_dir)
     chapters = [_chapter_summary(book_dir, row) for row in manifest["chapters"]]
     return {
@@ -664,6 +665,8 @@ def _book_summary(book_dir: str) -> dict[str, Any]:
         # The built-in export presets and the author's own (presets.py).
         "export_presets": preset_rows(manifest),
         "darlings": list_darlings(book_dir),
+        # The book's research shelf: pictures, PDFs and clippings (research.py).
+        "research": list_research(book_dir),
         "chapters": chapters,
         "words": sum(row["words"] for row in chapters),
         "target_words": sum(row["target_words"] for row in chapters),

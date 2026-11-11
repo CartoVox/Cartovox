@@ -22276,3 +22276,26 @@ Payoff: {thread}	Auflösung: {thread}	Résolution : {thread}	Resolución: {threa
 Setup: {thread}	Andeutung: {thread}	Amorce : {thread}	Planteamiento: {thread}	Preparação: {thread}	Zapowiedź: {thread}
 Setup and payoff	Andeutung und Auflösung	Amorce et résolution	Planteamiento y resolución	Preparação e resolução	Zapowiedź i spełnienie
 Setup and payoff threads	Fäden aus Andeutung und Auflösung	Fils d’amorce et de résolution	Hilos de planteamiento y resolución	Fios de preparação e resolução	Wątki zapowiedzi i spełnienia
+Research	Recherche	Documentation	Investigación	Pesquisa	Materiały
+＋ File	＋ Datei	＋ Fichier	＋ Archivo	＋ Ficheiro	＋ Plik
+＋ Clipping	＋ Ausschnitt	＋ Extrait	＋ Recorte	＋ Recorte	＋ Wycinek
+Pictures, PDFs and clippings for this book. Open one beside the chapter, or link it with [[its title]]. Research never appears in exports.	Bilder, PDFs und Ausschnitte für dieses Buch. Öffne eines neben dem Kapitel oder verlinke es mit [[seinem Titel]]. Recherche erscheint nie in Exporten.	Images, PDF et extraits pour ce livre. Ouvrez-en un à côté du chapitre, ou liez-le avec [[son titre]]. La documentation n’apparaît jamais dans les exports.	Imágenes, PDF y recortes para este libro. Abre uno junto al capítulo o enlázalo con [[su título]]. La investigación nunca aparece en las exportaciones.	Imagens, PDF e recortes para este livro. Abra um ao lado do capítulo ou ligue-o com [[o seu título]]. A pesquisa nunca aparece nas exportações.	Obrazy, pliki PDF i wycinki do tej książki. Otwórz jeden obok rozdziału albo połącz go przez [[jego tytuł]]. Materiały nigdy nie trafiają do eksportu.
+Add research files	Recherchedateien hinzufügen	Ajouter des fichiers de documentation	Añadir archivos de investigación	Adicionar ficheiros de pesquisa	Dodaj pliki materiałów
+PDF	PDF	PDF	PDF	PDF	PDF
+Clipping	Ausschnitt	Extrait	Recorte	Recorte	Wycinek
+No research yet. Add a picture, a PDF or a clipping.	Noch keine Recherche. Füge ein Bild, ein PDF oder einen Ausschnitt hinzu.	Aucune documentation pour l’instant. Ajoutez une image, un PDF ou un extrait.	Aún no hay investigación. Añade una imagen, un PDF o un recorte.	Ainda não há pesquisa. Adicione uma imagem, um PDF ou um recorte.	Brak materiałów. Dodaj obraz, PDF albo wycinek.
+Research beside the chapter	Recherche neben dem Kapitel	Documentation à côté du chapitre	Investigación junto al capítulo	Pesquisa ao lado do capítulo	Materiały obok rozdziału
+Clipping text	Text des Ausschnitts	Texte de l’extrait	Texto del recorte	Texto do recorte	Tekst wycinka
+Close research	Recherche schließen	Fermer la documentation	Cerrar la investigación	Fechar a pesquisa	Zamknij materiały
+This browser cannot read local files.	Dieser Browser kann keine lokalen Dateien lesen.	Ce navigateur ne peut pas lire les fichiers locaux.	Este navegador no puede leer archivos locales.	Este navegador não consegue ler ficheiros locais.	Ta przeglądarka nie może czytać plików lokalnych.
+The file could not be read.	Die Datei konnte nicht gelesen werden.	Le fichier n’a pas pu être lu.	No se pudo leer el archivo.	Não foi possível ler o ficheiro.	Nie udało się odczytać pliku.
+Research not added	Recherche nicht hinzugefügt	Documentation non ajoutée	Investigación no añadida	Pesquisa não adicionada	Nie dodano materiału
+{name} is larger than 8 MiB.	{name} ist größer als 8 MiB.	{name} dépasse 8 Mio.	{name} supera los 8 MiB.	{name} tem mais de 8 MiB.	{name} ma więcej niż 8 MiB.
+Research added	Recherche hinzugefügt	Documentation ajoutée	Investigación añadida	Pesquisa adicionada	Dodano materiał
+{title} is on the book’s research shelf.	{title} liegt im Recherche-Regal des Buchs.	{title} est sur l’étagère de documentation du livre.	{title} está en la estantería de investigación del libro.	{title} está na estante de pesquisa do livro.	{title} jest na półce materiałów książki.
+New clipping	Neuer Ausschnitt	Nouvel extrait	Nuevo recorte	Novo recorte	Nowy wycinek
+A passage, notes or a quotation	Eine Passage, Notizen oder ein Zitat	Un passage, des notes ou une citation	Un pasaje, notas o una cita	Uma passagem, notas ou uma citação	Fragment, notatki albo cytat
+Add clipping	Ausschnitt hinzufügen	Ajouter l’extrait	Añadir recorte	Adicionar recorte	Dodaj wycinek
+Rename research	Recherche umbenennen	Renommer la documentation	Renombrar investigación	Mudar o nome da pesquisa	Zmień nazwę materiału
+Remove {title}?	{title} entfernen?	Retirer {title} ?	¿Quitar {title}?	Remover {title}?	Usunąć {title}?
+The file is taken off the shelf and deleted from the book’s folder. Links to it in the chapters stay, unresolved.	Die Datei wird aus dem Regal genommen und aus dem Ordner des Buchs gelöscht. Links darauf in den Kapiteln bleiben, ohne Ziel.	Le fichier est retiré de l’étagère et supprimé du dossier du livre. Les liens vers lui dans les chapitres restent, sans cible.	El archivo se retira de la estantería y se borra de la carpeta del libro. Los enlaces a él en los capítulos se quedan, sin destino.	O ficheiro sai da estante e é apagado da pasta do livro. As ligações para ele nos capítulos ficam, sem destino.	Plik zostaje zdjęty z półki i usunięty z folderu książki. Odnośniki do niego w rozdziałach zostają, bez celu.

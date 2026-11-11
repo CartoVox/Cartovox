@@ -67,6 +67,7 @@
       const [targets, gazetteer] = await Promise.all([loadLinkTargets(), loadGazetteer()]);
       if (sequence !== sideSequence) return null;
       const row = resolveLinkTarget(targets, target);
+      if (row?.kind === 'research' && hub.openResearch?.(row.path)) return null;
       const entryId = gazetteerIdFor(gazetteer, row ? row.title : target);
       if (entryId) {
         await openGazetteerEntry(entryId, { pagePath: row ? row.path : '', sequence, focus: !reveal });
