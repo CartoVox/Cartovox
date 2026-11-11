@@ -6,7 +6,7 @@
  * different from that one" actually comes from: lot size, coverage, setback, building
  * forms and whether frontages align at all.
  */
-import {area, centroid, orientedBox, insetVariable, segmentIntersect, dist, sub, dot, unit, bbox, lerp, pointInRing} from './cartovox-settlement-geom.js';
+import {area, centroid, orientedBox, insetVariable, segmentIntersect, dist, sub, dot, unit, bbox, lerp, pointInRing, clipByLine} from './cartovox-settlement-geom.js';
 import {extractFaces} from './cartovox-settlement-faces.js';
 import {vary, qid} from './cartovox-settlement-rng.js';
 import {CLASS} from './cartovox-settlement-graph.js';
@@ -52,6 +52,15 @@ export const WARDS={
  shambles:  {lot:90,   sigma:.22, coverage:.74, setback:0,  strategy:'comb', forms:['rect'],             align:true,  jitter:.15, terrace:true},
  guild:     {lot:650,  sigma:.2,  coverage:.48, setback:2,  strategy:'obb',  forms:['rect'],             align:true,  jitter:0},
 };
+
+/**
+ * How a market town's high street blocks are cut and built (a block's `burgage`): its
+ * town houses on burgage plots, narrow strips (`width` metres of frontage) running back
+ * from the street to the lane behind, a house wall to wall across the front of each and
+ * its yard and long garden behind. Built round every street as a city's blocks are, a
+ * town of three thousand was a grid of courtyard blocks.
+ */
+export const BURGAGE={...WARDS.townhouse,lot:420,sigma:.22,coverage:.22,setback:0,strategy:'strips',jitter:.1,width:8};
 
 /** The trades a town keeps to their own quarters, each where its work had to be: tanners
     and dyers downstream on the river, smiths and wheelwrights by the gates, the butchers'
@@ -318,6 +327,35 @@ export function buildBlocks(graph,faces,options={}){
  return {blocks,dropped};
 }
 
+/** Towns up to this size are market towns: their high streets are lined with burgage plots. */
+export const BURGAGE_TOWN_MAX=8000;
+const BURGAGE_MIN_DEPTH_M=40;
+/* The streets a town's high streets are: its main streets (a harbour's is the street
+   behind its quay) and the spokes that carry its roads in to the market (a ring plan
+   has no main street of its own). */
+const HIGH_STREETS=new Set(['main','spoke','approach','bridge-street']);
+/* The high street a block fronts, as {front: the index of its longest edge on it, depth:
+   how far the block runs back from it}, or null when it fronts none, or two (a corner
+   block between two high streets is built round both, not cut in strips from one with
+   the other left blank). */
+function burgageFront(block){
+ const ring=block.ring,n=ring.length;
+ const high=k=>{const street=block.streets[k];return !!street&&street.cls>=CLASS.TOWN&&(HIGH_STREETS.has(street.role)||street.cls>=CLASS.MAIN&&street.role!=='quay');};
+ let best=null,runs=0;
+ for(let k=0;k<n;k++){
+  if(!high(k))continue;
+  // One street's run along the block may be several edges of it.
+  if(!high((k+n-1)%n))runs++;
+  const a=ring[k],length=dist(a,ring[(k+1)%n]);
+  if(!best||length>best.length)best={front:k,length};
+ }
+ if(runs!==1||best.length<30)return null;
+ const a=ring[best.front],u=unit(sub(ring[(best.front+1)%n],a)),v=[-u[1],u[0]];
+ let depth=0;
+ for(const p of ring)depth=Math.max(depth,Math.abs(dot(sub(p,a),v)));
+ return {front:best.front,depth};
+}
+
 /**
  * Assign wards. Priority with quotas, then a majority smoothing pass so districts are
  * contiguous rather than salt-and-pepper.
@@ -350,9 +388,12 @@ export function assignWards(blocks,context={}){
  }
  // A village's green is a block of a fair size by its middle, not a sliver at a
  // junction: a small one in the middle left the big block beside it a churchyard.
+ // So is a market town's market place: a coastal town of 3,500 had its market on a
+ // 20 m square at a junction.
+ const floor=village?median*.8:population<=BURGAGE_TOWN_MAX&&context.burgage!==false?Math.min(median*.8,1200+.4*population):120;
  for(const b of byCore){
   if(opened>=openCount)break;
-  if(b.area<(village?median*.8:120))continue;
+  if(b.area<floor)continue;
   b.ward=village?'green':'market';opened++;
  }
  if(!opened&&openCount)for(const b of byCore)if(b.area>=120){b.ward=village?'green':'market';opened++;break;}
@@ -390,6 +431,12 @@ export function assignWards(blocks,context={}){
   // gentry's quarter. (Crofts only at the edge: a village of crofts throughout spread to
   // twice its ground, and its planner laid a town's worth of lanes across it.)
   if(village){if(hamlet||b.dCore>.7&&b.area>median*.8)b.ward='toft';continue;}
+  // A market town's high street is lined with burgage plots: the blocks on its main
+  // street deep enough to run a plot back to the lane behind. Built round every street
+  // like a city's blocks, a town of three thousand was a grid of courtyard blocks.
+  // (A city's districts, which the city builder fills, are not market towns: burgage:false.)
+  const high=context.burgage!==false&&population<=BURGAGE_TOWN_MAX&&b.dCore<.85?burgageFront(b):null;
+  if(high&&high.depth>=BURGAGE_MIN_DEPTH_M){b.ward='townhouse';b.burgage={front:high.front};continue;}
   if(b.access>=CLASS.TOWN&&b.dCore<.45){b.ward='craft';continue;}
   if(b.dCore<.35&&b.area>median*1.6){b.ward='gentry';continue;}
   if(b.dCore<.55&&b.area<median*.9){b.ward='townhouse';continue;}
@@ -432,6 +479,7 @@ export function assignWards(blocks,context={}){
  // builder's districts are given theirs city-wide instead (tradeQuarters).
  if(!village&&context.trades!==false&&population>=1500)townTrades(blocks,{population,median,flow:context.flow||null,goods:context.goods});
  smoothWards(blocks,neighbours);
+ if(!village&&context.burgage!==false&&population<=BURGAGE_TOWN_MAX)marketStreet(blocks);
  // Author districts are applied last and are never smoothed away: drawing a boundary
  // and naming it is an explicit decision, not a suggestion the generator may overrule.
  for(const district of context.districts||[]){
@@ -440,6 +488,64 @@ export function assignWards(blocks,context={}){
   for(const b of blocks)if(pointInRing(b.centroid,district.ring)||coveredShare(b.ring,district.ring)>=.5)b.ward=district.ward;
  }
  return blocks;
+}
+
+/* A market town's market place is its high street widened: the market block, where it
+   fronts one high street and runs deep enough, is cut along that street, its front a
+   long market place beside the street and its back a row of burgage plots whose houses
+   front the market. Left whole, the market was a block-sized square island with streets
+   all round it and the houses across them, the leftover shape of whatever block stood
+   in the middle. Adds the back block to `blocks`. */
+const MARKET_DEPTH_M=[20,34];
+const MARKET_GROUND=new Set(['townhouse','residential','craft']);
+function marketStreet(blocks){
+ const square=blocks.find(b=>b.ward==='market');
+ if(!square)return;
+ // The market block itself where it runs deep enough from its high street, else the
+ // nearest block to the middle on a high street that does: the old square is then built.
+ const deep=b=>{if(!convexRing(b.ring))return null;const high=burgageFront(b);return high&&high.depth>=48?high:null;};
+ let market=square,high=deep(square);
+ if(!high){
+  for(const b of [...blocks].sort((p,q)=>p.dCore-q.dCore||p.id-q.id)){
+   if(b.dCore>.5)break;
+   if(!MARKET_GROUND.has(b.ward))continue;
+   high=deep(b);
+   if(high){market=b;break;}
+  }
+  if(!high)return;
+  square.ward='townhouse';delete square.burgage;
+  market.ward='market';delete market.burgage;
+ }
+ const ring=market.ring,n=ring.length,a=ring[high.front],u=unit(sub(ring[(high.front+1)%n],a));
+ let v=[-u[1],u[0]];
+ if(dot(sub(market.centroid,a),v)<0)v=[-v[0],-v[1]];
+ const cut=Math.max(MARKET_DEPTH_M[0],Math.min(MARKET_DEPTH_M[1],high.depth*.4));
+ const [back,front]=clipByLine(ring,{p:[a[0]+v[0]*cut,a[1]+v[1]*cut],n:v});
+ if(!back||!front||area(back)<900)return;
+ // Each piece's edges front the streets the block's did; the cut fronts the market.
+ const onMarket={edge:-1-market.id,cls:CLASS.MAIN,width:0,role:'market'};
+ const streetsOf=piece=>piece.map((p,i)=>{
+  const q=piece[(i+1)%piece.length];
+  for(let k=0;k<n;k++){const r=ring[k],t=ring[(k+1)%n];if(distToSeg(p,r,t)<.05&&distToSeg(q,r,t)<.05)return market.streets[k];}
+  return onMarket;
+ });
+ const c=centroid(back);
+ const row={...market,id:qid(c[0],c[1]),ring:back,streets:streetsOf(back),centroid:c,area:area(back),box:orientedBox(back),ward:'townhouse',principal:false};
+ const across=back.findIndex((p,i)=>row.streets[i]===onMarket);
+ if(across>=0)row.burgage={front:across};
+ Object.assign(market,{ring:front,streets:streetsOf(front),centroid:centroid(front),area:area(front),box:orientedBox(front)});
+ blocks.push(row);
+}
+const distToSeg=(p,a,b)=>{const d=sub(b,a),l=dot(d,d)||1e-12,t=Math.max(0,Math.min(1,dot(sub(p,a),d)/l));return dist(p,[a[0]+d[0]*t,a[1]+d[1]*t]);};
+function convexRing(ring){
+ let sign=0;
+ for(let i=0;i<ring.length;i++){
+  const a=ring[i],b=ring[(i+1)%ring.length],c=ring[(i+2)%ring.length],z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);
+  if(Math.abs(z)<1e-9)continue;
+  if(sign&&Math.sign(z)!==sign)return false;
+  sign=Math.sign(z);
+ }
+ return true;
 }
 
 /* Share of a ring's interior inside another ring, on a coarse sample grid. */
@@ -473,7 +579,7 @@ function smoothWards(blocks,neighbours){
  for(let pass=0;pass<2;pass++){
   const next=new Map();
   for(const b of blocks){
-   if(fixed.has(b.ward))continue;
+   if(fixed.has(b.ward)||b.burgage)continue;
    const tally=new Map();
    for(const o of near(b))tally.set(o.ward,(tally.get(o.ward)||0)+1);
    let best=null,count=0;

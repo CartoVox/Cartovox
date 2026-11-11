@@ -8,7 +8,7 @@
  */
 import {area, centroid, orientedBox, clipByLine, convexHull, dist, sub, add, unit, dot, lerp, cross, insetVariable, crossesProperly, pointInRing} from './cartovox-settlement-geom.js';
 import {vary, gauss, lotId} from './cartovox-settlement-rng.js';
-import {WARDS} from './cartovox-settlement-blocks.js';
+import {WARDS,BURGAGE} from './cartovox-settlement-blocks.js';
 import * as Det from './cartovox-settlement-math.js';
 
 /** The longest run of consecutive street-facing edges, which a comb subdivision needs. */
@@ -234,8 +234,9 @@ const distTo=(p,a,b)=>{const d=sub(b,a),l2=dot(d,d)||1e-12,t=Math.max(0,Math.min
  */
 function stripSubdivide(block,params,rng){
  const ring=block.ring,n=ring.length;
- let best=null;
- for(let k=0;k<n;k++){
+ // A burgage block's strips run back from its high street (assignWards found it).
+ let best=Number.isInteger(params.front)?{k:params.front}:null;
+ for(let k=0;k<n&&!Number.isInteger(params.front);k++){
   const street=block.streets[k];
   if(!street||street.cls<=0)continue;
   const score=(street.role==='back'?0:10000)+street.cls*1000+dist(ring[k],ring[(k+1)%n]);
@@ -245,7 +246,7 @@ function stripSubdivide(block,params,rng){
  const a=ring[best.k],u=unit(sub(ring[(best.k+1)%n],a));
  let lo=Infinity,hi=-Infinity;
  for(const p of ring){const s=dot(sub(p,a),u);lo=Math.min(lo,s);hi=Math.max(hi,s);}
- const span=hi-lo,plotWidth=Math.max(params.minWidth,Math.sqrt(params.lot)*.7);
+ const span=hi-lo,plotWidth=params.width??Math.max(params.minWidth,Math.sqrt(params.lot)*.7);
  if(span<params.minWidth*2)return null;
  const widths=[];let used=0;
  while(span-used>params.minWidth){let w=Math.max(params.minWidth,Math.min(params.maxWidth,vary(rng,plotWidth,params.sigma*.6)));if(span-used-w<params.minWidth)w=span-used;widths.push(w);used+=w;}
@@ -298,7 +299,7 @@ function obbSubdivide(poly,params,rng,depth=0){
 }
 
 /** Which edge of a lot faces the best street, and where its frontage line lies. */
-function designateFrontage(lot,block){
+function designateFrontage(lot,block,front=null){
  let best=null;
  for(let i=0;i<lot.length;i++){
   const a=lot[i],b=lot[(i+1)%lot.length];
@@ -310,7 +311,8 @@ function designateFrontage(lot,block){
    const sa=block.ring[k],sb=block.ring[(k+1)%block.ring.length];
    const d=pointToSegment(mid,sa,sb);
    if(d>3.5)continue;
-   const score=street.cls*1000-d+dist(a,b);
+   // A burgage plot fronts its high street (`front`), whatever else its ends touch.
+   const score=(k===front?1e6:0)+street.cls*1000-d+dist(a,b);
    if(!best||score>best.score)best={score,index:i,street,a,b};
   }
  }
@@ -332,7 +334,10 @@ function pointToSegment(p,a,b){
  */
 export function subdivideBlock(block,streams,options={}){
  const table=options.wards||WARDS;
- const ward=table[block.ward]||table.residential;
+ // A high street's town houses stand on burgage plots (BURGAGE), unless a trade has
+ // taken the block since.
+ const burgage=!!block.burgage&&block.ward==='townhouse';
+ const ward=burgage?BURGAGE:table[block.ward]||table.residential;
  if(ward.open||!ward.lot)return [];
  // A church stands in its churchyard, which is the whole block (cartovox-settlement-
  // buildings.js raises the church in it). Cut into plots it was one small T among houses.
@@ -347,12 +352,13 @@ export function subdivideBlock(block,streams,options={}){
   glebe.frontage=designateFrontage(glebe.ring,block);
   return [church,glebe];
  }
+ // A ward that sets its plots' frontage (`width`, the burgage's) keeps to it.
  const params={
-  lot:ward.lot,sigma:ward.sigma,
+  lot:ward.lot,sigma:ward.sigma,width:ward.width,
   minArea:Math.max(18,ward.lot*.3),
-  minWidth:Math.max(3.5,Math.sqrt(ward.lot)*.42),
-  maxWidth:Math.sqrt(ward.lot)*2.2,
-  depth:ward.depth,village:!!options.village,
+  minWidth:ward.width?ward.width*.7:Math.max(3.5,Math.sqrt(ward.lot)*.42),
+  maxWidth:ward.width?ward.width*1.5:Math.sqrt(ward.lot)*2.2,
+  depth:ward.depth,village:!!options.village,front:burgage?block.burgage.front:undefined,
  };
  const rng=streams.streamFor('lot.split',block.id);
  // How near the heart of the town the block stands (1 in the core, 0 from about seven
@@ -373,9 +379,9 @@ export function subdivideBlock(block,streams,options={}){
  let lots=rings.filter(r=>r&&r.length>=3&&area(r)>=params.minArea).map((ring,k)=>({
   ring,block:block.id,ward:block.ward,
   id:lotId(block.id,centroid(ring)[0],centroid(ring)[1]),
-  area:area(ring),index:k,
+  area:area(ring),index:k,...(burgage?{burgage:true}:{}),
  }));
- for(const lot of lots){lot.frontage=designateFrontage(lot.ring,block);lot.core=block.core;}
+ for(const lot of lots){lot.frontage=designateFrontage(lot.ring,block,burgage?block.burgage.front:null);lot.core=block.core;}
  const landlocked=lots.filter(l=>!l.frontage).length;
  if(lots.length&&landlocked/lots.length>.15&&ward.strategy==='obb'){
   const retry=combSubdivide(block,params,streams.streamFor('lot.split.retry',block.id));

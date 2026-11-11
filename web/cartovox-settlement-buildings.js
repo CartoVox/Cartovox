@@ -15,7 +15,7 @@
  */
 import {area, centroid, orientedBox, clipByLine, dist, sub, add, unit, dot, lerp, pointInRing, distToSegment, crossesProperly} from './cartovox-settlement-geom.js';
 import {vary, gauss, pick} from './cartovox-settlement-rng.js';
-import {WARDS} from './cartovox-settlement-blocks.js';
+import {WARDS,BURGAGE} from './cartovox-settlement-blocks.js';
 import * as Det from './cartovox-settlement-math.js';
 
 /** Largest axis-aligned rectangle in the lot frame, by an eight-step depth sweep. */
@@ -261,7 +261,7 @@ export function buildingsFor(lots,streams,options={}){
    if(church)out.push({ring:church.ring,ranges:church.ranges,roof:church.roof,ward:lot.ward,lot:lot.id,angle:church.angle,area:area(church.ring),frontage:false,church:true});
    continue;
   }
-  const ward=table[lot.ward]||table.residential;
+  const ward=lot.burgage?BURGAGE:table[lot.ward]||table.residential;
   if(!ward.coverage||!ward.forms||!ward.forms.length)continue;
   const rng=streams.streamFor('building.fit',lot.id);
   const front=lot.frontage;
@@ -301,11 +301,12 @@ export function buildingsFor(lots,streams,options={}){
   // workshop and the garden lie behind it. Shrinking both sides to the ward's coverage
   // instead left narrow plots with narrower houses, a street of free-standing slivers.
   // Detached quarters keep a little side yard; the ward's coverage is met in depth.
-  const row=front&&ward.strategy==='comb'&&w<=18&&!ward.detached;
+  // A burgage's house is a row house too, across its narrow frontage.
+  const row=front&&(ward.strategy==='comb'||ward.terrace&&ward.width)&&w<=18&&!ward.detached;
   // A cottage or a farmhouse stands detached in its plot, broadside to the lane, a range
   // of rooms deep, with its garden or its croft round it: shrunk evenly to the ward's
   // coverage it was a narrow house running back from the lane down a long croft.
-  const detached=front&&ward.detached||ward.strategy==='strips';
+  const detached=front&&ward.detached||ward.strategy==='strips'&&!row;
   if(detached){
    const depth=Math.min(d,6.5+rng()*2.5),width=Math.min(w*.78,Math.max(depth*1.2,want/depth));
    fit.lo+=(w-width)*(.5+(rng()-.5)*.5);fit.hi=fit.lo+width;w=width;d=depth;

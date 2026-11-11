@@ -884,7 +884,7 @@ function districtWards(blocks,spec,centre,water){
  const mix=WARD_MIX[type];
  if(!mix){
   const slum={'old-town':.05,residential:.08,market:.03,town:.12}[type]??0;
-  assignWards(blocks,{population:Math.max(1500,spec.people||0),anchors:[{kind:'market',pt:centre,importance:1,label:spec.district}],water,slumShare:slum,temple:true,trades:false});
+  assignWards(blocks,{population:Math.max(1500,spec.people||0),anchors:[{kind:'market',pt:centre,importance:1,label:spec.district}],water,slumShare:slum,temple:true,trades:false,burgage:false});
   // A city's old town is built wall to wall: its houses are town houses in rows, roofed
   // over most of their plots, all but at its outer edge. Planned as a town's ordinary
   // houses, with side yards, a metropolis's old town was roofed over a third of its ground.

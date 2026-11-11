@@ -337,6 +337,8 @@ for(const layout of ['crossroads','organic','radial','green','linear','hilltop']
   const face=block.face.ring,half=block.face.half;
   assert.equal(block.streets.length,block.ring.length);
   block.ring.forEach((p,i)=>{
+   // A market town's market place fronts its row of houses across no street at all.
+   if(block.streets[i].role==='market')return;
    const q=block.ring[(i+1)%block.ring.length],k=half.findIndex(h=>(h>>>1)===block.streets[i].edge);
    checked++;
    const along=k<0?-1:(([u,v],[x,y])=>u*x+v*y)(dir(p,q),dir(face[k],face[(k+1)%face.length]));
@@ -586,9 +588,13 @@ const pinned=await generate();
 assert.equal(pinned.source.svg,plain.source.svg,'a pinned radius must reproduce the map');
 
 // A drawn quarter changes its own blocks and leaves the street network alone.
-// Ninety metres square: towns are built round their blocks now and are denser for it,
+// Sixty metres square: towns are built round their blocks now and are denser for it,
 // so the old 120 m square took in a third of this town rather than one quarter of it.
-recipe.townPlan={radius,districts:[{ward:'market',ring:[[-45,-45],[45,-45],[45,45],[-45,45]]}]};
+// It is drawn round the first house: a market town's own market place now stands in its
+// middle, so a market drawn on the middle changed nothing.
+const home=plain.semantic.features.find(f=>f.properties.kind==='house'&&f.properties.roof).geometry.coordinates[0];
+const [hx,hy]=[home.reduce((s,p)=>s+p[0],0)/home.length,home.reduce((s,p)=>s+p[1],0)/home.length];
+recipe.townPlan={radius,districts:[{ward:'market',ring:[[hx-30,hy-30],[hx+30,hy-30],[hx+30,hy+30],[hx-30,hy+30]]}]};
 const drawn=await generate();
 const streets=o=>o.semantic.features.filter(f=>f.properties.kind==='road'&&!String(f.properties.class||'').startsWith('farm'))
  .map(f=>JSON.stringify(f.geometry.coordinates)).sort();
@@ -602,7 +608,7 @@ assert.ok(kept/before.size>.85,`only ${(kept/before.size*100).toFixed(0)}% of bu
 assert.ok(kept<before.size,'the drawn quarter itself must actually change');
 
 // The quarter really became a market place.
-assert.ok(drawn.source.geojson.metadata.town.wards.market>=1);
+assert.ok(drawn.source.geojson.metadata.town.wards.market>=2);
 """)
 
 

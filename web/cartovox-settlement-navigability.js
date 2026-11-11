@@ -86,9 +86,14 @@ export function navigabilityReport(scene,{reach=12,eps=1.5}={}){
  // gate, not from a street of its own.
  const buildings=net.features.filter(f=>CHECKED_KINDS.has(f.properties?.kind)&&!f.properties.hidden&&!f.properties.castle_ward&&f.geometry?.type==='Polygon');
  if(!roads.length)return {unreachable:buildings.map(f=>({id:f.id,kind:f.properties.kind,reason:'no-street'})),components:0,anchored:0,checked:buildings.length};
+ // A market town's market place is open ground on its high street: the houses that
+ // front it across the place are reached over it, as a green's are.
+ const places=net.features.filter(f=>f.properties?.kind==='market'&&f.properties.role==='market-place'&&f.geometry?.type==='Polygon').map(points)
+  .filter(ring=>ring.some(p=>near(bins,p).some(s=>anchored.has(find(s.road))&&distToSegment(p,s.a,s.b)<=s.half+reach)));
+ const onPlace=p=>places.some(ring=>ring.some((q,k)=>k&&distToSegment(p,ring[k-1],q)<=reach));
  const unreachable=[];
  for(const building of buildings){
-  let close=false,linked=false,group=null;
+  let close=false,linked=places.length>0&&points(building).some(onPlace),group=null;
   for(const p of points(building)){
    for(let dx=-1;dx<=1&&!linked;dx++)for(let dy=-1;dy<=1&&!linked;dy++){
     for(const s of near(bins,[p[0]+dx*CELL,p[1]+dy*CELL])){
