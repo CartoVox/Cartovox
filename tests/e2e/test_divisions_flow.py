@@ -61,10 +61,13 @@ def test_counties_nest_in_their_duchies_and_open_as_child_maps(province_page, tm
     open_and_divide(province_page)
 
     # Two levels deep: every province divided again, in the realm's own words.
+    # The wait is for the kept answer ("..., 2 levels deep."), not the
+    # "Dividing ... 2 levels deep…" shown while it saves; a change made then
+    # was undone by the save's own redraw.
     group = page.locator("#le-provinces")
     page.locator("#le-provinces-depth").select_option("2")
     page.locator("#le-provinces-keep").click()
-    page.locator("#le-provinces-status").filter(has_text="2 levels deep").wait_for()
+    page.locator("#le-provinces-status").filter(has_text="2 levels deep.").wait_for()
     opener = page.locator("[data-province-open]").first
     expect(opener).to_contain_text("counties")
     opener.click()
@@ -140,7 +143,7 @@ def test_political_hierarchy_is_reachable_from_the_territory_map(province_page, 
     page.locator('#le-hierarchy-preset').select_option('modern')
     expect(page.locator('#le-hierarchy-preview')).to_have_text('Country → State → County')
     page.locator('#le-provinces-keep').click()
-    page.locator('#le-provinces-status').filter(has_text='2 levels deep').wait_for()
+    page.locator('#le-provinces-status').filter(has_text='2 levels deep.').wait_for()
     expect(page.locator('[data-province-name="province_C1"]')).to_have_value('State of Westhaven')
     page.locator('[data-province-open]').first.click()
     expect(page.locator('[data-province-name="d2_C1"]')).to_have_value('County of Westhaven')
@@ -230,7 +233,7 @@ def test_one_realm_divided_deeper_than_the_world(province_page):
     expect(page.locator("#le-provinces-realm-depth")).to_have_value("")
     page.locator("#le-provinces-realm-depth").select_option("2")
     page.locator("#le-provinces-keep").click()
-    page.locator("#le-provinces-status").filter(has_text="2 levels deep").wait_for()
+    page.locator("#le-provinces-status").filter(has_text="2 levels deep.").wait_for()
     expect(page.locator("#le-provinces-depth")).to_have_value("1")
     expect(page.locator("#le-provinces-realm-depth")).to_have_value("2")
     expect(page.locator("[data-province-open]").first).to_contain_text("counties")
@@ -252,7 +255,7 @@ def test_a_crowded_level_names_only_its_largest_divisions(province_page, monkeyp
     open_and_divide(province_page)
     page.locator("#le-provinces-depth").select_option("2")
     page.locator("#le-provinces-keep").click()
-    page.locator("#le-provinces-status").filter(has_text="2 levels deep").wait_for()
+    page.locator("#le-provinces-status").filter(has_text="2 levels deep.").wait_for()
     province_page.open_workspace("world", "studio")
     page.evaluate("selectMapView('relief')")
     open_view_menu(page)
@@ -277,7 +280,7 @@ def test_the_vault_export_carries_a_page_for_every_county(province_page):
     open_and_divide(province_page)
     page.locator("#le-provinces-depth").select_option("2")
     page.locator("#le-provinces-keep").click()
-    page.locator("#le-provinces-status").filter(has_text="2 levels deep").wait_for()
+    page.locator("#le-provinces-status").filter(has_text="2 levels deep.").wait_for()
     response = page.request.get(f"{province_page.server.url.rstrip('/')}/api/worlds/world_provinces_fixture/codex/zip")
     assert response.ok
     vault = zipfile.ZipFile(io.BytesIO(response.body()))
