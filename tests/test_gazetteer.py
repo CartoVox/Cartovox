@@ -652,6 +652,25 @@ def test_routes_serve_the_index_search_resolution_and_dossiers(tmp_path: Path):
     assert _hashes(world) == before
 
 
+def test_a_realm_page_parses_the_world_summary_once(tmp_path: Path, monkeypatch):
+    """Its readers asked for world_summary.json five times, each parsing it
+    again (a third of a page's time at Sketch); the route shares one."""
+    from world import manifest
+    build_world(tmp_path)
+    plain = build_gazetteer_entry(str(tmp_path / WORLD_ID), "realms:C1")
+    # The test world's summary is small; share it as a Sketch world's is.
+    monkeypatch.setattr(manifest, "SHARED_READ_MIN_BYTES", 0)
+    manifest._documents.clear()
+    reads = []
+    original = manifest.read_text
+    monkeypatch.setattr(manifest, "read_text", lambda path, *args, **kwargs: (
+        reads.append(os.path.basename(path)), original(path, *args, **kwargs))[1])
+    entry = _dispatch(tmp_path, "gazetteer/entry", {"id": ["realms:C1"]})
+    assert entry.status == 200 and entry.body["name"] == plain["name"]
+    assert reads.count("world_summary.json") == 1
+    manifest._documents.clear()
+
+
 def test_gazetteer_routes_are_governed_read_only_contracts():
     rows = {row["id"]: row for row in endpoint_contracts()}
     for identity in ("GET /api/worlds/{world_id}/gazetteer",

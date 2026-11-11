@@ -94,7 +94,10 @@ def get_gazetteer(_world_id: str, world_dir: str, query: Query,
         # The author's own lore is searchable here too (world/lore_scope.py),
         # though never part of the index other readers share.
         from world.lore_scope import with_lore
-        index = with_lore(build_gazetteer_index(world_dir), world_dir)
+        from world.manifest import shared_reads
+        # The summary is read by many of the index's readers; parse it once.
+        with shared_reads():
+            index = with_lore(build_gazetteer_index(world_dir), world_dir)
         needle = query_value(query, "q", "")
         kind = query_value(query, "kind", "")
         group = query_value(query, "group", "")
@@ -113,6 +116,7 @@ def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
                         _params: Mapping[str, str]) -> JsonResponse:
     """The writer's dossier for one gazetteer id."""
     from world.gazetteer import build_gazetteer_entry
+    from world.manifest import shared_reads
     from world.ui_text import sidecars
 
     entry_id = query_value(query, "id", "")
@@ -120,8 +124,12 @@ def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(Text("A gazetteer id is required")), 400)
     try:
         # Its sentences carry their messages, so the panel says them in the
-        # reader's language (world/ui_text.py).
-        return JsonResponse(sidecars(build_gazetteer_entry(world_dir, entry_id)))
+        # reader's language (world/ui_text.py). A realm's page read the
+        # world's summary five times, a third of its time at Sketch; inside
+        # shared_reads it is parsed once and held while it is unchanged.
+        with shared_reads():
+            dossier = build_gazetteer_entry(world_dir, entry_id)
+        return JsonResponse(sidecars(dossier))
     except KeyError as exc:
         return JsonResponse({"error": str(exc).strip("'\"")}, 404)
     except (OSError, ValueError) as exc:
@@ -135,10 +143,13 @@ def get_gazetteer_cards(_world_id: str, world_dir: str, _query: Query,
     once (world/gazetteer.py build_gazetteer_cards), so a hover card has its
     arms and facts without waiting for the whole dossier."""
     from world.gazetteer import build_gazetteer_cards
+    from world.manifest import shared_reads
     from world.ui_text import sidecars
 
     try:
-        return JsonResponse(sidecars(build_gazetteer_cards(world_dir)))
+        with shared_reads():
+            cards = build_gazetteer_cards(world_dir)
+        return JsonResponse(sidecars(cards))
     except (OSError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
 
