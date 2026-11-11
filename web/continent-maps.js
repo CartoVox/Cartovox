@@ -1867,12 +1867,40 @@
       return bottom;
     }
 
+    /* A select in the bar as wide as the choice it shows, not its longest
+       option: the bar's View and Projection lists hold long names. */
+    let measureContext = null;
+    function fitSelect(select) {
+      const chosen = select?.selectedOptions?.[0];
+      if (!chosen || !select.offsetParent) return;
+      const style = win.getComputedStyle(select);
+      measureContext = measureContext || doc.createElement('canvas').getContext('2d');
+      if (!measureContext) return;
+      measureContext.font = style.font;
+      const text = measureContext.measureText(chosen.textContent || '').width;
+      const edges = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
+        .reduce((sum, name) => sum + (parseFloat(style[name]) || 0), 0);
+      select.style.width = `${Math.ceil(text + edges + 4)}px`;
+    }
+
+    /* The bar's width on one row, whatever room it has now. */
+    function barRowWidth(bar) {
+      const { width, maxWidth } = bar.style;
+      bar.style.width = 'max-content';
+      bar.style.maxWidth = 'none';
+      const row = Math.ceil(bar.getBoundingClientRect().width) + 2;
+      bar.style.width = width;
+      bar.style.maxWidth = maxWidth;
+      return row;
+    }
+
     /* The bar sits beside the World/Maps pill that floats over the map, in
        the same row, so the drawers under the pill never cover it. */
     function placeBar() {
       const bar = el('continent-bar');
       const rail = el('world-task-rail');
       if (!bar || !stage) return;
+      for (const select of bar.querySelectorAll('.continent-field select')) fitSelect(select);
       const box = stage.getBoundingClientRect();
       if (!rail || !rail.offsetParent) {
         bar.style.top = '8px';
@@ -1895,12 +1923,22 @@
         // Too narrow beside it: under it instead, across the map, and under
         // everything that floats over the map's top -- the pill's second
         // row of tools (Saved views, Find places) and the Planet -- so none
-        // of them covers the bar and its fields have the map's width.
-        const beside = room - left > 320;
+        // of them covers the bar and its fields have the map's width. A bar
+        // that would wrap onto more rows beside the pill than under it, short
+        // of the Planet, goes under it: with the Planet open its fields and
+        // buttons keep to one or two rows.
+        const row = barRowWidth(bar);
+        const rows = width => Math.ceil(row / Math.max(width, 1));
+        const under = rows(room - 16) < rows(room - left - 8);
+        const beside = room - left > 320 && !under;
         if (beside) {
           bar.style.left = `${left}px`;
           bar.style.top = `${Math.max(8, Math.round(pill.top - box.top))}px`;
           bar.style.maxWidth = `${Math.max(200, Math.round(room - left - 8))}px`;
+        } else if (under) {
+          bar.style.left = '8px';
+          bar.style.top = `${Math.max(8, Math.round(railBottom(rail) - box.top + 8))}px`;
+          bar.style.maxWidth = `${Math.max(200, Math.round(room - 16))}px`;
         } else {
           let under = railBottom(rail);
           if (planetBox && planetBox.width && planetBox.top < box.top + box.height / 2) {
