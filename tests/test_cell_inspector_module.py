@@ -438,8 +438,10 @@ def test_why_here_links_sources_and_exports_evidence_to_codex_without_simulation
     assert result["changed"] == 1
     assert "Simulation fields were not changed" in result["status"]
     assert 'data-why-open-canon="biome"' in result["link"]
+    # The place handed to the Codex is the inspected one, with the name of
+    # its settlement (none here), as the climate chart titles it.
     assert result["places"] == [{"worldId": "world-a", "latitude": 7,
-                                 "longitude": 8, "subject": "Woodland"}]
+                                 "longitude": 8, "name": "", "subject": "Woodland"}]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
