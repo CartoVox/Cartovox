@@ -103,7 +103,11 @@ from .windows_safe import rename_path, replace_file
 #: painted on, which leaves every cell on its side of the sea, is laid after
 #: the world's means are put back, and the ridges and sea floor the tiles
 #: read are measured on the world without the strokes' folds.
-TERRAIN_ALGORITHM = "continent-tiles-17"
+#: continent-tiles-18: the tiles hold the World map's drawn river courses
+#: (continent_terrain.tile_boundary ``fixed``), not the links between its
+#: cells' centres, as a region's first step does: a continent's great rivers
+#: lie where the World map draws them.
+TERRAIN_ALGORITHM = "continent-tiles-18"
 #: Steps per doubling the continent's yardsticks are taken to: about 4%
 #: apart, so an edit that moves the land's relief or the busiest channels'
 #: stream power by a fraction of that leaves every tile it does not reach
@@ -312,7 +316,15 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray,
     fields[SEA_FLOOR_BOUND_FIELD] = sea_floor_bound(fields["elevation"], sea_level)
     scales = continent_scales(fields, np.asarray(scale_land, dtype=bool))
     from .crisp_coasts import task_edges
+    # The rivers as the World map draws them (world/river_course.py): the
+    # tiles hold their great rivers along them, so a continent's or a
+    # region's rivers lie where the World map's do
+    # (continent_terrain.tile_boundary).
+    from .continent_terrain import world_courses
+    from .upsample import saved_river_reaches
+    courses = world_courses(saved_river_reaches(world_dir, grid, as_lists=False), grid.h, grid.w)
     return {"grid": grid, "fields": fields, "config": config, "water": water, "edits": marked,
+            "courses": courses,
             "crisp_edges": task_edges(world_dir, fields["land"]),
             "ridge": {"scales": ridge.get("scales") or {},
                       "evidence_threshold": ridge.get("evidence_threshold"),
@@ -362,6 +374,7 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
     its window, laid on its ground."""
     from .continent_sculpt import reaching
     from .continent_surface import surface_path
+    from .continent_terrain import courses_near
     from .continent_tiles import TileWindow, world_crop_for
     grid = inputs["grid"]
     frame = cf.frame
@@ -407,6 +420,12 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
         if mode == "build" and inputs.get("crisp_edges"):
             # A crisp island's edge is the tile's coast (world/crisp_coasts.py).
             out[-1]["crisp_edges"] = inputs["crisp_edges"]
+        if mode != "surface":
+            # Its rivers are held along the World map's drawn courses.
+            courses = courses_near(inputs.get("courses"), crop.row0, crop.row1, crop.col0,
+                                   crop.ncols)
+            if courses is not None:
+                out[-1]["courses"] = courses
     return out
 
 

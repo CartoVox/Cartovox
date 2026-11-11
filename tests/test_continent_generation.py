@@ -607,3 +607,33 @@ def test_a_crisp_island_edge_is_the_continent_maps_coast(tmp_path, small_tiles):
     assert band.sum() > 100
     assert np.array_equal(fields["land"][band], signed[band] > 0.0)
     assert not np.any(fields["coast_kind"][band])
+
+
+def test_a_continents_tiles_hold_the_world_maps_drawn_courses(tmp_path, small_tiles,
+                                                              monkeypatch):
+    # A continent's tiles carry the World map's drawn courses round their
+    # crop, as a region's first step does, so its rivers are held along them
+    # (continent_terrain.tile_boundary ``fixed``); the surface reads none.
+    from world import upsample
+    world = _saved_world(tmp_path)
+    # The World map's course of the river along row 34, swinging off its row.
+    x = np.linspace(1.5, 12.5, 45)
+    reach = {"path": np.arange(1, 13) + 34 * 144,
+             "geometry_xy": np.column_stack((x, 34.5 + 0.3 * np.sin(x))),
+             "path_drainage_km2": np.linspace(20000, 90000, 12)}
+    monkeypatch.setattr(upsample, "saved_river_reaches", lambda *_a, **_k: [reach])
+    analysis = cn.analyse(str(world))
+    continent = cn._find(analysis, 1)
+    cf = continent["frames"][gen.LEVEL]
+    inputs = gen._world_inputs(str(world), analysis, continent)
+    inputs["seed"] = 1
+    assert inputs["courses"]["starts"]
+    built = gen._tasks(str(world), 1, cf, inputs, {"relief_m": 500.0}, "build", cf.tiles)
+    held = [task for task in built if task.get("courses")]
+    assert held, "no tile holds the river's course"
+    for task in held:
+        rows = np.asarray(task["courses"]["rows"])
+        assert np.abs(rows - 34.0).min() < 1.0
+        assert task["courses"]["covered"]
+    surface = gen._tasks(str(world), 1, cf, inputs, {"relief_m": 500.0}, "surface", cf.tiles)
+    assert not any("courses" in task for task in surface)
