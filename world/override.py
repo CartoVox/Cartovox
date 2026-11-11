@@ -2601,7 +2601,14 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         settle.previous_seats = ((names_before or {}).get("sites") or {}).get("realm_seats") or {}
         # The grid they were placed on: an upgrade matches on the coarser one.
         settle.previous_seat_rows = _continuity.previous_grid_rows(names_before)
+    from .stage_checkpoint import cache_dir
+    from .transport_routing import SEA_LANE_MEMO
+    settle.lane_memo_path = os.path.join(cache_dir(out_dir), SEA_LANE_MEMO)
     settle.run()
+    # Kept beside the checkpoints once the world is written (_publish_world),
+    # never in them.
+    ctx.lane_memo = settle.__dict__.pop("lane_memo_found", None)
+    del settle.lane_memo_path
     feature_edit_report["settlement"] = (
         report_route_feature_changes(settle, feature_removals)
         + report_author_roads(settle, feature_removals)
@@ -3544,6 +3551,15 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         step("  kept the ground: a rebuild that changes only the peoples, realms or "
              "settlements will start at the peoples" if not ground_not else
              f"  a rebuild that changes the peoples will simulate the ground again: {ground_not}")
+    lane_memo = getattr(ctx, "lane_memo", None)
+    if lane_memo is not None:
+        # The sea lanes' searches, for the next rebuild to take the lanes its
+        # edit does not reach from (transport_routing.SolveMemo).
+        from .transport_routing import SEA_LANE_MEMO
+        try:
+            lane_memo.save(os.path.join(stage_checkpoint.cache_dir(out_dir), SEA_LANE_MEMO))
+        except OSError as exc:
+            step(f"  the sea lanes were not kept for the next rebuild: {exc}")
     if plate_fingerprints and not why_not:
         # The plates on disk and what they were drawn from, for the next
         # rebuild that resumes from this simulation.

@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import copy
 import heapq
+import json
 import math
+import os
+from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -114,6 +117,9 @@ class NativeRouter:
                 distance = self.vertical if dr else self.horizontal[row]
             yield rr, cc, float(distance)
 
+    #: Paths an earlier build found on its own field (:class:`SolveMemo`).
+    memo = None
+
     def solve(self, cost, start, goal, *, edge_multiplier=None, min_multiplier=1.,
               max_cost=None):
         """The least-cost path from ``start`` to ``goal``, or None.
@@ -126,10 +132,24 @@ class NativeRouter:
         start, goal = tuple(start), tuple(goal)
         if not self.mask[start] or not self.mask[goal] or self.labels[start] != self.labels[goal]:
             return None
+        field = cost
         cost = self.prepare(cost)
         minimum = self._minimum_cost * min_multiplier
         if not math.isfinite(min_multiplier) or min_multiplier <= 0:
             raise ValueError("Route edge multiplier bound must be positive and finite")
+        memo = self.memo
+        if (memo is None or edge_multiplier is not None or min_multiplier != 1.
+                or max_cost is None or field is not memo.field
+                or self.diagonal_links is not None):
+            return self._search(cost, start, goal, edge_multiplier, min_multiplier,
+                                minimum, max_cost)
+        found, path = memo.recall(start, goal, max_cost)
+        if not found:
+            path = self._search(cost, start, goal, None, 1., minimum, max_cost)
+        memo.remember(start, goal, max_cost, path)
+        return path
+
+    def _search(self, cost, start, goal, edge_multiplier, min_multiplier, minimum, max_cost):
         gy, gx = goal
         lat_term = np.sin((self.lat - self.lat[gy]) / 2) ** 2
         cos_term = self.cos_lat * self.cos_lat[gy]
@@ -228,3 +248,142 @@ def path_km(path, router):
         total += float(router.diagonal[min(r, rr)] if r != rr and c != cc else
                        router.vertical if r != rr else router.horizontal[r])
     return total
+
+
+#: The marine lanes' memo, beside the world's checkpoints (world/stage_checkpoint.py).
+SEA_LANE_MEMO = "sea-lanes.npz"
+MEMO_SCHEMA = 1
+
+
+def _memo_identity(router) -> str:
+    """The code and grid a memo's paths were found with: after any world-code
+    change (world/stage_checkpoint._code_fingerprint), a new routing model,
+    another grid or planet radius, it is not read."""
+    from .stage_checkpoint import _code_fingerprint
+    return json.dumps([MEMO_SCHEMA, MODEL_VERSION, _code_fingerprint(), router.h, router.w,
+                       router.radius])
+
+
+class SolveMemo:
+    """Bounded searches an earlier build ran, answered again without searching.
+
+    A search bounded by ``max_cost`` (:meth:`NativeRouter.solve`) expands only
+    cells whose estimate ``g + h`` is within the bound. ``g`` is at least the
+    cheapest open cell's cost times the great-circle distance from the start
+    (every step is a great-circle step and costs at least that much a
+    kilometre) and ``h`` is exactly that cost times the distance to the goal,
+    so every expanded cell lies inside the ellipse ``d(start, c) + d(c, goal)
+    <= max_cost / cheapest``, and every cell the search reads, cost or
+    passable ground, within one step of one. When no cell inside that
+    ellipse widened by three steps (two for the neighbours read, one for
+    rounding) changed since the earlier build, and the cheapest open cell
+    costs what it did, the search reads the same numbers in the same order
+    and finds the same path, or none: the saved answer is the answer.
+
+    A local rebuild (world/local_rebuild.py) changes the ground near the
+    edit only, so every lane laid away from it is the saved world's.
+    ``saved`` is what :meth:`read` found; ``cost`` the field the searches it
+    answers run on (a search on any other field, an edited one, searches).
+    """
+
+    def __init__(self, router: "NativeRouter", cost, saved: Optional[dict] = None):
+        self.router = router
+        self.field = cost
+        self.cost = router.prepare(cost)
+        self.minimum = router._minimum_cost
+        self.identity = _memo_identity(router)
+        self.found: Dict[str, Any] = {}
+        self.paths: Dict[str, Any] = {}
+        self.changed = np.zeros((0, 3))
+        if (saved is not None and saved.get("identity") == self.identity
+                and saved.get("minimum") == self.minimum
+                and np.shape(saved.get("mask")) == router.mask.shape):
+            self.paths = saved["paths"]
+            mask = router.mask
+            moved = (mask != saved["mask"]) | (mask & (self.cost != saved["cost"]))
+            rows, cols = np.nonzero(moved)
+            lat = router.lat[rows]
+            lon = cols * (2 * np.pi / router.w)
+            self.changed = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon),
+                                     np.sin(lat)], axis=1)
+        self.step_km = max(float(router.vertical), float(np.max(router.horizontal)),
+                           float(np.max(router.diagonal)) if router.diagonal.size else 0.0)
+        self.recalled = 0
+
+    @staticmethod
+    def _key(start, goal, max_cost) -> str:
+        return f"{start[0]},{start[1]},{goal[0]},{goal[1]},{float(max_cost)!r}"
+
+    def _unit(self, cell):
+        lat = float(self.router.lat[cell[0]])
+        lon = cell[1] * (2 * np.pi / self.router.w)
+        return np.array([math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon),
+                         math.sin(lat)])
+
+    def recall(self, start, goal, max_cost) -> Tuple[bool, Optional[List[Tuple[int, int]]]]:
+        """(True, the saved answer) when the search would find it again."""
+        key = self._key(start, goal, max_cost)
+        if key not in self.paths:
+            return False, None
+        if len(self.changed):
+            reach = (float(max_cost) / self.minimum + 3 * self.step_km) / self.router.radius
+            a, b = self._unit(start), self._unit(goal)
+            angle = (np.arccos(np.clip(self.changed @ a, -1.0, 1.0))
+                     + np.arccos(np.clip(self.changed @ b, -1.0, 1.0)))
+            if np.any(angle <= reach):
+                return False, None
+        self.recalled += 1
+        path = self.paths[key]
+        return True, None if path is None else [(int(r), int(c)) for r, c in path]
+
+    def remember(self, start, goal, max_cost, path) -> None:
+        self.found[self._key(start, goal, max_cost)] = (
+            None if path is None else [[int(r), int(c)] for r, c in path])
+
+    def save(self, path: str) -> None:
+        """This build's searches on its field, for the next build to answer from."""
+        from .windows_safe import replacing
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        record = json.dumps({"identity": self.identity, "minimum": self.minimum,
+                             "paths": self.found}).encode("utf-8")
+        with replacing(path) as temporary:
+            with open(temporary, "wb") as handle:
+                np.savez_compressed(handle, mask=self.router.mask,
+                                    cost=np.asarray(self.cost, dtype=np.float64),
+                                    record=np.frombuffer(record, dtype=np.uint8))
+
+    @staticmethod
+    def read(path: str) -> Optional[dict]:
+        """A saved memo, or None. A memo is a derived cache: one that cannot be
+        read is no memo, and a path in it that does not run step by step from
+        its start to its goal over the ground it was saved with is left out."""
+        try:
+            with np.load(path, allow_pickle=False) as data:
+                mask = np.asarray(data["mask"], dtype=bool)
+                cost = np.asarray(data["cost"], dtype=np.float64)
+                record = json.loads(bytes(data["record"]).decode("utf-8"))
+        except (OSError, KeyError, ValueError, TypeError):
+            return None
+        if (not isinstance(record, dict) or not isinstance(record.get("paths"), dict)
+                or mask.ndim != 2 or cost.shape != mask.shape):
+            return None
+        h, w = mask.shape
+        paths = {}
+        for key, cells in record["paths"].items():
+            try:
+                parts = str(key).split(",")
+                start, goal = (int(parts[0]), int(parts[1])), (int(parts[2]), int(parts[3]))
+                float(parts[4])
+                if cells is not None:
+                    cells = [(int(r), int(c)) for r, c in cells]
+                    if (not cells or cells[0] != start or cells[-1] != goal
+                            or not all(0 <= r < h and 0 <= c < w and mask[r, c]
+                                       for r, c in cells)
+                            or not all(abs(r - rr) <= 1 and min((c - cc) % w, (cc - c) % w) <= 1
+                                       for (r, c), (rr, cc) in zip(cells, cells[1:]))):
+                        continue
+            except (TypeError, ValueError, IndexError):
+                continue
+            paths[key] = cells
+        return {"identity": record.get("identity"), "minimum": record.get("minimum"),
+                "mask": mask, "cost": cost, "paths": paths}

@@ -448,6 +448,12 @@ SEA_LANE_DETOUR = 2.0
 
 
 class Settlements:
+    #: Where the last build kept the sea lanes' searches (the rebuild sets
+    #: it), and this build's, for the rebuild to keep
+    #: (transport_routing.SolveMemo).
+    lane_memo_path = None
+    lane_memo_found = None
+
     def __init__(self, grid, cfg, elev, land, hydro, biome_id, civ,
                  fantasy=None, surface=None, drawn_realms=None,
                  zones=None):
@@ -1582,6 +1588,11 @@ class Settlements:
         shore = NativeRouter(ground, g.radius_km)
         # Shallow water is preferred, but land and lakes are hard barriers.
         cost = 1.0 + 2.2 * np.clip(-self.elev / 4000.0, 0, 1)
+        if self.lane_memo_path and water.any():
+            # The lanes the last build laid answer every search the ground it
+            # changed does not reach (transport_routing.SolveMemo).
+            from .transport_routing import SolveMemo
+            marine.memo = SolveMemo(marine, cost, SolveMemo.read(self.lane_memo_path))
         ports = []
         nodes = self.civ.cradles + self.civ.secondary
         roles = self._place_roles(self.civ)
@@ -1689,6 +1700,9 @@ class Settlements:
                                zone_of_point, dearest)
         self._port_sea_lanes(ports + harbours, marine, cost, water, removed_seen,
                              zone_of_point, dearest)
+        # Handed to the rebuild, which keeps it beside its checkpoints; never
+        # part of the settlements themselves.
+        self.lane_memo_found = marine.memo
         if self.held is not None:
             # A local rebuild: the saved lanes away from the edit stand
             # (world/local_peoples.py).
