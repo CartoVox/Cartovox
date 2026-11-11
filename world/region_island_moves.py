@@ -798,7 +798,8 @@ def _corners(params, xs: np.ndarray, ys: np.ndarray):
 
 
 def _sample(params, xs: np.ndarray, ys: np.ndarray):
-    """(share, floor x share, ground, on the island) at plane points.
+    """(share, floor x share, ground x share, ground, on the island) at
+    plane points.
 
     A point is on the island where the stamp cell nearest it is, so the
     island keeps its cells wherever it is set down (a one-cell islet read
@@ -807,6 +808,7 @@ def _sample(params, xs: np.ndarray, ys: np.ndarray):
     as island_moves._ground keeps a coast."""
     share = np.zeros(xs.shape)
     floored = np.zeros(xs.shape)
+    grounded = np.zeros(xs.shape)
     land_weight = np.zeros(xs.shape)
     land_sum = np.zeros(xs.shape)
     rest_sum = np.zeros(xs.shape)
@@ -818,6 +820,7 @@ def _sample(params, xs: np.ndarray, ys: np.ndarray):
         g = params["ground"][index]
         share += k * s
         floored += k * s * params["floor"][index]
+        grounded += k * s * g
         land_weight += k * mark
         land_sum += k * g * mark
         rest_sum += k * g * ~mark
@@ -826,7 +829,7 @@ def _sample(params, xs: np.ndarray, ys: np.ndarray):
         nearest = np.where(closer, k, nearest)
     with np.errstate(divide="ignore", invalid="ignore"):
         ground = np.where(on_land, land_sum / land_weight, rest_sum / (1.0 - land_weight))
-    return share, floored, np.nan_to_num(ground), on_land
+    return share, floored, grounded, np.nan_to_num(ground), on_land
 
 
 def _near_box(params, x: np.ndarray, y: np.ndarray, margin: float) -> np.ndarray:
@@ -843,7 +846,9 @@ def lay(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon: np.ndarr
     the old site lowered to the floor round it as its shelf was taken, then
     the island's ground set down at the new place through the rotation,
     ground already higher kept. A cell coarser than the stamp's is the mean
-    of up to :data:`MAX_SUPERSAMPLE` squared points across it. Returns the
+    of up to :data:`MAX_SUPERSAMPLE` squared points across it, and at the
+    old site takes the island's own change there (its floor less its
+    ground, by its share), never its own height to the floor. Returns the
     heights and the cells set down as the island's land."""
     z = np.asarray(z, dtype=np.float64)
     out = z.copy()
@@ -865,9 +870,18 @@ def lay(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon: np.ndarr
     if old.any():
         xs = x[old][:, None] + dx[None, :]
         ys = y[old][:, None] - dy[None, :]
-        share, floored, _ground, _on = _sample(params, xs, ys)
+        share, floored, grounded, _ground, _on = _sample(params, xs, ys)
         held = out[old]
-        out[old] = held + floored.mean(axis=1) - share.mean(axis=1) * held
+        if n > 1:
+            # A coarser map's cell takes the island's own change, its mean
+            # over the cell: its ground is the coarser step's, read before
+            # that step's means are put back, often far below the finer
+            # sea floor beside a steep coast. Taken to that floor, the cell
+            # rose where the island was lifted off, and the world's coast
+            # could choose it as the land its cell keeps.
+            out[old] = held + floored.mean(axis=1) - grounded.mean(axis=1)
+        else:
+            out[old] = held + floored.mean(axis=1) - share.mean(axis=1) * held
     # The new site: each cell reads the old site through the rotation.
     v = cs._unit(lat, lon) @ params["matrix"]
     back_lat = np.degrees(np.arcsin(np.clip(v[..., 2], -1.0, 1.0)))
@@ -877,7 +891,7 @@ def lay(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon: np.ndarr
     if new.any():
         xs = bx[new][:, None] + dx[None, :]
         ys = by[new][:, None] - dy[None, :]
-        share, _floored, ground, on_land = _sample(params, xs, ys)
+        share, _floored, _grounded, ground, on_land = _sample(params, xs, ys)
         weight = np.where(on_land, 1.0, share)
         current = out[new]
         out[new] = current + (weight * np.maximum(0.0, ground - current[:, None])).mean(axis=1)

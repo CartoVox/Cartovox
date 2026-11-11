@@ -111,6 +111,10 @@ def test_a_region_island_moves_on_the_fine_ground_and_undo_gives_the_bytes_back(
     rows, cols = np.nonzero(islet)
     lat, lon = float(sf.frame.lat_deg[rows[0], cols[0]]), float(sf.frame.lon_deg[rows[0], cols[0]])
     digests_before = _digests(world, rid)
+    # A finer step's means move where its own coast moved the step above's
+    # (continent_terrain.moved_shore_means), so the gaps are those of the
+    # region as built, and the move must open no new one.
+    nesting_before = _nesting_error(world, rid, steps)
     # The islet is of a rock of its own, which no ground the region builds
     # is (as an island an author moved there before is).
     from world import continent_generation as cg
@@ -182,8 +186,9 @@ def test_a_region_island_moves_on_the_fine_ground_and_undo_gives_the_bytes_back(
     above, _k = _ground(world, rid, parent)
     cell = rim._cell_of(parent.frame, target["lat"], target["lon"])
     assert above[cell] < 0.0
-    # Every step keeps each cell above's mean.
-    assert max(_nesting_error(world, rid, steps)) < 1.0
+    # Every step keeps each cell above's mean as the region as built did.
+    for before, after in zip(nesting_before, _nesting_error(world, rid, steps)):
+        assert after <= before + 1.0
 
     # Undo: the list without it rebuilds the region as it was.
     with np.load(world / "world_data.npz") as data:
@@ -225,6 +230,12 @@ def test_the_island_keeps_its_cells_where_it_is_set_down():
     after, set_down = rim.lay(params, np.full((10, 10), -300.0), np.nan_to_num(big.lat_deg),
                               np.nan_to_num(big.lon_deg), big.cell_km)
     assert not set_down.any() and -300.0 < after.max() < 0.0
+    # Its old site takes the island's own change, a lowering, even where the
+    # coarser ground is far below the finer sea floor round the island.
+    deep, _down = rim.lay(params, np.full((10, 10), -2000.0), np.nan_to_num(big.lat_deg),
+                          np.nan_to_num(big.lon_deg), big.cell_km)
+    old = rim._cell_of(big, source["lat"], source["lon"])
+    assert deep[old] < -2000.0
 
 
 def test_strokes_lay_on_as_before_when_no_island_is_set_down(tmp_path, small_levels):  # noqa: F811
