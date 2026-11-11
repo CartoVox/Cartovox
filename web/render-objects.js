@@ -337,6 +337,8 @@
     // The library entry the loaded structure came from, so a copy can stay linked to it.
     let structureSource = null, structureLinks = null;
     const objects = () => studio.appearance?.objects || [];
+    // Set when an edit drew the room tool's walls itself (rebuildRooms).
+    let roomsRedrawn = false;
     const assets = () => studio.appearance?.assets || [];
     const lighting = () => studio.appearance?.lighting || lightingTools.defaults;
     // Artwork in use: by stamps and textures, and by painted artwork stamps.
@@ -535,7 +537,9 @@
       if(drag)endDrag({pointerId:drag.id,stopPropagation(){}},true);
       const before = snapshot(), prior = new Set(objects());
       try {
+        roomsRedrawn = false;
         fn();
+        if (!roomsRedrawn) followDoors(before.objects);
         studio.appearance.objects = validate(objects(), studio.catalog, assets(), unchangedSince(before, prior, touches));
         referenceTools.validate(studio.appearance.reference);
         studio.appearance.extra_references = referenceTools.validateList(studio.appearance.extra_references || [], studio.appearance.reference);
@@ -2818,7 +2822,41 @@
       svg('text', {x: box.left + 4, y: Math.max(14, box.top - 6), 'font-size': 14, 'font-family': 'sans-serif', fill: '#1d2b3a',
         stroke: '#ffffff', 'stroke-width': 3, 'paint-order': 'stroke'}, group).textContent = label;
     }
+    /* A door moved, turned, hidden or deleted by hand: the room tool's walls
+       on its layer are drawn again, so the old opening closes and a door
+       now standing across a wall opens it. The floors stay as they are.
+       Answers whether any walls were drawn again. */
+    function followDoors(previous) {
+      if (geographic()) return false;
+      const doorsBy = list => {
+        const by = new Map();
+        for (const item of list) {
+          if (item.kind !== 'door') continue;
+          const layer = item.layer ?? 'base';
+          by.set(layer, (by.get(layer) || '') + JSON.stringify([item.id, item.x, item.y, item.size, item.aspect,
+            item.angle, item.flip, item.visible]));
+        }
+        return by;
+      };
+      const was = doorsBy(previous), now = doorsBy(objects());
+      const layers = [...new Set([...was.keys(), ...now.keys()])].filter(layer => was.get(layer) !== now.get(layer));
+      let items = objects(), redrawn = false;
+      for (const layer of layers) {
+        const scope = item => (item.layer ?? 'base') === layer, mine = items.filter(scope);
+        const floors = mine.filter(roomTools.isFloor);
+        if (!floors.length) continue;
+        const spec = sceneSpec(), height = canvasHeight(), prefix = crypto.randomUUID().slice(0, 8);
+        const made = roomTools.roomObjects(roomTools.roomCells(mine, spec, height), spec, height,
+          {...studio.catalog.object_defaults, layer}, mine.filter(item => item.kind === 'door'),
+          index => `${prefix}-${index}`, roomTools.roomFills(mine));
+        items = roomTools.replaceRooms(items, {floors, walls: made.walls}, scope);
+        redrawn = true;
+      }
+      if (redrawn) studio.appearance.objects = items;
+      return redrawn;
+    }
     function rebuildRooms(cells, items, fills = null) {
+      roomsRedrawn = true;
       const doors = items.filter(item => item.kind === 'door' && onActiveLayer(item));
       const prefix = crypto.randomUUID().slice(0, 8);
       const made = roomTools.roomObjects(cells, sceneSpec(), canvasHeight(), {...studio.catalog.object_defaults, layer: activeLayer},
@@ -3700,6 +3738,9 @@
       const same = historyTools()?.same || ((a, b) => JSON.stringify(a) === JSON.stringify(b));
       const was = new Map(before.objects.map(item => [item.id, item]));
       if (objects().some(item => pending.items.has(item.id) && !same(item, was.get(item.id)))) {
+        // A door dragged along a wall takes its opening with it.
+        try { if (followDoors(before.objects)) studio.appearance.objects = validate(objects(), studio.catalog, assets()); }
+        catch (error) { restore(before); signature = fingerprint(); render(); message(error.message); return; }
         remember(before, pending.vertex !== null ? 'edit drawing point' : 'move selection');
         commit();
       } else { fields(); draw(); }

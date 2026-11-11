@@ -1,0 +1,97 @@
+"""A grass area is drawn with its own tiling texture, a light stops at the
+walls, and deleting a door by hand closes its wall again."""
+import shutil
+
+import pytest
+
+from test_standalone_scene_flow import navigating
+
+pytestmark = pytest.mark.e2e
+
+
+def test_textured_area_walled_light_and_a_deleted_door(atlas_page):
+    page = atlas_page.page
+    shutil.rmtree(atlas_page.server.data_root / 'scenes', ignore_errors=True)
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
+    page.get_by_text('No scenes yet. Create a canvas above.', exact=True).wait_for()
+    page.get_by_role('button', name='Create scene', exact=True).click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    canvas = page.locator('#render-object-canvas')
+    columns = int(page.locator('#render-scene-columns').input_value())
+
+    def at(c, r):
+        # Read afresh: choosing a tool can move the canvas on a small screen.
+        box = canvas.bounding_box()
+        cell = box['width'] / columns
+        return box['x'] + c * cell, box['y'] + r * cell
+
+    def tool(key, mode):
+        canvas.focus()
+        page.keyboard.press(key)
+        page.wait_for_function(f"document.getElementById('render-object-mode').value === '{mode}'")
+        canvas.scroll_into_view_if_needed()
+
+    objects = "parseInt(document.getElementById('render-object-count').textContent)"
+    walls = ("[...document.getElementById('render-object-list').options]"
+             ".filter(o => o.textContent.includes('Room wall')).length")
+
+    # Two rooms side by side, a wall between them.
+    tool('r', 'room')
+    for c0, r0, c1, r1 in ((2, 2, 6, 6), (7, 2, 10, 6)):
+        count = page.evaluate(objects)
+        page.mouse.move(*at(c0 + .5, r0 + .5))
+        page.mouse.down()
+        page.mouse.move(*at(c1 + .5, r1 + .5), steps=4)
+        page.mouse.up()
+        page.wait_for_function(f"{objects} > {count}")
+    closed = page.evaluate(walls)
+    page.mouse.click(*at(7, 4.5))
+    page.wait_for_function("document.getElementById('render-recipe-status').textContent.startsWith('Door added')")
+    page.wait_for_function(f"{walls} > {closed}")
+
+    # A grass area: it is filled with the grass texture, tiled on the grid.
+    tool('a', 'polygon')
+    page.locator('#render-area-kind').select_option('grass')
+    canvas.scroll_into_view_if_needed()
+    for point in ((12, 2), (16, 2), (16, 6), (12, 6)):
+        page.mouse.click(*at(*point))
+    count = page.evaluate(objects)
+    page.locator('#btn-object-finish').click()
+    page.wait_for_function(f"{objects} > {count}")
+    pattern = page.locator('#render-object-canvas pattern[id^="object-texture-"]').first
+    assert float(pattern.get_attribute('width')) == pytest.approx(2 * 1000 / columns, rel=1e-3)
+    assert pattern.get_attribute('patternTransform').startswith('matrix(')
+
+    # A light in the first room is cut to what it can see.
+    page.locator('#render-lighting-enabled').evaluate("el => { el.checked = true; el.dispatchEvent(new Event('change', {bubbles: true})); }")
+    page.wait_for_function("document.querySelector('[data-scene-lighting]')")
+    page.locator('#btn-light-add').evaluate('el => el.click()')
+    page.wait_for_function("!document.getElementById('render-light-x').disabled")
+    height = page.evaluate("document.querySelector('#render-object-canvas').viewBox.baseVal.height")
+    page.evaluate("""([x, y]) => {
+      document.getElementById('render-light-x').value = x;
+      document.getElementById('render-light-y').value = y;
+      document.getElementById('btn-light-apply').click();
+    }""", [4.5 * 100 / columns, 4.5 * (1000 / columns) / height * 100])
+    page.wait_for_function("document.querySelector('[data-scene-lighting] circle[clip-path]')")
+
+    # The door deleted by hand: its wall closes again.
+    door = page.evaluate("[...document.getElementById('render-object-list').options].findIndex(o => o.textContent.includes('Door'))")
+    assert door >= 0
+    page.locator('#render-object-list').evaluate("""(list, index) => {
+      list.selectedIndex = index;
+      list.dispatchEvent(new Event('change', {bubbles: true}));
+    }""", door)
+    opened = page.evaluate(walls)
+    canvas.focus()
+    # Moved off the wall by hand, the door leaves no gap behind it; Undo
+    # puts it back with its opening.
+    page.keyboard.press('Shift+ArrowRight')
+    page.wait_for_function(f"{walls} === {closed}")
+    page.locator('#btn-object-undo').click()
+    page.wait_for_function(f"{walls} === {opened}")
+    # Deleted by hand, the same.
+    canvas.focus()
+    page.keyboard.press('Delete')
+    page.wait_for_function(f"{walls} === {closed}")
