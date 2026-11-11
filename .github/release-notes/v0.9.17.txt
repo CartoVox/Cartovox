@@ -62,6 +62,11 @@ This note grows as the work lands.
 - Installed copies of CartoVox show Low memory's measured memory use when
   one was recorded for their release, instead of always saying it has not
   been measured.
+- The note under "Discover a world" on the Build step now says in plain
+  words what a card edition is and how rare each one is ("about 1 in 100
+  Rare"), instead of a row of percentages.
+- When a new world finishes, its log ends on its last line above "Open the
+  map" instead of running on below the window's foot.
 
 ## Imported and drawn worlds
 
@@ -110,6 +115,13 @@ This note grows as the work lands.
 - A realm redrawn by a local rebuild now keeps the towns its provinces were
   seated in, so its province borders stay where they were away from the
   edit.
+- A local rebuild's log now gives the area it rebuilds in the same words as
+  its review, such as "less than 1% of the world", instead of "0.0% of the
+  land".
+- The rebuild review's time estimate now comes from rebuilds timed on the
+  current version: a Quick local rebuild quotes 30–60 seconds where it used
+  to say 15–30 seconds and take nearly 40, and a quick Sketch rebuild no
+  longer reads "1 sec–30 sec".
 
 ## Render Studio
 
@@ -243,6 +255,13 @@ This note grows as the work lands.
   maps and in Sharpen as I zoom gather their water into a few natural
   outlets, instead of sending a separate trickle straight to the shore from
   every point along it.
+- Realm, province and faith names on the World map move off the town symbols
+  they would print over, to a clear spot just above, below or beside their
+  land.
+- The Planet card keeps its full height while a map key is open on the other
+  side of the map, instead of shrinking and scrolling.
+- The atlas plate's greyed-out Labeled / No labels buttons say whether a
+  plate still needs choosing or the sheet was drawn with one lettering only.
 
 ## Writing, lore and history
 
@@ -266,12 +285,20 @@ This note grows as the work lands.
 - After a rebuild, the Naming studio lists the chapters that name a town or
   place of power the rebuild moved a long way or could not find, under
   Mentions to check, with the sentence and a button that opens the chapter.
+- Deep Time's plate speed and "Paint over the generated plates" say what
+  they wait for when greyed out.
+- Greyed-out buttons in the Compendium's lore editor (arms, provinces,
+  armies, markets and relations) say what they are waiting for, such as
+  "Change the provinces above first", or that what is shown is already the
+  world's own.
 
 ## Campaigns and the tabletop
 
 - "New settlement from" a world in Scene maps opens the city builder on that
   world's settlements, not on blank ground, and "Blank city" no longer
   trails off.
+- The campaign table's greyed-out controls say "Open or create a campaign
+  first" instead of a general sentence.
 
 ## The living world
 
@@ -337,6 +364,11 @@ This note grows as the work lands.
 
 - The Library no longer offers to adopt old folders from before worlds kept
   a save record; it lists only saved worlds.
+- Moving a world to the Trash names the world in the question and says, in
+  your language, that it can be restored for 30 days; the Trash says plainly
+  how long it keeps worlds and unfinished builds.
+- Renaming a world from its Library card shows a small spinner on the pencil
+  button instead of "Renaming…" spilling over the buttons beside it.
 
 ## Settings and the app
 
@@ -345,6 +377,11 @@ This note grows as the work lands.
 - In Scene Studio, Settlement Studio and the city builder, a drop-down list
   only as wide as its text no longer draws its arrow over the end of the
   chosen option.
+- The welcome tour's pictures of Create show the current Describe and Build
+  steps, with build times where they used to say "Not measured", and the
+  README's screenshots show the current app.
+- In Essentials, "More tools" stays in sight at the foot of the Tools menu
+  when the menu is short, as it is while a background job is running.
 
 ## Known limits
 
