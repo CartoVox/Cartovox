@@ -729,6 +729,9 @@ class FeedbackImprovementTests(unittest.TestCase):
             civ.held = None
             # A new world: no saved settlements to hold.
             civ.previous = {}
+            # Every place is then sized from the farmland round its cell
+            # (world/settlement_population.py): no water routing, so no lakes.
+            civ.hydro = None
             civ.cfg = SimpleNamespace(
                 civilisation="full", n_cradles=2, cradle_min_separation_km=1.0,
                 n_secondary=0, settled_landmass_min_km2=1e12, n_towns=0,
@@ -741,6 +744,7 @@ class FeedbackImprovementTests(unittest.TestCase):
             civ._site_kind = lambda idx: kinds.get(int(idx), "rain-fed agrarian heartland")
             civ._describe = lambda idx, primary: {
                 "index": int(idx), "kind": kinds[int(idx)],
+                "row": int(idx) // grid.w, "col": int(idx) % grid.w,
                 "coast_distance_km": 999.0, "harbour": 0.0}
             cradles, _secondary = civ.pick_centres()
             return [record["kind"] for record in cradles]
