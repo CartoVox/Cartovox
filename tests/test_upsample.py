@@ -188,6 +188,105 @@ class DrawnCoastTests(unittest.TestCase):
                 self.assertTrue((drawn_classes[~drawn] == 1).all())
 
 
+class DrawnLakeTests(unittest.TestCase):
+    """Lakes and inland seas are traced from their water's level as the
+    coast is, not drawn as blocks of cells."""
+
+    @staticmethod
+    def _plain(rows=20, columns=40, height=200.0):
+        elevation = np.full((rows, columns), height)
+        lake = np.zeros((rows, columns), dtype=bool)
+        return elevation, lake
+
+    def test_a_one_cell_lake_is_a_rounded_pool_about_as_large_as_its_cell(self):
+        from world.upsample import upsample_water
+        elevation, lake = self._plain()
+        lake[10, 20] = True
+        elevation[10, 20] = 160.0
+        ids = np.where(lake, 0, -1)
+        land = np.ones((80, 160), dtype=bool)
+        # Deep, and so shallow that its level alone would draw a speck.
+        for metres in (40.0, 3.0):
+            with self.subTest(depth=metres):
+                depth = np.where(lake, metres, 0.0)
+                drawn, pan, water = upsample_water(elevation, lake, np.zeros_like(lake),
+                                                   depth, land, 4, lake_id=ids)
+                self.assertFalse(pan.any())
+                self.assertTrue(np.array_equal(drawn, water))
+                block = drawn[40:44, 80:84]
+                # Not the square of its cell: its corners are ground.
+                self.assertFalse(block[0, 0] or block[0, 3] or block[3, 0] or block[3, 3])
+                self.assertTrue(12 <= int(drawn.sum()) <= 20)
+
+    def test_a_lakes_diagonal_shore_is_no_staircase(self):
+        from world.upsample import upsample_water
+        rows, columns = np.mgrid[0:24, 0:48]
+        elevation = (columns - 2.0 * rows) * 40.0 + 20.0
+        lake = elevation < 0.0
+        depth = np.where(lake, 60.0, 0.0)
+        ids = np.where(lake, 0, -1)
+        land = np.ones((96, 192), dtype=bool)
+        drawn, _pan, _water = upsample_water(elevation, lake, np.zeros_like(lake), depth,
+                                             land, 4, lake_id=ids)
+        blocks = upsample_categorical(lake, 4)
+        shore = np.argmin(drawn[:, 16:-16], axis=1)[16:-16]
+        cells = np.argmin(blocks[:, 16:-16], axis=1)[16:-16]
+        self.assertEqual(int(np.abs(np.diff(cells)).max()), 8)
+        self.assertLessEqual(int(np.abs(np.diff(shore)).max()), 3)
+
+    def test_the_water_reaches_further_across_a_low_bank(self):
+        from world.upsample import upsample_water
+        elevation, lake = self._plain()
+        lake[5:15, 10:20] = True
+        elevation[lake] = 100.0
+        elevation[5:15, 20] = 150.5     # the lake stands at 150 m: a bank half a metre up
+        depth = np.where(lake, 50.0, 0.0)
+        land = np.ones((80, 160), dtype=bool)
+        drawn, _pan, _water = upsample_water(elevation, lake, np.zeros_like(lake), depth,
+                                             land, 4)
+        rows = slice(28, 52)
+        east = drawn[rows, 80:84].mean()        # into the low bank's cell
+        west = drawn[rows, 36:40].mean()        # into the high ground's cell
+        self.assertGreater(east, west)
+
+    def test_a_salt_pan_and_its_lake_keep_their_kinds_and_their_cells(self):
+        from world.upsample import upsample_water
+        elevation, lake = self._plain()
+        lake[8:12, 10:14] = True
+        pan = np.zeros_like(lake)
+        pan[8:12, 24:26] = True
+        elevation[lake] = 180.0
+        depth = np.where(lake, 30.0, 0.0)
+        land = np.ones((80, 160), dtype=bool)
+        drawn, drawn_pan, water = upsample_water(elevation, lake, pan, depth, land, 4)
+        self.assertFalse((drawn & drawn_pan).any())
+        self.assertTrue(np.array_equal(drawn | drawn_pan, water))
+        for cells, mask in ((lake, drawn), (pan, drawn_pan)):
+            for row, column in zip(*np.nonzero(cells)):
+                self.assertTrue(mask[row * 4:row * 4 + 4, column * 4:column * 4 + 4].any())
+        # The water never leaves the drawn land.
+        land[:, 50:] = False
+        drawn, drawn_pan, water = upsample_water(elevation, lake, pan, depth, land, 4)
+        self.assertFalse(water[:, 50:].any())
+
+    def test_an_inland_seas_shore_beside_held_low_ground_is_traced_off_its_cells(self):
+        from world.upsample import upsample_coast
+        rows, columns = np.mgrid[0:24, 0:48]
+        elevation = (columns - 2.0 * rows) * 40.0 + 20.0
+        land = elevation > 0.0
+        # The ground by the shore is held a metre above the datum.
+        elevation = np.where(land, np.minimum(elevation, 1.0), elevation)
+        plain = upsample_coast(elevation, land, 4)
+        traced = upsample_coast(elevation, land, 4, inland_sea=~land)
+        # The heights' zero runs along the low cells' centres; the sea's
+        # level puts it on the line through their edges' midpoints.
+        self.assertGreater(int((~plain).sum()), int((~traced).sum()))
+        sea = np.argmax(traced[:, 16:-16], axis=1)[16:-16]
+        self.assertLessEqual(int(np.abs(np.diff(sea)).max()), 3)
+        self.assertTrue(np.array_equal(upsample_coast(elevation, land, 4, inland_sea=None),
+                                       plain))
+
+
 class ResolutionContractTests(unittest.TestCase):
     def test_contract_names_every_saved_field_once(self):
         expected = {

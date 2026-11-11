@@ -57,7 +57,42 @@ SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
 #: 35: meanders as long as the river is wide, never finer than a sheet shows.
 #: 36: a river through a hidden lake runs on to the lake drawn below it, and a
 #: long hidden lake is crossed (up to 64 cells).
-SCALED_RENDER_VERSION = 36
+#: 37: lakes, salt pans and inland seas' shores are traced between cell
+#: centres from the level their water stands at (``upsample_water``), not
+#: drawn as blocks of cells.
+SCALED_RENDER_VERSION = 37
+#: Within this many metres of the level water stands at, a shore cell's
+#: height moves the drawn shore off the line half way between its centre
+#: and its neighbour's (:func:`level_sign`): toward a lake's centre where
+#: its edge cell is shallow, out across the bank where the bank is low. A
+#: cell deeper, or higher, than this reads as wholly water, or wholly
+#: ground, and between two such cells the shore runs half way.
+SHORE_LEVEL_SPAN_M = 25.0
+#: The least share of the sign a cell keeps on its own side
+#: (:func:`level_sign`): water barely deep, and ground at the level or
+#: below it (a lake's outlet, a hollow held at the datum beside an inland
+#: sea), move the shore about a quarter of a cell past the cells' edge.
+#: Lower, the shore ran along a low bank's cell centres, a staircase again.
+SHORE_LEVEL_FLOOR = 0.5
+#: The least sign every cell keeps on its own side once smoothed
+#: (:func:`shore_sign`), so it stays on its side of the drawn shore.
+SHORE_SIGN_MARGIN = 0.05
+#: Cells round an inland sea whose shore :func:`upsample_coast` traces from
+#: the sea's level as a lake's is; further out the land-signed heights.
+INLAND_SEA_REACH_CELLS = 2
+#: The level sign is smoothed over this many cells (a Gaussian's sigma)
+#: before it is resampled, as the World map's shores are
+#: (world/map_tiles.py ``SIGN_SMOOTHING_CELLS``): resampled alone, a shore
+#: stepping two cells along for each cell across still followed its cells'
+#: edges for half its length.
+SHORE_SMOOTHING_CELLS = 0.7
+#: A body of water is drawn no smaller than the first share of its cells'
+#: area, and no larger than the second (``upsample_water``): a one-cell
+#: lake with a shallow edge or steep banks is not a speck, nor one with low
+#: banks a flood. Its shore is moved all round to the nearest of the two
+#: lines, at most :data:`SHORE_AREA_SHIFT` of the sign.
+SHORE_AREA_RANGE = (0.75, 1.25)
+SHORE_AREA_SHIFT = 0.5
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -1995,7 +2030,86 @@ def upsample_mask(field: np.ndarray, scale: int, threshold: float = 0.5) -> np.n
     return upsample_continuous(source.astype(np.float32), scale) >= threshold
 
 
-def upsample_coast(elevation: np.ndarray, land: np.ndarray, scale: int) -> np.ndarray:
+def level_sign(height: np.ndarray, wet: np.ndarray) -> np.ndarray:
+    """How far each cell stands from the water's level, as a share of
+    :data:`SHORE_LEVEL_SPAN_M`: positive on ``wet`` cells (their depth),
+    negative on dry ones (their height above the water beside them), at
+    least :data:`SHORE_LEVEL_FLOOR` and at most 1 either way. ``height`` is
+    the ground less the level.
+
+    Resampled bilinearly, its zero is the shore: half way between two cells
+    that are both further from the level than the span, so a staircase of
+    cells is drawn as the smooth line through its edges' midpoints, and
+    nearer the cell whose ground lies nearer the level. The heights alone
+    put the shore within a hundredth of a cell of a bank a metre high, along
+    the cells' own outline.
+    """
+    share = -np.asarray(height, dtype=float) / SHORE_LEVEL_SPAN_M
+    return np.where(np.asarray(wet, dtype=bool),
+                    np.clip(share, SHORE_LEVEL_FLOOR, 1.0),
+                    np.clip(share, -1.0, -SHORE_LEVEL_FLOOR))
+
+
+def _gaussian(field: np.ndarray, sigma: float) -> np.ndarray:
+    """``field`` smoothed by a Gaussian of ``sigma`` cells, longitude
+    wrapping and the polar rows repeated."""
+    reach = max(1, int(np.ceil(3.0 * sigma)))
+    offsets = np.arange(-reach, reach + 1)
+    weights = np.exp(-0.5 * (offsets / sigma) ** 2)
+    weights /= weights.sum()
+    padded = _wrap_pad(np.asarray(field, dtype=float), reach)
+    rows, columns = np.shape(field)
+    across = sum(w * padded[:, reach + k:reach + k + columns] for k, w in zip(offsets, weights))
+    return sum(w * across[reach + k:reach + k + rows] for k, w in zip(offsets, weights))
+
+
+def shore_sign(height: np.ndarray, wet: np.ndarray) -> np.ndarray:
+    """:func:`level_sign` smoothed over :data:`SHORE_SMOOTHING_CELLS`, every
+    cell kept at least :data:`SHORE_SIGN_MARGIN` on its own side, for
+    resampling: its zero is a shore drawn as a curve."""
+    wet = np.asarray(wet, dtype=bool)
+    smooth = _gaussian(level_sign(height, wet), SHORE_SMOOTHING_CELLS)
+    return np.where(wet, np.maximum(smooth, SHORE_SIGN_MARGIN),
+                    np.minimum(smooth, -SHORE_SIGN_MARGIN))
+
+
+def _keep_cells(values: np.ndarray, cells: np.ndarray, drawn: np.ndarray,
+                scale: int) -> np.ndarray:
+    """``drawn`` (``values > 0`` at ``scale``) with no saved cell lost: a
+    cell of ``cells`` none of whose block is drawn keeps the pixel of its
+    block where ``values`` is highest, and a cell outside them all of whose
+    block is drawn keeps its lowest pixel undrawn."""
+    rows, columns = cells.shape
+    blocks = values.reshape(rows, scale, columns, scale).transpose(0, 2, 1, 3)
+    blocks = blocks.reshape(rows, columns, scale * scale)
+    inside = blocks > 0.0
+    for lost, pick, value in ((cells & ~inside.any(axis=2), np.argmax, True),
+                              (~cells & inside.all(axis=2), np.argmin, False)):
+        cell_rows, cell_columns = np.nonzero(lost)
+        if not cell_rows.size:
+            continue
+        index = pick(blocks[cell_rows, cell_columns], axis=1)
+        drawn[cell_rows * scale + index // scale,
+              cell_columns * scale + index % scale] = value
+    return drawn
+
+
+def _dilate(mask: np.ndarray, steps: int) -> np.ndarray:
+    """``mask`` grown ``steps`` cells over its eight neighbours, longitude
+    wrapping and the polar rows repeated."""
+    out = np.asarray(mask, dtype=bool)
+    for _ in range(steps):
+        padded = _wrap_pad(out, 1)
+        grown = out.copy()
+        for dy in (0, 1, 2):
+            for dx in (0, 1, 2):
+                grown |= padded[dy:dy + out.shape[0], dx:dx + out.shape[1]]
+        out = grown
+    return out
+
+
+def upsample_coast(elevation: np.ndarray, land: np.ndarray, scale: int,
+                   inland_sea: np.ndarray | None = None) -> np.ndarray:
     """Land for a denser drawing: where the heights cross the datum.
 
     The saved land as a mask, resampled and thresholded, can only follow
@@ -2006,32 +2120,128 @@ def upsample_coast(elevation: np.ndarray, land: np.ndarray, scale: int) -> np.nd
     drawn where they cross zero, as the interactive map draws it. No saved cell disappears: a lone island, or a one-cell strait,
     whose cell the curve would miss keeps the pixel of its block that lies
     furthest to its own side.
+
+    An inland sea stands in a hollow: the land round it is often a metre
+    above the datum or held there below it, and the heights' zero ran along
+    those cells' centres, a stepped outline of facets. Within
+    :data:`INLAND_SEA_REACH_CELLS` of an ``inland_sea`` cell (and not as
+    near the ocean) its shore is traced from the sea's level as a lake's is
+    (:func:`level_sign`).
     """
     scale = validate_scale(scale)
     land = np.asarray(land, dtype=bool)
     if scale == 1:
         return land
     from .sea_basins import land_signed_elevation
+    signed = land_signed_elevation(np.asarray(elevation, dtype=float), land)
     # Bilinear, never bicubic: a bicubic lobe dips a hollow kept a metre
     # above the datum below it beside high ground, and opens a false sea.
-    heights = upsample_continuous(
-        land_signed_elevation(np.asarray(elevation, dtype=float), land), scale,
-        bounded=True)
-    drawn = heights > 0.0
-    rows, columns = land.shape
-    # Each saved cell's own block of drawn pixels, flattened.
-    blocks = heights.reshape(rows, scale, columns, scale).transpose(0, 2, 1, 3)
-    blocks = blocks.reshape(rows, columns, scale * scale)
-    inside = blocks > 0.0
-    for lost, pick, value in ((land & ~inside.any(axis=2), np.argmax, True),
-                              (~land & inside.all(axis=2), np.argmin, False)):
-        cell_rows, cell_columns = np.nonzero(lost)
-        if not cell_rows.size:
-            continue
-        index = pick(blocks[cell_rows, cell_columns], axis=1)
-        drawn[cell_rows * scale + index // scale,
-              cell_columns * scale + index % scale] = value
-    return drawn
+    heights = upsample_continuous(signed, scale, bounded=True)
+    if inland_sea is not None and np.any(inland_sea):
+        inland_sea = np.asarray(inland_sea, dtype=bool)
+        near = (_dilate(inland_sea, INLAND_SEA_REACH_CELLS)
+                & ~_dilate(~land & ~inland_sea, INLAND_SEA_REACH_CELLS))
+        if near.any():
+            shore = -upsample_continuous(shore_sign(signed, ~land), scale, bounded=True)
+            heights = np.where(upsample_categorical(near, scale), shore, heights)
+    return _keep_cells(heights, land, heights > 0.0, scale)
+
+
+def upsample_water(elevation: np.ndarray, lake: np.ndarray, salt_pan: np.ndarray,
+                   depth: np.ndarray | None, drawn_land: np.ndarray, scale: int,
+                   lake_id: np.ndarray | None = None):
+    """Lakes and salt pans for a denser drawing: ``(lake, salt_pan, water)``
+    native masks to the drawn ones, ``water`` (either) for reclassing the
+    lakes' own fields with :func:`classes_on_drawn_side`.
+
+    Resampled as masks, a lake was its cells: a one-cell lake a square, a
+    large one a staircase. Each is traced as the coast is, between its
+    cells' centres, from the level its water stands at (``depth`` above its
+    bed, one level to a lake) against the ground beside it
+    (:func:`level_sign`): where the bank is low the water reaches across
+    more of the cell beside it, where the edge cell is shallow less. A salt
+    pan is a flat dry bed and reads as wholly water.
+
+    Each body of water (``lake_id``; a cell without one on its own) is then
+    drawn as large as its cells: its shore is moved, all round it, to the
+    line holding its cells' area within :data:`SHORE_AREA_RANGE`, so the
+    levels shape a lake and the simulation sizes it, and a one-cell lake is
+    a rounded pool about as large as its cell rather than a square or a
+    speck. The water stays on the drawn land, and no saved lake cell
+    is lost.
+    """
+    scale = validate_scale(scale)
+    lake = np.asarray(lake, dtype=bool)
+    salt_pan = np.asarray(salt_pan, dtype=bool)
+    if scale == 1 or not (lake | salt_pan).any():
+        return (upsample_categorical(lake, scale), upsample_categorical(salt_pan, scale),
+                upsample_categorical(lake | salt_pan, scale))
+    salt_pan = salt_pan & ~lake
+    water = lake | salt_pan
+    z = np.asarray(elevation, dtype=float)
+    stands = np.zeros(z.shape) if depth is None else np.maximum(np.asarray(depth, dtype=float), 0.0)
+    level = np.where(lake, z + stands, np.where(salt_pan, z, np.nan))
+    # The level of the water beside each dry cell: the highest of its
+    # neighbours', so a bank between two lakes reads the nearer surface.
+    padded = _wrap_pad(level, 1)
+    beside = np.full(z.shape, np.nan)
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            beside = np.fmax(beside, padded[dy:dy + z.shape[0], dx:dx + z.shape[1]])
+    height = np.where(water, z - level, z - beside)
+    height = np.where(salt_pan, -SHORE_LEVEL_SPAN_M, height)
+    height = np.where(np.isnan(height), SHORE_LEVEL_SPAN_M, height)
+    values = upsample_continuous(shore_sign(height, water), scale, bounded=True)
+    if lake_id is not None:
+        values = values - _area_shift(values, water, np.asarray(lake_id), scale)
+    drawn = _keep_cells(values, water, values > 0.0, scale) & np.asarray(drawn_land, dtype=bool)
+    kind = classes_on_drawn_side(np.where(salt_pan, 2, np.where(lake, 1, 0)).astype(np.int8),
+                                 water, drawn, scale)
+    return drawn & (kind == 1), drawn & (kind == 2), drawn
+
+
+def _area_shift(values: np.ndarray, water: np.ndarray, lake_id: np.ndarray,
+                scale: int) -> np.ndarray:
+    """For each pixel within a cell of ``water``, the threshold on
+    ``values`` nearest zero that draws its body of water (the nearest water
+    cell's ``lake_id``, or that cell alone without one) within
+    :data:`SHORE_AREA_RANGE` of its cells' pixels, and within
+    :data:`SHORE_AREA_SHIFT` of zero; zero elsewhere."""
+    keys = np.where(water & (lake_id >= 0), lake_id.astype(np.int64),
+                    int(max(lake_id.max(), 0)) + 1 + np.arange(water.size).reshape(water.shape))
+    keys = np.where(water, keys, -1)
+    near = upsample_categorical(_dilate(water, 1), scale)
+    pixel_keys = classes_on_drawn_side(keys, water, near, scale)
+    zone = np.flatnonzero(near.ravel() & (pixel_keys.ravel() >= 0))
+    shift = np.zeros(values.size)
+    if not zone.size:
+        return shift.reshape(values.shape)
+    zone_keys = pixel_keys.ravel()[zone]
+    zone_values = values.ravel()[zone]
+    order = np.lexsort((-zone_values, zone_keys))
+    sorted_keys = zone_keys[order]
+    bodies, first, available = np.unique(sorted_keys, return_index=True, return_counts=True)
+    cells = np.unique(keys[water], return_counts=True)
+    wanted = np.zeros(bodies.size, dtype=np.int64)
+    wanted[np.searchsorted(bodies, cells[0])] = cells[1] * scale * scale
+    ranked = zone_values[order]
+
+    def drawing(count):
+        # The threshold drawing ``count`` of a body's pixels: half way
+        # between the last kept and the first left out.
+        rank = np.clip(count - 1, 0, available - 1)
+        last = ranked[first + rank]
+        after = ranked[np.minimum(first + rank + 1, first + available - 1)]
+        after = np.where(rank + 1 < available, after, last - 1.0)
+        return np.where(count > 0, 0.5 * (last + after), ranked[first] + 1.0)
+
+    low, high = SHORE_AREA_RANGE
+    at_least = drawing(np.ceil(low * wanted).astype(np.int64))
+    at_most = drawing(np.floor(high * wanted).astype(np.int64))
+    threshold = np.clip(np.minimum(np.maximum(0.0, at_most), at_least),
+                        -SHORE_AREA_SHIFT, SHORE_AREA_SHIFT)
+    shift[zone] = threshold[np.searchsorted(bodies, zone_keys)]
+    return shift.reshape(values.shape)
 
 
 def classes_on_drawn_side(classes: np.ndarray, land: np.ndarray,
@@ -2123,7 +2333,30 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
         # Archives without a land mask defined land as ground above the datum.
         native_land = (np.asarray(recorded, dtype=bool) if recorded is not None
                        else np.asarray(data["elevation"]) > 0.0)
-        land = upsample_coast(np.asarray(data["elevation"], dtype=float), native_land, scale)
+        native_elevation = np.asarray(data["elevation"], dtype=float)
+        inland_sea = None
+        if scale > 1 and not native_land.all():
+            from .sea_basins import sea_basins
+            native_grid = Grid(native_elevation.shape[1], native_elevation.shape[0],
+                               float(saved.get("radius_km", cfg.radius_km)), drawing=True)
+            inland_sea = sea_basins(native_grid, ~native_land)[0] >= 1
+        land = upsample_coast(native_elevation, native_land, scale, inland_sea=inland_sea)
+        # Lakes and salt pans traced from their water's level, as the coast
+        # is; their own classes follow the traced water.
+        native_lake = (np.asarray(field("lake"), dtype=bool) if field("lake") is not None
+                       else np.zeros(native_land.shape, dtype=bool))
+        native_pan = (np.asarray(field("salt_pan"), dtype=bool) if field("salt_pan") is not None
+                      else np.zeros(native_land.shape, dtype=bool))
+        native_water = native_lake | native_pan
+        lake, salt_pan, water = upsample_water(
+            native_elevation, native_lake, native_pan, field("lake_depth_m"), land, scale,
+            lake_id=field("lake_id"))
+
+        def water_class(name, dtype):
+            values = field(name)
+            if values is None:
+                return None
+            return classes_on_drawn_side(values.astype(dtype), native_water, water, scale)
 
         drainage = field("drainage_km2")
         hydro = SimpleNamespace(
@@ -2131,16 +2364,10 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
                           if drainage is not None else blank_f),
             is_river=(upsample_mask(field("is_river").astype(bool), scale)
                       if field("is_river") is not None else blank_b),
-            lake=(upsample_mask(field("lake").astype(bool), scale)
-                  if field("lake") is not None else blank_b),
-            salt_pan=(upsample_mask(field("salt_pan").astype(bool), scale)
-                      if field("salt_pan") is not None else blank_b),
-            lake_id=(upsample_categorical(
-                field("lake_id").astype(np.int32), scale)
-                if field("lake_id") is not None else None),
-            lake_regime_id=(upsample_categorical(
-                field("lake_regime_id").astype(np.int8), scale)
-                if field("lake_regime_id") is not None else None),
+            lake=lake,
+            salt_pan=salt_pan,
+            lake_id=water_class("lake_id", np.int32),
+            lake_regime_id=water_class("lake_regime_id", np.int8),
             lake_depth_m=(upsample_scientific(
                 field("lake_depth_m").astype(float), scale)
                 if field("lake_depth_m") is not None else None),
