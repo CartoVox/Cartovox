@@ -31,6 +31,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 
+from .ui_text import Joined, Text
 from .climate_explain import (UPWIND_REACH_KM, _read_fields, _zonal_mean,
                               cached_model, explain_cell, residual_field,
                               trace_upwind)
@@ -711,25 +712,27 @@ def _seasonal_rain_rates(world_dir: str, data, season_names):
             np.asarray(data["precip_annual"], dtype=float), annual)
 
 
-def _frame_resolution_note(shape, native_shape, disc: bool = False) -> str:
+def _frame_resolution_note(shape, native_shape, disc: bool = False) -> Text:
     """Describe the actual saved grids, including legacy and irregular layouts.
 
     A disc world is told of its disc: the hidden globe it is simulated on,
     and that globe's grid, are never shown to its author."""
     height, width = (int(value) for value in shape)
     native_h, native_w = native_shape
-    relation = ("half the simulation resolution each way" if
-                (height * 2, width * 2) == tuple(native_shape) else
-                "the simulation resolution" if tuple(shape) == tuple(native_shape)
-                else "a separate saved resolution")
+    relation = Text("half the simulation resolution each way" if
+                    (height * 2, width * 2) == tuple(native_shape) else
+                    "the simulation resolution" if tuple(shape) == tuple(native_shape)
+                    else "a separate saved resolution")
     if disc:
-        return (f"Seasonal frames use {relation}. The mean over the disc is weighted by "
-                "area. Four seasonal samples do not describe individual months or add "
-                "finer climate detail.")
-    return (f"Seasonal frames use {relation}: {width} × {height} cells; "
-            f"the simulation grid is {native_w} × {native_h}. "
-            "The global mean is area-weighted. Four seasonal samples do not "
-            "describe individual months or add finer climate detail.")
+        return Text("Seasonal frames use {relation}. The mean over the disc is weighted by "
+                    "area. Four seasonal samples do not describe individual months or add "
+                    "finer climate detail.", relation=relation)
+    return Text("Seasonal frames use {relation}: {width} × {height} cells; "
+                "the simulation grid is {native_width} × {native_height}. "
+                "The global mean is area-weighted. Four seasonal samples do not "
+                "describe individual months or add finer climate detail.",
+                relation=relation, width=width, height=height,
+                native_width=native_w, native_height=native_h)
 
 
 def seasonal_frames(world_dir: str, layer: str = "temperature",
@@ -772,9 +775,9 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
             return {
                 "schema_version": SCHEMA_VERSION, "available": False, "layer": layer,
                 "missing_fields": missing,
-                "note": ("This world lacks complete saved seasonal evidence for "
-                         "this layer. Re-simulate it to read its full year; other layers "
-                         "and annual maps remain available."),
+                "note": Text("This world lacks complete saved seasonal evidence for "
+                             "this layer. Re-simulate it to read its full year; other layers "
+                             "and annual maps remain available."),
             }
         from .seasonal_inputs import validate_seasonal_fields, frame_version
         validate_seasonal_fields(data, names)
@@ -852,9 +855,9 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
             "schema_version": SCHEMA_VERSION,
             "available": False,
             "layer": layer,
-            "note": ("This world was generated before seasonal frames were "
-                     "kept. Re-simulate it to scrub through its year; the "
-                     "annual and extreme-season maps are unaffected."),
+            "note": Text("This world was generated before seasonal frames were "
+                         "kept. Re-simulate it to scrub through its year; the "
+                         "annual and extreme-season maps are unaffected."),
         }
     if input_stamp(world_dir, sources) != before:
         raise ValueError("Saved climate inputs changed while reading the seasons; retry the reading")
@@ -873,9 +876,11 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
         "frames": frames,
         "disc": disc is not None,
         "at_point": point_series or None,
-        "resolution_note": (_frame_resolution_note(frames[0]["shape"], native_shape, disc is not None)
-                            + (" These legacy frames use a cropped extent; re-simulate for full coverage."
-                               if legacy_extent else "")),
+        "resolution_note": (Joined([
+            _frame_resolution_note(frames[0]["shape"], native_shape, disc is not None),
+            Text("These legacy frames use a cropped extent; re-simulate for full coverage.")])
+            if legacy_extent else
+            _frame_resolution_note(frames[0]["shape"], native_shape, disc is not None)),
         "evidence": {
             "version": SEASONAL_READING_VERSION, "source_revision": digest(before),
             "seasonal_frame_version": storage_version,
@@ -1137,7 +1142,7 @@ def _comparison_maps(first: np.ndarray, second: np.ndarray,
         raise ValueError("Climate comparison fields must share the terrain grid")
     if not np.isfinite(first).all() or not np.isfinite(second).all():
         return {"available": False,
-                "note": "Map previews are unavailable because the solved fields contain missing or nonfinite values."}
+                "note": Text("Map previews are unavailable because the solved fields contain missing or nonfinite values.")}
     difference = second - first
     shown = np.ones(first.shape, dtype=bool) if within is None else within
     low = float(min(first[shown].min(), second[shown].min()))
@@ -1178,9 +1183,10 @@ def _comparison_maps(first: np.ndarray, second: np.ndarray,
                   "colours": ["#%02x%02x%02x" % colour for colour in absolute_colours]},
         "difference_scale": {"min": -maximum_change, "max": maximum_change,
                              "colours": ["#%02x%02x%02x" % colour for colour in difference_colours]},
-        "note": ("Current and scenario are solved on the same fixed terrain and share one colour scale. Difference is scenario minus current: blue decreases, red increases, pale means no change. Dark lines mark the same coastline. "
-                 + ("The whole disc is shown, its hub at the centre." if within is not None
-                    else "North is up; the full globe runs from 180°W to 180°E.")),
+        "note": Joined([
+            Text("Current and scenario are solved on the same fixed terrain and share one colour scale. Difference is scenario minus current: blue decreases, red increases, pale means no change. Dark lines mark the same coastline."),
+            Text("The whole disc is shown, its hub at the centre." if within is not None
+                 else "North is up; the full globe runs from 180°W to 180°E.")]),
     }
 
 
@@ -1285,10 +1291,11 @@ def compare_climate(world_dir: str, changes: Mapping[str, Any],
         "rejected": rejected,
         "resolution": {"width": width, "height": height},
         "comparisons": comparisons,
-        "note": ("Terrain is held fixed and taken from this world, so the "
-                 "only difference between the two runs is what you changed. "
-                 f"Both are solved at {width}x{height}, which answers which "
-                 "way and roughly how much — not a value to quote."),
+        "note": Text("Terrain is held fixed and taken from this world, so the "
+                     "only difference between the two runs is what you changed. "
+                     "Both are solved at {width}x{height}, which answers which "
+                     "way and roughly how much — not a value to quote.",
+                     width=width, height=height),
     }
 
 

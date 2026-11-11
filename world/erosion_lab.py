@@ -37,6 +37,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .ui_text import Joined, Text
+
 SCHEMA_VERSION = 1
 
 #: Reduced resolutions the bench will run at. A preview exists to be quick;
@@ -316,25 +318,33 @@ def mass_balance(bench: _Bench, moved: Mapping[str, np.ndarray]
     # regardless, which would have been wrong on essentially every world.
     direction = "heavier" if net > 0 else "lighter"
 
+    # Each sentence is a Text (world/ui_text.py), so the Lab says it in the
+    # reader's language; its English is the sentence as it always read.
     if removed > 0.0:
         ratio = added / removed
-        comparison = (f"{ratio:,.0f} times as much" if ratio >= 2.0
-                      else f"{ratio:.0%} of it")
-        statement = (
-            f"Rivers cut away {removed:,.0f} km³ of rock. Floodplains built "
-            f"up {added:,.0f} km³ — {comparison} — and slope creep moved "
-            f"{shifted:,.0f} km³ to the neighbouring ground without carrying "
-            "it further. Nothing cut away is followed to where it settles, so "
-            f"the ground finished {abs(net):,.0f} km³ {direction} than it "
-            "started. That gap is the size of the shortcut, not a result "
-            "about sediment.")
+        comparison = (Text("{ratio} times as much", ratio=f"{ratio:,.0f}") if ratio >= 2.0
+                      else Text("{share} of it", share=f"{ratio:.0%}"))
+        finished = (
+            "Nothing cut away is followed to where it settles, so the ground "
+            "finished {net} km³ heavier than it started." if net > 0 else
+            "Nothing cut away is followed to where it settles, so the ground "
+            "finished {net} km³ lighter than it started.")
+        statement = Joined([
+            Text("Rivers cut away {removed} km³ of rock. Floodplains built up "
+                 "{added} km³ — {comparison} — and slope creep moved {shifted} "
+                 "km³ to the neighbouring ground without carrying it further.",
+                 removed=f"{removed:,.0f}", added=f"{added:,.0f}",
+                 comparison=comparison, shifted=f"{shifted:,.0f}"),
+            Text(finished, net=f"{abs(net):,.0f}"),
+            Text("That gap is the size of the shortcut, not a result about sediment."),
+        ])
     elif added > 0.0:
-        statement = (
-            f"Rivers cut nothing, and floodplains still built up "
-            f"{added:,.0f} km³ from nowhere. At these settings the preview "
-            "only builds.")
+        statement = Text(
+            "Rivers cut nothing, and floodplains still built up {added} km³ "
+            "from nowhere. At these settings the preview only builds.",
+            added=f"{added:,.0f}")
     else:
-        statement = "Nothing moved at these settings."
+        statement = Text("Nothing moved at these settings.")
 
     return {
         "incised_km3": round(removed, 1),
@@ -350,9 +360,9 @@ def mass_balance(bench: _Bench, moved: Mapping[str, np.ndarray]
         # cells clear the floodplain test more easily — so what survives a
         # change of resolution is the sign and the order of magnitude, and
         # that is what a reader should carry away.
-        "caveat": ("These are the preview's own volumes on its coarser "
-                   "grid. What holds at any detail is the direction and the "
-                   "order of magnitude, not the figures."),
+        "caveat": Text("These are the preview's own volumes on its coarser "
+                       "grid. What holds at any detail is the direction and the "
+                       "order of magnitude, not the figures."),
     }
 
 
@@ -428,17 +438,22 @@ def preview(world_dir: str, settings: Optional[Mapping[str, Any]] = None, *,
             "simulation_columns": bench.source_columns,
             "simulation_rows": bench.source_rows,
             "km_per_cell": round(bench.km_per_cell, 1),
-            "note": (f"Previewed at {bench.grid.w} x {bench.grid.h}, "
-                     f"{bench.divisor:.0f} times coarser than the "
-                     f"{bench.source_columns} x {bench.source_rows} "
-                     "simulation. Coarser ground erodes differently: treat "
-                     "the direction as reliable and the exact metres as not.")
-            if bench.disc_cell_km is None else
-            (f"Previewed on the disc's own map, read at {bench.km_per_cell:.1f} km "
-             f"cells from its {bench.disc_cell_km:.1f} km ground and laid on its "
-             f"globe's grid, {bench.grid.w} x {bench.grid.h}. Coarser ground "
-             "erodes differently: treat the direction as reliable and the "
-             "exact metres as not."),
+            "note": Text(
+                "Previewed at {columns} x {rows}, {divisor} times coarser than "
+                "the {simulation_columns} x {simulation_rows} simulation. "
+                "Coarser ground erodes differently: treat the direction as "
+                "reliable and the exact metres as not.",
+                columns=bench.grid.w, rows=bench.grid.h,
+                divisor=f"{bench.divisor:.0f}",
+                simulation_columns=bench.source_columns,
+                simulation_rows=bench.source_rows)
+            if bench.disc_cell_km is None else Text(
+                "Previewed on the disc's own map, read at {cell} km cells from "
+                "its {disc_cell} km ground and laid on its globe's grid, "
+                "{columns} x {rows}. Coarser ground erodes differently: treat "
+                "the direction as reliable and the exact metres as not.",
+                cell=f"{bench.km_per_cell:.1f}", disc_cell=f"{bench.disc_cell_km:.1f}",
+                columns=bench.grid.w, rows=bench.grid.h),
             **({"disc_map_km_per_cell": round(bench.disc_cell_km, 2)}
                if bench.disc_cell_km is not None else {}),
         },
@@ -533,25 +548,26 @@ def approximation(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The sentence the item asks for, and the reasons behind it."""
     rounds = int(clean_settings(settings)["passes"])
     return {
-        "headline": (
-            f"{rounds} round{'' if rounds == 1 else 's'} of erosion — not "
-            f"{rounds} unit{'' if rounds == 1 else 's'} of time."),
+        "headline": Text(
+            "{rounds} round of erosion — not {rounds} unit of time." if rounds == 1
+            else "{rounds} rounds of erosion — not {rounds} units of time.",
+            rounds=rounds),
         "reasons": [
-            "A round lets water run over the ground as it is and cuts, "
-            "smooths and builds one step's worth. It is not a step of time "
-            "and lasts no number of years.",
-            "Rock cut from a hillside is not followed to where it settles, "
-            "and floodplains build up rock that came from nowhere; the "
-            "figures above say by how much.",
-            "Landscape age changes how mature the channels look — meanders, "
-            "braiding — and removes no rock at all.",
-            "The ice ages carve in a stage of their own rather than in these "
-            "rounds, so this preview cannot show glacial scour.",
+            Text("A round lets water run over the ground as it is and cuts, "
+                 "smooths and builds one step's worth. It is not a step of time "
+                 "and lasts no number of years."),
+            Text("Rock cut from a hillside is not followed to where it settles, "
+                 "and floodplains build up rock that came from nowhere; the "
+                 "figures above say by how much."),
+            Text("Landscape age changes how mature the channels look — meanders, "
+                 "braiding — and removes no rock at all."),
+            Text("The ice ages carve in a stage of their own rather than in these "
+                 "rounds, so this preview cannot show glacial scour."),
         ],
-        "fair_use": ("Good for: shaping how the ground reads, comparing two "
-                     "settings, seeing which process leads. Not good for: "
-                     "how much sediment reaches the sea, how fast land wears "
-                     "down, or anything measured in years."),
+        "fair_use": Text("Good for: shaping how the ground reads, comparing two "
+                         "settings, seeing which process leads. Not good for: "
+                         "how much sediment reaches the sea, how fast land wears "
+                         "down, or anything measured in years."),
     }
 
 

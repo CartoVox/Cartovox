@@ -512,10 +512,11 @@ def post_nation_brief(_world_id: str, world_dir: str, body: Body,
 def post_climate_compare(_world_id: str, world_dir: str, body: Body,
                          _context: Context) -> JsonResponse:
     from world.climate_lab import compare_climate
+    from world.ui_text import sidecars
 
     try:
-        return JsonResponse(compare_climate(
-            world_dir, body.get("changes") or {}))
+        return JsonResponse(sidecars(compare_climate(
+            world_dir, body.get("changes") or {})))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError) as exc:
@@ -774,11 +775,12 @@ def post_checkpoint(world_id: str, world_dir: str, body: Body,
 def post_erosion_preview(_world_id: str, world_dir: str, body: Body,
                          _context: Context) -> JsonResponse:
     from world.erosion_lab import preview as erosion_preview
+    from world.ui_text import sidecars
 
     try:
         divisor = int(body.get("divisor") or 4)
-        return JsonResponse(erosion_preview(
-            world_dir, body.get("settings") or {}, divisor=divisor))
+        return JsonResponse(sidecars(erosion_preview(
+            world_dir, body.get("settings") or {}, divisor=divisor)))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:

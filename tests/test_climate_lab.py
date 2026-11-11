@@ -413,6 +413,26 @@ class CompareTests(Fixture):
         self.assertIn("resolution", out)
         self.assertIn("not a value to quote", out["note"])
 
+    def test_the_notes_are_said_from_catalog_messages(self):
+        import csv
+        from world.ui_text import keys, sidecars
+        root = os.path.join(os.path.dirname(__file__), "..")
+        with open(os.path.join(root, "tools", "localisation", "messages.tsv"),
+                  encoding="utf-8", newline="") as source:
+            catalog = {row[0] for row in csv.reader(source, delimiter="\t")}
+        compared = sidecars(lab.compare_climate(self.world, {"axial_tilt_deg": 40.0}))
+        seasons = sidecars(lab.seasonal_frames(self.world, "temperature"))
+        said = keys(compared["i18n"]) | keys(seasons["i18n"])
+        for row in compared["comparisons"]:
+            if "i18n" in row.get("maps", {}):
+                said |= keys(row["maps"]["i18n"])
+        self.assertIn("Terrain is held fixed and taken from this world, so the only "
+                      "difference between the two runs is what you changed. Both are "
+                      "solved at {width}x{height}, which answers which way and roughly "
+                      "how much — not a value to quote.", said)
+        self.assertTrue(any(key.startswith("Seasonal frames use") for key in said))
+        self.assertEqual(said - catalog, set())
+
     def test_the_lab_starts_from_the_values_a_comparison_changes_from(self):
         settings = lab.current_settings(self.world)
         out = lab.compare_climate(self.world, {"axial_tilt_deg": 40.0})

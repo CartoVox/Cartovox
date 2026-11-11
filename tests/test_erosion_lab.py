@@ -202,6 +202,24 @@ def test_the_approximation_says_a_round_is_not_a_unit_of_time(world):
     assert "how much sediment reaches the sea" in note["fair_use"]
 
 
+def _catalog_keys():
+    import csv
+    path = os.path.join(os.path.dirname(__file__), "..", "tools", "localisation", "messages.tsv")
+    with open(path, encoding="utf-8", newline="") as source:
+        return {row[0] for row in csv.reader(source, delimiter="\t")}
+
+
+@pytest.mark.parametrize("passes", (0, 1, 3))
+def test_the_preview_says_its_sentences_from_catalog_messages(world, passes):
+    from world.ui_text import keys, sidecars
+    answer = sidecars(el.preview(world, {"passes": passes}))
+    said = set()
+    for record in (answer["mass_balance"], answer["approximation"], answer["resolution"]):
+        said |= keys(record["i18n"])
+    assert "These are the preview's own volumes on its coarser grid. What holds at any detail is the direction and the order of magnitude, not the figures." in said
+    assert said - _catalog_keys() == set()
+
+
 def test_one_round_is_singular():
     assert el.approximation({"passes": 1})["headline"].startswith(
         "1 round of erosion — not 1 unit of time")

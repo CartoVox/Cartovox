@@ -14,6 +14,7 @@
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -367,6 +368,9 @@
       function renderPreview(data) {
         if (!data) return;
         erosion.preview = data;
+        // The sentences the server wrote, in the reader's language; the
+        // kept answer holds their messages, so a change of language redraws.
+        data = sayAll(data);
         const resolution = doc.getElementById?.('erosion-resolution');
         if (resolution) resolution.textContent = data.resolution.note;
         renderPictures(data.pictures);

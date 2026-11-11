@@ -61,6 +61,8 @@
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    // The notes the server wrote, in the reader's language.
+    const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -113,7 +115,7 @@
             const answer = await request(
               `/api/worlds/${encodeURIComponent(worldId)}/climate-seasons`
               + `?layer=${encodeURIComponent(layer)}`);
-            return { response: answer, data: await answer.json() };
+            return { response: answer, data: sayAll(await answer.json()) };
           }, { region: readout, notice: { title: t('Still reading the year'),
             detail: t('The seasonal frames are being sampled from this world.') } });
           if (!response.ok) throw new Error(data.error || t('could not read the year'));
@@ -252,7 +254,7 @@
               `/api/worlds/${encodeURIComponent(worldId)}/climate-compare`,
               { method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ changes: { [parameter]: Number(raw) } }) });
-            return { response: answer, data: await answer.json() };
+            return { response: answer, data: sayAll(await answer.json()) };
           }, { control: doc.getElementById?.('btn-climate-compare'), working: t('Comparing…'),
             notice: { title: t('Still comparing climates'),
               detail: t('Both climates are solved over the whole world before the difference shows.') } });
