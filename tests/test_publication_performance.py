@@ -67,10 +67,12 @@ def test_component_reuse_obeys_memory_bound_and_cleans_up_on_failure(monkeypatch
 @pytest.mark.parametrize('shape', [(31,47), (257,280), (400,720)])
 def test_banded_city_paper_preserves_every_pixel(shape):
     from world.city_plans import PAPER, _paper_texture
-    tooth = np.random.default_rng(17).uniform(0,255,shape).astype(np.float32)
+    # The tooth is an 8-bit image resized (draw_city_plan), so its tones are
+    # whole numbers; the reference works each pixel out in float32 from them.
+    tooth = np.random.default_rng(17).integers(0,256,shape,dtype=np.uint8)
     original = np.empty((*shape,3), np.float32)
     original[:] = PAPER
-    original *= (1.0 + (tooth - 128.0) / 900.0)[...,None]
+    original *= (1.0 + (tooth.astype(np.float32) - 128.0) / 900.0)[...,None]
     expected = np.clip(original,0,255).astype(np.uint8)
     np.testing.assert_array_equal(np.asarray(_paper_texture(tooth)), expected)
 
