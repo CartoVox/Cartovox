@@ -492,6 +492,29 @@ STORM_DRIFT_KM = 3000.0
 #: reach of 500 km or more the winter fronts rained on the subtropical
 #: deserts (packet docs/scientific-evidence/earth-rain-4-2026-10-16).
 FRONT_TRAIL_KM = 300.0
+#: Cool-season storms off the east coasts. A seasonal-mean wind blows off a
+#: subtropical east coast in winter and at the equinoxes, so its storm
+#: lift, read from the mean westerlies, was weak there, and its offshore
+#: air dry: the 30-35° east coasts rained 81 mm at each equinox and 126 in
+#: winter on the Balanced worlds, against Earth's 250-350 and 200-270
+#: (Shanghai, Charleston, Durban, Buenos Aires). On Earth the cold air that
+#: runs off the continents in the cool season over the warm western
+#: boundary currents is where the storms form: winter cyclogenesis is
+#: densest just off the east coasts of Asia and North America at 30-45°
+#: (Hoskins & Hodges 2002), its explosive deepening over the Kuroshio and
+#: the Gulf Stream (Sanders & Gyakum 1980, Mon. Weather Rev. 108:1589-1606),
+#: and the storms' warm conveyor belts carry the current's moist air back
+#: up over the coast (Eckhardt et al. 2004, J. Climate 17:218-237). A coast
+#: whose sea downstream of the spin runs warm by its current gets the full
+#: storm lift at ``EAST_COAST_STORM_WARMTH_C`` of warmth, out of summer,
+#: fading inland over ``EAST_COAST_STORM_REACH_KM``, from the cool season's
+#: ridge poleward (``EAST_COAST_STORM_LAT_DEG``, from the Hadley edge). The
+#: storms over the sea itself are the storm track's: lifted there too, they
+#: rained the current's air out offshore and the coast stayed dry (packet
+#: docs/scientific-evidence/v16-climate-2026-11-10, round three).
+EAST_COAST_STORM_WARMTH_C = 1.5
+EAST_COAST_STORM_REACH_KM = 600.0
+EAST_COAST_STORM_LAT_DEG = (-5.0, 2.0)
 
 #: Tropical disturbances: easterly waves and the tropical cyclones some of
 #: them grow into run west in the trade easterlies and rain well outside the
@@ -2273,6 +2296,8 @@ class Climate:
         storm = np.maximum(self._storm_drift(storm),
                            self._storm_drift(storm, FRONT_TRAIL_KM,
                                              equatorward=True))
+        # Cool-season storms off the east coasts (``EAST_COAST_STORM_WARMTH_C``).
+        storm = np.maximum(storm, self._east_coast_storms(sst_anomaly, decl))
         # Easterly waves and tropical cyclones in the warm trades
         # (``TROPICAL_WAVE_LIFT``), read with the same spin.
         alat = np.abs(self.belt_lat_deg)
@@ -2930,6 +2955,36 @@ class Climate:
         gain = rate / (1.0 - rate)
         return {key: np.maximum(value + gain * (value - before[key]), 0.0)
                 for key, value in tracers.items()}, None
+
+    def _east_coast_storms(self, sst_anomaly, decl):
+        """The storm factor, 0-1, of the cool season's storms on the land
+        upwind of a warm current (``EAST_COAST_STORM_WARMTH_C``): the sea's
+        current warmth carried upstream of the spin over the land, fading
+        over ``EAST_COAST_STORM_REACH_KM``. Nothing in summer, over the sea,
+        or without a sea anomaly and a declination to read."""
+        if sst_anomaly is None or decl is None:
+            return 0.0
+        g, cfg = self.g, self.cfg
+        warm = np.where(self.ocean, np.maximum(np.asarray(sst_anomaly, dtype=float), 0.0), 0.0)
+        h, w = warm.shape
+        keep = np.exp(-np.broadcast_to(np.asarray(g.dlon_km, dtype=float), (h, w))[:, 0]
+                      / EAST_COAST_STORM_REACH_KM)
+        # Each column takes the warmth of the one downstream of it, one
+        # column's fading on, swept upstream twice round the ring.
+        step = 1 if self.spin > 0 else -1
+        for k in range(2 * w):
+            column = (-k * step) % w
+            np.maximum(warm[:, column], warm[:, (column + step) % w] * keep,
+                       out=warm[:, column])
+        sun = (np.rad2deg(decl)
+               / max(effective_obliquity(self.orbit.obliquity_deg), 1e-6))
+        lat = self.belt_lat_deg
+        cool = 1.0 - np.clip(sun * np.sign(lat), 0.0, 1.0)
+        edge = float(cfg.hadley_edge_deg)
+        band = smoothstep(edge + EAST_COAST_STORM_LAT_DEG[0],
+                          edge + EAST_COAST_STORM_LAT_DEG[1], np.abs(lat))
+        return np.where(self.land, np.clip(warm / EAST_COAST_STORM_WARMTH_C, 0.0, 1.0)
+                        * cool * band, 0.0)
 
     def _storm_drift(self, storm, length_km=None, equatorward=False):
         """The storms' frontal lift carried poleward over their lives
