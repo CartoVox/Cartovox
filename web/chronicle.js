@@ -902,6 +902,7 @@ function renderChronicle() {
   dateViews?.render();
   history?.render();
   renderChronicleUndo();
+  fillParticipantPicker();
   const data = state.historicalMapData;
   // Read by year, the era shown is the one the year falls in.
   if (byYear()) {
@@ -1036,6 +1037,46 @@ function renderChronicle() {
   renderChronicleMap();
   const eventCount = data.eras.reduce((sum, row) => sum + row.events.length, 0);
   setChronicleStatus(`${data.eras.length} era${data.eras.length === 1 ? '' : 's'} · ${eventCount} mapped or recorded event${eventCount === 1 ? '' : 's'}${skippedRecordNote(data)}`);
+}
+
+/* The world's realms, peoples, rulers and named faiths, offered for the
+   participants box so a war is between the realms the Compendium knows
+   rather than a typo of one. Filled again only when the lore changes. */
+let participantLore = null;
+function fillParticipantPicker() {
+  const picker = document.getElementById('chronicle-event-add-participant');
+  const lore = state.activeWorldData?.lore || null;
+  if (!picker || lore === participantLore) return;
+  participantLore = lore;
+  const names = rows => [...new Set(rows.map(name => String(name || '').trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
+  const groups = [
+    ['Realms', names((lore?.realms || []).map(row => row.name))],
+    ['Peoples', names((lore?.cultures || []).map(row => row.name))],
+    ['Rulers', names((lore?.realms || []).map(row => row.ruler?.name))],
+    // An unnamed faith is a question the world asks, not a party to a war.
+    ['Faiths', names((lore?.religions || []).filter(row => row.name_status !== 'unset'
+      && !/^Faith question for /.test(String(row.name || ''))).map(row => row.name))],
+  ].filter(([, rows]) => rows.length);
+  const first = picker.options[0]?.outerHTML || '<option value=""></option>';
+  // Group labels are attributes the page translator does not reach.
+  const say = key => globalThis.AtlasInterfaceLanguage?.t?.(key) || key;
+  picker.innerHTML = first + groups.map(([label, rows]) => `<optgroup label="${escapeHtml(say(label))}">${
+    rows.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('')}</optgroup>`).join('');
+  picker.disabled = !groups.length;
+}
+
+/* A chosen name joins the participants once, at the end of the list. */
+function addParticipant() {
+  const el = chronicleElements();
+  const picker = document.getElementById('chronicle-event-add-participant');
+  const name = String(picker?.value || '').trim();
+  if (!name || !el.eventParticipants) return;
+  const current = el.eventParticipants.value.split(',').map(value => value.trim()).filter(Boolean);
+  if (!current.some(value => value.toLocaleLowerCase() === name.toLocaleLowerCase())) current.push(name);
+  el.eventParticipants.value = current.join(', ');
+  picker.value = '';
+  markEventDraft();
 }
 
 /* Undo and Redo name the Chronicle edit they would take back or put again
@@ -1377,6 +1418,7 @@ function setupChronicle() {
   listen(el.addEra, 'click', addChronicleEra);
   listen(document.getElementById('chronicle-undo'), 'click', () => stepChronicle('undo'));
   listen(document.getElementById('chronicle-redo'), 'click', () => stepChronicle('redo'));
+  listen(document.getElementById('chronicle-event-add-participant'), 'change', addParticipant);
   listen(el.emptyAddEra, 'click', addChronicleEra);
   listen(document.getElementById('chronicle-empty-run-history'), 'click', () => {
     setChronicleContext('run', {focus: document.getElementById('chronicle-history-title'),
