@@ -436,3 +436,41 @@ def test_water_on_an_even_slope_wanders_and_joins_rather_than_running_down_its_c
     # gather most of the plane.
     assert (foot >= 0.5 * shape[0]).sum() < 0.6 * shape[1]
     assert foot.max() >= 4 * shape[0]
+
+
+
+def test_a_finer_region_step_holds_the_step_above_s_rivers_along_bends():
+    # Held along the straight links between the step above's cell centres, a
+    # river running nine of its cells on one diagonal ran ruled straight on
+    # the finer step (continent_terrain.bent_links): each link now bends, the
+    # course runs on unbroken from link to link, and stays near the links.
+    from types import SimpleNamespace
+
+    from world.continent_terrain import LINK_BEND_CELLS, bent_links
+    n, f = 12, 8
+    land = np.ones((n, n), dtype=bool)
+    rivers = np.zeros((n, n), dtype=bool)
+    receiver = np.full((n, n), -1, dtype=np.int64)
+    for i in range(1, 10):
+        rivers[i, i] = True
+        receiver[i, i] = (i + 1) * n + (i + 1)
+    crop = SimpleNamespace(
+        fields={"land": land, "is_river": rivers, "drainage_km2": np.where(rivers, 1e4, 1.0),
+                "channel_receiver": receiver},
+        rows=np.arange(n), cols=np.arange(n), width=n,
+        place=lambda window, r, c: ((np.asarray(r, float) + 0.5) * f,
+                                    (np.asarray(c, float) + 0.5) * f),
+        cell_area_km2=lambda: np.full(n, 1.0))
+    window = SimpleNamespace(factor=f, row0=0, col0=0, cell_km=1.0,
+                             frame=SimpleNamespace(y_max_km=0.0, x_min_km=0.0))
+    links = bent_links(window, crop, 11)
+    assert sorted(links) == [i * n + i for i in range(1, 10)]
+    chain = [links[i * n + i] for i in range(1, 10)]
+    for here, there in zip(chain[:-1], chain[1:]):
+        assert np.allclose(here[-1], there[0])
+    points = np.asarray([p for piece in chain for p in piece])
+    # Square to the diagonal, in the step above's cells.
+    off = np.abs(points[:, 0] - points[:, 1]) / np.sqrt(2.0) / f
+    assert off.max() <= LINK_BEND_CELLS + 1e-9
+    assert off.max() >= 0.3 * LINK_BEND_CELLS
+    assert bent_links(window, crop, 11) == links

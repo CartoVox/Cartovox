@@ -465,7 +465,111 @@ def course_segments(window: TileWindow, crop: WorldCrop) -> list:
     return out
 
 
-def tile_boundary(window: TileWindow, crop: WorldCrop) -> Dict[str, Any]:
+#: Noise stream of the bends a region's finer step lays the step above's
+#: rivers along (:func:`bent_links`).
+LINK_BEND_SALT = 0xC0_0B3D
+#: How far a held river swings off the straight link between two cells of
+#: the step above, at the link's middle, in that step's cells: at most this,
+#: and about half of it typically.
+LINK_BEND_CELLS = 0.45
+#: The bends' noise lattice, in the step above's cells: a held river bends
+#: one way and then the other over two or three of them.
+LINK_BEND_SPAN_CELLS = 1.0
+#: Points each half of a bent link is drawn with.
+LINK_BEND_SAMPLES = 4
+
+
+def _point_fbm(seed: int, y_km: np.ndarray, x_km: np.ndarray, start_km: float,
+               octaves: int, hurst: float) -> np.ndarray:
+    """:func:`continent_tiles.coordinate_fbm` at scattered points of the
+    plane (``y_km`` and ``x_km`` the same shape) rather than on a grid."""
+    from .continent_tiles import lattice_normal
+    rows = -np.asarray(y_km, dtype=np.float64)
+    cols = np.asarray(x_km, dtype=np.float64)
+    total = np.zeros(rows.shape)
+    amplitude, norm = 1.0, 0.0
+    spacing = float(start_km)
+    for octave in range(int(octaves)):
+        v, u = rows / spacing, cols / spacing
+        iy, ix = np.floor(v), np.floor(u)
+        fy, fx = v - iy, u - ix
+        corner = [lattice_normal(seed, octave, iy + a, ix + b) for a in (0, 1) for b in (0, 1)]
+        top = corner[0] * (1 - fx) + corner[1] * fx
+        bottom = corner[2] * (1 - fx) + corner[3] * fx
+        total += (top * (1 - fy) + bottom * fy) * amplitude
+        norm += amplitude
+        amplitude *= 0.5 ** hurst
+        spacing /= 2.0
+    return total / max(norm, 1e-9)
+
+
+def bent_links(window: TileWindow, crop: WorldCrop, seed: int) -> Dict[int, list]:
+    """The step above's river and flow-path links as a region's finer step
+    holds them: for each (keyed by its first cell's flat index in ``crop``),
+    the points on the window's fine cells its stretch of course runs through.
+
+    The step above routed its rivers cell to cell, eight ways; held along
+    the straight links between its cells' centres, a river running three of
+    its cells on one diagonal ran 10-15 km ruled straight on the finer step,
+    and the finest step copied it. Here each link's middle is moved square
+    to it by up to :data:`LINK_BEND_CELLS` of a cell, by a noise on the
+    plane (``seed``, :data:`LINK_BEND_SPAN_CELLS`), and the link is laid as
+    a curve from its cell's centre through that point to the next centre: a
+    run of links bends this way and that, as the World map's drawn courses
+    swing through their cells, and neighbouring tiles lay the same course.
+    Every course still passes through the centres, so rivers join where
+    the step above joins them and its catchments are kept."""
+    fields = crop.fields
+    land = np.asarray(fields["land"], dtype=bool)
+    rivers = np.asarray(fields.get("is_river", np.zeros(land.shape, bool)), dtype=bool)
+    area = np.asarray(fields.get("drainage_km2", np.zeros(land.shape)), dtype=float)
+    # The rivers and the flow paths already gathering FLOW_PATH_MIN_CELLS of
+    # catchment, as both hold them (:func:`tile_boundary`).
+    held = (land & (rivers | (area >= FLOW_PATH_MIN_CELLS
+                              * crop.cell_area_km2()[:, None]))).ravel()
+    receiver = np.asarray(_channel_receivers(fields), dtype=np.int64).ravel()
+    links = np.flatnonzero(held & (receiver >= 0))
+    if not links.size:
+        return {}
+    width = crop.width
+    a_rows, a_cols = np.divmod(links, width)
+    a_y, a_x = crop.place(window, crop.rows[a_rows], crop.cols[a_cols])
+    ends = receiver[links]
+    b_rows, b_cols = np.divmod(ends, width)
+    b_y, b_x = crop.place(window, crop.rows[b_rows], crop.cols[b_cols])
+    a_y, a_x, b_y, b_x = (np.asarray(v, dtype=float) for v in (a_y, a_x, b_y, b_x))
+    usable = np.isfinite(a_y) & np.isfinite(a_x) & np.isfinite(b_y) & np.isfinite(b_x)
+    mid_y, mid_x = 0.5 * (a_y + b_y), 0.5 * (a_x + b_x)
+    step_y, step_x = b_y - a_y, b_x - a_x
+    length = np.maximum(np.hypot(step_y, step_x), 1e-9)
+    f = float(window.factor)
+    frame = window.frame
+    y_km = frame.y_max_km - (window.row0 + np.where(usable, mid_y, 0.0)) * window.cell_km
+    x_km = frame.x_min_km + (window.col0 + np.where(usable, mid_x, 0.0)) * window.cell_km
+    noise = _point_fbm(int(seed) ^ LINK_BEND_SALT, y_km, x_km,
+                       LINK_BEND_SPAN_CELLS * f * window.cell_km, 2, ds.HURST)
+    # The noise is about normal with a deviation of a half: most links
+    # swing by about half the most, a few by all of it.
+    offset = LINK_BEND_CELLS * f * np.clip(1.6 * noise, -1.0, 1.0)
+    mid_y = mid_y - step_x / length * offset
+    mid_x = mid_x + step_y / length * offset
+    # Each link a curve from its cell's centre to the next's through its
+    # moved middle: a quadratic whose control point lies twice as far off.
+    ctrl_y = 2.0 * mid_y - 0.5 * (a_y + b_y)
+    ctrl_x = 2.0 * mid_x - 0.5 * (a_x + b_x)
+    t = np.linspace(0.0, 1.0, 2 * LINK_BEND_SAMPLES + 1)
+    out: Dict[int, list] = {}
+    for k, cell in enumerate(links.tolist()):
+        if not usable[k]:
+            continue
+        ys = (1 - t) ** 2 * a_y[k] + 2 * t * (1 - t) * ctrl_y[k] + t ** 2 * b_y[k]
+        xs = (1 - t) ** 2 * a_x[k] + 2 * t * (1 - t) * ctrl_x[k] + t ** 2 * b_x[k]
+        out[cell] = list(zip(ys.tolist(), xs.tolist()))
+    return out
+
+
+def tile_boundary(window: TileWindow, crop: WorldCrop,
+                  seed: Optional[int] = None) -> Dict[str, Any]:
     """The world's rivers, outlets and inflows on the tile's fine cells.
 
     As ``regional_refinement_hydrology.parent_boundary`` for a child map, with
@@ -488,6 +592,10 @@ def tile_boundary(window: TileWindow, crop: WorldCrop) -> Dict[str, Any]:
     laid without the corridors' warp, since a course bends already), so the
     region's great rivers lie where the World map draws them; a river link
     no course draws keeps its segment.
+
+    A region's finer step (``crop.nested``) given the step's ``seed`` holds
+    the step above's rivers along :func:`bent_links` (``fixed`` too), not
+    along the straight links between its cells.
     """
     shape = window.shape
     width = crop.width
@@ -517,6 +625,9 @@ def tile_boundary(window: TileWindow, crop: WorldCrop) -> Dict[str, Any]:
     here_in = inside(here_y, here_x)
     there_in = inside(there_y, there_x) & (target >= 0)
     covered = frozenset((getattr(crop, "courses", None) or {}).get("covered") or ())
+    bent = (bent_links(window, crop, seed)
+            if getattr(crop, "nested", False) and seed is not None else {})
+    bent_fixed = []
     segments = []
     exits = np.zeros(shape, dtype=bool)
     inflow_area = np.zeros(shape)
@@ -551,6 +662,10 @@ def tile_boundary(window: TileWindow, crop: WorldCrop) -> Dict[str, Any]:
             weight = FLOW_PATH_WEIGHT
         else:
             weight = 0.0
+        if weight and r * width + c in bent:
+            points = bent[r * width + c]
+            bent_fixed.extend((p, q, weight) for p, q in zip(points[:-1], points[1:]))
+            weight = 0.0
         if weight:
             segments.append((here, there, weight))
         if here_in[k] and not there_in[k]:
@@ -564,6 +679,7 @@ def tile_boundary(window: TileWindow, crop: WorldCrop) -> Dict[str, Any]:
             inflow_area[y, x] += float(drainage[r, c])
             inflow_discharge[y, x] += float(discharge[r, c])
     fixed = [(a, b, 1.0) for a, b, _flow, _row, _col in course_segments(window, crop)]
+    fixed.extend(bent_fixed)
     return {"segments": segments, "fixed": fixed, "exits": exits, "sinks": sinks,
             "inflow_area": inflow_area, "inflow_discharge": inflow_discharge}
 

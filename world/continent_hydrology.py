@@ -1432,6 +1432,10 @@ def _course_segments(window: TileWindow, crop: WorldCrop) -> List[Tuple[Any, Any
     for _ in range(2):
         largest = crop.neighbourhood(largest, np.max)
     weight = np.sqrt(drainage / np.maximum(largest, 1e-9)) * np.where(rivers, 1.0, FLOW_PATH_WEIGHT)
+    if getattr(crop, "nested", False):
+        # A region's finer step holds the step above's rivers and paths
+        # along their bends (:func:`_course_fixed`).
+        return []
     courses = getattr(crop, "courses", None)
     if courses:
         # A region's first step holds the World map's drawn courses
@@ -1462,20 +1466,41 @@ def _course_segments(window: TileWindow, crop: WorldCrop) -> List[Tuple[Any, Any
              float(weight[rows_c[k], cols_c[k]])) for k in np.flatnonzero(keep)]
 
 
-def _course_fixed(window: TileWindow, crop: WorldCrop) -> List[Tuple[Any, Any, float]]:
+def _course_fixed(window: TileWindow, crop: WorldCrop,
+                  seed: Optional[int] = None) -> List[Tuple[Any, Any, float]]:
     """The drawn courses a region's first step holds (``crop.courses``), as
     ``_course_segments`` weights the links: the square root of the course's
-    drainage over the largest within two world cells."""
-    from .continent_terrain import course_segments
-    found = course_segments(window, crop)
-    if not found:
-        return []
+    drainage over the largest within two world cells. A finer step's
+    (``crop.nested``) are the step above's rivers along the bends its ground
+    was cut by (``continent_terrain.bent_links``, the step's ``seed``),
+    weighted as their links are."""
+    from .continent_terrain import bent_links, course_segments
     fields = crop.fields
     rivers = np.asarray(fields.get("is_river", np.zeros(crop.shape, bool)), dtype=bool)
     area = np.asarray(fields.get("drainage_km2", np.zeros(crop.shape)), dtype=float)
     largest = np.where(rivers, area, 0.0)
     for _ in range(2):
         largest = crop.neighbourhood(largest, np.max)
+    if getattr(crop, "nested", False) and seed is not None:
+        # Weighted as :func:`_course_segments` weights the links.
+        from .regional_refinement_settings import FLOW_PATH_MIN_CELLS, FLOW_PATH_WEIGHT
+        land = np.asarray(fields["land"], dtype=bool)
+        paths = land & ~rivers & (area >= FLOW_PATH_MIN_CELLS * crop.cell_area_km2()[:, None])
+        drainage = np.where(rivers | paths, area, 0.0)
+        largest = drainage
+        for _ in range(2):
+            largest = crop.neighbourhood(largest, np.max)
+        share = (np.sqrt(drainage / np.maximum(largest, 1e-9))
+                 * np.where(rivers, 1.0, FLOW_PATH_WEIGHT)).ravel()
+        out = []
+        for cell, points in bent_links(window, crop, seed).items():
+            weight = float(share[cell])
+            if weight > 0.0:
+                out.extend((p, q, weight) for p, q in zip(points[:-1], points[1:]))
+        return out
+    found = course_segments(window, crop)
+    if not found:
+        return []
     return [(a, b, float(np.sqrt(min(flow / max(float(largest[row, col]), 1e-9), 1.0))))
             for a, b, flow, row, col in found]
 
@@ -1493,7 +1518,7 @@ def _course_hold(window: TileWindow, crop: WorldCrop, z: np.ndarray, seed: int,
     from .continent_tiles import coordinate_fbm
     from .regional_refinement_hydrology import corridor_depth
     segments = _course_segments(window, crop)
-    fixed = _course_fixed(window, crop)
+    fixed = _course_fixed(window, crop, seed)
     if not segments and not fixed:
         return np.zeros(z.shape)
     factor = window.factor

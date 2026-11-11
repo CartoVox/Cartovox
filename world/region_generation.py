@@ -122,7 +122,10 @@ from .windows_safe import rename_path
 #: streams to natural outlets (the continent-water-4 rule).
 #: region-tiles-24: water on even slopes is scattered and turned by a grain of
 #: the step's own size (the continent-water-5 rule), on every step.
-TILE_ALGORITHM = "region-tiles-24"
+#: region-tiles-25: a finer step holds the step above's rivers along bends
+#: through its cells (continent_terrain.bent_links), not along the straight
+#: links between their centres.
+TILE_ALGORITHM = "region-tiles-25"
 BUILD_NAME = "build.json"
 
 
