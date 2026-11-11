@@ -9,8 +9,8 @@ from __future__ import annotations
 import numpy as np
 
 from world.sphere import Grid
-from world.map_appearance import (SHALLOWS, normalise_shallows, ramp, ramp_stops,
-                                  sea_colour_depth, shallows_options)
+from world.map_appearance import (SHALLOWS, coast_ripples, normalise_shallows, ramp,
+                                  ramp_stops, sea_colour_depth, shallows_options)
 
 
 def _coast_world():
@@ -34,10 +34,13 @@ def _ring_contrast(rgb, land):
 
 
 def test_the_options_and_their_defaults():
-    assert [row["id"] for row in shallows_options()] == list(SHALLOWS) == ["glow", "soft", "flat"]
+    # Ripple lines (9ada866c2): soft shallows plus water lines along every coast.
+    assert [row["id"] for row in shallows_options()] == list(SHALLOWS) == [
+        "glow", "soft", "flat", "ripples"]
     assert normalise_shallows(None) == "glow"
     assert normalise_shallows("FLAT") == "flat"
     assert normalise_shallows("sparkly") == "glow"
+    assert coast_ripples("ripples") > 0 and coast_ripples(None) == coast_ripples("soft") == 0
 
 
 def test_only_the_colour_depth_moves_never_the_field():
