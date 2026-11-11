@@ -586,7 +586,7 @@
       const newestCreated = Math.max(0, ...allWorlds
         .filter(w => !isPending(w))
         .map(w => Number(w.created_at) || 0));
-      elements.archiveGrid.innerHTML = worlds.map(w => {
+      elements.archiveGrid.innerHTML = worlds.map((w, index) => {
         // A first build has measured nothing yet, whatever a cache holds.
         const stats = w.project_status === 'generating' ? {} : (w.stats || {});
         const isNewest = newestCreated > 0 && Number(w.created_at) === newestCreated;
@@ -670,26 +670,7 @@
                         data-ui-action="rename-world" data-world-id="${worldId}">
                       <svg class="icon"><use href="#i-rename"/></svg>
                     </button>`}
-                ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(t('Duplicate {name}', { name: w.name }))}"
-                        aria-label="${escapeHtml(t('Duplicate {name}', { name: w.name }))}"
-                        data-ui-action="duplicate-world" data-world-id="${worldId}">
-                      <svg class="icon"><use href="#i-copy"/></svg>
-                    </button>`}
-                ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(w.archived ? t('Restore {name} to the shelf', { name: w.name }) : t('Archive {name}', { name: w.name }))}"
-                        aria-label="${escapeHtml(w.archived ? t('Restore {name} to the shelf', { name: w.name }) : t('Archive {name}', { name: w.name }))}"
-                        data-ui-action="archive-world" data-world-id="${worldId}" data-archived="${!w.archived}">
-                      <svg class="icon"><use href="#${w.archived ? 'i-unarchive' : 'i-archive'}"/></svg>
-                    </button>`}
-                ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(t('Build another like this'))}"
-                        aria-label="${escapeHtml(t('Build another world like {name}', { name: w.name }))}"
-                        data-ui-action="replicate-library-world" data-world-id="${worldId}" data-world-name="${escapeHtml(w.name)}">
-                      <svg class="icon"><use href="#i-generate"/></svg>
-                    </button>`}
-                ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(t('Show folder {folder}', { folder: w.id }))}"
-                        aria-label="${escapeHtml(t('Show the folder of {name}', { name: w.name }))}"
-                        data-ui-action="show-world-folder" data-world-id="${worldId}">
-                      <svg class="icon"><use href="#i-folder"/></svg>
-                    </button>`}
+                ${pending ? '' : cardMoreMenu(w, worldId, index)}
                 ${w.project_status === 'generating'
                   ? `<button class="icon-btn" title="${escapeHtml(t('Cancel generation before removing this project'))}" aria-label="${escapeHtml(t('Delete unavailable while {name} is generating', { name: w.name }))}" disabled>
                       <svg class="icon"><use href="#i-trash"/></svg>
@@ -704,6 +685,81 @@
         `;
       }).join('');
       wireThumbFallbacks(elements.archiveGrid);
+    }
+
+    /* A card's less frequent actions sit behind More, so Open, Update,
+       Rename, More and Delete keep to one row at 1280x720 in every
+       language. The items keep their data-ui-action: app-shell.js runs
+       them as it ran the icons they replace. */
+    function cardMoreMenu(w, worldId, index) {
+      const item = (action, icon, label, extra = '') => `<button type="button" role="menuitem" tabindex="-1"
+                  data-ui-action="${action}" data-world-id="${worldId}"${extra}>
+                <svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg><span>${escapeHtml(label)}</span>
+              </button>`;
+      const menu = `card-more-${index}`;
+      return `<div class="card-more">
+            <button class="icon-btn" type="button" data-card-more aria-haspopup="menu" aria-expanded="false"
+                    aria-controls="${menu}" title="${escapeHtml(t('More actions'))}"
+                    aria-label="${escapeHtml(t('More actions for {name}', { name: w.name }))}">
+              <svg class="icon"><use href="#i-more"/></svg>
+            </button>
+            <div class="dropdown-menu card-more-menu" id="${menu}" role="menu"
+                 aria-label="${escapeHtml(t('More actions for {name}', { name: w.name }))}" hidden>
+              ${item('duplicate-world', 'i-copy', t('Duplicate'))}
+              ${item('archive-world', w.archived ? 'i-unarchive' : 'i-archive',
+                w.archived ? t('Restore to the shelf') : t('Archive'), ` data-archived="${!w.archived}"`)}
+              ${item('replicate-library-world', 'i-generate', t('Build another like this'),
+                ` data-world-name="${escapeHtml(w.name)}"`)}
+              ${item('show-world-folder', 'i-folder', t('Show folder'))}
+            </div>
+          </div>`;
+    }
+
+    /* The More menu: Enter, Space or a click opens it on its first item;
+       the arrows, Home and End move, Escape or Tab closes it, back on More. */
+    function closeCardMenus(except = null) {
+      elements.archiveGrid?.querySelectorAll?.('.card-more-menu:not([hidden])').forEach(menu => {
+        if (menu === except) return;
+        menu.hidden = true;
+        menu.parentElement?.querySelector?.('[data-card-more]')?.setAttribute('aria-expanded', 'false');
+      });
+    }
+
+    function onCardMenuClick(event) {
+      const toggle = event.target?.closest?.('[data-card-more]');
+      if (toggle) {
+        const menu = doc?.getElementById?.(toggle.getAttribute('aria-controls'));
+        if (!menu) return;
+        const opening = menu.hidden;
+        closeCardMenus(menu);
+        menu.hidden = !opening;
+        toggle.setAttribute('aria-expanded', String(opening));
+        if (opening) menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+        return;
+      }
+      // A chosen item runs (app-shell.js, on the document) and the menu closes.
+      closeCardMenus();
+    }
+
+    function onCardMenuKey(event) {
+      const menu = event.target?.closest?.('.card-more-menu');
+      if (!menu) return;
+      const items = [...menu.querySelectorAll('[role="menuitem"]')];
+      const at = items.indexOf(event.target);
+      const toggle = menu.parentElement?.querySelector?.('[data-card-more]');
+      const move = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
+      if (move !== undefined) {
+        event.preventDefault();
+        items[(move + items.length) % items.length]?.focus();
+      } else if (event.key === 'Escape' || event.key === 'Tab') {
+        if (event.key === 'Escape') event.preventDefault();
+        closeCardMenus();
+        toggle?.focus();
+      }
+    }
+
+    function onOutsideCardMenu(event) {
+      if (!event.target?.closest?.('.card-more')) closeCardMenus();
     }
 
     /* The page ships blank behind data-library-state="loading" (index.html);
@@ -1290,6 +1346,9 @@
       el.empty?.addEventListener('click', handlers.empty);
       el.list.addEventListener('click', handlers.list);
       libraryActions()?.addEventListener('focusin', handlers.actionFocus);
+      elements.archiveGrid?.addEventListener('click', onCardMenuClick);
+      elements.archiveGrid?.addEventListener('keydown', onCardMenuKey);
+      doc?.addEventListener?.('click', onOutsideCardMenu);
       doc?.getElementById?.('library-shelf-tools')?.addEventListener('input', handlers.shelf);
       doc?.getElementById?.('btn-library-reset-view')?.addEventListener('click', handlers.resetShelf);
       doc?.getElementById?.('btn-open-project-trash')?.addEventListener('click', handlers.showTrash);
@@ -1307,6 +1366,9 @@
       el.empty?.removeEventListener('click', handlers.empty);
       el.list?.removeEventListener('click', handlers.list);
       libraryActions()?.removeEventListener('focusin', handlers.actionFocus);
+      elements.archiveGrid?.removeEventListener('click', onCardMenuClick);
+      elements.archiveGrid?.removeEventListener('keydown', onCardMenuKey);
+      doc?.removeEventListener?.('click', onOutsideCardMenu);
       doc?.getElementById?.('library-shelf-tools')?.removeEventListener('input', handlers.shelf);
       doc?.getElementById?.('btn-library-reset-view')?.removeEventListener('click', handlers.resetShelf);
       doc?.getElementById?.('btn-open-project-trash')?.removeEventListener('click', handlers.showTrash);

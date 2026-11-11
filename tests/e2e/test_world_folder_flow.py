@@ -77,6 +77,8 @@ def test_renaming_a_world_moves_its_folder_and_keeps_unsaved_work(atlas_page):
     card = page.locator("#archive-grid article.world-card").filter(has_text="Ashen Reach")
     expect(card).to_have_count(1)
     expect(page.locator("#library-continue-details")).to_contain_text(new_id)
+    # Show folder is one of the card's More actions.
+    card.locator('[data-card-more]').click()
     card.locator('[data-ui-action="show-world-folder"]').click()
     dialog = page.locator("#text-input-modal")
     expect(dialog).to_be_visible()

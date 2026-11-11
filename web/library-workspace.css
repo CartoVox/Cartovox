@@ -433,9 +433,24 @@
 /* Delete is the one control on a card that loses work; it takes the shared
    removal look (styles.css .btn-danger) and sits apart at the row's end. */
 #app .world-card .card-actions [data-ui-action="delete-world"] { margin-inline-start: auto; }
-/* Open, Update, the two icons and Delete do not always fit one row of a
-   card (a narrow column, a longer language): the row wraps instead of
-   pushing Delete past the card's clipped edge. */
+/* More (library.js cardMoreMenu): the card clips its overflow, so the
+   menu opens upward over the card's own picture and text. */
+#app .world-card .card-more { position: relative; flex: none; }
+#app .world-card .card-more-menu {
+  top: auto; bottom: calc(100% + var(--space-1)); right: 0;
+  min-width: 0; width: max-content; max-width: 240px;
+}
+#app .world-card .card-more-menu:not([hidden]) { display: flex; flex-direction: column; }
+#app .world-card .card-more-menu [role="menuitem"] {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) 10px; border: 0; background: none; text-align: start;
+  color: var(--ink-2); font-size: var(--text-sm); white-space: normal;
+}
+#app .world-card .card-more-menu [role="menuitem"]:hover,
+#app .world-card .card-more-menu [role="menuitem"]:focus-visible { background: var(--bg-hover); color: var(--ink); }
+/* Open, Update, Rename, More and Delete fit one row at 1280x720; in a
+   narrower column or a longer language the row wraps instead of pushing
+   Delete past the card's clipped edge. */
 #app .world-card .card-actions { flex-wrap: wrap; }
 
 /* Update to this version (library.js): which build made a card's world, and
