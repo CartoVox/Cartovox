@@ -18,6 +18,14 @@ record in the edit list does it (``mode: "island_move"`` in
   island keeps its shape and its true size wherever it lands -- near a pole,
   over one, or across the date line -- with none of the stretching a shift
   in latitude and longitude would give it.
+- **A landmass all the way round the world** (``wraps``: a band round the
+  planet, or a cap over a pole) has no middle to carry along a great
+  circle. Its outline is the band between its north and south sides, a row
+  of corners along the pole where it reaches one
+  (world/region_island_moves.py ``_band_outline``), and it moves by a shift
+  (:class:`Placement`): east or west a roll of the sphere about its axis,
+  which keeps it exactly, north or south by the same latitude everywhere.
+  It is not turned.
 - **The old site.** Lowered to the sea floor round it: every cell the island
   and its shelf covered takes the inverse-distance mean of the sea cells
   just outside (:data:`RING_SAMPLES` of them), never shallower than
@@ -124,13 +132,49 @@ def rotation_deg(operation: Mapping[str, Any]) -> float:
 
 
 def validate(operation: Mapping[str, Any]) -> Dict[str, Any]:
-    """Its outline (unwrapped), source and target centres and turn, or ``ValueError``."""
+    """Its outline (unwrapped), source and target centres, turn and whether
+    it reaches all the way round the world (``wraps``), or ``ValueError``."""
     if not is_island_move(operation):
         raise ValueError("Not a moved island")
-    return {"corners": _corners(operation.get("polygon")),
-            "source": _point(operation.get("source"), "source"),
-            "target": _point(operation.get("target"), "target"),
-            "rotation_deg": rotation_deg(operation)}
+    params = {"corners": _corners(operation.get("polygon")),
+              "source": _point(operation.get("source"), "source"),
+              "target": _point(operation.get("target"), "target"),
+              "rotation_deg": rotation_deg(operation),
+              "wraps": bool(operation.get("wraps"))}
+    if params["wraps"] and params["rotation_deg"]:
+        raise ValueError("A landmass that reaches all the way round the world moves north, "
+                         "south, east or west; it cannot be turned")
+    return params
+
+
+class Placement:
+    """Where a move carries a point: one rotation of the sphere
+    (:func:`rotation`), or for a landmass that reaches all the way round the
+    world (``wraps``) a shift: east or west a roll of the sphere about its
+    axis, north or south by the same latitude everywhere, so the band keeps
+    every longitude it held."""
+
+    def __init__(self, params: Mapping[str, Any]):
+        self.wraps = bool(params.get("wraps"))
+        source, target = params["source"], params["target"]
+        self.shift = (float(target[0]) - float(source[0]), float(target[1]) - float(source[1]))
+        self.matrix = None if self.wraps else rotation(source, target, params["rotation_deg"])
+
+    def forward(self, lat: float, lon: float) -> Tuple[float, float]:
+        if self.wraps:
+            return (max(-90.0, min(90.0, lat + self.shift[0])),
+                    _wrap_lon(lon + self.shift[1]))
+        return move_point(self.matrix, lat, lon)
+
+    def back(self, lat: float, lon: float) -> Tuple[float, float]:
+        if self.wraps:
+            return (max(-90.0, min(90.0, lat - self.shift[0])),
+                    _wrap_lon(lon - self.shift[1]))
+        return move_point(self.matrix, lat, lon, inverse=True)
+
+
+def _wrap_lon(lon: float) -> float:
+    return lon - 360.0 * math.floor((lon + 180.0) / 360.0)
 
 
 def unit(lat: float, lon: float) -> np.ndarray:
@@ -340,19 +384,30 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any], holds=None,
     flat[cells] = before.reshape(-1)[cells] + taken * (floor - before.reshape(-1)[cells])
     changed.reshape(-1)[cells] = True
     # The new site: every cell near the target reads the old site through the
-    # inverse rotation.
-    matrix = rotation(params["source"], params["target"], params["rotation_deg"])
-    xyz = grid.xyz.reshape(-1, 3)
-    s = unit(*params["source"])
-    t = unit(*params["target"])
-    reach = math.acos(max(-1.0, min(1.0, float((xyz[cells] @ s).min()))))
-    cap = math.cos(min(math.pi, reach + 2.0 * math.pi / grid.h))
-    near = np.flatnonzero(xyz @ t >= cap)
-    if not len(near):
-        return changed
-    p = xyz[near] @ matrix
-    lat = np.arcsin(np.clip(p[:, 2], -1.0, 1.0)) * (180.0 / math.pi)
-    lon = np.arctan2(p[:, 1], p[:, 0]) * (180.0 / math.pi)
+    # inverse rotation (a landmass round the world, through the shift back).
+    if params["wraps"]:
+        dlat = params["target"][0] - params["source"][0]
+        dlon = params["target"][1] - params["source"][1]
+        lat_rows = np.asarray(grid.lat_deg, dtype=np.float64) - dlat
+        rows_in = np.flatnonzero((lat_rows >= -90.0) & (lat_rows <= 90.0))
+        near = (rows_in[:, None] * grid.w + np.arange(grid.w)[None, :]).reshape(-1)
+        if not len(near):
+            return changed
+        lat = np.repeat(lat_rows[rows_in], grid.w)
+        lon = np.tile(np.asarray(grid.lon_deg, dtype=np.float64) - dlon, len(rows_in))
+    else:
+        matrix = rotation(params["source"], params["target"], params["rotation_deg"])
+        xyz = grid.xyz.reshape(-1, 3)
+        s = unit(*params["source"])
+        t = unit(*params["target"])
+        reach = math.acos(max(-1.0, min(1.0, float((xyz[cells] @ s).min()))))
+        cap = math.cos(min(math.pi, reach + 2.0 * math.pi / grid.h))
+        near = np.flatnonzero(xyz @ t >= cap)
+        if not len(near):
+            return changed
+        p = xyz[near] @ matrix
+        lat = np.arcsin(np.clip(p[:, 2], -1.0, 1.0)) * (180.0 / math.pi)
+        lon = np.arctan2(p[:, 1], p[:, 0]) * (180.0 / math.pi)
     rows = (90.0 - lat) / 180.0 * grid.h - 0.5
     cols = (lon + 180.0) / 360.0 * grid.w - 0.5
     share = _bilinear(weight, rows, cols)
@@ -446,7 +501,8 @@ def _compact(operation: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
             "polygon": [{"lat": float(lat), "lon": float(lon)} for lat, lon in params["corners"]],
             "source": {"lat": params["source"][0], "lon": params["source"][1]},
             "target": {"lat": params["target"][0], "lon": params["target"][1]},
-            "rotation_deg": params["rotation_deg"]}
+            "rotation_deg": params["rotation_deg"],
+            **({"wraps": True} if params["wraps"] else {})}
 
 
 def moves(operations: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
@@ -464,16 +520,16 @@ class _Move:
     def __init__(self, row: Mapping[str, Any]):
         params = validate({**row, "mode": MODE})
         self.corners = params["corners"]
-        self.matrix = rotation(params["source"], params["target"], params["rotation_deg"])
+        self.placement = Placement(params)
 
     def on_source(self, lat: float, lon: float) -> bool:
         return inside(self.corners, lat, lon)
 
     def forward(self, lat: float, lon: float) -> Tuple[float, float]:
-        return move_point(self.matrix, lat, lon)
+        return self.placement.forward(lat, lon)
 
     def back(self, lat: float, lon: float) -> Tuple[float, float]:
-        return move_point(self.matrix, lat, lon, inverse=True)
+        return self.placement.back(lat, lon)
 
 
 def carrier(previous: List[Mapping[str, Any]], current: List[Mapping[str, Any]]):

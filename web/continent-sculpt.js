@@ -752,7 +752,10 @@
        turns and shifts it as the sphere does. */
     function placement(island) {
       const engine = win.AtlasSculptEngine;
-      const matrix = engine.moveRotation(island.source, island.target, island.turn);
+      // A world landmass round the world moves by a shift (moveOf).
+      const matrix = wraps(island)
+        ? engine.moveOf({ ...island.pick.record, source: island.source, target: island.target })
+        : engine.moveRotation(island.source, island.target, island.turn);
       const ref = island.ref;
       const north = { lat: ref.lat + (ref.lat > 89 ? -0.01 : 0.01), lon: ref.lon };
       const from = cellsOf(ref);
@@ -767,7 +770,14 @@
 
     /* The held island's round handle: above where it now stands, turned
        with it, beyond its outline (never further than 160 pixels). */
+    /* Whether the held island is a world landmass round the whole world,
+       which moves north, south, east or west and is not turned. */
+    function wraps(island) {
+      return Boolean(island?.kind === 'world' && island.pick?.record?.wraps);
+    }
+
     function turnHandle(island) {
+      if (wraps(island)) return null;
       const place = placement(island);
       if (!place) return null;
       const scale = current().camera.scale;
@@ -871,7 +881,9 @@
       // The grip carries the island: the rotation taking the point pressed
       // to the point under the pointer takes its middle too.
       const engine = win.AtlasSculptEngine;
-      const drag = engine.moveRotation(gesture.anchor, at, 0);
+      const drag = wraps(held)
+        ? { shiftDeg: [at.lat - gesture.anchor.lat, at.lon - gesture.anchor.lon] }
+        : engine.moveRotation(gesture.anchor, at, 0);
       const next = engine.movePoint(drag, gesture.startTarget.lat, gesture.startTarget.lon);
       const round = value => Math.round(value * 100000) / 100000;
       held.target = { lat: round(next.lat), lon: round(next.lon) };

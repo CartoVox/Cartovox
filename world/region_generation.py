@@ -114,7 +114,8 @@ from .windows_safe import rename_path
 #: links between its cells' centres: a region's rivers lie where the World map's do.
 #: region-tiles-20: a simulated tile built again for strokes keeps its change
 #: to a window round them and is its anchor past a blended border
-#: (world/region_confine.py), and the continent-tiles-17 late strokes.
+#: (world/region_confine.py), and the continent-tiles-17 late strokes; an
+#: island moved on a region or continent map keeps its own rocks.
 TILE_ALGORITHM = "region-tiles-20"
 BUILD_NAME = "build.json"
 

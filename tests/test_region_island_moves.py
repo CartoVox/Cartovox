@@ -110,10 +110,25 @@ def test_a_region_island_moves_on_the_fine_ground_and_undo_gives_the_bytes_back(
     islet = islets[-1]
     rows, cols = np.nonzero(islet)
     lat, lon = float(sf.frame.lat_deg[rows[0], cols[0]]), float(sf.frame.lon_deg[rows[0], cols[0]])
+    digests_before = _digests(world, rid)
+    # The islet is of a rock of its own, which no ground the region builds
+    # is (as an island an author moved there before is).
+    from world import continent_generation as cg
+    for tile in rg._step_tiles(str(world), rid, "standard", sf):
+        arrays = cg.read_tile(tile["path"])
+        wr0, _wr1, wc0, _wc1, _f = (int(v) for v in arrays["window"])
+        mine = np.zeros(arrays["owned"].shape, dtype=bool)
+        hit = rows - wr0, cols - wc0
+        inside = (hit[0] >= 0) & (hit[0] < mine.shape[0]) & (hit[1] >= 0) & (hit[1] < mine.shape[1])
+        mine[hit[0][inside], hit[1][inside]] = True
+        mine &= arrays["owned"]
+        if mine.any():
+            arrays["lithology_id"] = np.where(mine, 77, arrays["lithology_id"]).astype(
+                arrays["lithology_id"].dtype)
+            cg.write_archive(tile["path"], arrays)
     picked = rim.pick(str(world), rid, "standard", lat, lon)
     assert picked["kind"] == "region" and picked["area_km2"] == pytest.approx(
         islet.sum() * sf.frame.cell_km ** 2)
-    digests_before = _digests(world, rid)
     with np.load(world / "world_data.npz") as data:
         world_before = data["elevation"].astype(float)
 
@@ -142,9 +157,21 @@ def test_a_region_island_moves_on_the_fine_ground_and_undo_gives_the_bytes_back(
     assert abs(int(set_down.sum()) - int(islet.sum())) <= max(1, 0.2 * islet.sum())
     assert moved["summary"]["set_down_cells"] == set_down.sum()
 
+    assert "rocks_i16" in record["move"]
+    rocks_before = rg.level_fields(str(world), rid, "standard", rim.ROCK_FIELDS, step=sf.step)
     _apply_to_world(world, [record])
     rg.generate(str(world), rid, "standard", workers=1, room=_room())
     z_after, _known = _ground(world, rid, sf)
+    # It took its own rocks along: the land it set down holds the island's,
+    # not the sea floor's it landed on.
+    rocks_after = rg.level_fields(str(world), rid, "standard", rim.ROCK_FIELDS, step=sf.step)
+    landed = set_down & (z_after > 0.0)
+    assert landed.any()
+    assert (rocks_before["lithology_id"][islet] == 77).all()
+    assert (rocks_after["lithology_id"][landed] == 77).mean() > 0.9
+    for name in rim.ROCK_FIELDS:
+        assert set(np.unique(rocks_after[name][landed])) <= set(np.unique(
+            rocks_before[name][islet])), name
     # The old site is sea; the island stands at the new place, over what
     # the step above holds as open sea.
     assert (z_after[islet] < 0.0).all()

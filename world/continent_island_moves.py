@@ -116,7 +116,11 @@ def move(world_dir: str, number: int, raw: Mapping[str, Any],
     rim._whole(island, known_cut)
     frame, grid, z, known = found["frame"], found["grid"], found["z"], found["known"]
     r0, _r1, c0, _c1 = found["bounds"]
-    edit = rim.move_edit(frame, z_cut, known_cut, island, r0, c0, found["where"], raw)
+    from .continent_views import arrays
+    r0, r1, c0, c1 = found["bounds"]
+    rocks = {name: np.asarray(value)[r0:r1, c0:c1]
+             for name, value in arrays(world_dir, number, list(rim.ROCK_FIELDS)).items()}
+    edit = rim.move_edit(frame, z_cut, known_cut, island, r0, c0, found["where"], raw, rocks)
     every = cs.world_cells(grid, np.nan_to_num(frame.lat_deg), np.nan_to_num(frame.lon_deg))
     counts = np.bincount(every[known], minlength=grid.w * grid.h)
     from .craters import world_gravity_ms2

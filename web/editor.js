@@ -2457,13 +2457,15 @@ class MapEditor {
   /** The island's outline where the record sets it down. */
   movedOutline(record) {
     const engine = window.AtlasSculptEngine;
-    const matrix = engine.moveRotation(record.source, record.target, record.rotation_deg || 0);
+    const matrix = engine.moveOf(record);
     return (record.polygon || []).map(point => engine.movePoint(matrix, point.lat, point.lon));
   }
 
   /** The turning handle: out beyond the island's farthest corner, north of
       where it now stands (south near the north pole), turned with it. */
   islandTurnHandle(record) {
+    // A landmass round the world moves north, south, east or west only.
+    if (record.wraps) return null;
     const engine = window.AtlasSculptEngine;
     const geometry = window.AtlasMapGeometry;
     let reach = 0;
@@ -2482,7 +2484,7 @@ class MapEditor {
     const engine = window.AtlasSculptEngine;
     return (this.pendingEdits.elevation_nudges || []).find(operation => {
       if (operation.mode !== 'island_move' || operation.enabled === false) return false;
-      const matrix = engine.moveRotation(operation.source, operation.target, operation.rotation_deg || 0);
+      const matrix = engine.moveOf(operation);
       const home = engine.movePoint(matrix, point.lat, point.lon, true);
       return engine.insideOutline(operation.polygon, home.lat, home.lon);
     }) || null;
@@ -2554,7 +2556,7 @@ class MapEditor {
 
   insideMovedIsland(record, point) {
     const engine = window.AtlasSculptEngine;
-    const matrix = engine.moveRotation(record.source, record.target, record.rotation_deg || 0);
+    const matrix = engine.moveOf(record);
     const home = engine.movePoint(matrix, point.lat, point.lon, true);
     return engine.insideOutline(record.polygon, home.lat, home.lon);
   }
@@ -2581,8 +2583,11 @@ class MapEditor {
       record.rotation_deg = Math.round(turn * 10) / 10;
     } else {
       // The grip carries the island: the rotation that takes the point
-      // pressed to the point under the pointer now takes its middle too.
-      const drag = engine.moveRotation(gesture.anchor, point, 0);
+      // pressed to the point under the pointer now takes its middle too (a
+      // landmass round the world, the same shift north, south, east or west).
+      const drag = record.wraps
+        ? { shiftDeg: [point.lat - gesture.anchor.lat, point.lon - gesture.anchor.lon] }
+        : engine.moveRotation(gesture.anchor, point, 0);
       const next = engine.movePoint(drag, gesture.startTarget.lat, gesture.startTarget.lon);
       record.target = { lat: round(next.lat), lon: round(next.lon) };
       record.lat = record.target.lat;
@@ -2672,7 +2677,7 @@ class MapEditor {
     const record = move.record;
     const notes = [];
     const outline = this.movedOutline(record);
-    const matrix = engine.moveRotation(record.source, record.target, record.rotation_deg || 0);
+    const matrix = engine.moveOf(record);
     const live = this.live;
     if (live?.ready && move.target?.bucket !== 'applied') {
       const { grid, saved } = live;
@@ -2690,7 +2695,8 @@ class MapEditor {
       }
       if (hits) notes.push(editorText('It overlaps other land there; the two will merge'));
     }
-    if (outline.some((point, k) => Math.abs(point.lon - outline[(k + 1) % outline.length].lon) > 180)) {
+    if (!record.wraps
+      && outline.some((point, k) => Math.abs(point.lon - outline[(k + 1) % outline.length].lon) > 180)) {
       notes.push(editorText('It now crosses the date line'));
     }
     if ([90, -90].some(pole => {
@@ -7673,10 +7679,46 @@ class MapEditor {
       + '</g>';
   }
 
+  /** A kept area drawn where it now stands: carried, as the rebuild carries
+      the ground it holds (island_moves._ride), by every enabled island move
+      after it in the list whose island it lies on. */
+  keptAreaWhereItStands(operation) {
+    const engine = window.AtlasSculptEngine;
+    if (operation?.mode !== 'protect' || !engine?.moveOf || operation.footprint != null) {
+      return operation;
+    }
+    const list = [
+      ...this.appliedEdits.filter(op => op.bucket === 'elevation_nudges'),
+      ...(this.pendingEdits.elevation_nudges || []),
+    ];
+    const at = list.findIndex(op => op === operation
+      || (op.id != null && String(op.id) === String(operation.id)));
+    if (at < 0) return operation;
+    let drawn = operation;
+    for (const move of list.slice(at + 1)) {
+      if (move.mode !== 'island_move' || move.enabled === false) continue;
+      const middle = Number.isFinite(Number(drawn.lat)) ? drawn
+        : window.AtlasSculptPreview?.shapeCentre?.(drawn.polygon) || {};
+      const lat = Number(middle.lat);
+      const lon = Number(middle.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)
+          || !engine.insideOutline(move.polygon, lat, lon)) continue;
+      const matrix = engine.moveOf(move);
+      const carried = engine.movePoint(matrix, lat, lon);
+      drawn = { ...drawn, lat: carried.lat, lon: carried.lon };
+      if (Array.isArray(drawn.polygon)) {
+        drawn.polygon = drawn.polygon.map(point => engine.movePoint(matrix, point.lat, point.lon));
+      }
+    }
+    return drawn;
+  }
+
   operationMarkup(operation, index, plate, options = {}) {
     const preview = window.AtlasSculptPreview;
     const radius = this.currentPlanetRadiusKm();
     if (!preview || !radius) return '';
+    // A kept area on a moved island is drawn where the island took it.
+    operation = this.keptAreaWhereItStands(operation);
     if (preview.isCrater?.(operation)) {
       return this.craterMarkup(operation, index, plate, options);
     }

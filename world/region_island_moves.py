@@ -202,6 +202,106 @@ def _outer_loop(mask: np.ndarray):
     return points
 
 
+def _band_outline(mask: np.ndarray, limit: int):
+    """The outline of cells that reach all the way round the world (every
+    column holds some of ``mask``), as web/sculpt-engine.js ``bandOutline``
+    traces it: the cell-edge loop round their north side, from the west
+    edge of the map to the east (a cell-edge row along the pole where they
+    reach it), then the loop round their south side back, as (x, row)
+    corners with x from 0 to the map's width; None when they are not one
+    band (two such loops)."""
+    rows, cols = mask.shape
+    following: Dict[int, List[Tuple[int, int]]] = {}
+
+    def at(r, x):
+        return 0 <= r < rows and bool(mask[r, x % cols])
+
+    def add(r0, x0, r1, x1, dx):
+        following.setdefault(r0 * cols + x0 % cols, []).append((r1 * cols + x1 % cols, dx))
+
+    for row in range(rows):
+        for x in range(cols):
+            if not at(row, x):
+                continue
+            if not at(row - 1, x):
+                add(row, x, row, x + 1, 1)
+            if not at(row, x + 1):
+                add(row, x + 1, row + 1, x + 1, 0)
+            if not at(row + 1, x):
+                add(row + 1, x + 1, row + 1, x, -1)
+            if not at(row, x - 1):
+                add(row + 1, x, row, x, 0)
+    bands = []
+    for first in list(following):
+        while following.get(first):
+            loop = [first]
+            steps = []
+            vertex, dx = following[first].pop()
+            steps.append(dx)
+            while vertex != first:
+                loop.append(vertex)
+                out = following.get(vertex)
+                if not out:
+                    break
+                vertex, dx = out.pop()
+                steps.append(dx)
+            if abs(sum(steps)) == cols:
+                bands.append((loop, steps))
+    if len(bands) != 2:
+        return None
+
+    def run(loop, steps):
+        # From the loop's first corner on the map's west edge, unwrapped.
+        start = next(k for k, key in enumerate(loop) if key % cols == 0)
+        loop = loop[start:] + loop[:start]
+        steps = steps[start:] + steps[:start]
+        x = 0
+        points = []
+        for key, dx in zip(loop, steps):
+            points.append((x, key // cols))
+            x += dx
+        points.append((x, loop[0] // cols))
+        if x < 0:
+            points = [(px + cols, py) for px, py in points]
+        return points
+
+    north, south = sorted((run(*band) for band in bands),
+                          key=lambda points: sum(py for _px, py in points) / len(points))
+    if north[0][0] != 0:
+        north = north[::-1]
+    if south[0][0] == 0:
+        south = south[::-1]
+
+    def corners(points):
+        return [p for k, p in enumerate(points)
+                if k in (0, len(points) - 1)
+                or (p[0] - points[k - 1][0]) * (points[k + 1][1] - p[1])
+                != (p[1] - points[k - 1][1]) * (points[k + 1][0] - p[0])]
+
+    north, south = corners(north), corners(south)
+    tolerance = 0.5
+    one, two = north, south
+    while len(one) + len(two) > limit and tolerance < 1e6:
+        one = _simplify_run(north, tolerance)
+        two = _simplify_run(south, tolerance)
+        tolerance *= 1.5
+
+    def dense(points):
+        # No two corners a quarter of the world apart, or more: an outline
+        # read corner to corner takes the shorter way round between them,
+        # and along a pole the band's edge is one straight run.
+        out = [points[0]]
+        for x, r in points[1:]:
+            px, pr = out[-1]
+            pieces = max(1, math.ceil(abs(x - px) * 4 / cols))
+            for k in range(1, pieces):
+                out.append((px + (x - px) * k / pieces, pr + (r - pr) * k / pieces))
+            out.append((x, r))
+        return out
+
+    return dense(one) + dense(two)
+
+
 def trace_landmass(grid, field: np.ndarray, lat: float, lon: float) -> Dict[str, Any]:
     """The landmass under (lat, lon) on the world's cells, as
     web/sculpt-engine.js ``traceLandmass`` finds it: its cells, area, centre
@@ -226,7 +326,20 @@ def trace_landmass(grid, field: np.ndarray, lat: float, lon: float) -> Dict[str,
     grown = island_moves._grow(inside.reshape(h, w))
     used = grown.any(axis=0)
     if used.all():
-        return {"error": "wraps", "cells": cells, "area_km2": area, "centre": centre}
+        # All the way round the world: the band between its north and south
+        # sides (the pole, where it reaches one), and its middle on its own
+        # mean latitude, where it was picked up (world/island_moves.py
+        # moves it by a shift, not a rotation).
+        points = _band_outline(grown, OUTLINE_CORNERS)
+        if points is None:
+            return {"error": "wraps", "cells": cells, "area_km2": area, "centre": centre}
+        lat_of = np.asarray(grid.lat_deg, dtype=np.float64)[cells // w]
+        middle = {"lat": float((areas * lat_of).sum() / max(float(areas.sum()), 1e-12)),
+                  "lon": float(np.asarray(grid.lon_deg, dtype=np.float64)[start % w])}
+        outline = [{"lat": _js_round(min(90.0, max(-90.0, 90.0 - (r * 180.0) / h))),
+                    "lon": _js_round(-180.0 + (x * 360.0) / w)} for x, r in points]
+        return {"cells": cells, "area_km2": area, "centre": middle, "outline": outline,
+                "wraps": True}
     # Columns counted from the one after an empty column: nothing crosses
     # the edge of that strip, so the outline is one plain loop.
     shift = int(np.flatnonzero(~used)[0]) + 1
@@ -428,6 +541,8 @@ def world_pick(world_dir: str, grid, landmass: np.ndarray, where: Mapping[str, A
               "source": source, "target": dict(source), "rotation_deg": 0,
               "lat": source["lat"], "lon": source["lon"],
               "area_km2": int(round(trace["area_km2"])), "made_on": dict(where)}
+    if trace.get("wraps"):
+        record["wraps"] = True
     return {"kind": "world", "record": record, "area_km2": record["area_km2"],
             "outline_cells": on_cells(frame, [(p["lat"], p["lon"]) for p in trace["outline"]]),
             "centre_cells": (on_cells(frame, [(source["lat"], source["lon"])]) or [None])[0]}
@@ -518,10 +633,19 @@ def _b64(values: np.ndarray, dtype: str) -> str:
     return base64.b64encode(np.ascontiguousarray(values, dtype=dtype).tobytes()).decode("ascii")
 
 
+#: The island's rocks a moved island takes with it, kept in its stamp and
+#: laid on the land it sets down (:func:`lay_rocks`): read where it now
+#: stands, an islet took the rocks and deposits of the sea floor it landed
+#: on.
+ROCK_FIELDS = ("bedrock_id", "lithology_id", "rock_family_id")
+
+
 def _stamp(frame, z: np.ndarray, known: np.ndarray, island: np.ndarray, row0: int = 0,
-           col0: int = 0) -> Dict[str, Any]:
+           col0: int = 0, rocks: Optional[Mapping[str, np.ndarray]] = None) -> Dict[str, Any]:
     """The ``move`` a region island's edit keeps: the step's cells round it
-    (``z`` a window of ``frame`` with its corner at ``row0``, ``col0``)."""
+    (``z`` a window of ``frame`` with its corner at ``row0``, ``col0``), and
+    the island's rocks when ``rocks`` (:data:`ROCK_FIELDS`, the same window)
+    are given."""
     share, reached = _footprint(z, known, island)
     rows, cols = np.nonzero(reached)
     r0, r1, c0, c1 = int(rows.min()), int(rows.max()) + 1, int(cols.min()), int(cols.max()) + 1
@@ -534,7 +658,7 @@ def _stamp(frame, z: np.ndarray, known: np.ndarray, island: np.ndarray, row0: in
     held = np.where(reached, share, 0.0)[box]
     # 255 is the island's own land; its shelf fades below it.
     code = np.where(island[box], 255, np.clip(np.floor(held * 254.0 + 0.5), 0, 254))
-    return {
+    stamp = {
         "plane": {"lat0": float(frame.lat0), "lon0": float(frame.lon0),
                   "radius_km": float(frame.radius_km)},
         "box": {"x_min_km": float(frame.x_min_km + (col0 + c0) * frame.cell_km),
@@ -545,6 +669,11 @@ def _stamp(frame, z: np.ndarray, known: np.ndarray, island: np.ndarray, row0: in
         "floor_f32": _b64(floor[box], "<f4"),
         "area_km2": round(float(island.sum()) * frame.cell_km ** 2, 2),
     }
+    if rocks and all(name in rocks for name in ROCK_FIELDS):
+        stack = np.stack([np.where(island, np.asarray(rocks[name]), -1)[box]
+                          for name in ROCK_FIELDS])
+        stamp["rocks_i16"] = _b64(stack, "<i2")
+    return stamp
 
 
 def _decode(text: Any, dtype: str, count: int) -> np.ndarray:
@@ -596,10 +725,52 @@ def validate_move(operation: Mapping[str, Any]) -> Dict[str, Any]:
         raise ValueError("A moved region island's ground lies off its plane")
     points = [(float(a), float(b)) for a, b in zip(lat, lon)]
     points += [island_moves.move_point(matrix, a, b) for a, b in points]
+    rocks = None
+    if move.get("rocks_i16") is not None:
+        rocks = _decode(move.get("rocks_i16"), "<i2", len(ROCK_FIELDS) * count).reshape(
+            len(ROCK_FIELDS), rows, cols).astype(np.int16)
     return {"tool": TOOL, "frame": frame, "matrix": matrix, "share": share / 255.0,
             "island": share >= 255, "ground": ground, "floor": floor,
             "source": source, "target": target, "rotation_deg": turn,
-            "polygon": points, "radius_km": cell}
+            "polygon": points, "radius_km": cell, "rocks": rocks}
+
+
+def lay_rocks(edits: Sequence[Mapping[str, Any]], lat: np.ndarray, lon: np.ndarray,
+              land: np.ndarray, geology: Dict[str, np.ndarray]) -> None:
+    """The rocks of each island a region or continent map moved (``edits``
+    that move one and kept its rocks), laid in place in ``geology`` on the
+    ``land`` it set down: each cell (at ``lat``, ``lon``) on the island
+    reads the stamp cell its centre came from through the move."""
+    for op in edits or ():
+        if not cs._moves_island(op):
+            continue
+        try:
+            params = validate_move(op)
+        except ValueError:
+            continue
+        rocks = params.get("rocks")
+        if rocks is None:
+            continue
+        frame = params["frame"]
+        ok = np.isfinite(lat) & np.isfinite(lon) & np.asarray(land, dtype=bool)
+        v = cs._unit(np.nan_to_num(lat), np.nan_to_num(lon)) @ params["matrix"]
+        back_lat = np.degrees(np.arcsin(np.clip(v[..., 2], -1.0, 1.0)))
+        back_lon = np.degrees(np.arctan2(v[..., 1], v[..., 0]))
+        bx, by = frame.forward_km(back_lat, back_lon)
+        with np.errstate(invalid="ignore"):
+            rows = np.floor((frame.y_max_km - by) / frame.cell_km)
+            cols = np.floor((bx - frame.x_min_km) / frame.cell_km)
+        ok &= np.isfinite(rows) & np.isfinite(cols)
+        ok &= (rows >= 0) & (rows < frame.h) & (cols >= 0) & (cols < frame.w)
+        r = np.where(ok, rows, 0).astype(np.int64)
+        c = np.where(ok, cols, 0).astype(np.int64)
+        ok &= params["island"][r, c] & (rocks[0][r, c] >= 0)
+        if not ok.any():
+            continue
+        for k, name in enumerate(ROCK_FIELDS):
+            if name in geology:
+                field = np.asarray(geology[name])
+                geology[name] = np.where(ok, rocks[k][r, c], field).astype(field.dtype)
 
 
 def _corners(params, xs: np.ndarray, ys: np.ndarray):
@@ -751,7 +922,12 @@ def move(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
     row0, _r1, col0, _c1 = found["bounds"]
     where = {"map": "region", "region": rid, "level": level, "step": int(found["step"]),
              "detail_km": round(float(frame.cell_km), 6)}
-    edit = move_edit(frame, found["z"], found["known"], found["island"], row0, col0, where, raw)
+    from .region_generation import level_fields
+    # Its rocks, as the finest simulated step holds them under it.
+    rocks = level_fields(world_dir, rid, level, ROCK_FIELDS, window=found["bounds"],
+                         plan=found["plan"])
+    edit = move_edit(frame, found["z"], found["known"], found["island"], row0, col0, where, raw,
+                     rocks)
     counts = world_counts(world_dir, rid, level, sf, grid)
     from .craters import world_gravity_ms2
     summary = folded(edit, frame, grid, counts, pending,
@@ -766,12 +942,14 @@ def move(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
 
 
 def move_edit(frame, z: np.ndarray, known: np.ndarray, island: np.ndarray, row0: int,
-              col0: int, where: Mapping[str, Any], raw: Mapping[str, Any]) -> Dict[str, Any]:
+              col0: int, where: Mapping[str, Any], raw: Mapping[str, Any],
+              rocks: Optional[Mapping[str, np.ndarray]] = None) -> Dict[str, Any]:
     """The fold record (without its fold) of an island of ``frame``'s ground
     (``z`` a window with its corner at ``row0``, ``col0``) set down at
     ``raw["target"]`` and turned ``raw["rotation_deg"]``, made on
-    ``where``."""
-    stamp = _stamp(frame, z, known, island, row0, col0)
+    ``where``; ``rocks`` (:data:`ROCK_FIELDS` over the same window) go with
+    it."""
+    stamp = _stamp(frame, z, known, island, row0, col0, rocks)
     target = island_moves._point(raw.get("target"), "target")
     return {
         "mode": cs.FOLD_MODE, "domain": "terrain", "action": "reshape", "tool": TOOL,

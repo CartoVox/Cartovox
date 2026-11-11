@@ -1728,8 +1728,28 @@
     return matMul(rodrigues(t, Math.cos(angle), Math.sin(angle)), carry);
   }
 
+  /** Where a moved-island record carries points: its rotation, or for a
+      landmass that reaches all the way round the world (`wraps`) a shift
+      in latitude and longitude (island_moves.Placement). */
+  function moveOf(record) {
+    if (record && record.wraps) {
+      return { shiftDeg: [Number(record.target.lat) - Number(record.source.lat),
+        Number(record.target.lon) - Number(record.source.lon)] };
+    }
+    return moveRotation(record.source, record.target, record.rotation_deg || 0);
+  }
+
+  function wrapLon(lon) {
+    return lon - 360 * Math.floor((lon + 180) / 360);
+  }
+
   /** A point carried by the rotation (or taken back, with `inverse`). */
   function movePoint(matrix, lat, lon, inverse = false) {
+    if (matrix.shiftDeg) {
+      const sign = inverse ? -1 : 1;
+      return { lat: clip(lat + sign * matrix.shiftDeg[0], -90, 90),
+        lon: wrapLon(lon + sign * matrix.shiftDeg[1]) };
+    }
     const v = unit(lat, lon);
     const p = [0, 0, 0];
     for (let j = 0; j < 3; j += 1) {
@@ -1754,7 +1774,8 @@
     const turn = Number(op.rotation_deg || 0);
     if (!source || !target || !Number.isFinite(turn)
         || !polygonCorners(op.polygon, MOVE_MAX_CORNERS)) return null;
-    return { source, target, turn };
+    if (op.wraps && turn) return null;
+    return { source, target, turn, wraps: Boolean(op.wraps) };
   }
 
   function shelfCells(grid) {
@@ -1875,29 +1896,49 @@
     }
     // The new site, through the inverse rotation: the island's land stands
     // whole, its shelf fades into the floor already there.
-    const matrix = moveRotation(params.source, params.target, params.turn);
+    // A landmass round the world reads it through the shift back instead.
+    const { w, h } = grid;
+    const wraps = params.wraps;
+    const dLat = params.target.lat - params.source.lat;
+    const dLon = params.target.lon - params.source.lon;
+    const matrix = wraps ? null : moveRotation(params.source, params.target, params.turn);
     const s = unit(params.source.lat, params.source.lon);
     const t = unit(params.target.lat, params.target.lon);
-    let lowest = Infinity;
-    for (const i of cells) lowest = Math.min(lowest, dot(cellXyz(grid, i), s));
-    const reach = Math.acos(clip(lowest, -1.0, 1.0)) + 2.0 * Math.PI / grid.h;
-    const cap = Math.cos(Math.min(Math.PI, reach));
+    let reach = Math.PI;
+    let cap = -Infinity;
+    if (!wraps) {
+      let lowest = Infinity;
+      for (const i of cells) lowest = Math.min(lowest, dot(cellXyz(grid, i), s));
+      reach = Math.acos(clip(lowest, -1.0, 1.0)) + 2.0 * Math.PI / grid.h;
+      cap = Math.cos(Math.min(Math.PI, reach));
+    }
     const targetLat = params.target.lat * DEG;
-    const { w, h } = grid;
     const corners = [0, 0, 0, 0];
     const ks = [0, 0, 0, 0];
     for (let row = 0; row < h; row += 1) {
-      if (Math.abs(grid.lat[row] - targetLat) > reach + 1e-9) continue;
+      if (wraps) {
+        const back = grid.latDeg[row] - dLat;
+        if (back < -90.0 || back > 90.0) continue;
+      } else if (Math.abs(grid.lat[row] - targetLat) > reach + 1e-9) {
+        continue;
+      }
       for (let col = 0; col < w; col += 1) {
-        const x = grid.cosLat[row] * grid.cosLon[col];
-        const y = grid.cosLat[row] * grid.sinLon[col];
-        const z = grid.sinLat[row];
-        if (x * t[0] + y * t[1] + z * t[2] < cap) continue;
-        const px = x * matrix[0][0] + y * matrix[1][0] + z * matrix[2][0];
-        const py = x * matrix[0][1] + y * matrix[1][1] + z * matrix[2][1];
-        const pz = x * matrix[0][2] + y * matrix[1][2] + z * matrix[2][2];
-        const lat = Math.asin(clip(pz, -1.0, 1.0)) * (180.0 / Math.PI);
-        const lon = Math.atan2(py, px) * (180.0 / Math.PI);
+        let lat;
+        let lon;
+        if (wraps) {
+          lat = grid.latDeg[row] - dLat;
+          lon = grid.lonDeg[col] - dLon;
+        } else {
+          const x = grid.cosLat[row] * grid.cosLon[col];
+          const y = grid.cosLat[row] * grid.sinLon[col];
+          const z = grid.sinLat[row];
+          if (x * t[0] + y * t[1] + z * t[2] < cap) continue;
+          const px = x * matrix[0][0] + y * matrix[1][0] + z * matrix[2][0];
+          const py = x * matrix[0][1] + y * matrix[1][1] + z * matrix[2][1];
+          const pz = x * matrix[0][2] + y * matrix[1][2] + z * matrix[2][2];
+          lat = Math.asin(clip(pz, -1.0, 1.0)) * (180.0 / Math.PI);
+          lon = Math.atan2(py, px) * (180.0 / Math.PI);
+        }
         const fr = (90.0 - lat) / 180.0 * h - 0.5;
         const fc = (lon + 180.0) / 360.0 * w - 0.5;
         const rf = Math.floor(fr);
@@ -2049,9 +2090,104 @@
     return loop;
   }
 
+  /** The outline of cells that reach all the way round the world (every
+      column holds some of `grown`), as region_island_moves._band_outline
+      traces it: the cell-edge loop round their north side from the map's
+      west edge to its east (a row of cell edges along the pole where they
+      reach it), then the loop round their south side back, as [x, row]
+      corners with x from 0 to the width; null when they are not one band. */
+  function bandOutline(grid, grown, limit) {
+    const { w, h } = grid;
+    const at = (row, x) => row >= 0 && row < h && grown[row * w + (((x % w) + w) % w)] === 1;
+    const next = new Map();
+    const add = (r0, x0, r1, x1, dx) => {
+      const key = r0 * w + (((x0 % w) + w) % w);
+      if (!next.has(key)) next.set(key, []);
+      next.get(key).push([r1 * w + (((x1 % w) + w) % w), dx]);
+    };
+    for (let row = 0; row < h; row += 1) {
+      for (let x = 0; x < w; x += 1) {
+        if (!at(row, x)) continue;
+        if (!at(row - 1, x)) add(row, x, row, x + 1, 1);
+        if (!at(row, x + 1)) add(row, x + 1, row + 1, x + 1, 0);
+        if (!at(row + 1, x)) add(row + 1, x + 1, row + 1, x, -1);
+        if (!at(row, x - 1)) add(row + 1, x, row, x, 0);
+      }
+    }
+    const bands = [];
+    for (const first of [...next.keys()]) {
+      while (next.get(first)?.length) {
+        const loop = [first];
+        const steps = [];
+        let [vertex, dx] = next.get(first).pop();
+        steps.push(dx);
+        while (vertex !== first) {
+          loop.push(vertex);
+          const out = next.get(vertex);
+          if (!out || !out.length) break;
+          [vertex, dx] = out.pop();
+          steps.push(dx);
+        }
+        const net = steps.reduce((sum, step) => sum + step, 0);
+        if (Math.abs(net) === w) bands.push([loop, steps]);
+      }
+    }
+    if (bands.length !== 2) return null;
+    const run = (loop, steps) => {
+      const start = loop.findIndex(key => key % w === 0);
+      const keys = loop.slice(start).concat(loop.slice(0, start));
+      const moves = steps.slice(start).concat(steps.slice(0, start));
+      let x = 0;
+      let points = [];
+      for (let k = 0; k < keys.length; k += 1) {
+        points.push([x, Math.floor(keys[k] / w)]);
+        x += moves[k];
+      }
+      points.push([x, Math.floor(keys[0] / w)]);
+      if (x < 0) points = points.map(([px, py]) => [px + w, py]);
+      return points;
+    };
+    const meanRow = points => points.reduce((sum, point) => sum + point[1], 0) / points.length;
+    let [north, south] = bands.map(([loop, steps]) => run(loop, steps))
+      .sort((a, b) => meanRow(a) - meanRow(b));
+    if (north[0][0] !== 0) north = north.reverse();
+    if (south[0][0] === 0) south = south.reverse();
+    const corners = points => points.filter((point, k) => k === 0 || k === points.length - 1
+      || (point[0] - points[k - 1][0]) * (points[k + 1][1] - point[1])
+        !== (point[1] - points[k - 1][1]) * (points[k + 1][0] - point[0]));
+    north = corners(north);
+    south = corners(south);
+    let tolerance = 0.5;
+    let one = north;
+    let two = south;
+    while (one.length + two.length > limit && tolerance < 1e6) {
+      one = simplifyRun(north, tolerance);
+      two = simplifyRun(south, tolerance);
+      tolerance *= 1.5;
+    }
+    // No two corners a quarter of the world apart, or more: an outline read
+    // corner to corner takes the shorter way round between them, and along
+    // a pole the band's edge is one straight run.
+    const dense = points => {
+      const out = [points[0]];
+      for (const [x, r] of points.slice(1)) {
+        const [px, pr] = out[out.length - 1];
+        const pieces = Math.max(1, Math.ceil((Math.abs(x - px) * 4) / w));
+        for (let k = 1; k < pieces; k += 1) {
+          out.push([px + ((x - px) * k) / pieces, pr + ((r - pr) * k) / pieces]);
+        }
+        out.push([x, r]);
+      }
+      return out;
+    };
+    return dense(one).concat(dense(two));
+  }
+
   /** The landmass under (lat, lon): its cells (four-connected land, as
       world/analysis.label_components joins them), its area, its centre on
-      the sphere and its outline; or { error: 'sea' | 'wraps' }. */
+      the sphere and its outline; or { error: 'sea' | 'wraps' }. A landmass
+      that reaches all the way round the world is traced as a band
+      (`wraps`), its middle on its mean latitude where it was picked up. */
   function traceLandmass(grid, field, lat, lon) {
     const { w, h } = grid;
     const start = cellIndexAt(grid, lat, lon);
@@ -2088,7 +2224,18 @@
     const used = new Uint8Array(w);
     for (let i = 0; i < grid.size; i += 1) if (grown[i]) used[i % w] = 1;
     const empty = used.indexOf(0);
-    if (empty < 0) return { error: 'wraps', cells, areaKm2: area, centre };
+    if (empty < 0) {
+      const band = bandOutline(grid, grown, MOVE_OUTLINE_CORNERS);
+      if (!band) return { error: 'wraps', cells, areaKm2: area, centre };
+      let latSum = 0;
+      for (const i of cells) latSum += grid.cellAreaKm2[(i / w) | 0] * grid.latDeg[(i / w) | 0];
+      const middle = { lat: latSum / Math.max(area, 1e-12), lon: grid.lonDeg[start % w] };
+      const roundBand = value => Math.round(value * 10000) / 10000;
+      const outline = band.map(([x, row]) => ({
+        lat: roundBand(clip(90 - (row * 180) / h, -90, 90)),
+        lon: roundBand(-180 + (x * 360) / w) }));
+      return { cells, areaKm2: area, centre: middle, outline, wraps: true };
+    }
     // Columns counted from the one after an empty column: nothing crosses
     // the edge of that strip, so the outline is one plain loop.
     const shift = empty + 1;
@@ -2416,6 +2563,7 @@
     isOutlinedIsland,
     isIslandMove,
     moveRotation,
+    moveOf,
     movePoint,
     islandFootprint,
     applyIslandMove,

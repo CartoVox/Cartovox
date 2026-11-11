@@ -833,6 +833,10 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     if kind == "simulated":
         clock = time.perf_counter()
         geology = inherit_geology(window, crop, ground)
+        if task.get("edits"):
+            # A moved island keeps its own rocks (world/region_island_moves.py).
+            from .region_island_moves import lay_rocks
+            lay_rocks(task["edits"], window.lat, window.lon, ground["land"], geology)
         timings["geology"] = round(time.perf_counter() - clock, 4)
         clock = time.perf_counter()
         climate = tile_climate(window, crop, ground, cfg, season_samples=task["season_samples"],

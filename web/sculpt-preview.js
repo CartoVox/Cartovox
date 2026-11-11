@@ -752,9 +752,12 @@
     if (!trace?.outline?.length || !trace.centre) return null;
     const round = value => Math.round(value * 10000) / 10000;
     const source = { lat: round(trace.centre.lat), lon: round(trace.centre.lon) };
-    return { mode: 'island_move', label: 'move island', polygon: trace.outline,
+    const record = { mode: 'island_move', label: 'move island', polygon: trace.outline,
       source, target: { ...source }, rotation_deg: 0,
       lat: source.lat, lon: source.lon, area_km2: Math.round(trace.areaKm2 || 0) };
+    // All the way round the world: moved north, south, east or west.
+    if (trace.wraps) record.wraps = true;
+    return record;
   }
 
   function withPolygon(operation, polygon) {
