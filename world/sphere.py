@@ -546,6 +546,30 @@ def jump_flood_distance(grid: Grid, mask: np.ndarray, labels: np.ndarray | None 
     # `rows`) and start[c, i] the tan(latitude) from which that row wins.
     n = len(rows)
     a = np.ascontiguousarray(a.T).reshape(-1)
+    tan_up = np.tan(lat[::-1])
+    # The same sweep and reading, compiled (world/grid_kernel.py).
+    from . import grid_kernel
+    best = grid_kernel.distance_envelope(a, np.ascontiguousarray(b, dtype=np.float64),
+                                         np.ascontiguousarray(tan_up), n, w)
+    if best is None:
+        best = _envelope_rows(a, b, tan_up, n, w, h, cols)
+    best = best.T[::-1]
+    seed = rows[best] * w + near_col[best, cols]
+
+    xyz_flat = np.ascontiguousarray(grid.xyz.reshape(-1, 3))
+    final = np.einsum("ijk,ijk->ij", grid.xyz, xyz_flat[seed])
+    dist = np.arccos(np.clip(final, -1.0, 1.0)) * grid.radius_km
+
+    if labels is None:
+        return dist, seed
+    lab_flat = labels.reshape(-1)
+    return dist, np.where(seed >= 0, lab_flat[seed], -1)
+
+
+def _envelope_rows(a, b, tan_up, n, w, h, cols):
+    """:func:`jump_flood_distance`'s second pass in NumPy: the winning row
+    (an index into its seed rows) of every column at every latitude, south
+    to north, as a (w, h) array."""
     row_at = np.zeros((w, n), dtype=np.int64)
     start = np.empty((w, n))
     start[:, 0] = -np.inf
@@ -570,20 +594,9 @@ def jump_flood_distance(grid: Grid, mask: np.ndarray, labels: np.ndarray | None 
 
     # Read every latitude off its column's envelope, south to north.
     best = np.empty((w, h), dtype=np.int64)
-    tan_up = np.tan(lat[::-1])
     for c in range(w):
         best[c] = row_at[c, np.searchsorted(start[c, 1:top[c] + 1], tan_up, side='right')]
-    best = best.T[::-1]
-    seed = rows[best] * w + near_col[best, cols]
-
-    xyz_flat = np.ascontiguousarray(grid.xyz.reshape(-1, 3))
-    final = np.einsum("ijk,ijk->ij", grid.xyz, xyz_flat[seed])
-    dist = np.arccos(np.clip(final, -1.0, 1.0)) * grid.radius_km
-
-    if labels is None:
-        return dist, seed
-    lab_flat = labels.reshape(-1)
-    return dist, np.where(seed >= 0, lab_flat[seed], -1)
+    return best
 
 
 def best_seam_shift(grid, land, window_km=1500.0):

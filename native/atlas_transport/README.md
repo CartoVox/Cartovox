@@ -198,8 +198,11 @@ source keeps everything else working and the new work runs in Python or NumPy:
   the planet as `roll_y` turns them), `cvx_along_wind_threads`
   (`Climate._along_wind`, with the clamped cosine of latitude handed in so no
   libm call is involved), `cvx_bilinear_threads` (the advection sampler's
-  four-corner gather) and `cvx_area_total` (`Climate._area_total`, the
-  products summed in NumPy's pairwise order). `ATLAS_GRID_KERNEL=0` forces
+  four-corner gather), `cvx_area_total` (`Climate._area_total`, the
+  products summed in NumPy's pairwise order) and, since version 2,
+  `cvx_distance_envelope` (`sphere.jump_flood_distance`'s second pass: the
+  per-column envelope sweep and its `searchsorted` reading, the cosines,
+  sines and tangents NumPy's, handed in). `ATLAS_GRID_KERNEL=0` forces
   NumPy. NumPy's pairwise sum (blocks of 128, eight accumulators) is
   reproduced, not called, so `grid_kernel.sums_agree()` compares the two on
   runs of many lengths once per process and leaves the sums to NumPy if they

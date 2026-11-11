@@ -121,3 +121,19 @@ def test_area_totals_are_numpys(w, h):
             reference = climate._area_total(field)
         assert repr(compiled) == repr(reference)
     assert grid_kernel.area_total(np.zeros((h, w)), grid.cell_area_km2) is not None
+
+
+@pytest.mark.parametrize("w,h,share", [(97, 49, 0.4), (240, 120, 0.002), (360, 180, 0.95),
+                                       (64, 32, 0.0004), (7, 3, 0.5)])
+def test_the_distance_transforms_envelope_is_numpys(w, h, share):
+    from world.sphere import jump_flood_distance
+    grid = Grid(w, h, 6371.0)
+    rng = np.random.default_rng(w + h)
+    for mask in (rng.random((h, w)) < share, Noise3D(w).fbm(grid.xyz, 4) > 0.1):
+        if not mask.any():
+            mask[h // 2, w // 3] = True
+        labels = rng.integers(0, 40, (h, w))
+        compiled = jump_flood_distance(grid, mask, labels)
+        with grid_kernel.numpy_only():
+            reference = jump_flood_distance(grid, mask, labels)
+        assert all(_bits(a, b) for a, b in zip(compiled, reference))

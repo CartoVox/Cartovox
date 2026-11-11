@@ -959,7 +959,7 @@ CVX_EXPORT int cvx_river_room(const double *points, const double *normal,
  * of points and the result is the same for any thread count.
  * world/grid_kernel.py loads them; tests/test_grid_kernel.py compares. */
 
-#define CVX_GRID_VERSION 1
+#define CVX_GRID_VERSION 2
 
 CVX_EXPORT int cvx_grid_version(void) {
     return CVX_GRID_VERSION;
@@ -1319,6 +1319,92 @@ CVX_EXPORT int cvx_bilinear_threads(const double *field, const int64_t *i00, con
     args.gy = gy;
     args.out = out;
     return cvx_run_bands(cvx_bilinear_band, &args, count, threads, CVX_MIN_BAND_CELLS);
+}
+
+/* ------------------------------------------------------------------ */
+/* The sphere's distance transform: pass 2's envelope per column.     */
+/* ------------------------------------------------------------------ */
+
+/* sphere.jump_flood_distance's second pass for columns [begin, end): the
+ * upper envelope over the n seed rows of a cos p + b sin p, built in one
+ * sweep per column as the NumPy builds it for all columns at once, then
+ * read at every latitude as np.searchsorted(start[1:top+1], tan_up,
+ * side='right') reads it (with NumPy's ordering of NaN). `a` is
+ * column-major (a[c * n + q]); the cosines, sines and tangents are NumPy's,
+ * handed in, so only the quotients and comparisons happen here. Writes the
+ * winning row index for latitude i of column c to best[c * h + i]. */
+
+typedef struct {
+    const double *a;
+    const double *b;
+    const double *tan_up;
+    int64_t n;
+    int64_t h;
+    int64_t *best;
+} cvx_envelope_args;
+
+/* NumPy's float `<` for sorting and searching: NaN after everything. */
+static inline int cvx_np_less(double x, double y) {
+    return x < y || (y != y && x == x);
+}
+
+static int cvx_envelope_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_envelope_args *g = (const cvx_envelope_args *)data;
+    const int64_t n = g->n, h = g->h;
+    int64_t *row_at = (int64_t *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int64_t));
+    double *start = (double *)malloc((size_t)(n > 0 ? n : 1) * sizeof(double));
+    int64_t c, q, i;
+    if (row_at == NULL || start == NULL) {
+        free(row_at);
+        free(start);
+        return 2;
+    }
+    for (c = begin; c < end; ++c) {
+        const double *a = g->a + c * n;
+        int64_t top = 0;
+        row_at[0] = 0;
+        start[0] = -INFINITY;
+        for (q = 1; q < n; ++q) {
+            const double aq = a[q];
+            int64_t k = row_at[top];
+            double cross = (a[k] - aq) / (g->b[q] - g->b[k]);
+            while (cross <= start[top]) {
+                top -= 1;
+                k = row_at[top];
+                cross = (a[k] - aq) / (g->b[q] - g->b[k]);
+            }
+            top += 1;
+            row_at[top] = q;
+            start[top] = cross;
+        }
+        for (i = 0; i < h; ++i) {
+            /* The first of start[1..top] the latitude is below. */
+            const double key = g->tan_up[i];
+            int64_t lo = 0, hi = top;
+            while (lo < hi) {
+                int64_t mid = lo + (hi - lo) / 2;
+                if (cvx_np_less(key, start[mid + 1])) hi = mid; else lo = mid + 1;
+            }
+            g->best[c * h + i] = row_at[lo];
+        }
+    }
+    free(row_at);
+    free(start);
+    return 0;
+}
+
+/* Returns 0, or 2 when memory ran out. */
+CVX_EXPORT int cvx_distance_envelope(const double *a, const double *b, const double *tan_up,
+                                     int64_t n, int64_t w, int64_t h, int64_t *best,
+                                     int threads) {
+    cvx_envelope_args args;
+    args.a = a;
+    args.b = b;
+    args.tan_up = tan_up;
+    args.n = n;
+    args.h = h;
+    args.best = best;
+    return cvx_run_bands(cvx_envelope_band, &args, w, threads, 16);
 }
 
 /* ------------------------------------------------------------------ */

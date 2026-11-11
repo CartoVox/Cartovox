@@ -29,7 +29,7 @@ import numpy as np
 ENV = "ATLAS_GRID_KERNEL"
 
 #: ``CVX_GRID_VERSION`` in native/atlas_transport/atlas_transport.c.
-VERSION = 1
+VERSION = 2
 
 #: Coordinates the kernel takes: floor() of anything this size fits int32
 #: the way NumPy's cast does.
@@ -93,6 +93,9 @@ def _load() -> Any:
                 library.cvx_numpy_sum_check.argtypes = [pointer, size]
                 library.cvx_area_total.restype = ctypes.c_double
                 library.cvx_area_total.argtypes = [pointer, pointer, size]
+                library.cvx_distance_envelope.restype = ctypes.c_int
+                library.cvx_distance_envelope.argtypes = [
+                    pointer, pointer, pointer, size, size, size, pointer, ctypes.c_int]
                 library.cvx_noise_threads.restype = ctypes.c_int
                 library.cvx_noise_threads.argtypes = [
                     pointer, pointer, pointer, size, size, pointer, size, pointer,
@@ -289,6 +292,28 @@ def bilinear(plan: BilinearPlan, flat: np.ndarray) -> Optional[np.ndarray]:
     return out
 
 
+def distance_envelope(a: np.ndarray, b: np.ndarray, tan_up: np.ndarray, rows: int,
+                      width: int) -> Optional[np.ndarray]:
+    """``sphere.jump_flood_distance``'s second pass: for every column the
+    upper envelope of ``a cos p + b sin p`` over its ``rows`` seed rows, read
+    at each of ``tan_up``'s latitudes. ``a`` is column-major (``rows``
+    entries per column). Returns the winning row per (column, latitude) as
+    a (width, len(tan_up)) int64 array, or None when the kernel does not
+    take the call."""
+    library = _load()
+    if (library is None or rows < 1
+            or any(not isinstance(x, np.ndarray) or x.dtype != np.float64
+                   or not x.flags.c_contiguous for x in (a, b, tan_up))
+            or a.size != rows * width or b.size != rows):
+        return None
+    best = np.empty((width, tan_up.size), dtype=np.int64)
+    from .transport_kernel import threads
+    if library.cvx_distance_envelope(a.ctypes.data, b.ctypes.data, tan_up.ctypes.data, rows,
+                                     width, tan_up.size, best.ctypes.data, threads()):
+        return None
+    return best
+
+
 def sums_agree(library: Any = None) -> bool:
     """Whether the kernel's pairwise sum is this NumPy's ``np.sum``, bit for bit.
 
@@ -365,4 +390,12 @@ def self_check() -> Optional[str]:
         with numpy_only():
             if plane.tobytes() != grid._smooth_cpu(field, 3, 0.4).tobytes():
                 return "its smoothing does not reproduce NumPy's"
+    from .sphere import jump_flood_distance
+    grid = Grid(48, 24, 6371.0)
+    mask = rng.random((24, 48)) < 0.2
+    compiled = jump_flood_distance(grid, mask)
+    with numpy_only():
+        reference = jump_flood_distance(grid, mask)
+    if any(a.tobytes() != b.tobytes() for a, b in zip(compiled, reference)):
+        return "its distance transform does not reproduce NumPy's"
     return None

@@ -1561,7 +1561,11 @@ def test_the_kernel_source_exports_every_entry_point_on_windows():
                   "int cvx_along_wind_threads(", "int cvx_bilinear_threads(",
                   "double cvx_numpy_sum_check(", "double cvx_area_total(",
                   "int cvx_flood_version(void)", "int cvx_priority_flood(",
-                  "int cvx_hierarchy(", "void cvx_hierarchy_free(", "int cvx_native_flats("):
+                  "int cvx_hierarchy(", "void cvx_hierarchy_free(", "int cvx_native_flats(",
+                  "int cvx_distance_envelope(", "int cvx_rain_version(void)",
+                  "double cvx_rain_lift(", "double cvx_rain_fall(", "void cvx_rain_return(",
+                  "double cvx_rain_sum(", "int cvx_rain_any(", "int cvx_route_version(void)",
+                  "int cvx_route_spread(", "int cvx_route_sailing("):
         assert f"CVX_EXPORT {entry}" in source
     # Win32 threads on Windows, pthreads elsewhere; never OpenMP, which
     # Apple's clang does not ship.
