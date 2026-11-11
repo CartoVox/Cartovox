@@ -162,7 +162,10 @@ function extendApproaches(streets,field,builtRadius){
   for(const last of [true,false]){
    const pts=street.points,end=last?pts.at(-1):pts[0],before=last?pts.at(-2):pts[1];
    const r=Det.hypot(end[0],end[1]);
-   if(ends.get(key(end))===1&&r>=builtRadius*1.05)loose.push({street,last,end,before,r,bearing:Det.atan2(end[1],end[0])});
+   // Only an end that leads outward: a road's inner end can lie past the built edge too
+   // (an island's causeway road, cut where it meets the town's first block), and carried
+   // on it ran back across the town to the far shore, over its blocks.
+   if(ends.get(key(end))===1&&r>=builtRadius*1.05&&Det.hypot(before[0],before[1])<r)loose.push({street,last,end,before,r,bearing:Det.atan2(end[1],end[0])});
   }
  }
  loose.sort((a,b)=>b.r-a.r);
