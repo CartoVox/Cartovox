@@ -71,11 +71,13 @@ export function chooseArchetype(recipe,rng){
  if(relief>220)return 'hilltop';
  if(b.population>=12000)return 'boroughs';
  if(bearings.length>=4)return 'radial';
- if(bearings.length>=2){
-  // two roads meeting at a sharp angle make a crossroads; opposed ones make a street
+ // Three roads meet at a junction. Two roads meeting at an angle make a crossroads too;
+ // opposed ones are one road through the town, a street. `delta` is the angle between
+ // the two bearings, 0 to 180 degrees.
+ if(bearings.length===3)return 'crossroads';
+ if(bearings.length===2){
   const delta=Math.abs(((bearings[0]-bearings[1])%360+540)%360-180);
-  if(delta<35)return 'linear';
-  return 'crossroads';
+  return delta>145?'linear':'crossroads';
  }
  if(b.population<=400)return pick(rng,['linear','green','organic']);
  return pick(rng,['green','crossroads','organic','radial']);
