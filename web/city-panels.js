@@ -17,7 +17,7 @@
  * document changes, food and water on a worker of their own (city-supply-worker.js) so
  * a million-person city's map keeps moving; nothing here is saved in the city.
  */
-import {SHEET_PALETTES,illustratedSvg,settlementSource,squareBox,scenePercent,sceneSheetMetres} from './city-sheet.js';
+import {SHEET_PALETTES,EXPORT_LIMITS,illustratedSvg,settlementSource,squareBox,scenePercent,sceneSheetMetres} from './city-sheet.js';
 import {growthSteps,GrowthMask} from './city-growth.js';
 import {SupplyLayer} from './city-layers.js';
 import {isCastleDoc,isSketch} from './city-editor.js';
@@ -127,7 +127,7 @@ export function createPanels(ctx){
   const doc=editor.doc;
   if(!doc||isSketch(doc))throw Error(t('Generate the city first.'));
   const square=squareBox(box),side=square[2]-square[0];
-  const {svg}=illustratedSvg(doc,square,{palette:paletteId,names:names(),castle:await castleOf(doc),cache});
+  const {svg}=illustratedSvg(doc,square,{palette:paletteId,names:names(),castle:await castleOf(doc),cache,limits:EXPORT_LIMITS});
   state.lastSheet={kind,bytes:svg.length};
   if(kind==='svg')return {blob:new Blob([svg],{type:'image/svg+xml'}),size:null};
   const size=Math.max(1024,Math.min(PNG_MAX_PX,Math.round(side*2)));

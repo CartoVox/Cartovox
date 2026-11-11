@@ -1337,9 +1337,13 @@ function waterLabelSpot(poly,bounds,fs){
  const mean=[poly.reduce((n,q)=>n+q[0],0)/poly.length,poly.reduce((n,q)=>n+q[1],0)/poly.length];
  return inside(mean,poly)?{at:mean,angle:0}:null;
 }
+/** A scene's limits: what Settlement Studio and Scene Studio hold. The city builder's
+    illustrated export of a whole metropolis asks for more (city-sheet.js). */
+export const SCENE_LIMITS={features:50000,bytes:48*1024*1024};
 export function renderScene(scene,overrides={}){
- dict(scene,'Scene');bounded(scene,48*1024*1024,'Scene');if(scene.format!=='cartovox-settlement-scene'||scene.version!==1)throw Error('Use CartoVox scene geometry v1.');
- if(!Array.isArray(scene.features)||scene.features.length>50000)throw Error('A scene supports up to 50,000 features.');
+ const limits={...SCENE_LIMITS,...overrides.limits};
+ dict(scene,'Scene');bounded(scene,limits.bytes,'Scene');if(scene.format!=='cartovox-settlement-scene'||scene.version!==1)throw Error('Use CartoVox scene geometry v1.');
+ if(!Array.isArray(scene.features)||scene.features.length>limits.features)throw Error(`A scene supports up to ${limits.features.toLocaleString('en')} features.`);
  const r=validateRecipe(scene.recipe);if(overrides.palette)r.palette=overrides.palette;if(overrides.skin)r.skin=validateSkin(overrides.skin);
  let primitiveCost=0;for(const feature of scene.features){const glyph=r.skin?.glyphs?.[feature.properties?.kind];if(glyph)primitiveCost+=glyph.reduce((n,shape)=>n+shape.points.length,0);}
  if(primitiveCost>2000000)throw Error('Custom artwork is too detailed for this map size. Simplify its polygons or reduce population.');

@@ -24,6 +24,9 @@ import {renderScene,VERSION as SETTLEMENT_VERSION,PALETTES} from './cartovox-set
 
 /** Features a sheet or a scene may hold (the settlement maker's own cap). */
 export const SHEET_MAX_FEATURES=50000;
+/** The most an illustrated PNG or SVG of the city holds: a whole city of about a million
+    people. It is drawn once and written to a file, never kept as a scene. */
+export const EXPORT_LIMITS={features:200000,bytes:192*1024*1024};
 /** The settlement maker's population cap, which its recipe validator holds to. */
 const RECIPE_POPULATION=200000;
 
@@ -127,8 +130,11 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
  const field=doc.terrain;
  for(const body of field?.water||[]){
   if(castle&&body.source==='castle')continue;
-  const ring=waterRing(body);
+  let ring=waterRing(body);
   if(!ring||!meets(boxOf(ring),box))continue;
+  // A sheet's polygon holds at most 10,000 points; the river through a city of a million
+  // has more. Every k-th point of it is still a point every metre or two.
+  if(ring.length>9000){const k=Math.ceil(ring.length/9000);ring=ring.filter((p,i)=>i%k===0);}
   add(`water:${body.id}`,{type:'Polygon',coordinates:[closed(ring)]},{kind:'water',water_kind:WATER_KIND[body.kind]||'pond',
    ...(body.name?{name:body.name,showLabel:true}:{}),...(body.width_m?{width_m:body.width_m}:{})});
  }
@@ -225,9 +231,9 @@ export function illustratedScene(doc,box,{palette='adventure',...options}={}){
 }
 
 /** The illustrated sheet of `box` as an SVG string, `pxPerMetre` pixels a metre wide. */
-export function illustratedSvg(doc,box,{palette='adventure',pxPerMetre=null,...options}={}){
- const scene=illustratedScene(doc,box,{palette,...options});
- let svg=renderScene(scene,{palette});
+export function illustratedSvg(doc,box,{palette='adventure',pxPerMetre=null,limits=null,...options}={}){
+ const scene=illustratedScene(doc,box,{palette,...options,...(limits?{limit:limits.features}:{})});
+ let svg=renderScene(scene,{palette,...(limits?{limits}:{})});
  if(pxPerMetre)svg=svg.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/,(m,head)=>`<svg${head} width="${Math.round(scene.bounds.width*pxPerMetre)}" height="${Math.round(scene.bounds.height*pxPerMetre)}"`);
  return {svg,scene};
 }
