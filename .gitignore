@@ -214,6 +214,8 @@ node_modules/
 !/tests/fixtures/delta-v9/*/*.zip
 # Plate maps the tectonic guide tests read.
 !/tests/fixtures/tectonic/*.png
+# Coastline masks the import tests read.
+!/tests/fixtures/import/*.png
 # Scraped market research, saved competitor pages and one-off name scans
 # from the 2026-09-11 audit: evidence, not product.
 /research/

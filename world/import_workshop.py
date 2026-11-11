@@ -848,22 +848,92 @@ def remove_ink(rgb: np.ndarray, field: np.ndarray, *,
             "removed_share": round(share, 5), "mask": ink}
 
 
+def _sheet_components(mask: np.ndarray) -> Dict[str, np.ndarray]:
+    """The four-connected pieces of ``mask``, longitude wrapping, as arrays.
+
+    The same pieces ``analysis.label_components`` finds on a sheet-sized
+    grid, read in one compiled pass. The cleanups below asked that flood
+    fill for every piece's cell list and then cleared each piece with a
+    whole-sheet comparison, so their time grew with the number of islands
+    times the size of the sheet: a tester's map of some nine hundred specks
+    and three hundred islands spent seconds there on every reading, and
+    again when the build prepared it.
+
+    ``labels`` numbers the pieces from 1 in the order the sheet is read (0
+    is outside the mask); each per-piece array is indexed by that number,
+    with index 0 unused.
+    """
+    import cv2
+
+    inside = np.ascontiguousarray(mask, dtype=np.uint8)
+    height, width = inside.shape
+    count, labels, stats, _centroids = cv2.connectedComponentsWithStats(
+        inside, connectivity=4, ltype=cv2.CV_32S)
+    top = stats[:, cv2.CC_STAT_TOP].astype(np.int64)
+    left = stats[:, cv2.CC_STAT_LEFT].astype(np.int64)
+    bottom = top + stats[:, cv2.CC_STAT_HEIGHT] - 1
+    right = left + stats[:, cv2.CC_STAT_WIDTH] - 1
+    cells = stats[:, cv2.CC_STAT_AREA].astype(np.int64)
+    # A piece crossing the seam is one piece: join the labels either side
+    # of it, row by row, each into the smaller (earlier read) number.
+    parent = np.arange(count)
+
+    def root(label: int) -> int:
+        while parent[label] != label:
+            parent[label] = parent[parent[label]]
+            label = parent[label]
+        return int(label)
+
+    seam = np.flatnonzero(inside[:, 0] & inside[:, -1])
+    touched = set()
+    for row in seam.tolist():
+        a, b = root(int(labels[row, 0])), root(int(labels[row, -1]))
+        touched.update((int(labels[row, 0]), int(labels[row, -1])))
+        if a != b:
+            parent[max(a, b)] = min(a, b)
+    roots = parent.astype(np.int64)
+    for label in touched:
+        roots[label] = root(label)
+    # Renumbered 1.. in reading order; the outside stays 0.
+    kept, number = np.unique(roots, return_inverse=True)
+    number = number.astype(np.int32)
+    total = len(kept)
+    joined = {
+        "cells": np.bincount(number, weights=cells, minlength=total).astype(np.int64),
+        "top": np.full(total, height, dtype=np.int64),
+        "bottom": np.full(total, -1, dtype=np.int64),
+        "left": np.full(total, width, dtype=np.int64),
+        "right": np.full(total, -1, dtype=np.int64),
+    }
+    np.minimum.at(joined["top"], number, top)
+    np.maximum.at(joined["bottom"], number, bottom)
+    np.minimum.at(joined["left"], number, left)
+    np.maximum.at(joined["right"], number, right)
+    for name in joined:
+        joined[name][0] = 0
+    joined["labels"] = number[labels]
+    joined["count"] = np.int64(total - 1)
+    return joined
+
+
+def _clear_pieces(out: np.ndarray, labels: np.ndarray, chosen: np.ndarray,
+                  value: bool) -> None:
+    """Set every cell of the chosen pieces to ``value``, in one pass."""
+    chosen = np.asarray(chosen, dtype=bool).copy()
+    chosen[0] = False
+    if chosen.any():
+        out[chosen[labels]] = value
+
+
 def _despeckle(mask: np.ndarray, min_cells: int) -> Tuple[np.ndarray, int]:
     """Drop islands and lakes below `min_cells`, both ways round."""
-    from .analysis import label_components
-    from .sphere import Grid
-
-    height, width = mask.shape
-    grid = Grid(width, height, 6100.0)
     removed = 0
     out = np.asarray(mask, dtype=bool).copy()
     for value in (True, False):
-        labels, components = label_components(grid, out == value)
-        for component in components:
-            cells = len(component.get("cells", ()))
-            if cells and cells < min_cells:
-                out[labels == component["id"]] = not value
-                removed += 1
+        pieces = _sheet_components(out == value)
+        small = (pieces["cells"] > 0) & (pieces["cells"] < min_cells)
+        _clear_pieces(out, pieces["labels"], small, not value)
+        removed += int(small[1:].sum())
     return out, removed
 
 
@@ -878,55 +948,69 @@ def _remove_label_marks(mask: np.ndarray) -> Tuple[np.ndarray, int]:
     islets at different heights, and anything the size of a real island are
     left alone.
     """
-    from .analysis import label_components
     from .sphere import Grid
 
     out = np.asarray(mask, dtype=bool).copy()
     height, width = out.shape
-    grid = Grid(width, height, 6100.0)
-    labels, components = label_components(grid, out)
+    pieces = _sheet_components(out)
     limit = max(64, int(out.size * 0.0006))
+    cells = pieces["cells"]
+    h_all = pieces["bottom"] - pieces["top"] + 1
+    candidates = np.flatnonzero((cells > 0) & (cells <= limit) & (h_all <= 6))
+    # Pieces whose marks tie on row and left edge keep the order they had
+    # when they came largest-first from the grid's flood fill: by measured
+    # area, then the order the sheet is read.
+    area_km2 = np.zeros(len(cells))
+    if len(candidates):
+        row_area = Grid(width, height, 6100.0, drawing=True).cell_area_km2[:, 0]
+        rows, cols = np.nonzero(out)
+        area_km2 = np.bincount(pieces["labels"][rows, cols], weights=row_area[rows],
+                               minlength=len(cells))
     glyphs = []
-    for component in components:
-        cells = component.get("cells")
-        if cells is None or not len(cells) or len(cells) > limit:
-            continue
-        rows, cols = cells[:, 0], cells[:, 1]
-        h = int(rows.max() - rows.min() + 1)
-        w = int(cols.max() - cols.min() + 1)
-        if h > 6:
-            continue
-        glyphs.append({"id": component["id"], "n": len(cells), "h": h, "w": w,
-                       "fill": len(cells) / float(w * h),
-                       "centre": (rows.min() + rows.max()) / 2.0,
-                       "left": int(cols.min()), "right": int(cols.max())})
+    for piece in candidates.tolist():
+        h = int(h_all[piece])
+        w = int(pieces["right"][piece] - pieces["left"][piece] + 1)
+        glyphs.append({"id": piece, "n": int(cells[piece]), "h": h, "w": w,
+                       "fill": int(cells[piece]) / float(w * h),
+                       "centre": (int(pieces["top"][piece]) + int(pieces["bottom"][piece])) / 2.0,
+                       "left": int(pieces["left"][piece]), "right": int(pieces["right"][piece]),
+                       "area": float(area_km2[piece])})
     doomed = set()
     # A single word whose letters merged: short, wide, solid.
     for g in glyphs:
         if g["h"] <= 5 and g["w"] >= 9 and g["w"] >= 2.0 * g["h"] and g["fill"] >= 0.6:
             doomed.add(g["id"])
-    # A row of marks on one baseline with matching heights.
-    glyphs.sort(key=lambda g: (g["centre"], g["left"]))
+    # A row of marks on one baseline with matching heights. The marks are
+    # in row order, so the search for a mark's neighbours stops at the first
+    # one more than a row and a half below it: on a sheet of thousands of
+    # specks, asking every later speck made this the slowest part of a
+    # reading.
+    glyphs.sort(key=lambda g: (g["centre"], g["left"], -g["area"], g["id"]))
     used = set()
     for index, g in enumerate(glyphs):
         if g["id"] in used:
             continue
         row = [g]
+        reach = g["right"]
+        tallest = shortest = g["h"]
         for other in glyphs[index + 1:]:
+            if other["centre"] - g["centre"] > 1.5:
+                break
             if other["id"] in used:
                 continue
-            if abs(other["centre"] - g["centre"]) > 1.5:
-                continue
-            gap = other["left"] - max(item["right"] for item in row)
-            heights = [item["h"] for item in row] + [other["h"]]
-            if 0 <= gap <= 2.5 * max(heights) and max(heights) <= 1.6 * min(heights):
+            gap = other["left"] - reach
+            high, low = max(tallest, other["h"]), min(shortest, other["h"])
+            if 0 <= gap <= 2.5 * high and high <= 1.6 * low:
                 row.append(other)
+                reach = max(reach, other["right"])
+                tallest, shortest = high, low
         if len(row) >= 3:
             for item in row:
                 doomed.add(item["id"])
                 used.add(item["id"])
-    for component_id in doomed:
-        out[labels == component_id] = False
+    chosen = np.zeros(len(cells), dtype=bool)
+    chosen[list(doomed)] = True
+    _clear_pieces(out, pieces["labels"], chosen, False)
     return out, len(doomed)
 
 
@@ -939,31 +1023,21 @@ def _remove_thin_land_artifacts(mask: np.ndarray,
     cleanup option treats that geometry as cartographic ink; authors can turn
     the option off when a deliberately needle-thin island matters more.
     """
-    from .analysis import label_components
-    from .sphere import Grid
-
     out = np.asarray(mask, dtype=bool).copy()
-    grid = Grid(out.shape[1], out.shape[0], 6100.0)
-    labels, components = label_components(grid, out)
-    removed = 0
+    pieces = _sheet_components(out)
+    cells = pieces["cells"]
     cell_limit = max(64, int(out.size * 0.004))
-    for component in components:
-        cells = component.get("cells")
-        if cells is None or not len(cells) or len(cells) > cell_limit:
-            continue
-        y_span = int(cells[:, 0].max() - cells[:, 0].min() + 1)
-        x_span = int(cells[:, 1].max() - cells[:, 1].min() + 1)
-        longest = max(y_span, x_span)
-        average_thickness = len(cells) / max(float(longest), 1.0)
-        # A component touching both longitude edges may be a real seam-
-        # crossing island whose naive bounding box looks long and thin.
-        crosses_seam = (cells[:, 1].min() == 0
-                        and cells[:, 1].max() == out.shape[1] - 1)
-        if (not crosses_seam and longest >= min_length
-                and average_thickness <= 8.0):
-            out[labels == component["id"]] = False
-            removed += 1
-    return out, removed
+    y_span = pieces["bottom"] - pieces["top"] + 1
+    x_span = pieces["right"] - pieces["left"] + 1
+    longest = np.maximum(y_span, x_span)
+    average_thickness = cells / np.maximum(longest.astype(float), 1.0)
+    # A component touching both longitude edges may be a real seam-crossing
+    # island whose naive bounding box looks long and thin.
+    crosses_seam = (pieces["left"] == 0) & (pieces["right"] == out.shape[1] - 1)
+    thin = ((cells > 0) & (cells <= cell_limit) & ~crosses_seam
+            & (longest >= min_length) & (average_thickness <= 8.0))
+    _clear_pieces(out, pieces["labels"], thin, False)
+    return out, int(thin[1:].sum())
 
 
 def apply_operations(source: Mapping[str, Any],
