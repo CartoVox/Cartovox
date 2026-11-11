@@ -298,6 +298,16 @@ def test_linux_package_tree_has_native_launcher_metadata(tmp_path, monkeypatch):
     control = (staging / "DEBIAN" / "control").read_text(encoding="utf-8")
     assert 'exec "/opt/cartovox/CartoVox" "$@"' in wrapper.read_text()
     assert "Exec=cartovox" in desktop_entry.read_text(encoding="utf-8")
+    # A double-clicked .cartovox project opens in CartoVox.
+    assert "Exec=cartovox %F" in desktop_entry.read_text(encoding="utf-8")
+    assert "MimeType=application/x-cartovox;" in desktop_entry.read_text(encoding="utf-8")
+    mime = (staging / "usr" / "share" / "mime" / "packages" / "cartovox.xml").read_text(
+        encoding="utf-8")
+    assert '<mime-type type="application/x-cartovox">' in mime
+    assert '<glob pattern="*.cartovox"' in mime
+    for script_name in ("postinst", "postrm"):
+        script = (staging / "DEBIAN" / script_name).read_text(encoding="utf-8")
+        assert "update-mime-database /usr/share/mime" in script
     assert icon.is_file() and icon.stat().st_size > 0
     assert "Package: cartovox" in control
     assert f"Version: {APP_VERSION}" in control
@@ -1718,3 +1728,27 @@ def test_the_packaged_smoke_requires_a_carried_kernel_to_load(tmp_path):
     assert ('logger.info("Moisture transport kernel: %s", transport_kernel.summary())'
             in inspect.getsource(lifecycle._log_native_kernels))
     assert "_log_native_kernels" in inspect.getsource(lifecycle.run_server_worker)
+
+
+def test_every_installer_opens_a_double_clicked_project_in_cartovox():
+    """A .cartovox project backup belongs to CartoVox on each system: the
+    Mac bundle declares and owns the type, the Windows installer registers
+    it for the user (and the uninstaller removes it), and the Linux package
+    names its MIME type (tested with the package tree above)."""
+    spec = (ROOT / "desktop" / "build" / "cartovox.spec").read_text(encoding="utf-8")
+    assert '"CFBundleDocumentTypes"' in spec and '"UTExportedTypeDeclarations"' in spec
+    assert '"public.filename-extension": ["cartovox"]' in spec
+    assert '"LSHandlerRank": "Owner"' in spec
+    assert 'PROJECT_UTI = f"{APP_BUNDLE_ID}.project"' in spec
+    nsi = (ROOT / "desktop" / "installer" / "windows" / "cartovox.nsi").read_text(
+        encoding="utf-8")
+    install, uninstall = nsi.split('Section "Uninstall"')
+    assert r'WriteRegStr HKCU "Software\Classes\.cartovox" "" "CartoVox.Project"' in install
+    assert r"""'"$INSTDIR\CartoVox.exe" "%1"'""" in install
+    assert r'DeleteRegKey HKCU "Software\Classes\CartoVox.Project"' in uninstall
+    assert "SHChangeNotify" in install and "SHChangeNotify" in uninstall
+    # The launcher takes the file from its arguments (Windows, Linux) or from
+    # Finder's open-documents event (macOS).
+    launcher = (ROOT / "desktop" / "launcher.py").read_text(encoding="utf-8")
+    assert "launch_files = project_paths(sys.argv[1:])" in launcher
+    assert "app_menu.accept_opened_files(shell.open_paths)" in launcher

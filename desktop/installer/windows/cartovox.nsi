@@ -88,6 +88,15 @@ Section "CartoVox" SEC_MAIN
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "UninstallString" '"$INSTDIR\Uninstall CartoVox.exe"'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "NoRepair" 1
+
+  ; A double-clicked .cartovox project opens in CartoVox (an open window
+  ; takes it, see desktop/launcher.py _hand_over). Per user, like the install.
+  WriteRegStr HKCU "Software\Classes\.cartovox" "" "CartoVox.Project"
+  WriteRegStr HKCU "Software\Classes\.cartovox" "Content Type" "application/x-cartovox"
+  WriteRegStr HKCU "Software\Classes\CartoVox.Project" "" "CartoVox project"
+  WriteRegStr HKCU "Software\Classes\CartoVox.Project\DefaultIcon" "" '"$INSTDIR\CartoVox.exe",0'
+  WriteRegStr HKCU "Software\Classes\CartoVox.Project\shell\open\command" "" '"$INSTDIR\CartoVox.exe" "%1"'
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
 Section "Uninstall"
@@ -98,5 +107,10 @@ Section "Uninstall"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox"
   DeleteRegKey HKCU "Software\CartoVox"
+  ReadRegStr $0 HKCU "Software\Classes\.cartovox" ""
+  StrCmp $0 "CartoVox.Project" 0 +2
+    DeleteRegKey HKCU "Software\Classes\.cartovox"
+  DeleteRegKey HKCU "Software\Classes\CartoVox.Project"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ; Worlds live in a separate per-user data folder and are intentionally kept.
 SectionEnd

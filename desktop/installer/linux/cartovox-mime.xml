@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A .cartovox project backup is a zip archive the app opens as a world. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-cartovox">
+    <comment>CartoVox project</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.cartovox" weight="80"/>
+    <icon name="cartovox"/>
+  </mime-type>
+</mime-info>

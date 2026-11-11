@@ -991,17 +991,20 @@ def stage_linux_package(source: Path, staging: Path, architecture: str) -> Path:
         staging / "usr" / "share" / "icons" / "hicolor" / "512x512"
         / "apps" / "cartovox.png"
     )
+    # Names .cartovox files as CartoVox projects, so a double-click opens them.
+    mime_type = staging / "usr" / "share" / "mime" / "packages" / "cartovox.xml"
     control_dir = staging / "DEBIAN"
     # Debian Policy requires the copyright file under /usr/share/doc/<pkg>.
     # Nothing shipped one before, so an installed package carried no licence
     # at all -- including no notice of the GPL-3.0 Qt components on Linux.
     docs_dir = staging / "usr" / "share" / "doc" / "cartovox"
     for directory in (binary.parent, desktop_entry.parent, icon.parent,
-                      control_dir, docs_dir):
+                      mime_type.parent, control_dir, docs_dir):
         directory.mkdir(parents=True, exist_ok=True)
 
     shutil.copy2(LINUX_INSTALLER / "cartovox", binary)
     shutil.copy2(LINUX_INSTALLER / "cartovox.desktop", desktop_entry)
+    shutil.copy2(LINUX_INSTALLER / "cartovox-mime.xml", mime_type)
     shutil.copy2(LINUX_INSTALLER / "copyright", docs_dir / "copyright")
     for script_name in ("postinst", "postrm"):
         shutil.copy2(LINUX_INSTALLER / script_name, control_dir / script_name)

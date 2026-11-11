@@ -191,6 +191,7 @@ collection = COLLECT(
 )
 
 if IS_MAC:
+    PROJECT_UTI = f"{APP_BUNDLE_ID}.project"
     app = BUNDLE(
         collection,
         name=f"{APP_DISPLAY_NAME}.app",
@@ -205,5 +206,22 @@ if IS_MAC:
             # macOS refuses to open the app below this, with its own message,
             # instead of letting the server worker die on `import numpy`.
             "LSMinimumSystemVersion": MACOS_MINIMUM_VERSION,
+            # A double-clicked .cartovox project opens here; Finder hands it
+            # over as an open-documents event (desktop/app_menu.py).
+            "CFBundleDocumentTypes": [{
+                "CFBundleTypeName": "CartoVox project",
+                "CFBundleTypeRole": "Editor",
+                "LSHandlerRank": "Owner",
+                "LSItemContentTypes": [PROJECT_UTI],
+            }],
+            "UTExportedTypeDeclarations": [{
+                "UTTypeIdentifier": PROJECT_UTI,
+                "UTTypeDescription": "CartoVox project",
+                "UTTypeConformsTo": ["public.data", "public.archive"],
+                "UTTypeTagSpecification": {
+                    "public.filename-extension": ["cartovox"],
+                    "public.mime-type": ["application/x-cartovox"],
+                },
+            }],
         },
     )

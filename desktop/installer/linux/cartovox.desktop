@@ -2,10 +2,11 @@
 Type=Application
 Name=CartoVox
 Comment=Generate and author persistent fantasy worlds
-Exec=cartovox
+Exec=cartovox %F
 Icon=cartovox
 Terminal=false
 Categories=Graphics;Education;
 Keywords=map;worldbuilding;fantasy;atlas;campaign;
 StartupNotify=true
+MimeType=application/x-cartovox;
 StartupWMClass=CartoVox
