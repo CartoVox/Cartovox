@@ -1150,11 +1150,13 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
-        return self._with_project_edit(path, {}, lambda: self._delete_adapters(path))
+        # A region map's ?level= frees one of its levels, not the whole map.
+        query = urllib.parse.parse_qs(parsed.query)
+        return self._with_project_edit(path, {}, lambda: self._delete_adapters(path, query))
 
-    def _delete_adapters(self, path):
+    def _delete_adapters(self, path, query=None):
         response = dispatch_library_route(
-            "DELETE", path, query={}, worlds_root=worlds_dir(),
+            "DELETE", path, query=query or {}, worlds_root=worlds_dir(),
             context={"delete_world": delete_world_if_idle})
         if response is not None:
             return self._send_registered_response(response)
