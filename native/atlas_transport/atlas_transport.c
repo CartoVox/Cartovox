@@ -59,6 +59,13 @@
 #define CVX_EXPORT __attribute__((visibility("default")))
 #endif
 
+/* A plane a loop writes that nothing else it reads overlaps. */
+#if defined(_MSC_VER)
+#define CVX_RESTRICT __restrict
+#else
+#define CVX_RESTRICT restrict
+#endif
+
 /* The most threads one call will split into, whatever it is asked for. */
 #define CVX_MAX_THREADS 64
 
@@ -440,6 +447,45 @@ typedef struct {
     int64_t o;
 } cvx_exchange_args;
 
+/* One row's cells [i0, i1) of one field, where the eastern neighbour is
+ * `de` cells along and the western one `dw` (both constant on a span that
+ * does not cross the seam). Split by which rows border it, so each loop is
+ * a straight stream the compiler can widen; every cell adds the same terms
+ * in the same order as the per-cell form. */
+static inline void cvx_exchange_span(int64_t i0, int64_t i1, int64_t de, int64_t dw,
+                                     const double *crow, const double *row,
+                                     const double *south, const double *cys,
+                                     const double *north, const double *cyn,
+                                     const double *rrow, const double *arow,
+                                     double *CVX_RESTRICT out) {
+    int64_t i;
+    if (south != NULL && north != NULL) {
+        for (i = i0; i < i1; ++i) {
+            double incoming = 0.0 + (crow[i] * row[i + de] + crow[i + dw] * row[i + dw]);
+            incoming = incoming + cys[i] * south[i];
+            incoming = incoming + cyn[i] * north[i];
+            out[i] = row[i] * rrow[i] + incoming / arow[i];
+        }
+    } else if (south != NULL) {
+        for (i = i0; i < i1; ++i) {
+            double incoming = 0.0 + (crow[i] * row[i + de] + crow[i + dw] * row[i + dw]);
+            incoming = incoming + cys[i] * south[i];
+            out[i] = row[i] * rrow[i] + incoming / arow[i];
+        }
+    } else if (north != NULL) {
+        for (i = i0; i < i1; ++i) {
+            double incoming = 0.0 + (crow[i] * row[i + de] + crow[i + dw] * row[i + dw]);
+            incoming = incoming + cyn[i] * north[i];
+            out[i] = row[i] * rrow[i] + incoming / arow[i];
+        }
+    } else {
+        for (i = i0; i < i1; ++i) {
+            double incoming = 0.0 + (crow[i] * row[i + de] + crow[i + dw] * row[i + dw]);
+            out[i] = row[i] * rrow[i] + incoming / arow[i];
+        }
+    }
+}
+
 static int cvx_exchange_band(const void *data, int64_t first, int64_t last) {
     const cvx_exchange_args *a = (const cvx_exchange_args *)data;
     const int64_t h = a->h;
@@ -447,29 +493,35 @@ static int cvx_exchange_band(const void *data, int64_t first, int64_t last) {
     const int64_t o = a->o;
     const double *cy = a->cy;
     const int64_t ox = ((o % w) + w) % w;
+    /* The row splits where the western neighbour stops wrapping (ox) and
+     * the eastern starts (w - ox); between them neither does. */
+    int64_t cuts[4];
+    int64_t spans = 0, s;
+    cuts[spans++] = 0;
+    if (ox > 0 && ox < w) cuts[spans++] = ox < w - ox ? ox : w - ox;
+    if (ox > 0 && ox < w && w - ox != ox) cuts[spans++] = ox < w - ox ? w - ox : ox;
+    cuts[spans] = w;
     for (int64_t j = first; j < last; ++j) {
         const double *crow = a->cx + j * w;
+        const double *rrow = a->retain + j * w;
+        const double *arow = a->area + j * w;
         const int has_south = cy != NULL && j + o < h;
         const int has_north = cy != NULL && j - o >= 0;
-        for (int64_t i = 0; i < w; ++i) {
-            int64_t east = i + ox;
-            if (east >= w) east -= w;
-            int64_t west = i - ox;
-            if (west < 0) west += w;
-            const int64_t k = j * w + i;
-            for (int64_t t = 0; t < a->tracers; ++t) {
-                const double *source = a->sources[t];
-                const double *row = source + j * w;
-                double east_in = crow[i] * row[east];
-                double west_in = crow[west] * row[west];
-                double incoming = 0.0 + (east_in + west_in);
-                if (has_south) {
-                    incoming = incoming + cy[j * w + i] * source[(j + o) * w + i];
-                }
-                if (has_north) {
-                    incoming = incoming + cy[(j - o) * w + i] * source[(j - o) * w + i];
-                }
-                a->targets[t][k] = source[k] * a->retain[k] + incoming / a->area[k];
+        const double *cys = has_south ? cy + j * w : NULL;
+        const double *cyn = has_north ? cy + (j - o) * w : NULL;
+        for (int64_t t = 0; t < a->tracers; ++t) {
+            const double *row = a->sources[t] + j * w;
+            double *out = a->targets[t] + j * w;
+            const double *south = has_south ? row + o * w : NULL;
+            const double *north = has_north ? row - o * w : NULL;
+            for (s = 0; s < spans; ++s) {
+                int64_t i0 = cuts[s], i1 = cuts[s + 1];
+                /* The span's first cell decides both offsets for all of it. */
+                int64_t east = i0 + ox >= w ? -(w - ox) : ox;
+                int64_t west = i0 - ox < 0 ? w - ox : -ox;
+                if (i0 >= i1) continue;
+                cvx_exchange_span(i0, i1, east, west, crow, row, south, cys, north, cyn,
+                                  rrow, arow, out);
             }
         }
     }

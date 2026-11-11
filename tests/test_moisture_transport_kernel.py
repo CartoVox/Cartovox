@@ -274,7 +274,7 @@ def test_tracers_carried_together_match_each_carried_alone(kernel, monkeypatch):
 @pytest.mark.parametrize('shape', [SHAPE, (48, 96), (7, 20)])
 @pytest.mark.parametrize('strength,offsets', [
     (0.55, (1,)), (0.10, (1,)), (0.45, (16, 8, 4, 2)), (1 - 0.6**3, (1, 1, 1)),
-    (0.3, (25,))])
+    (0.3, (25,)), (0.3, (10,)), (0.3, (36,))])
 def test_compiled_exchange_mix_is_the_numpy_exchange_bit_for_bit(
         kernel, monkeypatch, shape, strength, offsets):
     """Including offsets wider than the grid's rows or its whole height."""

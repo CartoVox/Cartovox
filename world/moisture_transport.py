@@ -8,6 +8,12 @@ import numpy as np
 from . import transport_kernel
 
 
+def _apart(out, field):
+    """``out``, never ``field`` itself: every mixing step below writes a new
+    plane, so the input needs no copy unless no step ran at all."""
+    return out.copy() if out is field else out
+
+
 def exchange_mix(grid, field, strength, offsets=(1,)):
     """Symmetric pair exchanges on a periodic-longitude, closed-latitude graph.
 
@@ -19,7 +25,7 @@ def exchange_mix(grid, field, strength, offsets=(1,)):
         raise ValueError('moisture mixing strength must lie in [0, 1]')
     s = 1 - (1-strength)**(1/len(offsets))
     area = grid.cell_area_km2
-    out = np.asarray(field, dtype=float).copy()
+    out = np.asarray(field, dtype=float)
     for offset in offsets:
         o = max(1, int(offset))
         if out.ndim == 2 and transport_kernel.usable(out.size):
@@ -45,7 +51,7 @@ def exchange_mix(grid, field, strength, offsets=(1,)):
             incoming[:-o] += conductance*out[o:]
             incoming[o:] += conductance*out[:-o]
         out = out*(1-outgoing/area) + incoming/area
-    return out
+    return _apart(out, field)
 
 
 def exchange_many(grid, fields, strength, offsets=(1,)):
@@ -58,7 +64,7 @@ def exchange_many(grid, fields, strength, offsets=(1,)):
     fields = list(fields)
     if not 0 <= strength <= 1:
         raise ValueError('moisture mixing strength must lie in [0, 1]')
-    outs = [np.asarray(field, dtype=float).copy() for field in fields]
+    outs = [np.asarray(field, dtype=float) for field in fields]
     if len(outs) < 2 or outs[0].ndim != 2 or not transport_kernel.usable(outs[0].size):
         return [exchange_mix(grid, field, strength, offsets) for field in fields]
     s = 1 - (1-strength)**(1/len(offsets))
@@ -70,7 +76,7 @@ def exchange_many(grid, fields, strength, offsets=(1,)):
         if mixed is None:
             return [exchange_mix(grid, field, strength, offsets) for field in fields]
         outs = mixed
-    return outs
+    return [_apart(out, field) for out, field in zip(outs, fields)]
 
 
 def weighted_exchange(grid, strength, offsets, weight):
@@ -109,7 +115,7 @@ def weighted_exchange(grid, strength, offsets, weight):
                       np.ascontiguousarray(retain)))
 
     def mix(field):
-        out = np.asarray(field, dtype=float).copy()
+        out = np.asarray(field, dtype=float)
         for o, cx, cy, retain in terms:
             if out.ndim == 2 and transport_kernel.usable(out.size):
                 mixed = transport_kernel.exchange_offset(out, cx, cy, retain,
@@ -123,12 +129,12 @@ def weighted_exchange(grid, strength, offsets, weight):
                 incoming[:-o] += cy*out[o:]
                 incoming[o:] += cy*out[:-o]
             out = out*retain + incoming/area
-        return out
+        return _apart(out, field)
 
     def mix_many(fields):
         """``mix`` of each field; the kernel mixes them in one pass per offset."""
         fields = list(fields)
-        outs = [np.asarray(field, dtype=float).copy() for field in fields]
+        outs = [np.asarray(field, dtype=float) for field in fields]
         if len(outs) > 1 and outs[0].ndim == 2 and transport_kernel.usable(outs[0].size):
             for o, cx, cy, retain in terms:
                 mixed = transport_kernel.exchange_offset_many(outs, cx, cy,
@@ -136,7 +142,7 @@ def weighted_exchange(grid, strength, offsets, weight):
                 if mixed is None:
                     return [mix(field) for field in fields]
                 outs = mixed
-            return outs
+            return [_apart(out, field) for out, field in zip(outs, fields)]
         return [mix(field) for field in fields]
 
     mix.many = mix_many
