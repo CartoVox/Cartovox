@@ -1188,11 +1188,12 @@ def brush_for(reading: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     dab of the map's own brush over the area, measured on its fine cells
     and folded into the world as its strokes are, with the amounts the World
     map's described regions shape the ground by. None where the words name
-    no ground to paint (climate, life or story alone, or a kept coast)."""
+    no ground to paint (climate, life or story alone, or a kept coast).
+    Each names the ``terrain`` it paints."""
     terrain = str(reading.get("terrain") or "")
     if terrain in CRATER_KINDS:
         return {"tool": "crater", "crater_kind": CRATER_KINDS[terrain],
-                "keep_lake": terrain == "crater_lake"}
+                "keep_lake": terrain == "crater_lake", "terrain": terrain}
     brushes = {
         "raise": {"tool": "mountains", "delta_m": _TERRAIN_OPERATIONS["raise"]["delta_m"],
                   "strength": _TERRAIN_OPERATIONS["raise"]["strength"]},
@@ -1206,7 +1207,28 @@ def brush_for(reading: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         "deep_lake": {"tool": "lower", "delta_m": DEEP_LAKE_CUT_M, "strength": 0.75},
     }
     brush = brushes.get(terrain)
-    return dict(brush) if brush else None
+    return dict(brush, terrain=terrain) if brush else None
+
+
+def brushes_for(reading: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Every paint tool a description's ground words make on a continent or
+    region map, in the order they were written (:func:`brush_for` each): a
+    dab of the map's own brush is cheap, so "volcanic hills round a lake"
+    raises the volcanic ground, its hills and cuts its lake, where the World
+    map's described region shapes its first only. A crater is the landform
+    itself, so the volcanic or rough words it was read with paint nothing
+    of their own."""
+    first = str(reading.get("terrain") or "")
+    terrains = [first] if first else []
+    for row in reading.get("understood") or ():
+        terrain = str(row.get("terrain") or "")
+        if not terrain or terrain in terrains:
+            continue
+        if first in CRATER_KINDS and terrain in ("raise", "rough", "lower"):
+            continue
+        terrains.append(terrain)
+    out = [brush_for({"terrain": terrain}) for terrain in terrains]
+    return [brush for brush in out if brush]
 
 
 def _shaped_operations(region: Mapping[str, Any],
@@ -1589,6 +1611,37 @@ def describe_regions(grid, regions: Iterable[Mapping[str, Any]]) -> List[Dict[st
         entry["magical"] = "fantasy_key" in entry
         out.append(entry)
     return out
+
+
+def pin_place(pin: Mapping[str, Any]) -> Dict[str, Any]:
+    """A story pin as a place the fantasy layer marks, in the shape
+    :func:`describe_regions` gives a described region: a place on the map, a
+    page in the Compendium and an entry in the gazetteer, its description
+    as its lore. A place described on a continent or region map (Describe
+    in its Sculpt panel, ``described``) whose words named a kind of magic
+    is a place of power of that kind, as a World map described region is."""
+    entry: Dict[str, Any] = {
+        "name": pin.get("name", "Custom POI"),
+        "kind": pin.get("kind") or "Landmark",
+        "lat": float(pin.get("lat", 0.0)),
+        "lon": float(pin.get("lon", 0.0)),
+        # The size the map draws and labels a pin at. Only a size the author
+        # gave is the site's own; the rest is drawing.
+        "area_km2": float(pin.get("area_km2", 150000)),
+        "area_set": "area_km2" in pin,
+        # An observatory is a landmark, not a place of power, unless the
+        # author says it is a place of magic.
+        "magical": bool(pin.get("magical")),
+        "why": ("an author described this place and said what belongs here"
+                if pin.get("described") else "an author-placed story pin"),
+        "custom_lore": pin.get("description", ""),
+    }
+    fantasy = str(pin.get("fantasy_key") or "")
+    if fantasy in FANTASY_INDEX:
+        entry["fantasy_key"] = fantasy
+        entry["fantasy_id"] = FANTASY_INDEX[fantasy]
+        entry["magical"] = True
+    return entry
 
 
 def paint_fantasy(grid, fantasy_id: np.ndarray,

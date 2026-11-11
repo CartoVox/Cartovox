@@ -2732,22 +2732,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     custom_pois = overrides_data.get("custom_pois", [])
     custom_pois = enabled_operations(custom_pois)
     if custom_pois and fant:
-        for cpoi in custom_pois:
-            fant.regions.append({
-                "name": cpoi.get("name", "Custom POI"),
-                "kind": cpoi.get("kind") or "Landmark",
-                "lat": float(cpoi.get("lat", 0.0)),
-                "lon": float(cpoi.get("lon", 0.0)),
-                # The size the map draws and labels a pin at. Only a size
-                # the author gave is the site's own; the rest is drawing.
-                "area_km2": float(cpoi.get("area_km2", 150000)),
-                "area_set": "area_km2" in cpoi,
-                # An observatory is a landmark, not a place of power, unless
-                # the author says it is a place of magic.
-                "magical": bool(cpoi.get("magical")),
-                "why": "an author-placed story pin",
-                "custom_lore": cpoi.get("description", "")
-            })
+        from .region_briefs import pin_place
+        fant.regions.extend(pin_place(cpoi) for cpoi in custom_pois)
 
     # A drawn region becomes a place on the map, a page in the Compendium and an
     # entry in the gazetteer, carrying the author's own words as its lore.

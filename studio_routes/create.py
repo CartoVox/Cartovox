@@ -256,9 +256,11 @@ def post_described_region_reading(body: Mapping[str, Any]) -> JsonResponse:
         reading.update(found)
     reading["vocabulary"] = sorted(
         {term["kind"] for term in VOCABULARY if term["kind"]})
-    # The brush its ground words make on a continent or region map.
-    from world.region_briefs import brush_for
+    # The brushes its ground words make on a continent or region map: the
+    # first, and every one in the order written.
+    from world.region_briefs import brush_for, brushes_for
     reading["brush"] = brush_for(reading)
+    reading["brushes"] = brushes_for(reading)
     # With the drawn shape attached, answer with the ground edits the
     # sentence will make, so the Sculptor can show them live before the
     # region is even saved -- the same records the rebuild derives.

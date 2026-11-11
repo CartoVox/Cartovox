@@ -353,13 +353,58 @@ def test_a_description_s_ground_words_make_one_brush_for_the_fine_maps():
     def brush(text):
         return rb.brush_for(rb.read_description(text))
 
-    assert brush("volcanic hills") == {"tool": "mountains", "delta_m": 900.0, "strength": 0.75}
+    assert brush("volcanic hills") == {"tool": "mountains", "delta_m": 900.0, "strength": 0.75,
+                                       "terrain": "raise"}
     assert brush("a drowned valley")["tool"] == "lower"
     assert brush("a drowned valley")["delta_m"] > 0
-    assert brush("rolling hills") == {"tool": "raise", "delta_m": rb.HILL_RELIEF_M, "strength": 0.75}
+    assert brush("rolling hills") == {"tool": "raise", "delta_m": rb.HILL_RELIEF_M, "strength": 0.75,
+                                      "terrain": "hills"}
     assert brush("a strait")["target_m"] == rb.STRAIT_FLOOR_M
-    assert brush("a crater lake") == {"tool": "crater", "crater_kind": "caldera", "keep_lake": True}
+    assert brush("a crater lake") == {"tool": "crater", "crater_kind": "caldera", "keep_lake": True,
+                                      "terrain": "crater_lake"}
     assert brush("caves")["tool"] == "weather"
     assert brush("a place of old sorrow") is None
     answer = post_described_region_reading({"text": "a deep lake"}).body
     assert answer["brush"]["tool"] == "lower" and answer["brush"]["delta_m"] == rb.DEEP_LAKE_CUT_M
+
+
+def test_every_ground_word_makes_its_brush_on_the_fine_maps_in_order():
+    """On a continent or region map a description paints every ground word
+    it names, in the order written; a crater is the landform itself, so the
+    volcanic words it was read with paint nothing of their own."""
+    from studio_routes.create import post_described_region_reading
+    from world import region_briefs as rb
+
+    def tools(text):
+        return [(b["terrain"], b["tool"]) for b in rb.brushes_for(rb.read_description(text))]
+
+    assert tools("volcanic hills round a deep lake") == [
+        ("raise", "mountains"), ("hills", "raise"), ("deep_lake", "lower")]
+    assert tools("a lake among rolling hills") == [("lake", "lower"), ("hills", "raise")]
+    assert tools("a volcanic caldera with caves") == [("caldera", "crater")]
+    assert tools("a place of old sorrow") == []
+    answer = post_described_region_reading({"text": "hills by a strait"}).body
+    assert [b["terrain"] for b in answer["brushes"]] == ["hills", "strait"]
+    assert answer["brush"] == answer["brushes"][0]
+
+
+def test_a_place_described_on_a_fine_map_is_a_place_of_its_magic():
+    """A story pin a continent or region map's Describe keeps is a place on
+    the map with the author's words as its lore; a kind of magic its words
+    named makes it a place of power of that kind, as a World map described
+    region is. An ordinary story pin is the landmark it always was."""
+    from world import region_briefs as rb
+    from world.fantasy import FANTASY_INDEX
+    words = "firelands over volcanic hills"
+    reading = rb.read_description(words)
+    place = rb.pin_place({"name": reading["kind"], "lat": 10.0, "lon": 20.0,
+                          "kind": reading["kind"], "description": words,
+                          "fantasy_key": reading["fantasy"], "area_km2": 120.0,
+                          "described": True})
+    assert place["fantasy_key"] == "firelands"
+    assert place["fantasy_id"] == FANTASY_INDEX["firelands"]
+    assert place["magical"] and place["custom_lore"] == words and place["area_set"]
+    assert place["why"] != "an author-placed story pin"
+    pin = rb.pin_place({"name": "Old mill", "lat": 1.0, "lon": 2.0})
+    assert pin["why"] == "an author-placed story pin" and not pin["magical"]
+    assert "fantasy_key" not in pin and not pin["area_set"]

@@ -474,19 +474,29 @@
       sync();
     }
 
-    /* What the words do here: the ground word painted, and the words this
-       map does not act on (its climate, life and story words included). */
+    /* What the words do here: every ground word painted, in the order
+       written, the place they make in the Compendium (a place of power when
+       they name a kind of magic), and the words this map does not act on
+       (its climate and life words); the whole sentence is the place's lore. */
     function readingText() {
       const reading = described.reading;
       if (!described.text) return t('Type what is here, then click its middle on the map; Size is its radius.');
       if (!reading) return t('Reading the words…');
-      const acted = reading.brush
-        ? (reading.understood || []).find(row => row.terrain === reading.terrain) : null;
-      const rest = [...(reading.understood || []).filter(row => row !== acted).map(row => row.word),
+      const understood = reading.understood || [];
+      const acted = (reading.brushes || [])
+        .map(brush => understood.find(row => row.terrain === brush.terrain)).filter(Boolean);
+      const magic = understood.find(row => reading.fantasy && row.fantasy === reading.fantasy);
+      const rest = [...understood.filter(row => !acted.includes(row) && row !== magic).map(row => row.word),
         ...(reading.unread || [])];
-      const lines = [acted
-        ? t('Paints {kind}: {says}. Click its middle on the map.', { kind: acted.kind, says: acted.says })
-        : t('No ground to paint in these words. Try volcanic, hills, lowland, lake, strait, crater or caves.')];
+      const lines = [acted.length === 1
+        ? t('Paints {kind}: {says}. Click its middle on the map.', { kind: acted[0].kind, says: acted[0].says })
+        : acted.length
+          ? t('Paints {kinds}, one after another. Click its middle on the map.', {
+            kinds: acted.map(row => row.kind || row.word).join(', ') })
+          : t('No ground to paint in these words. Try volcanic, hills, lowland, lake, strait, crater or caves.')];
+      lines.push(reading.fantasy
+        ? t('It is kept as a place of power, the words its lore.')
+        : t('It is kept as a place in the Compendium, the words its lore.'));
       if (rest.length) lines.push(t('Not acted on here: {words}.', { words: rest.join(', ') }));
       return lines.join(' ');
     }
@@ -595,6 +605,11 @@
         return row.island.kind === 'continent'
           ? t('Move island: {area} km² on the continent', { area })
           : t('Move island: {area} km² on the region', { area });
+      }
+      if (row.bucket === 'custom_pois') {
+        return record.fantasy_key
+          ? t('Place of power: {name}', { name: record.name })
+          : t('Place in the Compendium: {name}', { name: record.name });
       }
       if (record.mode === 'fold') {
         const summary = row.summary || {};
@@ -770,7 +785,7 @@
         else { sync(); viewer.draw(); }
         return true;
       }
-      if (toolSpec()?.describe && !described.reading?.brush) {
+      if (toolSpec()?.describe && !described.reading) {
         say(readingText());
         return true;
       }
@@ -821,23 +836,39 @@
       return true;
     }
 
-    /* A described area: its brush, one dab of Size's radius at its middle
-       (a crater's rim on the area's edge). */
-    function paintDescribed(at) {
-      const brush = described.reading?.brush;
-      if (!brush) return;
+    /* A described area: each of its brushes, one dab of Size's radius at
+       its middle (a crater's rim on the area's edge), in the order its words
+       name them; and the place they describe, kept as a story pin with the
+       words as its lore, as the World map keeps a described region: a place
+       of power of the kind of magic the words name, if any. */
+    async function paintDescribed(at) {
+      const reading = described.reading;
+      if (!reading) return;
       const text = described.text;
       const path = [{ lat: at.lat, lon: at.lon }];
-      const edit = brush.tool === 'crater' ? {
-        tool: 'crater', path, radius_km: settings.size * CRATER_REACH, crater_kind: brush.crater_kind,
-        ...(brush.crater_kind === 'caldera' ? { depth_share: settings.depthShare } : {}),
-        keep_lake: Boolean(brush.keep_lake),
-      } : {
-        tool: brush.tool, path, radius_km: settings.size, hardness: 0.35,
-        strength: brush.strength ?? 0.75, delta_m: brush.delta_m ?? settings.height,
-        target_m: brush.target_m ?? settings.target,
-      };
-      measure(edit, { label: text });
+      for (const brush of reading.brushes || []) {
+        const edit = brush.tool === 'crater' ? {
+          tool: 'crater', path, radius_km: settings.size * CRATER_REACH, crater_kind: brush.crater_kind,
+          ...(brush.crater_kind === 'caldera' ? { depth_share: settings.depthShare } : {}),
+          keep_lake: Boolean(brush.keep_lake),
+        } : {
+          tool: brush.tool, path, radius_km: settings.size, hardness: 0.35,
+          strength: brush.strength ?? 0.75, delta_m: brush.delta_m ?? settings.height,
+          target_m: brush.target_m ?? settings.target,
+        };
+        // A dab off the map stops the rest: the author moves and clicks again.
+        if (!await measure(edit, { label: text })) return;
+      }
+      const kind = reading.kind || t('Described place');
+      const record = prepare('custom_pois', {
+        name: kind.slice(0, 120), lat: at.lat, lon: at.lon, kind, description: text.slice(0, 2000),
+        magical: Boolean(reading.fantasy), described: true,
+        area_km2: Math.round(Math.PI * settings.size * settings.size * 10) / 10,
+        ...(reading.fantasy ? { fantasy_key: reading.fantasy } : {}),
+      });
+      pending.push({ bucket: 'custom_pois', record, points: [at] });
+      sync();
+      viewer.draw();
     }
 
     /* ``twin``: this is the mirror image of the stroke just measured; it
