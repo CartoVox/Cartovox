@@ -49,7 +49,16 @@ SAMPLES_PER_CELL = 6
 # (``lake_crossing``), for drawings that hide the lake.
 # 8: meanders as long as the river is wide, never finer than a sheet shows
 # (``meander_form``).
-GEOMETRY_MODEL_VERSION = 8
+# 9: a tributary that comes beside the river it joins before its junction
+# joins it there (``_joined_beside``), not running on alongside it.
+GEOMETRY_MODEL_VERSION = 9
+
+#: A tributary's course coming within this many cells of the river it joins
+#: (the reach it flows into, or another feeding it) joins it there.
+BESIDE_CELLS = 0.6
+#: The stretch of a tributary's course before its junction, in cells, that
+#: may lie this close: the join itself.
+JOIN_REACH_CELLS = 1.5
 
 #: The longest course across a lake and down to the reach leaving it, in
 #: routed cells: a long thin lake the map hides is crossed whole (Full seed
@@ -1312,10 +1321,71 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
         reach["geometry_terrain_fallback"] = diagnostics["terrain_fallback"]
         reach["geometry_terrain_fallback_legs"] = diagnostics["terrain_fallback_legs"]
         count += 1
+    _joined_beside(rows, by_id, float(scale))
     if lake is not None and elevation is not None:
         _lake_crossings(rows, by_id, width, height, land=land, lake=lake,
                         elevation=elevation, scale=scale, samples_per_cell=samples_per_cell)
     return count
+
+
+def _ended_at(points: np.ndarray, last: int, end: np.ndarray) -> np.ndarray:
+    """A course kept to its point ``last`` and drawn straight on from there
+    to ``end``, with as many points as it had: each routed cell keeps its
+    samples (a drawing reads a point's flow by its place along the course)."""
+    tail = np.linspace(0.0, 1.0, len(points) - last)[1:, None]
+    return np.vstack([points[:last + 1], points[last] + tail * (end - points[last])])
+
+
+def _joined_beside(rows, by_id, scale: float) -> None:
+    """Each tributary that runs beside the river it joins before its junction
+    ends where it first comes within :data:`BESIDE_CELLS` of it, at the
+    nearest point of that river's course: it joins there, not alongside.
+
+    The world routes water cell to cell, and a tributary may run in the cell
+    beside its trunk for several cells before it steps into it; drawn, the
+    two ran side by side a fraction of a cell apart and met at a sharp
+    point, or drew a loop where both entered one cell. The river it joins
+    is the reach it flows into and the larger reaches feeding that one (the
+    largest, the main stem, never joins early); the last
+    :data:`JOIN_REACH_CELLS` before its junction are the join itself."""
+    near = BESIDE_CELLS * scale
+    tail = JOIN_REACH_CELLS * scale
+    for reach in rows:
+        course = reach.get("geometry_xy")
+        downstream = by_id.get(int(reach.get("downstream_reach", -1)))
+        if course is None or downstream is None or downstream.get("geometry_xy") is None:
+            continue
+        points = np.asarray(course, dtype=float)
+        if len(points) < 3:
+            continue
+        # Only a tributary joins early: the reaches it may join are the one
+        # below and those feeding it that carry more water.
+        size = (float(reach.get("mean_discharge_m3s", 0.0) or 0.0), -int(reach.get("id", 0)))
+        siblings = [by_id[int(value)] for value in downstream.get("upstream_reaches", []) or []
+                    if int(value) in by_id and by_id[int(value)] is not reach]
+        others = [downstream] + [row for row in siblings if row.get("geometry_xy") is not None
+                                 and (float(row.get("mean_discharge_m3s", 0.0) or 0.0),
+                                      -int(row.get("id", 0))) > size]
+        if len(others) == 1 and siblings:
+            continue
+        along = np.r_[0.0, np.cumsum(np.hypot(*np.diff(points, axis=0).T))]
+        before = points[along < along[-1] - tail]
+        if not len(before):
+            continue
+        low = before.min(axis=0) - near
+        high = before.max(axis=0) + near
+        target = np.concatenate([np.asarray(other["geometry_xy"], dtype=float)
+                                 for other in others])
+        target = target[np.all((target >= low) & (target <= high), axis=1)]
+        if not len(target):
+            continue
+        gap = np.hypot(before[:, None, 0] - target[None, :, 0],
+                       before[:, None, 1] - target[None, :, 1])
+        close = np.flatnonzero(gap.min(axis=1) < near)
+        if not close.size:
+            continue
+        first = int(close[0])
+        reach["geometry_xy"] = _ended_at(points, first, target[int(np.argmin(gap[first]))])
 
 
 def _lake_crossings(rows, by_id, width, height, *, land, lake, elevation, scale,

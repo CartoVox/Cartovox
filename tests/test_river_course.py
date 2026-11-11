@@ -360,3 +360,33 @@ def test_a_zigzag_through_a_junction_is_eased_and_every_reach_meets_there():
     # Chained, the river no longer bends back and forth at its junctions.
     river = np.vstack((upper["geometry_xy"], lower["geometry_xy"][1:], last["geometry_xy"][1:]))
     assert np.abs(_turns_per_cell(river)[2:-2]).max() < 25.0
+
+
+def test_a_tributary_beside_the_river_it_joins_joins_where_it_comes_beside_it():
+    # The world routed a tributary in the cell beside its trunk for several
+    # cells before it stepped in; drawn, the two ran side by side and met
+    # at a sharp point. It now ends where it first comes within
+    # BESIDE_CELLS of the trunk, on the trunk's course.
+    trunk = np.column_stack([np.linspace(0.0, 10.0, 61), np.full(61, 5.0)])
+    beside = np.column_stack([np.r_[np.full(13, 2.0), np.linspace(2.0, 10.0, 49)],
+                              np.r_[np.linspace(0.0, 4.6, 13), np.full(48, 4.6), 5.0]])
+    down = np.column_stack([np.linspace(10.0, 14.0, 25), np.full(25, 5.0)])
+    rows = [{"id": 0, "geometry_xy": trunk, "downstream_reach": 2, "upstream_reaches": [],
+             "mean_discharge_m3s": 80.0},
+            {"id": 1, "geometry_xy": beside, "downstream_reach": 2, "upstream_reaches": [],
+             "mean_discharge_m3s": 20.0},
+            {"id": 2, "geometry_xy": down, "downstream_reach": -1, "upstream_reaches": [0, 1],
+             "mean_discharge_m3s": 100.0}]
+    by_id = {row["id"]: row for row in rows}
+    rc._joined_beside(rows, by_id, 1.0)
+    joined = rows[1]["geometry_xy"]
+    # As many points as it had (each routed cell keeps its samples), the
+    # last on the trunk where it came beside it.
+    assert len(joined) == len(beside) and joined[-1][1] == 5.0 and joined[-1][0] < 3.5
+    away = joined[np.hypot(joined[:, 0] - joined[-1, 0], joined[:, 1] - joined[-1, 1]) > 0.45]
+    near = np.hypot(away[:, None, 0] - trunk[None, :, 0],
+                    away[:, None, 1] - trunk[None, :, 1]).min(axis=1)
+    assert (near >= rc.BESIDE_CELLS - 1e-9).all()
+    # The trunk and the reach below are as they were.
+    assert rows[0]["geometry_xy"] is trunk and rows[2]["geometry_xy"] is down
+
