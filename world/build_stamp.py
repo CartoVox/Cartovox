@@ -75,7 +75,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 158
+GENERATOR_EPOCH = 159
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -508,6 +508,8 @@ GENERATOR_CHANGES = (
      "Each high range's summit is named in its tongue after every other name; no other name changes."),
     (158, "Delta V16",
      "Deep Time worlds offer their history's supercontinent names as suggestions for their continents."),
+    (159, "Delta V16",
+     "Imported parchment maps keep their inked rivers and drawn peaks and forests; summit names join the name registry."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its

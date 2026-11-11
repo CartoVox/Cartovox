@@ -299,6 +299,28 @@ This note grows as the work lands.
   all four quarters, with dashed rings showing where the copies land; a
   mirrored stroke is one step for Undo. The pointer readout at the foot of
   the canvas no longer runs under the Geography button.
+- Rivers inked inside the land of a parchment or pen map, a thin dark line
+  across a single paper colour, are now found and kept as rivers. Before,
+  only rivers drawn as water were read, and dark rivers on a plain grey or
+  tan map broke into pieces that read as inlets.
+- Mountain carets and tree marks drawn on a parchment or pen map now shape
+  the world: where a row of little peaks is drawn the build raises a
+  mountain range, and where trees or dots are scattered it grows a forest.
+  Before, symbols that small were lost when the colours were read.
+- A Map style menu on the coastline page sets how your map is read for four
+  common styles: a parchment ink map, an Azgaar-style coloured map, a
+  satellite-like render, or a black-and-white mask. The page says which
+  style your map looks like and applies its settings in one click; every
+  setting can still be changed after, and Undo steps back over it.
+- A greyscale heightmap can be read the way terrain tools export it: Raw
+  (white is the highest summit, black the deepest trench), Full range (the
+  brightest land is stretched to the summit, for a file that uses only part
+  of the greys), or in metres you set for black and white. The import's
+  questions offer the choice, and typing a height for black or white reads
+  the file in metres. Left alone, heights are fitted to a planet's as
+  before.
+- The import report no longer says "nothing uncertain" for a map read as all
+  sea or all land; it lists Land and sea as something to check.
 
 ## Editing a built world
 
@@ -895,6 +917,9 @@ This note grows as the work lands.
   keys, space bar or a game controller step through it) or download it as a
   single offline web page. The players' copy leaves out stops and notes
   marked for the game master.
+- Large map exports have a Peak heights choice: names only, or each summit's
+  height after its name in metres or feet, on whole-world and continent
+  maps.
 
 ## Writing, lore and history
 
@@ -1152,6 +1177,9 @@ This note grows as the work lands.
   and dashed and a soft glow where the book spends its scenes. Tick which
   characters to show; Replay walks the book scene by scene (or drag the
   slider), and one click places the paths in the chapter as a figure.
+- Summit names are listed in the Naming studio with the other names: rename
+  them, write your own, name them by meaning or give them a meaning, and the
+  World map letters the new name on the peak.
 
 ## Campaigns and the tabletop
 

@@ -4910,6 +4910,7 @@
     "Imported coastlines stand on rolling ground everywhere, so rivers wander; rebuilding imported worlds may change heights, rivers and lakes.": "Las costas importadas se asientan en todas partes sobre terreno ondulado, así que los ríos serpentean; reconstruir mundos importados puede cambiar alturas, ríos y lagos.",
     "Imported maps whose land is one colour read as plain land; smooth greyscale heightmaps are read as heights.": "Los mapas importados con tierra de un solo color se leen como tierra sin más; los mapas de altura en grises suaves, como alturas.",
     "Imported note": "Nota importada",
+    "Imported parchment maps keep their inked rivers and drawn peaks and forests; summit names join the name registry.": "Los mapas de pergamino importados conservan sus ríos entintados y sus cumbres y bosques dibujados; los nombres de cumbres entran en el registro.",
     "Imported rules": "Reglas importadas",
     "Imported scene: choose a world to reconnect its saved context": "Escena importada: elige un mundo para reconectar su contexto",
     "Imported {count} scenes as independent copies. Internal parents are reconnected; world links need an explicit choice.": "{count} escenas importadas como copias independientes. Los padres internos se reconectan; los enlaces al mundo necesitan una elección explícita.",
