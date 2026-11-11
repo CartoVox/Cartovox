@@ -360,6 +360,11 @@ This note grows as the work lands.
   heat, more of the host's light, more eclipses and a shorter day, and the
   history says where the orbit began and, for a close moon, how young it
   must be.
+- Every Advanced setting now explains itself in plain words. About 120
+  settings that only had a short technical note, mostly for plates, rifts,
+  basins, coasts, rivers, lakes, climate tuning, ice ages and atlas drawing,
+  now say what they change, and these explanations are translated into
+  German, French, Spanish, Portuguese and Polish.
 
 ## Imported and drawn worlds
 
@@ -2343,6 +2348,10 @@ This note grows as the work lands.
   from the last build wherever the edit did not reach, and the final checks
   read the world's summary and river network once instead of a dozen times.
   What every rebuild saves is exactly what it saved before.
+- The Library loads less at startup: the map aids, the map catalogue, the
+  Compendium's pages and the Write and Compendium layouts now load when you
+  first open the World, the Compendium or Write, so the app starts with
+  about 375 KB less script and room to grow before 1.0.
 
 ## Saving, updating and the Library
 
