@@ -1561,6 +1561,9 @@ def preview(source: Mapping[str, Any],
         cleaned, resolved_kind, sea_level, ocean_sensitivity, operations,
         auto_mask=kind in ("", "auto"))
     drawn_land = trace_land
+    from .import_presets import suggest as suggest_style
+    style_suggestion = (suggest_style(detected, cleaned.get("rgb"), drawn_land)
+                        if not source.get("vector") else None)
     trace_land, river_reading = read_map_rivers(
         cleaned, trace_land, import_rivers,
         categorical=bool(interpretation.get("categorical_coastline")))
@@ -1608,6 +1611,8 @@ def preview(source: Mapping[str, Any],
         },
         "drainage": drainage,
         "map_rivers": river_reading,
+        # The reading preset this picture looks like (world/import_presets.py).
+        "style_suggestion": style_suggestion,
         "land_mask": land,
         "_trace_land": trace_land,
         "elevation": elevation,
@@ -2171,6 +2176,8 @@ def inspect(data: bytes, filename: str = "",
     elevation = result.pop("elevation")
     result["intents"] = intent_report(intents, resolved)
     result["plan"] = rebuild_plan(resolved)
+    from .import_presets import public as style_presets
+    result["styles"] = style_presets()
     result["world_extent"] = suggest_world_extent(
         land, result.get("interpretation"),
         shape=source.get("working_shape") or source["shape"],

@@ -44,6 +44,8 @@
         crop_frame: true,
         invert: false,
         remove_ink: false,
+        // The map-style preset the reading options were set from, or none.
+        style: '',
         despeckle: true,
         sea_level: null,
         ocean_sensitivity: 0.22,
@@ -117,6 +119,7 @@
         cleanup.crop_frame = true;
         cleanup.invert = false;
         cleanup.remove_ink = false;
+        cleanup.style = '';
         cleanup.despeckle = true;
         cleanup.speck_cells = 8;
         cleanup.sea_level = null;
@@ -743,6 +746,39 @@
         Object.freeze({ cells: 1024, label: 'Islets and small islands' }),
       ]);
 
+      /* A preset for a common map style sets the reading options below it;
+         each can still be changed afterwards (world/import_presets.py). */
+      function applyImportStyle(id) {
+        const preset = (state.terrainImportUpload?.styles || []).find(row => row.id === id);
+        cleanup.style = preset ? id : '';
+        if (!preset) return false;
+        const options = preset.options || {};
+        if (options.kind) cleanup.kind = options.kind;
+        cleanup.remove_ink = options.remove_ink === true;
+        cleanup.despeckle = options.despeckle !== false;
+        if (Number(options.speck_cells)) cleanup.speck_cells = Number(options.speck_cells);
+        if (options.import_rivers) {
+          cleanup.import_rivers = options.import_rivers;
+          cleanup.rivers_chosen = true;
+        }
+        return true;
+      }
+
+      function renderStyleChoice(data) {
+        const styles = Array.isArray(data?.styles) ? data.styles : [];
+        if (!styles.length || data?.source?.vector) return '';
+        const chosen = styles.find(row => row.id === cleanup.style);
+        const suggested = !chosen && styles.find(row => row.id === data.style_suggestion);
+        return `<label class="composer-field import-style"><span data-i18n="Map style">Map style</span>
+            <select data-import-style>
+              <option value="" ${chosen ? '' : 'selected'} data-i18n="No preset">No preset</option>
+              ${styles.map(row => `<option value="${escapeHtml(row.id)}" ${row === chosen ? 'selected' : ''}>${escapeHtml(t(row.label))}</option>`).join('')}
+            </select>
+            <small>${escapeHtml(chosen ? t(chosen.hint) : t('Sets how the map below is read, for a common style of map.'))}</small></label>
+          ${suggested ? `<p class="side-note" data-keep-note data-import-style-suggestion>${escapeHtml(t('This looks like: {style}.', { style: t(suggested.label) }))}
+            <button type="button" class="text-btn" data-import-style-use="${escapeHtml(suggested.id)}" data-i18n="Use its settings">Use its settings</button></p>` : ''}`;
+      }
+
       function importSourceControls() {
         return `<div class="import-source-actions">
           <span class="import-source-name">${escapeHtml(state.terrainImportUpload?.name || 'Imported map')}${
@@ -977,6 +1013,8 @@
           // Whose rivers the reading recommends, which stands until the
           // author answers (riverMode).
           upload.river_reading = data.map_rivers || null;
+          // The reading presets for common map styles (world/import_presets.py).
+          upload.styles = Array.isArray(data.styles) ? data.styles : [];
           upload.guide_errors = data.guides?.errors || {};
           // What each guide layer read, for the Build sheet's summary.
           upload.guide_layers = data.guides?.layers || {};
@@ -2109,7 +2147,7 @@
               <option value="heightfield" ${reliefChoice() === 'heightfield' ? 'selected' : ''} data-i18n="Keep my elevations">Keep my elevations</option>
             </select>
           </label>
-          ${renderGuideStrength()}` : `<label class="composer-field import-kind"><span data-i18n="How should CartoVox read it?">How should CartoVox read it?</span>
+          ${renderGuideStrength()}` : `${renderStyleChoice(data)}<label class="composer-field import-kind"><span data-i18n="How should CartoVox read it?">How should CartoVox read it?</span>
             <select data-import-kind>
               <option value="auto" ${cleanup.kind === 'auto' ? 'selected' : ''} data-i18n="Auto-detect (recommended)">Auto-detect (recommended)</option>
               <option value="colour-map" ${cleanup.kind === 'colour-map' ? 'selected' : ''} data-i18n="Finished colour / political map">Finished colour / political map</option>
@@ -2402,7 +2440,7 @@
          records them; Undo steps back to the reading before, whatever
          changed it -- the reading, the water line, the clean-up, the
          rivers or a colour's meaning. */
-      const UNDO_FIELDS = Object.freeze(['kind', 'crop_frame', 'invert', 'remove_ink',
+      const UNDO_FIELDS = Object.freeze(['kind', 'style', 'crop_frame', 'invert', 'remove_ink',
         'despeckle', 'speck_cells', 'sea_level', 'ocean_sensitivity', 'import_rivers',
         'rivers_chosen', 'legend']);
 
@@ -3958,6 +3996,11 @@
             inspectImportSource();
             return;
           }
+          if (event.target.dataset.importStyle !== undefined) {
+            applyImportStyle(String(event.target.value || ''));
+            inspectImportSource();
+            return;
+          }
           if (event.target.dataset.importClass !== undefined) {
             setLegendClass(event.target.dataset.importClass, event.target.value);
             scheduleInspection();
@@ -4337,6 +4380,11 @@
             cleanup.despeckle = true;
             cleanup.speck_cells = 256;
             inspectImportSource();
+            return;
+          }
+          const useStyle = target.closest?.('[data-import-style-use]');
+          if (useStyle) {
+            if (applyImportStyle(useStyle.dataset.importStyleUse)) inspectImportSource();
             return;
           }
           if (target.closest?.('[data-import-swap-sides]')) {
