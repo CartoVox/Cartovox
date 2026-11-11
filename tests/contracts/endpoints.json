@@ -169,6 +169,7 @@
     "GET /api/worlds/{world_id}/tectonic-director/audit",
     "GET /api/worlds/{world_id}/town-plans",
     "GET /api/worlds/{world_id}/town-plans/drawing",
+    "GET /api/worlds/{world_id}/town-services",
     "GET /api/worlds/{world_id}/travel/places",
     "GET /api/worlds/{world_id}/voxels",
     "PATCH /api/worlds/{world_id}",

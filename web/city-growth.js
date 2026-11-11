@@ -45,8 +45,8 @@ export function stepYears(chronicle,count){
  return from.map((year,k)=>({from:year,to:k+1<count?from[k+1]??(k===0&&founded===null?standing:null):present}));
 }
 
-/* The history's events within one step's years (the last step takes the rest). */
-function stepEvents(chronicle,years,k){
+/** The history's events within one step's years (the last step takes the rest). */
+export function stepEvents(chronicle,years,k){
  const events=chronicle?.events||[];
  if(!years)return [];
  const {from,to}=years[k],last=k===years.length-1;

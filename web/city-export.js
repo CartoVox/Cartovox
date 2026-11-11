@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: MIT
  * CartoVox city exports (Delta V15): the whole city or what is on screen as a PNG at a
  * chosen scale (streamed past the browser's canvas limit, or a zip of tiles past 32,768
- * pixels), an SVG drawing, a PDF sheet or A-series poster, a Universal VTT battle map
- * with walls and doors, a square battle map picture named with its grid, or GeoJSON.
+ * pixels), an SVG drawing, a PDF sheet or A-series poster, a printed city key or street
+ * directory (city-key-sheet.js), a Universal VTT battle map with walls and doors, a
+ * square battle map picture named with its grid, or GeoJSON.
  *
  * Everything is drawn by the tile workers from the same paint operations the map shows
  * (cartovox-city-tiles.js), so an export looks like the screen at its own scale. The
@@ -60,12 +61,12 @@ async function legendKeys(view,area,mpp){
 }
 
 /* The ground a page's furniture covers, in frame metres, for the map's names to keep off. */
-function furnitureAvoid(ops,area,mpp){
+export function furnitureAvoid(ops,area,mpp){
  return furnitureBoxes(ops).map(([x0,y0,x1,y1])=>[area[0]+x0*mpp,area[1]+y0*mpp,area[0]+x1*mpp,area[1]+y1*mpp]);
 }
 
 /* Furniture laid out for a page of width × height units at `mpp` metres a unit. */
-async function furnitureFor(view,area,width,height,mpp,show,unit){
+export async function furnitureFor(view,area,width,height,mpp,show,unit){
  // A style drawn in a frame (the old map) keeps it on every page, with or without the rest.
  if(!Object.values(show).some(Boolean)&&!styleFor(view.style).border)return [];
  if(show.legend)view.legendKeys=await legendKeys(view,area,mpp);
@@ -222,7 +223,7 @@ export async function exportGeojson(view,{area}){
  return {parts,type:'application/geo+json',ext:'geojson',features:collection.features.length};
 }
 
-function shift(op,dx,dy){
+export function shift(op,dx,dy){
  const s=op.source;
  if(op.kind==='text')return {...op,items:op.items.map(i=>({...i,x:i.x+dx,y:i.y+dy}))};
  if(s.points){const p=Float32Array.from(s.points),step=op.kind==='symbols'?2:3;for(let k=0;k<p.length;k+=step){p[k]+=dx;p[k+1]+=dy;}return {...op,source:{...s,points:p}};}
@@ -269,7 +270,8 @@ export function openExportDialog(view,{opener=null}={}){
  if(!view.header)return null;
  dialog?.remove();
  const format=el('select',{id:'city-export-format'},
-  option('png','PNG image'),option('svg','SVG drawing'),option('pdf','PDF for print'),option('dd2vtt','Universal VTT battle map'),option('battle-png','Battle map picture (Owlbear, Roll20)'),option('geojson','GeoJSON data'));
+  option('png','PNG image'),option('svg','SVG drawing'),option('pdf','PDF for print'),option('city-key','City key (PDF)'),option('street-directory','Street directory (PDF)'),
+  option('dd2vtt','Universal VTT battle map'),option('battle-png','Battle map picture (Owlbear, Roll20)'),option('geojson','GeoJSON data'));
  for(const added of ADDED.values())format.append(option(added.id,added.label));
  const choice=el('select',{id:'city-export-choice'});
  const choiceName=el('span');
@@ -290,9 +292,11 @@ export function openExportDialog(view,{opener=null}={}){
  const go=el('button',{type:'submit',class:'btn btn-primary',id:'city-export-go',text:'Export'});
  const stop=el('button',{type:'button',class:'btn btn-ghost',id:'city-export-stop',text:'Stop',disabled:true});
  const close=el('button',{type:'button',class:'btn btn-ghost','data-panel-close':true,'aria-label':t('Close export'),'data-i18n-attrs':'aria-label',html:'&times;'});
+ const sheetsRow=el('label',{},el('span',{text:'Sheets'}),sheets);
  const rows={
   detail:el('label',{},el('span',{text:'Detail'}),detail),
-  paper:el('div',{class:'city-export-row'},el('label',{},el('span',{text:'Paper'}),paper),el('label',{},el('span',{text:'Orientation'}),orientation),el('label',{},el('span',{text:'Sheets'}),sheets)),
+  paper:el('div',{class:'city-export-row'},el('label',{},el('span',{text:'Paper'}),paper),el('label',{},el('span',{text:'Orientation'}),orientation),sheetsRow),
+  sheets:sheetsRow,
   grid:el('label',{},el('span',{text:'Grid'}),grid),
   choice:el('label',{},choiceName,choice),
   furniture:el('fieldset',{},el('legend',{text:'On the map'}),el('div',{class:'city-export-row'},check('title','Title',true),check('legend','Map key',true),check('scale','Scale bar',true),check('compass','Compass',true),check('places','Numbered places',false))),
@@ -313,13 +317,16 @@ export function openExportDialog(view,{opener=null}={}){
  const describe=()=>{
   const kind=format.value,box=exportArea(view,area.value),mpp=Number(detail.value),added=ADDED.get(kind);
   rows.detail.hidden=!(kind==='png'||kind==='svg');
-  rows.paper.hidden=kind!=='pdf';
+  const sheetsOf=kind==='city-key'||kind==='street-directory';
+  rows.paper.hidden=kind!=='pdf'&&!sheetsOf;
+  rows.sheets.hidden=sheetsOf;
   const battle=kind==='dd2vtt'||kind==='battle-png';
   rows.grid.hidden=!battle;
   rows.choice.hidden=!added?.choices;
-  rows.furniture.hidden=battle||kind==='geojson'||!!added;
-  area.disabled=battle;
+  rows.furniture.hidden=battle||kind==='geojson'||sheetsOf||!!added;
+  area.disabled=battle||sheetsOf;
   if(battle)area.value='view';
+  if(sheetsOf)area.value='city';
   if(added?.choices&&choiceOf!==added){
    // The added format's own choices (the illustrated sheet's styles).
    choiceOf=added;
@@ -338,6 +345,10 @@ export function openExportDialog(view,{opener=null}={}){
     :t('{width} × {height} pixels.',{width:number(size.width),height:number(size.height)});
   }else if(kind==='pdf'){
    note.textContent=t('Vector pages: every street and roof stays sharp at any print size.');
+  }else if(kind==='city-key'){
+   note.textContent=t('The whole city with a lettered grid and its numbered places, then pages listing the places, the districts and their trades, the town’s services and notable people, and its history by era.');
+  }else if(kind==='street-directory'){
+   note.textContent=t('The whole city with a lettered grid, then every named street in alphabetical order with the squares it passes through.');
   }else if(kind==='dd2vtt'){
    note.textContent=t('The middle of the screen, up to 200 squares a side, with walls from every building and a door on the side facing the street.');
   }else if(kind==='battle-png'){
@@ -376,6 +387,11 @@ export function openExportDialog(view,{opener=null}={}){
    if(kind==='png')out=await exportPng(view,{area:box,mpp,show,signal,onProgress:(d,n)=>{progress.value=d/n;}});
    else if(kind==='svg')out=await exportSvg(view,{area:box,mpp,show});
    else if(kind==='pdf'){const n=Number(sheets.value);out=await exportPdf(view,{area:box,paper:paper.value,landscape:orientation.value==='landscape',cols:n,rows:n,show});}
+   else if(kind==='city-key'||kind==='street-directory'){
+    const sheets=await import('./city-key-sheet.js');
+    const make=kind==='city-key'?sheets.exportCityKey:sheets.exportStreetDirectory;
+    out=await make(view,{area:box,paper:paper.value,landscape:orientation.value==='landscape'});
+   }
    else if(kind==='dd2vtt')out=await exportVtt(view,{area:box,grid:grid.value,signal});
    else if(kind==='battle-png')out=await exportBattlePng(view,{area:box,grid:grid.value,signal});
    else if(ADDED.has(kind))out=await ADDED.get(kind).run(view,{area:box,which:area.value,choice:choice.value});
@@ -386,7 +402,7 @@ export function openExportDialog(view,{opener=null}={}){
    note.textContent=t('Saved {name} ({size} MB) in {seconds} s.',{name:filename,size:(blob.size/1e6).toFixed(1),seconds:((performance.now()-started)/1000).toFixed(1)});
    busy=false;go.disabled=false;stop.disabled=true;progress.hidden=true;
    for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=false;
-   area.disabled=kind==='dd2vtt'||kind==='battle-png';
+   area.disabled=kind==='dd2vtt'||kind==='battle-png'||kind==='city-key'||kind==='street-directory';
   }catch(error){
    finish();
    note.textContent=error.cancelled?t('Stopped.'):t('The export could not be made: {error}',{error:error.message||String(error)});

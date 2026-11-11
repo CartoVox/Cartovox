@@ -213,3 +213,25 @@ def test_places_number_the_city_s_sights_on_the_map_and_in_an_export(atlas_page)
     text = event.value.path().read_text()
     # The key's heading and a keyed place's name are on the sheet.
     assert '>PLACES<' in text and places[0]['name'][:5] in text
+
+
+def test_a_city_key_and_a_street_directory_print_the_plan_with_its_lists(atlas_page):
+    """The city key and the street directory are PDFs: the whole city's plan with its
+    lettered grid, then pages of text (Delta V16)."""
+    page = atlas_page.page
+    base = atlas_page.server.url.rstrip('/')
+    with navigating(atlas_page):
+        page.goto(base + '/city-builder.html')
+    page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-population').fill('40000')
+    page.locator('#city-water').select_option('river')
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    status(page, 'Planned ')
+    tiles_settled(page)
+    for fmt, label in (('city-key', 'City key'), ('street-directory', 'Street directory')):
+        data, info = export(page, fmt, area=None, extra={'#city-export-paper': 'A4'})
+        assert data.startswith(b'%PDF-1.4') and data.rstrip().endswith(b'%%EOF')
+        pages = len(re.findall(rb'/Type /Page\b', data))
+        assert pages == info['pages'] and pages >= 2, (fmt, pages, info)
+        assert info['download_name'].endswith(f'({label}).pdf'), info['download_name']
+    assert info['streets'] > 10
