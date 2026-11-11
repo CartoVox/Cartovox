@@ -198,3 +198,41 @@ def test_player_token_filter_matches_nonzero_canvas_cover_fill(library):
     rectangle = [[10, 10], [40, 10], [40, 40], [10, 40]]
     act(identifier, 'fog', op='cover', points=rectangle + rectangle)
     assert table.read(identifier, player=True)['state']['tokens'] == []
+
+
+def test_turn_tracker_skips_the_defeated_goes_back_and_rolls_only_the_rest(library, monkeypatch):
+    identifier = scenes.create('Arena')['id']
+    for name, initiative, kind in [('Hero', 15, 'party'), ('Goblin', None, 'npc'), ('Ogre', 8, 'npc')]:
+        act(identifier, 'token', token=dict(name=name, label=name, kind=kind, initiative=initiative,
+                                            initiative_bonus=3 if name == 'Goblin' else 0, hp=7, max_hp=7))
+    monkeypatch.setattr(table.secrets, 'randbelow', lambda sides: 9)  # every d20 shows 10
+    state = act(identifier, 'initiative', scope='rest')['state']
+    by_name = {row['name']: row for row in state['tokens']}
+    # The typed rolls stay; only the goblin is rolled, with its bonus.
+    assert [by_name[n]['initiative'] for n in ('Hero', 'Goblin', 'Ogre')] == [15, 13, 8]
+    goblin = by_name['Goblin']['id']
+    state = act(identifier, 'hp', id=goblin, delta=-9)['state']
+    row = next(r for r in state['tokens'] if r['id'] == goblin)
+    assert row['hp'] == -2 and row['defeated'] is True
+    seen = []
+    for _ in range(3):
+        state = act(identifier, 'turn')['state']
+        seen.append(next(t['name'] for t in state['tokens'] if t['id'] == state['active']))
+    assert seen == ['Hero', 'Ogre', 'Hero'] and state['round'] == 2
+    state = act(identifier, 'turn', step=-1)['state']
+    assert next(t['name'] for t in state['tokens'] if t['id'] == state['active']) == 'Ogre'
+    assert state['round'] == 1
+    act(identifier, 'turn', step=-1)
+    with pytest.raises(ValueError, match='first turn'):
+        act(identifier, 'turn', step=-1)
+    # Healing stands the goblin up again and stops at its maximum.
+    row = next(r for r in act(identifier, 'hp', id=goblin, delta=50)['state']['tokens'] if r['id'] == goblin)
+    assert row['hp'] == 7 and row['defeated'] is False
+    # A party member at zero is down, not skipped.
+    hero = by_name['Hero']['id']
+    row = next(r for r in act(identifier, 'hp', id=hero, delta=-7)['state']['tokens'] if r['id'] == hero)
+    assert row['hp'] == 0 and row['defeated'] is False
+    act(identifier, 'fog', op='all')
+    act(identifier, 'token', token={**row, 'visible': True, 'defeated': True})
+    player = table.read(identifier, player=True)['state']['tokens'][0]
+    assert player['defeated'] is True and 'hp' not in player

@@ -64,7 +64,8 @@ def _world_identity(value):
 def token(value):
     defaults = dict(id=uuid4().hex, name='Token', label='Token', kind='npc', color='#ae7857',
                     x=50, y=50, size=1, visible=False, vision=0, hp=None, max_hp=None,
-                    initiative=None, conditions='', notes='', source='', source_world=None)
+                    initiative=None, initiative_bonus=0, defeated=False, conditions='', notes='', source='',
+                    source_world=None)
     if not isinstance(value, dict) or set(value) - set(defaults):
         raise ValueError('Invalid tabletop token')
     result = {**defaults, **value}
@@ -74,9 +75,11 @@ def token(value):
     for key, limit in [('name', 80), ('label', 80), ('conditions', 120), ('notes', 2000), ('source', 240)]:
         _text(result[key], limit, empty=key not in ('name', 'label'))
     if result['kind'] not in ('party', 'npc', 'marker') or type(result['visible']) is not bool \
+            or type(result['defeated']) is not bool \
             or not isinstance(result['color'], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', result['color']):
         raise ValueError('Invalid token kind, visibility or colour')
-    for key, low, high in [('x', 0, 100), ('y', 0, 100), ('size', .25, 10), ('vision', 0, 1000)]:
+    for key, low, high in [('x', 0, 100), ('y', 0, 100), ('size', .25, 10), ('vision', 0, 1000),
+                           ('initiative_bonus', -50, 50)]:
         _number(result[key], low, high)
     for key, low, high in [('hp', -100000, 100000), ('max_hp', 0, 100000), ('initiative', -1000, 1000)]:
         if result[key] is not None:
@@ -289,7 +292,7 @@ def _view(folder, value, document, player=False, floor=None):
         any(_inside((row['x'], row['y']), p) for p in polygons) if state['visibility'] == 'party'
         else _shown((row['x'], row['y']), state['fog']))]
     return {**result, 'name': 'Encounter map', 'state': dict(visibility=state['visibility'], fog=state['fog'] if state['visibility'] == 'manual' else [],
-            tokens=[{k: row[k] for k in ('id', 'label', 'color', 'x', 'y', 'size', 'conditions')} for row in visible],
+            tokens=[{k: row[k] for k in ('id', 'label', 'color', 'x', 'y', 'size', 'conditions', 'defeated')} for row in visible],
             active=state['active'] if state['active'] in {row['id'] for row in visible} else None,
             round=state['round'], log=[row for row in state['log'] if row['public']])}
 
@@ -331,6 +334,60 @@ def _snap(row, spec, enabled):
     step_x = 100 / spec['columns']; step_y = step_x * w / h
     for key, step in [('x', step_x), ('y', step_y)]:
         row[key] = round(min(100 - step / 2, max(step / 2, (math.floor(row[key] / step) + .5) * step)), 4)
+
+
+def _token_row(state, identifier):
+    row = next((row for row in state['tokens'] if row['id'] == identifier), None)
+    if not row: raise ValueError('That token is no longer on the table')
+    return row
+
+
+def _turn(state, step):
+    """Move the turn one place on (``step`` 1) or back (-1).
+
+    Defeated tokens keep their place in the order but are passed over, as a
+    virtual tabletop's "skip defeated" does. The round counts up when the
+    order wraps forward and back down (never below one) when it wraps back.
+    """
+    if step not in (1, -1): raise ValueError('A turn moves one place on or back')
+    ordered = sorted((row for row in state['tokens'] if row['initiative'] is not None),
+                     key=lambda row: (-row['initiative'], row['id']))
+    if not ordered: raise ValueError('Set initiative on a token or roll initiative first')
+    ids = [row['id'] for row in ordered]
+    acting = {row['id'] for row in ordered if not row['defeated']}
+    if not acting: raise ValueError('Every token in the turn order is defeated')
+    index = ids.index(state['active']) if state['active'] in ids else (-1 if step == 1 else 0)
+    if step == -1 and state['round'] <= 1 and state['active'] in ids \
+            and not any(i in acting for i in ids[:index]):
+        raise ValueError('This is the first turn of the fight')
+    while True:
+        index += step
+        if index >= len(ids):
+            index = 0; state['round'] += 1
+        elif index < 0:
+            index = len(ids) - 1; state['round'] = max(1, state['round'] - 1)
+        if ids[index] in acting: break
+    if state['round'] == 0: state['round'] = 1
+    state['active'] = ids[index]
+
+
+def _hurt(row, command):
+    """Apply ``delta`` (harm below zero, healing above) or set ``hp`` outright.
+
+    Healing stops at the token's maximum when it has one. An NPC brought to
+    zero is marked defeated, and healed above zero stands again; a party
+    member at zero is down, not out, so the order still reaches them.
+    """
+    if 'hp' in command:
+        row['hp'] = _number(command['hp'], -100000, 100000)
+    else:
+        delta = _number(command.get('delta'), -100000, 100000)
+        start = row['hp'] if row['hp'] is not None else row['max_hp']
+        if start is None: raise ValueError('Give the token hit points first')
+        value = start + delta
+        if delta > 0 and row['max_hp'] is not None: value = min(value, max(start, row['max_hp']))
+        row['hp'] = max(-100000, min(100000, value))
+    if row['kind'] == 'npc': row['defeated'] = row['hp'] <= 0
 
 
 @documents.synchronized
@@ -378,16 +435,22 @@ def save(identifier, command):
         if command.get('by') is not None: row['by'] = _text(command['by'], 40, empty=False)
         state['log'] = (state['log'] + [row])[-100:]
     elif action == 'initiative':
+        # "rest" rolls only for tokens nobody has given a value, as a virtual
+        # tabletop's "Roll NPCs" does, so the players' own typed rolls stay.
+        scope = command.get('scope', 'all')
+        if scope not in ('all', 'rest'): raise ValueError('Choose whom to roll initiative for')
         for row in state['tokens']:
-            if row['kind'] != 'marker': row['initiative'] = _roll('d20', False)['total']
-        state.update(round=0, active=None)
+            if row['kind'] != 'marker' and (scope == 'all' or row['initiative'] is None):
+                row['initiative'] = _roll('d20', False)['total'] + row['initiative_bonus']
+        if scope == 'all': state.update(round=0, active=None)
     elif action == 'turn':
-        ordered = sorted((row for row in state['tokens'] if row['initiative'] is not None), key=lambda row: (-row['initiative'], row['id']))
-        if not ordered: raise ValueError('Set initiative on a token or roll initiative first')
-        ids = [row['id'] for row in ordered]
-        index = (ids.index(state['active']) + 1) % len(ids) if state['active'] in ids else 0
-        state['active'] = ids[index]
-        if index == 0: state['round'] += 1
+        _turn(state, command.get('step', 1))
+    elif action == 'hp':
+        _hurt(_token_row(state, command.get('id')), command)
+    elif action == 'defeated':
+        row = _token_row(state, command.get('id'))
+        if type(command.get('defeated')) is not bool: raise ValueError('Say whether the token is defeated')
+        row['defeated'] = command['defeated']
     elif action == 'end-combat': state.update(round=0, active=None)
     elif action == 'fog':
         op = command.get('op')

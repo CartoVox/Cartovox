@@ -82,6 +82,7 @@
     if (data && !disabled) {
       node('tabletop-fog-undo').disabled = !data.state.fog_undo.length;
       node('tabletop-turn').disabled = !data.state.tokens.some(row => row.initiative !== null);
+      node('tabletop-turn-back').disabled = !data.state.active;
       node('tabletop-copy-party').disabled = !previousParty.length;
       node('tabletop-scene-pins').querySelectorAll('[data-unavailable]').forEach(el => {el.disabled = true;});
       if (data.state.visibility === 'party') {
@@ -142,9 +143,63 @@
       el.textContent = name.split(/\s+/).map(word => word[0]).slice(0, 2).join('');
       el.title = name + (row.conditions ? ' · ' + row.conditions : ''); el.setAttribute('aria-label', name);
       const label = document.createElement('span'); label.className = 'tabletop-token-label'; label.textContent = name;
-      el.append(label); layer.append(el);
+      el.classList.toggle('is-defeated', Boolean(row.defeated));
+      el.append(label);
+      const state = !player && health(row);
+      if (state) {
+        // The game master's health bar (players never receive hit points).
+        const bar = document.createElement('span'); bar.className = 'tabletop-token-hp'; bar.dataset.health = state;
+        bar.style.setProperty('--hp', Math.max(0, Math.min(1, row.hp / row.max_hp)) * 100 + '%');
+        el.append(bar);
+      }
+      layer.append(el);
       if (!player) el.addEventListener('click', () => selectToken(row.id));
     }
+  }
+  /* Healthy above half, bloodied at half or less, down at zero, as the
+     tabletops' trackers colour them; null without hit points to read. */
+  function health(row) {
+    if (row.hp === null || row.hp === undefined || !(row.max_hp > 0)) return null;
+    return row.hp <= 0 ? 'down' : row.hp * 2 <= row.max_hp ? 'bloodied' : 'healthy';
+  }
+  /* "-8" hurts, "+5" heals, a bare number sets the hit points. */
+  function hpCommand(text) {
+    const value = String(text).trim().replace('−', '-');
+    let match = /^([+-])\s*(\d+(?:\.\d+)?)$/.exec(value);
+    if (match) return {delta: Number(match[2]) * (match[1] === '-' ? -1 : 1)};
+    match = /^\d+(?:\.\d+)?$/.exec(value);
+    return match ? {hp: Number(value)} : null;
+  }
+  function turnRow(row) {
+    const li = document.createElement('li');
+    li.className = 'tabletop-turn-row';
+    li.classList.toggle('is-active', row.id === data.state.active);
+    li.classList.toggle('is-defeated', row.defeated);
+    const name = button(`${row.initiative} · ${row.name}`, () => selectToken(row.id));
+    name.className = 'tabletop-turn-name';
+    name.title = row.conditions ? t('Conditions: {conditions}', {conditions: row.conditions}) : '';
+    if (row.conditions) {
+      const conditions = document.createElement('small'); conditions.textContent = row.conditions; name.append(conditions);
+    }
+    const hp = document.createElement('input');
+    hp.className = 'tabletop-turn-hp'; hp.inputMode = 'text'; hp.maxLength = 12;
+    hp.placeholder = row.hp === null ? t('HP') : row.max_hp ? `${row.hp}/${row.max_hp}` : String(row.hp);
+    hp.setAttribute('aria-label', t('Hit points of {name}: type -8 to hurt, +5 to heal', {name: row.name}));
+    const state = health(row);
+    if (state) hp.dataset.health = state;
+    hp.addEventListener('keydown', event => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      const command = hpCommand(hp.value);
+      if (!command) {status('Type -8 to hurt, +5 to heal, or a number to set the hit points.'); return;}
+      change({action: 'hp', id: row.id, ...command}, command.hp !== undefined ? 'Hit points set.' : command.delta < 0 ? 'Harm applied.' : 'Healing applied.');
+    });
+    const defeated = document.createElement('label'); defeated.className = 'tabletop-check tabletop-turn-defeated';
+    const box = document.createElement('input'); box.type = 'checkbox'; box.checked = row.defeated;
+    box.addEventListener('change', () => change({action: 'defeated', id: row.id, defeated: box.checked}, box.checked ? 'Marked defeated; its turns are passed over.' : 'Back in the fight.'));
+    defeated.append(box, document.createTextNode(' ' + t('Defeated')));
+    li.append(name, hp, defeated);
+    return li;
   }
   function drawDoors() {
     node('tabletop-door-markers').replaceChildren();
@@ -166,9 +221,8 @@
     }
     if (!data.state.tokens.length) node('tabletop-token-list').textContent = t('No tokens yet.');
     node('tabletop-turn-list').replaceChildren();
-    [...data.state.tokens].filter(row => row.initiative !== null).sort((a, b) => b.initiative - a.initiative || a.id.localeCompare(b.id)).forEach(row => {
-      const li = document.createElement('li'); li.textContent = `${row.initiative} · ${row.name}${row.conditions ? ' · ' + row.conditions : ''}`; li.classList.toggle('is-active', row.id === data.state.active); node('tabletop-turn-list').append(li);
-    });
+    [...data.state.tokens].filter(row => row.initiative !== null).sort((a, b) => b.initiative - a.initiative || a.id.localeCompare(b.id))
+      .forEach(row => node('tabletop-turn-list').append(turnRow(row)));
     node('tabletop-round').textContent = data.state.round ? t('· round {round}', {round: data.state.round}) : '';
     node('tabletop-rolls').replaceChildren();
     [...data.state.log].reverse().forEach(row => {const li = document.createElement('li'); li.textContent = rollText(row) + (' · ' + t(row.public ? 'Shared' : 'GM only')); node('tabletop-rolls').append(li);});
@@ -257,8 +311,8 @@
   function fillToken(row) {
     draft = {...row}; selected = row.id || null;
     node('tabletop-token-heading').textContent = t(selected ? 'Edit token' : 'New token');
-    const keys = ['name', 'label', 'kind', 'color', 'x', 'y', 'size', 'vision', 'hp', 'max_hp', 'initiative', 'conditions', 'notes'];
-    keys.forEach(key => {node('tabletop-token-' + key.replace('_', '-')).value = row[key] ?? '';});
+    const keys = ['name', 'label', 'kind', 'color', 'x', 'y', 'size', 'vision', 'hp', 'max_hp', 'initiative', 'initiative_bonus', 'conditions', 'notes'];
+    keys.forEach(key => {node('tabletop-token-' + key.replaceAll('_', '-')).value = row[key] ?? '';});
     node('tabletop-token-visible').checked = row.visible || false;
     node('tabletop-token-source').textContent = row.source ? t('Source: {source}', {source: row.source}) : '';
     const character = sameWorld(row.source_world, worldIdentity()) ? context?.characters.find(item => item.id === row.source) : null;
@@ -276,7 +330,7 @@
   function newToken(values = {}) {
     if (!data || busy || loading) return;
     if (tokenDirty) {status('Save or cancel the token edit first.'); return;}
-    fillToken({name: t('New token'), label: t('Token'), color: '#ae7857', kind: 'npc', x: 50, y: 50, size: 1, vision: 0, hp: null, max_hp: null, initiative: null, conditions: '', notes: '', visible: false, source: '', ...values});
+    fillToken({name: t('New token'), label: t('Token'), color: '#ae7857', kind: 'npc', x: 50, y: 50, size: 1, vision: 0, hp: null, max_hp: null, initiative: null, initiative_bonus: 0, defeated: false, conditions: '', notes: '', visible: false, source: '', ...values});
     tokenDirty = true; controls(); node('tabletop-token-name').focus();
   }
   function relatedContext() {
@@ -483,6 +537,7 @@
     ['name', 'label', 'kind', 'color', 'conditions', 'notes'].forEach(key => {row[key] = node('tabletop-token-' + key).value;});
     ['x', 'y', 'size', 'vision'].forEach(key => {row[key] = Number(node('tabletop-token-' + key).value);});
     ['hp', 'max_hp', 'initiative'].forEach(key => {const value = node('tabletop-token-' + key.replace('_', '-')).value; row[key] = value === '' ? null : Number(value);});
+    row.initiative_bonus = Number(node('tabletop-token-initiative-bonus').value) || 0;
     row.visible = node('tabletop-token-visible').checked;
     if (await change({action: 'token', token: row}, 'Token saved.')) {tokenDirty = false; selectToken(row.id); controls(); return true;}
     return false;
@@ -504,7 +559,13 @@
   node('tabletop-visibility').addEventListener('change', () => change({action: 'options', visibility: node('tabletop-visibility').value}, 'Player visibility saved.'));
   node('tabletop-show-fog').addEventListener('change', drawFog);
   for (const [id, op] of [['tabletop-reveal-party', 'party'], ['tabletop-fog-undo', 'undo'], ['tabletop-reveal-all', 'all'], ['tabletop-cover-all', 'reset'], ['tabletop-fog-clear-history', 'clear-history']]) node(id).addEventListener('click', () => change({action: 'fog', op}, 'Manual fog saved.'));
-  for (const [id, action] of [['tabletop-initiative', 'initiative'], ['tabletop-turn', 'turn'], ['tabletop-end-combat', 'end-combat']]) node(id).addEventListener('click', () => change({action}, action === 'initiative' ? 'Initiative rolled. Edit tokens to add modifiers.' : 'Turn state saved.'));
+  for (const [id, command, message] of [
+    ['tabletop-initiative-rest', {action: 'initiative', scope: 'rest'}, 'Initiative rolled for the tokens without it.'],
+    ['tabletop-initiative', {action: 'initiative', scope: 'all'}, 'Initiative rolled for every token.'],
+    ['tabletop-turn-back', {action: 'turn', step: -1}, 'Turn state saved.'],
+    ['tabletop-turn', {action: 'turn'}, 'Turn state saved.'],
+    ['tabletop-end-combat', {action: 'end-combat'}, 'Turn state saved.'],
+  ]) node(id).addEventListener('click', () => change(command, message));
   const roll = expression => change({action: 'roll', expression, public: node('tabletop-dice-public').checked}, 'Dice rolled.');
   node('tabletop-dice-form').addEventListener('submit', event => {event.preventDefault(); roll(node('tabletop-dice').value);});
   document.querySelectorAll('[data-dice]').forEach(el => el.addEventListener('click', () => {node('tabletop-dice').value = el.dataset.dice; roll(el.dataset.dice);}));

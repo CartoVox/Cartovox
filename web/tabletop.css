@@ -124,3 +124,26 @@
 @keyframes tabletop-ping { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
 [data-motion="reduced"] .tabletop-ping::before { animation: none; }
 }
+
+/* The turn tracker: each row selects its token, takes HP arithmetic and
+   marks the defeated; tokens carry the game master's health bar. */
+@layer workspaces {
+#tabletop-inspector [data-panel] > .btn-row { flex-wrap: wrap; }
+#tabletop-inspector [data-panel] > .btn-row > button { white-space: nowrap; }
+#tabletop-turn-list { display: grid; gap: var(--space-1); padding-left: 0; list-style: none; }
+#tabletop-turn-list .tabletop-turn-row { display: grid; grid-template-columns: minmax(0, 1fr) 76px auto; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-left: 3px solid transparent; }
+#tabletop-turn-list .tabletop-turn-row.is-active { border-left-color: var(--accent); background: var(--bg-hover); }
+#tabletop-turn-list .tabletop-turn-row.is-defeated .tabletop-turn-name { text-decoration: line-through; color: var(--ink-3); }
+.tabletop-turn-name { display: grid; justify-items: start; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.tabletop-turn-name small { color: var(--ink-2); font-size: var(--text-sm); font-weight: 400; }
+.tabletop-turn-hp { width: 100%; font-family: var(--mono); font-size: var(--text-sm); }
+.tabletop-turn-hp[data-health="bloodied"] { border-color: var(--warning); }
+.tabletop-turn-hp[data-health="down"] { border-color: var(--danger); }
+.tabletop-turn-defeated { font-size: var(--text-sm); white-space: nowrap; }
+.tabletop-token.is-defeated { filter: grayscale(1); opacity: .7; }
+.tabletop-token.is-defeated::after { content: ''; position: absolute; inset: 15%; background: linear-gradient(45deg, transparent 45%, var(--tabletop-map-ink) 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, var(--tabletop-map-ink) 45% 55%, transparent 55%); pointer-events: none; }
+.tabletop-token-hp { position: absolute; left: 8%; right: 8%; top: -8px; height: 4px; border-radius: 2px; background: var(--tabletop-map-shadow); pointer-events: none; overflow: hidden; }
+.tabletop-token-hp::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--hp); background: var(--ok); }
+.tabletop-token-hp[data-health="bloodied"]::before { background: var(--warning); }
+.tabletop-token-hp[data-health="down"]::before { background: var(--danger); }
+}
