@@ -225,6 +225,10 @@ This note grows as the work lands.
 - Drop a file on a guide layer's card (heightmap, Köppen, biome, plates,
   rivers or mountains) to add it as that guide, as well as choosing it with
   Add.
+- The canvas brushes can mirror too, east and west, north and south, or into
+  all four quarters, with dashed rings showing where the copies land; a
+  mirrored stroke is one step for Undo. The pointer readout at the foot of
+  the canvas no longer runs under the Geography button.
 
 ## Editing a built world
 
@@ -292,6 +296,42 @@ This note grows as the work lands.
   sea.
 - Raising or lowering ground in a region so that its water goes to a
   different river now updates that river all the way downstream.
+- With the Sculptor open, the bar of pending edits (Show on map, Before,
+  Heat by metres) sits in the middle of the map beside the Sculptor instead
+  of half under it.
+- The Edits tab now quotes the rebuild time for the world you have open, at
+  its own detail, instead of the detail Create was last set to: a Quick
+  world's stroke no longer reads as a quarter-of-an-hour rebuild. When an
+  edit has to rebuild the whole world, the tab says why, for example because
+  it moves the coast.
+- Sculpting near the sea no longer rebuilds the whole world just because the
+  coast moves. A coast moved a little, a bay cut, a shore built out or a
+  beach lowered, is now rebuilt around the edit like any inland edit.
+  Raising a new island, joining or splitting landmasses, opening or closing
+  a strait, or moving a long stretch of coast still rebuilds the whole
+  world, and the review says which.
+- The Sculptor's brushes can mirror: choose Mirror › Across the equator, or
+  across the meridian in the middle of the map, and every stroke you paint
+  is painted again on the other side, shown as a dashed ring under the brush
+  while you aim. The two halves are one edit for Undo.
+- Undo and Redo now say what they undid ("Undid Raise · 3 more to undo")
+  instead of "the last pending edit". Undoing a moved or reshaped edit after
+  reopening the world no longer removes a different edit from the list.
+- Saved brushes: "Save this brush" keeps the Sculptor's current brush, its
+  tool, size, height and settings, as a chip above the brush settings, on
+  every world. Click a chip to paint with that brush again; its × removes
+  it. Up to twelve are kept.
+- The rebuild review lists how much coast an edit moves, for example "Coast:
+  7,689 km² sunk under the sea", beside the area and height it changes.
+- A new Weather brush in the Sculptor, and on continent and region maps: it
+  wears crests and sharp ridges down and lets a little of them settle in the
+  hollows below, so new-looking ground reads older and softer without losing
+  its valleys.
+- Weather has its own key, E, like the other brushes.
+- Steady hand: a setting on every Sculptor brush (Off, Light, Strong) that
+  lets the brush trail the pointer on a short leash, so a shaky mouse still
+  paints a smooth coast or ridge. The stroke still ends exactly where you
+  let go.
 
 ## Render Studio
 
