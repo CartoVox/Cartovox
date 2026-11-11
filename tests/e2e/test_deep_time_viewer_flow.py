@@ -49,6 +49,16 @@ def test_saved_history_reads_back_its_cycle_views_motions_names_and_ground(atlas
         page.locator('[data-history-view="rock-age"]').click()
     assert view.value.status == 200
     expect(page.locator('#history-frame-key')).to_contain_text('New ocean floor')
+    # The crust's record drawn: old seas' fossils and limestone, and ore belts.
+    with page.expect_response('**/view/fossils') as view:
+        page.locator('[data-history-view="fossils"]').click()
+    assert view.value.status == 200
+    expect(page.locator('#history-frame-key')).to_contain_text('Limestone of a warm sea')
+    with page.expect_response('**/view/ores') as view:
+        page.locator('[data-history-view="ores"]').click()
+    assert view.value.status == 200
+    expect(page.locator('#history-frame-key')).to_contain_text('Copper: old volcanic arc')
+    page.locator('[data-history-view="rock-age"]').click()
     page.locator('#history-compare').select_option('first')
     expect(page.locator('#history-frame-compare')).to_be_visible()
     expect(page.locator('#history-compare-split')).to_be_visible()
