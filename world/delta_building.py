@@ -54,8 +54,8 @@ discharge. The largest of the three shapes the fan:
   ridges that straighten its front are finer than the grid;
 * **tide-dominated** (Fly, Ganges-Brahmaputra): the mouth stays open as a
   funnel with the load built into bars along its flanks, and the river leaves
-  by one channel. Where no shallows beside the mouth can hold them, the bars
-  build in the mouth itself.
+  by one channel. Where no shallows beside the mouth can hold them, the tide
+  carries the load away and the mouth stays an estuary with no delta.
 """
 
 from __future__ import annotations
@@ -641,6 +641,7 @@ def build_deltas(grid: Any, hydro: Any, elev: np.ndarray, land: np.ndarray, *,
     fanned = np.zeros(shape, dtype=bool)
     area = np.broadcast_to(np.asarray(grid.cell_area_km2, dtype=float), shape).reshape(-1)
     fans: List[Dict[str, Any]] = []
+    estuaries: List[Dict[str, Any]] = []
     requests = dict(getattr(hydro, "delta_request_outcomes", None) or {})
     records = list(getattr(hydro, "deltas", None) or [])
     from .config import CONFIG
@@ -656,11 +657,19 @@ def build_deltas(grid: Any, hydro: Any, elev: np.ndarray, land: np.ndarray, *,
                          blocked=stop, adjacent=adjacent, at_least_one=bool(requested),
                          form=shape["form"])
         if shape["form"] == "tide" and not grown["cells"]:
-            # No shallows beside the funnel to hold its bars (on a coarse
-            # grid, often no room beside a one-cell mouth): the bars build
-            # in the mouth itself, and the river still leaves by one channel.
+            if not requested:
+                # No shallows beside the funnel to hold its bars: the tide
+                # carries the load away and the mouth stays an estuary with
+                # no delta (the Thames, the Severn, the Río de la Plata). The
+                # final hydrology is told, so it does not owe one there.
+                estuaries.append({"apex": apex, "mouth": mouth,
+                                  "drainage_km2": round(float(record["drainage_km2"]), 1),
+                                  "tidal_range_m": round(forced["tidal_range_m"], 2)})
+                continue
+            # A delta the author asked for: the bars build in the mouth
+            # itself, and the river still leaves by one channel.
             grown = grow_fan(grid, z, is_land, apex, mouth, float(record.get("volume_m3", 0.0)),
-                             blocked=stop, adjacent=adjacent, at_least_one=bool(requested))
+                             blocked=stop, adjacent=adjacent, at_least_one=True)
         cells = grown["cells"]
         heights = fan_heights(grid, z, is_land, cells, adjacent=adjacent) if cells else None
         if heights is None:
@@ -703,6 +712,7 @@ def build_deltas(grid: Any, hydro: Any, elev: np.ndarray, land: np.ndarray, *,
     added = float(sum(f["area_km2"] for f in fans))
     return {
         "elevation": z, "land": is_land, "fans": fans, "requests": requests,
+        "estuaries": estuaries,
         "report": {
             "model": ("BQART load (Syvitski and Milliman 2007) less what lakes upstream "
                       "trap (Brune 1953), over the stillstand, half trapped; fans fill "
@@ -712,6 +722,8 @@ def build_deltas(grid: Any, hydro: Any, elev: np.ndarray, land: np.ndarray, *,
             "forms": {form: sum(f["form"] == form for f in fans) for form in DELTA_FORMS},
             "land_share_added": round(added / max(land_km2, 1e-9), 6),
             "requests": requests,
+            # Tide-dominated mouths with no room for bars: estuaries, no delta.
+            **({"estuaries": estuaries} if estuaries else {}),
             "deltas": [{key: value for key, value in fan.items() if key != "cells"}
                        for fan in fans],
         },

@@ -88,3 +88,29 @@ def test_a_river_fan_keeps_its_shape():
     plain = db.grow_fan(grid, elev, land, _flat(APEX), _flat(MOUTH), volume)
     river = db.grow_fan(grid, elev, land, _flat(APEX), _flat(MOUTH), volume, form="river")
     assert plain == river
+
+
+def test_a_tide_mouth_with_no_room_for_bars_stays_an_estuary(monkeypatch):
+    """No shallows beside the funnel: the tide carries the load away and no
+    delta is built; the final hydrology is told, so it owes none there
+    (packet docs/scientific-evidence/terrain-limits-2026-11-10). A delta the
+    author asked for still builds its bars in the mouth."""
+    from types import SimpleNamespace
+    grid, elev, land = _coast(depth_m=3000.0)
+    elev[90:96, 180] = -8.0                      # a shallow channel straight out, nothing beside it
+    monkeypatch.setattr(db, "mouth_forcing", lambda *args, **kwargs: [
+        {"wave_height_m": 0.3, "tidal_range_m": 6.0, "tide_period_hours": 12.4}])
+    monkeypatch.setattr(db, "delta_form", lambda *args: {"form": "tide", "river": 0.2,
+                                                         "wave": 0.0, "tide": 0.8})
+    record = {"apex": _flat(APEX), "row": MOUTH[0], "col": MOUTH[1], "drainage_km2": 400000.0,
+              "reach_km": 200.0, "sediment_mt_yr": 60.0, "discharge_m3s": 4000.0, "slope": 2e-5,
+              "volume_m3": 4 * grid.cell_area_km2[90, 180] * 1e6 * (8.0 + db.TOP_M)}
+    assert not db.grow_fan(grid, elev, land, _flat(APEX), _flat(MOUTH), record["volume_m3"],
+                           form="tide")["cells"]
+    built = db.build_deltas(grid, SimpleNamespace(deltas=[record]), elev, land)
+    assert built["fans"] == [] and built["report"]["fans"] == 0
+    assert built["estuaries"] == built["report"]["estuaries"]
+    assert [(e["apex"], e["mouth"]) for e in built["estuaries"]] == [(_flat(APEX), _flat(MOUTH))]
+    asked = db.build_deltas(grid, SimpleNamespace(deltas=[dict(record, requested="r1")]),
+                            elev, land)
+    assert asked["fans"] and not asked["estuaries"] and "estuaries" not in asked["report"]

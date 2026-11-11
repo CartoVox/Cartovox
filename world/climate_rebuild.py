@@ -129,6 +129,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace) -> SimpleNamesp
         terrain_protection=wear_protection)
     water.delta_requests = delta_requests(grid, region_briefs)
     water.built_deltas = list(getattr(hyd_saved, "built_deltas", None) or [])
+    water.estuary_mouths = list((published.get("delta_building") or {}).get("estuaries") or [])
     configure_hydrology_feature_removals(grid, water, feature_removals)
     hyd = water.run(erosion_passes=0)
     water = None

@@ -473,12 +473,22 @@ def build_again(grid, routed, ground: np.ndarray, ground_land: np.ndarray, held,
     outcomes = dict(getattr(routed, "delta_request_outcomes", None) or {})
     if not records:
         return {"fans": [], "elevation": ground, "land": ground_land, "requests": outcomes,
-                "report": None}
+                "report": None, "estuaries": []}
     built = build_deltas(grid, SimpleNamespace(deltas=records, cfg=routed.cfg,
                                                delta_request_outcomes=outcomes),
                          ground, ground_land, blocked=stop)
     return {"fans": built["fans"], "elevation": built["elevation"], "land": built["land"],
-            "requests": built["requests"], "report": built["report"]}
+            "requests": built["requests"], "report": built["report"],
+            "estuaries": built["estuaries"]}
+
+
+def _with_estuaries(report: Optional[Mapping[str, Any]], estuaries) -> Optional[Mapping[str, Any]]:
+    """The deltas report with the world's estuaries as they now stand (held and
+    rebuilt), listed only where there are any, as a full rebuild lists them."""
+    if report is None or (not estuaries and "estuaries" not in report):
+        return report
+    out = {key: value for key, value in report.items() if key != "estuaries"}
+    return {**out, "estuaries": list(estuaries)} if estuaries else out
 
 
 def deltas_report(saved: Optional[Mapping[str, Any]], fans, taken, requests: Mapping[str, Any],
@@ -1022,8 +1032,15 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             water.craton_scale = craton_scale
         water.delta_requests = delta_requests(grid, region_briefs)
         water.built_deltas = built
+        water.estuary_mouths = estuaries
         configure_hydrology_feature_removals(grid, water, feature_removals)
         return water
+
+    # Tide-dominated mouths left estuaries with no delta (world/delta_building.py):
+    # the saved ones outside the edited water stand, the rebuilt mouths' join them.
+    estuaries = [mouth for mouth in
+                 ((saved.published or {}).get("delta_building") or {}).get("estuaries") or []
+                 if not masks["water"].reshape(-1)[[int(mouth["apex"]), int(mouth["mouth"])]].any()]
 
     # The held cuts, laid on the ground this repair made and kept at the
     # archive's precision as world/basin_outlets.incise keeps it: the saved
@@ -1114,6 +1131,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                               reference=reference_routing(), taken=fans_taken,
                               blocked=protected)
         new_fans = rebuilt["fans"]
+        estuaries.extend(rebuilt["estuaries"])
         if fans_taken or new_fans:
             built_deltas = sorted(fans_held + new_fans, key=lambda f: -float(f["drainage_km2"]))
             fans_now = fan_cells(land.shape, built_deltas)
@@ -1489,7 +1507,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         sand_air_report=(published.get("desert_ground") or {}).get("air"),
         climate_coupling=coupling,
         coastal_erosion_report=published.get("coastal_erosion"),
-        delta_report=delta_published,
+        delta_report=_with_estuaries(delta_published, estuaries),
         coastal_forms_report=forms_published,
         coastal_deposits_report=deposits_published,
         aquifer_storage_scale_mm=(published.get("aquifers") or {}).get("storage_scale_mm"),

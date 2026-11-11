@@ -1651,6 +1651,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     from .region_briefs import delta_requests as _region_deltas
     delta_requests = _region_deltas(grid, region_briefs)
     built_deltas = []
+    estuary_mouths = []
 
     def make_hydrology(height, climate):
         water = Hydrology(
@@ -1661,6 +1662,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             water.authored_land_mask = terrain_import.authored_land
         water.delta_requests = delta_requests
         water.built_deltas = built_deltas
+        water.estuary_mouths = estuary_mouths
         configure_hydrology_feature_removals(grid, water, feature_removals)
         if author_ground is not None and author_ground.lakes.any():
             # A drawn lake is the author's water: it may stand on confirmed
@@ -1784,6 +1786,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         if getattr(mouths, "deltas", None):
             delta_building = build_deltas(grid, mouths, elev, land,
                                           blocked=repair_protected)
+            estuary_mouths.extend(delta_building["estuaries"])
             if delta_building["fans"]:
                 elev = delta_building["elevation"]
                 land = delta_building["land"]

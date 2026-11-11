@@ -1898,6 +1898,15 @@ class Hydrology:
         for index, fan in enumerate(getattr(self, "built_deltas", None) or []):
             for cell in [fan["apex"], *fan["cells"]]:
                 built[int(cell)] = (index, fan)
+        # A tide-dominated mouth the build found no room for bars at stays an
+        # estuary (world/delta_building.py, ``estuary_mouths``): no delta is owed,
+        # nor beside it, where the drowned funnel moves the mouth a cell.
+        estuary = set()
+        for e in getattr(self, "estuary_mouths", None) or []:
+            for key in ("apex", "mouth"):
+                ey, ex = divmod(int(e[key]), w)
+                estuary.update(yy * w + (ex + dx) % w for yy in range(max(0, ey - 1), min(h, ey + 2))
+                               for dx in (-1, 0, 1))
         recorded = set()
         arms = {}
         for arm in (getattr(self, "delta_routing", None) or {}).get("arms") or []:
@@ -1923,6 +1932,8 @@ class Hydrology:
             if dy == 0 and dx == 0:
                 continue
             fan = next((built[int(c)] for c in path if int(c) in built), None)
+            if fan is None and region is None and any(int(c) in estuary for c in path):
+                continue                    # the tide keeps this mouth an estuary
             if fan is not None:
                 fan_index, record = fan
                 if fan_index in recorded:
