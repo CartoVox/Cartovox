@@ -50,6 +50,11 @@
   const SCALES = [2, 4, 8];
   // world/downscale.py MAX_DRAWN_WIDTH and MARGIN_CELLS.
   const MAX_PIXELS = 4096;
+  // studio_routes/world_map_reads.py: the widest sheet a curved window is
+  // warped for. A piece is at most 4,096 pixels whatever the sheet, so a
+  // deeper zoom gains nothing past it; asked for wider, the route refused
+  // and the town-plan zoom on Equal Earth logged a 400.
+  const MAX_SHEET = 1 << 20;
   const MARGIN_CELLS = 6;
   // The map is at rest once it has not moved for this long.
   const SETTLE_MS = 350;
@@ -330,7 +335,7 @@
        the server draws each piece at its share of it. */
     function sheetPixels(plate, dpr) {
       const wanted = (plate?.width || 0) * Math.max(1, dpr);
-      return 2 ** Math.round(Math.log2(Math.max(256, wanted)));
+      return Math.min(MAX_SHEET, 2 ** Math.round(Math.log2(Math.max(256, wanted))));
     }
 
     /* The view on a curved map, in degrees: points across the viewport read
