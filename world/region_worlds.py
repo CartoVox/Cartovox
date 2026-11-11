@@ -1239,8 +1239,12 @@ def record_choice(world_dir: str, rid: str, lat: float, lon: float,
 CARD_PICTURE = "card.png"
 CARD_FACTS = "card.json"
 #: 2: the picture is drawn smooth at the card's size (it was the region's
-#: first map tile, sampled a point a pixel).
-CARD_SCHEMA = 2
+#: first map tile, sampled a point a pixel). 3: in relief, the view the
+#: region opens on, from its finest ground (natural colour's classes come
+#: from its simulated cells and showed as blocks at the card's size).
+CARD_SCHEMA = 3
+#: The view the card is drawn in.
+CARD_VIEW = "relief"
 #: The picture's pixels: the Library shows it at most 300 CSS pixels tall
 #: and 600 wide (the Continue band), drawn for a device pixel ratio of 2.
 CARD_SHORT_PX = 600
@@ -1330,7 +1334,8 @@ def save_card(world_dir: str, rid: Optional[str] = None, level: Optional[str] = 
         frame = rm.plan_level(world_dir, rm.read_spec(world_dir, home_rid),
                               home_level)["steps"][-1].frame
         body = render_picture(world_dir, home_rid, home_level,
-                              *picture_size(frame.w, frame.h, CARD_SHORT_PX, CARD_LONG_PX))
+                              *picture_size(frame.w, frame.h, CARD_SHORT_PX, CARD_LONG_PX),
+                              view=CARD_VIEW)
         temporary = f"{picture_path}.tmp"
         with open(temporary, "wb") as handle:
             handle.write(body)
