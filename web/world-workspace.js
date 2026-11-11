@@ -50,7 +50,7 @@
         'btn-open-voxels', 'btn-report-map',
       ] },
       { title: 'Geography', ids: ['btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab', 'btn-continents'] },
-      { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy', 'btn-name-forge'] },
+      { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy', 'btn-name-forge', 'btn-trade-flows'] },
       { title: 'Simulation', ids: ['btn-climate-adjust', 'btn-climate-lab', 'btn-weather-year',
         'btn-planet-advisor'] },
       { title: 'Artwork', ids: ['btn-open-render', 'btn-add-hotspot'] },

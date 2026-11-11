@@ -45,6 +45,7 @@ from studio_routes.book_map import get_book_map
 from studio_routes.society import (
     get_coinage, get_family_gedcom, get_name_forge, get_name_forge_file, get_price_list,
     get_price_list_file, get_relations_graph_file, get_town_services, get_town_services_file,
+    get_trade_flows, get_trade_flows_file,
 )
 from studio_routes.map_measurements import get_map_measurements
 from studio_routes.mountain_guide_reads import get_mountain_guide
@@ -415,6 +416,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/coinage", "coinage", get_coinage),
     _world_route("/api/worlds/{world_id}/relations-graph/file", "relations-graph/file", get_relations_graph_file),
     _world_route("/api/worlds/{world_id}/family-tree/gedcom", "family-tree/gedcom", get_family_gedcom),
+    _world_route("/api/worlds/{world_id}/trade-flows/file", "trade-flows/file", get_trade_flows_file),
+    _world_route("/api/worlds/{world_id}/trade-flows", "trade-flows", get_trade_flows),
     _world_route("/api/worlds/{world_id}/book-map", "book-map", get_book_map),
     _world_route("/api/worlds/{world_id}/weather-year/frame",
                  "weather-year/frame", get_weather_year_frame),

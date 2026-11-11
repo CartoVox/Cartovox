@@ -14492,3 +14492,33 @@ New character pages: {pages}. Empty fields filled on pages you have: {fills}. No
 Bring these families in	Diese Familien übernehmen	Faire entrer ces familles	Traer estas familias	Trazer estas famílias	Wprowadź te rodziny
 Everyone in that file is already written here.	Alle in dieser Datei sind hier schon geschrieben.	Toutes les personnes de ce fichier sont déjà écrites ici.	Todos los de ese archivo ya están escritos aquí.	Todos os desse ficheiro já estão escritos aqui.	Wszyscy z tego pliku są tu już opisani.
 Made {made} character pages and filled {filled}.	{made} Figurenseiten angelegt und {filled} ergänzt.	{made} pages de personnages créées et {filled} complétées.	Se crearon {made} páginas de personaje y se completaron {filled}.	Criadas {made} páginas de personagem e completadas {filled}.	Utworzono {made} stron postaci i uzupełniono {filled}.
+Trade flows	Handelsströme	Flux commerciaux	Flujos comerciales	Fluxos comerciais	Szlaki handlowe
+Where a good is made, where it is sold and the roads it travels, drawn on the map	Wo eine Ware hergestellt und verkauft wird und auf welchen Wegen sie reist, auf der Karte gezeichnet	Où un bien est produit, où il est vendu et les routes qu’il emprunte, tracés sur la carte	Dónde se produce un bien, dónde se vende y los caminos que recorre, dibujados en el mapa	Onde um bem é produzido, onde é vendido e os caminhos que percorre, desenhados no mapa	Gdzie towar powstaje, gdzie się go sprzedaje i jakimi drogami wędruje, narysowane na mapie
+Trade flows: where a good is made and sold	Handelsströme: wo eine Ware hergestellt und verkauft wird	Flux commerciaux : où un bien est produit et vendu	Flujos comerciales: dónde se produce y se vende un bien	Fluxos comerciais: onde um bem é produzido e vendido	Szlaki handlowe: gdzie towar powstaje i gdzie się go sprzedaje
+Close trade flows	Handelsströme schließen	Fermer les flux commerciaux	Cerrar flujos comerciales	Fechar fluxos comerciais	Zamknij szlaki handlowe
+Every good: where it is made and where it is dear	Jede Ware: wo sie hergestellt wird und wo sie teuer ist	Chaque bien : où il est produit et où il est cher	Cada bien: dónde se produce y dónde es caro	Cada bem: onde é produzido e onde é caro	Każdy towar: gdzie powstaje i gdzie jest drogi
+Map as PNG	Karte als PNG	Carte en PNG	Mapa en PNG	Mapa em PNG	Mapa jako PNG
+Commodity sheet as CSV	Warenblatt als CSV	Fiche des biens en CSV	Hoja de bienes en CSV	Folha de bens em CSV	Arkusz towarów jako CSV
+{good} from {maker} to {market}: {word}	{good} von {maker} nach {market}: {word}	{good} de {maker} à {market} : {word}	{good} de {maker} a {market}: {word}	{good} de {maker} para {market}: {word}	{good} z {maker} do {market}: {word}
+{town} makes {good}	{town} stellt {good} her	{town} produit : {good}	{town} produce {good}	{town} produz {good}	{town} wytwarza: {good}
+{market} buys {good}: {word}	{market} kauft {good}: {word}	{market} achète : {good} ({word})	{market} compra {good}: {word}	{market} compra {good}: {word}	{market} kupuje: {good} ({word})
+{makers} towns make {good}; {markets} markets buy it from elsewhere.	{makers} Städte stellen {good} her; {markets} Märkte kaufen es von anderswo.	{makers} villes produisent : {good} ; {markets} marchés l’achètent ailleurs.	{makers} pueblos producen {good}; {markets} mercados lo compran fuera.	{makers} povoações produzem {good}; {markets} mercados compram-no fora.	{makers} miast wytwarza: {good}; {markets} targów kupuje go z daleka.
+Where it is sold	Wo sie verkauft wird	Où il est vendu	Dónde se vende	Onde é vendido	Gdzie się go sprzedaje
+made at home	vor Ort hergestellt	produit sur place	producido en casa	produzido no local	wytwarzany na miejscu
+from {town}	aus {town}	de {town}	de {town}	de {town}	z {town}
+Where it is made	Wo sie hergestellt wird	Où il est produit	Dónde se produce	Onde é produzido	Gdzie powstaje
+Towns	Städte	Villes	Pueblos	Povoações	Miasta
+Cheapest at	Am billigsten in	Le moins cher à	Más barato en	Mais barato em	Najtaniej w
+Dearest at	Am teuersten in	Le plus cher à	Más caro en	Mais caro em	Najdrożej w
+Reading the markets…	Die Märkte werden gelesen …	Lecture des marchés…	Leyendo los mercados…	A ler os mercados…	Odczytywanie targów…
+The trade could not be read	Der Handel konnte nicht gelesen werden	Le commerce n’a pas pu être lu	No se pudo leer el comercio	Não foi possível ler o comércio	Nie udało się odczytać handlu
+Commodity sheet	Warenblatt	Fiche des biens	Hoja de bienes	Folha de bens	Arkusz towarów
+Staples	Grundnahrungsmittel	Denrées de base	Alimentos básicos	Bens essenciais	Podstawowe
+Drinks	Getränke	Boissons	Bebidas	Bebidas	Napoje
+Textiles	Textilien	Textiles	Textiles	Têxteis	Tkaniny
+Spices	Gewürze	Épices	Especias	Especiarias	Przyprawy
+Materials	Materialien	Matériaux	Materiales	Materiais	Materiały
+Metals	Metalle	Métaux	Metales	Metais	Metale
+Gems	Edelsteine	Gemmes	Gemas	Gemas	Klejnoty
+Sea goods	Meereswaren	Produits de la mer	Productos del mar	Produtos do mar	Dary morza
+Luxuries	Luxusgüter	Produits de luxe	Lujos	Luxos	Towary luksusowe

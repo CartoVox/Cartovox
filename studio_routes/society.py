@@ -190,3 +190,37 @@ def patch_family_gedcom(_world_id: str, world_dir: str, body: Mapping,
         return JsonResponse(result)
     except (OSError, LookupError, ValueError, KeyError, ManuscriptError) as exc:
         return _error(exc)
+
+
+def _good(query: Query) -> str:
+    good = (query_value(query, "good", "") or "").strip()
+    if not good:
+        raise ValueError("Choose a good")
+    return good
+
+
+def get_trade_flows(_world_id: str, world_dir: str, query: Query,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    """One good's makers, buyers and routes, or the commodity sheet when no good is named."""
+    from world.trade_flows import commodity_sheet, flows
+    try:
+        good = (query_value(query, "good", "") or "").strip()
+        return JsonResponse(flows(world_dir, good) if good else commodity_sheet(world_dir))
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+def get_trade_flows_file(_world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> RouteResponse:
+    """One good's flows as a PNG map, or the commodity sheet as CSV."""
+    from world import trade_flows
+    try:
+        fmt = (query_value(query, "format", "png") or "png").lower()
+        if fmt == "csv":
+            body = trade_flows.sheet_csv(trade_flows.commodity_sheet(world_dir)).encode("utf-8")
+            return BinaryResponse(body, "text/csv; charset=utf-8", cache_control="no-store")
+        if fmt != "png":
+            raise ValueError("Trade flows download as a PNG map or a CSV commodity sheet")
+        return BinaryResponse(trade_flows.draw_png(world_dir, _good(query)), "image/png", cache_control="no-store")
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)

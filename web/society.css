@@ -42,3 +42,20 @@
 .society-people .society-person { font-weight: 600; }
 .society-figure { margin: 0; background: var(--page-paper); border: 1px solid var(--line); }
 .society-figure img { display: block; width: 100%; height: auto; }
+/* Trade flows: a panel beside the map, not over it, and the flows drawn on
+   the map's own plate (web/trade-flows.js). */
+.society-dialog.trade-flows-panel {
+  position: fixed; inset: auto var(--space-4) var(--space-4) auto; margin: 0;
+  width: min(420px, calc(100vw - 32px)); max-height: min(72dvh, calc(100dvh - 96px));
+  box-shadow: var(--shadow-3); z-index: 40;
+}
+.trade-flow-overlay {
+  position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 3;
+}
+.trade-flow-line {
+  fill: none; stroke: var(--accent); stroke-width: var(--flow-weight, 2);
+  stroke-linecap: round; stroke-linejoin: round; opacity: .85; pointer-events: stroke;
+}
+.trade-flow-mark { pointer-events: auto; }
+.trade-flow-mark.is-maker circle { fill: var(--warning); stroke: var(--ink); stroke-width: .8; }
+.trade-flow-mark.is-market rect { fill: var(--bg-raised); stroke: var(--accent); stroke-width: 1.4; }

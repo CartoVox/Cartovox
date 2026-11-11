@@ -113,6 +113,8 @@
       'provinces divisions counties baronies duchies hierarchy titles subdivide divide realm'],
     ['btn-name-forge', 'Name forge: names in this world\'s tongues', null,
       'names generator given names surnames family house inn tavern ship town river tongue language'],
+    ['btn-trade-flows', 'Trade flows: where a good is made and sold', null,
+      'trade goods commodity commodities routes caravans exports imports market markets iron salt wine furs prices'],
     ['btn-world-facts', 'World facts: records and statistics', null,
       'statistics stats records tallest highest prominent peaks mountains longest rivers discharge flow basins '
       + 'watersheds lakes deepest biomes climate koppen hottest coldest wettest driest windiest population '
