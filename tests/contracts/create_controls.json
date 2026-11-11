@@ -130,6 +130,7 @@
       "btn-region-draw": "MODE:region",
       "btn-region-find": "MODE:region",
       "btn-region-host-cancel": "MODE:region",
+      "btn-region-surprise": "MODE:region",
       "btn-region-way-describe": "MODE:region",
       "btn-region-way-draw": "MODE:region",
       "btn-reset-create-defaults": "MODE:brief",

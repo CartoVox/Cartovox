@@ -932,6 +932,13 @@
                         <option value="dim_star" data-i18n="Dim star">Dim star</option>
                       </select></label>
                   </div>
+                  <!-- Rolls every menu still on Any; a menu the author sets
+                       is theirs and is kept (region-create.js surprise). -->
+                  <div class="region-surprise">
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-region-surprise"
+                            title="Picks a value for every menu on Any. Menus you set yourself are kept." data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span data-i18n="Surprise me">Surprise me</span></button>
+                    <p class="side-note" id="region-surprise-note" role="status" aria-live="polite"></p>
+                  </div>
                 </fieldset>
                 <details class="region-words" id="region-words">
                   <summary data-i18n="Add your own words">Add your own words</summary>

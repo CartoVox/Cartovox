@@ -759,6 +759,7 @@
     "id:btn-region-find": "button",
     "id:btn-region-host-cancel": "button",
     "id:btn-region-lens": "button",
+    "id:btn-region-surprise": "button",
     "id:btn-region-way-describe": "button",
     "id:btn-region-way-draw": "button",
     "id:btn-render-add-caption": "button",

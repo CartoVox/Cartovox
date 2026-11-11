@@ -156,6 +156,25 @@
     return { facts: facts.join(' · '), meets, fit };
   }
 
+  /* Surprise me: a value for every menu still on Any, and again for the
+     menus the last roll set. A menu the author set is theirs and is kept,
+     which is the lock: set a menu and the next roll leaves it alone. Each
+     menu is { name, value, options } with its options' values; "any" is
+     never rolled. */
+  function rollChoices(menus, rolled = [], random = Math.random) {
+    const again = new Set(rolled);
+    const values = {};
+    const names = [];
+    for (const menu of menus || []) {
+      if (menu.value !== 'any' && !again.has(menu.name)) continue;
+      const options = (menu.options || []).filter(value => value && value !== 'any');
+      if (!options.length) continue;
+      values[menu.name] = options[Math.min(options.length - 1, Math.floor(random() * options.length))];
+      names.push(menu.name);
+    }
+    return { values, rolled: names };
+  }
+
   function create(doc, win) {
     const el = id => doc.getElementById(id);
     const bridge = () => win.AtlasEditorBridge || {};
@@ -187,6 +206,9 @@
     // The year follows Kepler's law until the author types one, as Create's
     // "Keep the year in step" does.
     let yearLinked = true;
+    // The menus the last Surprise me set: rolled again by the next one,
+    // and the author's as soon as they move one themselves.
+    let rolled = [];
 
     /* A region, or a disc world (the route says which). */
     function shape() {
@@ -353,6 +375,7 @@
         brief: String(el('region-brief')?.value || ''),
         width: el('region-width')?.value, height: el('region-height')?.value,
         unit: el('region-unit')?.value, orbit: orbitChanges(), disc: discBody(),
+        rolled,
       };
       const store = storage();
       try { store?.setItem(STORE_KEY, JSON.stringify(kept)); } catch (_error) { /* not kept */ }
@@ -393,6 +416,7 @@
       for (const select of section()?.querySelectorAll('[data-region-choice]') || []) {
         set(select, (kept.choices || {})[select.dataset.regionChoice]);
       }
+      rolled = Array.isArray(kept.rolled) ? kept.rolled.filter(name => typeof name === 'string') : [];
       const words = el('region-brief');
       if (words && typeof kept.brief === 'string') words.value = kept.brief;
       if (words?.value.trim() && el('region-words')) el('region-words').open = true;
@@ -886,6 +910,59 @@
       doc.dispatchEvent(new win.CustomEvent('atlas:region-draw', { detail: null }));
     }
 
+    // -- Surprise me -----------------------------------------------------------
+
+    /* The menus a roll may set: the region's or the disc's, without the
+       planet (an exotic planet is a choice to make, not a surprise). */
+    function rollableMenus() {
+      const disc = shape() === 'disc';
+      return [...(section()?.querySelectorAll('[data-region-choice]') || [])]
+        .filter(select => select.dataset.regionChoice !== 'planet'
+          && !(disc && select.closest('.region-only')));
+    }
+
+    /* Rolls the menus on Any (and the last roll's), then asks the plan
+       whether two of them contradict each other; a few rolls are tried for
+       a set without a contradiction before the last one is kept. */
+    async function surprise() {
+      const menus = rollableMenus();
+      const start = menus.map(select => ({
+        name: select.dataset.regionChoice, value: select.value,
+        options: [...select.options].map(option => option.value),
+      }));
+      let roll = rollChoices(start, rolled);
+      if (!roll.rolled.length) {
+        status('region-surprise-note', t('Every menu is your own choice. Set one back to Any and Surprise me rolls it.'));
+        return;
+      }
+      const button = el('btn-region-surprise');
+      if (button) button.disabled = true;
+      const put = values => {
+        for (const select of menus) {
+          if (select.dataset.regionChoice in values) select.value = values[select.dataset.regionChoice];
+        }
+      };
+      try {
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          put(roll.values);
+          const { ok, body } = await postJson('/api/region-world/plan', inputs())
+            .catch(() => ({ ok: false, body: {} }));
+          if (!ok || !(body.reading?.conflicts || []).length) break;
+          roll = rollChoices(start, rolled);
+        }
+      } finally {
+        if (button) button.disabled = false;
+      }
+      rolled = roll.rolled;
+      const said = menus.filter(select => rolled.includes(select.dataset.regionChoice))
+        .map(select => `${select.closest('label')?.querySelector('span')?.textContent.trim() || ''}: ${
+          select.selectedOptions?.[0]?.textContent.trim() || select.value}`);
+      status('region-surprise-note', t('Rolled {list}. Menus you set yourself are kept; Surprise me again rolls these.',
+        { list: said.join(' · ') }));
+      remember();
+      schedulePlan();
+    }
+
     // -- wiring --------------------------------------------------------------
 
     function onClick(event) {
@@ -897,6 +974,7 @@
       if (event.target.closest?.('#btn-region-way-draw')) { setWay('draw'); return; }
       if (event.target.closest?.('#btn-region-draw')) { draw(); return; }
       if (event.target.closest?.('#btn-region-find')) { find(); return; }
+      if (event.target.closest?.('#btn-region-surprise')) { surprise(); return; }
       if (event.target.closest?.('#btn-disc-another')) { another(); return; }
       if (event.target.closest?.('#btn-region-host-cancel')) { cancelHost(); return; }
       if (event.target.closest?.('#btn-region-build')) build();
@@ -911,6 +989,11 @@
       host_.addEventListener('click', onClick);
       host_.addEventListener('change', event => {
         if (event.target.name === 'region-size') onSizeChange();
+        // A menu the author moves is theirs: the next roll keeps it.
+        if (event.target.dataset?.regionChoice && rolled.includes(event.target.dataset.regionChoice)) {
+          rolled = rolled.filter(name => name !== event.target.dataset.regionChoice);
+          status('region-surprise-note', '');
+        }
         if (event.target.name === 'disc-sun') syncDiscSun();
         else if (['region-level', 'region-unit', 'region-latitude', 'disc-size', 'disc-sun'].includes(event.target.name || event.target.id)
           || event.target.dataset?.regionChoice || event.target.dataset?.discSetting) schedulePlan();
@@ -937,12 +1020,12 @@
     }
 
     return Object.freeze({
-      init, sync, show, readPlan, find, another, cancelHost, choose, build, setWay, draw, loadOrbit,
+      init, sync, show, readPlan, find, another, cancelHost, choose, build, setWay, draw, loadOrbit, surprise,
       state: () => ({ plan, host, candidates, chosen, busy, building, orbit: orbitChanges(), shape: shape() }),
     });
   }
 
-  const api = { create, levelModel, candidateModel, discModel, askLabel, conflictText, timeText, cellText, STORE_KEY };
+  const api = { create, levelModel, candidateModel, discModel, askLabel, conflictText, timeText, cellText, rollChoices, STORE_KEY };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;
