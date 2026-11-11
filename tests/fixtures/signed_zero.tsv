@@ -1,0 +1,50 @@
+# Raw .toFixed() figures in scripts that keep unsignedZero() (tools/signed_zero.py):
+# never negative, or coordinates the guard cannot tell from text. Wrap one and
+# delete it here; never add one: a signed figure for readers goes through unsignedZero().
+web/advanced-settings.js	x.toFixed(1)	1
+web/advanced-settings.js	y.toFixed(1)	1
+web/build-workbench.js	(value * 100).toFixed(value < 0.1 ? 1 : 0)	1
+web/celestial-settings.js	Number(summary.star.flux_ratio_to_earth).toFixed(2)	1
+web/celestial-settings.js	number.toFixed(0)	1
+web/celestial-settings.js	number.toFixed(1)	1
+web/cell-inspector.js	summer.atmosphere.local_pressure_bar.toFixed(3)	1
+web/continent-weather.js	Number(reading.wind_ms).toFixed(1)	1
+web/continent-weather.js	fx.toFixed(6)	1
+web/continent-weather.js	fy.toFixed(6)	1
+web/continent-weather.js	hour.toFixed(3)	1
+web/editor.js	(0.45 + strength * 0.55).toFixed(3)	1
+web/editor.js	(value * 100).toFixed(4)	1
+web/editor.js	Number(region.lat_span_deg).toFixed(1)	1
+web/editor.js	Number(region.lon_span_deg).toFixed(1)	1
+web/editor.js	aspect.toFixed(2)	1
+web/editor.js	projected.x.toFixed(2)	1
+web/editor.js	projected.y.toFixed(2)	1
+web/editor.js	reach.toFixed(1)	1
+web/editor.js	region.lat_span_deg.toFixed(1)	1
+web/editor.js	region.lon_span_deg.toFixed(1)	1
+web/editor.js	this.brushAspect.toFixed(2)	1
+web/geologic-history.js	Number(ranHost.tidal_heating_wm2).toFixed(2)	1
+web/import-mosaic.js	(t.scale * 100).toFixed(2)	2
+web/import-mosaic.js	Number(pair.residual_px ?? 0).toFixed(1)	1
+web/place-climate.js	(value / 25.4).toFixed(2)	1
+web/rebuild-continuity.js	row.distance_km.toFixed(2)	1
+web/rebuild-continuity.js	value.length_km.toFixed(2)	1
+web/rebuild-drafts.js	field.percent.toFixed(2)	1
+web/rebuild-drafts.js	map.percent.toFixed(2)	2
+web/rebuild-location-maps.js	view[2].toFixed(2)	2
+web/rebuild-location-maps.js	view[3].toFixed(2)	2
+web/render-objects.js	(artTools.bytes(assets()) / 1048576).toFixed(2)	1
+web/render-objects.js	(result.scale*100).toFixed(1)	1
+web/render-objects.js	km.toFixed(1)	1
+web/render-objects.js	preview.width_percent.toFixed(2)	1
+web/render-objects.js	x.toFixed(2)	1
+web/render-objects.js	y.toFixed(2)	1
+web/sky-observatory.js	Number(data.local_daylight_hours).toFixed(1)	1
+web/tectonic-director.js	bearing.toFixed(0)	1
+web/tectonic-director.js	speed.toFixed(1)	1
+web/tectonic-director.js	target.x.toFixed(2)	1
+web/tectonic-director.js	target.y.toFixed(2)	1
+web/voxels.js	(bytes / 1073741824).toFixed(1)	1
+web/weather-year.js	(Number(value) / 1e6).toFixed(1)	1
+web/world-canvas-controls.js	(summary.land_share * 100).toFixed(1)	2
+web/world-canvas-controls.js	state.flattenLevel.toFixed(2)	2
