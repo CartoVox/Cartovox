@@ -70,28 +70,27 @@ console.log(JSON.stringify({mainLegs:main.flatMap(legs).filter(inside).length,ma
     assert result["report"]["stepped_lanes"] == result["stepped"]
 
 
-def test_a_crag_approach_ramps_all_the_way_to_the_innermost_ring():
+def test_a_hill_village_winds_up_its_hill_in_one_street_with_steps_between_its_turns():
     result = worker(TOWNS + """
 const out=await generate(CRAG),f=out.semantic.features,g=groundOf(CRAG,out),R=out.source.geojson.metadata.town.built_radius_m;
-const rings=f.filter(x=>x.properties.kind==='road'&&x.properties.role==='ring').map(x=>x.geometry.coordinates.reduce((s,q)=>s+Math.hypot(...q),0)/x.geometry.coordinates.length);
-const inner=Math.min(...rings),approach=f.filter(x=>x.properties.kind==='road'&&x.properties.role==='approach');
-// The approach's stretches inside the town: each against what the ground allows (as in
-// the hill town above), and the band from the second ring in to the innermost one.
-const legsIn=approach.flatMap(legs).filter(([a,b])=>Math.hypot(...a)<R&&Math.hypot(...b)<R);
-// Towns built round their blocks are denser, so the crag's plan (and the hill sized from
-// it, now capped at about 1 in 3) is smaller; its last short ramp onto the innermost
-// ring comes within 8% of what the ground allows rather than 5%.
-const allowed=([a,b])=>Math.max(MAX_ROAD_GRADE,Math.max(slopeAt(g.height,a),slopeAt(g.height,b))*.7)*1.08+.005;
-const band=legsIn.filter(([a,b])=>Math.min(Math.hypot(...a),Math.hypot(...b))<inner*1.9);
-console.log(JSON.stringify({inner,over:legsIn.filter(l=>stretchGrade(g.height,...l)>allowed(l)).length,
-  band:band.length,steepest:Math.max(...band.map(l=>stretchGrade(g.height,...l))),
-  slope:Math.max(...band.map(([a])=>slopeAt(g.height,a)))}));
+const roads=f.filter(x=>x.properties.kind==='road');
+const main=roads.filter(x=>x.properties.role==='main').flatMap(legs);
+// How far round the hill's top the main street goes, in turns.
+let swept=0;for(const [a,b] of main){let d=Math.atan2(b[1],b[0])-Math.atan2(a[1],a[0]);d=((d+3*Math.PI)%(2*Math.PI))-Math.PI;swept+=Math.abs(d);}
+const steps=roads.filter(x=>x.properties.role==='steps');
+console.log(JSON.stringify({rings:roads.filter(x=>x.properties.role==='ring').length,turns:swept/(2*Math.PI),
+  steepest:Math.max(...main.map(l=>stretchGrade(g.height,...l))),slope:g.maxSlope,
+  steps:steps.length,stepped:steps.filter(x=>x.properties.stepped).length,
+  approachIn:roads.filter(x=>x.properties.role==='approach').flatMap(legs).filter(([a,b])=>Math.hypot(...a)<R*.8||Math.hypot(...b)<R*.8).length}));
 """)
-    # Ground about 1 in 3 round the innermost ring: the last ramp used to run straight
-    # up it (31%). It now turns, crossing the contours at 45 degrees or less.
-    assert result["slope"] > 0.25
-    assert result["over"] == 0
-    assert result["band"] >= 3 and result["steepest"] < 0.25
+    # A village on a crag (ground about 1 in 4) is one street winding up round its hill
+    # to the green on top, not a hill town's rings with its road ramped across them.
+    assert result["slope"] > 0.2 and result["rings"] == 0
+    assert result["turns"] > 1.5 and result["steepest"] <= 0.08
+    # The road in ends at the foot of the village, and lanes run straight up the slope
+    # between the turns, most of them in steps.
+    assert result["approachIn"] == 0
+    assert result["steps"] >= 6 and result["stepped"] >= result["steps"] // 2
 
 
 def test_a_regional_slope_lays_the_main_street_along_the_contour():

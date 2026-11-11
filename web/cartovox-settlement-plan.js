@@ -272,6 +272,71 @@ export function planSeed(archetype,radius,rng,context={}){
 }
 
 /**
+ * A village on its hill: one street that winds up round the hill from where the road
+ * arrives to a green on the top, a croft's depth (`depth`) higher at each turn, and
+ * stepped lanes straight up the slope between its turns. The village's blocks are the
+ * strips between one turn and the next, so its cottages stand along the climbing street
+ * on both sides. Laid in the frame (the first road's `bearing`, a compass bearing, is
+ * where the street starts), not turned by the plan's axis.
+ *
+ * Before, a hill village was a hill town's rings with the road re-laid in ramps across
+ * them: it zigzagged through the blocks and over the ring lanes all the way to the top.
+ */
+/* How far a street runs on past one it crosses, so the two cross cleanly: the street
+   graph never joins a street that ends on another's side, and drops any piece of a
+   street shorter than 6 m, so a crossing nearer than that to a corner leaves a gap. */
+const PAST_M=8;
+export function hillVillagePlan(radius,rng,{bearing=null,depth=92}={}){
+ const lines=[],anchors=[];
+ const start=Number.isFinite(bearing)?(bearing-90)*Math.PI/180:rng()*TAU;
+ const sign=rng()<.5?1:-1;
+ // Stepped lanes up the fall line about a hundred metres apart round the foot.
+ const count=Math.max(4,Math.round(radius*TAU/110)),step=TAU/count;
+ // The green on the top, and the turns from the foot of the village up to it, about a
+ // croft's depth apart: a whole number of steps between the lanes, so the street ends
+ // across one of them, half a turn's depth below the green.
+ const top=Math.max(26,radius*.2),spacing=Math.min(depth*.9,Math.max(36,(radius-top)/1.5));
+ const turns=Math.max(1,Math.round(((radius-top)/spacing-.5)*count)/count);
+ const gap=(radius-top)/(turns+.5),climb=turns*TAU;
+ // The street begins a little short of where the road meets it, so the road arrives on
+ // its first turn and carries straight on up the slope as steps; the stub is pruned.
+ const lead=Math.min(.25,24/radius),sweep=climb+lead;
+ const angleAt=t=>start+sign*(t-lead);
+ const at=(t,r)=>[Det.cos(angleAt(t))*r,Det.sin(angleAt(t))*r];
+ const radiusAt=t=>radius-(radius-top-gap*.5)*Math.max(0,t-lead)/climb;
+ // Its corners stand between the lanes, at least 8 m from where each crosses it; it
+ // ends a little past the last lane it reaches.
+ const street=[at(0,radius)];
+ for(let t0=lead;t0<sweep-1e-9;t0+=step){
+  const m=Math.max(1,Math.floor(step*radiusAt(t0)/16));
+  for(let j=0;j<m;j++){const t=t0+(j+.5)/m*step;street.push(at(t,radiusAt(t)));}
+ }
+ street.push(at(sweep+PAST_M/radiusAt(sweep),radiusAt(sweep)));
+ lines.push({pts:street,cls:5,width:7,role:'main'});
+ // Each lane runs from the street at the foot up to the green, or, every other one,
+ // only up across the next turn where there is one above it: the turns close in toward
+ // the top, and the lane the street ends on goes on up to the green.
+ const reach=[];
+ for(let i=0;i<count;i++){
+  const t=lead+i*step,turnsLeft=(sweep-t)/TAU,last=Math.abs(turnsLeft-Math.round(turnsLeft))<1e-6;
+  const short=i%2===1&&!last&&turnsLeft>=1-1e-9,inner=short?radiusAt(t+TAU)-gap*.4:top-PAST_M;
+  const a=angleAt(t),outer=radiusAt(t)+PAST_M;
+  if(!short)reach.push(a);
+  lines.push({pts:[[Det.cos(a)*inner,Det.sin(a)*inner],[Det.cos(a)*outer,Det.sin(a)*outer]],cls:3,width:4,role:'steps'});
+ }
+ // The green's edge, its corners halfway between the lanes that reach it.
+ const corners=reach.map(a=>(a%TAU+TAU)%TAU).sort((p,q)=>p-q),green=[];
+ corners.forEach((a,k)=>{
+  const next=k+1<corners.length?corners[k+1]:corners[0]+TAU,mid=(a+next)/2,r=top*(.96+rng()*.08);
+  green.push([Det.cos(mid)*r,Det.sin(mid)*r]);
+ });
+ green.push(green[0]);
+ lines.push({pts:green,cls:4,width:6,role:'green-ring'});
+ anchors.push({kind:'green',pt:[0,0],importance:1},{kind:'church',pt:at(sweep-step*.5,radiusAt(sweep)),importance:.85});
+ return {archetype:'hilltop',lines,anchors,axis:start};
+}
+
+/**
  * Approach roads from the world, routed to the most fitting anchor.
  * The old engine joined an approach to the nearest point on any street, which left a
  * T-junction at an arbitrary place with no node there; the planariser now makes the
