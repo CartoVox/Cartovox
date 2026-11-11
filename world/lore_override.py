@@ -28,7 +28,7 @@ from .lore_status import (FIELD_STATUS_KEY, ensure_lore_field_status,
                           field_status, mark_author_fields)
 from .manifest import (
     UnreadableProjectFile, content_revision, preserve_unreadable_json,
-    atomic_write_json, load_json, read_json,
+    atomic_write_json, atomic_write_json_if_changed, load_json, read_json,
 )
 from .windows_safe import replace_file, replacing
 
@@ -747,10 +747,12 @@ def _rewrite_derived_exports(world_dir: str, subs: Dict[str, str],
     canonical_city_labels = []
     transport_path = os.path.join(world_dir, "transport_source.json")
     source = None
+    held_transport_names = None
     if os.path.isfile(transport_path):
         from types import SimpleNamespace
         source = read_json(transport_path)
         validate_transport_source(source)
+        held_transport_names = source.get("names")
         if names is not None and isinstance(names.get("cities"), dict):
             # An unrelated world/realm rename must not rename a city merely
             # because its literal label contains the former world/realm name.
@@ -798,29 +800,40 @@ def _rewrite_derived_exports(world_dir: str, subs: Dict[str, str],
                 # behavior without changing geometry or machine metadata.
                 updated["properties"]["name"] = _replace_text(properties["name"], subs)
 
+    # A file is written only when its words changed. A save that renames
+    # nothing new used to rewrite all of them, and the new file stamps then
+    # made every reader keyed by them (the deposits, world/goods.py) read the
+    # world afresh on each lore save.
     book_path = os.path.join(world_dir, "WORLDBOOK.md")
     if os.path.isfile(book_path):
         with open(book_path, "r", encoding="utf-8") as handle:
             book = handle.read()
-        _atomic_write_text(book_path, _rewrite_literal_route_text(
-            book, subs, literal_names + canonical_city_labels))
-    if source is not None:
+        updated_book = _rewrite_literal_route_text(book, subs, literal_names + canonical_city_labels)
+        if updated_book != book:
+            _atomic_write_text(book_path, updated_book)
+    if source is not None and source.get("names") != held_transport_names:
         atomic_write_json(transport_path, source)
-    if rewritten is not None:
+    vectors_changed = False
+    if rewritten is not None and rewritten != geojson:
         atomic_write_json(geojson_path, rewritten)
+        vectors_changed = True
 
     svg_path = os.path.join(world_dir, "vectors", "world_map.svg")
     if os.path.isfile(svg_path):
         with open(svg_path, "r", encoding="utf-8") as handle:
             source = handle.read()
         escaped = {old: html.escape(new) for old, new in subs.items()}
-        _atomic_write_text(svg_path, _rewrite_literal_route_text(
+        updated_svg = _rewrite_literal_route_text(
             source, escaped, [html.escape(label) for label in
-                              literal_names + canonical_city_labels if label]))
+                              literal_names + canonical_city_labels if label])
+        if updated_svg != source:
+            _atomic_write_text(svg_path, updated_svg)
+            vectors_changed = True
 
     # The downloadable bundle must reflect the updated loose exports too.
     bundle_path = os.path.join(world_dir, "vectors_bundle.zip")
-    if os.path.isfile(svg_path) and os.path.isfile(geojson_path):
+    if (os.path.isfile(svg_path) and os.path.isfile(geojson_path)
+            and (vectors_changed or not os.path.isfile(bundle_path))):
         with replacing(bundle_path) as tmp:
             with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as archive:
                 archive.write(svg_path, os.path.basename(svg_path))
@@ -1338,14 +1351,16 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     # the atlas and the map labels read; it kept the old name.
     from .name_continuity import sync_site_names
     sync_site_names(names)
-    atomic_write_json(lore_path, lore)
+    # Written only when they changed: a save that changed nothing leaves the
+    # files, and every reader keyed by their stamps, as they were.
+    atomic_write_json_if_changed(lore_path, lore)
     summary["lore"] = lore
     summary["names"] = names
     from . import heraldry
     summary["arms"] = heraldry.summary_rows(heraldry.write(world_dir, lore=lore, summary=summary))
     from . import flags
     summary["flags"] = flags.write(world_dir, lore)
-    atomic_write_json(summary_path, summary)
+    atomic_write_json_if_changed(summary_path, summary)
 
     if names != previous_names:
         # Ground evidence includes named worked deposits. Read those after
@@ -1356,13 +1371,16 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
             lore, summary, division.get("realms") or {}, names,
             _planet_radius_km(world_dir), world_dir=world_dir)
         apply_markets(lore, ov.get("markets"), names)
-        atomic_write_json(lore_path, lore)
-        atomic_write_json(summary_path, summary)
+        atomic_write_json_if_changed(lore_path, lore)
+        atomic_write_json_if_changed(summary_path, summary)
 
     # A city plan carries its city's, realm's and people's names in ink. When
     # a rename touches any of them the sheets are drawn again from the same
     # seed and ground, so the plan and the page never disagree.
-    if (subs or refresh_city_plans) and summary.get("city_plans"):
+    # Drawn from the name registry and the realms (render_saved_city_plans);
+    # when neither moved since the last save, the sheets already carry them.
+    plans_inked = names != previous_names or lore.get("realms") != current_lore.get("realms")
+    if ((subs and plans_inked) or refresh_city_plans) and summary.get("city_plans"):
         try:
             from .city_plans import render_saved_city_plans
             summary["city_plans"] = render_saved_city_plans(world_dir)["city_plans"]
@@ -1386,7 +1404,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
             int((load_manifest(world_dir) or {}).get("seed") or 0),
             **({'canonical_names': names} if reconciled else {}))
         summary["name_registry"] = registry
-        atomic_write_json(summary_path, summary)
+        atomic_write_json_if_changed(summary_path, summary)
     except Exception as e:
         if strict: raise RuntimeError("Name transfer stopped: name registry rebuild failed") from e
         _missed("the name registry was not rebuilt", e)

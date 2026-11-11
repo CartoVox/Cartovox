@@ -25,6 +25,7 @@ import math
 import os
 import re
 import hashlib
+import io
 import shutil
 import tempfile
 import threading
@@ -422,6 +423,42 @@ def atomic_write_json(path: str, data: Any, *, compact: bool = False) -> None:
         except OSError:
             pass
         raise
+
+
+def atomic_write_json_if_changed(path: str, data: Any) -> bool:
+    """:func:`atomic_write_json`, unless the file already holds exactly that.
+
+    A save that changed nothing in a large document (a lore save over the
+    world summary and lore) used to write it again, and the new file stamp
+    then sent every reader keyed by it back to the disk. Returns whether
+    the file was written.
+    """
+    buffer = io.StringIO()
+    write_json(buffer, data)
+    buffer.write("\n")
+    text = buffer.getvalue()
+    try:
+        if read_text(path) == text:
+            return False
+    except (OSError, UnicodeDecodeError):
+        pass
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=parent)
+    try:
+        # Opened as atomic_write_json opens it, so the bytes are the same.
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        replace_file(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return True
 
 
 #: Characters decoded per read by :func:`read_text`. Decoding a file of
