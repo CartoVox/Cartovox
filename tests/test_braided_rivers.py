@@ -177,3 +177,16 @@ def test_the_hex_map_draws_a_braided_reach_between_gravel_bars(hex_world):  # no
     # The bar's pale gravel is also the colour of a painted castle's walls
     # and of the paper at the sheet's edge, so count only what the braid adds.
     assert int((bare(after) & ~bare(before)).sum()) > 30
+
+
+def test_a_bed_fines_downstream_with_its_slope():
+    """A reach's grain is what its bankfull flood keeps just moving, D50 =
+    h S / (1.65 tau*), within its class (packet
+    docs/scientific-evidence/terrain-limits-2026-11-10)."""
+    # The lower Mississippi: 15 m deep at 5e-5, a 0.24 mm sand bed.
+    assert abs(H.bed_grain_m(5e-5, 15.0, "sand") * 1000 - 0.239) < 0.01
+    # A gravel bed fines as its slope eases, and stops at the class's bounds.
+    steep, gentle = H.bed_grain_m(0.01, 2.0, "gravel"), H.bed_grain_m(0.002, 2.0, "gravel")
+    assert 0.256 >= steep > gentle >= H.BED_D50_M["gravel"]
+    assert H.bed_grain_m(1e-7, 1.0, "gravel") == H.BED_D50_M["gravel"]
+    assert H.bed_grain_m(0.05, 10.0, "sand") == 0.002

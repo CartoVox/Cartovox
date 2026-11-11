@@ -190,6 +190,15 @@ BED_WIDTH_COEFFICIENT = {"gravel": 3.0, "sand": 4.7}
 #: is the gravel-sand transition.
 GRAVEL_BANKFULL_SHIELDS = 1.2 * 0.047
 SUBMERGED_SPECIFIC_GRAVITY = 1.65
+#: A reach's own grain (``bed_grain_m``): a river's bed is the grain its
+#: bankfull flood keeps just moving, D50 = h S / (1.65 tau*), with tau* the
+#: bankfull Shields stress of its class: 1.2 x 0.047 on gravel (Parker 1978),
+#: about 1.9 on sand, whose beds stay in motion (Wilkerson & Parker 2011). As
+#: the slope eases downstream the grain fines: cobbles in the hills to fine
+#: gravel at the gravel-sand transition, then sand from coarse to fine (the
+#: lower Mississippi's 0.2-0.3 mm). Bounded to the class.
+SAND_BANKFULL_SHIELDS = 1.9
+BED_GRAIN_RANGE_M = {"gravel": (BED_D50_M["gravel"], 0.256), "sand": (0.0001, 0.002)}
 #: A catchment with less relief above the reach than this has no slope steep
 #: enough to shed gravel into its channels (Sklar et al. 2017): its bed is the
 #: sand and silt the ground weathers to.
@@ -237,9 +246,23 @@ def channel_bed(gradient, bankfull_depth_m, relief_above_m):
     return "gravel" if shields >= GRAVEL_BANKFULL_SHIELDS else "sand"
 
 
+def bed_grain_m(gradient, bankfull_depth_m, bed):
+    """The reach's bed grain, D50 in metres: what its bankfull flood keeps
+    just moving on its class's bed, within that class's range."""
+    shields = GRAVEL_BANKFULL_SHIELDS if bed == "gravel" else SAND_BANKFULL_SHIELDS
+    low, high = BED_GRAIN_RANGE_M[bed]
+    grain = (max(float(bankfull_depth_m), 0.0) * max(float(gradient), 0.0)
+             / (SUBMERGED_SPECIFIC_GRAVITY * shields))
+    return float(min(max(grain, low), high))
+
+
 def braiding_gradient(bankfull_m3s, bed="gravel"):
     """The least channel gradient at which a reach of this bankfull flow
-    braids on its bed (van den Berg 1995)."""
+    braids on its bed (van den Berg 1995). It reads the class's reference
+    grain, not the reach's own (``bed_grain_m``): the grid's cell-scale
+    gradients are gentler than a reach's own, and the reference grain is what
+    the braided share was measured against (packet
+    docs/scientific-evidence/terrain-limits-2026-11-10)."""
     power = 9.81 / BED_WIDTH_COEFFICIENT[bed]
     return (0.9 * BED_D50_M[bed] ** 0.42
             / (power * math.sqrt(max(float(bankfull_m3s), 0.01))))
@@ -1691,6 +1714,7 @@ class Hydrology:
             depth_m = float(np.clip(0.42 * bankfull ** 0.30, 0.18, 45.0))
             bed = channel_bed(gradient, depth_m,
                               float(np.max(ground_top[flow])) - float(routing[sample[-1]]))
+            grain = bed_grain_m(gradient, depth_m, bed)
 
             if slope > 0.010 or confinement > 0.78:
                 morphology = "confined"
@@ -1741,6 +1765,7 @@ class Hydrology:
                 "sediment_concentration_kg_m3": concentration,
                 "channel_gradient": gradient,
                 "bed": bed,
+                "bed_d50_mm": round(grain * 1000.0, 3),
                 "bank_cohesion": cohesion,
                 "morphology": morphology,
                 "sinuosity_target": sinuosity,

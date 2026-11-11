@@ -203,6 +203,9 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                     reach.get("bankfull_width_m", 0.0)), 3),
                 "bankfull_depth_m": round(float(
                     reach.get("bankfull_depth_m", 0.0)), 3),
+                # The bed: sand or gravel, and its own grain (world/hydrology.py).
+                "bed": str(reach.get("bed", "gravel")),
+                "bed_d50_mm": round(float(reach.get("bed_d50_mm", 0.0)), 3),
                 "floodplain_width_km": round(float(
                     reach.get("floodplain_width_km", 0.0)), 3),
                 "upstream_reaches": [int(value) for value in
