@@ -37,7 +37,23 @@
     return `${count} ${spec.unit} per cell`;
   }
   const templates={blank:'Scene paper',hall:'Keep interior',camp:'Woodland encounter',village:'Village square'};
-  function layout(id,defaults){
+  /* The layouts are drawn on a wide 2:1 sheet (1000 x 500 units). On other
+     proportions the drawing keeps its own shape: it is scaled to fill as
+     much of the canvas as it can and, on an upright canvas, turned a quarter
+     so the long side runs down it. Sizes are fractions of the sheet's width,
+     so they scale with the drawing; line shapes ride on their object. */
+  function fit(objects,aspect=2){
+    const height=1000/aspect,flat=Math.min(1,height/500),turned=Math.min(2,height/1000);
+    const turn=turned>flat,scale=turn?turned:flat;
+    return objects.map(item=>{
+      let dx=item.x*10-500,dy=item.y*5-250;
+      if(turn)[dx,dy]=[-dy,dx];
+      const angle=turn?((Number(item.angle)||0)+90+180)%360-180:Number(item.angle)||0;
+      return {...item,x:Math.round((500+dx*scale)/10*100)/100,y:Math.round((height/2+dy*scale)/height*10000)/100,
+        size:Math.min(100,Math.round(item.size*scale*100)/100),angle};
+    });
+  }
+  function layout(id,defaults,aspect=2){
     if(!Object.hasOwn(templates,id))throw Error('Unknown scene layout.');
     const objects=[];
     function add(kind,x,y,size,other={}){objects.push({...JSON.parse(JSON.stringify(defaults)),id:crypto.randomUUID(),kind,name:kind[0].toUpperCase()+kind.slice(1),x,y,size,...other});}
@@ -64,15 +80,22 @@
       for(const [x,y]of [[25,26],[45,24],[69,24],[22,74],[46,78],[76,70]])add('house',x,y,9,{fill:'#c5a776',shadow:.4});
       add('ellipse',50,50,4,{fill:'#81aab0',width:4,name:'Town well'});
     }
-    return objects;
+    return fit(objects,aspect);
   }
   /* A battle map read from the scene's linked world place
      (world/battle_ground.py, GET /api/scenes/<id>/ground): the server lays
      the objects out; each takes the editor's defaults under its own fields. */
-  function fromGround(ground,defaults){
+  function fromGround(ground,defaults,aspect=2){
     if(!ground||!Array.isArray(ground.objects))throw Error('The linked place could not be read.');
-    return ground.objects.map(item=>({...JSON.parse(JSON.stringify(defaults)),id:crypto.randomUUID(),
-      name:item.kind[0].toUpperCase()+item.kind.slice(1).replaceAll('_',' '),...item}));
+    // A road or ridge laid down the whole sheet still reaches both edges of
+    // an upright canvas: its line is stretched along its own length.
+    const height=1000/aspect;
+    return ground.objects.map(item=>{
+      const along=item.kind==='path'&&item.size>=100&&Math.abs(Math.abs(Number(item.angle)||0)-90)<1e-6;
+      return {...JSON.parse(JSON.stringify(defaults)),id:crypto.randomUUID(),
+        name:item.kind[0].toUpperCase()+item.kind.slice(1).replaceAll('_',' '),...item,
+        ...(along&&height>1000?{aspect:Math.min(4,height/1000)}:{})};
+    });
   }
-  return {validate,templates,layout,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases)};
+  return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases)};
 }));

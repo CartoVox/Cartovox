@@ -137,3 +137,32 @@ def test_a_local_scene_carries_map_furniture_measured_in_its_own_grid(world, tmp
     assert 'squares' in words
     with pytest.raises(ValueError, match='geographic layers'):
         rs.plan(world, layers=['scene', 'legend'], appearance=appearance)
+
+
+def test_starting_layouts_keep_their_shape_on_every_canvas():
+    """The keep's walls enclose its beds and its door on a square or upright
+    canvas as on the wide sheet they were drawn on."""
+    node=shutil.which('node')
+    if not node:pytest.skip('node required')
+    web=Path(__file__).resolve().parents[1]/'web'
+    script='''const assert=require('node:assert/strict'),path=require('node:path');
+      globalThis.crypto??=require('node:crypto');
+      const scenes=require(path.join(process.argv[1],'render-scenes.js'));
+      const defaults=JSON.parse(process.argv[2]);
+      for(const [canvas,ratio] of [['wide',2],['square',1],['portrait',2/3],['tall',.5]]){
+        const height=1000/ratio,items=scenes.layout('hall',defaults,ratio);
+        const walls=items.find(o=>o.name==='Outer walls'),bed=items.find(o=>o.name==='Bed');
+        const sheet=o=>({x:o.x*10,y:o.y*height/100});
+        const turned=Math.abs(Math.abs(walls.angle)-90)<1e-9;
+        const half={x:walls.size*5*(turned?1:walls.aspect),y:walls.size*5*(turned?walls.aspect:1)};
+        const w=sheet(walls),b=sheet(bed);
+        assert.ok(Math.abs(b.x-w.x)<half.x&&Math.abs(b.y-w.y)<half.y,canvas+': the bed lies inside the walls');
+        assert.ok(w.x-half.x>=-1e-6&&w.x+half.x<=1000+1e-6&&w.y-half.y>=-1e-6&&w.y+half.y<=height+1e-6,canvas+': the walls stay on the canvas');
+        assert.equal(turned,ratio<1,canvas+': upright canvases turn the keep');
+      }
+      const road={kind:'path',x:50,y:50,size:100,angle:90,points:[[-1,0],[1,0]]};
+      assert.equal(scenes.fromGround({objects:[road]},defaults,.5)[0].aspect,2);
+      assert.equal(scenes.fromGround({objects:[road]},defaults,2)[0].aspect,defaults.aspect);
+    '''
+    from world import map_objects
+    subprocess.run([node,'-e',script,str(web),json.dumps(map_objects.DEFAULT)],check=True,capture_output=True,text=True)

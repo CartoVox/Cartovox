@@ -3786,7 +3786,7 @@
       const response = await request(`/api/scenes/${scene}/ground${season ? '?season=' + encodeURIComponent(season) : ''}`);
       const ground = await response.json();
       if (!response.ok) throw Error(ground.error || say('The linked place could not be read.'));
-      return {ground, objects: sceneTools.fromGround(ground, studio.catalog.object_defaults),
+      return {ground, objects: sceneTools.fromGround(ground, studio.catalog.object_defaults, sceneTools.aspect(studio.appearance.scene || {})),
         said: say('Laid out from {place}: {reading}.', {place: ground.place,
           reading: ground.reading.map(row => say(row.key, row.values)).join(', ')})};
     }
@@ -3798,7 +3798,7 @@
         if (template === 'place') {
           place = await placeLayout();
           layout = place.objects;
-        } else layout = sceneTools.layout(template, studio.catalog.object_defaults);
+        } else layout = sceneTools.layout(template, studio.catalog.object_defaults, sceneTools.aspect(studio.appearance.scene || {}));
       } catch (error) {
         message(error.message);
         return;
