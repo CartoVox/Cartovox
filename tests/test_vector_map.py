@@ -491,6 +491,13 @@ def test_the_key_names_the_symbols_on_and_the_scale_bar_is_true_at_the_equator(w
     assert bare.height_pt < document.height_pt
 
 
+@pytest.mark.parametrize("size, width_mm", [("letter", 279.4), ("tabloid", 431.8),
+                                            ("poster-24", 609.6), ("poster-36", 914.4)])
+def test_us_paper_and_poster_widths(size, width_mm):
+    assert vm.clean_options(size=size)["size"] == size
+    assert vm.PAPER_MM[size] == width_mm
+
+
 def test_every_pin_icon_flattens_inside_its_box():
     from world.pin_icons import ICONS
     from world.svg_path import polylines

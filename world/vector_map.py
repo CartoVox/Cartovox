@@ -50,7 +50,10 @@ LAND_MODES = ("bands", "biomes", "flat")
 DEFAULT_LAND = "bands"
 #: Paper long edges in millimetres; the sheet is that wide and as tall as the
 #: projection needs, so a Robinson world is not stretched to fill an A-sheet.
-PAPER_MM = {"a4": 297.0, "a3": 420.0, "a2": 594.0, "a1": 841.0, "a0": 1189.0}
+#: The sheet's width by paper: ISO, and the US sizes a print shop in North
+#: America stocks (Letter and Tabloid landscape, 24 and 36 inch posters).
+PAPER_MM = {"a4": 297.0, "a3": 420.0, "a2": 594.0, "a1": 841.0, "a0": 1189.0,
+            "letter": 279.4, "tabloid": 431.8, "poster-24": 609.6, "poster-36": 914.4}
 DEFAULT_SIZE = "a3"
 PT_PER_MM = 72.0 / 25.4
 #: Projections whose interruptions a vector path cannot follow here.
@@ -706,7 +709,8 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
         raise ValueError("Land is filled with elevation bands, biomes or one flat colour.")
     size = str(size or DEFAULT_SIZE).strip().lower()
     if size not in PAPER_MM:
-        raise ValueError("The sheet is sized to A4, A3, A2, A1 or A0 paper.")
+        raise ValueError("The sheet is sized to A4, A3, A2, A1 or A0 paper, US Letter, "
+                         "US Tabloid, or a 24 or 36 inch poster.")
     if layers is None or layers == "" or layers == []:
         chosen = list(DEFAULT_LAYERS)
     else:

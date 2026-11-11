@@ -61,7 +61,8 @@ def clean_options(*, fmt: Any = "png", size: Any = None, land: Any = None, hexes
     else:
         size = str(size or vm.DEFAULT_SIZE).strip().lower()
         if size not in vm.PAPER_MM:
-            raise ValueError("The sheet is sized to A4, A3, A2, A1 or A0 paper.")
+            raise ValueError("The sheet is sized to A4, A3, A2, A1 or A0 paper, US Letter, "
+                             "US Tabloid, or a 24 or 36 inch poster.")
     land = str(land or "picture").strip().lower()
     if land not in LAND_MODES:
         raise ValueError("Land is the map on screen, elevation bands, biomes or one flat colour.")
