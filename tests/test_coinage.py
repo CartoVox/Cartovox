@@ -57,3 +57,17 @@ def test_a_price_list_prices_every_priced_good_and_a_travellers_costs(world):
     assert coinage.price_list_csv(sheet).splitlines()[0].startswith("kind,item,price")
     with pytest.raises(LookupError):
         coinage.price_list(folder, "market_nowhere")
+
+
+def test_coins_and_a_travellers_costs_are_said_in_the_readers_language(world):
+    from tests.test_server_text_languages import catalog
+    from world.ui_text import keys, say, sidecars
+    folder, lore = world
+    sheet = coinage.price_list(folder, lore["markets"][0]["id"])
+    answer = sidecars(sheet)
+    assert all(coin["i18n"]["describe"] for coin in answer["coinage"]["coins"])
+    assert keys(answer) <= catalog()
+    assert all(row["i18n"]["what"] for row in answer["costs"])
+    meal = next(row for row in sheet["costs"] if row["id"] == "meal")
+    assert meal["what"] == "a hot meal at an inn" and say(meal["what"], "de") == "eine warme Mahlzeit im Gasthaus"
+    assert say(sheet["caveat"], "es").startswith("Una escala para escribir")

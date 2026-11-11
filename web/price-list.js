@@ -13,6 +13,8 @@
   'use strict';
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  // Text the server sends with its message beside it (world/ui_text.py).
+  const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
@@ -64,7 +66,7 @@
 
   function render() {
     const body = node('price-list-body');
-    const sheet = view?.sheet;
+    const sheet = view?.sheet && sayAll(view.sheet);
     if (!body || !sheet) return;
     const purse = sheet.coinage;
     const coin = row => `<tr><th scope="row">${escape(row.name)}</th><td>${escape(row.describe)}</td>

@@ -23,6 +23,8 @@ import os
 import random
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from .ui_text import Text
+
 #: Metals a realm can strike, best first, with the coin's place in the purse.
 COIN_METALS: Tuple[Tuple[str, Tuple[str, ...], str], ...] = (
     ("gold", ("gold", "bullion"), "high"),
@@ -51,8 +53,9 @@ COSTS: Tuple[Tuple[str, str, float, Optional[str]], ...] = (
 #: Passage by ship, per hundred road-equivalent kilometres, as a share of a cartload of grain.
 PASSAGE_PER_100KM = 1 / 30
 
-CAVEAT = ("An authoring scale: coins struck from the realm's own metals and prices read from the markets "
-          "model's relative index, not a modelled money supply or economy.")
+# Said in the reader's language in the price list (world/ui_text.py).
+CAVEAT = Text("An authoring scale: coins struck from the realm's own metals and prices read from the markets "
+              "model's relative index, not a modelled money supply or economy.")
 
 
 def _read(world_dir: str, name: str) -> Dict[str, Any]:
@@ -137,12 +140,13 @@ def coinage(world_dir: str, realm_id: str, *, summary: Optional[Mapping[str, Any
 
 
 def _describe(row: Mapping[str, Any]) -> str:
-    metal = row["metal"]
+    metal = Text(row["metal"])
     if row["rank"] == "fraction":
-        return f"a clipped half or quarter of the {metal} coin, for change"
+        return Text("a clipped half or quarter of the {metal} coin, for change", metal=metal)
     if row.get("bought"):
-        return f"{metal} bought in from other realms" + (", and dear" if row.get("dear") else "")
-    return f"{metal} from the realm's own workings"
+        return (Text("{metal} bought in from other realms, and dear", metal=metal) if row.get("dear")
+                else Text("{metal} bought in from other realms", metal=metal))
+    return Text("{metal} from the realm's own workings", metal=metal)
 
 
 def _author_currency(world_dir: str, lore: Mapping[str, Any]) -> Dict[str, Any]:
@@ -220,7 +224,7 @@ def price_list(world_dir: str, market_id: str) -> Dict[str, Any]:
             continue
         index = float(own) if own is not None else grain
         amount = index * cart * share
-        costs.append({"id": key, "what": what, "amount": round(amount), "price": in_coins(amount, coins)})
+        costs.append({"id": key, "what": Text(what), "amount": round(amount), "price": in_coins(amount, coins)})
     if market.get("port"):
         ports = {str(row.get("settlement")): row for row in lore.get("markets") or []
                  if isinstance(row, Mapping) and row.get("port")}
@@ -230,14 +234,14 @@ def price_list(world_dir: str, market_id: str) -> Dict[str, Any]:
             if not other or other is market or not isinstance(way, Mapping) or not way.get("cost_km"):
                 continue
             amount = grain * cart * PASSAGE_PER_100KM * float(way["cost_km"]) / 100.0
-            costs.append({"id": f"passage:{seat}", "what": f"passage by ship to {other.get('name')}",
+            costs.append({"id": f"passage:{seat}", "what": Text("passage by ship to {place}", place=other.get("name")),
                           "amount": round(amount), "price": in_coins(amount, coins),
                           "distance_km": way.get("distance_km")})
     return {"schema_version": 1, "market": {"id": market.get("id"), "name": market.get("name"),
                                             "tier": market.get("tier"), "port": bool(market.get("port"))},
             "coinage": purse, "goods": goods, "costs": costs,
-            "basis": f"A cartload of grain where it grew is {in_coins(cart, coins)}; every good is priced "
-                     "by the cartload at this market, carried along its recorded routes.",
+            "basis": Text("A cartload of grain where it grew is {price}; every good is priced by the cartload "
+                          "at this market, carried along its recorded routes.", price=in_coins(cart, coins)),
             "caveat": CAVEAT}
 
 

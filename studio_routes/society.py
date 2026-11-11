@@ -117,7 +117,8 @@ def get_price_list(_world_id: str, world_dir: str, query: Query,
     """A market's goods and a traveller's costs in its realm's own coins."""
     from world.coinage import price_list
     try:
-        return JsonResponse(price_list(world_dir, _market(query)))
+        from world.ui_text import sidecars
+        return JsonResponse(sidecars(price_list(world_dir, _market(query))))
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
 
@@ -149,7 +150,8 @@ def get_coinage(_world_id: str, world_dir: str, query: Query,
         summary, lore = _world(world_dir)
         realm = (query_value(query, "realm", "") or "").strip()
         ids = [realm] if realm else [str(row.get("id")) for row in lore.get("realms") or [] if row.get("id")]
-        return JsonResponse({"realms": [coinage(world_dir, rid, summary=summary, lore=lore) for rid in ids]})
+        from world.ui_text import sidecars
+        return JsonResponse(sidecars({"realms": [coinage(world_dir, rid, summary=summary, lore=lore) for rid in ids]}))
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
 
