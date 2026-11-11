@@ -42,7 +42,13 @@ from . import continent_labels
 #: Bumped whenever the features or their placement change.
 #: 2: placed round the date line (continent_labels.place ``wrap``).
 #: 3: the high ranges' summits, by name and, if asked, height.
-VERSION = 3
+#: 4: type sized by rank within each kind (``_rank_sizes``).
+VERSION = 4
+#: Kinds whose type is sized by rank, and the largest's and the least's
+#: share of their kind's size (continent_labels.STYLES).
+RANKED_SIZE_KINDS = frozenset(("ocean", "sea", "bay", "continent", "range", "river", "lake",
+                               "desert", "peak"))
+RANK_SIZE_RANGE = (1.2, 0.9)
 #: How a summit's height is written after its name, by unit system.
 HEIGHT_UNITS = {"metric": (1.0, "m"), "imperial": (3.28083989501312, "ft")}
 #: Every saved file the names are read from.
@@ -287,6 +293,22 @@ def world_features(world_dir: str, heights: Optional[str] = None
     return out, land
 
 
+def _rank_sizes(candidates: List[Dict[str, Any]]) -> None:
+    """Type sized by importance within each kind, as an atlas sets it: the
+    largest ocean, river or range a fifth larger than its kind's type, the
+    least a tenth smaller, the rest between by rank (half-pixel steps)."""
+    counts: Dict[str, int] = {}
+    for candidate in candidates:
+        counts[candidate["kind"]] = counts.get(candidate["kind"], 0) + 1
+    for candidate in candidates:
+        if candidate["kind"] not in RANKED_SIZE_KINDS:
+            continue
+        spread = max(counts[candidate["kind"]] - 1, 1)
+        share = min(max(int(candidate["rank"]) - 1, 0), spread) / spread
+        size = float(candidate["size"]) * (RANK_SIZE_RANGE[0] - (RANK_SIZE_RANGE[0] - RANK_SIZE_RANGE[1]) * share)
+        candidate["size"] = round(size * 2.0) / 2.0
+
+
 def clean_heights(value: Any) -> Optional[str]:
     """The unit system a request asks summit heights in, or None for none."""
     text = str(value or "").strip().lower()
@@ -318,6 +340,7 @@ def placed_names(world_dir: str, heights: Optional[str] = None) -> Dict[str, Any
     for candidate in candidates:
         if candidate["kind"] == "peak":
             candidate["priority"] = round(before_ranges + candidate["priority"] / 100.0, 3)
+    _rank_sizes(candidates)
     candidates.sort(key=lambda c: (-c["priority"], c["id"]))
     # The world is round: names either side of the date line are placed
     # as neighbours, and none is set over the map's seam.

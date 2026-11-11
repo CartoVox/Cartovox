@@ -152,3 +152,16 @@ def test_an_ocean_on_the_date_line_is_named_clear_of_the_seam(tmp_path):
                 for turn in (-across, 0.0, across):
                     moved = (b[0] + turn, b[1], b[2] + turn, b[3])
                     assert not continent_labels.boxes_overlap(a, moved)
+
+
+def test_names_are_sized_by_rank_within_their_kind():
+    """The largest of a kind is set a fifth larger than its kind's type, the
+    least a tenth smaller; kinds not ranked keep their size."""
+    base = continent_labels.STYLES["river"][1]
+    rows = [{"kind": "river", "rank": rank, "size": base} for rank in (1, 2, 3)]
+    rows.append({"kind": "strait", "rank": 1, "size": 10})
+    world_labels._rank_sizes(rows)
+    assert [row["size"] for row in rows[:3]] == [round(base * 1.2 * 2) / 2,
+                                                 round(base * 1.05 * 2) / 2,
+                                                 round(base * 0.9 * 2) / 2]
+    assert rows[3]["size"] == 10
