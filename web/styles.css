@@ -12368,7 +12368,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .modal-body:has(> .generation-preview:not(.hidden)) {
   display: flex; flex-direction: column;
 }
-.modal-body:has(> .generation-preview:not(.hidden)) > * { flex-shrink: 0; }
+/* No `:has()` on this one: a `:has(...) > *` rule makes Chromium restyle
+   every :has() subtree on each change (tests/test_css_has_invalidation.py).
+   flex-shrink does nothing while the body is a plain block. */
+#generation-modal .modal-body > * { flex-shrink: 0; }
 .modal-body:has(> .generation-preview:not(.hidden)) > .log-terminal {
   flex: 1 1 300px; height: auto; min-height: 140px;
 }
