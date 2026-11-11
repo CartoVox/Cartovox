@@ -291,6 +291,9 @@ This note grows as the work lands.
 - A region world's Library card now shows its region in relief, as the map
   opens, with its valleys, coasts and shading, instead of a natural-colour
   picture whose snow and forest showed as blocks.
+- The Rules of the world in Advanced settings now say which rules differ
+  from Earth's, and a new "Back to Earth's rules" button puts them all back
+  in one step that Undo can reverse.
 
 ## Imported and drawn worlds
 
@@ -501,6 +504,45 @@ This note grows as the work lands.
 - An edit that closes a small bay off from the sea, or opens a hollow to it,
   now rebuilds the whole world, and the review says why; before, such an
   edit could fail its rebuild near the coast.
+- The Erosion Lab now starts from your world's own erosion settings rather
+  than the defaults, shows the world's value beside any slider you move, and
+  keeps Apply off until something has changed. Apply names the change, says
+  how long the rebuild takes and asks first, then follows the rebuild in the
+  build window like the Climate and Coast Labs. "Run the bench" is now
+  "Preview erosion", and the lab's wording is plainer and translated.
+- An Erosion Lab preview now draws the ground before beside the ground
+  after, can play the rounds of erosion one by one as a short time-lapse,
+  and shows a picture of where the rounds cut and built up.
+- The Climate Lab now shows Earth's value beside each setting it can change
+  (tilt, day length, air pressure, sunlight, orbit) with one plain sentence
+  of what the setting does, keeps your world's own value in view, and ends a
+  comparison by setting the new average temperature against Earth's. Ice
+  cover reads as a share of the globe, temperatures are rounded to one
+  decimal, and the lab explains why a temperature change moves the rain
+  about without changing its total.
+- The Tectonics overview now says in plain words how the plates were made
+  and explains each kind of plate boundary on your world (continents
+  colliding, sea floor sinking under land, a continent pulling apart and
+  more) with what it builds and a real example from Earth, with speeds set
+  against Earth's few centimetres a year. The model's own terms are kept
+  under Model details.
+- Explaining the climate of a place on land now ends with "What would change
+  this place": pick wetter, drier, warmer or colder to see what would do it
+  there, such as lowering the range upwind (with roughly how much rain it
+  takes), bringing water closer upwind, raising or lowering the ground, or
+  turning the whole planet's rain or warmth, each with a button that opens
+  the tool.
+- Findings in the Planet Advisor and the world's Simulation health now lead
+  with plain words, such as "Some rivers zigzag back and forth" or "Some
+  biomes are scattered as single specks", with the technical title kept
+  underneath. The Advisor's verdicts and counts are now translated.
+- The Climate Lab can now compare a different year length, and when a change
+  such as tilt or year length mostly moves the seasons it says so rather
+  than leaving the yearly maps looking unchanged. The Coast Lab sets its
+  coast roughness beside real coasts on Earth.
+- Explaining the climate of a place now opens with two plain sentences, such
+  as "5 °C colder than the average for its latitude, most of all because of
+  its height", before the detailed figures.
 
 ## Render Studio
 
