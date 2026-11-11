@@ -46,6 +46,13 @@
     if (match) return t('Held by {name}', {name: match[1] === 'no one' ? t('no one') : match[1]});
     return text;
   };
+  /* Where the token the day is read for stands. The party's own token
+     says "the party" in the sentence, not "Where The party stands". */
+  const whereStands = name => {
+    const text = String(name ?? '');
+    return !text || text === 'The party' ? t('Where the party stands')
+      : t('Where {name} stands', {name: shownName(text)});
+  };
   /* A saved force's quality as read (world/force_quality.py), in the reader's language. */
   const qualityText = quality => say(quality.i18n?.text, quality.text);
   const qualityNote = quality => say(quality.i18n?.note, quality.note);
@@ -416,7 +423,7 @@
       if (session.end_day === null && today.data && today.key === todayKey(current)) {
         const data = today.data;
         lines.push(`## ${t('Today')}`, '', data.clock_label || current.clock_label || '');
-        if (data.weather) lines.push('', `${t('Where {name} stands', {name: shownName(data.place?.name || '') || t('The party')})}: ${weatherLine(data.weather)}.`);
+        if (data.weather) lines.push('', `${whereStands(data.place?.name)}: ${weatherLine(data.weather)}.`);
         if (data.festivals?.length) lines.push('', t('Festival today: {names}', {names: data.festivals.join(', ')}));
         for (const row of data.festivals_ahead || []) lines.push(`- ${t('{name} in {count} days', {name: row.name, count: row.in_days})}`);
         lines.push('');
@@ -676,8 +683,7 @@
         if (author && data.note) parts.push(`<p class="side-note" data-keep-note>${escapeHtml(t(data.note))}</p>`);
         return parts.join('');
       }
-      const name = shownName(data.place?.name || '') || t('The party');
-      parts.push(`<p><strong>${escapeHtml(t('Where {name} stands', {name}))}:</strong> ${escapeHtml(weatherLine(data.weather))}</p>`);
+      parts.push(`<p><strong>${escapeHtml(whereStands(data.place?.name))}:</strong> ${escapeHtml(weatherLine(data.weather))}</p>`);
       for (const storm of data.weather.storms || []) {
         parts.push(`<p class="campaign-today-warning">${escapeHtml(t('Storm warning: {name}, {distance} km away, winds of {speed} m/s.', {
           name: storm.name || t(storm.kind === 'frontal' ? 'a storm front' : storm.kind), distance: storm.distance_km, speed: storm.wind}))}</p>`);

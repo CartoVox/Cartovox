@@ -34,7 +34,7 @@ def test_the_clock_reads_in_a_cultures_calendar_with_the_partys_weather(atlas_pa
     status(page, 'Token placed.')
     page.locator('#campaign-tokens [data-token-field="kind"]').select_option('party')
     status(page, 'Saved.')
-    expect(page.locator('#campaign-today')).to_contain_text('Where The party stands')
+    expect(page.locator('#campaign-today')).to_contain_text('Where the party stands')
 
     # The clock read in the first culture's calendar.
     calendar = page.locator('#campaign-calendar')
