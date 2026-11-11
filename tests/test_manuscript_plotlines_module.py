@@ -112,3 +112,15 @@ def test_the_timeline_orders_scenes_in_story_time_and_marks_what_is_told_later()
         {'year': None, 'kind': 'day', 'scenes': [['Two', 's2', False]]},
         {'year': None, 'kind': 'undated', 'scenes': [['One', 's1', None]]},
     ]
+
+
+def test_a_collection_filters_the_plotlines_grid_and_the_timeline():
+    # The Outline's collection keeps Mara's scenes; each keeps its index.
+    result = run('const keep=(scene, chapter)=>scene.pov==="Mara" && chapter.file==="First";'
+                 'const grid=plot.model([{file:"First", scenes:' + json.dumps(SCENES) + '}], {}, keep);'
+                 'const line=plot.timeline([{file:"First", scenes:' + json.dumps(SCENES) + '}], keep);'
+                 'process.stdout.write(JSON.stringify({visible: grid.visible, total: grid.total,'
+                 'indices: grid.columns[0].scenes.map(s => s.index),'
+                 'line: line.groups.flatMap(g => g.scenes.map(s => [s.id, s.index]))}))')
+    assert (result['visible'], result['total']) == (2, 3) and result['indices'] == [0, 2]
+    assert result['line'] == [['open', 0], ['s2', 2]]

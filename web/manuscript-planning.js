@@ -269,7 +269,8 @@
         for (const key of FILTER_KEYS) filter[key] = '';
       }
       const box = el('manuscript-outline-filters');
-      if (box) box.hidden = !view.outlineOpen || view.outlineMode !== 'chapters';
+      // Chapters, Plotlines and Timeline all show what the filter keeps.
+      if (box) box.hidden = !view.outlineOpen;
       const text = el('manuscript-outline-filter-text');
       if (text && text.value !== filter.text) text.value = filter.text;
       const colour = el('manuscript-outline-filter-colour');

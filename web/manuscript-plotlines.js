@@ -33,14 +33,17 @@
     return true;
   }
 
-  function model(chapters, filters = {}) {
+  /* `keep(scene, chapter)`, when given, is the Outline's own filter or
+     saved collection (manuscript-planning.js): a scene it leaves out is
+     left out here too, and keeps its index in its chapter. */
+  function model(chapters, filters = {}, keep = null) {
     const rows = new Map();
     let total = 0, visible = 0;
     const error = filterError(filters);
     const columns = (chapters || []).map(chapter => {
       const scenes = (chapter.scenes || []).map((scene, index) => ({...scene, index}));
       total += scenes.length;
-      const shown = error ? [] : scenes.filter(scene => matches(scene, filters));
+      const shown = error ? [] : scenes.filter(scene => matches(scene, filters) && (!keep || keep(scene, chapter)));
       visible += shown.length;
       for (const scene of shown) {
         const tags = scene.plotlines?.length ? scene.plotlines : [''];
@@ -62,10 +65,11 @@
      then scenes with only a day; then the undated ones in reading order.
      `early` marks a dated scene the reader meets after one that happens
      later -- a flashback, whether or not the scene card says so. */
-  function timeline(chapters) {
+  function timeline(chapters, keep = null) {
     const scenes = [];
     (chapters || []).forEach((chapter, chapterIndex) => {
       (chapter.scenes || []).forEach((scene, index) => {
+        if (keep && !keep(scene, chapter)) return;
         scenes.push({ ...scene, index, chapter, chapterIndex, order: scenes.length,
           yearValue: number(scene.year), dayValue: number(scene.day), hourValue: number(scene.hour) });
       });
@@ -124,6 +128,11 @@
       return `<div class="ms-plotline-pager" role="group" aria-label="${label}"><button type="button" class="btn btn-ghost btn-sm" data-plotline-page="${name}" data-step="-1"${page === 0 ? ' disabled' : ''}>Previous ${label.toLowerCase()}</button><span>${page * size + 1}–${Math.min(count, (page + 1) * size)} of ${count}</span><button type="button" class="btn btn-ghost btn-sm" data-plotline-page="${name}" data-step="1"${(page + 1) * size >= count ? ' disabled' : ''}>Next ${label.toLowerCase()}</button></div>`;
     }
 
+    // The Outline's filter and collections apply in every mode.
+    function collectionFilter() {
+      return hub.outlineFiltering?.() ? (scene, chapter) => hub.outlineMatches(scene, chapter) : null;
+    }
+
     function resetFilters() {
       for (const field of FIELDS) { filters[field] = ''; const input = control(field); if (input) input.value = ''; }
       columnPage = rowPage = 0;
@@ -138,7 +147,7 @@
       if (!book) { body.innerHTML = '<p class="ms-outline-empty" data-i18n="Open a book to plan its plotlines.">Open a book to plan its plotlines.</p>'; return; }
       const chapters = book.chapters.map(chapter => view.chapter?.chapter === chapter.file
         ? {...chapter, scenes: hub.scenes()} : chapter);
-      const grid = model(chapters, filters);
+      const grid = model(chapters, filters, collectionFilter());
       columnPage = Math.min(columnPage, Math.max(0, Math.ceil(grid.columns.length / PAGE_COLUMNS) - 1));
       rowPage = Math.min(rowPage, Math.max(0, Math.ceil(grid.rows.length / PAGE_ROWS) - 1));
       const columns = grid.columns.slice(columnPage * PAGE_COLUMNS, (columnPage + 1) * PAGE_COLUMNS);
@@ -194,8 +203,13 @@
       if (!book) { body.innerHTML = '<p class="ms-outline-empty" data-i18n="Open a book to outline it.">Open a book to outline it.</p>'; return; }
       const chapters = book.chapters.map(chapter => view.chapter?.chapter === chapter.file
         ? {...chapter, scenes: hub.scenes()} : chapter);
-      const line = timeline(chapters);
+      const keep = collectionFilter();
+      const line = timeline(chapters, keep);
       if (info) info.textContent = `${book.title} · ${line.dated} of ${line.total} scenes dated`;
+      if (!line.total && keep) {
+        body.innerHTML = '<p class="ms-outline-empty" data-i18n="No scenes match these filters. Clear the filters to see the book.">No scenes match these filters. Clear the filters to see the book.</p>';
+        return;
+      }
       if (!line.total) {
         body.innerHTML = '<p class="ms-outline-empty" data-i18n="Add text and scene breaks, then give scenes a year or day in the Plan tab.">Add text and scene breaks, then give scenes a year or day in the Plan tab.</p>';
         return;
