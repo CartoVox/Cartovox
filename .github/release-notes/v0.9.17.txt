@@ -2235,6 +2235,42 @@ This note grows as the work lands.
   settlements and scenes.
 - The tabletop's drop-down lists now show the same arrow as the rest of
   CartoVox.
+- The world now moves with the campaign clock, the same way every time, from
+  its own wars, weather, harvests and bestiary. Realms at war send word of
+  fighting from their border. Storms strike towns, and heatwaves and cold
+  snaps grip whole regions. Each campaign year has its own weather, so the
+  Today card's storms change from year to year. Every market gathers a
+  harvest that a heatwave, a cold snap, a storm or a war can make poor or
+  ruin. Your creatures are seen near the towns in their range, and battles
+  you apply in the battle simulator become news.
+- News travels. A town hears of a distant event only when a courier could
+  carry it there, by land or by sea. Beside the Today card you see what the
+  party's town has heard, how long each piece took to arrive, and the word
+  still on its way. The World map's place card shows what any town has heard
+  by the campaign's day.
+- Players see only what you tell them. Click "Tell the players" on a piece
+  of news to share it. Player mode and the player handout show the news you
+  shared and nothing else.
+- A board card's clock can now be moved by the world. It can tick every 7,
+  14 or 30 days while a realm is at war, or at each bad harvest in a realm,
+  as you advance the clock. Players who see the card never see what moves
+  it.
+- Market prices move with the seasons and with events. Grain is cheapest
+  just after the harvest. Prices climb after a poor or failed harvest. A
+  blockaded port pays more for imported goods, and a realm at war pays more
+  for horses, iron and timber. The Today card names the goods whose prices
+  moved and why, in the realm's own coins. "Download today's price list"
+  saves the whole price list for the current campaign day.
+- Rumours now come from the world as it stands: the news a town has heard,
+  the price of bread, its realm's wars, upcoming feasts, the creatures in
+  the surrounding country and a storm on the way.
+- When you start a session, you get a "Since the last session" summary of
+  what changed: the days that passed, what happened in the world, the news
+  that reached the party, the feasts held, the clocks the world moved, the
+  price of grain and the quests opened or closed.
+- The session sheet adds the news the party's town has heard (marked when
+  you've told the players), its rumours, its market's price changes and the
+  "Since the last session" summary.
 
 ## The living world
 
