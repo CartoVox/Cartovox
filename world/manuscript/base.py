@@ -54,6 +54,13 @@ STYLE_CHOICES: dict[str, tuple[str, ...]] = {
     "cover_position": ("top", "center", "bottom"),
     "cover_align": ("left", "center", "right"),
     "cover_fit": ("cover", "contain"),
+    "opening": ("plain", "drop-cap", "small-caps", "both"),
+    "scene_break": ("stars", "asterism", "fleuron", "dots", "space"),
+}
+# What a scene break prints as, per `scene_break`; "space" is a blank line.
+# web/manuscript-text.js SCENE_BREAK_MARKS is the same table.
+SCENE_BREAK_MARKS: dict[str, str] = {
+    "stars": "* * *", "asterism": "\u2042", "fleuron": "\u2766", "dots": "\u00b7 \u00b7 \u00b7", "space": "",
 }
 STYLE_DEFAULTS: dict[str, Any] = {
     "author": "",
@@ -77,6 +84,7 @@ STYLE_DEFAULTS: dict[str, Any] = {
     "cover_position": "center", "cover_align": "center", "cover_fit": "cover",
     "cover_background": "#183544", "cover_color": "#fff7e6", "cover_shade": 40,
     "cover_title_size": 44,
+    "opening": "plain", "scene_break": "stars",
 }
 MIN_FONT_SIZE, MAX_FONT_SIZE = 13, 26
 DOCX_FIGURE_MAX_PX = 2400

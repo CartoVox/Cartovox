@@ -111,3 +111,40 @@ def test_book_pace_counts_the_days_left_including_today():
     assert none is None
     assert days == [{"date": "2026-12-30", "words": 50}, {"date": "2026-12-31", "words": 0},
                     {"date": "2027-01-01", "words": 300}]
+
+
+# --------------------------------------------------------------------------
+# Chapter openings and scene breaks
+# --------------------------------------------------------------------------
+
+SCENED = ("The road ran north. She walked it alone that night.\n\n"
+          "<!-- atlas:scene id=s2 -->\n\nMorning came grey.\n")
+
+
+def test_openings_and_ornaments_reach_word_html_and_epub(tmp_path):
+    from world.manuscript import set_book_style
+    world = _world(tmp_path)
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown=SCENED)
+    set_book_style(world, "Book", {"opening": "both", "scene_break": "fleuron"})
+    with zipfile.ZipFile(export_book(world, "Book", "docx")["path"]) as bundle:
+        document = bundle.read("word/document.xml").decode("utf-8")
+    assert 'w:dropCap="drop"' in document and ">T</w:t>" in document
+    assert '<w:smallCaps/></w:rPr><w:t xml:space="preserve">he road ran north.' in document
+    assert "❦" in document and "* * *" not in document
+    html = Path(export_book(world, "Book", "html")["path"]).read_text(encoding="utf-8")
+    assert 'class="chapter opening-both"' in html and 'class="first opening"' in html
+    assert '<p class="scene-break">❦</p>' in html and html.count('opening"') == 1
+    with zipfile.ZipFile(export_book(world, "Book", "epub")["path"]) as bundle:
+        chapter = bundle.read("OEBPS/chapter-001.xhtml").decode("utf-8")
+    assert "opening-both" in chapter and "❦" in chapter
+
+
+def test_a_plain_book_keeps_its_stars_and_no_drop_cap(tmp_path):
+    world = _world(tmp_path)
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown=SCENED)
+    with zipfile.ZipFile(export_book(world, "Book", "docx")["path"]) as bundle:
+        document = bundle.read("word/document.xml").decode("utf-8")
+    assert "dropCap" not in document and "smallCaps" not in document
+    assert document.count("* * *") == 1

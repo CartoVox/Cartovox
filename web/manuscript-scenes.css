@@ -10,6 +10,13 @@
 .manuscript-scene-label:hover { color: var(--accent); border-color: var(--line); }
 .manuscript-prose .ProseMirror-selectednode.manuscript-scene-break { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 0; }
 .manuscript-scene-ornament { margin: 1.4em 0; text-align: center; color: var(--ink-3); letter-spacing: 0.4em; }
+.manuscript-scene-ornament.ms-scene-space { margin: 0.7em 0; }
+/* A chapter's opening in Read book and Print/PDF (Style → Chapter opening),
+   the same drop cap and small capitals the HTML and EPUB exports set. */
+.manuscript-read-chapter[data-opening="drop-cap"] .ms-opening::first-letter,
+.manuscript-read-chapter[data-opening="both"] .ms-opening::first-letter { float: left; margin: 0.06em 0.08em 0 0; font-size: 3.4em; line-height: 0.85; }
+.manuscript-read-chapter[data-opening="small-caps"] .ms-opening::first-line,
+.manuscript-read-chapter[data-opening="both"] .ms-opening::first-line { font-variant: small-caps; letter-spacing: 0.04em; }
 
 /* Chapter panel: scene list and the selected scene's details. */
 .manuscript-scenes-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin: 14px 0 6px; }

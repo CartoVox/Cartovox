@@ -14,7 +14,7 @@
   'use strict';
 
   const { wordCount, formatWords, figureSrc, figureEmbeds, styleToCss, printStyles,
-          chapterHeading, withoutTitleHeading, runningText, PAGE_SIZES } = Text;
+          chapterHeading, withoutTitleHeading, runningText, PAGE_SIZES, SCENE_BREAK_MARKS } = Text;
 
   function create(ctx) {
     const { view, editor, ids, hub, deps, el, listen } = ctx;
@@ -101,7 +101,10 @@
           // A marker at the very top starts the chapter; no ornament above it.
           if (!blocks.length) continue;
           const ornament = document.createElement('div'); ornament.className = 'manuscript-scene-ornament';
-          ornament.textContent = '* * *'; blocks.push(ornament); continue;
+          const mark = SCENE_BREAK_MARKS[currentStyle().scene_break] ?? SCENE_BREAK_MARKS.stars;
+          ornament.textContent = mark || '\u00a0';
+          if (!mark) ornament.classList.add('ms-scene-space');
+          blocks.push(ornament); continue;
         }
         if (layout && node.style) {
           node.style.textAlign = layout.align; node.style.marginLeft = `${layout.indent * 2}em`;
@@ -130,6 +133,11 @@
         }
         blocks.push(node);
       }
+      // The chapter's first plain paragraph carries the book's opening: a
+      // drop cap, small capitals, or both (the article's data-opening).
+      const opening = blocks.find(node => node.tagName === 'P'
+        && !Array.from(node.classList || []).some(name => name.startsWith('ms-style-')));
+      opening?.classList?.add?.('ms-opening');
       return blocks;
     }
 
@@ -212,6 +220,7 @@
         article.dataset.chapter = row.file;
         article.dataset.pageLayout = style.page_layout || 'prose';
         article.dataset.pageTheme = style.page_theme || 'paper';
+        article.dataset.opening = style.opening || 'plain';
         article.style.page = `atlas-ms-${index}`;
         const heading = document.createElement('h2');
         heading.className = 'manuscript-page-chapter';

@@ -18,6 +18,7 @@ from .base import (
     ManuscriptError,
     PAGE_MARGINS_TWIPS,
     PAGE_SIZES_TWIPS,
+    SCENE_BREAK_MARKS,
     SCHEMA_VERSION,
     W_NS,
 )
@@ -122,10 +123,52 @@ def _docx_runs(text: str) -> str:
     return "".join(runs)
 
 
-def _docx_ornament() -> str:
-    """A centred `* * *` scene break as one literal run, never emphasis."""
+def _docx_ornament(mark: str = "* * *") -> str:
+    """A centred scene break as one literal run, never emphasis.
+
+    `mark` is the book's chosen ornament; an empty one ("space") is a blank
+    line, kept as an empty paragraph so Word does not fold it away.
+    """
     return ('<w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
-            '<w:r><w:t xml:space="preserve">* * *</w:t></w:r></w:p>')
+            + (f'<w:r><w:t xml:space="preserve">{html.escape(mark, quote=False)}</w:t></w:r>' if mark else '')
+            + '</w:p>')
+
+
+#: A chapter's first words: optional opening quotes, then up to four words
+#: of plain text (no emphasis, link or footnote markup among them).
+_OPENING_RE = re.compile(r"^([\"'\u201c\u2018\u00ab]*)([^\W\d_])([^\s*_`\[\]]*(?:\s+[^\s*_`\[\]]+){0,3})(\s|$)")
+
+
+def _docx_opening(text: str, opening: str, font: str, size: int, line: float) -> tuple[str, str]:
+    """Word runs for a chapter's opening and the text left after them.
+
+    A drop cap is Word's own: the first letter in a framed paragraph three
+    lines tall. Small caps cover the first few words, Word having no
+    "first line" to set. Text that opens with markup is left as it is.
+    """
+    match = _OPENING_RE.match(text)
+    if not match or opening == "plain":
+        return "", text
+    quotes, letter, words = match[1], match[2], match[3]
+    lead = ""
+    if opening in ("drop-cap", "both"):
+        exact = round(size / 2 * 20 * line * 3 * 0.92)
+        lead = ('<w:p><w:pPr><w:keepNext/><w:framePr w:dropCap="drop" w:lines="3" w:wrap="around" '
+                'w:vAnchor="text" w:hAnchor="text"/>'
+                f'<w:spacing w:after="0" w:line="{exact}" w:lineRule="exact"/></w:pPr>'
+                f'<w:r><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}"/><w:position w:val="-4"/>'
+                f'<w:sz w:val="{round(size * 3.3)}"/></w:rPr>'
+                f'<w:t xml:space="preserve">{html.escape(quotes + letter, quote=False)}</w:t></w:r></w:p>')
+        caps = words
+    else:
+        caps = quotes + letter + words
+    runs = ""
+    if caps and opening in ("small-caps", "both"):
+        runs = (f'<w:r><w:rPr><w:smallCaps/></w:rPr>'
+                f'<w:t xml:space="preserve">{html.escape(caps, quote=False)}</w:t></w:r>')
+    elif caps:
+        runs = f'<w:r><w:t xml:space="preserve">{html.escape(caps, quote=False)}</w:t></w:r>'
+    return lead + "\x00" + runs, text[match.end(3):]
 
 
 def _docx_para(text: str, style: str = "", extra: str = "") -> str:
@@ -246,8 +289,11 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
                     '</w:sectPr></w:pPr></w:p>')
     indent = style.get("paragraphs") in ("indent", "both")
     spaced = style.get("paragraphs") in ("spaced", "both")
+    mark = SCENE_BREAK_MARKS.get(style.get("scene_break"), "* * *")
+    opening = style.get("opening", "plain")
     for index, page in enumerate(pages):
         notes = note_ids[index]
+        opened = opening == "plain"
         if index:
             body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
         body.append(_docx_para(page["title"], "Heading1", f'<w:jc w:val="{style.get("heading_align", "center")}"/>'))
@@ -263,7 +309,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
                 body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>'); first = True; continue
             if re.fullmatch(r"\s*<!-- atlas:scene id=[A-Za-z0-9_-]+ -->\s*", line):
                 if not first:
-                    body.append(_docx_ornament())
+                    body.append(_docx_ornament(mark))
                 first = True; continue
             figure = re.fullmatch(r"!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", line.strip())
             if figure and is_figure_path(figure[1]):
@@ -292,13 +338,21 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
             if heading:
                 body.append(paragraph(heading[2], f"Heading{min(len(heading[1]) + 1, 3)}", extra, notes)); first = True
             elif re.fullmatch(r"\s*(?:---|\*\*\*|\* \* \*)\s*", line):
-                body.append(_docx_ornament()); first = True
+                body.append(_docx_ornament(mark)); first = True
             elif line.startswith(">"):
                 body.append(paragraph(line.lstrip("> "), "", '<w:ind w:left="720" w:right="720"/>', notes))
             elif line.strip():
                 if not first and indent and not (layout and layout[1]) and style_name in ("", "plain"): extra += '<w:ind w:firstLine="480"/>'
                 if spaced: extra += '<w:spacing w:after="240"/>'
-                body.append(paragraph(line, "", extra, notes)); first = False
+                lead = ""
+                if not opened and style_name in ("", "plain"):
+                    lead, line = _docx_opening(line, opening, font, font_size, float(style["line_height"]))
+                    opened = True
+                made = paragraph(line, "", extra, notes)
+                if lead:
+                    frame, runs = lead.split("\x00")
+                    made = frame + made.replace("</w:pPr>", "</w:pPr>" + runs, 1)
+                body.append(made); first = False
             if line.strip(): layout = None
     if appendix:
         from .report_files import docx_appendix
@@ -495,7 +549,7 @@ def _inline_html(text: str) -> str:
 
 
 def _chapter_html(markdown: str, image_prefix: str,
-                  key: str = "c1") -> tuple[str, list[str]]:
+                  key: str = "c1", scene_break: str = "* * *") -> tuple[str, list[str]]:
     """One chapter's Markdown as XHTML blocks; returns the figure paths used.
 
     Footnotes become what a reader expects of them: a superscript link where
@@ -524,6 +578,11 @@ def _chapter_html(markdown: str, image_prefix: str,
     in_list: str | None = None
     paragraph: list[str] = []
     first = True
+    # The chapter's first plain paragraph carries the book's opening (a drop
+    # cap or small capitals, from BOOK_CSS and the section's class).
+    opened = False
+    ornament = (f'<p class="scene-break">{html.escape(scene_break, quote=False)}</p>' if scene_break
+                else '<p class="scene-break scene-space">\u00a0</p>')
 
     def close_list() -> None:
         nonlocal in_list
@@ -532,7 +591,7 @@ def _chapter_html(markdown: str, image_prefix: str,
             in_list = None
 
     def flush_paragraph() -> None:
-        nonlocal paragraph, layout, first
+        nonlocal paragraph, layout, first, opened
         if not paragraph:
             return
         text = " ".join(paragraph).strip()
@@ -550,6 +609,9 @@ def _chapter_html(markdown: str, image_prefix: str,
                 classes.append(f"ms-style-{layout[2]}")
         if first:
             classes.append("first")
+        if not opened and not any(name.startswith("ms-style-") for name in classes):
+            classes.append("opening")
+        opened = True
         attrs = (f' class="{" ".join(classes)}"' if classes else "") + (f' style="{style}"' if style else "")
         parts.append(f"<p{attrs}>{_FOOTNOTE_REF_RE.sub(reference, _inline_html(text))}</p>")
         layout = None
@@ -571,7 +633,7 @@ def _chapter_html(markdown: str, image_prefix: str,
         if re.fullmatch(r"<!-- atlas:scene id=[A-Za-z0-9_-]+ -->", stripped):
             flush_paragraph(); close_list()
             if parts:
-                parts.append('<p class="scene-break">* * *</p>')
+                parts.append(ornament)
             first = True
             continue
         if not stripped:
@@ -598,7 +660,7 @@ def _chapter_html(markdown: str, image_prefix: str,
             continue
         if re.fullmatch(r"(?:---+|\*\*\*+|\* \* \*)", stripped):
             flush_paragraph(); close_list()
-            parts.append('<p class="scene-break">* * *</p>'); first = True
+            parts.append(ornament); first = True
             continue
         if stripped.startswith(">"):
             flush_paragraph(); close_list()
@@ -642,6 +704,9 @@ sup.fn a { text-decoration: none; } aside.footnotes { margin-top: 3em; font-size
 aside.footnotes hr { border: 0; border-top: 1px solid #ccc; width: 30%; margin: 0 0 1em; }
 aside.footnotes li { margin-bottom: 0.5em; text-indent: 0; } a.fn-back { text-decoration: none; }
 .page-break { page-break-after: always; }
+p.scene-space { margin: 0.75em 0; }
+section.opening-drop-cap p.opening::first-letter, section.opening-both p.opening::first-letter { float: left; font-size: 3.4em; line-height: 0.85; margin: 0.06em 0.08em 0 0; }
+section.opening-small-caps p.opening::first-line, section.opening-both p.opening::first-line { font-variant: small-caps; letter-spacing: 0.04em; }
 """
 
 
@@ -655,13 +720,15 @@ def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_
         head.append(f'<p class="author">by {html.escape(style["author"], quote=False)}</p>')
     sections = []
     figures: list[str] = []
+    mark = SCENE_BREAK_MARKS.get(style.get("scene_break"), "* * *")
+    opening = html.escape(style.get("opening", "plain"), quote=True)
     for index, page in enumerate(pages, 1):
-        body, used = _chapter_html(page["markdown"], image_prefix, f"c{index}")
+        body, used = _chapter_html(page["markdown"], image_prefix, f"c{index}", mark)
         figures.extend(used)
         chapter_title = html.escape(page["title"], quote=False)
         if style.get("chapter_numbers", True) and not re.match(r"^(chapter|prologue|epilogue)\b", page["title"], re.I):
             chapter_title = f"Chapter {index}: {chapter_title}"
-        sections.append(f'<section class="chapter" id="chapter-{index}"><h2>{chapter_title}</h2>\n{body}\n</section>')
+        sections.append(f'<section class="chapter opening-{opening}" id="chapter-{index}"><h2>{chapter_title}</h2>\n{body}\n</section>')
     document = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"/>'
                 f'<title>{title}</title><style>{BOOK_CSS}</style></head><body>\n'
                 + "\n".join(head) + "\n" + "\n".join(sections) + "\n</body></html>\n")
@@ -684,8 +751,10 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
             compress_type=zipfile.ZIP_DEFLATED)
         archive.writestr("OEBPS/style.css", BOOK_CSS, compress_type=zipfile.ZIP_DEFLATED)
         items, spine, nav, figures_used = [], [], [], []
+        mark = SCENE_BREAK_MARKS.get(style.get("scene_break"), "* * *")
+        opening = html.escape(style.get("opening", "plain"), quote=True)
         for index, page in enumerate(pages, 1):
-            body, used = _chapter_html(page["markdown"], "images/", f"c{index}")
+            body, used = _chapter_html(page["markdown"], "images/", f"c{index}", mark)
             figures_used.extend(used)
             # Every figure goes into the book as PNG, whatever the world keeps.
             for path in set(used):
@@ -698,7 +767,7 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
                 '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
                 '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head>'
                 f'<title>{chapter_title}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>'
-                f'<body><section class="chapter" epub:type="chapter"><h2>{chapter_title}</h2>\n{body}\n</section></body></html>\n'),
+                f'<body><section class="chapter opening-{opening}" epub:type="chapter"><h2>{chapter_title}</h2>\n{body}\n</section></body></html>\n'),
                 compress_type=zipfile.ZIP_DEFLATED)
             items.append(f'<item id="c{index}" href="{name}" media-type="application/xhtml+xml"/>')
             spine.append(f'<itemref idref="c{index}"/>')

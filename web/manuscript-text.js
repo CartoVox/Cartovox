@@ -76,7 +76,13 @@
   const STYLE_DEFAULTS = Object.freeze({
     author: '', subtitle: '', font: 'georgia', heading_font: 'display', font_size: 17,
     line_height: '1.65', measure: 'normal', paragraphs: 'spaced', page_margin: 'normal', header: 'author-title',
-    footer: 'page', page_size: 'letter', chapter_numbers: true, ...Design.defaults,
+    footer: 'page', page_size: 'letter', chapter_numbers: true, opening: 'plain', scene_break: 'stars',
+    ...Design.defaults,
+  });
+  /* What a scene break prints as (world/manuscript/base.py SCENE_BREAK_MARKS);
+     "space" is a blank line. */
+  const SCENE_BREAK_MARKS = Object.freeze({
+    stars: '* * *', asterism: '\u2042', fleuron: '\u2766', dots: '\u00b7 \u00b7 \u00b7', space: '',
   });
   /* Pages at CSS pixels: the same sizes the docx export names. */
   const PAGE_SIZES = Object.freeze({
@@ -521,6 +527,7 @@
     LINK_CLOSE_RE,
     STATUS_LABELS,
     STYLE_DEFAULTS,
+    SCENE_BREAK_MARKS,
     PAGE_SIZES,
     PAGE_MARGINS,
   });
