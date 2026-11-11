@@ -179,6 +179,7 @@
       node('le-arms-keep').disabled = true;
       node('le-arms-world').disabled = !row.authored;
       status('');
+      resumeDraft();
       viewBox()?.scrollIntoView?.({block: 'nearest'});
     }
 
@@ -246,6 +247,21 @@
       node('le-arms-charge-tincture').title = divided ? 'A charge on a divided field is counterchanged' : '';
     }
 
+    /* Arms designed but not kept, per realm, house or place, so choosing
+       another realm (or a house in the gallery) and coming back finds the
+       design where it was left rather than quietly gone. */
+    const drafts = new Map();
+    let draftsWorld = null;
+    const draftKey = row => (row ? `${row.group || 'realms'}:${row.id}` : '');
+
+    function resumeDraft() {
+      const draft = drafts.get(draftKey(current));
+      if (!draft) return false;
+      fill(draft);
+      changed();
+      return true;
+    }
+
     function show() {
       current = chosen();
       const image = node('le-arms-image');
@@ -267,6 +283,7 @@
       node('le-arms-keep').disabled = true;
       node('le-arms-world').disabled = !current.authored;
       status('');
+      resumeDraft();
     }
 
     async function load() {
@@ -282,6 +299,7 @@
         if (version !== epoch || worldId !== state.activeWorldId) return;
         data = value;
         dataWorld = worldId;
+        if (draftsWorld !== worldId) { drafts.clear(); draftsWorld = worldId; }
         show();
       } catch (error) { if (version === epoch) status(error.message); }
     }
@@ -290,6 +308,7 @@
       enable();
       if (!current) return;
       const spec = specFrom(values()), version = ++previewing;
+      drafts.set(draftKey(current), spec);
       status('Drawing…');
       try {
         const { response, value } = await trackWork(async () => {
@@ -312,6 +331,7 @@
     async function keep() {
       if (!current || !valid) return;
       const spec = specFrom(values());
+      drafts.delete(draftKey(current));
       if (current.group) {
         const {group, id, name} = current;
         armsOverrides(group)[id] = spec;
@@ -339,6 +359,7 @@
 
     async function useWorlds() {
       if (!current) return;
+      drafts.delete(draftKey(current));
       if (current.group) {
         const {group, id, name} = current;
         delete armsOverrides(group)[id];
