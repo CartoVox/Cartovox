@@ -91,6 +91,28 @@ const SURFACE_FRAGMENT = `
     #include <colorspace_fragment>
   }
 `;
+/* Cloud tops stand this much above the ground: enough to clear the
+   surface's depth, low enough not to float. */
+const CLOUD_SCALE = 1.006;
+/* The cloud picture (white cloud over its own soft shadow) lit by the sun:
+   bright by day, a faint grey at dusk, near black by night. */
+const CLOUD_FRAGMENT = `
+  precision highp float;
+  uniform sampler2D clouds;
+  uniform vec3 sunDirection;
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vWorld;
+  void main() {
+    vec4 cloud = texture2D(clouds, vUv);
+    float sun = dot(normalize(vNormal), normalize(sunDirection));
+    float lit = clamp((sun + 0.08) / 1.08, 0.0, 1.0);
+    vec3 colour = cloud.rgb * (0.015 + 1.3 * lit);
+    colour = mix(colour, colour * vec3(1.0, 0.72, 0.5), exp(-pow((sun - 0.03) / 0.08, 2.0)) * 0.6);
+    gl_FragColor = vec4(colour, cloud.a);
+    #include <colorspace_fragment>
+  }
+`;
 /* The shell of air beyond the limb, drawn from inside (its back faces), so
    it glows only round the planet's edge: strongest where the eye grazes
    the ground and fading to nothing at the top of the air. In the Satellite
@@ -209,13 +231,13 @@ class PlanetGlobe {
     this.scene.add(this.atmosphere);
 
     this._initDisks();
+    this.textureLoader = new THREE.TextureLoader();
     // The World map's planet wears the map's look, which may have been
     // chosen before the planet was made; a small globe elsewhere is lit
     // as its owner asks.
     const mapSky = this.canvas.id === 'globe-canvas' ? window.AtlasMapSatellite?.instance?.sky?.() : null;
     this.setSky(this.options.sky || mapSky || {});
 
-    this.textureLoader = new THREE.TextureLoader();
     this.ready = true;
     this.setupEvents();
     this.animate();
@@ -347,9 +369,100 @@ class PlanetGlobe {
      photograph; anything else keeps the studio light every analytic map
      needs. Exported as the globe's state so a journey can read it. */
   setSky(sky = {}) {
-    this.sky = { realistic: Boolean(sky.realistic) };
+    const realistic = Boolean(sky.realistic);
+    this.sky = {
+      realistic,
+      clouds: realistic && sky.clouds ? String(sky.clouds) : null,
+      night: realistic && sky.night?.url ? String(sky.night.url) : null,
+      subsolar: realistic && Array.isArray(sky.night?.subsolar) ? sky.night.subsolar.slice(0, 2) : null,
+    };
     if (!this.material?.uniforms) return;
-    this.material.uniforms.realism.value = this.sky.realistic ? 1 : 0;
+    this.material.uniforms.realism.value = realistic ? 1 : 0;
+    /* With the night side shown, the sun stands where it does at the
+       author's hour, over the planet's own ground, and turns with it;
+       otherwise it stands with the viewer. */
+    const [lat, lon] = this.sky.subsolar || [];
+    this.sunLocal = this.sky.night && Number.isFinite(lat) && Number.isFinite(lon)
+      ? this._surfacePoint(lat, lon, 1).normalize() : null;
+    this._syncSun();
+    this._wearClouds(this.sky.clouds);
+    this._wearNight(this.sky.night);
+  }
+
+  _syncSun() {
+    const sun = this.material?.uniforms?.sunDirection?.value;
+    if (!sun) return;
+    if (this.sunLocal && this.sphere) sun.copy(this.sunLocal).applyQuaternion(this.sphere.quaternion);
+    else sun.set(...VIEWER_SUN).normalize();
+  }
+
+  /* The season's clouds as a shell just above the ground, turning with
+     it and lit by the same sun: white by day, gone dark by night. */
+  _wearClouds(url) {
+    if (!this.sphere) return;
+    if (!url) {
+      if (this.cloudShell) this.cloudShell.visible = false;
+      this.cloudUrl = null;
+      return;
+    }
+    if (!this.cloudShell) {
+      this.cloudShell = new THREE.Mesh(new THREE.SphereGeometry(0.92 * CLOUD_SCALE, 96, 96),
+        new THREE.ShaderMaterial({
+          uniforms: {
+            clouds: { value: null },
+            sunDirection: this.material.uniforms.sunDirection,
+          },
+          vertexShader: SURFACE_VERTEX,
+          fragmentShader: CLOUD_FRAGMENT,
+          transparent: true,
+          depthWrite: false,
+        }));
+      this.cloudShell.visible = false;
+      this.sphere.add(this.cloudShell);
+    }
+    if (url === this.cloudUrl) {
+      this.cloudShell.visible = Boolean(this.cloudShell.material.uniforms.clouds.value);
+      return;
+    }
+    this.cloudUrl = url;
+    this._loadLayer(url, (texture) => {
+      if (this.cloudUrl !== url) { texture.dispose(); return; }
+      const previous = this.cloudShell.material.uniforms.clouds.value;
+      this.cloudShell.material.uniforms.clouds.value = texture;
+      this.cloudShell.visible = true;
+      previous?.dispose();
+    });
+  }
+
+  /* The night picture the map lays over its sheet (darkness, dusk and
+     town lights for the hour), laid over the planet's ground. */
+  _wearNight(url) {
+    const uniforms = this.material?.uniforms;
+    if (!uniforms) return;
+    if (!url) {
+      uniforms.hasNight.value = 0;
+      this.nightUrl = null;
+      return;
+    }
+    if (url === this.nightUrl) return;
+    this.nightUrl = url;
+    this._loadLayer(url, (texture) => {
+      if (this.nightUrl !== url) { texture.dispose(); return; }
+      const previous = uniforms.night.value;
+      uniforms.night.value = texture;
+      uniforms.hasNight.value = 1;
+      previous?.dispose();
+    });
+  }
+
+  _loadLayer(url, apply) {
+    this.textureLoader?.load(url, (texture) => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+      texture.anisotropy = Math.min(8, this.renderer?.capabilities?.getMaxAnisotropy?.() || 1);
+      apply(texture);
+    }, undefined, () => { /* the map says what is unavailable */ });
   }
 
   _control(key) {
@@ -1034,6 +1147,8 @@ class PlanetGlobe {
       }
     }
     if (!this.renderer) return;
+    // A sun over the planet's own ground turns with it.
+    if (this.sunLocal) this._syncSun();
     if (this.mode === 'disks' && this.diskScene) {
       this.renderer.render(this.diskScene, this.diskCamera);
     } else if (this.scene && this.camera) {

@@ -510,11 +510,32 @@ def night_summary(world_dir, season):
     from .satellite_clouds import normalise_season, season_day
     from .sky_observatory import saved_sky
     season = normalise_season(season)
-    cfg, _setup = saved_sky(world_dir)
-    return {"available": True, "day_of_year": season_day(world_dir, season),
+    cfg, setup = saved_sky(world_dir)
+    day = season_day(world_dir, season)
+    return {"available": True, "day_of_year": day,
             "day_length_hours": float(cfg.day_length_hours),
             "fixed_sun": cfg.illumination_mode == "fixed",
-            "towns": len(town_lights(world_dir))}
+            "towns": len(town_lights(world_dir)),
+            "subsolar": subsolar_points(cfg, setup, day or 0.0)}
+
+
+#: The hours of a day the night can be drawn for: the Satellite look's hour
+#: slider steps a 48th of the world's day (web/map-satellite.js HOUR_STEPS).
+HOUR_STEPS = 48
+
+
+def subsolar_points(cfg, setup, day, steps=HOUR_STEPS):
+    """Where the sun stands overhead at each step of the world's day, as
+    [latitude, longitude] in degrees: the Planet turns its sunlit side to
+    the same sun the night picture is drawn for."""
+    from .sky_observatory import sun_direction
+    points = []
+    for step in range(steps):
+        sun = sun_direction(cfg, setup, day, step * float(cfg.day_length_hours) / steps)
+        latitude = math.degrees(math.asin(max(-1.0, min(1.0, float(sun[2])))))
+        longitude = math.degrees(math.atan2(float(sun[1]), float(sun[0])))
+        points.append([round(latitude, 3), round(longitude, 3)])
+    return points
 
 
 # ---------------------------------------------------------------------------

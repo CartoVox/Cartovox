@@ -373,7 +373,19 @@
       const st = appState();
       const image = node('active-map-img');
       const sheet = Boolean(satelliteLook() && onRelief() && st.activeWorldId && image?.getAttribute('src'));
-      return { realistic: sheet };
+      if (!sheet) return { realistic: false };
+      // The planet wears the plain (equirectangular) pictures: it is its
+      // own projection. The night needs the day's length, so it waits for
+      // the season's description, as the map's does.
+      const described = info && infoKey === `${st.activeWorldId}:${settings.season}`;
+      const subsolar = described ? info.night?.subsolar?.[settings.hourStep] : null;
+      return {
+        realistic: true,
+        clouds: settings.clouds ? cloudUrl(st.activeWorldId, settings.season, drift ? frame : 0, '') : null,
+        night: settings.night && described && info.night?.available
+          ? { url: nightUrl(st.activeWorldId, settings.season, hour(), ''), subsolar: subsolar || null }
+          : null,
+      };
     }
 
     function syncGlobe() {

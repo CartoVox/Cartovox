@@ -462,6 +462,17 @@ def test_night_darkens_the_far_side_and_lights_only_its_towns(tmp_path):
         overlays.normalise_hour(99, 24.0)
     summary = overlays.night_summary(str(world), "spring")
     assert summary["towns"] == 3 and summary["available"] and not summary["fixed_sun"]
+    # The Planet is lit by the same sun: at each step of the day the point
+    # it names has the sun overhead in the night picture's own geometry.
+    from world.satellite_clouds import season_day
+    from world.sky_observatory import saved_sky, sun_direction
+    cfg, setup = saved_sky(str(world))
+    assert len(summary["subsolar"]) == overlays.HOUR_STEPS
+    for step in (0, 17, 24, 40):
+        sun = sun_direction(cfg, setup, season_day(str(world), "spring") or 0.0,
+                            step * cfg.day_length_hours / overlays.HOUR_STEPS)
+        lat, lon = summary["subsolar"][step]
+        assert overlays.sun_elevation(lat, lon, sun) > 89.9
     assert (tmp_path / "world_data.npz").read_bytes() == archive
 
 
