@@ -166,3 +166,23 @@ def test_the_whole_world_carries_its_geographic_names_through_the_projection(tmp
     result = lm.export(str(directory), _request(projection, size=2048, layers=["labels"]),
                        str(tmp_path / "named.png"))
     assert result["names"] >= 1
+
+
+def test_the_whole_world_colours_its_sea_from_a_softened_floor(world):
+    """A large map of the whole world ends its shelves in a soft edge, as the
+    World map does: the water's colour is read from the floor softened by
+    the tiles' own amount, while land and every saved depth stay as saved."""
+    subject = wl.WorldSubject(str(world), "equirectangular")
+    assert "_sea_floor" in lm.view_fields(subject, "relief", None)
+    assert "_sea_floor" not in lm.view_fields(subject, "biomes", None)
+    elevation = np.asarray(subject.field("elevation"), dtype=np.float32)
+    land = np.asarray(subject.field("land"), dtype=bool)
+    floor = subject.field("_sea_floor")
+    assert floor.shape == elevation.shape
+    sea = ~land
+    # Softened: neighbouring sea cells differ less than they did.
+    raw_steps = np.abs(np.diff(np.where(sea, elevation, np.nan), axis=1))
+    soft_steps = np.abs(np.diff(np.where(sea, floor, np.nan), axis=1))
+    assert np.nanmax(soft_steps) < np.nanmax(raw_steps)
+    with np.load(os.path.join(str(world), "world_data.npz")) as data:
+        assert np.array_equal(data["elevation"], elevation)

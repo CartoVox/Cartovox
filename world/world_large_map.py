@@ -40,7 +40,7 @@ from . import continent_views as cv
 #: What the whole world can draw over its raster.
 WORLD_LAYERS = ("coast", "rivers", "borders", "labels", "graticule", "furniture")
 #: Fields derived from the saved ones (the continent's own rules).
-DERIVED = ("_signed", "_shade", "_koppen", "_natural", "_vegetation")
+DERIVED = ("_signed", "_shade", "_koppen", "_natural", "_vegetation", "_sea_floor")
 #: Paper round the world on the shaped sheets.
 PAPER_RGB = np.array((246, 242, 232), dtype=np.float32)
 #: A line that moves this share of the sheet's width between two points is
@@ -177,6 +177,8 @@ class WorldSubject:
         self.turned = is_turn_id(self.projection)
         self.name = "The whole world"
         self.map_style = _map_style(self.world_dir)
+        from .presentation import look
+        self.shallows = look(self.world_dir)[1]
         self._fields: Dict[str, np.ndarray] = {}
 
     def choose(self, variant, choices) -> None:
@@ -188,6 +190,7 @@ class WorldSubject:
     def _stored(self, names: Sequence[str]) -> bool:
         needs = {
             "_signed": ("elevation", "land"), "_shade": ("elevation", "land"),
+            "_sea_floor": ("elevation", "land"),
             "_koppen": cv.VIEWS["koppen"]["fields"], "_natural": cv.NATURAL_FIELDS,
             "_vegetation": cv.VEGETATION_FIELDS}
         for name in names:
@@ -236,6 +239,15 @@ class WorldSubject:
                 self.field("elevation"), self.field("land")), self.field("land"))
         if name == "_shade":
             return cv.hill_shade(self.field("_signed"), self.frame.cell_km)
+        if name == "_sea_floor":
+            # The floor the relief colours its water by, softened as the
+            # World map's tiles soften it (world/map_tiles.py), so a shelf
+            # ends in a soft edge, not a staircase of pale cells; the saved
+            # depths are unchanged.
+            from .map_tiles import SEA_SOFTENING_CELLS, _extend, _smooth
+            sea = ~np.asarray(self.field("land"), dtype=bool)
+            return _smooth(_extend(np.asarray(self.field("elevation"), dtype=np.float32), sea),
+                           SEA_SOFTENING_CELLS)
         if name == "_koppen":
             return cv.koppen_classes({n: self.field(n) for n in cv.VIEWS["koppen"]["fields"]},
                                      cv._season_weights(self.world_dir))
@@ -269,7 +281,8 @@ class WorldSubject:
         land = sampled["_signed"] > 0
         if "elevation" not in sampled:
             sampled["elevation"] = sampled["_signed"]
-        rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=self.map_style)
+        rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=self.map_style,
+                        shallows=self.shallows)
         if "lake" in sampled:
             from .large_maps import LAKE_RGB
             lake = np.asarray(sampled["lake"]).astype(bool) & land

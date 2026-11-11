@@ -714,6 +714,9 @@ def view_fields(subject: Subject, view: str, season: Optional[str]) -> List[str]
         names = ["_koppen", "_signed", "_shade"]
     if subject.kind == "continent" or "lake" in getattr(subject, "available", ()):
         names.append("lake")
+    if view == "relief" and subject.kind == "world":
+        # The whole world's water coloured from its softened floor.
+        names.append("_sea_floor")
     return names
 
 
@@ -760,7 +763,11 @@ def paint_sampled(sampled: Dict[str, np.ndarray], view: str, season: Optional[st
     land = sampled["_signed"] > 0
     if "elevation" not in sampled:
         sampled["elevation"] = sampled["_signed"]
-    rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style)
+    # The sea in the World map's Shallows choice, as the viewers draw it.
+    from .presentation import look
+    shallows = look(world_dir)[1] if world_dir else "glow"
+    rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style,
+                    shallows=shallows)
     if include is not None and world_dir:
         rgb = cv.hide_classes(world_dir, view, rgb, sampled[cv.class_field(view)], land,
                               sampled["_shade"], include)
