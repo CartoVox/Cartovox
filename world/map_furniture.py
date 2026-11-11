@@ -923,9 +923,8 @@ def cartouche(look: Look, source: Any, cache: Dict[str, Any]) -> List[Dict[str, 
 # Legend
 # ---------------------------------------------------------------------------
 
-def _present_biomes(plan: Mapping[str, Any], source: Any, limit: int = 10
-                    ) -> List[Tuple[int, float]]:
-    from .sea_basins import land_heights
+def _window_cells(plan: Mapping[str, Any], source: Any) -> Tuple[slice, slice]:
+    """The rows and columns of the saved grid the sheet's window covers."""
     cells = (plan.get("window") or {}).get("cells")
     rows, columns = source.rows, source.columns
     if cells:
@@ -935,8 +934,24 @@ def _present_biomes(plan: Mapping[str, Any], source: Any, limit: int = 10
         c0, r0, c1, r1 = 0, 0, columns, rows
     c0, c1 = max(0, c0), min(columns, max(c1, c0 + 1))
     r0, r1 = max(0, r0), min(rows, max(r1, r0 + 1))
-    biome = np.asarray(source.biome_id)[r0:r1, c0:c1]
-    land = (np.asarray(land_heights(source)) > 0.0)[r0:r1, c0:c1]
+    return slice(r0, r1), slice(c0, c1)
+
+
+def _in_window(plan: Mapping[str, Any], source: Any, field: Any) -> np.ndarray:
+    rows, columns = _window_cells(plan, source)
+    return np.asarray(field)[rows, columns]
+
+
+def _shows_point(plan: Mapping[str, Any], source: Any, row: float, column: float) -> bool:
+    rows, columns = _window_cells(plan, source)
+    return rows.start <= row < rows.stop and columns.start <= column < columns.stop
+
+
+def _present_biomes(plan: Mapping[str, Any], source: Any, limit: int = 10
+                    ) -> List[Tuple[int, float]]:
+    from .sea_basins import land_heights
+    biome = _in_window(plan, source, source.biome_id)
+    land = _in_window(plan, source, np.asarray(land_heights(source)) > 0.0)
     if not land.any():
         return []
     from .biomes import BIOME_INDEX
@@ -966,14 +981,24 @@ def legend_entries(plan: Mapping[str, Any], source: Any) -> List[Dict[str, Any]]
     if "settlements" in chosen:
         symbol = cartography.style(plan, "settlements").get("symbol", "default")
         colour = ink("settlements", (35, 31, 29))
-        if symbol == "default" and appearance.get("stamp_style") != "painted":
-            entries.append({"kind": "symbol", "symbol": "square", "colour": colour, "label": "Capital"})
-            entries.append({"kind": "symbol", "symbol": "circle", "colour": colour, "label": "Town"})
-        elif symbol != "default":
+        width = int(plan["resolution"]["width"])
+        kept, _ = cartography.settlement_records(
+            source, width, appearance.get("settlement_density", 1),
+            cartography.style(plan, "settlements").get("size", 1))
+        ranks = {record["rank"] == 0 for record in kept
+                 if _shows_point(plan, source, record["row"], record["column"])}
+        if ranks and symbol == "default" and appearance.get("stamp_style") != "painted":
+            if True in ranks:
+                entries.append({"kind": "symbol", "symbol": "square", "colour": colour, "label": "Capital"})
+            if False in ranks:
+                entries.append({"kind": "symbol", "symbol": "circle", "colour": colour, "label": "Town"})
+        elif ranks and symbol != "default":
             entries.append({"kind": "symbol", "symbol": symbol, "colour": colour, "label": "Settlement"})
     if "landmarks" in chosen:
         colour = ink("landmarks", (125, 61, 52))
-        categories = {record.get("category") for record in cartography.lore_records(source, "landmarks")}
+        categories = {record.get("category") for record in cartography.lore_records(source, "landmarks")
+                      if _shows_point(plan, source, (90 - float(record.get("lat", 0))) / 180 * source.rows,
+                                      (float(record.get("lon", 0)) + 180) / 360 * source.columns)}
         for category, symbol, words in (("wonders", "star", "Wonder"), ("passes", "triangle", "Mountain pass")):
             if category in categories:
                 entries.append({"kind": "symbol", "symbol": symbol, "colour": colour, "label": words})
@@ -990,13 +1015,15 @@ def legend_entries(plan: Mapping[str, Any], source: Any) -> List[Dict[str, Any]]
     if "divisions" in chosen and cartography.lore_records(source, "divisions"):
         entries.append({"kind": "line", "colour": ink("divisions", cartography.DIVISION_INK),
                         "width": .18, "label": "Region boundary"})
-    if "rivers" in chosen:
+    if "rivers" in chosen and (bool(np.any(_in_window(plan, source, source.is_river)))
+                               or float(np.max(_in_window(plan, source, source.drainage))) > 0.0):
         entries.append({"kind": "line", "colour": ink("rivers", inks["river"]), "width": .26, "label": "River"})
-    if "lakes" in chosen and bool(np.any(source.lake)):
+    if "lakes" in chosen and bool(np.any(_in_window(plan, source, source.lake))):
         entries.append({"kind": "swatch", "colour": ink("lakes", inks["lake"]), "label": "Lake"})
-    if "lakes" in chosen and bool(np.any(source.salt_pan)):
+    if "lakes" in chosen and bool(np.any(_in_window(plan, source, source.salt_pan))):
         entries.append({"kind": "swatch", "colour": (226, 222, 208, 255), "label": "Salt pan"})
-    if "contours" in chosen:
+    surface = _in_window(plan, source, getattr(source, "surface", source.elevation))
+    if "contours" in chosen and float(np.max(surface)) >= float(appearance.get("contour_interval", 500)):
         entries.append({"kind": "line", "colour": ink("contours", cartography.CONTOUR_INK[:3]), "width": .12,
                         "label": f"Contour every {appearance.get('contour_interval', 500):g} m"})
     if "graticule" in chosen:

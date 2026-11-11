@@ -72,6 +72,12 @@ def test_legend_lists_only_what_the_sheet_shows(world):
     labels = [entry["label"] for entry in mf.legend_entries(shown, source)]
     assert "River" in labels and any(label.startswith("Contour every") for label in labels)
     assert "Road" not in labels and "Lake" not in labels
+    # Only what falls inside the sheet's own window is keyed.
+    towns = rs.plan(world, resolution=512, layers=["ocean", "settlements", "legend"])
+    assert {"Capital", "Town"} <= {entry["label"] for entry in mf.legend_entries(towns, source)}
+    empty = rs.plan(world, resolution=512, layers=["ocean", "settlements", "legend"],
+                    window={"north": -10, "south": -60, "west": 100, "east": 170})
+    assert not {"Capital", "Town"} & {entry["label"] for entry in mf.legend_entries(empty, source)}
 
 
 @pytest.mark.parametrize("design", mf.DESIGNS["inset"])
