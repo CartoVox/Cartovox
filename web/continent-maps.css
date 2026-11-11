@@ -416,6 +416,8 @@ body.disc-world-open #app .export-disc-note { display: block; }
 #app .continent-sculpt-tools { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 #app .continent-sculpt-tool { white-space: normal; }
 #app .continent-sculpt-tool[aria-pressed="true"] { border-color: var(--dock-accent-hi); color: var(--dock-ink); }
+/* A tool this map cannot run: a click says why (continent-sculpt.js). */
+#app .continent-sculpt-tool[aria-disabled="true"] { color: var(--ink-3); border-style: dashed; }
 #app .continent-sculpt-settings { display: grid; gap: var(--space-1); }
 #app .continent-sculpt-settings input[type="range"] { min-height: 24px; }
 #app .continent-sculpt-settings input[type="number"] {

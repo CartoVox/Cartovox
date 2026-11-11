@@ -62,6 +62,16 @@
     // the map's own detail; Size is the area's radius.
     { id: 'describe', label: 'Describe', describe: true },
   ]);
+  /* The World map's painted tools a continent or region map does not run,
+     and why. Erode routes the whole planet's water under the brush
+     (world/sculpt_stroke.eroded_ground); a finer map's water is the
+     world's, brought in at its edges when its tiles are built
+     (world/downscale.py _world_inflow), and there is no planet of it here
+     to run again under a brush. */
+  const UNAVAILABLE_TOOLS = Object.freeze([
+    { id: 'erode', label: 'Erode',
+      why: 'Erode is painted on the World map: it wears the ground with the whole planet’s rivers. This map’s water comes in from the world’s at its edges and is measured once, when its tiles are built, so it cannot run again under a brush here. Erode the World map, and the change reaches this map as every world edit does.' },
+  ]);
   /* The drawn tools Mirror makes again reflected: a range and an island
      are shapes of the ground; a wall, a river and a built island are one
      named thing each. */
@@ -336,6 +346,12 @@
           data-sculpt-tool="${row.id}" data-sculpt-group="${group}" aria-pressed="false">${escapeHtml(t(row.label))}</button>`).join('');
     }
 
+    /* The World map's tools this map cannot run, each saying why when clicked. */
+    function unavailableButtons() {
+      return UNAVAILABLE_TOOLS.map(row => `<button type="button" class="btn btn-ghost btn-sm continent-sculpt-tool"
+          data-sculpt-unavailable="${row.id}" aria-disabled="true" title="${escapeHtml(t(row.why))}">${escapeHtml(t(row.label))}</button>`).join('');
+    }
+
     function build(stage) {
       if (panel) return panel;
       panel = doc.createElement('aside');
@@ -354,7 +370,7 @@
         <p class="continent-sculpt-note" id="continent-sculpt-note"></p>
         <fieldset class="continent-sculpt-group">
           <legend>${escapeHtml(t('Paint the ground'))}</legend>
-          <div class="continent-sculpt-tools">${toolButtons(PAINT_TOOLS, 'paint')}</div>
+          <div class="continent-sculpt-tools">${toolButtons(PAINT_TOOLS, 'paint')}${unavailableButtons()}</div>
         </fieldset>
         <fieldset class="continent-sculpt-group">
           <legend>${escapeHtml(t('Draw at the world’s detail'))}</legend>
@@ -695,6 +711,12 @@
     }
 
     function onClick(event) {
+      const missing = UNAVAILABLE_TOOLS.find(row => row.id === event.target.closest?.('[data-sculpt-unavailable]')
+        ?.dataset.sculptUnavailable);
+      if (missing) {
+        el('continent-sculpt-status').textContent = t(missing.why);
+        return;
+      }
       const choice = event.target.closest?.('[data-sculpt-tool]');
       if (choice) {
         tool = choice.dataset.sculptTool;

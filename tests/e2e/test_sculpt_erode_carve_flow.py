@@ -68,3 +68,32 @@ def test_erode_previews_the_measured_change_and_river_carve_adds_its_river(atlas
     page.wait_for_function("window.mapEditor.pendingEdits.elevation_nudges.length === 1"
                            " && !(window.mapEditor.pendingEdits.feature_removals || []).length")
     assert (atlas_page.server.world_dir / "world_data.npz").read_bytes() == before
+
+
+def test_keys_pick_the_new_brushes_and_mirror_carves_a_twin_river(atlas_page):
+    page = atlas_page.page
+    points = _highland(atlas_page.server.world_dir)
+    atlas_page.open_fixture_world()
+    raise_sculptor(page)
+    page.wait_for_function("window.mapEditor.live?.ready")
+    page.locator('#active-map-img').hover()
+    for key, tool in (('g', 'erode'), ('o', 'smooth-coast'), ('u', 'river-carve')):
+        page.keyboard.press(key)
+        page.wait_for_function('tool => window.mapEditor?.activeTool === tool', arg=tool)
+
+    page.evaluate("window.mapEditor.setBrushMirror('equator', {quiet: true})")
+    _paint(page, 'river-carve', points)
+    page.wait_for_function("(window.mapEditor.pendingEdits.feature_removals || []).length === 2")
+    carved = page.evaluate("""() => {
+      const strokes = window.mapEditor.pendingEdits.elevation_nudges;
+      const lines = window.mapEditor.pendingEdits.feature_removals;
+      return {strokes: strokes.length, lines: lines.length,
+              linked: strokes.every(row => lines.some(line => String(line.id) === row.source_line_id)),
+              mirrored: Math.sign(strokes[0].path[0].lat) === -Math.sign(strokes[1].path[0].lat)};
+    }""")
+    assert carved == {'strokes': 2, 'lines': 2, 'linked': True, 'mirrored': True}
+    # One Undo takes both valleys and both rivers back.
+    page.locator('#btn-minimize-sculptor').click()
+    page.locator('#btn-undo-edit').click()
+    page.wait_for_function("!window.mapEditor.pendingEdits.elevation_nudges.length"
+                           " && !(window.mapEditor.pendingEdits.feature_removals || []).length")

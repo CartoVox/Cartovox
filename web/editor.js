@@ -126,6 +126,9 @@ const SCULPT_TOOL_KEYS = Object.freeze({
   f: 'forest', x: 'clearing',
   // R is Roughen here, so a road is W, for way.
   w: 'road',
+  // G for the gullies water cuts, O for the shore; U is the map's rivers
+  // key, and River carve sends a river down its line.
+  g: 'erode', o: 'smooth-coast', u: 'river-carve',
 });
 
 // Saved brushes (editor.js saveBrushPreset): kept for every world.
@@ -1317,7 +1320,7 @@ class MapEditor {
     // drawn island, a kept area, a described region. A built island keeps
     // its one name, so it has no mirror.
     if (['shape', 'path', 'region'].includes(profile.kind)) controls.add('mirror');
-    if (profile.built || profile.riverCarve) controls.delete('mirror');
+    if (profile.built) controls.delete('mirror');
     if (this.islandDrawsOutline()) {
       // A drawn outline has no stretch, turn or coast detail of its own.
       ['aspect', 'bearing', 'irregularity'].forEach(name => controls.delete(name));
@@ -2254,8 +2257,9 @@ class MapEditor {
       'elevation_nudges', record);
     this.live.adoptId(prepared);
     this.recordOperation('elevation_nudges', prepared);
-    if (window.AtlasSculptPreview.toolProfile(tool)?.riverCarve) this.addCarvedRiver(prepared);
-    else this.keepMirrored('elevation_nudges', prepared);
+    if (window.AtlasSculptPreview.toolProfile(tool)?.riverCarve) {
+      this.addCarvedRiver(prepared, this.mirroredRecord('elevation_nudges', prepared));
+    } else this.keepMirrored('elevation_nudges', prepared);
     const profile = window.AtlasSculptPreview.toolProfile(tool);
     const planet = this.live.grid.radiusKm;
     const length = window.AtlasMapGeometry.pathDistanceKm?.(
@@ -2279,35 +2283,53 @@ class MapEditor {
      stroke just kept, so every rebuild holds a river to the valley it
      lowered and cuts its channel there (world/river_inclusion.py). The
      stroke names its line (source_line_id), so removing the line takes the
-     valley with it, and the two are one undo step. */
-  addCarvedRiver(stroke) {
+     valley with it, and the two are one undo step. With Mirror set, the
+     stroke's reflection (``mirrored``, mirroredRecord's) carves its own
+     valley with its own river, and all four are the one step. */
+  addCarvedRiver(stroke, mirrored = null) {
     const api = this.riverLineApi();
-    let nodes = stroke?.path || [];
-    if (!api || nodes.length < 2) return null;
+    if (!api || (stroke?.path || []).length < 2) return null;
     const limit = api.MAX_POINTS || ROAD_MAX_POINTS;
-    if (nodes.length > limit) {
-      const step = (nodes.length - 1) / (limit - 1);
-      nodes = Array.from({ length: limit }, (_, k) => nodes[Math.round(k * step)]);
+    const carve = nodes => {
+      if (nodes.length > limit) {
+        const step = (nodes.length - 1) / (limit - 1);
+        nodes = Array.from({ length: limit }, (_, k) => nodes[Math.round(k * step)]);
+      }
+      const label = api.label('', this.riverLines().length + 1);
+      const middle = nodes[Math.floor((nodes.length - 1) / 2)];
+      const line = this.recordOperation('feature_removals', {
+        domain: 'hydrology', action: 'draw', feature_type: 'river',
+        feature_name: label, feature_action_label: `Draw ${label}`,
+        points: nodes.map(node => [node.lon, node.lat]), lat: middle.lat, lon: middle.lon,
+        geometry: { type: 'Point', coordinates: [middle.lon, middle.lat] },
+      });
+      this.history.pop();
+      return line;
+    };
+    // The stroke's own entry: the group below takes its place.
+    this.history.pop();
+    const rows = this.pendingEdits.elevation_nudges;
+    const strokes = [rows.find(row => row.id === stroke.id) || stroke];
+    if (mirrored && (mirrored.path || []).length >= 2) {
+      // Reflected backwards (mirroredRecord), so the twin's river runs
+      // forwards again, from the same end as the one drawn.
+      delete mirrored.source_line_id;
+      rows.push(mirrored);
+      strokes.push(mirrored);
     }
-    const label = api.label('', this.riverLines().length + 1);
-    const middle = nodes[Math.floor((nodes.length - 1) / 2)];
-    const line = this.recordOperation('feature_removals', {
-      domain: 'hydrology', action: 'draw', feature_type: 'river',
-      feature_name: label, feature_action_label: `Draw ${label}`,
-      points: nodes.map(node => [node.lon, node.lat]), lat: middle.lat, lon: middle.lon,
-      geometry: { type: 'Point', coordinates: [middle.lon, middle.lat] },
+    const lines = strokes.map(row => {
+      const nodes = row === stroke || row.id === stroke.id ? row.path : [...row.path].reverse();
+      const line = carve(nodes);
+      row.source_line_id = String(line.id);
+      return line;
     });
-    this.history.pop();
-    this.history.pop();
-    const kept = (this.pendingEdits.elevation_nudges || []).find(row => row.id === stroke.id);
-    if (kept) kept.source_line_id = String(line.id);
     this.history.push({ type: 'pending-group', bucket: 'elevation_nudges',
-      values: [structuredClone(kept || stroke)],
-      also: { bucket: 'feature_removals', values: [structuredClone(line)] } });
-    this.selectedRiverLineId = String(line.id);
+      values: strokes.map(row => structuredClone(row)),
+      also: { bucket: 'feature_removals', values: lines.map(line => structuredClone(line)) } });
+    this.selectedRiverLineId = String(lines[0].id);
     this.renderPendingList?.();
     this.updateEditsBadge();
-    return line;
+    return lines[0];
   }
 
   isWoodlandTool(tool) {
