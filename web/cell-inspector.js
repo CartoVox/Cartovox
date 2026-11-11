@@ -1044,6 +1044,50 @@
           </div>`;
       }
 
+      // The four ways an author asks to change a place, and the tool each
+      // lever opens: the Climate panel or the Sculptor.
+      const LEVER_KINDS = Object.freeze([
+        ['wetter', 'Wetter'], ['drier', 'Drier'], ['warmer', 'Warmer'], ['colder', 'Colder'],
+      ]);
+      const LEVER_TOOLS = Object.freeze({
+        climate: ['btn-climate-adjust', 'Open the Climate panel'],
+        sculpt: ['btn-open-sculptor', 'Open Sculpt'],
+      });
+
+      /* "What would change this place": one direction at a time, each lever
+         a sentence with the tool that does it (world/climate_explain.levers). */
+      function renderLevers(levers, chosen = 'wetter') {
+        if (!levers || !LEVER_KINDS.some(([kind]) => levers[kind]?.length)) return '';
+        const list = (levers[chosen] || []).map(lever => {
+          const tool = LEVER_TOOLS[lever.tool];
+          return `<li><span>${escapeHtml(lever.text)}</span>${tool
+            ? ` <button type="button" class="text-btn" data-lever-tool="${escapeHtml(tool[0])}">${escapeHtml(t(tool[1]))}</button>` : ''}</li>`;
+        }).join('');
+        return `<div class="cell-why-block cell-levers" data-cell-levers>
+            <div class="cell-reading cell-why-head"><span>${escapeHtml(t('What would change this place'))}</span></div>
+            <div class="cell-lever-kinds" role="group" aria-label="${escapeHtml(t('Make this place'))}">${LEVER_KINDS.map(([kind, label]) =>
+              `<button type="button" class="btn btn-ghost btn-sm" data-lever-kind="${kind}" aria-pressed="${kind === chosen}">${escapeHtml(t(label))}</button>`).join('')}</div>
+            <ul class="cell-lever-list">${list}</ul>
+          </div>`;
+      }
+
+      function wireLevers(target, levers) {
+        const host = target.querySelector?.('[data-cell-levers]');
+        if (!host) return;
+        // The block is redrawn on each choice; one handler on the target.
+        target.onclick = (event) => {
+          const kind = event.target?.closest?.('[data-lever-kind]')?.dataset.leverKind;
+          if (kind) {
+            const block = target.querySelector?.('[data-cell-levers]');
+            if (block) block.outerHTML = renderLevers(levers, kind);
+            target.querySelector?.(`[data-lever-kind="${kind}"]`)?.focus?.();
+            return;
+          }
+          const tool = event.target?.closest?.('[data-lever-tool]')?.dataset.leverTool;
+          if (tool) doc.getElementById?.(tool)?.click?.();
+        };
+      }
+
       // An attribution that hid its residual would be a story rather than a
       // measurement, so every block preserves both fitted causes and residual.
       function renderClimateWhy(target, data) {
@@ -1053,7 +1097,7 @@
           if (!b) return '';
           const valueIsDelta = key === 'seasonality';
           const reading = (value, delta = false, sign = false) =>
-            displayMetricUnit(value, b.unit, 2, {
+            displayMetricUnit(value, b.unit, 1, {
               delta: delta || valueIsDelta,
               sign,
             });
@@ -1089,8 +1133,10 @@
           + block('temperature') + block('precipitation')
           + rainSourceNote(data.precipitation?.source_note)
           + block('seasonality')
+          + renderLevers(data.levers)
           + '<div id="cell-why-extra"></div>'
           + `<p class="cell-grid-note">${escapeHtml(data.method || '')}</p>`;
+        wireLevers(target, data.levers);
       }
 
       function renderClimateContext(target, path, profile) {

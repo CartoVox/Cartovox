@@ -588,8 +588,102 @@ def explain_cell(world_dir: str, latitude: float, longitude: float,
         if note:
             rain["source_note"] = note
 
+    if result.get("is_land"):
+        result["levers"] = levers(prepared, upwind, row, column,
+                                  float(elevation[row, column]), lapse)
     result["summary"] = _summarise(result)
     return result
+
+
+#: The eight compass points a wind is said to come from.
+_COMPASS = (Text("north"), Text("north-east"), Text("east"), Text("south-east"),
+            Text("south"), Text("south-west"), Text("west"), Text("north-west"))
+
+#: How far a lever's height step reaches, in metres: a hill's worth of
+#: sculpting, a size an author can picture.
+LEVER_STEP_M = 500.0
+
+
+def _compass(bearing_deg: float) -> Text:
+    return _COMPASS[int(((float(bearing_deg) % 360.0) + 22.5) // 45.0) % 8]
+
+
+def levers(prepared: Mapping[str, Any], upwind: Mapping[str, Any], row: int,
+           column: int, elevation_m: float, lapse: float) -> Dict[str, List[Dict[str, Any]]]:
+    """What would make this place wetter, drier, warmer or colder.
+
+    Each lever is something an author can do in CartoVox — sculpt a range,
+    open a sea, turn the planet's rain or warmth — with its size from this
+    world's own fit where there is one, so "lower the range upwind" carries
+    the rain the fit charges that range with. ``tool`` names where it is
+    done ("sculpt" or "climate"). These are the explanation's own figures
+    read the other way round, not a re-run, and say so through "about".
+    """
+    models = prepared.get("models") or {}
+    rain = (models.get("precipitation") or {}).get("coefficients") or {}
+    out: Dict[str, List[Dict[str, Any]]] = {"wetter": [], "drier": [], "warmer": [], "colder": []}
+
+    def add(kind, tool, text):
+        out[kind].append({"tool": tool, "text": text})
+
+    if upwind.get("available"):
+        towards = _compass(upwind.get("from_bearing_deg", 0.0))
+        barrier = float(upwind.get("barrier_above_m") or 0.0)
+        shadow = float(rain.get("rain shadow") or 0.0)
+        if barrier >= 200.0 and shadow < 0.0:
+            add("wetter", "sculpt", Text(
+                "Lower the high ground upwind, to the {direction}: the air crosses ground {height} m "
+                "higher than here and drops its rain there. By this world's own fit that range "
+                "takes about {rain} mm a year from this place.",
+                direction=towards, height=f"{barrier:.0f}", rain=f"{-shadow * barrier:.0f}"))
+        elif shadow < 0.0:
+            add("drier", "sculpt", Text(
+                "Raise a range upwind, to the {direction}: by this world's own fit every {step} m of "
+                "high ground the air must cross takes about {rain} mm a year from this place.",
+                direction=towards, step=f"{LEVER_STEP_M:.0f}", rain=f"{-shadow * LEVER_STEP_M:.0f}"))
+        share = float(upwind.get("ocean_fetch_share") or 0.0)
+        if share < 0.05:
+            add("wetter", "sculpt", Text(
+                "Bring water closer upwind: none of the air's way here, from the {direction}, "
+                "crosses sea. A gulf, inland sea or large lake there would feed it rain.",
+                direction=towards))
+        elif share < 0.5:
+            add("wetter", "sculpt", Text(
+                "Bring water closer upwind: only {percent}% of the air's way here, from the "
+                "{direction}, crosses sea. A gulf, inland sea or large lake there would feed it rain.",
+                percent=f"{share * 100.0:.0f}", direction=towards))
+        else:
+            add("drier", "sculpt", Text(
+                "Put land between this place and the sea upwind: {percent}% of the air's way here, "
+                "from the {direction}, crosses water and arrives carrying rain.",
+                percent=f"{share * 100.0:.0f}", direction=towards))
+        lift = float(rain.get("orographic lift") or 0.0)
+        if lift > 0.0:
+            add("wetter", "sculpt", Text(
+                "Raise the ground the air climbs on its way here: by this world's own fit every {step} m "
+                "of climb wrings about {rain} mm a year more out of it.",
+                step=f"{LEVER_STEP_M:.0f}", rain=f"{lift * LEVER_STEP_M:.0f}"))
+    cooling = lapse * LEVER_STEP_M / 1000.0
+    add("colder", "sculpt", Text(
+        "Raise this ground: every {step} m higher is about {degrees} C colder, this world's lapse rate.",
+        step=f"{LEVER_STEP_M:.0f}", degrees=f"{cooling:.1f}"))
+    if elevation_m >= LEVER_STEP_M:
+        add("warmer", "sculpt", Text(
+            "Lower this ground: it stands {height} m up, and every {step} m lower is about {degrees} C warmer.",
+            height=f"{elevation_m:.0f}", step=f"{LEVER_STEP_M:.0f}", degrees=f"{cooling:.1f}"))
+    add("wetter", "climate", Text(
+        "Raise the planet's rainfall in the Climate panel: every place gets wetter in proportion, "
+        "and the terrain stays as it is."))
+    add("drier", "climate", Text(
+        "Lower the planet's rainfall in the Climate panel: every place gets drier in proportion, "
+        "and the terrain stays as it is."))
+    add("warmer", "climate", Text(
+        "Raise the global temperature in the Climate panel: every place warms by about the same "
+        "amount, and the terrain stays as it is."))
+    add("colder", "climate", Text(
+        "Lower the global temperature in the Climate panel: every place cools by about the same "
+        "amount, and the terrain stays as it is."))
+    return out
 
 
 def _departure_block(value: float, baseline: float, terms: List[Dict[str, Any]],

@@ -232,6 +232,20 @@ class WorldTests(unittest.TestCase):
         self.assertTrue(elevation_terms)
         self.assertLess(elevation_terms[0]["effect"], 0.0)
 
+    def test_a_land_cell_says_what_would_make_it_wetter_drier_warmer_or_colder(self):
+        result = ce.explain_cell(self.world, 90 - (31 + 0.5) * 3.0,
+                                 -180 + (70 + 0.5) * 3.0, model=self.model)
+        levers = result["levers"]
+        self.assertEqual(set(levers), {"wetter", "drier", "warmer", "colder"})
+        for kind, rows in levers.items():
+            self.assertTrue(rows, kind)
+            self.assertTrue(all(row["tool"] in ("sculpt", "climate") for row in rows))
+        # Raising the ground is charged at the world's own lapse rate.
+        colder = [str(row["text"]) for row in levers["colder"] if row["tool"] == "sculpt"]
+        self.assertIn("about 3.1 C colder", colder[0])
+        # A high cell can be warmed by lowering it.
+        self.assertTrue(any(row["tool"] == "sculpt" for row in levers["warmer"]))
+
     def test_a_result_is_json_safe_and_says_how_it_was_made(self):
         import json
         result = ce.explain_cell(self.world, 20.0, 0.0, model=self.model)

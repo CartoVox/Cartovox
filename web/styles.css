@@ -8786,6 +8786,11 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 @layer components {
 
 .cell-why-block { margin: var(--space-2) 0 var(--space-3); }
+/* What would make this place wetter, drier, warmer or colder. */
+.cell-lever-kinds { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-1) 0; }
+.cell-lever-kinds [aria-pressed="true"] { border-color: var(--accent); color: var(--ink); }
+.cell-lever-list { margin: 0; padding-left: 18px; font-size: var(--text-sm); }
+.cell-lever-list li { margin-bottom: var(--space-1); }
 .cell-why-head strong { font-size: var(--text-lg); }
 .cell-why-base, .cell-why-residual { opacity: 0.72; }
 .cell-why-residual {
