@@ -162,11 +162,12 @@
       const house = row.house ? `<span class="name-forge-native">${escape(row.house)}</span>` : '';
       return `<li${locked ? ' class="is-locked"' : ''}>
         <button type="button" class="btn btn-ghost btn-sm" data-forge-lock="${index}" aria-pressed="${locked}"
+          aria-label="${escape(t('Keep {name}', { name: row.name }))}"
           title="${escape(t('Keep this name when drawing a new batch'))}">${escape(locked ? t('Kept') : t('Keep'))}</button>
         <span class="name-forge-name">${escape(row.name)}</span>${native}${house}
         <span class="name-forge-say">${escape(row.say || '')}${row.ipa ? ` <span class="side-note">${escape(row.ipa)}</span>` : ''}</span>
         <span class="name-forge-meaning">${row.meaning ? `“${escape(row.meaning)}”` : ''}</span>
-        ${pages ? `<button type="button" class="btn btn-ghost btn-sm" data-forge-page="${index}" title="${escape(t('Make a character page with this name in the Compendium'))}">${escape(t('Make a character page'))}</button>` : ''}
+        ${pages ? `<button type="button" class="btn btn-ghost btn-sm" data-forge-page="${index}" aria-label="${escape(t('Make a character page for {name}', { name: row.name }))}" title="${escape(t('Make a character page with this name in the Compendium'))}">${escape(t('Make a character page'))}</button>` : ''}
       </li>`;
     }).join('');
   }
@@ -206,6 +207,8 @@
     if (view.locked.has(row.name)) view.locked.delete(row.name);
     else view.locked.add(row.name);
     render();
+    // The list is drawn again; the keyboard stays on the name it kept.
+    node('name-forge-list')?.querySelector(`[data-forge-lock="${index}"]`)?.focus();
   }
 
   async function copy() {

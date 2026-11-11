@@ -146,6 +146,12 @@
           bar.innerHTML = histogramStrip(result.bins);
           bar.classList.add('has-histogram');
           bar.title = t('Bars: how much of the map lies in each step of the scale');
+          // The bars said in words, for a reader who cannot see them.
+          const total = result.bins.reduce((sum, share) => sum + share, 0) || 1;
+          const most = result.bins.indexOf(Math.max(...result.bins));
+          bar.setAttribute('role', 'img');
+          bar.setAttribute('aria-label', t('How much of the map lies in each step of the scale: most in step {step} of {count}, {share}% of the map', {
+            step: most + 1, count: result.bins.length, share: Math.round(result.bins[most] / total * 100) }));
         });
       }
 

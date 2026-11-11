@@ -521,16 +521,42 @@
         image.style?.setProperty?.('--history-compare-split', `${100 - at}%`);
       }
 
+      /* The frame said in words: which drawing, of which era. */
+      const VIEW_NAMES = { climate: 'Climate', 'rock-age': 'Rock age', elevation: 'Height',
+        plates: 'Plates', 'shaped-by': 'Last shaped by' };
+      function describeFrame() {
+        const image = frame();
+        const snapshot = history?.snapshots?.[index];
+        if (!image || !snapshot) return;
+        image.alt = say('{view} of the world {age} million years ago, era {era} of {count}', {
+          view: say(VIEW_NAMES[view]), age: Math.round(Number(snapshot.age_myr)),
+          era: index + 1, count: history.snapshots.length });
+      }
+
       function setView(next) {
         view = VIEWS.includes(next) ? next : 'climate';
+        // One radio of the group is in the tab order: the one chosen.
         doc.querySelectorAll?.('[data-history-view]').forEach(button => {
           button.setAttribute('aria-checked', String(button.dataset.historyView === view));
+          button.tabIndex = button.dataset.historyView === view ? 0 : -1;
         });
         const snapshot = history?.snapshots?.[index];
         const image = frame();
         if (image && snapshot) image.src = frameUrl(snapshot);
+        describeFrame();
         drawKey();
         drawCompare();
+      }
+
+      /* The view switch is a radio group: the arrow keys choose the next
+         or previous drawing, as in any radio group. */
+      function onViewKey(event) {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const next = VIEWS[(VIEWS.indexOf(view) + step + VIEWS.length) % VIEWS.length];
+        setView(next);
+        doc.querySelector?.(`[data-history-view="${next}"]`)?.focus?.();
       }
 
       /* Called on every era the history viewer shows. */
@@ -548,6 +574,7 @@
           moveCursor();
         }
         // The caller points the frame at frameUrl(); the rest is drawn here.
+        describeFrame();
         drawKey();
         drawCompare();
         drawOverlay();
@@ -559,6 +586,8 @@
       function init() {
         doc.querySelectorAll?.('[data-history-view]').forEach(button => {
           listen(button, 'click', () => setView(button.dataset.historyView));
+          listen(button, 'keydown', onViewKey);
+          button.tabIndex = button.dataset.historyView === view ? 0 : -1;
         });
         for (const id of ['history-show-motions', 'history-show-names']) {
           listen(byId(id), 'change', () => {
