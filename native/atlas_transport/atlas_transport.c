@@ -45,7 +45,19 @@
 #include <string.h>
 
 #if defined(_WIN32)
+/* Only the thread calls are wanted, and without these <windows.h> also
+ * defines min and max as macros. */
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
+/* <windows.h> defines `near` and `far` as empty macros (16-bit pointer
+ * qualifiers), which turns a variable called `near` into a syntax error. */
+#undef near
+#undef far
 #else
 #include <pthread.h>
 #endif
@@ -55,8 +67,10 @@
  * cannot be used at all. */
 #if defined(_WIN32)
 #define CVX_EXPORT __declspec(dllexport)
-#else
+#elif defined(__GNUC__)
 #define CVX_EXPORT __attribute__((visibility("default")))
+#else
+#define CVX_EXPORT
 #endif
 
 /* A plane a loop writes that nothing else it reads overlaps. */

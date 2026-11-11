@@ -1584,6 +1584,75 @@ def test_the_kernel_source_exports_every_entry_point_on_windows():
     assert "omp.h" not in source and "#pragma omp" not in source
 
 
+def test_every_entry_point_a_kernel_wrapper_calls_is_exported():
+    import re
+    source = (ROOT / "native" / "atlas_transport" / "atlas_transport.c").read_text()
+    exported = set(re.findall(r"CVX_EXPORT\s+[\w\s*]+?\b(cvx_\w+)\s*\(", source))
+    wrappers = ["flood_kernel", "grid_kernel", "name_kernel", "rain_kernel", "river_kernel",
+                "route_kernel", "transport_kernel"]
+    called = set()
+    for name in wrappers:
+        text = (ROOT / "world" / f"{name}.py").read_text()
+        called |= set(re.findall(r"\blibrary\.(cvx_\w+)", text))
+    assert called and called <= exported, sorted(called - exported)
+
+
+#: The macros a real <windows.h> defines that have bitten portable C: the
+#: 16-bit `near`/`far` qualifiers (always), min/max (unless NOMINMAX) and
+#: rpcndr.h's `small`/`hyper` (unless WIN32_LEAN_AND_MEAN).
+_WINDOWS_H_STUB = """\
+#include <stddef.h>
+#define near
+#define far
+#define pascal
+#ifndef NOMINMAX
+#define min(a, b) (((a) < (b)) ? (a) : (b))
+#define max(a, b) (((a) > (b)) ? (a) : (b))
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define small char
+#define hyper long long
+#endif
+#define interface struct
+#define CONST const
+#define VOID void
+#define IN
+#define OUT
+#define OPTIONAL
+#define WINAPI
+#define INFINITE 0xFFFFFFFFu
+typedef void *HANDLE;
+typedef unsigned long DWORD;
+typedef void *LPVOID;
+typedef DWORD (WINAPI *LPTHREAD_START_ROUTINE)(LPVOID);
+HANDLE CreateThread(void *, size_t, LPTHREAD_START_ROUTINE, LPVOID, DWORD, DWORD *);
+DWORD WaitForSingleObject(HANDLE, DWORD);
+int CloseHandle(HANDLE);
+"""
+
+#: Warnings that catch what MSVC rejects (VLAs, extensions) or reads
+#: differently (narrowing an int64_t index).
+_KERNEL_WARNINGS = ["-std=c11", "-Wall", "-Wextra", "-Wpedantic", "-Wvla", "-Wconversion",
+                    "-Werror"]
+
+
+@pytest.mark.skipif(shutil.which("cc") is None, reason="needs a C compiler")
+@pytest.mark.parametrize("windows", [False, True], ids=["host", "windows-branch"])
+def test_the_kernel_source_compiles_warning_free_and_on_the_windows_branch(tmp_path, windows):
+    """No MSVC runs here, so the _WIN32 branch is compiled by this host's cc
+    against a <windows.h> carrying the real header's troublesome macros: a
+    variable once called `near` compiled everywhere but Windows, where the
+    build then shipped without the kernel."""
+    import subprocess
+    command = ["cc", "-fsyntax-only", *_KERNEL_WARNINGS]
+    if windows:
+        (tmp_path / "windows.h").write_text(_WINDOWS_H_STUB)
+        command += ["-D_WIN32", "-D__declspec(x)=", f"-I{tmp_path}"]
+    command.append(str(ROOT / "native" / "atlas_transport" / "atlas_transport.c"))
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr[-2000:]
+
+
 @pytest.mark.parametrize("check", [{"ok": True}, {"ok": True, "threads": 1}])
 def test_a_kernel_not_checked_over_threads_is_left_out(tmp_path, monkeypatch, check):
     """The self-check must have split the kernel over threads and matched one thread."""
