@@ -71,6 +71,34 @@ def _assigned_dict_keys(tree: ast.AST, variable: str) -> set[str]:
         for key in node.value.keys:
             if isinstance(key, ast.Constant) and isinstance(key.value, str):
                 keys.add(key.value)
+    keys.update(_loop_assigned_dict_keys(tree, variable))
+    return keys
+
+
+def _loop_assigned_dict_keys(tree: ast.AST, variable: str) -> set[str]:
+    # ``for name, value in (("field", ...), ...): variable[name] = ...`` saves
+    # each named field when its value exists (override.py's Deep Time
+    # ore belts and old seas).
+    keys = set()
+    for loop in ast.walk(tree):
+        if not (isinstance(loop, ast.For) and isinstance(loop.target, ast.Tuple)
+                and loop.target.elts and isinstance(loop.target.elts[0], ast.Name)
+                and isinstance(loop.iter, (ast.Tuple, ast.List))):
+            continue
+        name = loop.target.elts[0].id
+        assigns = any(
+            isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name)
+                and target.value.id == variable and isinstance(target.slice, ast.Name)
+                and target.slice.id == name for target in node.targets)
+            for node in ast.walk(loop))
+        if not assigns:
+            continue
+        for row in loop.iter.elts:
+            if (isinstance(row, (ast.Tuple, ast.List)) and row.elts
+                    and isinstance(row.elts[0], ast.Constant)
+                    and isinstance(row.elts[0].value, str)):
+                keys.add(row.elts[0].value)
     return keys
 
 
