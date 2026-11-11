@@ -529,6 +529,33 @@ This note grows as the work lands.
   is made, and a commodity sheet lists every good with how many towns make
   it and where it is cheapest and dearest. The map downloads as a PNG and
   the sheet as CSV.
+- The World map now names its oceans, seas, bays, continents, mountain
+  ranges, rivers, lakes and deserts, on every map that has no names of its
+  own. Names keep their size as you zoom; each one appears once there is
+  room for it and stays put as you zoom in further, so zooming only adds
+  smaller names between the larger ones. River and range names follow their
+  river or ridge, oceans are set in spaced italic capitals arched across the
+  open water, and names you have changed show as you wrote them. "Geographic
+  names" under Text and symbols turns them off.
+- Map symbols leave the rivers clear: mountains, hills and trees no longer
+  stand on a river's line, so each river runs down its own open corridor as
+  on a hand-drawn map (marsh and reeds still crowd its banks). Woods and
+  grassland are drawn a little smaller than the mountains beside them, so
+  the ranges read first.
+- Shallow seas on the World map fade softly into deep water instead of
+  ending in a staircase of pale squares.
+- Four new map looks: Vintage atlas (hand-tinted greens and terracotta
+  ranges over powder-blue seas), Ink and wash (rice-paper land darkening to
+  ink-grey peaks, drawn with pen-and-ink symbols), Modern minimal (quiet
+  grey land and pale water that let names and lines speak) and Night atlas
+  (slate land on near-black water). Azgaar maps in its Night, Gloom and
+  Monochrome styles now open in the closest of these.
+- A new Shallows choice, Ripple lines, draws water lines that follow every
+  coast out to sea, each fainter than the last, as on a hand-drawn chart.
+  They keep their spacing on screen at every zoom and in every projection.
+- A large map of the whole world (Export, Large map) can now carry the same
+  names as the World map, set through whichever projection you export in, so
+  a 16K world sheet is lettered like the map on screen.
 
 ## Writing, lore and history
 
