@@ -236,21 +236,23 @@ def test_vector_map_routes_pass_the_choices_and_name_the_file(tmp_path):
 
     def fake(world_dir, **options):
         seen.update(options)
-        return {"path": str(target), "content_type": "application/pdf"}
+        return {"path": str(target), "content_type": "application/pdf",
+                "edges": options["edges"] or "margins"}
 
     with patch("world.vector_map.export_vector_map", side_effect=fake):
         response = _dispatch(tmp_path, "export/vector-map/pdf", query={
             "projection": ["robinson"], "land": ["biomes"], "size": ["a2"],
             "layers": ["land,labels,winds"], "centre_lon": ["30"],
-            "wind_season": ["midsummer"], "graticule_step": ["1"]})
+            "wind_season": ["midsummer"], "graticule_step": ["1"], "edges": ["bleed"]})
     assert isinstance(response, FileResponse)
-    assert response.download_name == f"{WORLD_ID}_vector_map.pdf"
+    # A print-ready sheet is told apart by name, as the atlas's is.
+    assert response.download_name == f"{WORLD_ID}_vector_map-print.pdf"
     assert response.content_type == "application/pdf"
     assert seen == {"fmt": "pdf", "projection": "robinson", "centre_lon": "30",
                     "land": "biomes", "layers": "land,labels,winds", "size": "a2",
                     "wind_season": "midsummer",
                     # The grid's step joined the choices in 6622388b5.
-                    "graticule_step": "1"}
+                    "graticule_step": "1", "edges": "bleed"}
 
 
 def test_heightmap_route_writes_a_16_bit_png_with_its_scale(tmp_path):

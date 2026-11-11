@@ -344,7 +344,7 @@
         listen(doc, 'keydown', onDocumentKey);
         listen(node('btn-dl-vector-map'), 'click', showVectorSetup);
         for (const id of ['vector-map-format', 'vector-map-land', 'vector-map-size', 'vector-map-layers',
-          'vector-map-themes', 'vector-map-wind-season']) {
+          'vector-map-themes', 'vector-map-wind-season', 'vector-map-edges']) {
           listen(node(id), 'change', renderVectorSetup);
         }
         listen(node('btn-vector-map-export'), 'click', startVectorDownload);
@@ -1033,6 +1033,7 @@
           size: node('vector-map-size')?.value || 'a3',
           layers: boxes.length ? boxes.filter(box => box.checked).map(box => box.value) : null,
           windSeason: node('vector-map-wind-season')?.value || 'annual',
+          edges: node('vector-map-edges')?.value === 'bleed' ? 'bleed' : 'margins',
         };
       }
 
@@ -1040,6 +1041,8 @@
         let query = `projection=${encodeURIComponent(choices.projection)}`
           + `&land=${encodeURIComponent(choices.land)}&size=${encodeURIComponent(choices.size)}`;
         if (choices.centre) query += `&centre_lon=${Math.round(choices.centre * 100) / 100}`;
+        // Bleed and crop marks are a printed page's; an SVG is a drawing.
+        if (choices.format === 'pdf' && choices.edges === 'bleed') query += '&edges=bleed';
         if (choices.layers) query += `&layers=${encodeURIComponent(choices.layers.join(','))}`;
         if (choices.layers?.includes('winds') && choices.windSeason && choices.windSeason !== 'annual') {
           query += `&wind_season=${encodeURIComponent(choices.windSeason)}`;
@@ -1081,6 +1084,8 @@
           ? 'PDF has no layers, and curved names are set straight.' : '';
         const season = node('vector-map-wind-season');
         if (season) season.disabled = !choices.layers?.includes('winds');
+        const edges = node('vector-map-edges');
+        if (edges) edges.disabled = choices.format !== 'pdf';
         const button = node('btn-vector-map-export');
         const empty = Array.isArray(choices.layers) && !choices.layers.length;
         if (button) {
@@ -1112,7 +1117,7 @@
         node('vector-map-modal')?.classList?.add('hidden');
       }
 
-      /* The vector map's last choices (format, land, paper and layers) come
+      /* The vector map's last choices (format, land, paper, edges and layers) come
          back the next time, in this session or the next: an author who makes
          an A1 PDF of the realms each week sets it once. */
       const VECTOR_CHOICES_KEY = 'cartovox.vectorMapChoices.v1';
@@ -1122,6 +1127,7 @@
         try {
           storage?.setItem(VECTOR_CHOICES_KEY, JSON.stringify({
             format: choices.format, land: choices.land, size: choices.size, layers: choices.layers,
+            edges: choices.edges,
           }));
         } catch (_error) { /* a full or blocked store just forgets */ }
       }
@@ -1132,7 +1138,7 @@
         try { saved = JSON.parse(storage?.getItem(VECTOR_CHOICES_KEY) || 'null'); } catch (_error) { saved = null; }
         if (!saved || typeof saved !== 'object') return;
         for (const [id, value] of [['vector-map-format', saved.format], ['vector-map-land', saved.land],
-          ['vector-map-size', saved.size]]) {
+          ['vector-map-size', saved.size], ['vector-map-edges', saved.edges]]) {
           const select = node(id);
           // Only a value the select still offers.
           if (select && [...(select.options || [])].some(option => option.value === value)) select.value = value;

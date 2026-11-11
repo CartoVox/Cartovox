@@ -282,8 +282,8 @@ def get_vector_map(world_id: str, world_dir: str, query: Query,
 
     Drawn on request from the saved fields (a few seconds on a 1440-cell
     world), so it always carries the world's current names and style. The
-    choices are the Export menu's: land fill, layers, paper, projection and
-    the turn of the plain grid.
+    choices are the Export menu's: land fill, layers, paper, projection,
+    the turn of the plain grid and, for a PDF, bleed and crop marks.
     """
     fmt = params.get("format") or "svg"
     try:
@@ -296,13 +296,16 @@ def get_vector_map(world_id: str, world_dir: str, query: Query,
             layers=_query_value(query, "layers") or None,
             size=_query_value(query, "size") or None,
             wind_season=_query_value(query, "wind_season") or None,
-            graticule_step=_query_value(query, "graticule_step") or None)
+            graticule_step=_query_value(query, "graticule_step") or None,
+            edges=_query_value(query, "edges") or None)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, KeyError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
+    from world.vector_map import vector_file_suffix
     return FileResponse(
-        result["path"], download_name=f"{_stem(world_dir)}_vector_map.{fmt}",
+        result["path"],
+        download_name=f"{_stem(world_dir)}_vector_map{vector_file_suffix(fmt, result['edges'])}.{fmt}",
         content_type=result["content_type"])
 
 

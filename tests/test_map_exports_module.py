@@ -740,9 +740,11 @@ def test_the_vector_map_follows_the_map_on_screen_and_the_setup_choices():
     result = _run("""
       for (const id of ['btn-dl-vector-map','vector-map-modal','vector-map-format','vector-map-land',
         'vector-map-size','vector-map-layers','vector-map-projection','vector-map-note',
-        'vector-map-status','btn-vector-map-export','btn-vector-map-close','btn-vector-map-cancel']) {
+        'vector-map-status','btn-vector-map-export','btn-vector-map-close','btn-vector-map-cancel',
+        'vector-map-edges']) {
         nodes.set(id, control(id));
       }
+      nodes.get('vector-map-edges').value='bleed';
       const boxes=['ocean','land','coastline','labels'].map((value,i)=>({value,checked:i!==2}));
       document.querySelectorAll=selector=>selector.includes('vector-map-layer')?boxes:[];
       let lens={id:'equirectangular',centre:40};
@@ -777,6 +779,8 @@ def test_the_vector_map_follows_the_map_on_screen_and_the_setup_choices():
     assert configured.startswith("/api/worlds/world-a/export/vector-map/pdf?projection=equirectangular")
     assert "land=biomes" in configured and "size=a2" in configured and "centre_lon=40" in configured
     assert "layers=ocean%2Cland%2Clabels" in configured
+    # Bleed and crop marks ride with a PDF only.
+    assert "edges=bleed" in configured and "edges" not in quick
     assert result["shown"] and result["closed"]
     assert result["turned"] == "Equirectangular, centred 40°E"
     assert result["butterfly"][0] == "Equirectangular: Cahill butterfly cannot be drawn as paths"

@@ -46,6 +46,11 @@ from .presentation import (BUTTERFLY_IDS, PROJECTIONS, forward_fraction, project
 from .windows_safe import replace_file
 
 FORMATS = ("svg", "pdf")
+
+#: A PDF's page edges: the sheet as it is, or set on a larger sheet with
+#: 3 mm of bleed, crop marks at the trim and the TrimBox and BleedBox a
+#: press reads (the bound atlas's print edges, world/pdf_atlas.py).
+EDGES = ("margins", "bleed")
 LAND_MODES = ("bands", "biomes", "flat")
 DEFAULT_LAND = "bands"
 #: Paper long edges in millimetres; the sheet is that wide and as tall as the
@@ -689,9 +694,13 @@ GRATICULE_STEP = 30.0
 
 def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = None,
                   layers: Any = None, size: Any = None, fmt: Any = "svg",
-                  wind_season: Any = None, graticule_step: Any = None) -> Dict[str, Any]:
+                  wind_season: Any = None, graticule_step: Any = None,
+                  edges: Any = None) -> Dict[str, Any]:
     """Validated choices; raises ValueError with an author-facing reason."""
     fmt = str(fmt or "svg").strip().lower()
+    edges = str(edges or "margins").strip().lower()
+    if edges not in EDGES:
+        raise ValueError("Choose page edges of margins or bleed")
     # The graticule's spacing: the World map grid's own, when it is on.
     try:
         step = float(graticule_step) if graticule_step not in (None, "") else GRATICULE_STEP
@@ -733,7 +742,9 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
         raise ValueError(f"Unknown projection: {requested}")
     return {"projection": requested, "centre_lon": _wrap_lon(centre), "land": land,
             "layers": [layer for layer in LAYER_IDS if layer in set(chosen)],
-            "size": size, "format": fmt, "wind_season": wind_season, "graticule_step": step}
+            "size": size, "format": fmt, "wind_season": wind_season, "graticule_step": step,
+            # Bleed is a printed page's; an SVG is a drawing.
+            "edges": edges if fmt == "pdf" else "margins"}
 
 
 # ---------------------------------------------------------------------------
@@ -2486,14 +2497,47 @@ def to_svg(document: VectorMap) -> str:
 # Writing PDF
 # ---------------------------------------------------------------------------
 
-def to_pdf(document: VectorMap) -> bytes:
+def to_pdf(document: VectorMap, edges: str = "margins") -> bytes:
     """A one-page vector PDF: paths stay paths, names stay selectable text.
 
     PDF has no layers here; the order is the SVG's, and every name is a real
     text object in an embedded TrueType font. A name set along a line in the
     SVG is set straight along that line's middle here.
+
+    With ``edges="bleed"`` the sheet is the trim of a larger page: 3 mm of
+    bleed, hairline crop marks outside it at each corner, and the page's
+    TrimBox and BleedBox set, as a print shop asks.
     """
-    return _render(document, "pdf")
+    payload = _render(document, "pdf", edges=edges)
+    return _print_boxes(payload, document) if edges == "bleed" else payload
+
+
+def _bleed_sheet(document: VectorMap) -> Dict[str, float]:
+    """The trimmed sheet on its larger page, in inches (pdf_atlas's shape)."""
+    from .pdf_atlas import BLEED_MM, SLUG_MM
+    slug = SLUG_MM / 25.4
+    width, height = document.width_pt / 72.0, document.height_pt / 72.0
+    return {"trim_w": width, "trim_h": height, "offset": slug,
+            "sheet_w": width + 2 * slug, "sheet_h": height + 2 * slug,
+            "bleed": BLEED_MM / 25.4}
+
+
+def _print_boxes(payload: bytes, document: VectorMap) -> bytes:
+    """Set the page's TrimBox and BleedBox, the boxes a press reads."""
+    from pypdf import PdfWriter
+    from pypdf.generic import RectangleObject
+
+    sheet = _bleed_sheet(document)
+    writer = PdfWriter(clone_from=io.BytesIO(payload))
+    pt, off, bleed = 72.0, sheet["offset"], sheet["bleed"]
+    trim = [off * pt, off * pt, (off + sheet["trim_w"]) * pt, (off + sheet["trim_h"]) * pt]
+    for page in writer.pages:
+        page.trimbox = RectangleObject(trim)
+        page.bleedbox = RectangleObject([trim[0] - bleed * pt, trim[1] - bleed * pt,
+                                         trim[2] + bleed * pt, trim[3] + bleed * pt])
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
 
 
 def to_png(document: VectorMap, width_px: int) -> bytes:
@@ -2501,7 +2545,7 @@ def to_png(document: VectorMap, width_px: int) -> bytes:
     return _render(document, "png", dpi=72.0 * int(width_px) / document.width_pt)
 
 
-def _render(document: VectorMap, fmt: str, dpi: float = 72.0) -> bytes:
+def _render(document: VectorMap, fmt: str, dpi: float = 72.0, edges: str = "margins") -> bytes:
     import logging
 
     import matplotlib
@@ -2516,9 +2560,24 @@ def _render(document: VectorMap, fmt: str, dpi: float = 72.0) -> bytes:
     width, height = document.width_pt, document.height_pt
     with matplotlib.rc_context({"pdf.fonttype": 42, "pdf.compression": 6,
                                 "svg.fonttype": "none"}):
-        figure = Figure(figsize=(width / 72.0, height / 72.0), dpi=72)
-        (FigureCanvasPdf if fmt == "pdf" else FigureCanvasAgg)(figure)
-        axes = figure.add_axes((0, 0, 1, 1))
+        if edges == "bleed":
+            # The sheet is the trim, in the middle of a page grown by the
+            # bleed, the crop marks and a spare millimetre on every side.
+            from .pdf_atlas import _crop_marks
+            sheet = _bleed_sheet(document)
+            sw, sh, off = sheet["sheet_w"], sheet["sheet_h"], sheet["offset"]
+            figure = Figure(figsize=(sw, sh), dpi=72)
+            (FigureCanvasPdf if fmt == "pdf" else FigureCanvasAgg)(figure)
+            furniture = figure.add_axes((0, 0, 1, 1), zorder=-1)
+            furniture.set_axis_off()
+            furniture.set_xlim(0, sw)
+            furniture.set_ylim(0, sh)
+            _crop_marks(furniture, sheet)
+            axes = figure.add_axes((off / sw, off / sh, sheet["trim_w"] / sw, sheet["trim_h"] / sh))
+        else:
+            figure = Figure(figsize=(width / 72.0, height / 72.0), dpi=72)
+            (FigureCanvasPdf if fmt == "pdf" else FigureCanvasAgg)(figure)
+            axes = figure.add_axes((0, 0, 1, 1))
         axes.set_xlim(0, width)
         axes.set_ylim(height, 0)
         axes.axis("off")
@@ -2645,15 +2704,21 @@ def _midpoint_angle(path: np.ndarray) -> Tuple[float, float, float]:
 # Saving
 # ---------------------------------------------------------------------------
 
+def vector_file_suffix(fmt: str, edges: str) -> str:
+    """What tells a print-ready PDF from the plain one in a file name (the atlas's "-print")."""
+    return "-print" if fmt == "pdf" and edges == "bleed" else ""
+
+
 def export_vector_map(world_dir: str, **options: Any) -> Dict[str, Any]:
     """Write the file under ``exports/`` and say what it is."""
     cleaned = clean_options(**options)
     document = _Builder(world_dir, cleaned).build()
     fmt = cleaned["format"]
-    payload = to_svg(document).encode("utf-8") if fmt == "svg" else to_pdf(document)
+    payload = (to_svg(document).encode("utf-8") if fmt == "svg"
+               else to_pdf(document, edges=cleaned["edges"]))
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)
-    target = os.path.join(directory, f"vector_map.{fmt}")
+    target = os.path.join(directory, f"vector_map{vector_file_suffix(fmt, cleaned['edges'])}.{fmt}")
     handle, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
     try:
         with os.fdopen(handle, "wb") as stream:
@@ -2662,7 +2727,7 @@ def export_vector_map(world_dir: str, **options: Any) -> Dict[str, Any]:
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
-    return {"path": target, "format": fmt, "bytes": len(payload),
+    return {"path": target, "format": fmt, "bytes": len(payload), "edges": cleaned["edges"],
             "projection": document.projection, "fallback": document.fallback,
             "content_type": "image/svg+xml" if fmt == "svg" else "application/pdf"}
 

@@ -191,7 +191,8 @@ ROUTE_NAMES = {
         "f'{_stem(world_dir)}_rebuild-map.npz'",
         "f'{_stem(world_dir)}_heightmap_{bits}bit{suffix}.png'"],
     ("world_exports.py", "get_svg"): ["f'{_stem(world_dir)}_world_map.svg'"],
-    ("world_exports.py", "get_vector_map"): ["f'{_stem(world_dir)}_vector_map.{fmt}'"],
+    ("world_exports.py", "get_vector_map"): [
+        "f\"{_stem(world_dir)}_vector_map{vector_file_suffix(fmt, result['edges'])}.{fmt}\""],
     # The polyhedral World map sheet (c6ab114b), named with the format it was made in.
     ("world_exports.py", "get_polyhedral_map"): ["f\"{_stem(world_dir)}_polyhedral_map.{result['format']}\""],
     ("world_exports.py", "get_geojson"): ["f'{_stem(world_dir)}_features.geojson'"],

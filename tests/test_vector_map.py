@@ -226,6 +226,30 @@ def test_the_pdf_is_paths_and_text_not_a_picture(world):
     assert width == pytest.approx(document.width_pt, abs=1.0)
 
 
+def test_a_print_pdf_sits_its_sheet_in_bleed_with_crop_marks_and_press_boxes(world):
+    pypdf = pytest.importorskip("pypdf")
+    from world.pdf_atlas import BLEED_MM, SLUG_MM
+    result = vm.export_vector_map(world, fmt="pdf", layers="land,frame", edges="bleed")
+    assert result["path"].endswith("vector_map-print.pdf") and result["edges"] == "bleed"
+    page = pypdf.PdfReader(result["path"]).pages[0]
+    document = vm.build_vector_map(world, layers=["land", "frame"])
+    mm = 72.0 / 25.4
+    slug, bleed = SLUG_MM * mm, BLEED_MM * mm
+    # The page is the sheet grown on every side; the trim is the sheet itself.
+    assert float(page.mediabox.width) == pytest.approx(document.width_pt + 2 * slug, abs=0.5)
+    trim = [float(value) for value in page.trimbox]
+    assert trim == pytest.approx([slug, slug, slug + document.width_pt, slug + document.height_pt], abs=0.5)
+    assert [float(value) for value in page.bleedbox] == pytest.approx(
+        [trim[0] - bleed, trim[1] - bleed, trim[2] + bleed, trim[3] + bleed], abs=0.5)
+    # The crop marks are hairlines, as the bound atlas draws them.
+    content = page.get_contents().get_data()
+    assert content.count(b"0.25 w") >= 1
+    # An SVG is a drawing: it has no bleed, and asking for one changes nothing.
+    assert vm.clean_options(fmt="svg", edges="bleed")["edges"] == "margins"
+    with pytest.raises(ValueError, match="margins or bleed"):
+        vm.clean_options(fmt="pdf", edges="crop")
+
+
 def test_sizes_and_options_are_checked():
     with pytest.raises(ValueError, match="SVG or PDF"):
         vm.clean_options(fmt="png")

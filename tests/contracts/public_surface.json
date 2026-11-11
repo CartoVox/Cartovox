@@ -2160,6 +2160,7 @@
     "id:vault-sync-cancel": "button",
     "id:vault-sync-folder": "input",
     "id:vault-sync-zip": "input",
+    "id:vector-map-edges": "select",
     "id:vector-map-format": "select",
     "id:vector-map-land": "select",
     "id:vector-map-size": "select",
