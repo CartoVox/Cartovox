@@ -59,9 +59,12 @@ def map_page(world_name: str, radius_km: float) -> str:
               "```leaflet",
               f"id: cartovox-{slug}",
               "image: [[01_relief.png]]",
-              "bounds: [[90, -180], [-90, 180]]",
-              "lat: 0",
-              "long: 0",
+              # The plugin's documented list form; an image map's lat and
+              # long are percentages from the top left, so the default
+              # (the middle) is left to it.
+              "bounds:",
+              "    - [90, -180]",
+              "    - [-90, 180]",
               "height: 640px",
               "minZoom: -2",
               "maxZoom: 4",

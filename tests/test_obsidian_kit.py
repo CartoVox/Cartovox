@@ -22,6 +22,14 @@ def _block(text: str, language: str) -> dict:
     body = re.search(rf"```{language}\n(.*?)\n```", text, re.S).group(1)
     out: dict = {}
     for line in body.splitlines():
+        if line.startswith("    - "):
+            # A key's list in the plugin's documented form (``bounds:``).
+            out[key] = (out[key] or []) + [json.loads(line[6:])]
+            continue
+        if line.endswith(":"):
+            key = line[:-1]
+            out[key] = None
+            continue
         key, _, value = line.partition(": ")
         try:
             value = json.loads(value)
