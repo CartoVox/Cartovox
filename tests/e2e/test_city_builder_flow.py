@@ -121,3 +121,32 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
     assert probe['frames'] > 30
     # The compositor's own work per frame stays far inside a 60 fps budget.
     assert probe['drawP95'] < 16.7, probe
+
+
+def test_the_water_menus_island_builds_a_town_on_an_island_with_its_causeway(atlas_page):
+    """Water: Island (Delta V16) plans the town on an island with the sea on every side
+    but its causeway's, and the menu still reads Island once the town is drawn."""
+    page = atlas_page.page
+    base = atlas_page.server.url.rstrip('/')
+    with navigating(atlas_page):
+        page.goto(base + '/city-builder.html')
+    page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-name').fill('Holmwick')
+    page.locator('#city-population').fill('2000')
+    page.locator('#city-water').select_option('island')
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    status(page, 'Planned ')
+    tiles_settled(page)
+    found = page.evaluate(f"""(()=>{{
+      const h={BUILDER}.state.doc.header,water=h.recipe.waterSystem||{{}};
+      const inRing=(p,r)=>{{let s=false;for(let i=0,j=r.length-1;i<r.length;j=i++){{const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])s=!s;}}return s;}};
+      const sea=({BUILDER}.state.doc.terrain?.water||[]).filter(w=>w.kind==='sea'&&w.polygon);
+      const sides=[0,90,180,270].map(d=>[Math.cos(d*Math.PI/180)*500,Math.sin(d*Math.PI/180)*500]).filter(p=>sea.some(w=>inRing(p,w.polygon))).length;
+      return {{surface:water.surface,form:water.shoreForm,sea:sea.length,sides,people:h.population.placed,menu:document.getElementById('city-water').value}};
+    }})()""")
+    assert found['surface'] == 'coast' and found['form'] == 'island', found
+    # One sea round the town on at least three sides; the fourth carries the causeway.
+    assert found['sea'] == 1 and found['sides'] >= 3, found
+    assert found['people'] >= 1600, found
+    assert found['menu'] == 'island', found
+    assert scan(page) == [], format_rows(scan(page))
