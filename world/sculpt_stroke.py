@@ -612,8 +612,15 @@ def eroded_ground(grid, elevation: np.ndarray) -> np.ndarray:
     land = land_mask(grid, worn)
     for _ in range(ERODE_PASSES):
         drainage, _receiver = erosion_routing(grid, worn, land)
-        worn = erosion_increment(grid, worn, land, drainage,
-                                 maximum_descent(grid, worn), CONFIG)["elevation"]
+        step = erosion_increment(grid, worn, land, drainage,
+                                 maximum_descent(grid, worn), CONFIG)
+        # The channels' cut and the slopes' wear, without the floodplains'
+        # flat build-up: that adds rock from nowhere (world/erosion_lab.py
+        # says so), and on a coarse grid every cell drains enough to take
+        # it, so the brush raised whole uplands instead of wearing them.
+        # The land floor is the kernel's own.
+        cut = worn - step["incision"] + step["diffusion"]
+        worn = np.maximum(cut, np.where(land & (worn > 0.0), 1.0, cut))
     return worn
 
 
