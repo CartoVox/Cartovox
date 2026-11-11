@@ -298,7 +298,7 @@
               <select data-tongue-sound="${field}" aria-label="${label} of this tongue">${options.map(([value, text]) =>
                 `<option value="${value}"${value === current ? ' selected' : ''} data-i18n="${text}">${text}</option>`).join('')}</select></label>`;
       return `
-        <div class="tongue-card" data-tongue-index="${index}" data-tongue-id="${escapeHtml(tongue.id)}">
+        <div class="tongue-card${tongue.parent ? ' has-parent' : ''}" data-tongue-index="${index}" data-tongue-id="${escapeHtml(tongue.id)}">
           <div class="tongue-row">
             <input data-tongue-field="name" placeholder="Name this tongue (Valoric, High Ashkani…)"
                    value="${escapeHtml(tongue.name || '')}" maxlength="60" aria-label="Tongue name" data-i18n-attrs="placeholder aria-label">
@@ -613,6 +613,8 @@
       if (field === 'grammar') tongue.grammar = target.value;
       if (field === 'parent') {
         if (target.value) tongue.parent = target.value; else delete tongue.parent;
+        // A daughter speaks its parent's words; its own flavours stand aside.
+        target.closest('.tongue-card')?.classList.toggle('has-parent', Boolean(tongue.parent));
       }
       if (field === 'notes') {
         tongue.notes = target.value;
