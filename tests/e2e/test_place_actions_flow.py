@@ -86,7 +86,7 @@ def test_tools_are_grouped_by_task_and_a_pin_keeps_one_beside_the_next(atlas_pag
     lab = page.locator("#climate-lab-panel")
     expect(lab).to_be_visible()
     expect(lab.locator(".world-tool-scope")).to_have_text("")
-    lab.get_by_role("button", name="Pin", exact=True).click()
+    lab.get_by_role("button", name="Keep open", exact=True).click()
     expect(lab.locator(".world-tool-pin")).to_have_attribute("aria-pressed", "true")
 
     # The dock's own Sculpt terrain opens the Sculptor beside the pinned lab.
