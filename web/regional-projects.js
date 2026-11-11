@@ -1019,9 +1019,9 @@ function renderRegionalProjectStudio() {
   if (!project) {
     el.select.innerHTML = '<option value="" data-i18n="Create one from a close-up">Create one from a close-up</option>';
     el.editor?.classList.add('hidden');
-    el.heading.textContent = t('No regional project selected');
-    el.subtitle.textContent = t('Coordinates and feature identities remain anchored to the parent world.');
-    el.parent.textContent = state.activeWorldId ? t('Parent world open') : '';
+    el.heading.textContent = t('No working map open');
+    el.subtitle.textContent = t('A working map is a close-up of this world to pin, route and annotate; everything on it stays tied to the world.');
+    el.parent.textContent = '';
     renderRegionalProjectMap(null);
     renderRegionalProjectLedger(null);
     renderRegionalHotspotList(null);

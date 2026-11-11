@@ -571,15 +571,20 @@
       announce(t('Building the continent map; follow it in the build dock.'));
       const key = `${worldId}|${number}`;
       building.add(key);
-      const after = () => {
+      // The "follow it in the build dock" line gives way to how it ended.
+      const after = said => {
         building.delete(key);
-        if (appState().activeWorldId === worldId) load();
+        if (appState().activeWorldId !== worldId) return;
+        announce(said);
+        load();
       };
       bridge().pollGenerationLogs?.(worldId, {
-        kind: 'continent_map', onFailure: after, onCancel: after,
+        kind: 'continent_map',
+        onFailure: () => after(t('The continent map could not be built. Show details in the build dock says why.')),
+        onCancel: () => after(t('The continent map was stopped.')),
         onComplete: () => {
           finishedInDock(worldId, 'continent_map', () => openContinent(number));
-          after();
+          after(t('The continent map is ready'));
         },
       });
       load();
