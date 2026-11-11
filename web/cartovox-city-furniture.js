@@ -222,6 +222,36 @@ export function insetPlan({x,y,size,inset,style,family,unit=1}){
 }
 
 /**
+ * The ground each piece of furniture covers, [x0, y0, x1, y1] in page units: every
+ * outline, line and word of `ops`, so the map's names keep clear of the key, the
+ * cartouche, the scale bar, the compass and the numbered places.
+ */
+export function furnitureBoxes(ops){
+ const boxes=[];
+ const add=points=>{
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const [x,y] of points){if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y;}
+  if(x0<=x1&&y0<=y1)boxes.push([x0,y0,x1,y1]);
+ };
+ for(const op of ops){
+  for(const ring of op.source?.rings||[])add(ring);
+  const segments=op.source?.segments;
+  if(segments)for(let k=0;k+3<segments.length;k+=4)add([[segments[k],segments[k+1]],[segments[k+2],segments[k+3]]]);
+  // Discs are x, y, radius; a symbol is drawn about its point.
+  const points=op.source?.points;
+  if(points&&op.kind==='circles')for(let k=0;k+2<points.length;k+=3)add([[points[k]-points[k+2],points[k+1]-points[k+2]],[points[k]+points[k+2],points[k+1]+points[k+2]]]);
+  if(points&&op.kind==='symbols')for(let k=0;k+1<points.length;k+=2)add([[points[k]-op.sizePx/2,points[k+1]-op.sizePx/2],[points[k]+op.sizePx/2,points[k+1]+op.sizePx/2]]);
+  if(op.kind==='text')for(const item of op.items||[])add([[item.x-item.width/2,item.y-item.size*.7],[item.x+item.width/2,item.y+item.size*.7]]);
+ }
+ // What lies inside another piece (a key's swatches and words inside its frame) adds nothing.
+ const area=b=>(b[2]-b[0])*(b[3]-b[1]),kept=[];
+ for(const b of boxes.sort((p,q)=>area(q)-area(p))){
+  if(!kept.some(k=>b[0]>=k[0]&&b[1]>=k[1]&&b[2]<=k[2]&&b[3]<=k[3]))kept.push(b);
+ }
+ return kept;
+}
+
+/**
  * All the furniture for a page of `width` × `height` pixels showing the map at `mpp`.
  * spec: {show: {title, legend, scale, compass, places}, title, subtitle, legend: [{key, label}],
  * legendHeading, places: [{n, name, px, py}] (page units), placesHeading, units, northRad,

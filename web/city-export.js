@@ -9,7 +9,7 @@
  * dialog opens from the city view's Export button (city-view.js).
  */
 import {pngWriter,encodePng,zipStored,base64} from './cartovox-city-art-png.js';
-import {furnitureOps} from './cartovox-city-furniture.js';
+import {furnitureOps,furnitureBoxes} from './cartovox-city-furniture.js';
 import {PAGE_SIZES,PX_PT} from './cartovox-city-art-pdf.js';
 import {posterLayout} from './cartovox-city-tiles.js';
 import {styleFor} from './cartovox-city-art-styles.js';
@@ -59,6 +59,11 @@ async function legendKeys(view,area,mpp){
  catch{return [];}
 }
 
+/* The ground a page's furniture covers, in frame metres, for the map's names to keep off. */
+function furnitureAvoid(ops,area,mpp){
+ return furnitureBoxes(ops).map(([x0,y0,x1,y1])=>[area[0]+x0*mpp,area[1]+y0*mpp,area[0]+x1*mpp,area[1]+y1*mpp]);
+}
+
 /* Furniture laid out for a page of width × height units at `mpp` metres a unit. */
 async function furnitureFor(view,area,width,height,mpp,show,unit){
  if(!Object.values(show).some(Boolean))return [];
@@ -85,7 +90,7 @@ function renderPart(view,job,part,signal){
 export async function exportPng(view,{area,mpp,show={},onProgress=()=>{},signal={cancels:new Set()}}){
  const {width,height,tiled}=pngSize(area,mpp);
  const furniture=await furnitureFor(view,area,width,height,mpp,show,Math.max(1,Math.min(width,height)/1100));
- const job={area,width,height,style:view.style,furniture};
+ const job={area,width,height,style:view.style,furniture,avoid:furnitureAvoid(furniture,area,mpp)};
  const cols=Math.ceil(width/PART);
  if(!tiled){
   const writer=pngWriter(width,height);
@@ -141,7 +146,8 @@ export async function exportPng(view,{area,mpp,show={},onProgress=()=>{},signal=
 export async function exportSvg(view,{area,mpp,show={}}){
  const {width,height}=pngSize(area,mpp);
  const furniture=await furnitureFor(view,area,width,height,mpp,show,Math.max(1,Math.min(width,height)/1100));
- const {svg}=await view.pool.run('svg',{area,width,height,style:view.style,furniture,title:view.header.name||''},{priority:5});
+ const {svg}=await view.pool.run('svg',{area,width,height,style:view.style,furniture,avoid:furnitureAvoid(furniture,area,mpp),
+  title:view.header.name||''},{priority:5});
  return {parts:[svg],type:'image/svg+xml',ext:'svg',width,height};
 }
 
@@ -153,7 +159,8 @@ export async function exportPdf(view,{area,paper='A3',landscape=true,cols=1,rows
  // Furniture over the map itself, in points from the poster's printed corner.
  const ops=await furnitureFor(view,area,mw,mh,mppPt,show,Math.max(PX_PT,Math.min(mw,mh)/1100));
  const furniture=ops.map(op=>shift(op,left,top));
- const {bytes}=await view.pool.run('pdf',{area,sheet,margin,cols,rows,style:view.style,furniture,title:view.header.name||''},{priority:5});
+ const {bytes}=await view.pool.run('pdf',{area,sheet,margin,cols,rows,style:view.style,furniture,avoid:furnitureAvoid(ops,area,mppPt),
+  title:view.header.name||''},{priority:5});
  return {parts:[bytes],type:'application/pdf',ext:'pdf',pages:cols*rows};
 }
 

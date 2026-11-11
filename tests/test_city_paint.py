@@ -262,6 +262,37 @@ out({metric:texts(metric.ops),metricPx:metric.width,imperial:texts(imperial.ops)
     assert result['inside']
 
 
+def test_an_exports_names_keep_clear_of_its_map_key_and_cartouche():
+    """A district's or a street's name could sit under an export's map key: placed for the
+    whole city, it was drawn and the key drawn over it. Furniture is ground no name takes."""
+    result = run(LOADED + """
+const labels=await import('./web/cartovox-city-labels.js');
+const furniture=await import('./web/cartovox-city-furniture.js');
+// The middle of the city, as an export of what is on screen.
+const [fx,fy,fw,fh]=generated.header.frame.extent,ex=fx+fw/3,ey=fy+fh/3,ew=fw/3,eh=fh/3;
+const area=[ex,ey,ex+ew,ey+eh],W=1200,mpp=ew/W,H=Math.round(eh/mpp);
+// A key as tall as half the page, so it lies over the town at the page's corner.
+const legend=Array.from({length:22},(_,k)=>({key:'water',label:'A long map key entry '+k}));
+const ops=furniture.furnitureOps({show:{title:true,legend:true,scale:true,compass:true},title:'Testford',subtitle:'20,000 people',
+ legend,legendHeading:'Map key',north:'N'},'plan',W,H,mpp);
+const boxes=furniture.furnitureBoxes(ops);
+const avoid=boxes.map(([x0,y0,x1,y1])=>[ex+x0*mpp,ey+y0*mpp,ex+x1*mpp,ey+y1*mpp]);
+const corners=([x0,y0,x1,y1])=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+const under=placed=>placed.filter(l=>avoid.some(b=>labels.boxesOverlap(l.corners,corners(b)))).map(l=>l.text);
+const plain=labels.placeLabels({...view,labelCache:{}},mpp,'plan'),kept=labels.placeLabels({...view,labelCache:{}},mpp,'plan',{avoid});
+const ops2=tiles.opsForBox(view,area,mpp,'plan',{avoid}).ops.filter(o=>o.kind==='text').flatMap(o=>o.items);
+out({boxes:boxes.length,before:under(plain),after:under(kept),kept:kept.length,plain:plain.length,
+ districts:[plain,kept].map(p=>p.filter(l=>l.kind==='district').length),drawn:under(ops2)});
+""", timeout=300)
+    # The key, the cartouche, the scale bar and the compass, not every word and swatch in them.
+    assert 4 <= result['boxes'] <= 12, result['boxes']
+    assert result['before'], 'the test page must put the key over some name'
+    assert result['after'] == [] and result['drawn'] == []
+    # A district's name moves off the key rather than leaving the map.
+    assert result['districts'][1] >= result['districts'][0] - 1, result['districts']
+    assert result['kept'] >= result['plain'] - len(result['before'])
+
+
 def test_exports_are_valid_png_zip_svg_and_pdf(tmp_path):
     pypdf = pytest.importorskip('pypdf')
     from PIL import Image

@@ -212,8 +212,9 @@ function lineSpots(points,need,bend,spacing){
  return spots;
 }
 
-/* The point inside a polygon farthest from its edge, on a coarse grid. */
-function innerPoint(ring,clip){
+/* The point inside a polygon farthest from its edge, on a coarse grid; with `all`, every
+   point of the grid inside it too, deepest first ({at, depth}). */
+function innerPoint(ring,clip,all=null){
  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
  for(const p of ring){if(p[0]<x0)x0=p[0];if(p[1]<y0)y0=p[1];if(p[0]>x1)x1=p[0];if(p[1]>y1)y1=p[1];}
  if(clip){x0=Math.max(x0,clip[0]);y0=Math.max(y0,clip[1]);x1=Math.min(x1,clip[2]);y1=Math.min(y1,clip[3]);}
@@ -222,8 +223,10 @@ function innerPoint(ring,clip){
   const x=x0+(x1-x0)*i/14,y=y0+(y1-y0)*j/14;
   if(!pointInRing(x,y,ring))continue;
   const d=distanceToRing(x,y,ring);
+  if(all)all.push({at:[x,y],depth:d});
   if(d>depth){depth=d;best=[x,y];}
  }
+ if(all)all.sort((a,b)=>b.depth-a.depth);
  return best?{at:best,depth}:null;
 }
 
@@ -277,10 +280,13 @@ export function quarters(view){
  * Returns [{text, x, y, angle, size, width, family, weight, italic, tracking, fill, halo,
  * haloPx, kind, corners}] in frame metres, none overlapping another.
  */
-export function placeLabels(doc,mpp,styleId){
+export function placeLabels(doc,mpp,styleId,{avoid=[]}={}){
  const style=styleFor(styleId),type=style.type,names=doc.names||{},header=doc.header;
  const lod=mpp>=3?'overview':mpp>=1?'blocks':mpp>=.3?'buildings':'full';
  const collider=new Collider(Math.max(40,260*mpp)),placed=[];
+ // An export's furniture (its key, cartouche, scale bar, compass and numbered places, in
+ // frame metres) is ground no name may sit under.
+ for(const [x0,y0,x1,y1] of avoid)collider.add([[x0,y0],[x1,y0],[x1,y1],[x0,y1]]);
  const [ex,ey,ew,eh]=header.frame.extent,frame=[ex,ey,ex+ew,ey+eh];
  const art=doc.labelCache||(doc.labelCache={});
  const make=(kind,text,spec,x,y,angle,scale=1)=>{
@@ -319,9 +325,10 @@ export function placeLabels(doc,mpp,styleId){
   if(!art.districtNames)art.districtNames=districtNames(header,names);
   const spots=districts.length?districts.map(d=>{
    const ring=d.boundary||d.polygon||header.intent?.districts?.find(x=>x.id===d.id)?.polygon;
-   const inner=Array.isArray(ring)&&ring.length>=3?innerPoint(ring):null;
+   const others=avoid.length?[]:null;
+   const inner=Array.isArray(ring)&&ring.length>=3?innerPoint(ring,null,others):null;
    const at=inner?inner.at:[(d.bbox[0]+d.bbox[2])/2,(d.bbox[1]+d.bbox[3])/2];
-   return {text:art.districtNames[d.id],at,area:(d.bbox[2]-d.bbox[0])*(d.bbox[3]-d.bbox[1])};
+   return {text:art.districtNames[d.id],at,others,area:(d.bbox[2]-d.bbox[0])*(d.bbox[3]-d.bbox[1])};
   }):[...doc.chunks.values()].flatMap(view=>{
    if(!art['q:'+view.chunk.district])art['q:'+view.chunk.district]=quarters(view);
    return art['q:'+view.chunk.district].map(q=>({id:q.id,ward:q.ward,text:nameOf(q.id,placeholderName('quarter',q.id,q.ward)),at:q.at,area:q.area}));
@@ -339,7 +346,13 @@ export function placeLabels(doc,mpp,styleId){
    // A district's name is no wider than its ground and no smaller than readable.
    const side=Math.sqrt(s.area)/mpp,scale=Math.max(.8,Math.min(1.5,side/260));
    const label=make('district',s.text,type.district,s.at[0],s.at[1],0,scale);
-   if(label.width<Math.sqrt(s.area)*1.4)tryPlace(label);
+   if(label.width>=Math.sqrt(s.area)*1.4||tryPlace(label))continue;
+   // Kept off the furniture, the name moves to the deepest other ground of its district
+   // still at least half its own height inside it.
+   for(const spot of s.others||[]){
+    if(spot.depth<label.size*.6)break;
+    if(tryPlace(make('district',s.text,type.district,spot.at[0],spot.at[1],0,scale)))break;
+   }
   }
  }
 
