@@ -21,9 +21,11 @@ derives it at the procedural steps below them:
   came from.
 * **A procedural step** keeps no surface: it is derived when read
   (:func:`procedural_surface`), as its climate is. Each fine cell takes the
-  surface of the finest simulated cell above it, read through a smooth
-  wander of about half a cell so a class's edge is an irregular line, not
-  the cells' squares; then its own ground and water speak:
+  surface of one of the finest simulated cells round it, read between their
+  centres through a smooth wander and leaned toward the higher or lower of
+  them by its own ground's height, so a class's edge is an irregular line
+  over the fine relief, not the cells' squares; then its own ground and
+  water speak:
   - above the tree line it is alpine, and ice where its warmest month (by
     the lapse rate on its own height) is below freezing; an alpine cell
     above whose own ground drops below the tree line takes the nearest host
@@ -31,7 +33,8 @@ derives it at the procedural steps below them:
   - its own lakes are lake, and a lake above that the fine ground does not
     hold takes the nearest host class;
   - a wetland stays on low ground and beside the fine water, and a rise
-    standing clear of its cell's mean height dries to the nearest host class;
+    standing clear of the simulated cells' heights dries to the nearest host
+    class;
   - its canopy is the simulated cell's, thinned or thickened by the tree
     line's taper on its own height;
   - fine sea is sea: the step above's sea class, or shelf and ocean by depth.
@@ -87,8 +90,9 @@ WORLD_SMOOTH = ("coastal_tidal_range_m", "ice_fraction", "glacial_erosion_m",
 #: Simulated cells searched round a procedural window for the nearest host
 #: class (a forest beside an alpine peak, the dry ground beside a marsh).
 SEARCH_CELLS = 6
-#: A wetland's fine cell standing more than this above its simulated cell's
-#: mean height, and not beside fine water, is a rise clear of the wet ground.
+#: A wetland's fine cell standing more than this above the simulated cells'
+#: heights read between their centres, and not beside fine water, is a rise
+#: clear of the wet ground.
 WETLAND_RISE_M = 6.0
 #: A tidal wetland's fine cell above this height is clear of the tides (the
 #: classifier's own fallback height for a tidal coast, world/biomes.py).
@@ -299,8 +303,9 @@ def _smoothstep(edge0: float, edge1: float, x) -> np.ndarray:
 
 
 #: How far a class's edge wanders from the simulated cells' squares, in
-#: simulated cells, at a wavelength of one cell and of a quarter of one.
-WANDER_CELLS = (0.4, 0.15)
+#: simulated cells, at a wavelength of three cells, of one and of a quarter
+#: of one: the longest bends an edge the simulated cells ran straight along.
+WANDER_CELLS = ((0.5, 3.0), (0.4, 1.0), (0.15, 0.25))
 
 
 def _lattice_noise(rows: np.ndarray, cols: np.ndarray, spacing: float, seed: int) -> np.ndarray:
@@ -330,9 +335,60 @@ def _lattice_noise(rows: np.ndarray, cols: np.ndarray, spacing: float, seed: int
 
 def _wander(rows: np.ndarray, cols: np.ndarray, ratio: int, seed: int) -> np.ndarray:
     """A class edge's wander, in simulated cells (:data:`WANDER_CELLS`)."""
-    broad, fine = WANDER_CELLS
-    return (broad * _lattice_noise(rows, cols, ratio, seed)
-            + fine * _lattice_noise(rows, cols, max(ratio / 4.0, 1.0), seed + 7919))
+    return sum(amplitude * _lattice_noise(rows, cols, max(ratio * cells, 1.0), seed + 7919 * k)
+               for k, (amplitude, cells) in enumerate(WANDER_CELLS))
+
+
+#: How far a fine cell's own ground, above or below the simulated cells'
+#: heights read between their centres, leans its class toward the higher or
+#: the lower of the simulated cells round it, in their reading's weights: a
+#: ridge takes the upland's class and a hollow the lowland's, so a class's
+#: edge follows the fine ground rather than the simulated cells.
+GROUND_LEAN = 0.35
+#: The least spread of the simulated cells' heights round a fine cell the
+#: lean is measured against: on flat ground a metre's bump does not choose.
+GROUND_LEAN_SPREAD_M = 10.0
+
+
+def _read_between(rows: np.ndarray, cols: np.ndarray, ratio: int, seed: int,
+                  classes: np.ndarray, heights: np.ndarray, fine_z: np.ndarray,
+                  s0: int, t0: int) -> tuple:
+    """Each fine cell's simulated cell, as a flat index into the coarse
+    window (``classes`` and ``heights`` its simulated cells', from row
+    ``s0`` and column ``t0``): of the four whose centres surround it, read
+    through the class edge's wander, the one whose class weighs most, each
+    weighted as a reading between cell centres is and leaned by the fine
+    ground's height (:data:`GROUND_LEAN`). A class's edge then runs between
+    the simulated cells' centres, round their corners rather than along
+    their sides, over the fine ridges and hollows; a cell whose four agree
+    keeps its own class. Also returns the simulated cells' heights read
+    there."""
+    height, width = classes.shape
+    y = (rows[:, None] + 0.5) / ratio - 0.5 + _wander(rows, cols, ratio, seed)
+    x = (cols[None, :] + 0.5) / ratio - 0.5 + _wander(rows, cols, ratio, seed + 1)
+    i0 = np.floor(y).astype(np.int64)
+    j0 = np.floor(x).astype(np.int64)
+    fy = y - i0
+    fx = x - j0
+    corners = []
+    for dy, dx, weight in ((0, 0, (1.0 - fy) * (1.0 - fx)), (0, 1, (1.0 - fy) * fx),
+                           (1, 0, fy * (1.0 - fx)), (1, 1, fy * fx)):
+        r = np.clip(i0 + dy - s0, 0, height - 1)
+        c = np.clip(j0 + dx - t0, 0, width - 1)
+        corners.append((r * width + c, weight))
+    flat = np.stack([index for index, _weight in corners])
+    weight = np.stack([w for _index, w in corners])
+    z = heights.ravel()[flat]
+    kind = classes.ravel()[flat]
+    smooth = (weight * z).sum(axis=0)
+    spread = np.maximum(z.max(axis=0) - z.min(axis=0), GROUND_LEAN_SPREAD_M)
+    lean = np.tanh((np.asarray(fine_z, dtype=float) - smooth) / spread)
+    score = weight + GROUND_LEAN * lean * (z - smooth) / spread
+    # The corners of one class weigh together; within the winning class,
+    # the corner that weighs most.
+    total = sum(np.where(kind == kind[k], score[k], 0.0) for k in range(4))
+    best = np.argmax(total + 1e-6 * score, axis=0)
+    return np.take_along_axis(flat, best[None], axis=0)[0], smooth
 
 
 def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequence[int],
@@ -365,20 +421,19 @@ def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequenc
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     cfg, _report = load_saved_config(config)
     # Each fine cell's simulated cell, as a flat index into the coarse window:
-    # the one under it (``under``), and the one its surface is read from
-    # (``parent``), through a smooth wander of about half a cell, so a class's
-    # edge runs as an irregular line rather than the simulated cells' squares.
+    # the one its surface is read from (``parent``), read between the simulated cells' centres and leaned by the
+    # fine ground (:func:`_read_between`), so a class's edge runs as an
+    # irregular line over the fine relief rather than the simulated cells'
+    # squares.
     width = t1 - t0
     rows = np.arange(r0, r1) + off_r
     cols = np.arange(c0, c1) + off_c
-    under = ((rows // ratio) - s0)[:, None] * width + ((cols // ratio) - t0)[None, :]
     seed = zlib.crc32(str(rid).encode("utf-8"))
-    pr = np.floor(rows[:, None] / ratio + _wander(rows, cols, ratio, seed)).astype(np.int64)
-    pc = np.floor(cols[None, :] / ratio + _wander(rows, cols, ratio, seed + 1)).astype(np.int64)
-    parent = (pr - s0) * width + (pc - t0)
     biome_c = np.asarray(coarse["biome_id"], dtype=np.int64)
     land_c = np.asarray(coarse["land"], dtype=bool)
     z_c = np.asarray(coarse["elevation"], dtype=float)
+    parent, z_between = _read_between(rows, cols, ratio, seed, biome_c, z_c, fine["elevation"],
+                                      s0, t0)
     idx = BIOME_INDEX
     wet_ids = [idx[key] for key in (*WETLAND_CLASSES, "flooded_grassland")]
     host = land_c & ~np.isin(biome_c, [idx[key] for key in (
@@ -417,7 +472,9 @@ def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequenc
     wet = np.isin(kind, wet_ids)
     tidal = np.isin(kind, [idx["salt_marsh"], idx["mangrove"]])
     by_water = _neighbourhood(lake | river, np.max)
-    rise = z - z_c.ravel()[under] > WETLAND_RISE_M
+    # Measured from the simulated cells' heights read between their centres:
+    # against its own cell's mean a rise's edge was that cell's square.
+    rise = z - z_between > WETLAND_RISE_M
     dried = wet & ~by_water & np.where(tidal, z > TIDAL_MAX_M, rise)
     origin = np.where(dried, near_host[origin], origin)
     biome = biome_c.ravel()[origin]

@@ -1723,6 +1723,12 @@ def _step_tiles(world_dir: str, rid: str, level: str, sf: rm.StepFrame) -> list:
             if os.path.isfile(tile_path(world_dir, rid, level, sf.step, t["id"]))]
 
 
+#: Smooth passes a procedural step's measure takes to its simulated cells'
+#: means before the last of it goes on each cell
+#: (``regional_refinement_geometry.conserve``).
+MEAN_PASSES = 8
+
+
 #: Fields read on demand at a procedural step by the lapse rate on its ground.
 def _lapsed(name: str) -> bool:
     return name.startswith("temp_") or (name.startswith("season_") and name.endswith("_temperature"))
@@ -1737,8 +1743,12 @@ def level_fields(world_dir: str, rid: str, level: str, names: Iterable[str], *,
 
     At a procedural step the climate and geology are read from the finest
     simulated step: temperatures move with the lapse rate on this step's
-    ground and keep each simulated cell's mean; the rest are the simulated
-    cell's own value.
+    ground; every other measure is read between the simulated cells'
+    centres; each keeps its simulated cell's mean, put back smoothly
+    (``regional_refinement_geometry.conserve``), so none shows the
+    simulated cells' squares (a measure never negative stays so, a little
+    over its mean beside a cell of none). A class (a whole number) is its
+    simulated cell's own.
     """
     from . import downscale as ds
     from .config import load_saved_config
@@ -1774,9 +1784,13 @@ def level_fields(world_dir: str, rid: str, level: str, names: Iterable[str], *,
     ratio = simulated.units // sf.units
     off_r = (simulated.y_units - sf.y_units) // sf.units
     off_c = (sf.x_units - simulated.x_units) // sf.units
-    # The window grown to whole simulated cells.
-    s0, s1 = (r0 + off_r) // ratio, -(-(r1 + off_r) // ratio)
-    t0, t1 = (c0 + off_c) // ratio, -(-(c1 + off_c) // ratio)
+    # The window grown to whole simulated cells, and one more all round
+    # inside the simulated step's frame, so a reading between their centres
+    # is the same in any window.
+    s0 = max((r0 + off_r) // ratio - 1, 0)
+    s1 = min(-(-(r1 + off_r) // ratio) + 1, simulated.frame.h)
+    t0 = max((c0 + off_c) // ratio - 1, 0)
+    t1 = min(-(-(c1 + off_c) // ratio) + 1, simulated.frame.w)
     above = level_fields(world_dir, rid, level, [*rest, "elevation"], step=simulated.step,
                          window=(s0, s1, t0, t1), plan=plan)
     cut = (slice(r0 + off_r - s0 * ratio, r1 + off_r - s0 * ratio),
@@ -1791,14 +1805,22 @@ def level_fields(world_dir: str, rid: str, level: str, names: Iterable[str], *,
                                     t0 * ratio - off_c, t1 * ratio - off_c), plan=plan)
         lifted = (np.maximum(fine["elevation"].astype(float), sea)
                   - np.maximum(ds._bilinear(above["elevation"].astype(float), ratio), sea)) / 1000.0
+    from .regional_refinement_geometry import conserve
     for name in rest:
         coarse = above[name]
-        if _lapsed(name):
-            value = ds._bilinear(coarse.astype(float), ratio) - lapse * lifted
-            value += ds._expand(coarse.astype(float) - ds._block_mean(value, ratio), ratio)
-            out[name] = value[cut].astype(np.float32)
-        else:
+        if not np.issubdtype(np.asarray(coarse).dtype, np.floating):
             out[name] = ds._expand(coarse, ratio)[cut]
+            continue
+        coarse = coarse.astype(float)
+        value = ds._bilinear(coarse, ratio)
+        if _lapsed(name):
+            value = value - lapse * lifted
+        value = conserve(value, coarse, ratio, iterations=MEAN_PASSES)
+        if not _lapsed(name) and bool(np.all(coarse >= 0.0)):
+            # A measure never negative (rain, snow, a share) stays so: beside
+            # a cell of none, its mean is a little over its cell's.
+            value = np.maximum(value, 0.0)
+        out[name] = value[cut].astype(np.float32)
     return out
 
 

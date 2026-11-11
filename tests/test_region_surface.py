@@ -162,3 +162,35 @@ def test_every_step_of_a_region_has_its_surface(tmp_path, small_levels):
     assert stamps == {(sf.step, t["id"]): os.stat(rg.tile_path(str(world), rid, "high", sf.step,
                                                                t["id"])).st_mtime_ns
                       for sf in steps for t in sf.tiles}
+
+
+def test_a_procedural_steps_classes_run_between_the_simulated_cells():
+    """A class read between the simulated cells' centres, over the fine
+    ground, has edges off the simulated cells' sides; read the same in any
+    window; and a cell whose four neighbours agree keeps its own class."""
+    ratio = 16
+    classes = np.ones((8, 8), dtype=np.int64)
+    classes[:, 4:] = 2
+    classes[2:4, 1:3] = 3
+    heights = np.where(classes == 2, 120.0, 40.0)
+    rows = np.arange(16, 112)
+    cols = np.arange(16, 112)
+    rng = np.random.default_rng(5)
+    fine_z = ds_bilinear(heights, ratio)[16:112, 16:112] + rng.normal(0.0, 15.0, (96, 96))
+    parent, _smooth = rsf._read_between(rows, cols, ratio, 7, classes, heights, fine_z, 0, 0)
+    read = classes.ravel()[parent]
+    # On the simulated cells' sides: what the old reading put all its edges on.
+    v = read[:, 1:] != read[:, :-1]
+    on = ((cols[1:]) % ratio) == 0
+    assert v.sum() > 0 and v[:, on].sum() / v.sum() < 0.5
+    # The same cells read in a smaller window.
+    part, _ = rsf._read_between(rows[20:60], cols[30:70], ratio, 7, classes, heights,
+                                fine_z[20:60, 30:70], 0, 0)
+    assert np.array_equal(part, parent[20:60, 30:70])
+    # Far inside a class it is that class.
+    assert (read[60:90, 80:96] == 2).all()
+
+
+def ds_bilinear(field, factor):
+    from world import downscale as ds
+    return ds._bilinear(np.asarray(field, dtype=float), factor)

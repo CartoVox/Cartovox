@@ -60,8 +60,10 @@ from . import region_maps as rm
 #: into the level below over FINER_BLEND_CELLS where its built tiles end.
 #: 5: the catalogue views computed tile by tile on a finer simulated step
 #: once zoomed in past the first step (step_parts). 6: and on a finer
-#: level's finer simulated step where it is built.
-VERSION = 6
+#: level's finer simulated step where it is built. 7: a procedural step's
+#: classes read between the simulated cells' centres over its own ground,
+#: its other measures smoothly (region_surface._read_between, level_fields).
+VERSION = 7
 TILE_SIZE = cv.TILE_SIZE
 #: The deepest level shows a finest cell this many pixels across; below the
 #: finest cell, the coast's vectors keep the edge crisp.
