@@ -108,3 +108,24 @@ def test_failed_request_can_retry_and_reset_does_not_reuse_old_preview():
     assert result['disabled'] is False
     assert result['hidden'] is True
     assert result['height'] == 1
+
+
+def test_names_stand_upright_only_when_asked_and_the_choice_is_remembered():
+    result = run("""
+      await controller.open(entry,opener);
+      const lying=calls[0].body;
+      node('upright').checked=true;node('upright').handlers.change();
+      const stale={hidden:node('download').hidden,disabled:node('map').disabled};
+      await node('update').handlers.click();
+      const standing=calls[2].body;
+      node('close').handlers.click();node('upright').checked=false;
+      await controller.open(entry,opener);
+      const remembered=node('upright').checked;
+      node('reset').handlers.click();
+      return {lying,standing,stale,remembered,reset:node('upright').checked};
+    """)
+    assert 'upright_labels' not in result['lying']
+    assert result['standing']['upright_labels'] is True
+    assert result['stale'] == {'hidden': True, 'disabled': True}
+    assert result['remembered'] is True
+    assert result['reset'] is False

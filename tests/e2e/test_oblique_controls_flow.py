@@ -91,3 +91,30 @@ def test_oblique_controls_preview_download_reset_and_return(atlas_page, tmp_path
     expect(dialog).to_be_hidden()
     expect(page.locator('#active-map-view-title')).to_contain_text('oblique')
     assert {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in originals} == before
+
+
+def test_oblique_names_stand_upright_when_asked(atlas_page):
+    world = atlas_page.server.world_dir
+    bundle = world / 'renders' / 'Named artwork'
+    render_studio.render(str(world), str(bundle), resolution=768,
+        layers=['ocean', 'land', 'relief', 'labels'])
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool('#btn-open-render')
+    page.locator('#render-task-export').click()
+    page.locator('[data-render-oblique="Named artwork"]').click()
+    dialog = page.locator('#oblique-dialog')
+    expect(page.locator('#oblique-status')).to_have_text('Preview is up to date.')
+    upright = dialog.get_by_role('checkbox', name='Stand names upright')
+    expect(upright).to_be_visible()
+    expect(upright).not_to_be_checked()
+    upright.check()
+    expect(page.locator('#oblique-status')).to_have_text('Settings changed. Update the preview to see them.')
+    with page.expect_response(lambda response: response.url.endswith('/render-studio/oblique')
+                              and response.request.method == 'POST') as response:
+        page.locator('#oblique-update').click()
+    assert response.value.request.post_data_json['upright_labels'] is True
+    report = response.value.json()
+    assert set(report['upright_labels']) == {'standing', 'hidden', 'crowded', 'off_frame'}
+    expect(page.locator('#oblique-status')).to_have_text('Preview is up to date.')
+    expect(page.locator('#oblique-details')).to_contain_text('Names stand upright')

@@ -1577,6 +1577,7 @@
     "id:oblique-reset": "button",
     "id:oblique-shade": "input",
     "id:oblique-update": "button",
+    "id:oblique-upright": "input",
     "id:permanent-light-lat": "input",
     "id:permanent-light-lon": "input",
     "id:permanent-light-toggle": "input",

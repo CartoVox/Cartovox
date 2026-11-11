@@ -16,8 +16,13 @@
     let active = null, generation = 0, imageUrl = null, busy = false;
     // Keep requests serial even if a dialog closes and reopens during a draw.
     let pending = Promise.resolve();
-    const values = () => Object.fromEntries(Object.keys(DEFAULTS).map(
-      key => [key, Number(node(key).value)]));
+    // Names lie on the ground unless asked to stand; off is the default.
+    const values = () => ({...Object.fromEntries(Object.keys(DEFAULTS).map(
+      key => [key, Number(node(key).value)])), upright: Boolean(node('upright')?.checked)});
+    function apply(chosen) {
+      for (const key of Object.keys(DEFAULTS)) node(key).value = chosen[key];
+      if (node('upright')) node('upright').checked = Boolean(chosen.upright);
+    }
     const keyFor = (world, entry) => JSON.stringify([world, entry.name]);
     const matches = (session, revision) => active === session && generation === revision
       && state.activeWorldId === session.world && node('dialog').open;
@@ -58,7 +63,8 @@
         const response = await request(`/api/worlds/${encodeURIComponent(session.world)}/render-studio/oblique`, {method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({name: session.entry.name, pitch: chosen.pitch,
-            relief: chosen.height * 0.22, shade: 1 - chosen.shade / 100})});
+            relief: chosen.height * 0.22, shade: 1 - chosen.shade / 100,
+            ...(chosen.upright ? {upright_labels: true} : {})})});
         const report = await response.json();
         if (!current()) return;
         if (!response.ok) throw new Error(report.error || 'The oblique view could not be drawn.');
@@ -101,8 +107,7 @@
       if (!entry?.tiltable || !state.activeWorldId || !node('dialog')) return;
       generation += 1; releaseImage(); busy = false;
       active = {world: state.activeWorldId, entry, opener};
-      const chosen = remembered.get(keyFor(active.world, entry)) || DEFAULTS;
-      for (const key of Object.keys(DEFAULTS)) node(key).value = chosen[key];
+      apply(remembered.get(keyFor(active.world, entry)) || DEFAULTS);
       node('name').textContent = entry.name;
       node('image').hidden = true; node('empty').hidden = false;
       node('details').textContent = '';
@@ -113,11 +118,9 @@
     function init() {
       if (listeners.length || !node('dialog')) return;
       for (const key of Object.keys(DEFAULTS)) listen(node(key), 'input', sync);
+      listen(node('upright'), 'change', sync);
       listen(node('update'), 'click', draw);
-      listen(node('reset'), 'click', () => {
-        for (const key of Object.keys(DEFAULTS)) node(key).value = DEFAULTS[key];
-        sync();
-      });
+      listen(node('reset'), 'click', () => { apply(DEFAULTS); sync(); });
       listen(node('close'), 'click', close);
       listen(node('dialog'), 'close', () => { if (!node('dialog').open) closed(); });
       listen(node('dialog'), 'keydown', event => {
