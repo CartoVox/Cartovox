@@ -861,6 +861,11 @@ This note grows as the work lands.
   a traveller pays and the notes under them are shown in German, French,
   Spanish, Portuguese or Polish when the app is set to one. Downloads stay
   in English.
+- A dated scene's card now names its day in the calendar of the culture
+  whose homeland is nearest the place ("In the Celen calendar it is 12
+  Hearthmoon"), with any festival that falls on it.
+- Checks notes a scene set on a festival day of the local calendar, so you
+  can make use of the feast or move the day.
 
 ## Campaigns and the tabletop
 
@@ -964,6 +969,73 @@ This note grows as the work lands.
   start, the secrets and clues ticked as found, the board's progress clocks,
   and for the session in play the day's weather where the party stands and
   the festivals ahead.
+- Conditions on a tabletop token are now chips. Type them separated by
+  commas ("Prone, Poisoned 3"); a number after one counts down its rounds at
+  the start of each of the token's turns and the chip goes when they run
+  out. Remove any chip with its ×.
+- Tokens can carry temporary hit points. Set them on the token or type t5 in
+  a turn row's HP box; harm takes them first, and the GM's HP box shows them
+  after the hit points.
+- Group initiative: give tokens the same initiative group (say "Goblins")
+  and they roll once and share one turn in the order.
+- Placed areas can be moved (drag one with the Area tool), turned in 15°
+  steps and given their own colour from Turns & dice. The colour travels to
+  the players' picture and to Foundry.
+- A battle map laid out from the linked place can now be laid out in a
+  season: winter brings snow, bare trees and frozen rivers where the place
+  is cold enough, spring mud and high water, autumn turning leaves. In a
+  region world, the layout reads the region map's own finer ground under the
+  place.
+- A starting scene layout no longer selects every object it adds, so you can
+  see the result at once.
+- A scene's Foundry download now carries its hotspots as map notes under
+  their labels, ready to link to journals.
+- A campaign token can forage: its Forage button draws from the foraging
+  roll table for the ground where it stands and adds the days of supplies
+  the result finds. Each foraging result says how many days it restocks, and
+  you can change it.
+- Keep a Quick NPC as a character page: one button writes their page into
+  the linked world's Compendium with their home, realm, people, role and
+  your notes, and the token then opens that page.
+- Scene Studio's status messages (saving, importing, exporting for a
+  tabletop, scene links) now follow your interface language.
+- Open tabletop no longer seems to sit over the bottom of the campaign
+  panel: the form ends at a rule and the button stands clear of it.
+- Four new kinds of roll table read from your world for the chosen biome,
+  realm or region: Weather (tallied from the world's weather year where the
+  scope lies, for the whole year or one season), Rumours (its places of
+  power, story hooks, Chronicle events and how its realm stands with its
+  neighbours), Loot (its markets' goods and the ore worked there) and Travel
+  events (by its ground, its roads and its rivers). Like the others they are
+  yours to edit and export to Foundry.
+- The hexcrawl sheet can be laid as flat-top hexes or as squares as well as
+  pointy-top hexes, and numbered by column letter and row ("G12") as well as
+  column then row ("0712"). Nested sheets read every hex again three, four
+  or six across, list each fine hex with the hex it lies in, and draw a
+  sheet for each hex. The illustrated hex map and the VTT bundles stay
+  pointy-top.
+- A hex key booklet: in the hexcrawl setup, give any hex a title and notes,
+  marked GM only or not. The sheet's download now carries key.md, every hex
+  with your notes and what the world puts there (towns, caves, springs,
+  landmarks, places of power, a likely ore, a river to cross, hours to cross
+  on foot and on horseback, and the roll table for its ground), and key-
+  players.md without the GM-only keys. Your notes also go into the Foundry
+  and Atlas hex notes.
+- Print a poster across ordinary pages: the hexcrawl setup's new poster
+  download prints the illustrated hex map across A4 or Letter pages at one
+  hex to the inch or to fill the pages you choose, and a finished PNG large
+  map offers a Poster PDF of so many pages across and down. Pages overlap by
+  a strip with corner marks and dashed trim lines, each names its row and
+  column, and the first page shows the whole map with every page numbered on
+  it.
+- A bestiary for your own creatures, beside the roll tables: describe the
+  ground each lives on (yearly temperature and rain, the biomes it keeps to,
+  height, tree cover, how far from the sea it strays, whether it keeps near
+  volcanoes or places of power) and its lair. Its page draws its range on
+  the world, with its share of the land, the realms where it is met and the
+  lairs it would choose, and encounter tables made for any biome, realm or
+  region its range reaches list it, weighted by how much of it the creature
+  holds.
 
 ## The living world
 
