@@ -84,3 +84,24 @@ out(rows);
         assert r['plain'] is None and r['plainWalls'] == 0
         assert r['people'][0] >= r['people'][1] * .95, r
 
+
+def test_the_citadel_is_named_beside_its_walls_and_no_name_sits_on_it():
+    result = run("""
+const tiles=await import('./web/cartovox-city-tiles.js');
+const labels=await import('./web/cartovox-city-labels.js');
+const input=inputFor(60000,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30,riverWidthM:30}});
+Object.assign(input.recipe.settlement,{walls:true,capital:true,citadel:true});
+const g=await city.generateCity(input);
+const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
+const c=g.header.plan.citadel,own=labels.districtNames(g.header,{})[c.district].toUpperCase();
+const rows=[];
+for(const mpp of [1.5,.5]){
+ const placed=labels.placeLabels({...view,labelCache:{}},mpp,'plan');
+ rows.push({over:placed.filter(l=>labels.boxesOverlap(l.corners,c.footprint)).length,
+  castle:placed.filter(l=>l.text===c.name).length,district:placed.filter(l=>l.text===own).length});
+}
+out(rows);
+""", timeout=300)
+    for row in result:
+        # The castle's own name beside it; its district's name moved off it, not dropped.
+        assert row == {'over': 0, 'castle': 1, 'district': 1}, row

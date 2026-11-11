@@ -328,13 +328,31 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null}={}){
   }
  }
 
+ // A capital's citadel (cartovox-city-citadel.js): no name sits over the castle, and its
+ // own name stands beside it, under its walls first, from the street plan's scale in.
+ const citadel=header.plan?.citadel;
+ const castle=Array.isArray(citadel?.footprint)&&citadel.footprint.length>=3?citadel.footprint:null;
+ if(castle){
+  collider.add(castle);
+  const text=nameOf('citadel',citadel.name||'Castle');
+  if(lod!=='overview'&&want('landmark',text,type.landmark)){
+   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+   for(const p of castle){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
+   const probe=make('landmark',text,type.landmark,0,0,0,1.25),gap=probe.size*.9,cx=(x0+x1)/2,cy=(y0+y1)/2;
+   for(const [x,y] of [[cx,y1+gap],[cx,y0-gap],[x1+gap+probe.width/2,cy],[x0-gap-probe.width/2,cy]])
+    if(tryPlace(make('landmark',text,type.landmark,x,y,0,1.25)))break;
+  }
+ }
+
  // Districts, or the quarters of a one-district town, while the view is wide.
  if(lod!=='full'){
   const districts=header.plan.districts.filter(d=>d.type&&d.type!=='town'&&d.type!=='network');
   if(!art.districtNames)art.districtNames=districtNames(header,names);
   const spots=districts.length?districts.filter(d=>want('district',art.districtNames[d.id],type.district)).map(d=>{
    const ring=d.boundary||d.polygon||header.intent?.districts?.find(x=>x.id===d.id)?.polygon;
-   const others=avoid.length?[]:null;
+   // The district the citadel stands in has its name moved off the castle: to the
+   // deepest other ground of the district, as a name kept off an export's furniture is.
+   const others=avoid.length||(castle&&d.id===citadel.district)?[]:null;
    const inner=Array.isArray(ring)&&ring.length>=3?innerPoint(ring,null,others):null;
    const at=inner?inner.at:[(d.bbox[0]+d.bbox[2])/2,(d.bbox[1]+d.bbox[3])/2];
    return {text:art.districtNames[d.id],at,others,area:(d.bbox[2]-d.bbox[0])*(d.bbox[3]-d.bbox[1])};
