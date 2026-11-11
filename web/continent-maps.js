@@ -75,8 +75,12 @@
   });
   /* A flight to a found place, in ms (none with reduced motion). */
   const FLIGHT_MS = 420;
-  // A map opened from the World map dives in from this much further out.
+  // A map opened from the World map dives in from where the World map
+  // shows it, over this long; from this much further out than its fit
+  // when the World map does not show it.
+  const DIVE_MS = 760;
   const DIVE_FROM = 0.55;
+  const DIVE_WAIT_MS = 1500;
   // Tiles still coming this long after a move: the map says it is drawing.
   const DRAWING_AFTER_MS = 600;
   const UNAVAILABLE = 'Not on continent maps yet';
@@ -1375,17 +1379,90 @@
     }
 
     /* Opened from the World map, the map comes in as a dive (Google Earth's
-       fly-in): it fades in from further out and settles at its fit. A
-       region world's own region opens still, as does every map for an
+       fly-in): it starts over its own place on the World map, at the size
+       the World map shows it, fades in over the World map and zooms to its
+       fit. Where the World map does not show it (another projection, off
+       screen, across the date line), it comes in from further out, centred.
+       A region world's own region opens still, as does every map for an
        author who reduces motion. */
     function dive() {
       if (!open || open.home || open.camera.pending) return;
       const reduced = doc.documentElement?.dataset?.motion === 'reduced'
         || Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
       if (reduced) return;
-      stage.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
-      open.camera.scale = open.camera.fit * DIVE_FROM;
-      flyTo(0.5, 0.5, open.camera.fit);
+      const frame = open.info.frame;
+      const start = diveStart() || { cx: frame.width / 2, cy: frame.height / 2,
+        scale: open.camera.fit * DIVE_FROM };
+      Object.assign(open.camera, start);
+      // Held unseen over the World map until the tiles at the start are
+      // drawn (or DIVE_WAIT_MS has passed), so the dive starts from the
+      // map's own picture rather than an empty sheet; busy meanwhile.
+      const opened = open;
+      const clock = () => win.performance?.now?.() ?? Date.now();
+      const began = clock();
+      const frameLater = win.requestAnimationFrame || (fn => win.setTimeout(fn, 16));
+      stage.style.opacity = '0';
+      stage.setAttribute('data-flying', 'true');
+      const go = () => {
+        if (open !== opened) {
+          stage.style.opacity = '';
+          stage.removeAttribute('data-flying');
+          return;
+        }
+        if (tilesWaiting && clock() - began < DIVE_WAIT_MS) {
+          frameLater(go);
+          return;
+        }
+        stage.style.opacity = '';
+        stage.animate?.([{ opacity: 0 }, { opacity: 1 }],
+          { duration: Math.round(DIVE_MS * 0.45), easing: 'ease-out' });
+        flyTo(0.5, 0.5, open.camera.fit, DIVE_MS);
+      };
+      draw();
+      frameLater(go);
+    }
+
+    /* The camera that lays the open map over its place on the World map
+       underneath: its frame's outline taken through the World map's
+       projection to the screen, its middle under the outline's and its
+       scale the outline's. Null where the World map does not show it. */
+    function diveStart() {
+      const geometry = win.AtlasMapGeometry;
+      const image = el('active-map-img');
+      const laeaApi = laea();
+      if (!geometry || !image || !laeaApi || !canvas) return null;
+      const rect = geometry.geoRectForImage(image, bridge().currentGeoFrame?.() || null);
+      if (!rect || !(rect.width > 0) || !(rect.height > 0)) return null;
+      const frame = open.info.frame;
+      const onWorld = (fx, fy) => {
+        const at = laeaApi.fromFraction(frame, fx, fy);
+        return at && Number.isFinite(at.lat) ? geometry.latLonToPoint(rect, at.lat, at.lon) : null;
+      };
+      const xs = [];
+      const ys = [];
+      for (const [ax, ay, bx, by] of [[0, 0, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 0, 0]]) {
+        for (let k = 0; k < 8; k += 1) {
+          const point = onWorld(ax + (bx - ax) * k / 8, ay + (by - ay) * k / 8);
+          if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+          xs.push(point.x);
+          ys.push(point.y);
+        }
+      }
+      const middle = onWorld(0.5, 0.5);
+      const across = Math.max(...xs) - Math.min(...xs);
+      const down = Math.max(...ys) - Math.min(...ys);
+      // Split by the date line, or too small to see on the World map.
+      if (!middle || across > rect.width / 2 || across < 2 || down < 2) return null;
+      const box = canvas.getBoundingClientRect();
+      if (middle.x < box.left || middle.x > box.right || middle.y < box.top || middle.y > box.bottom) return null;
+      const fitScale = open.camera.fit;
+      const scale = Math.max(fitScale * 0.02, Math.min(fitScale,
+        Math.sqrt((across / frame.width) * (down / frame.height))));
+      return {
+        cx: frame.width / 2 - (middle.x - (box.left + box.width / 2)) / scale,
+        cy: frame.height / 2 - (middle.y - (box.top + box.height / 2)) / scale,
+        scale,
+      };
     }
 
     /* The map opened or closed: the World tools that draw on the World
@@ -1797,6 +1874,9 @@
       });
     }
 
+    // How many tiles the last paint was still waiting for.
+    let tilesWaiting = 0;
+
     function paint() {
       if (!open || !canvas) return;
       if (appState().activeWorldId !== open.worldId) { close(); return; }
@@ -1917,6 +1997,7 @@
       placeBar();
       distanceScale()?.schedule();
       // A flight (flyTo) is busy until the map comes to rest.
+      tilesWaiting = waiting;
       if (stage) stage.setAttribute('aria-busy', waiting || stage.hasAttribute('data-flying') ? 'true' : 'false');
       showDrawing(waiting > 0);
       stage?.setAttribute('data-level', String(level));
@@ -2957,7 +3038,7 @@
     }
 
     /* Fly the camera to a point of the frame (fractions), at a scale. */
-    function flyTo(fx, fy, scale) {
+    function flyTo(fx, fy, scale, duration = FLIGHT_MS) {
       if (!open) return;
       const camera = open.camera;
       const frame = open.info.frame;
@@ -2972,7 +3053,7 @@
       const started = clock();
       const step = () => {
         if (!open || open.camera !== camera) return;
-        const f = reduced ? 1 : Math.min(1, (clock() - started) / FLIGHT_MS);
+        const f = reduced ? 1 : Math.min(1, (clock() - started) / duration);
         const ease = f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2;
         camera.cx = from.cx + (target.cx - from.cx) * ease;
         camera.cy = from.cy + (target.cy - from.cy) * ease;
