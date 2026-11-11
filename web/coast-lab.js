@@ -458,7 +458,9 @@
         const note = el('coast-lab-counts-note');
         if (!note) return;
         const resolution = coast.tried?.resolution;
-        const parts = [t('Coast roughness is the box-counting dimension of the shore: 1 is a smooth line, higher is more ragged.')];
+        const parts = [t('Coast roughness is the box-counting dimension of the shore: 1 is a smooth line, higher is more ragged.'),
+          // Earth's yardstick: Richardson's and Mandelbrot's measured coasts.
+          t('On Earth, South Africa’s smooth coast measures about 1.02, Britain’s west coast about 1.25 and Norway’s fjords about 1.5.')];
         if (discMap) {
           parts.push(t('On the disc’s map is the coast as built, measured inside the rim on the disc’s own map at {fine} per cell. Before and As built are its hidden globe’s at {coarse} per cell, where the sea’s work is simulated: a finer map draws a longer, more ragged shore with more capes, bays and islets.', {
             fine: displayUnit('distance-km', coast.summary.disc_map.km_per_cell, 1),

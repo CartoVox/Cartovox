@@ -24,6 +24,7 @@
       Object.freeze([TEMPERATURE, 'Global temperature change (± °C)']),
       Object.freeze(['axial_tilt_deg', 'Axial tilt']),
       Object.freeze(['day_length_hours', 'Day length']),
+      Object.freeze(['year_length_days', 'Year length']),
       Object.freeze(['surface_pressure_bar', 'Surface pressure']),
       Object.freeze(['solar_constant', 'Stellar flux']),
       Object.freeze(['orbital_eccentricity', 'Orbital eccentricity']),
@@ -31,7 +32,7 @@
 
     // How a world's value is written beside its field (world/climate_lab.UNITS).
     const UNITS = Object.freeze({
-      axial_tilt_deg: '°', day_length_hours: ' h', surface_pressure_bar: ' bar',
+      axial_tilt_deg: '°', day_length_hours: ' h', year_length_days: ' days', surface_pressure_bar: ' bar',
       solar_constant: ' W/m²', orbital_eccentricity: '',
     });
 
@@ -41,13 +42,14 @@
     // day, sea-level pressure, total solar irradiance (about 1361 W/m²) and
     // orbital eccentricity.
     const EARTH = Object.freeze({
-      axial_tilt_deg: 23.4, day_length_hours: 24, surface_pressure_bar: 1,
+      axial_tilt_deg: 23.4, day_length_hours: 24, year_length_days: 365.25, surface_pressure_bar: 1,
       solar_constant: 1361, orbital_eccentricity: 0.017,
     });
     const MEANING = Object.freeze({
       [TEMPERATURE]: 'Warms or cools every place by about this much before the winds, rain and ice settle again.',
       axial_tilt_deg: 'How strong the seasons are: more tilt gives hotter summers and colder winters; past about 54° the poles take more sun in a year than the equator.',
       day_length_hours: 'How fast the planet spins: a shorter day narrows the wind belts and storm tracks, a longer one widens them.',
+      year_length_days: 'How long the year is: a longer year gives each season longer to bite, so summers run hotter and winters colder, most of all far from the sea.',
       surface_pressure_bar: 'How thick the air is: thicker air carries more heat, so poles and equator, summer and winter grow more alike.',
       solar_constant: 'How much sunlight reaches the planet: more is warmer everywhere, less is colder.',
       orbital_eccentricity: 'How oval the orbit is: a more oval orbit makes the half of the year near the star warmer than the other.',
@@ -262,7 +264,7 @@
               <div class="cell-reading"><span>${escapeHtml(t(row.label))}</span>
                 <strong>${escapeHtml(comparedValue(row.before_mean, row.unit))} → ${escapeHtml(comparedValue(row.after_mean, row.unit))}</strong>
               </div>${comparisonMaps(row)}`).join('')
-            + comparisonReading(data.comparisons || [])
+            + comparisonReading(data.comparisons || [], parameter)
             + (!(data.comparisons || []).some(row => row.maps)
               ? `<p class="side-note climate-comparison-unavailable">${escapeHtml(t('This comparison has summary values only. Compare again with a version that provides map previews.'))}</p>` : '')
             + `<p class="side-note">${escapeHtml(data.note || '')}</p>`;
@@ -288,8 +290,9 @@
 
       /* What the comparison means, in a sentence or two: the result set
          beside Earth's mean, and why the rain's total does not move. */
-      function comparisonReading(rows) {
+      function comparisonReading(rows, parameter = '') {
         const lines = [];
+        const seasonal = ['axial_tilt_deg', 'year_length_days', 'orbital_eccentricity'].includes(parameter);
         const temperature = rows.find(row => row.field === 'temp_annual');
         if (temperature && Number.isFinite(temperature.after_mean)) {
           const gap = Number(temperature.after_mean) - EARTH_MEAN_C;
@@ -299,6 +302,9 @@
             : t(gap > 0 ? 'With this change the planet’s mean is {gap} warmer than Earth’s, about {earth}.'
               : 'With this change the planet’s mean is {gap} colder than Earth’s, about {earth}.', {
               gap: displayMetricUnit(Math.abs(gap), 'C', 1), earth: displayMetricUnit(EARTH_MEAN_C, 'C', 0) }));
+        }
+        if (seasonal && temperature && Math.abs(Number(temperature.mean_change) || 0) < 0.5) {
+          lines.push(t('This setting mostly moves the seasons rather than the year’s average, so these yearly figures change little: its summers and winters are where the difference lies.'));
         }
         const rain = rows.find(row => row.field === 'precip_annual');
         if (rain && Math.abs(Number(rain.mean_change) || 0) < 0.5) {
