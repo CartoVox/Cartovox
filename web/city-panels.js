@@ -346,13 +346,17 @@ export function createPanels(ctx){
  function readGrowth(){
   const doc=editor.doc;
   stop();
+  // The city as it stands now stays the city as it stands now: a town grown from 800
+  // to 40,000 people gains eras, and the step it showed (its last of two) became the
+  // second of three, masking every new district as built later.
+  const wasLast=!!growth&&step===growth.steps.length-1;
   growth=null;
   const section=node('city-growth');
   section.hidden=!doc||isSketch(doc)||isCastleDoc(doc);
   if(section.hidden){mask.show(null);view.host.classList.remove('is-past');return;}
   try{growth=growthSteps(doc,{cache});}catch(error){node('city-growth-note').textContent=error.message||String(error);mask.show(null);return;}
   range.max=String(growth.steps.length);
-  showStep(step===null?growth.steps.length-1:Math.min(step,growth.steps.length-1));
+  showStep(step===null||wasLast?growth.steps.length-1:Math.min(step,growth.steps.length-1));
  }
  function stop(){
   if(timer){clearTimeout(timer);timer=null;}

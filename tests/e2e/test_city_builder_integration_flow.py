@@ -246,6 +246,11 @@ def test_a_world_city_grown_to_more_people_is_named_wholly_in_its_tongue(atlas_p
     said = page.locator('#city-status').inner_text()
     assert said == 'Plan for 150,000 people.', said
     tiles_settled(page)
+    # The grown city is shown as it stands now: the growth view stays on its last era
+    # (no district masked as built later), and the form's Population says its people.
+    page.wait_for_function(f'{BUILDER}.panels.growth && {BUILDER}.panels.step === {BUILDER}.panels.growth.steps.length - 1')
+    assert page.locator('.city-growth-mask [data-growth="later"]').count() == 0
+    assert page.locator('#city-population').input_value() == '150000'
     header = page.evaluate(f'{BUILDER}.state.doc.header')
     assert header['population']['placed'] > 100000 and len(header['plan']['districts']) > 3
     result = page.evaluate(LABELS, [header['frame']['extent'][2] / 1200, 2.2, .35])

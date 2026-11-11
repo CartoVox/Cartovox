@@ -413,6 +413,8 @@ function showStats(){
  if(state.shownTarget!==header.population.target){
   state.shownTarget=header.population.target;
   node('city-target').value=String(header.population.target);
+  // The form's Population says the city's too: a town grown to 40,000 still read 800.
+  setPopulation(header.population.target);
  }
 }
 
@@ -711,6 +713,10 @@ async function planFromWorld(){
  node('city-name').value=recipe.settlement.name;
  setPopulation(recipe.settlement.population);
  node('city-seed').value=String(recipe.seed);
+ // The water the world gives the place, as the form's Water says it: a river town
+ // read "None" there while its river ran through the map.
+ const surface=recipe.waterSystem?.surface;
+ node('city-water').value=['river','coast','lake'].includes(surface)?surface:'none';
  const field=await fieldFromSite(state.site);
  const files=fieldToDocument(field);
  const terrain={meta:files.meta,height:files.height,water:files.water};
