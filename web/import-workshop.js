@@ -860,7 +860,8 @@
             headers: { 'Content-Type': 'application/json' },
             body: (Helpers?.jsonRequestBody || JSON.stringify)({
               data_url: upload.data_url,
-              ...(upload.source_world ? { source_world: upload.source_world } : {}),
+              ...(upload.source_world
+                ? { source_world: upload.source_world, preserve_world: cleanup.preserve_world === true } : {}),
               filename: upload.name,
               crop_frame: cleanup.crop_frame,
               operations: importOperations(),

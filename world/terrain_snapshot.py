@@ -137,17 +137,18 @@ def _folder_stamp(world_dir):
                             for entry in entries if entry.is_file()))
 
 
-def world_source(world_dir):
-    """A saved world's current ground and records, as Recreate reads them.
+def world_source(world_dir, *, preserve_world=True):
+    """A saved world's current ground (and records, when kept whole), as
+    Recreate reads them.
 
-    The same file a recipe would embed (the world kept whole), made by the
-    studio itself. A recreate reads it twice -- the coastline check, then
-    the build -- so the last one is kept while the world is unchanged."""
-    key = (os.path.realpath(world_dir), _folder_stamp(world_dir))
+    The same file a recipe would embed, made by the studio itself. A
+    recreate reads it three times -- the recipe, the coastline check, the
+    build -- so the last one is kept while the world is unchanged."""
+    key = (os.path.realpath(world_dir), _folder_stamp(world_dir), bool(preserve_world))
     cached = _SOURCE_CACHE.get('last')
     if cached and cached[0] == key:
         return cached[1]
-    payload = capture(world_dir, preserve_world=True)
+    payload = capture(world_dir, preserve_world=preserve_world)
     _SOURCE_CACHE['last'] = (key, payload)
     return payload
 

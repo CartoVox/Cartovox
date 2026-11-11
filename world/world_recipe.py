@@ -415,8 +415,21 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain:
             # Recreating a world on this machine: the recipe names the world
             # and the studio reads its ground itself when the copy is checked
             # and built. Carried through the browser, even a Sketch world's
-            # ground is larger than a request may be.
-            terrain = {"name": "rebuild-map.npz", "size": 0, "data_url": "",
+            # ground is larger than a request may be. It is read here once
+            # (and kept) so a world that cannot be copied says so now.
+            from .terrain_snapshot import world_source
+            try:
+                payload = world_source(world_dir, preserve_world=preserve_world)
+            except ValueError as exc:
+                if not preserve_world:
+                    raise
+                # Ground without the records that keep it whole: the copy
+                # simulates its rivers, settlements and lore again.
+                payload = world_source(world_dir, preserve_world=False)
+                interpretation["preserve_world"] = preserve_world = False
+                notes.append(f"{exc} This copy keeps the terrain and simulates its rivers, "
+                             "settlements and lore again.")
+            terrain = {"name": "rebuild-map.npz", "size": len(payload), "data_url": "",
                        "source_world": os.path.basename(os.path.normpath(world_dir)),
                        "interpretation": interpretation}
         overrides = _normalise_overrides(saved_config, [])

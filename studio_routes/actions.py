@@ -573,8 +573,13 @@ def referenced_world_source(upload: Any, worlds_root: str) -> bytes | None:
     world_dir, problem = resolve_world_directory(worlds_root, name)
     if problem or not world_dir:
         raise ValueError("The world to recreate is no longer in the Library")
+    # Kept whole (rivers, settlements, lore) only when the copy asks for it:
+    # the build says so in its interpretation, the coastline check itself.
+    interpretation = upload.get("interpretation")
+    preserve = (upload.get("preserve_world") is True
+                or (isinstance(interpretation, Mapping) and interpretation.get("preserve_world") is True))
     try:
-        return world_source(world_dir)
+        return world_source(world_dir, preserve_world=preserve)
     except FileNotFoundError as exc:
         raise ValueError("The world to recreate has no saved terrain") from exc
 

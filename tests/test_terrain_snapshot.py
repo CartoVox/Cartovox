@@ -343,21 +343,33 @@ def test_recreate_names_the_world_and_the_studio_reads_its_ground(tmp_path, monk
     upload = checked['recipe']['terrain_import']
     assert upload['source_world'] == 'world_snapshot'
     assert upload['interpretation']['preserve_world'] is True
-    # The studio reads the ground once for the coastline check and the build.
+    # The studio reads the ground once, for the recipe, the coastline check
+    # and the build.
     data = referenced_world_source(upload, str(library))
     assert referenced_world_source(upload, str(library)) is data and len(packs) == 1
     with np.load(io.BytesIO(data), allow_pickle=False) as archive:
         np.testing.assert_array_equal(archive['elevation'], elevation)
         assert archive[reproduction.MEMBER].tobytes() == b'kept-world'
     response = post_import_workshop_inspect(
-        {'data_url': '', 'source_world': 'world_snapshot', 'filename': 'rebuild-map.npz'},
-        {}, {'worlds_root': lambda: str(library)})
+        {'data_url': '', 'source_world': 'world_snapshot', 'preserve_world': True,
+         'filename': 'rebuild-map.npz'}, {}, {'worlds_root': lambda: str(library)})
     assert response.status == 200, response.body
+    assert len(packs) == 1
     # The build reads it the same way; a terrain-only build leaves the kept
-    # records behind.
+    # records out.
     upload['interpretation'] = dict(upload['interpretation'], confirmed=True, preserve_world=False)
     prepared = _terrain_upload(upload, str(library))
-    assert prepared['source_bytes'] == data
+    with np.load(io.BytesIO(prepared['source_bytes']), allow_pickle=False) as archive:
+        assert reproduction.MEMBER not in archive.files
+        np.testing.assert_array_equal(archive['elevation'], elevation)
+    # A world whose records cannot be kept is still copied, terrain only,
+    # and the recipe says so.
+    monkeypatch.setattr(reproduction, 'pack', lambda world_dir: (_ for _ in ()).throw(
+        ValueError('This world lacks saved river, settlement or lore records.')))
+    (folder / 'notes.txt').write_text('changed')
+    bare = build_recipe(str(folder), current_terrain=True, embed_terrain=False)
+    assert bare['terrain_import']['interpretation']['preserve_world'] is False
+    assert any('simulates its rivers, settlements and lore again' in note for note in bare['notes'])
     # A name is a name: no paths, and only worlds in this library.
     escaped = normalise_recipe(dict(recipe, terrain_import=dict(
         recipe['terrain_import'], source_world='../elsewhere')))
