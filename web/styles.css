@@ -8786,6 +8786,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 @layer components {
 
 .cell-why-block { margin: var(--space-2) 0 var(--space-3); }
+/* The explanation in a sentence or two, ahead of its figures. */
+.cell-why-short { margin: var(--space-1) 0 var(--space-2); font-size: var(--text-base); line-height: 1.5; }
 /* What would make this place wetter, drier, warmer or colder. */
 .cell-lever-kinds { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-1) 0; }
 .cell-lever-kinds [aria-pressed="true"] { border-color: var(--accent); color: var(--ink); }

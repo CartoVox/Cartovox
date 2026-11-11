@@ -476,7 +476,8 @@ def _cause(name: str) -> str:
 
 
 def _term(cause: str, effect: float, unit: str, note: str) -> Dict[str, Any]:
-    return {"cause": _cause(cause), "effect": round(float(effect), 2), "unit": unit,
+    # ``id`` is the predictor's own name, for a reader that words it its way.
+    return {"id": cause, "cause": _cause(cause), "effect": round(float(effect), 2), "unit": unit,
             "note": note}
 
 

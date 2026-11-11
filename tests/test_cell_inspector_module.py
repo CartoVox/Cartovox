@@ -537,6 +537,28 @@ def test_rain_both_recycled_and_untraced_opens_each_share():
     assert "Trace where this moisture comes from" not in result
 
 
+def test_the_explanation_opens_in_plain_words_and_offers_levers():
+    result = _run("""
+      const controller=cellInspector.create({...baseContext});
+      controller.init();
+      const target={innerHTML:''};
+      controller.renderClimateWhy(target,{
+        temperature:{label:'Annual mean temperature',unit:'C',value:4,latitude_average:12,
+          unexplained:-1,fit:{r_squared:0.8},attribution:[
+            {id:'elevation',cause:'elevation',effect:-6.5,note:''},
+            {id:'ocean current',cause:'ocean current',effect:-0.5,note:''}]},
+        precipitation:{label:'Annual rainfall',unit:'mm',value:300,latitude_average:900,
+          unexplained:-100,fit:{r_squared:0.6},attribution:[
+            {id:'rain shadow',cause:'rain shadow',effect:-500,note:''}]},
+        levers:{wetter:[{tool:'climate',text:'Raise the rain.'}],drier:[],warmer:[],colder:[]}});
+      process.stdout.write(JSON.stringify(target.innerHTML));
+    """)
+    assert "colder than the average for its latitude, most of all because of its height." in result
+    assert "67% less rain than usual for its latitude, most of all because of high ground upwind" in result
+    assert "What would change this place" in result and "Raise the rain." in result
+    assert 'data-lever-tool="btn-climate-adjust"' in result
+
+
 def test_app_commands_use_injected_controllers():
     from app_composition_probe import assert_app_commands
     assert_app_commands('world-inspection', 'cellInspectorDomain', [

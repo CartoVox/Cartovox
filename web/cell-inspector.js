@@ -1088,6 +1088,61 @@
         };
       }
 
+      /* The explanation in two sentences, before its figures: how this place
+         differs from its latitude and the cause that does most of it. */
+      // A cause as the short reading says it ("because of its height").
+      const PLAIN_CAUSES = Object.freeze({
+        elevation: 'its height',
+        continentality: 'its distance from the sea',
+        'distance from the sea': 'its distance from the sea',
+        'upwind fetch': 'how much sea the wind crosses on its way here',
+        'orographic lift': 'the air climbing on its way here',
+        'rain shadow': 'high ground upwind, a rain shadow',
+        'ocean current': 'the sea the wind crosses, warmer or cooler than its latitude',
+      });
+      const plainCause = term => (PLAIN_CAUSES[term.id] ? t(PLAIN_CAUSES[term.id]) : term.cause);
+
+      function inShort(data) {
+        // A disc's baseline is a ring round its hub, not a latitude.
+        if (data.disc) return '';
+        const lines = [];
+        const leading = block => (block?.attribution || [])
+          .slice().sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect))[0] || null;
+        const temperature = data.temperature;
+        if (temperature && Number.isFinite(temperature.value) && Number.isFinite(temperature.latitude_average)) {
+          const gap = temperature.value - temperature.latitude_average;
+          const cause = leading(temperature);
+          const degrees = displayMetricUnit(Math.abs(gap), temperature.unit, 1, { delta: true });
+          if (Math.abs(gap) < 1) {
+            lines.push(t('This place is about as warm as the average for its latitude.'));
+          } else if (cause && Math.abs(cause.effect) >= 0.5 && Math.sign(cause.effect) === Math.sign(gap)) {
+            lines.push(t(gap > 0 ? 'This place is {degrees} warmer than the average for its latitude, most of all because of {cause}.'
+              : 'This place is {degrees} colder than the average for its latitude, most of all because of {cause}.',
+            { degrees, cause: plainCause(cause) }));
+          } else {
+            lines.push(t(gap > 0 ? 'This place is {degrees} warmer than the average for its latitude.'
+              : 'This place is {degrees} colder than the average for its latitude.', { degrees }));
+          }
+        }
+        const rain = data.precipitation;
+        if (rain && Number.isFinite(rain.value) && rain.latitude_average > 0) {
+          const ratio = rain.value / rain.latitude_average;
+          const cause = leading(rain);
+          const share = Math.round(Math.abs(ratio - 1) * 100);
+          if (share < 15) {
+            lines.push(t('It gets about the rain usual for its latitude.'));
+          } else if (cause && Math.sign(cause.effect) === Math.sign(ratio - 1)) {
+            lines.push(t(ratio > 1 ? 'It gets {percent}% more rain than usual for its latitude, most of all because of {cause}.'
+              : 'It gets {percent}% less rain than usual for its latitude, most of all because of {cause}.',
+            { percent: share, cause: plainCause(cause) }));
+          } else {
+            lines.push(t(ratio > 1 ? 'It gets {percent}% more rain than usual for its latitude.'
+              : 'It gets {percent}% less rain than usual for its latitude.', { percent: share }));
+          }
+        }
+        return lines.length ? `<p class="cell-why-short" data-keep-note>${escapeHtml(lines.join(' '))}</p>` : '';
+      }
+
       // An attribution that hid its residual would be a story rather than a
       // measurement, so every block preserves both fitted causes and residual.
       function renderClimateWhy(target, data) {
@@ -1130,6 +1185,7 @@
             </div>`;
         };
         target.innerHTML = '<h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>'
+          + inShort(data)
           + block('temperature') + block('precipitation')
           + rainSourceNote(data.precipitation?.source_note)
           + block('seasonality')
