@@ -1410,6 +1410,46 @@ This note grows as the work lands.
   chapter and summary, which you can drag anywhere on the board to group and
   regroup your story; the cards keep their places with the book, and Tidy
   the board puts them back in chapter order.
+- A tongue you define in the World Brief is always spoken in the world built
+  from it. Before, it only joined the draw of languages by chance and could
+  be left out entirely unless a realm was set to speak it.
+- A tongue spelled in its own sounds keeps to consonant clusters a mouth can
+  say: consonants that open a syllable climb towards the vowel (tr, fl, st)
+  and those that close one fall away (nt, lk), so names like Dtastetok no
+  longer appear. A new "Allow any consonant cluster" switch keeps the old
+  freedom for a deliberately harsh or alien tongue.
+- The Sounds section of a tongue's card has a chart of common letters to
+  pick from, lists the rules the tongue follows in plain sentences, and
+  gives a pronunciation guide: every letter with its sound and an English
+  word that has it.
+- Pronunciation guides read a y before a vowel as in "yes" (Yamakumo,
+  Ryumori), say Motu's wh as f, and say a doubled consonant once.
+- People's names drop the place's last vowel before their ending: The
+  Tonokese and The Umisatese, not The Tonokuese and The Umisatoese.
+- A tongue can descend from another: choose its parent tongue and write the
+  sound changes that set it apart (for example k > ch / _i, or a > e / _#).
+  It keeps its parent's words and meanings, changed the same way everywhere,
+  so related peoples' names sound kin. The card says each change in plain
+  words and shows the daughter's words beside the parent's.
+- The Lexicon can export a dictionary: every root of each tongue in
+  alphabetical order with how it is said, whether it is a noun, an adjective
+  or an ending, what it means and the names built on it, followed by an
+  index from meaning back to word. The CSV and Markdown exports gain the
+  pronunciation and part of speech too.
+- The dictionary export ends each tongue with a phrasebook for game masters:
+  greetings, warnings, "where is the road?", "we come in peace" and more,
+  word for word in the tongue, using the tongue's own words where it has
+  them (its word for water is the one in its river names) and inventing the
+  rest in its sounds.
+- A tongue with its own sounds now says the words it borrows from neighbours
+  in those sounds, so none of its names holds a letter you did not give it.
+- A tongue can be written with marked letters: one button writes sh, zh, ch,
+  th and dh as š, ž, č, þ and ð, another writes long vowels with a bar (ā,
+  ē, ī, ō, ū). Names spelled this way are still said correctly in their
+  pronunciation guides.
+- Each tongue has Grammar notes for word order, plurals and the like; they
+  appear on the tongue's page in the Compendium and in its dictionary
+  export.
 
 ## Campaigns and the tabletop
 
