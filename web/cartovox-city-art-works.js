@@ -286,6 +286,40 @@ export function ditchOps(header,style,lod,box){
 }
 
 /**
+ * Ships riding at anchor in each harbour's basin, all swung the same way to the wind as
+ * ships at anchor are: out from the harbour's shore along its heading, a few to a small
+ * port and more to a great one, each on open water clear of the moles. Frame metres;
+ * `box` bounds them all.
+ */
+export function anchoredShips(header,field){
+ const out={hulls:[],decks:[],masts:[],yards:[],box:[0,0,0,0]};
+ const people=header.population?.target||header.population?.placed||0;
+ const many=people>=100000?6:people>=40000?4:people>=10000?3:2;
+ const moleLines=[];
+ for(const h of header.plan?.harbours||[])for(const m of h.moles||[])if(Array.isArray(m))moleLines.push(m.map(asPoint).filter(finite));
+ const clearOfMoles=p=>moleLines.every(line=>line.every((q,i)=>!i||segDistance(p,line[i-1],q)>9));
+ const all=[];
+ for(const h of header.plan?.harbours||[]){
+  const at=asPoint(h.point),heading=Number(h.heading_rad);
+  if(!finite(at)||!Number.isFinite(heading))continue;
+  const d=[Math.cos(heading),Math.sin(heading)],side=[-d[1],d[0]],wind=heading+.5;
+  const along=[Math.cos(wind),Math.sin(wind)];
+  let made=0;
+  for(let k=0;k<many*4&&made<many;k++){
+   const r=hash32(k,Math.round(at[0]),Math.round(at[1]),0x5a11);
+   const out_=18+(r%60),cross=((r>>8)%61)-30,c=[at[0]+d[0]*out_+side[0]*cross,at[1]+d[1]*out_+side[1]*cross];
+   const len=16+(r>>16)%12,w=len*.27;
+   const ends=[[c[0]+along[0]*len*.6,c[1]+along[1]*len*.6],[c[0]-along[0]*len*.6,c[1]-along[1]*len*.6],[c[0]+along[1]*w,c[1]-along[0]*w],[c[0]-along[1]*w,c[1]+along[0]*w]];
+   if(!ends.every(p=>field.isWet(p))||!clearOfMoles(c)||all.some(q=>Math.hypot(q[0]-c[0],q[1]-c[1])<len*1.2))continue;
+   all.push(c);made++;
+   vessel(out,c,along,len,w,1+(len>=20)+(len>=24));
+  }
+ }
+ if(all.length)out.box=boxOf(all,40);
+ return out;
+}
+
+/**
  * Operations for the plan's own works inside `box`: walls, towers, gates, bridges,
  * harbour moles, arterials and landmark symbols. doc: {header, chunks (indexed views)}.
  */
@@ -403,6 +437,10 @@ export function paintWorks(doc,style,lod,box,cache={}){
   ops.push({layer:LAYERS.harbour,kind:'lines',stroke:style.ink,width:7.2,minPx:2.2,cap:'round',source:{rings:moles}});
   ops.push({layer:LAYERS.harbour,kind:'lines',stroke:style.stone,width:6,minPx:1.4,cap:'round',legend:'quays',source:{rings:moles}});
  }
+ if(!overview&&doc.field){
+  const key='anchored',ships=cache[key]||(cache[key]=anchoredShips(header,doc.field));
+  if(ships.hulls.length&&meets(ships.box,box))ops.push(...vesselOps(ships,style));
+ }
 
  // Landmarks the author placed, as symbols.
  const marks=landmarkList(header).filter(l=>l.at[0]>=box[0]&&l.at[0]<=box[2]&&l.at[1]>=box[1]&&l.at[1]<=box[3]);
@@ -419,12 +457,32 @@ export function paintWorks(doc,style,lod,box,cache={}){
 }
 
 /**
+ * One vessel's drawing at centre c, bow toward `along`: a hull pointed at the bow and
+ * square at the stern, and for a ship a lighter deck, its masts and their furled yards.
+ * Added to `out` ({hulls, decks, masts, yards}). A fishing boat (len under 11 m) has a
+ * single thwart amidships instead.
+ */
+function vessel(out,c,along,len,w,masts){
+ const across=[-along[1],along[0]];
+ const P=(x,y)=>[c[0]+along[0]*x+across[0]*y,c[1]+along[1]*x+across[1]*y];
+ const h=len/2,b=w/2;
+ out.hulls.push([P(-h,-b*.82),P(h-len*.28,-b),P(h,0),P(h-len*.28,b),P(-h,b*.82)]);
+ if(len<11){out.yards.push([P(-len*.05,-b*.8),P(-len*.05,b*.8)]);return;}
+ out.decks.push([P(-h+.8,-b*.55),P(h-len*.3,-b*.62),P(h-1.4,0),P(h-len*.3,b*.62),P(-h+.8,b*.55)]);
+ for(let k=0;k<masts;k++){
+  const x=masts===1?len*.05:-h+len*(.3+.38*k/(masts-1));
+  out.masts.push(...P(x,0),Math.max(.35,w*.09));
+  out.yards.push([P(x,-b*1.15),P(x,b*1.15)]);
+ }
+}
+
+/**
  * Quays, bollards, jetties and boats along one chunk's quay streets, laid once per
  * chunk against the water the terrain field holds. Chunk-relative metres.
  */
 export function chunkHarbour(chunk,field){
  const t=chunk.streets,[ox,oy]=chunk.origin,roles=chunk.enums['streets.role'],quay=roles.indexOf('quay');
- const out={bollards:[],jetties:[],boats:[]};
+ const out={bollards:[],jetties:[],hulls:[],decks:[],masts:[],yards:[]};
  if(quay<0)return out;
  const wet=(x,y)=>field.isWet([x+ox,y+oy]);
  for(let i=0;i<t.count;i++){
@@ -444,22 +502,46 @@ export function chunkHarbour(chunk,field){
     if(!wet(c[0]+n[0]*(half+reach+4),c[1]+n[1]*(half+reach+4)))continue;
     const base=[c[0]+n[0]*(half+reach/2),c[1]+n[1]*(half+reach/2)],angle=Math.atan2(n[1],n[0]);
     out.jetties.push(rect(base,angle,reach,2.6));
-    if(h%2===0){
-     const side=(h>>3)%2?1:-1,bc=[base[0]+u[0]*side*3.4,base[1]+u[1]*side*3.4],len=7+(h>>5)%5,w=2.4;
-     const along=[n[0],n[1]],across=[u[0],u[1]],P=(x,y)=>[bc[0]+along[0]*x+across[0]*y,bc[1]+along[1]*x+across[1]*y];
-     out.boats.push([P(-len/2,0),P(-len/2+1.4,-w/2),P(len/2-2,-w/2),P(len/2,0),P(len/2-2,w/2),P(-len/2+1.4,w/2)]);
+    // A boat tied up beside most jetties, bow out, and now and then one each side.
+    if(h%3!==2){
+     const side=(h>>3)%2?1:-1,len=6+(h>>5)%5;
+     vessel(out,[base[0]+u[0]*side*3,base[1]+u[1]*side*3],n,len,2.3+((h>>9)%3)*.2,0);
+     if(h%5===0)vessel(out,[base[0]-u[0]*side*3,base[1]-u[1]*side*3],n,len-1,2.2,0);
     }
+   }
+   // Moored alongside the quay between the jetties: fishing boats and, where the water is
+   // wide enough, a ship of one to three masts, bow and stern lines to the bollards.
+   for(let s=31;s+9<l;s+=34){
+    const h=hash32(t.serial[i],v,Math.round(s),0xb0a7);
+    if(h%4===3)continue;
+    const ship=h%3===0,len=ship?14+(h>>4)%11:6+(h>>4)%4,w=ship?len*.27:2.2+((h>>8)%3)*.2;
+    if(s+len/2>l||s-len/2<0)continue;
+    const off=half+w/2+.5,c=[a[0]+u[0]*s+n[0]*off,a[1]+u[1]*s+n[1]*off];
+    if(!wet(c[0]+n[0]*(w/2+(ship?6:2)),c[1]+n[1]*(w/2+(ship?6:2)))||!wet(c[0]+u[0]*len/2,c[1]+u[1]*len/2)||!wet(c[0]-u[0]*len/2,c[1]-u[1]*len/2))continue;
+    const dir=(h>>12)%2?u:[-u[0],-u[1]];
+    vessel(out,c,dir,len,w,ship?1+(len>=18)+(len>=22):0);
    }
   }
  }
  return out;
 }
 
+/* The operations that draw vessels ({hulls, decks, masts, yards}), relative to `origin`. */
+function vesselOps(v,style,origin=[0,0]){
+ const ops=[];
+ if(!v.hulls.length)return ops;
+ ops.push({layer:LAYERS.harbour,kind:'polygons',fill:style.boat,stroke:style.ink,width:.25,minPx:.4,source:{rings:v.hulls,origin}});
+ if(v.decks.length)ops.push({layer:LAYERS.harbour,kind:'polygons',fill:mix(style.boat,style.timber,.55),source:{rings:v.decks,origin}});
+ if(v.yards.length)ops.push({layer:LAYERS.harbour,kind:'lines',stroke:style.ink,width:.3,minPx:.4,cap:'round',alpha:.8,source:{rings:v.yards,origin}});
+ if(v.masts.length)ops.push({layer:LAYERS.harbour,kind:'circles',fill:style.ink,source:{points:Float32Array.from(v.masts),origin}});
+ return ops;
+}
+
 export function harbourOps(harbour,style,lod,origin){
  const ops=[];
  if(lod==='overview')return ops;
  if(harbour.jetties.length)ops.push({layer:LAYERS.harbour,kind:'polygons',fill:style.timber,stroke:style.ink,width:.3,minPx:.5,legend:'quays',source:{rings:harbour.jetties,origin}});
- if(harbour.boats.length&&lod!=='blocks')ops.push({layer:LAYERS.harbour,kind:'polygons',fill:style.boat,stroke:style.ink,width:.25,minPx:.4,source:{rings:harbour.boats,origin}});
+ if(lod!=='blocks')ops.push(...vesselOps(harbour,style,origin));
  if(harbour.bollards.length&&lod==='full')ops.push({layer:LAYERS.streetDetail,kind:'circles',fill:mix(style.ink,style.stone,.3),source:{points:Float32Array.from(harbour.bollards),origin}});
  return ops;
 }
