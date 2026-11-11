@@ -1461,7 +1461,31 @@
       'marsh crossings': t('marsh crossings'), 'flooded swamp forest': t('flooded swamp forest'),
       'bog and fen underfoot': t('bog and fen underfoot'), 'tidal salt-marsh creeks': t('tidal salt-marsh creeks'),
       'tidal mangrove': t('tidal mangrove'), 'supernatural exposure': t('supernatural exposure'),
+      'portages, the boat carried': t('portages, the boat carried'),
+      'thin air near the ceiling': t('thin air near the ceiling'), 'bitter cold aloft': t('bitter cold aloft'),
+      'long flights over open water': t('long flights over open water'), 'wild magic in the air': t('wild magic in the air'),
     }, value);
+
+    /* How a flight or a river-boat journey went (world/travel.py): the hours
+       aloft and the ceiling with what the season's winds made of it, or the
+       river's current with it and against it and the carries between. */
+    function wayMarkup(result) {
+      const flight = result.flight;
+      if (flight) {
+        const effect = Number(result.wind_advantage?.estimated_speed_effect_pct || 0);
+        const winds = effect > 0 ? t('the season’s winds made it {share}% quicker', { share: effect })
+          : effect < 0 ? t('the season’s winds made it {share}% slower', { share: -effect })
+            : t('the season’s winds made little difference');
+        return `<p class="travel-estimate-note" data-travel-way="flight">${escapeHtml(t('Up to {hours} hours aloft a day, turning aside from ground above {ceiling}; {winds}.', {
+          hours: flight.hours_aloft, ceiling: displayUnit('length-m', flight.ceiling_m, 0), winds }))}</p>`;
+      }
+      const way = result.water_way;
+      if (!way) return '';
+      const km = value => displayUnit('distance-km', value || 0, 0);
+      return `<p class="travel-estimate-note" data-travel-way="river">${escapeHtml(t('Downstream {down} · upstream {up} · still water {still} · carried {carried} at {carried_pace} a day ({count} portages).', {
+        down: km(way.downstream_km), up: km(way.upstream_km), still: km(way.still_km), carried: km(way.portage_km),
+        carried_pace: km(way.portage_km_day), count: way.portages }))}</p>`;
+    }
     const pressureWord = value => known({
       none: t('none'), light: t('light'), material: t('material'), heavy: t('heavy'),
     }, value);
@@ -1657,6 +1681,7 @@
         ${isShip && result.endpoint_access?.length ? `<p class="travel-estimate-note">${escapeHtml(t('Harbour approaches, overland from each town’s map cell to where the sea lane begins and measured between cell centres, excluded from sailing time: {places}.', {
           places: result.endpoint_access.map(row => `${row.name} ${displayUnit('distance-km', row.distance_km, 1)}${row.coast?.summary ? ` (${row.coast.summary})` : ''}`).join(' · ') }))}</p>` : ''}
         ${isShip ? doorToDoorMarkup(result.door_to_door) : ''}
+        ${wayMarkup(result)}
         ${supplies.resupply_warning ? `<p class="travel-summary-warning">${escapeHtml(readingWords(supplies.resupply_warning))}</p>` : ''}
         ${dated && result.history ? `<article class="travel-history-summary" data-travel-history><strong>${escapeHtml(t('Year {year}', { year: result.history.year }))} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</strong><p>${escapeHtml(result.history.note)}</p><p>${escapeHtml(result.history.physical_basis)}</p></article>` : ''}`;
       if (el.overview) el.overview.hidden = false;

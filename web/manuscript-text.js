@@ -29,7 +29,8 @@
   const SCENE_TRAVEL_OPTIONS = [
     ['foot', 'On foot'], ['horse', 'Horseback'], ['caravan', 'Caravan'],
     ['wagon', 'Ox wagon'], ['courier', 'Relay courier'], ['march', 'Marching column'],
-    ['ship', 'Sailing ship'], ['rail', 'By rail'],
+    ['ship', 'Sailing ship'], ['rail', 'By rail'], ['riverboat', 'River boat'],
+    ['griffon', 'Griffon'], ['dragon', 'Dragon'], ['airship', 'Airship'],
   ].map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
   // U+FFFC stands in for a leaf node (an existing link) when reading the
   // text before the cursor, so a query never crosses one.

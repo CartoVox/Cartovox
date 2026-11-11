@@ -27,7 +27,37 @@ MODES = {
     # slower, and on foot to and from the line (world/route_kinds.py).
     # Offered only on a world that has a railway.
     "rail": {"label": "By rail", "speed_km_day": RAIL_SPEED_KM_DAY["mainline"], "road": 1.0},
+    # A boat on the world's navigable rivers and lakes, rowed, poled or
+    # sailed: its pace is on still water, the current carries it down
+    # and holds it back going up, and it is carried round falls and
+    # between waters at a porter's pace. Ten hours a day at the region
+    # planner's 4.5 km/h (world/region_travel.py).
+    "riverboat": {"label": "River boat", "speed_km_day": 45.0, "road": 1.0},
+    # Mounts and craft of the air: they fly over sea and land alike, turn
+    # aside from peaks above their ceiling, and the season's winds help or
+    # hinder them. Speed is cruising pace times hours aloft a day.
+    "griffon": {"label": "Griffon", "speed_km_day": 240.0, "road": 1.0,
+                "flying": True, "ceiling_m": 4500.0, "hours_aloft": 8},
+    "dragon": {"label": "Dragon", "speed_km_day": 420.0, "road": 1.0,
+               "flying": True, "ceiling_m": 7000.0, "hours_aloft": 7},
+    "airship": {"label": "Airship", "speed_km_day": 560.0, "road": 1.0,
+                "flying": True, "ceiling_m": 3000.0, "hours_aloft": 20},
 }
+
+#: The modes that fly, in the order the planner offers them.
+FLYING = tuple(key for key, value in MODES.items() if value.get("flying"))
+
+#: A river boat needs a channel this wide (bankfull, m) or a lake, as on a
+#: region world (world/region_travel.py NAVIGABLE_M).
+NAVIGABLE_M = 8.0
+
+#: Carrying a boat round a fall or across to the next water, against the
+#: boat's still-water pace: half a walker's day on foot.
+PORTAGE_KM_DAY = 13.5
+
+
+def is_flying(mode: str) -> bool:
+    return bool(MODES.get(mode, {}).get("flying"))
 
 
 #: The overland mode a rail journey walks at off the line.

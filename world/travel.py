@@ -13,6 +13,7 @@ separate owners; this module coordinates one saved or dated journey.
 from __future__ import annotations
 
 import os
+from types import SimpleNamespace
 from typing import Any, Dict
 
 import numpy as np
@@ -24,9 +25,11 @@ from .route_kinds import RAIL_KINDS, RAIL_SPEED_KM_DAY
 from .travel_geometry import TravelGrid
 from .ui_text import Text
 from world.travel_ground import (
+    SAILING_FACTOR_BOUNDS,
     _astar,
     _physical_edge_costs,
     _cell_distance_weights,
+    _edge_distances,
     _path_effective_distance,
     _profile_cost,
     _realm_boundary_mask,
@@ -34,6 +37,7 @@ from world.travel_ground import (
     _route_distance,
     _route_kinds_along,
     _route_layers,
+    _sailing_factor,
 )
 from world.travel_inputs import _load_json, travel_places
 from world.travel_reading import (
@@ -49,11 +53,14 @@ from world.travel_settings import (
     APPROACH_WALK,
     LAND_COSTS,
     MODES,
+    NAVIGABLE_M,
+    PORTAGE_KM_DAY,
     PROFILES,
     RAIL_WALK,
     RESOURCE_TRADE_GOODS,
     SEASONS,
     _land,
+    is_flying,
 )
 
 ROUTING_MODEL = 2
@@ -112,6 +119,269 @@ def _door_to_door(grid, approaches, ground_router, going, *,
             "approach_mode_label": MODES[APPROACH_WALK]["label"],
             "legs": legs}
 
+def _to_grid(plane: np.ndarray, shape) -> Any:
+    """A saved plane on the terrain grid: as it is, repeated up from a grid
+    that divides it, or None."""
+    if plane.shape == tuple(shape):
+        return plane
+    if plane.ndim != 2 or shape[0] % plane.shape[0] or shape[1] % plane.shape[1]:
+        return None
+    return np.repeat(np.repeat(plane, shape[0] // plane.shape[0], axis=0),
+                     shape[1] // plane.shape[1], axis=1)
+
+
+def load_ground(world_dir: str, season: str = "annual", *, temporal=None) -> SimpleNamespace:
+    """The saved fields every journey on the planet is costed on, for one
+    season: shared by a single journey and the reach map
+    (world/travel_reach.py), so both time the same ground alike."""
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError("This world has no saved simulation grid")
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    radius = float(config.get("radius_km") or 6371.0)
+    with np.load(data_path, allow_pickle=False) as data:
+        land = np.asarray(data["land"], dtype=bool)
+        def field(key, default=0, dtype=None):
+            return np.asarray(data[key], dtype=dtype) if key in data else np.full(land.shape, default, dtype=dtype)
+        ground = SimpleNamespace(
+            config=config, radius=radius, season=season, land=land,
+            lakes=np.asarray(data["lake"], dtype=bool) if "lake" in data else np.zeros_like(land),
+            elevation=np.asarray(data["elevation"], dtype=float),
+            biome=np.asarray(data["biome_id"]),
+            realm=field("realm", -1, np.int16),
+            rivers=field("is_river", False, bool),
+            resources=field("resource_primary_id", 0, np.int16),
+            fantasy=field("fantasy_intensity", 0., np.float32),
+            suitability=field("suitability", 0., np.float32),
+            rockiness=field("soil_rockiness", 0., np.float32),
+            current_u=field("current_u", 0., np.float32), current_v=field("current_v", 0., np.float32),
+            wind_u=field("wind_u", 0., np.float32), wind_v=field("wind_v", 0., np.float32),
+            channel_width=field("channel_width_m", 0., np.float32),
+            channel_receiver=field("channel_receiver", -1, np.int64),
+        )
+        # A flyer meets the chosen season's winds where they are saved
+        # (on the climate's own coarser grid, so spread to the cells).
+        ground.season_wind_u, ground.season_wind_v = ground.wind_u, ground.wind_v
+        if f"season_{season}_wind_u" in data and f"season_{season}_wind_v" in data:
+            winds = [_to_grid(np.asarray(data[f"season_{season}_wind_{axis}"], dtype=np.float32), land.shape)
+                     for axis in "uv"]
+            if all(plane is not None for plane in winds):
+                ground.season_wind_u, ground.season_wind_v = winds
+        # The chosen season is a date on the calendar, as its runoff and mud
+        # are: north and south of the equator get that date's temperature,
+        # the seasons' one shared reading (world/seasonal_temperature.py).
+        from .seasonal_temperature import season_temperature_grid
+        temperature = season_temperature_grid(data, season)
+        if temperature is None:
+            temp_key = ("temp_coldest" if season == "midwinter" else
+                        "temp_warmest" if season == "midsummer" else "temp_annual")
+            temperature = np.asarray(data[temp_key])
+        ground.temperature = temperature
+        runoff_key = f"runoff_{season}_mm"
+        ground.runoff = np.asarray(data[runoff_key] if runoff_key in data else
+            data["runoff_annual_mm"] if "runoff_annual_mm" in data else data["precip_annual"])
+
+    h, w = land.shape
+    grid = ground.grid = TravelGrid(w, h, radius)
+    if temporal:
+        ground.realm, _known_realms = temporal.realm_grid(h, w)
+    road_code, rail_code = _route_layers(world_dir, h, w, **({"features": temporal.routes} if temporal else {}))
+    ground.road_code, ground.rail_code = road_code, rail_code
+    ground.roads, ground.rails = road_code >= 0, rail_code >= 0
+    elevation = ground.elevation
+    gy = np.gradient(elevation, axis=0)
+    gx = (np.roll(elevation, -1, axis=1) - np.roll(elevation, 1, axis=1)) / 2
+    dy_m = max(np.pi * radius / h * 1000.0, 1.0)
+    dx_m = np.maximum(2.0 * np.pi * radius * np.cos(grid.lat2d) / w * 1000.0, 1.0)
+    ground.slope = np.hypot(gy / dy_m, gx / dx_m)
+    return ground
+
+
+def _overland_cost(ground: SimpleNamespace, gait: str) -> np.ndarray:
+    """The going for one overland mode: the land travel model."""
+    costs = _land(gait)
+    climb = costs["slope"] * np.clip(ground.slope, 0.0, 0.25)
+    going = 1.0 + climb
+    going += costs["rock"] * ground.rockiness
+    # Soft waterlogged ground and impassable cold, by trait rather than
+    # by name: a caravan is slowed by the going, not by the label.
+    from .biome_traits import get_vocabulary
+    terrain = get_vocabulary(ground.config.get("biome_vocabulary") or "terran")
+    biome, temperature, runoff, land = ground.biome, ground.temperature, ground.runoff, ground.land
+    wet = terrain.weight(biome, "waterlogged") * costs["waterlogged"]
+    going += wet
+    going += terrain.weight(biome, "impassable_cold") * costs["cold"]
+    going += np.clip((temperature - 34.0) / 12.0, 0.0, 1.0) * 0.45
+    going += np.clip((-temperature - 12.0) / 22.0, 0.0, 1.0) * 0.7
+    wet_scale = np.clip(runoff / max(float(np.nanpercentile(runoff[land], 90))
+                                     if land.any() else 1.0, 1.0), 0.0, 2.0)
+    if ground.season in {"spring", "autumn"}:
+        going += wet_scale * costs["mud"]
+    return _road_going(going, ground.road_code, gait, climb=climb, wet=wet)
+
+
+def navigable_water(ground: SimpleNamespace) -> np.ndarray:
+    """Where a river boat floats: a channel wide enough, or a lake."""
+    return (ground.land & (ground.channel_width >= NAVIGABLE_M)) | ground.lakes
+
+
+def _river_flow(ground: SimpleNamespace, navigable: np.ndarray):
+    """Unit vectors (east, north) from each navigable cell to the cell its
+    river runs on to; zero on lakes and still water."""
+    h, w = navigable.shape
+    flow_u = np.zeros(navigable.shape, dtype=np.float64)
+    flow_v = np.zeros(navigable.shape, dtype=np.float64)
+    receiver = ground.channel_receiver
+    for row, col in zip(*np.nonzero(navigable & (receiver >= 0) & ~ground.lakes)):
+        target = divmod(int(receiver[row, col]), w)
+        if target == (row, col) or not 0 <= target[0] < h:
+            continue
+        flow_u[row, col], flow_v[row, col] = ground.grid.bearing((int(row), int(col)), target)
+    return flow_u, flow_v
+
+
+def mode_surface(ground: SimpleNamespace, mode: str) -> Dict[str, Any]:
+    """Where a mode can go and its going: ``passable`` and ``cost`` (the
+    multiple of the mode's own pace each cell's ground asks), and for
+    flyers and boats the directional planes of the sailing search with the
+    step multiplier the planner applies (``edge_factor``)."""
+    land, lakes = ground.land, ground.lakes
+    result = {"edge_factor": None, "min_factor": 1., "planes": None, "scale": None}
+    if mode == "ship":
+        passable = ~land & ~lakes
+        cell_cost = np.ones_like(ground.elevation, dtype=float)
+        # Sea ice and violent magical waters are navigable but costly.
+        cell_cost += np.clip((-ground.temperature - 2.0) / 25.0, 0.0, 1.5)
+        cell_cost += 0.55 * np.clip(ground.fantasy, 0.0, 1.0)
+    elif is_flying(mode):
+        # Over land and sea alike, round the peaks above the ceiling; the
+        # season's winds along each step speed or slow the flight.
+        passable = ground.elevation < float(MODES[mode]["ceiling_m"])
+        cell_cost = np.ones_like(ground.elevation, dtype=float)
+        zeros = np.zeros_like(cell_cost)
+        result["planes"] = (np.asarray(ground.season_wind_u, dtype=np.float64),
+                            np.asarray(ground.season_wind_v, dtype=np.float64), zeros, zeros)
+    elif mode == "riverboat":
+        # On navigable water at the boat's pace, the current with it or
+        # against it; anywhere else on land the boat is carried.
+        navigable = navigable_water(ground)
+        passable = land | lakes
+        cell_cost = np.where(navigable, 1.0, MODES[mode]["speed_km_day"] / PORTAGE_KM_DAY)
+        flow_u, flow_v = _river_flow(ground, navigable)
+        # The current is read against the full flow, and the wind plane
+        # carries the same flow at the 12 m/s the search reads a wind
+        # against: downstream about 1.8 times the still-water pace,
+        # upstream two-thirds of it.
+        result["planes"] = (flow_u * 12., flow_v * 12., flow_u, flow_v)
+        result["navigable"] = navigable
+    else:
+        passable = land & ~lakes
+        # A rail journey walks to and from the line.
+        gait = RAIL_WALK if mode == "rail" else mode
+        cell_cost = _overland_cost(ground, gait)
+        if mode == "rail":
+            # On the line a train runs at its own pace: a main line's is the
+            # mode's speed, a branch line's slower; off it, the walk's pace
+            # in the train's terms.
+            walk = cell_cost * (MODES["rail"]["speed_km_day"]
+                                / MODES[RAIL_WALK]["speed_km_day"])
+            on_line = np.ones_like(walk)
+            for index, kind in enumerate(RAIL_KINDS):
+                on_line[ground.rail_code == index] = (MODES["rail"]["speed_km_day"]
+                                                      / RAIL_SPEED_KM_DAY[kind])
+            cell_cost = np.where(ground.rails, on_line, walk)
+            passable = passable | ground.rails
+    if result["planes"] is not None:
+        wind_u, wind_v, flow_u, flow_v = result["planes"]
+        speeds = np.hypot(flow_u[passable], flow_v[passable])
+        scale = max(float(np.percentile(speeds, 90.)) if speeds.size else 0., .05)
+        result["scale"] = scale
+        result["edge_factor"] = _sailing_factor(ground.grid, wind_u, wind_v, flow_u, flow_v, scale)
+        result["min_factor"] = SAILING_FACTOR_BOUNDS[0]
+    result["passable"], result["cost"] = passable, cell_cost
+    return result
+
+
+def _river_boat_reading(grid, path, edge_days, navigable, planes) -> Dict[str, Any]:
+    """How a river-boat journey went: down and up the current, across
+    still water, and how far the boat was carried."""
+    _wind_u, _wind_v, flow_u, flow_v = planes
+    edge_km = _edge_distances(grid, path)
+    totals = {"downstream": 0., "upstream": 0., "still": 0., "portage": 0.}
+    days = {key: 0. for key in totals}
+    portages, carrying = 0, False
+    for (a, b), km, day in zip(zip(path, path[1:]), edge_km, edge_days):
+        if not (navigable[a] and navigable[b]):
+            kind = "portage"
+            portages += 0 if carrying else 1
+            carrying = True
+        else:
+            carrying = False
+            east, north = grid.bearing(a, b)
+            along = .5 * ((flow_u[a] + flow_u[b]) * east + (flow_v[a] + flow_v[b]) * north)
+            kind = "downstream" if along > .25 else "upstream" if along < -.25 else "still"
+        totals[kind] += float(km)
+        days[kind] += float(day)
+    total = sum(totals.values()) or 1.
+    return {
+        **{f"{key}_km": round(value, 1) for key, value in totals.items()},
+        **{f"{key}_days": round(value, 1) for key, value in days.items()},
+        "portages": int(portages),
+        "portage_share": round(totals["portage"] / total, 3),
+        "navigable_width_m": NAVIGABLE_M,
+        "portage_km_day": PORTAGE_KM_DAY,
+    }
+
+
+def _flight_hazards(grid, path, elevation, temperature, fantasy, mode):
+    """What a flight meets aloft: high passes near the ceiling, bitter
+    cold, long stretches over open water and wild magic."""
+    cells = np.asarray(path, dtype=int)
+    if len(cells) < 2:
+        return []
+    rows, cols = cells[:, 0], cells[:, 1]
+    weights = _cell_distance_weights(grid, path)
+    total = float(weights.sum()) or 1.
+    ceiling = float(MODES[mode]["ceiling_m"])
+    readings = (
+        ("thin air near the ceiling", elevation[rows, cols] > ceiling * .7),
+        ("bitter cold aloft", temperature[rows, cols] < -15.),
+        ("long flights over open water", elevation[rows, cols] < 0.),
+        ("wild magic in the air", fantasy[rows, cols] > .28),
+    )
+    hazards = []
+    for label, mask in readings:
+        share = float(np.dot(mask.astype(float), weights) / total)
+        if share >= .025:
+            hazards.append({"label": label, "share": round(share, 3)})
+    return hazards
+
+
+def _flight_wind(path, edge_days, edge_factor, wind_u, wind_v, width, grid):
+    """The season's winds along a flight, and the time they made or cost."""
+    if len(path) < 2:
+        return None
+    from world.travel_reading import _flow_reading
+    alignment, speeds, weights = _flow_reading(path, wind_u, wind_v, width, grid)
+    total = float(weights.sum()) or 1.
+    mean = float(np.dot(alignment, weights) / total)
+    still = float(np.sum([day / max(edge_factor(a, b), 1e-9)
+                          for (a, b), day in zip(zip(path, path[1:]), edge_days)]))
+    flown = float(np.sum(edge_days))
+    return {
+        "mean_alignment": round(mean, 3),
+        "estimated_speed_effect_pct": round((still / flown - 1.) * 100.) if flown > 0 else 0,
+        "applied_to_time": True,
+        "helping_share": round(float(weights[alignment > .2].sum()) / total, 3),
+        "opposing_share": round(float(weights[alignment < -.2].sum()) / total, 3),
+        "mean_wind_speed": round(float(np.dot(speeds, weights) / total), 2),
+        "interpretation": ("the season's winds carry this flight" if mean > .12 else
+                           "the season's winds are against this flight" if mean < -.12 else
+                           "the season's winds are mixed or mostly across this flight"),
+        "note": "The season's winds are part of the flying time.",
+    }
+
+
 def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                        mode: str = "foot", season: str = "annual",
                        profile: str = "balanced",
@@ -144,107 +414,37 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     if mode == "ship" and (mode not in start_place["modes"]
                            or mode not in end_place["modes"]):
         raise ValueError("Sailing routes require two ports or near-coastal settlements")
+    if mode == "riverboat" and (mode not in start_place["modes"]
+                                or mode not in end_place["modes"]):
+        raise ValueError("A river boat needs a navigable river or a lake beside both places")
 
-    data_path = os.path.join(world_dir, "world_data.npz")
-    if not os.path.isfile(data_path):
-        raise FileNotFoundError("This world has no saved simulation grid")
-    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    radius = float(config.get("radius_km") or 6371.0)
-    with np.load(data_path, allow_pickle=False) as data:
-        land = np.asarray(data["land"], dtype=bool)
-        h0, w0 = land.shape
-        factor = 1
-        land_share = land
-        lakes = np.asarray(data["lake"], dtype=bool) if "lake" in data else np.zeros_like(land)
-        elevation = np.asarray(data["elevation"], dtype=float)
-        biome = np.asarray(data["biome_id"])
-        def field(key, default=0, dtype=None):
-            return np.asarray(data[key], dtype=dtype) if key in data else np.full(land.shape, default, dtype=dtype)
-        realm = field("realm", -1, np.int16)
-        rivers = field("is_river", False, bool)
-        resources = field("resource_primary_id", 0, np.int16)
-        fantasy = field("fantasy_intensity", 0., np.float32)
-        suitability = field("suitability", 0., np.float32)
-        rockiness = field("soil_rockiness", 0., np.float32)
-        current_u, current_v = field("current_u", 0., np.float32), field("current_v", 0., np.float32)
-        wind_u, wind_v = field("wind_u", 0., np.float32), field("wind_v", 0., np.float32)
-        # The chosen season is a date on the calendar, as its runoff and mud
-        # are: north and south of the equator get that date's temperature,
-        # the seasons' one shared reading (world/seasonal_temperature.py).
-        from .seasonal_temperature import season_temperature_grid
-        temperature = season_temperature_grid(data, season)
-        if temperature is None:
-            temp_key = ("temp_coldest" if season == "midwinter" else
-                        "temp_warmest" if season == "midsummer" else "temp_annual")
-            temperature = np.asarray(data[temp_key])
-        runoff_key = f"runoff_{season}_mm"
-        runoff = np.asarray(data[runoff_key] if runoff_key in data else
-            data["runoff_annual_mm"] if "runoff_annual_mm" in data else data["precip_annual"])
-
+    ground = load_ground(world_dir, season, temporal=temporal)
+    config, radius, grid = ground.config, ground.radius, ground.grid
+    land, lakes, elevation, biome = ground.land, ground.lakes, ground.elevation, ground.biome
+    realm, rivers, resources, fantasy = ground.realm, ground.rivers, ground.resources, ground.fantasy
+    suitability, temperature, runoff = ground.suitability, ground.temperature, ground.runoff
+    current_u, current_v, wind_u, wind_v = ground.current_u, ground.current_v, ground.wind_u, ground.wind_v
+    road_code, rail_code, roads, rails, slope = (ground.road_code, ground.rail_code, ground.roads,
+                                                 ground.rails, ground.slope)
+    h0, w0 = land.shape
     h, w = land.shape
-    grid = TravelGrid(w, h, radius)
+    factor = 1
+    land_share = land
     if temporal:
-        realm, _known_realms = temporal.realm_grid(h, w)
         # Historical-only towns use the saved grid's geometry too.
         for place in catalog["places"]:
             place["row"] = int(np.clip((90 - place["lat"]) / 180 * h0, 0, h0 - 1))
             place["col"] = int(((place["lon"] + 180) / 360 * w0) % w0)
-    road_code, rail_code = _route_layers(world_dir, h, w, **({"features": temporal.routes} if temporal else {}))
-    roads = road_code >= 0
-    rails = rail_code >= 0
     if mode == "rail" and not rails.any():
         raise ValueError("No railway is established in this historical year" if temporal else
                          "This world has no railway; draw one with the Road tool")
-    gy = np.gradient(elevation, axis=0)
-    gx = (np.roll(elevation, -1, axis=1) - np.roll(elevation, 1, axis=1)) / 2
-    dy_m = max(np.pi * radius / h * 1000.0, 1.0)
-    dx_m = np.maximum(2.0 * np.pi * radius * np.cos(grid.lat2d) / w * 1000.0, 1.0)
-    slope = np.hypot(gy / dy_m, gx / dx_m)
 
     def overland_cost(gait):
-        """The going for one overland mode: the land travel model."""
-        costs = _land(gait)
-        climb = costs["slope"] * np.clip(slope, 0.0, 0.25)
-        going = 1.0 + climb
-        going += costs["rock"] * rockiness
-        # Soft waterlogged ground and impassable cold, by trait rather than
-        # by name: a caravan is slowed by the going, not by the label.
-        from .biome_traits import get_vocabulary
-        terrain = get_vocabulary(config.get("biome_vocabulary") or "terran")
-        wet = terrain.weight(biome, "waterlogged") * costs["waterlogged"]
-        going += wet
-        going += terrain.weight(biome, "impassable_cold") * costs["cold"]
-        going += np.clip((temperature - 34.0) / 12.0, 0.0, 1.0) * 0.45
-        going += np.clip((-temperature - 12.0) / 22.0, 0.0, 1.0) * 0.7
-        wet_scale = np.clip(runoff / max(float(np.nanpercentile(runoff[land], 90))
-                                         if land.any() else 1.0, 1.0), 0.0, 2.0)
-        if season in {"spring", "autumn"}:
-            going += wet_scale * costs["mud"]
-        return _road_going(going, road_code, gait, climb=climb, wet=wet)
+        return _overland_cost(ground, gait)
 
-    if mode == "ship":
-        passable = ~land & ~lakes
-        cell_cost = np.ones_like(elevation, dtype=float)
-        # Sea ice and violent magical waters are navigable but costly.
-        cell_cost += np.clip((-temperature - 2.0) / 25.0, 0.0, 1.5)
-        cell_cost += 0.55 * np.clip(fantasy, 0.0, 1.0)
-    else:
-        passable = land & ~lakes
-        # A rail journey walks to and from the line.
-        gait = RAIL_WALK if mode == "rail" else mode
-        cell_cost = overland_cost(gait)
-        if mode == "rail":
-            # On the line a train runs at its own pace: a main line's is the
-            # mode's speed, a branch line's slower; off it, the walk's pace
-            # in the train's terms.
-            walk = cell_cost * (MODES["rail"]["speed_km_day"]
-                                / MODES[RAIL_WALK]["speed_km_day"])
-            on_line = np.ones_like(walk)
-            for index, kind in enumerate(RAIL_KINDS):
-                on_line[rail_code == index] = (MODES["rail"]["speed_km_day"]
-                                               / RAIL_SPEED_KM_DAY[kind])
-            cell_cost = np.where(rails, on_line, walk)
-            passable = passable | rails
+    surface = mode_surface(ground, mode)
+    passable, cell_cost = surface["passable"], surface["cost"]
+    edge_factor, min_factor = surface["edge_factor"], surface["min_factor"]
 
     def endpoint(place):
         row = int(np.clip(int(place["row"]) // factor, 0, h - 1))
@@ -292,16 +492,22 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     path, routing_score = _astar(
         passable, selected_cost, grid, start, goal,
         current_u=current_u if mode == "ship" else None,
-        current_v=current_v if mode == "ship" else None, router=router)
+        current_v=current_v if mode == "ship" else None, router=router,
+        edge_factor=edge_factor, min_factor=min_factor)
     distance_km = _route_distance(grid, path)
     effective_distance_km = _path_effective_distance(
         grid, path, cell_cost,
         current_u=current_u if mode == "ship" else None,
-        current_v=current_v if mode == "ship" else None)
+        current_v=current_v if mode == "ship" else None, edge_factor=edge_factor)
     speed = float(MODES[mode]["speed_km_day"])
     edge_days = _physical_edge_costs(grid, path, cell_cost,
-        current_u if mode == "ship" else None, current_v if mode == "ship" else None) / speed
+        current_u if mode == "ship" else None, current_v if mode == "ship" else None,
+        edge_factor=edge_factor) / speed
     days = float(edge_days.sum())
+    flying = is_flying(mode)
+    # Roads, fords and the ground underfoot are a walker's and a rider's;
+    # a flyer passes over them and a boat keeps to the water.
+    grounded = mode not in {"ship", "riverboat"} and not flying
     door_to_door = None
     if approaches:
         door_to_door = _door_to_door(
@@ -334,9 +540,15 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     path_resources = sorted({int(resources[cell]) for cell in path
                              if 0 < int(resources[cell]) < len(RESOURCE_NAMES)})
     hazards = []
+    water_way = (_river_boat_reading(grid, path, edge_days, surface["navigable"], surface["planes"])
+                 if mode == "riverboat" else None)
+    if water_way and water_way["portage_km"] > 0:
+        hazards.append({"label": "portages, the boat carried", "share": water_way["portage_share"]})
+    if flying:
+        hazards.extend(_flight_hazards(grid, path, elevation, temperature, fantasy, mode))
     # Named hazards are prose, so they stay keyed by name — but a vocabulary
     # without mangroves simply has no mangrove hazard rather than a KeyError.
-    for key, label in (("alpine", "high mountain ground"),
+    for key, label in () if not grounded else (("alpine", "high mountain ground"),
                        ("ice_cap", "permanent ice"),
                        ("marsh", "marsh crossings"),
                        ("swamp", "flooded swamp forest"),
@@ -349,15 +561,19 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         if share >= 0.025:
             hazards.append({"label": label, "share": round(share, 3)})
     fantasy_share = weighted_share([fantasy[cell] > 0.28 for cell in path])
-    if fantasy_share >= 0.02:
+    if fantasy_share >= 0.02 and not flying:
         hazards.append({"label": "supernatural exposure", "share": round(fantasy_share, 3)})
     river_crossings = sum(bool(rivers[b]) and not bool(rivers[a])
-                          for a, b in zip(path, path[1:])) if mode != "ship" else 0
+                          for a, b in zip(path, path[1:])) if grounded else 0
 
-    elevation_profile = (_elevation_profile(grid, path, elevation)
+    # A flyer reads the ground beneath as the sea's face over water.
+    beneath = np.maximum(elevation, 0.) if flying else elevation
+    elevation_profile = (_elevation_profile(grid, path, beneath)
                          if mode != "ship" else None)
     current_effect = _current_advantage(path, current_u, current_v, mode, w, grid=grid, cell_cost=cell_cost)
-    wind_effect = _wind_advantage(path, wind_u, wind_v, mode, w, grid=grid)
+    wind_effect = (_flight_wind(path, edge_days, edge_factor, ground.season_wind_u,
+                                ground.season_wind_v, w, grid)
+                   if flying else _wind_advantage(path, wind_u, wind_v, mode, w, grid=grid))
     supplies = (_supply_plan(path, grid, mode, party_size, days, biome, runoff,
                              config.get("biome_vocabulary") or "terran",
                              railways=rails if mode == 'rail' else None, edge_days=edge_days,
@@ -432,12 +648,15 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
 
     coordinates = _display_coordinates(grid, path)
     journal = _journal(
-        path, grid, mode=mode, days=days, biome=biome, elevation=elevation,
-        rivers=rivers, realm=realm, roads=roads, runoff=runoff, land=land,
+        path, grid, mode=mode, days=days, biome=biome, elevation=beneath,
+        rivers=rivers if grounded else np.zeros_like(rivers),
+        realm=realm, roads=roads if grounded else np.zeros_like(roads), runoff=runoff, land=land,
         places=[p for p in catalog["places"] if p["id"] not in {start_id, end_id}],
         factor=factor, realm_name=realm_name,
         vocabulary=config.get("biome_vocabulary") or "terran",
-        road_code=road_code, rail_code=rail_code, edge_days=edge_days,
+        road_code=road_code if grounded else np.full_like(road_code, -1),
+        rail_code=rail_code if grounded else np.full_like(rail_code, -1),
+        edge_days=edge_days,
         coastal_zone=land_share if mode == "ship" else None)
     primary_cells = set(path)
     alternatives = []
@@ -451,11 +670,12 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         alternate_path, alternate_routing_score = _astar(
             passable, alternate_cost, grid, start, goal,
             current_u=current_u if mode == "ship" else None,
-            current_v=current_v if mode == "ship" else None, router=router)
+            current_v=current_v if mode == "ship" else None, router=router,
+            edge_factor=edge_factor, min_factor=min_factor)
         alternate_effective_distance_km = _path_effective_distance(
             grid, alternate_path, cell_cost,
             current_u=current_u if mode == "ship" else None,
-            current_v=current_v if mode == "ship" else None)
+            current_v=current_v if mode == "ship" else None, edge_factor=edge_factor)
         alternate_realms = [int(realm[cell]) for cell in alternate_path
                             if int(realm[cell]) >= 0]
         compressed = []
@@ -476,7 +696,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             "travel_days": round(alternate_effective_distance_km / speed, 1),
             "border_crossings": max(0, len(compressed) - 1),
             "road_share": (round(weighted_share([roads[cell] for cell in alternate_path], _cell_distance_weights(grid, alternate_path)), 3)
-                           if mode != "ship" else None),
+                           if grounded else None),
             "ascent_m": (alternate_profile_elevation["ascent_m"]
                          if alternate_profile_elevation else None),
             "route_difference_pct": round((1.0 - shared) * 100),
@@ -507,10 +727,13 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "border_crossings": int(border_crossings),
         "river_crossings": int(river_crossings),
         "road_share": (round(weighted_share([roads[cell] for cell in path]), 3)
-                       if mode != "ship" else None),
+                       if grounded else None),
         # Which roads and railways the route runs on, by share of its length.
         "route_kinds": (_route_kinds_along(path, road_code, rail_code, weights=weights)
-                        if mode != "ship" else []),
+                        if grounded else []),
+        "flight": ({"ceiling_m": MODES[mode]["ceiling_m"], "hours_aloft": MODES[mode]["hours_aloft"]}
+                   if flying else None),
+        "water_way": water_way,
         "rail_share": (round(weighted_share([rails[cell] for cell in path]), 3)
                        if mode == "rail" else None),
         "hazards": hazards,
@@ -521,7 +744,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "nautical": nautical,
         "supplies": supplies,
         "border_legs": border_legs if mode != "ship" else [],
-        "tolls": tolls if mode != "ship" and not temporal else None,
+        "tolls": tolls if mode != "ship" and not flying and not temporal else None,
         "market_opportunities": market_opportunities[:6] if not temporal else [],
         "market_stops": market_stops[:10] if not temporal else [],
         "journal": journal,

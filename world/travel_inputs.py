@@ -6,7 +6,7 @@ import os
 from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
 
 from world.manifest import load_json
-from world.travel_settings import LAND_COSTS, MODES, PROFILES, SEASONS
+from world.travel_settings import FLYING, LAND_COSTS, MODES, NAVIGABLE_M, PROFILES, SEASONS
 from world.ui_text import Text
 
 
@@ -53,11 +53,27 @@ def travel_places(world_dir: str, town_limit: Optional[int] = None,
     railed = _has_railways(world_dir)
     # The summary's settlement rows carry no realm; the saved territory does.
     realm_map = None
+    boat_water = None
     try:
         import numpy as np
         with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
             if "realm" in data.files:
                 realm_map = np.asarray(data["realm"])
+            if "channel_width_m" in data.files and "land" in data.files:
+                # A river boat sets out from a town on or beside navigable
+                # water (world/travel.py navigable_water).
+                water = (np.asarray(data["land"], bool)
+                         & (np.asarray(data["channel_width_m"]) >= NAVIGABLE_M))
+                if "lake" in data.files:
+                    water |= np.asarray(data["lake"], bool)
+                boat_water = water.copy()
+                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                    shifted = np.roll(water, (dy, dx), axis=(0, 1))
+                    if dy > 0:
+                        shifted[:dy] = False
+                    if dy < 0:
+                        shifted[dy:] = False
+                    boat_water |= shifted
     except (OSError, ValueError):
         realm_map = None
     # The coast and harbour each endpoint is said to have, as the dossier
@@ -95,6 +111,9 @@ def travel_places(world_dir: str, town_limit: Optional[int] = None,
             modes.append("ship")
         if railed:
             modes.append("rail")
+        if boat_water is not None and _cell_flag(boat_water, row):
+            modes.append("riverboat")
+        modes.extend(FLYING)
         places.append({
             "id": place_id,
             "name": str(city_names.get(place_id) or row.get("name") or place_id),
@@ -143,6 +162,13 @@ def travel_places(world_dir: str, town_limit: Optional[int] = None,
         "note": note,
         "i18n": {"note": note.message()},
     }
+
+
+def _cell_flag(mask, row) -> bool:
+    try:
+        return bool(mask[int(row["row"]), int(row["col"]) % mask.shape[1]])
+    except (KeyError, TypeError, ValueError, IndexError):
+        return False
 
 
 def _has_railways(world_dir: str) -> bool:

@@ -279,7 +279,8 @@ def with_scene_details(metadata: list[dict[str, Any]] | None, scene_id: Any,
     for field in ('plotlines', 'characters'):
         if field in details:
             normalise_scene_tags(details[field], strict=True)
-    if 'travel_mode' in details and details['travel_mode'] not in ('', None, 'foot', 'horse', 'caravan', 'wagon', 'courier', 'march', 'ship', 'rail'):
+    from ..travel_settings import MODES as TRAVEL_MODES
+    if 'travel_mode' in details and details['travel_mode'] not in ('', None, *TRAVEL_MODES):
         raise ManuscriptError('Choose a supported travel mode')
     if 'chronology' in details and details['chronology'] not in ('', None, 'continuous', 'flashback', 'parallel'):
         raise ManuscriptError('Choose continuous chronology, a flashback or a parallel scene')

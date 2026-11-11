@@ -209,9 +209,10 @@ def _current_factor(grid, start, end, current_u, current_v):
 
 def _path_effective_distance(grid: Grid, path: List[Tuple[int, int]],
                              cell_cost: np.ndarray, current_u=None,
-                             current_v=None) -> float:
+                             current_v=None, *, edge_factor=None) -> float:
     """Evaluate a chosen path with the common physical movement model."""
-    return float(_physical_edge_costs(grid, path, cell_cost, current_u, current_v).sum())
+    return float(_physical_edge_costs(grid, path, cell_cost, current_u, current_v,
+                                      edge_factor=edge_factor).sum())
 
 
 def _edge_distances(grid, path):
@@ -222,13 +223,19 @@ def _edge_distances(grid, path):
     return np.asarray(grid.great_circle_km(xyz[:-1], xyz[1:]))
 
 
-def _physical_edge_costs(grid, path, cell_cost, current_u=None, current_v=None):
+def _physical_edge_costs(grid, path, cell_cost, current_u=None, current_v=None, *,
+                         edge_factor=None):
+    """Each step's effective km; ``edge_factor(a, b)`` is a directional
+    multiplier in place of the sea currents (a flyer's wind, a river's
+    current)."""
     if len(path) < 2:
         return np.empty(0)
     cells = np.asarray(path, dtype=int)
     cost = cell_cost[cells[:, 0], cells[:, 1]]
     effective = _edge_distances(grid, path) * .5 * (cost[:-1] + cost[1:])
-    if current_u is not None and current_v is not None:
+    if edge_factor is not None:
+        effective *= [edge_factor(a, b) for a, b in zip(path, path[1:])]
+    elif current_u is not None and current_v is not None:
         effective *= [_current_factor(grid, a, b, current_u, current_v) for a, b in zip(path, path[1:])]
     return effective
 
@@ -243,16 +250,44 @@ def _cell_distance_weights(grid, path):
 
 def _astar(passable: np.ndarray, cell_cost: np.ndarray, grid: Grid,
            start: Tuple[int, int], goal: Tuple[int, int],
-           current_u=None, current_v=None, *, router=None) -> Tuple[List[Tuple[int, int]], float]:
+           current_u=None, current_v=None, *, router=None,
+           edge_factor=None, min_factor=1.) -> Tuple[List[Tuple[int, int]], float]:
     from .transport_routing import NativeRouter
     router = router if router is not None else NativeRouter(passable, grid.radius_km)
     currents = current_u is not None and current_v is not None
     multiplier = (lambda a, b: _current_factor(grid, a, b, current_u, current_v)) if currents else None
+    bound = .77 if currents else 1.
+    if edge_factor is not None:
+        multiplier, bound = edge_factor, min_factor
     path = router.solve(cell_cost, start, goal, edge_multiplier=multiplier,
-                        min_multiplier=.77 if currents else 1.)
+                        min_multiplier=bound)
     if path is None:
         raise ValueError("No route connects those places in this travel mode")
-    return path, _path_effective_distance(grid, path, cell_cost, current_u, current_v)
+    return path, _path_effective_distance(grid, path, cell_cost, current_u, current_v,
+                                          edge_factor=edge_factor)
+
+
+#: The sailing search's bounds on a step's multiplier
+#: (world/decision_routing.py ``sailing_cost_surface``).
+SAILING_FACTOR_BOUNDS = (.55, 1.75)
+
+
+def _sailing_factor(grid, wind_u, wind_v, current_u, current_v, current_scale):
+    """The sailing search's directional step multiplier, as a function of
+    two cells: the wind and current along the step, the wind read against
+    12 m/s and the current against ``current_scale``. The planner's flying
+    and river-boat journeys use it so a single journey and the reach map
+    (world/travel_reach.py), which runs that search, time a step alike."""
+    low, high = SAILING_FACTOR_BOUNDS
+
+    def factor(left, right):
+        east, north = grid.bearing(left, right)
+        wind = max(-1., min(1., (.5 * (wind_u[left] + wind_u[right]) * east
+                                 + .5 * (wind_v[left] + wind_v[right]) * north) / 12.))
+        current = max(-1., min(1., (.5 * (current_u[left] + current_u[right]) * east
+                                    + .5 * (current_v[left] + current_v[right]) * north) / current_scale))
+        return max(low, min(high, 1. - .28 * wind - .22 * current))
+    return factor
 
 
 def _route_distance(grid: Grid, path: List[Tuple[int, int]]) -> float:
