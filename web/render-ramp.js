@@ -15,6 +15,9 @@
   if (root) root.AtlasRenderRamp = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function renderRampModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const LIMITS = Object.freeze({land: [0, 9000], sea: [-11000, 0]});
   const MAX = 16;
   const LABELS = {land: 'Land, by height above the sea', sea: 'Sea, by depth below it'};
@@ -22,17 +25,17 @@
   function validate(value) {
     if (value === null || value === undefined) return null;
     if (typeof value !== 'object' || Array.isArray(value)
-      || Object.keys(value).sort().join() !== 'land,sea') throw new Error('Colours by height need a land ramp and a sea ramp.');
+      || Object.keys(value).sort().join() !== 'land,sea') throw new Error(t('Colours by height need a land ramp and a sea ramp.'));
     const out = {};
     for (const [key, [low, high]] of Object.entries(LIMITS)) {
       const stops = value[key];
-      if (!Array.isArray(stops) || stops.length < 2 || stops.length > MAX) throw new Error(`The ${key} ramp needs 2 to ${MAX} stops.`);
+      if (!Array.isArray(stops) || stops.length < 2 || stops.length > MAX) throw new Error(key === 'land' ? t('The land ramp needs 2 to {count} stops.', {count: MAX}) : t('The sea ramp needs 2 to {count} stops.', {count: MAX}));
       const clean = [];
       for (const stop of stops) {
         if (!Array.isArray(stop) || stop.length !== 2 || typeof stop[0] !== 'number' || !Number.isFinite(stop[0])
-          || typeof stop[1] !== 'string' || !/^#[0-9a-f]{6}$/i.test(stop[1])) throw new Error(`Each ${key} stop is a height in metres and a six-digit colour.`);
-        if (stop[0] < low || stop[0] > high) throw new Error(`${key[0].toUpperCase() + key.slice(1)} stops lie between ${low.toLocaleString()} and ${high.toLocaleString()} m.`);
-        if (clean.length && stop[0] <= clean[clean.length - 1][0]) throw new Error(`${key[0].toUpperCase() + key.slice(1)} stops must rise in height, each above the one before.`);
+          || typeof stop[1] !== 'string' || !/^#[0-9a-f]{6}$/i.test(stop[1])) throw new Error(key === 'land' ? t('Each land stop is a height in metres and a six-digit colour.') : t('Each sea stop is a height in metres and a six-digit colour.'));
+        if (stop[0] < low || stop[0] > high) throw new Error(key === 'land' ? t('Land stops lie between {low} and {high} m.', {low: low.toLocaleString(), high: high.toLocaleString()}) : t('Sea stops lie between {low} and {high} m.', {low: low.toLocaleString(), high: high.toLocaleString()}));
+        if (clean.length && stop[0] <= clean[clean.length - 1][0]) throw new Error(key === 'land' ? t('Land stops must rise in height, each above the one before.') : t('Sea stops must rise in height, each above the one before.'));
         clean.push([stop[0], stop[1].toLowerCase()]);
       }
       out[key] = clean;
@@ -89,38 +92,38 @@
       host.replaceChildren();
       const ramp = studio.appearance.custom_ramp;
       if (!ramp) {
-        host.append(element('p', {class: 'side-note'}, `Using the ${palette()?.label || 'palette'} colours. Edit them height by height to make this composition’s own.`));
-        const start = element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-start': ''}, 'Edit colours by height');
+        host.append(element('p', {class: 'side-note'}, t('Using the {palette} colours. Edit them height by height to make this composition’s own.', {palette: palette()?.label || t('palette')})));
+        const start = element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-start': ''}, t('Edit colours by height'));
         start.disabled = !palette()?.ramp;
         host.append(start);
         return;
       }
       for (const key of ['land', 'sea']) {
         const group = element('fieldset', {class: 'render-ramp', 'data-ramp': key});
-        group.append(element('legend', {}, LABELS[key]));
+        group.append(element('legend', {}, t(LABELS[key])));
         const strip = element('div', {class: 'render-ramp-strip', 'aria-hidden': 'true'});
         strip.style.background = gradient(ramp[key]);
         group.append(strip);
         ramp[key].forEach(([height, colour], index) => {
           const row = element('div', {class: 'render-ramp-row'});
           const heightInput = element('input', {type: 'number', step: '1', min: String(LIMITS[key][0]), max: String(LIMITS[key][1]),
-            'data-ramp-height': `${key}:${index}`, 'aria-label': `${key === 'land' ? 'Land' : 'Sea'} stop ${index + 1} height (m)`});
+            'data-ramp-height': `${key}:${index}`, 'aria-label': key === 'land' ? t('Land stop {number} height (m)', {number: index + 1}) : t('Sea stop {number} height (m)', {number: index + 1})});
           heightInput.value = String(height);
           const colourInput = element('input', {type: 'color', 'data-ramp-colour': `${key}:${index}`,
-            'aria-label': `${key === 'land' ? 'Land' : 'Sea'} stop ${index + 1} colour`});
+            'aria-label': key === 'land' ? t('Land stop {number} colour', {number: index + 1}) : t('Sea stop {number} colour', {number: index + 1})});
           colourInput.value = colour;
           const remove = element('button', {type: 'button', class: 'text-btn', 'data-ramp-remove': `${key}:${index}`,
-            'aria-label': `Remove ${key} stop ${index + 1}`}, 'Remove');
+            'aria-label': key === 'land' ? t('Remove land stop {number}', {number: index + 1}) : t('Remove sea stop {number}', {number: index + 1})}, t('Remove'));
           remove.disabled = ramp[key].length <= 2;
           row.append(heightInput, element('span', {}, 'm'), colourInput, remove);
           group.append(row);
         });
-        const add = element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-add': key}, 'Add a stop');
+        const add = element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-add': key}, t('Add a stop'));
         add.disabled = ramp[key].length >= MAX;
         group.append(add);
         host.append(group);
       }
-      host.append(element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-clear': ''}, 'Use the palette’s colours'));
+      host.append(element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-clear': ''}, t('Use the palette’s colours')));
     }
     function copy() {
       const ramp = studio.appearance.custom_ramp;

@@ -571,8 +571,8 @@
             return { response: answer, plan: await answer.json() };
           }, { region: [honesty, estimate, outputSummary], notice: false });
           if (!response.ok) {
-            throw new Error(`That combination is refused: ${plan.error
-              || 'this render is not possible'}.`);
+            throw new Error(t('That combination is refused: {reason}.', { reason: plan.error
+              || t('this render is not possible') }));
           }
           if (!currentWorld(version, planVersion, worldId)) return;
           recipes?.setLabelCatalog?.(plan.label_editor);
@@ -617,7 +617,7 @@
             plan.layers.forEach((layer) => {
               if (!layer.available) {
                 warnings.appendChild(note(
-                  `${layer.label} will be blank — ${layer.reason}.`, 'warn'));
+                  t('{layer} will be blank — {reason}.', { layer: layer.label, reason: layer.reason }), 'warn'));
               } else if (layer.source) {
                 warnings.appendChild(note(
                   `${layer.label}: ${layer.source}.`, 'info'));

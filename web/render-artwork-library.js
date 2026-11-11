@@ -109,14 +109,14 @@
     function importFile(event){
       const input=event.target,file=input.files?.[0];input.value='';if(!file)return;
       return run(async()=>{
-        let value;try{value=JSON.parse(await file.text());}catch(_){throw Error(`${file.name} is not an artwork library file.`);}
+        let value;try{value=JSON.parse(await file.text());}catch(_){throw Error(t('{file} is not an artwork library file.',{file:file.name}));}
         const items=value?.format===ARCHIVE&&value.version===1&&Array.isArray(value.entries)?value.entries
           :value?.format==='cartovox-art-pack'&&value.version===1&&Array.isArray(value.assets)?value.assets.map(artwork=>{
             // An art pack carries its artwork's originals beside the assets.
             const original=artwork?.original?.file,data=original&&value.originals?.[original];
             return {artwork,...(data?{originals:{[original]:data}}:{})};
           }):null;
-        if(!items?.length)throw Error(`${file.name} is not a CartoVox artwork library or art pack.`);
+        if(!items?.length)throw Error(t('{file} is not a CartoVox artwork library or art pack.',{file:file.name}));
         let added=0,skipped=0;
         try{
           for(const batch of batches(items)){
@@ -130,7 +130,7 @@
           }
         }catch(error){
           await refreshData();
-          throw Error(`${added} added before the import stopped: ${error.message}`);
+          throw Error(t('{count} added before the import stopped: {error}',{count:added,error:error.message}));
         }
         node('artwork-library-search').value='';node('artwork-library-filter').value='active';
         await refreshData();

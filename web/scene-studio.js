@@ -107,7 +107,7 @@ let renderStudioDomain;
     const identifier = state.activeWorldId, epoch = ++linkEpoch;
     linkReady = false; node('scene-link-fields').disabled = true; node('scene-link-open').hidden = true;
     node('scene-link-refresh').disabled = true; node('scene-region-create').hidden = true;
-    linkStatus('Opening saved link…'); node('scene-link-source').hidden = true;
+    linkStatus(t('Opening saved link…')); node('scene-link-source').hidden = true;
     try {
       const [saved, available] = await Promise.all([
         json(`/api/scenes/${identifier}/link`), json('/api/scenes/targets')]);
@@ -119,14 +119,14 @@ let renderStudioDomain;
       choices('scene-link-world', available.worlds, selection.world_id, selection.world_name);
       await linkTargets(selection.world_id, selection, epoch);
       if (epoch === linkEpoch && !saved.link && selection.world_id && linkReady) {
-        linkDirty = true; linkStatus('Link choices follow this world. Save link or leave the scene to attach it.');
+        linkDirty = true; linkStatus(t('Link choices follow this world. Save link or leave the scene to attach it.'));
       }
-    } catch (error) { if (epoch === linkEpoch) linkStatus(error.message + '. Reload saved link to retry.'); }
+    } catch (error) { if (epoch === linkEpoch) linkStatus(t('{error}. Reload saved link to retry.', {error: error.message})); }
   }
   async function saveLink() {
     if (linkSaving) return linkSaving;
     if (!linkDirty) return true;
-    if (!linkReady) { linkStatus('Choose an available world or None, then save the link.'); return false; }
+    if (!linkReady) { linkStatus(t('Choose an available world or None, then save the link.')); return false; }
     const identifier = state.activeWorldId, epoch = linkEpoch;
     const command = {revision: linkRevision, world_id: node('scene-link-world').value,
       region_id: node('scene-link-region').value, feature_id: node('scene-link-feature').value,
@@ -205,11 +205,11 @@ let renderStudioDomain;
   }
   async function loadHierarchy() {
     const identifier=state.activeWorldId,epoch=++hierarchyEpoch;
-    hierarchyReady=false;hierarchyControls(true);parentStatus('Opening scene navigation…');
+    hierarchyReady=false;hierarchyControls(true);parentStatus(t('Opening scene navigation…'));
     node('scene-ancestors').replaceChildren();node('scene-children').replaceChildren();
     choices('scene-parent',[]);node('scene-parent-source').hidden=true;
     try{const data=await json(`/api/scenes/${identifier}/hierarchy`);if(epoch===hierarchyEpoch)showHierarchy(data);}
-    catch(error){if(epoch===hierarchyEpoch)parentStatus(error.message+'. Refresh scene navigation to retry.');}
+    catch(error){if(epoch===hierarchyEpoch)parentStatus(t('{error}. Refresh scene navigation to retry.',{error:error.message}));}
     finally{if(epoch===hierarchyEpoch)hierarchyControls(false);}
   }
   async function saveParent() {
@@ -221,7 +221,7 @@ let renderStudioDomain;
         // A scene that follows its parent takes its new parent's world, time
         // and dark: keep unsaved edits first, and show what it took after.
         const follows=['place','sun','lighting'].some(part=>node('scene-inherit-'+part).checked);
-        if(follows&&!await renderStudioDomain.flush())throw Error('Save the current map before moving the scene.');
+        if(follows&&!await renderStudioDomain.flush())throw Error(t('Save the current map before moving the scene.'));
         const saved=await json(`/api/scenes/${identifier}/hierarchy`,{revision:hierarchyRevision,parent_id:node('scene-parent').value});
         if(follows&&epoch===hierarchyEpoch){await renderStudioDomain.open();isometric?.refresh();await loadLink();}
         return saved;
@@ -232,7 +232,7 @@ let renderStudioDomain;
   }
   const endpoint = value => {
     const url = new URL(value, location.href);
-    if (url.origin !== location.origin) throw Error('Scene requests must stay on this CartoVox server.');
+    if (url.origin !== location.origin) throw Error(t('Scene requests must stay on this CartoVox server.'));
     return url.pathname.replace(/^\/api\/worlds\/(scene_[0-9a-f]{32})\//, '/api/scenes/$1/') + url.search;
   };
   async function request(url, options = {}) {
@@ -327,10 +327,10 @@ let renderStudioDomain;
     }
   }
   async function openScene(scene) {
-    if(navigationBusy || hierarchyBusy || transferBusy) throw Error('Wait for the current scene operation to finish.');
+    if(navigationBusy || hierarchyBusy || transferBusy) throw Error(t('Wait for the current scene operation to finish.'));
     navigationBusy=true;syncSceneTransferControls();
     try {
-      if (renderStudioDomain && !await renderStudioDomain.flush()) throw Error('Save the current scene before switching.');
+      if (renderStudioDomain && !await renderStudioDomain.flush()) throw Error(t('Save the current scene before switching.'));
       state.activeWorldId = scene.id;
       node('scene-title').textContent = scene.name;
       showCityRow(scene);
@@ -494,10 +494,10 @@ let renderStudioDomain;
   try {
     // Use the authoritative editor markup without maintaining a second copy.
     const response = await fetch('/');
-    if (!response.ok) throw Error('The editor could not be loaded');
+    if (!response.ok) throw Error(t('The editor could not be loaded'));
     const source = new DOMParser().parseFromString(await response.text(), 'text/html');
     const editor = source.getElementById('render-studio');
-    if (!editor) throw Error('The editor markup is missing');
+    if (!editor) throw Error(t('The editor markup is missing'));
     node('scene-editor-host').append(document.importNode(editor, true));
     renderStudioDomain = AtlasRenderStudio.create({document, state, fetch: request, url: endpoint, sceneOnly: true,
       storage: {getItem: key => localStorage.getItem(`scene.${key}`), setItem: (key, value) => localStorage.setItem(`scene.${key}`, value)},
@@ -533,7 +533,7 @@ let renderStudioDomain;
       const image = node('render-preview-img');
       if (!image.classList.contains('hidden')) image.scrollIntoView({block:'center'});
     });
-    node('scene-parent').addEventListener('change',()=>parentStatus('Parent choice is not applied. Choose Save parent to move this scene.'));
+    node('scene-parent').addEventListener('change',()=>parentStatus(t('Parent choice is not applied. Choose Save parent to move this scene.')));
     node('scene-parent-save').addEventListener('click',saveParent);
     node('scene-inherit').addEventListener('change',event=>saveFollowing(event.target.closest('label')));
     node('scene-parent-refresh').addEventListener('click',loadHierarchy);
@@ -543,7 +543,7 @@ let renderStudioDomain;
       const parent=state.activeWorldId;
       try {
         await trackWork(async()=>{
-          if(!await renderStudioDomain.flush())throw Error('Save the current map before creating a child scene.');
+          if(!await renderStudioDomain.flush())throw Error(t('Save the current map before creating a child scene.'));
           const result=await json('/api/scenes',{name:node('scene-child-name').value,canvas:node('scene-child-canvas').value,parent_id:parent});
           node('scene-child-name').value='';hierarchyBusy=false;await openScene(result.scene);
         },{control:node('scene-child-submit'),working:'Creating…'});
@@ -551,11 +551,11 @@ let renderStudioDomain;
       finally{hierarchyBusy=false;syncSceneTransferControls();hierarchyControls(false);}
     });
     node('scene-link-world').addEventListener('change', async () => {
-      linkDirty = true; linkStatus('Unsaved link choices. Save now or leave the scene to save.');
+      linkDirty = true; linkStatus(t('Unsaved link choices. Save now or leave the scene to save.'));
       await linkTargets(node('scene-link-world').value, {}, ++linkEpoch);
     });
     for (const id of ['scene-link-region', 'scene-link-feature', 'scene-link-article']) node(id).addEventListener('change', () => {
-      linkDirty = true; linkStatus('Unsaved link choices. Save now or leave the scene to save.');
+      linkDirty = true; linkStatus(t('Unsaved link choices. Save now or leave the scene to save.'));
     });
     node('scene-link-refresh').addEventListener('click', async () => {
       if (linkSaving) await linkSaving;
@@ -632,8 +632,8 @@ let renderStudioDomain;
     });
     node('scene-back').addEventListener('click', async () => {
       try {
-        if(navigationBusy||hierarchyBusy||transferBusy)throw Error('Wait for the current scene operation to finish.');
-        if (!await renderStudioDomain.flush()) throw Error('The scene has unsaved edits. Retry saving or export a recipe.');
+        if(navigationBusy||hierarchyBusy||transferBusy)throw Error(t('Wait for the current scene operation to finish.'));
+        if (!await renderStudioDomain.flush()) throw Error(t('The scene has unsaved edits. Retry saving or export a recipe.'));
         state.activeWorldId = null;
         ++linkEpoch; ++hierarchyEpoch;
         node('scene-editor').hidden = true; node('scene-library').hidden = false; await refresh();
@@ -696,7 +696,7 @@ let renderStudioDomain;
       const identifier = state.activeWorldId;
       try {
         const blob = await trackWork(async () => {
-          if (!await renderStudioDomain.flush()) throw Error('Save your scene before exporting its backup.');
+          if (!await renderStudioDomain.flush()) throw Error(t('Save your scene before exporting its backup.'));
           const response = await request(`/api/scenes/${identifier}/backup`);
           if (!response.ok) throw Error((await response.json()).error);
           return response.blob();
@@ -712,7 +712,7 @@ let renderStudioDomain;
       const identifier = state.activeWorldId;
       speak('scene-vtt-plan', 'Counting what a tabletop would receive…');
       try {
-        if (!await renderStudioDomain.flush()) throw Error('Save the scene to count what a tabletop would receive.');
+        if (!await renderStudioDomain.flush()) throw Error(t('Save the scene to count what a tabletop would receive.'));
         const plan = await json('/api/vtt-export', {format: 'plan', scene_id: identifier});
         if (identifier !== state.activeWorldId) return;
         const c = plan.counts;
@@ -770,7 +770,7 @@ let renderStudioDomain;
       vttStatus('Preparing the tabletop map…');
       try {
         const data = await trackWork(async () => {
-          if (!await renderStudioDomain.flush()) throw Error('Save the scene before exporting it for a tabletop.');
+          if (!await renderStudioDomain.flush()) throw Error(t('Save the scene before exporting it for a tabletop.'));
           const body = {format: format === 'floors' ? 'dd2vtt' : format, scene_id: identifier, name: node('scene-title').textContent || ''};
           // Each floor's picture is drawn on the server, with the scene showing that floor.
           if (format === 'floors') body.every_floor = true;
@@ -890,11 +890,11 @@ let renderStudioDomain;
       vttStatus('Preparing the tabletop map…');
       try {
         const {plan, image} = await trackWork(async () => {
-          if (!await renderStudioDomain.flush()) throw Error('Save the scene before exporting it for a tabletop.');
+          if (!await renderStudioDomain.flush()) throw Error(t('Save the scene before exporting it for a tabletop.'));
           const plan = await json('/api/vtt-export', {format: 'plan', scene_id: identifier});
           return {plan, image: await previewDataUrl()};
         }, {control, working: 'Preparing…'});
-        if (!image) throw Error('The scene has no picture yet. Open its preview, then try again.');
+        if (!image) throw Error(t('The scene has no picture yet. Open its preview, then try again.'));
         const title = (node('scene-title').textContent || 'scene').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'scene';
         const name = plan.grid === 'square' ? `${title}_${plan.squares[0]}x${plan.squares[1]}.png` : `${title}.png`;
         download(await (await fetch(image)).blob(), name);
@@ -935,8 +935,8 @@ let renderStudioDomain;
       node('scene-atlas-choices').hidden = true; atlasArchive = '';
       try {
         const data = await trackWork(async () => {
-          if (file.size > 512 * 1024 * 1024) throw Error('Atlas collection imports support up to 512 MiB. Export a smaller collection from Atlas.');
-          const encoded = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(Error('Could not read this collection.')); reader.readAsDataURL(file); });
+          if (file.size > 512 * 1024 * 1024) throw Error(t('Atlas collection imports support up to 512 MiB. Export a smaller collection from Atlas.'));
+          const encoded = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(Error(t('Could not read this collection.'))); reader.readAsDataURL(file); });
           const report = await json('/api/scenes/import-atlas', {archive: encoded});
           atlasArchive = encoded; return report;
         }, {control: event.target.closest('label'), working: 'Reading…'});
@@ -953,7 +953,7 @@ let renderStudioDomain;
       transferBusy = true; syncSceneTransferControls();
       try {
         const result = await trackWork(async () => {
-          if (file.size > 8 * 1024 * 1024) throw Error('Map images must be at most 8 MiB.');
+          if (file.size > 8 * 1024 * 1024) throw Error(t('Map images must be at most 8 MiB.'));
           const image = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(Error(t('Could not read this map image.'))); reader.readAsDataURL(file); });
           const link = Object.fromEntries(['world_id', 'region_id', 'feature_id', 'article_id'].filter(key => scope.get(key)).map(key => [key, scope.get(key)]));
           return json('/api/scenes', {name: file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Imported map', image, ...(link.world_id ? {link} : {})});
@@ -969,7 +969,7 @@ let renderStudioDomain;
       transferStatus('Saving this map and preparing its scene tree…');
       try{
         const blob=await trackWork(async()=>{
-          if(!await renderStudioDomain.flush())throw Error('Save the current scene before exporting its tree.');
+          if(!await renderStudioDomain.flush())throw Error(t('Save the current scene before exporting its tree.'));
           const response=await request(`/api/scenes/${identifier}/tree-backup`);
           if(!response.ok)throw Error((await response.json()).error);
           return response.blob();
@@ -987,7 +987,7 @@ let renderStudioDomain;
         // The file input sits inside its button-styled label; that label is
         // what the author pressed, so it is what shows the wait.
         await trackWork(async()=>{
-          if(file.size>1024*1024*1024)throw Error('Scene trees must be at most 1 GiB.');
+          if(file.size>1024*1024*1024)throw Error(t('Scene trees must be at most 1 GiB.'));
           const archive=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});
           const result=await json('/api/scenes/import-tree',{archive});await refresh();transferBusy=false;await openScene(result.scene);
           transferStatus(result.count===1?'Imported 1 scene as an independent copy. Internal parents are reconnected; world links need an explicit choice.'
@@ -1001,7 +1001,7 @@ let renderStudioDomain;
       if(transferBusy){event.target.value='';status('Wait for scene transfer to finish.');return;}
       try {
         await trackWork(async () => {
-          if (file.size > 1024*1024*1024) throw Error('Scene backups must be at most 1 GiB.');
+          if (file.size > 1024*1024*1024) throw Error(t('Scene backups must be at most 1 GiB.'));
           const archive = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result.split(',')[1]); reader.onerror = reject; reader.readAsDataURL(file); });
           const result = await json('/api/scenes/import', {archive}); await refresh(); await openScene(result.scene);
         }, {control: event.target.closest('label'), working: t('Importing…'),
@@ -1021,7 +1021,7 @@ let renderStudioDomain;
       button.scrollIntoView({block: 'center'}); button.focus();
       status('Choose Add your map image to nest an existing map here. PNG or JPEG, up to 8 MiB.');
     }
-    if(scope.get('scene')){const data=await json('/api/scenes');const scene=data.scenes.find(row=>row.id===scope.get('scene'));if(!scene)throw Error('This scene is missing or in trash.');await openScene(scene);
+    if(scope.get('scene')){const data=await json('/api/scenes');const scene=data.scenes.find(row=>row.id===scope.get('scene'));if(!scene)throw Error(t('This scene is missing or in trash.'));await openScene(scene);
       // A World map hotspot may open one of its viewpoints.
       if(scope.get('view'))await sceneViews.open(scope.get('view'));}
   } catch (error) { status('{error}. Reload to retry.', {error: error.message}); }

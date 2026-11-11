@@ -16,51 +16,51 @@
   const placements = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
   function validateLayout(value) {
     if (value == null) value = {};
-    if (typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !Object.hasOwn(layoutDefaults, key))) throw new Error('Invalid place label layout.');
+    if (typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !Object.hasOwn(layoutDefaults, key))) throw new Error(t('Invalid place label layout.'));
     const result = {...layoutDefaults, ...value};
-    if (!['spacious', 'balanced', 'detailed'].includes(result.density)) throw new Error('Invalid place label density.');
+    if (!['spacious', 'balanced', 'detailed'].includes(result.density)) throw new Error(t('Invalid place label density.'));
     return result;
   }
   function validate(value) {
     if (!value || Array.isArray(value) || typeof value !== 'object' || Object.keys(value).sort().join(',') !== 'items,world'
       || typeof value.world !== 'string' || value.world.length > 128 || (value.world && !/^[\w.-]+$/.test(value.world))
-      || !Array.isArray(value.items) || value.items.length > 200 || (value.items.length && !value.world)) throw new Error('Invalid world or place label edits (maximum 200).');
+      || !Array.isArray(value.items) || value.items.length > 200 || (value.items.length && !value.world)) throw new Error(t('Invalid world or place label edits (maximum 200).'));
     const seen = new Set();
     function number(v, low, high) {
-      if (!['string', 'number'].includes(typeof v) || String(v).trim() === '' || !Number.isFinite(Number(v)) || Number(v) < low || Number(v) > high) throw new Error('Invalid place label position or size.');
+      if (!['string', 'number'].includes(typeof v) || String(v).trim() === '' || !Number.isFinite(Number(v)) || Number(v) < low || Number(v) > high) throw new Error(t('Invalid place label position or size.'));
       return Number(v);
     }
     return {world: value.world, items: value.items.map(item => {
       if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(k => !['id', 'token', 'text', 'hidden', 'font', 'size', 'x', 'y', 'priority', 'placement', 'force', 'leader'].includes(k))
         || typeof item.id !== 'string' || !/^[a-zA-Z0-9_:-]{1,80}$/.test(item.id) || seen.has(item.id)
-        || typeof item.token !== 'string' || !/^[a-f0-9]{16}$/.test(item.token)) throw new Error('Invalid or duplicate place identity.');
+        || typeof item.token !== 'string' || !/^[a-f0-9]{16}$/.test(item.token)) throw new Error(t('Invalid or duplicate place identity.'));
       seen.add(item.id);
       const clean = {id: item.id, token: item.token};
       if ('text' in item) {
-        if (typeof item.text !== 'string' || !item.text.trim() || item.text.length > 160 || /[\x00-\x1f]/.test(item.text)) throw new Error('Place labels need 1–160 printable characters.');
+        if (typeof item.text !== 'string' || !item.text.trim() || item.text.length > 160 || /[\x00-\x1f]/.test(item.text)) throw new Error(t('Place labels need 1–160 printable characters.'));
         clean.text = item.text.trim();
       }
       if ('hidden' in item) {
-        if (typeof item.hidden !== 'boolean') throw new Error('Hidden must be true or false.');
+        if (typeof item.hidden !== 'boolean') throw new Error(t('Hidden must be true or false.'));
         clean.hidden = item.hidden;
       }
       if ('font' in item) {
-        if (!['serif', 'italic', 'display'].includes(item.font)) throw new Error('Invalid place typeface.');
+        if (!['serif', 'italic', 'display'].includes(item.font)) throw new Error(t('Invalid place typeface.'));
         clean.font = item.font;
       }
       if ('priority' in item) {
-        if (!priorities.includes(item.priority)) throw new Error('Invalid place label hierarchy.');
+        if (!priorities.includes(item.priority)) throw new Error(t('Invalid place label hierarchy.'));
         clean.priority = item.priority;
       }
       if ('placement' in item) {
-        if (!placements.includes(item.placement)) throw new Error('Invalid preferred label side.');
+        if (!placements.includes(item.placement)) throw new Error(t('Invalid preferred label side.'));
         clean.placement = item.placement;
       }
       for (const key of ['force', 'leader']) if (key in item) {
-        if (typeof item[key] !== 'boolean') throw new Error(`${key} must be true or false.`);
+        if (typeof item[key] !== 'boolean') throw new Error(t('{field} must be true or false.', { field: key }));
         clean[key] = item[key];
       }
-      if (('x' in item) !== ('y' in item)) throw new Error('Set both coordinates for a place label.');
+      if (('x' in item) !== ('y' in item)) throw new Error(t('Set both coordinates for a place label.'));
       for (const key of ['x', 'y', 'size']) if (key in item) clean[key] = number(item[key], key === 'size' ? .25 : 0, key === 'size' ? 4 : 100);
       return clean;
     })};

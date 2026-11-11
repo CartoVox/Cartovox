@@ -3,6 +3,9 @@
   if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderStructures=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(node){
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
+    ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   const Helpers=node?require('./shared-helpers.js'):globalThis.AtlasHelpers;
   const objects=node?require('./render-objects.js'):globalThis.AtlasRenderObjects;
   const groupTools=node?require('./render-groups.js'):globalThis.AtlasRenderGroups;
@@ -14,15 +17,15 @@
   function validate(raw,catalog){
     if(!raw||typeof raw!=='object'||Array.isArray(raw)
       ||Object.keys(raw).sort().join(',')!=='assets,canvas_height,format,name,objects,version'
-      ||raw.format!=='atlas-map-structure'||raw.version!==1)throw Error('Choose an Atlas structure file (version 1).');
-    if(typeof raw.name!=='string'||!raw.name.trim()||raw.name.length>80||/[\x00-\x1f]/.test(raw.name))throw Error('Use a structure name of 1–80 printable characters.');
-    if(typeof raw.canvas_height!=='number'||!Number.isFinite(raw.canvas_height)||raw.canvas_height<500||raw.canvas_height>2000)throw Error('Invalid source canvas proportions.');
+      ||raw.format!=='atlas-map-structure'||raw.version!==1)throw Error(t('Choose an Atlas structure file (version 1).'));
+    if(typeof raw.name!=='string'||!raw.name.trim()||raw.name.length>80||/[\x00-\x1f]/.test(raw.name))throw Error(t('Use a structure name of 1–80 printable characters.'));
+    if(typeof raw.canvas_height!=='number'||!Number.isFinite(raw.canvas_height)||raw.canvas_height<500||raw.canvas_height>2000)throw Error(t('Invalid source canvas proportions.'));
     const assets=art.validate(raw.assets),items=objects.validate(raw.objects,catalog,assets);
-    if(!items.length)throw Error('Select at least one object for a structure.');
-    if(items.some(item=>item.blend==='erase'))throw Error('Structures cannot include Erase earlier artwork objects. Use object masks to keep cuts attached to their artwork.');
+    if(!items.length)throw Error(t('Select at least one object for a structure.'));
+    if(items.some(item=>item.blend==='erase'))throw Error(t('Structures cannot include Erase earlier artwork objects. Use object masks to keep cuts attached to their artwork.'));
     items.forEach(item=>{item.layer='base';});
     const used=art.usedIds(items);
-    if(assets.some(asset=>!used.has(asset.id)))throw Error('A structure may contain only artwork used by its objects.');
+    if(assets.some(asset=>!used.has(asset.id)))throw Error(t('A structure may contain only artwork used by its objects.'));
     return {format:raw.format,version:1,name:raw.name.trim(),canvas_height:raw.canvas_height,objects:items,assets};
   }
   function capture(name,items,assets,height,catalog){
@@ -33,19 +36,19 @@
   }
   function encode(value){
     const text=JSON.stringify(value);
-    if(new TextEncoder().encode(text).length>FILE_BYTES)throw Error('This structure exceeds 16 MiB. Select fewer objects or smaller artwork.');
+    if(new TextEncoder().encode(text).length>FILE_BYTES)throw Error(t('This structure exceeds 16 MiB. Select fewer objects or smaller artwork.'));
     return text;
   }
   function decodePortable(raw,catalog){
     let value=raw,originals={};
     if(raw?.format===ARCHIVE){
-      if(raw.version!==1||!Array.isArray(raw.entries)||raw.entries.length!==1)throw Error('Load one exported structure here. Use Import library for a file with several structures.');
+      if(raw.version!==1||!Array.isArray(raw.entries)||raw.entries.length!==1)throw Error(t('Load one exported structure here. Use Import library for a file with several structures.'));
       const entry=raw.entries[0];
-      if(!entry||typeof entry!=='object'||Array.isArray(entry)||Object.keys(entry).some(key=>!['structure','tags','source','originals'].includes(key)))throw Error('Invalid portable structure entry.');
+      if(!entry||typeof entry!=='object'||Array.isArray(entry)||Object.keys(entry).some(key=>!['structure','tags','source','originals'].includes(key)))throw Error(t('Invalid portable structure entry.'));
       value=entry.structure;originals=entry.originals??{};
     }
     const structure=validate(value,catalog);encode(structure);
-    if(!originals||typeof originals!=='object'||Array.isArray(originals))throw Error('Invalid artwork originals in the structure file.');
+    if(!originals||typeof originals!=='object'||Array.isArray(originals))throw Error(t('Invalid artwork originals in the structure file.'));
     const references=new Map();
     for(const asset of structure.assets){
       if(!asset.original)continue;
@@ -53,22 +56,22 @@
       // artwork as its working copy alone.
       if(!Object.hasOwn(originals,asset.original.file)){delete asset.original;continue;}
       const old=references.get(asset.original.file);
-      if(old&&old!==asset.original.side)throw Error('Artwork original resolution references disagree.');
+      if(old&&old!==asset.original.side)throw Error(t('Artwork original resolution references disagree.'));
       references.set(asset.original.file,asset.original.side);
     }
-    if(Object.keys(originals).some(name=>!references.has(name)))throw Error('Artwork original is unreferenced. This file must carry only the originals its artwork names.');
+    if(Object.keys(originals).some(name=>!references.has(name)))throw Error(t('Artwork original is unreferenced. This file must carry only the originals its artwork names.'));
     let bytes=0;
     for(const [name,side] of references){
       const text=originals[name];
-      if(typeof text!=='string'||!text.startsWith(PREFIX))throw Error('Artwork original is missing or unreadable.');
-      if(text.length>art.PORTABLE.requestBytes)throw Error('Artwork original exceeds the portable artwork request limit. Use a smaller original.');
-      if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text.slice(PREFIX.length)))throw Error('Artwork original has invalid PNG encoding.');
-      let rawBytes;try{rawBytes=atob(text.slice(PREFIX.length));}catch(_){throw Error('Artwork original has invalid PNG encoding.');}
+      if(typeof text!=='string'||!text.startsWith(PREFIX))throw Error(t('Artwork original is missing or unreadable.'));
+      if(text.length>art.PORTABLE.requestBytes)throw Error(t('Artwork original exceeds the portable artwork request limit. Use a smaller original.'));
+      if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text.slice(PREFIX.length)))throw Error(t('Artwork original has invalid PNG encoding.'));
+      let rawBytes;try{rawBytes=atob(text.slice(PREFIX.length));}catch(_){throw Error(t('Artwork original has invalid PNG encoding.'));}
       const uint=at=>((rawBytes.charCodeAt(at)*16777216)+(rawBytes.charCodeAt(at+1)<<16)+(rawBytes.charCodeAt(at+2)<<8)+rawBytes.charCodeAt(at+3));
-      if(rawBytes.slice(0,8)!=='\x89PNG\r\n\x1a\n'||rawBytes.slice(12,16)!=='IHDR'||uint(16)!==side||uint(20)!==side||!rawBytes.endsWith('\x00\x00\x00\x00IEND\xaeB`\x82'))throw Error('Artwork original PNG is incomplete or its resolution does not match.');
-      let at=8;while(at+12<=rawBytes.length){const length=uint(at);if(rawBytes.slice(at+4,at+8)==='acTL')throw Error('Animated original artwork is not supported.');at+=length+12;}
+      if(rawBytes.slice(0,8)!=='\x89PNG\r\n\x1a\n'||rawBytes.slice(12,16)!=='IHDR'||uint(16)!==side||uint(20)!==side||!rawBytes.endsWith('\x00\x00\x00\x00IEND\xaeB`\x82'))throw Error(t('Artwork original PNG is incomplete or its resolution does not match.'));
+      let at=8;while(at+12<=rawBytes.length){const length=uint(at);if(rawBytes.slice(at+4,at+8)==='acTL')throw Error(t('Animated original artwork is not supported.'));at+=length+12;}
       bytes+=rawBytes.length;
-      if(bytes>art.PORTABLE.originalsBytes)throw Error('Structure artwork originals exceed the portable artwork budget.');
+      if(bytes>art.PORTABLE.originalsBytes)throw Error(t('Structure artwork originals exceed the portable artwork budget.'));
     }
     return {structure,originals};
   }
@@ -93,17 +96,17 @@
       const bytes=Uint8Array.from(atob(text.slice(PREFIX.length)),c=>c.charCodeAt(0));
       const digest=await cryptoApi.subtle.digest('SHA-256',bytes);
       const hash=Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,'0')).join('');
-      if(name!==`original-${hash}.png`)throw Error('Artwork original checksum is corrupt.');
+      if(name!==`original-${hash}.png`)throw Error(t('Artwork original checksum is corrupt.'));
       let bitmap;
       try{bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));}
-      catch(_){throw Error('Artwork original PNG could not be decoded.');}
+      catch(_){throw Error(t('Artwork original PNG could not be decoded.'));}
       finally{bitmap?.close();}
     }
   }
   function place(raw,existing,currentAssets,{x,y,height,scale=1,group=true,scope=[]},catalog,uuid=()=>crypto.randomUUID()){
     const spec=validate(raw,catalog);
-    if(existing.length+spec.objects.length>objects.MAX_OBJECTS)throw Error(`This structure would exceed ${objects.MAX_OBJECTS} objects. No objects were placed.`);
-    if(![x,y,height,scale].every(v=>typeof v==='number'&&Number.isFinite(v))||x<0||x>100||y<0||y>100||height<500||height>2000||scale<.1||scale>4||typeof group!=='boolean')throw Error('Choose a placement scale from 10% to 400%.');
+    if(existing.length+spec.objects.length>objects.MAX_OBJECTS)throw Error(t('This structure would exceed {count} objects. No objects were placed.',{count:objects.MAX_OBJECTS}));
+    if(![x,y,height,scale].every(v=>typeof v==='number'&&Number.isFinite(v))||x<0||x>100||y<0||y>100||height<500||height>2000||scale<.1||scale>4||typeof group!=='boolean')throw Error(t('Choose a placement scale from 10% to 400%.'));
     const assets=[...currentAssets],assetIds=new Set(assets.map(a=>a.id)),objectIds=new Set(existing.map(o=>o.id));
     const groupIds=new Set(existing.flatMap(groupTools.path));
     function fresh(ids){let id;do{id=uuid();}while(ids.has(id));ids.add(id);return id;}
@@ -119,7 +122,7 @@
     const centerX=(Math.min(...xs)+Math.max(...xs))/2,centerY=(Math.min(...ys)+Math.max(...ys))/2;
     const dx=xs.map(v=>(v-centerX)*scale),dy=ys.map(v=>(v-centerY)*scale*spec.canvas_height/height);
     const left=Math.min(...dx),right=Math.max(...dx),top=Math.min(...dy),bottom=Math.max(...dy);
-    if(right-left>100||bottom-top>100)throw Error('This structure is too large for this canvas. Reduce Placement scale.');
+    if(right-left>100||bottom-top>100)throw Error(t('This structure is too large for this canvas. Reduce Placement scale.'));
     const cx=Math.max(-left,Math.min(100-right,x)),cy=Math.max(-top,Math.min(100-bottom,y));
     const instance=group?fresh(groupIds):'';
     const remapped=groupTools.remap(spec.objects,()=>fresh(groupIds));
@@ -149,8 +152,8 @@
     fortifications: {name:'Stone fortifications', categories:{walls:'Walls and ruins',towers:'Towers',passages:'Gates and crossings'}},
   };
   function starterKit(catalog, palette='clay', collection='village') {
-    if (!Object.hasOwn(kitCollections,collection)) throw Error('Choose an artwork kit.');
-    if (!Object.hasOwn(kitPalettes,palette)) throw Error('Choose an artwork kit palette.');
+    if (!Object.hasOwn(kitCollections,collection)) throw Error(t('Choose an artwork kit.'));
+    if (!Object.hasOwn(kitPalettes,palette)) throw Error(t('Choose an artwork kit palette.'));
     const p=kitPalettes[palette], ink='#493f35', stone='#b9b09c', wood='#ad8555';
     const entries=[];
     function piece(id,name,category,description,build) {

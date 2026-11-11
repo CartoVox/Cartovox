@@ -124,7 +124,7 @@
       } else lastTime = 0;
       updateCamera();
       try { renderer.render(scene, camera); }
-      catch (error) { stopFlight(); fail(error.message || 'Could not draw terrain. Reload terrain to try again.'); return; }
+      catch (error) { stopFlight(); fail(error.message || t('Could not draw terrain. Reload terrain to try again.')); return; }
       if (flight?.done) finishFlight();
       else if ($('rotate').checked || flight) frame = requestAnimationFrame(render);
     }
@@ -392,11 +392,11 @@
     }
     function initScene() {
       if (renderer) return;
-      if (!T?.WebGLRenderer) throw new Error('The bundled 3D renderer is unavailable. Restart CartoVox.');
+      if (!T?.WebGLRenderer) throw new Error(t('The bundled 3D renderer is unavailable. Restart CartoVox.'));
       if (contextLost) replaceLostCanvas();
       contextLost = false;
       try { renderer = new T.WebGLRenderer({canvas, antialias: true, alpha: false}); }
-      catch (_) { throw new Error('This graphics device cannot draw 3D terrain: it needs WebGL 2.'); }
+      catch (_) { throw new Error(t('This graphics device cannot draw 3D terrain: it needs WebGL 2.')); }
       renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, 2));
       renderer.outputColorSpace = T.SRGBColorSpace;
       renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -537,19 +537,19 @@
       };
       try {
         if (!root.Worker) {
-          if (Math.max(data.width, data.height) > 512) throw new Error('High detail needs background worker support. Choose Ultra (512) or lower.');
+          if (Math.max(data.width, data.height) > 512) throw new Error(t('High detail needs background worker support. Choose Ultra (512) or lower.'));
           finish(($('surface').value === 'voxel' ? geometry : continuous).build(data, options())); return;
         }
         const running = worker || new Worker('voxel-worker.js'); worker = running;
         running.onmessage = event => {
           if (worker === running) workerBusy = false;
           if (!current()) return;
-          if (event.data.error) fail(event.data.error);
+          if (event.data.error) fail(t(event.data.error)); // The worker has no catalogue; its English is the key.
           else finish(event.data.result);
         };
         running.onerror = () => {
           if (worker === running) dropWorker(); else running.terminate();
-          if (current()) fail('The terrain worker could not start. Reload terrain to try again.');
+          if (current()) fail(t('The terrain worker could not start. Reload terrain to try again.'));
         };
         workerBusy = true;
         running.postMessage(workerData === data ? {options: options()} : {data, options: options()});
@@ -590,12 +590,12 @@
         if (!response.ok) {
           const error = await response.json().catch(() => ({}));
           if (token !== generation || !dialog.open) return;
-          throw new Error(error.error || 'Could not load saved terrain.');
+          throw new Error(error.error || t('Could not load saved terrain.'));
         }
         const payload = geometry.decode(await response.arrayBuffer());
         if (token !== generation || !dialog.open) return;
         if (payload.world_id !== world.id || (world.active_revision && payload.active_revision !== world.active_revision)) {
-          throw new Error('The saved world changed. Close this viewer and reopen the world.');
+          throw new Error(t('The saved world changed. Close this viewer and reopen the world.'));
         }
         geometry.validate(payload); data = geometry.compactFields(payload); detailNote();
         build(true);
@@ -727,7 +727,7 @@
       event.preventDefault();
       if (!renderer || !dialog.open) return;
       contextLost = true; cancelWork(); stopFrame();
-      fail('The graphics context was lost. Use Reload terrain to recover.');
+      fail(t('The graphics context was lost. Use Reload terrain to recover.'));
     });
     listen(document, 'visibilitychange', () => { if (document.hidden) stopFrame(); else invalidate(); });
     listen($('close'), 'click', close);

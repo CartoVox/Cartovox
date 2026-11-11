@@ -95,7 +95,7 @@
     }
     function exportAll(){return run(async()=>{
       if(!ready)await refreshData();if(!alive)return;
-      const active=entries.filter(entry=>!entry.trashed);if(!active.length)throw Error('The structure library has no saved structures to export.');
+      const active=entries.filter(entry=>!entry.trashed);if(!active.length)throw Error(t('The structure library has no saved structures to export.'));
       const archived=[];
       for(const [index,entry]of active.entries()){
         status(t('Reading {number} of {count} saved structures…',{number:index+1,count:active.length}));
@@ -119,10 +119,10 @@
     function importFile(event){
       const input=event.target,file=input.files?.[0];input.value='';if(!file)return;
       return run(async()=>{
-        let value;try{value=JSON.parse(await file.text());}catch(_){throw Error(`${file.name} is not a structure library file.`);}
+        let value;try{value=JSON.parse(await file.text());}catch(_){throw Error(t('{file} is not a structure library file.',{file:file.name}));}
         const items=value?.format===ARCHIVE&&value.version===1&&Array.isArray(value.entries)?value.entries
           :value?.format==='atlas-map-structure'?[{structure:value}]:null;
-        if(!items?.length)throw Error(`${file.name} is not a CartoVox structure library or structure file.`);
+        if(!items?.length)throw Error(t('{file} is not a CartoVox structure library or structure file.',{file:file.name}));
         let added=0,skipped=0;
         try{
           for(const batch of batches(items)){
@@ -136,7 +136,7 @@
           }
         }catch(error){
           await refreshData();
-          throw Error(`${added} added before the import stopped: ${error.message}`);
+          throw Error(t('{count} added before the import stopped: {error}',{count:added,error:error.message}));
         }
         node('structure-library-filter').value='active';node('structure-library-search').value='';
         await refreshData();
@@ -144,7 +144,7 @@
       });
     }
     function save(fromSelection){return run(async()=>{
-      const structure=fromSelection?capture():loaded();if(!structure)throw Error('Load a structure file first.');
+      const structure=fromSelection?capture():loaded();if(!structure)throw Error(t('Load a structure file first.'));
       const source={kind:fromSelection?'selection':'loaded',name:fromSelection?(node('map-document-name')?.value||'Map selection').slice(0,120):structure.name};
       const tags=node('structure-library-save-tags').value;
       status(t('Saving structure to this device…'));

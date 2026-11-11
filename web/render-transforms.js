@@ -2,6 +2,9 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderTransforms=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
+    ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   /* An object's own frame on the sheet (1000 units wide, `height` tall):
      stretch, slant, turn, place, as world/map_objects.py transform_points.
      The slant is SVG's skewX then skewY, [[1+xy, x], [y, 1]] in tangents,
@@ -49,7 +52,7 @@
     return {left,top,right,bottom,cx:(left+right)/2,cy:(top+bottom)/2};
   }
   function resize(items,pivot,factor,height){
-    if(!Number.isFinite(factor))throw Error('Invalid scale.');
+    if(!Number.isFinite(factor))throw Error(t('Invalid scale.'));
     let low=0,high=Infinity;
     for(const item of items){
       low=Math.max(low,.25/item.size);high=Math.min(high,100/item.size);
@@ -67,7 +70,7 @@
     return {objects,scale,limited:Math.abs(scale-factor)>1e-8};
   }
   function rotate(items,pivot,degrees,height){
-    if(!Number.isFinite(degrees))throw Error('Invalid rotation.');
+    if(!Number.isFinite(degrees))throw Error(t('Invalid rotation.'));
     if(Math.abs(degrees)<1e-12)return items.map(item=>({...item}));
     const a=degrees*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     const objects=items.map(item=>{
@@ -75,7 +78,7 @@
       return {...item,x:(pivot.x+x*c-y*s)/10,y:(pivot.y+x*s+y*c)*100/height,
         angle:((item.angle+degrees+180)%360+360)%360-180};
     });
-    if(objects.some(item=>item.x < -1e-8 || item.x > 100+1e-8 || item.y < -1e-8 || item.y > 100+1e-8))throw Error('Rotation would move an object center outside the canvas.');
+    if(objects.some(item=>item.x < -1e-8 || item.x > 100+1e-8 || item.y < -1e-8 || item.y > 100+1e-8))throw Error(t('Rotation would move an object center outside the canvas.'));
     objects.forEach(item=>{item.x=Math.max(0,Math.min(100,item.x));item.y=Math.max(0,Math.min(100,item.y));});
     return objects;
   }
@@ -96,8 +99,8 @@
     return {...bounds(local,height),angle,stretchable:true};
   }
   function stretch(items,frame,handle,factor,height,origin=null){
-    if(!frame.stretchable || !['n','s','e','w'].includes(handle))throw Error('Side resizing requires objects with shared axes. Use corner handles for mixed rotations.');
-    if(!Number.isFinite(factor))throw Error('Invalid scale.');
+    if(!frame.stretchable || !['n','s','e','w'].includes(handle))throw Error(t('Side resizing requires objects with shared axes. Use corner handles for mixed rotations.'));
+    if(!Number.isFinite(factor))throw Error(t('Invalid scale.'));
     const horizontal=handle==='e'||handle==='w',axis=horizontal?'x':'y';
     const pivot=origin?turn(checkPivot(origin,height),-(frame.angle||0))[axis]:horizontal?(handle==='w'?frame.right:frame.left):(handle==='n'?frame.bottom:frame.top);
     let low=0,high=Infinity;
@@ -129,14 +132,14 @@
   /* A pivot may sit off the sheet -- turning a row of stalls about the well
      round the corner -- but within one sheet's width and height of it. */
   function checkPivot(point,height){
-    if(!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || point.x<-1000 || point.x>2000 || point.y<-height || point.y>2*height)throw Error('Choose a pivot within one sheet of the canvas (−100% to 200%).');
+    if(!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || point.x<-1000 || point.x>2000 || point.y<-height || point.y>2*height)throw Error(t('Choose a pivot within one sheet of the canvas (−100% to 200%).'));
     return point;
   }
   function gesture(items,frame,handle,start,point,height,snap=false,origin=null){
     if(origin)checkPivot(origin,height);
     if(handle==='rotate'){
       const pivot=origin||worldPoint(frame,{x:frame.cx,y:frame.cy});
-      if(Math.hypot(start.x-pivot.x,start.y-pivot.y)<1e-8)throw Error('The rotation handle is on the pivot. Choose another pivot position.');
+      if(Math.hypot(start.x-pivot.x,start.y-pivot.y)<1e-8)throw Error(t('The rotation handle is on the pivot. Choose another pivot position.'));
       let degrees=(Math.atan2(point.y-pivot.y,point.x-pivot.x)-Math.atan2(start.y-pivot.y,start.x-pivot.x))*180/Math.PI;
       degrees=((degrees+180)%360+360)%360-180;if(snap)degrees=Math.round(degrees/15)*15;
       return {objects:rotate(items,pivot,degrees,height),degrees};
@@ -145,12 +148,12 @@
     if(['n','s','e','w'].includes(handle)){
       const horizontal=handle==='e'||handle==='w',axis=horizontal?'x':'y';
       const pivot=origin?turn(origin,-(frame.angle||0))[axis]:horizontal?(handle==='w'?frame.right:frame.left):(handle==='n'?frame.bottom:frame.top);
-      if(Math.abs(start[axis]-pivot)<1e-8)throw Error('The handle is on the pivot axis. Choose another pivot position.');
+      if(Math.abs(start[axis]-pivot)<1e-8)throw Error(t('The handle is on the pivot axis. Choose another pivot position.'));
       return stretch(items,frame,handle,(point[axis]-pivot)/(start[axis]-pivot),height,origin);
     }
     const pivot=origin?turn(origin,-(frame.angle||0)):{x:handle.endsWith('w')?frame.right:frame.left,y:handle.startsWith('n')?frame.bottom:frame.top};
     const dx=start.x-pivot.x,dy=start.y-pivot.y;
-    if(dx*dx+dy*dy<1e-16)throw Error('The handle is on the pivot. Choose another pivot position.');
+    if(dx*dx+dy*dy<1e-16)throw Error(t('The handle is on the pivot. Choose another pivot position.'));
     return resize(items,worldPoint(frame,pivot),((point.x-pivot.x)*dx+(point.y-pivot.y)*dy)/Math.max(1e-12,dx*dx+dy*dy),height);
   }
   function units(items,height,depth=0){
@@ -161,10 +164,10 @@
   /* `gap` is for the fixed-gap actions, in the sheet's 1000-unit width, so
      a vertical gap is the same length on the page as a horizontal one. */
   function arrange(items,height,action,target='selection',active='',depth=0,gap=0){
-    if(!['left','cx','right','top','cy','bottom','space-x','space-y','centers-x','centers-y','gap-x','gap-y','spread'].includes(action) || !['selection','canvas','active'].includes(target))throw Error('Unknown alignment action.');
+    if(!['left','cx','right','top','cy','bottom','space-x','space-y','centers-x','centers-y','gap-x','gap-y','spread'].includes(action) || !['selection','canvas','active'].includes(target))throw Error(t('Unknown alignment action.'));
     const parts=units(items,height,depth),spacing=action.startsWith('space-'),centers=action.startsWith('centers-'),fixed=action.startsWith('gap-'),spread=action==='spread';
-    if((fixed||spread)&&(!Number.isFinite(gap)||gap<0||gap>500))throw Error('Choose a gap from 0 to 50% of the sheet width.');
-    if(parts.length<(spacing||centers?3:fixed||spread?2:target==='canvas'?1:2))throw Error(spacing||centers?'Select at least three objects or complete groups for equal spacing.':fixed?'Select at least two objects or complete groups for a fixed gap.':spread?'Select at least two objects or complete groups to spread apart.':'Select at least two objects or complete groups, or align one selection to the canvas.');
+    if((fixed||spread)&&(!Number.isFinite(gap)||gap<0||gap>500))throw Error(t('Choose a gap from 0 to 50% of the sheet width.'));
+    if(parts.length<(spacing||centers?3:fixed||spread?2:target==='canvas'?1:2))throw Error(spacing||centers?t('Select at least three objects or complete groups for equal spacing.'):fixed?t('Select at least two objects or complete groups for a fixed gap.'):spread?t('Select at least two objects or complete groups to spread apart.'):t('Select at least two objects or complete groups, or align one selection to the canvas.'));
     const shifts=new Map();
     const place=(part,dx,dy)=>part.members.forEach(item=>shifts.set(item.id,{dx,dy}));
     if(spread){
@@ -190,7 +193,7 @@
           keepInside(i);keepInside(j);
         }
       }
-      if(!clear)throw Error('There is not room on the sheet to separate every item. Make some smaller or select fewer.');
+      if(!clear)throw Error(t('There is not room on the sheet to separate every item. Make some smaller or select fewer.'));
       parts.forEach((part,i)=>place(part,moves[i].dx,moves[i].dy));
     }else if(centers){
       // Centres an equal distance apart; the two outer items stay put.
@@ -213,7 +216,7 @@
       const ordered=[...parts].sort((a,b)=>a[lo]-b[lo]||a[hi]-b[hi]||a.members[0].id.localeCompare(b.members[0].id));
       const start=ordered[0][lo],end=ordered.at(-1)[hi];
       const gap=(end-start-ordered.reduce((sum,part)=>sum+part[hi]-part[lo],0))/(ordered.length-1);
-      if(gap < -1e-8)throw Error('Not enough space for equal gaps. Move the outer items farther apart first.');
+      if(gap < -1e-8)throw Error(t('Not enough space for equal gaps. Move the outer items farther apart first.'));
       let cursor=start;
       ordered.forEach((part,index)=>{const delta=index===0||index===ordered.length-1?0:cursor-part[lo];place(part,horizontal?delta:0,horizontal?0:delta);cursor+=part[hi]-part[lo]+Math.max(0,gap);});
     }else{
@@ -221,14 +224,14 @@
       const source=bounds(items,height);
       const reference=target==='canvas'?{left:0,cx:500,right:1000,top:0,cy:height/2,bottom:height}:
         target==='active'?parts.find(part=>part.members.some(item=>item.id===active)):source;
-      if(!reference)throw Error('Choose an active object within the selection.');
+      if(!reference)throw Error(t('Choose an active object within the selection.'));
       if(target==='canvas'){
         const delta=reference[action]-source[action];parts.forEach(part=>place(part,horizontal?delta:0,horizontal?0:delta));
       }else parts.forEach(part=>{const delta=reference[action]-part[action];place(part,horizontal?delta:0,horizontal?0:delta);});
     }
     return items.map(item=>{
       const shift=shifts.get(item.id),x=item.x+shift.dx/10,y=item.y+shift.dy*100/height;
-      if(x < -1e-8 || x > 100+1e-8 || y < -1e-8 || y > 100+1e-8)throw Error('Alignment would move an object center outside the canvas. No objects were changed.');
+      if(x < -1e-8 || x > 100+1e-8 || y < -1e-8 || y > 100+1e-8)throw Error(t('Alignment would move an object center outside the canvas. No objects were changed.'));
       return {...item,x:Math.abs(x-item.x)<1e-8?item.x:Math.max(0,Math.min(100,x)),y:Math.abs(y-item.y)<1e-8?item.y:Math.max(0,Math.min(100,y))};
     });
   }

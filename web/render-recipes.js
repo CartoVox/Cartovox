@@ -100,43 +100,43 @@
      editor already holds, which is kept as it is (render-objects.js). */
   function validate(raw, catalog, keep = null) {
     if (!raw || raw.format !== FORMAT || raw.version !== 1 || !raw.settings) {
-      throw new Error('Choose a CartoVox cartography recipe JSON file (version 1).');
+      throw new Error(t('Choose a CartoVox cartography recipe JSON file (version 1).'));
     }
     const input = raw.settings;
     const ids = catalog.layers.map(x => x.id);
-    if (!catalog.bases.some(x => x.id === input.base)) throw new Error('Unknown starting style.');
+    if (!catalog.bases.some(x => x.id === input.base)) throw new Error(t('Unknown starting style.'));
     if (!Array.isArray(input.layers) || !input.layers.length || input.layers.some(x => !ids.includes(x))) {
-      throw new Error('The recipe must contain known map layers.');
+      throw new Error(t('The recipe must contain known map layers.'));
     }
     const order = input.layer_order || ids;
     if (!Array.isArray(order) || new Set(order).size !== order.length || order.some(x => !ids.includes(x))) {
-      throw new Error('The recipe has invalid layer ordering.');
+      throw new Error(t('The recipe has invalid layer ordering.'));
     }
-    if (input.appearance != null && (typeof input.appearance !== 'object' || Array.isArray(input.appearance))) throw new Error('Appearance must be an object.');
+    if (input.appearance != null && (typeof input.appearance !== 'object' || Array.isArray(input.appearance))) throw new Error(t('Appearance must be an object.'));
     const appearance = {...clone(catalog.appearance_defaults), ...(input.appearance || {})};
-    if (Object.keys(appearance).some(x => !Object.hasOwn(catalog.appearance_defaults, x))) throw new Error('Unknown appearance option.');
+    if (Object.keys(appearance).some(x => !Object.hasOwn(catalog.appearance_defaults, x))) throw new Error(t('Unknown appearance option.'));
     if (!['world', ...catalog.map_styles.map(x => x.id)].includes(appearance.map_style)
       || !['custom', ...catalog.art_directions.map(x => x.id)].includes(appearance.art_direction)
       || !catalog.filters.includes(appearance.filter) || !['km', 'mi', 'nmi'].includes(appearance.scale_unit)) {
-      throw new Error('The recipe contains an unknown palette, art direction, filter, or unit.');
+      throw new Error(t('The recipe contains an unknown palette, art direction, filter, or unit.'));
     }
     function number(value, min, max) {
-      if (value === null || !['number', 'string'].includes(typeof value) || String(value).trim() === '') throw new Error('A recipe value must be a number.');
+      if (value === null || !['number', 'string'].includes(typeof value) || String(value).trim() === '') throw new Error(t('A recipe value must be a number.'));
       const n = Number(value);
-      if (!Number.isFinite(n) || n < min || n > max) throw new Error('A recipe value is outside its supported range.');
+      if (!Number.isFinite(n) || n < min || n > max) throw new Error(t('A recipe value is outside its supported range.'));
       return n;
     }
     appearance.ocean_bands = number(appearance.ocean_bands, 0, 24);
-    if (!Number.isInteger(appearance.ocean_bands)) throw new Error('Ocean bands must be a whole number.');
+    if (!Number.isInteger(appearance.ocean_bands)) throw new Error(t('Ocean bands must be a whole number.'));
     appearance.contour_interval = number(appearance.contour_interval, 100, 5000);
     if (!['off', 'subtle', 'full'].includes(appearance.relief_depth || 'off')) {
-      throw new Error('Choose a supported relief depth.');
+      throw new Error(t('Choose a supported relief depth.'));
     }
     appearance.relief_depth = appearance.relief_depth || 'off';
-    if (!['drawn', 'painted', 'line_art'].includes(appearance.stamp_style || 'drawn')) throw new Error('Choose a supported stamp style.');
+    if (!['drawn', 'painted', 'line_art'].includes(appearance.stamp_style || 'drawn')) throw new Error(t('Choose a supported stamp style.'));
     appearance.stamp_style = appearance.stamp_style || 'drawn';
     // The author's own symbol pack (world/symbol_packs.py), or none.
-    if (appearance.symbol_pack != null && !/^pack_[0-9a-f]{16}$/.test(String(appearance.symbol_pack))) throw new Error('Choose a symbol pack on this computer.');
+    if (appearance.symbol_pack != null && !/^pack_[0-9a-f]{16}$/.test(String(appearance.symbol_pack))) throw new Error(t('Choose a symbol pack on this computer.'));
     appearance.symbol_pack = appearance.symbol_pack ?? null;
     appearance.relief_depth_strength = number(
       appearance.relief_depth_strength === undefined
@@ -145,18 +145,18 @@
     appearance.settlement_density = number(appearance.settlement_density, .25, 2);
     appearance.custom_ramp = rampTools.validate(appearance.custom_ramp ?? null);
     const styles = appearance.layer_styles;
-    if (!styles || Array.isArray(styles) || typeof styles !== 'object') throw new Error('Invalid layer styles.');
+    if (!styles || Array.isArray(styles) || typeof styles !== 'object') throw new Error(t('Invalid layer styles.'));
     appearance.layer_styles = {};
     for (const [id, spec] of Object.entries(styles)) {
-      if (!ids.includes(id) || !spec || typeof spec !== 'object' || Array.isArray(spec)) throw new Error('Unknown layer style.');
+      if (!ids.includes(id) || !spec || typeof spec !== 'object' || Array.isArray(spec)) throw new Error(t('Unknown layer style.'));
       const clean = {};
       for (const [key, value] of Object.entries(spec)) {
         if (key === 'color' || key === 'halo_color' || (key === 'water_color' && id === 'labels')) {
-          if (typeof value !== 'string' || !/^#[a-f0-9]{6}$/i.test(value)) throw new Error('Invalid ink color.');
+          if (typeof value !== 'string' || !/^#[a-f0-9]{6}$/i.test(value)) throw new Error(t('Invalid ink color.'));
           clean[key] = value;
         } else if (key === 'font' || key === 'symbol') {
           const choices = key === 'font' ? ['serif', 'italic', 'display'] : ['default', 'circle', 'square', 'diamond', 'triangle', 'star'];
-          if (!choices.includes(value)) throw new Error('Unknown font or marker symbol.');
+          if (!choices.includes(value)) throw new Error(t('Unknown font or marker symbol.'));
           clean[key] = value;
         } else if (key === 'x' || key === 'y') {
           clean[key] = number(value, 0, 100);
@@ -164,24 +164,24 @@
           clean[key] = number(value, ['opacity', 'halo_width'].includes(key) ? 0 : .25, key === 'opacity' ? 1 : 4);
         } else if (key === 'blend') {
           // How the layer meets the ones under it (cartography.SHEET_BLENDS).
-          if (!(catalog.blends || ['normal']).includes(value)) throw new Error('Unknown blend mode.');
+          if (!(catalog.blends || ['normal']).includes(value)) throw new Error(t('Unknown blend mode.'));
           clean[key] = value;
         } else if (key === 'design') {
           // Map furniture designs (world/map_furniture.py), as the catalogue lists them.
           const designs = (id === 'paper' ? catalog.paper?.designs : catalog.furniture?.designs?.[id]) || [];
-          if (!designs.some(design => design.id === value)) throw new Error('Unknown map furniture design.');
+          if (!designs.some(design => design.id === value)) throw new Error(t('Unknown map furniture design.'));
           clean[key] = value;
         } else if ((id === 'cartouche' && ['title', 'subtitle', 'author', 'date'].includes(key)) || (id === 'legend' && key === 'title')) {
           const limit = catalog.furniture?.cartouche_text?.[key] || 120;
-          if (typeof value !== 'string' || value.length > limit || /[\u0000-\u001f]/.test(value)) throw new Error('Cartouche text must be one line of printable characters.');
+          if (typeof value !== 'string' || value.length > limit || /[\u0000-\u001f]/.test(value)) throw new Error(t('Cartouche text must be one line of printable characters.'));
           clean[key] = value.split(/\s+/).filter(Boolean).join(' ');
         } else if (id === 'legend' && key === 'columns') {
-          if (value !== 1 && value !== 2) throw new Error('A legend has one or two columns.');
+          if (value !== 1 && value !== 2) throw new Error(t('A legend has one or two columns.'));
           clean[key] = value;
         } else if (id === 'legend' && key === 'omit') {
           // Rows the author leaves out (world/map_furniture.py LEGEND_ROWS).
           const rows = (catalog.furniture?.legend_rows || []).map(row => row.id);
-          if (!Array.isArray(value) || value.some(row => !rows.includes(row))) throw new Error('A legend leaves out only rows it can show.');
+          if (!Array.isArray(value) || value.some(row => !rows.includes(row))) throw new Error(t('A legend leaves out only rows it can show.'));
           clean[key] = rows.filter(row => value.includes(row));
         } else if (id === 'border' && key === 'inset') {
           clean[key] = number(value, catalog.furniture?.border_inset?.min ?? 0, catalog.furniture?.border_inset?.max ?? 12);
@@ -189,25 +189,25 @@
           // The coastline's and realm borders' line looks (cartography.LINE_STYLES).
           const rule = catalog.line_styles[id][key];
           if (rule.choices) {
-            if (!rule.choices.some(choice => choice.id === value)) throw new Error('Unknown line style.');
+            if (!rule.choices.some(choice => choice.id === value)) throw new Error(t('Unknown line style.'));
             clean[key] = value;
           } else clean[key] = number(value, rule.min, rule.max);
-        } else throw new Error('Unknown layer style option.');
+        } else throw new Error(t('Unknown layer style option.'));
       }
       appearance.layer_styles[id] = clean;
     }
     const landmarkStyles = appearance.landmark_styles || {};
-    if (!landmarkStyles || typeof landmarkStyles !== 'object' || Array.isArray(landmarkStyles) || Object.keys(landmarkStyles).length > 5000) throw Error('Invalid landmark styles.');
+    if (!landmarkStyles || typeof landmarkStyles !== 'object' || Array.isArray(landmarkStyles) || Object.keys(landmarkStyles).length > 5000) throw Error(t('Invalid landmark styles.'));
     appearance.landmark_styles = Object.create(null);
     for (const [id, spec] of Object.entries(landmarkStyles)) {
-      if (!id || id.length > 200 || ['__proto__', 'constructor', 'prototype'].includes(id) || !spec || typeof spec !== 'object' || Array.isArray(spec)) throw Error('Invalid landmark style.');
+      if (!id || id.length > 200 || ['__proto__', 'constructor', 'prototype'].includes(id) || !spec || typeof spec !== 'object' || Array.isArray(spec)) throw Error(t('Invalid landmark style.'));
       const clean = {};
       for (const [key, value] of Object.entries(spec)) {
         if (key === 'visible' && typeof value === 'boolean') clean[key] = value;
         else if (key === 'size') clean[key] = number(value, .25, 4);
         else if (key === 'color' && typeof value === 'string' && /^#[a-f0-9]{6}$/i.test(value)) clean[key] = value;
         else if (key === 'symbol' && ['default','circle','square','diamond','triangle','star'].includes(value)) clean[key] = value;
-        else throw Error('Invalid landmark style option.');
+        else throw Error(t('Invalid landmark style option.'));
       }
       appearance.landmark_styles[id] = clean;
     }
@@ -216,17 +216,17 @@
     // rather than kept, and the fill keys are bounded the same way the server
     // bounds them (world/cartography.py).
     const divisionStyles = appearance.division_styles || {};
-    if (!divisionStyles || typeof divisionStyles !== 'object' || Array.isArray(divisionStyles) || Object.keys(divisionStyles).length > 5000) throw Error('Invalid division styles.');
+    if (!divisionStyles || typeof divisionStyles !== 'object' || Array.isArray(divisionStyles) || Object.keys(divisionStyles).length > 5000) throw Error(t('Invalid division styles.'));
     appearance.division_styles = Object.create(null);
     for (const [id, spec] of Object.entries(divisionStyles)) {
-      if (!id || id.length > 200 || ['__proto__', 'constructor', 'prototype'].includes(id) || !spec || typeof spec !== 'object' || Array.isArray(spec)) throw Error('Invalid division style.');
+      if (!id || id.length > 200 || ['__proto__', 'constructor', 'prototype'].includes(id) || !spec || typeof spec !== 'object' || Array.isArray(spec)) throw Error(t('Invalid division style.'));
       const clean = {};
       for (const [key, value] of Object.entries(spec)) {
         if (key === 'visible' && typeof value === 'boolean') clean[key] = value;
         else if (key === 'opacity') clean[key] = number(value, 0, 1);
         else if (key === 'width') clean[key] = number(value, .25, 8);
         else if ((key === 'color' || key === 'fill') && typeof value === 'string' && /^#[a-f0-9]{6}$/i.test(value)) clean[key] = value;
-        else throw Error('Invalid division style option.');
+        else throw Error(t('Invalid division style option.'));
       }
       appearance.division_styles[id] = clean;
     }
@@ -251,9 +251,9 @@
     appearance.showcase_review = showcaseTools.validateReview(
       appearance.showcase_review, catalog.showcase_briefs || []);
     if (input.base === 'coastline' && input.layers.some(x => ['ocean', 'land', 'biomes', 'realms', 'relief', 'lakes'].includes(x))) {
-      throw new Error('Coastline-only recipes cannot include filled layers.');
+      throw new Error(t('Coastline-only recipes cannot include filled layers.'));
     }
-    if (input.base === 'mono' && input.layers.includes('relief')) throw new Error('Monochrome recipes cannot include relief shading.');
+    if (input.base === 'mono' && input.layers.includes('relief')) throw new Error(t('Monochrome recipes cannot include relief shading.'));
     return {format: FORMAT, version: 1, name: String(raw.name || 'My map style').slice(0, 80),
       settings: {base: input.base, layers: [...new Set(input.layers)], layer_order: [...order, ...ids.filter(x => !order.includes(x))], appearance,
         detail: number(input.detail || 0, 0, 1), textures: {}}};
@@ -275,7 +275,7 @@
       const safe = validate(raw, catalog, keep);
       if (sceneOnly && (safe.settings.appearance.scene.space !== 'local' || !safe.settings.layers.length ||
           safe.settings.layers.some(id => !localLayer(id)))) {
-        throw Error('This workspace accepts local scene recipes. World maps can be opened in the World Library.');
+        throw Error(t('This workspace accepts local scene recipes. World maps can be opened in the World Library.'));
       }
       return safe;
     }
@@ -318,7 +318,7 @@
     const directionEditor = directionTools.create({document: doc, studio, settings,
       apply: applyDirectionSettings,
       preview: value => {
-        if (typeof previewSettings !== 'function') throw Error('Direction preview is unavailable.');
+        if (typeof previewSettings !== 'function') throw Error(t('Direction preview is unavailable.'));
         return previewSettings(value);
       },
       message, isLocal: () => sceneOnly || studio.appearance?.scene?.space === 'local'
@@ -338,7 +338,7 @@
         rampEditor.render();
       }});
     if (!featureLetteringTools?.create && !sceneOnly) {
-      throw Error('Feature lettering tools are unavailable. Reload the world editor.');
+      throw Error(t('Feature lettering tools are unavailable. Reload the world editor.'));
     }
     // Standalone scenes have no world feature paths. Keep their shared recipe
     // editor usable without loading a world-only helper and its data endpoint.
@@ -347,7 +347,7 @@
         isLocal:()=>sceneOnly||studio.appearance?.scene?.space==='local'
           ||studio.layers?.some(id=>id==='scene'||id==='scene_grid'),
         onAdd(caption,row){
-          if(studio.appearance.page_labels.length>=50)throw Error('A composition can contain up to 50 captions.');
+          if(studio.appearance.page_labels.length>=50)throw Error(t('A composition can contain up to 50 captions.'));
           rememberCaptions();studio.appearance.page_labels.push(caption);
           captionsChanged(`add ${lettering.ROLES[caption.role]?.label.toLowerCase()||'feature'} label`);
           if(!studio.layers.includes('captions'))studio.layers.push('captions');
@@ -393,7 +393,7 @@
     }
     let persisted = '';
     function record(name) {
-      if (!studio.catalog || !studio.layers) throw new Error('Open a saved world and wait for its map controls to load.');
+      if (!studio.catalog || !studio.layers) throw new Error(t('Open a saved world and wait for its map controls to load.'));
       return {format: FORMAT, version: 1, name, settings: {
         base: studio.base, layers: studio.layers, appearance: studio.appearance,
         layer_order: studio.layerOrder || studio.catalog.layers.map(x => x.id), detail: studio.detail}};
@@ -454,11 +454,11 @@
         current = 'custom';
       }
       const select = node('render-recipe'); select.replaceChildren();
-      option(select, 'custom', 'Custom composition');
+      option(select, 'custom', t('Custom composition'));
       catalog.recipes.forEach(x => option(select, x.id, x.label));
       recipes.forEach((x, i) => option(select, `saved:${i}`, x.name)); select.value = current;
       const palette = node('render-palette'); palette.replaceChildren();
-      option(palette, 'world', "Use world's palette");
+      option(palette, 'world', t("Use world's palette"));
       catalog.map_styles.forEach(x => option(palette, x.id, x.label));
       for (const [id, key] of [['render-palette', 'map_style'], ['render-filter', 'filter'],
         ['render-ocean-bands', 'ocean_bands'], ['render-contour-interval', 'contour_interval'],
@@ -734,7 +734,7 @@
       const host=node('render-captions');if(!host)return;
       const paths=pathChoices(),aligned=alignChoices();
       host.querySelectorAll('[data-caption-path]').forEach(select=>{
-        offerChoices(select,paths,'Choose a drawing');
+        offerChoices(select,paths,t('Choose a drawing'));
         const index=select.dataset.captionPath,object=select.value?studio.appearance.objects?.find(item=>item.id===select.value):null;
         const compound=!!object?.rings?.length,ring=compound?objectEditor.captionRing(object.id):null;
         const button=host.querySelector(`[data-caption-path-index="${index}"][data-caption-path-action="attach"]`);
@@ -751,7 +751,7 @@
         if(note){note.hidden=!compound&&!refusal;note.textContent=refusal||(!compound?'':ring?t('Copy Ring {ring} of {count} from {name}: {anchors} anchors and its closing segment. Change Active ring under Draw and arrange to choose another boundary.',{ring:ring.index+1,count:ring.count,name:object.name,anchors:ring.anchors}):t('Select {name} under Draw and arrange, then choose its Active ring. Only that boundary will be copied.',{name:object.name}));}
       });
       host.querySelectorAll('[data-caption-align-object]').forEach(select=>{
-        offerChoices(select,aligned,'Choose artwork');
+        offerChoices(select,aligned,t('Choose artwork'));
         const button=host.querySelector(`[data-caption-align="${select.dataset.captionAlignObject}"]`);if(button)button.disabled=!aligned.length;
       });
     }
@@ -900,8 +900,8 @@
       captionRows=rows;
       host.replaceChildren();
       const target = node('render-position-target'); const previous = target.value;
-      target.replaceChildren(); option(target, '', 'Preview only');
-      option(target, 'place', 'Place selected place label');
+      target.replaceChildren(); option(target, '', t('Preview only'));
+      option(target, 'place', t('Place selected place label'));
       option(target, 'compass', t('Place compass center')); option(target, 'scale_bar', t('Place scale bar start'));
       option(target, 'cartouche', t('Place cartouche center')); option(target, 'legend', t('Place legend center'));
       option(target, 'inset', t('Place inset map center'));
@@ -1009,11 +1009,11 @@
           const placement=host.querySelector(`[data-caption-align-placement="${index}"]`)?.value;
           const object=(studio.appearance.objects||[]).find(item=>item.id===id);
           (async()=>{
-            if(!object)throw Error('Choose the artwork to align the caption to.');
-            if(caption.path?.length)throw Error('This caption follows a path. Detach the path first to place it beside artwork.');
+            if(!object)throw Error(t('Choose the artwork to align the caption to.'));
+            if(caption.path?.length)throw Error(t('This caption follows a path. Detach the path first to place it beside artwork.'));
             let extent=null;
             if(lettering.SIDEWAYS.has(placement)){
-              if(caption.angle||caption.curve)throw Error('Left and right need a level caption: set its rotation and curve to 0 first.');
+              if(caption.angle||caption.curve)throw Error(t('Left and right need a level caption: set its rotation and curve to 0 first.'));
               extent=lettering.measured(caption,captionExtents[index]);
               // An edit the plan has not caught up with yet: measure it now.
               if(!extent&&refreshPlan){await refreshPlan();extent=lettering.measured(caption,captionExtents[index]);}
@@ -1193,7 +1193,7 @@
       listen(node('btn-render-export-recipe'), 'click', async () => {
         try {
           const recipe = checked(record(node('render-recipe-name').value.trim() || 'My map style'));
-          if(new TextEncoder().encode(JSON.stringify(recipe,null,2)).length>32*1048576)throw Error('This recipe exceeds 32 MiB. Export a scene or project backup instead.');
+          if(new TextEncoder().encode(JSON.stringify(recipe,null,2)).length>32*1048576)throw Error(t('This recipe exceeds 32 MiB. Export a scene or project backup instead.'));
           // Imported artwork's originals travel beside the recipe.
           const originals = await artTools.readOriginals(request, state.activeWorldId, recipe.settings.appearance.assets);
           if (Object.keys(originals).length) recipe.originals = originals;
@@ -1208,7 +1208,7 @@
         const file = e.target.files?.[0]; if (!file) return;
         const worldId = state.activeWorldId;
         try {
-          if (file.size > 32*1048576 + artTools.PORTABLE.originalsBytes) throw new Error('Recipe files must be smaller than 32 MiB, plus 128 MiB of artwork originals.');
+          if (file.size > 32*1048576 + artTools.PORTABLE.originalsBytes) throw new Error(t('Recipe files must be smaller than 32 MiB, plus 128 MiB of artwork originals.'));
           const raw = JSON.parse(await file.text());
           const safe = checked(raw);
           await artTools.verifyImages(safe.settings.appearance.assets);

@@ -366,7 +366,7 @@
         const background = node('scene-iso-background').value === 'paper' ? paper(model) : null;
         iso.render(sheet.getContext('2d'), model, {width, height, background, images: imagesFor(settings.appearance)});
         const blob = await new Promise((resolve, reject) => sheet.toBlob(value => (value ? resolve(value)
-          : reject(Error('This browser could not encode a picture this large. Choose a smaller size.'))), 'image/png'));
+          : reject(Error(t('This browser could not encode a picture this large. Choose a smaller size.')))), 'image/png'));
         return {blob, width, height, ms: root.performance.now() - started, corner: model.corner, fogged: Boolean(model.fog)};
       };
       try {

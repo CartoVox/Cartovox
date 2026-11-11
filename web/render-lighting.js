@@ -1,24 +1,27 @@
 /* Portable scene lighting shared by recipe validation and the canvas preview. */
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderLighting=api;}(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
+    ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   const defaults={enabled:false,darkness:.45,shade:'#172033',lights:[]};
   const lightDefaults={id:'',name:'Light',x:50,y:50,radius:14,intensity:.8,softness:.7,color:'#ffd58a'};
   const maxLights=32;
-  function number(value,lo,hi){if(value===null||typeof value==='boolean'||!['number','string'].includes(typeof value)||String(value).trim()===''||!Number.isFinite(Number(value))||Number(value)<lo||Number(value)>hi)throw Error('Invalid light source value.');return Number(value);}
-  function color(value){if(typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value))throw Error('Lighting colors need six hex digits.');return value.toLowerCase();}
+  function number(value,lo,hi){if(value===null||typeof value==='boolean'||!['number','string'].includes(typeof value)||String(value).trim()===''||!Number.isFinite(Number(value))||Number(value)<lo||Number(value)>hi)throw Error(t('Invalid light source value.'));return Number(value);}
+  function color(value){if(typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value))throw Error(t('Lighting colors need six hex digits.'));return value.toLowerCase();}
   function validate(value){
     if(value==null)value={};
-    if(typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!Object.hasOwn(defaults,key)))throw Error('Invalid lighting settings.');
+    if(typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!Object.hasOwn(defaults,key)))throw Error(t('Invalid lighting settings.'));
     const result={...defaults,...value};
-    if(typeof result.enabled!=='boolean')throw Error('Lighting enabled must be true or false.');
+    if(typeof result.enabled!=='boolean')throw Error(t('Lighting enabled must be true or false.'));
     result.darkness=number(result.darkness,0,.95);result.shade=color(result.shade);
-    if(!Array.isArray(result.lights)||result.lights.length>maxLights)throw Error('Use at most 32 light sources.');
+    if(!Array.isArray(result.lights)||result.lights.length>maxLights)throw Error(t('Use at most 32 light sources.'));
     const ids=new Set();
     result.lights=result.lights.map(raw=>{
-      if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Object.hasOwn(raw,'id')||Object.keys(raw).some(key=>!Object.hasOwn(lightDefaults,key)))throw Error('Invalid light source.');
+      if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Object.hasOwn(raw,'id')||Object.keys(raw).some(key=>!Object.hasOwn(lightDefaults,key)))throw Error(t('Invalid light source.'));
       const item={...lightDefaults,...raw};
-      if(typeof item.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(item.id)||ids.has(item.id))throw Error('Invalid or duplicate light source ID.');
-      if(typeof item.name!=='string'||!item.name.trim()||item.name.length>80||[...item.name].some(char=>char.charCodeAt(0)<32))throw Error('Light sources need a printable name.');
+      if(typeof item.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(item.id)||ids.has(item.id))throw Error(t('Invalid or duplicate light source ID.'));
+      if(typeof item.name!=='string'||!item.name.trim()||item.name.length>80||[...item.name].some(char=>char.charCodeAt(0)<32))throw Error(t('Light sources need a printable name.'));
       for(const [key,lo,hi]of[['x',0,100],['y',0,100],['radius',.5,100],['intensity',0,1],['softness',0,1]])item[key]=number(item[key],lo,hi);
       item.name=item.name.trim();item.color=color(item.color);ids.add(item.id);return item;
     });

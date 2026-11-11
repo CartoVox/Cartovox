@@ -36,7 +36,7 @@
     function cancelTimer() { if (timer !== null) clearTimer?.(timer); timer = null; }
     function download(url, info) {
       if (!/^\/api\/animations\/download\?id=animation_[a-f0-9]{32}&file=animation\.(gif|mp4|webm)$/.test(url || '')) {
-        throw new Error('The export returned no verified animation download.');
+        throw new Error(t('The export returned no verified animation download.'));
       }
       node('download').href = url; node('download').hidden = false;
       if (node('info')) { node('info').href = info; node('info').hidden = false; }
@@ -50,7 +50,7 @@
         if (owner() !== job.owner) {
           active = null; busy(false); status('Source changed. Open Export animation to review this source.'); return;
         }
-        if (!response.ok) throw new Error(result.error || 'Export progress is unavailable. Retry from this view.');
+        if (!response.ok) throw new Error(result.error || t('Export progress is unavailable. Retry from this view.'));
         if (result.status === 'completed') {
           download(result.outputs?.animation, result.outputs?.animation_info);
           remember({...job, outputs: result.outputs});
@@ -61,13 +61,13 @@
         }
         if (result.status === 'idle' && job.outputs) {
           const info = await request(`/api/animations/download?id=${encodeURIComponent(job.worldId)}&file=animation.json`);
-          if (!info.ok) throw new Error('The saved export is unavailable. Start a fresh export.');
+          if (!info.ok) throw new Error(t('The saved export is unavailable. Start a fresh export.'));
           if (!initialized || token !== revision || owner() !== job.owner) return;
           download(job.outputs.animation, job.outputs.animation_info);
           status('Saved animation recovered.'); busy(false); active = null; return;
         }
-        if (result.status === 'idle') throw new Error('This export is no longer in the running server. Start a fresh export.');
-        if (['failed', 'cancelled'].includes(result.status)) throw new Error(result.error || result.current_step || 'Export stopped. Previous exports are kept.');
+        if (result.status === 'idle') throw new Error(t('This export is no longer in the running server. Start a fresh export.'));
+        if (['failed', 'cancelled'].includes(result.status)) throw new Error(result.error || result.current_step || t('Export stopped. Previous exports are kept.'));
         status(result.status === 'queued' ? 'Queued; starts when other work finishes.' : result.current_step || 'Exporting…');
         if (node('stop')) node('stop').disabled = result.cancellable === false;
         timer = setTimer?.(() => poll(token, job), 700);
@@ -86,7 +86,7 @@
           body: JSON.stringify({...captured, format: node('format').value, width: Number(node('width').value),
             frames: Number(node('frames').value), fps: Number(node('fps').value)})});
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Animation export could not start.');
+        if (!response.ok) throw new Error(result.error || t('Animation export could not start.'));
         const job = {worldId: result.world_id, owner: capturedOwner}; remember(job);
         if (!initialized || token !== revision || owner() !== capturedOwner) { busy(false); return; }
         active = job; await poll(token, job);
@@ -98,7 +98,7 @@
         const response = await request('/api/generate/cancel', {method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({world_id: active.worldId})});
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'The export could not be stopped.');
+        if (!response.ok) throw new Error(result.error || t('The export could not be stopped.'));
         status('Stop requested; checking the next safe boundary.');
       } catch (error) { status(error.message); }
     }
