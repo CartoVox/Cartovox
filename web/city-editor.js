@@ -20,6 +20,7 @@ import {apply as cityApply} from './cartovox-city-commands.js';
 import {generateCity} from './cartovox-city.js';
 import {flatField,fieldToDocument,fieldFromDocument,fieldFromSite} from './cartovox-city-terrain.js';
 import {applyTerrainEdits} from './cartovox-city-terrain-edit.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /* ---- what an author can choose ----------------------------------------- */
 
@@ -360,24 +361,24 @@ export function applyIntent(header,command,names=null){
  }
  if(type==='intent.add'||type==='intent.remove'||type==='intent.set'){
   const collection=command.collection;
-  if(!COLLECTIONS.includes(collection))throw Error('Unknown part of the plan: '+collection);
+  if(!COLLECTIONS.includes(collection))throw Error(t('Unknown part of the plan: {part}',{part:collection}));
   const list=intent[collection].slice();
   if(type==='intent.add'){
    const item=clone(command.item);
-   if(!item||typeof item.id!=='string'||!item.id)throw Error('A new part of the plan needs an id.');
-   if(find(list,item.id).item)throw Error('That id is already in the plan: '+item.id);
+   if(!item||typeof item.id!=='string'||!item.id)throw Error(t('A new part of the plan needs an id.'));
+   if(find(list,item.id).item)throw Error(t('That id is already in the plan: {id}',{id:item.id}));
    const at=Number.isInteger(command.index)?Math.max(0,Math.min(list.length,command.index)):list.length;
    list.splice(at,0,item);
    return {header:withIntent(header,{...intent,[collection]:list}),patch:patchFor(header,collection,[item]),inverse:{type:'intent.remove',collection,id:item.id}};
   }
   const {index,item}=find(list,command.id);
-  if(!item)throw Error('Nothing in the plan has the id '+command.id);
+  if(!item)throw Error(t('Nothing in the plan has the id {id}',{id:command.id}));
   if(type==='intent.remove'){
    list.splice(index,1);
    return {header:withIntent(header,{...intent,[collection]:list}),patch:patchFor(header,collection,[item]),inverse:{type:'intent.add',collection,item:clone(item),index}};
   }
   const changes=clone(command.changes||{}),unset=command.unset||[];
-  if('id' in changes)throw Error('An id never changes.');
+  if('id' in changes)throw Error(t('An id never changes.'));
   const before={},missing=[];
   for(const key of [...Object.keys(changes),...unset]){
    if(key in item)before[key]=clone(item[key]);else missing.push(key);
@@ -416,13 +417,13 @@ export function applyIntent(header,command,names=null){
   let next={...header};
   if('name' in changes){
    const name=String(changes.name).trim().slice(0,80);
-   if(!name)throw Error('A city needs a name.');
+   if(!name)throw Error(t('A city needs a name.'));
    before.name=header.name;next.name=name;
   }
   let districts=[];
   if('population' in changes){
    const people=Math.round(Number(changes.population));
-   if(!Number.isInteger(people)||people<1||people>POPULATION_MAX)throw Error('Choose a population from 1 to 2,000,000.');
+   if(!Number.isInteger(people)||people<1||people>POPULATION_MAX)throw Error(t('Choose a population from 1 to 2,000,000.'));
    before.population=header.population.target;
    next.population={...header.population,target:people};
    next.recipe={...header.recipe,settlement:{...header.recipe.settlement,population:people}};
@@ -430,7 +431,7 @@ export function applyIntent(header,command,names=null){
   }
   return {header:next,patch:{districts,terrain:false,arterials:false},inverse:{type:'city.set',changes:before}};
  }
- throw Error('Unknown city command: '+type);
+ throw Error(t('Unknown city command: {command}',{command:type}));
 }
 
 /* ---- apply: through the engine's commands ------------------------------- */
@@ -613,9 +614,9 @@ export async function applyCommand(doc,command,{runner=null,generate=generateCit
    return {doc:next,patch:changeOf(doc,next),inverse:{type:'city.restore',doc}};
   }
  }
- if(type==='castle.set')throw Error('Only a castle on its own has castle choices.');
+ if(type==='castle.set')throw Error(t('Only a castle on its own has castle choices.'));
  if(type==='district.regenerate'||type==='city.regenerate_unlocked'){
-  if(isSketch(doc))throw Error('Generate the city first.');
+  if(isSketch(doc))throw Error(t('Generate the city first.'));
   const engine=type==='city.regenerate_unlocked'?{type:'regenerate-all'}
    :{type:'regenerate-district',district:String(command.id),...(Number.isInteger(command.seed)?{seed:command.seed>>>0}:{})};
   return viaEngine(doc,doc.header,doc.names,engine,options);
@@ -625,7 +626,7 @@ export async function applyCommand(doc,command,{runner=null,generate=generateCit
   // (city-builder.js). The ground is centred on the place as before, so what the author
   // drew, painted, placed and locked stays where it stands; the terrain edits are laid
   // on the new ground again. Undo puts the whole city back, ground and all.
-  if(isSketch(doc)||isCastleDoc(doc))throw Error('Only a planned city stands on wider ground.');
+  if(isSketch(doc)||isCastleDoc(doc))throw Error(t('Only a planned city stands on wider ground.'));
   const {ground,...changes}=command.changes;
   const grown={...doc,header:{...doc.header,terrain:ground.meta},terrainFiles:{height:ground.height,water:ground.water}};
   const done=applyIntent(grown.header,{type:'city.set',changes},doc.names);
@@ -647,7 +648,7 @@ export async function applyCommand(doc,command,{runner=null,generate=generateCit
   if(done.header.name!==doc.header.name)validateHeader(next.header);
   return {doc:next,patch:unchanged(names!==doc.names),inverse:done.inverse};
  }
- if(isCastleDoc(doc))throw Error('A castle on its own is planned from its walls inward. To build a town round it, plan a town and place a Castle landmark in it.');
+ if(isCastleDoc(doc))throw Error(t('A castle on its own is planned from its walls inward. To build a town round it, plan a town and place a Castle landmark in it.'));
  return viaEngine(doc,done.header,names,null,options);
 }
 

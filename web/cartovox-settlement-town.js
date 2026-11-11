@@ -19,6 +19,7 @@ import {buildingsFor} from './cartovox-settlement-buildings.js';
 import {siteTerrain,conformStreets,markSteppedLanes,STEEP_GROUND,HILL_STREET_MAX,MAX_ROAD_GRADE,HILL_CLIMB_DEG} from './cartovox-settlement-terrain.js';
 import {villagePlan,hamletPlan,FARMSTEAD_PEOPLE} from './cartovox-settlement-castle.js';
 import * as Det from './cartovox-settlement-math.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /* Plans with a main axis. On a regional slope of 1 in 20 or more that axis is laid
    along the contour, so the main street runs across the slope rather than up it. */
@@ -319,7 +320,7 @@ export function planTown(recipe,options={}){
  // A locked street fixes part of the town's footprint. The calibration may grow
  // around it, but cannot start or shrink to a town that excludes that footprint.
  const minimumRadius=context.lockedStreets.length?context.lockedStreets.reduce((reach,f)=>f.geometry.coordinates.reduce((r,p)=>Math.max(r,Det.hypot(...p)+streetWidth(f)/2),reach),50):0;
- if(context.lockedStreets.length&&minimumRadius>6000)throw Error('Cannot re-plan with locked streets: the fixed street footprint exceeds the planner\'s 6,000 metre radius limit. Unlock or shorten the street first.');
+ if(context.lockedStreets.length&&minimumRadius>6000)throw Error(t('Cannot re-plan with locked streets: the fixed street footprint exceeds the planner\'s 6,000 metre radius limit. Unlock or shorten the street first.'));
  let radius=pinned??Math.max(70,minimumRadius,Math.sqrt(target)*(village?10:9));
  let n=measure(radius);
  if(pinned){best.radius=pinned;best.archetype=archetype;best.target=target;best.calibration=trace;best.village=village;best.hamlet=hamlet;best.plan=plan;

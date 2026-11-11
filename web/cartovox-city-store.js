@@ -4,12 +4,13 @@
  * a blank city by the id the server gave it.
  */
 import {gunzip,packForSave} from './cartovox-city-doc.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 function token(){return document.querySelector('meta[name="atlas-session-token"]')?.content||'';}
 
 async function answer(response){
  const body=await response.json().catch(()=>({}));
- if(!response.ok)throw Object.assign(Error(body.error||`The server answered ${response.status}.`),{status:response.status});
+ if(!response.ok)throw Object.assign(Error(body.error||t('The server answered {status}.',{status:response.status})),{status:response.status});
  return body;
 }
 const where=worldId=>worldId?`?world_id=${encodeURIComponent(worldId)}`:'';

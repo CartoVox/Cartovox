@@ -19,6 +19,7 @@ export const CHUNK_FORMAT='cartovox-city-chunk';
 export const CHUNK_VERSION=1;
 export const ENGINE={id:'cartovox-city',version:'1.0.0'};
 const MAGIC=[0x43,0x56,0x44,0x31];// "CVD1"
+const uiText=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /** Container limits. They cap the container, never the plan: a city that fits the
     population cap (owner decision D2) always fits these. */
@@ -85,7 +86,7 @@ export function validDistrictId(id){return typeof id==='string'&&DISTRICT_ID.tes
 
 /** A chunk with no features, ready to be filled column by column. */
 export function emptyChunk(district,origin=[0,0]){
- if(!validDistrictId(district))throw Error('A district id is 1-64 letters, digits, - or _.');
+ if(!validDistrictId(district))throw Error(uiText('A district id is 1-64 letters, digits, - or _.'));
  const chunk={format:CHUNK_FORMAT,version:CHUNK_VERSION,district,origin:[origin[0],origin[1]],
   enums:JSON.parse(JSON.stringify(ENUMS)),next_serial:{},extra:[]};
  for(const cls of CLASS_ORDER){
@@ -129,36 +130,36 @@ const align8=n=>(n+7)&~7;
 
 /** Check the column lengths agree with the counts; throws a plain-English error. */
 export function checkChunk(chunk){
- if(chunk.format!==CHUNK_FORMAT||chunk.version!==CHUNK_VERSION)throw Error('Use a CartoVox city chunk v1.');
- if(!validDistrictId(chunk.district))throw Error('A chunk names its district with a short id.');
- if(!Array.isArray(chunk.origin)||chunk.origin.length!==2||!chunk.origin.every(Number.isFinite))throw Error('A chunk origin is two numbers.');
+ if(chunk.format!==CHUNK_FORMAT||chunk.version!==CHUNK_VERSION)throw Error(uiText('Use a CartoVox city chunk v1.'));
+ if(!validDistrictId(chunk.district))throw Error(uiText('A chunk names its district with a short id.'));
+ if(!Array.isArray(chunk.origin)||chunk.origin.length!==2||!chunk.origin.every(Number.isFinite))throw Error(uiText('A chunk origin is two numbers.'));
  let features=0;
  for(const cls of CLASS_ORDER){
   const t=chunk[cls],n=t.count;
-  if(!Number.isInteger(n)||n<0)throw Error(`The ${cls} count is not a whole number.`);
+  if(!Number.isInteger(n)||n<0)throw Error(uiText('The {kind} count is not a whole number.',{kind:cls}));
   features+=n;
   for(const [name,type] of CLASSES[cls].columns){
    const a=t[name];
-   if(!(a instanceof DTYPES[type]))throw Error(`${cls}.${name} must be a ${type} array.`);
+   if(!(a instanceof DTYPES[type]))throw Error(uiText('{column} must be a {type} array.',{column:`${cls}.${name}`,type}));
   }
   if(t.offsets){
-   if(t.offsets.length!==n+1||t.offsets[0]!==0)throw Error(`${cls}.offsets must hold one more entry than features.`);
-   for(let i=0;i<n;i++)if(t.offsets[i+1]<t.offsets[i])throw Error(`${cls}.offsets must not fall.`);
-   if(t.coords.length!==2*t.offsets[n])throw Error(`${cls}.coords must hold two numbers per vertex.`);
-  }else if(t.coords.length!==2*n)throw Error(`${cls}.coords must hold one point per feature.`);
+   if(t.offsets.length!==n+1||t.offsets[0]!==0)throw Error(uiText('{column} must hold one more entry than features.',{column:`${cls}.offsets`}));
+   for(let i=0;i<n;i++)if(t.offsets[i+1]<t.offsets[i])throw Error(uiText('{column} must not fall.',{column:`${cls}.offsets`}));
+   if(t.coords.length!==2*t.offsets[n])throw Error(uiText('{column} must hold two numbers per vertex.',{column:`${cls}.coords`}));
+  }else if(t.coords.length!==2*n)throw Error(uiText('{column} must hold one point per feature.',{column:`${cls}.coords`}));
   for(const [name] of CLASSES[cls].columns){
    if(['offsets','coords','range_offsets','ranges'].includes(name))continue;
-   if(t[name].length!==n)throw Error(`${cls}.${name} must hold one value per feature.`);
+   if(t[name].length!==n)throw Error(uiText('{column} must hold one value per feature.',{column:`${cls}.${name}`}));
   }
   if(t.range_offsets){
-   if(t.range_offsets.length!==n+1||t.range_offsets[0]!==0)throw Error(`${cls}.range_offsets must hold one more entry than features.`);
-   for(let i=0;i<n;i++)if(t.range_offsets[i+1]<t.range_offsets[i])throw Error(`${cls}.range_offsets must not fall.`);
-   if(t.ranges.length!==4*t.range_offsets[n])throw Error(`${cls}.ranges must hold four numbers per roof range.`);
+   if(t.range_offsets.length!==n+1||t.range_offsets[0]!==0)throw Error(uiText('{column} must hold one more entry than features.',{column:`${cls}.range_offsets`}));
+   for(let i=0;i<n;i++)if(t.range_offsets[i+1]<t.range_offsets[i])throw Error(uiText('{column} must not fall.',{column:`${cls}.range_offsets`}));
+   if(t.ranges.length!==4*t.range_offsets[n])throw Error(uiText('{column} must hold four numbers per roof range.',{column:`${cls}.ranges`}));
   }
-  if(!Number.isInteger(chunk.next_serial?.[cls])||chunk.next_serial[cls]<0)throw Error(`The next ${cls} serial is missing.`);
-  for(let i=0;i<n;i++)if(t.serial[i]>=chunk.next_serial[cls])throw Error(`A ${cls} serial is not below the next serial.`);
+  if(!Number.isInteger(chunk.next_serial?.[cls])||chunk.next_serial[cls]<0)throw Error(uiText('The next {kind} serial is missing.',{kind:cls}));
+  for(let i=0;i<n;i++)if(t.serial[i]>=chunk.next_serial[cls])throw Error(uiText('A {kind} serial is not below the next serial.',{kind:cls}));
  }
- if(features>LIMITS.chunkFeatures)throw Error(`A district holds at most ${LIMITS.chunkFeatures.toLocaleString('en')} features.`);
+ if(features>LIMITS.chunkFeatures)throw Error(uiText('A district holds at most {count} features.',{count:LIMITS.chunkFeatures.toLocaleString('en')}));
  return chunk;
 }
 
@@ -176,7 +177,7 @@ export function encodeChunk(chunk){
  const start=align8(8+json.length);
  let total=start;
  for(const [,,values] of arrays)total=align8(total+values.byteLength);
- if(total>LIMITS.chunkBytes*4)throw Error('This district is too large to store.');
+ if(total>LIMITS.chunkBytes*4)throw Error(uiText('This district is too large to store.'));
  const out=new Uint8Array(total);
  out.set(MAGIC,0);
  new DataView(out.buffer).setUint32(4,json.length,true);
@@ -202,30 +203,30 @@ function littleEndianBytes(values){
 /** Read raw chunk bytes. The typed arrays are views on one copy of the bytes. */
 export function decodeChunk(input){
  const bytes=input instanceof Uint8Array?input:new Uint8Array(input);
- if(bytes.length<8||MAGIC.some((b,i)=>bytes[i]!==b))throw Error('This is not a CartoVox city chunk.');
+ if(bytes.length<8||MAGIC.some((b,i)=>bytes[i]!==b))throw Error(uiText('This is not a CartoVox city chunk.'));
  if(!LITTLE)throw Error('City chunks are read on little-endian machines only.');
  const own=bytes.slice();// one aligned copy, so every view starts on its own boundary
  const length=new DataView(own.buffer).getUint32(4,true);
- if(8+length>own.length)throw Error('The chunk header runs past the chunk.');
+ if(8+length>own.length)throw Error(uiText('The chunk header runs past the chunk.'));
  let head;
- try{head=JSON.parse(new TextDecoder().decode(own.subarray(8,8+length)));}catch{throw Error('The chunk header is not readable.');}
- if(head.format!==CHUNK_FORMAT||head.version!==CHUNK_VERSION)throw Error('Use a CartoVox city chunk v1.');
+ try{head=JSON.parse(new TextDecoder().decode(own.subarray(8,8+length)));}catch{throw Error(uiText('The chunk header is not readable.'));}
+ if(head.format!==CHUNK_FORMAT||head.version!==CHUNK_VERSION)throw Error(uiText('Use a CartoVox city chunk v1.'));
  const chunk={format:head.format,version:head.version,district:head.district,origin:head.origin,
   enums:head.enums,next_serial:head.next_serial,extra:[]};
  for(const cls of CLASS_ORDER)chunk[cls]={count:head.counts?.[cls]??0};
  let at=align8(8+length);
  for(const [name,type,count] of head.arrays||[]){
   const Type=DTYPES[type];
-  if(!Type||!Number.isInteger(count)||count<0)throw Error('The chunk lists a column it cannot read.');
+  if(!Type||!Number.isInteger(count)||count<0)throw Error(uiText('The chunk lists a column it cannot read.'));
   const size=count*Type.BYTES_PER_ELEMENT;
-  if(at+size>own.length)throw Error('A chunk column runs past the chunk.');
+  if(at+size>own.length)throw Error(uiText('A chunk column runs past the chunk.'));
   const values=new Type(own.buffer,at,count);
   at=align8(at+size);
   const dot=name.indexOf('.'),cls=name.slice(0,dot),column=name.slice(dot+1);
   if(CLASSES[cls]?.columns.some(([c,t])=>c===column&&t===type))chunk[cls][column]=values;
   else chunk.extra.push([name,type,values]);
  }
- if(at!==own.length)throw Error('The chunk has bytes no column accounts for.');
+ if(at!==own.length)throw Error(uiText('The chunk has bytes no column accounts for.'));
  return checkChunk(chunk);
 }
 
@@ -261,55 +262,55 @@ export async function sha256Hex(bytes){
 /* ---- the header (city.json) --------------------------------------------- */
 
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
-const finite=(v,label)=>{if(!Number.isFinite(v))throw Error(label+' must be a number.');return v;};
-const box4=(v,label)=>{if(!Array.isArray(v)||v.length!==4||!v.every(Number.isFinite))throw Error(label+' must be four numbers.');return v;};
+const finite=(v,label)=>{if(!Number.isFinite(v))throw Error(uiText('{label} must be a number.',{label}));return v;};
+const box4=(v,label)=>{if(!Array.isArray(v)||v.length!==4||!v.every(Number.isFinite))throw Error(uiText('{label} must be four numbers.',{label}));return v;};
 
 /** Validate a city.json header. Python's world/city_document.py validates the same rules. */
 export function validateHeader(header){
- if(!isObject(header))throw Error('A city document is an object.');
- if(header.format!==CITY_FORMAT||header.version!==CITY_VERSION)throw Error('Use a CartoVox city document v1.');
- if(typeof header.id!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(header.id))throw Error('A city id is 1-80 letters, digits, ., - or _.');
- if(typeof header.name!=='string'||!header.name.trim()||header.name.length>LIMITS.name)throw Error('A city name is 1-80 characters.');
- if(!Number.isInteger(header.seed)||header.seed<0||header.seed>2147483647)throw Error('The city seed must be a whole number.');
- if(!isObject(header.engine)||header.engine.id!==ENGINE.id||typeof header.engine.version!=='string')throw Error('The city names the engine that planned it.');
+ if(!isObject(header))throw Error(uiText('A city document is an object.'));
+ if(header.format!==CITY_FORMAT||header.version!==CITY_VERSION)throw Error(uiText('Use a CartoVox city document v1.'));
+ if(typeof header.id!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(header.id))throw Error(uiText('A city id is 1-80 letters, digits, ., - or _.'));
+ if(typeof header.name!=='string'||!header.name.trim()||header.name.length>LIMITS.name)throw Error(uiText('A city name is 1-80 characters.'));
+ if(!Number.isInteger(header.seed)||header.seed<0||header.seed>2147483647)throw Error(uiText('The city seed must be a whole number.'));
+ if(!isObject(header.engine)||header.engine.id!==ENGINE.id||typeof header.engine.version!=='string')throw Error(uiText('The city names the engine that planned it.'));
  const people=header.population;
- if(!isObject(people)||!Number.isInteger(people.target)||people.target<1||people.target>LIMITS.population)throw Error(`A city holds 1 to ${LIMITS.population.toLocaleString('en')} people.`);
- if(!Number.isInteger(people.placed)||people.placed<0)throw Error('The placed population must be a whole number.');
+ if(!isObject(people)||!Number.isInteger(people.target)||people.target<1||people.target>LIMITS.population)throw Error(uiText('A city holds 1 to {count} people.',{count:LIMITS.population.toLocaleString('en')}));
+ if(!Number.isInteger(people.placed)||people.placed<0)throw Error(uiText('The placed population must be a whole number.'));
  const frame=header.frame;
- if(!isObject(frame)||frame.units!=='m'||frame.axes!=='x-east-y-south')throw Error('A city frame is in metres, x east and y south.');
- box4(frame.extent,'The frame extent');
- if(!(frame.extent[2]>0&&frame.extent[3]>0))throw Error('The frame extent must have a size.');
- if(frame.site!==null&&!isObject(frame.site))throw Error('A city site is an object or null.');
+ if(!isObject(frame)||frame.units!=='m'||frame.axes!=='x-east-y-south')throw Error(uiText('A city frame is in metres, x east and y south.'));
+ box4(frame.extent,uiText('The frame extent'));
+ if(!(frame.extent[2]>0&&frame.extent[3]>0))throw Error(uiText('The frame extent must have a size.'));
+ if(frame.site!==null&&!isObject(frame.site))throw Error(uiText('A city site is an object or null.'));
  const terrain=header.terrain;
- if(!isObject(terrain))throw Error('A city carries its terrain index.');
- finite(terrain.cell_m,'The terrain cell size');
- if(!(terrain.cell_m>0))throw Error('The terrain cell size must be positive.');
- if(!Array.isArray(terrain.origin)||terrain.origin.length!==2||!terrain.origin.every(Number.isFinite))throw Error('The terrain origin is two numbers.');
- for(const key of ['cols','rows'])if(!Number.isInteger(terrain[key])||terrain[key]<1||terrain[key]>8192)throw Error('The terrain grid is 1 to 8,192 cells a side.');
- if(terrain.height!=='terrain/height.i16.gz'||terrain.water!=='terrain/water.json')throw Error('The terrain files have fixed names.');
- if(terrain.base!==undefined&&terrain.base!=='terrain/base.i16.gz')throw Error('The terrain files have fixed names.');
- if(header.author!==undefined&&!isObject(header.author))throw Error('A city\'s author settings are an object.');
- if(header.author?.locks!==undefined&&!Array.isArray(header.author.locks))throw Error('Locked features are a list of ids.');
- if(!isObject(header.intent))throw Error('A city carries its intent.');
+ if(!isObject(terrain))throw Error(uiText('A city carries its terrain index.'));
+ finite(terrain.cell_m,uiText('The terrain cell size'));
+ if(!(terrain.cell_m>0))throw Error(uiText('The terrain cell size must be positive.'));
+ if(!Array.isArray(terrain.origin)||terrain.origin.length!==2||!terrain.origin.every(Number.isFinite))throw Error(uiText('The terrain origin is two numbers.'));
+ for(const key of ['cols','rows'])if(!Number.isInteger(terrain[key])||terrain[key]<1||terrain[key]>8192)throw Error(uiText('The terrain grid is 1 to 8,192 cells a side.'));
+ if(terrain.height!=='terrain/height.i16.gz'||terrain.water!=='terrain/water.json')throw Error(uiText('The terrain files have fixed names.'));
+ if(terrain.base!==undefined&&terrain.base!=='terrain/base.i16.gz')throw Error(uiText('The terrain files have fixed names.'));
+ if(header.author!==undefined&&!isObject(header.author))throw Error(uiText('A city\'s author settings are an object.'));
+ if(header.author?.locks!==undefined&&!Array.isArray(header.author.locks))throw Error(uiText('Locked features are a list of ids.'));
+ if(!isObject(header.intent))throw Error(uiText('A city carries its intent.'));
  const plan=header.plan;
  // A sketch (drawn ground and intent, not yet planned) has no districts.
- if(!isObject(plan)||!Array.isArray(plan.districts))throw Error('A city plan lists its districts.');
- if(plan.districts.length>LIMITS.districts)throw Error(`A city has at most ${LIMITS.districts} districts.`);
+ if(!isObject(plan)||!Array.isArray(plan.districts))throw Error(uiText('A city plan lists its districts.'));
+ if(plan.districts.length>LIMITS.districts)throw Error(uiText('A city has at most {count} districts.',{count:LIMITS.districts}));
  const seen=new Set();
  let features=0;
  for(const d of plan.districts){
-  if(!isObject(d)||!validDistrictId(d.id))throw Error('Each district has a short id.');
-  if(seen.has(d.id))throw Error('District ids must be unique.');
+  if(!isObject(d)||!validDistrictId(d.id))throw Error(uiText('Each district has a short id.'));
+  if(seen.has(d.id))throw Error(uiText('District ids must be unique.'));
   seen.add(d.id);
-  if(d.chunk!==`districts/${d.id}.cvd.gz`)throw Error('A district chunk is stored as districts/<id>.cvd.gz.');
-  if(typeof d.sha256!=='string'||!/^[0-9a-f]{64}$/.test(d.sha256))throw Error('Each district records the sha256 of its chunk.');
-  if(!Number.isInteger(d.revision)||d.revision<0)throw Error('Each district has a revision.');
-  box4(d.bbox,'A district box');
-  if(!isObject(d.counts))throw Error('Each district counts its features.');
-  for(const cls of CLASS_ORDER){if(!Number.isInteger(d.counts[cls])||d.counts[cls]<0)throw Error('Each district counts its features.');features+=d.counts[cls];}
+  if(d.chunk!==`districts/${d.id}.cvd.gz`)throw Error(uiText('A district chunk is stored as {path}.',{path:'districts/<id>.cvd.gz'}));
+  if(typeof d.sha256!=='string'||!/^[0-9a-f]{64}$/.test(d.sha256))throw Error(uiText('Each district records the sha256 of its chunk.'));
+  if(!Number.isInteger(d.revision)||d.revision<0)throw Error(uiText('Each district has a revision.'));
+  box4(d.bbox,uiText('A district box'));
+  if(!isObject(d.counts))throw Error(uiText('Each district counts its features.'));
+  for(const cls of CLASS_ORDER){if(!Number.isInteger(d.counts[cls])||d.counts[cls]<0)throw Error(uiText('Each district counts its features.'));features+=d.counts[cls];}
  }
- if(features>LIMITS.documentFeatures)throw Error(`A city holds at most ${LIMITS.documentFeatures.toLocaleString('en')} features.`);
- if(!Number.isInteger(header.revision)||header.revision<0)throw Error('A city has a revision.');
+ if(features>LIMITS.documentFeatures)throw Error(uiText('A city holds at most {count} features.',{count:LIMITS.documentFeatures.toLocaleString('en')}));
+ if(!Number.isInteger(header.revision)||header.revision<0)throw Error(uiText('A city has a revision.'));
  return header;
 }
 

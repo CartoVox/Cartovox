@@ -22,8 +22,9 @@ export function defaultPoolSize(){
 /** Workers that die this many times in a row, without one answer between, stop the pool's
     queue: their jobs are refused rather than retried for ever. */
 export const MAX_FAILURES=3;
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
-const cancelled=()=>Object.assign(Error('Cancelled.'),{cancelled:true});
+const cancelled=()=>Object.assign(Error(t('Cancelled.')),{cancelled:true});
 
 export class WorkerPool{
  constructor(url,{size=defaultPoolSize(),name='city'}={}){
@@ -38,8 +39,8 @@ export class WorkerPool{
   const worker=new Worker(this.url,{type:'module',name:`${this.name}-${++this.spawned}`});
   worker.pending=new Set();
   worker.onmessage=event=>this._message(worker,event.data);
-  worker.onerror=event=>{event.preventDefault?.();this._fail(worker,Error(event.message||`A ${this.name} worker stopped.`));};
-  worker.onmessageerror=()=>this._fail(worker,Error(`A ${this.name} worker sent a message that could not be read.`));
+  worker.onerror=event=>{event.preventDefault?.();this._fail(worker,Error(event.message||t('A {name} worker stopped.',{name:this.name})));};
+  worker.onmessageerror=()=>this._fail(worker,Error(t('A {name} worker sent a message that could not be read.',{name:this.name})));
   this.all.push(worker);
   for(const {action,payload} of this.replay)this._post(worker,action,payload,()=>{},()=>{});
   return worker;
@@ -58,9 +59,9 @@ export class WorkerPool{
   this.jobs.delete(data.id);
   this.failures=0;
   // A broadcast message is answered in turn by a worker that may be busy with a job.
-  if(job.broadcast){worker.pending.delete(data.id);if(data.error)job.reject(Error(data.error));else job.resolve(data.result);return;}
+  if(job.broadcast){worker.pending.delete(data.id);if(data.error)job.reject(Error(t(data.error)));else job.resolve(data.result);return;}
   worker.job=null;
-  if(data.error)job.reject(Error(data.error));else job.resolve(data.result);
+  if(data.error)job.reject(Error(t(data.error)));else job.resolve(data.result);
   this._release(worker);
  }
  _fail(worker,error){

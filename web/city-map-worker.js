@@ -12,6 +12,7 @@
  */
 import {loadDocView,tileSquare} from './cartovox-city-tiles.js';
 import {paint,drawOps,lodFor} from './cartovox-city-paint.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 const views=new Map();
 const KEEP=3;
@@ -28,7 +29,7 @@ self.onmessage=event=>{
   }
   if(action==='draw'){
    const view=views.get(payload.key);
-   if(!view)throw Error('Open the city first.');
+   if(!view)throw Error(t('Open the city first.'));
    const started=performance.now();
    const [sx,sy,square]=tileSquare(view.header);
    const side=Math.max(64,Math.min(8192,Math.round(payload.side)));

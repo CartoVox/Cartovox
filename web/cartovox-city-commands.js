@@ -34,6 +34,7 @@ import {inlineRunner,finishHeader,districtEntry,assembleCity,recipeKey} from './
 import {decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
+const uiText=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /** The commands apply() takes, by `type`. */
 export const STRUCTURAL=['paint-district','set-district','set-pattern','lock-district','regenerate-district','regenerate-all',
@@ -70,11 +71,11 @@ function editIntent(header,command){
  const intent={eras:[],arterials:[],districts:[],walls:[],plazas:[],landmarks:[],terrainEdits:[],...clone(header.intent||{})};
  const force=new Set();
  const known=new Set(header.plan.districts.map(d=>d.id));
- const needDistrict=id=>{if(!known.has(String(id)))throw Error('There is no district '+id+' in this city.');return String(id);};
+ const needDistrict=id=>{if(!known.has(String(id)))throw Error(uiText('There is no district {district} in this city.',{district:id}));return String(id);};
  const c=command;
  switch(c.type){
   case 'paint-district':{
-   if(!Array.isArray(c.polygon))throw Error('Paint a district with an outline.');
+   if(!Array.isArray(c.polygon))throw Error(uiText('Paint a district with an outline.'));
    const id=c.id??freshId(intent.districts,'paint');
    const entry={id,polygon:c.polygon};
    if(c.district_type)entry.type=c.district_type;
@@ -111,7 +112,7 @@ function editIntent(header,command){
    break;
   }
   case 'draw-arterial':{
-   if(!Array.isArray(c.points)||c.points.length<2)throw Error('Draw an arterial with at least two points.');
+   if(!Array.isArray(c.points)||c.points.length<2)throw Error(uiText('Draw an arterial with at least two points.'));
    upsert(intent.arterials,{id:c.id??freshId(intent.arterials,'road'),points:c.points,class:c.class||'avenue',locked:c.locked!==false});
    break;
   }
@@ -126,7 +127,7 @@ function editIntent(header,command){
   case 'add-landmark':upsert(intent.landmarks,{id:c.id??freshId(intent.landmarks,'landmark'),point:c.point,kind:c.kind||'cathedral',...(c.size?{size:c.size}:{})});break;
   case 'set-eras':intent.eras=clone(c.eras||[]);break;
   case 'set-intent':{
-   if(!c.intent||typeof c.intent!=='object'||Array.isArray(c.intent))throw Error('Set the intent with an object.');
+   if(!c.intent||typeof c.intent!=='object'||Array.isArray(c.intent))throw Error(uiText('Set the intent with an object.'));
    const next={eras:[],arterials:[],districts:[],walls:[],plazas:[],landmarks:[],terrainEdits:[],...clone(c.intent)};
    for(const key of Object.keys(intent))intent[key]=next[key];
    for(const key of Object.keys(next))intent[key]=next[key];
@@ -140,10 +141,10 @@ function editIntent(header,command){
     intent[key]=intent[key].filter(item=>String(item.id)!==id);
     found||=intent[key].length!==before;
    }
-   if(!found)throw Error('Nothing called '+id+' was drawn in this city.');
+   if(!found)throw Error(uiText('Nothing called {name} was drawn in this city.',{name:id}));
    break;
   }
-  default:throw Error('Unknown city command: '+c.type);
+  default:throw Error(uiText('Unknown city command: {command}',{command:c.type}));
  }
  return {intent,force};
 }
@@ -422,12 +423,12 @@ function dropRow(chunk,cls,k){
 
 async function featureEdit(doc,command){
  const ref=parseFeatureId(command.id);
- if(!ref)throw Error('That is not a city feature.');
+ if(!ref)throw Error(uiText('That is not a city feature.'));
  const bytes=doc.chunks.get(ref.district);
- if(!bytes)throw Error('There is no district '+ref.district+' in this city.');
+ if(!bytes)throw Error(uiText('There is no district {district} in this city.',{district:ref.district}));
  const chunk=decodeChunk(bytes),t=chunk[ref.cls];
  const k=t.serial.indexOf(ref.serial);
- if(k<0)throw Error('That feature is no longer in the city.');
+ if(k<0)throw Error(uiText('That feature is no longer in the city.'));
  if(command.type==='delete-feature')dropRow(chunk,ref.cls,k);
  else{
   const dx=Number(command.dx)||0,dy=Number(command.dy)||0;
@@ -455,8 +456,8 @@ async function featureEdit(doc,command){
  * fills on its worker pool.
  */
 export async function apply(doc,command,{runner=inlineRunner,onProgress=null}={}){
- if(!command||typeof command!=='object'||!COMMANDS.includes(command.type))throw Error('Unknown city command.');
- if(command.district!==undefined&&!short.test(String(command.district)))throw Error('A district id is 1-40 letters, digits, - or _.');
+ if(!command||typeof command!=='object'||!COMMANDS.includes(command.type))throw Error(uiText('Unknown city command.'));
+ if(command.district!==undefined&&!short.test(String(command.district)))throw Error(uiText('A district id is 1-40 letters, digits, - or _.'));
  let next;
  if(command.type==='restore'){
   const header=validateHeader(clone(command.header));

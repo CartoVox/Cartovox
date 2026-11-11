@@ -20,6 +20,7 @@ import {planDistricts,MEAN_TYPE_PEOPLE} from './cartovox-city-districts.js';
 import {countryWay} from './cartovox-city-fill.js';
 import {distToSegment,pointInRing} from './cartovox-settlement-geom.js';
 import {goodsTrades} from './cartovox-settlement-blocks.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 import {siteCitadel,citadelPlan} from './cartovox-city-citadel.js';
 import * as Det from './cartovox-settlement-math.js';
 
@@ -175,24 +176,24 @@ export function hash32(text){
  return h>>>0;
 }
 const points=(list,min,label)=>{
- if(!Array.isArray(list)||list.length<min||list.length>20000)throw Error(`${label} needs ${min} to 20,000 points.`);
- for(const p of list)if(!Array.isArray(p)||p.length<2||!Number.isFinite(p[0])||!Number.isFinite(p[1])||Math.abs(p[0])>1e6||Math.abs(p[1])>1e6)throw Error(`${label} points are two numbers in metres.`);
+ if(!Array.isArray(list)||list.length<min||list.length>20000)throw Error(t('{label} needs {min} to 20,000 points.',{label,min}));
+ for(const p of list)if(!Array.isArray(p)||p.length<2||!Number.isFinite(p[0])||!Number.isFinite(p[1])||Math.abs(p[0])>1e6||Math.abs(p[1])>1e6)throw Error(t('{label} points are two numbers in metres.',{label}));
 };
-const shortId=(v,label)=>{if(typeof v!=='string'||!/^[A-Za-z0-9_-]{1,40}$/.test(v))throw Error(`${label} has an id of 1-40 letters, digits, - or _.`);};
+const shortId=(v,label)=>{if(typeof v!=='string'||!/^[A-Za-z0-9_-]{1,40}$/.test(v))throw Error(t('{label} has an id of 1-40 letters, digits, - or _.',{label}));};
 /** Check the author's intent: what they drew, painted and placed (§5.2 `intent`). */
 export function validateIntent(intent){
- for(const key of Object.keys(intent))if(!['eras','arterials','districts','walls','plazas','landmarks','terrainEdits'].includes(key))throw Error('Unknown city intent: '+key);
- for(const key of Object.keys(intent))if(!Array.isArray(intent[key])||intent[key].length>4096)throw Error(`City ${key} are a list.`);
- for(const era of intent.eras||[]){shortId(era.id,'An era');if(!(Number(era.share)>0))throw Error('An era holds a share of the people.');}
- for(const a of intent.arterials||[]){shortId(a.id,'An arterial');points(a.points,2,'An arterial');}
+ for(const key of Object.keys(intent))if(!['eras','arterials','districts','walls','plazas','landmarks','terrainEdits'].includes(key))throw Error(t('Unknown city intent: {key}',{key}));
+ for(const key of Object.keys(intent))if(!Array.isArray(intent[key])||intent[key].length>4096)throw Error(t('City {key} are a list.',{key}));
+ for(const era of intent.eras||[]){shortId(era.id,t('An era'));if(!(Number(era.share)>0))throw Error(t('An era holds a share of the people.'));}
+ for(const a of intent.arterials||[]){shortId(a.id,t('An arterial'));points(a.points,2,t('An arterial'));}
  for(const d of intent.districts||[]){
-  shortId(d.id,'A district');
-  if(d.id==='arterials')throw Error('A district cannot be called arterials.');
-  if(d.polygon!==undefined)points(d.polygon,3,'A district outline');
+  shortId(d.id,t('A district'));
+  if(d.id==='arterials')throw Error(t('A district cannot be called arterials.'));
+  if(d.polygon!==undefined)points(d.polygon,3,t('A district outline'));
  }
- for(const w of intent.walls||[]){shortId(w.id,'A wall');if(Array.isArray(w.circuit))points(w.circuit,3,'A wall circuit');}
- for(const p of intent.plazas||[]){shortId(p.id,'A square');points([p.point],1,'A square');}
- for(const m of intent.landmarks||[]){shortId(m.id,'A landmark');points([m.point],1,'A landmark');}
+ for(const w of intent.walls||[]){shortId(w.id,t('A wall'));if(Array.isArray(w.circuit))points(w.circuit,3,t('A wall circuit'));}
+ for(const p of intent.plazas||[]){shortId(p.id,t('A square'));points([p.point],1,t('A square'));}
+ for(const m of intent.landmarks||[]){shortId(m.id,t('A landmark'));points([m.point],1,t('A landmark'));}
  for(const edit of intent.terrainEdits||[])cleanTerrainEdit(edit);
  return intent;
 }
@@ -210,29 +211,29 @@ export function districtSeed(citySeed,district){return hash32(`${citySeed>>>0}:$
  *    redrawing one district leaves the others' people alone.
  */
 export function validateCityInput(input){
- if(!isObject(input)||input.version!==1)throw Error('Use city input version 1.');
- for(const key of Object.keys(input))if(!['version','recipe','id','name','site','terrain','intent','style','state','author'].includes(key))throw Error('Unknown city option: '+key);
- if(!isObject(input.recipe)||!isObject(input.recipe.settlement))throw Error('A city input carries a settlement recipe.');
+ if(!isObject(input)||input.version!==1)throw Error(t('Use city input version 1.'));
+ for(const key of Object.keys(input))if(!['version','recipe','id','name','site','terrain','intent','style','state','author'].includes(key))throw Error(t('Unknown city option: {key}',{key}));
+ if(!isObject(input.recipe)||!isObject(input.recipe.settlement))throw Error(t('A city input carries a settlement recipe.'));
  const population=input.recipe.settlement.population;
- if(!Number.isInteger(population)||population<1||population>LIMITS.population)throw Error(`Population must be a whole number from 1 to ${LIMITS.population.toLocaleString('en')}.`);
+ if(!Number.isInteger(population)||population<1||population>LIMITS.population)throw Error(t('Population must be a whole number from 1 to {count}.',{count:LIMITS.population.toLocaleString('en')}));
  const checked=validateRecipe({...input.recipe,settlement:{...input.recipe.settlement,population:Math.min(population,STUDIO_POPULATION)}});
- if(checked.engine==='castle')throw Error('A castle on its own is planned by the castle planner: choose Plan › Fort or castle.');
- if((checked.planner??'blocks')!=='blocks')throw Error('Cities use the blocks street planner.');
+ if(checked.engine==='castle')throw Error(t('A castle on its own is planned by the castle planner: choose Plan › Fort or castle.'));
+ if((checked.planner??'blocks')!=='blocks')throw Error(t('Cities use the blocks street planner.'));
  const recipe={...checked,settlement:{...checked.settlement,population}};
  for(const polygon of recipe.settlement.coastlineGeometry||[]){
-  if(!Array.isArray(polygon)||polygon.length<3||polygon.length>10000)throw Error('A water polygon needs 3-10,000 points.');
-  for(const p of polygon){const x=Array.isArray(p)?p[0]:p?.x,y=Array.isArray(p)?p[1]:p?.y;if(!Number.isFinite(x)||!Number.isFinite(y))throw Error('A water point is two numbers.');}
+  if(!Array.isArray(polygon)||polygon.length<3||polygon.length>10000)throw Error(t('A water polygon needs 3-10,000 points.'));
+  for(const p of polygon){const x=Array.isArray(p)?p[0]:p?.x,y=Array.isArray(p)?p[1]:p?.y;if(!Number.isFinite(x)||!Number.isFinite(y))throw Error(t('A water point is two numbers.'));}
  }
  const name=input.name??recipe.settlement.name;
- if(typeof name!=='string'||!name.trim()||name.length>LIMITS.name)throw Error('A city name is 1-80 characters.');
- if(input.id!==undefined&&(typeof input.id!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(input.id)))throw Error('A city id is 1-80 letters, digits, ., - or _.');
- if(input.site!==undefined&&input.site!==null&&!isObject(input.site))throw Error('A city site is an object.');
- if(input.terrain!==undefined&&input.terrain!==null&&!(isObject(input.terrain)&&isObject(input.terrain.meta)))throw Error('City terrain is a field in document form.');
- if(input.terrain?.base!==undefined&&input.terrain.base!==null&&!(isObject(input.terrain.base)&&input.terrain.base.height))throw Error('The ground under a city\'s edits is {height, water}.');
- if(input.intent!==undefined&&!isObject(input.intent))throw Error('City intent is an object.');
- if(input.style!==undefined&&!isObject(input.style))throw Error('City style is an object.');
- if(input.state!==undefined&&input.state!==null&&!isObject(input.state))throw Error('City state is an object.');
- if(input.author!==undefined&&input.author!==null&&!isObject(input.author))throw Error('City author settings are an object.');
+ if(typeof name!=='string'||!name.trim()||name.length>LIMITS.name)throw Error(t('A city name is 1-80 characters.'));
+ if(input.id!==undefined&&(typeof input.id!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(input.id)))throw Error(t('A city id is 1-80 letters, digits, ., - or _.'));
+ if(input.site!==undefined&&input.site!==null&&!isObject(input.site))throw Error(t('A city site is an object.'));
+ if(input.terrain!==undefined&&input.terrain!==null&&!(isObject(input.terrain)&&isObject(input.terrain.meta)))throw Error(t('City terrain is a field in document form.'));
+ if(input.terrain?.base!==undefined&&input.terrain.base!==null&&!(isObject(input.terrain.base)&&input.terrain.base.height))throw Error(t('The ground under a city\'s edits is {height, water}.'));
+ if(input.intent!==undefined&&!isObject(input.intent))throw Error(t('City intent is an object.'));
+ if(input.style!==undefined&&!isObject(input.style))throw Error(t('City style is an object.'));
+ if(input.state!==undefined&&input.state!==null&&!isObject(input.state))throw Error(t('City state is an object.'));
+ if(input.author!==undefined&&input.author!==null&&!isObject(input.author))throw Error(t('City author settings are an object.'));
  if(input.intent)validateIntent(input.intent);
  return {version:1,recipe,id:input.id??'unsaved',name:name.trim(),site:input.site??null,terrain:input.terrain??null,
   intent:input.intent??null,style:input.style??{palette:'plan'},...(input.state?{state:{...input.state}}:{}),...(input.author?{author:structuredClone(input.author)}:{})};

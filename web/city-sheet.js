@@ -21,6 +21,7 @@
 import {decodeChunk} from './cartovox-city-doc.js';
 import {countryside,fieldRoads,farmingFor} from './cartovox-city-art-vegetation.js';
 import {renderScene,VERSION as SETTLEMENT_VERSION,PALETTES} from './cartovox-settlement.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /** Features a sheet or a scene may hold (the settlement maker's own cap). */
 export const SHEET_MAX_FEATURES=50000;
@@ -122,7 +123,7 @@ function wallLines(header){
 export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=null,cache=new Map(),limit=SHEET_MAX_FEATURES}={}){
  const header=doc.header,out=[],read=chunkReader(doc,cache);
  const add=(id,geometry,properties)=>{
-  if(out.length>=limit)throw Object.assign(Error('Too much of the city for one sheet: zoom in, or choose a smaller area.'),{tooMuch:true});
+  if(out.length>=limit)throw Object.assign(Error(t('Too much of the city for one sheet: zoom in, or choose a smaller area.')),{tooMuch:true});
   if(names[id]&&!properties.name)properties.name=names[id];
   out.push({type:'Feature',id,geometry,properties});
  };

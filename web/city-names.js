@@ -15,6 +15,7 @@ import {decodeChunk,featureId} from './cartovox-city-doc.js';
 import {wallLines,inferGates} from './cartovox-city-art-works.js';
 import {quarters} from './cartovox-city-labels.js';
 import {namesTable,fullIntent} from './city-editor.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /** The most features one request names (world/city_names.py MAX_FEATURES). */
 export const NAMES_PER_REQUEST=20000;
@@ -104,7 +105,7 @@ export async function requestNames(features,where,{signal}={}){
    :{features:batch,seed:where.seed>>>0,...(where.tongue?{tongue_id:where.tongue}:{})};
   const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':token()},body:JSON.stringify(body),signal});
   const answer=await response.json().catch(()=>({}));
-  if(!response.ok)throw Error(answer.error||`The server answered ${response.status}.`);
+  if(!response.ok)throw Error(answer.error||t('The server answered {status}.',{status:response.status}));
   Object.assign(names,answer.names||{});
   tongue=answer.tongue||tongue;
   families=answer.families||families;

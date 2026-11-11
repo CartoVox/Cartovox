@@ -31,6 +31,7 @@ import {FARMSTEAD_PEOPLE} from './cartovox-settlement-castle.js';
 import {wallCircuit} from './cartovox-settlement-outline.js';
 import {siteAbbey} from './cartovox-city-abbey.js';
 import * as Det from './cartovox-settlement-math.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /* generate()'s seeded draw (cartovox-settlement.js), so the plan axis it takes from the
    seed is the same axis here. */
@@ -355,7 +356,7 @@ function codeFor(chunk,key,value){
  const table=chunk.enums[key];
  let code=table.indexOf(value);
  if(code<0){table.push(value);code=table.length-1;}
- if(code>255)throw Error(`Too many kinds of ${key}.`);
+ if(code>255)throw Error(t('Too many kinds of {key}.',{key}));
  return code;
 }
 

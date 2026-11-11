@@ -113,7 +113,7 @@ export async function exportPng(view,{area,mpp,show={},onProgress=()=>{},signal=
   // Draw the next band while this one is compressed.
   let next=drawBand(0);
   for(let b=0;b<bands;b++){
-   if(signal.cancelled)throw Object.assign(Error('Cancelled.'),{cancelled:true});
+   if(signal.cancelled)throw Object.assign(Error(t('Cancelled.')),{cancelled:true});
    const {rows,h}=await next;
    if(b+1<bands)next=drawBand(b+1);
    await writer.writeRows(rows,h);
@@ -127,7 +127,7 @@ export async function exportPng(view,{area,mpp,show={},onProgress=()=>{},signal=
  for(let r=0;r<trows;r++)for(let c=0;c<tcols;c++){
   const x0=c*side,y0=r*side,w=Math.min(side,width-x0),h=Math.min(side,height-y0),writer=pngWriter(w,h);
   for(let y=0;y<h;y+=PART){
-   if(signal.cancelled)throw Object.assign(Error('Cancelled.'),{cancelled:true});
+   if(signal.cancelled)throw Object.assign(Error(t('Cancelled.')),{cancelled:true});
    const bh=Math.min(PART,h-y),rows=new Uint8Array(w*bh*4);
    await Promise.all(Array.from({length:Math.ceil(w/PART)},(_,k)=>{
     const x=k*PART,pw=Math.min(PART,w-x);

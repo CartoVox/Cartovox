@@ -10,6 +10,7 @@
  */
 import {projectCity} from './cartovox-city-oblique.js';
 import {encodePng} from './cartovox-city-art-png.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 // One sheet a slot: 'preview' and 'save'.
 const sheets=new Map();
@@ -23,7 +24,7 @@ self.onmessage=async event=>{
    return;
   }
   const sheet=[...sheets.values()].find(held=>held.key===payload.key);
-  if(!sheet)throw Error('The tilted view has no picture to turn yet.');
+  if(!sheet)throw Error(t('The tilted view has no picture to turn yet.'));
   const picture=projectCity(sheet,payload);
   if(action==='project'){
    const canvas=new OffscreenCanvas(picture.width,picture.height);

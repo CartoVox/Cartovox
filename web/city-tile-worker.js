@@ -30,6 +30,7 @@ import {pick} from './cartovox-city-index.js';
 import {featureId} from './cartovox-city-doc.js';
 import {joinBytes} from './cartovox-city-art-png.js';
 import {sheetPart} from './cartovox-city-oblique.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 let view=null;
 // The light the page asked for, kept across documents: each one opened is drawn in it.
@@ -50,7 +51,7 @@ self.onmessage=async event=>{
    self.postMessage({id,result:{districts:view.chunks.size}});
    return;
   }
-  if(!view)throw Error('Open a city first.');
+  if(!view)throw Error(t('Open a city first.'));
   if(action==='update'){
    updateDistrict(view,payload);
    self.postMessage({id,result:{district:payload.districtId}});

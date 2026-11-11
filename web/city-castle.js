@@ -27,6 +27,7 @@ import {assembleCity} from './cartovox-city.js';
 import {emptyIntent} from './cartovox-city-plan.js';
 import {encodeChunk,sha256Hex,specHash,chunkCounts,validateHeader} from './cartovox-city-doc.js';
 import * as Det from './cartovox-settlement-math.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 export {CASTLE_STYLES,CASTLE_MOATS};
 /** A castle's household and garrison when the author gives no number. */
@@ -104,7 +105,7 @@ function roofRange(ring,angle){
  * to a CityDocument (cartovox-city.js), one district `d1` of type 'castle'.
  */
 export async function castleCity({recipe,name=null,site=null,terrain=null,style=null,author=null}){
- if(!isCastle({recipe}))throw Error('A castle plan needs a castle recipe.');
+ if(!isCastle({recipe}))throw Error(t('A castle plan needs a castle recipe.'));
  const {castle,facing}=plannedCastle(recipe);
  const streets=[],blocks=[],buildings=[],walls=[],water=[],ditches=[];
  castle.parts.forEach((part,i)=>{
@@ -159,8 +160,8 @@ export function castleChoices(header){
  */
 export async function replanCastle(doc,changes={}){
  const header=doc.header,recipe=structuredClone(header.recipe);
- if('style' in changes){if(changes.style!=='auto'&&!CASTLE_STYLES.includes(changes.style))throw Error('Choose a supported castle style.');recipe.castle.style=changes.style;}
- if('moat' in changes){if(changes.moat!=='auto'&&!CASTLE_MOATS.includes(changes.moat))throw Error('Choose no moat, a dry ditch or a wet moat.');recipe.castle.moat=changes.moat;}
+ if('style' in changes){if(changes.style!=='auto'&&!CASTLE_STYLES.includes(changes.style))throw Error(t('Choose a supported castle style.'));recipe.castle.style=changes.style;}
+ if('moat' in changes){if(changes.moat!=='auto'&&!CASTLE_MOATS.includes(changes.moat))throw Error(t('Choose no moat, a dry ditch or a wet moat.'));recipe.castle.moat=changes.moat;}
  if(Number.isInteger(changes.seed))recipe.seed=changes.seed>>>0;
  if('population' in changes)recipe.settlement.population=Math.max(1,Math.min(CASTLE_MAX_PEOPLE,Math.round(Number(changes.population)||CASTLE_PEOPLE)));
  // The ground it stood on: a world place's site, or the flat ground of a blank castle,

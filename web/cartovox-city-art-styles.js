@@ -11,6 +11,7 @@
  */
 
 /* ---- colour arithmetic ---------------------------------------------------- */
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 export function parseColour(value){
  const text=String(value).trim();
@@ -20,7 +21,7 @@ export function parseColour(value){
  if(m)return [0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16)).concat(1);
  m=/^rgba?\(([^)]+)\)$/i.exec(text);
  if(m){const p=m[1].split(',').map(Number);return [p[0],p[1],p[2],p.length>3?p[3]:1];}
- throw Error('Not a colour: '+text);
+ throw Error(t('Not a colour: {colour}',{colour:text}));
 }
 const hex2=v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0');
 export function hex(rgb){return '#'+hex2(rgb[0])+hex2(rgb[1])+hex2(rgb[2]);}

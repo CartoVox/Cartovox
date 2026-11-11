@@ -25,6 +25,7 @@
  */
 import {TerrainField,cleanWaterBody,scanRing} from './cartovox-city-terrain.js';
 import * as Det from './cartovox-settlement-math.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 export const EDIT_OPS=['land','water','river','canal','raise','lower','ridge','valley','flatten','contour','cliff','heightmap'];
 const DM=10;
@@ -33,72 +34,72 @@ const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 /* ---- checking an edit ------------------------------------------------------ */
 
 function pointList(list,min,what){
- if(!Array.isArray(list)||list.length<min||list.length>100000)throw Error(`${what} needs at least ${min} points.`);
- return list.map(p=>{if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite))throw Error(`A ${what.toLowerCase()} point is two numbers.`);return [p[0],p[1]];});
+ if(!Array.isArray(list)||list.length<min||list.length>100000)throw Error(t('{label} needs at least {min} points.',{label:what,min}));
+ return list.map(p=>{if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite))throw Error(t('A {label} point is two numbers.',{label:what.toLowerCase()}));return [p[0],p[1]];});
 }
-function finite(value,lo,hi,what){if(!Number.isFinite(value)||value<lo||value>hi)throw Error(`${what} must be ${lo} to ${hi}.`);return value;}
+function finite(value,lo,hi,what){if(!Number.isFinite(value)||value<lo||value>hi)throw Error(t('{label} must be {low} to {high}.',{label:what,low:lo,high:hi}));return value;}
 
 /** A clean copy of one terrain edit, or an error saying what is wrong. */
 export function cleanTerrainEdit(edit){
- if(!edit||typeof edit!=='object')throw Error('A terrain edit is an object.');
- if(!EDIT_OPS.includes(edit.op))throw Error('Unknown terrain edit: '+edit.op);
+ if(!edit||typeof edit!=='object')throw Error(t('A terrain edit is an object.'));
+ if(!EDIT_OPS.includes(edit.op))throw Error(t('Unknown terrain edit: {edit}',{edit:edit.op}));
  const out={op:edit.op};
- if(edit.id!==undefined){if(typeof edit.id!=='string'||!/^[A-Za-z0-9_.:-]{1,64}$/.test(edit.id))throw Error('A terrain edit has a short id.');out.id=edit.id;}
+ if(edit.id!==undefined){if(typeof edit.id!=='string'||!/^[A-Za-z0-9_.:-]{1,64}$/.test(edit.id))throw Error(t('A terrain edit has a short id.'));out.id=edit.id;}
  switch(edit.op){
-  case 'land':out.polygon=pointList(edit.polygon,3,'Land');break;
+  case 'land':out.polygon=pointList(edit.polygon,3,t('Land'));break;
   case 'water':
-   out.polygon=pointList(edit.polygon,3,'Water');
-   out.kind=edit.kind??'lake';if(!['sea','lake','pond'].includes(out.kind))throw Error('Drawn standing water is sea, lake or pond.');
-   if(edit.level_m!==undefined)out.level_m=finite(edit.level_m,-1000,3000,'A water level');
+   out.polygon=pointList(edit.polygon,3,t('Water'));
+   out.kind=edit.kind??'lake';if(!['sea','lake','pond'].includes(out.kind))throw Error(t('Drawn standing water is sea, lake or pond.'));
+   if(edit.level_m!==undefined)out.level_m=finite(edit.level_m,-1000,3000,t('A water level'));
    break;
   case 'river':case 'canal':
-   out.line=pointList(edit.line,2,edit.op==='river'?'A river':'A canal');
-   out.width_m=finite(edit.width_m,1,2000,'A width');
-   if(edit.depth_m!==undefined)out.depth_m=finite(edit.depth_m,.2,60,'A depth');
+   out.line=pointList(edit.line,2,edit.op==='river'?t('A river'):t('A canal'));
+   out.width_m=finite(edit.width_m,1,2000,t('A width'));
+   if(edit.depth_m!==undefined)out.depth_m=finite(edit.depth_m,.2,60,t('A depth'));
    if(edit.reverse)out.reverse=true;
    break;
   case 'raise':case 'lower':
-   out.centre=pointList([edit.centre],1,'A brush')[0];
-   out.radius=finite(edit.radius,1,20000,'A brush radius');
-   out.amount_m=finite(edit.amount_m,0,3000,'A height');
-   out.falloff=edit.falloff??'smooth';if(!['smooth','linear','flat'].includes(out.falloff))throw Error('A falloff is smooth, linear or flat.');
+   out.centre=pointList([edit.centre],1,t('A brush'))[0];
+   out.radius=finite(edit.radius,1,20000,t('A brush radius'));
+   out.amount_m=finite(edit.amount_m,0,3000,t('A height'));
+   out.falloff=edit.falloff??'smooth';if(!['smooth','linear','flat'].includes(out.falloff))throw Error(t('A falloff is smooth, linear or flat.'));
    break;
   case 'ridge':case 'valley':
    out.line=pointList(edit.line,2,'A '+edit.op);
-   out.radius=finite(edit.radius,1,20000,'A width');
-   out.amount_m=finite(edit.amount_m,0,3000,'A height');
+   out.radius=finite(edit.radius,1,20000,t('A width'));
+   out.amount_m=finite(edit.amount_m,0,3000,t('A height'));
    break;
   case 'flatten':
-   if(edit.polygon!==undefined)out.polygon=pointList(edit.polygon,3,'Flat ground');
-   else{out.centre=pointList([edit.centre],1,'A brush')[0];out.radius=finite(edit.radius,1,20000,'A brush radius');}
-   if(edit.level_m!==undefined)out.level_m=finite(edit.level_m,-1000,3000,'A level');
-   out.strength=edit.strength===undefined?1:finite(edit.strength,0,1,'A strength');
+   if(edit.polygon!==undefined)out.polygon=pointList(edit.polygon,3,t('Flat ground'));
+   else{out.centre=pointList([edit.centre],1,t('A brush'))[0];out.radius=finite(edit.radius,1,20000,t('A brush radius'));}
+   if(edit.level_m!==undefined)out.level_m=finite(edit.level_m,-1000,3000,t('A level'));
+   out.strength=edit.strength===undefined?1:finite(edit.strength,0,1,t('A strength'));
    break;
   case 'contour':
-   out.line=pointList(edit.line,2,'A contour');
-   out.level_m=finite(edit.level_m,-1000,3000,'A contour level');
-   if(edit.width_m!==undefined)out.width_m=finite(edit.width_m,1,2000,'A contour width');
-   if(edit.falloff_m!==undefined)out.falloff_m=finite(edit.falloff_m,0,5000,'A contour falloff');
+   out.line=pointList(edit.line,2,t('A contour'));
+   out.level_m=finite(edit.level_m,-1000,3000,t('A contour level'));
+   if(edit.width_m!==undefined)out.width_m=finite(edit.width_m,1,2000,t('A contour width'));
+   if(edit.falloff_m!==undefined)out.falloff_m=finite(edit.falloff_m,0,5000,t('A contour falloff'));
    break;
   case 'cliff':
-   out.line=pointList(edit.line,2,'A cliff');
-   out.drop_m=finite(edit.drop_m,.5,1500,'A cliff drop');
-   out.side=edit.side??'right';if(!['left','right'].includes(out.side))throw Error('A cliff falls to the left or the right.');
+   out.line=pointList(edit.line,2,t('A cliff'));
+   out.drop_m=finite(edit.drop_m,.5,1500,t('A cliff drop'));
+   out.side=edit.side??'right';if(!['left','right'].includes(out.side))throw Error(t('A cliff falls to the left or the right.'));
    break;
   case 'heightmap':{
-   if(!Array.isArray(edit.extent)||edit.extent.length!==4||!edit.extent.every(Number.isFinite)||edit.extent[2]<=0||edit.extent[3]<=0)throw Error('A heightmap covers [x, y, width, height].');
+   if(!Array.isArray(edit.extent)||edit.extent.length!==4||!edit.extent.every(Number.isFinite)||edit.extent[2]<=0||edit.extent[3]<=0)throw Error(t('A heightmap covers [x, y, width, height].'));
    out.extent=[...edit.extent];
-   out.cols=finite(edit.cols,2,4096,'Heightmap columns');out.rows=finite(edit.rows,2,4096,'Heightmap rows');
-   if(!Number.isInteger(out.cols)||!Number.isInteger(out.rows))throw Error('A heightmap is whole cells.');
+   out.cols=finite(edit.cols,2,4096,t('Heightmap columns'));out.rows=finite(edit.rows,2,4096,t('Heightmap rows'));
+   if(!Number.isInteger(out.cols)||!Number.isInteger(out.rows))throw Error(t('A heightmap is whole cells.'));
    const values=edit.values;
-   if(!values||values.length!==out.cols*out.rows)throw Error('A heightmap has one value per cell.');
-   out.values=Array.from(values,v=>{if(!Number.isFinite(v))throw Error('A heightmap value is a number.');return v;});
-   out.low_m=finite(edit.low_m??0,-1000,3000,'The low height');out.high_m=finite(edit.high_m??100,-1000,3000,'The high height');
-   out.mode=edit.mode??'replace';if(!['replace','add'].includes(out.mode))throw Error('A heightmap replaces or adds.');
+   if(!values||values.length!==out.cols*out.rows)throw Error(t('A heightmap has one value per cell.'));
+   out.values=Array.from(values,v=>{if(!Number.isFinite(v))throw Error(t('A heightmap value is a number.'));return v;});
+   out.low_m=finite(edit.low_m??0,-1000,3000,t('The low height'));out.high_m=finite(edit.high_m??100,-1000,3000,t('The high height'));
+   out.mode=edit.mode??'replace';if(!['replace','add'].includes(out.mode))throw Error(t('A heightmap replaces or adds.'));
    break;
   }
  }
- if(edit.name!==undefined&&edit.name!==null){if(typeof edit.name!=='string'||edit.name.length>80)throw Error('A name is short text.');out.name=edit.name;}
+ if(edit.name!==undefined&&edit.name!==null){if(typeof edit.name!=='string'||edit.name.length>80)throw Error(t('A name is short text.'));out.name=edit.name;}
  return out;
 }
 

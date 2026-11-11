@@ -20,6 +20,7 @@
  */
 import {convexHull,pointInRing,ringsOverlap,shoelace,distToSegment} from './cartovox-settlement-geom.js';
 import * as Det from './cartovox-settlement-math.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 export const CASTLE_STYLES=['motte','keep','concentric','spur'];
 export const CASTLE_MOATS=['none','dry','wet'];
@@ -451,8 +452,8 @@ function localPlan(style,moat,seed,name,k){
 }
 
 export function planCastle({style='keep',moat='dry',seed=0,at=[0,0],facing=0,name=null,scale=1}={}){
- if(!CASTLE_STYLES.includes(style))throw Error('Choose a supported castle style.');
- if(!CASTLE_MOATS.includes(moat))throw Error('Choose no moat, a dry ditch or a wet moat.');
+ if(!CASTLE_STYLES.includes(style))throw Error(t('Choose a supported castle style.'));
+ if(!CASTLE_MOATS.includes(moat))throw Error(t('Choose no moat, a dry ditch or a wet moat.'));
  const k=Math.max(.7,Math.min(1,Number(scale)||1)),plan=localPlan(style,moat,seed,name,k),{hull,mid}=plan;
  const c=Det.cos(facing),s=Det.sin(facing),move=([x,y])=>{const u=x-mid[0],v=y-mid[1];return [round(at[0]+u*c-v*s),round(at[1]+u*s+v*c)];};
  const parts=plan.parts.map(part=>{

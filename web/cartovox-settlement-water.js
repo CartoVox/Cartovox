@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: MIT. Atlas local water-system planning, September 2026. */
 import {riverChannel,coastShore,lakeShore,FORM_SINUOSITY} from './cartovox-settlement-banks.js';
 import * as Det from './cartovox-settlement-math.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 const copy=value=>structuredClone(value);
-const finite=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(`${label} must be between ${min} and ${max}.`);return value;};
-const integer=(value,min,max,label)=>{finite(value,min,max,label);if(!Number.isInteger(value))throw Error(`${label} must be a whole number.`);return value;};
+const finite=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(t('{label} must be between {min} and {max}.',{label,min,max}));return value;};
+const integer=(value,min,max,label)=>{finite(value,min,max,label);if(!Number.isInteger(value))throw Error(t('{label} must be a whole number.',{label}));return value;};
 const round=value=>Math.round(value*1000)/1000;
 const random=seed=>{let a=(seed^0xa71a5e3)>>>0;return()=>{a=(Math.imul(a,1664525)+1013904223)>>>0;return a/4294967296;};};
 const blob=(cx,cy,rx,ry,phase,count=40)=>Array.from({length:count},(_,i)=>{const a=i/count*Math.PI*2,f=1+.11*Det.sin(a*3+phase)+.06*Det.cos(a*7-phase);return [round(cx+Det.cos(a)*rx*f),round(cy+Det.sin(a)*ry*f)];});
@@ -20,34 +21,34 @@ export function barProperties(bar,plan){
 
 export function validateWaterSystem(input){
  const value=input===undefined?DEFAULT_WATER_SYSTEM:input;
- if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Water system must be an object.');
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error(t('Water system must be an object.'));
  const plan={...copy(DEFAULT_WATER_SYSTEM),...copy(value)};
  const allowed=['version','basis','surface','bearingDeg','riverWidthM','riverRegime','riverForm','floodplainWidthM','lakeRegime','waterName','pondCount','pondKind','springCount','wellCount','cisternCount','showAquifer','aquiferId','aquiferName','groundwaterDepthM','groundwaterYieldM3Day','renewable','dailyLitresPerPerson','notes','course','shoreDistanceM','riverBed','shoreForm'];
- for(const key of Object.keys(value))if(!allowed.includes(key))throw Error('Unknown water-system option: '+key);
- if(plan.version!==1)throw Error('Use water-system version 1.');
- if(!['authored','world-evidence'].includes(plan.basis))throw Error('Water-system basis must be authored or world-evidence.');
- if(!['none','river','lake','coast'].includes(plan.surface))throw Error('Choose no surface water, river, lake or coast.');
- finite(plan.bearingDeg,-36000,36000,'Water direction');finite(plan.riverWidthM,.5,500,'River width');
- for(const [key,label,max] of [['pondCount','Pond count',20],['springCount','Spring count',20],['wellCount','Well count',40],['cisternCount','Cistern count',40]])integer(plan[key],0,max,label);
- if(!Object.hasOwn(FORM_SINUOSITY,plan.riverForm))throw Error('Choose a confined, wandering, meandering, braided or anastomosing river, or unknown.');
- if(plan.floodplainWidthM!==null)finite(plan.floodplainWidthM,0,1e6,'Floodplain width');
- if(plan.riverBed!==undefined&&!['gravel','sand'].includes(plan.riverBed))throw Error('A river bed must be gravel or sand.');
- if(!['pond','reservoir'].includes(plan.pondKind))throw Error('Small water bodies must be ponds or reservoirs.');
- if(typeof plan.showAquifer!=='boolean')throw Error('Groundwater visibility must be a checkbox.');
- if(plan.groundwaterDepthM!==null)finite(plan.groundwaterDepthM,0,100000,'Groundwater depth');
- if(plan.groundwaterYieldM3Day!==null)finite(plan.groundwaterYieldM3Day,0,1e9,'Groundwater yield');
- if(plan.renewable!==null&&typeof plan.renewable!=='boolean')throw Error('Aquifer renewability must be true, false or unknown.');
- finite(plan.dailyLitresPerPerson,1,1000,'Daily water demand per person');
- for(const key of ['riverRegime','lakeRegime'])if(typeof plan[key]!=='string'||plan[key].length>80)throw Error('Water regime labels must be short text.');
- if(plan.waterName!==null&&(typeof plan.waterName!=='string'||!plan.waterName.trim()||plan.waterName.length>80))throw Error('A river, lake or sea name must be short text, or empty.');
- for(const key of ['aquiferId','aquiferName'])if(plan[key]!==null&&['string','number'].includes(typeof plan[key])===false)throw Error('Aquifer identity must be text, a number or empty.');
- if(!Array.isArray(plan.notes)||plan.notes.length>30||plan.notes.some(note=>typeof note!=='string'||note.length>500))throw Error('Water-system notes must be a short text list.');
+ for(const key of Object.keys(value))if(!allowed.includes(key))throw Error(t('Unknown water-system option: {key}',{key}));
+ if(plan.version!==1)throw Error(t('Use water-system version 1.'));
+ if(!['authored','world-evidence'].includes(plan.basis))throw Error(t('Water-system basis must be authored or world-evidence.'));
+ if(!['none','river','lake','coast'].includes(plan.surface))throw Error(t('Choose no surface water, river, lake or coast.'));
+ finite(plan.bearingDeg,-36000,36000,t('Water direction'));finite(plan.riverWidthM,.5,500,t('River width'));
+ for(const [key,label,max] of [['pondCount',t('Pond count'),20],['springCount',t('Spring count'),20],['wellCount',t('Well count'),40],['cisternCount',t('Cistern count'),40]])integer(plan[key],0,max,label);
+ if(!Object.hasOwn(FORM_SINUOSITY,plan.riverForm))throw Error(t('Choose a confined, wandering, meandering, braided or anastomosing river, or unknown.'));
+ if(plan.floodplainWidthM!==null)finite(plan.floodplainWidthM,0,1e6,t('Floodplain width'));
+ if(plan.riverBed!==undefined&&!['gravel','sand'].includes(plan.riverBed))throw Error(t('A river bed must be gravel or sand.'));
+ if(!['pond','reservoir'].includes(plan.pondKind))throw Error(t('Small water bodies must be ponds or reservoirs.'));
+ if(typeof plan.showAquifer!=='boolean')throw Error(t('Groundwater visibility must be a checkbox.'));
+ if(plan.groundwaterDepthM!==null)finite(plan.groundwaterDepthM,0,100000,t('Groundwater depth'));
+ if(plan.groundwaterYieldM3Day!==null)finite(plan.groundwaterYieldM3Day,0,1e9,t('Groundwater yield'));
+ if(plan.renewable!==null&&typeof plan.renewable!=='boolean')throw Error(t('Aquifer renewability must be true, false or unknown.'));
+ finite(plan.dailyLitresPerPerson,1,1000,t('Daily water demand per person'));
+ for(const key of ['riverRegime','lakeRegime'])if(typeof plan[key]!=='string'||plan[key].length>80)throw Error(t('Water regime labels must be short text.'));
+ if(plan.waterName!==null&&(typeof plan.waterName!=='string'||!plan.waterName.trim()||plan.waterName.length>80))throw Error(t('A river, lake or sea name must be short text, or empty.'));
+ for(const key of ['aquiferId','aquiferName'])if(plan[key]!==null&&['string','number'].includes(typeof plan[key])===false)throw Error(t('Aquifer identity must be text, a number or empty.'));
+ if(!Array.isArray(plan.notes)||plan.notes.length>30||plan.notes.some(note=>typeof note!=='string'||note.length>500))throw Error(t('Water-system notes must be a short text list.'));
  // Where a saved world draws its water (world/settlement_surroundings.py): a river's course
  // in the town's metres, downstream; a shore's distance from the town's centre.
- if(plan.course!==undefined&&(!Array.isArray(plan.course)||plan.course.length<2||plan.course.length>400||plan.course.some(p=>!Array.isArray(p)||p.length!==2||p.some(v=>!Number.isFinite(v)||Math.abs(v)>1e6))))throw Error('A river course is a list of 2 to 400 points in metres.');
- if(plan.shoreDistanceM!==undefined)finite(plan.shoreDistanceM,0,1e6,'Shore distance');
+ if(plan.course!==undefined&&(!Array.isArray(plan.course)||plan.course.length<2||plan.course.length>400||plan.course.some(p=>!Array.isArray(p)||p.length!==2||p.some(v=>!Number.isFinite(v)||Math.abs(v)>1e6))))throw Error(t('A river course is a list of 2 to 400 points in metres.'));
+ if(plan.shoreDistanceM!==undefined)finite(plan.shoreDistanceM,0,1e6,t('Shore distance'));
  // A coast town may stand on an island (cartovox-settlement-site.js planSite).
- if(plan.shoreForm!==undefined&&!(plan.shoreForm==='island'&&plan.surface==='coast'))throw Error('Only a coast town may stand on an island.');
+ if(plan.shoreForm!==undefined&&!(plan.shoreForm==='island'&&plan.surface==='coast'))throw Error(t('Only a coast town may stand on an island.'));
  return plan;
 }
 

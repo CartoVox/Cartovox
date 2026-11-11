@@ -23,6 +23,7 @@ import {SupplyLayer} from './city-layers.js';
 import {isCastleDoc,isSketch} from './city-editor.js';
 import {addExportFormat} from './city-export.js';
 import {pngWriter} from './cartovox-city-art-png.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 const PALETTE_LABELS={adventure:'Adventure',engraved:'Engraved',tabletop:'Tabletop',default:'Default',classic:'Classic',parchment:'Parchment',
  blueprint:'Blueprint',bw:'Black and white',ink:'Ink',night:'Night',ancient:'Ancient',colour:'Colour',simple:'Simple'};
@@ -53,7 +54,7 @@ async function sheetPicture(svg,size,use){
  try{
   const picture=new Image();
   picture.decoding='async';
-  await new Promise((resolve,reject)=>{picture.onload=resolve;picture.onerror=()=>reject(Error('The illustrated sheet could not be drawn.'));picture.src=url;});
+  await new Promise((resolve,reject)=>{picture.onload=resolve;picture.onerror=()=>reject(Error(t('The illustrated sheet could not be drawn.')));picture.src=url;});
   return await use(picture);
  }finally{URL.revokeObjectURL(url);}
 }
@@ -73,7 +74,7 @@ function drawRows(picture,size,y,rows){
 /* An SVG drawn into a canvas of `size` pixels a side: the illustrated sheet as a picture. */
 const rasterise=(svg,size)=>sheetPicture(svg,size,picture=>drawRows(picture,size,0,size));
 
-const toBlob=canvas=>new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('The picture could not be made.')),'image/png'));
+const toBlob=canvas=>new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error(t('The picture could not be made.'))),'image/png'));
 
 /* The illustrated sheet as a PNG `size` pixels a side. Past one canvas it is drawn a
    band of rows at a time and written straight into the file, as the map's own PNG export

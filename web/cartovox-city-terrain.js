@@ -8,6 +8,7 @@
  * the author's terrain tools fill real ones through the same interface.
  */
 import * as Det from './cartovox-settlement-math.js';
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 export const FIELD_FORMAT='cartovox-city-terrain';
 export const FIELD_VERSION=1;
@@ -38,22 +39,22 @@ function boxOf(points,pad=0){
 
 /** Check one water body; returns a clean copy. A body is a polygon, or a centreline with a width. */
 export function cleanWaterBody(body){
- if(!body||typeof body!=='object')throw Error('A water body is an object.');
- if(typeof body.id!=='string'||!/^[A-Za-z0-9_.:-]{1,80}$/.test(body.id))throw Error('A water body has a short id.');
- if(!WATER_KINDS.includes(body.kind))throw Error('Water is sea, lake, river, canal or pond.');
+ if(!body||typeof body!=='object')throw Error(t('A water body is an object.'));
+ if(typeof body.id!=='string'||!/^[A-Za-z0-9_.:-]{1,80}$/.test(body.id))throw Error(t('A water body has a short id.'));
+ if(!WATER_KINDS.includes(body.kind))throw Error(t('Water is sea, lake, river, canal or pond.'));
  const points=(list,min)=>{
-  if(!Array.isArray(list)||list.length<min||list.length>200000)throw Error('A water outline has too few or too many points.');
-  return list.map(p=>{if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite))throw Error('A water point is two numbers.');return [p[0],p[1]];});
+  if(!Array.isArray(list)||list.length<min||list.length>200000)throw Error(t('A water outline has too few or too many points.'));
+  return list.map(p=>{if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite))throw Error(t('A water point is two numbers.'));return [p[0],p[1]];});
  };
  const out={id:body.id,kind:body.kind,source:typeof body.source==='string'?body.source.slice(0,40):'authored'};
  if(body.polygon!==undefined)out.polygon=points(body.polygon,3);
  if(body.centreline!==undefined){
   out.centreline=points(body.centreline,2);
-  if(!(Number.isFinite(body.width_m)&&body.width_m>0&&body.width_m<=10000))throw Error('A river line needs a width in metres.');
+  if(!(Number.isFinite(body.width_m)&&body.width_m>0&&body.width_m<=10000))throw Error(t('A river line needs a width in metres.'));
   out.width_m=body.width_m;
  }
- if(!out.polygon&&!out.centreline)throw Error('A water body is a polygon or a centreline.');
- if(body.name!==undefined&&body.name!==null){if(typeof body.name!=='string'||body.name.length>80)throw Error('A water name is short text.');out.name=body.name;}
+ if(!out.polygon&&!out.centreline)throw Error(t('A water body is a polygon or a centreline.'));
+ if(body.name!==undefined&&body.name!==null){if(typeof body.name!=='string'||body.name.length>80)throw Error(t('A water name is short text.'));out.name=body.name;}
  // Optional measures the site and the author's tools add (v1, additive): a river's
  // depth and discharge, a lake's or canal's water level, a world lake's id, and whether
  // boats can use it. A centreline from a site runs downstream.
@@ -69,9 +70,9 @@ export function cleanWaterBody(body){
  */
 export class TerrainField{
  constructor({cellM,cols,rows,origin,height,water=[],cliffs=[],provenance=[]}){
-  if(!(cellM>0&&cellM<=1000))throw Error('A terrain cell is 0-1,000 metres.');
-  if(!Number.isInteger(cols)||!Number.isInteger(rows)||cols<1||rows<1||cols>MAX_CELLS||rows>MAX_CELLS)throw Error('A terrain grid is 1 to 8,192 cells a side.');
-  if(!(height instanceof Int16Array)||height.length!==cols*rows)throw Error('Terrain heights are one int16 per cell.');
+  if(!(cellM>0&&cellM<=1000))throw Error(t('A terrain cell is 0-1,000 metres.'));
+  if(!Number.isInteger(cols)||!Number.isInteger(rows)||cols<1||rows<1||cols>MAX_CELLS||rows>MAX_CELLS)throw Error(t('A terrain grid is 1 to 8,192 cells a side.'));
+  if(!(height instanceof Int16Array)||height.length!==cols*rows)throw Error(t('Terrain heights are one int16 per cell.'));
   this.cellM=cellM;this.cols=cols;this.rows=rows;this.origin=[origin[0],origin[1]];this.height=height;
   this.water=water.map(cleanWaterBody);
   this.cliffs=cliffs.map(line=>line.map(p=>[p[0],p[1]]));
@@ -430,7 +431,7 @@ export function fieldToDocument(field){
 }
 export function fieldFromDocument(meta,heightBytes,water){
  const bytes=heightBytes instanceof Uint8Array?heightBytes.slice():new Uint8Array(heightBytes);
- if(bytes.length!==meta.cols*meta.rows*2)throw Error('The terrain heights do not match the grid.');
+ if(bytes.length!==meta.cols*meta.rows*2)throw Error(t('The terrain heights do not match the grid.'));
  return new TerrainField({cellM:meta.cell_m,cols:meta.cols,rows:meta.rows,origin:meta.origin,height:new Int16Array(bytes.buffer),
   water:water?.bodies||[],cliffs:water?.cliffs||[],provenance:meta.provenance||[]});
 }
