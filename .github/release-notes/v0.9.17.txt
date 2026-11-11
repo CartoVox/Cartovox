@@ -402,6 +402,11 @@ This note grows as the work lands.
   lets the brush trail the pointer on a short leash, so a shaky mouse still
   paints a smooth coast or ridge. The stroke still ends exactly where you
   let go.
+- Story pins and child-map pins can wear one of 42 new pin icons (castle,
+  tower, skull, crossed swords, tavern, temple, ship, cave, star, question
+  mark and more) in a colour you pick: choose it when adding a story pin, or
+  change it any time from the pin's panel or the child map's pin list,
+  without a rebuild.
 
 ## Render Studio
 
@@ -865,6 +870,31 @@ This note grows as the work lands.
 - On a region map with High or Ultra detail built, reading a cell, exporting
   a large map and the world-map-style views now use that finer detail where
   it is built, so what you read and export matches what you see.
+- Measure distance has a Profile: pick a finished measurement to see the
+  ground along it as a cross-section, with its length, climb and descent,
+  highest ground, steepest grade, every river it crosses and the rock and
+  bedrock beneath, at a vertical exaggeration you choose. The chart
+  downloads as SVG, PNG or PDF.
+- Measure distance can show what a watchtower sees: give a tower height and
+  the World map shades the ground in view from the measurement's first
+  point, over the planet's own curve, with the bending of light by the air
+  as an option.
+- Measure distance checks beacon chains: a tower on each point of a
+  measurement either sees the next (a green link) or not (a red link,
+  crossed where the ground blocks it), and a blocked link marks a relay site
+  that sees both towers.
+- The landmarks overlay offers three new layers proposed from your world:
+  Roadside sites (waystations a day's travel apart on lonely roads, bridges,
+  fords and ferries where roads meet rivers, lighthouses beside ports,
+  watchtowers at passes and borders), Mines (the worked deposits) and
+  Battlefields (campaign battles shown to players and the Chronicle's wars).
+  Each takes its name from the nearest town and has its own icon; Keep as a
+  story pin makes any of them yours.
+- Saved views can become a World tour: put views in order with captions,
+  notes and how long to stay, then play it over the map full screen (arrow
+  keys, space bar or a game controller step through it) or download it as a
+  single offline web page. The players' copy leaves out stops and notes
+  marked for the game master.
 
 ## Writing, lore and history
 
