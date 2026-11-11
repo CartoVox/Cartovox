@@ -382,7 +382,10 @@
             }),
           });
           if (!res.ok) return;
-          const data = await res.json();
+          // The help's sentences come with their messages (world/ui_text.py):
+          // said here in the interface language, English when it is English.
+          const answer = await res.json();
+          const data = globalThis.AtlasInterfaceLanguage?.sayAll?.(answer) ?? answer;
           const byField = {};
           (data.groups || []).forEach(group => {
             (group.fields || []).forEach(field => {

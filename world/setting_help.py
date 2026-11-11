@@ -37,6 +37,7 @@ import re
 from dataclasses import fields as dataclass_fields
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from world.ui_text import Text
 from world.config import (CONFIG, CONFIG_SCHEMA_VERSION, LIMITS,
                           SETTING_CHOICES, PlanetConfig, _HIDDEN_IN_STUDIO,
                           config_schema)
@@ -1047,23 +1048,23 @@ def warnings_for(field: str, values: Optional[Mapping[str, Any]] = None
             if values is not None and gate in values and not _truthy(values[gate]):
                 out.append({
                     "kind": "ignored",
-                    "text": f"Ignored right now: {gate_help} is off.",
+                    "text": Text("Ignored right now: {setting} is off.", setting=gate_help),
                 })
             else:
                 out.append({
                     "kind": "gated",
-                    "text": f"Only used when {gate_help} is on.",
+                    "text": Text("Only used when {setting} is on.", setting=gate_help),
                 })
 
     if field in READ_EITHER_WAY:
         out.append({"kind": "either", "text": READ_EITHER_WAY[field][2]})
 
     if field in GATES:
+        count = len(GATES[field])
         out.append({
             "kind": "gate",
-            "text": "Turning this off makes "
-                    f"{len(GATES[field])} other setting"
-                    f"{'' if len(GATES[field]) == 1 else 's'} do nothing.",
+            "text": Text("Turning this off makes 1 other setting do nothing.") if count == 1
+            else Text("Turning this off makes {count} other settings do nothing.", count=count),
         })
 
     if field in EXPENSIVE:
@@ -2989,6 +2990,41 @@ QUESTIONS: Tuple[Dict[str, Any], ...] = (
 )
 
 
+def _said(text: Any) -> Any:
+    """The sheet's English as a message the client says in the reader's
+    language (world/ui_text.py): the same string, remembering its key."""
+    if isinstance(text, str) and text.strip() and not isinstance(text, Text):
+        return Text(text)
+    return text
+
+
+def _worded(unit: Any) -> bool:
+    """Whether a unit's label is words (days, solar masses) rather than a
+    symbol every language writes the same (km, °C, AU, bar, ppt)."""
+    return isinstance(unit, str) and unit not in ("bar", "ppt") and bool(re.search(r"[a-z]{3,}", unit))
+
+
+def _said_record(record: Dict[str, Any]) -> Dict[str, Any]:
+    """One field's help with every sentence the sheet shows as a message:
+    its name, hover line, definition, unit, cost, warnings, the systems it
+    reaches and why it works with others. Ids, keywords and numbers stay."""
+    for name in ("label", "hint", "definition"):
+        record[name] = _said(record.get(name))
+    record["affects"] = [dict(row, name=_said(row["name"]), detail=_said(row["detail"]))
+                         for row in record.get("affects", [])]
+    record["does_not_affect"] = [dict(row, name=_said(row["name"]))
+                                 for row in record.get("does_not_affect", [])]
+    cost = record.get("cost")
+    if isinstance(cost, Mapping):
+        record["cost"] = dict(cost, label=_said(cost.get("label")), detail=_said(cost.get("detail")))
+    unit = record.get("unit")
+    if isinstance(unit, Mapping) and _worded(unit.get("label")):
+        record["unit"] = dict(unit, label=_said(unit.get("label")))
+    record["warnings"] = [dict(row, text=_said(row["text"])) for row in record.get("warnings", [])]
+    record["related"] = [dict(row, reason=_said(row["reason"])) for row in record.get("related", [])]
+    return record
+
+
 def describe(preset_config: Optional[PlanetConfig] = None,
              values: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Help for every setting the studio exposes, grouped as the sheet is.
@@ -3010,21 +3046,21 @@ def describe(preset_config: Optional[PlanetConfig] = None,
                 name, field["value"],
                 None if values is None else values.get(name))
             record.update(contracts[name])
-            entries.append(record)
-        groups.append({"id": group["id"], "name": group["name"],
+            entries.append(_said_record(record))
+        groups.append({"id": group["id"], "name": _said(group["name"]),
                        "fields": entries})
     return {
         "schema_version": SCHEMA_VERSION,
         "groups": groups,
-        "systems": [dict(s) for s in SYSTEMS],
-        "costs": [dict(COSTS[k]) for k in
-                  ("deep", "late", "presentation", "tooling", "none")],
+        "systems": [dict(s, name=_said(s["name"]), detail=_said(s["detail"])) for s in SYSTEMS],
+        "costs": [dict(COSTS[k], label=_said(COSTS[k]["label"]), detail=_said(COSTS[k]["detail"]))
+                  for k in ("deep", "late", "presentation", "tooling", "none")],
         "inert": list(inert_fields()),
-        "questions": [{"id": row["id"], "question": row["question"],
+        "questions": [{"id": row["id"], "question": _said(row["question"]),
                        "fields": list(row["fields"])} for row in QUESTIONS],
-        "note": "Which systems a setting reaches is measured by reading the "
-                "source of every pipeline module, not written down by hand, "
-                "so it cannot drift away from the code.",
+        "note": Text("Which systems a setting reaches is measured by reading the "
+                     "source of every pipeline module, not written down by hand, "
+                     "so it cannot drift away from the code."),
     }
 
 

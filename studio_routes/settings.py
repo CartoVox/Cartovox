@@ -13,6 +13,7 @@ from typing import Any
 from world.config import CONFIG, config_schema
 from world.presets import get_preset_config
 from world.setting_help import describe as describe_settings
+from world.ui_text import sidecars
 from world.setting_preview import MAP_FIELDS, preview as preview_setting, previewable
 
 from studio_routes.parsers import (
@@ -92,7 +93,9 @@ def _settings_help_payload(preset: str | None, *,
     payload["preset"] = preset or "balanced"
     payload["previewable"] = previewable()
     payload["map_previewable"] = list(MAP_FIELDS)
-    return JsonResponse(payload)
+    # Each sentence the sheet shows rides with its message, so the sheet
+    # reads in the interface language (web/advanced-settings.js sayAll).
+    return JsonResponse(sidecars(payload))
 
 
 def get_settings_help(query: QueryParams) -> JsonResponse:
