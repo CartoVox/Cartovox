@@ -1886,6 +1886,77 @@ HYPSOMETRIC_SHORE = 0.505
 HYPSOMETRIC_FOOTHILLS = 0.64
 
 
+#: A picture painted in at most this many flat colours is read as that
+#: palette, its in-between shades as the blend of two of them.
+FEW_COLOURS = 8
+#: The least share of the pixels a flat colour holds; anything rarer is an
+#: edge shade, or the picture is not flat.
+FEW_COLOUR_MIN_SHARE = 0.002
+#: How near (0..1 RGB distance) an edge shade lies to the blend of two flat
+#: colours, and the share of all pixels that must be flat or such a blend.
+BLEND_TOLERANCE = 0.06
+FLAT_SHARE = 0.995
+
+
+def _blend_gap(colours: np.ndarray, palette: np.ndarray) -> np.ndarray:
+    """Each colour's distance to the nearest blend of two palette colours
+    (or to one of them)."""
+    nearest = np.full(colours.shape[0], np.inf)
+    for a in range(palette.shape[0]):
+        for b in range(a, palette.shape[0]):
+            start, span = palette[a], palette[b] - palette[a]
+            length = float(span @ span)
+            along = (np.clip(((colours - start) @ span) / length, 0.0, 1.0)
+                     if length > 0 else np.zeros(colours.shape[0]))
+            gap = np.linalg.norm(colours - (start + along[:, None] * span), axis=1)
+            nearest = np.minimum(nearest, gap)
+    return nearest
+
+
+def _flat_palette(rgb: np.ndarray) -> Optional[np.ndarray]:
+    """The few flat colours a mask or paletted map is painted in (0..1), or
+    None for a picture of many colours.
+
+    Resampling blends the edges of such a picture into a run of shades, and
+    counted as colours they made a black-and-white mask read as sixteen,
+    one of them guessed a forest. A flat picture's pixels are each one of a
+    handful of exact colours or a blend of two of them; a painted map's are
+    not."""
+    rgb = np.asarray(rgb)
+    # A large sheet is judged on an even sample of its pixels.
+    step = max(1, int(math.ceil(math.sqrt(rgb.shape[0] * rgb.shape[1] / 4_000_000))))
+    pixels = np.clip(np.rint(np.asarray(rgb[::step, ::step], dtype=float) * 255.0), 0, 255).astype(np.int32)
+    packed = (pixels[..., 0] << 16) | (pixels[..., 1] << 8) | pixels[..., 2]
+    values, counts = np.unique(packed.ravel(), return_counts=True)
+    order = np.argsort(-counts)
+    values, counts = values[order], counts[order]
+    colours = np.stack([(values >> 16) & 255, (values >> 8) & 255, values & 255], axis=1) / 255.0
+    total = max(int(counts.sum()), 1)
+    # The commonest colours are the flat ones, except a shade a long
+    # straight edge repeats, which is a blend of two already found.
+    chosen: List[int] = []
+    for index in np.nonzero(counts >= FEW_COLOUR_MIN_SHARE * total)[0]:
+        if len(chosen) >= 2 and _blend_gap(colours[index:index + 1], colours[chosen])[0] <= BLEND_TOLERANCE:
+            continue
+        chosen.append(int(index))
+        if len(chosen) > FEW_COLOURS:
+            return None
+    if not chosen:
+        return None
+    palette = colours[chosen]
+    rest = np.ones(len(values), dtype=bool)
+    rest[chosen] = False
+    stray = int(counts[rest][_blend_gap(colours[rest], palette) > BLEND_TOLERANCE].sum())
+    return None if stray > (1.0 - FLAT_SHARE) * total else palette
+
+
+def _snap_to_palette(rgb: np.ndarray, palette: np.ndarray) -> np.ndarray:
+    """Every pixel as the nearest of the palette's flat colours."""
+    rgb = np.asarray(rgb, dtype=float)
+    distance = ((rgb[..., None, :] - palette[None, None, :, :]) ** 2).sum(axis=-1)
+    return palette[np.argmin(distance, axis=-1)]
+
+
 def _drawn_symbols(rgb: np.ndarray, land: np.ndarray) -> Optional[Dict[str, Any]]:
     """The pen symbols on the sheet at its working size, or None when none
     gather into a range or a forest."""
@@ -1952,8 +2023,13 @@ def read_map_meaning(cleaned: Mapping[str, Any], land: np.ndarray,
     """
     from . import map_reading
     rgb = cleaned.get("rgb")
+    palette = _flat_palette(rgb) if rgb is not None else None
+    # Two flat colours are land and sea and nothing else: a mark on the
+    # land in the sea's colour is a channel or a scratch, not a tree.
+    two_tone = palette is not None and palette.shape[0] <= 2
     symbols = (_drawn_symbols(rgb, land)
-               if rgb is not None and not drawn and kind in COLOUR_KINDS + ("land-water",)
+               if rgb is not None and not drawn and not two_tone
+               and kind in COLOUR_KINDS + ("land-water",)
                else None)
     if (kind not in COLOUR_KINDS or rgb is None) and symbols is None:
         return {
@@ -1971,6 +2047,9 @@ def read_map_meaning(cleaned: Mapping[str, Any], land: np.ndarray,
         }
     height, width = _reading_shape(np.asarray(land).shape)
     rgb = _resize_rgb(rgb, width, height)
+    if palette is not None:
+        # Resizing blends the flat colours' edges again; read them flat.
+        rgb = _snap_to_palette(rgb, palette)
     land = _resize(np.asarray(land, dtype=float), width, height) >= 0.5
     reading = map_reading.read_classes(rgb, land, legend=legend)
     report = map_reading.json_safe(reading)

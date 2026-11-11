@@ -7,10 +7,12 @@ parchment map (Delta V16 sandbox, Sketch) the imported land's mean rain
 went from 636 mm to 1,049 mm once its one colour was read as plain land.
 """
 
+from pathlib import Path
+
 import numpy as np
 
 from world import map_reading
-from world.import_workshop import read_map_meaning
+from world.import_workshop import inspect, read_map_meaning
 
 WATER = map_reading.CLASS_IDS.index("water")
 PLAIN = map_reading.CLASS_IDS.index("unknown")
@@ -60,3 +62,24 @@ def test_two_covers_are_read_as_before():
     assert reading["readable"] is True and "steers" not in reading
     assert {map_reading.CLASS_IDS.index("forest"), map_reading.CLASS_IDS.index("desert")} \
         <= set(np.unique(reading["_class_index"]).tolist())
+
+
+def test_a_black_and_white_mask_reads_land_and_sea_not_sixteen_shades():
+    # The 1-bit mask from the second fresh-eyes walk: resampled, its edges
+    # were sixteen greys in the legend, and the sea-coloured scratches on
+    # its land were read as tree marks ("Forest 1%").
+    data = (Path(__file__).parent / "fixtures" / "import" / "fragmented-coast.png").read_bytes()
+    reading = inspect(data, "fragmented-coast.png")["reading"]
+    assert reading["clusters"] == [] and reading["classes"] == {}
+
+
+def test_a_flat_colour_sheet_reads_its_colours_not_its_edge_shades():
+    cleaned, land = _sheet((40, 110, 58), (222, 186, 110))
+    # Soften every edge as a resampled picture's are.
+    rgb = cleaned["rgb"]
+    rgb[1:-1, 1:-1] = (rgb[:-2, 1:-1] + rgb[2:, 1:-1] + rgb[1:-1, :-2] + rgb[1:-1, 2:]
+                       + rgb[1:-1, 1:-1]) / 5.0
+    reading = read_map_meaning({"rgb": rgb}, land, "colour-map")
+    on_land = [row for row in reading["clusters"] if row["land_share"] > 0.5]
+    assert len(on_land) == 2
+    assert {row["class"] for row in on_land} == {"forest", "desert"}
