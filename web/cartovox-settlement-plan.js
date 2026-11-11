@@ -45,12 +45,12 @@ function wander(a,b,rng,segments,amplitude,eased=false){
 }
 
 /** An irregular closed ring: the village green, a precinct wall, a ring road. */
-function ringPath(radius,rng,count,wobble){
+function ringPath(radius,rng,count,wobble,jitter=1){
  const pts=[];
  const phase=rng()*TAU;
  for(let i=0;i<count;i++){
   const a=i/count*TAU;
-  const r=radius*(1+wobble*(Det.sin(a*3+phase)*.6+(rng()-.5)));
+  const r=radius*(1+wobble*(Det.sin(a*3+phase)*.6+(rng()-.5)*jitter));
   pts.push([Det.cos(a)*r,Det.sin(a)*r]);
  }
  pts.push(pts[0]);
@@ -212,7 +212,10 @@ export function planSeed(archetype,radius,rng,context={}){
    const r=radius*Det.pow(.97,0)*(k/rings);
    // Where main streets wind across them the rings are drawn with sides of about 20 m,
    // so a street meeting one at its corner does not meet a side at too fine an angle.
-   add2(ringPath(r,rng,context.climb?Math.max(8+k*3,Math.ceil(TAU*r/20)):8+k*3,archetype==='hilltop'?.09:.13),k===rings?3:4,k===rings?5:6,'ring');
+   // Their corners' own jitter is scaled down to match, or the ring came out a saw edge
+   // wherever the hill was too gentle for it to be laid on its contour.
+   const count=context.climb?Math.max(8+k*3,Math.ceil(TAU*r/20)):8+k*3;
+   add2(ringPath(r,rng,count,archetype==='hilltop'?.09:.13,(8+k*3)/count),k===rings?3:4,k===rings?5:6,'ring');
   }
   if(market){
    add2(ringPath(market,rng,8,.06),5,7,'market-ring');
