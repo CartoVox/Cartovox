@@ -28,7 +28,9 @@ MAX_TEMPLATES = 30
 TEMPLATE_SHAPES = ('circle', 'cone', 'line', 'square')
 ID = re.compile(r'[A-Za-z0-9_-]{1,80}')
 MAP_KEY = re.compile(r'[A-Za-z0-9_-]{1,80}@-?\d{1,2}')
-ROLL = re.compile(r'(\d{1,2})?d(\d{1,4})([+-]\d{1,4})?', re.I)
+#: NdS, optionally keeping the highest or lowest K (2d20kh1 is advantage),
+#: plus or minus a modifier.
+ROLL = re.compile(r'(\d{1,2})?d(\d{1,4})(k[hl]\d{1,2})?([+-]\d{1,4})?', re.I)
 ROLL_FIELDS = {'id', 'at', 'expression', 'values', 'modifier', 'total', 'public'}
 #: Wakes the online players' streams (world/tabletop_invite.py) after a save.
 CHANGED = threading.Condition()
@@ -160,7 +162,7 @@ def clean_map(value):
         if not isinstance(row['values'], list) or len(row['values']) != count \
                 or any(type(n) is not int or not 1 <= n <= sides for n in row['values']) \
                 or type(row['modifier']) is not int or row['modifier'] != modifier \
-                or type(row['total']) is not int or row['total'] != sum(row['values']) + modifier:
+                or type(row['total']) is not int or row['total'] != _kept_total(row['values'], row['expression']) + modifier:
             raise ValueError('Invalid tabletop roll results')
         _number(row['at'], 0, 1e12)
     return value
@@ -377,10 +379,20 @@ def dice_spec(expression):
         raise ValueError('Use dice such as d20, 2d6 or 2d6+3')
     match = ROLL.fullmatch(expression.strip())
     if not match: raise ValueError('Use dice such as d20, 2d6 or 2d6+3')
-    count, sides, modifier = int(match[1] or 1), int(match[2]), int(match[3] or 0)
+    count, sides, modifier = int(match[1] or 1), int(match[2]), int(match[4] or 0)
     if not 1 <= count <= 50 or not 2 <= sides <= 1000:
         raise ValueError('Roll 1–50 dice with 2–1,000 sides each')
+    if match[3] and not 1 <= int(match[3][2:]) <= count:
+        raise ValueError('Keep at least one die and no more than you roll')
     return count, sides, modifier
+
+
+def _kept_total(values, expression):
+    """The dice that count: all of them, or the highest or lowest few."""
+    keep = ROLL.fullmatch(expression.strip())[3]
+    if not keep: return sum(values)
+    ordered = sorted(values, reverse=keep[1].lower() == 'h')
+    return sum(ordered[:int(keep[2:])])
 
 
 def _roll(expression, public):
@@ -388,7 +400,7 @@ def _roll(expression, public):
     count, sides, modifier = dice_spec(expression)
     values = [secrets.randbelow(sides) + 1 for _ in range(count)]
     return dict(id=uuid4().hex, at=time.time(), expression=expression.strip().lower(),
-                values=values, modifier=modifier, total=sum(values) + modifier, public=public)
+                values=values, modifier=modifier, total=_kept_total(values, expression) + modifier, public=public)
 
 
 def _fog_change(state, steps):

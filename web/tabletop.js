@@ -260,7 +260,7 @@
       node('tabletop-door-markers').append(el);
     }
   }
-  function rollText(row) {return `${row.by ? row.by + ' · ' : ''}${row.expression}: ${row.values.join(' + ')}${row.modifier ? (row.modifier > 0 ? ' + ' : ' − ') + Math.abs(row.modifier) : ''} = ${row.total}`;}
+  function rollText(row) {return `${row.by ? row.by + ' · ' : ''}${row.expression}: ${row.values.join(/k[hl]/.test(row.expression) ? ', ' : ' + ')}${row.modifier ? (row.modifier > 0 ? ' + ' : ' − ') + Math.abs(row.modifier) : ''} = ${row.total}`;}
   function drawLists() {
     if (player || !data) return;
     node('tabletop-token-list').replaceChildren();

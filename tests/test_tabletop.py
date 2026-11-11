@@ -111,7 +111,7 @@ def test_table_can_choose_a_floor_without_editing_the_map(library):
     assert docs.read_document(scenes.resolve(identifier), 'composition') == original
 
 
-@pytest.mark.parametrize('expression', ['__import__("os")', 'd1', '51d20', 'd1001', '2d6+Infinity', '2d6;exit', 3])
+@pytest.mark.parametrize('expression', ['__import__("os")', 'd1', '51d20', 'd1001', '2d6+Infinity', '2d6;exit', 3, '2d20kh3', '2d20kh0'])
 def test_rolls_accept_only_bounded_dice_not_code(library, expression):
     identifier = scenes.create('Dice')['id']
     with pytest.raises(ValueError): act(identifier, 'roll', expression=expression)
@@ -256,3 +256,16 @@ def test_areas_are_placed_shown_to_players_and_removed(library):
         del state['templates']
     (folder / table.FILENAME).write_text(json.dumps(saved))
     assert table.read(identifier)['state']['templates'] == []
+
+
+def test_advantage_keeps_the_higher_die_and_disadvantage_the_lower(library, monkeypatch):
+    faces = iter([3, 16, 3, 16])  # randbelow answers: the dice show 4 and 17
+    monkeypatch.setattr(table.secrets, 'randbelow', lambda sides: next(faces))
+    identifier = scenes.create('Dice')['id']
+    high = act(identifier, 'roll', expression='2d20kh1+2')['state']['log'][-1]
+    low = act(identifier, 'roll', expression='2d20KL1')['state']['log'][-1]
+    assert (high['values'], high['total']) == ([4, 17], 19)
+    assert (low['values'], low['total']) == ([4, 17], 4)
+    state = table.read(identifier)['state']
+    state['log'][-1]['total'] = 21  # the sum of both dice is not a kept total
+    with pytest.raises(ValueError): act(identifier, 'restore', state=state)
