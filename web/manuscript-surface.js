@@ -11,10 +11,11 @@
   const text = isNode ? require('./manuscript-text.js') : root.AtlasManuscriptText;
   const design = isNode ? require('./manuscript-design.js') : root.AtlasManuscriptDesign;
   const prose = isNode ? require('./prose-analysis.js') : root.AtlasProseAnalysis;
-  const api = factory(text, design, prose);
+  const suggest = isNode ? require('./manuscript-suggest.js') : root.AtlasManuscriptSuggest;
+  const api = factory(text, design, prose, suggest);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.AtlasManuscriptSurface = api;
-}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptSurfaceModule(Text, Design, Prose) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptSurfaceModule(Text, Design, Prose, Suggest) {
   'use strict';
 
   const { chapterOutline, linkQueryBefore, filterLinkTargets, linkTargetName, isFigurePath, figureSrc, LEAF,
@@ -674,6 +675,10 @@
         },
         dispatchTransaction(tr) {
           const previous = editorView.state;
+          // Suggest mode keeps the edit as a tracked insertion or deletion
+          // (manuscript-suggest.js). Not mid-composition: an input method's
+          // half-typed word is left to settle as it is.
+          if (view.suggesting && Suggest && !editorView.composing) tr = Suggest.track(kit, tr, previous);
           const next = previous.apply(tr);
           editorView.updateState(next);
           if (tr.docChanged) {
@@ -685,6 +690,7 @@
             pane.text = text;
             handleTextChange(text, pane);
             keepCaretMidScreen();
+            hub.scheduleSuggestBar?.();
           }
           // The caret the tools follow and the `[[` menu are the active
           // pane's; a drop into the other pane changes its text before the
@@ -988,6 +994,31 @@
           editorView.focus();
           return true;
         },
+        /* Suggestions: the one at the caret or the next (step 1) or
+           previous (-1), selected; and accepting or rejecting it, or all. */
+        selectSuggestion(step = 1) {
+          if (!Suggest) return null;
+          const { from, to } = editorView.state.selection;
+          const row = Suggest.near(editorView.state.doc, step < 0 ? from : step > 0 ? to : from, step);
+          if (!row) return null;
+          editorView.dispatch(editorView.state.tr.setSelection(
+            kit.TextSelection.create(editorView.state.doc, row.from, row.to)).scrollIntoView());
+          editorView.focus();
+          return row;
+        },
+        resolveSuggestion(accept, all = false) {
+          if (!Suggest) return false;
+          const state = editorView.state;
+          const row = all ? null : Suggest.near(state.doc, state.selection.from, 0);
+          if (!all && !row) return false;
+          const tr = Suggest.resolve(state, row ? [row.id] : null, accept);
+          if (!tr.docChanged) return false;
+          editorView.dispatch(tr.scrollIntoView());
+          // On to the next one, so a run of suggestions is gone through in order.
+          if (!all) this.selectSuggestion(0);
+          editorView.focus();
+          return true;
+        },
         goToHeading(index) {
           const positions = [];
           editorView.state.doc.descendants((node, pos) => {
@@ -1037,6 +1068,7 @@
               if (dispatch) dispatch(editorState.tr.insertText('[['));
               return true;
             },
+            suggest: () => { hub.toggleSuggesting?.(); return true; },
           };
           if (name.startsWith('align-') || name === 'indent' || name === 'outdent' || name.startsWith('style-')) {
             const { from, to } = editorView.state.selection;
@@ -1107,6 +1139,7 @@
       if (pane.text === pane.slot.text) return;
       pane.text = pane.slot.text;
       pane.surface.setText(pane.slot.text);
+      scheduleSuggestBar();
     }
 
     /* A chapter opens at its first line. The pane is one scrolling box for
@@ -1369,6 +1402,45 @@
     }
 
     /* Both panes: a lens switched on or off shows in the chapter beside too. */
+    /* Suggest mode is the author's, for every pane, and lasts until they
+       turn it off; it is not saved. The bar under the strip counts the
+       chapter's suggestions (from its Markdown, no pass over the page) and
+       goes through them. */
+    let suggestTimer = null;
+    function toggleSuggesting(flag = !view.suggesting) {
+      view.suggesting = Boolean(flag);
+      renderSuggestBar();
+      editor.surface?.focus?.();
+    }
+    function scheduleSuggestBar() {
+      if (suggestTimer) return;
+      suggestTimer = schedule(() => { suggestTimer = null; renderSuggestBar(); }, 250);
+    }
+    function renderSuggestBar() {
+      const bar = el('manuscript-suggest-bar');
+      const toggle = document.querySelector?.('[data-format="suggest"]');
+      if (toggle) {
+        toggle.setAttribute?.('aria-pressed', view.suggesting ? 'true' : 'false');
+        toggle.classList?.toggle?.('active', Boolean(view.suggesting));
+      }
+      if (!bar) return;
+      const surface = editor.surface;
+      const count = Suggest && surface?.kind === 'prosemirror' && view.chapter ? Suggest.count(surface.getText()) : 0;
+      bar.classList?.toggle?.('hidden', !(surface?.kind === 'prosemirror' && view.chapter && (view.suggesting || count)));
+      const say = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+      const label = el('manuscript-suggest-count');
+      if (label) {
+        label.textContent = count === 0
+          ? say(view.suggesting ? 'Suggesting: your edits are marked for review.' : 'No suggestions.')
+          : say(count === 1 ? '1 suggestion' : '{count} suggestions', { count });
+      }
+      for (const id of ['manuscript-suggest-prev', 'manuscript-suggest-next', 'manuscript-suggest-accept',
+        'manuscript-suggest-reject', 'manuscript-suggest-accept-all', 'manuscript-suggest-reject-all']) {
+        if (el(id)) el(id).disabled = !count || Boolean(view.conflict);
+      }
+    }
+
     function refreshLenses() {
       for (const pane of allPanes()) pane.surface?.refreshLenses?.();
     }
@@ -1394,6 +1466,25 @@
         // Keep the selection in the editor while a toolbar button is pressed.
         if (event?.target?.closest?.('[data-format]')) event.preventDefault?.();
       });
+      /* The review bar acts on the active pane's chapter. Its buttons keep
+         the editor's selection while pressed, as the strip's do. */
+      const review = {
+        'manuscript-suggest-prev': surface => surface.selectSuggestion(-1),
+        'manuscript-suggest-next': surface => surface.selectSuggestion(1),
+        'manuscript-suggest-accept': surface => surface.resolveSuggestion(true),
+        'manuscript-suggest-reject': surface => surface.resolveSuggestion(false),
+        'manuscript-suggest-accept-all': surface => surface.resolveSuggestion(true, true),
+        'manuscript-suggest-reject-all': surface => surface.resolveSuggestion(false, true),
+      };
+      for (const [id, run] of Object.entries(review)) {
+        listen(el(id), 'mousedown', event => event.preventDefault());
+        listen(el(id), 'click', () => {
+          const surface = editor.surface;
+          if (surface?.kind !== 'prosemirror' || !surface.selectSuggestion || view.conflict) return;
+          run(surface);
+          renderSuggestBar();
+        });
+      }
       listen(el('manuscript-link-edit'), 'mousedown', event => event.preventDefault());
       listen(el('manuscript-link-edit'), 'click', () => openInsertPanel('link'));
       listen(el('manuscript-insert-apply'), 'click', () => applyInsertPanel());
@@ -1417,6 +1508,7 @@
     }
 
     function dispose() {
+      if (suggestTimer) { cancel(suggestTimer); suggestTimer = null; }
       for (const pane of allPanes()) {
         if (pane.surface) { pane.surface.destroy(); pane.surface = null; pane.text = ''; }
       }
@@ -1424,6 +1516,7 @@
 
     const surfaceApi = {
       mountSurface, pushTextToSurface, replaceText, refreshLenses,
+      toggleSuggesting, scheduleSuggestBar, renderSuggestBar,
       scrollEditorToTop,
       openLinkMenu, closeLinkMenu, moveLinkMenu, acceptLinkItem, renderLinkMenu,
       renderFigures, insertFigure, openInsertPanel, applyInsertPanel,

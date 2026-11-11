@@ -38,10 +38,11 @@
     /* The marks that stay on the strip. The rest of the formatting moves
        into the Format menu, in the order it was written. Undo and redo are
        here because they are pressed as often as bold is, and a menu is a
-       poor place for a mistake. */
+       poor place for a mistake; Suggest because whether an edit is a
+       change or a suggestion must be seen at a glance. */
     const KEEP_MARKS = Object.freeze([
       'bold', 'italic', 'heading', 'quote', 'list', 'scene', 'link',
-      'undo', 'redo',
+      'suggest', 'undo', 'redo',
     ]);
     /* Book tools: ways of looking at the whole book, and of getting it
        out. They belong above the page they act on, not in the column. */

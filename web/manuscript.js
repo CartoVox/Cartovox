@@ -136,6 +136,8 @@
       checksShowLow: false,
       checksUndo: null,
       reading: false,
+      // Suggest mode (manuscript-suggest.js): edits are kept as tracked changes.
+      suggesting: false,
       sessionStartWords: 0,
       zoom: 100,
       detailsSaving: false,
@@ -704,6 +706,7 @@
       binder.renderTrash();
       panels.renderSide();
       surface.renderLinkMenu();
+      surface.renderSuggestBar();
       brew.renderBrew();
     }
 

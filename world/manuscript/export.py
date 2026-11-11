@@ -29,6 +29,7 @@ from ..writing_interchange import INLINE_MARKDOWN_RE, inline_markdown
 from .figures import figure_file, figure_options, is_figure_path
 from .book_language import book_language, book_parts, chapter_heading, copyright_text, words
 from . import storage
+from .suggestions import as_written
 from .storage import _book_dir, _inside, _load_manifest, _novels_root
 
 
@@ -95,7 +96,8 @@ def _book_pages(book_dir: str, manifest: dict[str, Any]) -> list[dict[str, Any]]
     parts = book_parts(manifest["chapters"], book_language(manifest["style"]))
     for index, row in enumerate(manifest["chapters"], 1):
         path = os.path.join(book_dir, row["file"] + ".md")
-        text = storage._read_text(path)
+        # Pending suggestions are proposals: an export is the text as written.
+        text = as_written(storage._read_text(path))
         title = row["title"]
         if manifest["style"].get("chapter_numbers"):
             title = chapter_heading(title, index, book_language(manifest["style"]))

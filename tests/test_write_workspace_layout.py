@@ -116,14 +116,14 @@ def test_the_toolbar_fits_one_line_on_desktop(page):
 
 
 def test_the_marks_a_writer_uses_stay_out_of_the_menu(page):
-    # Nine marks and the More menu, and every one of them still inside the
-    # container whose delegated listener runs the command.
+    # Nine marks, the Suggest switch and the More menu, and every one of them
+    # still inside the container whose delegated listener runs the command.
     marks = page.locator("#manuscript-format > *")
-    assert marks.count() == 10
+    assert marks.count() == 11
     assert page.locator("#write-more").evaluate(
         "el => el.parentElement.id") == "manuscript-format"
     for name in ("bold", "italic", "heading", "quote", "list", "scene", "link",
-                 "undo", "redo"):
+                 "suggest", "undo", "redo"):
         assert page.locator(
             f'#manuscript-format > [data-format="{name}"]').count() == 1, name
     # The rest of the formatting is one popover away in Format, not gone.

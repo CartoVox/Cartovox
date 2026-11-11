@@ -7,10 +7,11 @@
 (function attachAtlasManuscriptRead(root, factory) {
   const text = typeof module === 'object' && module.exports ? require('./manuscript-text.js') : root.AtlasManuscriptText;
   const design = typeof module === 'object' && module.exports ? require('./manuscript-design.js') : root.AtlasManuscriptDesign;
-  const api = factory(text, design);
+  const suggest = typeof module === 'object' && module.exports ? require('./manuscript-suggest.js') : root.AtlasManuscriptSuggest;
+  const api = factory(text, design, suggest);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.AtlasManuscriptRead = api;
-}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptReadModule(Text, Design) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptReadModule(Text, Design, Suggest) {
   'use strict';
 
   // prose-analysis.js loads with the Write workspace, after this module.
@@ -212,8 +213,44 @@
       return view.readLens;
     }
 
+    /* Pending suggestions (manuscript-suggest.js) read as accepted, or,
+       with Show suggestions, marked as they are in the editor: the marks
+       travel through the Markdown renderer as private characters and are
+       wrapped once it has drawn the page. */
+    const INS_OPEN = '\uE000', INS_CLOSE = '\uE001', DEL_OPEN = '\uE002', DEL_CLOSE = '\uE003';
+    function suggestionText(markdown) {
+      if (!Suggest || !String(markdown).includes('<!-- atlas:')) return markdown;
+      if (!view.readSuggestions) return Suggest.accepted(markdown);
+      return String(markdown)
+        .replace(/<!-- atlas:ins id=[A-Za-z0-9_-]+ -->/g, INS_OPEN).replace(/<!-- \/atlas:ins -->/g, INS_CLOSE)
+        .replace(/<!-- atlas:del id=[A-Za-z0-9_-]+ -->/g, DEL_OPEN).replace(/<!-- \/atlas:del -->/g, DEL_CLOSE);
+    }
+    function wrapSuggestions(container) {
+      if (typeof document.createTreeWalker !== 'function' || !/[\uE000-\uE003]/.test(container.textContent || '')) return;
+      const walker = document.createTreeWalker(container, 4);
+      const nodes = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
+      let mark = '';
+      for (const node of nodes) {
+        if (!/[\uE000-\uE003]/.test(node.data) && !mark) continue;
+        const pieces = document.createDocumentFragment();
+        for (const part of node.data.split(/([\uE000-\uE003])/)) {
+          if (part === INS_OPEN) mark = 'ins';
+          else if (part === DEL_OPEN) mark = 'del';
+          else if (part === INS_CLOSE || part === DEL_CLOSE) mark = '';
+          else if (part && mark) {
+            const wrapper = document.createElement(mark);
+            wrapper.className = `ms-suggest ms-suggest-${mark}`;
+            wrapper.textContent = part;
+            pieces.appendChild(wrapper);
+          } else if (part) pieces.appendChild(document.createTextNode(part));
+        }
+        node.parentNode.replaceChild(pieces, node);
+      }
+    }
+
     function renderChapterBody(markdown) {
-      const { text: embedded, figures } = figureEmbeds(markdown);
+      const { text: embedded, figures } = figureEmbeds(suggestionText(markdown));
       const text = embedded.replace(/<!-- \/?atlas:note(?: id=[A-Za-z0-9_-]+)? -->/g, '')
         .replace(/^<!-- atlas:layout align=(left|center|right|justify|inherit) indent=([0-4])(?: style=([a-z]+))? -->$/gm,
         (_, align, indent, style) => `\n\n%%ATLASLAY:${align}:${indent}:${style || ''}%%\n\n`)
@@ -230,6 +267,7 @@
           container.appendChild(p);
         }
       }
+      wrapSuggestions(container);
       const body = document.createElement('div');
       body.className = 'manuscript-page-body';
       const blocks = blockElements(container, text, figures);
@@ -397,7 +435,7 @@
     /* The system's voices, those that speak the book's language first. */
     function renderVoices() {
       const select = el(ids.readVoice);
-      if (!select || typeof document.createElement !== 'function') return;
+      if (!select || typeof select.replaceChildren !== 'function' || typeof document.createElement !== 'function') return;
       const lang = String(bookLanguage(currentStyle(), globalThis.__atlasInterfaceLanguage?.language?.()) || '').split('-')[0].toLowerCase();
       const speaks = voice => String(voice.lang || '').toLowerCase().startsWith(lang);
       const rows = voices().sort((a, b) => Number(speaks(b)) - Number(speaks(a)) || String(a.name).localeCompare(String(b.name)));
@@ -431,6 +469,15 @@
         .filter(node => (node.tagName !== 'LI' || !node.querySelector('p')) && node.getClientRects().length);
     }
 
+    /* A paragraph's words as they would read accepted: struck text is not
+       read, even while Read shows it. */
+    function spokenText(block) {
+      if (!block.querySelector?.('del.ms-suggest-del')) return String(block.textContent || '');
+      const copy = block.cloneNode(true);
+      for (const struck of copy.querySelectorAll('del.ms-suggest-del')) struck.remove();
+      return String(copy.textContent || '');
+    }
+
     function renderAloud() {
       const button = el(ids.readAloud);
       if (!button) return;
@@ -453,7 +500,7 @@
       run.block?.classList?.remove('ms-speaking');
       let words = '';
       while (run.index < run.blocks.length && !words) {
-        words = String(run.blocks[run.index].textContent || '').replace(/\s+/g, ' ').trim();
+        words = spokenText(run.blocks[run.index]).replace(/\s+/g, ' ').trim();
         if (!words) run.index += 1;
       }
       if (!words) { stopAloud(); return; }
@@ -578,7 +625,11 @@
       if (glossary) pagesHost.appendChild(matterPage('glossary', 'Glossary', glossary, say));
       for (const [key, heading] of matterText(style, 'back', say)) pagesHost.appendChild(matterPage(key, heading, matterPageText(style, key, say), say));
       if (printButton) printButton.disabled = false;
-      if (info) info.textContent = `${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${formatWords(texts.reduce((sum, text) => sum + wordCount(text), 0))} · Print: ${size.label}`;
+      const reading = Suggest ? texts.map(Suggest.accepted) : texts;
+      const pending = Suggest ? texts.reduce((sum, text) => sum + Suggest.count(text), 0) : 0;
+      const toggle = el(ids.readSuggestions)?.closest?.('label');
+      if (toggle) toggle.hidden = !pending;
+      if (info) info.textContent = `${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${formatWords(reading.reduce((sum, text) => sum + wordCount(text), 0))} · Print: ${size.label}`;
       return true;
     }
 
@@ -674,6 +725,10 @@
       listen(el(ids.readPrint), 'click', () => { printBook(); });
       listen(el(ids.readDevice), 'change', event => { setReadDevice(event?.target?.value); });
       listen(el(ids.readLens), 'change', event => { setReadLens(event?.target?.value); });
+      listen(el(ids.readSuggestions), 'change', event => {
+        view.readSuggestions = Boolean(event?.target?.checked);
+        if (view.reading) buildReadView();
+      });
       // A computer without a voice has no Read aloud, nor a voice to choose.
       if (el(ids.readAloud) && !speech()) el(ids.readAloud).hidden = true;
       for (const id of [ids.readVoice, ids.readRate]) {

@@ -7432,8 +7432,18 @@
                   <option value="" data-i18n="Insert map">Insert map</option>
                 </select>
                 <span class="manuscript-format-gap"></span>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="suggest" aria-pressed="false" title="Suggest: what you type and delete is kept as a suggestion to accept or reject" data-i18n="Suggest" data-i18n-attrs="title">Suggest</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="undo" title="Undo (Ctrl/Cmd+Z)" data-i18n="Undo" data-i18n-attrs="title">Undo</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="redo" title="Redo (Ctrl/Cmd+Shift+Z)" data-i18n="Redo" data-i18n-attrs="title">Redo</button>
+              </div>
+              <div class="manuscript-suggest-bar hidden" id="manuscript-suggest-bar" role="group" aria-label="Suggestions" data-i18n-attrs="aria-label">
+                <span class="manuscript-suggest-count" id="manuscript-suggest-count" role="status" aria-live="polite"></span>
+                <button type="button" id="manuscript-suggest-prev" class="btn btn-ghost btn-sm" data-i18n="Previous">Previous</button>
+                <button type="button" id="manuscript-suggest-next" class="btn btn-ghost btn-sm" data-i18n="Next">Next</button>
+                <button type="button" id="manuscript-suggest-accept" class="btn btn-ghost btn-sm" title="Keep this suggestion: an insertion stays, a deletion goes" data-i18n="Accept" data-i18n-attrs="title">Accept</button>
+                <button type="button" id="manuscript-suggest-reject" class="btn btn-ghost btn-sm" title="Undo this suggestion: an insertion goes, a deletion stays" data-i18n="Reject" data-i18n-attrs="title">Reject</button>
+                <button type="button" id="manuscript-suggest-accept-all" class="btn btn-ghost btn-sm" data-i18n="Accept all">Accept all</button>
+                <button type="button" id="manuscript-suggest-reject-all" class="btn btn-ghost btn-sm" data-i18n="Reject all">Reject all</button>
               </div>
               <aside class="manuscript-conflict hidden" id="manuscript-conflict" role="alert">
                 <strong data-i18n="This chapter changed since you opened it.">This chapter changed since you opened it.</strong>
@@ -7961,6 +7971,7 @@
                       <option value="dialogue" data-i18n="Dialogue only">Dialogue only</option>
                       <option value="narration" data-i18n="Narration only">Narration only</option>
                     </select></label>
+                  <label class="manuscript-read-device" hidden title="Read shows the book as it would be with every suggestion accepted; tick to see the suggestions marked instead" data-i18n-attrs="title"><input type="checkbox" id="manuscript-read-suggestions"> <span data-i18n="Show suggestions">Show suggestions</span></label>
                   <button type="button" id="manuscript-read-aloud" class="btn btn-ghost btn-sm" aria-pressed="false" title="Hear the book read in your computer’s voice from the first paragraph on screen, to catch what the eye skims over. While it reads, click a paragraph to go on from there" data-i18n="Read aloud" data-i18n-attrs="title">Read aloud</button>
                   <label class="manuscript-read-device"><span data-i18n="Voice">Voice</span>
                     <select id="manuscript-read-voice" title="The voice that reads the book aloud; Book language picks one that speaks it" data-i18n-attrs="title">
@@ -10555,6 +10566,7 @@
   <script src="manuscript-text.js" defer></script>
   <script src="manuscript-store.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-undo.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
+  <script src="manuscript-suggest.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-surface.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-binder.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-world.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>

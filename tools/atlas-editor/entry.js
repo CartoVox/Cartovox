@@ -156,7 +156,24 @@ const marksWithNote = markdownSchema.spec.marks.addToEnd('note', {
   parseDOM: [{ tag: 'span[data-note-id]', getAttrs: dom => ({ id: dom.getAttribute('data-note-id') || '' }) }],
   toDOM: mark => ['span', { class: 'manuscript-note', 'data-note-id': mark.attrs.id }, 0],
 });
-export const schema = new Schema({ nodes: layoutNodes, marks: marksWithNote });
+// Suggestions (tracked changes): `<!-- atlas:ins id=s1 -->…<!-- /atlas:ins -->`
+// is proposed text, `<!-- atlas:del id=s2 -->…<!-- /atlas:del -->` text proposed
+// for removal. They are the outermost marks, so an accepted or rejected
+// suggestion never leaves an emphasis marker behind, and they keep their
+// own edge spaces: a space is part of what was typed or struck.
+function suggestionSpec(name, tag) {
+  return {
+    attrs: { id: { default: '' } },
+    inclusive: false,
+    excludes: 'suggest_ins suggest_del',
+    parseDOM: [{ tag: `${tag}[data-suggestion]`, getAttrs: dom => ({ id: dom.getAttribute('data-suggestion') || '' }) }],
+    toDOM: mark => [tag, { class: `ms-suggest ms-suggest-${name}`, 'data-suggestion': mark.attrs.id }, 0],
+  };
+}
+const marksWithSuggestions = marksWithNote
+  .addToStart('suggest_del', suggestionSpec('del', 'del'))
+  .addToStart('suggest_ins', suggestionSpec('ins', 'ins'));
+export const schema = new Schema({ nodes: layoutNodes, marks: marksWithSuggestions });
 
 // ---------------------------------------------------------------------
 // Markdown parsing: a markdown-it inline rule for [[...]]
@@ -238,6 +255,29 @@ function noteRule(state, silent) {
   }
   return false;
 }
+const SUGGESTION_OPEN_RE = /^<!-- atlas:(ins|del) id=([A-Za-z0-9_-]{1,40}) -->/;
+const SUGGESTION_CLOSE_RE = /^<!-- \/atlas:(ins|del) -->/;
+function suggestionRule(state, silent) {
+  if (state.src.charCodeAt(state.pos) !== 0x3C /* < */) return false;
+  const rest = state.src.slice(state.pos);
+  const open = SUGGESTION_OPEN_RE.exec(rest);
+  if (open) {
+    if (!silent) {
+      const token = state.push(`atlas_${open[1]}_open`, open[1], 1);
+      token.meta = { id: open[2] };
+    }
+    state.pos += open[0].length;
+    return true;
+  }
+  const close = SUGGESTION_CLOSE_RE.exec(rest);
+  if (close) {
+    if (!silent) state.push(`atlas_${close[1]}_close`, close[1], -1);
+    state.pos += close[0].length;
+    return true;
+  }
+  return false;
+}
+markdownIt.inline.ruler.before('link', 'atlas_suggestion', suggestionRule);
 markdownIt.inline.ruler.before('link', 'atlas_note', noteRule);
 markdownIt.inline.ruler.before('link', 'atlas_embed', embedRule);
 markdownIt.inline.ruler.before('link', 'wikilink', wikilinkRule);
@@ -253,6 +293,8 @@ export const parser = new MarkdownParser(schema, markdownIt, {
   blockquote: { block: 'blockquote' },
   paragraph: { block: 'paragraph', getAttrs: tok => tok.meta || {} },
   atlas_note: { mark: 'note', getAttrs: tok => ({ id: (tok.meta && tok.meta.id) || '' }) },
+  atlas_ins: { mark: 'suggest_ins', getAttrs: tok => ({ id: (tok.meta && tok.meta.id) || '' }) },
+  atlas_del: { mark: 'suggest_del', getAttrs: tok => ({ id: (tok.meta && tok.meta.id) || '' }) },
   atlas_pagebreak: { node: 'page_break' },
   atlas_scene: { node: 'scene_break', getAttrs: tok => ({ id: tok.meta.id }) },
   list_item: { block: 'list_item' },
@@ -304,6 +346,16 @@ export const serializer = new MarkdownSerializer({
     close: '<!-- /atlas:note -->',
     mixable: true, expelEnclosingWhitespace: true,
   },
+  suggest_ins: {
+    open: (_state, mark) => `<!-- atlas:ins id=${mark.attrs.id} -->`,
+    close: '<!-- /atlas:ins -->',
+    mixable: true,
+  },
+  suggest_del: {
+    open: (_state, mark) => `<!-- atlas:del id=${mark.attrs.id} -->`,
+    close: '<!-- /atlas:del -->',
+    mixable: true,
+  },
 });
 
 export function parseMarkdown(markdown) {
@@ -330,7 +382,11 @@ export function noteMark(id) {
   return schema.marks.note.create({ id: String(id || '') });
 }
 
-export const VERSION = 4;
+export function suggestionMark(kind, id) {
+  return schema.marks[kind === 'del' ? 'suggest_del' : 'suggest_ins'].create({ id: String(id || '') });
+}
+
+export const VERSION = 5;
 
 export {
   MarkdownIt, Schema, Node, Fragment, Slice, DOMParser, DOMSerializer,
