@@ -892,6 +892,12 @@ This note grows as the work lands.
 - A Render Studio bundle with map furniture up to 8K wide now also includes
   sheet.pdf, a print-ready PDF of the whole sheet: the map at 300 dpi with
   the furniture drawn over it as sharp vectors and selectable text.
+- The tilted view's Daylight, Dusk and Parchment skies now fill a proper
+  band of sky above the land, and the far ground fades into the horizon the
+  way it does in the 3D view, so the view ends in a horizon rather than a
+  hard edge. Clear (transparent) is still the default.
+- The 3D view's sky and distance haze now use the standard 3D engine
+  features rather than a stand-in. They look the same.
 
 ## Maps and exports
 
@@ -1530,6 +1536,15 @@ This note grows as the work lands.
 - Day & night shows the world's own land and sea in its true colours on the
   sunlit side, fading through twilight into night, instead of a pale grey-
   green wash.
+- The warm dusk along the night side's edge is now a soft glow on both the
+  Satellite map and the planet globe, instead of a heavy rust-coloured
+  stripe on the globe.
+- On the World map's planet, the printed map styles (Tolkien sepia, the
+  political base, black-and-white print and the other cartographic styles)
+  and the relief in a paper look (Parchment, Old paper, Vintage atlas, Ink
+  and wash) now look like a printed globe: the map on grained paper, a fine
+  ink graticule every 15 degrees, and a soft varnish shine. Analytic maps
+  keep their plain, readable light.
 
 ## Writing, lore and history
 
