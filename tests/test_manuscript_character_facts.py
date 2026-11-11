@@ -124,6 +124,29 @@ def test_checks_find_a_title_used_before_it_holds_and_after_it_changes():
     assert fact_issues({"chapters": manifest["chapters"]}, "Dawn", [{"id": "open", "text": "Queen Ilse"}], {}) == []
 
 
+def test_checks_read_number_words_in_the_book_language():
+    from world.manuscript.fact_checks import _number_words, prose_language
+    chapters = [{"file": "Dawn", "title": "Dawn"}, {"file": "Crowning", "title": "Crowning"}]
+    facts = [{"character": "Ilse", "fact": "Age", "value": "17", "from": "Dawn"},
+             {"character": "Ilse", "fact": "Age", "value": "21", "from": "Crowning"}]
+
+    def found(style, text):
+        manifest = {"chapters": chapters, "character_facts": facts, "style": style}
+        return [row["quote"] for row in fact_issues(manifest, "Dawn", [{"id": "open", "text": text}], {})]
+
+    assert found({"language": "de"}, "Ilse, einundzwanzig, lachte.") == ["einundzwanzig"]
+    assert found({"language": "fr"}, "Ilse, vingt et un ans, riait.") == ["vingt et un"]
+    assert found({"language": "pl"}, "Ilse, dwadzieścia jeden lat, śmiała się.") == ["dwadzieścia jeden"]
+    # Following the app's language, a chapter's commonest words tell which.
+    assert found({}, "Ilse war einundzwanzig, und sie war nicht die Königin.") == ["einundzwanzig"]
+    assert found({}, "Ilse was twenty-one and the queen.") == ["twenty-one"]
+    assert found({"language": "es"}, "Ilse, veintiuno, y la reina.") == ["veintiuno"]
+    assert _number_words("91", ("fr",))[1:] == ["quatre-vingt-onze"]
+    # "One" never matches the language's article.
+    assert "un" not in _number_words("1", ("fr",)) and "ein" not in _number_words("1", ("de",))
+    assert prose_language({"language": "pt"}, ["the and of"]) == "pt"
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_world_panel_and_read_view_carry_the_series_facts():
     book = {"chapters": [{"file": "One"}, {"file": "Two"}],

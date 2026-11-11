@@ -24,25 +24,118 @@ from .planning import _standing
 
 #: How many words may stand between a name and the value it is given.
 NEAR_WORDS = 3
-_NUMBER_WORDS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen "
-                 "fourteen fifteen sixteen seventeen eighteen nineteen").split()
-_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+#: Each book language's numbers 0-19 (alternatives split by "/": a
+#: feminine form, a regional spelling) and its tens 20-90.
+_UNITS = {
+    "en": "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+          "fifteen sixteen seventeen eighteen nineteen",
+    "de": "null eins/ein/eine zwei drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn vierzehn "
+          "fünfzehn sechzehn siebzehn achtzehn neunzehn",
+    "fr": "zéro un/une deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze "
+          "seize dix-sept dix-huit dix-neuf",
+    "es": "cero uno/una/un dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince "
+          "dieciséis diecisiete dieciocho diecinueve",
+    "pt": "zero um/uma dois/duas três quatro cinco seis sete oito nove dez onze doze treze catorze/quatorze "
+          "quinze dezesseis/dezasseis dezessete/dezassete dezoito dezenove/dezanove",
+    "pl": "zero jeden/jedna/jedno dwa/dwie trzy cztery pięć sześć siedem osiem dziewięć dziesięć jedenaście "
+          "dwanaście trzynaście czternaście piętnaście szesnaście siedemnaście osiemnaście dziewiętnaście",
+}
+_TENS = {
+    "en": "twenty thirty forty fifty sixty seventy eighty ninety",
+    "de": "zwanzig dreißig/dreissig vierzig fünfzig sechzig siebzig achtzig neunzig",
+    "fr": "vingt trente quarante cinquante soixante soixante-dix quatre-vingts quatre-vingt-dix",
+    "es": "veinte treinta cuarenta cincuenta sesenta setenta ochenta noventa",
+    "pt": "vinte trinta quarenta cinquenta sessenta setenta oitenta noventa",
+    "pl": "dwadzieścia trzydzieści czterdzieści pięćdziesiąt sześćdziesiąt siedemdziesiąt "
+          "osiemdziesiąt dziewięćdziesiąt",
+}
+_UNIT_FORMS = {code: [forms.split("/") for forms in row.split()] for code, row in _UNITS.items()}
+_TEN_FORMS = {code: [forms.split("/") for forms in row.split()] for code, row in _TENS.items()}
+#: Spanish writes 21-29 as one word.
+_ES_TWENTIES = ("veinte veintiuno/veintiuna/veintiún veintidós veintitrés veinticuatro veinticinco "
+                "veintiséis veintisiete veintiocho veintinueve").split()
+
+
+#: "One" on its own, without the forms that are also the language's
+#: article ("ein", "un", "uma"): "a queen" is not "one queen".
+_ONE = {"en": ["one"], "de": ["eins"], "fr": [], "es": ["uno"], "pt": [], "pl": ["jeden", "jedna", "jedno"]}
+#: A few of each language's commonest words, to tell which one a chapter is
+#: written in when the book follows the app's language.
+_COMMON = {
+    "en": {"the", "and", "of", "to", "was", "he", "she", "it", "with", "that"},
+    "de": {"der", "die", "und", "nicht", "ist", "das", "sie", "er", "mit", "ein"},
+    "fr": {"le", "la", "les", "et", "des", "est", "une", "dans", "pas", "il"},
+    "es": {"el", "los", "y", "que", "del", "las", "una", "por", "con", "no"},
+    "pt": {"o", "os", "e", "não", "do", "da", "uma", "com", "ele", "ela"},
+    "pl": {"i", "nie", "się", "w", "na", "że", "jest", "to", "z", "jak"},
+}
+
+
+def _spelled(number: int, code: str) -> list[str]:
+    """``number`` (0-99) written out in book language ``code``, every
+    common form of it."""
+    units, tens = _UNIT_FORMS[code], _TEN_FORMS[code]
+    if number == 1:
+        return _ONE[code]
+    if number < 20:
+        return units[number]
+    ten, one = divmod(number, 10)
+    if code == "es" and ten == 2:
+        return _ES_TWENTIES[one].split("/")
+    if code == "fr" and ten in (7, 9):
+        # 70-79 and 90-99 count on from sixty and eighty: soixante-douze.
+        base = "soixante" if ten == 7 else "quatre-vingt"
+        rest = units[10 + one][0]
+        joined = [f"{base}-{rest}"]
+        if ten == 7 and one == 1:
+            joined = ["soixante et onze", "soixante-et-onze"]
+        return joined
+    if not one:
+        return tens[ten - 2]
+    if code == "en":
+        return [f"{tens[ten - 2][0]}-{form}" for form in units[one]] + [f"{tens[ten - 2][0]} {units[one][0]}"]
+    if code == "de":
+        first = "ein" if one == 1 else units[one][0]
+        return [f"{first}und{form}" for form in tens[ten - 2]]
+    if code == "fr":
+        base = "quatre-vingt" if ten == 8 else tens[ten - 2][0]
+        if one == 1 and ten != 8:
+            return [f"{base} et {form}" for form in units[1]] + [f"{base}-et-{form}" for form in units[1]]
+        return [f"{base}-{form}" for form in units[one]]
+    if code in ("es", "pt"):
+        return [f"{tens[ten - 2][0]} {'y' if code == 'es' else 'e'} {form}" for form in units[one]]
+    return [f"{tens[ten - 2][0]} {form}" for form in units[one]]
 _WORD = re.compile(r"[^\W_]+(?:[-'’][^\W_]+)*")
 _SENTENCE_END = re.compile(r"[.!?\n]")
 _CLEAN = re.compile(r"<!--.*?-->|!?\[\[([^\]|]*)(?:\|([^\]]*))?\]\]|[*_`#>]", re.S)
 
 
-def _number_words(value: str) -> list[str]:
-    """A whole number as the prose may write it: "18" and "eighteen"."""
+def _number_words(value: str, codes: Iterable[str] = ("en",)) -> list[str]:
+    """A whole number as the prose may write it: "18" and "eighteen" (or
+    "achtzehn", "dix-huit"…, in each of the book languages ``codes``)."""
     if not value.isdigit() or int(value) > 99:
         return [value]
-    number = int(value)
-    if number < 20:
-        word = _NUMBER_WORDS[number]
-    else:
-        tens, ones = divmod(number, 10)
-        word = _TENS[tens - 2] + (f"-{_NUMBER_WORDS[ones]}" if ones else "")
-    return [value, word]
+    forms = [value]
+    for code in codes:
+        forms += [form for form in _spelled(int(value), code) if form not in forms]
+    return forms
+
+
+def prose_language(style: Mapping[str, Any], texts: Iterable[str]) -> str:
+    """The language a chapter's prose writes its numbers in: the book's own
+    language, or -- when the book follows the app's -- the one whose
+    commonest words the text uses most (English on a tie)."""
+    chosen = str(style.get("language") or "auto")
+    if chosen in _UNITS:
+        return chosen
+    counts = dict.fromkeys(_COMMON, 0)
+    for text in texts:
+        for word in _WORD.findall(text[:20_000].lower()):
+            for code, common in _COMMON.items():
+                if word in common:
+                    counts[code] += 1
+    return max(counts, key=lambda code: (counts[code], code == "en"))
 
 
 def _plain(text: str) -> str:
@@ -93,9 +186,12 @@ def fact_issues(manifest: Mapping[str, Any], chapter: str, segments: list[dict[s
         for value, row in taken.items():
             if value != held:
                 by_character.setdefault(row["character"], []).append((value, row, now))
+    codes = ("en",) if not segments else (prose_language(manifest.get("style") or {},
+                                                        (segment["text"] for segment in segments)),)
     for character, wrong in by_character.items():
         name = _name_pattern(character)
-        patterns = [(re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(form) for form in _number_words(value))
+        patterns = [(re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(form) for form in sorted(
+                        _number_words(value, codes), key=len, reverse=True))
                                 + r")(?![\w-])", re.I), value, row, now) for value, row, now in wrong]
         for segment in segments:
             text = _plain(segment["text"])
