@@ -42,7 +42,7 @@ def test_display_groups_only_numbers_without_touching_identity_strings_or_precis
         area:f.fixed(data.area,3,' km²'),negative:f.rounded(data.elevation,2,' m'),
         four:f.number(1000,{},'en-US'),small:f.number(999,{},'en-US'),
         zero:f.fixed(12345,2),trimmed:f.rounded(12345,2),
-        signedZero:f.fixed(-.004,2),scientific:f.fixed(1e21,2),
+        signedZero:f.fixed(-.004,2),roundedZero:f.rounded(-.04,1,' m'),numberZero:f.number(-.004,{maximumFractionDigits:2},'en-US'),stillNegative:f.fixed(-.006,2),scientific:f.fixed(1e21,2),
         raw:[f.value(data.seed),f.value('r00012345'),f.value('12345 prose'),f.value('1.2e+24')],
         missing:[null,undefined,'',NaN,Infinity,'unknown',true,{},'   '].map(v=>f.number(v)),
         unchanged:JSON.stringify(data)===before,
@@ -51,8 +51,8 @@ def test_display_groups_only_numbers_without_touching_identity_strings_or_precis
     assert result == {
         'population':'1\u00a0234\u00a0567', 'area':'12\u00a0345.679 km²',
         'negative':'-12\u00a0345.63 m', 'four':'1\u00a0000', 'small':'999',
-        'zero':'12\u00a0345.00', 'trimmed':'12\u00a0345', 'signedZero':'-0.00',
-        'scientific':'1e+21', 'raw':['123456789','r00012345','12345 prose','1.2e+24'],
+        'zero':'12\u00a0345.00', 'trimmed':'12\u00a0345', 'signedZero':'0.00',
+        'roundedZero':'0 m', 'numberZero':'0', 'stillNegative':'-0.01', 'scientific':'1e+21', 'raw':['123456789','r00012345','12345 prose','1.2e+24'],
         'missing':['—']*9, 'unchanged':True,
     }
 

@@ -40,8 +40,20 @@
     if (!['number', 'string'].includes(typeof measurement)
         || (typeof measurement === 'string' && !measurement.trim())
         || !Number.isFinite(Number(measurement))) return '—';
-    return new Intl.NumberFormat(locale, { useGrouping: true, ...options }).formatToParts(Number(measurement))
+    const parts = new Intl.NumberFormat(locale, { useGrouping: true, ...options })
+      .formatToParts(Number(measurement));
+    // A figure that rounds to nothing has no sign.
+    const nothing = !parts.some(part => ['integer', 'fraction'].includes(part.type)
+      && /[1-9]/.test(part.value));
+    return parts.filter(part => !(nothing && part.type === 'minusSign'))
       .map(part => part.type === 'group' ? GROUP_SEPARATOR : part.value).join('');
+  }
+
+  /* "-0.00" says a reading is below zero when it rounds to nothing at all:
+     a sea level, a temperature change or a drift shown as "-0" read as a
+     small loss. A rounded zero is written without its sign. */
+  function unsignedZero(text) {
+    return /^-[0.]+$/.test(text) ? text.slice(1) : text;
   }
 
   function groupDecimal(text) {
@@ -56,7 +68,7 @@
         || !Number.isFinite(Number(measurement))) {
       return '—';
     }
-    return `${groupDecimal(Number(measurement).toFixed(digits).replace(/\.0+$/, ''))}${suffix}`;
+    return `${groupDecimal(unsignedZero(Number(measurement).toFixed(digits).replace(/\.0+$/, '')))}${suffix}`;
   }
 
   function duration(seconds) {
@@ -135,7 +147,7 @@
         || (typeof value === 'string' && !value.trim()) || !Number.isFinite(Number(value))) {
       return '—';
     }
-    return `${groupDecimal(Number(value).toFixed(digits))}${suffix}`;
+    return `${groupDecimal(unsignedZero(Number(value).toFixed(digits)))}${suffix}`;
   }
 
   return {

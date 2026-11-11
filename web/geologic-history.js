@@ -192,10 +192,9 @@
         return String(Math.round(numeric));
       }
 
-      // A figure that rounds to nothing has no sign: a run's sea level read
-      // "-0 m" (the shared formatter keeps a signed zero on purpose).
+      // The shared formatter writes a rounded zero without its sign.
       function formatOrbitMetric(value, digits, suffix = '') {
-        return fixed(value, digits, suffix).replace(/^-(?=0(?:\.0+)?(?![\d.]))/, '');
+        return fixed(value, digits, suffix);
       }
 
       function stopHistoryPlayback() {
