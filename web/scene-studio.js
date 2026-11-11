@@ -6,11 +6,11 @@ let renderStudioDomain;
   /* Every message here is said in the reader's language (messages.tsv);
      one the catalogue does not hold, such as a server's own error, reads as
      it came. The last message is said again when the language changes. */
-  const say = (key, values = {}) => window.AtlasInterfaceLanguage?.t?.(key, values)
+  const t = (key, values = {}) => window.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const spoken = new Map();
-  const speak = (id, key, values) => { spoken.set(id, [key, values]); node(id).textContent = key ? say(key, values) : ''; };
-  addEventListener('atlas:interface-language-changed', () => { for (const [id, [key, values]] of spoken) node(id).textContent = key ? say(key, values) : ''; });
+  const speak = (id, key, values) => { spoken.set(id, [key, values]); node(id).textContent = key ? t(key, values) : ''; };
+  addEventListener('atlas:interface-language-changed', () => { for (const [id, [key, values]] of spoken) node(id).textContent = key ? t(key, values) : ''; });
   const status = (message, values) => speak('scene-status', message, values);
   // A control that starts a wait says so until it ends (interaction-state.js).
   const trackWork = (task, options) => window.AtlasHelpers.trackWork(task, options);
@@ -200,7 +200,7 @@ let renderStudioDomain;
     const current=document.createElement('span');current.textContent=node('scene-title').textContent;current.setAttribute('aria-current','page');ancestors.append(current);
     const children=node('scene-children');children.replaceChildren();
     for(const scene of data.children)sceneButton(scene,children);
-    if(!data.children.length)children.textContent=say('No child scenes yet.');
+    if(!data.children.length)children.textContent=t('No child scenes yet.');
   }
   async function loadHierarchy() {
     const identifier=state.activeWorldId,epoch=++hierarchyEpoch;
@@ -240,7 +240,7 @@ let renderStudioDomain;
     const result = await fetch(endpoint(url), {...options, headers});
     if (url === '/api/render-studio' && result.ok) {
       const catalog = await result.json();
-      catalog.bases = [{id: 'full', label: 'Local scene', layers: [...localLayers], note: 'A canvas in author units.'}];
+      catalog.bases = [{id: 'full', label: t('Local scene'), layers: [...localLayers], note: t('A canvas in author units.')}];
       catalog.recipes = [];
       catalog.appearance_defaults.scene.space = 'local';
       catalog.appearance_defaults.scene.canvas = 'square';
@@ -252,15 +252,15 @@ let renderStudioDomain;
     const response = await request(url, body === undefined ? {} : {
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     const value = await response.json();
-    if (!response.ok) throw Error(value.error || 'The scene request failed');
+    if (!response.ok) throw Error(value.error || t('The scene request failed'));
     return value;
   }
   function confirmation(options) {
     return new Promise(resolve => {
       const dialog = node('scene-confirm');
-      dialog.querySelector('h2').textContent = options.title || 'Continue?';
+      dialog.querySelector('h2').textContent = options.title || t('Continue?');
       dialog.querySelector('p').textContent = options.description || '';
-      dialog.querySelector('[value="confirm"]').textContent = options.confirmLabel || 'Continue';
+      dialog.querySelector('[value="confirm"]').textContent = options.confirmLabel || t('Continue');
       dialog.returnValue = '';
       dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), {once: true});
       dialog.showModal();
@@ -274,12 +274,12 @@ let renderStudioDomain;
     node('render-scene-space').value = 'local';
     node('render-place-select')?.closest('details')?.setAttribute('hidden', '');
     document.querySelector('.render-map-detail-help')?.setAttribute('hidden', '');
-    node('render-studio-badge').textContent = say('standalone scene');
-    node('render-scope-title').textContent = say('One local scene per render');
-    document.querySelector('.render-layer-help').textContent = say('Choose the scene layers to include in the exported composition.');
-    node('render-filter').closest('details').querySelector('summary').textContent = say('Scene appearance');
-    node('btn-object-background').textContent = say('Load scene background');
-    node('render-recipe-status').textContent = say('Import or save a reusable local scene recipe. Save a map copy to keep another version in this project.');
+    node('render-studio-badge').textContent = t('standalone scene');
+    node('render-scope-title').textContent = t('One local scene per render');
+    document.querySelector('.render-layer-help').textContent = t('Choose the scene layers to include in the exported composition.');
+    node('render-filter').closest('details').querySelector('summary').textContent = t('Scene appearance');
+    node('btn-object-background').textContent = t('Load scene background');
+    node('render-recipe-status').textContent = t('Import or save a reusable local scene recipe. Save a map copy to keep another version in this project.');
     node('render-textures').hidden = true;
     node('render-textures').previousElementSibling.hidden = true;
   }
@@ -356,7 +356,7 @@ let renderStudioDomain;
       if (scene.atlas_vtt_source) {
         const data = await json(`/api/scenes/${scene.id}/atlas-source`);
         atlasOriginal = data.source;
-        node('scene-atlas-source-status').textContent = data.source.warnings.join(' ') || 'Walls, doors and lights are editable in this scene. Notes are retained below; the original collection is included in backups.';
+        node('scene-atlas-source-status').textContent = data.source.warnings.join(' ') || t('Walls, doors and lights are editable in this scene. Notes are retained below; the original collection is included in backups.');
         for (const note of data.source.notes) {
           const panel = document.createElement('details'), summary = document.createElement('summary'), text = document.createElement('pre');
           summary.textContent = note.name; text.textContent = note.text; text.style.whiteSpace = 'pre-wrap'; text.style.overflowWrap = 'anywhere';
@@ -399,7 +399,7 @@ let renderStudioDomain;
   async function refresh() {
     const data = await json(`/api/scenes?world_id=${encodeURIComponent(scope.get('world_id') || '')}&region_id=${encodeURIComponent(scope.get('region_id') || '')}&feature_id=${encodeURIComponent(scope.get('feature_id') || '')}&article_id=${encodeURIComponent(scope.get('article_id') || '')}`);
     node('scene-filter').hidden = !scope.get('world_id');
-    node('scene-filter').querySelector('span').textContent = say(scope.get('article_id') ? 'Showing scenes linked to this Compendium article.'
+    node('scene-filter').querySelector('span').textContent = t(scope.get('article_id') ? 'Showing scenes linked to this Compendium article.'
       : scope.get('feature_id') ? 'Showing scenes linked to this place.' : scope.get('region_id') ? 'Showing scenes linked to this working map.' : 'Showing scenes linked to this world.');
     arrange(data.scenes.length);
     showScope(data.scenes);
@@ -450,16 +450,16 @@ let renderStudioDomain;
           identity.append(line);
         }
         const context = document.createElement('p'); context.className = 'side-note';
-        if(scene.parent)context.textContent=say(parentInView(scene)?'Inside {name}':'Inside {name} (outside this view or unavailable)',{name:scene.parent.name});
-        if(scene.source_parent&&!scene.parent)context.textContent=say('Original parent: {name}',{name:scene.source_parent.name});
+        if(scene.parent)context.textContent=t(parentInView(scene)?'Inside {name}':'Inside {name} (outside this view or unavailable)',{name:scene.parent.name});
+        if(scene.source_parent&&!scene.parent)context.textContent=t('Original parent: {name}',{name:scene.source_parent.name});
         if (context.textContent) identity.append(context);
         const actions = document.createElement('div'); actions.className = 'btn-row'; row.append(actions);
         // The question comes first; the button only says it is working once
         // the author has answered it.
         function button(label, working, callback, ask = null) {
-          const control = document.createElement('button'); control.type = 'button'; control.className = 'btn btn-ghost'; control.textContent = label;
+          const control = document.createElement('button'); control.type = 'button'; control.className = 'btn btn-ghost'; control.textContent = t(label);
           control.addEventListener('click', async () => {
-            try { if (ask && !await ask()) return; await trackWork(callback, {control, working}); } catch (e) { status(e.message); }
+            try { if (ask && !await ask()) return; await trackWork(callback, {control, working: t(working)}); } catch (e) { status(e.message); }
           });
           actions.append(control);
           return control;
@@ -468,7 +468,7 @@ let renderStudioDomain;
           // Open edits a scene here; Play on tabletop runs it at the table,
           // as the editor's own button and Make's routes say.
           const open = button('Open', 'Opening…', () => openScene(scene));
-          open.setAttribute('aria-label', 'Open ' + scene.name);
+          open.setAttribute('aria-label', t('Open {name}', {name: scene.name}));
           open.classList.replace('btn-ghost', 'btn-secondary');
           open.classList.add('scene-card-open');
           const play = button(said('Play on tabletop'), 'Opening table…', () => CartoVoxTabletop.open({scene: scene.id}));
@@ -476,10 +476,10 @@ let renderStudioDomain;
           /* Removal is set apart from Open and Play, in the one removal
              style every surface shares (styles.css .btn-danger). */
           const trash = button('Move to trash', 'Moving…', async () => { await json(`/api/scenes/${scene.id}/trash`, {}); await refresh(); },
-            () => confirmation({title: 'Move scene to trash?', description: `${scene.name} and its documents can be restored later. Child scenes stay in the library and keep their parent reference.`, confirmLabel: 'Move to trash'}));
+            () => confirmation({title: t('Move scene to trash?'), description: t('{name} and its documents can be restored later. Child scenes stay in the library and keep their parent reference.', {name: scene.name}), confirmLabel: t('Move to trash')}));
           trash.classList.replace('btn-ghost', 'btn-danger');
           trash.classList.add('action-apart');
-        } else button('Restore ' + scene.name, 'Restoring…', async () => { await json(`/api/scenes/${scene.id}/restore`, {}); await refresh(); });
+        } else button(t('Restore {name}', {name: scene.name}), 'Restoring…', async () => { await json(`/api/scenes/${scene.id}/restore`, {}); await refresh(); });
         host.append(row);
       }
       if (!data[key].length) {
@@ -527,8 +527,8 @@ let renderStudioDomain;
       && await renderStudioDomain.flush());
     node('scene-map-open').addEventListener('click', async () => {
       await trackWork(() => renderStudioDomain.preview(), {
-        control: node('scene-map-open'), working: 'Drawing…',
-        notice: {title: 'Still drawing the scene map', detail: 'A large canvas with many stamps takes a while to draw. The map is still being drawn.'}});
+        control: node('scene-map-open'), working: t('Drawing…'),
+        notice: {title: t('Still drawing the scene map'), detail: t('A large canvas with many stamps takes a while to draw. The map is still being drawn.')}});
       const image = node('render-preview-img');
       if (!image.classList.contains('hidden')) image.scrollIntoView({block:'center'});
     });
@@ -573,7 +573,7 @@ let renderStudioDomain;
     });
     node('scene-link-reload').addEventListener('click', async () => {
       if (linkSaving) await linkSaving;
-      if (!linkDirty || await confirmation({title: 'Reload saved link?', description: 'Discard the open link choices and read the saved link.', confirmLabel: 'Reload saved'})) await loadLink();
+      if (!linkDirty || await confirmation({title: t('Reload saved link?'), description: t('Discard the open link choices and read the saved link.'), confirmLabel: t('Reload saved')})) await loadLink();
     });
     node('scene-link-open').addEventListener('click', async event => {
       event.preventDefault();
@@ -651,7 +651,7 @@ let renderStudioDomain;
       fromWorld.href = '/city-builder.html?' + plan;
       json('/api/scenes/targets').then(data => {
         const world = (data.worlds || []).find(row => row.id === scope.get('world_id'));
-        if (world) fromWorld.textContent = say('New settlement from {name}', {name: world.name});
+        if (world) fromWorld.textContent = t('New settlement from {name}', {name: world.name});
       }).catch(() => { /* the generic label still leads to the right world */ });
     }
     if (scope.get('world_id')) {
@@ -695,8 +695,8 @@ let renderStudioDomain;
           const response = await request(`/api/scenes/${identifier}/backup`);
           if (!response.ok) throw Error((await response.json()).error);
           return response.blob();
-        }, {control: node('scene-backup'), working: 'Exporting…',
-          notice: {title: 'Still exporting the scene backup', detail: 'The saved maps and their versions are being packed. The backup is still being written.'}});
+        }, {control: node('scene-backup'), working: t('Exporting…'),
+          notice: {title: t('Still exporting the scene backup'), detail: t('The saved maps and their versions are being packed. The backup is still being written.')}});
         download(blob, identifier + '.atlas-scene');
       } catch (e) { status(e.message); }
     });
@@ -737,8 +737,8 @@ let renderStudioDomain;
           // Every other format carries the scene's picture; Foundry's becomes its background.
           else { const image = await previewDataUrl(); if (image) body.image_data_url = image; }
           return json('/api/vtt-export', body);
-        }, {control: node('scene-vtt-' + format), working: 'Preparing…',
-          notice: {title: 'Still preparing the tabletop map', detail: 'The scene is drawn and its walls are read from the saved shapes. The tabletop file is still being made.'}});
+        }, {control: node('scene-vtt-' + format), working: t('Preparing…'),
+          notice: {title: t('Still preparing the tabletop map'), detail: t('The scene is drawn and its walls are read from the saved shapes. The tabletop file is still being made.')}});
         const bytes = Uint8Array.from(atob(data.data_url.split(',')[1]), c => c.charCodeAt(0));
         download(new Blob([bytes], {type: data.data_url.startsWith('data:application/zip') ? 'application/zip' : 'application/json'}), data.name);
         vttStatus(format === 'floors' ? 'One Universal VTT map for each floor downloaded in a ZIP, each with its own picture, walls, doors and lights. Import each floor as its own map.'
@@ -793,7 +793,7 @@ let renderStudioDomain;
         const result = await trackWork(async () => {
           const link = Object.fromEntries(['world_id', 'region_id', 'feature_id', 'article_id'].filter(key => scope.get(key)).map(key => [key, scope.get(key)]));
           return json('/api/scenes/import-atlas', {archive: atlasArchive, scene_path: path, ...(link.world_id ? {link} : {})});
-        }, {control: node('scene-atlas-import-selected'), working: 'Importing…'});
+        }, {control: node('scene-atlas-import-selected'), working: t('Importing…')});
         node('scene-atlas-choices').hidden = true; atlasArchive = '';
         await refresh(); transferBusy = false; await openScene(result.scene);
         transferStatus('Atlas map imported as a new scene. Scene connections contains its notes and original collection.');
@@ -828,10 +828,10 @@ let renderStudioDomain;
       try {
         const result = await trackWork(async () => {
           if (file.size > 8 * 1024 * 1024) throw Error('Map images must be at most 8 MiB.');
-          const image = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(Error('Could not read this map image.')); reader.readAsDataURL(file); });
+          const image = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(Error(t('Could not read this map image.'))); reader.readAsDataURL(file); });
           const link = Object.fromEntries(['world_id', 'region_id', 'feature_id', 'article_id'].filter(key => scope.get(key)).map(key => [key, scope.get(key)]));
           return json('/api/scenes', {name: file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Imported map', image, ...(link.world_id ? {link} : {})});
-        }, {control: event.target.closest('label'), working: 'Adding…'});
+        }, {control: event.target.closest('label'), working: t('Adding…')});
         await refresh(); transferBusy = false; await openScene(result.scene);
         transferStatus('Your map is saved as a scene. Add pins, lighting and a grid here; its original image is kept with the scene.');
       } catch (error) { status(error.message); }
@@ -847,8 +847,8 @@ let renderStudioDomain;
           const response=await request(`/api/scenes/${identifier}/tree-backup`);
           if(!response.ok)throw Error((await response.json()).error);
           return response.blob();
-        },{control:node('scene-tree-backup'),working:'Exporting…',
-          notice:{title:'Still exporting the scene tree',detail:'Every connected scene and its saved maps are being packed. The tree is still being written.'}});
+        },{control:node('scene-tree-backup'),working:t('Exporting…'),
+          notice:{title:t('Still exporting the scene tree'),detail:t('Every connected scene and its saved maps are being packed. The tree is still being written.')}});
         download(blob,identifier+'.atlas-scene-tree');
         transferStatus('Scene tree exported with saved documents and connected active descendants.');
       }catch(error){transferStatus(error.message);}finally{transferBusy=false;syncSceneTransferControls();}
@@ -866,8 +866,8 @@ let renderStudioDomain;
           const result=await json('/api/scenes/import-tree',{archive});await refresh();transferBusy=false;await openScene(result.scene);
           transferStatus(result.count===1?'Imported 1 scene as an independent copy. Internal parents are reconnected; world links need an explicit choice.'
             :'Imported {count} scenes as independent copies. Internal parents are reconnected; world links need an explicit choice.',{count:result.count});
-        },{control:event.target.closest('label'),working:'Importing…',
-          notice:{title:'Still importing the scene tree',detail:'Every scene in the package is checked and copied in. The import is still working.'}});
+        },{control:event.target.closest('label'),working:t('Importing…'),
+          notice:{title:t('Still importing the scene tree'),detail:t('Every scene in the package is checked and copied in. The import is still working.')}});
       }catch(error){status(error.message);}finally{transferBusy=false;syncSceneTransferControls();event.target.value='';}
     });
     node('scene-import').addEventListener('change', async event => {
@@ -878,8 +878,8 @@ let renderStudioDomain;
           if (file.size > 1024*1024*1024) throw Error('Scene backups must be at most 1 GiB.');
           const archive = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result.split(',')[1]); reader.onerror = reject; reader.readAsDataURL(file); });
           const result = await json('/api/scenes/import', {archive}); await refresh(); await openScene(result.scene);
-        }, {control: event.target.closest('label'), working: 'Importing…',
-          notice: {title: 'Still importing the scene backup', detail: 'The package is checked and its maps copied in. The import is still working.'}});
+        }, {control: event.target.closest('label'), working: t('Importing…'),
+          notice: {title: t('Still importing the scene backup'), detail: t('The package is checked and its maps copied in. The import is still working.')}});
       } catch (e) { status(e.message); } finally { event.target.value = ''; }
     });
     // The library filter is part of bootstrap. Keep the native submit action
