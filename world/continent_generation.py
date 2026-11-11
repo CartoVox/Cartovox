@@ -426,7 +426,7 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     window = TileWindow(frame, task["factor"], task["tile"], task["reach_km"])
     c = task["crop"]
     crop = WorldCrop(c["height"], c["width"], c["radius_km"], c["row0"], c["row1"],
-                     c["col0"], c["ncols"], c["fields"])
+                     c["col0"], c["ncols"], c["fields"], courses=task.get("courses"))
     owned = window.ownership(crop, task["listed"], task["tile_cells"])
     cfg, _report = load_saved_config(task["config"])
     timings: Dict[str, float] = {"window": round(time.perf_counter() - started, 4)}

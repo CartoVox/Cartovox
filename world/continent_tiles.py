@@ -25,7 +25,7 @@ they are built in.
 from __future__ import annotations
 
 import math
-from typing import Any, Iterable, Mapping, Tuple
+from typing import Any, Iterable, Mapping, Optional, Tuple
 
 import numpy as np
 
@@ -127,10 +127,14 @@ class WorldCrop:
 
     ``fields`` holds the world's arrays cut to the crop; ``rows`` and
     ``cols`` are the world's row and column of each crop row and column.
+    ``courses``, where given (a region's first step), are the World map's
+    drawn river courses round the crop (``world_courses``): its rivers are
+    held along them rather than along the links between cell centres.
     """
 
     def __init__(self, height: int, width: int, radius_km: float, row0: int, row1: int,
-                 col0: int, ncols: int, fields: Mapping[str, np.ndarray]):
+                 col0: int, ncols: int, fields: Mapping[str, np.ndarray],
+                 courses: Optional[Mapping[str, Any]] = None):
         self.height = int(height)
         self.width = int(width)
         self.radius_km = float(radius_km)
@@ -145,6 +149,7 @@ class WorldCrop:
         self.cols = (self.col0 + np.arange(self.ncols)) % self.width
         self.dlat = 180.0 / self.height
         self.dlon = 360.0 / self.width
+        self.courses = courses
 
     @property
     def shape(self) -> Tuple[int, int]:
@@ -153,7 +158,7 @@ class WorldCrop:
     def with_fields(self, fields: Mapping[str, np.ndarray]) -> "WorldCrop":
         """The same cells holding ``fields`` instead."""
         return WorldCrop(self.height, self.width, self.radius_km, self.row0, self.row1,
-                         self.col0, self.ncols, fields)
+                         self.col0, self.ncols, fields, self.courses)
 
     def place(self, window: "TileWindow", rows, cols):
         """Where the centres of the cells at rows and columns ``rows``,

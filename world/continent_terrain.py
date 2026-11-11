@@ -75,7 +75,7 @@ from .regional_refinement_hydrology import (
     _slope_to_receiver,
     corridor_depth,
 )
-from .regional_refinement_settings import EROSION_PASSES, EROSION_STRENGTH
+from .regional_refinement_settings import CORRIDOR_HALF_WIDTH_CELLS, EROSION_PASSES, EROSION_STRENGTH
 
 #: Noise streams, one per use, so adding one never moves another's numbers.
 DETAIL_SALT = 0xC0_0D17A1
@@ -324,6 +324,104 @@ def _parent_window(window: TileWindow) -> Dict[str, Any]:
 # The world's water on the tile
 # ---------------------------------------------------------------------------
 
+#: Points a world cell along a drawn course a region's first step holds.
+COURSE_POINTS_PER_CELL = 4
+
+
+def world_courses(reaches, height: int, width: int) -> Dict[str, Any]:
+    """The World map's drawn river courses (world/river_course.py, as
+    ``upsample.saved_river_reaches`` rebuilds them) in the shape a crop
+    carries (``WorldCrop.courses``): every course's points, about
+    ``COURSE_POINTS_PER_CELL`` a cell, as fractional world (row, column)
+    with the cell's centre at whole numbers, as ``WorldCrop.place`` reads
+    them, each with the drainage there; where each course starts; and the
+    world cells whose link to the next cell the courses draw (every routed
+    cell of a reach but its last)."""
+    from .river_display import point_drainage
+    rows, cols, drainage, starts, covered = [], [], [], [], set()
+    for reach in reaches:
+        geometry = reach.get("geometry_xy")
+        path = reach.get("path")
+        if geometry is None or path is None or len(geometry) < 2 or len(path) < 2:
+            continue
+        points = np.asarray(geometry, dtype=float)
+        flow = point_drainage(reach, len(points))
+        flow = np.zeros(len(points)) if flow is None else np.asarray(flow, dtype=float)
+        # Across the seam a course runs on, so its steps stay short.
+        x = points[:, 0].copy()
+        x[1:] -= width * np.cumsum(np.round(np.diff(x) / width))
+        steps = np.hypot(np.diff(x), np.diff(points[:, 1]))
+        along = np.concatenate(([0.0], np.cumsum(steps)))
+        count = max(int(math.ceil(along[-1] * COURSE_POINTS_PER_CELL)), 1)
+        at = np.linspace(0.0, along[-1], count + 1)
+        starts.append(len(rows))
+        rows.extend(np.round(np.interp(at, along, points[:, 1]) - 0.5, 4).tolist())
+        cols.extend(np.round(np.interp(at, along, x) - 0.5, 4).tolist())
+        drainage.extend(np.round(np.interp(at, along, flow), 1).tolist())
+        covered.update(int(cell) for cell in np.asarray(path, dtype=np.int64)[:-1])
+    return {"rows": rows, "cols": cols, "drainage_km2": drainage, "starts": starts,
+            "covered": sorted(covered), "height": int(height), "width": int(width)}
+
+
+def courses_near(courses: Optional[Mapping[str, Any]], row0: int, row1: int, col0: int,
+                 ncols: int) -> Optional[Dict[str, Any]]:
+    """``courses`` (``world_courses``) cut to the courses with a point in a
+    crop's rows ``row0:row1`` and its ``ncols`` columns from ``col0``; None
+    without any."""
+    if not courses or not courses.get("starts"):
+        return None
+    width = int(courses["width"])
+    rows = np.asarray(courses["rows"], dtype=float)
+    cols = np.asarray(courses["cols"], dtype=float)
+    starts = list(courses["starts"]) + [rows.size]
+    inside = ((rows >= row0 - 1) & (rows < row1 + 1)
+              & (np.mod(np.floor(cols) - col0 + 1, width) < ncols + 2))
+    out = {"rows": [], "cols": [], "drainage_km2": [], "starts": [],
+           "height": courses["height"], "width": width}
+    for a, b in zip(starts[:-1], starts[1:]):
+        if not inside[a:b].any():
+            continue
+        out["starts"].append(len(out["rows"]))
+        out["rows"].extend(courses["rows"][a:b])
+        out["cols"].extend(courses["cols"][a:b])
+        out["drainage_km2"].extend(courses["drainage_km2"][a:b])
+    if not out["starts"]:
+        return None
+    flat = np.asarray(courses["covered"], dtype=np.int64)
+    r, c = np.divmod(flat, width)
+    near = (r >= row0) & (r < row1) & (np.mod(c - col0, width) < ncols)
+    out["covered"] = flat[near].tolist()
+    return out
+
+
+def course_segments(window: TileWindow, crop: WorldCrop) -> list:
+    """The crop's drawn courses (``WorldCrop.courses``) on the window's fine
+    cells: (start, end, drainage at the start, crop row and column of the
+    world cell under it) for each step of a course with an end near the
+    window."""
+    courses = getattr(crop, "courses", None)
+    if not courses or not courses.get("starts"):
+        return []
+    rows = np.asarray(courses["rows"], dtype=float)
+    cols = np.asarray(courses["cols"], dtype=float)
+    flow = np.asarray(courses["drainage_km2"], dtype=float)
+    y, x = crop.place(window, rows, cols)
+    lat = 90.0 - (rows + 0.5) * crop.dlat
+    lon = -180.0 + (cols + 0.5) * crop.dlon
+    cell_row, cell_col = crop.cell_of(lat, lon)
+    margin = CORRIDOR_HALF_WIDTH_CELLS * window.factor + 2.0
+    shape = window.shape
+    near = (np.isfinite(y) & np.isfinite(x) & (y >= -margin) & (y < shape[0] + margin)
+            & (x >= -margin) & (x < shape[1] + margin))
+    first = np.zeros(rows.size, dtype=bool)
+    first[np.asarray(courses["starts"], dtype=np.int64)] = True
+    out = []
+    for k in np.flatnonzero((near[:-1] | near[1:]) & ~first[1:]):
+        out.append(((float(y[k]), float(x[k])), (float(y[k + 1]), float(x[k + 1])),
+                    float(flow[k]), int(cell_row[k]), int(cell_col[k])))
+    return out
+
+
 def tile_boundary(window: TileWindow, crop: WorldCrop) -> Dict[str, Any]:
     """The world's rivers, outlets and inflows on the tile's fine cells.
 
@@ -341,6 +439,12 @@ def tile_boundary(window: TileWindow, crop: WorldCrop) -> Dict[str, Any]:
       lake the world lets out at an outlet inside it.
 
     A link over a pole is a straight line through the pole on the plane.
+
+    A crop carrying the World map's drawn courses (a region's first step,
+    ``WorldCrop.courses``) holds its rivers along them instead (``fixed``:
+    laid without the corridors' warp, since a course bends already), so the
+    region's great rivers lie where the World map draws them; a river link
+    no course draws keeps its segment.
     """
     shape = window.shape
     width = crop.width
@@ -369,6 +473,7 @@ def tile_boundary(window: TileWindow, crop: WorldCrop) -> Dict[str, Any]:
 
     here_in = inside(here_y, here_x)
     there_in = inside(there_y, there_x) & (target >= 0)
+    covered = frozenset((getattr(crop, "courses", None) or {}).get("covered") or ())
     segments = []
     exits = np.zeros(shape, dtype=bool)
     inflow_area = np.zeros(shape)
@@ -398,7 +503,7 @@ def tile_boundary(window: TileWindow, crop: WorldCrop) -> Dict[str, Any]:
         if not (math.isfinite(there[0]) and math.isfinite(there[1])):
             continue
         if rivers[r, c]:
-            weight = 1.0
+            weight = 0.0 if int(g_rows[k]) * width + int(g_cols[k]) in covered else 1.0
         elif drainage[r, c] >= FLOW_PATH_MIN_CELLS * float(area_row[r]):
             weight = FLOW_PATH_WEIGHT
         else:
@@ -415,7 +520,8 @@ def tile_boundary(window: TileWindow, crop: WorldCrop) -> Dict[str, Any]:
             y, x = clamp(*there)
             inflow_area[y, x] += float(drainage[r, c])
             inflow_discharge[y, x] += float(discharge[r, c])
-    return {"segments": segments, "exits": exits, "sinks": sinks,
+    fixed = [(a, b, 1.0) for a, b, _flow, _row, _col in course_segments(window, crop)]
+    return {"segments": segments, "fixed": fixed, "exits": exits, "sinks": sinks,
             "inflow_area": inflow_area, "inflow_discharge": inflow_discharge}
 
 
@@ -858,7 +964,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     if boundary is None:
         boundary = tile_boundary(window, crop)
     burn = corridor_depth(shape, boundary["segments"], factor, detail_amplitude, None,
-                          warp_noise=(noise(WARP_ROW_SALT, 3), noise(WARP_COL_SALT, 3)))
+                          warp_noise=(noise(WARP_ROW_SALT, 3), noise(WARP_COL_SALT, 3)),
+                          fixed=boundary.get("fixed", ()))
     z = np.where(z > sea_level, np.maximum(z - burn, sea_level + SHORE_MARGIN_M), z)
     exits = boundary["exits"].copy()
     if boundary["sinks"]:

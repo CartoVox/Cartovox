@@ -1293,6 +1293,17 @@ def _course_segments(window: TileWindow, crop: WorldCrop) -> List[Tuple[Any, Any
     for _ in range(2):
         largest = crop.neighbourhood(largest, np.max)
     weight = np.sqrt(drainage / np.maximum(largest, 1e-9)) * np.where(rivers, 1.0, FLOW_PATH_WEIGHT)
+    courses = getattr(crop, "courses", None)
+    if courses:
+        # A region's first step holds the World map's drawn courses
+        # (``continent_terrain.tile_boundary``), each step weighted by the
+        # course's own drainage there; a river link no course draws keeps
+        # its segment.
+        covered = np.zeros(crop.shape, dtype=bool)
+        flat = np.asarray(courses.get("covered") or (), dtype=np.int64)
+        r, c = np.divmod(flat, crop.width)
+        covered[r - crop.row0, (c - crop.col0) % crop.width] = True
+        weight = np.where(rivers & covered, 0.0, weight)
     shape = window.shape
 
     def place(global_rows, global_cols):
@@ -1307,9 +1318,27 @@ def _course_segments(window: TileWindow, crop: WorldCrop) -> List[Tuple[Any, Any
         return np.isfinite(y) & np.isfinite(x) & (y >= 0) & (y < shape[0]) & (x >= 0) & (x < shape[1])
 
     keep = (inside(here_y, here_x) | inside(there_y, there_x)) & np.isfinite(there_y) \
-        & np.isfinite(there_x)
+        & np.isfinite(there_x) & (weight[rows_c, cols_c] > 0.0)
     return [((float(here_y[k]), float(here_x[k])), (float(there_y[k]), float(there_x[k])),
              float(weight[rows_c[k], cols_c[k]])) for k in np.flatnonzero(keep)]
+
+
+def _course_fixed(window: TileWindow, crop: WorldCrop) -> List[Tuple[Any, Any, float]]:
+    """The drawn courses a region's first step holds (``crop.courses``), as
+    ``_course_segments`` weights the links: the square root of the course's
+    drainage over the largest within two world cells."""
+    from .continent_terrain import course_segments
+    found = course_segments(window, crop)
+    if not found:
+        return []
+    fields = crop.fields
+    rivers = np.asarray(fields.get("is_river", np.zeros(crop.shape, bool)), dtype=bool)
+    area = np.asarray(fields.get("drainage_km2", np.zeros(crop.shape)), dtype=float)
+    largest = np.where(rivers, area, 0.0)
+    for _ in range(2):
+        largest = crop.neighbourhood(largest, np.max)
+    return [(a, b, float(np.sqrt(min(flow / max(float(largest[row, col]), 1e-9), 1.0))))
+            for a, b, flow, row, col in found]
 
 
 def _course_hold(window: TileWindow, crop: WorldCrop, z: np.ndarray, seed: int,
@@ -1325,7 +1354,8 @@ def _course_hold(window: TileWindow, crop: WorldCrop, z: np.ndarray, seed: int,
     from .continent_tiles import coordinate_fbm
     from .regional_refinement_hydrology import corridor_depth
     segments = _course_segments(window, crop)
-    if not segments:
+    fixed = _course_fixed(window, crop)
+    if not segments and not fixed:
         return np.zeros(z.shape)
     factor = window.factor
     world_km = window.cell_km * factor
@@ -1338,7 +1368,7 @@ def _course_hold(window: TileWindow, crop: WorldCrop, z: np.ndarray, seed: int,
         return coordinate_fbm(seed ^ salt, window.y_km, window.x_km, world_km, 3, ds.HURST)
 
     return corridor_depth(z.shape, segments, factor, relief, None,
-                          warp_noise=(noise(WARP_ROW_SALT), noise(WARP_COL_SALT)))
+                          warp_noise=(noise(WARP_ROW_SALT), noise(WARP_COL_SALT)), fixed=fixed)
 
 
 def _without_outlets(crop: WorldCrop) -> WorldCrop:

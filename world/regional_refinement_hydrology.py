@@ -579,7 +579,7 @@ def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
 
 
 def corridor_depth(shape, segments, factor: int, detail_amplitude: np.ndarray,
-                   rng, spread=None, warp_noise=None) -> np.ndarray:
+                   rng, spread=None, warp_noise=None, fixed=()) -> np.ndarray:
     """How deep each fine cell sits in a parent river's corridor, in metres.
 
     The parent's course is a chain of straight links between cell centres.
@@ -591,6 +591,9 @@ def corridor_depth(shape, segments, factor: int, detail_amplitude: np.ndarray,
     ``warp_noise`` is the pair of noise fields (rows, columns) to warp by,
     when the caller draws them (a continent tile, from continent-wide
     coordinates); otherwise they are drawn from ``rng``.
+
+    ``fixed`` segments (a drawn course, ``continent_terrain.course_segments``)
+    bend already and are laid where they are, without the warp.
     """
     reach = max(1.0, CORRIDOR_HALF_WIDTH_CELLS * factor)
     padding = int(math.ceil(factor * 0.4)) + 1
@@ -609,8 +612,13 @@ def corridor_depth(shape, segments, factor: int, detail_amplitude: np.ndarray,
     cols = (np.arange(shape[1]) + padding)[None, :] + warp * warp_noise[1]
     rows = np.clip(np.round(rows).astype(int), 0, grown[0] - 1)
     cols = np.clip(np.round(cols).astype(int), 0, grown[1] - 1)
-    return closeness[rows, cols] * (CORRIDOR_DEPTH_DETAIL * detail_amplitude
-                                    + CORRIDOR_DEPTH_FLOOR_M)
+    closeness = closeness[rows, cols]
+    if fixed:
+        laid = np.zeros(shape)
+        for a, b, weight in fixed:
+            _segment_closeness(shape, a, b, reach, weight, laid)
+        closeness = np.maximum(closeness, laid)
+    return closeness * (CORRIDOR_DEPTH_DETAIL * detail_amplitude + CORRIDOR_DEPTH_FLOOR_M)
 
 
 def _route(z, land, exits, steps, sea_level, area, inflow_area, floor=None):

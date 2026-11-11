@@ -59,6 +59,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 import numpy as np
 
 from . import continent_generation as cg
+from . import continent_terrain as ct
 from . import region_maps as rm
 from . import region_steps as rs
 from .continent_hydrology import WATER_ALGORITHM
@@ -104,7 +105,9 @@ from .windows_safe import rename_path
 #: above's narrow straits stay open and its land bridges whole.
 #: region-tiles-18: the continent-tiles-16 forms on every step: barriers,
 #: lagoons and inlets keep their own heights while the means are put back.
-TILE_ALGORITHM = "region-tiles-18"
+#: region-tiles-19: the first step holds the World map's drawn river courses, not the
+#: links between its cells' centres: a region's rivers lie where the World map's do.
+TILE_ALGORITHM = "region-tiles-19"
 BUILD_NAME = "build.json"
 
 
@@ -443,6 +446,12 @@ def _first_tasks(world_dir: str, rid: str, level: str, sf: rm.StepFrame, inputs,
         task["detail"] = detail
         # A region's tiles are near-equal, not the continent's squares.
         task["tile_cells"] = list(sf.tile_cells)
+        # Its rivers are held along the World map's drawn courses.
+        crop = task["crop"]
+        courses = ct.courses_near(inputs.get("courses"), crop["row0"], crop["row1"],
+                                  crop["col0"], crop["ncols"])
+        if courses is not None:
+            task["courses"] = courses
     return tasks
 
 
@@ -485,6 +494,12 @@ def _read_world(world_dir: str, grid, first: rm.StepFrame) -> Dict[str, Any]:
     round_hub_water(inputs["fields"], cfg, float(grid.radius_km))
     if is_disc(cfg):
         inputs["fields"][HUB_GROUP_FIELD] = hub_groups(int(grid.h), int(grid.w))
+    # The rivers as the World map draws them (world/river_course.py): the
+    # first step holds its great rivers along them, so a region's rivers lie
+    # where the World map's do (continent_terrain.tile_boundary).
+    from .upsample import saved_river_reaches
+    inputs["courses"] = ct.world_courses(
+        saved_river_reaches(world_dir, grid, as_lists=False), grid.h, grid.w)
     return inputs
 
 
