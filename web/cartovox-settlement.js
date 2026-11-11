@@ -1190,12 +1190,14 @@ export function generate(input,options={}){
  // A port's harbour works on its own waterfront (cartovox-settlement-site.js): piers
  // square to the quay nearest the market, boats alongside, and a breakwater across the
  // harbour mouth with a light at its head.
- const harbourQuays=b.port&&town&&site&&site.kind!=='river'?town.shore||[]:[];
- const harbour=harbourQuays.length?harbourWorks(harbourQuays,{wet,size:b.harbourSize||'small',seed:recipe.seed,
+ // A village by a lake or the sea, port or not, has its landing: one stage and its boats.
+ const harbourQuays=(b.port||village)&&town&&site&&site.kind!=='river'?town.shore||[]:[];
+ const harbour=harbourQuays.length?harbourWorks(harbourQuays,{wet,size:village&&!b.port?'landing':b.harbourSize||'small',seed:recipe.seed,
   toward:(town.anchors.find(a=>a.kind==='market'||a.kind==='quay'||a.kind==='green')||{pt:[0,0]}).pt,
   clear:poly=>!claimed(poly)&&!roads.some(road=>road.role!=='quay'&&road.points.some((q,j)=>j&&(poly.some((p,k)=>segmentsMeet(p,poly[(k+1)%poly.length],road.points[j-1],q))||poly.some(p=>distance(p,road.points[j-1],q)<road.width/2+.5))))}):null;
  if(harbour&&harbour.piers.length){
-  for(const [index,pier] of harbour.piers.entries()){reserve(pier);area('dock',pier,{asset:'jetty',role:'pier',name:`Pier ${index+1}`,notes:'A timber pier run out square to the quay, where boats load and unload.'});}
+  for(const [index,pier] of harbour.piers.entries()){reserve(pier);area('dock',pier,b.port?{asset:'jetty',role:'pier',name:`Pier ${index+1}`,notes:'A timber pier run out square to the quay, where boats load and unload.'}
+   :{asset:'jetty',role:'landing',name:'Landing',notes:'The village landing: a short timber stage run out from the strand, where its boats tie up.'});}
   for(const boat of harbour.boats){reserve(boat.ring);area('boat',boat.ring,{asset:'boat',angle:boat.angle,role:'moored-boat'});}
   if(harbour.breakwater){path('breakwater',harbour.breakwater,{width:b.harbourSize==='large'?10:8,role:'breakwater',name:'Breakwater',notes:'A stone mole sheltering the harbour, with an entrance left at its end.'});
    area('tower',circle(harbour.head[0],harbour.head[1],b.harbourSize==='large'?5:4,10),{role:'harbour-light',name:'Harbour light'});}

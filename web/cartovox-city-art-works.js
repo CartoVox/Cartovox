@@ -492,11 +492,12 @@ function vessel(out,c,along,len,w,masts){
  * Quays, bollards, jetties and boats along one chunk's quay streets, laid once per
  * chunk against the water the terrain field holds. Chunk-relative metres.
  */
-export function chunkHarbour(chunk,field){
+export function chunkHarbour(chunk,field,{village=false}={}){
  const t=chunk.streets,[ox,oy]=chunk.origin,roles=chunk.enums['streets.role'],quay=roles.indexOf('quay');
  const out={bollards:[],jetties:[],hulls:[],decks:[],masts:[],yards:[]};
  if(quay<0)return out;
  const wet=(x,y)=>field.isWet([x+ox,y+oy]);
+ if(village)return villageLanding(chunk,wet,quay,out);
  for(let i=0;i<t.count;i++){
   if(t.role[i]!==quay)continue;
   const half=t.width[i]/2;
@@ -535,6 +536,69 @@ export function chunkHarbour(chunk,field){
    }
   }
  }
+ return out;
+}
+
+/*
+ * A village's landing on its lake or sea: a village has no harbour, but where its strand
+ * runs nearest its middle (its green, else its blocks' middle) a stone slipway runs down
+ * into the water with a short timber landing stage beside it, a boat or two tied up at
+ * the stage and a few more drawn up on the strand either side, bows to the water. The
+ * quays every 34 m a town's waterfront has, jetty after jetty along the whole strand,
+ * were a port's.
+ */
+function villageLanding(chunk,wet,quay,out){
+ const t=chunk.streets,b=chunk.blocks,wards=chunk.enums['blocks.ward'],green=wards.indexOf('green');
+ let sx=0,sy=0,n=0;
+ for(const only of [true,false]){
+  for(let i=0;i<b.count;i++){
+   if(only&&b.ward[i]!==green)continue;
+   for(let v=b.offsets[i];v<b.offsets[i+1];v++){sx+=b.coords[2*v];sy+=b.coords[2*v+1];n++;}
+  }
+  if(n)break;
+ }
+ if(!n)return out;
+ const middle=[sx/n,sy/n];
+ // The stretch of strand nearest the middle with open water off it.
+ let best=null;
+ for(let i=0;i<t.count;i++){
+  if(t.role[i]!==quay)continue;
+  const half=t.width[i]/2;
+  for(let v=t.offsets[i];v+1<t.offsets[i+1];v++){
+   const a=[t.coords[2*v],t.coords[2*v+1]],z=[t.coords[2*v+2],t.coords[2*v+3]],l=Math.hypot(z[0]-a[0],z[1]-a[1]);
+   if(l<10)continue;
+   const u=[(z[0]-a[0])/l,(z[1]-a[1])/l],mid=[(a[0]+z[0])/2,(a[1]+z[1])/2];
+   let nrm=[-u[1],u[0]];
+   if(!wet(mid[0]+nrm[0]*(half+20),mid[1]+nrm[1]*(half+20))){nrm=[-nrm[0],-nrm[1]];if(!wet(mid[0]+nrm[0]*(half+20),mid[1]+nrm[1]*(half+20)))continue;}
+   const d=Math.hypot(mid[0]-middle[0],mid[1]-middle[1]);
+   if(!best||d<best.d)best={d,mid,u,n:nrm,half,l,h:hash32(t.serial[i],v)};
+  }
+ }
+ if(!best)return out;
+ const {mid,u,n:nrm,half,l,h}=best,angle=Math.atan2(nrm[1],nrm[0]);
+ // Where the water begins off the strand.
+ let edge=half;while(edge<half+14&&!wet(mid[0]+nrm[0]*edge,mid[1]+nrm[1]*edge))edge+=.5;
+ const at=(along,off)=>[mid[0]+u[0]*along+nrm[0]*off,mid[1]+u[1]*along+nrm[1]*off];
+ // The slipway: from the street's edge down into the water.
+ const slip=edge-half+6;
+ out.jetties.push(rect(at(0,half+slip/2),angle,slip,4.2));
+ // The landing stage beside it, out to a boat's depth of water.
+ const side=h%2?1:-1,reach=10+(h>>3)%6;
+ out.jetties.push(rect(at(side*7,edge+reach/2-1),angle,reach,2.4));
+ // A boat tied up each side of it.
+ for(const s of [side,-side]){
+  const c=at(side*7+s*2.6,edge+reach*.6);
+  if(wet(c[0],c[1]))vessel(out,c,nrm,5.5+(h>>(7+s))%3,2.1,0);
+ }
+ // Boats drawn up on the strand, half out of the water, a few metres apart.
+ const spots=[-side*6.5,-side*11,side*12.5,side*17].filter(s=>Math.abs(s)+3<l/2+12);
+ for(const [k,s] of spots.entries()){
+  if((h>>(10+k))%4===3)continue;
+  const len=4.6+((h>>(14+k))%3)*.5,c=at(s,edge+.4);
+  if(!wet(c[0]+nrm[0]*len*.45,c[1]+nrm[1]*len*.45))continue;
+  vessel(out,c,nrm,len,1.9,0);
+ }
+ for(const s of [-2.6,2.6])out.bollards.push(...at(s,half+.9),.38);
  return out;
 }
 

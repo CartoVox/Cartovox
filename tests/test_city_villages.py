@@ -177,3 +177,34 @@ out({open:await look({}),desert:await look({biome:'desert',temperature:24})});
     assert sum(gap < 30 for gap in result['open']['gaps']) >= 2, result
     # A village in dry country draws its water from a well, not a pond on its green.
     assert result['desert']['ponds'] == 0 and result['desert']['wells'] == 1, result
+
+
+def test_a_lake_or_shore_village_is_built_down_to_its_water_with_a_landing_and_boats():
+    result = run("""
+const works=await import('./web/cartovox-city-art-works.js');
+const look=async(population,surface,bearings,extra={})=>{
+ const input=inputFor(population,{waterSystem:{version:1,basis:'authored',surface,bearingDeg:90},...extra});
+ Object.assign(input.recipe.settlement,{walls:false,roadBearings:bearings});
+ const g=await city.generateCity(input),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+ const rings=field.water.filter(w=>w.polygon).map(w=>w.polygon);
+ const seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+ // How far the nearest block stands from the water, and the blocks on the water's side
+ // of the village (east of its middle: the water lies on bearing 90).
+ let gap=Infinity,east=0;
+ for(let i=0;i<chunk.blocks.count;i++){
+  const r=doc.ringOf(chunk,'blocks',i);
+  if(r.reduce((s,q)=>s+q[0],0)/r.length>20)east++;
+  for(const q of r)for(const ring of rings)for(let k=0;k<ring.length;k++)gap=Math.min(gap,seg(q,ring[k],ring[(k+1)%ring.length]));
+ }
+ const harbour=works.chunkHarbour(chunk,field,{village:true});
+ return {gap,east,blocks:chunk.blocks.count,jetties:harbour.jetties.length,boats:harbour.hulls.length,people:g.header.population.placed};
+};
+out({lake:await look(300,'lake',[0,180]),green:await look(400,'lake',[],{layout:'green'}),shore:await look(500,'coast',[0,120,240],{layout:'green'})});
+""", timeout=300)
+    for v in result.values():
+        # Down to the water: its lakeside lane runs along the shore, not across a field
+        # thirty to a hundred metres short of it, and it keeps its blocks on that side.
+        assert v['gap'] < 25 and v['east'] >= 2, result
+        # A landing (a slipway and a stage) with its boats, not a port's row of jetties.
+        assert 1 <= v["jetties"] <= 2 and v["boats"] >= 2, result

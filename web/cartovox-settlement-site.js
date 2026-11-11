@@ -34,6 +34,9 @@ export const WIDTH_PER_ROOT_DISCHARGE=4;
    town beside it is drawn at the reach it actually stands on, never wider than this. */
 export const RIVER_SHARE_OF_TOWN=.3;
 export const MIN_RIVER_M=4;
+/* How far a village's lake or sea reaches in past its plan's outermost waterside street. */
+export const VILLAGE_SHORE_BITE_M=12;
+const SHORE_STRIP_M=8;
 
 /** The first radius the town planner will try, from population alone (as planTown). */
 export function firstRadius(recipe){
@@ -250,8 +253,37 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
   // third of the plan's radius from its market (a harbour plan's quay row and a hill town
   // keep their own distance).
   const shoreShare=archetype=>archetype==='harbour'||archetype==='hilltop'?.72:.34;
-  const at=(radius,archetype=null)=>{
-   const k=placed!==null?0:bowl?(radius-r0)*.82:radius*shoreShare(archetype)-r0*.72,move=p=>[round(p[0]+u[0]*k),round(p[1]+u[1]*k)];
+  // A village is built down to its water: the lake or the sea is brought in until its
+  // shore meets the village's streets (`lines`, the plan's dry street segments), not to
+  // a share of a radius the calibration may stretch far past a narrow street village.
+  // Measured that way a lake village stood 30 to 110 m back from its lake across a
+  // field. Strip by strip across the water's bearing, the shore comes no nearer than the
+  // street that reaches furthest toward it, less a bite, so the waterside lane meets the
+  // water where it bulges nearest and the strand runs along it from there.
+  const village=villagePlan(recipe),v=[-u[1],u[0]];
+  const strips=(segments,keep)=>{
+   const out=new Map();
+   for(const [a,b] of segments){
+    const n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/SHORE_STRIP_M));
+    for(let i=0;i<=n;i++){
+     const p=[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n],key=Math.floor((p[0]*v[0]+p[1]*v[1])/SHORE_STRIP_M),x=p[0]*u[0]+p[1]*u[1];
+     out.set(key,out.has(key)?keep(out.get(key),x):x);
+    }
+   }
+   return out;
+  };
+  const shoreStrips=strips(ring.map((p,i)=>[p,ring[(i+1)%ring.length]]),Math.min);
+  const shift=(radius,archetype,lines)=>{
+   if(placed!==null)return 0;
+   if(village&&lines?.length){
+    let k=-Infinity;
+    for(const [key,x] of strips(lines.map(line=>line.pts),Math.max))if(shoreStrips.has(key))k=Math.max(k,x-shoreStrips.get(key));
+    if(Number.isFinite(k))return k-VILLAGE_SHORE_BITE_M;
+   }
+   return bowl?(radius-r0)*.82:radius*shoreShare(archetype)-r0*.72;
+  };
+  const at=(radius,archetype=null,lines=null)=>{
+   const k=shift(radius,archetype,lines),move=p=>[round(p[0]+u[0]*k),round(p[1]+u[1]*k)];
    const body={kind:surface,ring:ring.map(move),corridor:corridor?corridor.map(move):null,name,properties};
    const basin=lake?(p=>lake.basin([p[0]-u[0]*k,p[1]-u[1]*k])):null;
    return {bodies:[body],bars:lake?lake.islands.map(points=>({points:points.map(move),island:true,lake:true})):[],basin,straddle:false,side:()=>1};
@@ -387,7 +419,15 @@ export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],t
  const shore=[],reach=radius*1.1+across,quayReach=radius*1.8+across;
  for(const body of bodies){
   const ring=body.corridor;if(!ring)continue;
-  for(const run of clipRingToDisc(ring,quayReach)){
+  // A lake small enough to lie wholly within the reach has its whole shore to lay a quay
+  // on, from its far side round: cut to the disc it had none, so the streets the water
+  // cut were left hanging and a lake village lost every block on its lakeside.
+  let runs=clipRingToDisc(ring,quayReach);
+  if(!runs.length&&ring.every(p=>Det.hypot(p[0],p[1])<quayReach)){
+   const far=ring.reduce((best,p,i)=>dist(p,toward)>dist(ring[best],toward)?i:best,0);
+   runs=[[...ring.slice(far),...ring.slice(0,far+1)]];
+  }
+  for(const run of runs){
    if(pathLength(run)<8)continue;
    shore.push(run);
   }
@@ -515,7 +555,8 @@ export function harbourWorks(quays,{wet,clear=()=>true,toward=[0,0],size='small'
   if(!wet([p[0]+n[0]*QUAY_M*2.2,p[1]+n[1]*QUAY_M*2.2]))n=[-n[0],-n[1]];
   return {p,u,n,ok:wet([p[0]+n[0]*QUAY_M*2.2,p[1]+n[1]*QUAY_M*2.2])};
  };
- const large=size==='large',count=large?6:3,spacing=large?40:32,length=large?46:30,width=large?8:6;
+ // A village's landing (size 'landing') is one short stage with its boats, no mole.
+ const large=size==='large',landing=size==='landing',count=large?6:landing?1:3,spacing=large?40:32,length=large?46:landing?12:30,width=large?8:landing?3:6;
  const rect=(p,u,n,from,to,w)=>[[p[0]+n[0]*from-u[0]*w/2,p[1]+n[1]*from-u[1]*w/2],[p[0]+n[0]*to-u[0]*w/2,p[1]+n[1]*to-u[1]*w/2],[p[0]+n[0]*to+u[0]*w/2,p[1]+n[1]*to+u[1]*w/2],[p[0]+n[0]*from+u[0]*w/2,p[1]+n[1]*from+u[1]*w/2]].map(q=>q.map(round));
  // Piers from the water's edge (just clear of the quay street) out into the harbour; all
  // of a pier beyond the bank stands in water, and none crowds another.
@@ -532,13 +573,13 @@ export function harbourWorks(quays,{wet,clear=()=>true,toward=[0,0],size='small'
   out.piers.push(pier);placed.push({s,f,to});
   // A boat or two moored alongside.
   for(const side of [-1,1]){
-   if(rng()<.35)continue;
+   if(!landing&&rng()<.35)continue;
    const along=QUAY_M+length*(.35+rng()*.4),c=[f.p[0]+f.n[0]*along+f.u[0]*side*(width/2+3),f.p[1]+f.n[1]*along+f.u[1]*side*(width/2+3)];
    const boat=rect(c,f.u,f.n,-4.5,4.5,3.2);
    if(boat.every(wet)&&clear(boat))out.boats.push({ring:boat,angle:Det.atan2(f.n[1],f.n[0])});
   }
  }
- if(!placed.length)return out;
+ if(!placed.length||landing)return out;
  // The breakwater: out from the shore beyond the outermost pier on the side with more
  // room, then across the harbour mouth toward the other end, stopping short of it.
  const ss=placed.map(p=>p.s),lo=Math.min(...ss),hi=Math.max(...ss),reachOut=Math.max(...placed.map(p=>p.to))+length*.55;

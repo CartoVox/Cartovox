@@ -50,6 +50,14 @@ function clipApproaches(approaches,lines){
  });
 }
 
+/* The street segments of a plan that close round blocks on dry ground, as polylines:
+   its graph pruned of spurs, approaches left out. */
+function coreSegments(lines){
+ const core=pruneToCore(buildStreetGraph(lines.filter(line=>line.role!=='approach'))).graph,out=[];
+ for(let e=0;e<core.edgeCount;e++)out.push({pts:[core.point(core.ea[e]),core.point(core.eb[e])]});
+ return out;
+}
+
 /* The compass bearing of the first road in that is a road (not the sea or a railway), or null. */
 function firstBearing(bearings){
  for(const entry of bearings||[]){
@@ -121,7 +129,9 @@ function attempt(archetype,radius,seed,context){
  let planLines=conformStreets([...lines,...approaches],ground);
  // The site's water is laid down first (cartovox-settlement-site.js): streets stop at its
  // quays and cross only at the bridges the plan builds.
- const site=context.site?context.site(radius,archetype):null,obstacles=context.obstacles||[];
+ // A village's water is brought in to the streets it keeps on dry ground: the plan's
+ // core, without the spokes and lane ends the graph would prune as spurs.
+ const site=context.site?context.site(radius,archetype,context.village?coreSegments(planLines):null):null,obstacles=context.obstacles||[];
  const wetRings=[...(site?.bodies||[]).map(body=>body.corridor||body.ring).filter(Boolean),...obstacles];
  let fitted=null;
  if(wetRings.length){fitted=fitPlanToWater(planLines,site,{radius,population:context.population,obstacles,toward:anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0]});planLines=fitted.lines;}
