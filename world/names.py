@@ -2358,6 +2358,12 @@ class NameForge:
 
         shuffled = list(available)
         rng.shuffle(shuffled)
+        # A tongue the author defined is one they mean to hear: it leads the
+        # draw after the realms' own asks, so a world never leaves it out
+        # for want of a lucky shuffle. Reordered after the shuffle, so the
+        # random stream -- and a world without tongues -- is unchanged.
+        shuffled = ([key for key in shuffled if key.startswith("tongue:")]
+                    + [key for key in shuffled if not key.startswith("tongue:")])
         if relation == "varied_world":
             target = hi
         else:

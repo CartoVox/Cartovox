@@ -129,6 +129,21 @@ class InstallationTests(unittest.TestCase):
         self.assertNotIn("tongue:valoric", names.family_order())
         self.assertEqual(names.family_order(), list(names.FAMILIES))
 
+    def test_a_world_speaks_the_tongues_its_author_defined(self):
+        """A tester's tongue left out of a Sketch world because the shuffle
+        drew four of seven families without it: an authored tongue leads the
+        draw, every seed, and a world without tongues draws as it did."""
+        from tests.test_language_intent import forge_for
+        from world.config import CONFIG
+        specs = tg.family_specs_for([FRENCH_RUSSIAN_LATIN])
+        for seed in range(12):
+            plain = forge_for(CONFIG, seed=seed).language_intent["selected_families"]
+            self.assertFalse(any(key.startswith("tongue:") for key in plain))
+            with names.installed_tongues(specs):
+                chosen = forge_for(CONFIG, seed=seed).language_intent["selected_families"]
+            self.assertEqual(chosen[0], "tongue:valoric", seed)
+            self.assertEqual(len(chosen), len(plain), seed)
+
     def test_the_world_directory_is_the_source_after_creation(self):
         with tempfile.TemporaryDirectory() as world:
             self.assertEqual(tg.specs_from_world_dir(world), {})
