@@ -147,7 +147,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             "settlement", Text("Settlement · {subject}", subject=subject), subject,
             Text("The saved settlement location is explained by its local modelled "
                  "fit and physical context; author intent and future growth remain separate."),
-            Text("deterministic placement proxy"),
+            Text("Planning estimate"),
             [
                 _evidence(
                     Text("Settlement fit"),
@@ -247,7 +247,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             if lake else
             Text("This cell is sea: its class follows the saved seafloor depth and "
                  "surface temperature, not a land climate."),
-            Text("deterministic derivative"),
+            Text("Calculated from simulation"),
             [
                 _evidence(
                     Text("Lake or sea"), Text("lake") if lake else Text("sea"),
@@ -352,7 +352,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             "biome", Text("Biome · {subject}", subject=subject), subject,
             Text("This biome is a deterministic classification of the saved climate "
                  "and vegetation fields at the simulation grid scale."),
-            Text("deterministic derivative"),
+            Text("Calculated from simulation"),
             [
                 _evidence(
                     Text("Köppen climate"), _said(koppen.get("code"), Text("not recorded")),
@@ -418,7 +418,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             "river", Text("River · {subject}", subject=subject), subject,
             Text("A channel runs here because enough ground drains through this cell; "
                  "its flow is the runoff of everything upstream, in the world's own year."),
-            Text("deterministic drainage solution"),
+            Text("Calculated from simulation"),
             [
                 _evidence(
                     Text("Upstream drainage area"),
@@ -476,7 +476,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             "resource", Text("Resource province · {subject}", subject=subject), subject,
             Text("The province identifies the strongest saved geological potential, "
                  "with its substrate evidence kept separate from commercial interpretation."),
-            Text("geological prospectivity proxy"),
+            Text("Planning estimate"),
             [
                 _evidence(
                     Text("Dominant prospectivity"), _percent(resources.get("prospectivity")),
@@ -519,7 +519,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
         "rainfall", Text("Rainfall area · {rainfall} annually", rainfall=rainfall), Text("Local rainfall"),
         Text("The saved rainfall reading can be traced to the climate maps and its "
              "local physical context; the fitted climate explanation remains available separately."),
-        Text("simulated climate field"),
+        Text("Simulation output"),
         [
             _evidence(
                 Text("Annual rainfall"), rainfall, "decisive",
@@ -562,7 +562,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             "route", Text("Route · {subject}", subject=subject), subject,
             Text("This cell intersects a saved least-cost route; local going and "
                  "network context are evidence, while political motives remain authored."),
-            Text("deterministic route solution"),
+            Text("Calculated from simulation"),
             [
                 _evidence(
                     Text("Saved network intersection"), _said(route.get("detail") or route.get("type"), None),
@@ -605,7 +605,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             "place_of_power", Text("Place of power · {subject}", subject=subject), subject,
             Text("The site occupies a saved magical region whose footprint and local "
                  "physical context are measurable; its meaning and wider effects remain canon choices."),
-            Text("simulated footprint plus generated suggestion"),
+            Text("Rule-based interpretation"),
             [
                 _evidence(
                     Text("Magical-region intensity"), _percent(fantasy.get("intensity")),
