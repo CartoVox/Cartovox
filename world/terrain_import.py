@@ -12,7 +12,7 @@ from dataclasses import dataclass
 import hashlib
 import os
 import shutil
-from typing import Any
+from typing import Any, Optional, Tuple
 
 import numpy as np
 from PIL import Image
@@ -566,6 +566,21 @@ def borrowed_tone(cfg, grid, land: np.ndarray, reference_elevation
     return tone, placement_report
 
 
+#: The PNG text key a prepared heightmap records its 16-bit stretch under:
+#: "low,high", the stored greys (0..1 of 65535) that became black and white.
+STORED_TONE_SPAN_KEY = "cartovox_tone_span"
+
+
+def _stored_tone_span(image) -> Optional[Tuple[float, float]]:
+    """The stored greys a prepared heightmap's black and white stand for."""
+    text = str(getattr(image, "info", {}).get(STORED_TONE_SPAN_KEY) or "")
+    try:
+        low, high = (float(part) for part in text.split(","))
+    except ValueError:
+        return None
+    return (low, high) if 0.0 <= low < high <= 1.0 else None
+
+
 def import_heightfield(cfg, grid, reference_elevation=None,
                        mountain_guide=None) -> TerrainImport:
     """Load, map, archive, and describe an author-supplied heightfield.
@@ -674,6 +689,7 @@ def import_heightfield(cfg, grid, reference_elevation=None,
         try:
             with Image.open(source) as image:
                 source_shape = (int(image.height), int(image.width))
+                stored_span = _stored_tone_span(image)
                 rgba_image = image.convert("RGBA").resize(
                     (grid.w, grid.h), Image.Resampling.BILINEAR)
                 rgba = np.asarray(rgba_image, dtype=np.float32) / 255.0
@@ -805,7 +821,25 @@ def import_heightfield(cfg, grid, reference_elevation=None,
                 + ("" if placement_report["placement"] == "tectonic"
                    else f", gathered {placement_report['placement']}"))
         else:
-            if as_supplied and applied_mode == "heightfield":
+            height_range = str(getattr(cfg, "terrain_height_range", "auto") or "auto")
+            if applied_mode == "heightfield" and height_range in ("raw", "full", "metres"):
+                # The author said how the file's greys are heights, as a
+                # terrain tool's file import asks: as stored, stretched to
+                # the full range, or between two heights they set.
+                from .hypsometry import ranged_elevation
+                tones, tone_sea = normalized, sea
+                if height_range != "full" and stored_span is not None:
+                    # A 16-bit file was stretched to 0..1 on import; raw and
+                    # metres read the greys the file actually stored.
+                    low, high = stored_span
+                    tones = low + normalized * (high - low)
+                    tone_sea = low + sea * (high - low)
+                elevation, calibration = ranged_elevation(
+                    tones, land, mode=height_range, sea_level=tone_sea,
+                    summit_m=summit_m, trench_m=float(cfg.terrain_ocean_depth_m),
+                    gamma=gamma, low_m=float(cfg.terrain_height_low_m),
+                    high_m=float(cfg.terrain_height_high_m))
+            elif as_supplied and applied_mode == "heightfield":
                 # The author's ramp, measured from the water line they
                 # confirmed: no planet curve, nothing re-ranked.
                 from .hypsometry import supplied_elevation
@@ -915,6 +949,10 @@ def import_heightfield(cfg, grid, reference_elevation=None,
         }
         if water_line is not None:
             mapping["water_line"] = water_line
+        if (applied_mode == "heightfield" and not categorical
+                and str(getattr(cfg, "terrain_height_range", "auto")) in ("raw", "full", "metres")):
+            mapping["kind"] = "image tone read linearly in the height range the author chose"
+            mapping["height_range"] = str(cfg.terrain_height_range)
         if mountain_guide is not None:
             if borrowed_land and not as_supplied:
                 from .mountain_guide import lay_on_import

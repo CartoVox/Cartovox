@@ -537,6 +537,11 @@ def read_source(data: bytes, filename: str = "", *,
                     "working_shape": [int(v) for v in luminance.shape],
                     "units": "0 to 1", "source_mode": original_mode,
                     "source_precision": "high-bit-depth grayscale",
+                    # Where the stretch to 0..1 began and ended in the file's
+                    # own scale, so a heightmap read raw or in metres can be
+                    # read from its stored greys (_stored_tones).
+                    **({"tone_span": [float(lo) / 65535.0, float(hi) / 65535.0]}
+                       if original_mode.startswith("I;16") else {}),
                 }
             # Several map files combined into one picture (world/import_mosaic.py):
             # its transparency is "no section here", not a land silhouette.
@@ -3657,8 +3662,18 @@ def prepare_generation(data: bytes, filename: str = "",
             image_mode = "RGBA"
         else:
             image_mode = "L"
+        stored = None
+        span = source.get("tone_span")
+        if output_kind == "heightfield" and span and not guided["reports"].get("height"):
+            # The 16-bit stretch, so a build reading the file raw or in
+            # metres reads the greys it stored (terrain_import).
+            from PIL.PngImagePlugin import PngInfo
+            from .terrain_import import STORED_TONE_SPAN_KEY
+            stored = PngInfo()
+            stored.add_text(STORED_TONE_SPAN_KEY, f"{float(span[0]):.6f},{float(span[1]):.6f}")
         Image.fromarray(pixels, mode=image_mode).save(
-            output, format="PNG", optimize=True)
+            output, format="PNG", optimize=True,
+            **({"pnginfo": stored} if stored is not None else {}))
         extension = ".png"
         terrain_mode = "heightfield"
         prepared_sea_level = guided["sea_level"]

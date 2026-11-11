@@ -1170,6 +1170,17 @@ DEFINITIONS: Dict[str, str] = {
                       "in: climate, rivers, biomes and settlements run on "
                       "them without reshaping them. Chosen in the import "
                       "panel; read only for imported worlds.",
+    "terrain_height_range": "How a greyscale heightmap's tones become metres. "
+                            "Fitted spreads them over a real planet's heights; "
+                            "Raw reads them as stored, white the highest summit "
+                            "and black the deepest trench; Full range stretches "
+                            "the file's own brightest land to the summit and "
+                            "darkest sea to the trench; Metres reads black and "
+                            "white as the two heights you set.",
+    "terrain_height_low_m": "The height black stands at in an imported "
+                            "heightmap, when its range is Metres you set.",
+    "terrain_height_high_m": "The height white stands at in an imported "
+                             "heightmap, when its range is Metres you set.",
     "terrain_sea_floor": "Where an imported picture's sea depths come from. "
                          "Auto reads its shading unless the sea is one flat "
                          "tone, and then CartoVox shapes shelves, basins "
@@ -1837,6 +1848,9 @@ HINTS: Dict[str, str] = {
     "terrain_land_max_m": "Height of the imported world's highest summit.",
     "terrain_ocean_depth_m": "Depth of the imported world's deepest trench.",
     "terrain_height_gamma": "Above 1 keeps most land low, with a few sharp peaks.",
+    "terrain_height_range": "Raw and Full range read the file linearly, as Gaea and World Machine export it.",
+    "terrain_height_low_m": "Below zero for a sea floor; above zero if black is dry land.",
+    "terrain_height_high_m": "Everest is 8,849 m.",
     "terrain_relief_placement": "Where borrowed relief gathers inside a coastline that carries no heights.",
     "terrain_land_heights": "Picture reads its shading; guide follows its shape; Raised keeps only the coast.",
     "terrain_sea_floor": "Picture reads the sea's tones; guide follows them; Shaped keeps only the coast.",
@@ -2345,6 +2359,9 @@ LABEL_OVERRIDES = {
     "terrain_relief_placement": "Borrowed relief placement",
     "terrain_land_heights": "Land heights from the picture",
     "terrain_sea_floor": "Sea floor from the picture",
+    "terrain_height_range": "Heightmap height range",
+    "terrain_height_low_m": "Height of black",
+    "terrain_height_high_m": "Height of white",
     "terrain_guide_strength": "How closely to follow a guide",
     "terrain_ground": "Imported ground",
     "land_relief": "Land relief",
@@ -2489,6 +2506,9 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "dry_line_scale": 39,
     "disc_warm_ring_deg": 41,
     "disc_climate_scale": 41,
+    "terrain_height_range": 42,
+    "terrain_height_low_m": 42,
+    "terrain_height_high_m": 42,
 }
 
 _POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "

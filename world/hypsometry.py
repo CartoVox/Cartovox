@@ -376,6 +376,84 @@ def supplied_elevation(field: np.ndarray, land: np.ndarray, *, sea_level: float,
     return elevation.astype(np.float32), report
 
 
+#: The height-range choices for a greyscale heightmap, after the File node of
+#: Gaea and the File Input of World Machine: "auto" fits the tones to a
+#: planet's height curve (every import before this); "raw" reads the tones
+#: as stored, white the summit and black the deepest trench; "full" stretches
+#: the brightest land to the summit and the darkest sea to the trench, for a
+#: file exported in a narrow band of greys; "metres" reads black and white
+#: as the two heights the author sets.
+HEIGHT_RANGES = ("auto", "raw", "full", "metres")
+#: Tones this close to either end are the file's own clipping, not its range.
+FULL_RANGE_PERCENTILE = 99.9
+
+
+def ranged_elevation(field: np.ndarray, land: np.ndarray, *, mode: str,
+                     sea_level: float, summit_m: float, trench_m: float,
+                     gamma: float = 1.0, low_m: float = -8000.0,
+                     high_m: float = 6500.0) -> tuple[np.ndarray, dict[str, Any]]:
+    """Metres for a heightmap read in one of the HEIGHT_RANGES other than auto.
+
+    ``land`` is the confirmed coastline and never moves: a land cell stays at
+    1 m or above and a sea cell at -1 m or below whatever the numbers say.
+    """
+    field = np.clip(np.asarray(field, dtype=np.float64), 0.0, 1.0)
+    land = np.asarray(land, dtype=bool)
+    sea = float(np.clip(sea_level, 1e-6, 1.0 - 1e-6))
+    if mode == "metres" and not float(high_m) > float(low_m):
+        # White below black says nothing a ramp can read: as stored.
+        mode = "raw"
+    if mode == "metres":
+        elevation = float(low_m) + field * (float(high_m) - float(low_m))
+        elevation = np.where(land, np.maximum(elevation, 1.0), np.minimum(elevation, -1.0))
+        zero_tone = float(np.clip(-float(low_m) / (float(high_m) - float(low_m)), 0.0, 1.0))
+        report: dict[str, Any] = {
+            "method": "metres you set: black and white read as the heights given",
+            "black_m": round(float(low_m), 1), "white_m": round(float(high_m), 1),
+            "zero_tone": round(zero_tone, 4), "sea_level_tone": round(sea, 4),
+        }
+        if abs(zero_tone - sea) > SUPPLIED_SHORE_GAP:
+            # The heights given put 0 m somewhere other than the coastline
+            # the author confirmed; the coast holds, so the land between is
+            # held at the shore.
+            report["note"] = (f"Your heights put sea level at {zero_tone:.0%} grey, "
+                              f"the coastline at {sea:.0%}; move Sea level to "
+                              f"{zero_tone:.0%} to make them agree.")
+    else:
+        if mode == "full":
+            # The brightest land is the summit and the darkest sea the trench:
+            # each side stretched over its own half of the ramp.
+            stretched = field.copy()
+            if land.any():
+                floor = float(field[land].min())
+                top = float(np.percentile(field[land], FULL_RANGE_PERCENTILE))
+                if top > floor:
+                    stretched[land] = sea + np.clip((field[land] - floor) / (top - floor),
+                                                    0.0, 1.0) * (1.0 - sea)
+            if (~land).any():
+                ceiling = float(field[~land].max())
+                bottom = float(np.percentile(field[~land], 100.0 - FULL_RANGE_PERCENTILE))
+                if ceiling > bottom:
+                    stretched[~land] = np.clip((field[~land] - bottom) / (ceiling - bottom),
+                                               0.0, 1.0) * sea
+            field = stretched
+        elevation, report = supplied_elevation(field, land, sea_level=sea,
+                                               summit_m=summit_m, trench_m=trench_m,
+                                               gamma=gamma)
+        report["method"] = ("full range: the brightest land is the summit, the "
+                            "darkest sea the trench" if mode == "full" else
+                            "raw: tones read as stored, white the summit")
+        return elevation, {**report, "height_range": mode}
+    report["height_range"] = "metres"
+    if land.any():
+        sample = elevation[land]
+        report["land"] = {"median_m": round(float(np.median(sample)), 1),
+                          "mean_m": round(float(np.mean(sample)), 1),
+                          "share_above_2000m": round(float(np.mean(sample > 2000.0)), 4)}
+    report["summit_m"] = round(float(elevation.max()), 1)
+    return elevation.astype(np.float32), report
+
+
 def describe(report: Mapping[str, Any]) -> str:
     """One line for a build record or a preview caption."""
     land = report.get("land") or {}

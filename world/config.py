@@ -131,6 +131,13 @@ class PlanetConfig:
     terrain_land_max_m: float = 6500.0        # the world's highest summit
     terrain_ocean_depth_m: float = 8000.0     # the world's deepest trench
     terrain_height_gamma: float = 1.0         # >1 concentrates relief near extremes
+    # How a greyscale heightmap's tones become metres (hypsometry.HEIGHT_RANGES):
+    # "auto" fits them to a planet's height curve, "raw" reads them as stored,
+    # "full" stretches the file's own range to the summit and trench, and
+    # "metres" reads black and white as terrain_height_low_m / _high_m.
+    terrain_height_range: str = "auto"
+    terrain_height_low_m: float = -8000.0     # black, when the range is "metres"
+    terrain_height_high_m: float = 6500.0     # white, when the range is "metres"
     terrain_complete_world: bool = False      # generated terrain outside placed import
     terrain_completion_fill: str = "generated"  # generated terrain or ocean around a region
     terrain_relief_placement: str = "tectonic"  # where borrowed relief gathers in a mask
@@ -858,6 +865,12 @@ SETTING_CHOICES = {
         ("guide", "The picture as a guide"),
         ("generated", "Raised by CartoVox inside the coastline"),
     ),
+    "terrain_height_range": (
+        ("auto", "Fitted to a planet's heights"),
+        ("raw", "Raw: the tones as stored"),
+        ("full", "Full range: brightest land is the summit"),
+        ("metres", "Metres you set for black and white"),
+    ),
     "terrain_sea_floor": (
         ("auto", "From the picture where it has shading"),
         ("picture", "Always from the picture"),
@@ -1054,6 +1067,8 @@ LIMITS = {
     "terrain_land_max_m": (100.0, 30000.0),
     "terrain_ocean_depth_m": (100.0, 30000.0),
     "terrain_height_gamma": (0.15, 5.0),
+    "terrain_height_low_m": (-30000.0, 30000.0),
+    "terrain_height_high_m": (-30000.0, 30000.0),
     "terrain_range_height_m": (100.0, 12000.0),
     "terrain_guide_strength": (0.0, 1.0),
     "terrain_class_steer": (0.0, 1.5),
@@ -1554,7 +1569,11 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 41 adds disc_warm_ring_deg and disc_climate_scale, where a disc's
 #:    warm and cold rings fall (90 and 1 keep its globe's own belts, as
 #:    before).
-CONFIG_SCHEMA_VERSION = 41
+#: 42 adds terrain_height_range ("auto" fits a heightmap's tones to a planet's
+#:    height curve, as every import before) and terrain_height_low_m /
+#:    terrain_height_high_m, the heights of black and white it reads as
+#:    "metres".
+CONFIG_SCHEMA_VERSION = 42
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

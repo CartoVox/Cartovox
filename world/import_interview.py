@@ -208,6 +208,29 @@ def _peak_height(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         ])
 
 
+def _height_range(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    # Asked of a greyscale heightmap only: a terrain tool's export, whose
+    # greys may be heights as stored, a narrow band, or two known heights.
+    if ctx["kind"] != "heightfield" or ctx["drawn"]:
+        return None
+    return _question(
+        "height_range",
+        "How do its greys become heights?",
+        "A heightmap file says which tone is higher, not how high.",
+        [
+            _keep("Fitted to a real planet's heights: few peaks, broad lowlands."),
+            _option("raw", "Raw, as stored",
+                    "White is the highest summit and black the deepest trench.",
+                    terrain_height_range="raw"),
+            _option("full", "Full range",
+                    "The brightest land becomes the summit, for a file in a narrow band of greys.",
+                    terrain_height_range="full"),
+            _option("metres", "Metres you set",
+                    "Black and white stand at the heights you type below.",
+                    terrain_height_range="metres"),
+        ])
+
+
 def _relief_character(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     if ctx["kind"] in METRIC_KINDS:
         return None
@@ -325,7 +348,7 @@ def _settlement_fill(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         ])
 
 
-BUILDERS = (_land_heights, _relief_placement, _peak_height, _relief_character,
+BUILDERS = (_land_heights, _relief_placement, _height_range, _peak_height, _relief_character,
             _sea_floor, _sea_depth, _wetness, _warmth, _class_steer, _settlement_fill)
 
 
@@ -400,6 +423,20 @@ def _measurements(ctx: Mapping[str, Any]) -> List[Dict[str, Any]]:
             field="abyssal_floor_m", low=200.0, high=15000.0, step=100.0,
             units=[_unit("m", "m", -1.0), _unit("ft", "feet", -0.3048)],
             example="Earth's abyssal plains sit near 5,600 m."))
+    if ctx["kind"] == "heightfield" and not ctx["drawn"]:
+        # Typing either reads the heightmap in metres (resolve_answers).
+        rows.append(_measure(
+            "heightmap_black_m", "What height is black in your heightmap?",
+            "Below zero for a sea floor, above zero if black is dry land.",
+            field="terrain_height_low_m", low=-30000.0, high=30000.0, step=10.0,
+            units=[_unit("m", "m", 1.0), _unit("ft", "feet", 0.3048)],
+            example="A Gaea export mapped from -500 m starts at -500."))
+        rows.append(_measure(
+            "heightmap_white_m", "What height is white?",
+            "The height the brightest grey the file can hold stands at.",
+            field="terrain_height_high_m", low=-30000.0, high=30000.0, step=10.0,
+            units=[_unit("m", "m", 1.0), _unit("ft", "feet", 0.3048)],
+            example="Everest is 8,849 m."))
     rows.append(_measure(
         "land_share", "How much of your world is land?",
         "Of the whole surface, not your map; sea level is solved for it.",
@@ -603,6 +640,11 @@ def resolve_answers(answers: Any, interview: Mapping[str, Any]
     settings.update(measured_settings)
     lines.extend(measured_lines)
     ignored.extend(measured_ignored)
+    if ({"terrain_height_low_m", "terrain_height_high_m"} & set(measured_settings)
+            and settings.get("terrain_height_range") in (None, "auto")):
+        # Heights typed for black or white mean the file is read in metres.
+        settings["terrain_height_range"] = "metres"
+        lines.append("Heightmap read in the metres given (terrain_height_range = metres).")
     unanswered = [q["id"] for q in interview.get("questions") or []
                   if q["id"] not in accepted]
     unmeasured = [row["id"] for row in interview.get("measurements") or []
