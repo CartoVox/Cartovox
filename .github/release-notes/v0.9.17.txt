@@ -223,6 +223,20 @@ This note grows as the work lands.
 - The city builder names a large city's streets and quarters sooner: each
   request reads the world once instead of three times, and the names'
   pronunciations are worked out faster.
+- Worlds build faster again, with every map and number they save exactly as
+  before: the climate's rain and the mixing of its air now run as compiled
+  code, the soil's water year does less work, and the two caches that let a
+  later rebuild start part-way are written side by side at the end of a
+  build.
+- A small sculpt stroke's local rebuild finishes sooner: the climate around
+  the edit is now solved with the same compiled code as the whole planet's.
+- Switching the World map to Maritime accessibility no longer waits seconds
+  on its sailing search, and every other data map, each map style's first
+  drawing, opening a place in the city builder and the travel planner's list
+  of places now read the world's files once instead of many times.
+- A world opened again after the app restarts shows its World map sooner:
+  the drawn courses of its rivers are kept with the world instead of being
+  worked out again.
 
 ## Settings and the app
 
