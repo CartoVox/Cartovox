@@ -262,6 +262,10 @@ def test_a_raise_stroke_painted_out_at_sea_stands_on_the_region(tmp_path, small_
     island, and every step still keeps each cell above's mean."""
     world, rid = _built(tmp_path)
     steps = _steps(world, rid)
+    # A finer step's means move where its own coast moved the step above's
+    # (continent_terrain.moved_shore_means), so the gaps are those of the
+    # region as built, and the stroke must open no new one.
+    nesting_before = _nesting_error(world, rid, steps)
     k = rsc.paint_step(steps)
     sf = steps[k]
     z, known = _ground(world, rid, sf)
@@ -290,4 +294,5 @@ def test_a_raise_stroke_painted_out_at_sea_stands_on_the_region(tmp_path, small_
         near = ground[r - reach:r + reach + 1, c - reach:c + reach + 1]
         # Land of some height, not a skin at the shore.
         assert (near > 0.0).sum() >= 1 and near.max() > 100.0
-    assert max(_nesting_error(world, rid, steps)) < 1.0
+    for before, after in zip(nesting_before, _nesting_error(world, rid, steps)):
+        assert after <= before + 1.0
