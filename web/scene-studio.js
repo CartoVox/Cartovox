@@ -3,7 +3,15 @@ let renderStudioDomain;
 (async function () {
   'use strict';
   const node = id => document.getElementById(id);
-  const status = message => { node('scene-status').textContent = message; };
+  /* Every message here is said in the reader's language (messages.tsv);
+     one the catalogue does not hold, such as a server's own error, reads as
+     it came. The last message is said again when the language changes. */
+  const say = (key, values = {}) => window.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const spoken = new Map();
+  const speak = (id, key, values) => { spoken.set(id, [key, values]); node(id).textContent = key ? say(key, values) : ''; };
+  addEventListener('atlas:interface-language-changed', () => { for (const [id, [key, values]] of spoken) node(id).textContent = key ? say(key, values) : ''; });
+  const status = (message, values) => speak('scene-status', message, values);
   // A control that starts a wait says so until it ends (interaction-state.js).
   const trackWork = (task, options) => window.AtlasHelpers.trackWork(task, options);
   const state = {activeWorldId: null, mapCatalog: []};
@@ -76,7 +84,7 @@ let renderStudioDomain;
       choices('scene-link-feature', [], selection.feature_id, selection.feature_name);
       choices('scene-link-article', [], selection.article_id, selection.article_name);
       linkStatus(error.message + '. Choose another world or None to unlink.');
-      node('scene-region-help').textContent = 'Regional maps could not be read. Refresh choices to retry.';
+      speak('scene-region-help', 'Regional maps could not be read. Refresh choices to retry.');
       node('scene-link-region').disabled = node('scene-link-feature').disabled = node('scene-link-article').disabled = false;
       // Keep the world selector usable even when this target was removed.
     } finally { if (epoch === linkEpoch) { node('scene-link-fields').disabled = false; node('scene-link-refresh').disabled = false; } }
@@ -192,7 +200,7 @@ let renderStudioDomain;
     const current=document.createElement('span');current.textContent=node('scene-title').textContent;current.setAttribute('aria-current','page');ancestors.append(current);
     const children=node('scene-children');children.replaceChildren();
     for(const scene of data.children)sceneButton(scene,children);
-    if(!data.children.length)children.textContent='No child scenes yet.';
+    if(!data.children.length)children.textContent=say('No child scenes yet.');
   }
   async function loadHierarchy() {
     const identifier=state.activeWorldId,epoch=++hierarchyEpoch;
@@ -266,12 +274,12 @@ let renderStudioDomain;
     node('render-scene-space').value = 'local';
     node('render-place-select')?.closest('details')?.setAttribute('hidden', '');
     document.querySelector('.render-map-detail-help')?.setAttribute('hidden', '');
-    node('render-studio-badge').textContent = 'standalone scene';
-    node('render-scope-title').textContent = 'One local scene per render';
-    document.querySelector('.render-layer-help').textContent = 'Choose the scene layers to include in the exported composition.';
-    node('render-filter').closest('details').querySelector('summary').textContent = 'Scene appearance';
-    node('btn-object-background').textContent = 'Load scene background';
-    node('render-recipe-status').textContent = 'Import or save a reusable local scene recipe. Save a map copy to keep another version in this project.';
+    node('render-studio-badge').textContent = say('standalone scene');
+    node('render-scope-title').textContent = say('One local scene per render');
+    document.querySelector('.render-layer-help').textContent = say('Choose the scene layers to include in the exported composition.');
+    node('render-filter').closest('details').querySelector('summary').textContent = say('Scene appearance');
+    node('btn-object-background').textContent = say('Load scene background');
+    node('render-recipe-status').textContent = say('Import or save a reusable local scene recipe. Save a map copy to keep another version in this project.');
     node('render-textures').hidden = true;
     node('render-textures').previousElementSibling.hidden = true;
   }
@@ -330,7 +338,7 @@ let renderStudioDomain;
       node('scene-library').hidden = true; node('scene-editor').hidden = false;
       node('scene-filter').hidden = true;
       node('scene-output').hidden = true;
-      node('scene-transfer-status').textContent='';
+      speak('scene-transfer-status','');
       node('render-studio').open = true;
       // Until the scene's own map is read the editor still holds the last
       // one's settings, or the catalogue's: an empty canvas, "Open a world",
@@ -391,7 +399,8 @@ let renderStudioDomain;
   async function refresh() {
     const data = await json(`/api/scenes?world_id=${encodeURIComponent(scope.get('world_id') || '')}&region_id=${encodeURIComponent(scope.get('region_id') || '')}&feature_id=${encodeURIComponent(scope.get('feature_id') || '')}&article_id=${encodeURIComponent(scope.get('article_id') || '')}`);
     node('scene-filter').hidden = !scope.get('world_id');
-    node('scene-filter').querySelector('span').textContent = 'Showing scenes linked to this ' + (scope.get('article_id') ? 'Compendium article.' : scope.get('feature_id') ? 'place.' : scope.get('region_id') ? 'regional map.' : 'world.');
+    node('scene-filter').querySelector('span').textContent = say(scope.get('article_id') ? 'Showing scenes linked to this Compendium article.'
+      : scope.get('feature_id') ? 'Showing scenes linked to this place.' : scope.get('region_id') ? 'Showing scenes linked to this regional map.' : 'Showing scenes linked to this world.');
     arrange(data.scenes.length);
     showScope(data.scenes);
     const recent = (a, b) => (b.modified_at || b.created_at || 0) - (a.modified_at || a.created_at || 0);
@@ -441,8 +450,8 @@ let renderStudioDomain;
           identity.append(line);
         }
         const context = document.createElement('p'); context.className = 'side-note';
-        if(scene.parent)context.textContent='Inside '+scene.parent.name+(parentInView(scene)?'':' (outside this view or unavailable)');
-        if(scene.source_parent&&!scene.parent)context.textContent='Original parent: '+scene.source_parent.name;
+        if(scene.parent)context.textContent=say(parentInView(scene)?'Inside {name}':'Inside {name} (outside this view or unavailable)',{name:scene.parent.name});
+        if(scene.source_parent&&!scene.parent)context.textContent=say('Original parent: {name}',{name:scene.source_parent.name});
         if (context.textContent) identity.append(context);
         const actions = document.createElement('div'); actions.className = 'btn-row'; row.append(actions);
         // The question comes first; the button only says it is working once
@@ -642,7 +651,7 @@ let renderStudioDomain;
       fromWorld.href = '/city-builder.html?' + plan;
       json('/api/scenes/targets').then(data => {
         const world = (data.worlds || []).find(row => row.id === scope.get('world_id'));
-        if (world) fromWorld.textContent = 'New settlement from ' + world.name;
+        if (world) fromWorld.textContent = say('New settlement from {name}', {name: world.name});
       }).catch(() => { /* the generic label still leads to the right world */ });
     }
     if (scope.get('world_id')) {
@@ -693,17 +702,18 @@ let renderStudioDomain;
     });
     /* A virtual-tabletop copy of the saved scene. The walls come from the
        server's reading of the saved shapes; the picture is the scene preview. */
-    const vttStatus = text => { node('scene-vtt-status').textContent = text; };
+    const vttStatus = (text, values) => speak('scene-vtt-status', text, values);
     async function vttPlan() {
       const identifier = state.activeWorldId;
-      node('scene-vtt-plan').textContent = 'Counting what a tabletop would receive…';
+      speak('scene-vtt-plan', 'Counting what a tabletop would receive…');
       try {
         if (!await renderStudioDomain.flush()) throw Error('Save the scene to count what a tabletop would receive.');
         const plan = await json('/api/vtt-export', {format: 'plan', scene_id: identifier});
         if (identifier !== state.activeWorldId) return;
         const c = plan.counts;
-        node('scene-vtt-plan').textContent = `${plan.squares[0]} × ${plan.squares[1]} squares · ${c.walls} wall${c.walls === 1 ? '' : 's'} · ${c.objects} low obstacle${c.objects === 1 ? '' : 's'} · ${c.lights} light${c.lights === 1 ? '' : 's'}.`;
-      } catch (e) { node('scene-vtt-plan').textContent = e.message; }
+        speak('scene-vtt-plan', '{columns} × {rows} squares · walls: {walls} · low obstacles: {objects} · lights: {lights}.',
+          {columns: plan.squares[0], rows: plan.squares[1], walls: c.walls, objects: c.objects, lights: c.lights});
+      } catch (e) { speak('scene-vtt-plan', e.message); }
     }
     async function previewDataUrl() {
       await renderStudioDomain.preview();
@@ -729,7 +739,7 @@ let renderStudioDomain;
         download(new Blob([bytes], {type: format === 'atlas' ? 'application/zip' : 'application/json'}), data.name);
         vttStatus(format === 'atlas' ? 'Atlas collection downloaded. In Atlas VTT for Obsidian, open Asset Manager → Import collection, select this zip, review and import. To bring edits back, export the collection in Atlas and import it from Bring your map in this scene library.' : format === 'dd2vtt'
           ? 'Universal VTT downloaded, with a picture of the scene. Foundry reads it with the Universal Battlemap Importer; Roll20, Fantasy Grounds and Arkenforge read it too.'
-          : 'Foundry scene downloaded, with the tokens and areas on its table (hidden tokens stay hidden). Import it as a scene, then set its background to a render of this scene.');
+          : 'Foundry scene downloaded, with the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Import it as a scene, then set its background to a render of this scene.');
       } catch (e) { vttStatus(e.message); }
       finally { for (const id of ['scene-vtt-dd2vtt', 'scene-vtt-foundry', 'scene-vtt-atlas']) node(id).disabled = false; }
     }
@@ -737,7 +747,7 @@ let renderStudioDomain;
     node('scene-vtt-dd2vtt').addEventListener('click', () => exportTabletop('dd2vtt'));
     node('scene-vtt-foundry').addEventListener('click', () => exportTabletop('foundry'));
     node('scene-vtt-atlas').addEventListener('click', () => exportTabletop('atlas'));
-    const transferStatus=text=>{node('scene-transfer-status').textContent=text;};
+    const transferStatus=(text,values)=>speak('scene-transfer-status',text,values);
     let atlasArchive = '';
     node('scene-atlas-original').addEventListener('click', () => {
       if (!atlasOriginal) return;
@@ -822,7 +832,8 @@ let renderStudioDomain;
           if(file.size>1024*1024*1024)throw Error('Scene trees must be at most 1 GiB.');
           const archive=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});
           const result=await json('/api/scenes/import-tree',{archive});await refresh();transferBusy=false;await openScene(result.scene);
-          transferStatus(`Imported ${result.count} scene${result.count===1?'':'s'} as independent copies. Internal parents are reconnected; world links need an explicit choice.`);
+          transferStatus(result.count===1?'Imported 1 scene as an independent copy. Internal parents are reconnected; world links need an explicit choice.'
+            :'Imported {count} scenes as independent copies. Internal parents are reconnected; world links need an explicit choice.',{count:result.count});
         },{control:event.target.closest('label'),working:'Importing…',
           notice:{title:'Still importing the scene tree',detail:'Every scene in the package is checked and copied in. The import is still working.'}});
       }catch(error){status(error.message);}finally{transferBusy=false;syncSceneTransferControls();event.target.value='';}
@@ -855,5 +866,5 @@ let renderStudioDomain;
     if(scope.get('scene')){const data=await json('/api/scenes');const scene=data.scenes.find(row=>row.id===scope.get('scene'));if(!scene)throw Error('This scene is missing or in trash.');await openScene(scene);
       // A World map hotspot may open one of its viewpoints.
       if(scope.get('view'))await sceneViews.open(scope.get('view'));}
-  } catch (error) { status(error.message + '. Reload to retry.'); }
+  } catch (error) { status('{error}. Reload to retry.', {error: error.message}); }
 }());
