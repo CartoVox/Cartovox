@@ -59,7 +59,16 @@
           brush.classList?.toggle('is-active', brushed);
           brush.classList?.toggle('is-relief', RELIEF_TOOLS.includes(state.tool));
           // Islands fray their coasts with the same Rough edge as the brushes.
-          brush.classList?.toggle('is-paint', PAINT_TOOLS.includes(state.tool) || state.tool === 'islands');
+          // Flatten levels to one height and keeps its edge smooth; its Level
+          // takes the rough edge's place on the bar.
+          brush.classList?.toggle('is-paint', (PAINT_TOOLS.includes(state.tool) && state.tool !== 'flatten')
+            || state.tool === 'islands');
+          brush.classList?.toggle('is-flatten', state.tool === 'flatten');
+        }
+        const level = node('world-canvas-flatten-level');
+        if (level) {
+          const wanted = state.flattenFromStart ? 'start' : state.flattenLevel.toFixed(2);
+          if (level.value !== wanted) level.value = wanted;
         }
         const bake = node('world-canvas-bake-ranges');
         if (bake) bake.disabled = !state.ranges.length;
@@ -173,6 +182,40 @@
       }
 
 
+      /** The height Flatten levels to, on the readout's h scale, or
+          'start' for the height where each stroke begins. A height picked
+          off the drawing that is none of the named levels gets its own
+          entry in the list, so the list always says what Flatten will do. */
+      function setFlattenLevel(value) {
+        if (value === 'start') {
+          state.flattenFromStart = true;
+          syncControls();
+          return;
+        }
+        const number = Number(value);
+        if (!Number.isFinite(number)) return;
+        state.flattenLevel = Math.round(Math.min(1, Math.max(0, number)) * 100) / 100;
+        state.flattenFromStart = false;
+        const level = node('world-canvas-flatten-level');
+        const wanted = state.flattenLevel.toFixed(2);
+        const options = [...(level?.options || [])];
+        if (level && !options.some(option => option.value === wanted)) {
+          let picked = options.find(option => option.dataset?.picked);
+          if (!picked && globalThis.document?.createElement) {
+            picked = globalThis.document.createElement('option');
+            picked.dataset.picked = 'true';
+            level.insertBefore(picked, options.find(option => option.value === 'start') || null);
+          }
+          if (picked) {
+            picked.value = wanted;
+            picked.textContent = globalThis.AtlasInterfaceLanguage?.t?.('Picked: h {height}', { height: wanted })
+              ?? `Picked: h ${wanted}`;
+          }
+        }
+        syncControls();
+      }
+
+
       function syncOutlineControls() {
         const count = state.outlines.length + (state.activeOutline ? 1 : 0);
         const fillLand = node('world-canvas-fill-land');
@@ -206,7 +249,7 @@
         const regionCover = node('world-canvas-region-cover');
         if (regionCover && regionCover.value !== state.regionCover) regionCover.value = state.regionCover;
       }
-      return { syncControls, notice, syncOutlineControls };
+      return { syncControls, notice, setFlattenLevel, syncOutlineControls };
     }
     return { create };
 }));

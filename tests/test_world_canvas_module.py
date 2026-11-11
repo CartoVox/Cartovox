@@ -1800,3 +1800,44 @@ def test_classic_script_dependencies_match_commonjs_and_keep_editors_independent
     assert result["keys"] == result["commonKeys"]
     assert result["separate"] and result["restored"] and result["closed"]
     assert result["files"] > 2
+
+
+def test_flatten_levels_to_its_level_and_ctrl_click_picks_it():
+    result = _run("""
+      const controller=canvasModule.create({...base});
+      controller.open();flush();
+      const stage=nodes['world-canvas-stage'];
+      controller.setTool('flatten');controller.setRadius(60);flush();
+      const shown=nodes['world-canvas-brush'].classList.contains('is-flatten');
+      const stroke=()=>{
+        stage.listeners.pointerdown({button:0,clientX:200,clientY:200,preventDefault(){}});
+        stage.listeners.pointermove({clientX:260,clientY:200});
+        stage.listeners.pointerup({});flush();
+      };
+      const lowest=()=>controller.state.field.reduce((a,b)=>Math.min(a,b),1);
+      // A raised plateau: from its own start a stroke would change nothing.
+      controller.state.field.fill(0.8);controller.state.shown=null;
+      stroke();
+      const toLevel=lowest();
+      controller.state.field.fill(0.8);controller.state.shown=null;
+      const level=nodes['world-canvas-flatten-level'];
+      const listed=level.value;
+      level.listeners.change({target:{value:'start'}});
+      const startListed=level.value;
+      stroke();
+      const fromStart=lowest();
+      // Ctrl-click picks the level and paints nothing.
+      controller.state.field.fill(0.7);controller.state.shown=null;
+      const history=controller.state.history.length;
+      stage.listeners.pointerdown({button:0,ctrlKey:true,clientX:200,clientY:200,preventDefault(){}});
+      stage.listeners.pointerup({});flush();
+      process.stdout.write(JSON.stringify({shown,listed,startListed,toLevel,fromStart,
+        picked:controller.state.flattenLevel,start:controller.state.flattenFromStart,
+        input:nodes['world-canvas-flatten-level'].value,painted:controller.state.history.length-history}));
+    """)
+    assert result["shown"] is True
+    assert result["listed"] == "0.58" and result["startListed"] == "start"
+    assert result["toLevel"] == pytest.approx(0.58, abs=0.01), "Flatten levels a plateau to lowland"
+    assert result["fromStart"] == pytest.approx(0.8), "from its start a plateau stays as it is"
+    assert result["picked"] == pytest.approx(0.7) and result["start"] is False
+    assert result["input"] == "0.70" and result["painted"] == 0

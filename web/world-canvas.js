@@ -109,6 +109,8 @@
         hardness: 0.5,
         affect: 'all',        // relief brushes: 'all' | 'land' | 'water'
         keepCoast: false,     // relief brushes never push a cell across sea level
+        flattenLevel: LAND_LEVEL, // the height Flatten levels to: low plains
+        flattenFromStart: false,  // Flatten to where each stroke starts instead
         rough: 0,             // 0..1: how ragged the brush's edge is
         wrapEdges: false,     // brushes carry across the east-west seam
         altHeld: false,       // Alt inverts land/water and raise/lower

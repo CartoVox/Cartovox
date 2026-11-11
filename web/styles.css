@@ -10425,6 +10425,10 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .wc-brush .wc-paint-only { display: none; }
 .wc-brush.is-relief .wc-relief-only,
 .wc-brush.is-paint .wc-paint-only { display: inline-flex; }
+.wc-brush:not(.is-flatten) .wc-flatten-only { display: none; }
+/* Flatten's Level stands with the relief settings, in no more room than
+   the rough edge it takes the place of. */
+.wc-brush #world-canvas-flatten-level { max-width: 8.5rem; }
 .world-canvas-keep-coast { align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--ink-2); white-space: nowrap; }
 .wc-brush select { max-width: 9.5rem; }
 .drawing-drafts-list { display: grid; gap: var(--space-2); max-height: 40vh; overflow-y: auto; }

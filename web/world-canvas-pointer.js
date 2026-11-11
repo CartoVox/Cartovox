@@ -301,10 +301,18 @@
           actions.requestDraw();
           return;
         }
+        // Flatten, like the Sculptor's, levels to its Level; Ctrl-click
+        // picks that Level off the map instead of painting.
+        if (state.tool === 'flatten' && (event.ctrlKey || event.metaKey)) {
+          actions.setFlattenLevel(actions.sampleHeight(point[0], point[1]));
+          event.preventDefault?.();
+          return;
+        }
         actions.pushHistory();
         state.drag = {
           kind: 'paint', last: point, changed: false,
-          target: actions.sampleHeight(point[0], point[1]),
+          target: state.flattenFromStart
+            ? actions.sampleHeight(point[0], point[1]) : state.flattenLevel,
           // Fixed for the stroke: letting go of Alt half-way through must
           // not turn the rest of a Water stroke back into Land.
           tool: actions.effectiveTool(),

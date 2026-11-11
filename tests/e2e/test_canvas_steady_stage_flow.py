@@ -409,6 +409,14 @@ def test_the_options_bar_offers_what_the_tool_in_hand_needs(atlas_page):
     _settled(page)
     assert strength.is_visible() and affect.is_visible() and keep_coast.is_visible()
     assert rough.is_visible() and not note.is_visible()
+    level = page.locator("#world-canvas-flatten-level")
+    assert not level.is_visible()
+    # Flatten, like the Sculptor's, levels to a height the author chooses,
+    # and its Level takes the rough edge's place.
+    page.locator("#world-canvas-tool-flatten").click()
+    _settled(page)
+    assert level.is_visible() and affect.is_visible() and not rough.is_visible()
+    assert level.input_value() == "0.58"
     # The land brush crosses the coast by definition, so it has no coast filter.
     page.locator("#world-canvas-rail-land").click()
     page.locator("#world-canvas-tool-land").click()

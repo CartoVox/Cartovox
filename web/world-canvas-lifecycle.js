@@ -264,6 +264,9 @@
           state.affect = ['land', 'water'].includes(value) ? value : 'all';
           actions.requestDraw();
         });
+        listen(node('world-canvas-flatten-level'), 'change', (event) => {
+          actions.setFlattenLevel(event.target?.value);
+        });
         listen(node('world-canvas-keep-coast'), 'change', (event) => {
           state.keepCoast = Boolean(event.target?.checked);
         });

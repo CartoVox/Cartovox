@@ -137,7 +137,7 @@
           wrap: wrapsEdges(),
           affect: state.affect,
           keepCoast: state.keepCoast,
-          rough: state.rough,
+          rough: (state.drag?.tool || effectiveTool()) === 'flatten' ? 0 : state.rough,
           // Anchored to the canvas and the stroke count, so one stroke's
           // dabs share one ragged edge and the next stroke differs.
           seed: (Number.isInteger(state.starterSeed) ? state.starterSeed : 0) + 17,

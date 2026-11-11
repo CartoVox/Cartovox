@@ -2093,6 +2093,7 @@
     "id:world-canvas-file": "input",
     "id:world-canvas-fill-land": "button",
     "id:world-canvas-fill-water": "button",
+    "id:world-canvas-flatten-level": "select",
     "id:world-canvas-grid": "input",
     "id:world-canvas-hardness": "input",
     "id:world-canvas-hd": "button",

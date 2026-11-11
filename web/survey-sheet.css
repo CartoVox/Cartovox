@@ -2792,7 +2792,8 @@ body.cmdk-open .ui-tip { display: none; }
 /* Laid out as flex rows above, the relief-only and paint-only settings
    still leave the brushes they do not belong to. */
 #app .wc-brush:not(.is-relief) .wc-relief-only,
-#app .wc-brush:not(.is-paint) .wc-paint-only { display: none; }
+#app .wc-brush:not(.is-paint) .wc-paint-only,
+#app .wc-brush:not(.is-flatten) .wc-flatten-only { display: none; }
 #app .wc-strip-end { position: static; flex: 0 0 auto; max-width: 100%; overflow-x: auto; }
 #app .wc-desk .world-canvas-foot {
   flex-wrap: wrap; flex: 0 0 auto; max-height: 26dvh; overflow-y: auto;
@@ -5142,4 +5143,13 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
   #app { grid-template-rows: var(--header-h) minmax(var(--context-nav-h), auto) minmax(0, 1fr); }
 }
 
+}
+
+/* Unlayered, as the options bar's own select height is. */
+@media (max-width: 760px) {
+  /* Flatten's Level takes the rough edge's half of the sliders' rows, at
+     their height. */
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active.is-flatten > :is(.wc-relief-only, .world-canvas-keep-coast) { order: 1; }
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active.is-flatten > .wc-flatten-only { order: 0; flex: 0 0 calc(50% - 5px); min-width: 0; min-height: 0; }
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active.is-flatten > .wc-flatten-only > select { flex: 1 1 0; min-width: 0; height: 21px; min-height: 0; padding-block: 0; }
 }
