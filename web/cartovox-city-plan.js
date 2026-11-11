@@ -17,6 +17,7 @@ import {siteRecipe,harbourSites,bridgeSites,shoreSegments} from './cartovox-city
 import {siteGrid,growFootprint,joinCentres,resolveEras,traceLoops,loopArea,simplifyRing,cellOf,causewayLinks,bridgeSpan,CAUSEWAY_MAX_M,encodeCells,decodeCells,pinFootprint} from './cartovox-city-footprint.js';
 import {planArterials} from './cartovox-city-arterials.js';
 import {planDistricts,MEAN_TYPE_PEOPLE} from './cartovox-city-districts.js';
+import {distToSegment,pointInRing} from './cartovox-settlement-geom.js';
 import * as Det from './cartovox-settlement-math.js';
 
 /* The recipe validator caps population at today's Settlement Studio limit; the city's own
@@ -162,6 +163,19 @@ export function cityGround(input,edits,blank){
  const todo=clean.slice(skip);
  if(!todo.length)return {field:start,base:clean.length&&base?base:null,notes};
  return {field:applyTerrainEdits(start,todo),base,notes};
+}
+
+/* How far p stands from a water body's edge: 0 inside it. */
+function waterReach(body,p){
+ if(body.polygon){
+  if(pointInRing(p,body.polygon))return 0;
+  let best=Infinity;
+  for(let i=0;i<body.polygon.length;i++)best=Math.min(best,distToSegment(p,body.polygon[i],body.polygon[(i+1)%body.polygon.length]));
+  return best;
+ }
+ let best=Infinity;
+ for(let i=1;i<body.centreline.length;i++)best=Math.min(best,distToSegment(p,body.centreline[i-1],body.centreline[i]));
+ return Math.max(0,best-body.width_m/2);
 }
 
 /* A field with more water bodies standing on it. */
@@ -389,8 +403,13 @@ export function planCity(raw){
   const {field,base,notes}=cityGround(input,edits,{extent:[-half,-half,2*half,2*half],cellM:blankCell,heightM:blankHeight});
   // The town planner grows from its centre; where the site's water runs over the
   // centre itself (a world river through the town's own cell), the town is planned by
-  // districts instead, which grow from the nearest dry ground and bridge the water.
-  whole=![[0,0],[25,0],[-25,0],[0,25],[0,-25]].some(p=>field.isWet(p));
+  // districts instead, which grow from the nearest dry ground and bridge the water. So
+  // is a town a river or canal runs past near its market: the town planner
+  // reads that water as a lake it cannot bridge, kept the scrap of plan on the market's
+  // side and fell to a few hundred people (a river drawn 60 m from the market planned
+  // 1,176 to 2,480 of 5,000 people on three seeds in seventeen).
+  whole=![[0,0],[25,0],[-25,0],[0,25],[0,-25]].some(p=>field.isWet(p))&&
+   !field.water.some(body=>(body.kind==='river'||body.kind==='canal')&&waterReach(body,[0,0])<.75*r0);
  }
  if(whole){
   const spec={district:'d1',type:'town',seed:townSeed,recipe:input.recipe,boundary:null,pattern:input.recipe.layout||'auto',density:1,ports:[]};

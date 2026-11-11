@@ -222,7 +222,7 @@ def test_a_town_on_a_field_keeps_off_its_water_and_is_a_hilltop_only_on_a_summit
     result = run(WATER + """
 const base=terrain.flatField({extent:[-3000,-3000,6000,6000],cellM:5,heightM:40});
 const asDoc=f=>{const d=terrain.fieldToDocument(f);return {meta:d.meta,height:d.height,water:d.water};};
-const river=edit.applyTerrainEdits(base,[{op:'river',line:[[-3000,150],[3000,150]],width_m:40,name:'Bourne'},{op:'ridge',line:[[-3000,-1400],[3000,-1400]],radius:900,amount_m:300}]);
+const river=edit.applyTerrainEdits(base,[{op:'river',line:[[-3000,400],[3000,400]],width_m:40,name:'Bourne'},{op:'ridge',line:[[-3000,-1400],[3000,-1400]],radius:900,amount_m:300}]);
 const hill=edit.applyTerrainEdits(base,[{op:'raise',centre:[0,0],radius:900,amount_m:70}]);
 // The world asked for a river and a hilltop plan; the site has its own river and a valley floor.
 const asked=recipeFor(9000,{layout:'hilltop',waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:90,riverWidthM:30}});
@@ -239,6 +239,23 @@ out({riverPlan:onRiver.report.districts[0].archetype,hillPlan:onHill.report.dist
     # One river, the site's: the recipe's own is turned off and the field's is an obstacle.
     assert result['bodies'] == ['Bourne'] and result['surface'] == 'none' and result['obstacles'] == 1
     assert result['ground'] and result['buildings'] > 500
+
+
+def test_a_town_a_drawn_river_runs_past_near_its_market_is_planned_whole_and_bridged():
+    """A river near the market, not over it: the town planner read it as a lake it could not
+    bridge and kept a scrap of plan on one bank, so the town is planned by districts."""
+    result = run(WATER + """
+const rows=[];
+for(const seed of [7,15,31]){
+ const made=await city.generateCity({version:1,recipe:{...recipeFor(5000),seed},
+  intent:{...plan.emptyIntent(),terrainEdits:[{id:'t1',op:'river',line:[[-2600,-300],[0,60],[2600,300]],width_m:16}]}});
+ rows.push({placed:made.header.population.placed,districts:made.header.plan.districts.length,bridges:made.header.plan.bridges.length});
+}
+out(rows);
+""")
+    for row in result:
+        # Before: 1,448, 1,176 and 2,480 of the 5,000 people, on one bank.
+        assert row['placed'] >= 4500 and row['districts'] > 1 and row['bridges'] >= 1, row
 
 
 def test_a_town_whose_centre_is_in_the_sites_river_grows_from_its_banks():
