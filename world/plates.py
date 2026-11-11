@@ -25,6 +25,7 @@ import numpy as np
 
 from .analysis import CONTINENT_MIN_AREA_KM2, label_components
 from .sheet_files import find_sheet, sheet_name
+from .ui_text import Text
 from .windows_safe import replace_file
 
 
@@ -161,9 +162,9 @@ def plate_progress_label(plate):
     label = str(plate.get("file") or "plate")[3:]
     output = plate_label_output(plate)
     if output == "both":
-        return f"{label} (named + no labels)"
+        return Text("{plate} (named + no labels)", plate=label)
     if output == "unlabelled":
-        return f"{label} (no labels)"
+        return Text("{plate} (no labels)", plate=label)
     return label
 
 

@@ -50,6 +50,7 @@ import numpy as np
 
 from . import continent_generation as cg
 from . import continents as cn
+from .ui_text import Text
 
 #: Names how the finer levels are built; a change reads every finer level
 #: out of date.
@@ -416,7 +417,7 @@ def generate(world_dir: str, number: int, level: Optional[str] = "fine",
     layout = ContinentLayout(world_dir, number)
     analysis = cn.analyse(world_dir)
     continent = cn._find(analysis, number)
-    progress(0.01, "Reading the world for the finer detail…")
+    progress(0.01, Text("Reading the world for the finer detail…"))
     inputs = _world_inputs(world_dir, number, analysis, continent, fold_records(world_dir), stamp)
     edits = inputs["edits"]
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
@@ -450,7 +451,7 @@ def generate(world_dir: str, number: int, level: Optional[str] = "fine",
     _save(world_dir, number, record)
     out = summary(world_dir, number, standard)
     seconds = round(time.perf_counter() - started, 3)
-    progress(1.0, "The finer detail is ready")
+    progress(1.0, Text("The finer detail is ready"))
     return {"level": level, "counts": counts, "left_out": asked["left_out"],
             "wanted": asked["wanted"], "seconds": seconds, "summary": out}
 
@@ -543,7 +544,7 @@ def _build_level(world_dir, number, steps, k, tile_ids, record, inputs, edits, s
             parents_needed(sf, above, [tile["id"]])) <= built_above]
         sample = rs.survey_sample(candidates or wanted, SURVEY_TILES)
         results: List[Dict[str, Any]] = []
-        progress(0.0, f"Measuring the ground for {level} detail")
+        progress(0.0, Text("Measuring the ground for {level} detail", level=level))
         cg._run_all(tasks_for("survey", sample, {}), pool(len(sample)), results.append, stop,
                     log, runner=rs.run_nested_tile)
         counts = np.zeros(cg.SURVEY_BINS.size - 1, dtype=np.int64)
@@ -574,7 +575,8 @@ def _build_level(world_dir, number, steps, k, tile_ids, record, inputs, edits, s
         built.append(result["id"])
         publish()
         progress(0.6 * len(built) / max(1, len(todo)),
-                 f"Building {level} detail: tile {len(built)} of {len(todo)}")
+                 Text("Building {level} detail: tile {done} of {total}", level=level,
+                      done=len(built), total=len(todo)))
 
     try:
         cg._run_all(todo, pool(len(todo)), built_one, stop, log, runner=rs.run_nested_tile)
@@ -613,8 +615,8 @@ def _build_level(world_dir, number, steps, k, tile_ids, record, inputs, edits, s
             watered.append(result["id"])
             publish()
             progress(low + (high - low) * len(done) / max(1, len(thirsty)),
-                     f"Routing the rivers of {level} detail: tile {len(done)} of "
-                     f"{len(thirsty)}")
+                     Text("Routing the rivers of {level} detail: tile {done} of {total}", level=level,
+                          done=len(done), total=len(thirsty)))
             if routed is not None:
                 routed(result["id"])
 
@@ -648,8 +650,8 @@ def _build_level(world_dir, number, steps, k, tile_ids, record, inputs, edits, s
             classified.append(result["id"])
             publish()
             progress(low + (high - low) * len(done) / max(1, len(bare)),
-                     f"Classifying the ground and life of {level} detail: tile "
-                     f"{len(done)} of {len(bare)}")
+                     Text("Classifying the ground and life of {level} detail: tile {done} of {total}",
+                          level=level, done=len(done), total=len(bare)))
 
         try:
             cg._run_all(bare, pool(len(bare)), surfaced_one, stop, log, runner=rsf.runner(k))
@@ -720,11 +722,11 @@ def run_job(handle, world_dir: str, number: int, level: Optional[str],
         result = generate(world_dir, number, level, window, budget_bytes=budget_bytes,
                           progress=handle.progress, log=handle.log, stop=handle.stop_requested)
     except (GenerationCancelled, cg.GenerationStopped) as exc:
-        handle.cancelled(exc, "Stopped; the finished tiles are kept",
+        handle.cancelled(exc, Text("Stopped; the finished tiles are kept"),
                          "[continent] stopped; the finished finer tiles are kept")
         return
     except Exception as exc:
-        handle.fail(exc, f"The finer detail failed: {exc}")
+        handle.fail(exc, Text("The finer detail failed: {error}", error=str(exc)))
         return
     message = ("The finer detail is ready" if not result["left_out"] else
                "The finer detail is ready; the disk budget left out "

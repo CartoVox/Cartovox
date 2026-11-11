@@ -1753,7 +1753,8 @@
         const worlds = jobs.map(job => ({
           id: job.world_id,
           name: (state.savedWorlds || []).find(world => world.id === job.world_id)?.name || job.world_id,
-          alreadyStarted: true, progress: job.progress, step: job.current_step,
+          alreadyStarted: true, progress: job.progress,
+          step: (globalThis.AtlasInterfaceLanguage?.say?.(job.i18n?.current_step, job.current_step) ?? job.current_step),
           recovering: job.kind === 'world_recovery',
         }));
         // Observe the jobs the server already owns; never submit them again.
@@ -1876,14 +1877,17 @@
           misses = 0;
           updates.progress = Number(data.progress) || updates.progress;
           const step = String(data.current_step || '');
+          // The strip shows the step in the reader's language; the English
+          // above still decides when the world joins the shelf.
+          const said = String((globalThis.AtlasInterfaceLanguage?.say?.(data.i18n?.current_step, data.current_step) ?? data.current_step) || '');
           // Refresh the world's updating card once generation begins. Its
           // private recovery copy joins the shelf at the write boundary.
           if (!shelved && step && !step.startsWith('Keeping a copy')) {
             shelved = true;
-            updates.step = step;
+            updates.step = said;
             await loadArchive();
           }
-          updates.step = step;
+          updates.step = said;
           renderUpdateStrip();
           if (['completed', 'failed', 'cancelled'].includes(data.status)) return data;
         } catch (error) {

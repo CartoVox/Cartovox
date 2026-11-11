@@ -427,7 +427,7 @@
           const job = await getJson(`/api/generate/status?world_id=${encodeURIComponent(worldId)}&since=0`);
           if (job.kind && job.kind !== 'living_history') throw new Error(t('Another job is running on this world'));
           if (job.status === 'running' || job.status === 'queued') {
-            setProgress(Number(job.progress) || 0, job.current_step || t('Running…'));
+            setProgress(Number(job.progress) || 0, (job.current_step && (globalThis.AtlasInterfaceLanguage?.say?.(job.i18n?.current_step, job.current_step) ?? job.current_step)) || t('Running…'));
             poll(worldId, ticket);
             return;
           }

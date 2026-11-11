@@ -844,6 +844,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     from .edit_influence import LOCAL_LAND_SHARE, captured_courses, courses_from
     from .edit_plan import local_share_text
     from .stage_checkpoint import round_ground
+    from .ui_text import Text
 
     cfg, grid, step = ctx.cfg, ctx.grid, ctx.step
     started = time.perf_counter()
@@ -1025,7 +1026,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                                "the sea, and a new coast changes the ocean currents and the "
                                "air, which only a whole rebuild solves")
     # The last ice age wears the edit first, as a full rebuild's glaciers do.
-    stage(0.07, "the last ice age and erosion wear the edit")
+    stage(0.07, Text("the last ice age and erosion wear the edit"))
     glacial = saved.glacial
     worn_delta, glacial, record_ice = glaciate_again(
         grid, cfg, saved.glacial, unworn, worn_delta, (land, edited_land),
@@ -1111,7 +1112,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     still_formed = formed & ~drowned_reach(grid, formed, moved, masks["water"], reach)[1]
     held, within, edited_lakes = incised, None, None
     outlets_record = None
-    stage(0.2, "settling the lakes and their outlets")
+    stage(0.2, Text("settling the lakes and their outlets"))
     if changed.any():
         # The first pass, on the first climate a full rebuild has
         # (:func:`first_climate`), read on the land the repair read.
@@ -1181,7 +1182,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                                              saved_read_land))
         return references[0]
 
-    stage(0.55, "routing the rivers to the deltas at their mouths")
+    stage(0.55, Text("routing the rivers to the deltas at their mouths"))
     if fans_taken or (mouths & _dilate(~read_land, 1)).any():
         routed = mouths_routing(repaired)
         rebuilt = build_again(grid, routed, repaired, read_land, fans_held, mouths,
@@ -1218,7 +1219,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                  f"{len(new_fans)} built at their mouths; every other stands as it was built")
             # The coast a fan changed is moved ground for the drowned valleys.
             moved = moved | (fans_now != fan)
-    stage(0.8, "drowning again the valleys the sea reaches")
+    stage(0.8, Text("drowning again the valleys the sea reaches"))
     # The sea's rise drowns again the valleys within reach of the ground the
     # edit moved, the outlets cut again and the fans built again included,
     # on the ground before it, as a full rebuild drowns them before its

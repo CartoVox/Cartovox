@@ -1843,7 +1843,7 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
             letter.halo, letter.halo_width = rgba(HALO), 2.0 * k
         scene.add("graticule-labels", letters)
     if "rivers" in layers:
-        progress(0.01, "Drawing the rivers…")
+        progress(0.01, Text("Drawing the rivers…"))
         ink = rgba(RIVER_INK)
         rivers = []
         # The rivers this picture's scale calls for (world/river_display.py).
@@ -1852,7 +1852,7 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
                 rivers.append(Line(_chaikin(part), ink, weight * k * 1.1))
         scene.add("rivers", rivers)
     if "coast" in layers:
-        progress(0.02, "Tracing the coast…")
+        progress(0.02, Text("Tracing the coast…"))
         ink = rgba(COAST_INK)
         scene.add("coast", [Line(line, ink, 1.1 * k) for line in coast_lines(subject, layout, stop)])
     if "borders" in layers:
@@ -1878,10 +1878,10 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
         if roads:
             scene.add("roads", roads)
     if "symbols" in layers:
-        progress(0.04, "Placing the map symbols…")
+        progress(0.04, Text("Placing the map symbols…"))
         scene.add("symbols", _symbols(subject, layout, scene, stop))
     if "labels" in layers or "places" in layers:
-        progress(0.08, "Placing the names…")
+        progress(0.08, Text("Placing the names…"))
         subject.peak_heights = request.get("peak_heights")
         placed = subject.labels()
         if placed is not None:
@@ -2092,7 +2092,7 @@ def export(world_dir: str, request: Mapping[str, Any], target: str, *,
                     draw_band(scene, band, y0)
                     writer.write(band)
                 progress(0.1 + 0.85 * (index + 1) / len(bands),
-                         f"Drawing band {index + 1} of {len(bands)}…")
+                         Text("Drawing band {number} of {total}…", number=index + 1, total=len(bands)))
             if fmt == "pdf":
                 pdf_content(scene, writer)
             elif fmt == "svg":
@@ -2169,12 +2169,12 @@ def run_job(handle, world_dir: str, world_id: str, request: Mapping[str, Any], e
         meta = run_export(world_dir, request, export_id, progress=handle.progress,
                           stop=handle.stop_requested)
     except (GenerationCancelled, LargeMapStopped) as exc:
-        handle.cancelled(exc, "Large map stopped", "[large map] stopped; nothing was kept")
+        handle.cancelled(exc, Text("Large map stopped"), "[large map] stopped; nothing was kept")
         return
     except Exception as exc:
-        handle.fail(exc, f"The large map failed: {exc}")
+        handle.fail(exc, Text("The large map failed: {error}", error=str(exc)))
         return
-    handle.complete("The large map is ready to download", outputs={
+    handle.complete(Text("The large map is ready to download"), outputs={
         "large_map": {"id": export_id, "name": meta["download_name"],
                       "url": (f"/api/worlds/{quote(world_id)}/large-map/download?id={export_id}"),
                       **{k: meta["result"][k] for k in ("width", "height", "format", "bytes", "seconds")}}})

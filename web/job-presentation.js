@@ -7,6 +7,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   const ATLAS_KINDS = new Set(['atlas_deferred', 'atlas_variants', 'atlas_unlabelled']);
   const OPERATIONS = Object.freeze({
     generation: ['Simulating the world', 'World ready', 'Generation failed', 'Run cancelled'],
@@ -43,22 +47,33 @@
     const result = job.outputs?.player_atlas || {};
     const deferred = Number(result.deferred?.length || 0);
     const paused = result.state === 'stopped';
-    const title = status === 'queued' ? 'Waiting · drawing the player atlas'
+    const title = t(status === 'queued' ? 'Waiting · drawing the player atlas'
       : status === 'failed' ? 'Player atlas failed'
       : status === 'cancelled' || paused ? 'Player atlas stopped'
       : status === 'completed' ? (deferred ? 'Player atlas partially ready' : 'Player atlas ready')
-      : 'Drawing the player atlas';
+      : 'Drawing the player atlas');
     return {
       title, atlas: false, sheets: true,
       completed: paused
-        ? 'Drawn plates are kept; download again to carry on.'
+        ? t('Drawn plates are kept; download again to carry on.')
         : deferred
-          ? `${deferred} plate${deferred === 1 ? '' : 's'} did not fit in memory and ${deferred === 1 ? 'was' : 'were'} left out. Download it from the campaign, or try again for smaller plates.`
-          : 'Download it from the campaign.',
-      recovery: 'Drawn plates are kept; download again to retry.',
-      openLabel: 'Open campaign',
+          ? t(deferred === 1
+            ? '{count} plate did not fit in memory and was left out. Download it from the campaign, or try again for smaller plates.'
+            : '{count} plates did not fit in memory and were left out. Download it from the campaign, or try again for smaller plates.',
+          { count: deferred })
+          : t('Download it from the campaign.'),
+      recovery: t('Drawn plates are kept; download again to retry.'),
+      openLabel: t('Open campaign'),
       destination: 'campaign',
     };
+  }
+
+  /* "Waiting · building a continent map": English lowers the job's name
+     inside the line; a translated name keeps its own capitals (German
+     nouns, for one). */
+  function waitingFor(label) {
+    const said = t(label);
+    return said === label ? label.toLowerCase() : said;
   }
 
   function describe(job = {}) {
@@ -72,13 +87,14 @@
     const deferred = Number(job.outputs?.atlas_render?.deferred?.length
       ?? job.atlas_deferred_count ?? 0);
     const status = job.status || 'running';
-    let title = status === 'completed' ? labels[1]
+    let title = t(status === 'completed' ? labels[1]
       : status === 'failed' ? labels[2]
-      : status === 'cancelled' ? labels[3] : labels[0];
+      : status === 'cancelled' ? labels[3] : labels[0]);
     if (status === 'queued') {
-      title = BUILDS.has(job.kind || 'generation') ? t('Waiting to build') : `Waiting · ${labels[0].toLowerCase()}`;
+      title = BUILDS.has(job.kind || 'generation') ? t('Waiting to build')
+        : t('Waiting · {job}', { job: waitingFor(labels[0]) });
     }
-    if (status === 'completed' && atlas && deferred) title = 'Atlas partially ready';
+    if (status === 'completed' && atlas && deferred) title = t('Atlas partially ready');
     /* A continent or region map is kept with its world, in Continents &
        regions, not in the Library (a disc's map is a world of its own). */
     const closer = job.kind === 'continent_map'
@@ -87,26 +103,29 @@
       title, atlas, sheets, closer,
       completed: atlas
         ? deferred
-          ? `${deferred} atlas plate${deferred === 1 ? '' : 's'} remain deferred. Completed sheets are saved; render the rest later from Atlas.`
-          : 'Atlas sheets saved; the simulation was not re-run.'
+          ? t(deferred === 1
+            ? '{count} atlas plate remain deferred. Completed sheets are saved; render the rest later from Atlas.'
+            : '{count} atlas plates remain deferred. Completed sheets are saved; render the rest later from Atlas.',
+          { count: deferred })
+          : t('Atlas sheets saved; the simulation was not re-run.')
         : job.kind === 'city_plans'
-          ? 'City plans saved; the simulation was not re-run.'
+          ? t('City plans saved; the simulation was not re-run.')
           : job.kind === 'living_history'
-            ? 'Scrub the Chronicle\'s years to watch the borders move.'
+            ? t('Scrub the Chronicle\'s years to watch the borders move.')
             : job.kind === 'large_map_export'
-              ? 'Download it from the Large map panel of the continent map.'
+              ? t('Download it from the Large map panel of the continent map.')
               : closer
-                ? 'Saved with this world. Open it now, or later from Tools › Continents & regions.'
-                : 'Saved.',
+                ? t('Saved with this world. Open it now, or later from Tools › Continents & regions.')
+                : t('Saved.'),
       /* A rebuild that failed after it began writing puts its world back
          (world/publication_rollback.py), so nothing needs recovering. */
-      recovery: job.failure?.kind === 'world_unchanged' ? 'The world is as it was before this rebuild; nothing was lost.'
+      recovery: t(job.failure?.kind === 'world_unchanged' ? 'The world is as it was before this rebuild; nothing was lost.'
         : job.kind === 'animation_export' ? 'Previous animations are kept. Retry from the source’s Export animation controls.'
         : job.kind === 'large_map_export' ? 'Nothing was kept. Export again from the continent map.'
         : job.kind === 'atlas_pdf' ? 'The previous PDF is kept. Review freshness and retry from Export.' : sheets
-        ? 'Completed sheets remain saved.'
-        : 'Your recipe is kept.',
-      openLabel: atlas || job.kind === 'city_plans' ? 'View in Atlas' : 'Open the map',
+          ? 'Completed sheets remain saved.'
+          : 'Your recipe is kept.'),
+      openLabel: t(atlas || job.kind === 'city_plans' ? 'View in Atlas' : 'Open the map'),
       destination: atlas || job.kind === 'city_plans' ? 'atlas' : 'studio',
     };
   }
@@ -121,10 +140,10 @@
     const available = Number(worker.available_bytes || 0);
     const total = Number(worker.total_bytes || 0);
     if (total > 0 && available < Math.max(1e9, total * 0.04)) {
-      return 'Memory is nearly full; the machine may be paging. Close other apps or choose Draft plates.';
+      return t('Memory is nearly full; the machine may be paging. Close other apps or choose Draft plates.');
     }
     if (idle >= WORKER_IDLE_WARNING_SECONDS) {
-      return 'Nothing has been reported for a while. If the worker is idle too, copy the log from this dialog into a report.';
+      return t('Nothing has been reported for a while. If the worker is idle too, copy the log from this dialog into a report.');
     }
     return '';
   }
@@ -153,19 +172,27 @@
     const range = Array.isArray(job.eta_range) && job.eta_range.length === 2
       ? job.eta_range.map(Number) : null;
     if (range && range.every(Number.isFinite) && range[1] > 0) {
-      return [`about ${durationRange(range[0], range[1])} left`,
-        `${job.eta_confidence || 'low'}-confidence estimate`];
+      return [t('about {time} left', { time: durationRange(range[0], range[1]) }),
+        t(CONFIDENCE[job.eta_confidence] || CONFIDENCE.low)];
     }
     const eta = Number(job.eta);
     if (!Number.isFinite(eta) || eta <= 0) return [];
     const confidence = job.eta_confidence
       || (typeof fallback === 'function' ? fallback(Number(job.progress) || 0, eta) : null);
-    return [`about ${duration(eta)} left`,
-      ...(confidence ? [`${confidence}-confidence estimate`] : [])];
+    return [t('about {time} left', { time: duration(eta) }),
+      ...(confidence ? [t(CONFIDENCE[confidence] || '{level}-confidence estimate', { level: confidence })] : [])];
   }
+  const CONFIDENCE = Object.freeze({
+    low: 'low-confidence estimate', medium: 'medium-confidence estimate', high: 'high-confidence estimate',
+  });
 
-  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
-    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  /* A job's step (or another of its lines) as the server wrote it, in the
+     reader's language when the server sent its message beside the English
+     (world/ui_text.py; world/jobs.py job_card). */
+  function stepText(job, field = 'current_step') {
+    const english = String(job?.[field] || '');
+    return globalThis.AtlasInterfaceLanguage?.say?.(job?.i18n?.[field], english) ?? english;
+  }
 
   /* What a queued job waits behind, from the occupant the server describes
      (world/jobs.py MemoryGate.occupant_card): its kind and world, its phase,
@@ -191,7 +218,7 @@
       const label = labels ? t(labels[0]) : t('another job');
       what = behind.name ? `${label} (${behind.name})` : label;
       const progress = Number(behind.progress);
-      phase = [String(behind.step || '').trim(),
+      phase = [stepText(behind, 'step').trim(),
         Number.isFinite(progress) && progress > 0 ? `${Math.round(progress)}%` : '']
         .filter(Boolean).join(' · ');
     }
@@ -209,5 +236,5 @@
     };
   }
 
-  return { describe, workerWarning, durationRange, timeLeft, queueText, WORKER_IDLE_WARNING_SECONDS };
+  return { describe, workerWarning, durationRange, timeLeft, queueText, stepText, WORKER_IDLE_WARNING_SECONDS };
 }));

@@ -68,6 +68,7 @@ from . import region_maps as rm
 from . import region_steps as rs
 from .continent_hydrology import WATER_ALGORITHM
 from .windows_safe import rename_path
+from .ui_text import Text
 
 #: Names the rules a region's tiles are built by; a change is a new id, and a
 #: level built by other rules reads out of date. region-tiles-2: every step
@@ -1095,7 +1096,7 @@ def generate(world_dir: str, rid: str, level: str, *,
             and stored.get("surface") == rsf.ALGORITHM
             and _all_held(world_dir, rid, level, steps, stored)):
         # Built from this world and these strokes: nothing to do.
-        progress(1.0, "The region map is ready")
+        progress(1.0, Text("The region map is ready"))
         return {**stored, "window": _asked(asked)} if asked else dict(stored)
     record: Dict[str, Any] = {
         "schema_version": rm.SCHEMA_VERSION, "algorithm": algorithm,
@@ -1160,7 +1161,7 @@ def generate(world_dir: str, rid: str, level: str, *,
             _save(world_dir, rid, level, record)
 
         if inputs is None:
-            progress(before + 0.01 * share, "Reading the world for the region map…")
+            progress(before + 0.01 * share, Text("Reading the world for the region map…"))
             # The strokes' folds are taken out of the world's heights the
             # tiles read, and laid whole where they were painted.
             inputs = _read_world(world_dir, plan["grid"], steps[0], edits)
@@ -1255,7 +1256,8 @@ def generate(world_dir: str, rid: str, level: str, *,
             held_reads.pop(("survey", result["id"]))
             surveyed.append(result["id"])
             progress(before + share * 0.1 * len(surveyed) / max(1, len(unsurveyed)),
-                     f"Measuring the ground of step {sf.step + 1} of {len(steps)}")
+                     Text("Measuring the ground of step {step} of {steps}", step=sf.step + 1,
+                          steps=len(steps)))
 
         cg._run_all(unsurveyed, count, surveyed_one, stop, log, runner=runner)
         if reuse:
@@ -1350,8 +1352,8 @@ def generate(world_dir: str, rid: str, level: str, *,
             publish()
             done = len(kept) + len(built)
             progress(before + share * (0.1 + ground_share * done / max(1, len(sf.tiles))),
-                     f"Building step {sf.step + 1} of {len(steps)}: tile {done} of "
-                     f"{len(sf.tiles)}")
+                     Text("Building step {step} of {steps}: tile {done} of {tiles}", step=sf.step + 1,
+                          steps=len(steps), done=done, tiles=len(sf.tiles)))
 
         # A simulated tile built again for strokes keeps its change to a
         # window round them (world/region_confine.py): where it must
@@ -1434,8 +1436,8 @@ def generate(world_dir: str, rid: str, level: str, *,
                 publish()
                 done = len(sf.tiles) - len(thirsty) + len(routed_now)
                 progress(before + share * (0.6 + 0.25 * done / max(1, len(sf.tiles))),
-                         f"Routing the rivers of step {sf.step + 1} of {len(steps)}: tile "
-                         f"{done} of {len(sf.tiles)}")
+                         Text("Routing the rivers of step {step} of {steps}: tile {done} of {tiles}",
+                              step=sf.step + 1, steps=len(steps), done=done, tiles=len(sf.tiles)))
 
             try:
                 cg._run_all([water_tasks[t["id"]] for t in thirsty], pool(len(thirsty)),
@@ -1485,8 +1487,8 @@ def generate(world_dir: str, rid: str, level: str, *,
                 publish()
                 done = len(sf.tiles) - len(bare) + len(classified)
                 progress(before + share * (0.85 + 0.15 * done / max(1, len(sf.tiles))),
-                         f"Classifying the ground and life of step {sf.step + 1} of "
-                         f"{len(steps)}: tile {done} of {len(sf.tiles)}")
+                         Text("Classifying the ground and life of step {step} of {steps}: tile {done} of {tiles}",
+                              step=sf.step + 1, steps=len(steps), done=done, tiles=len(sf.tiles)))
 
             # As many workers as the tiles still bare need (all of them when
             # only the surface is missing).
@@ -1574,7 +1576,7 @@ def generate(world_dir: str, rid: str, level: str, *,
     if record["whole"]:
         # The checks read the whole level: a level built under windows is
         # checked once it is whole.
-        progress(0.995, "Checking the region map")
+        progress(0.995, Text("Checking the region map"))
         clock = time.perf_counter()
         record["validation"] = validation(world_dir, rid, level)
         record["timings"]["validation_seconds"] = round(time.perf_counter() - clock, 3)
@@ -1582,7 +1584,7 @@ def generate(world_dir: str, rid: str, level: str, *,
             log(f"[region] warning: {line}")
     record["status"] = "generated"
     _save(world_dir, rid, level, record)
-    progress(1.0, "The region map is ready")
+    progress(1.0, Text("The region map is ready"))
     return record
 
 
@@ -1638,11 +1640,12 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
             settled = rp.build(world_dir, rid, level, log=handle.log, progress=lambda f, label:
                                handle.progress(share + (1.0 - share) * f, label))
     except (GenerationCancelled, cg.GenerationStopped) as exc:
-        handle.cancelled(exc, "Stopped; the finished tiles are kept",
+        handle.cancelled(exc, Text("Stopped; the finished tiles are kept"),
                          "[region] stopped; the finished tiles are kept")
         return
     except Exception as exc:
-        handle.fail(exc, f"The {'disc' if disc else 'region'} map failed: {exc}")
+        handle.fail(exc, Text("The disc map failed: {error}", error=str(exc)) if disc
+                    else Text("The region map failed: {error}", error=str(exc)))
         return
     outputs = {"region": rid, "level": level, "status": record["status"],
                "steps": len(record["steps"]), "measured": record.get("measured")}

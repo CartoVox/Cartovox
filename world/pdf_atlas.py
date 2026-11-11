@@ -92,6 +92,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from .atlas_legend import numeral_list, record as legend_record, roman
 from .sheet_files import is_sheet, sheet_stem
 from .windows_safe import replace_file, replacing
+from .ui_text import Text
 
 #: Paper, in millimetres, long edge second. Chosen because they are the sizes a
 #: print shop quotes without a conversation.
@@ -735,14 +736,14 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
                 guard()
                 if progress is not None:
                     progress((index + 1) / (len(plates) + 2),
-                             f"Binding {plate['title']}")
+                             Text("Binding {title}", title=plate['title']))
                 effective.append(
                     _plate_page(pdf, page, plate, faces, margin, Image,
                                 plate["page"], edges, sheets, world=facts["name"]))
             if gazetteer["pages"]:
                 if progress is not None:
                     progress((len(plates) + 1) / (len(plates) + 2),
-                             "Setting the gazetteer")
+                             Text("Setting the gazetteer"))
                 _gazetteer_pages(pdf, page, faces, gazetteer,
                                  plan["gazetteer"]["first_page"], edges, sheets)
             _colophon_page(pdf, page, facts, faces, plan, effective, margin,
@@ -757,7 +758,7 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
         _print_boxes(out_path, sheets)
     if colour == "cmyk":
         if progress is not None:
-            progress(1.0, "Separating the colour for print")
+            progress(1.0, Text("Separating the colour for print"))
         from .pdf_cmyk import convert_pdf
         convert_pdf(out_path)
 

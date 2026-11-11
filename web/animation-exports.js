@@ -67,8 +67,9 @@
           status('Saved animation recovered.'); busy(false); active = null; return;
         }
         if (result.status === 'idle') throw new Error(t('This export is no longer in the running server. Start a fresh export.'));
-        if (['failed', 'cancelled'].includes(result.status)) throw new Error(result.error || result.current_step || t('Export stopped. Previous exports are kept.'));
-        status(result.status === 'queued' ? 'Queued; starts when other work finishes.' : result.current_step || 'Exporting…');
+        const step = result.current_step ? (globalThis.AtlasInterfaceLanguage?.say?.(result.i18n?.current_step, result.current_step) ?? result.current_step) : '';
+        if (['failed', 'cancelled'].includes(result.status)) throw new Error(result.error || step || t('Export stopped. Previous exports are kept.'));
+        status(result.status === 'queued' ? 'Queued; starts when other work finishes.' : step || 'Exporting…');
         if (node('stop')) node('stop').disabled = result.cancellable === false;
         timer = setTimer?.(() => poll(token, job), 700);
       } catch (error) {

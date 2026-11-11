@@ -10,6 +10,7 @@ from typing import Any
 from .jobs import GenerationCancelled, JobHandle
 from .manifest import read_json, record_revision, update_manifest
 from world.job_runner_common import _saved_config
+from .ui_text import Text
 
 
 # ---------------------------------------------------------------------------
@@ -67,17 +68,19 @@ def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
                       if spec.atlas_options is not None else {})},
         )
         handle.complete(
-            "Atlas redraw paused; completed sheets were kept"
+            Text("Atlas redraw paused; completed sheets were kept")
             if stopped else
-            "Atlas labels now match the current canon"
+            Text("Atlas labels now match the current canon")
             if refresh_complete else
-            f"Updated {completed_count} atlas plate"
-            f"{'s' if completed_count != 1 else ''}; "
-            f"{skipped_count} already complete",
+            Text("Updated {count} atlas plate; {skipped} already complete",
+                 count=completed_count, skipped=skipped_count)
+            if completed_count == 1 else
+            Text("Updated {count} atlas plates; {skipped} already complete",
+                 count=completed_count, skipped=skipped_count),
             outputs={"atlas_requested": True,
                      "atlas_render": result.get("atlas_render") or {}})
     except Exception as exc:
-        handle.fail(exc, f"Atlas redraw failed: {exc}", clear_atlas_phase=True)
+        handle.fail(exc, Text("Atlas redraw failed: {error}", error=str(exc)), clear_atlas_phase=True)
 
 
 @dataclass(frozen=True)
@@ -151,13 +154,13 @@ def run_pdf_atlas(handle: JobHandle, spec: PdfAtlasSpec) -> None:
                     "reason": "Atlas labels match the current saved names.",
                 }})
         handle.progress(
-            0.75 if spec.refresh else 0, "Binding the reviewed atlas…")
+            0.75 if spec.refresh else 0, Text("Binding the reviewed atlas…"))
         result = export_pdf_atlas(
             spec.world_dir, page=spec.page, labelled=spec.labelled, edges=spec.edges,
             colour=spec.colour, allow_older=spec.allow_older, stop=handle.cancel,
             progress=lambda fraction, message: handle.progress(
                 (0.75 + 0.25 * fraction) if spec.refresh else fraction, message))
-        handle.complete("Atlas PDF ready to download", outputs={
+        handle.complete(Text("Atlas PDF ready to download"), outputs={
             "atlas_pdf": {
                 "file": os.path.basename(result["path"]),
                 "bytes": result["bytes"],
@@ -167,10 +170,10 @@ def run_pdf_atlas(handle: JobHandle, spec: PdfAtlasSpec) -> None:
         })
     except GenerationCancelled as exc:
         handle.cancelled(
-            exc, "Atlas export stopped; the previous PDF was kept.",
+            exc, Text("Atlas export stopped; the previous PDF was kept."),
             "[cancelled] Atlas export stopped at a safe boundary.")
     except Exception as exc:
-        handle.fail(exc, f"Atlas export failed: {exc}")
+        handle.fail(exc, Text("Atlas export failed: {error}", error=str(exc)))
 
 
 @dataclass(frozen=True)
@@ -191,7 +194,7 @@ def run_player_atlas(handle: JobHandle, spec: PlayerAtlasSpec) -> None:
                                     "plates": len(drawn.get("plates") or []),
                                     "deferred": deferred, "reused": bool(drawn.get("reused"))}}
         if drawn.get("stopped"):
-            handle.complete("Player atlas paused; the plates already drawn are kept for next time",
+            handle.complete(Text("Player atlas paused; the plates already drawn are kept for next time"),
                             outputs=outputs)
             return
         # Binding is quick, and proves the book can be made before the
@@ -199,13 +202,16 @@ def run_player_atlas(handle: JobHandle, spec: PlayerAtlasSpec) -> None:
         export(spec.world_dir, spec.campaign_id, allow_partial=True)
         handle.log("bound the player atlas")
         handle.complete(
-            f"Player atlas ready without {len(deferred)} plate{'s' if len(deferred) != 1 else ''} "
-            "that did not fit in memory" if deferred else "Player atlas ready",
+            (Text("Player atlas ready without {count} plate that did not fit in memory", count=1)
+             if len(deferred) == 1 else
+             Text("Player atlas ready without {count} plates that did not fit in memory",
+                  count=len(deferred)))
+            if deferred else Text("Player atlas ready"),
             outputs=outputs)
     except GenerationCancelled as exc:
-        handle.cancelled(exc, "Player atlas stopped; the plates already drawn are kept for next time")
+        handle.cancelled(exc, Text("Player atlas stopped; the plates already drawn are kept for next time"))
     except Exception as exc:
-        handle.fail(exc, f"Player atlas failed: {exc}")
+        handle.fail(exc, Text("Player atlas failed: {error}", error=str(exc)))
 
 
 @dataclass(frozen=True)
@@ -229,12 +235,12 @@ def run_unlabelled_plate(handle: JobHandle, spec: UnlabelledPlateSpec) -> None:
             extra={"atlas_render": result.get("atlas_render")},
         )
         handle.complete(
-            "The no-label world plate is ready",
+            Text("The no-label world plate is ready"),
             outputs={"atlas_requested": True,
                      "atlas_render": result.get("atlas_render") or {}},
             clear_atlas_phase=False)
     except Exception as exc:
-        handle.fail(exc, f"No-label plate failed: {exc}")
+        handle.fail(exc, Text("No-label plate failed: {error}", error=str(exc)))
 
 
 @dataclass(frozen=True)
@@ -258,11 +264,12 @@ def run_city_plans(handle: JobHandle, spec: CityPlansSpec) -> None:
             extra={"city_plans": count},
         )
         handle.complete(
-            f"{count} city plan{'s are' if count != 1 else ' is'} ready",
+            Text("{count} city plans are ready", count=count) if count != 1
+            else Text("{count} city plan is ready", count=count),
             outputs={"city_plans": result.get("city_plans") or []},
             clear_atlas_phase=False)
     except Exception as exc:
-        handle.fail(exc, f"City plans failed: {exc}")
+        handle.fail(exc, Text("City plans failed: {error}", error=str(exc)))
 
 
 @dataclass(frozen=True)
@@ -288,16 +295,16 @@ def run_living_history(handle: JobHandle, spec: LivingHistorySpec) -> None:
             extra={"living_history": {"events": result.get("events"), "key": result.get("key")}},
         )
         handle.complete(
-            f"{span} years of history: {result.get('events', 0)} events, "
-            f"{result.get('realms_alive', 0)} realms standing",
+            Text("{span} years of history: {events} events, {realms} realms standing", span=span,
+                 events=result.get('events', 0), realms=result.get('realms_alive', 0)),
             outputs={"living_history": {key: result.get(key) for key in (
                 "events", "kinds", "realms_alive", "realms_total", "health", "pins", "chronicle", "timings")}},
             clear_atlas_phase=False)
     except (Stopped, GenerationCancelled) as exc:
-        handle.cancelled(exc, "History stopped; run it again with the same settings to carry on from the last "
-                              "checkpoint.", "[cancelled] Living History stopped by the author")
+        handle.cancelled(exc, Text("History stopped; run it again with the same settings to carry on from the last "
+                                   "checkpoint."), "[cancelled] Living History stopped by the author")
     except Exception as exc:
-        handle.fail(exc, f"History failed: {exc}")
+        handle.fail(exc, Text("History failed: {error}", error=str(exc)))
 
 
 @dataclass(frozen=True)
@@ -342,16 +349,16 @@ def run_deferred_atlas(handle: JobHandle, spec: DeferredAtlasSpec) -> None:
             wanted = requested_edition(world_dir)
             if wanted != "none":
                 recipe = read_json(os.path.join(world_dir, "world_recipe.json"), {}) or {}
-                handle.update(current_step="Binding the Atlas Edition")
+                handle.update(current_step=Text("Binding the Atlas Edition"))
                 edition = bind(world_dir, wanted,
                                (recipe.get("atlas_options") or {}).get("label_output"),
                                log=handle.log)
         handle.complete(
-            f"CartoVox paused with {remaining} plates remaining"
-            if remaining else "All requested atlas plates are ready",
+            Text("CartoVox paused with {remaining} plates remaining", remaining=remaining)
+            if remaining else Text("All requested atlas plates are ready"),
             outputs={"atlas_requested": True,
                      "atlas_render": result.get("atlas_render") or {},
                      "atlas_edition": edition})
     except Exception as exc:
-        handle.fail(exc, f"Deferred atlas failed: {exc}",
+        handle.fail(exc, Text("Deferred atlas failed: {error}", error=str(exc)),
                     clear_atlas_phase=True)

@@ -37,6 +37,7 @@ from .orbit import (OrbitalState, REFERENCE_SOLAR_CONSTANT_WM2,
                     fixed_stellar_insolation, milankovitch_state, _seed_phase)
 from .sphere import Grid, Noise3D, jump_flood_distance, normalize, smoothstep
 from .windows_safe import replacing
+from .ui_text import Text
 
 
 OCEANIC, CONTINENTAL = 0, 1
@@ -3962,7 +3963,8 @@ class GeologicCycle:
             events = self.step(dt)
             if progress_callback is not None:
                 progress_callback(float(self.state.time_myr) / target,
-                                  f"Simulating {self.state.time_myr:g} of {target:g} Myr")
+                                  Text("Simulating {time} of {target} Myr", time=f"{self.state.time_myr:g}",
+                                       target=f"{target:g}"))
             for name, value in events.items():
                 cumulative[name] = cumulative.get(name, 0) + int(value)
             history.event_ledger.append({
@@ -4676,7 +4678,7 @@ def save_history(history: GeologicHistory, output_dir: str,
         })
         if progress_callback is not None:
             progress_callback((index + 1) / len(history.snapshots),
-                              f"Saving era {index + 1} of {len(history.snapshots)}")
+                              Text("Saving era {number} of {total}", number=index + 1, total=len(history.snapshots)))
     if cancel_callback is not None:
         cancel_callback()
     atomic_savez_compressed(os.path.join(output_dir, "history_data.npz"), **arrays)

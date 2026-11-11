@@ -812,7 +812,7 @@
               }
             }
             if (data.current_step && elements.generationStepText) {
-              elements.generationStepText.textContent = data.current_step;
+              elements.generationStepText.textContent = presentation.stepText(data);
             }
             queued = presentation.queueText(data, formatDuration);
             setQueue(queued);
@@ -953,7 +953,7 @@
               }
               if (elements.generationStepText) {
                 elements.generationStepText.textContent =
-                  t(data.current_step || 'Run cancelled safely.');
+                  data.current_step ? presentation.stepText(data) : t('Run cancelled safely.');
               }
               if (elements.generationClock) {
                 elements.generationClock.textContent =

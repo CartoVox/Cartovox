@@ -741,7 +741,7 @@
             cancelButton.textContent = job.cancel_requested ? t('Stopping…') : t('Cancel cycle');
           }
           const left = timeLeft(job);
-          elements.historyRunStatus.textContent = `${t(job.current_step || 'Geological cycle')}${Number.isFinite(Number(job.progress)) ? ` · ${Math.round(Number(job.progress))}%` : ''}${left ? ` · ${left}` : ''}`;
+          elements.historyRunStatus.textContent = `${job.current_step ? (globalThis.AtlasInterfaceLanguage?.say?.(job.i18n?.current_step, job.current_step) ?? job.current_step) : t('Geological cycle')}${Number.isFinite(Number(job.progress)) ? ` · ${Math.round(Number(job.progress))}%` : ''}${left ? ` · ${left}` : ''}`;
         };
         /* A long cycle said how far it had got and never how long it had
            to go. The rate is measured from the first reading this page saw,

@@ -109,15 +109,15 @@ def _launch(context: Context, spec: JobLaunch) -> JsonResponse:
 
 
 def _generation_conflict(other_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
-    return {
-        "error": ("CartoVox builds one world at a time. "
-                  f"{other_id} is still running — wait for it "
-                  "to finish, or cancel it first."),
+    # The error and the running step beside their messages (world/ui_text.py).
+    return sidecars({
+        "error": Text("CartoVox builds one world at a time. {world} is still running — wait for it "
+                      "to finish, or cancel it first.", world=other_id),
         "world_id": other_id,
         "current_step": job.get("current_step"),
         "progress": job.get("progress"),
         "status": "generation_in_progress",
-    }
+    })
 
 
 def _project_conflict(world_id: str) -> dict[str, Any]:
@@ -177,7 +177,7 @@ def post_pdf_atlas(world_id: str, world_dir: str, body: Body,
     return _launch(context, JobLaunch(
         world_id=world_id, seed=manifest.get("seed"),
         preset=str(manifest.get("preset") or "balanced"),
-        first_line="Preparing the reviewed atlas edition", first_step="Reading atlas freshness…",
+        first_line="Preparing the reviewed atlas edition", first_step=Text("Reading atlas freshness…"),
         runner=lambda handle: atlas_job_runners.run_pdf_atlas(handle, spec),
         kind="atlas_pdf", cancellable=True, world_dir=world_dir,
         memory_estimate_bytes=(atlas_memory_estimate(world_dir) if refresh
@@ -222,7 +222,7 @@ def post_atlas_render_variants(world_id: str, world_dir: str, body: Body,
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] redrawing atlas variants for {world_id}",
-        first_step="Loading the saved atlas source…",
+        first_step=Text("Loading the saved atlas source…"),
         runner=lambda handle: atlas_job_runners.run_atlas_variants(handle, spec),
         kind="atlas_variants", cancellable=True, world_dir=world_dir,
         memory_estimate_bytes=atlas_memory_estimate(world_dir)))
@@ -248,7 +248,7 @@ def post_player_atlas_render(world_id: str, world_dir: str, body: Body,
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] drawing the player atlas for {world_id}",
-        first_step="Reading what the players know…",
+        first_step=Text("Reading what the players know…"),
         runner=lambda handle: atlas_job_runners.run_player_atlas(handle, spec),
         kind="player_atlas", cancellable=True, world_dir=world_dir,
         memory_estimate_bytes=atlas_memory_estimate(world_dir)))
@@ -264,7 +264,7 @@ def post_atlas_render_unlabelled(world_id: str, world_dir: str, _body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=(f"[   0.0s] creating the no-label world plate for "
                     f"{world_id}"),
-        first_step="Loading the saved atlas source…",
+        first_step=Text("Loading the saved atlas source…"),
         runner=lambda handle: atlas_job_runners.run_unlabelled_plate(handle, spec),
         kind="atlas_unlabelled", cancellable=False, world_dir=world_dir,
         memory_estimate_bytes=atlas_memory_estimate(world_dir)))
@@ -301,7 +301,7 @@ def post_atlas_render_deferred(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=(f"[   0.0s] resuming deferred atlas plates for {world_id}"
                     + (" at draft quality" if retry_quality else "")),
-        first_step="Loading the saved atlas source…",
+        first_step=Text("Loading the saved atlas source…"),
         runner=lambda handle: atlas_job_runners.run_deferred_atlas(handle, spec),
         kind="atlas_deferred", cancellable=True, world_dir=world_dir,
         memory_estimate_bytes=atlas_memory_estimate(world_dir)))
@@ -325,7 +325,7 @@ def post_city_plans_render(world_id: str, world_dir: str, _body: Body,
         world_id=world_id, seed=seed,
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] drawing city plans for {world_id}",
-        first_step="Reading the saved fields around each city…",
+        first_step=Text("Reading the saved fields around each city…"),
         runner=lambda handle: atlas_job_runners.run_city_plans(handle, spec),
         kind="city_plans", cancellable=True, world_dir=world_dir,
         memory_class=LIGHT_MEMORY))
@@ -364,7 +364,7 @@ def post_continent_generate(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=manifest.get("seed"),
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] building the map of continent {number} of {world_id}",
-        first_step="Reading the world for the continent map…",
+        first_step=Text("Reading the world for the continent map…"),
         runner=lambda handle: run_job(handle, world_dir, int(number)),
         kind="continent_map", cancellable=True,
         # No checkpoint in the world's folder: a continent map writes only
@@ -432,7 +432,7 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=manifest.get("seed"),
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] adding {level} detail to continent {number} of {world_id}",
-        first_step="Reading the world for the finer detail…",
+        first_step=Text("Reading the world for the finer detail…"),
         runner=lambda handle: cd.run_job(handle, world_dir, int(number), level, window),
         kind="continent_detail", cancellable=True,
         # Writes only under continents/<n>/, and its record says how far it got.
@@ -532,7 +532,7 @@ def _launch_region_window(world_id: str, world_dir: str, rid: str, level: str, b
         world_id=world_id, seed=manifest.get("seed"),
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] adding {level} detail to region map {rid} of {world_id}",
-        first_step="Reading the world for the finer detail…",
+        first_step=Text("Reading the world for the finer detail…"),
         runner=lambda handle: rg.run_job(handle, world_dir, rid, level, window=window_km),
         kind="region_map", cancellable=True,
         # Writes only under regions/, and its build record says how far it got.
@@ -565,7 +565,8 @@ def _launch_region_level(world_id: str, world_dir: str, rid: str, level: str,
         world_id=world_id, seed=manifest.get("seed"),
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] building {subject} map {rid} of {world_id} at {level}",
-        first_step=f"Reading the world for the {subject} map…",
+        first_step=(Text("Reading the world for the disc map…") if subject == "disc"
+                    else Text("Reading the world for the region map…")),
         runner=lambda handle: run_job(handle, world_dir, rid, level, peoples=settle),
         kind="region_map", cancellable=True,
         # No checkpoint in the world's folder: a region map writes only
@@ -721,7 +722,7 @@ def post_living_history(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed,
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] running {params.span} years of history for {world_id}",
-        first_step="Reading the saved world…",
+        first_step=Text("Reading the saved world…"),
         runner=lambda handle: atlas_job_runners.run_living_history(handle, spec),
         kind="living_history", cancellable=True, world_dir=world_dir,
         memory_class=LIGHT_MEMORY))
@@ -1425,7 +1426,7 @@ def post_generate(body: Body, context: Context,
         memory_bytes = int(memory_estimate(cfg, workers=1 if memory_profile == PROFILE else None)["estimate_bytes"])
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset, first_line=opening,
-        first_step="Preparing the simulation…",
+        first_step=Text("Preparing the simulation…"),
         runner=lambda handle: _run_generation(handle, spec, promise, promise_extra),
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
@@ -1554,7 +1555,7 @@ def post_reseed(world_id: str, world_dir: str, body: Body,
         memory_bytes = tier_estimate_bytes(plan["tier"])
     return _launch(context, JobLaunch(
         world_id=new_world_id, seed=plan["seed"], preset=plan["preset"],
-        first_line=opening, first_step="Preparing the simulation…",
+        first_line=opening, first_step=Text("Preparing the simulation…"),
         runner=lambda handle: job_runners.run_generation(handle, spec),
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
@@ -1597,7 +1598,7 @@ def post_revision_restore(world_id: str, world_dir: str, _body: Body,
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] restoring {revision_id} into {world_id}",
-        first_step="Checkpointing the current canon…",
+        first_step=Text("Checkpointing the current canon…"),
         runner=lambda handle: world_update_job_runners.run_restore(handle, spec),
         kind="restore", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
@@ -1914,8 +1915,8 @@ def post_generated_lore(world_id: str, world_dir: str, body: Body,
                              "mode": mode, "reason": "unchanged"}, 409)
     manifest = load_manifest(world_dir) or {}
     preset = manifest.get("preset") or "balanced"
-    label = ("Generated lore removed" if mode == "none"
-             else "Generated lore suggested again")
+    label = (Text("Generated lore removed") if mode == "none"
+             else Text("Generated lore suggested again"))
     updated = dict(saved)
     updated["generated_lore"] = mode
     refused = _held_world_refusal(world_dir)
@@ -2142,23 +2143,25 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
     if wanted == current:
         # The Sculptor's Realm tool: the realms drawn onto the realm roster
         # are founded by rebuilding the peoples, the settings as they are.
-        label = "The realms you drew founded"
+        label = Text("The realms you drew founded")
     elif body.get("clear"):
-        label = "Generated realms cleared"
+        label = Text("Generated realms cleared")
     elif body.get("keep"):
-        label = "Generated realms kept"
+        label = Text("Generated realms kept")
+    # The choices' own words are catalogue messages too (the settings sheet's).
     elif wanted["civilisation"] != current["civilisation"]:
-        label = f"Towns and settlements: {CIVILISATION_LABELS[wanted['civilisation']]}"
+        label = Text("Towns and settlements: {choice}",
+                     choice=Text(CIVILISATION_LABELS[wanted['civilisation']]))
     elif roads_of(wanted) != roads_of(current):
-        label = f"Roads: {ROAD_LABELS[roads_of(wanted)]}"
+        label = Text("Roads: {choice}", choice=Text(ROAD_LABELS[roads_of(wanted)]))
     elif lanes_of(wanted) != lanes_of(current):
-        label = f"Sea lanes: {LANE_LABELS[lanes_of(wanted)]}"
+        label = Text("Sea lanes: {choice}", choice=Text(LANE_LABELS[lanes_of(wanted)]))
     elif wanted["build_realms"] != current["build_realms"] and not wanted["build_realms"]:
-        label = "Realm borders switched off"
+        label = Text("Realm borders switched off")
     elif wanted["realm_source"] != current["realm_source"]:
-        label = f"Realms: {REALM_SOURCE_LABELS[wanted['realm_source']]}"
+        label = Text("Realms: {choice}", choice=Text(REALM_SOURCE_LABELS[wanted['realm_source']]))
     else:
-        label = "Realm borders generated again"
+        label = Text("Realm borders generated again")
     updated = dict(saved)
     updated.update(wanted)
     changed = {key: value for key, value in wanted.items() if current[key] != value}
@@ -2367,7 +2370,7 @@ def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
         world_id=target_world_id, seed=seed, preset=preset,
         first_line=(f"[   0.0s] rebuilding {source_world_id} at "
                     f"{target_tier} simulation resolution"),
-        first_step="Copying the saved world recipe…",
+        first_step=Text("Copying the saved world recipe…"),
         runner=lambda handle: world_update_job_runners.run_resolution_upgrade(handle, spec),
         kind="resolution_upgrade", cancellable=True, world_dir=target_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
@@ -2492,7 +2495,7 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} with your edits",
-        first_step="Rebuilding saved world…" if recovery else "Applying sculpt edits…",
+        first_step=Text("Rebuilding saved world…") if recovery else Text("Applying sculpt edits…"),
         runner=lambda handle: world_update_job_runners.run_resimulate(handle, spec),
         # Cancellable while it is only simulating; the worker withdraws the
         # offer itself once it starts rewriting the world's files.
@@ -2551,7 +2554,7 @@ def post_terrain_foundation(world_id: str, world_dir: str, body: Body,
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f'[   0.0s] keeping current terrain for {world_id}',
-        first_step='Keeping saved heights and coastline…',
+        first_step=Text("Keeping saved heights and coastline…"),
         runner=lambda handle: world_update_job_runners.run_resimulate(handle, spec),
         kind='resimulate', cancellable=True, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
@@ -2641,7 +2644,7 @@ def post_version_update(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=(f"[   0.0s] updating {world_id} from "
                     f"{planned['made_with']} to {planned['running']}"),
-        first_step=f"Keeping a copy as {planned['keep']['name']}…",
+        first_step=Text("Keeping a copy as {name}…", name=planned['keep']['name']),
         runner=lambda handle: world_update_job_runners.run_version_update(handle, spec),
         # Cancellable while it copies and simulates; the worker withdraws
         # the offer once it starts rewriting the world's files.
@@ -2680,7 +2683,9 @@ def post_rebuild_drafts(world_id: str, world_dir: str, body: Body, context: Cont
                     return _launch(context, JobLaunch(
                         world_id=state['target_id'], seed=state['seed'], preset=state['preset'],
                         first_line=f'{saving} with reviewed canon and names' if report.get('canon_transfer_count') else f'{saving} with reviewed settlement names',
-                        first_step='Preparing a temporary copy for canon transfer…' if report.get('canon_transfer_count') else 'Preparing a temporary copy for name transfer…',
+                        first_step=(Text("Preparing a temporary copy for canon transfer…")
+                                    if report.get('canon_transfer_count')
+                                    else Text("Preparing a temporary copy for name transfer…")),
                         runner=lambda handle: drafts.run_name_accept(handle, world_dir, state['id'], action),
                         kind='rebuild_accept', cancellable=False, world_dir=str(folder),
                         exclusive=True, exclusive_conflict=_generation_conflict,
@@ -2692,7 +2697,7 @@ def post_rebuild_drafts(world_id: str, world_dir: str, body: Body, context: Cont
             return JsonResponse(drafts.public(world_dir, state))
         response = _launch(context, JobLaunch(
             world_id=state["target_id"], seed=state["seed"], preset=state["preset"],
-            first_line="Building an isolated comparison draft", first_step="Copying the saved world…",
+            first_line="Building an isolated comparison draft", first_step=Text("Copying the saved world…"),
             runner=lambda handle: drafts.run(handle, world_dir, state["id"]),
             kind="rebuild_draft", cancellable=True, world_dir=str(folder),
             exclusive=True, exclusive_conflict=_generation_conflict,

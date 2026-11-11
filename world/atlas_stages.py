@@ -26,6 +26,7 @@ from PIL import Image, ImageDraw
 
 from .allocator import release_freed_blocks
 from .process_memory import peak_rss_mb as _peak_rss_mb
+from .ui_text import Text
 
 
 # ---------------------------------------------------------------------------
@@ -287,7 +288,7 @@ PLATE_STAGES: tuple[tuple[str, str, float], ...] = (
     ("subject", "outlining the plate's own region", 1.0),
     ("finalize", "lettering and finishing the sheet", 17.0),
 )
-STAGE_LABELS = {key: label for key, label, _w in PLATE_STAGES}
+STAGE_LABELS = {key: Text(label) for key, label, _w in PLATE_STAGES}
 _STAGE_STARTS: dict[str, float] = {}
 _acc = 0.0
 for _key, _label, _weight in PLATE_STAGES:
@@ -298,7 +299,7 @@ del _acc, _key, _label, _weight
 # The no-label companion is a second finalize from the same painted base; it
 # is short, so it is reported as the last stretch of the plate.
 COMPANION_FRACTION = 0.92
-COMPANION_LABEL = "finishing the no-label companion sheet"
+COMPANION_LABEL = Text("finishing the no-label companion sheet")
 
 
 class StageTimer:

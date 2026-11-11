@@ -2395,13 +2395,13 @@
           const status = await request(`/api/generate/status?world_id=${encodeURIComponent(pdfJobWorld)}`);
           const job = await status.json();
           if (!status.ok) throw new Error(job.error || t('The export progress could not be read. Review Jobs before retrying.'));
-          setPdfStatus(t('{step} · {percent}% · {seconds}s elapsed.', { step: t(job.current_step || 'Preparing atlas…'),
+          setPdfStatus(t('{step} · {percent}% · {seconds}s elapsed.', { step: job.current_step ? (globalThis.AtlasInterfaceLanguage?.say?.(job.i18n?.current_step, job.current_step) ?? job.current_step) : t('Preparing atlas…'),
             percent: Math.round(Number(job.progress || 0)), seconds: Math.round(Number(job.elapsed || 0)) }));
           if (job.status === 'completed') {
-            if (!job.outputs?.atlas_pdf) throw new Error(job.current_step || t('The export did not produce a PDF.'));
+            if (!job.outputs?.atlas_pdf) throw new Error((job.current_step && (globalThis.AtlasInterfaceLanguage?.say?.(job.i18n?.current_step, job.current_step) ?? job.current_step)) || t('The export did not produce a PDF.'));
             return job.outputs.atlas_pdf;
           }
-          if (job.status === 'failed' || job.status === 'cancelled') throw new Error(job.error || job.current_step || t('The export stopped; the previous PDF was kept.'));
+          if (job.status === 'failed' || job.status === 'cancelled') throw new Error(job.error || (job.current_step && (globalThis.AtlasInterfaceLanguage?.say?.(job.i18n?.current_step, job.current_step) ?? job.current_step)) || t('The export stopped; the previous PDF was kept.'));
           await new Promise(resolve => setTimeoutFn(resolve, 700));
         }
       }

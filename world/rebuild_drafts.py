@@ -21,6 +21,7 @@ from .manifest import atomic_write_json, load_manifest, read_json, record_revisi
 from .jobs import REGISTRY, GenerationCancelled
 from .sculpt_review import review_world
 from .windows_safe import remove_tree, rename_path
+from .ui_text import Text
 
 LOCK = threading.RLock()
 ID = re.compile(r"[a-f0-9]{32}")
@@ -448,10 +449,10 @@ def run(handle, source, identifier):
         report = compare(baseline, target)
         state.update(status="ready", report=report)
         _write(folder, state)
-        handle.complete("Draft ready. Compare it before saving a separate world.")
+        handle.complete(Text("Draft ready. Compare it before saving a separate world."))
     except GenerationCancelled as error:
         state.update(status="cancelled", error=str(error)); _write(folder, state)
-        handle.cancelled(error, "Draft cancelled", "The original world is unchanged.")
+        handle.cancelled(error, Text("Draft cancelled"), "The original world is unchanged.")
     except Exception as error:
         state.update(status="failed", error=str(error)); _write(folder, state)
         handle.fail(error)
@@ -571,17 +572,18 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
         has_canon = bool(impact.get('canon_transfer_count'))
         has_text = has_names or has_canon
         from . import rebuild_canon as canon
-        if has_text: progress(.05, 'Checking space and copying the reviewed draft…')
+        if has_text: progress(.05, Text("Checking space and copying the reviewed draft…"))
         stage = names.prepare(folder, state) if has_text else folder
         target = stage/'world'
         try:
             if has_text:
                 publish(target, {**state, "status": "accepted"})
-                progress(.35, 'Applying reviewed canon and refreshing lore, Compendium pages and exports…' if has_canon else 'Transferring names and rebuilding lore, city plans and exports…')
+                progress(.35, Text("Applying reviewed canon and refreshing lore, Compendium pages and exports…")
+                         if has_canon else Text("Transferring names and rebuilding lore, city plans and exports…"))
                 if has_canon: canon.apply(target, state)
                 if has_names: names.apply(target, state)
                 elif has_canon: canon.refresh(target)
-            if has_text: progress(.85, 'Checking identities and saving the completed copy…')
+            if has_text: progress(.85, Text("Checking identities and saving the completed copy…"))
             apply(stage, state, names_prepared=has_text)
             if not has_text: publish(target, {**state, "status": "accepted"})
             _relocate_config(target, folder/'world', destination)
@@ -671,12 +673,12 @@ def run_name_accept(handle, source, identifier, action='accept'):
     """Keep long derived-output work visible to polling and app-close checks."""
     try:
         act(source, identifier, action, _accept_job=True, progress=handle.progress)
-        handle.complete('World replaced by its rebuilt draft; the original is kept until you let it go.'
+        handle.complete(Text("World replaced by its rebuilt draft; the original is kept until you let it go.")
                         if action == 'adopt' else
-                        'Rebuilt copy saved; rendered map labels can now be refreshed.')
+                        Text("Rebuilt copy saved; rendered map labels can now be refreshed."))
     except Exception as error:
         with LOCK:
             folder, state = _own(source, identifier)
             state['error'] = str(error)
             _write(folder, state)
-        handle.fail(error, 'Reviewed text changes did not finish. The draft is available to retry.')
+        handle.fail(error, Text("Reviewed text changes did not finish. The draft is available to retry."))

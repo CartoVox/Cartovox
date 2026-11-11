@@ -13,6 +13,7 @@ from .jobs import GenerationCancelled, JobHandle
 from .manifest import atomic_write_json, record_revision, save_world_brief, update_manifest
 from world.job_runner_common import _discard_live_fields, _pct
 from .windows_safe import atomic_write_bytes
+from .ui_text import Text
 
 if TYPE_CHECKING:
     from .config import PlanetConfig
@@ -470,7 +471,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         if atlas:
             from .atlas_edition import after_plates, normalise_edition
             if normalise_edition(atlas_options.get("edition")) != "none":
-                handle.update(current_step="Binding the Atlas Edition")
+                handle.update(current_step=Text("Binding the Atlas Edition"))
                 edition = after_plates(
                     out_dir, atlas_options.get("edition"),
                     atlas_options.get("label_output"), stats.get("atlas_render"),
@@ -481,7 +482,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         except (OSError, ValueError) as exc:
             handle.log(f"[collection] Card will be recovered on the next Library visit: {exc}")
         handle.complete(
-            f"Finished in {time.time() - t0:.1f}s",
+            Text("Finished in {seconds}s", seconds=f"{time.time() - t0:.1f}"),
             outputs={"atlas_requested": atlas, "tier": spec.tier,
                      "atlas_render": stats.get("atlas_render") or {},
                      "atlas_edition": edition})
@@ -499,8 +500,8 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         else:
             delete_world(world_id)
         handle.cancelled(
-            exc, ("Cancelled safely; the unfinished planet was deleted" if host
-                  else "Cancelled safely; incomplete files moved to trash"),
+            exc, (Text("Cancelled safely; the unfinished planet was deleted") if host
+                  else Text("Cancelled safely; incomplete files moved to trash")),
             "[cancelled] The run stopped at a safe pipeline boundary.")
     except Exception as exc:
         _discard_live_fields(out_dir)
@@ -510,4 +511,4 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                 rebuild_index()
             except OSError:
                 pass
-        handle.fail(exc, f"Failed: {exc}")
+        handle.fail(exc, Text("Failed: {error}", error=str(exc)))

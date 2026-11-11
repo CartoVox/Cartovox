@@ -19,6 +19,7 @@ import numpy as np
 from .manifest import AUTHORITATIVE_FILES, atomic_write_json, read_json
 from .publication import RECORD_FILES
 from .windows_safe import atomic_write_bytes
+from .ui_text import Text
 
 MEMBER = 'cartovox_world'
 MARKER = 'world_reproduction.json'
@@ -264,7 +265,7 @@ def rebuild(cfg, *, log_callback=None, progress_callback=None, cancel_callback=N
         from .stage_checkpoint import discard
         discard(str(root))
         log('[rebuild] preserving saved rivers, settlements, names and lore; redrawing maps and books')
-        progress(.1, 'Recreating the saved world…')
+        progress(.1, Text("Recreating the saved world…"))
         grid, land, height = values['grid'], values['land'], values['elevation']
         hyd, civ, settle = values['hydrology'], values['civilization'], values['settlement']
         names, summary = values['names'], values['summary']
@@ -279,7 +280,7 @@ def rebuild(cfg, *, log_callback=None, progress_callback=None, cancel_callback=N
         (root/'projection_sources').mkdir(exist_ok=True)
         relief.save(root/'projection_sources/01_relief.png')
         render.render_globes(grid, relief, str(root/'03_globes.png'))
-        progress(.4, 'Redrawing saved rivers and settlements…')
+        progress(.4, Text("Redrawing saved rivers and settlements…"))
         image = render.render_biomes(grid, cfg, height, land, hyd, values['biome_id'], values['canopy'],
             str(root/'02_biomes.png'), ground_surface=ground, ice_thickness=ice)
         image.save(root/'projection_sources/02_biomes.png')
@@ -287,7 +288,7 @@ def rebuild(cfg, *, log_callback=None, progress_callback=None, cancel_callback=N
                                   names=names, settlement=settle)
         render.render_landmarks_routes(grid, height, land, civ, hyd, str(root/'20_landmarks_routes.png'),
                                       names=names, settlement=settle, fantasy=values['fantasy'])
-        progress(.7, 'Rebuilding the saved lore and handbooks…')
+        progress(.7, Text("Rebuilding the saved lore and handbooks…"))
         from .codex import build_codex_vault
         from .handbook import build_handbooks
         build_codex_vault(str(root), lore, summary)
@@ -309,7 +310,7 @@ def rebuild(cfg, *, log_callback=None, progress_callback=None, cancel_callback=N
         marker['redrawn_with'] = current_stamp()
         atomic_write_json(str(root/MARKER), marker)
         publication.finish(str(root), numerical=True, summary=True)
-        progress(1.0, 'Saved world recreated')
+        progress(1.0, Text("Saved world recreated"))
         return summary
     except BaseException:
         if begin:

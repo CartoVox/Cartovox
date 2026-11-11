@@ -38,7 +38,7 @@ def post_animation(body: Mapping[str, Any], context: Context) -> JsonResponse:
     payload, status = context["launch"](JobLaunch(
         world_id=animation_id, seed=None, preset="saved animation",
         first_line=f"Exporting {spec.kind} as {spec.format.upper()}",
-        first_step="Reading saved frames", kind="animation_export", cancellable=True,
+        first_step=Text("Reading saved frames"), kind="animation_export", cancellable=True,
         memory_estimate_bytes=256 * 1024**2,
         runner=lambda handle: run_animation(handle, spec)))
     return JsonResponse(payload, status)

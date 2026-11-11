@@ -55,6 +55,7 @@ import numpy as np
 
 from . import continents as cn
 from .windows_safe import rename_path, replace_file
+from .ui_text import Text
 
 #: Names the rules a tile is built by; a change to them is a new id, and a
 #: continent built by another reads out of date. continent-tiles-2 (phase C3):
@@ -841,15 +842,15 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         # but lay the borders and routes again when the world's files changed.
         record = {**stored, "status": "generated", "generated_levels": [LEVEL]}
         if not places_held(world_dir, number, record):
-            progress(0.5, "Laying the continent's roads and borders")
+            progress(0.5, Text("Laying the continent's roads and borders"))
             record["generation"] = {**record["generation"],
                                     "places": lay_places(world_dir, number, record)}
             _save(world_dir, number, record)
         elif stored.get("status") != "generated":
             _save(world_dir, number, record)
-        progress(1.0, "The continent map is ready")
+        progress(1.0, Text("The continent map is ready"))
         return record
-    progress(0.01, "Reading the world for the continent map…")
+    progress(0.01, Text("Reading the world for the continent map…"))
     inputs = _world_inputs(world_dir, analysis, continent, edits)
     inputs["seed"] = seed
     edits = inputs["edits"]
@@ -902,7 +903,7 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         surveyed.append(result["id"])
         done = len(cf.tiles) - len(unsurveyed) + len(surveyed)
         progress(0.02 + 0.08 * done / max(1, len(cf.tiles)),
-                 f"Measuring the continent's rivers: tile {done} of {len(cf.tiles)}")
+                 Text("Measuring the continent's rivers: tile {done} of {total}", done=done, total=len(cf.tiles)))
 
     _run_all(unsurveyed, count, surveyed_one, stop, log)
     counts = np.zeros(SURVEY_BINS.size - 1, dtype=np.int64)
@@ -949,7 +950,7 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         publish()
         done = len(kept) + len(built)
         progress(0.1 + 0.4 * done / max(1, len(cf.tiles)),
-                 f"Building the continent map: tile {done} of {len(cf.tiles)}")
+                 Text("Building the continent map: tile {done} of {total}", done=done, total=len(cf.tiles)))
 
     try:
         _run_all(todo, count, built_one, stop, log)
@@ -988,7 +989,8 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         publish()
         done = len(cf.tiles) - len(thirsty) + len(water_results)
         progress(0.5 + 0.25 * done / max(1, len(cf.tiles)),
-                 f"Routing the continent's rivers and lakes: tile {done} of {len(cf.tiles)}")
+                 Text("Routing the continent's rivers and lakes: tile {done} of {total}",
+                      done=done, total=len(cf.tiles)))
 
     try:
         _run_all([water_tasks[tile["id"]] for tile in cf.tiles if tile["id"] in thirsty],
@@ -1000,7 +1002,7 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
     generation["timings"]["water_seconds"] = round(time.perf_counter() - water_started, 3)
     clock = time.perf_counter()
     if thirsty or not reaches_kept:
-        progress(0.76, "Tracing the continent's rivers")
+        progress(0.76, Text("Tracing the continent's rivers"))
         generation["reaches"] = write_reaches(world_dir, number, cf)
         for tile_id, digest in generation["reaches"].pop("rewritten").items():
             tiles_by_id[tile_id]["water_digest"] = digest
@@ -1038,8 +1040,8 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         publish()
         done = len(cf.tiles) - len(bare) + len(surface_results)
         progress(0.77 + 0.22 * done / max(1, len(cf.tiles)),
-                 f"Growing the continent's forests, soils and farmland: tile {done} of "
-                 f"{len(cf.tiles)}")
+                 Text("Growing the continent's forests, soils and farmland: tile {done} of {total}",
+                      done=done, total=len(cf.tiles)))
 
     try:
         _run_all([surface_tasks[tile["id"]] for tile in bare], count, surfaced_one, stop, log)
@@ -1061,7 +1063,7 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
                                 {**record, "generation": {**generation, "places": previous}}):
         generation["places"] = previous
     else:
-        progress(0.993, "Laying the continent's roads and borders")
+        progress(0.993, Text("Laying the continent's roads and borders"))
         generation["places"] = lay_places(world_dir, number, record)
     generation["timings"]["places_seconds"] = round(time.perf_counter() - places_started, 3)
     generation["timings"]["total_seconds"] = round(time.perf_counter() - started, 3)
@@ -1085,7 +1087,7 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
                               for t in tiles_by_id.values())
                           + int(generation["places"].get("bytes") or 0)),
     }
-    progress(0.995, "Checking the continent map")
+    progress(0.995, Text("Checking the continent map"))
     clock = time.perf_counter()
     generation["validation"] = validation(world_dir, number)
     generation["timings"]["validation_seconds"] = round(time.perf_counter() - clock, 3)
@@ -1094,7 +1096,7 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
     record["status"] = "generated"
     record["generated_levels"] = [LEVEL]
     publish()
-    progress(1.0, "The continent map is ready")
+    progress(1.0, Text("The continent map is ready"))
     return record
 
 
@@ -1147,14 +1149,14 @@ def run_job(handle, world_dir: str, number: int) -> None:
                           progress=lambda f, label: handle.progress(
                               share + (1.0 - share) * f, label))
     except (GenerationCancelled, GenerationStopped) as exc:
-        handle.cancelled(exc, "Stopped; the finished tiles are kept",
+        handle.cancelled(exc, Text("Stopped; the finished tiles are kept"),
                          "[continent] stopped; the finished tiles are kept")
         return
     except Exception as exc:
-        handle.fail(exc, f"The continent map failed: {exc}")
+        handle.fail(exc, Text("The continent map failed: {error}", error=str(exc)))
         return
     level = record["levels"][LEVEL]
-    handle.complete("The continent map is ready", outputs={
+    handle.complete(Text("The continent map is ready"), outputs={
         "continent": int(number), "status": record["status"], "level": LEVEL,
         "tiles": len(level["tiles"]), "cells": level["cells"],
         "measured": (record.get("generation") or {}).get("measured"),

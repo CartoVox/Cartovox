@@ -147,9 +147,10 @@
       // ready" over "The continent map is ready"); say it once.
       const gist = text => String(text || '').toLowerCase()
         .replace(/\b(the|is|are|a|an)\b/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
-      const lastStep = gist(job.current_step) === gist(copy.title) ? '' : (job.current_step || '');
+      const step = presentation.stepText(job);
+      const lastStep = gist(step) === gist(copy.title) ? '' : step;
       el.step.textContent = waiting ? waiting.step : running
-        ? (job.current_step || t('Working…'))
+        ? (step || t('Working…'))
         : (job.status === 'failed'
             ? (job.error || t('Unknown error'))
             : lastStep);

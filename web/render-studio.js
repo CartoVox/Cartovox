@@ -855,16 +855,17 @@
               `/api/worlds/${encodeURIComponent(worldId)}/render-studio/job`);
             const job = await response.json();
             if (!currentWorld(version, pollVersion, worldId)) return;
+            const step = (globalThis.AtlasInterfaceLanguage?.say?.(job.i18n?.current_step, job.current_step) ?? job.current_step);
             if (job.status === 'running' || job.status === 'queued') {
               progress.textContent = job.status === 'queued'
-                ? t('Queued — {step}', {step: job.current_step})
-                : `${job.progress}% — ${job.current_step}`;
+                ? t('Queued — {step}', {step})
+                : `${job.progress}% — ${step}`;
               return;
             }
             stopPolling();
             bundleBusy(false);
             progress.textContent = job.status === 'completed'
-              ? t('{step}. Written to renders/{name} beside this world.', {step: job.current_step, name: job.name})
+              ? t('{step}. Written to renders/{name} beside this world.', {step, name: job.name})
               : (job.error || t('The render failed.'));
             const renders = await loadList(worldId);
             if (job.status === 'completed') {

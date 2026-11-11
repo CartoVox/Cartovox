@@ -16,6 +16,7 @@ from .freshness import digest, file_hash
 from .jobs import GenerationCancelled
 from .manifest import atomic_write_json, read_json
 from .windows_safe import rename_path
+from .ui_text import Text
 
 MAX_FRAMES = 96
 WIDTHS = (640, 960, 1280)
@@ -377,7 +378,8 @@ def export_animation(spec, *, progress=None, stop=None, protect=None):
         def frames():
             for index, image in enumerate(source_frames(spec)):
                 check()
-                progress((index + 1) / spec.frames * .8, f"Drawing frame {index + 1} of {spec.frames}")
+                progress((index + 1) / spec.frames * .8, Text("Drawing frame {number} of {total}", number=index + 1,
+                                                                   total=spec.frames))
                 yield image
         codec = "gif"
         if spec.format == "mp4":
@@ -398,7 +400,7 @@ def export_animation(spec, *, progress=None, stop=None, protect=None):
                     check()
                     saved.seek(index)
                     saved.load()
-        progress(.95, "Checking the saved source before publication")
+        progress(.95, Text("Checking the saved source before publication"))
         check()
         assert_current(spec)
         metadata = {"schema_version": 1, "kind": spec.kind, "format": spec.format,
@@ -423,8 +425,8 @@ def run_animation(handle, spec):
     try:
         result = export_animation(spec, progress=handle.progress, stop=handle.stop_requested,
                                   protect=handle.protect)
-        handle.complete("Animation ready to download", outputs=result)
+        handle.complete(Text("Animation ready to download"), outputs=result)
     except GenerationCancelled as error:
-        handle.cancelled(error, "Animation export stopped", str(error))
+        handle.cancelled(error, Text("Animation export stopped"), str(error))
     except Exception as error:
-        handle.fail(error, f"Animation export failed: {error}")
+        handle.fail(error, Text("Animation export failed: {error}", error=str(error)))

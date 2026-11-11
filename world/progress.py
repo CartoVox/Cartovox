@@ -40,6 +40,8 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from .ui_text import Joined, Text
+
 
 # ---------------------------------------------------------------------------
 # Cancellation inside the long loops
@@ -212,7 +214,9 @@ class Progress:
         self._order: List[str] = []
         acc = 0.0
         for key, label, weight in kept:
-            self._labels[key] = label
+            # Each phase's name is a message, so the reader's own language
+            # can say it beside the English the job record keeps.
+            self._labels[key] = label if isinstance(label, Text) else Text(label)
             self._span[key] = (acc / total, weight / total)
             self._order.append(key)
             acc += weight
@@ -401,9 +405,9 @@ class Progress:
         self._fraction = max(self._fraction, max(0.0, min(1.0, fraction)))
         if self._callback is None:
             return
-        label = self._labels.get(self._current, "Working")
+        label = self._labels.get(self._current) or Text("Working")
         if detail:
-            label = f"{label} — {detail}"
+            label = Joined((label, detail), " — ")
         try:
             if self._estimates:
                 # The estimator itself, which the Studio asks again at every

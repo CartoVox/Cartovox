@@ -71,6 +71,7 @@ import numpy as np
 
 from . import region_maps as rm
 from .windows_safe import replace_file
+from .ui_text import Text
 
 #: Names the rules below; a change rebuilds every peoples record.
 PEOPLES_ALGORITHM = "region-peoples-2"
@@ -2128,7 +2129,7 @@ def build(world_dir: str, rid: str, level: str, *,
     if isinstance(previous, Mapping) and previous.get("inputs") == key:
         # Settled from what it reads now (an edit far away): kept as it is.
         _keep_card(world_dir, rid, level, log, only_missing=True)
-        progress(1.0, "The region's peoples are settled")
+        progress(1.0, Text("The region's peoples are settled"))
         return dict(previous)
     remembered = read_json(_history_path(world_dir, rid, level, key), None)
     if isinstance(remembered, Mapping) and remembered.get("inputs") == key:
@@ -2136,7 +2137,7 @@ def build(world_dir: str, rid: str, level: str, *,
         # region is settled as it was then.
         _write(peoples_path(world_dir, rid, level), remembered)
         _keep_card(world_dir, rid, level, log)
-        progress(1.0, "The region's peoples are settled")
+        progress(1.0, Text("The region's peoples are settled"))
         return dict(remembered)
     clock = time.perf_counter()
 
@@ -2146,7 +2147,7 @@ def build(world_dir: str, rid: str, level: str, *,
         timings[name] = round(now - clock, 3)
         clock = now
 
-    progress(0.02, "Reading the region's ground for its peoples…")
+    progress(0.02, Text("Reading the region's ground for its peoples…"))
     ground = Ground(world_dir, rid, level)
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
@@ -2162,7 +2163,7 @@ def build(world_dir: str, rid: str, level: str, *,
         scale = held_settle["scale"]
     suit = suitability(ground, cfg, scale)
     lap("suitability_seconds")
-    progress(0.15, "Placing towns, villages and hamlets…")
+    progress(0.15, Text("Placing towns, villages and hamlets…"))
     capitals = _capitals(world_dir, summary)
     polity = _polity_choice(world_dir)
     # Create's None/wild: a wild land, whatever its planet holds here.
@@ -2232,10 +2233,10 @@ def build(world_dir: str, rid: str, level: str, *,
     for p in places:
         by_class[p["class"]] = by_class.get(p["class"], 0) + 1
         p["rank"] = by_class[p["class"]]
-    progress(0.35, "Laying roads and tracks…")
+    progress(0.35, Text("Laying roads and tracks…"))
     network = route_roads(ground, suit, places)
     lap("roads_seconds")
-    progress(0.65, "Drawing baronies and shires…")
+    progress(0.65, Text("Drawing baronies and shires…"))
     if wild:
         # No lord's baronies or shires divide wild land.
         grown = {"divisions": [], "owner": np.full(ground.elevation.shape, -1, dtype=np.int64),
@@ -2243,7 +2244,7 @@ def build(world_dir: str, rid: str, level: str, *,
     else:
         grown = grow_divisions(ground, places)
     lap("divisions_seconds")
-    progress(0.8, "Naming the places…")
+    progress(0.8, Text("Naming the places…"))
     # The realm under each place (the nearest within reach off every realm).
     tongue_realm = _realm_lookup(realm_field, ground.land, ground.cell_km)
     namer = RegionNamer(world_dir, rid, summary, seed)
@@ -2310,7 +2311,7 @@ def build(world_dir: str, rid: str, level: str, *,
             "outline": _outline(ground, owner == row["index"])})
     by_index = {d["index"]: d for d in divisions}
     lap("names_seconds")
-    progress(0.9, "Writing what each place lives by…")
+    progress(0.9, Text("Writing what each place lives by…"))
     crops = _crops(world_dir)
     crossings_near: Dict[str, List[Dict[str, Any]]] = {}
     reach = max(1.0, 1.2 / ground.cell_km)
@@ -2420,7 +2421,7 @@ def build(world_dir: str, rid: str, level: str, *,
     log(f"[region] peoples: {len(out_places)} places, {len(network['roads'])} roads, "
         f"{len(divisions)} {term}s in {timings['total_seconds']} s")
     _keep_card(world_dir, rid, level, log)
-    progress(1.0, "The region's peoples are settled")
+    progress(1.0, Text("The region's peoples are settled"))
     return record
 
 

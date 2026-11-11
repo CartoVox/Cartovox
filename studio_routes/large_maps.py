@@ -19,7 +19,7 @@ import zipfile
 
 from studio_routes.parsers import FileResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query
-from world.ui_text import error_body
+from world.ui_text import Text, error_body
 
 
 def request_from_query(query: Query) -> dict[str, Any]:
@@ -132,7 +132,7 @@ def post_large_map_export(world_id: str, world_dir: str, body: Mapping[str, Any]
         preset=str(manifest.get("preset") or "balanced"),
         first_line=(f"[   0.0s] exporting a {request['long_px']}-pixel {request['format'].upper()} "
                     f"of {answer['subject']['name']}"),
-        first_step="Placing the names and symbols…",
+        first_step=Text("Placing the names and symbols…"),
         runner=lambda handle: run_job(handle, world_dir, world_id, request, export_id),
         kind="large_map_export", cancellable=True,
         # Nothing of the world is written: the file goes in its export cache.

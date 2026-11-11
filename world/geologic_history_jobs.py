@@ -14,6 +14,7 @@ from .geologic_history import GeologicCycle, save_history
 from .jobs import GenerationCancelled, JobLaunch, LIGHT_MEMORY, REGISTRY, checkpoint_path
 from .manifest import atomic_write_json, read_json
 from .windows_safe import process_alive, rename_path
+from .ui_text import Text
 
 KIND = "geologic_history"
 JOBS_DIRNAME = ".geologic-history-jobs"
@@ -31,7 +32,7 @@ FINISHED_RETENTION_SECONDS = 24 * 3600.0
 #: process of another user answers PermissionError, so the PID alone never
 #: proves a run is still going.
 SERVER_TOKEN = uuid.uuid4().hex
-_UNAVAILABLE_STEP = "Saved geological job unavailable"
+_UNAVAILABLE_STEP = Text("Saved geological job unavailable")
 #: Launching and reading an unregistered run do not interleave: a run
 #: between making its folder and joining the registry is not a dead one.
 _LOCK = threading.RLock()
@@ -88,7 +89,7 @@ def run_history(handle, spec: HistorySpec) -> None:
             if raw is not None:
                 with open(os.path.join(staging, name), "wb") as stream:
                     stream.write(raw)
-        handle.progress(0.01, "Preparing the geological cycle")
+        handle.progress(0.01, Text("Preparing the geological cycle"))
         progress = lambda fraction, label: handle.progress(.05 + .65 * fraction, label)
         source = None
         if spec.source_history_id:
@@ -104,7 +105,7 @@ def run_history(handle, spec: HistorySpec) -> None:
             cycle = GeologicCycle(spec.cfg, spec.initial_mask, spec.plate_mask)
             history = cycle.run(cancel_callback=handle.cancel, progress_callback=progress)
         handle.cancel()
-        handle.progress(.70, "Saving geological eras and timeline")
+        handle.progress(.70, Text("Saving geological eras and timeline"))
         manifest = save_history(history, staging, selected_age_myr=spec.selected_age_myr,
             render_frames=True, cancel_callback=handle.cancel,
             progress_callback=lambda fraction, label: handle.progress(.70 + .25 * fraction, label))
@@ -133,15 +134,15 @@ def run_history(handle, spec: HistorySpec) -> None:
                 job["logs"].append("[commit] Publishing the completed geological history")
         os.makedirs(os.path.dirname(final), exist_ok=True)
         rename_path(staging, final)
-        handle.complete("Geological history completed", outputs={
+        handle.complete(Text("Geological history completed"), outputs={
             "history_id": spec.history_id, "history_url": f"/api/geologic-history/{spec.history_id}",
             "snapshot_count": len(manifest["snapshots"]), "foundation_ready": True})
     except GenerationCancelled as exc:
         shutil.rmtree(staging, ignore_errors=True)
-        handle.cancelled(exc, "Geological history cancelled", "[cancelled] Incomplete geological outputs removed.")
+        handle.cancelled(exc, Text("Geological history cancelled"), "[cancelled] Incomplete geological outputs removed.")
     except Exception as exc:
         shutil.rmtree(staging, ignore_errors=True)
-        handle.fail(exc, f"Geological history failed: {exc}")
+        handle.fail(exc, Text("Geological history failed: {error}", error=str(exc)))
     finally:
         stop.set()
 
@@ -163,7 +164,7 @@ def _launch(spec: HistorySpec):
     _beat(directory)
     body, status = REGISTRY.launch(JobLaunch(
         world_id=spec.history_id, seed=spec.cfg.seed, preset="Deep Time",
-        first_line="[deep-time] Geological cycle queued", first_step="Preparing the geological cycle",
+        first_line="[deep-time] Geological cycle queued", first_step=Text("Preparing the geological cycle"),
         runner=lambda handle: run_history(handle, spec), kind=KIND, cancellable=True,
         # Beside a world build, never queued behind one or in front of one.
         memory_class=LIGHT_MEMORY, world_dir=directory, started_response={"history_id": spec.history_id,
@@ -286,7 +287,7 @@ def _job_status(worlds_root: str, history_id: str) -> dict:
         if not valid_history_manifest(manifest):
             return unavailable("Completed geological manifest")
         return {"status": "completed", "progress": 100, "cancellable": False, "history_id": history_id,
-                "current_step": "Geological history completed", "outputs": {"foundation_ready": True}}
+                "current_step": Text("Geological history completed"), "outputs": {"foundation_ready": True}}
     status = saved.get("status")
     if status == "completed":
         return unavailable("Completed geological history")
@@ -298,7 +299,7 @@ def _job_status(worlds_root: str, history_id: str) -> dict:
             return unavailable("Saved geological job owner")
         if _owner_running(directory, request, pid):
             return {"status": status or "running", "cancellable": False, "history_id": history_id,
-                    "current_step": "Run belongs to another local server", "progress": saved.get("progress", 0)}
+                    "current_step": Text("Run belongs to another local server"), "progress": saved.get("progress", 0)}
         shutil.rmtree(os.path.join(directory, "output"), ignore_errors=True)
         saved.update(status="failed", error="The local server stopped before this history completed. Start a new cycle.")
         atomic_write_json(checkpoint_path(directory), saved)

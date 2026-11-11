@@ -47,6 +47,7 @@ from . import campaign_fog
 from .lore_map import build_lore_overlay
 from .player_handout import _campaign, visible
 from .windows_safe import remove_tree, replace_file
+from .ui_text import Joined, Text
 
 #: Lore overlay categories a settlement can be shown under.
 SETTLEMENT_CATEGORIES = ("capitals", "settlements", "ports")
@@ -466,11 +467,11 @@ def render_plates(world_dir: str, campaign_id: Optional[str] = None, *,
         title = plate_title(plate, index, hidden, world)
         order = str(plate.get("file") or "00").split("-", 1)[0]
         filename = f"{order}-{_slug(title)}.png"
-        heading = f"Drawing the players' plate {index + 1} of {total}"
+        heading = Text("Drawing the players' plate {number} of {total}", number=index + 1, total=total)
 
         def plate_progress(fraction, stage, index=index, heading=heading):
             if progress:
-                progress((index + float(fraction)) / total, f"{heading} — {stage}")
+                progress((index + float(fraction)) / total, Joined((heading, stage), " — "))
 
         if progress:
             progress(index / total, heading)
@@ -513,7 +514,7 @@ def render_plates(world_dir: str, campaign_id: Optional[str] = None, *,
     state = "stopped" if stopped else ("partial" if deferred else "complete")
     record = save(state)
     if progress and not stopped:
-        progress(1.0, "The players' plates are drawn")
+        progress(1.0, Text("The players' plates are drawn"))
     return {**record, "plates_dir": plates_dir, "reused": False, "stopped": stopped}
 
 

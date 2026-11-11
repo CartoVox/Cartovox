@@ -33,6 +33,7 @@ from typing import Any
 from . import usage
 from .manifest import atomic_write_json, read_json
 from .sheet_files import is_sheet
+from .ui_text import Joined, Text, message, sidecars
 
 
 JOB_SCHEMA_VERSION = 1
@@ -97,6 +98,13 @@ def new_job(world_id: str, seed: Any, preset: Any, first_line: str,
     }
 
 
+def said_error(error: BaseException) -> str:
+    """A failed job's error: the message it was raised with, when it was
+    raised with a ``Text``, so the reader's language can say it."""
+    first = error.args[0] if len(error.args) == 1 else None
+    return first if isinstance(first, (Text, Joined)) else str(error)
+
+
 def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
     """One job as the progress dock needs it, never its transcript."""
 
@@ -129,7 +137,9 @@ def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
         card["queued_at"] = job["queued_at"]
     if job.get("failure"):
         card["failure"] = dict(job["failure"])
-    return card
+    # The step and the error beside the messages they were written in, so
+    # the dock says them in the reader's language (world/ui_text.py).
+    return sidecars(card)
 
 
 # ---------------------------------------------------------------------------
@@ -641,7 +651,7 @@ class JobHandle:
             job = self.job()
             if job is None:
                 return
-            job["error"] = str(error)
+            job["error"] = said_error(error)
             job["elapsed"] = round(time.time() - self.started, 1)
             job["eta"] = eta
             job["eta_range"] = None
@@ -665,7 +675,7 @@ class JobHandle:
             job = self.job()
             if job is None:
                 return
-            job["error"] = str(error)
+            job["error"] = said_error(error)
             job["eta"] = eta
             job["eta_range"] = None
             if current_step is not None:
@@ -858,6 +868,8 @@ class JobRegistry:
                     "step": job.get("current_step") or "",
                     "progress": job.get("progress"),
                     "started_at": job.get("started_at")}
+            if isinstance(card["step"], (Text, Joined)):
+                card["i18n"] = {"step": message(card["step"])}
             checkpoint = self._checkpoints.get(self._key(key))
             world_dir = checkpoint.world_dir if checkpoint is not None else None
         if world_dir:
@@ -966,7 +978,7 @@ class JobRegistry:
                 snapshot["elapsed"] = round(
                     time.time() - snapshot["started_at"], 1)
                 snapshot["worker"] = worker_health(snapshot)
-        return self.with_queue(snapshot)
+        return sidecars(self.with_queue(snapshot))
 
     def _refresh_estimate(self, world_id: str, job: dict[str, Any]) -> None:
         """The running build's time left as of now.  Callers hold ``lock``."""
@@ -1106,7 +1118,7 @@ class JobRegistry:
             if job.get("status") == "queued":
                 job["status"] = "cancelled"
                 job["error"] = "Cancelled before it started"
-                job["current_step"] = "Cancelled while waiting in the queue"
+                job["current_step"] = Text("Cancelled while waiting in the queue")
                 job["logs"].append("[cancelled] Removed from the job queue.")
                 self._drop_pending(world_id)
                 return {"status": "cancelled", "world_id": world_id}, 200
@@ -1119,12 +1131,11 @@ class JobRegistry:
             if job.get("kind") in PLATE_BATCH_KINDS or (mode == "atlas" and job.get("atlas_phase")):
                 job["skip_remaining_atlas"] = True
                 job["current_step"] = (
-                    "Finishing the current plate; remaining atlas sheets "
-                    "will be deferred…")
+                    Text("Finishing the current plate; remaining atlas sheets will be deferred…"))
                 return {"status": "deferring_atlas", "world_id": world_id}, 200
             job["cancel_requested"] = True
             job["current_step"] = (
-                "Cancellation requested; finishing the current safe unit…")
+                Text("Cancellation requested; finishing the current safe unit…"))
         return {"status": "cancelling", "world_id": world_id}, 200
 
     def _drop_pending(self, world_id: str) -> None:
@@ -1170,8 +1181,8 @@ class JobRegistry:
                 job["queued_behind"] = occupant
                 job["queued_at"] = time.time()
                 job["current_step"] = (
-                    "Waiting for other work to finish; this job starts "
-                    "automatically and does not compete for memory")
+                    Text("Waiting for other work to finish; this job starts "
+                         "automatically and does not compete for memory"))
                 job["logs"].append(
                     f"[queue] queued behind {behind} ({occupant}); "
                     f"{job['memory']['note']}")
@@ -1221,7 +1232,7 @@ class JobRegistry:
                 # stage's own BaseException such as CheckpointMiss, an
                 # interpreter exit) left the job "running" at its last
                 # percentage for as long as the app stayed open.
-                handle.fail(error, f"Failed: {error or type(error).__name__}")
+                handle.fail(error, Text("Failed: {error}", error=str(error or type(error).__name__)))
             finally:
                 self.release(spec.world_id)
 
@@ -1266,11 +1277,11 @@ class RenderJobRegistry:
             job = self.jobs.get(world_id)
             if job is None:
                 return None
-            return {"kind": "render_studio", "world_id": world_id,
-                    "status": job.get("status"), "name": job.get("name"),
-                    "step": job.get("current_step") or "",
-                    "progress": job.get("progress"),
-                    "started_at": job.get("started_at")}
+            return sidecars({"kind": "render_studio", "world_id": world_id,
+                             "status": job.get("status"), "name": job.get("name"),
+                             "step": job.get("current_step") or "",
+                             "progress": job.get("progress"),
+                             "started_at": job.get("started_at")})
 
     def snapshot(self, world_id: str) -> dict[str, Any]:
         with self.lock:
@@ -1281,7 +1292,7 @@ class RenderJobRegistry:
             snapshot["queue"] = {
                 "waited": round(time.time() - queued_at, 1) if queued_at else None,
                 "behind": self.gate.occupant_card()}
-        return snapshot
+        return sidecars(snapshot)
 
     def launch(self, world_id: str, name: str, statement: str,
                runner: Callable[[Callable[[int, int, str], None]], dict[str, Any]],
@@ -1293,7 +1304,7 @@ class RenderJobRegistry:
                         "status": "render_in_progress"}, 409
             self.jobs[world_id] = {
                 "status": "running", "progress": 0, "name": name,
-                "current_step": "Preparing", "error": "",
+                "current_step": Text("Preparing"), "error": "",
                 "statement": statement,
                 "memory": memory_budget(memory_estimate_bytes),
             }
@@ -1304,7 +1315,7 @@ class RenderJobRegistry:
                 job["status"] = "queued"
                 job["queued_behind"] = occupant
                 job["queued_at"] = time.time()
-                job["current_step"] = "Waiting for other work to finish"
+                job["current_step"] = Text("Waiting for other work to finish")
             self.gate.enqueue(
                 self.name, world_id, lambda: self._start(world_id, name, runner))
             return {"status": "queued", "name": name,
@@ -1345,7 +1356,7 @@ class RenderJobRegistry:
                         "status": "completed", "progress": 100,
                         "name": name, "error": "",
                         "current_step": (
-                            f"Finished in {time.time() - started:.1f}s"),
+                            Text("Finished in {seconds}s", seconds=f"{time.time() - started:.1f}")),
                         "statement": manifest["honesty"]["statement"],
                         "manifest": manifest,
                     }
@@ -1354,7 +1365,7 @@ class RenderJobRegistry:
                     self.jobs[world_id] = {
                         "status": "failed", "progress": 0, "name": name,
                         "error": str(error),
-                        "current_step": "Render failed",
+                        "current_step": Text("Render failed"),
                         "failure": classify_failure(
                             error, kind="render_studio"),
                     }

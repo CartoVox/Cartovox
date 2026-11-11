@@ -640,13 +640,14 @@
               + encodeURIComponent(worldId) + '&since=0');
             const job = await response.json();
             if (!currentWorld(version, pollVersion, worldId)) return;
+            const step = (globalThis.AtlasInterfaceLanguage?.say?.(job.i18n?.current_step, job.current_step) ?? job.current_step) || '';
             if (job.status === 'running') {
-              status.textContent = `${job.progress ?? 0}% — ${job.current_step || ''}`;
+              status.textContent = `${job.progress ?? 0}% — ${step}`;
               return;
             }
             stopPolling();
             status.textContent = job.status === 'completed'
-              ? t('{label}. A restore point is in this world’s history.', { label: job.current_step })
+              ? t('{label}. A restore point is in this world’s history.', { label: step })
               : (job.error || t('The rebuild did not finish.'));
           } catch (error) {
             if (!currentWorld(version, pollVersion, worldId)) return;

@@ -143,7 +143,7 @@
       if (bar) bar.style.width = `${Math.max(0, Math.min(100, Number(data?.progress) || 0))}%`;
       if (data?.current_step) {
         const line = el('import-region-step');
-        if (line) line.textContent = data.current_step;
+        if (line) line.textContent = (globalThis.AtlasInterfaceLanguage?.say?.(data.i18n?.current_step, data.current_step) ?? data.current_step);
       }
     }
 

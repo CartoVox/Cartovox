@@ -81,7 +81,7 @@ from .feature_edits import (apply_biome_feature_removals,
                             report_author_roads,
                             report_route_feature_changes)
 from .terrain_footprint import decode_mask
-from .ui_text import signed_figure
+from .ui_text import Joined, Text, signed_figure
 from worldbook import write_worldbook, measure_only
 
 
@@ -1245,7 +1245,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         try:
             # The ground read back and worn again is the bar's first phase:
             # on a Full world it is half a minute the bar used to sit at 0%.
-            prog.enter("sculpt", "reading the saved ground back")
+            prog.enter("sculpt", Text("reading the saved ground back"))
             saved = local_rebuild.saved_ground(ctx, stored_overrides)
             ground = local_rebuild.rebuild_ground(ctx, saved, influence)
         except (local_rebuild.LocalUnavailable, stage_checkpoint.CheckpointMiss,
@@ -3999,8 +3999,9 @@ def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
         def plate_progress(fraction, stage_label, i=i, pl=pl):
             # The bar moves inside the plate, stage by stage, so a slow
             # machine can be told apart from a stuck one.
-            report(i, fraction, f"plate {i + 1} of {total}, "
-                                f"{plate_progress_label(pl)} — {stage_label}")
+            report(i, fraction, Joined((Text("plate {number} of {total}, {plate}", number=i + 1,
+                                             total=total, plate=plate_progress_label(pl)),
+                                        stage_label), " — "))
 
         atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
                            path, civ=civ, fantasy=fant, settle=settle,
@@ -4058,7 +4059,8 @@ def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
             # Announce the plate before drawing it, not after: each one takes
             # a minute or more, and a bar that only moves on completion looks
             # stalled for the whole expensive unit.
-            report(i, 0.0, f"plate {i + 1} of {total}, {plate_progress_label(pl)}")
+            report(i, 0.0, Text("plate {number} of {total}, {plate}", number=i + 1,
+                                total=total, plate=plate_progress_label(pl)))
             try:
                 outcome, error = draw(i, pl, paths), None
             except GenerationCancelled:
@@ -4068,7 +4070,8 @@ def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
             result = settle_plate(i, pl, paths, fingerprint, live, outcome, error)
             if result is not None:
                 outcomes[i] = result
-            report(i, None, f"completed plate {i + 1} of {total}: {plate_progress_label(pl)}")
+            report(i, None, Text("completed plate {number} of {total}: {plate}", number=i + 1,
+                                 total=total, plate=plate_progress_label(pl)))
         return outcomes
 
     # Side by side: admit plates in order while their estimated peaks fit.
@@ -4091,7 +4094,8 @@ def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                     queue = []
                     break
                 row = queue.pop(0)
-                report(row[0], 0.0, f"plate {row[0] + 1} of {total}, {plate_progress_label(row[1])}")
+                report(row[0], 0.0, Text("plate {number} of {total}, {plate}", number=row[0] + 1,
+                                         total=total, plate=plate_progress_label(row[1])))
                 running[pool.submit(draw, row[0], row[1], row[2])] = row
             if not running:
                 break
@@ -4108,7 +4112,8 @@ def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                                       None if error else future.result(), error)
                 if result is not None:
                     outcomes[i] = result
-                report(i, None, f"completed plate {i + 1} of {total}: {plate_progress_label(pl)}")
+                report(i, None, Text("completed plate {number} of {total}: {plate}", number=i + 1,
+                                     total=total, plate=plate_progress_label(pl)))
     if cancelled:
         raise cancelled[0]
     return outcomes

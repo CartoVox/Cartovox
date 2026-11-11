@@ -23,6 +23,7 @@ from .manifest import (
 )
 from world.job_runner_common import _saved_config, _set_project_status
 from .windows_safe import rename_path, replace_file
+from .ui_text import Text
 
 
 # ---------------------------------------------------------------------------
@@ -89,14 +90,14 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
             extra={"restored_from": revision_id},
         )
         _set_project_status(world_dir, "completed")
-        handle.complete(f"Restored {revision_id}", eta=None,
+        handle.complete(Text("Restored {revision_id}", revision_id=revision_id), eta=None,
                         clear_atlas_phase=False)
     except GenerationCancelled as exc:
         # Revision files already changed; the archive may still describe the
         # pre-restore world. Cancelling cannot certify those as one snapshot.
         _set_project_status(world_dir, "incomplete")
         handle.cancelled(
-            exc, "Restore cancelled",
+            exc, Text("Restore cancelled"),
             "[cancelled] Restore stopped; rebuild the restored settings before opening this world.")
     except Exception as exc:
         _set_project_status(world_dir, "incomplete")
@@ -105,7 +106,7 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
 
 #: What the job card says when a rebuild failed after it began writing and
 #: the world's files were put back as they were.
-_UNCHANGED_STEP = "Rebuild failed; the world is as it was before it started"
+_UNCHANGED_STEP = Text("Rebuild failed; the world is as it was before it started")
 
 
 def _fail(handle: JobHandle, error: BaseException, unchanged: bool) -> None:
@@ -113,6 +114,18 @@ def _fail(handle: JobHandle, error: BaseException, unchanged: bool) -> None:
         handle.fail(error, _UNCHANGED_STEP, world_unchanged=True)
     else:
         handle.fail(error)
+
+
+#: What a settings rebuild that was stopped says, by its subject.
+RUN_CANCELLED = {
+    "erosion": Text("Erosion run cancelled"),
+    "climate": Text("Climate run cancelled"),
+    "coast": Text("Coast run cancelled"),
+    "health_repair": Text("Health repair run cancelled"),
+    "generated_lore": Text("Generated lore run cancelled"),
+    "civilisation": Text("Civilisation run cancelled"),
+    "naming": Text("Naming run cancelled"),
+}
 
 
 @dataclass(frozen=True)
@@ -230,14 +243,15 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
             world_dir, kind=spec.revision_kind, label=spec.label,
             resolved_config=_saved_config(world_dir), extra=extra)
         _set_project_status(world_dir, "completed")
-        handle.complete(f"Finished in {time.time() - started:.1f}s", outputs=outputs,
+        handle.complete(Text("Finished in {seconds}s", seconds=f"{time.time() - started:.1f}"), outputs=outputs,
                         eta=None, clear_atlas_phase=False)
     except GenerationCancelled as exc:
         if not committed:
             _put_back_previous_settings()
         _set_project_status(world_dir, "incomplete" if committed else before_status)
         subject = spec.subject.replace("_", " ")
-        handle.cancelled(exc, f"{subject.capitalize()} run cancelled",
+        handle.cancelled(exc, RUN_CANCELLED.get(spec.subject) or Text("{subject} run cancelled",
+                                                                       subject=subject.capitalize()),
                          f"[cancelled] {subject.capitalize()} run stopped at a "
                          f"safe boundary; the previous {subject} settings are "
                          "back in place.")
@@ -342,8 +356,8 @@ def run_resolution_upgrade(handle: JobHandle,
         except Exception:
             pass
         handle.complete(
-            f"Finished full-resolution rebuild in "
-            f"{time.time() - started:.1f}s",
+            Text("Finished full-resolution rebuild in {seconds}s",
+                 seconds=f"{time.time() - started:.1f}"),
             outputs={"resolution_upgrade": prepared,
                      "atlas_render": stats.get("atlas_render") or {}},
             clear_atlas_phase=False)
@@ -351,7 +365,7 @@ def run_resolution_upgrade(handle: JobHandle,
         if os.path.isdir(target_dir):
             delete_world(spec.target_world_id)
         handle.cancelled(
-            exc, "Cancelled safely; the Quick project was not changed",
+            exc, Text("Cancelled safely; the Quick project was not changed"),
             "[cancelled] The incomplete full-resolution copy was moved to "
             "trash.")
     except Exception as exc:
@@ -361,7 +375,7 @@ def run_resolution_upgrade(handle: JobHandle,
                 rebuild_index()
             except OSError:
                 pass
-        handle.fail(exc, f"Failed: {exc}")
+        handle.fail(exc, Text("Failed: {error}", error=str(exc)))
 
 
 @dataclass(frozen=True)
@@ -476,7 +490,7 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
         outputs = {"rebuilt": (stats or {}).get("rebuilt") or "whole"}
         if outputs["rebuilt"] == "local" and (stats or {}).get("rebuilt_area"):
             outputs["rebuilt_area"] = dict(stats["rebuilt_area"])
-        handle.complete(f"Finished in {time.time() - t0:.1f}s", eta=None,
+        handle.complete(Text("Finished in {seconds}s", seconds=f"{time.time() - t0:.1f}"), eta=None,
                         clear_atlas_phase=False, outputs=outputs)
     except GenerationCancelled as exc:
         if previous_foundation is not None and not committed:
@@ -486,7 +500,7 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
         # world whose recovery was cancelled before it could finish.
         _set_project_status(world_dir, "incomplete" if committed else before_status)
         handle.cancelled(
-            exc, "Re-simulation cancelled",
+            exc, Text("Re-simulation cancelled"),
             "[cancelled] Re-simulation stopped at a safe pipeline boundary.")
     except Exception as exc:
         if previous_foundation is not None and not committed:
@@ -577,7 +591,7 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             legacy_cfg, _ = load_saved_config(saved_before)
             prepare(legacy_cfg, get_world_overrides(world_dir), world_dir,
                     capture_inputs=False)
-        handle.progress(0.0, f"Keeping a copy as {spec.keep_name}…")
+        handle.progress(0.0, Text("Keeping a copy as {keep_name}…", keep_name=spec.keep_name))
         copied = update.keep_previous_version(
             world_dir, kept_staging, spec.keep_id, spec.keep_name,
             cancel=handle.cancel)
@@ -659,7 +673,7 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             record["region"] = rebuilt
             update.write_record(world_dir, record)
             rebuild_index()
-        handle.complete(f"Updated to {running} in {seconds:.0f}s",
+        handle.complete(Text("Updated to {running} in {seconds}s", running=running, seconds=f"{seconds:.0f}"),
                         outputs={"version_update": record},
                         eta=None, clear_atlas_phase=False)
     except GenerationCancelled as exc:
@@ -671,7 +685,7 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             update.discard_kept(kept_staging)
             rebuild_index()
         handle.cancelled(
-            exc, "Update cancelled; the world is unchanged",
+            exc, Text("Update cancelled; the world is unchanged"),
             "[cancelled] The update stopped before the world was rewritten.")
     except Exception as exc:
         _hold_again()
@@ -687,8 +701,9 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             pass
         if committed and unchanged:
             handle.fail(exc, (
-                f"Update failed: {exc}. The world is as it was before the update, "
-                f"and a copy of it is in the Library as {spec.keep_name}."),
+                Text("Update failed: {error}. The world is as it was before the update, "
+                     "and a copy of it is in the Library as {keep_name}.",
+                     error=str(exc), keep_name=spec.keep_name)),
                 world_unchanged=True)
         else:
             handle.fail(exc, (

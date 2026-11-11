@@ -48,6 +48,7 @@ from .civilization import settlement_too_cold, settlement_too_dry
 from .manifest import atomic_write_json, read_json
 from .sheet_files import SHEET_SUFFIX, is_sheet, save_sheet, sheet_name
 from .windows_safe import replace_file
+from .ui_text import Text
 
 CITY_PLANS_DIR = "city_plans"
 # 5: drawn at true size (KM_PER_PLAN_UNIT), on the river the maps draw.
@@ -1531,7 +1532,8 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
                 break
             if progress is not None:
                 progress(index / max(1, len(sites)),
-                         f"Drawing city plans — {index + 1} of {len(sites)}, {site['name']}")
+                         Text("Drawing city plans — {number} of {total}, {name}", number=index + 1,
+                              total=len(sites), name=site['name']))
             # Planned from its figures as a reader would quote them, so a rebuild
             # that moves a town's rain or rivers in the last digits keeps its plan.
             site = _settled(site)
