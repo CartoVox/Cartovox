@@ -1267,7 +1267,7 @@ function clearChronicleEventForm() {
   if (el.eventRenames) el.eventRenames.value = '';
   renderStateChanges([]);
   if (el.saveEvent) el.saveEvent.disabled = true;
-  if (el.drawStatus) el.drawStatus.textContent = 'Needs a title and a place on the map.';
+  if (el.drawStatus) el.drawStatus.textContent = 'Needs a title. Draw it on the map, or save it unplaced.';
   state.chronicleEventDirty = false;
   markSelectedEvent();
   renderEventHeading();
@@ -1288,6 +1288,18 @@ function markSelectedEvent() {
   });
 }
 
+/* An event can be saved once it has a title: drawn on the map, or with no
+   drawing at all (unplaced), but not half drawn. */
+function syncSaveEvent() {
+  const el = chronicleElements();
+  if (!el.saveEvent) return;
+  const shape = el.eventGeometry?.value;
+  const required = shape === 'point' ? 1 : shape === 'line' ? 2 : 3;
+  const placed = state.historicalDrawPoints?.length || 0;
+  el.saveEvent.disabled = !String(el.eventTitle?.value || '').trim()
+    || (placed > 0 && placed < required);
+}
+
 /* A new event's draft belongs to the era it was begun in, so reading on to
    another year before saving it does not move it. */
 function markEventDraft() {
@@ -1295,6 +1307,7 @@ function markEventDraft() {
     state.historicalEditingEraId = activeHistoricalEra()?.id || null;
   }
   state.chronicleEventDirty = true;
+  syncSaveEvent();
   renderDrafts();
 }
 
@@ -1345,10 +1358,10 @@ function editChronicleEvent(event, era = null) {
     ? (event.geometry.coordinates?.length ? [event.geometry.coordinates] : [])
     : [...(event.geometry?.coordinates || [])];
   state.historicalDrawing = false;
-  el.saveEvent.disabled = !state.historicalDrawPoints.length;
+  syncSaveEvent();
   el.drawStatus.textContent = state.historicalDrawPoints.length
     ? `${state.historicalDrawPoints.length} existing point${state.historicalDrawPoints.length === 1 ? '' : 's'} · draw again to replace geometry`
-    : 'Not on the map yet.';
+    : 'Not on the map yet · it can be saved unplaced.';
   state.chronicleEventDirty = false;
   markSelectedEvent();
   renderEventHeading();
@@ -1572,11 +1585,14 @@ function setupChronicle() {
     if (!era || !el.eventTitle.value.trim()) return;
     const geometryType = el.eventGeometry.value;
     const required = geometryType === 'point' ? 1 : geometryType === 'line' ? 2 : 3;
-    if (state.historicalDrawPoints.length < required) {
+    // No points at all is an unplaced event (world/historical_maps.py
+    // keeps it, off the map); a drawing begun must be finished.
+    const placed = state.historicalDrawPoints.length;
+    if (placed && placed < required) {
       el.drawStatus.textContent = `${geometryType} events need at least ${required} map point${required === 1 ? '' : 's'}.`;
       return;
     }
-    const coordinates = geometryType === 'point'
+    const coordinates = !placed ? [] : geometryType === 'point'
       ? state.historicalDrawPoints[0] : state.historicalDrawPoints;
     const type = el.eventType.value;
     const typeRow = state.historicalMapData.event_types.find(row => row.id === type);
@@ -1631,7 +1647,7 @@ function setupChronicle() {
     state.historicalDrawPoints.push([x * 360 - 180, 90 - y * 180]);
     if (el.eventGeometry.value === 'point') state.historicalDrawing = false;
     const required = el.eventGeometry.value === 'point' ? 1 : el.eventGeometry.value === 'line' ? 2 : 3;
-    el.saveEvent.disabled = state.historicalDrawPoints.length < required;
+    syncSaveEvent();
     el.drawStatus.textContent = `${state.historicalDrawPoints.length} point${state.historicalDrawPoints.length === 1 ? '' : 's'} placed${el.saveEvent.disabled ? ` · ${required} required` : ' · ready to save or keep drawing'}`;
     markEventDraft();
     renderChronicleMap();
