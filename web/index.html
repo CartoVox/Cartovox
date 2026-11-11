@@ -2063,6 +2063,12 @@
                     <output id="create-chosen-seed" class="create-chosen-seed-value"></output>
                     <button type="button" id="btn-copy-chosen-seed" class="text-btn"
                             aria-label="Copy the seed" data-i18n="Copy" data-i18n-attrs="aria-label">Copy</button>
+                    <!-- The seed alone repeats a world only on the same
+                         settings; the code carries all of the sheet
+                         (world-recipe.js createCode). -->
+                    <button type="button" id="btn-copy-recipe-code" class="text-btn"
+                            title="Copies a code that holds the seed, the brief and every setting, for another CartoVox to paste into Advanced › Recipes"
+                            data-i18n-attrs="title"><span data-i18n="Copy sharing code">Copy sharing code</span></button>
                   </div>
                 </div>
                 <label class="side-note" data-i18n="Discover a world: use a fresh random seed and receive one collectible edition draw."><input id="collection-discover" type="checkbox"> Discover a world: use a fresh random seed and receive one collectible edition draw.</label>

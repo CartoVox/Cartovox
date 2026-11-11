@@ -84,6 +84,7 @@
       "btn-clear-curation": "MODE:candidates",
       "btn-clear-heightfield": "MODE:own",
       "btn-copy-chosen-seed": "MODE:build",
+      "btn-copy-recipe-code": "MODE:build",
       "btn-create-back-build": "MODE:build",
       "btn-create-back-candidates": "MODE:candidates",
       "btn-create-back-choices": "MODE:choices",

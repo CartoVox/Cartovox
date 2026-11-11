@@ -491,6 +491,7 @@
     "id:btn-continents": "button",
     "id:btn-continue-history": "button",
     "id:btn-copy-chosen-seed": "button",
+    "id:btn-copy-recipe-code": "button",
     "id:btn-create-back-build": "button",
     "id:btn-create-back-candidates": "button",
     "id:btn-create-back-choices": "button",

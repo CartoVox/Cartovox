@@ -17,6 +17,8 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     const RECIPE_KIND = 'cartovox-world-recipe';
     const MAX_RECIPE_BYTES = 384 * 1024 * 1024;
@@ -356,20 +358,23 @@
         return result;
       }
 
-      async function createCode() {
+      /* `control` is the button pressed: Advanced's own, or the Build
+         step's beside the seed, which says on itself that it copied. */
+      async function createCode(control = node('btn-settings-copy-code')) {
         if (busy) return null;
         busy = true;
         try {
           const recipe = hooks.collectWorldRecipe?.();
           if (!recipe) throw new Error('The Create sheet could not be read.');
           const result = await trackWork(() => codeRequest('encode', { recipe }), {
-            control: node('btn-settings-copy-code'), working: 'Creating code…',
+            control, working: 'Creating code…',
           });
           const field = node('settings-recipe-code');
           if (field) { field.value = result.code; field.focus?.(); field.select?.(); }
           let copied = false;
           try { if (clipboard?.writeText) { await clipboard.writeText(result.code); copied = true; } }
           catch (_error) { /* The selectable field remains available without clipboard access. */ }
+          if (control?.id === 'btn-copy-recipe-code') sayCopied(control, copied);
           setStatus(`${copied ? 'Copied' : 'Created'} a sharing code for this Create sheet. ${
             copied ? 'Paste it into another CartoVox Create sheet.' : 'Copy the code from the box.'} It carries the seed and inputs; results can change between generator versions.`);
           return result.code;
@@ -404,9 +409,22 @@
         }
       }
 
+      /* The Build step has no recipe box to show the code in, so its
+         button says it copied, or where the code is when the clipboard is
+         out of reach. */
+      let copiedTimer = null;
+      function sayCopied(button, copied) {
+        const label = button.querySelector?.('span') || button;
+        if (!button.dataset.label) button.dataset.label = label.textContent;
+        label.textContent = copied ? t('Copied') : t('In Advanced › Recipes');
+        if (copiedTimer) clearTimeout(copiedTimer);
+        copiedTimer = setTimeout(() => { label.textContent = button.dataset.label; }, 2400);
+      }
+
       function init() {
         if (initialized) return true;
         listen(node('btn-settings-copy-code'), 'click', () => createCode());
+        listen(node('btn-copy-recipe-code'), 'click', event => createCode(event.currentTarget));
         listen(node('btn-settings-load-code'), 'click', () => importCode());
         initialized = true;
         return true;

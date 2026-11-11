@@ -2648,7 +2648,7 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   user-select: all;
 }
 
-:where(body.create-workspace-ready) #tab-explorer #btn-copy-chosen-seed {
+:where(body.create-workspace-ready) #tab-explorer :is(#btn-copy-chosen-seed, #btn-copy-recipe-code) {
   min-width: 52px;
   color: var(--ink-2);
   font-weight: 500;
