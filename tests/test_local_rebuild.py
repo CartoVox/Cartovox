@@ -740,6 +740,26 @@ def test_a_local_rebuild_keeps_the_ground_for_the_next_one(worlds):
     assert ready, reason
 
 
+def test_the_bar_moves_while_the_saved_ground_is_read_back_and_worn(worlds, tmp_path):
+    """A local rebuild's first phase is its ground read back and worn again
+    ("sculpt"), with the bar moving through it, not 0% until the climate."""
+    from world.override import resimulate_with_overrides
+    target = tmp_path / "progress"
+    shutil.copytree(worlds.built, target)
+    seed = int(json.loads((target / "world_config.json").read_text())["seed"])
+    events = []
+    result = resimulate_with_overrides(
+        "probe", seed, "balanced", worlds.edits, output_dir=str(target), register=False,
+        name_continuity=True, local=True,
+        progress_callback=lambda fraction, label, **_: events.append((fraction, label)))
+    assert (result or {}).get("rebuilt") == "local"
+    before_climate = [row for row in events[:next(
+        index for index, (_f, label) in enumerate(events) if label.startswith("Climate"))]]
+    assert before_climate[0][1].startswith("Applying your terrain sculpt edits")
+    assert len({label for _f, label in before_climate}) >= 3
+    assert before_climate[-1][0] > before_climate[0][0]
+
+
 def test_a_rebuild_that_fails_its_saved_world_checks_leaves_the_world_as_it_was(
         worlds, monkeypatch):
     """The checks run once every file is written. A failure used to leave the

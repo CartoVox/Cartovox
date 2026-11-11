@@ -841,6 +841,14 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
 
     cfg, grid, step = ctx.cfg, ctx.grid, ctx.step
     started = time.perf_counter()
+    # Where the bar stands in the "sculpt" phase (override.py enters it), in
+    # the shares of it each step took on a Full world: the wear a fifth, the
+    # rivers routed for the deltas over half, the drowned valleys the rest.
+    prog = getattr(ctx, "prog", None)
+
+    def stage(fraction: float, detail: str) -> None:
+        if prog is not None:
+            prog.sub(fraction, 1.0, detail)
     overrides = ctx.overrides_data
     region_briefs = overrides.get("region_briefs", [])
     nudges = list(overrides.get("elevation_nudges", [])) + terrain_operations(region_briefs)
@@ -981,6 +989,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                                "the sea, and a new coast changes the ocean currents and the "
                                "air, which only a whole rebuild solves")
     # The last ice age wears the edit first, as a full rebuild's glaciers do.
+    stage(0.1, "the last ice age and erosion wear the edit")
     glacial = saved.glacial
     worn_delta, glacial, record_ice = glaciate_again(
         grid, cfg, saved.glacial, unworn, worn_delta, land,
@@ -1126,6 +1135,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             references.append(mouths_routing(saved_cut_ground.astype(np.float64)))
         return references[0]
 
+    stage(0.25, "routing the rivers to the deltas at their mouths")
     if fans_taken or (mouths & _dilate(~read_land, 1)).any():
         routed = mouths_routing(repaired)
         rebuilt = build_again(grid, routed, repaired, read_land, fans_held, mouths,
@@ -1162,6 +1172,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                  f"{len(new_fans)} built at their mouths; every other stands as it was built")
             # The coast a fan changed is moved ground for the drowned valleys.
             moved = moved | (fans_now != fan)
+    stage(0.85, "drowning again the valleys the sea reaches")
     # The sea's rise drowns again the valleys within reach of the ground the
     # edit moved, the outlets cut again and the fans built again included,
     # on the ground before it, as a full rebuild drowns them before its

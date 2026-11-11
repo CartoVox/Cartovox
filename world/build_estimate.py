@@ -77,17 +77,20 @@ PHASE_SHARES: Dict[str, Dict[str, Dict[str, float]]] = {
                  "styles": .071},
     },
     # A local rebuild solves no plates and no glaciers and runs the climate
-    # once; its edit here reached 6-8% of the land.
+    # once; its edit here reached 6-8% of the land. "sculpt" is its ground
+    # read back and worn again before the climate opens: 2.7 s of 19.6 at
+    # Sketch, 9.5 of 52.7 at Quick and 28.7 of 106.7 at Full (seed 11, one
+    # 500 m peak, 11 November 2026); the other shares are scaled to make room.
     "local_rebuild": {
-        "sketch": {"climate": .184, "hydrology": .036, "biomes": .010, "resources": .081,
-                   "civilisation": .008, "fantasy": .056, "names": .165, "maps": .221,
-                   "styles": .238},
-        "quick": {"climate": .130, "hydrology": .076, "biomes": .021, "resources": .105,
-                  "civilisation": .010, "fantasy": .062, "names": .164, "maps": .177,
-                  "styles": .255},
-        "full": {"climate": .175, "hydrology": .110, "biomes": .027, "resources": .111,
-                 "civilisation": .010, "fantasy": .071, "names": .148, "maps": .109,
-                 "styles": .239},
+        "sketch": {"sculpt": .140, "climate": .158, "hydrology": .031, "biomes": .009,
+                   "resources": .070, "civilisation": .007, "fantasy": .048, "names": .142,
+                   "maps": .190, "styles": .205},
+        "quick": {"sculpt": .180, "climate": .107, "hydrology": .062, "biomes": .017,
+                  "resources": .086, "civilisation": .008, "fantasy": .051, "names": .134,
+                  "maps": .145, "styles": .210},
+        "full": {"sculpt": .270, "climate": .128, "hydrology": .080, "biomes": .020,
+                 "resources": .081, "civilisation": .007, "fantasy": .052, "names": .108,
+                 "maps": .080, "styles": .174},
     },
 }
 
@@ -104,7 +107,7 @@ PHASE_SHARES: Dict[str, Dict[str, Dict[str, float]]] = {
 #: 40.7 s, Full 161.6 s). The 18 October figures these replace were scaled
 #: from a slower record and quoted a Quick local rebuild that took 34-40 s as
 #: "15-30 sec". A local rebuild's wall clock holds the 2-30 s it spends
-#: reading its saved ground back before its first phase opens.
+#: reading its saved ground back, its "sculpt" phase.
 REFERENCE_SECONDS: Dict[str, Dict[str, float]] = {
     "generation": {"sketch": 20.4, "quick": 46.2, "full": 145.6},
     "rebuild": {"sketch": 18.1, "quick": 51.6, "full": 170.0},

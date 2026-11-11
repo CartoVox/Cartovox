@@ -1168,6 +1168,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         step(f"  the edit reaches {local_share_text(reach)} of the world, so this "
              "rebuild solves that area again and keeps the rest of the world as it was")
         try:
+            # The ground read back and worn again is the bar's first phase:
+            # on a Full world it is half a minute the bar used to sit at 0%.
+            prog.enter("sculpt", "reading the saved ground back")
             saved = local_rebuild.saved_ground(ctx, stored_overrides)
             ground = local_rebuild.rebuild_ground(ctx, saved, influence)
         except (local_rebuild.LocalUnavailable, stage_checkpoint.CheckpointMiss) as exc:
@@ -1202,7 +1205,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
 
 #: Pipeline phases a local rebuild (world/local_rebuild.py) does not run.
-LOCAL_SKIPPED_PHASES = ("tectonics", "sculpt", "glaciation", "climate_final")
+LOCAL_SKIPPED_PHASES = ("tectonics", "glaciation", "climate_final")
 
 
 def rebuild_skips(skip: Sequence[str], atlas_request: Mapping[str, Any],
