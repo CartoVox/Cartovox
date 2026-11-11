@@ -23,6 +23,8 @@ This note grows as the work lands.
   round it is a shore. Small lakes and salt flats near the hub are round,
   instead of narrow wedges pointing at the centre. Discs made in Delta V15
   draw their hub this way the next time their map is brought up to date.
+- When a new world finishes, its window offers "Open the map" and its log
+  ends with the steps that ran, without a line for every map drawn.
 
 ## Imported and drawn worlds
 
@@ -93,6 +95,14 @@ This note grows as the work lands.
 - Sharpen as I zoom and the HD region now carry a great river that crosses a
   lake on its way into the view, so it is drawn as the trunk river the World
   map shows rather than as a brook.
+- Typing a name into Find places no longer opens map tools behind it; the
+  name field takes the typing as soon as the window opens.
+- The bound atlas setup on a Sketch or Quick world now says its plates are
+  framed but not drawn yet, and that Refresh sheets and export draws and
+  binds them.
+- Disclosure headings such as "Rebuild settings" and Render Studio's "Map
+  document & saved versions" no longer have their arrow printed over the
+  first letter.
 
 ## Writing, lore and history
 
@@ -105,6 +115,17 @@ This note grows as the work lands.
   out its warm equator and cold poles; and its tilt swings as its orbit
   turns. The history says what the host gave it, and a history run before
   the world had a host says so and offers to run it again.
+- A [[link]] to a natural region shows the region's name in the menu and in
+  your chapter, not the page's internal number.
+- A new book's empty page says "Begin the first chapter", and greyed-out
+  controls in Write, Atlas and Candidates say which step they are waiting
+  for.
+
+## Campaigns and the tabletop
+
+- "New settlement from" a world in Scene maps opens the city builder on that
+  world's settlements, not on blank ground, and "Blank city" no longer
+  trails off.
 
 ## The living world
 
@@ -137,6 +158,11 @@ This note grows as the work lands.
 - The city builder names a large city's streets and quarters sooner: each
   request reads the world once instead of three times, and the names'
   pronunciations are worked out faster.
+
+## Settings and the app
+
+- The strip for work running in the background no longer covers Settings and
+  Help at the foot of the left rail.
 
 ## Known limits
 
