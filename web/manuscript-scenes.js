@@ -719,6 +719,25 @@
       return result;
     }
 
+    /* A story structure's beats become empty outline chapters at the end of
+       the book, each with a synopsis of what the beat asks (Plottr's and
+       World Anvil's beat sheets). Asked first, since it adds chapters. */
+    async function addStructure(structure) {
+      const book = currentBook();
+      if (!book || !structure) return null;
+      el('manuscript-structure-menu')?.removeAttribute?.('open');
+      const confirmed = await deps.requestConfirmation?.({
+        eyebrow: 'Add a structure',
+        title: 'Add these beats as outline chapters?',
+        description: 'Each beat becomes an empty chapter at the end of the book, in the Outline status, with a synopsis saying what it asks of the story. Rename, move or delete them freely.',
+        confirmLabel: 'Add chapters',
+      });
+      if (!confirmed || !await flush()) return null;
+      const result = await runCommand({ action: 'add_structure', book: book.id, structure });
+      if (result && view.outlineOpen) renderOutline();
+      return result;
+    }
+
     async function openOutlineTarget(file, sceneIndex) {
       const bookId = view.bookId;
       if (!bookId || !file) return;
@@ -800,6 +819,10 @@
       listen(el(ids.outlineChapters), 'click', () => { setOutlineMode('chapters'); });
       listen(el(ids.outlinePlotlines), 'click', () => { setOutlineMode('plotlines'); });
       listen(el(ids.outlineTimeline), 'click', () => { setOutlineMode('timeline'); });
+      listen(el('manuscript-structure-menu'), 'click', event => {
+        const choice = event?.target?.closest?.('[data-structure]');
+        if (choice) addStructure(choice.dataset.structure);
+      });
       listen(el(ids.outlineBody), 'focusin', event => {
         const field = event?.target;
         if (field?.classList?.contains?.('ms-outline-note') && field.dataset.savedValue === undefined) {
@@ -828,7 +851,7 @@
       onSelectionChange, selectScene, jumpToScene, newScene, moveScene,
       saveSceneDetails, flushSceneDetails, cancelSceneDetails,
       renderScenes, renderPosition, chapterScenesHtml,
-      renderOutline, renderOutlineState, setOutlineOpen, setOutlineMode, openOutlineTarget, saveOutlineNote,
+      renderOutline, renderOutlineState, setOutlineOpen, setOutlineMode, openOutlineTarget, saveOutlineNote, addStructure,
       loadSceneContext: loadContext, sceneContext: () => context.data, pickPlace, insertSceneMap, insertChapterFigure,
       bindScenes: bind, disposeScenes: dispose,
     };

@@ -252,3 +252,20 @@ def test_a_book_without_matter_prints_no_extra_pages(tmp_path):
     with zipfile.ZipFile(export_book(world, "Book", "epub")["path"]) as bundle:
         opf = bundle.read("OEBPS/content.opf").decode("utf-8")
     assert 'idref="nav"' not in opf and 'idref="title"' in opf
+
+
+def test_a_structure_adds_empty_outline_chapters_with_unique_titles(tmp_path):
+    from world.manuscript import update_manuscript
+    from world.manuscript.base import ManuscriptError
+    world = _world(tmp_path)
+    create_book(world, "Book")
+    create_chapter(world, "Book", "Midpoint", markdown="Kept as written.\n")
+    book = update_manuscript(world, {"action": "add_structure", "book": "Book",
+                                     "structure": "three-acts"})["book"]
+    titles = [row["title"] for row in book["chapters"]]
+    assert titles[0] == "Midpoint" and titles[1] == "Setup" and "Midpoint 2" in titles
+    added = book["chapters"][1:]
+    assert len(added) == 8 and {row["status"] for row in added} == {"outline"}
+    assert all(row["synopsis"] and row["words"] == 0 for row in added)
+    with pytest.raises(ManuscriptError):
+        update_manuscript(world, {"action": "add_structure", "book": "Book", "structure": "nine-acts"})

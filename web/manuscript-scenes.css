@@ -145,6 +145,12 @@
 .ms-plotline-open p { margin: 0; color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .ms-plotline-link { display: block; width: 100%; text-decoration: underline; text-underline-offset: 3px; }
 .ms-plotline-fact { display: block; padding: var(--space-1) var(--space-2); }
+/* Add a structure: a small menu at the end of the Outline bar. */
+.manuscript-structure-menu { position: relative; margin-left: auto; }
+.manuscript-structure-menu > summary { list-style: none; cursor: pointer; }
+.manuscript-structure-menu > summary::-webkit-details-marker { display: none; }
+.manuscript-structure-list { position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 5; display: grid; gap: 2px; min-width: 16rem; padding: var(--space-1); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-3); }
+.manuscript-structure-list .btn { justify-content: flex-start; text-align: left; }
 /* Timeline: one band per story year along a rule, its scenes in story
    order as the same point-of-view cards the plotline grid uses. */
 .ms-timeline-lead { margin: 0 0 var(--space-3); color: var(--ink-2); font-size: var(--text-sm); }

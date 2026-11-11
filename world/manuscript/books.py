@@ -265,7 +265,7 @@ def create_chapters(world_dir: str, book: Any,
         # synopsis, notes and scene titles); normalising bounds every field.
         row = _normalise_chapter({
             "file": stem, "title": stem, "updated_at": updated_at,
-            **{key: chapter[key] for key in ("synopsis", "notes", "scenes")
+            **{key: chapter[key] for key in ("synopsis", "notes", "scenes", "status")
                if chapter.get(key)},
         })
         prepared.append((stem, path, text, row))
@@ -1072,6 +1072,11 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         result = {"book": create_chapter(
             world_dir, book, command.get("title"), after=command.get("after"),
             markdown=str(command.get("markdown") or ""))}
+    elif action == "add_structure":
+        from .structures import structure_chapters
+        taken = {row["file"].casefold() for row in _load_manifest(_book_dir(world_dir, book))["chapters"]}
+        result = {"book": create_chapters(
+            world_dir, book, structure_chapters(command.get("structure"), taken))}
     elif action == "rename_chapter":
         result = {"book": rename_chapter(world_dir, book, chapter, command.get("title"))}
     elif action == "set_status":
