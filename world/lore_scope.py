@@ -330,6 +330,54 @@ def catalog(world_dir: str, *, text: bool = False) -> Dict[str, Any]:
     }
 
 
+#: How many of the places a page names it offers to file it under.
+MAX_SUGGESTED = 8
+
+
+def with_suggested_scopes(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]:
+    """A catalog read with ``text=True``, its unfiled entries given the
+    world's places their text names, and every page's text then dropped.
+
+    A page imported or written without a scope ("applies to nothing yet")
+    that names Nattoheimr and Taiwaka is most likely about them; the
+    Compendium offers to file it there in one click. Only names that are
+    one entry's alone are offered, longest first, so "Hold of Mearhawald"
+    is not also read as "Mearhawald".
+    """
+    unfiled = [row for row in result["entries"] if row["scope"]["kind"] in ("none", "map")
+               and str(row.get("text") or "").strip()]
+    if unfiled:
+        owners: Dict[str, set] = {}
+        names: Dict[str, Mapping[str, Any]] = {}
+        for entry in _entries_by_id(world_dir).values():
+            name = " ".join(str(entry.get("name") or "").split())
+            if entry.get("kind") not in SCOPE_KINDS or len(name) < 3:
+                continue
+            owners.setdefault(name.casefold(), set()).add(entry["id"])
+            names[name.casefold()] = entry
+        unique = {key: entry for key, entry in names.items() if len(owners[key]) == 1}
+        if unique:
+            spellings = sorted(unique, key=lambda key: (-len(key), key))
+            pattern = re.compile(r"(?<![\w'’])(?:" + "|".join(re.escape(key) for key in spellings)
+                                 + r")(?![\w'’])", re.I)
+            for row in unfiled:
+                body = re.sub(r"^---\n.*?\n---\n", "", row["text"], flags=re.S)
+                body = re.sub(r"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]", r"\1", body)
+                found: Dict[str, Dict[str, Any]] = {}
+                for match in pattern.finditer(body):
+                    entry = unique.get(match[0].casefold())
+                    if entry and entry["id"] not in found:
+                        found[entry["id"]] = {"id": entry["id"], "name": entry["name"],
+                                              "kind_label": str(entry.get("kind_label") or "")}
+                    if len(found) >= MAX_SUGGESTED:
+                        break
+                if found:
+                    row["suggested_scope"] = list(found.values())
+    for row in result["entries"]:
+        row.pop("text", None)
+    return result
+
+
 def applies_to(rows: Iterable[Mapping[str, Any]], entity_id: str) -> List[Mapping[str, Any]]:
     """The entries of a catalog that apply to one gazetteer entry.
 

@@ -473,6 +473,25 @@
                                                              'data-lore-open-entry': row.is.id }));
       }
       if (links.childNodes.length) card.append(links);
+      const suggested = row.suggested_scope || [];
+      if (suggested.length) {
+        // An unfiled page that names places: offer to file it under them.
+        const offer = element('div', null, { class: 'lore-entry-suggest', role: 'group',
+                                             'aria-label': `Places ${row.title} names` });
+        offer.append(element('span', 'Names', { class: 'lore-entry-suggest-label' }));
+        for (const entry of suggested) {
+          offer.append(element('button', entry.name, { type: 'button', class: 'ms-chip',
+                                                       'data-lore-open-entry': entry.id, title: entry.kind_label || undefined }));
+        }
+        const apply = element('button', suggested.length === 1 ? 'Apply to it' : 'Apply to these', {
+          type: 'button', class: 'btn btn-ghost btn-sm', 'data-lore-apply-suggested': row.id,
+          'aria-label': `File ${row.title} as applying to the places it names`,
+        });
+        apply.disabled = busy;
+        apply.addEventListener('click', () => saveFiling(row, row.category, scopeValue('entries', suggested), apply));
+        offer.append(apply);
+        card.append(offer);
+      }
       const actions = element('div', null, { class: 'btn-row lore-entry-actions' });
       const change = element('button', 'Change category or scope', {
         type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': `Change the category or scope of ${row.title}`,

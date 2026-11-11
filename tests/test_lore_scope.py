@@ -241,6 +241,27 @@ def test_a_dossier_lists_the_authors_pages_that_mention_it(world):
     assert page["sections"][0]["id"] == "lore-text"
 
 
+def test_an_unfiled_page_is_offered_the_places_it_names(world):
+    """"Applies to nothing yet" with a text that names two realms: the
+    catalog offers those two, longest name first, and nothing for a page
+    already filed or one that names nowhere; the texts stay out of it."""
+    from world.gazetteer import build_gazetteer_entry
+    first = build_gazetteer_entry(str(world), "realms:C1")["name"]
+    second = build_gazetteer_entry(str(world), "realms:C2")["name"]
+    overrides = get_lore_overrides(str(world))
+    overrides["notes"] = {"war": f"# The salt war\n\n[[{second}]] burned the pans; {first} paid. {second} again.",
+                          "dull": "# Weather\n\nIt rained.",
+                          "filed": f"# Filed\n\n{first} owns it."}
+    overrides["note_meta"] = {"filed": {"scope": {"world": True}}}
+    save_lore_overrides(str(world), overrides)
+    reapply_to_world(str(world))
+    result = ls.with_suggested_scopes(str(world), ls.catalog(str(world), text=True))
+    rows = {row["title"]: row for row in result["entries"]}
+    assert [row["id"] for row in rows["The salt war"]["suggested_scope"]] == ["realms:C2", "realms:C1"]
+    assert "suggested_scope" not in rows["Weather"] and "suggested_scope" not in rows["Filed"]
+    assert not any("text" in row for row in result["entries"])
+
+
 def test_a_dossier_carries_its_own_timeline_from_the_canon_chronicle(world):
     """Events the author wrote in the Chronicle that touch an entry -- as a
     participant, by renaming it, or by naming it -- are listed on its

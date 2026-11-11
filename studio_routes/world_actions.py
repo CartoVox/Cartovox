@@ -91,8 +91,8 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = lore_import.alias_index(world_dir)
         elif action == 'catalog':
             # The author's lore by category and what it applies to (world/lore_scope.py).
-            from world.lore_scope import catalog
-            result = catalog(world_dir)
+            from world.lore_scope import catalog, with_suggested_scopes
+            result = with_suggested_scopes(world_dir, catalog(world_dir, text=True))
         elif action in ('templates', 'template-change'):
             from world import lore_templates
             result = (lore_templates.library(world_dir) if action == 'templates' else

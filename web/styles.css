@@ -11603,6 +11603,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   background: var(--bg-raised); color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer;
 }
 .ms-chip:hover { border-color: var(--accent); }
+/* Your lore: the places an unfiled page names, offered as its scope (web/lore-catalog.js). */
+.lore-entry-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-2); }
+.lore-entry-suggest-label { color: var(--ink-3); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; }
 .ms-chip small { color: var(--ink-3); font-size: var(--text-2xs); }
 .ms-neigh { list-style: none; margin: 0 10px var(--space-2); padding: 0; display: grid; gap: 6px; }
 .ms-neigh li { display: grid; gap: 2px; }
