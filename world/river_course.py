@@ -50,7 +50,9 @@ SAMPLES_PER_CELL = 6
 # 8: meanders as long as the river is wide, never finer than a sheet shows
 # (``meander_form``).
 # 9: a tributary that comes beside the river it joins before its junction
-# joins it there (``_joined_beside``), not running on alongside it.
+# joins it there (``_joined_beside``), not running on alongside it; where
+# three or more rivers meet at one point the smaller tributaries join a
+# little way down the river they feed (``_staggered_joins``).
 GEOMETRY_MODEL_VERSION = 9
 
 #: A tributary's course coming within this many cells of the river it joins
@@ -59,6 +61,9 @@ BESIDE_CELLS = 0.6
 #: The stretch of a tributary's course before its junction, in cells, that
 #: may lie this close: the join itself.
 JOIN_REACH_CELLS = 1.5
+#: Where three or more rivers meet at one point, each tributary after the
+#: largest two joins this much further down the river they feed, in cells.
+STAR_SPACING_CELLS = 0.35
 
 #: The longest course across a lake and down to the reach leaving it, in
 #: routed cells: a long thin lake the map hides is crossed whole (Full seed
@@ -1322,10 +1327,19 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
         reach["geometry_terrain_fallback_legs"] = diagnostics["terrain_fallback_legs"]
         count += 1
     _joined_beside(rows, by_id, float(scale))
+    _staggered_joins(rows, by_id, float(scale))
     if lake is not None and elevation is not None:
         _lake_crossings(rows, by_id, width, height, land=land, lake=lake,
                         elevation=elevation, scale=scale, samples_per_cell=samples_per_cell)
     return count
+
+
+def _point_along(points: np.ndarray, distance: float) -> np.ndarray:
+    """The point ``distance`` along a course from its start (its end when
+    it is shorter)."""
+    along = np.r_[0.0, np.cumsum(np.hypot(*np.diff(points, axis=0).T))]
+    return np.array([np.interp(distance, along, points[:, 0]),
+                     np.interp(distance, along, points[:, 1])])
 
 
 def _ended_at(points: np.ndarray, last: int, end: np.ndarray) -> np.ndarray:
@@ -1334,6 +1348,41 @@ def _ended_at(points: np.ndarray, last: int, end: np.ndarray) -> np.ndarray:
     samples (a drawing reads a point's flow by its place along the course)."""
     tail = np.linspace(0.0, 1.0, len(points) - last)[1:, None]
     return np.vstack([points[:last + 1], points[last] + tail * (end - points[last])])
+
+
+def _staggered_joins(rows, by_id, scale: float) -> None:
+    """Where three or more courses end at the start of the reach they feed
+    (the world routes them all into one cell, and every reach meeting there
+    is drawn to one point), the main feeder and the largest tributary keep
+    that point and each smaller tributary, largest first, joins
+    :data:`STAR_SPACING_CELLS` further down the reach: its course is cut
+    back by as much and drawn on to that point. A star of rivers meeting
+    at one point became, on a sharpened window, a star of channels."""
+    spacing = STAR_SPACING_CELLS * scale
+    for reach in rows:
+        course = reach.get("geometry_xy")
+        if course is None or len(course) < 2:
+            continue
+        trunk = np.asarray(course, dtype=float)
+        meeting = trunk[0]
+        feeders = [by_id[int(value)] for value in reach.get("upstream_reaches", []) or []
+                   if int(value) in by_id and by_id[int(value)].get("geometry_xy") is not None]
+        feeders = [row for row in feeders if len(row["geometry_xy"]) >= 2
+                   and np.hypot(*(np.asarray(row["geometry_xy"][-1], dtype=float) - meeting))
+                   < 0.05 * scale]
+        if len(feeders) < 3:
+            continue
+        feeders.sort(key=lambda row: float(row.get("mean_discharge_m3s", 0.0) or 0.0),
+                     reverse=True)
+        along = float(np.hypot(*np.diff(trunk, axis=0).T).sum())
+        for k, row in enumerate(feeders[2:], start=1):
+            shift = min(k * spacing, 0.8 * along)
+            if shift <= 0.0:
+                continue
+            points = np.asarray(row["geometry_xy"], dtype=float)
+            away = np.flatnonzero(np.hypot(*(points - meeting).T) > shift)
+            row["geometry_xy"] = _ended_at(points, int(away[-1]) if away.size else 0,
+                                           _point_along(trunk, shift))
 
 
 def _joined_beside(rows, by_id, scale: float) -> None:

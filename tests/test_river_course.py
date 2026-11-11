@@ -390,3 +390,29 @@ def test_a_tributary_beside_the_river_it_joins_joins_where_it_comes_beside_it():
     # The trunk and the reach below are as they were.
     assert rows[0]["geometry_xy"] is trunk and rows[2]["geometry_xy"] is down
 
+
+def test_four_rivers_meeting_at_one_point_join_one_after_another():
+    # The world routes every river of a cell into one cell; drawn, they met
+    # at one point, a star. The main feeder and the largest tributary keep
+    # it; the others join further down, largest first.
+    meeting = np.array([10.0, 10.0])
+    down = np.column_stack([np.linspace(10.0, 16.0, 37), np.full(37, 10.0)])
+    rows = [{"id": 9, "geometry_xy": down, "downstream_reach": -1,
+             "upstream_reaches": [0, 1, 2, 3]}]
+    for k, (dx, dy) in enumerate(((-1, 0), (0, -1), (0, 1), (-1, -1))):
+        t = np.linspace(4.0, 0.0, 25)[:, None]
+        rows.append({"id": k, "downstream_reach": 9, "upstream_reaches": [],
+                     "mean_discharge_m3s": 100.0 - 10.0 * k,
+                     "geometry_xy": meeting + t * np.array([dx, dy], dtype=float)})
+    by_id = {row["id"]: row for row in rows}
+    rc._staggered_joins(rows, by_id, 1.0)
+    ends = [tuple(np.round(by_id[k]["geometry_xy"][-1], 6)) for k in range(4)]
+    assert ends[0] == ends[1] == (10.0, 10.0)
+    assert ends[2] == (round(10.0 + rc.STAR_SPACING_CELLS, 6), 10.0)
+    assert ends[3] == (round(10.0 + 2 * rc.STAR_SPACING_CELLS, 6), 10.0)
+    # Cut back as far as they join down the trunk, no stretch along it, and
+    # as many points as they had.
+    for k in (2, 3):
+        course = by_id[k]["geometry_xy"]
+        assert len(course) == 25
+        assert (np.abs(course[:-1, 1] - 10.0) > 1e-6).all()
