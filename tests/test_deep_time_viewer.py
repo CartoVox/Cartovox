@@ -257,3 +257,26 @@ def test_a_world_built_from_an_era_is_offered_its_supercontinents_names(tmp_path
     plain = write_name_registry(str(other), named, 5)["records"]
     assert not any(row.get("source") for record in plain for row in record["alternatives"])
 
+
+def test_the_history_route_names_every_supercontinent_of_the_cycle(saved):
+    from world.geologic_history_eras import cycle_supercontinents
+    rows = cycle_supercontinents(str(saved))
+    assert rows and all(row["name"] for row in rows)
+    assert rows[0]["assembled_myr"] == 0.0
+    assert set(rows[0]) == {"name", "assembled_myr", "broke_apart_myr"}
+    assert cycle_supercontinents(str(saved)) is rows  # read once while unchanged
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_the_cycle_story_names_its_supercontinents():
+    eras = [_era(0, 1.0, 1), _era(40, 0.7, 2), _era(80, 0.42, 4), _era(200, 0.9, 1)]
+    history = {"snapshots": eras, "supercontinents": [
+        {"name": "Varuunel", "assembled_myr": 0, "broke_apart_myr": 40},
+        {"name": "Ostra", "assembled_myr": 200, "broke_apart_myr": None}]}
+    result = _node(f"""
+      const say = (key, values = {{}}) => key.replace(/\\{{(\\w+)\\}}/g, (m, n) => String(values[n]));
+      return viewer.cycleStory({json.dumps(history)}, say);
+    """)
+    assert "One supercontinent, Varuunel, at 0 Myr, with 100% of the land in one mass." in result
+    assert "Varuunel had broken apart by 40 Myr." in result
+    assert "Reassembled as Ostra by 200 Myr: one full cycle of about 200 million years." in result

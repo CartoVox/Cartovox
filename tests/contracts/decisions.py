@@ -48,6 +48,11 @@ from __future__ import annotations
 # records out (0.9 MB at Sketch), saying so with `name_registry_deferred`;
 # the naming pages and the rename and meaning flows read them from the
 # existing GET names (web/shared-helpers.js nameRegistry).
+#
+# GET /api/geologic-history/<id> also answers `supercontinents`: every
+# supercontinent of the cycle, named, with the eras it gathered the land in
+# and broke apart (world/geologic_history_eras.py cycle_supercontinents),
+# for the cycle's story. No route is added, renamed or removed.
 
 # Delta V16 world record: GET /api/worlds/<id> stops sending its lore twice
 # (summary.lore is gone; `lore` stays) and the summary sections no client

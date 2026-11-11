@@ -155,7 +155,10 @@ def get_history(worlds_root: str, _query: Query, params: Mapping[str, str],
         return JsonResponse({"error": str(exc)}, 400)
     manifest = read_json(os.path.join(directory, "history.json"), {})
     if valid_history_manifest(manifest):
-        return JsonResponse(history_response(history_id, manifest))
+        # The cycle's story names its supercontinents (web/deep-time-viewer.js).
+        from world.geologic_history_eras import cycle_supercontinents
+        return JsonResponse({**history_response(history_id, manifest),
+                             "supercontinents": cycle_supercontinents(directory)})
     return JsonResponse(error_body(Text("Geological history not found")), 404)
 
 

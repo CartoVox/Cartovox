@@ -11,6 +11,7 @@ the same rotation that carried the crust from the previous step.
 
 from __future__ import annotations
 
+import math
 import os
 from typing import Dict, List, Optional
 import zlib
@@ -413,6 +414,33 @@ def past_geography(history_dir: str, kept_age_myr: float) -> Dict[str, object]:
                                                if broke is not None else None),
         })
     return {"kept_age_myr": kept, "supercontinents": supercontinents}
+
+
+#: The named supercontinents of each saved history, while its manifest is
+#: unchanged: naming one reads its first era's archive.
+_CYCLE_NAMES: Dict[tuple, List[Dict[str, object]]] = {}
+
+
+def cycle_supercontinents(history_dir: str) -> List[Dict[str, object]]:
+    """Every supercontinent the whole history holds, the look-ahead too,
+    named as the viewer names it, with the era it gathered the land in and
+    the first era after it (None while it lasts), for the cycle's story."""
+    path = os.path.join(history_dir, "history.json")
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return []
+    key = (os.path.realpath(history_dir), stat.st_size, stat.st_mtime_ns)
+    if key not in _CYCLE_NAMES:
+        try:
+            rows = past_geography(history_dir, math.inf)["supercontinents"]
+        except (OSError, ValueError, KeyError, IndexError):
+            rows = []
+        if len(_CYCLE_NAMES) >= 8:
+            _CYCLE_NAMES.clear()
+        _CYCLE_NAMES[key] = [{"name": row["name"], "assembled_myr": row["assembled_myr"],
+                              "broke_apart_myr": row["broke_apart_myr"]} for row in rows]
+    return _CYCLE_NAMES[key]
 
 
 def _ramp(values: np.ndarray, stops) -> np.ndarray:

@@ -78,16 +78,26 @@
       const age = row => Math.round(Number(row.age_myr));
       const percent = value => Math.round(value * 100);
       const parts = [];
+      // The supercontinent a run of assembled eras is, by the era it
+      // gathered the land in (the history's names, world/geologic_history_eras.py).
+      const nameAt = row => (history.supercontinents || []).find(entry =>
+        Math.abs(Number(entry.assembled_myr) - Number(row.age_myr)) < 1e-6)?.name || '';
       const first = stages.indexOf('assembled');
       if (first < 0) {
         parts.push(say('No saved era holds a supercontinent: at most {share}% of the land was ever in one mass.',
           { share: percent(Math.max(...snapshots.map(share).filter(Number.isFinite))) }));
       } else {
-        parts.push(say('One supercontinent at {age} Myr, with {share}% of the land in one mass.',
-          { age: age(snapshots[first]), share: percent(share(snapshots[first])) }));
+        const name = nameAt(snapshots[first]);
+        parts.push(name
+          ? say('One supercontinent, {name}, at {age} Myr, with {share}% of the land in one mass.',
+            { name, age: age(snapshots[first]), share: percent(share(snapshots[first])) })
+          : say('One supercontinent at {age} Myr, with {share}% of the land in one mass.',
+            { age: age(snapshots[first]), share: percent(share(snapshots[first])) }));
         const broke = stages.findIndex((stage, index) => index > first && stage !== 'assembled');
         if (broke > 0) {
-          parts.push(say('It had broken apart by {age} Myr.', { age: age(snapshots[broke]) }));
+          parts.push(name
+            ? say('{name} had broken apart by {age} Myr.', { name, age: age(snapshots[broke]) })
+            : say('It had broken apart by {age} Myr.', { age: age(snapshots[broke]) }));
           let lowest = broke;
           snapshots.forEach((row, index) => {
             if (index >= broke && share(row) < share(snapshots[lowest])) lowest = index;
@@ -96,10 +106,11 @@
           parts.push(say('Most dispersed at {age} Myr: {count} landmasses, the largest holding {share}%.',
             { age: age(snapshots[lowest]), count: bodies, share: percent(share(snapshots[lowest])) }));
           const again = stages.findIndex((stage, index) => index > lowest && stage === 'assembled');
-          parts.push(again > 0
-            ? say('Reassembled by {age} Myr: one full cycle of about {length} million years.',
-              { age: age(snapshots[again]), length: age(snapshots[again]) - age(snapshots[first]) })
-            : say('The continents have not reassembled by the last era.'));
+          const next = again > 0 ? nameAt(snapshots[again]) : '';
+          const cycle = again > 0 ? { age: age(snapshots[again]), length: age(snapshots[again]) - age(snapshots[first]) } : null;
+          parts.push(!cycle ? say('The continents have not reassembled by the last era.')
+            : next ? say('Reassembled as {name} by {age} Myr: one full cycle of about {length} million years.', { name: next, ...cycle })
+              : say('Reassembled by {age} Myr: one full cycle of about {length} million years.', cycle));
         }
       }
       const kept = Number(history.selected_foundation?.selected_age_myr);

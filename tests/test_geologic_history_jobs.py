@@ -231,6 +231,8 @@ def test_actual_async_job_matches_direct_solver_and_saved_fields_exactly(tmp_pat
     archived = dict(manifest)
     archived.pop("id")
     assert archived.pop("continuation")["available"] is True
+    # The route's own reading of the saved eras, not a saved field.
+    assert [row["name"] for row in archived.pop("supercontinents")]
     for snapshot in archived["snapshots"]: snapshot.pop("frame_url", None)
     assert archived == expected
     with np.load(final / "history_data.npz") as actual, np.load(expected_dir / "history_data.npz") as baseline:
