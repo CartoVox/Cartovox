@@ -272,6 +272,7 @@
           empty.innerHTML = (mentions.length
             ? `<p data-i18n="World pages mentioned in this chapter:">World pages mentioned in this chapter:</p><div class="manuscript-mentioned">${mentions.map(target => `<button type="button" class="btn btn-ghost btn-sm" data-world-link="${escapeHtml(target)}">${escapeHtml(target)}</button>`).join('')}</div>`
             : '<p>Search the world, or type <span class="manuscript-wikilink">[[</span> in the chapter.</p>')
+            + (view.bookId ? `<p><button type="button" class="btn btn-ghost btn-sm" data-book-paths data-i18n="Paths through the book">${escapeHtml(pathsT('Paths through the book'))}</button></p>` : '')
             + quickStartHtml();
           if (!view.gazetteer && view.worldId && view.gazetteerWorld !== view.worldId) {
             loadGazetteer().then(() => {
@@ -335,6 +336,179 @@
       body.textContent = page.markdown;
     }
 
+    /* --- Paths through the book (world/manuscript/book_paths.py) -----------
+       Each character's places in story order over the world's relief, one
+       colour each, numbered by chapter, flashbacks hollow and dashed, with
+       a soft heat of where the book happens. Replay walks the book scene by
+       scene; the figure is saved into the world and placed in the chapter. */
+    const pathsState = { dialog: null, data: null, chosen: null, step: 0, timer: null };
+    const pathsT = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    const xy = stop => [((Number(stop.lon) + 180) / 360 * 1000).toFixed(1), ((90 - Number(stop.lat)) / 180 * 500).toFixed(1)];
+
+    function pathsDialog() {
+      if (pathsState.dialog?.isConnected) return pathsState.dialog;
+      const doc = globalThis.document;
+      const dialog = doc.createElement('dialog');
+      dialog.id = 'book-paths';
+      dialog.className = 'society-dialog book-paths-dialog';
+      dialog.setAttribute('aria-labelledby', 'book-paths-title');
+      dialog.innerHTML = `<div class="modal-head"><div><span class="eyebrow" data-i18n="Manuscript">${escapeHtml(pathsT('Manuscript'))}</span>
+        <h2 id="book-paths-title" data-i18n="Paths through the book">${escapeHtml(pathsT('Paths through the book'))}</h2></div>
+        <button type="button" class="close-modal" data-panel-close aria-label="${escapeHtml(pathsT('Close paths through the book'))}" data-i18n-attrs="aria-label">&times;</button></div>
+        <div class="modal-body society-body">
+          <fieldset class="book-paths-people"><legend data-i18n="Characters">${escapeHtml(pathsT('Characters'))}</legend><div id="book-paths-people"></div></fieldset>
+          <svg id="book-paths-map" class="book-paths-map" viewBox="0 0 1000 500" role="img" aria-label="${escapeHtml(pathsT('Paths through the book'))}" data-i18n-attrs="aria-label"></svg>
+          <div class="book-paths-replay">
+            <button type="button" class="btn btn-ghost btn-sm" data-book-paths-play data-i18n="Replay">${escapeHtml(pathsT('Replay'))}</button>
+            <input id="book-paths-step" type="range" min="0" max="0" step="1" value="0" aria-label="${escapeHtml(pathsT('Scene in the replay'))}" data-i18n-attrs="aria-label">
+            <span id="book-paths-caption" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+        <div class="modal-foot society-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-book-paths-figure data-i18n="Place as a figure in the chapter">${escapeHtml(pathsT('Place as a figure in the chapter'))}</button>
+          <p id="book-paths-status" role="status" aria-live="polite"></p></div>`;
+      (doc.getElementById('app') || doc.body).append(dialog);
+      dialog.querySelector('[data-panel-close]').addEventListener('click', () => dialog.close());
+      dialog.addEventListener('close', stopReplay);
+      dialog.addEventListener('change', event => {
+        if (event.target.matches?.('[data-book-paths-person]')) {
+          pathsState.chosen = [...dialog.querySelectorAll('[data-book-paths-person]:checked')].map(box => box.value);
+          loadPaths();
+        }
+      });
+      dialog.addEventListener('input', event => {
+        if (event.target.id === 'book-paths-step') { stopReplay(); drawPaths(Number(event.target.value)); }
+      });
+      dialog.addEventListener('click', event => {
+        if (event.target.closest?.('[data-book-paths-play]')) togglePlay();
+        if (event.target.closest?.('[data-book-paths-figure]')) placePathsFigure();
+      });
+      pathsState.dialog = dialog;
+      return dialog;
+    }
+
+    function pathsStatus(text) {
+      const box = pathsState.dialog?.querySelector('#book-paths-status');
+      if (box) box.textContent = text;
+    }
+
+    function pathsQuery() {
+      return { book: view.bookId, ...(pathsState.chosen?.length ? { characters: pathsState.chosen.join(',') } : {}) };
+    }
+
+    /* The whole book when ``upTo`` is past its last scene; otherwise only
+       what has happened by that scene, with each traveller where they are. */
+    function drawPaths(upTo = Infinity) {
+      const data = pathsState.data;
+      const svg = pathsState.dialog?.querySelector('#book-paths-map');
+      if (!svg || !data) return;
+      const world = encodeURIComponent(view.worldId);
+      const most = Math.max(1, ...data.places.map(place => place.scenes));
+      const heat = data.places.map(place => {
+        const [x, y] = xy(place);
+        return `<circle class="book-paths-heat" cx="${x}" cy="${y}" r="${(4 + 14 * Math.sqrt(place.scenes / most)).toFixed(1)}"><title>${escapeHtml(pathsT('{place}: {count} scenes', { place: place.name, count: place.scenes }))}</title></circle>`;
+      }).join('');
+      const lines = data.paths.map(path => {
+        const shown = path.stops.filter(stop => stop.order <= upTo);
+        if (!shown.length) return '';
+        const legs = shown.slice(1).map((stop, index) => {
+          const [x1, y1] = xy(shown[index]);
+          const [x2, y2] = xy(stop);
+          return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${path.colour}" class="${stop.flashback || shown[index].flashback ? 'is-flashback' : ''}"/>`;
+        }).join('');
+        const marks = shown.map(stop => {
+          const [x, y] = xy(stop);
+          return `<g class="book-paths-stop${stop.flashback ? ' is-flashback' : ''}"><circle cx="${x}" cy="${y}" r="4" stroke="${path.colour}" fill="${stop.flashback ? 'white' : path.colour}"/>
+            <text x="${Number(x) + 5}" y="${Number(y) - 5}" fill="${path.colour}">${stop.chapters[0]}</text>
+            <title>${escapeHtml(pathsT('{name} in {place}, chapter {chapter}', { name: path.name, place: stop.name, chapter: stop.chapters.join(', ') }))}</title></g>`;
+        }).join('');
+        return `<g class="book-paths-line">${legs}${marks}</g>`;
+      }).join('');
+      svg.innerHTML = `<image href="/api/worlds/${world}/file/01_relief.png?projection=equirectangular&caption=0" x="0" y="0" width="1000" height="500" preserveAspectRatio="none"/>${heat}${lines}`;
+      const caption = pathsState.dialog.querySelector('#book-paths-caption');
+      const stops = data.paths.flatMap(path => path.stops.map(stop => ({ ...stop, who: path.name })));
+      const now = stops.filter(stop => stop.order <= upTo).sort((a, b) => b.order - a.order)[0];
+      if (caption) {
+        caption.textContent = Number.isFinite(upTo) && now
+          ? pathsT('Chapter {chapter}: {name} in {place}', { chapter: now.chapter, name: now.who, place: now.name })
+          : pathsT('{count} located scenes', { count: data.located_scenes });
+      }
+    }
+
+    function renderPeople() {
+      const box = pathsState.dialog?.querySelector('#book-paths-people');
+      const data = pathsState.data;
+      if (!box || !data) return;
+      const drawn = new Map(data.paths.map(path => [path.name, path.colour]));
+      box.innerHTML = data.characters.length ? data.characters.map(row => `<label class="book-paths-person">
+        <input type="checkbox" data-book-paths-person value="${escapeHtml(row.name)}" ${drawn.has(row.name) ? 'checked' : ''}>
+        <span class="book-paths-swatch" style="background:${drawn.get(row.name) || 'transparent'}"></span>${escapeHtml(row.name)}
+        <span class="side-note">${escapeHtml(pathsT('{count} scenes', { count: row.scenes }))}</span></label>`).join('')
+        : `<p>${escapeHtml(pathsT('Set each scene’s Place and its point of view or characters in the Plan tab, and the paths appear here.'))}</p>`;
+      const slider = pathsState.dialog.querySelector('#book-paths-step');
+      if (slider) {
+        slider.max = String(Math.max(0, data.located_scenes - 1));
+        slider.value = slider.max;
+      }
+    }
+
+    async function loadPaths() {
+      if (!view.worldId || !view.bookId) return;
+      stopReplay();
+      pathsStatus(pathsT('Reading the book…'));
+      const result = await api(hub.manuscriptUrl(view.worldId, '/book-paths', pathsQuery()));
+      if (!result.ok) { pathsStatus(result.body?.error || pathsT('The paths could not be read')); return; }
+      pathsState.data = result.body;
+      renderPeople();
+      drawPaths();
+      pathsStatus('');
+    }
+
+    function stopReplay() {
+      if (pathsState.timer) clearInterval(pathsState.timer);
+      pathsState.timer = null;
+      const play = pathsState.dialog?.querySelector('[data-book-paths-play]');
+      if (play) play.textContent = pathsT('Replay');
+    }
+
+    function togglePlay() {
+      if (pathsState.timer) { stopReplay(); return; }
+      const slider = pathsState.dialog?.querySelector('#book-paths-step');
+      const last = Math.max(0, (pathsState.data?.located_scenes || 1) - 1);
+      if (!slider || !pathsState.data) return;
+      let step = Number(slider.value) >= last ? 0 : Number(slider.value);
+      drawPaths(step);
+      slider.value = String(step);
+      pathsState.dialog.querySelector('[data-book-paths-play]').textContent = pathsT('Pause');
+      pathsState.timer = setInterval(() => {
+        step += 1;
+        slider.value = String(step);
+        drawPaths(step);
+        if (step >= last) stopReplay();
+      }, 700);
+    }
+
+    async function placePathsFigure() {
+      pathsStatus(pathsT('Drawing…'));
+      const result = await api(hub.manuscriptUrl(view.worldId, '/book-paths/figure', pathsQuery()));
+      if (!result.ok) { pathsStatus(result.body?.error || pathsT('The paths could not be read')); return; }
+      if (view.chapter) {
+        insertFigure(result.body.path, result.body.caption);
+        pathsStatus(pathsT('Placed in the chapter.'));
+      } else {
+        pathsStatus(pathsT('Saved under {path}.', { path: result.body.path }));
+      }
+    }
+
+    function openBookPaths() {
+      if (!view.worldId || !view.bookId) return;
+      const dialog = pathsDialog();
+      if (!dialog.open) dialog.showModal?.();
+      pathsState.chosen = null;
+      loadPaths();
+    }
+
     function bind() {
       listen(el(ids.sideSearch), 'input', event => {
         view.sideQuery = String(event?.target?.value ?? '');
@@ -353,6 +527,7 @@
         renderSide();
       });
       listen(el(ids.sideEmpty), 'click', event => {
+        if (event?.target?.closest?.('[data-book-paths]')) { openBookPaths(); return; }
         const entry = event?.target?.closest?.('[data-gazetteer-id]');
         if (entry) { openGazetteerEntry(entry.dataset.gazetteerId); return; }
         const button = event?.target?.closest?.('[data-world-link]');
@@ -410,7 +585,7 @@
     const world = {
       openLinkTarget, openGazetteerEntry, openWorldRow,
       copyBrief, pinBriefToNotes, showDossierOnMap, renderWorld,
-      bindWorld: bind,
+      openBookPaths, bindWorld: bind,
     };
     Object.assign(hub, world);
     return world;

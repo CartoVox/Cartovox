@@ -233,3 +233,21 @@
   .ms-plotline-grid th:first-child { min-width: 105px; width: 105px; }
 }
 }
+
+@layer components {
+/* Paths through the book (manuscript-world.js): characters over the relief. */
+.book-paths-dialog { width: min(1040px, calc(100vw - 48px)); }
+.book-paths-people { margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); }
+.book-paths-people > div { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.book-paths-person { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); font-size: var(--text-sm); }
+.book-paths-swatch { width: var(--space-3); height: var(--space-3); border: 1px solid var(--line-strong); }
+.book-paths-map { width: 100%; height: auto; display: block; border: 1px solid var(--line); background: var(--page-paper); }
+.book-paths-heat { fill: var(--warning); opacity: .28; }
+.book-paths-line line { stroke-width: 2.2; stroke-linecap: round; }
+.book-paths-line line.is-flashback { stroke-dasharray: 5 4; }
+.book-paths-stop circle { stroke-width: 1.6; }
+.book-paths-stop text { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--page-paper); stroke-width: 3px; }
+.book-paths-replay { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.book-paths-replay input[type="range"] { flex: 1 1 12rem; }
+.book-paths-replay span { font-size: var(--text-sm); color: var(--ink-2); }
+}

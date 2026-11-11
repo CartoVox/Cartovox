@@ -194,3 +194,34 @@ def get_travel_news(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(result)
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
+
+
+def _book_paths_args(query: Query):
+    book = (query_value(query, "book", "") or "").strip()
+    if not book:
+        raise ValueError("Choose a book")
+    return book, _list(query, "characters")
+
+
+def get_manuscript_book_paths(_world_id: str, world_dir: str, query: Query,
+                              _params: Mapping[str, str]) -> JsonResponse:
+    """Each character's places in a book's story order, and where the book happens."""
+    from studio_routes.world_manuscript_reads import _manuscript_error
+    from world.manuscript.book_paths import book_paths
+    try:
+        book, characters = _book_paths_args(query)
+        return JsonResponse(book_paths(world_dir, book, characters))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_book_paths_figure(_world_id: str, world_dir: str, query: Query,
+                                     _params: Mapping[str, str]) -> JsonResponse:
+    """The paths drawn on the relief, saved as an embeddable figure."""
+    from studio_routes.world_manuscript_reads import _manuscript_error
+    from world.manuscript.book_paths import draw_figure
+    try:
+        book, characters = _book_paths_args(query)
+        return JsonResponse(draw_figure(world_dir, book, characters))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)

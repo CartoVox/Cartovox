@@ -52,6 +52,7 @@ from studio_routes.calendars import (
 )
 from studio_routes.map_measurements import get_map_measurements
 from studio_routes.travel_sheets import (
+    get_manuscript_book_paths, get_manuscript_book_paths_figure,
     get_travel_distances, get_travel_distances_file, get_travel_news, get_travel_pointcrawl,
     get_travel_pointcrawl_file, get_travel_reach, get_travel_reach_file,
 )
@@ -482,6 +483,10 @@ WORLD_READ_ROUTES = (
                  "manuscript/scene-start", get_manuscript_scene_start),
     _world_route("/api/worlds/{world_id}/manuscript/scene-map",
                  "manuscript/scene-map", get_manuscript_scene_map),
+    _world_route("/api/worlds/{world_id}/manuscript/book-paths/figure", "manuscript/book-paths/figure",
+                 get_manuscript_book_paths_figure),
+    _world_route("/api/worlds/{world_id}/manuscript/book-paths", "manuscript/book-paths",
+                 get_manuscript_book_paths),
     _world_route("/api/worlds/{world_id}/manuscript/chapter-figure",
                  "manuscript/chapter-figure", get_manuscript_chapter_figure),
     _world_route("/api/worlds/{world_id}/manuscript/text",
