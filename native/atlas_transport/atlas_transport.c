@@ -2537,7 +2537,7 @@ CVX_EXPORT int cvx_native_flats(const int64_t *adjacent, int64_t degree, const d
  * run on the calling thread. `cvx_route_version` lets the loader refuse a
  * library built from other source. */
 
-#define CVX_ROUTE_VERSION 1
+#define CVX_ROUTE_VERSION 2
 
 CVX_EXPORT int cvx_route_version(void) {
     return CVX_ROUTE_VERSION;
@@ -2733,5 +2733,162 @@ CVX_EXPORT int cvx_route_sailing(int64_t h, int64_t w, const uint8_t *mask, cons
         }
     }
     free(heap.items);
+    return status;
+}
+
+/* world/transport_routing.py's `NativeRouter._search`: the A* search of a
+ * road, sea lane or pass bypass between two cells, without an edge
+ * multiplier. The heap holds (bound, travelled, cell) as heapq's tuples
+ * do and is ordered by all three, so cells leave it in heapq's order; a
+ * cell's best distance and its predecessor stand in for the Python's
+ * dicts (`seen` says a cell has an entry, so nothing is filled first).
+ * The estimate is the Python's `heuristic` written out: the haversine term
+ * from the planes it hands in, `min(1., max(0., a))`, and libm's sqrt and
+ * asin, which are what CPython's math module calls. `bounded` gives
+ * `max_cost`. On success `path` holds the cells from the goal back to the
+ * start and `path_length` their count. Returns 0 when found, 1 when there
+ * is no route (or none within `max_cost`), 2 when memory ran out. */
+typedef struct {
+    double bound;
+    double travelled;
+    int64_t cell;
+} cvx_astar_entry;
+
+typedef struct {
+    cvx_astar_entry *items;
+    int64_t size;
+    int64_t capacity;
+} cvx_astar_heap;
+
+static int cvx_astar_before(const cvx_astar_entry *a, const cvx_astar_entry *b) {
+    if (a->bound != b->bound) return a->bound < b->bound;
+    if (a->travelled != b->travelled) return a->travelled < b->travelled;
+    return a->cell < b->cell;
+}
+
+static int cvx_astar_push(cvx_astar_heap *heap, double bound, double travelled, int64_t cell) {
+    int64_t at;
+    if (heap->size == heap->capacity) {
+        int64_t grown = heap->capacity ? heap->capacity * 2 : 1024;
+        cvx_astar_entry *items = (cvx_astar_entry *)realloc(
+            heap->items, (size_t)grown * sizeof(cvx_astar_entry));
+        if (items == NULL) return 2;
+        heap->items = items;
+        heap->capacity = grown;
+    }
+    at = heap->size++;
+    heap->items[at].bound = bound;
+    heap->items[at].travelled = travelled;
+    heap->items[at].cell = cell;
+    while (at > 0) {
+        int64_t parent = (at - 1) / 2;
+        cvx_astar_entry swap;
+        if (!cvx_astar_before(&heap->items[at], &heap->items[parent])) break;
+        swap = heap->items[at];
+        heap->items[at] = heap->items[parent];
+        heap->items[parent] = swap;
+        at = parent;
+    }
+    return 0;
+}
+
+static cvx_astar_entry cvx_astar_pop(cvx_astar_heap *heap) {
+    cvx_astar_entry top = heap->items[0];
+    int64_t at = 0;
+    heap->items[0] = heap->items[--heap->size];
+    for (;;) {
+        int64_t left = 2 * at + 1, right = left + 1, least = at;
+        cvx_astar_entry swap;
+        if (left < heap->size && cvx_astar_before(&heap->items[left], &heap->items[least])) least = left;
+        if (right < heap->size && cvx_astar_before(&heap->items[right], &heap->items[least])) least = right;
+        if (least == at) break;
+        swap = heap->items[at];
+        heap->items[at] = heap->items[least];
+        heap->items[least] = swap;
+        at = least;
+    }
+    return top;
+}
+
+static inline double cvx_astar_estimate(int64_t row, int64_t col, int64_t w, int64_t goal_col,
+                                        const double *lat_term, const double *cos_term,
+                                        const double *sin_lon, double minimum, double radius) {
+    double a = lat_term[row] + cos_term[row] * sin_lon[((col - goal_col) % w + w) % w];
+    double lo = a > 0.0 ? a : 0.0;          /* max(0., a) */
+    double clipped = lo < 1.0 ? lo : 1.0;   /* min(1., ...) */
+    return minimum * 2.0 * radius * asin(sqrt(clipped));
+}
+
+CVX_EXPORT int cvx_route_astar(int64_t h, int64_t w, const uint8_t *mask, const uint8_t *links,
+                               double vertical, const double *horizontal,
+                               const double *diagonal, const double *cost,
+                               const double *lat_term, const double *cos_term,
+                               const double *sin_lon, double minimum, double radius,
+                               int64_t source, int64_t target, int bounded, double max_cost,
+                               int64_t *path, int64_t *path_length) {
+    int64_t n = h * w, goal_col = target % w;
+    cvx_astar_heap heap = {NULL, 0, 0};
+    uint8_t *seen = (uint8_t *)calloc((size_t)n, 1);
+    double *distance = (double *)malloc((size_t)n * sizeof(double));
+    int64_t *previous = (int64_t *)malloc((size_t)n * sizeof(int64_t));
+    int status = 1;
+    *path_length = 0;
+    if (seen == NULL || distance == NULL || previous == NULL) {
+        status = 2;
+        goto done;
+    }
+    seen[source] = 1;
+    distance[source] = 0.0;
+    if (cvx_astar_push(&heap, cvx_astar_estimate(source / w, source % w, w, goal_col, lat_term,
+                                                 cos_term, sin_lon, minimum, radius),
+                       0.0, source)) {
+        status = 2;
+        goto done;
+    }
+    while (heap.size > 0) {
+        cvx_astar_entry top = cvx_astar_pop(&heap);
+        int64_t cells[8], row, col;
+        double km[8];
+        int drs[8], dcs[8], count, k;
+        if (bounded && top.bound > max_cost) break;
+        if (top.travelled != distance[top.cell]) continue;
+        if (top.cell == target) {
+            int64_t cell = target, length = 0;
+            path[length++] = cell;
+            while (cell != source) {
+                cell = previous[cell];
+                path[length++] = cell;
+            }
+            *path_length = length;
+            status = 0;
+            break;
+        }
+        row = top.cell / w;
+        col = top.cell % w;
+        count = cvx_route_neighbours(row, col, h, w, mask, links, vertical, horizontal, diagonal,
+                                     cells, km, drs, dcs);
+        for (k = 0; k < count; ++k) {
+            int64_t other = cells[k];
+            double proposed = top.travelled + km[k] * 0.5 * (cost[top.cell] + cost[other]) * 1.0;
+            /* proposed < distance.get(other, math.inf) */
+            if (proposed < (seen[other] ? distance[other] : INFINITY)) {
+                seen[other] = 1;
+                distance[other] = proposed;
+                previous[other] = top.cell;
+                if (cvx_astar_push(&heap, proposed + cvx_astar_estimate(
+                                       other / w, other % w, w, goal_col, lat_term, cos_term,
+                                       sin_lon, minimum, radius),
+                                   proposed, other)) {
+                    status = 2;
+                    goto done;
+                }
+            }
+        }
+    }
+done:
+    free(heap.items);
+    free(seen);
+    free(distance);
+    free(previous);
     return status;
 }

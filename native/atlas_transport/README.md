@@ -249,6 +249,14 @@ cells leave the heap in heapq's order. Fields that are not float64 (the
 Python would read them in float32) take the Python. `ATLAS_ROUTE_KERNEL=0`
 forces the Python; `tests/test_route_kernel.py` compares both ways.
 
+Since Delta V16's third round (route version 2) it also carries
+`cvx_route_astar`, the A* search of `NativeRouter._search`
+(`world/transport_routing.py`) that lays a build's roads, sea lanes and pass
+bypasses. Its heap entries are (bound, travelled, cell), ordered as heapq
+orders those tuples; the estimate is the Python's haversine written out, with
+libm's `sqrt` and `asin`, the functions CPython's `math` module calls. A
+search with an edge multiplier stays in Python.
+
 ## Build
 
 `desktop/build/build.py` compiles it for the build host before freezing, into

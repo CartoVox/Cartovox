@@ -174,6 +174,17 @@ class NativeRouter:
             return minimum * 2 * self.radius * math.asin(math.sqrt(min(1., max(0., a))))
 
         source, target = start[0] * self.w + start[1], gy * self.w + gx
+        if edge_multiplier is None and min_multiplier <= 1.:
+            # The same search compiled (world/route_kernel.py), which a
+            # cancellation cannot stop part-way: it takes milliseconds.
+            from . import route_kernel
+            checkpoint()
+            cells = route_kernel.astar(self, cost, source, target, minimum,
+                                       lat_term, cos_term, max_cost)
+            if cells is None:
+                return None
+            if cells is not False:
+                return self._cells_path(cells[::-1], source, goal)
         distance, previous = {source: 0.}, {}
         queue = [(heuristic(*start), 0., source)]
         expanded = 0
@@ -203,6 +214,18 @@ class NativeRouter:
                     distance[other], previous[other] = proposed, cell
                     heapq.heappush(queue, (proposed + heuristic(rr, cc), proposed, other))
         return None
+
+    def _cells_path(self, cells, source, goal):
+        """Flat cells, start first, as ``_search`` lists them: (row, col)
+        pairs of the start's number type, ending with ``goal`` itself."""
+        rows, cols = np.divmod(cells, self.w)
+        kind = type(source)
+        if kind is int:
+            path = list(zip(rows.tolist(), cols.tolist()))
+        else:
+            path = [(kind(row), kind(col)) for row, col in zip(rows.tolist(), cols.tolist())]
+        path[-1] = goal
+        return path
 
     def shore_access(self, start, water_labels, reach_km):
         """Nearest reachable quay in each marine basin, with its land approach.
