@@ -1034,7 +1034,7 @@ def settle(hydrology):
          hydrology.lake_exclusion_counts) = unheld
     # Rarely the solve and the forest keep trading a saddle between lakes at
     # one level even so (none of the 301 stepped test terrains since lakes
-    # touching at one level are one body, ``solve_equilibrium``; 4 of 1,501).
+    # touching at one level are one body, ``solve_equilibrium``; 1 of 1,501, 892).
     # The last solve then stands, everything is still routed on the forest, and each lake's
     # difference between what reaches it and what its level was solved for
     # is recorded as its storage change.
