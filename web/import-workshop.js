@@ -1979,6 +1979,11 @@
         const seaLevel = Number.isFinite(Number(data.sea_level))
           ? Number(data.sea_level) : (chosenSeaLevel() ?? 0.5);
         const seaSource = data.sea_level_source || null;
+        // A heightmap whose sea floor runs straight up onto its land has no
+        // shore to read: the water line is the reading's one real choice,
+        // so its control is opened rather than left folded.
+        const guessedWaterLine = data.using_kind === 'heightfield' && seaSource?.method === 'stated'
+          && chosenSeaLevel() == null;
         const usesOceanPalette = [
           'colour-map', 'hypsometric-map', 'contour-map',
         ].includes(data.using_kind);
@@ -2150,7 +2155,8 @@
             coverGuide && data.guides.follow_biomes ? 'the biomes you did not paint' : 'biomes'},
             settlements, realms, names and lore${
             data.reading?.readable ? ', steered toward the classes you confirm' : ''}.</p>
-          <details class="import-corrections"><summary data-i18n="Adjust coastline detection">Adjust coastline detection</summary>
+          ${guessedWaterLine ? `<p class="workshop-warn" data-import-water-guess>${escapeHtml(t('Nothing in this heightmap marks its shore, so the water line is a guess. Move Sea level until the coastline is the one you meant.'))}</p>` : ''}
+          <details class="import-corrections" ${guessedWaterLine ? 'open' : ''}><summary data-i18n="Adjust coastline detection">Adjust coastline detection</summary>
           <h5 data-i18n="Correct the reading">Correct the reading</h5>
           <label class="switch"><input type="checkbox" data-import-op="invert"
             ${cleanup.invert ? 'checked' : ''}>

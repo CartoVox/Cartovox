@@ -1008,3 +1008,24 @@ def test_a_sheet_of_one_side_is_held_at_the_coastline(share, held):
         swap:html.includes('data-import-swap-sides')}));
     '''.replace("SHARE", json.dumps(share)))
     assert result == {"disabled": held, "swap": held}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("kind,method,shown", [
+    ("heightfield", "stated", True), ("heightfield", "tone gap", False),
+    ("colour-map", "stated", False)])
+def test_a_guessed_water_line_opens_its_control(kind, method, shown):
+    result = _run('''
+      state.settingsValues={};state.settingsBaseline={};
+      const controller=workshopModule.create({...base,
+        fetch:async()=>({ok:true,json:async()=>({using_kind:KIND,sea_level:.5,
+          sea_level_source:{method:METHOD,detail:'read'},
+          detected:{kind:KIND},after:{land_share:.4,landmasses:3},applied:[]})})});
+      state.terrainImportUpload={name:'terrain.png',size:1024,
+        data_url:'data:image/png;base64,AAAA',interpretation:null};
+      await controller.inspectImportSource();
+      const html=nodes['import-workshop'].innerHTML;
+      process.stdout.write(JSON.stringify({hint:html.includes('data-import-water-guess'),
+        open:/<details class="import-corrections" open/.test(html)}));
+    '''.replace("KIND", json.dumps(kind)).replace("METHOD", json.dumps(method)))
+    assert result == {"hint": shown, "open": shown}
