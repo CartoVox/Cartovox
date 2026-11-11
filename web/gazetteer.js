@@ -391,7 +391,13 @@
       const bits = [];
       if (dossier.subtitle) bits.push(dossier.subtitle);
       if (say.say) bits.push(say.gloss ? t('said {say}, “{gloss}”', { say: say.say, gloss: say.gloss }) : t('said {say}', { say: say.say }));
-      return `<span class="manuscript-side-kind">${esc(dossier.kind_label || t('Entry'))}</span><h3>${esc(dossier.name)}</h3>${bits.length ? `<p class="manuscript-side-subtitle">${esc(bits.join(' · '))}</p>` : ''}`;
+      const title = `<span class="manuscript-side-kind">${esc(dossier.kind_label || t('Entry'))}</span><h3>${esc(dossier.name)}</h3>${bits.length ? `<p class="manuscript-side-subtitle">${esc(bits.join(' · '))}</p>` : ''}`;
+      /* A realm's arms stand beside its name, as a wiki's infobox shows a
+         flag; the Figures section below keeps them to insert. */
+      const arms = (dossier.figures || []).find(row => row.kind === 'arms');
+      const src = arms ? figureSrc(arms.path) : null;
+      if (!src) return title;
+      return `<div class="ms-header-title"><div>${title}</div><img class="ms-header-arms" src="${esc(src)}" alt="${esc(arms.label)}"></div>`;
     }
 
     return { dossierHtml, quickStartHtml, resultsHtml, groupsHtml, headerHtml, badgeHtml };

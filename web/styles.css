@@ -11643,6 +11643,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .gazetteer-head .manuscript-side-results:empty { display: none; }
 .gazetteer-article header { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); }
 .gazetteer-article header h3 { margin: 0; font-family: var(--display); font-size: var(--text-2xl); }
+/* A realm's arms beside its name (web/gazetteer.js headerHtml). */
+.ms-header-title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.ms-header-title > div { display: grid; gap: var(--space-1); min-width: 0; }
+.ms-header-arms { flex: none; width: 64px; height: auto; }
 .gazetteer-article .manuscript-dossier { font-size: var(--text-md); }
 .gazetteer-article .manuscript-dossier .ms-fact { grid-template-columns: minmax(120px, 26%) minmax(0, 1fr); }
 .gazetteer-page-title { margin: 18px 0 var(--space-2); font-family: var(--display); font-size: var(--text-lg); }

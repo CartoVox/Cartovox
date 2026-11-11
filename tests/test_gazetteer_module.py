@@ -334,3 +334,15 @@ def test_a_dossier_of_a_place_lore_can_apply_to_starts_a_page_about_it():
     assert result["offered"] is True
     assert ["lore", {"id": "cities:C1", "name": "Zhargundbar"}] in result["handed"]
     assert result["notForCities"] is True
+
+
+def test_a_realms_arms_stand_beside_its_name():
+    result = _run(DOSSIER + """
+        const draw = gazetteer.renderers({ figureSrc: path => gazetteer.figureUrl('w1', path) });
+        const plain = draw.headerHtml(dossier);
+        dossier.figures.push({ path: 'arms/realm_0.png', label: 'Arms of Old Kingdom', kind: 'arms' });
+        const armed = draw.headerHtml(dossier);
+        return { plain: plain.includes('ms-header-arms'), armed: armed.includes('<img class="ms-header-arms" src="/api/worlds/w1/file/arms/realm_0.png" alt="Arms of Old Kingdom">'),
+                 named: armed.includes('<h3>Zhargundbar</h3>') };
+    """)
+    assert result == {"plain": False, "armed": True, "named": True}
