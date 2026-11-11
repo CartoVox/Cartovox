@@ -196,6 +196,27 @@ This note grows as the work lands.
   through.
 - Names in a city's PDF exports keep their accents and curly apostrophes,
   instead of printing them as stray letters.
+- A small capital planned as one town (30,000 people or fewer) now has its
+  castle too, sized to the town: a motte over a hamlet, a stone keep over a
+  village or market town, and a concentric castle over a seat of 12,000 or
+  more. It stands at the town's edge on the most defensible ground, with a
+  road from its gate into the town.
+- A city's citadel now carries its name on the map, beside its walls, and
+  the name of the district it stands in moves off the castle instead of
+  being set over it.
+- A hill town reached by two roads now has both climb to the top within what
+  the ground allows; the second road no longer takes a too-steep last ramp
+  onto the innermost street.
+- A street village now lies along the road through it, in the city builder
+  and Settlement Studio alike, instead of standing broadside to its own
+  road.
+- Villages look like villages: cottages round the green and church,
+  farmhouses in hedged crofts at the edge, cottages along a river landing, a
+  pond on the green or a well, a mill by the stream, and open fields farmed
+  in long strips up to the backs of the crofts. They no longer have a town's
+  terraced rows or a row of warehouses on the quay.
+- Settlement Studio no longer leaves out most of a small place's scenery
+  (hay, gardens, woodpiles, beehives) when one kind finds no room.
 
 ## Create
 
