@@ -133,14 +133,20 @@ function featureDetails(id){
  return out;
 }
 let groundCache=null;
-function groundAt(p){
+/* The open city's ground, read once a terrain. */
+function groundField(){
  const doc=editor.doc;
  if(!doc)return null;
  if(!groundCache||groundCache.doc!==doc.terrainFiles){
   const field=doc.terrain||fieldFromDocument(doc.header.terrain,doc.terrainFiles.height,doc.terrainFiles.water);
   groundCache={doc:doc.terrainFiles,field};
  }
- const field=groundCache.field,[x,y,w,h]=field.extent;
+ return groundCache.field;
+}
+function groundAt(p){
+ const field=groundField();
+ if(!field)return null;
+ const [x,y,w,h]=field.extent;
  if(p[0]<x||p[1]<y||p[0]>x+w||p[1]>y+h)return null;
  return {height:field.heightAt(p),slope:field.slopeAt(p),buildable:field.buildable(p)};
 }
@@ -148,7 +154,7 @@ function groundAt(p){
 /* ---- tools ------------------------------------------------------------ */
 
 const nameOf=id=>editor.doc?.names?.names?.[id]||'';
-const overlay=new CityOverlay(node('city-view'),{view,editor,featureShape,nameOf});
+const overlay=new CityOverlay(node('city-view'),{view,editor,featureShape,nameOf,ground:groundField});
 const settings={districtType:'docks',pattern:null,density:null,era:'',districtMode:'lasso',roadClass:'high',crossing:'none',roadLocked:true,
  towers:60,plazaSize:'medium',plazaShape:'square',landmarkKind:'cathedral',terrainOp:'raise',waterKind:'sea',terrainWidth:{river:40,canal:14},terrainRadius:400,terrainHeight:40,
  contourLevel:20,heightmapLow:0,heightmapHigh:200};

@@ -15,6 +15,7 @@
  * pans the view (unless the tool draws by dragging, as the lasso does), the wheel zooms.
  */
 import {DISTRICT_TYPE,ROAD_CLASS,LANDMARK_KIND,TERRAIN_OP,fullIntent,featureLocks,districtRing,insideRing,nearestOnLine} from './city-editor.js';
+import {wallOverWater} from './cartovox-city-art-works.js';
 
 const SVG='http://www.w3.org/2000/svg';
 const TAP_PX=4;
@@ -35,11 +36,13 @@ export class CityOverlay extends EventTarget{
  /**
   * host: the view's element; view: a CityView; editor: a CityEditor;
   * featureShape(id) → {cls, ring} | null, the geometry of a chunk feature (for locks and the selection);
-  * nameOf(id) → the city's name for a thing (names.json), or ''.
+  * nameOf(id) → the city's name for a thing (names.json), or '';
+  * ground() → the city's terrain field, or null (a drawn wall stops at its water).
   */
- constructor(host,{view,editor,featureShape,nameOf=()=>''}){
+ constructor(host,{view,editor,featureShape,nameOf=()=>'',ground=()=>null}){
   super();
-  this.host=host;this.view=view;this.editor=editor;this.featureShape=featureShape;this.nameOf=nameOf;
+  this.host=host;this.view=view;this.editor=editor;this.featureShape=featureShape;this.nameOf=nameOf;this.ground=ground;
+  this.wallSplits=new Map();// a circuit's dry runs and water gates, by its points and its ground
   this.svg=el('svg',{class:'city-overlay','aria-hidden':'true'});
   host.appendChild(this.svg);
   this.world=el('g',{class:'city-overlay-world'},this.svg);
@@ -107,7 +110,15 @@ export class CityOverlay extends EventTarget{
    if(later.has(wall.era))continue;
    const ring=Array.isArray(wall.circuit)?wall.circuit:header.plan.walls?.find(w=>w.id===wall.id)?.ring;
    if(!ring)continue;
-   el('path',{d:pathOf(ring,true),class:'city-ov-wall'+(wall.demolished?' is-demolished':''),stroke:INK.wall},this.layers.walls);
+   // A wall stops at a river on a tower each side, with a chain across (as the map draws
+   // it, cartovox-city-art-works.js): its outline here is its dry runs, so it does not
+   // hide the gap. The whole circuit still picks it.
+   const split=this._wallRuns(ring);
+   const cls='city-ov-wall'+(wall.demolished?' is-demolished':'');
+   if(split)for(const run of split.runs)el('path',{d:pathOf(run.points,false),class:cls,stroke:INK.wall},this.layers.walls);
+   else el('path',{d:pathOf(ring,true),class:cls,stroke:INK.wall},this.layers.walls);
+   for(const c of split?.crossings||[])el('path',{d:pathOf([c.a,c.b],false),class:'city-ov-chain',stroke:INK.wall},this.layers.walls);
+   for(const end of split?.runs.flatMap(run=>run.boom||[])||[])el('circle',{r:6,fill:INK.gate,stroke:INK.wall},this._marker(end,'city-ov-tower',this.layers.walls));
    el('path',{d:pathOf(ring,true),class:'city-ov-hit','data-pick':`walls:${wall.id}`},this.layers.walls);
    for(const gate of Array.isArray(wall.gates)?wall.gates:[])el('rect',{x:-5,y:-5,width:10,height:10,fill:INK.gate,stroke:INK.wall},this._marker(gate,'city-ov-gate',this.layers.walls));
   }
@@ -342,6 +353,22 @@ export class CityOverlay extends EventTarget{
   }
   return null;
  }
+ /* A circuit's dry runs and the water it crosses, or null where it crosses none. Kept
+    by the circuit's points and the ground, so a redraw (every edit) reads the water once. */
+ _wallRuns(ring){
+  const field=this.ground?.();
+  if(!field?.water?.length)return null;
+  const key=JSON.stringify(ring);
+  let found=this.wallSplits.get(key);
+  if(!found||found.field!==field){
+   const split=wallOverWater({id:'overlay',points:ring,closed:true,width:4},field);
+   found={field,split:split.runs.length===1&&split.runs[0].closed?null:split};
+   if(this.wallSplits.size>64)this.wallSplits.clear();
+   this.wallSplits.set(key,found);
+  }
+  return found.split;
+ }
+
  /** The nearest point on a wall's drawn circuit, within `reach` metres. */
  wallPointNear(wall,p,reach){
   if(!Array.isArray(wall.circuit))return null;
