@@ -2912,6 +2912,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         named["built_sites"] = [{"id": place["id"], "row": place["row"], "col": place["col"],
                                  "name": named["built"][place["id"]]}
                                 for place in built_places]
+    # The high ranges' summits, last of all, so naming them moves no other
+    # place's name (world/names.py name_peaks).
+    named.update(forge.name_peaks(_pre, named.get("ranges") or {}))
     _continuity.write_sites(out_dir, name_sites, story_seed, grid_rows=int(grid.h))
     from .naming import (write_name_registry, load_name_choices,
                          apply_name_choices)

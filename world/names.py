@@ -2953,6 +2953,26 @@ class NameForge:
             self._record("built", key, rec)
         return out
 
+    def name_peaks(self, stats, ranges):
+        """Each high range's summit, in the tongue spoken there: ``peaks``
+        (``S<n>``, the range ``M<n>``'s) and ``peak_sites``, the World map's
+        to letter on their peaks (world/world_labels.py). Called after every
+        other name is drawn, the natural regions and built islands too: each
+        name drawn joins the record later draws avoid, so no other place's
+        name moves for them. Empty for a world with no high range."""
+        peaks, peak_sites = {}, []
+        for i, rec in enumerate(stats.get("mountain_ranges", []), 1):
+            summit = rec.get("summit") if isinstance(rec.get("summit"), dict) else None
+            height = float(rec.get("max_elev_m") or 0.0)
+            if summit is None or height < PEAK_NAME_FLOOR_M or f"M{i}" not in ranges:
+                continue
+            r, c = int(summit["row"]), int(summit["col"])
+            nm = self.name("peak", f"S{i}", r, c, bucket="peaks")
+            peaks[f"S{i}"] = nm
+            peak_sites.append({"id": f"S{i}", "row": r, "col": c, "name": nm,
+                               "height_m": round(height), "range": f"M{i}"})
+        return {"peaks": peaks, "peak_sites": peak_sites} if peaks else {}
+
     # ------------------------------------------------------------------
 
     def name_world(self, stats, hydro, fantasy=None, settle=None):
@@ -3214,24 +3234,6 @@ class NameForge:
             if rec.get("drowned"):
                 r, c = _rc(rec)
                 out["rivers"][f"R{i}"] = self.name("river", f"R{i}", r, c, bucket="rivers")
-
-        # Each high range's summit, in the tongue spoken there: the World
-        # map letters them on their peaks (world/world_labels.py). Named after
-        # every other name, so no other place's name moves for them. A world
-        # with no high range has no summits, and no empty lists for them.
-        peaks, peak_sites = {}, []
-        for i, rec in enumerate(stats.get("mountain_ranges", []), 1):
-            summit = rec.get("summit") if isinstance(rec.get("summit"), dict) else None
-            height = float(rec.get("max_elev_m") or 0.0)
-            if summit is None or height < PEAK_NAME_FLOOR_M or f"M{i}" not in out["ranges"]:
-                continue
-            r, c = int(summit["row"]), int(summit["col"])
-            nm = self.name("peak", f"S{i}", r, c, bucket="peaks")
-            peaks[f"S{i}"] = nm
-            peak_sites.append({"id": f"S{i}", "row": r, "col": c, "name": nm,
-                               "height_m": round(height), "range": f"M{i}"})
-        if peaks:
-            out["peaks"], out["peak_sites"] = peaks, peak_sites
 
         out["etymology"] = self.etymology
         # What each tongue is, for the gazetteer's lexicon appendix and the

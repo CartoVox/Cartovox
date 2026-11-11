@@ -142,10 +142,17 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
     _, rcomps = label_components(grid, land & (elev > 1800.0), min_area_km2=25000.0)
     for c in rcomps[:40]:
         r, col = _rc(c["centroid_lat"], c["centroid_lon"])
+        # The range's highest cell: its summit, which is named after it
+        # (world/names.py name_world).
+        cells = np.asarray(c["cells"])
+        heights = elev[cells[:, 0], cells[:, 1]]
+        top = cells[int(np.argmax(heights))]
         out["mountain_ranges"].append({
             "area_km2": c["area_km2"],
             "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
             "row": r, "col": col,
+            "max_elev_m": float(heights.max()),
+            "summit": {"row": int(top[0]), "col": int(top[1])},
         })
 
     # Rivers are numbered by their traced rivers' ranks, a river through a

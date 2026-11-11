@@ -1,4 +1,4 @@
-"""Summit names (world/names.py ``name_world``) and their lettering on the
+"""Summit names (world/names.py ``name_peaks``) and their lettering on the
 World map (world/world_labels.py): each high range's summit named in the
 tongue spoken there, after every other name, so no other name moves; the
 World map sets each beside a mark on its peak, with its height on request."""
@@ -23,7 +23,16 @@ def _named(ranges):
                           secondary=[], towns=[])
     forge = NameForge(grid, CONFIG, civ, 4040)
     stats = {"mountain_ranges": ranges}
-    return forge.name_world(stats, SimpleNamespace(rivers=[]))
+    named = forge.name_world(stats, SimpleNamespace(rivers=[]))
+    return {**named, **forge.name_peaks(stats, named["ranges"])}
+
+
+def _named_world_only(ranges):
+    grid = Grid(48, 24, 6100.0)
+    civ = SimpleNamespace(cradles=[{"row": 8, "col": 6}, {"row": 8, "col": 40}],
+                          secondary=[], towns=[])
+    return NameForge(grid, CONFIG, civ, 4040).name_world({"mountain_ranges": ranges},
+                                                         SimpleNamespace(rivers=[]))
 
 
 RANGES = [
@@ -42,6 +51,9 @@ def test_each_high_range_names_its_summit_and_no_other_name_moves():
     assert sites["S1"]["height_m"] == 6542 and sites["S1"]["range"] == "M1"
     assert all(name and name not in named["ranges"].values() for name in named["peaks"].values())
     # Named last: the ranges, and everything else, are what they were.
+    plain = _named_world_only(RANGES)
+    assert {k: v for k, v in named.items() if k not in ("peaks", "peak_sites", "etymology")} \
+        == {k: v for k, v in plain.items() if k != "etymology"}
     without = _named([{**rec, "summit": None} for rec in RANGES])
     assert "peaks" not in without and "peak_sites" not in without
     for bucket in ("world", "continents", "ranges", "cities", "realms"):
