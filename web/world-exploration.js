@@ -814,7 +814,7 @@
           ${townPlan}
           <a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(state.activeWorldId)}&amp;feature_id=${encodeURIComponent(feature.id)}">Linked scenes</a>
           <button type="button" class="btn btn-ghost btn-sm" data-lore-action="region" data-i18n="Explore region">Explore region</button>
-          ${feature.region_id && context.openRegionChildMap ? `<button type="button" class="btn btn-ghost btn-sm" data-lore-action="child-map">Open a child map of ${escapeHtml(feature.name)}</button>` : ''}
+          ${feature.region_id && context.openRegionChildMap ? `<button type="button" class="btn btn-ghost btn-sm" data-lore-action="child-map">Open a working map of ${escapeHtml(feature.name)}</button>` : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-lore-action="codex" data-i18n="Open in Lore">Open in Lore</button>
           ${feature.source === 'route_sites' ? '<button type="button" class="btn btn-ghost btn-sm" data-lore-action="keep-site" data-i18n="Keep as a story pin">Keep as a story pin</button>' : ''}
         </div>`;
@@ -867,7 +867,7 @@
       button?.setAttribute('aria-pressed', String(state.regionLensArmed));
       if (button) {
         button.textContent = state.regionLensArmed
-          ? 'Choose centre' : 'Regional lens';
+          ? 'Choose centre' : 'Close-up';
       }
       if (state.regionLensArmed) {
         regionReturn = state.activeRegion && !elements.regionExplorer?.classList.contains('hidden')
@@ -882,7 +882,7 @@
             || view.inspectable === false) selectMapView('relief');
         if (elements.mapMouseCoords) {
           elements.mapMouseCoords.textContent =
-            'Choose the centre of the regional lens';
+            'Choose the centre of the close-up';
         }
       } else if (elements.mapMouseCoords && !state.climateExplainArmed) {
         elements.mapMouseCoords.textContent = defaultMapMouseHint();
@@ -945,7 +945,7 @@
     function smallLensNote(region) {
       const cells = Number(region.resolution?.cells_across_lens);
       if (!region.resolution?.available || !(cells <= 20)) return '';
-      return `<p class="region-narrative region-scale-note">Only ${cells} world cells across; a child map refines them.</p>`;
+      return `<p class="region-narrative region-scale-note">Only ${cells} world cells across; a working map refines them.</p>`;
     }
 
     function renderLensSummary(region) {
@@ -953,7 +953,7 @@
       state.activeRegion = region;
       regionActions(true);
       doc.getElementById('region-title').textContent =
-        region.title || 'Regional lens';
+        region.title || 'Close-up';
       const image = doc.getElementById('region-map-image');
       if (image) { image.hidden = false; image.src = regionImageUrl(region); }
       const stats = region.stats || {};

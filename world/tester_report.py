@@ -174,7 +174,7 @@ CHECKLISTS: Tuple[Dict[str, Any], ...] = (
             {"id": "travel", "prompt": "Are the travel times plausible on foot and by sea?",
              "look_at": "The travel tab"},
             {"id": "regions", "prompt": "Does a regional view give you enough to run a session?",
-             "look_at": "The regional lens"},
+             "look_at": "The close-up"},
             {"id": "handbook", "prompt": "Is the realm handbook usable at the table?",
              "look_at": "Realm handbooks export"},
             {"id": "hooks", "prompt": "Did anything in the world suggest a story to you?",

@@ -59,7 +59,7 @@
     explorer: 'Brief', history: 'Deep Time', studio: 'Map',
     atlas: 'Atlas', travel: 'Travel', campaign: 'Campaign', chronicle: 'Chronicle',
     dossier: 'Compendium', manuscript: 'Manuscript', archive: 'Library', settings: 'Advanced settings',
-    'region-project': 'Regional project', scenes: 'Scene maps',
+    'region-project': 'Working maps', scenes: 'Scene maps',
   });
   /* Words a section still answers to that its label no longer says: the
      Compendium was called the Codex, so "codex" still finds it. */
@@ -67,6 +67,8 @@
     dossier: 'codex lore encyclopedia',
     scenes: 'scenes encounter battlemap settlement interior dungeon map',
     manuscript: 'narrative chapter scenes writing prose',
+    // Working maps were child maps until Delta V16.
+    'region-project': 'child maps regional project',
   });
   const TAB_OF_SECTION = Object.freeze({
     'tab-explorer': 'explorer', 'tab-history': 'history',
@@ -84,7 +86,7 @@
     ['btn-lore-overlay', 'Landmarks and routes', 'l'],
     ['btn-deposits', 'Deposits: metals, gems, minerals, oil and gas', 'o'],
     ['btn-climate-explain', 'Explain climate here', 'c'],
-    ['btn-region-lens', 'Regional lens', 'r'],
+    ['btn-region-lens', 'Close-up', 'r', 'regional lens closer look zoom area'],
     ['btn-climate-lab', 'Climate Lab', 'k'],
     ['btn-weather-year', 'Weather year', 'y'],
     ['btn-day-night', 'Day and night', null,
@@ -102,9 +104,9 @@
     ['btn-map-minimap', 'Minimap', 'i'],
     ['btn-map-split', 'Split view', 'v', 'compare two maps side by side swipe'],
     ['btn-map-timeline', 'Time strip', 'h'],
-    ['btn-map-hd', 'HD region', 'd', 'add terrain detail finer'],
+    ['btn-map-hd', 'Detail preview', 'd', 'add terrain detail finer hd region'],
     ['btn-map-grid', 'Map grid', 'g'],
-    // R is the Regional lens; U was the free letter nearest at hand.
+    // R is the Close-up; U was the free letter nearest at hand.
     ['btn-map-rivers', 'Rivers shown or hidden', 'u', 'hide rivers show rivers streams'],
     ['btn-planet-advisor', 'Planet Advisor', 'a'],
     ['btn-nations', 'Nations: rename, recolour, add or reshape', null,
@@ -357,8 +359,9 @@
       });
       out.push({ id: 'go:settings', group: 'Go to', label: 'Create · Advanced settings',
         hint: 'Every simulation and rendering setting', run: () => advanced() });
-      out.push({ id: 'go:region-project', group: 'Go to', label: 'World · Regional project',
-        hint: 'Child maps cut from a regional lens', run: () => go('region-project') });
+      out.push({ id: 'go:region-project', group: 'Go to', label: 'World · Working maps',
+        hint: 'Working maps cut from a close-up', keywords: TAB_KEYWORDS['region-project'],
+        run: () => go('region-project') });
       return out;
     }
 

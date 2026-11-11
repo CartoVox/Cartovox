@@ -675,6 +675,19 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   margin-bottom: var(--space-1);
 }
 
+/* A closer map's line under its tile: what sets it apart from the others. */
+:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list .world-task-note {
+  margin: calc(-1 * var(--space-1)) 0 var(--space-1);
+  padding: 0 var(--space-2) 2px;
+  color: var(--dock-ink-3);
+  font: 400 var(--text-xs)/1.3 var(--sans);
+  pointer-events: none;
+}
+:where(body.world-workspace-ready) #tab-studio .world-task-action[hidden] + .world-task-note,
+#app[data-surface="essentials"]:not([data-depth-open~="tools"]) .world-task-action[data-depth-scope="tools"] + .world-task-note {
+  display: none;
+}
+
 /* The Tools menu's group names sit at the head of their run of tiles. */
 :where(body.world-workspace-ready) #tab-studio .map-dock-tool-list .world-tool-group {
   margin: var(--space-2) 0 var(--space-1);

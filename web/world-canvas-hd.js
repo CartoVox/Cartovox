@@ -49,7 +49,7 @@
         actions.ensureField();
         const rect = visibleCanvasRect();
         if (rect.w >= state.width * 0.9 && rect.h >= state.height * 0.9) {
-          actions.notice('Zoom into a region first, then press HD region.');
+          actions.notice('Zoom into a region first, then press Sculpt finer.');
           return false;
         }
         if (rect.w < HD_MIN_SIDE || rect.h < HD_MIN_SIDE / 2) {
@@ -105,7 +105,7 @@
         state.surfaceImage = null;
         actions.rebuildSurface();
         actions.fit();
-        actions.notice(`HD region ${factor}×: ${w} × ${h} cells of the world are now ${w * factor} × ${h * factor}. Sculpt as normal; press HD region again to fold it back.`, 9000);
+        actions.notice(`Sculpt finer ${factor}×: ${w} × ${h} cells of the world are now ${w * factor} × ${h * factor}. Sculpt as normal; press Fold back to fold it back into the world.`, 9000);
         actions.scheduleDraft();
         return true;
       }
@@ -170,7 +170,7 @@
           x: sw / 2 - (hd.x0 + hd.w / 2) * zoom,
           y: sh / 2 - (hd.y0 + hd.h / 2) * zoom,
         };
-        actions.notice('Folded the HD region back into the world. Undo restores the world as it was before.');
+        actions.notice('Folded the finer patch back into the world. Undo restores the world as it was before.');
         actions.requestDraw();
         actions.scheduleDraft();
         return true;

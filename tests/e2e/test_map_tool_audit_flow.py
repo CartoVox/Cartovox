@@ -273,16 +273,16 @@ def test_hd_region_rebuilds_styles_and_downloads_without_changing_saved_ground(a
     page.mouse.down()
     page.mouse.move(*end, steps=8)
     page.mouse.up()
-    expect(page.locator('.map-hd-head strong')).to_contain_text('HD region ·', timeout=90000)
+    expect(page.locator('.map-hd-head strong')).to_contain_text('Detail preview ·', timeout=90000)
     for style in ('relief', 'temperature', 'rainfall', 'drainage'):
-        page.get_by_label('What the HD region shows', exact=True).select_option(style)
+        page.get_by_label('What the detail preview shows', exact=True).select_option(style)
         page.wait_for_function("""style => {
           const img=document.querySelector('.map-hd-img');
           return img.complete && img.naturalWidth > 0 && img.src.includes('style='+style)
             && !img.classList.contains('is-loading');
         }""", arg=style, timeout=90000)
-    page.get_by_label('HD region refinement', exact=True).select_option('2')
-    expect(page.locator('.map-hd-head strong')).to_contain_text('HD region · 2×', timeout=90000)
+    page.get_by_label('Detail preview refinement', exact=True).select_option('2')
+    expect(page.locator('.map-hd-head strong')).to_contain_text('Detail preview · 2×', timeout=90000)
     page.wait_for_function("""() => {
       const img=document.querySelector('.map-hd-img');
       return img.complete && img.naturalWidth && !img.classList.contains('is-loading') && img.src.includes('scale=2');
@@ -299,7 +299,7 @@ def test_hd_region_rebuilds_styles_and_downloads_without_changing_saved_ground(a
     page.locator('#map-view-menu > summary').click()
     expect(page.locator('.map-hd-img')).to_be_hidden()
     expect(page.get_by_role('button', name='Use Stretched & draw', exact=True)).to_be_visible()
-    page.get_by_role('button', name='Leave HD region', exact=True).click()
+    page.get_by_role('button', name='Leave detail preview', exact=True).click()
     expect(page.locator('.map-hd-img')).to_be_hidden()
     expect(page.locator('.map-hd-card')).to_be_hidden()
     assert ground.read_bytes() == before
@@ -326,7 +326,7 @@ def test_hd_card_and_cell_inspector_never_cover_each_other_and_move_by_their_hea
     page.mouse.down()
     page.mouse.move(rect['left'] + rect['width'] * .55, rect['top'] + rect['height'] * .55, steps=8)
     page.mouse.up()
-    expect(page.locator('.map-hd-head strong')).to_contain_text('HD region ·', timeout=90000)
+    expect(page.locator('.map-hd-head strong')).to_contain_text('Detail preview ·', timeout=90000)
     page.evaluate('()=>inspectMapCell(0,-45)')
     inspector = page.locator('#cell-inspector')
     expect(inspector).to_be_visible()
@@ -357,7 +357,7 @@ def test_hd_card_and_cell_inspector_never_cover_each_other_and_move_by_their_hea
     # Fold the HD card: its explanation goes, its controls stay.
     card.get_by_role('button', name='Fold this panel', exact=True).click()
     expect(page.locator('.map-hd-note')).to_be_hidden()
-    expect(page.get_by_role('button', name='Leave HD region', exact=True)).to_be_visible()
+    expect(page.get_by_role('button', name='Leave detail preview', exact=True)).to_be_visible()
     card.get_by_role('button', name='Unfold this panel', exact=True).click()
     expect(page.locator('.map-hd-note')).to_be_visible()
     # Dragged far off the corner, the card stops inside the map.
@@ -373,5 +373,5 @@ def test_hd_card_and_cell_inspector_never_cover_each_other_and_move_by_their_hea
     grip.focus()
     page.keyboard.press('Escape')
     expect(inspector).to_be_hidden()
-    page.get_by_role('button', name='Leave HD region', exact=True).click()
+    page.get_by_role('button', name='Leave detail preview', exact=True).click()
     expect(card).to_be_hidden()

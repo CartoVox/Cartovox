@@ -109,7 +109,7 @@
         const hdButton = node('world-canvas-hd');
         if (hdButton) {
           hdButton.setAttribute?.('aria-pressed', String(Boolean(state.hd)));
-          hdButton.textContent = state.hd ? 'Fold back' : 'HD region';
+          hdButton.textContent = state.hd ? 'Fold back' : 'Sculpt finer';
           hdButton.classList?.toggle('active', Boolean(state.hd));
         }
         const banner = node('world-canvas-hd-banner');

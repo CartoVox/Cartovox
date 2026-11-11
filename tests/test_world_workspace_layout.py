@@ -227,7 +227,7 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
                     "btn-open-voxels", "btn-planet-advisor", "btn-saved-child-maps"):
         assert page.locator(f"#map-tools-menu > .map-dock-popover #{control}").count() == 1
     assert page.locator('#world-task-rail #btn-saved-child-maps').count() == 0
-    assert page.locator('#btn-region-lens + #btn-atlas-rectangle + #btn-saved-child-maps').count() == 1
+    assert page.locator('#btn-region-lens ~ #btn-atlas-rectangle ~ #btn-saved-child-maps').count() == 1
     # Sculpt terrain is in one place: the dock, not also a Tools tile.
     assert page.locator("#map-tools-menu #btn-open-sculptor").count() == 0
     assert page.locator(".map-hud-tools > #btn-open-sculptor").count() == 1

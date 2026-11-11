@@ -1188,7 +1188,7 @@ def child_map(world_dir: str, project_id: str):
     projects = {row["id"]: row for row in data.get("projects") or []}
     project = projects.get(str(project_id))
     if project is None:
-        raise ValueError("That child map is no longer in this world; choose another region.")
+        raise ValueError("That working map is no longer in this world; choose another region.")
     arrays = None
     if project.get("refinement") and is_fresh(world_dir, project, _projects=projects):
         arrays = _cached_arrays(world_dir, project)

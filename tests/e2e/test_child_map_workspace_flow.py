@@ -162,7 +162,7 @@ def test_empty_directory_guides_creation_and_old_scene_reads_cannot_leak(atlas_p
     page = atlas_page.page
     atlas_page.open_fixture_world()
     open_child_maps(page)
-    expect(page.locator('#region-project-library-list')).to_contain_text('No child maps saved')
+    expect(page.locator('#region-project-library-list')).to_contain_text('No working maps saved')
     page.locator('#region-project-new').click()
     expect(page.locator('#tab-studio')).to_be_visible()
     expect(page.locator('#btn-region-lens')).to_have_attribute('aria-pressed', 'true')

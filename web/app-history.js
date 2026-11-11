@@ -118,7 +118,7 @@
               }
               if (source.tab === 'region-project') {
                 await services.regionalProjectsDomain.load({force:true});
-                if (!state.regionalProjectData?.projects.some(row => row.id === source.regionId)) throw new Error('The source child map is unavailable. Its reference is kept; no other child map was selected.');
+                if (!state.regionalProjectData?.projects.some(row => row.id === source.regionId)) throw new Error('The source working map is unavailable. Its reference is kept; no other working map was selected.');
                 await services.regionalProjectsDomain.command({action:'activate',project_id:source.regionId});
                 const project = services.regionalProjectsDomain.active();
                 if (source.childView && state.regionalProjectData.views.some(row => row.id === source.childView)) project.view = source.childView;

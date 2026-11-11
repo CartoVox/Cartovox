@@ -221,7 +221,7 @@
                     placeholder="What this ${escapeHtml(termWord(row.term).toLowerCase())} is: its people, its lord, its trouble">${escapeHtml(row.description || '')}</textarea>
           <span class="le-province-actions">
             ${inner ? `<button type="button" class="btn btn-ghost btn-sm" data-province-open="${escapeHtml(row.id)}" data-province-label="${escapeHtml(row.name)}">${inner} ${escapeHtml(row.child_word || 'parts')} ›</button>` : ''}
-            ${typeof openChildMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-province-map="${escapeHtml(row.id)}" data-province-label="${escapeHtml(row.name)}" title="A regional child map framed on ${escapeHtml(row.name)}, its borders drawn in" data-i18n="Child map">Child map</button>` : ''}
+            ${typeof openChildMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-province-map="${escapeHtml(row.id)}" data-province-label="${escapeHtml(row.name)}" title="A working map framed on ${escapeHtml(row.name)}, its borders drawn in" data-i18n="Working map">Working map</button>` : ''}
           </span>
         </div>`;
     }

@@ -206,10 +206,10 @@ def test_create_region_waits_for_latest_lens_then_appears_in_scene(atlas_page):
     with page.expect_response(lambda response:'/region?' in response.url):held[0].continue_()
     assert page.locator('#region-title').inner_text()==chosen['name']
     page.locator('#btn-promote-region-project').click()
-    dialog=page.get_by_role('dialog',name='Create regional child map')
+    dialog=page.get_by_role('dialog',name='Create working map')
     assert dialog.get_by_role('textbox').input_value()==chosen['name']
     dialog.get_by_role('textbox').fill('UI created region')
-    dialog.get_by_role('button',name='Create child map',exact=True).click()
+    dialog.get_by_role('button',name='Create working map',exact=True).click()
     page.locator('#region-project-heading').get_by_text('UI created region',exact=True).wait_for()
     saved=json.loads((atlas_page.server.world_dir/'regional_projects.json').read_text())
     created=next(row for row in saved['projects'] if row['title']=='UI created region')

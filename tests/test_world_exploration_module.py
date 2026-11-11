@@ -269,7 +269,7 @@ def test_map_tools_restore_the_default_pointer_hint_when_disarmed():
     assert result == {
         "climate": "Choose a map cell to explain its climate",
         "climateReset": "Hover for coordinates",
-        "region": "Choose the centre of the regional lens",
+        "region": "Choose the centre of the close-up",
         "regionReset": "Hover for coordinates",
     }
 

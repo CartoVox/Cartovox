@@ -67,7 +67,7 @@
         readout.textContent = message ? t(message) : context.defaultMapMouseHint?.() || t('Hover for coordinates');
       }
     }
-    function rectangleButton(label = 'Atlas rectangle') {
+    function rectangleButton(label = 'Atlas plate frame') {
       const button=doc.getElementById('btn-atlas-rectangle');
       button?.setAttribute('aria-pressed',String(Boolean(state.atlasRectangleArmed)));
       if (button) {
@@ -270,7 +270,7 @@
             <span><input type="checkbox" id="deferred-atlas-follow-regions"
               ${render?.selection?.region_plates === 'mine' ? 'checked' : ''}>
               Plates follow my regions</span>
-            <small>One regional plate for each of your ${Number(authorRegions)} drawn realms and child maps, framed on it, instead of one per founding city.</small>
+            <small>One regional plate for each of your ${Number(authorRegions)} drawn realms and working maps, framed on it, instead of one per founding city.</small>
           </label>` : ''}
           ${hasRegionPlates ? `
           <label class="atlas-deferred-lettering" for="deferred-atlas-region-frame"

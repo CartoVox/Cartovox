@@ -152,7 +152,7 @@ def test_vtt_limits_and_incomplete_projects_are_explicit(saved):
         vtt_maps.build(saved, 'foundry', 500, BOUNDS, options={'long_side':16384})
     with pytest.raises(ValueError, match='100,000 hexes'):
         vtt_maps.build(saved, 'foundry', 1)
-    with pytest.raises(ValueError, match='Choose a saved child map'):
+    with pytest.raises(ValueError, match='Choose a saved working map'):
         vtt_maps.build(saved, 'foundry', project_id='gone', reference=True)
     manifest = json.loads((saved / 'world.json').read_text()); manifest['active_revision'] = None
     (saved / 'world.json').write_text(json.dumps(manifest))
@@ -189,7 +189,7 @@ def test_route_reports_invalid_bounds_and_missing_maps(saved):
     from studio_routes.world_exports import get_vtt_map
     assert get_vtt_map(saved.name, str(saved), {'north':['20']}, {}).status == 400
     result = get_vtt_map(saved.name, str(saved), {'reference':['1'], 'project':['gone'], 'format':['foundry']}, {})
-    assert result.status == 400 and 'saved child map' in result.body['error']
+    assert result.status == 400 and 'saved working map' in result.body['error']
     result = get_vtt_map(saved.name, str(saved), {'format':['foundry'], 'size_km':['500'], 'px':['2048'],
         'north':['20'], 'south':['-20'], 'west':['-30'], 'east':['30']}, {})
     assert result.status == 200 and result.download_name.endswith('_foundry_map.zip')

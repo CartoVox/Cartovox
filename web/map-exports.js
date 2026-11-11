@@ -1582,7 +1582,7 @@
         for (const project of state.regionalProjectData?.projects || []) {
           const option = doc.createElement('option');
           option.value = `child:${project.id}`;
-          option.textContent = `Child map: ${project.title || 'Untitled'}`;
+          option.textContent = `Working map: ${project.title || 'Untitled'}`;
           select.appendChild(option);
         }
         if ([...select.options].some(option => option.value === chosen)) select.value = chosen;
@@ -1655,7 +1655,7 @@
             text += ' Hex reference notes are grouped on large maps. ' + (pins === 'none' ? 'Map pins are hidden.' : pins === 'all' ? 'All map pins are included.' : 'Map pins are sparse.') + ' All hex references remain in the notes.';
           }
           // Say what a players' copy leaves out while it is chosen.
-          if (reference) text = child && region ? 'Saved child map reference: gridless, with geographic positions. No metric distances, walls or lights are assigned.' : 'Choose a saved child map under Region for its reference export.';
+          if (reference) text = child && region ? 'Saved working map reference: gridless, with geographic positions. No metric distances, walls or lights are assigned.' : 'Choose a saved working map under Region for its reference export.';
           if ((illustrated || reference) && node('hexcrawl-players')?.checked) text += " Players' copy: pins marked GM only, hotspots, and story pins and places of power your active campaign has not revealed are left out.";
           else if (node('hexcrawl-format')?.value === 'atlas' && node('hexcrawl-world-material')?.checked) text += ' Includes saved world maps, city plans, linked lore and structured records, plus the original project for restoring in CartoVox. Atlas edits remain separate from that snapshot.';
           summary.textContent = text;

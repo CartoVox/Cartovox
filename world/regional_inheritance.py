@@ -61,13 +61,13 @@ def parent_for(project, projects):
     while child.get("parent_project_id"):
         key = child["parent_project_id"]
         if key in seen:
-            raise ValueError("These child maps have a circular parent link. Choose a different parent.")
+            raise ValueError("These working maps have a circular parent link. Choose a different parent.")
         seen.add(key)
         parent = projects.get(key)
         if parent is None:
-            raise ValueError("This child map's parent is missing. Restore its parent before refining it.")
+            raise ValueError("This working map's parent is missing. Restore its parent before refining it.")
         if not contained(child["bounds"], parent["bounds"]):
-            raise ValueError("This child map extends beyond its parent. Choose a smaller radius or move it inside its parent.")
+            raise ValueError("This working map extends beyond its parent. Choose a smaller radius or move it inside its parent.")
         if immediate is None:
             immediate = parent
         child = parent
@@ -146,19 +146,19 @@ def source_window(bounds, grid, factor):
     r0, r1 = max(window["row0"], grid["row0"]), min(window["row1"], grid["row0"] + grid["rows"])
     c0, c1 = max(window["col0"], grid["col0"]), min(window["col1"], grid["col0"] + grid["cols"])
     if r1 - r0 < 3 or c1 - c0 < 3:
-        raise ValueError("The parent does not contain enough saved cells for this child map.")
+        raise ValueError("The parent does not contain enough saved cells for this working map.")
     ir0, ir1, ic0, ic1 = window["inner"]
     inner = (max(0, ir0 + window["row0"] - r0), min(r1 - r0, ir1 + window["row0"] - r0),
              max(0, ic0 + window["col0"] - c0), min(c1 - c0, ic1 + window["col0"] - c0))
     if inner[1] <= inner[0] or inner[3] <= inner[2]:
-        raise ValueError("This child map lies outside its parent's saved cells.")
+        raise ValueError("This working map lies outside its parent's saved cells.")
     window.update(row0=r0, row1=r1, col0=c0, col1=c1, inner=inner,
                   rows=np.arange(r0, r1) - grid["row0"],
                   cols=np.arange(c0, c1) - grid["col0"],
                   shape=((r1 - r0) * factor, (c1 - c0) * factor),
                   source_origin=(grid["row0"], grid["col0"]), source_width=grid["width"])
     if math.prod(window["shape"]) > regional_refinement_settings.MAX_FINE_CELLS:
-        raise ValueError("This child map is too large for its inherited resolution. Choose a smaller radius.")
+        raise ValueError("This working map is too large for its inherited resolution. Choose a smaller radius.")
     return window
 
 

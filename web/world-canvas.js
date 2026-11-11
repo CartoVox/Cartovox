@@ -161,7 +161,7 @@
         lastLabelKind: 'place',
         showGrid: true,
         spaceHeld: false,
-        hd: null,             // { x0, y0, w, h, factor, parent } while inside an HD region
+        hd: null,             // { x0, y0, w, h, factor, parent } while sculpting finer
         notice: null,         // { text, until } shown in the status line
         frame: 0,
         draftTimer: null,

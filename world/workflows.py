@@ -198,8 +198,8 @@ PATHS: tuple = (
     },
     {
         "id": "region",
-        "name": "A region of my own",
-        "summary": "A county, a kingdom or a continent, at fine detail.",
+        "name": "A region as its own world",
+        "summary": "A new world that is one county, kingdom or continent, at fine detail.",
         "detail": "From 50 miles across to a continent, as fine as 5 m "
                   "cells; its planet is built quietly around it.",
         "tab": "explorer",
@@ -466,8 +466,8 @@ CAPABILITY_TOUR: tuple = (
     },
     {
         "id": "regional_project",
-        "label": "Author a regional child map",
-        "summary": "A child map with its own notes, pins and routes. "
+        "label": "Author a working map",
+        "summary": "A working map with its own notes, pins and routes. "
                    "Yours to annotate.",
         "tab": "region-project",
         "element": "region-project-select",

@@ -184,7 +184,7 @@ function renderRegionalRefinement(project) {
   } else if (inheritance?.legacy) {
     el.refineNote.textContent = `This older child was refined directly from the world. Refine again to inherit ${inheritance.parent_title} and retain your own strokes.`;
   } else if (Array.isArray(options) && !options.length) {
-    el.refineNote.textContent = 'Too large to refine. Make a smaller child map.';
+    el.refineNote.textContent = 'Too large to refine. Make a smaller working map.';
   } else if (!refinement) {
     el.refineNote.textContent = inheritance
       ? `${inheritance.message} Refine this child to use those cells. The map currently shows a world preview.`
@@ -211,7 +211,7 @@ function renderRegionalSculpt(project) {
   if (el.sculptTool) {
     el.sculptTool.disabled = !fresh;
     el.sculptTool.title = fresh
-      ? 'Shape this child map’s refined ground with a brush; its rivers, climate, realms, roads and towns follow. The world is not changed.'
+      ? 'Shape this working map’s refined ground with a brush; its rivers, climate, realms, roads and towns follow. The world is not changed.'
       : 'Refine this region first: sculpting shapes its refined ground.';
   }
   if (!fresh && state.activeRegionalProjectTool === 'sculpt') state.activeRegionalProjectTool = 'inspect';
@@ -221,7 +221,7 @@ function renderRegionalSculpt(project) {
   if (el.sculptHeight) el.sculptHeight.closest('label')?.classList.toggle('hidden', !['raise', 'lower'].includes(el.sculptBrush?.value || 'raise'));
   if (el.sculptNote) {
     el.sculptNote.textContent = (count ? `${sculptSummary(project)}. ` : 'Press and drag on the map to paint a stroke. ')
-      + 'Only this child map changes. A world rebuild makes the refinement stale; the strokes are kept and laid on the ground again when you refine again.';
+      + 'Only this working map changes. A world rebuild makes the refinement stale; the strokes are kept and laid on the ground again when you refine again.';
   }
 }
 
@@ -254,7 +254,7 @@ async function sendRegionalSculpt(command, control = null) {
   try {
     await regionalProjectCommand({ ...command, project_id: project.id }, {
       busy: { control, region: el.map, working: 'Sculpting…',
-        notice: { title: 'Sculpting the refined ground', detail: 'Laying the stroke on this child map and simulating its refinement again. The world itself is not changed.' } },
+        notice: { title: 'Sculpting the refined ground', detail: 'Laying the stroke on this working map and simulating its refinement again. The world itself is not changed.' } },
     });
     const refined = activeRegionalProject()?.refinement;
     setRegionalProjectStatus(refined ? `Refined ground sculpted in ${refined.seconds ?? '?'} s: ${sculptSummary(activeRegionalProject()) || 'no strokes left'}.` : 'Sculpted.');
@@ -270,7 +270,7 @@ async function refineRegionalProject(asked = null) {
   const factor = asked === 'auto' ? 'auto' : Number(el.refineFactor?.value || 4);
   try {
     if (asked === 'auto' && Array.isArray(project.refine_options) && !project.refine_options.length) {
-      throw new Error(project.inheritance?.message || 'This child map is too large to refine. Choose a smaller radius.');
+      throw new Error(project.inheritance?.message || 'This working map is too large to refine. Choose a smaller radius.');
     }
     await regionalProjectCommand({ action: 'refine', project_id: project.id, factor }, {
       busy: { control: el.refine, working: 'Refining…', region: el.map,
@@ -470,11 +470,11 @@ async function loadRegionalProjects(options = {}) {
     return;
   }
   const worldId = state.activeWorldId, epoch = ++dataEpoch;
-  setRegionalProjectStatus('Reading parent-linked child maps…');
+  setRegionalProjectStatus('Reading parent-linked working maps…');
   try {
     const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/regional-projects`);
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not load child maps');
+    if (!response.ok) throw new Error(result.error || 'Could not load working maps');
     if (worldId !== state.activeWorldId || epoch !== dataEpoch) return;
     result.worldId = worldId;
     state.regionalProjectData = result;
@@ -632,7 +632,7 @@ function renderRegionalArtChoices() {
   artPicker?.select(view.startsWith('art_') ? view.slice(4) : '');
   const note = document.getElementById('region-project-art-note');
   if (note) note.textContent = definitions.length
-    ? 'Matching terrain, water and ink for your map series. Pins and routes keep their colours. Save child map to keep the choice.'
+    ? 'Matching terrain, water and ink for your map series. Pins and routes keep their colours. Save working map to keep the choice.'
     : 'Shared art directions need the saved terrain grid. Original base layers remain available.';
 }
 
@@ -806,12 +806,12 @@ function composeProjectLibrary() {
   library.id = 'region-project-library';
   library.className = 'regional-project-library';
   library.open = false;
-  library.innerHTML = '<summary>Saved child maps <span id="region-project-library-count"></span></summary><div id="region-project-library-list"></div><button type="button" id="region-project-new" class="btn btn-ghost btn-sm">Create from regional lens</button>';
+  library.innerHTML = '<summary>Saved working maps <span id="region-project-library-count"></span></summary><div id="region-project-library-list"></div><button type="button" id="region-project-new" class="btn btn-ghost btn-sm">Create from close-up</button>';
   controls.querySelector('#region-project-select').closest('label').after(library);
   const trail = document.createElement('nav');
   trail.id = 'region-project-breadcrumbs';
   trail.className = 'regional-project-breadcrumbs';
-  trail.setAttribute('aria-label', 'Child map ancestry');
+  trail.setAttribute('aria-label', 'Working map ancestry');
   header.before(trail);
   listen(library, 'click', navigateProjectLibrary);
   listen(trail, 'click', navigateProjectLibrary);
@@ -864,7 +864,7 @@ function composeProjectSections() {
     tabs.id = 'region-project-sections';
     tabs.className = 'regional-project-sections';
     tabs.setAttribute('role', 'tablist');
-    tabs.setAttribute('aria-label', 'Child map editing sections');
+    tabs.setAttribute('aria-label', 'Working map editing sections');
     const fields = {
       map: ['.regional-project-tools', 'region-route-actions', 'region-sculpt-actions', 'region-project-view', 'region-project-art-direction', '.regional-refine'],
       notes: ['region-project-description', 'region-project-notes'],
@@ -909,8 +909,8 @@ function composeProjectSections() {
     editor.appendChild(actions);
     const head = document.querySelector('.regional-project-controls .side-head');
     if (head) {
-      head.querySelector('h2').textContent = 'Child maps';
-      head.querySelector('p').textContent = 'Saved regional maps, anchored to this world.';
+      head.querySelector('h2').textContent = 'Working maps';
+      head.querySelector('p').textContent = 'Saved working maps, anchored to this world.';
     }
     selectProjectSection('map');
   }
@@ -950,7 +950,7 @@ function renderProjectConnections(project, force = false) {
   const nested = project ? projects.filter(row => row.parent_project_id === project.id) : [];
   children.innerHTML = nested.length ? nested.map(row => `<button type="button" class="btn btn-ghost btn-sm" data-open-child-map="${escapeHtml(row.id)}">${escapeHtml(row.title)}<span>${formatKm(row.radius_km)} radius</span></button>`).join('')
     : '<p class="side-note">Smaller maps created with County lens appear here. All saved maps remain available in the directory above.</p>';
-  if (!project) { sceneReadEpoch += 1; sceneContextKey = ''; scenes.textContent = 'Choose a child map first.'; return; }
+  if (!project) { sceneReadEpoch += 1; sceneContextKey = ''; scenes.textContent = 'Choose a working map first.'; return; }
   if (document.getElementById('region-project-section-connections')?.getAttribute('aria-selected') !== 'true') return;
   const worldId = state.activeWorldId, projectId = project.id;
   const importMap = document.getElementById('region-project-import-map');
@@ -991,7 +991,7 @@ function renderProjectLibrary(project) {
   const link = (row, current = false) => `<button type="button" class="btn btn-ghost btn-sm" data-open-child-map="${escapeHtml(row.id)}"${current ? ' aria-current="page"' : ''}>${escapeHtml(row.title)}</button>`;
   list.innerHTML = projects.length ? projectTree(projects).map(({project: row, depth, orphan}) =>
     `<div class="regional-project-library-row" style="--map-depth:${Math.min(depth, 4)}">${link(row, row.id === project?.id)}<span>${formatKm(row.radius_km)} radius${orphan ? ' · Parent map unavailable' : ''}</span></div>`).join('')
-    : '<p class="side-note">No child maps saved in this world yet. Choose a region on the World map to create one.</p>';
+    : '<p class="side-note">No working maps saved in this world yet. Choose a region on the World map to create one.</p>';
   const ancestors = [], seen = new Set(project ? [project.id] : []);
   let parent = projects.find(row => row.id === project?.parent_project_id);
   while (parent && !seen.has(parent.id)) {
@@ -999,7 +999,7 @@ function renderProjectLibrary(project) {
     parent = projects.find(row => row.id === parent.parent_project_id);
   }
   document.getElementById('region-project-breadcrumbs').innerHTML = '<button type="button" class="btn btn-ghost btn-sm" data-child-map-world data-i18n="World">World</button>'
-    + ancestors.map(row => link(row)).join('') + (project ? link(project, true) : '<span>Child maps</span>');
+    + ancestors.map(row => link(row)).join('') + (project ? link(project, true) : '<span>Working maps</span>');
 }
 
 function renderRegionalProjectStudio() {
@@ -1011,7 +1011,7 @@ function renderRegionalProjectStudio() {
   const el = regionalProjectElements();
   const project = activeRegionalProject();
   if (!project) {
-    el.select.innerHTML = '<option value="" data-i18n="Create one from a regional lens">Create one from a regional lens</option>';
+    el.select.innerHTML = '<option value="" data-i18n="Create one from a close-up">Create one from a close-up</option>';
     el.editor?.classList.add('hidden');
     el.heading.textContent = 'No regional project selected';
     el.subtitle.textContent = 'Coordinates and feature identities remain anchored to the parent world.';
@@ -1020,7 +1020,7 @@ function renderRegionalProjectStudio() {
     renderRegionalProjectLedger(null);
     renderRegionalHotspotList(null);
     renderBackButton(null);
-    setRegionalProjectStatus('Choose a regional lens in World, then open it as a child map.');
+    setRegionalProjectStatus('Choose a close-up in World, then open it as a working map.');
     updateRegionalRouteDraftControls();
     return;
   }
@@ -1069,13 +1069,13 @@ async function createRegionalProjectFromLens() {
   const region = state.activeRegion, worldId = state.activeWorldId;
   if (!region?.center || !worldId || state.pendingRegion) return;
   const title = await requestTextInput({
-    title: 'Create regional child map',
+    title: 'Create working map',
     description: 'The child keeps this lens scale, parent feature IDs and world coordinates, while gaining its own notes, pins and routes.',
-    initial: region.title || 'Child map', confirmLabel: 'Create child map',
+    initial: region.title || 'Working map', confirmLabel: 'Create working map',
   });
   if (!title) return;
   if (state.activeWorldId !== worldId || state.activeRegion !== region || state.pendingRegion) {
-    setRegionalProjectStatus('The regional lens changed. Review its location and create the child map again.', true); return;
+    setRegionalProjectStatus('The close-up changed. Review its location and create the working map again.', true); return;
   }
   try {
     await regionalProjectCommand({
@@ -1086,7 +1086,7 @@ async function createRegionalProjectFromLens() {
     }, { busy: { control: document.getElementById('btn-promote-region-project'), working: 'Creating…' } });
     setRegionalProjectTool('inspect');
     switchTab('region-project');
-    setRegionalProjectStatus('Child map created from the committed parent world.');
+    setRegionalProjectStatus('Working map created from the committed parent world.');
     // A county-sized child map is a handful of the world's cells until it
     // is refined, so it is refined straight away, as finely as it fits.
     if (Number(region.radius_km) <= COUNTY_AUTO_REFINE_KM) await refineRegionalProject('auto');
@@ -1100,9 +1100,9 @@ async function createRegionalProjectAt({ lat, lon, radiusKm } = {}) {
   const worldId = state.activeWorldId;
   if (!worldId || state.pendingRegion || ![lat, lon, radiusKm].every(Number.isFinite)) return null;
   const title = await requestTextInput({
-    title: 'Create regional child map',
+    title: 'Create working map',
     description: 'The child keeps this lens scale, parent feature IDs and world coordinates, while gaining its own notes, pins and routes.',
-    initial: 'Child map', confirmLabel: 'Create child map',
+    initial: 'Working map', confirmLabel: 'Create working map',
   });
   if (!title || state.activeWorldId !== worldId) return null;
   try {
@@ -1111,7 +1111,7 @@ async function createRegionalProjectAt({ lat, lon, radiusKm } = {}) {
     }, { busy: { control: document.getElementById('btn-sculpt-refine-here'), working: 'Creating…' } });
     setRegionalProjectTool('inspect');
     switchTab('region-project');
-    setRegionalProjectStatus('Child map created from the committed parent world.');
+    setRegionalProjectStatus('Working map created from the committed parent world.');
     await refineRegionalProject('auto');
     return activeRegionalProject();
   } catch (error) {
@@ -1182,11 +1182,11 @@ async function openRegionChildMap(regionId, name = '', control = null) {
   if (!regionId || !state.activeWorldId) return null;
   try {
     const result = await regionalProjectCommand({ action: 'open_region', region_id: regionId },
-      { busy: { control, working: 'Opening…', notice: `Framing a child map of ${name || 'the region'}…` } });
+      { busy: { control, working: 'Opening…', notice: `Framing a working map of ${name || 'the region'}…` } });
     setRegionalProjectTool('inspect');
     switchTab('region-project');
     const project = activeRegionalProject();
-    setRegionalProjectStatus(`${project?.title || name}: a child map framed on its ground, its borders drawn in.`);
+    setRegionalProjectStatus(`${project?.title || name}: a working map framed on its ground, its borders drawn in.`);
     return result;
   } catch (error) {
     setRegionalProjectStatus(error.message, true);
@@ -1206,7 +1206,7 @@ async function saveRegionalProject() {
     }}, { busy: { control: el.save, working: 'Saving…' } });
     clearRegionalProjectDraft(project);
     renderRegionalProjectStudio();
-    setRegionalProjectStatus('Regional child map saved.');
+    setRegionalProjectStatus('Working map saved.');
   } catch (error) { setRegionalProjectStatus(error.message, true); }
 }
 
@@ -1233,7 +1233,7 @@ async function finishRegionalRoute() {
 async function editRegionalPin(pin, control = null) {
   const project = activeRegionalProject();
   const title = await requestTextInput({
-    title: 'Edit local pin', description: 'Rename this child-map location.',
+    title: 'Edit local pin', description: 'Rename this working-map location.',
     initial: pin.title, confirmLabel: 'Continue',
   });
   if (!title) return;
@@ -1290,7 +1290,7 @@ function setupRegionalProjects() {
     try {
       await regionalProjectCommand({ action: 'clear_refinement', project_id: project.id },
         { busy: { control: el.refineClear, working: 'Clearing…' } });
-      setRegionalProjectStatus('This child map is drawn from the world’s own cells again.');
+      setRegionalProjectStatus('This working map is drawn from the world’s own cells again.');
     } catch (error) { setRegionalProjectStatus(error.message, true); }
   });
   listen(el.sculptUndo, 'click', () => sendRegionalSculpt({ action: 'undo_sculpt' }, el.sculptUndo));
@@ -1298,7 +1298,7 @@ function setupRegionalProjects() {
     const project = activeRegionalProject();
     const count = project?.refined_edits?.length || 0;
     if (!count || !await requestConfirmation({
-      eyebrow: 'Child map',
+      eyebrow: 'Working map',
       title: `Clear the ${count} sculpted stroke${count === 1 ? '' : 's'}?`,
       description: 'The refined ground goes back to what the refinement makes of the world. The world is not changed.',
       confirmLabel: 'Clear sculpting',
@@ -1323,9 +1323,9 @@ function setupRegionalProjects() {
     const project = activeRegionalProject();
     if (!project) return;
     if (!await requestConfirmation({
-      title: `Delete the “${project.title}” regional child map?`,
-      description: 'The parent world is not changed. Hotspots drawn on this map go with it. Any maps nested inside it stay saved and can be opened from Child maps.',
-      confirmLabel: 'Delete child map',
+      title: `Delete the “${project.title}” working map?`,
+      description: 'The parent world is not changed. Hotspots drawn on this map go with it. Any maps nested inside it stay saved and can be opened from Working maps.',
+      confirmLabel: 'Delete working map',
     })) return;
     try {
       await regionalProjectCommand({ action: 'delete', project_id: project.id },
@@ -1418,7 +1418,7 @@ function setupRegionalProjects() {
     }
     if (state.activeRegionalProjectTool === 'pin') {
       const title = await requestTextInput({
-        title: 'Add local pin', description: 'Name this place in the regional child map.',
+        title: 'Add local pin', description: 'Name this place in the working map.',
         initial: 'New place', confirmLabel: 'Add pin',
       });
       if (!title) return;
@@ -1512,7 +1512,7 @@ function setupRegionalProjects() {
       picker.className = 'pin-style-form';
       picker.innerHTML = icons.pickerMarkup('regional-pin-icon', pin.icon || '', pin.colour || '');
       if (!await requestConfirmation({
-        eyebrow: 'Child map', title: t('Pin symbol for {name}', { name: pin.title }),
+        eyebrow: 'Working map', title: t('Pin symbol for {name}', { name: pin.title }),
         description: t('The symbol and colour this pin is drawn with on the map.'),
         confirmLabel: 'Save pin', content: picker, wide: true,
       })) return;
@@ -1524,9 +1524,9 @@ function setupRegionalProjects() {
     if (remove && project) {
       const pin = project.pins?.find(row => row.id === remove.dataset.regionalDeletePin);
       if (!await requestConfirmation({
-        eyebrow: 'Child map',
+        eyebrow: 'Working map',
         title: `Delete the pin${pin?.title ? ` “${pin.title}”` : ''}?`,
-        description: 'It leaves this child map.',
+        description: 'It leaves this working map.',
         confirmLabel: 'Delete pin',
       })) return;
       await regionalProjectCommand({ action: 'delete_pin', project_id: project.id, pin_id: remove.dataset.regionalDeletePin },
@@ -1544,9 +1544,9 @@ function setupRegionalProjects() {
     if (remove && project) {
       const route = project.routes?.find(row => row.id === remove.dataset.regionalDeleteRoute);
       if (!await requestConfirmation({
-        eyebrow: 'Child map',
+        eyebrow: 'Working map',
         title: `Delete the route${route?.title ? ` “${route.title}”` : ''}?`,
-        description: 'It leaves this child map.',
+        description: 'It leaves this working map.',
         confirmLabel: 'Delete route',
       })) return;
       await regionalProjectCommand({ action: 'delete_route', project_id: project.id, route_id: remove.dataset.regionalDeleteRoute },

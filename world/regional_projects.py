@@ -451,7 +451,7 @@ def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str
                     from .regional_inheritance import status
                     inheritance = status(world_dir, project)
                     raise ValueError(inheritance["message"] if inheritance and not inheritance["ready"]
-                                     else "This child map is too large to refine. Choose a smaller radius.")
+                                     else "This working map is too large to refine. Choose a smaller radius.")
                 asked = options[-1]["factor"]
             try:
                 factor = int(asked)
@@ -464,11 +464,11 @@ def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str
             from .regional_sculpt import MAX_EDITS, normalise_edit
             record = project.get("refinement")
             if not record or not is_fresh(world_dir, project):
-                raise ValueError("Refine this child map first: sculpting shapes its refined ground")
+                raise ValueError("Refine this working map first: sculpting shapes its refined ground")
             edits = list(base_edits)
             if action == "sculpt":
                 if len(edits) >= MAX_EDITS:
-                    raise ValueError(f"A child map keeps at most {MAX_EDITS} sculpting strokes")
+                    raise ValueError(f"A working map keeps at most {MAX_EDITS} sculpting strokes")
                 edits.append(normalise_edit(command.get("edit")))
             elif action == "undo_sculpt":
                 edits = edits[:-1]
@@ -487,7 +487,7 @@ def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str
             if (list(current["bounds"]) != base_bounds
                     or list(current.get("refined_edits") or []) != base_edits
                     or current.get("parent_project_id") != project.get("parent_project_id")):
-                raise ValueError("This child map was changed while it was being "
+                raise ValueError("This working map was changed while it was being "
                                  "refined; refine it again")
             from world.regional_refinement import parent_stamp, overlay_stamp
             from .regional_inheritance import parent_fingerprint
@@ -498,7 +498,7 @@ def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str
                     or (refinement.get("source_project_id") and
                         (parent is None or not is_fresh(world_dir, parent)
                          or parent_fingerprint(parent) != refinement["source_fingerprint"]))):
-                raise ValueError("The parent changed while this child map was being refined. Refine again.")
+                raise ValueError("The parent changed while this working map was being refined. Refine again.")
             current["refinement"] = refinement
             if action != "refine":
                 current["refined_edits"] = project["refined_edits"]

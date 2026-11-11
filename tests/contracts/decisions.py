@@ -1059,6 +1059,42 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "Delta V5 (design audit): the button carries the Sculptor's own "
         "header name. Since the tester round it is the dock button itself "
         "(no second Sculpt tile in the Tools menu)."),
+    "btn-region-lens": (
+        "Regional lens", "Close-up",
+        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
+    "btn-saved-child-maps": (
+        "Child maps", "Working maps",
+        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
+    "btn-promote-region-project": (
+        "Open as child map", "Open as working map",
+        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
+    "region-project-save": (
+        "Save child map", "Save working map",
+        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
+    "region-project-delete": (
+        "Delete child map", "Delete working map",
+        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
+    "btn-map-hd": (
+        "HD region", "Detail preview",
+        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
+    "map-refine-region": (
+        "Add terrain detail", "Detail preview",
+        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
+    "btn-atlas-rectangle": (
+        "Atlas rectangle", "Atlas plate frame",
+        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
+    "world-canvas-hd": (
+        "HD region", "Sculpt finer",
+        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
+    "create-segment:region": (
+        "A region", "Region world",
+        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
+    "data-create-choice:region": (
+        "A region of my own", "A region as its own world",
+        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
+    "tab:region-project": (
+        "Regional project", "Working maps",
+        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
     "sculpt-tool:weather": (
         "Weather", "Wear",
         "Delta V16 fresh-eyes walkthrough: the Sculptor's weathering brush "

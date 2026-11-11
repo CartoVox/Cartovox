@@ -596,7 +596,7 @@ def test_every_hex_output_of_a_refined_child_map_has_the_rivers_its_picture_draw
     assert flagged(table) == flagged(saved["hexes"]) == drawn
     assert drawing.count('stroke="#2f6fa3"') == len(drawn)
     assert saved["child_map"] == "North shore" and saved["read_from"] == "refined child map"
-    assert "child map's refinement" in note and "North shore" in note
+    assert "working map's refinement" in note and "North shore" in note
     # Terrain and lakes agree with the picture too: the refinement's lake,
     # not the world's square one.
     kinds = {cell["hex"]: cell["kind"] for cell in read.sheet["hexes"]}
@@ -622,7 +622,7 @@ def test_the_sheet_route_reads_a_child_map(world, monkeypatch):
             return bundle.read("README.txt").decode()
 
     plain = note({})
-    assert "Child map" not in plain and "read from the saved world" in plain
+    assert "Working map" not in plain and "read from the saved world" in plain
     project = {"id": "north", "title": "North shore", "pins": [], "refinement": {"settlements": {}}}
     _child(monkeypatch, project, _refinement())
     assert "North shore" in note({"project": ["north"]}) and "refinement" in note({"project": ["north"]})
@@ -631,7 +631,7 @@ def test_the_sheet_route_reads_a_child_map(world, monkeypatch):
     monkeypatch.undo()
     gone = dispatch_world_export_route("/api/worlds/child_sheet/export/hexcrawl",
                                        query={**query, "project": ["gone"]}, worlds_root=str(world))
-    assert isinstance(gone, JsonResponse) and gone.status == 400 and "child map" in gone.body["error"]
+    assert isinstance(gone, JsonResponse) and gone.status == 400 and "working map" in gone.body["error"]
 
 
 def test_an_unrefined_child_map_reads_the_worlds_ground_as_before(world, monkeypatch):
@@ -736,7 +736,7 @@ def test_the_route_reads_a_child_map_and_its_pin_toggles(world, monkeypatch):
     assert "pins" not in stored({"pins": ["0"]})
     gone = dispatch_world_export_route("/api/worlds/world_pins/export/hexcrawl",
                                        query={**query, "project": ["gone"]}, worlds_root=str(world))
-    assert isinstance(gone, JsonResponse) and gone.status == 400 and "child map" in gone.body["error"]
+    assert isinstance(gone, JsonResponse) and gone.status == 400 and "working map" in gone.body["error"]
     project = {"id": "north", "title": "North shore", "pins": [], "refinement": {"settlements": {}}}
     _child(monkeypatch, project, _refinement())
     meta = stored({"project": ["north"]})

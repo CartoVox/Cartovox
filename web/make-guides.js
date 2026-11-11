@@ -8,9 +8,9 @@
   'use strict';
   const t = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values) ?? key;
   const REGION_STEPS = [
-    {title:'Find your patch of ground', text:'Pick a centre on the world map. Set the lens radius, then choose Open as child map.', action:'region-pick', label:'Choose on the map'},
-    {title:'Give the adventure a shape', text:'Keep local pins, routes and notes in a child map. Refine or sculpt its ground, then save.', action:'region-edit', label:'Open child maps'},
-    {title:'Bring it to the table', text:'Make an illustrated hex map, or choose a saved child-map reference for a VTT bundle. Review the region and scale before downloading.', action:'region-export', label:'Prepare a play map'},
+    {title:'Find your patch of ground', text:'Pick a centre on the world map. Set the lens radius, then choose Open as working map.', action:'region-pick', label:'Choose on the map'},
+    {title:'Give the adventure a shape', text:'Keep local pins, routes and notes in a working map. Refine or sculpt its ground, then save.', action:'region-edit', label:'Open working maps'},
+    {title:'Bring it to the table', text:'Make an illustrated hex map, or choose a saved working-map reference for a VTT bundle. Review the region and scale before downloading.', action:'region-export', label:'Prepare a play map'},
   ];
   /* For the table was one route, a playable region, so a town, a furnished
      room or tonight's session had no way in from Make (hands-on report,

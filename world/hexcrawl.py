@@ -498,14 +498,14 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
             f"Hexes are laid on the map's sheet at {sheet['middle_latitude']:.1f}° latitude, where they are the stated "
             "size; north and south of it they are slightly wider or narrower on the ground.\n")
     if sheet.get("read_from") == "refined child map":
-        note += (f"Child map: {sheet['child_map'] or 'untitled'}. Terrain is each hex's commonest biome in the "
-                 "child map's refinement; land share, heights, lakes, coast, realm and settlements are read from "
+        note += (f"Working map: {sheet['child_map'] or 'untitled'}. Terrain is each hex's commonest biome in the "
+                 "working map's refinement; land share, heights, lakes, coast, realm and settlements are read from "
                  "its refined cells, and a hex has a river where its illustrated hex map draws one (the "
                  "refinement's largest channels: a brook that starts and ends inside one hex is left out). "
                  "Nothing was simulated.\n")
     else:
         if "child_map" in sheet:
-            note += (f"Child map: {sheet['child_map'] or 'untitled'}. It is not refined, so its hexes are read "
+            note += (f"Working map: {sheet['child_map'] or 'untitled'}. It is not refined, so its hexes are read "
                      "from the world's cells, as its map draws them.\n")
         note += ("Terrain is each hex's commonest biome; land share, heights, lakes, coast, realm and "
                  "settlements are read from the saved world. River flags mark the selected world river graph "

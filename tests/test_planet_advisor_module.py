@@ -96,7 +96,7 @@ def test_the_advisor_is_placed_in_the_world_surface_and_managed_as_a_panel():
     assert "'btn-planet-advisor': 'planet-advisor-panel'" in shell
     palette = (WEB / "atlas-command.js").read_text(encoding="utf-8")
     assert "['btn-planet-advisor', 'Planet Advisor', 'a']" in palette
-    assert "['btn-map-hd', 'HD region', 'd']" in palette
+    assert "['btn-map-hd', 'Detail preview', 'd'," in palette
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")

@@ -50,6 +50,15 @@
         'btn-planet-advisor'] },
       { title: 'Artwork', ids: ['btn-open-render', 'btn-add-hotspot'] },
     ].map(group => Object.freeze({ ...group, ids: Object.freeze(group.ids) })));
+    /* The closer maps read alike by name, so each says in a line under its
+       tile what sets it apart (fresh-eyes walkthrough, Delta V16); the tip
+       says it at length. Detail preview, the fifth, is a map aid. */
+    const TOOL_NOTES = Object.freeze({
+      'btn-continents': 'Finer maps simulated again and kept with the world',
+      'btn-region-lens': 'A quick look at one area; nothing is kept',
+      'btn-atlas-rectangle': 'Illustrated Atlas plates of an area; no new terrain',
+      'btn-saved-child-maps': 'Your notes, pins and routes on one area, to refine and sculpt',
+    });
     // Membership is explicit: inserting a command cannot shift later tools
     // under another task's heading. The flat adoption list has the same owner.
     const ACTIONS = Object.freeze({
@@ -652,6 +661,14 @@
             control.classList.add('world-task-action');
             section.appendChild(control);
             restoreFocusToTools(control);
+            const note = TOOL_NOTES[control.id];
+            if (note) {
+              // The tile's own tip already says it to a screen reader.
+              const line = element('p', 'world-task-note', t(note));
+              line.dataset.i18n = note;
+              line.setAttribute('aria-hidden', 'true');
+              section.appendChild(line);
+            }
           }
         });
         listen(toolList, 'click', handleActionChoice, true);
@@ -909,9 +926,12 @@
         const children = element('button', 'hud-action');
         children.id = 'btn-saved-child-maps';
         children.type = 'button';
-        children.setAttribute('aria-label', 'Child maps');
-        children.title = 'Open saved child maps of this world';
-        children.append(element('span', '', 'Child maps'));
+        children.setAttribute('aria-label', 'Working maps');
+        children.title = 'Your own map of one area for notes, pins and routes, to refine and sculpt; the world is unchanged';
+        children.dataset.i18nAttrs = 'aria-label title';
+        const childrenLabel = element('span', '', 'Working maps');
+        childrenLabel.dataset.i18n = 'Working maps';
+        children.append(childrenLabel);
         listen(children, 'click', async () => {
           hideToolsMenu();
           await win.switchTab?.('region-project', {refresh: true});
@@ -1009,7 +1029,7 @@
     }
 
     return {
-      create, TASKS, ACTIONS, PANEL_TASK, PRIMARY_PANELS, TOOL_GROUPS,
+      create, TASKS, ACTIONS, PANEL_TASK, PRIMARY_PANELS, TOOL_GROUPS, TOOL_NOTES,
       TOOL_SCOPES, SCOPE_NAMES, scopeState, sculptScopeState, drawingScopeState,
     };
   }));

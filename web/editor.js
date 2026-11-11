@@ -5311,7 +5311,7 @@ class MapEditor {
     const placed = Number.isFinite(measure.lat) && Number.isFinite(measure.lon);
     return {
       blob, text,
-      advice: editorText('For finer work, refine a child map here and sculpt it there.'),
+      advice: editorText('For finer work, refine a working map here and sculpt it there.'),
       // A child map a few times the shape's width, never under a county.
       place: placed ? { lat: measure.lat, lon: measure.lon,
         radiusKm: Math.min(5000, Math.max(250, measure.acrossKm * 1.5)) } : null,

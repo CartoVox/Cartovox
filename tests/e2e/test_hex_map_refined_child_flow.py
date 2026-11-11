@@ -51,7 +51,7 @@ def test_a_refined_child_maps_sheet_picture_and_vtt_notes_read_its_refinement(at
         sheet = json.loads(bundle.read('hexes.json'))
         note = bundle.read('README.txt').decode()
     assert sheet['child_map'] == 'Western reach' and sheet['read_from'] == 'refined child map'
-    assert "child map's refinement" in note
+    assert "working map's refinement" in note
     rivers = {cell['hex'] for cell in sheet['hexes'] if cell['river']}
     assert rivers
 

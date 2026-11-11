@@ -1578,7 +1578,7 @@ def test_hd_region_refines_the_zoomed_view_and_folds_edits_back_into_the_world()
     assert result["left"] is True
     after = result["after"]
     assert [after["w"], after["h"]] == [result["whole"]["w"], result["whole"]["h"]]
-    assert after["hd"] is None and after["button"] == "HD region"
+    assert after["hd"] is None and after["button"] == "Sculpt finer"
     assert after["sum"] > result["parentSum"], "the hill raised inside the patch is in the world"
     assert after["history"] >= 1
     assert abs(result["undone"] - result["parentSum"]) < 1e-3, "undo restores the world as it was"

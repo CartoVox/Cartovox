@@ -3,7 +3,7 @@
 
    Hotspots are author data (world/world_hotspots.py). On the World map they
    show as a category of the lore overlay, so clicking one opens the lore
-   card; on a regional map (regional-projects.js) they are drawn with that
+   card; on a working map (regional-projects.js) they are drawn with that
    map's pins. This module places new ones, edits them and follows them to
    their destination. A hotspot is a pin, or an area outlined click by click
    on the map; the outline being drawn is kept in state.hotspotAreaDraft so
@@ -149,7 +149,7 @@
 
     /* The editor is drawn in the World map's place card, which already
        shares the right edge with the other map panels, or in the host a
-       regional map gives it. */
+       working map gives it. */
     function field(tag, attrs, parent) {
       const el = doc.createElement(tag);
       for (const [key, value] of Object.entries(attrs)) {
@@ -309,7 +309,7 @@
       host.replaceChildren();
       const card = field('div', { class: 'hotspot-card', 'data-hotspot': pin.id }, host);
       field('h4', { text: pin.label }, card);
-      field('p', { class: 'lore-feature-meta', text: `${pin.area ? 'Area' : 'Pin'} · ${pin.map ? 'this regional map' : 'the World map'}` }, card);
+      field('p', { class: 'lore-feature-meta', text: `${pin.area ? 'Area' : 'Pin'} · ${pin.map ? 'this working map' : 'the World map'}` }, card);
       field('p', { text: pin.note || `Opens ${describeTarget(pin.target)}.` }, card);
       if (!pin.available) field('p', { class: 'hotspot-gone', text: 'Its destination has gone. Edit the hotspot to choose another.' }, card);
       const actions = field('div', { class: 'lore-feature-actions' }, card);

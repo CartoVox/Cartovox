@@ -8,12 +8,12 @@ import numpy as np
 
 def rectangle(raw):
     if not isinstance(raw,(list,tuple)) or len(raw)!=4 or any(type(x) not in (int,float) or not math.isfinite(x) for x in raw):
-        raise ValueError('Atlas rectangle needs south, north, west and east coordinates')
+        raise ValueError('Atlas plate frame needs south, north, west and east coordinates')
     south,north,west,east=map(float,raw)
     if not -90<=south<north<=90 or not -180<=west<=180 or not -180<=east<=180 or west==east:
-        raise ValueError('Atlas rectangle must have ordered latitudes and different longitudes within the world')
+        raise ValueError('Atlas plate frame must have ordered latitudes and different longitudes within the world')
     if east<west:east+=360
-    if north-south<.1 or east-west<.1:raise ValueError('Atlas rectangle must span at least 0.1 degrees')
+    if north-south<.1 or east-west<.1:raise ValueError('Atlas plate frame must span at least 0.1 degrees')
     return [south,north,west,east]
 
 

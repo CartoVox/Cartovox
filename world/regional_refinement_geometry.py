@@ -79,7 +79,7 @@ def fit_factor(bounds, factor: int, height: int, width: int,
     if rows * cols * factor * factor > MAX_FINE_CELLS:
         over = rows * cols * factor * factor / MAX_FINE_CELLS
         raise ValueError(
-            f"This child map is too large to refine: even at {factor}x it would "
+            f"This working map is too large to refine: even at {factor}x it would "
             f"hold {over:.1f} times the {MAX_FINE_CELLS:,} fine cells a refinement "
             f"may. Make it smaller (a smaller radius) and refine it again.")
     return factor
@@ -100,9 +100,9 @@ def _window(bounds, height: int, width: int, factor: int,
     col0 = int(math.floor((west + 180.0) / dlon)) - margin
     col1 = int(math.ceil((east + 180.0) / dlon)) + margin
     if row1 - row0 < 3 or col1 - col0 < 3:
-        raise ValueError("This child map is too small to refine")
+        raise ValueError("This working map is too small to refine")
     if col1 - col0 > width:
-        raise ValueError("This child map is wider than the world")
+        raise ValueError("This working map is wider than the world")
     # The parent cells whose centres lie inside the child map: what is
     # measured. A lens smaller than a cell measures the cell under its centre.
     centres_lat = 90.0 - (np.arange(row0, row1) + 0.5) * dlat

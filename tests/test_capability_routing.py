@@ -117,7 +117,7 @@ def test_the_three_regional_concepts_are_distinguished_where_chosen():
     assert "not a saved place" in lens
 
     project = tasks["regional_project"]["summary"]
-    assert "child map" in project
+    assert "working map" in project
     assert "Yours to annotate" in project
 
     lands = tasks["lands_gazetteer"]["summary"]
@@ -138,22 +138,23 @@ def test_the_lens_control_states_what_it_is_not():
     """At the control, where the choice is made, rather than above the map."""
     start = INDEX.index('id="btn-region-lens"')
     block = INDEX[start:INDEX.index("</button>", start)]
-    assert "temporary close view" in block
-    assert "Lands gazetteer" in block
-    assert "child map" in block
+    # Delta V16: one line that sets it apart from the other closer maps.
+    assert "temporary closer look" in block
+    assert "nothing is kept" in block
 
 
-def test_the_child_map_is_called_that_everywhere_an_author_reads():
-    """It already was, on every button; only the picker said otherwise.
+def test_the_working_map_is_called_that_everywhere_an_author_reads():
+    """One name on every button and in the picker.
 
-    A name that needs a glossary entry is usually just the wrong name, and
-    "Open as child map" / "Save child map" / "Delete child map" were already
-    the right one.
+    A name that needs a glossary entry is usually just the wrong name. The
+    child map became the working map in Delta V16, so it is no longer
+    mistaken for a region map.
     """
     live = re.sub(r"<!--.*?-->", "", INDEX, flags=re.S)
     assert "Regional project" not in live
     assert "Regional Project" not in live
-    for label in ("Open as child map", "Save child map", "Delete child map"):
+    assert "child map" not in live.lower()
+    for label in ("Open as working map", "Save working map", "Delete working map"):
         assert label in live
 
 

@@ -244,7 +244,7 @@ def lens_summary(world_dir: str, lat: float, lon: float,
         mask = angular <= radius_km / planet_radius
         land_mask = mask & land
         if not mask.any():
-            raise ValueError("regional lens does not intersect the saved grid")
+            raise ValueError("The close-up does not intersect the saved grid")
 
         def values(key: str, *, on_land: bool = True):
             if key not in saved.files:
@@ -301,7 +301,7 @@ def lens_summary(world_dir: str, lat: float, lon: float,
         if distance <= radius_km * 1.08:
             nearby.append({**feature, "distance_km": round(distance)})
     nearby.sort(key=lambda row: (row["distance_km"], row["name"]))
-    title = realm_name or biome_name or "Regional lens"
+    title = realm_name or biome_name or "Close-up"
     return {
         "schema_version": REGION_SCHEMA_VERSION,
         "title": title,

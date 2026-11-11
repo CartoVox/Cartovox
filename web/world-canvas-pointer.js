@@ -88,7 +88,7 @@
           return;
         }
         if (state.hd && ['realm', 'road', 'city', 'region'].includes(state.tool)) {
-          actions.notice('Fold the HD region back first: borders, cities, roads and cover regions are drawn on the whole world.');
+          actions.notice('Fold the finer patch back first: borders, cities, roads and cover regions are drawn on the whole world.');
           return;
         }
         const editable = actions.editableSelection();

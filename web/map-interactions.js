@@ -808,7 +808,7 @@
         }
         if (state.regionLensArmed) {
           elements.mapMouseCoords.textContent =
-            'Choose the centre of the regional lens';
+            'Choose the centre of the close-up';
           return;
         }
         if (!currentMapIsInspectable()) {

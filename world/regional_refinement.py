@@ -418,12 +418,12 @@ def refine_project(world_dir: str, project: Mapping[str, Any],
                           "edits_digest": digest(edits),
                           "source_fingerprint": result.get("source_fingerprint", "")})
     if stamp != parent_stamp(world_dir) or overlay_inputs != overlay_stamp(world_dir):
-        raise ValueError("The world changed while this child map was being refined. Refine it again.")
+        raise ValueError("The world changed while this working map was being refined. Refine it again.")
     if result.get("source_project_id"):
         from .regional_inheritance import parent_fingerprint, projects_by_id
         parent = projects_by_id(world_dir).get(result["source_project_id"])
         if parent is None or not is_fresh(world_dir, parent) or parent_fingerprint(parent) != result["source_fingerprint"]:
-            raise ValueError("The parent changed while this child map was being refined. Refine it again.")
+            raise ValueError("The parent changed while this working map was being refined. Refine it again.")
     folder = refinement_dir(world_dir, project["id"], inputs)
     # Sheets and city plans are drawn the first time each is asked for
     # (refined_sheet, refined_city_plan): most child maps are only ever
@@ -574,7 +574,7 @@ def _cached_arrays(world_dir: str, project: Mapping[str, Any], *, _require_paren
 
     folder = refinement_dir(world_dir, project["id"], project["refinement"].get("input_digest", ""))
     if not is_fresh(world_dir, project):
-        raise ValueError("This child map's inherited ground is stale. Refine its ancestry first.")
+        raise ValueError("This working map's inherited ground is stale. Refine its ancestry first.")
     try:
         data = _load_arrays(folder)
     except (OSError, ValueError, EOFError):

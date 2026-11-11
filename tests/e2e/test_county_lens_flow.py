@@ -97,9 +97,9 @@ def test_a_county_lens_opens_from_the_world_and_a_town_from_it(atlas_page, tmp_p
 
     # Kept as a child map, it is refined at once, as finely as it fits.
     page.locator("#btn-promote-region-project").click()
-    dialog = page.get_by_role("dialog", name="Create regional child map")
+    dialog = page.get_by_role("dialog", name="Create working map")
     dialog.get_by_role("textbox").fill("Westhaven county")
-    dialog.get_by_role("button", name="Create child map", exact=True).click()
+    dialog.get_by_role("button", name="Create working map", exact=True).click()
     page.locator("#region-project-heading").get_by_text("Westhaven county", exact=True).wait_for()
     expect(page.locator("#region-project-refine-note")).to_contain_text("16× finer", timeout=90_000)
     project = json.loads((world / "regional_projects.json").read_text())["projects"][-1]

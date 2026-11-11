@@ -43,9 +43,9 @@ def test_a_region_is_refined_into_its_child_map(atlas_page, tmp_path):
     assert abs(centre["lon"] + 40) < 8 and abs(centre["lat"]) < 8, centre
     page.wait_for_function('!document.querySelector("#btn-promote-region-project").disabled')
     page.locator("#btn-promote-region-project").click()
-    dialog = page.get_by_role("dialog", name="Create regional child map")
+    dialog = page.get_by_role("dialog", name="Create working map")
     dialog.get_by_role("textbox").fill("Refined reach")
-    dialog.get_by_role("button", name="Create child map", exact=True).click()
+    dialog.get_by_role("button", name="Create working map", exact=True).click()
     page.locator("#region-project-heading").get_by_text("Refined reach", exact=True).wait_for()
     image = page.locator("#region-project-image")
     expect(page.locator("#region-project-refine-note")).to_contain_text("world’s own cells")

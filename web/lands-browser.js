@@ -310,7 +310,7 @@
         const actions = createLandElement('div', 'land-detail-actions');
         [
           ['land-show-map', 'Show on natural-regions map'],
-          ['land-open-lens', 'Open Regional Lens here'],
+          ['land-open-lens', 'Open a close-up here'],
         ].forEach(([action, label]) => {
           const button = createLandElement('button', 'land-detail-action', label);
           button.type = 'button';

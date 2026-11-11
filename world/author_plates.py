@@ -106,7 +106,7 @@ def region_plates(grid, cfg, land, regions: Sequence[Mapping[str, Any]],
             # The child map's own window, over the date line if it runs over it.
             window = _window_from_km(grid, float(centre["lat"]), float(centre["lon"]),
                                      2.0 * float(region["radius_km"]), wrap=True)
-            why = f"your child map {region['title']}, framed on its own window"
+            why = f"your working map {region['title']}, framed on its own window"
         index = len(plates) + 1
         plate = {
             "kind": "region",
@@ -139,12 +139,12 @@ def plan(plates: Sequence[Mapping[str, Any]], grid, cfg, land, world_dir: str,
     mine = region_plates(grid, cfg, land, regions, outline=outline)
     if not mine:
         return plates, ("plates follow your regions, but this world has no drawn "
-                        "borders or child maps yet, so the regional plates follow "
+                        "borders or working maps yet, so the regional plates follow "
                         "its hearths")
     kept = [plate for plate in plates if plate.get("kind") != "region"]
     realms = sum(1 for plate in mine if plate["author_region"] == "realm")
     maps = len(mine) - realms
     parts = [f"{realms} realm{'' if realms == 1 else 's'}" if realms else "",
-             f"{maps} child map{'' if maps == 1 else 's'}" if maps else ""]
+             f"{maps} working map{'' if maps == 1 else 's'}" if maps else ""]
     return kept + mine, ("regional plates follow your regions: "
                          + " and ".join(part for part in parts if part))

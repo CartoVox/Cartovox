@@ -93,7 +93,7 @@ def get_region_image(_world_id: str, world_dir: str, query: Query,
                 from world.regional_refinement import refined_city_plan
                 body = refined_city_plan(world_dir, project, city_plan) if project is not None else None
                 if body is None:
-                    return JsonResponse(error_body(Text("This child map has no refined plan of that town")), 404)
+                    return JsonResponse(error_body(Text("This working map has no refined plan of that town")), 404)
                 return BinaryResponse(body, "image/png", body_etag=True)
             body = refined_sheet(world_dir, project, str(query_value(query, "view", "relief"))) \
                 if project is not None else None

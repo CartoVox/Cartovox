@@ -747,9 +747,9 @@
                  data-region-shape="region" aria-labelledby="create-region-title">
           <header class="create-region-head">
             <div class="create-region-intro">
-              <span class="eyebrow region-only" data-i18n="A region">A region</span>
+              <span class="eyebrow region-only" data-i18n="Region world">Region world</span>
               <span class="eyebrow disc-only" data-i18n="A disc world">A disc world</span>
-              <h1 id="create-region-title" tabindex="-1"><span class="region-only" data-i18n="A region of your own">A region of your own</span><span class="disc-only" data-i18n="A world that is a disc">A world that is a disc</span></h1>
+              <h1 id="create-region-title" tabindex="-1"><span class="region-only" data-i18n="A region as its own world">A region as its own world</span><span class="disc-only" data-i18n="A world that is a disc">A world that is a disc</span></h1>
               <p class="region-only" data-i18n="A county, a kingdom or a continent, simulated and drawn at the detail you choose. CartoVox builds a planet to match your choices and finds the places on it that fit.">A county, a kingdom or a continent, simulated and drawn at the detail you choose. CartoVox builds a planet to match your choices and finds the places on it that fit.</p>
               <p class="disc-only" data-i18n="One flat, round world with an Edge. Its climate runs in rings from the hub to the rim, and the sea falls away at the rim.">One flat, round world with an Edge. Its climate runs in rings from the hub to the rim, and the sea falls away at the rim.</p>
             </div>
@@ -2195,7 +2195,7 @@
                         <img src="assets/create/plate-continents.webp" alt="" width="300" height="150" loading="lazy"><span data-i18n="Continent plates">Continent plates</span></label>
                       <label class="create-plate"><input id="header-atlas-regions" type="checkbox" checked>
                         <img src="assets/create/plate-regions.webp" alt="" width="300" height="150" loading="lazy"><span data-i18n="Regional plates">Regional plates</span></label>
-                      <label class="create-plate" data-tip="One plate per drawn realm and kept child map, not per city"><input id="header-atlas-follow-regions" type="checkbox">
+                      <label class="create-plate" data-tip="One plate per drawn realm and kept working map, not per city"><input id="header-atlas-follow-regions" type="checkbox">
                         <img src="assets/create/plate-follow.webp" alt="" width="300" height="150" loading="lazy"><span data-i18n="Follow my regions">Follow my regions</span></label>
                     </fieldset>
                     <div class="create-atlas-finish">
@@ -3259,8 +3259,8 @@
                       <p id="sculpt-ground-limit" class="sculpt-ground-limit" role="status" hidden>
                         <span class="sculpt-ground-limit-text"></span>
                         <button type="button" id="btn-sculpt-refine-here" class="btn btn-secondary btn-sm"
-                                title="Make a child map of this spot, refined as finely as it fits, to sculpt there; the world itself is not changed"
-                                data-i18n-attrs="title"><span data-i18n="Refine a child map here">Refine a child map here</span></button>
+                                title="Make a working map of this spot, refined as finely as it fits, to sculpt there; the world itself is not changed"
+                                data-i18n-attrs="title"><span data-i18n="Refine a working map here">Refine a working map here</span></button>
                       </p>
                     </div>
                     <div class="sculpt-control-grid" id="sculpt-control-grid">
@@ -5344,13 +5344,13 @@
               <aside id="place-canon-drawer" data-panel="floating" class="place-canon-drawer hidden" aria-label="Write about this place" aria-live="polite" data-i18n-attrs="aria-label"></aside>
               <aside id="region-explorer" data-panel="floating" class="region-explorer hidden world-tool-drawer" aria-live="polite">
                 <div class="explorer-panel-head">
-                  <div><span class="eyebrow" data-i18n="Regional lens">Regional lens</span><strong id="region-title" data-i18n="Region">Region</strong></div>
+                  <div><span class="eyebrow" data-i18n="Close-up">Close-up</span><strong id="region-title" data-i18n="Region">Region</strong></div>
                   <button id="btn-close-region" class="icon-btn" type="button" data-panel-close
-                          aria-label="Close regional lens" data-i18n-attrs="aria-label">×</button>
+                          aria-label="Close the close-up" data-i18n-attrs="aria-label">×</button>
                 </div>
                 <div class="world-drawer-body">
                   <div class="region-controls">
-                    <button type="button" id="btn-move-region-lens" class="btn btn-ghost btn-sm">Move regional lens</button>
+                    <button type="button" id="btn-move-region-lens" class="btn btn-ghost btn-sm">Move the close-up</button>
                     <label><span data-i18n="Named region">Named region</span><select id="region-preset"><option value="" data-i18n="Choose on map">Choose on map</option></select></label>
                     <label><span data-i18n="Radius">Radius</span><select id="region-radius"></select></label>
                     <label><span data-i18n="Map">Map</span><select id="region-view"></select></label>
@@ -5360,7 +5360,7 @@
                   <div id="region-nearby" class="region-nearby"></div>
                   <div class="region-project-actions">
                     <button type="button" id="btn-promote-region-project"
-                            class="btn btn-primary btn-sm" data-i18n="Open as child map">Open as child map</button>
+                            class="btn btn-primary btn-sm" data-i18n="Open as working map">Open as working map</button>
                     <button type="button" id="btn-save-region-campaign"
                             class="btn btn-ghost btn-sm" data-i18n="Link to campaign">Link to campaign</button>
                   </div>
@@ -5871,12 +5871,12 @@
                         role="status" aria-live="polite"></span>
                   <!-- Finer ground over the view once its cells show as blocks (map-sharpen.js). -->
                   <label class="map-detail-control map-sharpen-control" for="map-sharpen-zoom"
-                         title="Zoomed in past the saved cells, finer ground is laid over the view by itself: a generated continent or region map's where one holds it, otherwise re-simulated like an HD region. The saved world stays unchanged." data-i18n-attrs="title">
+                         title="Zoomed in past the saved cells, finer ground is laid over the view by itself: a generated continent or region map's where one holds it, otherwise re-simulated like a detail preview. The saved world stays unchanged." data-i18n-attrs="title">
                     <input id="map-sharpen-zoom" type="checkbox" checked disabled>
                     <span data-i18n="Sharpen as I zoom">Sharpen as I zoom</span>
                   </label>
                   <button type="button" id="map-refine-region" class="text-btn" hidden
-                          title="Choose an HD region to generate finer terrain and solve its water and climate. The saved world stays unchanged." data-i18n="Add terrain detail" data-i18n-attrs="title">Add terrain detail</button>
+                          title="Draw a rectangle for a detail preview: finer terrain with its water and climate solved. The saved world stays unchanged." data-i18n="Detail preview" data-i18n-attrs="title">Detail preview</button>
                   <!-- Realm borders, division levels and settlements over this sheet (map-political-layers.js). -->
                   <div id="map-political-layers" class="map-political-layers"></div>
                 </div>
@@ -5899,11 +5899,11 @@
                           aria-pressed="false"
                           title="A spot that opens a scene, article or chapter" data-i18n="Hotspot" data-i18n-attrs="title">Hotspot</button>
                   <button id="btn-region-lens" class="hud-action" type="button"
-                          title="A temporary close view; not the Lands gazetteer, not a child map"
-                          aria-pressed="false" aria-controls="region-explorer" data-i18n="Regional lens" data-i18n-attrs="title">Regional lens</button>
+                          title="A quick, temporary closer look at one area, read from the saved world; nothing is kept"
+                          aria-pressed="false" aria-controls="region-explorer" data-i18n="Close-up" data-i18n-attrs="title">Close-up</button>
                   <button id="btn-atlas-rectangle" class="hud-action" type="button" aria-pressed="false"
-                          title="Create illustrated Atlas sheets for an area: click two opposite corners, then name and generate the region in Atlas. Esc cancels."
-                          data-i18n="Atlas rectangle" data-i18n-attrs="title">Atlas rectangle</button>
+                          title="Frames an area as illustrated Atlas plates: click two opposite corners, then name it in Atlas. No new terrain is made. Esc cancels."
+                          data-i18n="Atlas plate frame" data-i18n-attrs="title">Atlas plate frame</button>
                   <button id="btn-climate-adjust" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="climate-adjust-panel"
                           title="More or less rain and warmth over the whole planet; the terrain is kept" data-i18n="Climate" data-i18n-attrs="title">Climate</button>
@@ -5928,7 +5928,7 @@
                           title="What the sea did to the coasts, with depths and a cross-section" data-i18n="Coast Lab" data-i18n-attrs="title">Coast Lab</button>
                   <button id="btn-continents" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="continents-panel"
-                          title="Each continent, or any region you draw, as its own detailed map" data-i18n="Continents &amp; regions" data-i18n-attrs="title">Continents &amp; regions</button>
+                          title="Finer maps of a continent or any region you draw, simulated again and kept with the world" data-i18n="Continents &amp; regions" data-i18n-attrs="title">Continents &amp; regions</button>
                   <button id="btn-planet-advisor" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="planet-advisor-panel"
                           title="Could this world exist? Plates, rivers and climate cross-checked" data-i18n="Advisor" data-i18n-attrs="title">Advisor</button>
@@ -5962,8 +5962,8 @@
                           data-tip="Scrub Chronicle eras and Deep Time frames" aria-label="Time strip"
                           data-i18n="Time strip" data-i18n-attrs="aria-label">Time strip</button>
                   <button id="btn-map-hd" class="hud-action" type="button" aria-pressed="false"
-                          data-tip="Re-simulate a rectangle at up to 8× the saved grid" aria-label="HD region"
-                          data-i18n="HD region" data-i18n-attrs="aria-label">HD region</button>
+                          data-tip="Finer ground re-simulated for a rectangle you draw, up to 8×, while you look; nothing is kept" aria-label="Detail preview"
+                          data-i18n="Detail preview" data-i18n-attrs="aria-label">Detail preview</button>
                   <button id="btn-map-grid" class="hud-action" type="button" aria-pressed="false"
                           data-tip="Square graticule, hex grid in kilometres, or none" aria-label="Grid"
                           data-i18n="Grid" data-i18n-attrs="aria-label">Grid</button>
@@ -5990,12 +5990,12 @@
                  data-collapse-label="Regional map controls">
             <button type="button" id="region-project-back" class="btn btn-ghost btn-sm btn-block" data-i18n="← Back to World">← Back to World</button>
             <div class="side-head">
-              <span class="eyebrow" data-i18n="Child map">Child map</span>
+              <span class="eyebrow" data-i18n="Working map">Working map</span>
               <h2 data-i18n="Edit without losing the world">Edit without losing the world</h2>
               <p data-i18n="Local notes, pins and routes retain parent-world identities and longitude/latitude coordinates.">Local notes, pins and routes retain parent-world identities and longitude/latitude coordinates.</p>
             </div>
-            <label class="travel-field"><span data-i18n="Child map">Child map</span>
-              <select id="region-project-select"><option value="" data-i18n="Create one from a regional lens">Create one from a regional lens</option></select>
+            <label class="travel-field"><span data-i18n="Working map">Working map</span>
+              <select id="region-project-select"><option value="" data-i18n="Create one from a close-up">Create one from a close-up</option></select>
             </label>
             <div id="region-project-editor" class="hidden">
               <label class="travel-field"><span data-i18n="Title">Title</span>
@@ -6013,12 +6013,12 @@
               <section id="region-project-art-direction" aria-labelledby="region-project-art-heading">
                 <h3 id="region-project-art-heading" data-i18n="Art direction">Art direction</h3>
                 <div id="region-project-art-cards"></div>
-                <p id="region-project-art-note" class="side-note" data-i18n="Matching terrain, water and ink for your map series. Pins and routes keep their colours. Save child map to keep the choice.">Matching terrain, water and ink for your map series. Pins and routes keep their colours. Save child map to keep the choice.</p>
+                <p id="region-project-art-note" class="side-note" data-i18n="Matching terrain, water and ink for your map series. Pins and routes keep their colours. Save working map to keep the choice.">Matching terrain, water and ink for your map series. Pins and routes keep their colours. Save working map to keep the choice.</p>
               </section>
               <div class="regional-project-buttons">
-                <button type="button" id="region-project-save" class="btn btn-primary btn-block" data-i18n="Save child map">Save child map</button>
+                <button type="button" id="region-project-save" class="btn btn-primary btn-block" data-i18n="Save working map">Save working map</button>
                 <button type="button" id="region-project-refresh" class="btn btn-ghost btn-sm" data-i18n="Refresh parent links">Refresh parent links</button>
-                <button type="button" id="region-project-delete" class="btn btn-ghost btn-sm" data-i18n="Delete child map">Delete child map</button>
+                <button type="button" id="region-project-delete" class="btn btn-ghost btn-sm" data-i18n="Delete working map">Delete working map</button>
               </div>
               <div class="regional-refine" role="group" aria-label="Regional refinement" data-i18n-attrs="aria-label">
                 <label class="travel-field"><span data-i18n="Refinement">Refinement</span>
@@ -6029,7 +6029,7 @@
                   </select>
                 </label>
                 <button type="button" id="region-project-refine" class="btn btn-ghost btn-sm"
-                        title="Simulate this child map again on a finer grid, nested in the world: its terrain eroded at the finer size, its rivers routed on that ground, its rainfall, temperature and biomes downscaled, its towns placed on the refined ground. The world itself is not changed." data-i18n="Refine this region" data-i18n-attrs="title">Refine this region</button>
+                        title="Simulate this working map again on a finer grid, nested in the world: its terrain eroded at the finer size, its rivers routed on that ground, its rainfall, temperature and biomes downscaled, its towns placed on the refined ground. The world itself is not changed." data-i18n="Refine this region" data-i18n-attrs="title">Refine this region</button>
                 <button type="button" id="region-project-refine-clear" class="btn btn-ghost btn-sm hidden" data-i18n="Use the world&#x27;s cells">Use the world's cells</button>
                 <p id="region-project-refine-note" class="side-note"></p>
               </div>
@@ -6041,7 +6041,7 @@
                         title="Put a hotspot on this map that opens a scene, a Compendium article or a manuscript chapter" data-i18n="Add hotspot" data-i18n-attrs="title">Add hotspot</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="sculpt" disabled
                         title="Refine this region first: sculpting shapes its refined ground." data-i18n-attrs="title" data-i18n="Sculpt">Sculpt</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="county" disabled title="Open a refined child map larger than a county first." data-i18n-attrs="title" data-i18n="County lens">County lens</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="county" disabled title="Open a refined working map larger than a county first." data-i18n-attrs="title" data-i18n="County lens">County lens</button>
               </div>
               <div id="region-route-actions" class="regional-route-actions hidden">
                 <span id="region-route-count" data-i18n="Choose at least two points">Choose at least two points</span>
@@ -6073,7 +6073,7 @@
                 <p id="region-sculpt-note" class="side-note"></p>
               </div>
             </div>
-            <p id="region-project-status" class="side-note" role="status" data-i18n="Choose a regional lens in World, then open it as a child map.">Choose a regional lens in World, then open it as a child map.</p>
+            <p id="region-project-status" class="side-note" role="status" data-i18n="Choose a close-up in World, then open it as a working map.">Choose a close-up in World, then open it as a working map.</p>
           </aside>
 
           <div class="regional-project-stage">
@@ -6091,10 +6091,10 @@
             </header>
             <div id="region-project-map" class="regional-project-map" data-map-surface
                  data-map-label="Regional map">
-              <img id="region-project-image" alt="Editable regional child map">
+              <img id="region-project-image" alt="Editable working map">
               <svg id="region-project-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
                    role="img" aria-label="Parent features, authored pins and regional routes" data-i18n-attrs="aria-label"></svg>
-              <div id="region-project-empty" class="travel-map-empty">Create a child map from an open regional lens.</div>
+              <div id="region-project-empty" class="travel-map-empty">Create a working map from an open close-up.</div>
             </div>
             <div class="regional-project-ledger">
               <section><span class="eyebrow" data-i18n="Inherited from parent">Inherited from parent</span><div id="region-project-inherited" class="regional-project-list"></div></section>
@@ -6138,7 +6138,7 @@
                 </fieldset>
                 <label data-i18n="Regional subjects">Regional subjects<select id="atlas-generate-subject">
                   <option value="hearths" data-i18n="Suggested regions">Suggested regions</option><option value="realms" data-i18n="All realms">All realms</option>
-                  <option value="mine" data-i18n="My drawn realms and child maps">My drawn realms and child maps</option><option value="rectangle" data-i18n="Selected rectangle">Selected rectangle</option>
+                  <option value="mine" data-i18n="My drawn realms and working maps">My drawn realms and working maps</option><option value="rectangle" data-i18n="Selected rectangle">Selected rectangle</option>
                 </select></label>
                 <fieldset id="atlas-rectangle-fields" hidden disabled><legend data-i18n="Rectangle coordinates">Rectangle coordinates</legend>
                   <label data-i18n="Title">Title<input id="atlas-region-title" maxlength="120" value="Selected atlas region"></label>
@@ -8178,7 +8178,7 @@
                    so a region or a disc is not a Create-only discovery. -->
               <button type="button" class="home-start-card" data-open-tab="explorer" data-create-choice="region">
                 <svg class="icon"><use href="#i-target"/></svg>
-                <span><strong data-i18n="A region of my own">A region of my own</strong></span>
+                <span><strong data-i18n="A region as its own world">A region as its own world</strong></span>
               </button>
               <button type="button" class="home-start-card" data-open-tab="explorer" data-create-choice="disc">
                 <svg class="icon"><use href="#i-disc"/></svg>
@@ -8889,7 +8889,7 @@
           <div id="hexcrawl-vtt-source" class="atlas-pdf-fields" hidden>
             <label><span data-i18n="VTT map">VTT map</span><select id="hexcrawl-vtt-map">
               <option value="hex" selected data-i18n="Illustrated hexcrawl">Illustrated hexcrawl</option>
-              <option value="reference" data-i18n="Saved child map reference (gridless)">Saved child map reference (gridless)</option>
+              <option value="reference" data-i18n="Saved working map reference (gridless)">Saved working map reference (gridless)</option>
             </select></label>
             <label><span>VTT note pins</span><select id="hexcrawl-vtt-pins">
               <option value="sparse" selected>Sparse (keep the map readable)</option>
@@ -8921,7 +8921,7 @@
               <label><input id="hexcrawl-numbers" type="checkbox" checked> Hex numbers</label>
               <label data-i18n="Realm borders"><input id="hexcrawl-borders" type="checkbox"> Realm borders</label>
               <label data-i18n="Compass rose"><input id="hexcrawl-compass" type="checkbox" checked> Compass rose</label>
-              <label data-tip="The pins this map shows: your landmarks, hotspots and child-map pins, and its volcanoes and springs"><input id="hexcrawl-pins" type="checkbox" checked> Pins</label>
+              <label data-tip="The pins this map shows: your landmarks, hotspots and working-map pins, and its volcanoes and springs"><input id="hexcrawl-pins" type="checkbox" checked> Pins</label>
               <label><input id="hexcrawl-pin-names" type="checkbox" checked> Pin names</label>
             </div>
             <figure class="hexmap-preview">
@@ -9366,7 +9366,7 @@
             <button type="button" class="wc-rail-btn" id="world-canvas-rail-water" data-wc-group="water" aria-pressed="false" title="Water: Rivers" data-i18n-attrs="title"><svg class="icon"><use href="#i-wc-water"/></svg></button>
             <button type="button" class="wc-rail-btn" id="world-canvas-rail-territory" data-wc-group="territory" aria-pressed="false" title="Realms: Kingdom borders, cities and roads" data-i18n-attrs="title"><svg class="icon"><use href="#i-wc-territory"/></svg></button>
             <button type="button" class="wc-rail-btn" id="world-canvas-rail-annotate" data-wc-group="annotate" aria-pressed="false" title="Annotate: Labels and landmarks" data-i18n-attrs="title"><svg class="icon"><use href="#i-wc-annotate"/></svg></button>
-            <button type="button" class="wc-rail-btn" id="world-canvas-rail-world" data-wc-group="world" aria-pressed="false" title="World: Starting shape, canvas size, graticule, HD region" data-i18n-attrs="title"><svg class="icon"><use href="#i-wc-world"/></svg></button>
+            <button type="button" class="wc-rail-btn" id="world-canvas-rail-world" data-wc-group="world" aria-pressed="false" title="World: Starting shape, canvas size, graticule, sculpt finer" data-i18n-attrs="title"><svg class="icon"><use href="#i-wc-world"/></svg></button>
             <button type="button" class="wc-rail-btn" id="world-canvas-rail-reference" data-wc-group="reference" aria-pressed="false" title="Reference: Trace over a picture" data-i18n-attrs="title"><svg class="icon"><use href="#i-wc-reference"/></svg></button>
           </aside>
           <div class="wc-main">
@@ -9433,7 +9433,7 @@
                 <input type="checkbox" id="world-canvas-grid" checked>
                 <span class="switch-track"><span class="switch-thumb"></span></span>
                 <span class="switch-text"><strong data-i18n="Graticule">Graticule</strong></span>
-              </label> <button type="button" class="btn btn-ghost btn-sm world-canvas-hd-toggle" id="world-canvas-hd" aria-pressed="false" title="HD region (H): rebuild the zoomed patch at up to 8× detail" data-i18n="HD region" data-i18n-attrs="title">HD region</button>
+              </label> <button type="button" class="btn btn-ghost btn-sm world-canvas-hd-toggle" id="world-canvas-hd" aria-pressed="false" title="Sculpt finer (H): the zoomed patch at up to 8× detail, folded back into the drawing when you are done" data-i18n="Sculpt finer" data-i18n-attrs="title">Sculpt finer</button>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-reference" data-wc-group="reference" role="group" aria-label="Reference" data-i18n-attrs="aria-label">
               <div class="world-canvas-group world-canvas-trace" role="group" aria-label="Reference image" data-i18n-attrs="aria-label">
@@ -9564,7 +9564,7 @@
           </section>
           <!-- Inside an HD region: what the patch is, and the way back. -->
           <div id="world-canvas-hd-banner" class="world-canvas-hd-banner" hidden>
-            <strong data-i18n="HD region">HD region</strong>
+            <strong data-i18n="Sculpt finer">Sculpt finer</strong>
             <span id="world-canvas-hd-text"></span>
             <button type="button" class="btn btn-primary btn-sm" id="world-canvas-hd-leave"
                     title="Fold this patch back into the world at the canvas resolution" data-i18n="Fold back" data-i18n-attrs="title">Fold back</button>
@@ -10048,12 +10048,12 @@
                  <strong>Smooth coast</strong> tidies a ragged shore. Story pins can wear one of 42 icons in a colour you pick.</p>
               <p>Turn on <strong data-i18n="Lore">Lore</strong> over the main map to filter and inspect capitals,
                  settlements, ports, places of power, story pins, and passes. Choose
-                 <strong data-i18n="Explore region">Explore region</strong> from a marker—or enable <strong data-i18n="Regional lens">Regional lens</strong>
+                 <strong data-i18n="Explore region">Explore region</strong> from a marker—or enable <strong data-i18n="Close-up">Close-up</strong>
                  and click anywhere—to open a measured lens summary and a high-resolution crop.
                  Change its radius or switch among relief, biome, realm, and rainfall views without
                  leaving the dashboard.</p>
-              <p>Choose <strong data-i18n="Open as child map">Open as child map</strong> from a regional lens when a place needs
-                 its own working canvas. The child map remains anchored to the parent world's
+              <p>Choose <strong data-i18n="Open as working map">Open as working map</strong> from a close-up when a place needs
+                 its own working canvas. The working map remains anchored to the parent world's
                  coordinates and stable feature identities, while keeping independent notes,
                  local pins, and hand-drawn routes.</p>
               <p><strong data-i18n="Atlas">Atlas</strong> holds illustrated plates and six curated cartographer
@@ -10077,7 +10077,7 @@
             <section class="manual-section">
               <h3 data-i18n="Continent and region maps">Continent and region maps</h3>
               <p data-i18n="World › Tools › Continents &amp; regions builds any continent of your world, or any region you draw on it, as its own finer map. Open shows it in the World map with every view, a key, four projections, its own borders, roads and names, Sculpt, atlas plates and a large map export up to 16,384 pixels. Esc goes back to the world.">World › Tools › Continents &amp; regions builds any continent of your world, or any region you draw on it, as its own finer map. Open shows it in the World map with every view, a key, four projections, its own borders, roads and names, Sculpt, atlas plates and a large map export up to 16,384 pixels. Esc goes back to the world.</p>
-              <p data-i18n="Create › A region makes a world that is one region at its true size, from 50 miles across to a continent, at Standard, High or Ultra (16K) detail; an imported or drawn map can be one too. Climate and water are simulated down to cells of about 1 km, finer relief, coasts and streams are drawn to match them, and a click on the map says which. A region world has its own towns, roads and divisions, and its own Travel and Campaign tables.">Create › A region makes a world that is one region at its true size, from 50 miles across to a continent, at Standard, High or Ultra (16K) detail; an imported or drawn map can be one too. Climate and water are simulated down to cells of about 1 km, finer relief, coasts and streams are drawn to match them, and a click on the map says which. A region world has its own towns, roads and divisions, and its own Travel and Campaign tables.</p>
+              <p data-i18n="Create › Region world makes a world that is one region at its true size, from 50 miles across to a continent, at Standard, High or Ultra (16K) detail; an imported or drawn map can be one too. Climate and water are simulated down to cells of about 1 km, finer relief, coasts and streams are drawn to match them, and a click on the map says which. A region world has its own towns, roads and divisions, and its own Travel and Campaign tables.">Create › Region world makes a world that is one region at its true size, from 50 miles across to a continent, at Standard, High or Ultra (16K) detail; an imported or drawn map can be one too. Climate and water are simulated down to cells of about 1 km, finer relief, coasts and streams are drawn to match them, and a click on the map says which. A region world has its own towns, roads and divisions, and its own Travel and Campaign tables.</p>
               <p data-i18n="In the Satellite map look, the clouds and the night side show on continent and region maps too, and the Weather panel&#x27;s year plays over them. Move island in the Sculptor picks up any island and sets it down elsewhere on the globe.">In the Satellite map look, the clouds and the night side show on continent and region maps too, and the Weather panel's year plays over them. Move island in the Sculptor picks up any island and sets it down elsewhere on the globe.</p>
               <p><strong data-i18n="Finer detail here">Finer detail here</strong> builds a continent's Fine and
                  Finest detail, or a region's High and Ultra, for just the place on screen, within a

@@ -130,7 +130,7 @@ def _journey(atlas_page):
     atlas_page.open_workspace("create", "explorer")
     page.locator("#create-start-question").filter(
         has_text="How do you want to begin?").wait_for(state="visible")
-    page.get_by_role("button", name="A region of my own").click()
+    page.get_by_role("button", name="A region as its own world").click()
     page.locator("#create-start-question").filter(
         has_text="What is this world for?").wait_for(state="visible")
     page.get_by_role("button", name="Writing and world building").click()
@@ -317,7 +317,7 @@ def test_contradicting_choices_are_noted_and_a_wild_region_has_no_towns(atlas_pa
 def _wild_journey(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
-    page.get_by_role("button", name="A region of my own").click()
+    page.get_by_role("button", name="A region as its own world").click()
     page.get_by_role("button", name="Writing and world building").click()
     page.locator("#create-region").wait_for(state="visible")
     page.locator('#region-size-options input[value="50mi"]').check(force=True)

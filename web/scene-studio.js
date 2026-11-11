@@ -62,7 +62,7 @@ let renderStudioDomain;
   async function linkTargets(world, selection = {}, epoch = linkEpoch) {
     linkReady = false; node('scene-link-fields').disabled = true;
     node('scene-link-refresh').disabled = true; node('scene-region-create').hidden = true;
-    node('scene-region-help').textContent = world ? 'Reading saved regional maps…' : 'Choose a world to see its saved regional maps.';
+    node('scene-region-help').textContent = world ? 'Reading saved working maps…' : 'Choose a world to see its saved working maps.';
     try {
       const data = world ? await json(`/api/scenes/targets?world_id=${encodeURIComponent(world)}`) : {regions: [], features: [], articles: []};
       if (epoch !== linkEpoch) return;
@@ -72,9 +72,9 @@ let renderStudioDomain;
       node('scene-link-region').disabled = !data.regions.length && !selection.region_id;
       node('scene-link-feature').disabled = !data.features.length && !selection.feature_id;
       node('scene-link-article').disabled = !(data.articles || []).length && !selection.article_id;
-      node('scene-region-help').textContent = !world ? 'Choose a world to see its saved regional maps.'
-        : data.regions.length ? `${data.regions.length} saved regional map${data.regions.length === 1 ? '' : 's'} available. Refresh choices after creating one in another tab.`
-        : 'No saved regional maps in this world. Use Regional lens on the world map, choose a location, then Open as child map. Generated realms and map layers are not saved regional maps.';
+      node('scene-region-help').textContent = !world ? 'Choose a world to see its saved working maps.'
+        : data.regions.length ? `${data.regions.length} saved working map${data.regions.length === 1 ? '' : 's'} available. Refresh choices after creating one in another tab.`
+        : 'No saved working maps in this world. Use Close-up on the world map, choose a location, then Open as working map. Generated realms and map layers are not saved working maps.';
       const create = node('scene-region-create'); create.hidden = !world;
       if (world) create.href = '/?' + new URLSearchParams({scene_world: world, scene_create_region: '1'});
       linkReady = true;
@@ -84,7 +84,7 @@ let renderStudioDomain;
       choices('scene-link-feature', [], selection.feature_id, selection.feature_name);
       choices('scene-link-article', [], selection.article_id, selection.article_name);
       linkStatus(error.message + '. Choose another world or None to unlink.');
-      speak('scene-region-help', 'Regional maps could not be read. Refresh choices to retry.');
+      speak('scene-region-help', 'Working maps could not be read. Refresh choices to retry.');
       node('scene-link-region').disabled = node('scene-link-feature').disabled = node('scene-link-article').disabled = false;
       // Keep the world selector usable even when this target was removed.
     } finally { if (epoch === linkEpoch) { node('scene-link-fields').disabled = false; node('scene-link-refresh').disabled = false; } }
@@ -400,7 +400,7 @@ let renderStudioDomain;
     const data = await json(`/api/scenes?world_id=${encodeURIComponent(scope.get('world_id') || '')}&region_id=${encodeURIComponent(scope.get('region_id') || '')}&feature_id=${encodeURIComponent(scope.get('feature_id') || '')}&article_id=${encodeURIComponent(scope.get('article_id') || '')}`);
     node('scene-filter').hidden = !scope.get('world_id');
     node('scene-filter').querySelector('span').textContent = say(scope.get('article_id') ? 'Showing scenes linked to this Compendium article.'
-      : scope.get('feature_id') ? 'Showing scenes linked to this place.' : scope.get('region_id') ? 'Showing scenes linked to this regional map.' : 'Showing scenes linked to this world.');
+      : scope.get('feature_id') ? 'Showing scenes linked to this place.' : scope.get('region_id') ? 'Showing scenes linked to this working map.' : 'Showing scenes linked to this world.');
     arrange(data.scenes.length);
     showScope(data.scenes);
     const recent = (a, b) => (b.modified_at || b.created_at || 0) - (a.modified_at || a.created_at || 0);
@@ -664,7 +664,7 @@ let renderStudioDomain;
         link.href = href;
         link.hidden = false;
         link.textContent = scope.get('feature_id') ? 'Back to the place'
-          : scope.get('region_id') ? 'Back to the regional map' : 'Back to the world';
+          : scope.get('region_id') ? 'Back to the working map' : 'Back to the world';
         link.addEventListener('click', async event => {
           event.preventDefault();
           if (transferBusy) { status('Wait for scene transfer to finish.'); return; }

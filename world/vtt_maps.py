@@ -260,7 +260,7 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
             raise ValueError('Repair damaged regional projects before export')
         project = next((row for row in projects.get('projects', []) if row['id'] == project_id), None)
         if project is None:
-            raise ValueError('Choose a saved child map for a regional reference')
+            raise ValueError('Choose a saved working map for a regional reference')
         if not project.get('refinement') and project['view'] != 'precipitation' and project['view'] not in ART_VIEWS:
             region_source_path(root, project['view'])
     before = _world_stamp(root)
@@ -268,7 +268,7 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
         latest = load_regional_projects(str(root), decorate=False)
         current = next((row for row in latest.get('projects', []) if row['id'] == project_id), None)
         if latest.get('skipped_records') or current != project:
-            raise NotReady('The saved child map changed while preparing its source. Retry the latest saved view.')
+            raise NotReady('The saved working map changed while preparing its source. Retry the latest saved view.')
     manifest = _json(root, 'world.json', {})
     _ready(root, manifest)
     # A child map's hexes read as its own map: its refined rivers and its pins.

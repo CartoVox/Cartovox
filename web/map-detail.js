@@ -274,9 +274,9 @@
         explanation.textContent = resolution.honesty?.notice
           || 'This product does not claim detail below the saved simulation grid.';
         if (drawn) {
-          explanation.textContent += ' Auto redraws the visible terrain for your screen; coastlines and rivers are vector ink. Whole-map downloads use the selected saved sheet. For new terrain, use HD region or a refined child map.';
+          explanation.textContent += ' Auto redraws the visible terrain for your screen; coastlines and rivers are vector ink. Whole-map downloads use the selected saved sheet. For new terrain, use detail preview or a refined working map.';
           if (state.mapSharpened) {
-            explanation.textContent += ' ' + t('Sharpen as I zoom lays finer ground over the view: a generated continent or region map’s own where one holds it, otherwise re-simulated from the saved cells like an HD region. The saved world is unchanged.');
+            explanation.textContent += ' ' + t('Sharpen as I zoom lays finer ground over the view: a generated continent or region map’s own where one holds it, otherwise re-simulated from the saved cells like a detail preview. The saved world is unchanged.');
           }
           if (drawn.classEdges) {
             explanation.textContent += ' ' + t('Class edges are drawn smooth between cell centres for appearance; every cell keeps its saved class, and readings use the saved cells.');
@@ -285,7 +285,7 @@
             explanation.textContent += ' ' + t('Town plans are generated, not simulated terrain: their streets and buildings are designed on the world’s site at their true size.');
           }
         } else if (view && state.mapSharpened) {
-          explanation.textContent += ' ' + t('Sharpen as I zoom lays finer ground over the view: a generated continent or region map’s own where one holds it, otherwise re-simulated from the saved cells like an HD region. The saved world is unchanged.');
+          explanation.textContent += ' ' + t('Sharpen as I zoom lays finer ground over the view: a generated continent or region map’s own where one holds it, otherwise re-simulated from the saved cells like a detail preview. The saved world is unchanged.');
         }
       }
 
@@ -384,7 +384,7 @@
               ? '2x to 4x redraw this sheet from the saved world'
               : 'Drawing density; filters stay as they are';
           if (view?.resolution?.tiles) {
-            elements.mapDetailControl.title = 'Auto sharpens the visible map for your screen. Original and 2x–4x choose a whole-map drawing. HD region adds new terrain explicitly.';
+            elements.mapDetailControl.title = 'Auto sharpens the visible map for your screen. Original and 2x–4x choose a whole-map drawing. Detail preview adds new terrain explicitly.';
           }
         }
         if (!state.mapDetailPending && !mapCapability) setStatus('');

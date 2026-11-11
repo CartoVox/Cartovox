@@ -1438,20 +1438,20 @@
         text: t('Drag a rectangle over the map to rebuild it in high detail · click uses the view you are zoomed into · Esc cancels') }));
       host.appendChild(hd.select);
 
-      hd.card = make('div', 'map-hd-card', { hidden: '', role: 'group', 'aria-label': t('HD region') });
+      hd.card = make('div', 'map-hd-card', { hidden: '', role: 'group', 'aria-label': t('Detail preview') });
       watchCard(hd.card);
       const head = make('div', 'map-hd-head');
-      hd.nodes.title = make('strong', null, { text: t('HD region') });
+      hd.nodes.title = make('strong', null, { text: t('Detail preview') });
       hd.nodes.caption = make('span', 'map-hd-caption', { text: '' });
       head.append(hd.nodes.title, hd.nodes.caption);
       const controls = make('div', 'map-hd-controls');
-      hd.nodes.style = make('select', 'map-hd-pick', { 'aria-label': t('What the HD region shows'),
+      hd.nodes.style = make('select', 'map-hd-pick', { 'aria-label': t('What the detail preview shows'),
         'data-tip': 'Relief is the re-simulated ground; the others are the temperature, rainfall and drainage solved on it.' });
       const styleWords = {
         relief: t('Relief'), temperature: t('Temperature'), rainfall: t('Rainfall'), drainage: t('Drainage'),
       };
       HD_STYLES.forEach(id => hd.nodes.style.appendChild(make('option', null, { value: id, text: styleWords[id] })));
-      hd.nodes.scale = make('select', 'map-hd-pick', { 'aria-label': t('HD region refinement'),
+      hd.nodes.scale = make('select', 'map-hd-pick', { 'aria-label': t('Detail preview refinement'),
         'data-tip': 'How many times finer than the saved grid. Larger windows are served coarser to stay quick.' });
       HD_SCALES.forEach(s => hd.nodes.scale.appendChild(make('option', null, { value: String(s), text: `${s}×` })));
       hd.nodes.scale.value = String(hd.scale);
@@ -1459,7 +1459,7 @@
         'data-tip': 'Download the HD plate at its full drawn size.' });
       hd.nodes.redo = make('button', 'map-hd-again', { type: 'button', text: t('New rectangle'),
         'data-tip': 'Choose another rectangle.' });
-      hd.nodes.leave = make('button', 'map-hd-leave', { type: 'button', text: t('Leave HD region') });
+      hd.nodes.leave = make('button', 'map-hd-leave', { type: 'button', text: t('Leave detail preview') });
       hd.nodes.prepare = make('button', 'map-hd-again map-hd-prepare', { type: 'button', text: t('Use Stretched & draw'), hidden: '' });
       controls.append(hd.nodes.style, hd.nodes.scale, hd.nodes.save, hd.nodes.redo, hd.nodes.prepare, hd.nodes.leave);
       hd.nodes.note = make('p', 'map-hd-note', { text: '' });
@@ -1568,7 +1568,7 @@
       if (hd.edge) hd.edge.hidden = true;
       hd.card.hidden = false;
       viewport()?.classList.remove('has-hd');
-      hd.nodes.title.textContent = t('Draw an HD region on a flat map');
+      hd.nodes.title.textContent = t('Draw a detail preview on a flat map');
       hd.nodes.caption.textContent = t('Use Stretched at the original meridian to keep the refined terrain aligned.');
       hd.nodes.note.textContent = '';
       [hd.nodes.style, hd.nodes.scale, hd.nodes.save, hd.nodes.redo].forEach(node => { node.hidden = true; });
@@ -1882,7 +1882,7 @@
         const [north, south, west, east] = data.bounds || [bounds.north, bounds.south, bounds.west, bounds.east];
         hd.bounds = { north, south, west, east };
         const served = Number(data.scale) || hd.scale;
-        hd.nodes.title.textContent = t('HD region · {scale}×', { scale: served });
+        hd.nodes.title.textContent = t('Detail preview · {scale}×', { scale: served });
         const parts = [];
         if (data.km_per_cell) parts.push(t('{km} km per cell', { km: Number(data.km_per_cell).toFixed(1) }));
         if (data.shape) parts.push(t('{columns} × {rows} cells', { columns: data.shape[1], rows: data.shape[0] }));
@@ -1895,13 +1895,13 @@
         hd.nodes.note.textContent = served < hd.scale
           ? `${t('Served at {served}× because the rectangle is large; choose a smaller one for {scale}×.', { served, scale: hd.scale })} ${data.provenance?.note || ''}`
           : fitted.shrunk
-            ? `${t('{scale}× covers the middle of the view, the most one HD region re-simulates at {scale}×. Zoom in to refine all of it.', { scale: served })} ${data.provenance?.note || ''}`
+            ? `${t('{scale}× covers the middle of the view, the most one detail preview re-simulates at {scale}×. Zoom in to refine all of it.', { scale: served })} ${data.provenance?.note || ''}`
             : (data.provenance?.note || '');
         loadHdImage();
         syncRealDetail();
       } catch (error) {
         if (request !== hd.request) return;
-        hd.nodes.title.textContent = t('HD region unavailable');
+        hd.nodes.title.textContent = t('Detail preview unavailable');
         hd.nodes.caption.textContent = '';
         hd.nodes.note.textContent = error?.message || String(error);
       }
@@ -1974,7 +1974,7 @@
       watchCard(real.card);
       real.nodes.text = make('span', 'map-real-detail-text', { role: 'status' });
       real.nodes.show = make('button', 'map-real-detail-show', { type: 'button', text: t('Show real detail'),
-        'data-tip': 'Re-simulate the ground on screen as an HD region. The saved world stays unchanged.' });
+        'data-tip': 'Re-simulate the ground on screen as a detail preview. The saved world stays unchanged.' });
       real.nodes.close = make('button', 'map-real-detail-close', { type: 'button', text: '×',
         'aria-label': t('Close real detail'), 'data-tip': 'Hide this offer until you zoom out', 'data-panel-close': '' });
       real.card.append(real.nodes.text, real.nodes.show, real.nodes.close);
@@ -2409,7 +2409,7 @@
         .filter(line => line.d);
       return { ...lines, marks, mode: grid.mode, size, label: grid.mode === 'hex' ? `${label} hexes` : `${label} grid` };
     }
-    function transientView() { return time.on ? 'Time strip' : split.on ? 'Compare' : hd.on || hd.arming || (hd.card && !hd.card.hidden) ? 'HD region' : ''; }
+    function transientView() { return time.on ? 'Time strip' : split.on ? 'Compare' : hd.on || hd.arming || (hd.card && !hd.card.hidden) ? 'Detail preview' : ''; }
     function showMainMap() {
       if (split.on) setSplit(false);
       if (time.on) setTimeline(false);
@@ -2541,7 +2541,7 @@
         ?.addEventListener('click', () => setSplit(!split.on));
       hudButton('btn-map-timeline', 'Time strip', 'Scrub Chronicle eras and Deep Time frames')
         ?.addEventListener('click', () => setTimeline(!time.on));
-      hudButton('btn-map-hd', 'HD region', 'Re-simulate a rectangle at up to 8× the saved grid')
+      hudButton('btn-map-hd', 'Detail preview', 'Finer ground re-simulated for a rectangle you draw, up to 8×, while you look; nothing is kept')
         ?.addEventListener('click', toggleHd);
       hudButton('btn-map-grid', 'Grid', 'Square graticule, hex grid in kilometres, or none')
         ?.addEventListener('click', cycleGrid);

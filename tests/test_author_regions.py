@@ -282,7 +282,7 @@ def test_the_default_plan_is_untouched_and_following_replaces_only_regions(tmp_p
     followed, note = plan(hearths, grid, _cfg(), land, world_dir, "mine")
     assert [plate["file"] for plate in followed] == [
         "00-world", "01-a", "11-aldmark", "12-brennvar", "13-southern-reach"]
-    assert note == "regional plates follow your regions: 2 realms and 1 child map"
+    assert note == "regional plates follow your regions: 2 realms and 1 working map"
     empty = tmp_path / "empty"
     empty.mkdir()
     kept, note = plan(hearths, grid, _cfg(), land, str(empty), "mine")

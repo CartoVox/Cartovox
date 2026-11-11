@@ -119,7 +119,7 @@
     'le-rename-new': 'Open a committed world before renaming a feature.',
     'le-rename-target': 'Open a committed world before choosing a feature to rename.',
     'le-world-name': 'Open a committed world before changing its lore title.',
-    'region-project-open-base': 'Open a committed world before creating a regional child map.',
+    'region-project-open-base': 'Open a committed world before creating a working map.',
     'sculpt-preview-result': 'Make a terrain draft before previewing its simulation result.',
     'travel-swap': 'Choose a journey start and destination before swapping them.',
     'capability-tour-back': 'You are already at the first task in this guide.',

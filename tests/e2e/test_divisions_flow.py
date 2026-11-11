@@ -102,7 +102,7 @@ def test_counties_nest_in_their_duchies_and_open_as_child_maps(province_page, tm
     county.dispatch_event("click")
     card = page.locator("#lore-feature-card")
     expect(card).to_be_visible()
-    child = card.get_by_role("button", name="Open a child map of County of Northwick")
+    child = card.get_by_role("button", name="Open a working map of County of Northwick")
     child.click()
     page.locator("#tab-region-project.active").wait_for(state="visible")
     expect(page.locator("#region-project-title")).to_have_value("County of Northwick")
@@ -114,7 +114,7 @@ def test_counties_nest_in_their_duchies_and_open_as_child_maps(province_page, tm
     page.evaluate("openGazetteerEntry('divisions:d2_t1')")
     article = page.locator(".gazetteer-article")
     expect(article).to_contain_text("County of Northwick")
-    article.get_by_role("button", name="Open a child map of County of Northwick").click()
+    article.get_by_role("button", name="Open a working map of County of Northwick").click()
     page.locator("#tab-region-project.active").wait_for(state="visible")
     assert page.evaluate("state.regionalProjectData.projects.length") == projects
 
