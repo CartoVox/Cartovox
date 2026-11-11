@@ -1153,11 +1153,13 @@ def export_book(world_dir: str, book: Any, fmt: Any, preset: Any = None,
                 raw_path = f"cartovox/chapters/{index:03d}.md"
                 archive.writestr(raw_path, _NOTE_RE.sub('', page['markdown']))
                 scene_metadata.append({'path':raw_path, 'title':chapter['title'],
+                                       'part':chapter.get('part') or '',
                                        'scenes':chapter.get('scenes') or []})
             archive.writestr(f"{stem}.rtf", _combined_rtf(
                 [{**page, "markdown": _portable(page["markdown"])} for page in pages]))
             archive.writestr(f"{stem} Binder.opml", _opml(
-                [{**page, "source": page["source"], "markdown": _portable(page["markdown"])} for page in pages]))
+                [{**page, "source": page["source"], "markdown": _portable(page["markdown"])} for page in pages],
+                title=manifest["title"]))
             archive.writestr("atlas-manuscript-manifest.json", json.dumps({
                 "schema_version": SCHEMA_VERSION, "book": manifest["title"],
                 "style": {key: value for key, value in manifest["style"].items() if not key.startswith("_")}, "created_at": int(time.time()),

@@ -89,7 +89,14 @@ def read_transfer(raw):
             clean = normalise_scenes(scenes)
             if len(clean) != len(scenes):
                 raise ManuscriptError('The manuscript transfer contains duplicate or invalid scene ids')
-            sections.append({'title':str(row.get('title') or 'Chapter'), 'markdown':text, 'scenes':clean})
+            part = row.get('part', '')
+            if not isinstance(part, str):
+                raise ManuscriptError('The manuscript transfer part title is invalid')
+            section = {'title':str(row.get('title') or 'Chapter'), 'markdown':text, 'scenes':clean}
+            # The title of a Part the chapter opens comes back with it.
+            if part.strip():
+                section['part'] = part.strip()
+            sections.append(section)
     reference = manifest.get('world_reference') or {}
     if not isinstance(reference, dict):
         raise ManuscriptError('The manuscript transfer world reference is invalid')

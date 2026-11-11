@@ -312,10 +312,11 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
                         f"{title} is larger than "
                         f"{MAX_CHAPTER_BYTES // (1024 * 1024)} MB")
                 # A Scrivener binder also carries each chapter's synopsis,
-                # notes and scene titles; other files carry none of these.
+                # notes, scene titles and the Part it opens; other files
+                # carry none of these.
                 chapter_specs.append({
                     "title": title, "markdown": markdown,
-                    **{key: section[key] for key in ("synopsis", "notes", "scenes")
+                    **{key: section[key] for key in ("synopsis", "notes", "scenes", "part")
                        if section.get(key)}})
         result = store_prepared_writing(
             world_dir, prepared, create_author_page=not bool(manuscript_book))

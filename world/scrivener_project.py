@@ -298,12 +298,12 @@ def _chapter(item: _Item, number: int, documents: _Documents,
 def read_project(files: Mapping[str, bytes], *,
                  rtf_to_markdown: Callable[[bytes], str],
                  scene_marker: Callable[[str], str]) -> list[dict[str, Any]]:
-    """The Draft as ordered chapters: ``{title, markdown, synopsis, notes, scenes}``.
+    """The Draft as ordered chapters: ``{title, markdown, synopsis, notes, scenes, part}``.
 
     A chapter is whatever in the Draft holds writing directly: a text
     document, or a folder with text in it or text documents inside it.
     A folder holding only folders is a part, and its chapters follow in
-    order. Everything inside a chapter -- its scenes, and any sub-folders --
+    order; the first of them carries the part's title as ``part``. Everything inside a chapter -- its scenes, and any sub-folders --
     is joined in binder order with a scene break before each new document.
     """
     binders = sorted((path for path in files if _SCRIVX.search(path)),
@@ -313,6 +313,8 @@ def read_project(files: Mapping[str, bytes], *,
     draft = _draft(files[binders[0]])
     documents = _Documents(files, rtf_to_markdown)
     chapters: list[dict[str, Any]] = []
+    # The title of the Part folder just entered, for the first chapter in it.
+    opening = {"part": ""}
 
     def visit(folder: _Item) -> None:
         for child in folder.children:
@@ -321,8 +323,14 @@ def read_project(files: Mapping[str, bytes], *,
             if child.kind == "Text" or _holds_text(child, documents):
                 chapter = _chapter(child, len(chapters) + 1, documents, scene_marker)
                 if chapter["markdown"].strip():
+                    if opening["part"]:
+                        chapter["part"] = opening["part"]
+                        opening["part"] = ""
                     chapters.append(chapter)
             else:
+                # A folder of folders inside a Part (an act, say) is not a
+                # Part of its own: the outer title is the one a book prints.
+                opening["part"] = opening["part"] or child.title
                 visit(child)
 
     visit(draft)

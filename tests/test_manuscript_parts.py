@@ -4,6 +4,7 @@ book's fixed publication date dates its copyright notice."""
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
 import subprocess
@@ -66,6 +67,37 @@ def test_every_export_prints_part_pages_and_lists_them(tmp_path):
     assert "OEBPS/part-001.xhtml" in names and "OEBPS/part-003.xhtml" in names
     assert opf.index('idref="part-003"') < opf.index('idref="c3"')
     assert ">Parte II: The Coast</a>" in nav
+
+
+def test_the_scrivener_bundle_carries_parts_and_brings_them_back(tmp_path):
+    import base64
+    from xml.etree import ElementTree as ET
+
+    from studio_routes.world_actions import post_writing_import
+
+    world = _book(tmp_path)
+    raw = Path(export_book(world, "Book", "scrivener")["path"]).read_bytes()
+    with zipfile.ZipFile(io.BytesIO(raw)) as bundle:
+        rtf = bundle.read("Book.rtf").decode("ascii")
+        opml = ET.fromstring(bundle.read("Book Binder.opml"))
+        meta = json.loads(bundle.read("atlas-manuscript-manifest.json"))
+    # The RTF prints each Part's title page before the chapter opening it.
+    assert rtf.index(r"\b Part II\b0") < rtf.index("The Sea text.")
+    assert r"\i The Road North\i0" in rtf
+    # In the binder, chapters sit inside their Part as in a Scrivener Draft.
+    shelf = opml.find("body")
+    assert [node.get("text") for node in shelf] == ["Part I: The Road North", "Part II: The Coast"]
+    assert [node.get("text") for node in shelf[0]] == ["Chapter 1: The Ford", "Chapter 2: The Hill"]
+    assert opml.findtext("head/title") == "Book"
+    assert [row["part"] for row in meta["scene_metadata"]] == ["The Road North", "", "The Coast"]
+
+    data_url = "data:application/zip;base64," + base64.b64encode(raw).decode()
+    response = post_writing_import("w", world, {
+        "source": "scrivener", "filename": "Book_scrivener.zip", "data_url": data_url,
+        "create_book": True, "book_title": "Again"}, {})
+    assert response.status == 201, response.body
+    again = next(book for book in list_manuscript(world)["books"] if book["id"] == "Again")
+    assert [row["part"] for row in again["chapters"]] == ["The Road North", "", "The Coast"]
 
 
 def test_an_omnibus_keeps_each_book_parts(tmp_path):

@@ -227,6 +227,13 @@ def _rtf_inline(text: str) -> str:
 def _combined_rtf(pages: Iterable[dict]) -> bytes:
     body = [r"{\rtf1\ansi\deff0{\fonttbl{\f0 Georgia;}{\f1 Menlo;}}"]
     for page in pages:
+        part = page.get("part")
+        if part:
+            # A chapter that opens a Part follows the Part's own title page.
+            body.append(r"\page\qc\f0\fs48\b " + _rtf_escape(part["label"]) + r"\b0\par ")
+            if part.get("title"):
+                body.append(r"\fs36\i " + _rtf_escape(part["title"]) + r"\i0\par ")
+            body.append(r"\ql\fs24 ")
         body.append(r"\page\f0\fs36\b " + _rtf_escape(page["title"]) + r"\b0\fs24\par ")
         for line in page["markdown"].splitlines():
             clean = re.sub(r"^#{1,6}\s+", "", line)
@@ -238,20 +245,26 @@ def _combined_rtf(pages: Iterable[dict]) -> bytes:
     return "".join(body).encode("ascii", errors="strict")
 
 
-def _opml(pages: Iterable[dict]) -> bytes:
+def _opml(pages: Iterable[dict], title: str = "CartoVox Compendium") -> bytes:
     root = ET.Element("opml", {"version": "2.0"})
     head = ET.SubElement(root, "head")
-    ET.SubElement(head, "title").text = "CartoVox Compendium"
+    ET.SubElement(head, "title").text = title
     body = ET.SubElement(root, "body")
     groups: dict[str, ET.Element] = {}
+    # A book's Parts are the binder's folders: each chapter from the one
+    # that opens a Part to the next sits inside it, as Scrivener keeps them.
+    shelf = body
     for page in pages:
+        part = page.get("part")
+        if part:
+            shelf = ET.SubElement(body, "outline", {"text": part.get("line") or part["label"]})
         parts = _shown_source(page).split("/")
-        parent = body
+        parent = shelf
         if len(parts) > 1:
             group = "/".join(parts[:-1])
             parent = groups.get(group)
             if parent is None:
-                parent = ET.SubElement(body, "outline", {"text": group})
+                parent = ET.SubElement(shelf, "outline", {"text": group})
                 groups[group] = parent
         ET.SubElement(parent, "outline", {
             "text": page["title"],

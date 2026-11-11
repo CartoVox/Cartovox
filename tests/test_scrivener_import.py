@@ -116,6 +116,8 @@ def test_the_binder_decides_the_chapters_scenes_and_cards():
     ]
     assert first["synopsis"] == "The arrival at Saltmere."
     assert first["notes"] == "Remember the tide tables."
+    # The part folder's title rides on the first chapter inside it.
+    assert [section.get("part", "") for section in sections] == ["Part One", "", ""]
     everything = "\n".join(section["markdown"] for section in sections)
     # Excluded from compile, research, trash and inline annotations stay out.
     for absent in ("This scene was cut", "Research is not", "Trash is not", "check this"):
@@ -162,6 +164,7 @@ def test_a_zipped_project_becomes_a_book_with_its_cards(tmp_path):
     assert chapter["synopsis"] == "The arrival at Saltmere."
     assert chapter["notes"] == "Remember the tide tables."
     assert [row["title"] for row in chapter["scenes"]] == ["Arrival", "Night market"]
+    assert [row["part"] for row in book["chapters"]] == ["Part One", "", ""]
     # The original project is kept whole beside the import.
     manifest = json.loads((world / "writing_imports" / "manifest.json").read_text())
     kept = world / manifest["imports"][-1]["original_file"]
