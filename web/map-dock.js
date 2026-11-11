@@ -481,6 +481,17 @@
         const previous = layout.style.getPropertyValue?.('--world-readout-clearance');
         layout.style.setProperty(
           '--world-readout-clearance', `${readoutClearance}px`);
+        // The planet card clears only what stands under its own column: an
+        // open map key at the other side of the map leaves it its height.
+        const planet = el('world-planet')?.getBoundingClientRect();
+        const planetClearance = planet && planet.width > 0
+          ? [readout, corner].reduce((most, part) => {
+            const box = part?.getBoundingClientRect();
+            return box && box.height > 0 && box.left < planet.right && box.right > planet.left
+              ? Math.max(most, Math.ceil(hostBox.bottom - box.top) + GAP) : most;
+          }, homeClearance)
+          : readoutClearance;
+        layout.style.setProperty('--world-planet-clearance', `${planetClearance}px`);
         // The resolution line stands above the planet card's column; the
         // card starts under it (world-workspace.css).
         const line = resolution?.getBoundingClientRect();

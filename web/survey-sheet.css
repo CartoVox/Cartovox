@@ -4858,8 +4858,8 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
   #app #map-viewport :is(.cell-inspector, .lore-overlay-panel, .lore-feature-card,
     .region-explorer, .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel, .coast-lab-panel),
   #app #tab-studio #generated-map-library { bottom: var(--world-bar-clearance); max-height: none; overflow: auto; overscroll-behavior: contain; }
-  #app #tab-studio #world-context-panel,
-  #app #tab-studio #world-planet { max-height: calc(100% - 124px - var(--world-readout-clearance, var(--world-bar-clearance))); overflow: auto; overscroll-behavior: contain; }
+  #app #tab-studio #world-context-panel { max-height: calc(100% - 124px - var(--world-readout-clearance, var(--world-bar-clearance))); overflow: auto; overscroll-behavior: contain; }
+  #app #tab-studio #world-planet { max-height: calc(100% - 124px - var(--world-planet-clearance, var(--world-readout-clearance, var(--world-bar-clearance)))); overflow: auto; overscroll-behavior: contain; }
   #app #tab-studio > .studio-layout .sculptor,
   #app #tab-studio > .studio-layout #render-studio { max-height: calc(100% - 62px - var(--world-bar-clearance)); overflow: auto; }
 }

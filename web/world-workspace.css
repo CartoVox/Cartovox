@@ -922,7 +922,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   width: min(268px, calc(100% - 24px));
   max-width: none;
   max-height: calc(100% - var(--world-workspace-top) - var(--map-resolution-clearance, 0px)
-    - var(--world-readout-clearance, var(--world-workspace-bottom)));
+    - var(--world-planet-clearance, var(--world-readout-clearance, var(--world-workspace-bottom))));
   margin: 0;
   padding: var(--space-1) var(--space-3) var(--space-2);
   box-sizing: border-box;

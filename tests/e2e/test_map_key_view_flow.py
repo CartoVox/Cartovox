@@ -111,3 +111,29 @@ def test_key_sheets_restore_normal_filters_and_preserve_saved_world(atlas_page):
     (output/f'{name}.json').write_text(json.dumps({'removed': removed, 'key_url': key_url,
        'classes_order': expected, 'source_before': before, 'source_after': after,
        'key_size': keyed.size, 'source_size': original.size}, indent=2)+'\n')
+
+
+@pytest.mark.viewports('desktop', 'laptop', reason='the planet card floats beside the map key only at desktop widths')
+def test_an_open_map_key_leaves_the_planet_card_its_height(atlas_page):
+    """The map key opens at the bottom left; the planet card at the top right
+    stops above only what stands under its own column (map-dock.js)."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_map_library()
+    atlas_page.select_map_group('life_society')
+    page.locator('#layer-bar .layer-btn[data-layer="biomes"]').click()
+    settled(page, False)
+    page.keyboard.press('Escape')
+    expect(page.locator('#map-layer-legend')).to_be_visible()
+    expect(page.locator('#world-planet')).to_be_visible()
+    page.wait_for_function("""() => {
+      const style = getComputedStyle(document.querySelector('#tab-studio .studio-layout'));
+      const planet = parseFloat(style.getPropertyValue('--world-planet-clearance'));
+      const readout = parseFloat(style.getPropertyValue('--world-readout-clearance'));
+      return planet > 0 && planet < readout;
+    }""")
+    card = page.locator('#world-planet')
+    key = page.locator('#map-layer-legend').bounding_box()
+    box = card.bounding_box()
+    assert key['x'] + key['width'] < box['x'], (key, box)
+    assert card.evaluate('el => el.scrollHeight <= el.clientHeight + 1')
