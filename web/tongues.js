@@ -115,6 +115,22 @@
     return ruleList + letters;
   }
 
+  /* A daughter tongue's changes in plain sentences (world/sound_changes.py
+     describe) and its words beside its parent's. */
+  function lineNotes(family, escapeHtml = value => String(value)) {
+    const changes = Array.isArray(family?.changes) ? family.changes : [];
+    const cognates = Array.isArray(family?.cognates) ? family.cognates : [];
+    if (!changes.length && !cognates.length) return '';
+    const said = value => (value === 'a vowel' || value === 'a consonant' ? t(value) : value);
+    const rules = changes.length ? `<ul class="tongue-rules">${changes.map((row) => {
+      const values = Object.fromEntries(Object.entries(row.values || {}).map(([k, v]) => [k, said(v)]));
+      return `<li>${escapeHtml(t(row.text, values))}</li>`;
+    }).join('')}</ul>` : '';
+    const pairs = cognates.length ? `<div class="tongue-cognates" role="list" aria-label="${escapeHtml(t('Words beside their parents'))}">${
+      cognates.map(row => `<span role="listitem" title="${escapeHtml(row.meaning || '')}" data-i18n-ignore><s>${escapeHtml(row.from)}</s> → <b>${escapeHtml(row.to)}</b></span>`).join('')}</div>` : '';
+    return rules + pairs;
+  }
+
   /* Ready-made syllable shapes, offered as the shape field is typed in. */
   const SHAPE_PRESETS = Object.freeze(['CV', 'CV CVC', '(C)V(C)', 'CV CCV CVC', '(C)(C)V(C)(C)']);
 
@@ -153,7 +169,9 @@
     return `<span data-i18n="${sentence}">${sentence}</span>${word}`;
   }
 
-  function describeWeights(tongue, flavours) {
+  function describeWeights(tongue, flavours, kin = []) {
+    const parent = tongue.parent ? kin.find(row => row.id === tongue.parent) : null;
+    if (parent) return t('Descends from {tongue}', { tongue: parent.name || parent.id });
     const rows = Object.entries(tongue.flavours || {})
       .filter(([, weight]) => Number(weight) > 0)
       .sort((a, b) => b[1] - a[1]);
@@ -277,6 +295,20 @@
             <input data-tongue-field="samples" placeholder="Sample words you like (optional)"
                    value="${escapeHtml((tongue.samples || []).join(', '))}" aria-label="Sample words" data-i18n-attrs="placeholder aria-label">
           </div>
+          <details class="tongue-line"${tongue.parent || tongue.changes ? ' open' : ''}>
+            <summary data-i18n="Descends from another tongue">Descends from another tongue</summary>
+            <div class="tongue-line-grid">
+              <label class="tongue-sound-field"><span data-i18n="Parent tongue">Parent tongue</span>
+                <select data-tongue-field="parent" aria-label="Parent tongue" data-i18n-attrs="aria-label">
+                  <option value="" data-i18n="None: its own flavours">None: its own flavours</option>
+                  ${tongues().filter(row => row !== tongue).map(row => `<option value="${escapeHtml(row.id)}"${row.id === tongue.parent ? ' selected' : ''} data-i18n-ignore>${escapeHtml(row.name || row.id)}</option>`).join('')}
+                </select></label>
+              <label class="tongue-sound-field"><span title="One change a line, written like the example. V is a vowel, C a consonant, # the edge of a root and _ the sound that changes; leave the new sound out to drop it." data-i18n-attrs="title" data-i18n="Sound changes">Sound changes</span>
+                <textarea data-tongue-field="changes" rows="3" maxlength="900" spellcheck="false"
+                          placeholder="p &gt; f&#10;a &gt; e / _#&#10;s &gt; z / V_V" aria-label="Sound changes" data-i18n-attrs="aria-label">${escapeHtml(tongue.changes || '')}</textarea></label>
+            </div>
+            <div class="tongue-line-notes" data-tongue-line-notes>${lineNotes(preview.family, escapeHtml)}</div>
+          </details>
           <details class="tongue-sounds"${hasSounds(tongue) || sounds.stress || sounds.accent ? ' open' : ''}>
             <summary data-tip="Letters listed first are used most; flavours still decide what names mean.">Sounds <span class="side-note" data-i18n="optional">optional</span></summary>
             <div class="tongue-sounds-grid">
@@ -306,7 +338,7 @@
           </details>
           <div class="tongue-preview">
             <div class="tongue-preview-head">
-              <span class="side-note">${escapeHtml(describeWeights(tongue, flavours))}</span>
+              <span class="side-note">${escapeHtml(describeWeights(tongue, flavours, tongues()))}</span>
               <button type="button" class="text-btn" data-tongue-reroll data-i18n="More names">More names</button>
             </div>
             <div class="tongue-warnings">${warnings}</div>
@@ -365,7 +397,7 @@
     async function fetchPreview(tongue, entry) {
       const version = ++entry.version;
       const hasFlavour = Object.values(tongue.flavours || {}).some(weight => Number(weight) > 0);
-      if (!hasFlavour && !(tongue.notes || '').trim() && !hasSounds(tongue)) {
+      if (!hasFlavour && !(tongue.notes || '').trim() && !hasSounds(tongue) && !tongue.parent) {
         entry.names = [];
         entry.warnings = [];
         paintPreview(tongue.id);
@@ -377,7 +409,7 @@
           const answer = await request('/api/tongues/preview', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ tongue, seed: entry.seed, count: 12 }),
+            body: JSON.stringify({ tongue, seed: entry.seed, count: 12, tongues: tongues() }),
           });
           return { response: answer, data: await answer.json() };
         }, { region: previewList(tongue.id), notice: false });
@@ -409,10 +441,12 @@
       }
       const head = host.querySelector('.tongue-preview-head .side-note');
       const tongue = tongueById(id);
-      if (head && tongue) head.textContent = describeWeights(tongue, flavours);
+      if (head && tongue) head.textContent = describeWeights(tongue, flavours, tongues());
       paintStressLine(id);
       const notes = host.querySelector('[data-tongue-sound-notes]');
       if (notes) notes.innerHTML = soundNotes(entry.family, escapeHtml);
+      const line = host.querySelector('[data-tongue-line-notes]');
+      if (line) line.innerHTML = lineNotes(entry.family, escapeHtml);
     }
 
     function paintStressLine(id) {
@@ -426,6 +460,8 @@
       ensureId(tongue);
       onChange();
       if (rerender) render(); else { syncFamilySelects(); schedulePreview(tongue, false); }
+      tongues().filter(row => row.parent && row.parent === tongue.id && row !== tongue)
+        .forEach(row => schedulePreview(row, false));
     }
 
     function onClick(event) {
@@ -536,6 +572,10 @@
         }
       }
       if (field === 'samples') tongue.samples = samplesFromText(target.value);
+      if (field === 'changes') tongue.changes = target.value;
+      if (field === 'parent') {
+        if (target.value) tongue.parent = target.value; else delete tongue.parent;
+      }
       if (field === 'notes') {
         tongue.notes = target.value;
         /* A description names flavours; the chips follow it until the
@@ -620,5 +660,5 @@
   }
 
   return { create, nextWeight, slug, flavoursFromText, samplesFromText, describeWeights, soundText,
-    hasSounds, stressLine, soundNotes, toggleLetter, hasLetter, SOUND_CHART, STRESS_CHOICES, STRESS_LINES, MAX_TONGUES, MAX_WEIGHT, LEVELS };
+    hasSounds, stressLine, soundNotes, lineNotes, toggleLetter, hasLetter, SOUND_CHART, STRESS_CHOICES, STRESS_LINES, MAX_TONGUES, MAX_WEIGHT, LEVELS };
 }));
