@@ -17,6 +17,8 @@ stands, for the table:
 * **Rolled for tonight**: three rumours and three encounters drawn from the
   roll tables made for where the party stands (world/roll_tables.py
   table_at): a child map's region, its realm or its ground.
+* **On the road**: the encounters the latest journey saved from Travel met
+  on its rolled road (world/travel_reading.py roll_road), day by day.
 
 The draws are fresh each time the sheet is made; nothing is written.
 """
@@ -96,8 +98,20 @@ def build(world_dir: str, campaign_id: Any = None, *, today: Optional[datetime.d
                      "secrets": [{"text": row["text"], "found": row["found"]} for row in session.get("secrets") or []]}
                     if session else None),
         "rolled": rolled,
+        "road": _road(campaign),
         "living": _living(world_dir, campaign),
     }
+
+
+def _road(campaign: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The latest saved journey whose rolled road met anything on the way."""
+    tracks = [track for track in campaign.get("tracks") or []
+              if ((track.get("road") or {}).get("encounters"))]
+    if not tracks:
+        return None
+    track = max(tracks, key=lambda row: str(row.get("updated_at") or ""))
+    return {"title": track.get("title") or "Journey", "seed": track["road"]["seed"],
+            "encounters": track["road"]["encounters"]}
 
 
 def _living(world_dir: str, campaign: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
@@ -223,6 +237,13 @@ def markdown(sheet: Mapping[str, Any]) -> str:
             lines.append("- Place a party token on the map to roll for where it stands.")
         else:
             lines.append(f"- Make a roll table of {label.lower()} to roll for where the party stands.")
+        lines.append("")
+    road = sheet.get("road")
+    if road:
+        lines += [f"## On the road: {road['title']}", "", f"*Rolled with road seed {road['seed']}*", ""]
+        for row in road["encounters"]:
+            source = f" *(from {row['table']})*" if row["table"] else ""
+            lines.append(f"- ☐ Day {row['day']} (rolled {row['roll']} against {row['chance']}): {row['text']}{source}")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 

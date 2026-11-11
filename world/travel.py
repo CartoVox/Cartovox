@@ -802,7 +802,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         road_code=road_code if grounded else np.full_like(road_code, -1),
         rail_code=rail_code if grounded else np.full_like(rail_code, -1),
         edge_days=edge_days,
-        coastal_zone=land_share if mode == "ship" else None)
+        coastal_zone=land_share if mode == "ship" else None, fantasy=fantasy)
     primary_cells = set(path)
     alternatives = []
     for alternate_profile in PROFILES:

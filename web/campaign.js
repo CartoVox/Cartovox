@@ -1489,6 +1489,15 @@ async function saveTravelRouteToCampaign() {
     }
     const weather = state.travelWeatherRoute === result
       ? trackWeatherFromRoute(state.travelWeather) : null;
+    // The rolled road (Travel's "Roll the road"), so the session sheet
+    // can print the encounters met on the way (world/session_sheet.py).
+    const road = state.travelRoad?.route === result ? {
+      seed: state.travelRoad.data.seed,
+      encounters: (state.travelRoad.data.rolls || []).flatMap(row => (row.checks || [])
+        .filter(check => check.encounter)
+        .map(check => ({ day: check.day, roll: check.roll, chance: row.chance, text: check.encounter.text,
+          table: check.encounter.table || '' }))),
+    } : null;
     await campaignCommand({
       action: 'save_track', campaign_id: campaign.id,
       track: {
@@ -1500,6 +1509,7 @@ async function saveTravelRouteToCampaign() {
         notes: `${result.mode_label}, ${result.season_label}, ${result.profile_label || 'balanced'} objective; ${Math.round(result.distance_km).toLocaleString()} km; about ${result.travel_days} days.`
           + (weather ? ` Leaves ${weather.departure_date}; ${weather.verdict} weather, about ${weather.adjusted_days} days.` : ''),
         weather,
+        ...(road ? { road } : {}),
       },
     }, { busy: { control: document.getElementById('travel-save-campaign'), working: t('Saving…') } });
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;

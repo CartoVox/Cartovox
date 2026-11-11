@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
-from .biomes import BIOME_NAMES
+from .biomes import BIOMES, BIOME_NAMES
 from .route_kinds import ROAD_KIND_PRIORITY
 from .sphere import Grid
 from .ui_text import Joined, Text, messages
@@ -318,13 +318,54 @@ def _supply_plan(path: List[Tuple[int, int]], grid: Grid, mode: str,
     }
 
 
+#: A day's chance in a hundred of an encounter, by the kind of country
+#: crossed (world/roll_table_templates.py family): a game master's rule of
+#: thumb, not a simulated rate.
+ENCOUNTER_BASE = {"water": 10, "open": 15, "dry": 20, "cold": 20, "woodland": 25, "wetland": 25}
+#: The country's word on the day's encounter check.
+COUNTRY_WORDS = {"water": Text("open water"), "open": Text("open country"), "dry": Text("dry country"),
+                 "cold": Text("cold country"), "woodland": Text("woodland"), "wetland": Text("wetland")}
+ENCOUNTER_LEAST, ENCOUNTER_MOST = 5, 60
+
+
+def encounter_chance(country: str, *, road: float = 0.0, rail: float = 0.0,
+                     town: bool = False, uncanny: float = 0.0) -> Tuple[int, Joined]:
+    """A day's encounter chance in a hundred, and why, in plain words.
+
+    Wild country is likelier than open fields; a made road halves it and a
+    town nearby takes off more; uncanny ground adds to it. The result is
+    rounded to fives, as a game master would say it."""
+    chance = float(ENCOUNTER_BASE.get(country, ENCOUNTER_BASE["open"]))
+    why: List[Any] = [COUNTRY_WORDS.get(country, COUNTRY_WORDS["open"])]
+    if rail > 0.6:
+        chance *= 0.4
+        why.append(Text("by rail"))
+    elif road > 0.6:
+        chance *= 0.5
+        why.append(Text("on the road"))
+    elif road > 0.25:
+        chance *= 0.75
+        why.append(Text("partly on the road"))
+    elif country != "water":
+        why.append(Text("off the road"))
+    if town:
+        chance *= 0.6
+        why.append(Text("near a town"))
+    if uncanny > 0.25:
+        chance += 10.0
+        why.append(Text("uncanny ground"))
+    chance = int(round(chance / 5.0) * 5)
+    return max(ENCOUNTER_LEAST, min(ENCOUNTER_MOST, chance)), Joined(why, ", ")
+
+
 def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
              days: float, biome: np.ndarray, elevation: np.ndarray,
              rivers: np.ndarray, realm: np.ndarray, roads: np.ndarray,
              runoff: np.ndarray, land: np.ndarray, places, factor: int,
              realm_name, vocabulary: str = "terran",
              max_entries: int = 40, road_code: Any = None,
-             rail_code: Any = None, edge_days=None, coastal_zone=None) -> List[Dict[str, Any]]:
+             rail_code: Any = None, edge_days=None, coastal_zone=None,
+             fantasy: Any = None) -> List[Dict[str, Any]]:
     """A day-by-day account of the route, written from the cells crossed.
 
     Each entry is what a traveller would have noticed that day: the ground
@@ -332,9 +373,14 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
     taken, water running short, a settlement passed. It is derived from the
     same fields the route was solved on, so the log and the cost agree.
 
+    Each entry also carries the day's encounter chance in a hundred and
+    why (:func:`encounter_chance`), which "Roll the road" rolls against
+    (:func:`roll_road`).
+
     Its title and sentence are ``Text`` (world/ui_text.py), so the panel
     says them in the reader's language; the English is the saved text.
     """
+    from .roll_table_templates import family
     if len(path) < 2 or days <= 0:
         return []
     from .biome_traits import get_vocabulary
@@ -376,6 +422,7 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
         if not cells:
             continue
         notes = []
+        road = rail = 0.0
         biomes = np.asarray([int(biome[c]) for c in cells])
         counts = np.bincount(biomes, minlength=len(BIOME_NAMES))
         dominant = int(np.argmax(counts))
@@ -432,6 +479,9 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
                 passed.append(place.get("name") if "name" in place else Text("a settlement"))
         if passed:
             notes.append(Text("passed {places}", places=Joined(passed[:2], ", ")))
+        country = "water" if mode == "ship" else family(BIOMES[dominant][0] if 0 <= dominant < len(BIOMES) else "")
+        uncanny = (float(np.mean([float(fantasy[c]) > 0.28 for c in cells])) if fantasy is not None else 0.0)
+        chance, why = encounter_chance(country, road=road, rail=rail, town=bool(passed), uncanny=uncanny)
         previous_elev = float(elev[-1])
         mid = cells[len(cells) // 2]
         # Degrees, like every other coordinate CartoVox hands out; this was
@@ -444,11 +494,225 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
             "day": first_day + 1, "until": last_day, "title": title, "text": notes,
             "ground": ground, "lat": lat, "lon": lon,
             "distance_km": round(distance, 1),
+            "encounter_chance": chance, "encounter_why": why,
         })
     if entries:
         entries[-1]["text"].append(Text("journey's end"))
     for entry in entries:
         # "Through tundra; a river to ford; passed Arn." -- the notes in turn.
         entry["text"] = Joined([Joined(entry["text"], "; "), "."], "")
-        entry["i18n"] = messages(entry, ("title", "text"))
+        entry["i18n"] = messages(entry, ("title", "text", "encounter_why"))
     return entries
+
+
+# ---------------------------------------------------------------------------
+# Rolling the road
+# ---------------------------------------------------------------------------
+
+#: Journal entries a rolled road reads at most (an itinerary joins its
+#: legs'), and the days they may cover between them.
+MAX_ROAD_DAYS = 400
+MAX_ROAD_CHECKS = 3000
+#: Weather readings a rolled road takes from the client's journey weather.
+MAX_ROAD_WEATHER = 400
+ROAD_NOTICE = Text("Story suggestions rolled for the table, not simulated events. "
+                   "Make an Encounters roll table to roll your own.")
+
+
+def _road_number(value: Any, low: float, high: float, default: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    return min(high, max(low, number)) if math.isfinite(number) else default
+
+
+def road_seed(world_dir: str, journey: str = "") -> int:
+    """The road's seed when none is given: the same for the same world and
+    the same journey (its endpoints and how it goes)."""
+    import os
+    import zlib
+    from .manifest import read_json
+    world_seed = (read_json(os.path.join(world_dir, "world_config.json"), {}) or {}).get("seed") or 0
+    return zlib.crc32(f"{world_seed}:{journey}".encode("utf-8")) & 0x7FFFFFFF
+
+
+def _road_weather(rows: Any) -> List[Dict[str, Any]]:
+    """The journey's weather readings, as the client read them, by travel day."""
+    out = []
+    for row in (rows if isinstance(rows, list) else [])[:MAX_ROAD_WEATHER]:
+        if not isinstance(row, Mapping):
+            continue
+        out.append({"day": _road_number(row.get("day"), 0, 1e5, 0.0),
+                    "date": str(row.get("date") or "")[:80],
+                    "temperature_c": round(_road_number(row.get("temperature_c"), -150, 150, 0.0)),
+                    "wind_ms": round(_road_number(row.get("wind_ms"), 0, 200, 0.0)),
+                    "rain": _road_number(row.get("rain"), 0, 1, 0.0),
+                    "storm": bool(row.get("storm")), "ice": bool(row.get("ice"))})
+    return sorted(out, key=lambda row: row["day"])
+
+
+def _day_weather(weather: List[Dict[str, Any]], middle: float) -> Optional[Dict[str, Any]]:
+    if not weather:
+        return None
+    row = min(weather, key=lambda item: abs(item["day"] - middle))
+    sky = (Text("a storm within reach") if row["storm"] else Text("sea ice") if row["ice"]
+           else Text("rain") if row["rain"] >= 0.45 else Text("fair"))
+    return {"date": row["date"],
+            "line": Text("{sky}, {temperature} °C, wind {wind} m/s", sky=sky,
+                         temperature=row["temperature_c"], wind=row["wind_ms"])}
+
+
+class _Suggestions:
+    """Encounters for a spot when the world has no table of its own: the
+    bestiary's creatures whose range reaches it, then the ground's prompts
+    (world/roll_table_templates.py), read once per cell."""
+
+    def __init__(self, world_dir: str):
+        self.world_dir = world_dir
+        self.cells: Dict[Tuple[int, int], List[Dict[str, Any]]] = {}
+        self.biome = None
+        self.creatures = None
+
+    def rows(self, lat: float, lon: float) -> List[Dict[str, Any]]:
+        import os
+        from .roll_table_templates import prompts
+        if self.biome is None:
+            with np.load(os.path.join(self.world_dir, "world_data.npz"), allow_pickle=False) as data:
+                self.biome = np.array(data["biome_id"])
+        h, w = self.biome.shape
+        row = min(h - 1, max(0, int((90 - lat) / 180 * h)))
+        col = int((lon + 180) % 360 / 360 * w) % w
+        if (row, col) in self.cells:
+            return self.cells[(row, col)]
+        index = int(self.biome[row, col])
+        key, name = (BIOMES[index][0], BIOMES[index][1]) if 0 <= index < len(BIOMES) else ("grassland", "Open country")
+        # The last two prompts are a quiet stretch and the author's own
+        # complication: not an encounter that was rolled for.
+        found = prompts("encounters", {"biomes": [{"id": key, "name": name, "share": 1.0}], "places": []})[:-2]
+        if self.creatures is None:
+            from .bestiary import read as bestiary
+            self.creatures = bool(bestiary(self.world_dir)["creatures"])
+        if self.creatures:
+            from .bestiary import encounter_rows
+            mask = np.zeros((h, w), dtype=bool)
+            mask[max(0, row - 2):row + 3, [(col + step) % w for step in range(-2, 3)]] = True
+            found = encounter_rows(self.world_dir, mask) + found
+        self.cells[(row, col)] = found
+        return found
+
+
+def _encounter(world_dir: str, lat: float, lon: float, rng, suggestions: _Suggestions) -> Dict[str, Any]:
+    from .roll_tables import draw, table_at
+    table = table_at(world_dir, "encounters", lat, lon) or table_at(world_dir, "travel", lat, lon)
+    if table is not None:
+        drawn = draw(table, rng.randrange)
+        return {"text": drawn["text"], "table": table["title"], "source": "table"}
+    rows = suggestions.rows(lat, lon)
+    pick = rng.randrange(sum(row["weight"] for row in rows)) + 1
+    for row in rows:
+        pick -= row["weight"]
+        if pick <= 0:
+            return {"text": row["text"], "table": "", "source": "suggested"}
+    raise AssertionError("Unreachable weighted suggestion")
+
+
+def roll_road(world_dir: str, journal: Any, *, seed: Any = None, journey: str = "",
+              rerolls: Any = None, weather: Any = None) -> Dict[str, Any]:
+    """An encounter check on every day of a journey's journal.
+
+    Each day rolls a d100 against the day's encounter chance (the journal's
+    ``encounter_chance``). A hit draws from the world's encounters table
+    for where the party stands that day (world/roll_tables.py table_at,
+    then a travel-events table), so the bestiary's creatures turn up where
+    they live; a world with no table gets the ground's suggestions. The
+    day's weather is the journey's own reading (``weather``: the Travel
+    tab's timeline) nearest the middle of the day.
+
+    Every roll is seeded by the world, the road's ``seed`` and the day, so
+    the same journey rolls the same road; ``rerolls`` ({day: count}) rolls
+    one day again without moving the others. Nothing is saved.
+    """
+    import random
+    if not isinstance(journal, list) or not journal:
+        raise ValueError(Text("Calculate a journey first; its journal is what the road is rolled on."))
+    if len(journal) > MAX_ROAD_DAYS:
+        raise ValueError(Text("A rolled road reads at most {count} journal days.", count=MAX_ROAD_DAYS))
+    if seed in (None, ""):
+        seed = road_seed(world_dir, str(journey))
+    try:
+        seed = int(seed)
+    except (TypeError, ValueError):
+        raise ValueError(Text("The road seed must be a whole number.")) from None
+    if not 0 <= seed <= 0x7FFFFFFF:
+        raise ValueError(Text("The road seed must be a whole number."))
+    rerolls = rerolls if isinstance(rerolls, Mapping) else {}
+    readings = _road_weather(weather)
+    world_seed = road_seed(world_dir)
+    suggestions = _Suggestions(world_dir)
+    rolls = []
+    checks = 0
+    for entry in journal:
+        if not isinstance(entry, Mapping):
+            raise ValueError(Text("Calculate a journey first; its journal is what the road is rolled on."))
+        day = int(_road_number(entry.get("day"), 1, 1e5, 1))
+        until = int(_road_number(entry.get("until"), day, 1e5, day))
+        chance = int(_road_number(entry.get("encounter_chance"), 0, 100, ENCOUNTER_BASE["open"]))
+        again = int(_road_number(rerolls.get(str(day)), 0, 1e4, 0))
+        lat, lon = entry.get("lat"), entry.get("lon")
+        checks += until - day + 1
+        if checks > MAX_ROAD_CHECKS:
+            raise ValueError(Text("A rolled road reads at most {count} journal days.", count=MAX_ROAD_CHECKS))
+        # A journal entry may cover several days: each day is checked.
+        days = []
+        for today in range(day, until + 1):
+            rng = random.Random(f"{world_seed}:road:{seed}:{today}:{again}")
+            roll = rng.randint(1, 100)
+            met = None
+            if roll <= chance and lat is not None and lon is not None:
+                met = _encounter(world_dir, _road_number(lat, -90, 90, 0.0),
+                                 _road_number(lon, -180, 180, 0.0), rng, suggestions)
+            days.append({"day": today, "roll": roll, "hit": roll <= chance, "encounter": met})
+        met = [row for row in days if row["hit"]]
+        if len(days) == 1:
+            verdict = (Text("Rolled {roll} against {chance}: an encounter.", roll=days[0]["roll"], chance=chance)
+                       if met else Text("Rolled {roll} against {chance}: the road is quiet.",
+                                        roll=days[0]["roll"], chance=chance))
+        else:
+            verdict = (Text("No encounter in {days} days.", days=len(days)) if not met
+                       else Text("One encounter in {days} days.", days=len(days)) if len(met) == 1
+                       else Text("{count} encounters in {days} days.", count=len(met), days=len(days)))
+        rolls.append({"day": day, "until": until, "chance": chance, "reroll": again,
+                      "title": (Text("Day {day}", day=day) if until == day
+                                else Text("Days {first}–{last}", first=day, last=until)),
+                      "why": str(entry.get("encounter_why") or "")[:200], "verdict": verdict,
+                      "checks": days, "weather": _day_weather(readings, (day - 1 + until) / 2.0)})
+    return {"schema_version": 1, "seed": seed, "rolls": rolls,
+            "encounters": sum(1 for row in rolls for check in row["checks"] if check["encounter"]),
+            "notice": ROAD_NOTICE}
+
+
+def road_markdown(rolled: Mapping[str, Any], start: str = "", end: str = "") -> str:
+    """A rolled road as Markdown for the game master's notes."""
+    title = f"The road from {start} to {end}" if start and end else "The rolled road"
+    lines = [f"# {title}", "",
+             f"*Rolled with road seed {rolled['seed']}. Each day an encounter comes on a d100 at or "
+             "under the day's chance.*", ""]
+    for row in rolled["rolls"]:
+        why = f" ({row['why']})" if row.get("why") else ""
+        lines += [f"## {row['title']}: chance {row['chance']} in 100{why}", ""]
+        if row.get("weather"):
+            when = f"{row['weather']['date']}: " if row["weather"]["date"] else ""
+            lines.append(f"- Weather: {when}{row['weather']['line']}")
+        lines.append(f"- {row['verdict']}")
+        several = len(row["checks"]) > 1
+        for check in row["checks"]:
+            if not check["encounter"]:
+                continue
+            source = (f" *(from {check['encounter']['table']})*" if check["encounter"]["table"]
+                      else " *(a suggestion for this ground)*")
+            when = f"Day {check['day']}, rolled {check['roll']}: " if several else ""
+            lines.append(f"- **Encounter:** {when}{check['encounter']['text']}{source}")
+        lines.append("")
+    lines += [f"_{rolled['notice']}_", ""]
+    return "\n".join(lines)

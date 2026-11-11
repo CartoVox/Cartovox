@@ -371,6 +371,26 @@ def post_travel_route(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def post_travel_roll(_world_id: str, world_dir: str, body: Body,
+                     _context: Context) -> JsonResponse:
+    """Roll the road (world/travel_reading.py roll_road): an encounter check
+    on each day of a solved journey's journal, with its Markdown."""
+    from world.travel_reading import road_markdown, roll_road
+    from world.ui_text import sidecars
+
+    try:
+        rolled = roll_road(world_dir, body.get("journal"), seed=body.get("seed"),
+                           journey=str(body.get("journey") or ""), rerolls=body.get("rerolls"),
+                           weather=body.get("weather"))
+        rolled["markdown"] = road_markdown(rolled, str(body.get("start_name") or "")[:120],
+                                           str(body.get("end_name") or "")[:120])
+        return JsonResponse(sidecars(rolled))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def _region_solve(world_dir: str, body: Body) -> dict:
     from world.region_travel import solve
     return solve(world_dir, str(body.get("start_id") or ""), str(body.get("end_id") or ""),
@@ -1303,6 +1323,8 @@ WORLD_ACTION_ROUTES = (
                  post_vault_sync),
     _world_route("/api/worlds/{world_id}/travel/route", "travel/route",
                  post_travel_route),
+    _world_route("/api/worlds/{world_id}/travel/roll", "travel/roll",
+                 post_travel_roll),
     _world_route("/api/worlds/{world_id}/weather-year/route",
                  "weather-year/route", post_weather_route),
     _world_route("/api/worlds/{world_id}/campaign-battle",

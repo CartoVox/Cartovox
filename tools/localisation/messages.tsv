@@ -22077,3 +22077,35 @@ Framed from the saved world and waiting to be drawn.	Aus der gespeicherten Welt 
 No books yet	Noch keine Bücher	Aucun livre pour l’instant	Aún no hay libros	Ainda não há livros	Brak książek
 Untitled book	Unbenanntes Buch	Livre sans titre	Libro sin título	Livro sem título	Książka bez tytułu
 Chapter {number}	Kapitel {number}	Chapitre {number}	Capítulo {number}	Capítulo {number}	Rozdział {number}
+Download the rolled road (Markdown)	Gewürfelte Reise herunterladen (Markdown)	Télécharger la route tirée (Markdown)	Descargar el camino tirado (Markdown)	Transferir o caminho lançado (Markdown)	Pobierz wylosowaną drogę (Markdown)
+Road seed	Reise-Startwert	Graine de la route	Semilla del camino	Semente do caminho	Ziarno drogi
+Roll the road	Die Reise auswürfeln	Tirer la route aux dés	Tirar el camino a los dados	Lançar os dados do caminho	Wylosuj drogę
+1 encounter on the road	1 Begegnung unterwegs	1 rencontre en chemin	1 encuentro en el camino	1 encontro no caminho	1 spotkanie w drodze
+{count} encounters on the road	{count} Begegnungen unterwegs	{count} rencontres en chemin	{count} encuentros en el camino	{count} encontros no caminho	Spotkania w drodze: {count}
+Encounter chance {chance} in 100	Begegnungschance {chance} zu 100	Chance de rencontre {chance} sur 100	Probabilidad de encuentro {chance} de 100	Probabilidade de encontro {chance} em 100	Szansa na spotkanie {chance} na 100
+Encounter	Begegnung	Rencontre	Encuentro	Encontro	Spotkanie
+Roll these days again; the other days keep their rolls	Diese Tage neu würfeln; die anderen Tage behalten ihre Würfe	Relancer ces jours ; les autres jours gardent leurs tirages	Volver a tirar estos días; los demás conservan sus tiradas	Lançar de novo estes dias; os outros mantêm os seus lançamentos	Rzuć ponownie dla tych dni; pozostałe dni zachowują swoje rzuty
+Rolling the road…	Die Reise wird ausgewürfelt…	Tirage de la route…	Tirando el camino…	A lançar o caminho…	Losowanie drogi…
+The road could not be rolled	Die Reise konnte nicht ausgewürfelt werden	La route n’a pas pu être tirée	No se pudo tirar el camino	Não foi possível lançar o caminho	Nie udało się wylosować drogi
+a suggestion for this ground	ein Vorschlag für dieses Gelände	une suggestion pour ce terrain	una sugerencia para este terreno	uma sugestão para este terreno	propozycja dla tego terenu
+from {table}	aus {table}	tiré de {table}	de {table}	de {table}	z tabeli {table}
+A rolled road reads at most {count} journal days.	Eine gewürfelte Reise liest höchstens {count} Tagebuchtage.	Une route tirée lit au plus {count} jours de journal.	Un camino tirado lee como máximo {count} días del diario.	Um caminho lançado lê no máximo {count} dias do diário.	Wylosowana droga obejmuje najwyżej {count} dni dziennika.
+Calculate a journey first; its journal is what the road is rolled on.	Berechne zuerst eine Reise; auf ihrem Tagebuch wird die Reise ausgewürfelt.	Calculez d’abord un voyage ; c’est sur son journal que la route est tirée.	Calcula primero un viaje; el camino se tira sobre su diario.	Calcule primeiro uma viagem; é sobre o seu diário que o caminho é lançado.	Najpierw oblicz podróż; drogę losuje się na jej dzienniku.
+No encounter in {days} days.	Keine Begegnung in {days} Tagen.	Aucune rencontre en {days} jours.	Ningún encuentro en {days} días.	Nenhum encontro em {days} dias.	Brak spotkań przez {days} dni.
+One encounter in {days} days.	Eine Begegnung in {days} Tagen.	Une rencontre en {days} jours.	Un encuentro en {days} días.	Um encontro em {days} dias.	Jedno spotkanie w ciągu {days} dni.
+{count} encounters in {days} days.	{count} Begegnungen in {days} Tagen.	{count} rencontres en {days} jours.	{count} encuentros en {days} días.	{count} encontros em {days} dias.	Spotkania: {count} w ciągu {days} dni.
+Rolled {roll} against {chance}: an encounter.	{roll} gewürfelt gegen {chance}: eine Begegnung.	{roll} tiré contre {chance} : une rencontre.	Sale {roll} contra {chance}: un encuentro.	Saiu {roll} contra {chance}: um encontro.	Wyrzucono {roll} przy {chance}: spotkanie.
+Rolled {roll} against {chance}: the road is quiet.	{roll} gewürfelt gegen {chance}: die Straße bleibt ruhig.	{roll} tiré contre {chance} : la route est calme.	Sale {roll} contra {chance}: el camino está tranquilo.	Saiu {roll} contra {chance}: o caminho está tranquilo.	Wyrzucono {roll} przy {chance}: na drodze spokój.
+Story suggestions rolled for the table, not simulated events. Make an Encounters roll table to roll your own.	Für den Spieltisch gewürfelte Story-Vorschläge, keine simulierten Ereignisse. Lege eine Würfeltabelle für Begegnungen an, um eigene zu würfeln.	Suggestions d’histoire tirées pour la table, pas des événements simulés. Créez une table de rencontres pour tirer les vôtres.	Sugerencias de historia tiradas para la mesa, no sucesos simulados. Crea una tabla de encuentros para tirar las tuyas.	Sugestões de história lançadas para a mesa, não acontecimentos simulados. Crie uma tabela de encontros para lançar as suas.	Fabularne propozycje wylosowane dla stołu, a nie symulowane zdarzenia. Utwórz tabelę spotkań, by losować własne.
+The road seed must be a whole number.	Der Reise-Startwert muss eine ganze Zahl sein.	La graine de la route doit être un nombre entier.	La semilla del camino debe ser un número entero.	A semente do caminho tem de ser um número inteiro.	Ziarno drogi musi być liczbą całkowitą.
+a storm within reach	ein Sturm in Reichweite	une tempête à portée	una tormenta al alcance	uma tempestade ao alcance	burza w zasięgu
+near a town	nahe einer Stadt	près d’une ville	cerca de una ciudad	perto de uma cidade	w pobliżu miasta
+on the road	auf der Straße	sur la route	por el camino	pela estrada	na drodze
+partly on the road	teils auf der Straße	en partie sur la route	en parte por el camino	em parte pela estrada	częściowo drogą
+uncanny ground	unheimlicher Boden	terre étrange	tierra extraña	terreno estranho	niesamowita ziemia
+{sky}, {temperature} °C, wind {wind} m/s	{sky}, {temperature} °C, Wind {wind} m/s	{sky}, {temperature} °C, vent {wind} m/s	{sky}, {temperature} °C, viento {wind} m/s	{sky}, {temperature} °C, vento {wind} m/s	{sky}, {temperature} °C, wiatr {wind} m/s
+open country	offenes Land	rase campagne	campo abierto	campo aberto	otwarty teren
+dry country	trockenes Land	pays sec	tierra seca	terra seca	suchy kraj
+cold country	kaltes Land	pays froid	tierra fría	terra fria	zimny kraj
+woodland	Waldland	région boisée	bosque	bosque	lasy
+wetland	Feuchtgebiet	zone humide	humedal	zona húmida	mokradła

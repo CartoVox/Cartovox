@@ -350,6 +350,26 @@ def _normalise_weather(value: Any) -> Dict[str, Any] | None:
     }
 
 
+#: Encounters a saved journey keeps from its rolled road.
+ROAD_ENCOUNTER_LIMIT = 120
+
+
+def _normalise_road(value: Any) -> Dict[str, Any] | None:
+    """The encounters Travel's "Roll the road" met on the way (world/travel_reading.py
+    roll_road): a record of one plan, for the session sheet; never re-rolled."""
+    if not isinstance(value, Mapping):
+        return None
+    encounters = []
+    for row in (value.get("encounters") or [])[:ROAD_ENCOUNTER_LIMIT]:
+        if not isinstance(row, Mapping) or not _text(row.get("text"), 1000):
+            continue
+        encounters.append({"day": int(_number(row.get("day"), 1, 100000, 1)),
+                           "roll": int(_number(row.get("roll"), 1, 100, 1)),
+                           "chance": int(_number(row.get("chance"), 0, 100, 0)),
+                           "text": _text(row.get("text"), 1000), "table": _text(row.get("table"), 160)})
+    return {"seed": int(_number(value.get("seed"), 0, 2**31 - 1)), "encounters": encounters}
+
+
 def _normalise_track(value: Mapping[str, Any]) -> Dict[str, Any]:
     return {
         "id": _text(value.get("id"), 80) or _identifier("track"),
@@ -361,6 +381,7 @@ def _normalise_track(value: Mapping[str, Any]) -> Dict[str, Any]:
         "player_visible": bool(value.get("player_visible", True)),
         "source": _text(value.get("source"), 40) or "authored",
         "weather": _normalise_weather(value.get("weather")),
+        "road": _normalise_road(value.get("road")),
         "updated_at": anno.timestamp(value.get("updated_at")),
     }
 

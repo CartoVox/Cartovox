@@ -334,6 +334,8 @@
         // A region journey's temperatures are the region's own (world/region_travel.py).
         if (el.weatherNote) el.weatherNote.textContent = data.region ? t('Temperatures are read on the region’s own ground; the seasons and storms are the planet’s.') : '';
         renderRouteWeather(data);
+        // A rolled road takes the day's weather from this reading.
+        if (state.travelRoadOn && state.travelResult === routeResult) rollRoad();
       } catch (error) {
         if (version === weatherVersion && el.weatherNote) el.weatherNote.textContent = error.message;
       }
@@ -509,6 +511,128 @@
         return `<circle class="travel-weather-mark${row.kind === 'frontal' ? ' is-frontal' : ''}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="${r}"><title>${escapeHtml(title)}</title></circle>`;
       }).join('');
       el.overlay.insertAdjacentHTML('beforeend', `<g class="travel-weather-marks">${marks}</g>`);
+    }
+
+    /* --- roll the road ---------------------------------------------------------
+       An encounter check on each day of the journal (world/travel_reading.py
+       roll_road): the day's chance comes from its country, its road and the
+       towns it passes; a hit draws from the encounters table made for where
+       the party stands that day. The rolls are seeded by the world, the road
+       seed and the day, so the same journey rolls the same road, and one day
+       can be rolled again. The day's weather is this journey's own reading. */
+    let roadVersion = 0;
+
+    function roadToolsMarkup() {
+      const on = Boolean(state.travelRoadOn);
+      return `<div class="travel-road-tools">
+          <label class="travel-road-switch"><input type="checkbox" data-travel-roll-road ${on ? 'checked' : ''}>
+            <span data-i18n="Roll the road">Roll the road</span></label>
+          <label class="travel-road-seed"><span data-i18n="Road seed">Road seed</span>
+            <input type="number" min="0" max="2147483647" step="1" data-travel-road-seed ${on ? '' : 'disabled'}></label>
+          <button type="button" class="btn btn-ghost btn-sm" data-travel-road-md disabled data-i18n="Download the rolled road (Markdown)">Download the rolled road (Markdown)</button>
+        </div>
+        <p class="side-note travel-road-note" data-travel-road-note role="status"></p>`;
+    }
+
+    function roadNode(selector) {
+      return doc.querySelector?.(`#travel-journal ${selector}`) || null;
+    }
+
+    function roadWeather(result) {
+      if (state.travelWeatherRoute !== result) return [];
+      return (state.travelWeather?.chosen?.timeline || []).map(row => ({
+        day: row.day, date: row.date, temperature_c: row.temperature_c, wind_ms: row.wind_ms,
+        rain: row.rain, storm: Boolean(row.storms?.length), ice: Boolean(row.ice),
+      }));
+    }
+
+    function clearRoad() {
+      roadVersion += 1;
+      state.travelRoad = null;
+      doc.querySelectorAll?.('#travel-journal [data-travel-road-slot]').forEach(slot => { slot.innerHTML = ''; });
+      const download = roadNode('[data-travel-road-md]');
+      if (download) download.disabled = true;
+      const note = roadNode('[data-travel-road-note]');
+      if (note) note.textContent = '';
+    }
+
+    async function rollRoad(options = {}) {
+      const result = state.travelResult;
+      if (!result?.journal?.length || !state.activeWorldId || result.scope === 'region') return;
+      const seedInput = roadNode('[data-travel-road-seed]');
+      const previous = state.travelRoad?.route === result ? state.travelRoad : null;
+      const typed = seedInput?.value ?? '';
+      const seed = options.newSeed ? typed : previous ? previous.data.seed : typed;
+      const rerolls = options.newSeed || !previous ? {} : { ...previous.rerolls };
+      if (options.day !== undefined) rerolls[String(options.day)] = (rerolls[String(options.day)] || 0) + 1;
+      const worldId = state.activeWorldId;
+      const version = ++roadVersion;
+      const note = roadNode('[data-travel-road-note]');
+      if (note) note.textContent = t('Rolling the road…');
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/travel/roll`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            journal: result.journal.map(row => ({ day: row.day, until: row.until, lat: row.lat, lon: row.lon,
+              encounter_chance: row.encounter_chance, encounter_why: row.encounter_why })),
+            seed: seed === '' ? '' : String(Math.max(0, Math.floor(Number(seed) || 0))),
+            journey: [result.start?.id, result.end?.id, result.mode, result.season, result.profile].join('|'),
+            rerolls, weather: roadWeather(result),
+            start_name: result.start?.name || '', end_name: result.end?.name || '',
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(say(data.i18n?.error, data.error) || t('The road could not be rolled'));
+        if (version !== roadVersion || state.travelResult !== result || state.activeWorldId !== worldId) return;
+        state.travelRoad = { route: result, data, rerolls };
+        renderRoad(data);
+      } catch (error) {
+        if (version === roadVersion && note) note.textContent = error.message;
+      }
+    }
+
+    function renderRoad(data) {
+      const seedInput = roadNode('[data-travel-road-seed]');
+      if (seedInput) seedInput.value = String(data.seed);
+      const download = roadNode('[data-travel-road-md]');
+      if (download) download.disabled = false;
+      const note = roadNode('[data-travel-road-note]');
+      if (note) {
+        note.textContent = `${data.encounters === 1 ? t('1 encounter on the road') : t('{count} encounters on the road', { count: data.encounters })} · ${say(data.i18n?.notice, data.notice)}`;
+      }
+      for (const row of data.rolls || []) {
+        const slot = doc.querySelector?.(`#travel-journal [data-travel-journal-day="${Number(row.day)}"] [data-travel-road-slot]`);
+        if (!slot) continue;
+        const several = (row.checks || []).length > 1;
+        const met = (row.checks || []).filter(check => check.encounter).map(check => `
+          <p class="travel-road-encounter"><strong>${escapeHtml(several ? t('Day {day}', { day: check.day }) : t('Encounter'))}</strong>
+            <span data-i18n-ignore>${escapeHtml(check.encounter.text)}</span>
+            <small>${escapeHtml(check.encounter.table ? t('from {table}', { table: check.encounter.table }) : t('a suggestion for this ground'))}</small></p>`).join('');
+        const weather = row.weather ? `<small class="travel-road-weather">${escapeHtml([row.weather.date, say(row.weather.i18n?.line, row.weather.line)].filter(Boolean).join(': '))}</small>` : '';
+        slot.innerHTML = `<div class="travel-road-roll${met ? ' is-hit' : ''}">
+            <span class="travel-road-chance">${escapeHtml(t('Encounter chance {chance} in 100', { chance: row.chance }))}</span>
+            <span>${escapeHtml(say(row.i18n?.verdict, row.verdict))}</span>${weather}${met}
+            <button type="button" class="btn btn-ghost btn-sm" data-travel-road-reroll="${Number(row.day)}" title="${escapeHtml(t('Roll these days again; the other days keep their rolls'))}">${escapeHtml(t('Roll again'))}</button>
+          </div>`;
+      }
+    }
+
+    function downloadRoad() {
+      const road = state.travelRoad;
+      if (!road?.data?.markdown || road.route !== state.travelResult) return;
+      const result = road.route;
+      Helpers.saveBlob(new win.Blob([road.data.markdown], { type: 'text/markdown' }),
+        `${Helpers.safeFilename(`${result.start?.name || 'start'} to ${result.end?.name || 'end'}, the rolled road`)}.md`,
+        { document: doc });
+    }
+
+    function chooseRoad(on) {
+      state.travelRoadOn = Boolean(on);
+      const seedInput = roadNode('[data-travel-road-seed]');
+      if (seedInput) seedInput.disabled = !on;
+      if (on) rollRoad();
+      else clearRoad();
     }
 
     /* --- a region world's region --------------------------------------------
@@ -1584,6 +1708,8 @@
     function renderTravelRoute(result) {
       if (result?.scope === 'region') { renderRegionRoute(result); return; }
       const el = travelElements();
+      roadVersion += 1;
+      state.travelRoad = null;
       state.travelResult = result;
       solvedInputs = routeInputKey();
       state.travelDisplayedAlternative = -1;
@@ -1616,8 +1742,10 @@
       const journalHtml = journal.length ? `
         <div id="travel-journal" class="travel-journal" tabindex="-1" aria-label="Travel journal" data-i18n-attrs="aria-label">
           <span class="eyebrow" data-i18n="Travel journal">Travel journal</span>
-          <ol class="travel-journal-days">${journal.map(row => `<li class="travel-journal-day" ${Number.isFinite(row.lat) ? `data-travel-journal-lat="${Number(row.lat)}" data-travel-journal-lon="${Number(row.lon)}"` : ''}>
-            <strong>${escapeHtml(say(row.i18n?.title, row.title))}</strong><span>${escapeHtml(say(row.i18n?.text, row.text))}</span></li>`).join('')}</ol>
+          ${roadToolsMarkup()}
+          <ol class="travel-journal-days">${journal.map(row => `<li class="travel-journal-day" data-travel-journal-day="${Number(row.day)}" ${Number.isFinite(row.lat) ? `data-travel-journal-lat="${Number(row.lat)}" data-travel-journal-lon="${Number(row.lon)}"` : ''}>
+            <strong>${escapeHtml(say(row.i18n?.title, row.title))}</strong><span>${escapeHtml(say(row.i18n?.text, row.text))}</span>
+            <div class="travel-road-slot" data-travel-road-slot></div></li>`).join('')}</ol>
         </div>` : '';
       const stopHtml = stops.length ? stops.map(row =>
         `<span class="travel-chip">${escapeHtml(row.name)}${row.port ? ` · ${escapeHtml(t('port'))}` : ''}</span>`).join('')
@@ -1740,6 +1868,7 @@
       // The weather reads the day the journey set out (its slider counts from 0).
       if (el.departure && Number(result.departure_day) >= 1) el.departure.value = String(Math.round(Number(result.departure_day) - 1));
       loadRouteWeather();
+      if (state.travelRoadOn) rollRoad();
     }
 
     async function solveTravelRoute() {
@@ -1811,8 +1940,15 @@
         }
         if (event.target.closest('[data-travel-journal-csv]')) { if (syncResultState()) downloadJourney('csv'); return; }
         if (event.target.closest('[data-travel-journal-gpx]')) { if (syncResultState()) downloadJourney('gpx'); return; }
+        const reroll = event.target.closest('[data-travel-road-reroll]');
+        if (reroll) { rollRoad({ day: Number(reroll.dataset.travelRoadReroll) }); return; }
+        if (event.target.closest('[data-travel-road-md]')) { downloadRoad(); return; }
         const button = event.target.closest('[data-travel-choice]');
         if (button && !solving) showTravelRouteChoice(Number(button.dataset.travelChoice));
+      },
+      reportChange: event => {
+        if (event.target?.matches?.('[data-travel-roll-road]')) chooseRoad(event.target.checked);
+        else if (event.target?.matches?.('[data-travel-road-seed]')) rollRoad({ newSeed: true });
       },
       departure: () => scheduleRouteWeather(),
       weatherSeed: () => loadRouteWeather(),
@@ -1960,6 +2096,7 @@
       el.saveCampaign?.addEventListener('click', handlers.saveCampaign);
       el.results?.addEventListener('click', handlers.results);
       el.report?.addEventListener('click', handlers.results);
+      el.report?.addEventListener('change', handlers.reportChange);
       el.swap?.addEventListener('click', handlers.swap);
       el.pickStart?.addEventListener('click', handlers.pickStart);
       el.pickEnd?.addEventListener('click', handlers.pickEnd);
@@ -1999,6 +2136,7 @@
       el.saveCampaign?.removeEventListener('click', handlers.saveCampaign);
       el.results?.removeEventListener('click', handlers.results);
       el.report?.removeEventListener('click', handlers.results);
+      el.report?.removeEventListener('change', handlers.reportChange);
       el.swap?.removeEventListener('click', handlers.swap);
       el.pickStart?.removeEventListener('click', handlers.pickStart);
       el.pickEnd?.removeEventListener('click', handlers.pickEnd);
@@ -2052,6 +2190,7 @@
       pickAt,
       picking: () => picking,
       solve: solveTravelRoute,
+      rollRoad,
       loadWeather: loadRouteWeather,
       renderWeather: renderRouteWeather,
       chooseDeparture,
