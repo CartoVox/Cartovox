@@ -738,16 +738,52 @@ def _figure_names(world_dir, seed, stamp):
         namer.close()
 
 
+#: What the brightest stars are called for, brightest first: (the words a
+#: name means, then other words it may mean instead, and the English said
+#: only by a world with no tongue to say it in).
+STAR_MEANINGS = (
+    (("bright", "eye"), ("bright",), "Bright Eye"),
+    (("cold", "star"), ("cold",), "Cold Star"),
+    (("red", "watch"), ("red", "eye"), "Red Watcher"),
+    (("guide", "star"), ("road", "star"), "Guide Star"),
+    (("white", "fire"), ("white",), "White Fire"),
+    (("wolf", "eye"), ("wolf",), "Wolf's Eye"),
+    (("sea", "star"), ("sea", "light"), "Sea Star"),
+    (("dawn", "star"), ("dawn",), "Dawn Star"),
+    (("lamp",), ("light", "high"), "Lamp"),
+    (("crown", "star"), ("crown",), "Crown Star"),
+    (("spear",), ("sword",), "Spear"),
+    (("far", "road"), ("wander",), "Wanderer"),
+)
+
+
+@functools.lru_cache(maxsize=16)
+def _star_names(world_dir, seed, stamp):
+    """Names for the brightest stars made from what they mean (the bright
+    eye, the cold star) in the tongue most of the world's peoples speak, the
+    way the cultures' months are made (world/calendar_designer.py): each a
+    ``{name, meaning}``."""
+    from collections import Counter
+    from .calendar_designer import _Namer, cultures
+    spoken = Counter(row["language"] for row in cultures(world_dir) if row.get("language"))
+    tongue = spoken.most_common(1)[0][0] if spoken else None
+    with _Namer(world_dir, tongue, ("stars", int(seed))) as namer:
+        return tuple(namer.word(list(words), english, list(others))
+                     for words, others, english in STAR_MEANINGS)
+
+
 def named_setup(world_dir, cfg, setup):
     """The setup with every figure the author has not named given a name
-    in the world's tongues."""
+    in the world's tongues, and its brightest stars named by what they mean."""
     names = list(setup.get('constellation_names') or [])
-    if len(names) >= FIGURE_COUNT:
-        return setup
     names_file = Path(world_dir) / 'world_names.generated.json'
     stamp = names_file.stat().st_mtime_ns if names_file.exists() else 0
-    found = _figure_names(str(world_dir), int(cfg.seed or 0) + int(setup.get('star_seed') or 0), stamp)
-    return {**setup, 'constellation_names': names + list(found[len(names):])}
+    seed = int(cfg.seed or 0) + int(setup.get('star_seed') or 0)
+    stars = [dict(row) for row in _star_names(str(world_dir), seed, stamp)]
+    if len(names) >= FIGURE_COUNT:
+        return {**setup, 'star_names': stars}
+    found = _figure_names(str(world_dir), seed, stamp)
+    return {**setup, 'constellation_names': names + list(found[len(names):]), 'star_names': stars}
 
 
 def _star_chart(cfg, setup, theta, lat, lon):
@@ -762,11 +798,18 @@ def _star_chart(cfg, setup, theta, lat, lon):
     alt = np.arcsin(np.clip(sky @ zenith, -1, 1))
     az = np.arctan2(sky @ east, sky @ north)
     mags = 6.5 * np.sqrt(rng.random(STAR_COUNT))
+    bright = np.argsort(mags)[:60]
+    # The brightest stars by name, brightest first (named_setup).
+    named = {int(star): row for star, row in zip(bright, setup.get('star_names') or [])}
+
+    def called(i):
+        row = named.get(int(i))
+        return dict(name=row['name'], meaning=row['meaning']) if row else {}
+
     points = [dict(id=i, azimuth=round(float(a), 6), altitude=round(float(b), 6),
-                   magnitude=round(float(m), 2))
+                   magnitude=round(float(m), 2), **called(i))
               for i, (a, b, m) in enumerate(zip(az, alt, mags)) if b > 0]
     constellations = []
-    bright = np.argsort(mags)[:60]
     names = setup['constellation_names']
     for i, anchor in enumerate(bright[:FIGURE_COUNT]):
         nearest = [int(k) for k in bright[np.argsort(-(stars[bright] @ stars[anchor]))[1:5]]
@@ -775,7 +818,7 @@ def _star_chart(cfg, setup, theta, lat, lon):
                                    edges=[[int(anchor), k] for k in nearest]))
     catalogue = [dict(id=i, ra_deg=round(math.degrees(math.atan2(s[1], s[0])) % 360, 6),
                       declination_deg=round(math.degrees(math.asin(s[2])), 6),
-                      magnitude=round(float(mags[i]), 2))
+                      magnitude=round(float(mags[i]), 2), **called(i))
                  for i, s in enumerate(stars)]
     return points, constellations, catalogue, zenith
 

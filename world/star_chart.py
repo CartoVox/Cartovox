@@ -184,6 +184,12 @@ def _hemisphere(axes, data: Mapping[str, Any], north: bool, ink: Mapping[str, st
             axes.text(x[anchor], y[anchor] - 4.0, plain(figure["name"]), ha="center", va="top", fontsize=6.5,
                       color=ink["text"], style="italic", zorder=5)
     axes.scatter(x[shown], y[shown], s=_size(mag[shown]), color=ink["star"], linewidths=0, zorder=4)
+    # The brightest stars by their own names, beside them (the figure's
+    # name sits below its brightest star).
+    for i, row in enumerate(stars):
+        if row.get("name") and distance[i] <= reach:
+            axes.text(x[i] + 2.5, y[i] + 1.0, plain(row["name"]), ha="left", va="bottom", fontsize=5.5,
+                      color=ink["text"], zorder=5)
     star = pole_star(stars, north)
     if star is not None:
         i = index[int(star["id"])]

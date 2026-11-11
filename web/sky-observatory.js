@@ -242,6 +242,8 @@
     ctx.fillStyle='#f0d9a1';ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);ctx.fill();label(moon.name,x,y,'#f0d9a1',Math.min(160,width*.4));
    }
    for(const figure of data.constellations){const anchor=stars.get(figure.edges[0]?.[0]);if(anchor)label(figure.name,...point(anchor),'#94b3c6',Math.min(120,width*.3));}
+   // The brightest stars by their own names (world/sky_observatory.py STAR_MEANINGS), where room is left.
+   for(const star of stars.values()){if(star.name)label(star.name,...point(star),'#c9d6ea',Math.min(110,width*.28));}
    ctx.fillStyle='#d4dce8';ctx.textAlign='center';ctx.fillText('N',cx,cy-r-5);ctx.fillText('S',cx,cy+r+font);ctx.fillText('E',cx+r+font,cy+font/3);ctx.fillText('W',cx-r-font,cy+font/3);
    if(data.local_sun_altitude_deg>-6){ctx.fillStyle='#ffe7a1';ctx.fillText(t('Daytime sky — stars shown for orientation'),cx,height-3,width-12);}
   }

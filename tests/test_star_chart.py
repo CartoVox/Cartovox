@@ -25,6 +25,21 @@ def test_the_catalogue_is_the_observatorys(world):
     assert data["moon_path"] is not None
 
 
+def test_the_brightest_stars_are_named_by_what_they_mean(world):
+    from world import sky_observatory as sky
+    stars = sc.catalogue(world)["stars"]
+    named = sorted((row for row in stars if row.get("name")), key=lambda row: row["magnitude"])
+    brightest = sorted(stars, key=lambda row: row["magnitude"])[:len(sky.STAR_MEANINGS)]
+    assert [row["id"] for row in named] == [row["id"] for row in brightest]
+    assert len({row["name"] for row in named}) == len(named)
+    # Made in a tongue, not the English the meanings are written in.
+    assert not {row["name"] for row in named} & {english for _words, _others, english in sky.STAR_MEANINGS}
+    assert all(row["meaning"] for row in named)
+    seen = sky.view(world, day=0, hour=0, lat=0, lon=0, layer="stars")
+    above = {row["id"]: row for row in seen["stars"]}
+    assert all(above[row["id"]]["name"] == row["name"] for row in named if row["id"] in above)
+
+
 def test_a_pole_star_is_named_only_when_one_stands_close_and_bright():
     stars = [{"id": 1, "declination_deg": 87.5, "magnitude": 2.0},
              {"id": 2, "declination_deg": 89.5, "magnitude": 5.5},

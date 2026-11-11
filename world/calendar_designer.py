@@ -75,7 +75,10 @@ WEEKDAY_WORDS = ("sun", "moon", "fire", "water", "stone", "wind", "star", "tree"
 #: the words after them: a month named for a raven because "moon" is a
 #: sky-word is no moon, but one named for the moon's silver is.
 HEADS = {"moon": ("moon", "silver", "night", "sky"), "day": ("day", "sun", "light", "dawn"),
-         "time": ("time", "age", "old"), "year": ("year", "age", "old"), "new": ("new", "first", "young")}
+         "time": ("time", "age", "old"), "year": ("year", "age", "old"), "new": ("new", "first", "young"),
+         # A star and an eye (the bright stars, world/sky_observatory.py) too:
+         # a raven, near a star only as a sky-word, is no star.
+         "star": ("star", "light", "bright"), "eye": ("eye", "watch", "sight")}
 #: The southern hemisphere's season at the same time of year.
 SOUTHERN = {"winter": "summer", "summer": "winter", "spring": "autumn", "autumn": "spring"}
 
