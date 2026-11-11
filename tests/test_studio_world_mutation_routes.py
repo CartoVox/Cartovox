@@ -154,9 +154,10 @@ def test_lore_and_metadata_mutations_preserve_side_effects(tmp_path):
     invalidate.assert_called_once_with(str(tmp_path))
     # The document as saved (the save itself is mocked here, so nothing
     # was), with the revision the next save names.
-    assert response.body["lore"] == {"realms": []}
+    # Only the lore sections the save changed travel back, not the whole lore.
+    assert response.body["lore_changes"] == {"set": {"realms": []}, "removed": []}
     assert response.body["revision"] == read
-    assert set(response.body) == {"overrides", "revision", "lore"}
+    assert set(response.body) == {"overrides", "revision", "lore_changes"}
 
     with patch(
             "world.manager.update_world",

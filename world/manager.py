@@ -414,6 +414,25 @@ def deferred_lore(world_dir: str) -> Dict[str, Any]:
     return {key: lore[key] for key in DEFERRED_LORE if key in lore}
 
 
+_ABSENT = object()
+
+
+def lore_changes(before: Any, after: Any) -> Dict[str, Any]:
+    """What a lore save changed, section by section.
+
+    A save's answer used to carry the whole lore (8 MB at Quick) back to the
+    browser, though an edit changes one or two of its sections. ``set`` holds
+    each top-level section that is new or differs from ``before`` and
+    ``removed`` names the ones that went; the client replaces those in its
+    copy of the world's lore (web/shared-helpers.js adoptWorldLore).
+    """
+    before = before if isinstance(before, dict) else {}
+    after = after if isinstance(after, dict) else {}
+    return {"set": {key: value for key, value in after.items()
+                    if before.get(key, _ABSENT) != value},
+            "removed": [key for key in before if key not in after]}
+
+
 def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     """One world as the studio opens it (GET /api/worlds/<id>).
 

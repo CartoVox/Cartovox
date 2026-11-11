@@ -366,8 +366,11 @@
         const response = await transport.fetch(`/api/worlds/${encodeURIComponent(world.id)}/lore-detail`);
         const answer = await response.json();
         if (!response.ok) throw new Error(answer.error || 'The world’s markets and trade could not be read');
-        // A save may have answered with the whole lore meanwhile (adoptWorldLore).
-        if (world.lore_deferred?.length) Object.assign(world.lore, answer.lore || {});
+        // A save may have sent some of these sections meanwhile (adoptWorldLore):
+        // only the ones still left out are taken from this read.
+        for (const key of world.lore_deferred || []) {
+          if (answer.lore && key in answer.lore) world.lore[key] = answer.lore[key];
+        }
         delete world.lore_deferred;
         return world.lore;
       })();
@@ -377,12 +380,20 @@
     return loreDetailRequests.get(world);
   }
 
-  /* Take the lore a save answered with: whole, or as the record sends it. */
+  /* Take what a save changed in the lore. A save answers with the sections
+     it changed (`lore_changes`: the ones to replace, the ones that went;
+     world/manager.py lore_changes) rather than the whole lore. A section
+     the record left out and the save sent is held now, so the lore-detail
+     read does not wait for it. */
   function adoptWorldLore(world, answer) {
-    if (!world || !answer?.lore) return;
-    world.lore = answer.lore;
-    if (answer.lore_deferred?.length) world.lore_deferred = answer.lore_deferred;
-    else delete world.lore_deferred;
+    const changes = answer?.lore_changes;
+    if (!world || !changes) return;
+    const lore = world.lore = world.lore || {};
+    for (const key of changes.removed || []) delete lore[key];
+    Object.assign(lore, changes.set || {});
+    if (!world.lore_deferred) return;
+    world.lore_deferred = world.lore_deferred.filter(key => !(key in (changes.set || {})));
+    if (!world.lore_deferred.length) delete world.lore_deferred;
   }
 
   /* One vocabulary for where a fact came from, wherever the Compendium or

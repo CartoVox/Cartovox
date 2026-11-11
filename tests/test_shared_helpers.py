@@ -301,7 +301,7 @@ def test_a_lore_answer_is_adopted_when_its_save_moved_the_worlds_folder():
 def test_the_lore_the_record_left_out_is_read_once_and_joined_in():
     """The world record leaves the markets and trade out (lore_deferred);
     every page that needs them waits on one request, and a record that left
-    nothing out, or a save that answered with the whole lore, asks for none."""
+    nothing out, or a save that sent the sections it left out, asks for none."""
     result = _run("""
       const asked = [];
       const transport = {fetch: async url => {
@@ -315,7 +315,7 @@ def test_the_lore_the_record_left_out_is_read_once_and_joined_in():
                       realms: first.realms.length, left: state.activeWorldData.lore_deferred ?? null};
       await helpers.loreDetail(state, transport);
       const whole = {id: 'w2', lore: {realms: []}, lore_deferred: ['markets']};
-      helpers.adoptWorldLore(whole, {lore: {realms: [], markets: []}});
+      helpers.adoptWorldLore(whole, {lore_changes: {set: {realms: [], markets: []}, removed: []}});
       await helpers.loreDetail({activeWorldData: whole}, transport);
       return {asked, joined, wholeLeft: whole.lore_deferred ?? null};
     """)

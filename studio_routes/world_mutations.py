@@ -256,6 +256,12 @@ def _follow_name(world_id: str, world_dir: str, name_before: Any,
     return body
 
 
+def _lore_on_disk(world_dir: str) -> Any:
+    """The saved lore before a save re-applies the canon, so the answer can
+    carry only the sections the save changed (world/manager.lore_changes)."""
+    return read_json(os.path.join(world_dir, "world_lore.json"), {})
+
+
 def patch_names_batch(_world_id: str, world_dir: str, body: Body,
                       _params: Mapping[str, str]) -> JsonResponse:
     selections = body.get("selections") or []
@@ -312,7 +318,7 @@ def lock_names(world_dir: str, selections: list, *, label: str | None = None,
         REGION_RENAME_BUCKET, get_lore_overrides, reapply_to_world,
         save_lore_overrides,
     )
-    from world.manager import invalidate_search_index
+    from world.manager import invalidate_search_index, lore_changes
     from world.naming import choose_names
 
     overrides = get_lore_overrides(world_dir)
@@ -326,9 +332,8 @@ def lock_names(world_dir: str, selections: list, *, label: str | None = None,
     save_lore_overrides(world_dir, overrides)
     _follow_roster(world_dir, [(row["entity_id"], row["selected"]) for row in applied])
     incomplete: list[str] = []
-    lore = reapply_to_world(world_dir, incomplete=incomplete)
-    registry = read_json(
-        os.path.join(world_dir, "name_registry.json"), {}) or {}
+    before = _lore_on_disk(world_dir)
+    changes = lore_changes(before, reapply_to_world(world_dir, incomplete=incomplete))
     count = len(applied) + len(regions or {})
     record_revision(
         world_dir, kind="name_choice",
@@ -338,7 +343,7 @@ def lock_names(world_dir: str, selections: list, *, label: str | None = None,
         extra={"name_count": count},
     )
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
-    return {"applied": applied, "registry": registry, "lore": lore, "incomplete": incomplete}
+    return {"applied": applied, "lore_changes": changes, "incomplete": incomplete}
 
 
 def patch_lexicon(_world_id: str, world_dir: str, body: Body,
@@ -373,7 +378,6 @@ def patch_lexicon(_world_id: str, world_dir: str, body: Body,
             return _saved({"plan": {key: plan[key] for key in (
                 "family", "root", "from", "to", "renames", "counts")},
                 "renamed": len(plan["selections"]) + len(plan["regions"]),
-                "registry": (renamed or {}).get("registry"),
                 "lexicon": lexicon.lexicon_view(world_dir),
                 "incomplete": (renamed or {}).get("incomplete") or []})
         change = lexicon.edit(world_dir, body)
@@ -397,7 +401,7 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
     from world.lore_override import (
         get_lore_overrides, reapply_to_world, save_lore_overrides,
     )
-    from world.manager import invalidate_search_index
+    from world.manager import invalidate_search_index, lore_changes
     from world.naming import choose_name, load_name_choices, write_name_registry
 
     try:
@@ -425,10 +429,11 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
     save_lore_overrides(world_dir, overrides)
     _follow_roster(world_dir, [(entity_id, selected)])
     incomplete: list[str] = []
-    lore = reapply_to_world(world_dir, incomplete=incomplete)
+    before = _lore_on_disk(world_dir)
+    changes = lore_changes(before, reapply_to_world(world_dir, incomplete=incomplete))
     summary = read_json(
         os.path.join(world_dir, "world_summary.json"), {}) or {}
-    registry = write_name_registry(
+    write_name_registry(
         world_dir, summary.get("names") or {},
         int((load_manifest(world_dir) or {}).get("seed") or 0))
     # reapply_to_world marks the drawn labels stale when a name in them
@@ -441,7 +446,7 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
     )
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
     from world.naming import names_revision
-    return _saved({"choice": choice, "registry": registry, "lore": lore,
+    return _saved({"choice": choice, "lore_changes": changes,
                    "revision": names_revision(world_dir),
                    "incomplete": incomplete})
 
@@ -481,7 +486,7 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
         get_lore_overrides, lore_overrides_revision, reapply_to_world,
         save_lore_overrides,
     )
-    from world.manager import invalidate_search_index
+    from world.manager import invalidate_search_index, lore_changes
 
     overrides = body.get("overrides")
     # A whole-document save over a file that cannot be read would replace
@@ -505,7 +510,8 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
     saved = get_lore_overrides(world_dir)
     revision = lore_overrides_revision(world_dir)
     incomplete: list[str] = []
-    lore = reapply_to_world(world_dir, incomplete=incomplete)
+    before = _lore_on_disk(world_dir)
+    changes = lore_changes(before, reapply_to_world(world_dir, incomplete=incomplete))
     record_revision(
         world_dir, kind="canon_edit", label="Lore and canon edit",
         resolved_config=read_json(
@@ -515,7 +521,7 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
     # "Rename the whole world" is a canon edit; the folder follows the name.
     return _saved(_follow_name(
         _world_id, world_dir, name_before,
-        {"overrides": saved, "revision": revision, "lore": lore,
+        {"overrides": saved, "revision": revision, "lore_changes": changes,
          "incomplete": incomplete}))
 
 

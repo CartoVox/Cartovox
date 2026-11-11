@@ -37,6 +37,13 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# Delta V16 lore saves: PATCH lore_overrides, PATCH names, PATCH names/batch
+# and the lexicon's respell answer with `lore_changes` ({set, removed}: the
+# lore sections the save changed, world/manager.py lore_changes) in place
+# of the whole lore (8 MB at Quick), and no longer echo the name registry,
+# which no client read from them (they reread the world). No route is added,
+# renamed or removed.
+
 # Delta V16 world record: GET /api/worlds/<id> stops sending its lore twice
 # (summary.lore is gone; `lore` stays) and the summary sections no client
 # reads (world/manager.py RECORD_OMITS_SUMMARY); summary.simulation_health
