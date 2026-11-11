@@ -200,3 +200,16 @@ def test_full_region_builder_publishes_grouped_islands_and_consistent_areas():
     assert np.all(labels[~land]==-1)
     assert sum(item['cells'] for item in result['regions'])==int(land.sum())
     assert sum(item['area_km2'] for item in result['regions'])==pytest.approx(float(grid.cell_area_km2[land].sum()),abs=1)
+
+
+def test_a_keys_histogram_counts_the_painted_area_in_each_step(world):
+    from world.layer_reading import HISTOGRAM_BINS, histogram
+    result = histogram(str(world), 'temperature')
+    assert len(result['bins']) == HISTOGRAM_BINS
+    assert result['minimum'] == -40.0 and result['maximum'] == 40.0
+    assert sum(result['bins']) == pytest.approx(1.0, abs=1e-3)
+    # The drainage key is logarithmic and land-only: its bars count land.
+    drainage = histogram(str(world), 'drainage')
+    assert drainage['log'] and sum(drainage['bins']) == pytest.approx(1.0, abs=1e-3)
+    # A class map has no ramp to stand bars on.
+    assert histogram(str(world), 'soils') is None

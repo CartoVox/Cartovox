@@ -223,6 +223,26 @@ def get_reading(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_map_histogram(_world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    """How much of a data map lies in each step of its key's colour scale."""
+    from world.layer_reading import histogram
+
+    view = query_value(query, "view", "")
+    parameters = {key: query_value(query, key, '') for key in (
+        'variant', 'origin', 'season', 'direction', 'sea_level_delta', 'species',
+        'compare_species') if query_value(query, key, '')}
+    try:
+        result = histogram(world_dir, view, parameters)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    if result is None:
+        return JsonResponse({"error": "This map has no continuous colour scale"}, 404)
+    return JsonResponse(result)
+
+
 def get_cartographer_packs(world_id: str, world_dir: str, _query: Query,
                            _params: Mapping[str, str]) -> JsonResponse:
     from world.cartographer_packs import build_cartographer_packs

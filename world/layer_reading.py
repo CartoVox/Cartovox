@@ -46,15 +46,64 @@ def _field(directory, view, stamp, parameters):
     return values, spec, scale
 
 
-def reading(directory, view, row, col, parameters=None):
-    """What the painted view shows at one native cell, as one line."""
+def _loaded(directory, view, parameters):
     from .dynamic_map_types import DYNAMIC_VIEW_IDS
     if view not in DYNAMIC_VIEW_IDS:
         return None
     from .render_cache import view_files
     stamp = input_stamp(directory, view_files(view))
-    loaded = _field(os.path.realpath(directory), view, stamp,
-                    tuple(sorted((parameters or {}).items())))
+    return _field(os.path.realpath(directory), view, stamp,
+                  tuple(sorted((parameters or {}).items())))
+
+
+#: How many bars a key's histogram strip has.
+HISTOGRAM_BINS = 24
+
+
+def histogram(directory, view, parameters=None, bins=HISTOGRAM_BINS):
+    """How much of the painted map falls in each step of its colour scale.
+
+    The strip a key draws over its ramp: each bar the share of the painted
+    area (cells weighted by the cosine of their latitude, so a polar row
+    counts for what it covers) between two ticks of the scale, plus the
+    shares beyond either end, which the ramp paints in its end colours.
+    None for a view without a continuous scale.
+    """
+    loaded = _loaded(directory, view, parameters)
+    if not loaded:
+        return None
+    values, spec, scale = loaded
+    if spec.get("mode") not in {"scalar", "variants"} or scale.get("classes"):
+        return None
+    low, high = scale.get("minimum"), scale.get("maximum")
+    if low is None or high is None or values.ndim != 2:
+        return None
+    rows = values.shape[0]
+    latitude = np.deg2rad(90 - (np.arange(rows) + .5) * 180 / rows)
+    weight = np.broadcast_to(np.cos(latitude)[:, None], values.shape)
+    finite = np.isfinite(values)
+    if not finite.any():
+        return None
+    work, weight = values[finite], weight[finite]
+    low, high = float(low), float(high)
+    if scale.get("log"):
+        work = np.log10(np.maximum(work, 1e-3))
+        low, high = np.log10(max(low, 1e-3)), np.log10(max(high, 1e-3))
+    if not high > low:
+        return None
+    total = float(weight.sum())
+    counts, _ = np.histogram(np.clip(work, low, high), bins=bins, range=(low, high), weights=weight)
+    return dict(
+        view=view, bins=[round(float(count) / total, 5) for count in counts],
+        below=round(float(weight[work < low].sum()) / total, 5),
+        above=round(float(weight[work > high].sum()) / total, 5),
+        minimum=float(scale["minimum"]), maximum=float(scale["maximum"]),
+        log=bool(scale.get("log")))
+
+
+def reading(directory, view, row, col, parameters=None):
+    """What the painted view shows at one native cell, as one line."""
+    loaded = _loaded(directory, view, parameters)
     if not loaded:
         return None
     values, spec, scale = loaded

@@ -8,6 +8,9 @@
   function mapLegendModule() {
     'use strict';
 
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
     const MAP_LAYER_LEGENDS = Object.freeze({
       soils: Object.freeze([
         ['#898480', 'Rocky'], ['#855c39', 'Brown forest'],
@@ -108,6 +111,42 @@
             return kind ? units.convert?.(kind, value) : Number(value);
           },
         };
+      }
+
+      /* The histogram strip: how much of the map lies in each step of the
+         ramp, drawn over the key's colour bar once the server has counted it
+         (GET map-histogram, cells weighted by their area). A key drawn again
+         for another view or property before the answer arrives keeps its
+         plain bar. */
+      const histograms = new Map();
+      function histogramStrip(bins) {
+        const top = Math.max(...bins, 1e-9);
+        const bars = bins.map((share, index) => {
+          const height = share > 0 ? Math.max(0.06, share / top) : 0;
+          return `<rect x="${index + 0.08}" y="${(1 - height).toFixed(3)}" width="0.84" height="${height.toFixed(3)}"/>`;
+        }).join('');
+        return `<svg class="map-property-histogram" viewBox="0 0 ${bins.length} 1" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>`;
+      }
+      function attachHistogram(view, filter) {
+        const endpoint = String(view?.dynamic?.endpoint || '').split('?')[0];
+        if (!/\/dynamic-map$/.test(endpoint) || !globalThis.fetch) return;
+        const query = new URLSearchParams({view: view.id, ...(filter?.parameters || {}),
+          ...(filter?.variant ? {variant: filter.variant} : {})});
+        query.delete('palette');
+        const url = `${endpoint.replace(/dynamic-map$/, 'map-histogram')}?${query}`;
+        if (!histograms.has(url)) {
+          histograms.set(url, globalThis.fetch(url)
+            .then(response => (response.ok ? response.json() : null)).catch(() => null));
+        }
+        const shown = target?.querySelector?.('.map-property-scale > i');
+        if (shown) shown.dataset.histogram = url;
+        histograms.get(url).then(result => {
+          const bar = target?.querySelector?.('.map-property-scale > i');
+          if (!result?.bins?.length || !bar || bar.dataset.histogram !== url) return;
+          bar.innerHTML = histogramStrip(result.bins);
+          bar.classList.add('has-histogram');
+          bar.title = t('Bars: how much of the map lies in each step of the scale');
+        });
       }
 
       function precipitationEntries() {
@@ -563,6 +602,7 @@
             ${view.dynamic.reading_note ? `<p class="map-reading-note">${escape(view.dynamic.reading_note)}</p>` : ''}`;
           target.classList.add('is-interactive', 'is-variant');
           target.classList.remove('hidden');
+          if (!active.classes?.length) attachHistogram(view, filter);
           return;
         }
 
@@ -590,12 +630,16 @@
           };
           const gradient = `linear-gradient(90deg, ${
             (scale.gradient || []).join(', ')})`;
+          // A scale with a choice (the colour gradient) is a card, not the
+          // folded one-line key: on that line the choice pushed the ramp
+          // and its numbers out of sight.
+          const choices = (view.dynamic?.parameters || []).map(parameter=>`<label class="map-property-parameter">${escape(parameter.label)}<select data-map-parameter="${escape(parameter.key)}">${parameter.options.map(option=>`<option value="${escape(option.key)}" ${option.key===(filter.parameters?.[parameter.key] || parameter.default)?'selected':''}>${escape(option.label)}</option>`).join('')}</select></label>`).join('');
           target.innerHTML = `
-            ${(view.dynamic?.parameters || []).map(parameter=>`<label class="map-property-parameter">${escape(parameter.label)}<select data-map-parameter="${escape(parameter.key)}">${parameter.options.map(option=>`<option value="${escape(option.key)}" ${option.key===(filter.parameters?.[parameter.key] || parameter.default)?'selected':''}>${escape(option.label)}</option>`).join('')}</select></label>`).join('')}
             <div class="map-property-head">
               <strong data-i18n="Scale">Scale</strong>
               <span>${escape(scale.label)}${scale.log ? ' · logarithmic' : ''}</span>
             </div>
+            ${choices ? `<div class="map-property-controls">${choices}</div>` : ''}
             <div class="map-property-scale" aria-label="${escape(scale.label)} colour scale">
               <span>${escape(number(scale.minimum))}</span>
               <i style="--map-property-gradient:${escape(gradient)}"></i>
@@ -607,6 +651,7 @@
             </span>`).join('')}`;
           target.classList.add('is-interactive', 'is-variant');
           target.classList.remove('hidden');
+          if (view.dynamic?.mode === 'scalar') attachHistogram(view, filter);
           return;
         }
 

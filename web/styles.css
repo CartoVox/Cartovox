@@ -2962,6 +2962,22 @@ a { color: inherit; text-decoration: none; }
   border-radius: 0;
   background: var(--map-property-gradient);
 }
+/* The histogram strip (map-legend.js): bars of the map's share in each step
+   of the scale, standing on a thinner colour bar so neither hides the other. */
+.map-property-scale i.has-histogram {
+  position: relative;
+  height: 20px;
+  border-width: 0 0 1px;
+  background: var(--map-property-gradient) left bottom / 100% 7px no-repeat;
+}
+.map-property-histogram {
+  position: absolute;
+  inset: 0 0 7px;
+  width: 100%;
+  height: calc(100% - 7px);
+  fill: currentColor;
+  opacity: .6;
+}
 /* A colour the scale cannot hold, named beside it: the relief's land below
    sea level (world/map_catalog._relief_scale). */
 .map-property-swatch {

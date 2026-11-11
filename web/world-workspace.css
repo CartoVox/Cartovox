@@ -1432,6 +1432,13 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   height: 8px;
 }
 
+:where(body.world-workspace-ready) #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
+  > .map-property-scale > i.has-histogram { height: 20px; }
+
+/* The histogram strip stands taller than the plain 8px ramp the survey
+   sheet sets for the studio. */
+#app #tab-studio .map-property-scale i.has-histogram { height: 20px; border-width: 0 0 1px; }
+
 /* A key with controls is a card of one column in the 430px readout; the
    species browser may stand taller than a class list, and still scrolls
    inside itself before it would cover the map. */
