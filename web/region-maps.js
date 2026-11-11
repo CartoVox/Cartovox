@@ -30,7 +30,24 @@
     not_generated: 'Not built', partial: 'Partly built', generated: 'Built', out_of_date: 'Out of date',
     building: 'Building…',
   });
-  const HERE_SIZES = Object.freeze([50, 100, 300]);
+  /* "Region map here" sizes in the author's units (Settings › Units), so
+     the picker and the card beside it say the same unit. */
+  const HERE_SIZES = Object.freeze({
+    imperial: Object.freeze([50, 100, 300]),
+    metric: Object.freeze([80, 160, 480]),
+  });
+  const KM_PER_MI = 1.609344;
+
+  function unitSystem() {
+    return globalThis.AtlasUnits?.current?.()
+      || (globalThis.document?.documentElement?.dataset?.unitSystem === 'imperial' ? 'imperial' : 'metric');
+  }
+
+  function sideText(widthKm, heightKm, system = unitSystem()) {
+    return system === 'imperial'
+      ? t('{width} × {height} mi', { width: grouped(widthKm / KM_PER_MI), height: grouped(heightKm / KM_PER_MI) })
+      : t('{width} × {height} km', { width: grouped(widthKm), height: grouped(heightKm) });
+  }
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -99,7 +116,7 @@
     return {
       id: String(row?.id || ''),
       name: row?.name || t('Region {number}', { number: index + 1 }),
-      size: t('{width} × {height} km', { width: grouped(side[1] - side[0]), height: grouped(side[3] - side[2]) }),
+      size: sideText(side[1] - side[0], side[3] - side[2]),
       levels, budget,
     };
   }
@@ -140,7 +157,9 @@
       const host = body();
       if (!host) return;
       const rows = listing?.regions || [];
-      const sizes = HERE_SIZES.map(size => `<option value="${size}">${escapeHtml(t('{size} × {size} mi', { size }))}</option>`).join('');
+      const unit = unitSystem() === 'imperial' ? 'mi' : 'km';
+      const sizes = HERE_SIZES[unitSystem()].map(size => `<option value="${size}">${escapeHtml(
+        unit === 'mi' ? t('{size} × {size} mi', { size }) : t('{size} × {size} km', { size }))}</option>`).join('');
       host.innerHTML = `<p class="region-maps-note">${escapeHtml(t('Any part of the world as its own map, from a few miles across to a continent, at up to 16K detail.'))}</p>
         <div class="region-maps-actions">
           <button type="button" class="btn btn-primary btn-sm" data-region-action="draw">${escapeHtml(t('Draw a region'))}</button>
@@ -268,14 +287,58 @@
       return geometry.pointToLatLon(rect, clientX, clientY);
     }
 
+    function hereExtent(point) {
+      const system = unitSystem();
+      const size = Number(el('region-here-size')?.value) || HERE_SIZES[system][0];
+      return { kind: 'centre', lat: point.lat, lon: point.lon, width: size, height: size,
+        unit: system === 'imperial' ? 'mi' : 'km' };
+    }
+
+    /* Zoomed in, the region goes round the middle of the view. At the
+       whole world's zoom the middle is as often open ocean (the fresh-eyes
+       walkthrough built an all-blue region), so the author clicks the land
+       the region should frame instead. */
     function here() {
       const viewport = el('map-viewport');
       if (!viewport) return;
+      if (!(Number(appState().mapZoom) > 1.05)) { pickHere(viewport); return; }
       const box = viewport.getBoundingClientRect();
       const point = latLonAt(box.left + box.width / 2, box.top + box.height / 2);
       if (!point) { say(t('Open the world map first.')); return; }
-      const size = Number(el('region-here-size')?.value) || HERE_SIZES[0];
-      make({ kind: 'centre', lat: point.lat, lon: point.lon, width: size, height: size, unit: 'mi' });
+      make(hereExtent(point));
+    }
+
+    function pickHere(viewport) {
+      if (drawing) return;
+      viewer()?.close?.();
+      const layer = doc.createElement('div');
+      layer.className = 'region-draw-layer';
+      layer.id = 'region-draw-layer';
+      layer.innerHTML = `<p class="region-draw-hint">${escapeHtml(t('Click the land the region should frame, or zoom in and choose Region map here again. Esc cancels.'))}</p>`;
+      viewport.appendChild(layer);
+      layer.addEventListener('pointerup', event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const point = latLonAt(event.clientX, event.clientY);
+        stopDrawing();
+        if (!point) { say(t('Click on the world map.')); return; }
+        make(hereExtent(point));
+      });
+      // The map's own wheel zoom passes through, so zooming in is a way on.
+      for (const type of ['pointerdown', 'mousedown', 'dblclick', 'click']) {
+        layer.addEventListener(type, event => event.stopPropagation());
+      }
+      const onKey = event => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        stopDrawing();
+        say('');
+      };
+      doc.addEventListener('keydown', onKey, true);
+      drawing = { layer, onKey };
+      say(t('Click the land the region should frame.'));
     }
 
     function stopDrawing() {
@@ -378,7 +441,7 @@
       if (!panel.classList.contains('hidden')) load();
     }
 
-    return Object.freeze({ init, load, make, generate, startDrawing, here, stopDrawing });
+    return Object.freeze({ init, load, make, generate, startDrawing, here, pickHere, stopDrawing });
   }
 
   const api = { create, cardModel };
