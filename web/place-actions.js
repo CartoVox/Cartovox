@@ -6,7 +6,7 @@
    subset under its own words (design audit, 2026-10-02). This row is the
    one set, in one order, under one set of names:
 
-     Inspect · Journey from here · Journey to here · Write lore · Write a scene here · Plan this settlement · Open city
+     Inspect · Journey from here · Journey to here · Write lore · Write a scene here · Services and townsfolk · Open city
 
    Every action is a shortcut to something the app already does -- the cell
    inspector, the Travel tab's endpoints, the place-canon drawer, Settlement
@@ -42,6 +42,11 @@
       title: 'Write about this place; kept as canon through rebuilds' }),
     Object.freeze({ id: 'write-scene', label: 'Write a scene here',
       title: 'Choose a manuscript destination and keep this place on the scene card; creates no prose' }),
+    // What a settlement has and who keeps it (web/town-services.js): its
+    // inns, smiths, temples and guilds, and its townsfolk, read off its size,
+    // goods and people.
+    Object.freeze({ id: 'services', label: 'Services and townsfolk',
+      title: 'Inns, smiths, temples, guilds and notable people for this place, from its size, goods and people' }),
     // The city builder (Delta V15): the place at its true site, its people,
     // tongue, roads and rivers, up to two million people; kept in the world.
     // It is every settlement's plan, a village's as a metropolis's.
@@ -145,7 +150,8 @@
   }
 
   /* One listener for every row on every surface. Handlers:
-     inspect(place), journey(place, 'from' | 'to'), write(place). A plan
+     inspect(place), journey(place, 'from' | 'to'), write(place),
+     services(place) (the town sheet, when a host gives none). A plan
      link is left to the page, which already opens Settlement Studio. */
   function install(doc, handlers = {}) {
     if (!doc?.addEventListener) return () => {};
@@ -161,6 +167,10 @@
       else if (action === 'journey-to') handlers.journey?.(place, 'to');
       else if (action === 'write') handlers.write?.(place);
       else if (action === 'write-scene') handlers.scene?.(place);
+      else if (action === 'services') {
+        if (handlers.services) handlers.services(place);
+        else globalThis.AtlasTownServices?.open({ document: doc, place });
+      }
     };
     doc.addEventListener('click', onClick);
     return () => doc.removeEventListener('click', onClick);

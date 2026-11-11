@@ -1,0 +1,72 @@
+"""A town's services and townsfolk: rules of thumb read off the world's own town."""
+import json
+
+import pytest
+
+from tests.test_markets import marketed
+from world import town_services
+
+
+@pytest.fixture
+def world(tmp_path):
+    summary, lore = marketed()
+    lore["realm_settlements"] = {"realm_a": [{"id": "C1", "name": "Aldhaven"}, {"id": "t1", "name": "Brack"},
+                                             {"id": "t2", "name": "Cole"}],
+                                 "realm_b": [{"id": "s2", "name": "Dunmere Market"}]}
+    lore["realms"][0]["provenance"] = {"realm_owner_id": 0}
+    lore["religions"] = [{"id": "religion_1", "name": "The Lamp of Westmark", "clergy_title": "Lamplighter",
+                          "followers": ["Westmark"]}]
+    (tmp_path / "world_summary.json").write_text(json.dumps(summary))
+    (tmp_path / "world_lore.json").write_text(json.dumps(lore))
+    return str(tmp_path)
+
+
+def _count(sheet, kind):
+    return sum(row["count"] for row in sheet["services"] if row["kind"] == kind)
+
+
+def test_a_market_seat_has_more_of_everything_than_a_village_and_says_why(world):
+    seat = town_services.services(world, "C1")
+    village = town_services.services(world, "t1")
+    assert seat["capital"] and seat["market"]["seat"]
+    assert _count(seat, "inns") > _count(village, "inns") >= 1
+    assert _count(seat, "smiths") >= _count(village, "smiths")
+    assert all(row["why"] for row in seat["services"])
+    assert seat["size"] in ("town", "city") and village["size"] in ("village", "small town", "hamlet")
+    assert village["market"] == {"id": "market_C1", "name": "Aldhaven", "seat": False}
+    assert "Rules of thumb" in seat["caveat"]
+
+
+def test_the_temples_bear_the_realms_written_faith_and_its_clergy_lead_them(world):
+    sheet = town_services.sheet(world, "C1")
+    assert any("The Lamp of Westmark" in row["what"] for row in sheet["services"] if row["kind"] == "temples")
+    assert any(person["role"] == "Lamplighter" for person in sheet["notables"])
+    assert all(person["faith"] == "The Lamp of Westmark" for person in sheet["notables"])
+
+
+def test_guilds_follow_the_goods_the_town_makes(world):
+    sheet = town_services.services(world, "C1")
+    goods = {row["id"] for row in sheet["goods"]}
+    assert sheet["guilds"] and {row["good"] for row in sheet["guilds"]} <= goods
+
+
+def test_names_come_from_the_town_tongue_the_same_each_time_and_a_roll_draws_new_folk(world):
+    first = town_services.sheet(world, "C1")
+    assert first["tongue"] == "vahlen"
+    assert first["inns"] and all(inn["name"].startswith("The ") for inn in first["inns"])
+    assert first["smithies"] and all(name.endswith("'s Forge") for name in first["smithies"])
+    assert len(first["townsfolk"]) == town_services.TOWNSFOLK
+    assert town_services.sheet(world, "C1") == first
+    again = town_services.sheet(world, "C1", roll=1)
+    assert again["notables"] == first["notables"]
+    assert {row["name"] for row in again["townsfolk"]} != {row["name"] for row in first["townsfolk"]}
+    everyone = [row["name"] for row in first["notables"] + first["townsfolk"]]
+    assert len(set(everyone)) == len(everyone)
+
+
+def test_an_unknown_place_is_refused_and_the_markdown_carries_the_sheet(world):
+    with pytest.raises(LookupError):
+        town_services.services(world, "t999")
+    sheet = town_services.sheet(world, "t1")
+    text = town_services.sheet_markdown(sheet)
+    assert text.startswith(f"# {sheet['name']}") and "## Notable people" in text and "not a census" in text

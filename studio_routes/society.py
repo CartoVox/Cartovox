@@ -29,7 +29,15 @@ def _int(query: Query, name: str, default: int = 0) -> int:
         raise ValueError(f"{name} must be a whole number") from exc
 
 
-def _forge(world_dir: str, query: Query):
+def _world(world_dir: str):
+    """The world's summary and lore, read once for a request."""
+    import os
+    from world.manifest import read_json
+    return (read_json(os.path.join(world_dir, "world_summary.json"), {}) or {},
+            read_json(os.path.join(world_dir, "world_lore.json"), {}) or {})
+
+
+def _forge(world_dir: str, query: Query, summary=None, lore=None):
     from world.name_forge import forge
     exclude = [name for name in (query.get("exclude") or ()) if name][:200]
     return forge(world_dir, tongue=(query_value(query, "tongue", "") or "").strip(),
@@ -39,7 +47,8 @@ def _forge(world_dir: str, query: Query):
                  starts=(query_value(query, "starts", "") or "")[:12],
                  contains=(query_value(query, "contains", "") or "")[:12],
                  max_letters=_int(query, "max_letters", 0),
-                 meaning=(query_value(query, "meaning", "") or "")[:40], exclude=exclude)
+                 meaning=(query_value(query, "meaning", "") or "")[:40], exclude=exclude,
+                 summary=summary, lore=lore)
 
 
 def get_name_forge(_world_id: str, world_dir: str, query: Query,
@@ -47,8 +56,9 @@ def get_name_forge(_world_id: str, world_dir: str, query: Query,
     """A batch of names in one of the world's tongues, with the forge's choices."""
     from world.name_forge import catalog
     try:
-        body = _forge(world_dir, query)
-        body["catalog"] = catalog(world_dir)
+        summary, lore = _world(world_dir)
+        body = _forge(world_dir, query, summary, lore)
+        body["catalog"] = catalog(world_dir, summary, lore)
         return JsonResponse(body)
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
@@ -61,5 +71,33 @@ def get_name_forge_file(_world_id: str, world_dir: str, query: Query,
     try:
         return BinaryResponse(names_csv(_forge(world_dir, query)).encode("utf-8"),
                               "text/csv; charset=utf-8", cache_control="no-store")
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+def _place(query: Query) -> str:
+    place = (query_value(query, "place", "") or "").strip()
+    if not place:
+        raise ValueError("Choose a settlement")
+    return place.removeprefix("cities:")
+
+
+def get_town_services(_world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    """A settlement's services, named inns and smithies, notables and a roll of townsfolk."""
+    from world.town_services import sheet
+    try:
+        return JsonResponse(sheet(world_dir, _place(query), roll=_int(query, "roll", 0)))
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+def get_town_services_file(_world_id: str, world_dir: str, query: Query,
+                           _params: Mapping[str, str]) -> RouteResponse:
+    """The same sheet as Markdown, for notes and session plans."""
+    from world.town_services import sheet, sheet_markdown
+    try:
+        body = sheet_markdown(sheet(world_dir, _place(query), roll=_int(query, "roll", 0)))
+        return BinaryResponse(body.encode("utf-8"), "text/markdown; charset=utf-8", cache_control="no-store")
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)

@@ -578,6 +578,8 @@
     "GET /api/worlds/{world_id}/tester-report/reports": {"service": "world.tester_report", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/town-plans": {"service": "world.town_plans", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/town-plans/drawing": {"service": "world.town_plans", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/town-services": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/town-services/file": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/travel/places": {"service": "world.travel", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/voxels": {"service": "world.voxels", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/weather-year": {"service": "world.weather_year", "side_effect": "read-only"},

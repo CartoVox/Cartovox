@@ -84,12 +84,13 @@ def realm_tongues(world_dir: str, summary: Optional[Mapping[str, Any]] = None,
     return rows
 
 
-def world_tongues(world_dir: str) -> List[Dict[str, Any]]:
+def world_tongues(world_dir: str, summary: Optional[Mapping[str, Any]] = None,
+                  lore: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
     """The tongues this world speaks, each with the realms that speak it."""
     from .names import family_label, installed_tongues
     from .tongues import specs_from_world_dir
-    summary = _read(world_dir, "world_summary.json")
-    realms = realm_tongues(world_dir, summary=summary)
+    summary = summary if summary is not None else _read(world_dir, "world_summary.json")
+    realms = realm_tongues(world_dir, summary=summary, lore=lore)
     spoken = (summary.get("names") or {}).get("tongues") or {}
     order: List[str] = list(spoken)
     for row in realms:
@@ -145,37 +146,43 @@ def _inn(speaker, rng, record: Mapping[str, Any], parts: Sequence[Mapping[str, A
 def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "person",
           count: int = DEFAULT_COUNT, batch: int = 0, starts: str = "", contains: str = "",
           max_letters: int = 0, meaning: str = "", exclude: Iterable[str] = (),
-          seed: Optional[int] = None) -> Dict[str, Any]:
+          seed: Optional[int] = None, salt: str = "", summary: Optional[Mapping[str, Any]] = None,
+          lore: Optional[Mapping[str, Any]] = None, taken: Optional[set] = None) -> Dict[str, Any]:
     """A batch of ``count`` names of ``kind`` in a tongue.
 
     ``realm`` (a lore realm id) gives its people's tongue when ``tongue`` is
     empty. Filters: ``starts`` (the name's first letters), ``contains`` (any
     letters in it), ``max_letters`` and ``meaning`` (a word its meaning holds).
-    ``batch`` is the reroll: batch 1 is a new set, batch 0 again the first."""
+    ``batch`` is the reroll: batch 1 is a new set, batch 0 again the first.
+    ``salt`` keeps one caller's names apart from another's (a town's
+    townsfolk are its own); ``summary``, ``lore`` and ``taken`` spare a caller
+    that forges many batches reading the world each time."""
     import numpy as np
     from .names import Language, _stable_hash, family_label, installed_tongues
     from .tongues import specs_from_world_dir
     if kind not in KINDS:
         raise ValueError(f"A name is one of: {', '.join(KINDS)}")
     count = max(1, min(MAX_COUNT, int(count or DEFAULT_COUNT)))
-    summary = _read(world_dir, "world_summary.json")
-    realms = realm_tongues(world_dir, summary=summary)
+    summary = summary if summary is not None else _read(world_dir, "world_summary.json")
+    realms = realm_tongues(world_dir, summary=summary, lore=lore)
     if not tongue and realm:
         tongue = next((row["tongue"] for row in realms if row["id"] == realm), "")
     if not tongue:
-        tongue = next((row["id"] for row in world_tongues(world_dir)), "")
+        tongue = next((row["id"] for row in world_tongues(world_dir, summary, lore)), "")
     if not tongue:
         raise LookupError("This world speaks no tongue to name with")
     if seed is None:
         config = _read(world_dir, "world_config.json")
         seed = int(config.get("seed") or summary.get("seed") or 0)
-    taken = taken_names(world_dir, summary) | {str(name).casefold() for name in exclude}
+    taken = (taken if taken is not None else taken_names(world_dir, summary)) | {
+        str(name).casefold() for name in exclude}
     starts_fold = str(starts or "").strip().casefold()
     contains_fold = str(contains or "").strip().casefold()
     meaning_fold = str(meaning or "").strip().casefold()
     max_letters = max(0, int(max_letters or 0))
     label, domain = KINDS[kind]
-    base = _stable_hash(("name-forge", tongue, kind, str(seed), int(batch))) % (2 ** 31)
+    base = _stable_hash(("name-forge", tongue, kind, str(seed), int(batch))
+                        + ((str(salt),) if salt else ())) % (2 ** 31)
     rows: List[Dict[str, Any]] = []
     with installed_tongues(specs_from_world_dir(world_dir)):
         try:
@@ -230,11 +237,14 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
             "realms": [row for row in realms if row["tongue"] == tongue]}
 
 
-def catalog(world_dir: str) -> Dict[str, Any]:
+def catalog(world_dir: str, summary: Optional[Mapping[str, Any]] = None,
+            lore: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """What the forge can be asked for in this world."""
+    summary = summary if summary is not None else _read(world_dir, "world_summary.json")
+    lore = lore if lore is not None else _read(world_dir, "world_lore.json")
     return {"kinds": [{"id": key, "label": value[0]} for key, value in KINDS.items()],
-            "tongues": world_tongues(world_dir),
-            "realms": realm_tongues(world_dir), "max_count": MAX_COUNT}
+            "tongues": world_tongues(world_dir, summary, lore),
+            "realms": realm_tongues(world_dir, summary, lore), "max_count": MAX_COUNT}
 
 
 def names_csv(result: Mapping[str, Any]) -> str:
