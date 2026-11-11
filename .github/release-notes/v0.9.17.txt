@@ -1115,6 +1115,13 @@ This note grows as the work lands.
 - A world built from a Deep Time era offers the names of the supercontinents
   its history held as suggestions for its own continents in the naming
   studio.
+- New Paths through the book in the Write tab's World panel: each
+  character's places across the whole book, in story order, from each
+  scene's Place, point of view and characters, drawn in their own colour
+  over the world's relief and numbered by chapter, with flashbacks hollow
+  and dashed and a soft glow where the book spends its scenes. Tick which
+  characters to show; Replay walks the book scene by scene (or drag the
+  slider), and one click places the paths in the chapter as a figure.
 
 ## Campaigns and the tabletop
 
@@ -1287,6 +1294,42 @@ This note grows as the work lands.
   holds.
 - On a token sheet, a character who belongs to a house carries that house's
   arms on their disc.
+- The Journey Lab flies: a griffon, a dragon or an airship crosses land and
+  sea alike, turns aside from peaks above its ceiling, and the season's
+  winds along the way make the flight quicker or slower (the card says by
+  how much). Its hazards are the ones aloft: thin air near the ceiling,
+  bitter cold, long flights over open water and wild magic.
+- New River boat in the Journey Lab for the whole world: it keeps to
+  navigable rivers and lakes, rides the current down at nearly twice its
+  pace on still water and fights it going up, and is carried round falls and
+  between waters. The card says how far it went downstream, upstream, on
+  still water and carried, and over how many portages. Scenes can name these
+  journeys too.
+- New "How far in so many days" under the Journey Lab's From town: coloured
+  bands on the map show how far a traveller gets in 1, 3, 7, 14 and 30 days
+  (or 60) by any mode, in any season, over the real ground, roads, rivers
+  and winds, with the towns inside each band listed nearest first. A ship
+  sets out from the town's quays. The map downloads as a PNG and the towns
+  as CSV.
+- New "When the news arrives" beside it: from a starting day, the day word
+  by relay courier, an army on the march and a plague reach every other
+  town, dated in the world's calendar, a port hearing by sea when that is
+  sooner. Downloads as CSV.
+- New Distance chart beside them: the classic triangular chart between a
+  realm's capital and its largest towns (6 to 20 of them), or the world's
+  capitals, each square giving the distance and the days on foot, by horse
+  and by ship. It downloads as a PDF or SVG to print, as Markdown tables or
+  as a CSV of every pair.
+- New Pointcrawl beside them: any realm's towns, the towns its roads reach
+  across the border, the high passes its roads climb and its places of power
+  as points, and its roads, tracks and sea lanes as numbered links with the
+  days each takes on foot, by horse or by cart (ships on the lanes) and a
+  mark where the way is dangerous (wild magic, high ground, bitter cold,
+  desert heat, marsh, a border). The points sit where the map has them,
+  spaced so none overlap. A players' version shows only what your campaign's
+  fog reveals, without hazards. It downloads as a PDF, SVG or PNG sheet, a
+  Markdown key, JSON, or a Foundry VTT scene with the sheet as its
+  background, every point a map note and every link a labelled drawing.
 
 ## The living world
 
