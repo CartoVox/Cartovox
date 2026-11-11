@@ -341,3 +341,25 @@ def test_the_reading_route_refuses_what_it_cannot_read():
     assert body["kind"] == "Volcanic country"
     assert "island" in body["unread"]
     assert body["vocabulary"], "the author should be able to see what it knows"
+
+
+def test_a_description_s_ground_words_make_one_brush_for_the_fine_maps():
+    """Describe on a continent or region map paints the brush its ground
+    words stand for, with the amounts the World map's described regions
+    use; words with no ground (climate, story) make none."""
+    from studio_routes.create import post_described_region_reading
+    from world import region_briefs as rb
+
+    def brush(text):
+        return rb.brush_for(rb.read_description(text))
+
+    assert brush("volcanic hills") == {"tool": "mountains", "delta_m": 900.0, "strength": 0.75}
+    assert brush("a drowned valley")["tool"] == "lower"
+    assert brush("a drowned valley")["delta_m"] > 0
+    assert brush("rolling hills") == {"tool": "raise", "delta_m": rb.HILL_RELIEF_M, "strength": 0.75}
+    assert brush("a strait")["target_m"] == rb.STRAIT_FLOOR_M
+    assert brush("a crater lake") == {"tool": "crater", "crater_kind": "caldera", "keep_lake": True}
+    assert brush("caves")["tool"] == "weather"
+    assert brush("a place of old sorrow") is None
+    answer = post_described_region_reading({"text": "a deep lake"}).body
+    assert answer["brush"]["tool"] == "lower" and answer["brush"]["delta_m"] == rb.DEEP_LAKE_CUT_M

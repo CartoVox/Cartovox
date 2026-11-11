@@ -1182,6 +1182,33 @@ def _axis(region: Mapping[str, Any], bearing: Optional[float],
              for i in range(count + 1)], half_width)
 
 
+def brush_for(reading: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The paint tool a description's ground words make on a continent or
+    region map (Describe in its Sculpt panel, web/continent-sculpt.js): one
+    dab of the map's own brush over the area, measured on its fine cells
+    and folded into the world as its strokes are, with the amounts the World
+    map's described regions shape the ground by. None where the words name
+    no ground to paint (climate, life or story alone, or a kept coast)."""
+    terrain = str(reading.get("terrain") or "")
+    if terrain in CRATER_KINDS:
+        return {"tool": "crater", "crater_kind": CRATER_KINDS[terrain],
+                "keep_lake": terrain == "crater_lake"}
+    brushes = {
+        "raise": {"tool": "mountains", "delta_m": _TERRAIN_OPERATIONS["raise"]["delta_m"],
+                  "strength": _TERRAIN_OPERATIONS["raise"]["strength"]},
+        "lower": {"tool": "lower", "delta_m": -_TERRAIN_OPERATIONS["lower"]["delta_m"],
+                  "strength": _TERRAIN_OPERATIONS["lower"]["strength"]},
+        "rough": {"tool": "weather", "strength": _TERRAIN_OPERATIONS["rough"]["strength"]},
+        "hills": {"tool": "raise", "delta_m": HILL_RELIEF_M, "strength": 0.75},
+        "lowland": {"tool": "flatten", "target_m": LOWLAND_M, "strength": 0.75},
+        "strait": {"tool": "flatten", "target_m": STRAIT_FLOOR_M, "strength": 1.0},
+        "lake": {"tool": "lower", "delta_m": LAKE_CUT_M, "strength": 0.75},
+        "deep_lake": {"tool": "lower", "delta_m": DEEP_LAKE_CUT_M, "strength": 0.75},
+    }
+    brush = brushes.get(terrain)
+    return dict(brush) if brush else None
+
+
 def _shaped_operations(region: Mapping[str, Any],
                        reading: Mapping[str, Any]) -> List[Dict[str, Any]]:
     terrain = reading["terrain"]

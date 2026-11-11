@@ -56,6 +56,11 @@
     // One centre, measured on the map's own cells like a stroke
     // (world/craters.py); Size is its rim's radius.
     { id: 'crater', label: 'Crater', crater: true },
+    // Words for an area, read by the World map's described regions'
+    // vocabulary (POST /api/region-brief/reading): its ground words make
+    // one dab of the brush they stand for (region_briefs.brush_for), at
+    // the map's own detail; Size is the area's radius.
+    { id: 'describe', label: 'Describe', describe: true },
   ]);
   /* The drawn tools Mirror makes again reflected: a range and an island
      are shapes of the ground; a wall, a river and a built island are one
@@ -360,6 +365,12 @@
           <legend>${escapeHtml(t('Move the land'))}</legend>
           <div class="continent-sculpt-tools">${toolButtons([MOVE_TOOL], 'move')}</div>
         </fieldset>
+        <div class="continent-sculpt-describe" id="continent-sculpt-describe" hidden>
+          <label class="continent-field"><span>${escapeHtml(t('What is here?'))}</span>
+            <input type="text" id="continent-sculpt-words" maxlength="400" autocomplete="off"
+                   placeholder="${escapeHtml(t('volcanic hills, a crater lake, a drowned valley'))}"></label>
+          <p class="continent-sculpt-hint" id="continent-sculpt-reading" aria-live="polite"></p>
+        </div>
         <div class="continent-sculpt-settings">
           <label class="continent-field" id="continent-sculpt-size-field"><span>${escapeHtml(t('Size (km)'))}</span>
             <input type="number" id="continent-sculpt-size" min="${MIN_RADIUS_KM}" max="${MAX_RADIUS_KM}" step="1"></label>
@@ -435,6 +446,51 @@
       return id === MOVE_TOOL.id;
     }
 
+    // -- Describe: words for an area, painted as their brush --------------
+
+    // The words typed and the server's reading of them.
+    let described = { text: '', reading: null };
+    let readTimer = 0;
+    let readVersion = 0;
+
+    function scheduleReading() {
+      if (readTimer) win.clearTimeout(readTimer);
+      readTimer = win.setTimeout(readWords, 280);
+    }
+
+    async function readWords() {
+      readTimer = 0;
+      const text = String(el('continent-sculpt-words')?.value || '').trim();
+      const version = ++readVersion;
+      if (!text) {
+        described = { text: '', reading: null };
+        sync();
+        return;
+      }
+      const { ok, body } = await post('/api/region-brief/reading', { text })
+        .catch(() => ({ ok: false, body: {} }));
+      if (version !== readVersion) return;
+      described = { text, reading: ok ? body : null };
+      sync();
+    }
+
+    /* What the words do here: the ground word painted, and the words this
+       map does not act on (its climate, life and story words included). */
+    function readingText() {
+      const reading = described.reading;
+      if (!described.text) return t('Type what is here, then click its middle on the map; Size is its radius.');
+      if (!reading) return t('Reading the words…');
+      const acted = reading.brush
+        ? (reading.understood || []).find(row => row.terrain === reading.terrain) : null;
+      const rest = [...(reading.understood || []).filter(row => row !== acted).map(row => row.word),
+        ...(reading.unread || [])];
+      const lines = [acted
+        ? t('Paints {kind}: {says}. Click its middle on the map.', { kind: acted.kind, says: acted.says })
+        : t('No ground to paint in these words. Try volcanic, hills, lowland, lake, strait, crater or caves.')];
+      if (rest.length) lines.push(t('Not acted on here: {words}.', { words: rest.join(', ') }));
+      return lines.join(' ');
+    }
+
     /* A region the world's cells are too coarse to draw in: a world cell
        more than half its shorter side. The world's own records (a range,
        an island, a wall, a river) would come out a cell or two of the
@@ -472,9 +528,12 @@
       el('continent-sculpt-height').value = String(settings.height);
       el('continent-sculpt-target').value = String(settings.target);
       el('continent-sculpt-strength').value = String(settings.strength);
+      el('continent-sculpt-describe').hidden = !spec?.describe;
+      if (spec?.describe) el('continent-sculpt-reading').textContent = readingText();
       el('continent-sculpt-height-field').hidden = !spec?.height;
       el('continent-sculpt-target-field').hidden = !spec?.target;
-      el('continent-sculpt-strength-field').hidden = isDraw() || isMove() || Boolean(spec?.crater);
+      el('continent-sculpt-strength-field').hidden = isDraw() || isMove() || Boolean(spec?.crater)
+        || Boolean(spec?.describe);
       el('continent-sculpt-crater-field').hidden = !spec?.crater;
       el('continent-sculpt-lake-field').hidden = !spec?.crater;
       el('continent-sculpt-crater-kind').value = settings.craterKind;
@@ -514,6 +573,9 @@
             : t('Click the points, then Finish (or press Enter).'))
         : spec?.crater
         ? t('Click the centre; Size is the rim’s radius. A caldera moves onto the highest ground within its rim.')
+        : spec?.describe
+        ? ''
+
         : t('Drag to paint; a click is one dab. Shift-drag moves the map.');
       el('continent-sculpt-shape').hidden = !gesture?.draw;
       const list = el('continent-sculpt-pending');
@@ -537,7 +599,7 @@
       if (record.mode === 'fold') {
         const summary = row.summary || {};
         const values = {
-          tool: t(toolSpec(record.tool)?.label || record.tool),
+          tool: row.words ? `“${row.words}”` : t(toolSpec(record.tool)?.label || record.tool),
           fine: grouped(Math.max(summary.fine_raised_m || 0, summary.fine_lowered_m || 0)),
           world: grouped(Math.max(summary.world_raised_m || 0, summary.world_lowered_m || 0), 1),
           cells: grouped(summary.world_cells || 0) };
@@ -555,6 +617,10 @@
 
     function onInput(event) {
       const id = event.target?.id;
+      if (id === 'continent-sculpt-words') {
+        scheduleReading();
+        return;
+      }
       if (id === 'continent-sculpt-crater-kind') {
         settings.craterKind = event.target.value;
         sync();
@@ -704,6 +770,10 @@
         else { sync(); viewer.draw(); }
         return true;
       }
+      if (toolSpec()?.describe && !described.reading?.brush) {
+        say(readingText());
+        return true;
+      }
       gesture = { paint: true, tool, points: [at] };
       viewer.draw();
       return true;
@@ -721,8 +791,8 @@
         return true;
       }
       if (!gesture?.paint) return false;
-      // A crater is placed at the one point pressed.
-      if (toolSpec(gesture.tool)?.crater) return true;
+      // A crater, or a described area, is placed at the one point pressed.
+      if (toolSpec(gesture.tool)?.crater || toolSpec(gesture.tool)?.describe) return true;
       const at = point(event);
       if (!at) return true;
       const last = gesture.points[gesture.points.length - 1];
@@ -751,11 +821,34 @@
       return true;
     }
 
+    /* A described area: its brush, one dab of Size's radius at its middle
+       (a crater's rim on the area's edge). */
+    function paintDescribed(at) {
+      const brush = described.reading?.brush;
+      if (!brush) return;
+      const text = described.text;
+      const path = [{ lat: at.lat, lon: at.lon }];
+      const edit = brush.tool === 'crater' ? {
+        tool: 'crater', path, radius_km: settings.size * CRATER_REACH, crater_kind: brush.crater_kind,
+        ...(brush.crater_kind === 'caldera' ? { depth_share: settings.depthShare } : {}),
+        keep_lake: Boolean(brush.keep_lake),
+      } : {
+        tool: brush.tool, path, radius_km: settings.size, hardness: 0.35,
+        strength: brush.strength ?? 0.75, delta_m: brush.delta_m ?? settings.height,
+        target_m: brush.target_m ?? settings.target,
+      };
+      measure(edit, { label: text });
+    }
+
     /* ``twin``: this is the mirror image of the stroke just measured; it
        joins that stroke's undo step, and falling off the map only says so. */
     async function paintStroke(strokeTool, points, twin = false) {
       const open = current();
       if (!open) return;
+      if (toolSpec(strokeTool)?.describe) {
+        paintDescribed(points[0]);
+        return;
+      }
       const edit = toolSpec(strokeTool)?.crater ? {
         tool: 'crater', path: [{ lat: points[0].lat, lon: points[0].lon }],
         radius_km: settings.size * CRATER_REACH, crater_kind: settings.craterKind,
@@ -767,6 +860,18 @@
         radius_km: settings.size, hardness: 0.35, strength: settings.strength,
         delta_m: settings.height, target_m: settings.target,
       };
+      const measured = await measure(edit, { twin });
+      // The reflection runs backwards, as on the World map, so a stroke's
+      // left and right are the mirror image's own.
+      const reflected = measured && !twin && mirrorPoints(points);
+      if (reflected) await paintStroke(strokeTool, reflected.reverse(), true);
+    }
+
+    /* A stroke measured on the map's own ground and staged, labelled with
+       the words it was described by, if any; whether it was. */
+    async function measure(edit, { label = '', twin = false } = {}) {
+      const open = current();
+      if (!open) return false;
       busy = true;
       let measured = false;
       sync();
@@ -792,7 +897,7 @@
             new Float32Array(preview.delta.length), preview.delta)
           : [];
         pending.push({ bucket: 'elevation_nudges', record, preview, contours, summary: body.summary,
-          picture: changePicture(doc, preview, inks), ...(twin ? { twin: true } : {}) });
+          picture: changePicture(doc, preview, inks), words: label, ...(twin ? { twin: true } : {}) });
         measured = true;
         const counts = {
           fine: grouped(Math.max(body.summary.fine_raised_m, body.summary.fine_lowered_m)),
@@ -811,10 +916,7 @@
         sync();
         viewer.draw();
       }
-      // The reflection runs backwards, as on the World map, so a stroke's
-      // left and right are the mirror image's own.
-      const reflected = measured && !twin && mirrorPoints(points);
-      if (reflected) await paintStroke(strokeTool, reflected.reverse(), true);
+      return measured;
     }
 
     // -- moving an island --------------------------------------------------
