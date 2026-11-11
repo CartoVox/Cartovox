@@ -1109,7 +1109,7 @@ def export_book(world_dir: str, book: Any, fmt: Any, preset: Any = None,
                 [{**page, "source": page["source"], "markdown": _portable(page["markdown"])} for page in pages]))
             archive.writestr("atlas-manuscript-manifest.json", json.dumps({
                 "schema_version": SCHEMA_VERSION, "book": manifest["title"],
-                "style": manifest["style"], "created_at": int(time.time()),
+                "style": {key: value for key, value in manifest["style"].items() if not key.startswith("_")}, "created_at": int(time.time()),
                 "chapters": [page["source"] for page in pages],
                 "transfer_format": TRANSFER_FORMAT, "transfer_schema_version": TRANSFER_VERSION,
                 "world_reference": world_reference(world_dir), "scene_metadata": scene_metadata,
