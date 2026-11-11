@@ -13,6 +13,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptReadModule(Text, Design) {
   'use strict';
 
+  // prose-analysis.js loads with the Write workspace, after this module.
+  const prose = () => globalThis.AtlasProseAnalysis
+    || (typeof module === 'object' && module.exports ? require('./prose-analysis.js') : null);
+
   const { wordCount, formatWords, figureSrc, figureEmbeds, styleToCss, printStyles,
           chapterHeading, withoutTitleHeading, runningText, frontPageNames, PAGE_SIZES, SCENE_BREAK_MARKS, MATTER_PAGES,
           bookLanguage, bookParts, partLine, matterText: matterPageText } = Text;
@@ -148,6 +152,62 @@
         && !Array.from(node.classList || []).some(name => name.startsWith('ms-style-')));
       opening?.classList?.add?.('ms-opening');
       return blocks;
+    }
+
+    /* Speech in each paragraph wrapped as span.ms-said (prose-analysis.js
+       dialogueSpans finds it, a quote left open carrying to the next
+       paragraph), and each paragraph marked for whether it has any: the
+       Read view's Dialogue only and Narration only lenses fade the rest. */
+    function markDialogue(body, markdown) {
+      const Prose = prose();
+      if (!Prose?.dialogueSpans || typeof document.createTreeWalker !== 'function') return;
+      const style = Prose.detectDialogueStyle(markdown);
+      let carry = false;
+      for (const paragraph of body.querySelectorAll('p')) {
+        const { spans, carry: next } = Prose.dialogueSpans(paragraph.textContent || '', carry, style);
+        carry = next;
+        paragraph.classList.add(spans.length ? 'ms-has-said' : 'ms-no-said');
+        if (spans.length) wrapSpans(paragraph, spans);
+      }
+    }
+
+    function wrapSpans(paragraph, spans) {
+      const walker = document.createTreeWalker(paragraph, 4);
+      const nodes = [];
+      for (let node = walker.nextNode(), at = 0; node; node = walker.nextNode()) {
+        nodes.push({ node, from: at, to: at + node.data.length });
+        at += node.data.length;
+      }
+      for (const { node, from, to } of nodes) {
+        const cuts = spans.filter(span => span.from < to && span.to > from);
+        if (!cuts.length) continue;
+        const pieces = document.createDocumentFragment();
+        let at = from;
+        for (const span of cuts) {
+          const start = Math.max(span.from, from);
+          const end = Math.min(span.to, to);
+          if (start > at) pieces.appendChild(document.createTextNode(node.data.slice(at - from, start - from)));
+          const said = document.createElement('span');
+          said.className = 'ms-said';
+          said.textContent = node.data.slice(start - from, end - from);
+          pieces.appendChild(said);
+          at = end;
+        }
+        if (at < to) pieces.appendChild(document.createTextNode(node.data.slice(at - from)));
+        node.parentNode.replaceChild(pieces, node);
+      }
+    }
+
+    function setReadLens(lens) {
+      view.readLens = ['dialogue', 'narration'].includes(lens) ? lens : '';
+      const pagesHost = el(ids.readPages);
+      if (pagesHost?.dataset) {
+        if (view.readLens) pagesHost.dataset.lens = view.readLens;
+        else delete pagesHost.dataset.lens;
+      }
+      const select = el(ids.readLens);
+      if (select && select.value !== view.readLens) select.value = view.readLens;
+      return view.readLens;
     }
 
     function renderChapterBody(markdown) {
@@ -334,6 +394,7 @@
       pagesHost.replaceChildren();
       bookSay = say;
       setReadDevice(view.readDevice);
+      setReadLens(view.readLens);
       pagesHost.style.setProperty('--ms-page-width', `${size.width}px`);
       pagesHost.style.setProperty('--ms-page-height', `${size.height}px`);
       pagesHost.style.setProperty('--ms-page-ratio', String(size.width / size.height));
@@ -371,6 +432,7 @@
         article.appendChild(heading);
         const body = renderChapterBody(
           withoutTitleHeading(texts[index], [row.title, heading.textContent]));
+        markDialogue(body, texts[index]);
         article.appendChild(body);
         article.appendChild(article.querySelector('.ms-running-footer') || document.createTextNode(''));
         pagesHost.appendChild(article);
@@ -433,6 +495,7 @@
         const content = el(ids.readPages).cloneNode(true);
         content.id = 'manuscript-print-content';
         delete content.dataset.device;
+        delete content.dataset.lens;
         printRoot.appendChild(content);
         const rules = document.createElement('style');
         rules.textContent = printStyles(book, style, bookSay);
@@ -475,6 +538,7 @@
       listen(el(ids.readClose), 'click', () => { setReading(false); });
       listen(el(ids.readPrint), 'click', () => { printBook(); });
       listen(el(ids.readDevice), 'change', event => { setReadDevice(event?.target?.value); });
+      listen(el(ids.readLens), 'change', event => { setReadLens(event?.target?.value); });
       listen(el(ids.readPages), 'click', event => {
         const jump = event?.target?.closest?.('[data-read-jump]');
         if (jump) scrollReadToChapter(jump.dataset.readJump);
@@ -484,6 +548,7 @@
 
     const read = {
       renderChapterBody, setReading, renderReadState, buildReadView, scrollReadToChapter, printBook, finishPrint, setReadDevice,
+      setReadLens,
       printWithStyle,
       bindRead: bind, disposeRead: finishPrint,
     };

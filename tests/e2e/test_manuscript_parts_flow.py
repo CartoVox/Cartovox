@@ -1,0 +1,62 @@
+"""A chapter opens a Part from its card: the chapter list and the Outline
+show the divider and Read prints its title page. Read shows a paperback's
+facing heads, the Glossary page of linked world pages, and its Dialogue
+only lens fades the narration."""
+import json
+
+import pytest
+from playwright.sync_api import expect
+
+from e2e.browser_helpers import open_book_menu, wait_until
+from e2e.browser_helpers import open_manuscript_panel as open_panel
+
+pytestmark = [pytest.mark.e2e, pytest.mark.viewports(
+    'desktop', reason='one writing workflow; the Write layout is covered elsewhere')]
+
+
+def test_parts_facing_heads_glossary_and_dialogue_lens(atlas_page):
+    from world.manuscript import create_book, create_chapter, set_book_style
+    page, world = atlas_page.page, atlas_page.server.world_dir
+    book = f"Salt road {atlas_page.viewport['name']}"
+    pages_dir = world / 'codex' / 'cities'
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    (pages_dir / 'Brinemoor.md').write_text('# Brinemoor\n\nBrinemoor is a salt town on a grey shore.\n',
+                                            encoding='utf-8')
+    create_book(str(world), book)
+    create_chapter(str(world), book, 'The Ford', markdown='Ilse crossed at dawn.\n\n“Wait,” she said.\n')
+    create_chapter(str(world), book, 'The Coast', markdown='They reached [[Brinemoor]] at dusk.\n')
+    set_book_style(str(world), book, {'header': 'paperback-title', 'author': 'Ana Vel', 'glossary': True})
+    manifest = world / 'codex' / 'novels' / book / 'manuscript.json'
+    rows = lambda: json.loads(manifest.read_text(encoding='utf-8'))['chapters']
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'manuscript')
+    page.locator('#manuscript-book-select').select_option(book)
+    page.locator('#manuscript-title').filter(has_text='The Ford').wait_for()
+
+    # The chapter card opens a Part.
+    open_panel(page, 'plan')
+    page.locator('#manuscript-plan-part').fill('The Road North')
+    assert wait_until(lambda: rows()[0].get('part') == 'The Road North', 'the part saved', timeout=15)
+    expect(page.locator('#manuscript-chapter-list .manuscript-part-divider')).to_have_text('Part I: The Road North')
+    open_book_menu(page)
+    page.locator('#manuscript-outline-toggle').click()
+    expect(page.locator('.ms-outline-part')).to_have_text('Part I: The Road North')
+    page.locator('#manuscript-outline-close').click()
+
+    open_book_menu(page)
+    page.locator('#manuscript-read-toggle').click()
+    pages = page.locator('#manuscript-read-pages')
+    expect(pages.locator('.manuscript-part-page .manuscript-part-label')).to_have_text('Part I')
+    expect(pages.locator('.manuscript-part-page .manuscript-part-title')).to_have_text('The Road North')
+    head = pages.locator('.manuscript-read-chapter').first.locator('.ms-running-facing')
+    expect(head.locator('.ms-running-verso')).to_have_text('Ana Vel')
+    expect(head.locator('.ms-running-recto')).to_have_text(book)
+    expect(pages.locator('.manuscript-matter-glossary')).to_contain_text('Brinemoor is a salt town on a grey shore.')
+
+    # Dialogue only: the speech stays, a paragraph with none folds away.
+    page.locator('#manuscript-read-lens').select_option('dialogue')
+    expect(pages).to_have_attribute('data-lens', 'dialogue')
+    expect(pages.locator('.ms-said').first).to_have_text('“Wait,”')
+    expect(pages.locator('.manuscript-read-chapter p.ms-no-said').first).to_be_hidden()
+    page.locator('#manuscript-read-lens').select_option('')
+    expect(pages.locator('.manuscript-read-chapter p.ms-no-said').first).to_be_visible()

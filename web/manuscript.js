@@ -300,6 +300,7 @@
       readInfo: 'manuscript-read-info',
       readPages: 'manuscript-read-pages',
       readDevice: 'manuscript-read-device',
+      readLens: 'manuscript-read-lens',
       linkMenu: 'manuscript-link-menu',
       side: 'manuscript-side',
       sideTabs: 'manuscript-side-tabs',

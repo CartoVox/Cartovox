@@ -98,6 +98,12 @@
 #manuscript-read-pages[data-device] .ms-running-preview, #manuscript-read-pages[data-device] .manuscript-page-break { display: none; }
 #manuscript-read-pages[data-device] .manuscript-page-title { width: min(100%, var(--ms-device-width)); aspect-ratio: 2 / 3; }
 #manuscript-read-pages[data-device] .manuscript-page-chapter { margin: 1.4em 0 1.2em; }
+/* Read › Show: Dialogue only fades the narration and folds away the
+   paragraphs with no speech; Narration only fades what is said. */
+#manuscript-read-pages[data-lens="dialogue"] .manuscript-page-body p { color: color-mix(in srgb, var(--page-ink-3) 55%, transparent); }
+#manuscript-read-pages[data-lens="dialogue"] .manuscript-page-body p.ms-no-said { display: none; }
+#manuscript-read-pages[data-lens="dialogue"] .ms-said { color: var(--page-ink); }
+#manuscript-read-pages[data-lens="narration"] .ms-said { color: color-mix(in srgb, var(--page-ink-3) 40%, transparent); }
 #manuscript-read-pages[data-device="ereader"] { --ms-device-width: 480px; --ms-device-scale: .94; --ms-device-bezel: 16px; --ms-device-radius: 16px; }
 #manuscript-read-pages[data-device="phone"] { --ms-device-width: 380px; --ms-device-scale: .88; --ms-device-bezel: 12px; --ms-device-radius: 28px; }
 
