@@ -592,14 +592,40 @@ def _book_summary(book_dir: str) -> dict[str, Any]:
     }
 
 
+# A series reads every earlier book's manifest, and every manuscript command
+# answers with the whole listing: on a five-book series of forty chapters
+# that was more than half of each autosave's reply. An earlier book is
+# rarely the one being written, so its manifest is kept against what the
+# filesystem says about it and its folder (a chapter added or removed).
+_SIBLINGS: "OrderedDict[str, tuple[tuple[Any, ...], dict[str, Any]]]" = OrderedDict()
+_SIBLINGS_MAX = 64
+
+
 def sibling_manifest(book_dir: str, book_id: str) -> dict[str, Any] | None:
-    """Another book of the same world by its id, or None when it is gone."""
+    """Another book of the same world by its id, or None when it is gone.
+    The manifest is shared: callers read it and never change it."""
     if not book_id or book_id != os.path.basename(book_id) or book_id.startswith((".", "_")):
         return None
+    folder = os.path.join(os.path.dirname(book_dir), book_id)
     try:
-        return _load_manifest(os.path.join(os.path.dirname(book_dir), book_id))
+        info, place = os.stat(os.path.join(folder, MANIFEST_NAME)), os.stat(folder)
+    except OSError:
+        return None
+    key = (info.st_ino, info.st_size, info.st_mtime_ns, place.st_mtime_ns)
+    with _MEASURED_LOCK:
+        hit = _SIBLINGS.get(folder)
+        if hit is not None and hit[0] == key:
+            _SIBLINGS.move_to_end(folder)
+            return hit[1]
+    try:
+        manifest = _load_manifest(folder)
     except (ManuscriptNotFound, ManuscriptError, OSError):
         return None
+    with _MEASURED_LOCK:
+        _SIBLINGS[folder] = (key, manifest)
+        while len(_SIBLINGS) > _SIBLINGS_MAX:
+            _SIBLINGS.popitem(last=False)
+    return manifest
 
 
 def book_series_facts(book_dir: str, manifest: Mapping[str, Any]) -> list[dict[str, str]]:

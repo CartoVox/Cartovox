@@ -66,6 +66,11 @@ def test_a_later_book_opens_with_the_facts_the_earlier_one_ends_with(tmp_path):
     listing = update_manuscript(world, {"book": "Second", "action": "set_planning",
                                         "planning": {"scene_fields": []}})["book"]
     assert listing["series_follows"] == "Opening" and listing["series_facts"]
+    # The earlier book's manifest is remembered, and read again once it changes.
+    changed = update_manuscript(world, {"book": "Opening", "action": "set_planning", "planning": {"character_facts": [
+        {"character": "Bram", "fact": "Allegiance", "value": "The Rebels", "from": "Dawn"}]}})
+    second = next(row for row in changed["manuscript"]["books"] if row["id"] == "Second")
+    assert [(row["character"], row["value"]) for row in second["series_facts"]] == [("Bram", "The Rebels")]
 
 
 def test_series_reading_stops_at_a_loop_or_a_missing_book():
