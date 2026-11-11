@@ -588,7 +588,7 @@
       if (!list) return;
       const copies = view.chapter?.history || [];
       setHtml(list, copies.length ? copies.slice(0, 30).map(row => `<li class="ms-version">
-          <span class="ms-version-stamp">${escapeHtml(formatStamp(row.stamp))} · ${Number(row.bytes).toLocaleString()} bytes</span>
+          <span class="ms-version-stamp">${escapeHtml(formatStamp(row.stamp))} · ${escapeHtml(t('{count} bytes', { count: Number(row.bytes).toLocaleString() }))}</span>
           <input type="text" maxlength="160" data-version-name="${escapeHtml(row.stamp)}" value="${escapeHtml(row.name || '')}" placeholder="Name this version" data-i18n-attrs="placeholder">
           <span class="ms-version-tools">
             <button type="button" class="btn btn-ghost btn-sm" data-version-compare="${escapeHtml(row.stamp)}" data-i18n="Compare">Compare</button>
@@ -924,7 +924,7 @@
       const status = el(ids.sprintStatus);
       const toggle = el(ids.sprintToggle);
       if (toggle) {
-        toggle.textContent = view.sprint ? 'Stop sprint' : 'Sprint';
+        toggle.textContent = view.sprint ? t('Stop sprint') : t('Sprint');
         toggle.classList?.toggle?.('active', Boolean(view.sprint));
         toggle.disabled = !view.chapter;
       }
@@ -1104,8 +1104,10 @@
       const done = Number((current.log || {})[today()] || 0) + view.todayWritten;
       const run = streak(current.log || {}, current.daily_words);
       progress.textContent = current.daily_words
-        ? `${done.toLocaleString()} of ${current.daily_words.toLocaleString()} words today${run ? ` · ${run}-day streak` : ''}`
-        : `${done.toLocaleString()} words today${run > 1 ? ` · ${run} days running` : ''}`;
+        ? t('{done} of {goal} words today', { done: done.toLocaleString(), goal: current.daily_words.toLocaleString() })
+          + (run ? ` · ${t('{count}-day streak', { count: run })}` : '')
+        : t('{done} words today', { done: done.toLocaleString() })
+          + (run > 1 ? ` · ${t('{count} days running', { count: run })}` : '');
       renderBookPace(book, current);
       renderHistory(current);
     }

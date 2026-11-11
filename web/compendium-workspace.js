@@ -2,6 +2,9 @@
    remain the owners of navigation, searches, edits and transfers. */
 (function (win, doc) {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   function init() {
     const tab = doc.getElementById('tab-dossier');
     if (!tab || tab.dataset.compendiumReady) return;
@@ -60,7 +63,7 @@
     // A section finder does not overwrite the original page-text query.
     const finder = make('div', 'search-field compendium-section-finder');
     const input = make('input'); input.type = 'search'; input.id = 'compendium-section-search';
-    input.placeholder = 'Find a section'; input.setAttribute('aria-label', 'Find a Compendium section');
+    input.placeholder = t('Find a section'); input.setAttribute('aria-label', t('Find a Compendium section'));
     finder.append(icon('search'), input); side.insertBefore(finder, nav);
     const status = make('p', 'compendium-section-status');
     status.setAttribute('role', 'status'); status.hidden = true; nav.after(status);
@@ -98,7 +101,8 @@
       importResult.hidden = !importMatches;
       if (importMatches) total++;
       status.hidden = !query;
-      status.textContent = total ? `${total} section${total === 1 ? '' : 's'} found` : 'No matching sections. Try another name.';
+      status.textContent = total ? (total === 1 ? t('1 section found') : t('{count} sections found', { count: total }))
+        : t('No matching sections. Try another name.');
       if (!query) beforeFilter = null;
     }
     input.addEventListener('input', filter);
@@ -126,9 +130,9 @@
       body.classList.add('lore-desk');
       const head = make('header', 'lore-desk-head');
       const titleRow = make('div', 'lore-desk-title-row');
-      const title = make('h3'); title.textContent = 'Lore editor';
+      const title = make('h3'); title.textContent = t('Lore editor');
       const close = make('button', 'icon-btn'); close.type = 'button';
-      close.textContent = '×'; close.setAttribute('aria-label', 'Close lore editor');
+      close.textContent = '×'; close.setAttribute('aria-label', t('Close lore editor'));
       close.dataset.panelClose = ''; close.dataset.lorePresentation = '';
       close.addEventListener('click', () => {
         editor.open = false; editor.querySelector(':scope > summary').focus();
@@ -136,19 +140,19 @@
       titleRow.append(title, close);
       const commands = make('div', 'lore-desk-commands');
       const label = make('label', 'lore-desk-jump');
-      const caption = make('span'); caption.textContent = 'Section';
+      const caption = make('span'); caption.textContent = t('Section');
       const jump = make('select'); jump.dataset.lorePresentation = '';
-      jump.setAttribute('aria-label', 'Jump to a Lore editor section');
+      jump.setAttribute('aria-label', t('Jump to a Lore editor section'));
       label.append(caption, jump); commands.append(label);
       /* Arms, diplomacy, armies and markets edit "the chosen realm", and the
          realm list belongs to Realm details, which the one-section desk
          hides. Those sections show this copy of it beside Section, so the
          author can change realm without leaving the section they are in. */
       const realmLabel = make('label', 'lore-desk-jump lore-desk-realm');
-      const realmCaption = make('span'); realmCaption.textContent = 'Realm';
+      const realmCaption = make('span'); realmCaption.textContent = t('Realm');
       realmCaption.dataset.i18n = 'Realm';
       const realmPick = make('select'); realmPick.id = 'lore-desk-realm';
-      realmPick.setAttribute('aria-label', 'Realm to edit');
+      realmPick.setAttribute('aria-label', t('Realm to edit'));
       realmPick.dataset.i18nAttrs = 'aria-label';
       realmLabel.append(realmCaption, realmPick); realmLabel.hidden = true;
       commands.append(realmLabel);
@@ -196,7 +200,7 @@
       const REALM_SECTIONS = new Set(['le-arms', 'le-diplomacy', 'le-regiments', 'le-markets']);
       function syncSections() {
         const prior = jump.value;
-        const blank = make('option'); blank.value = ''; blank.textContent = 'Choose a section…'; blank.disabled = true;
+        const blank = make('option'); blank.value = ''; blank.textContent = t('Choose a section…'); blank.disabled = true;
         const options = [blank], categories = new Map(); targets.clear();
         for (const [category, name, anchor] of sections) {
           const node = doc.getElementById(anchor);
@@ -291,14 +295,14 @@
     const head = make('header', 'compendium-page-tools');
     const current = make('span', 'compendium-current-section');
     current.setAttribute('aria-live', 'polite');
-    search.querySelector('input').placeholder = 'Search text in this view';
-    search.querySelector('input').setAttribute('aria-label', 'Search text in the current Compendium view');
+    search.querySelector('input').placeholder = t('Search text in this view');
+    search.querySelector('input').setAttribute('aria-label', t('Search text in the current Compendium view'));
     // Any page on paper, or saved as a PDF from the print dialog (web/gazetteer.js printView).
     const print = make('button', 'btn btn-ghost btn-sm compendium-print');
     print.type = 'button';
-    print.textContent = 'Print or PDF';
+    print.textContent = t('Print or PDF');
     print.dataset.i18n = 'Print or PDF';
-    print.title = 'Print this page, or save it as a PDF from the print dialog';
+    print.title = t('Print this page, or save it as a PDF from the print dialog');
     print.dataset.i18nAttrs = 'title';
     print.addEventListener('click', () => doc.dispatchEvent(new win.CustomEvent('cartovox:compendium-print')));
     content.before(desk); head.append(current, print, search); desk.append(head, content);
@@ -334,7 +338,7 @@
         const context = card.querySelector(':scope > p');
         if (heading && context) {
           const detail = make('details', 'compendium-question-context');
-          const summary = make('summary'); summary.title = 'Show the context for this question';
+          const summary = make('summary'); summary.title = t('Show the context for this question');
           heading.before(detail); summary.appendChild(heading); detail.append(summary, context);
         }
         grid.appendChild(card);

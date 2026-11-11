@@ -165,9 +165,9 @@
       rowPage = Math.min(rowPage, Math.max(0, Math.ceil(grid.rows.length / PAGE_ROWS) - 1));
       const columns = grid.columns.slice(columnPage * PAGE_COLUMNS, (columnPage + 1) * PAGE_COLUMNS);
       const rows = grid.rows.slice(rowPage * PAGE_ROWS, (rowPage + 1) * PAGE_ROWS);
-      if (info) info.textContent = grid.error || `${book.title} · ${grid.visible} of ${grid.total} scenes · ${grid.rows.length} plotlines`;
+      if (info) info.textContent = grid.error || `${book.title} · ${t('{visible} of {total} scenes', { visible: grid.visible, total: grid.total })} · ${t('{count} plotlines', { count: grid.rows.length })}`;
       if (!grid.visible) {
-        body.innerHTML = `<p class="ms-outline-empty">${escape(grid.error || (grid.total ? 'No scenes match these filters. Clear the filters to see the book.' : 'Add text and scene breaks, then assign plotlines in the Chapter panel.'))}</p>`;
+        body.innerHTML = `<p class="ms-outline-empty">${escape(grid.error || (grid.total ? t('No scenes match these filters. Clear the filters to see the book.') : t('Add text and scene breaks, then assign plotlines in the Chapter panel.')))}</p>`;
         return;
       }
       body.innerHTML = pager('columns', columnPage, grid.columns.length, PAGE_COLUMNS)

@@ -262,7 +262,7 @@
           const rows = searchWorld(view.gazetteer, view.linkTargets, query, view.sideGroup, query ? 14 : 30);
           const draw = dossierRenderers();
           results.innerHTML = draw ? draw.resultsHtml(rows, { query })
-            : `<li class="manuscript-link-empty">Nothing in the world or the vault answers to “${escapeHtml(query)}”.</li>`;
+            : `<li class="manuscript-link-empty">${escapeHtml(t('Nothing in the world or the vault answers to “{query}”.', { query }))}</li>`;
         }
       }
       const article = el(ids.sideArticle);
@@ -275,7 +275,7 @@
           const mentions = chapterLinks(view.text);
           empty.innerHTML = (mentions.length
             ? `<p data-i18n="World pages mentioned in this chapter:">World pages mentioned in this chapter:</p><div class="manuscript-mentioned">${mentions.map(target => `<button type="button" class="btn btn-ghost btn-sm" data-world-link="${escapeHtml(target)}">${escapeHtml(target)}</button>`).join('')}</div>`
-            : '<p>Search the world, or type <span class="manuscript-wikilink">[[</span> in the chapter.</p>')
+            : `<p>${escapeHtml(t('Search the world, or type {link} in the chapter.')).replace('{link}', '<span class="manuscript-wikilink">[[</span>')}</p>`)
             + (view.bookId ? `<p><button type="button" class="btn btn-ghost btn-sm" data-book-paths data-i18n="Paths through the book">${escapeHtml(pathsT('Paths through the book'))}</button></p>` : '')
             + quickStartHtml();
           if (!view.gazetteer && view.worldId && view.gazetteerWorld !== view.worldId) {
@@ -292,11 +292,11 @@
       if (title) title.textContent = page.title;
       const kind = el(ids.sideKind);
       if (kind) {
-        kind.textContent = dossier ? (dossier.kind_label || 'Entry')
-          : page.missing ? 'No page in the vault yet'
-            : page.loading ? 'Loading…'
-              : page.failed ? 'The page could not be read'
-                : (page.label || 'Page');
+        kind.textContent = dossier ? (dossier.kind_label || t('Entry'))
+          : page.missing ? t('No page in the vault yet')
+            : page.loading ? t('Loading…')
+              : page.failed ? t('The page could not be read')
+                : (page.label || t('Page'));
       }
       const subtitle = el(ids.sideSubtitle);
       if (subtitle) {
@@ -324,7 +324,7 @@
       if (!body) return;
       if (page.missing) {
         body.textContent = dossier ? ''
-          : 'No page by this name yet. The link keeps until one exists.';
+          : t('No page by this name yet. The link keeps until one exists.');
         return;
       }
       if (page.loading || page.failed) {

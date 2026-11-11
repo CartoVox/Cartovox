@@ -47,7 +47,7 @@
           || (journey && (field.startsWith('travel-') || field === 'year' || field === 'history-branch'))
           ? defaults[field] : scene?.[field.replaceAll('-', '_')] ?? defaults[field] ?? '';
         if (field === 'history-branch' && selected && ![...node('scene-start-history-branch').options].some(row => row.value === selected))
-          node('scene-start-history-branch').innerHTML += `<option value="${escape(selected)}">Unavailable history (${escape(selected)})</option>`;
+          node('scene-start-history-branch').innerHTML += `<option value="${escape(selected)}">${escape(t('Unavailable history ({branch})', { branch: selected }))}</option>`;
         node(`scene-start-${field}`).value = selected;
       }
     }
@@ -94,7 +94,7 @@
       const branch = event?.history_branch || journey?.history_branch || 'canon';
       node('scene-start-year').value = event?.year ?? journey?.year ?? '';
       const eventNote = node('scene-start-event');
-      if (eventNote) { eventNote.hidden = !event; eventNote.textContent = event ? `Linked Chronicle event: ${event.title}` : ''; }
+      if (eventNote) { eventNote.hidden = !event; eventNote.textContent = event ? t('Linked Chronicle event: {title}', { title: event.title }) : ''; }
       node('scene-start-history-branch').innerHTML = `<option value="${escape(branch)}">${escape(branch)}</option>`;
       node('scene-start-modal').classList.remove('hidden');
       await readReview();

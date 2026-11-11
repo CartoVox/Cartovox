@@ -35,6 +35,10 @@
   function writeWorkspaceModule() {
     'use strict';
 
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
     /* The marks that stay on the strip. The rest of the formatting moves
        into the Format menu, in the order it was written. Undo and redo are
        here because they are pressed as often as bold is, and a menu is a
@@ -123,8 +127,8 @@
          (the column's row of book buttons); otherwise a new one. */
       function menu(label, className, hint, body = null) {
         const details = element('details', `write-menu ${className}`);
-        const summary = element('summary', 'write-menu-trigger', label);
-        if (hint) summary.title = hint;
+        const summary = element('summary', 'write-menu-trigger', t(label));
+        if (hint) summary.title = t(hint);
         if (body) body.classList.add('write-menu-body');
         else body = element('div', 'write-menu-body');
         details.append(summary, body);
@@ -184,12 +188,12 @@
       function syncPanelToggle() {
         if (!panelToggle) return;
         const open = panelOpen();
-        const name = PANEL_NAMES[activeTab()] || 'Panel';
+        const name = t(PANEL_NAMES[activeTab()] || 'Panel');
         const label = panelToggle.querySelector('.write-toggle-name');
         if (label) label.textContent = name;
         // A narrow strip shows only the word "panel"; the name is still the
         // button's name.
-        panelToggle.setAttribute('aria-label', `${name} panel`);
+        panelToggle.setAttribute('aria-label', t('{name} panel', { name }));
         panelToggle.setAttribute('aria-pressed', String(open));
         panelToggle.setAttribute('aria-expanded', String(open));
         panelToggle.setAttribute('aria-controls', 'manuscript-side');
@@ -198,8 +202,8 @@
           button.tabIndex = button.dataset.sideTab === activeTab() ? 0 : -1;
         }
         panelToggle.title = open
-          ? 'Hide the panel beside the chapter'
-          : `Show the ${name} panel beside the chapter`;
+          ? t('Hide the panel beside the chapter')
+          : t('Show the {name} panel beside the chapter', { name });
       }
 
       /* The panel's own controls own its state and its persistence: its
@@ -228,7 +232,7 @@
         const open = !rail.classList.contains('is-panel-collapsed');
         button.setAttribute('aria-expanded', String(open));
         button.setAttribute('aria-pressed', String(open));
-        button.title = `${open ? 'Hide' : 'Show'} the book and its chapters`;
+        button.title = open ? t('Hide the book and its chapters') : t('Show the book and its chapters');
       }
 
       function buildPanelBar() {
@@ -239,8 +243,8 @@
         tabs.before(tabsHome);
         panelBar = element('div', 'write-panel-bar');
         panelBar.id = 'write-panel-bar';
-        panelBar.setAttribute('aria-label', 'Writing panels');
-        const chapters = element('button', 'btn btn-ghost btn-sm', 'Chapters');
+        panelBar.setAttribute('aria-label', t('Writing panels'));
+        const chapters = element('button', 'btn btn-ghost btn-sm', t('Chapters'));
         chapters.id = 'write-chapters-toggle';
         chapters.type = 'button';
         listen(chapters, 'click', () => { chaptersToggle()?.click(); syncChaptersToggle(); });
@@ -299,9 +303,9 @@
         const [chapter, chapterBody] = menu(
           GROUP_LABELS.chapter, 'write-chapter');
         chapter.id = 'write-chapter-menu';
-        chapterBody.setAttribute('aria-label', GROUP_LABELS.chapter);
+        chapterBody.setAttribute('aria-label', t(GROUP_LABELS.chapter));
         adopt(chapterBody, CHAPTER_CONTROLS.filter(id => id !== 'manuscript-delete-chapter'));
-        const writing = element('p', 'write-menu-label', 'While writing');
+        const writing = element('p', 'write-menu-label', t('While writing'));
         writing.setAttribute('aria-hidden', 'true');
         chapterBody.appendChild(writing);
         adopt(chapterBody, CHAPTER_WRITING_TOOLS);
@@ -313,7 +317,7 @@
           const keys = id === 'manuscript-shortcuts-open' ? '?'
             : control?.title?.match(/Ctrl\/Cmd[^)]*/)?.[0];
           if (!control || !keys) continue;
-          if (id === 'manuscript-shortcuts-open') control.textContent = 'Keyboard shortcuts';
+          if (id === 'manuscript-shortcuts-open') control.textContent = t('Keyboard shortcuts');
           control.setAttribute('aria-label', control.textContent);
           control.classList.add('write-shortcut-action');
           const hint = element('kbd', 'write-shortcut-keys', keys);
@@ -329,7 +333,7 @@
         const [more, moreBody] = menu(
           GROUP_LABELS.format, 'write-more');
         more.id = 'write-more';
-        moreBody.setAttribute('aria-label', GROUP_LABELS.format);
+        moreBody.setAttribute('aria-label', t(GROUP_LABELS.format));
         const keep = new Set(KEEP_MARKS);
         const leaving = new Set(CHAPTER_WRITING_TOOLS);
         for (const child of [...format.children]) {
@@ -345,7 +349,7 @@
         const [book, bookBody] = menu(
           GROUP_LABELS.book, 'write-book');
         book.id = 'write-book-menu';
-        bookBody.setAttribute('aria-label', GROUP_LABELS.book);
+        bookBody.setAttribute('aria-label', t(GROUP_LABELS.book));
         adopt(bookBody, BOOK_CONTROLS);
         strip.appendChild(book);
 
@@ -436,11 +440,11 @@
         const group = element('div', 'write-rail-book');
         group.id = 'write-rail-book';
         group.setAttribute('role', 'group');
-        group.setAttribute('aria-label', 'Book');
+        group.setAttribute('aria-label', t('Book'));
         rail.insertBefore(group, field);
         group.appendChild(field);
         actions.classList.add('write-rail-books');
-        actions.setAttribute('aria-label', 'Manage books');
+        actions.setAttribute('aria-label', t('Manage books'));
         const [manage] = menu(
           GROUP_LABELS.manage, 'write-rail-book-menu',
           'Start, import, rename or trash a book', actions);

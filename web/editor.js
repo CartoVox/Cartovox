@@ -520,10 +520,10 @@ class MapEditor {
     const regionHint = () => {
       const hint = document.getElementById('editor-region-hint');
       if (hint) hint.textContent = regionShape?.value === 'polygon'
-        ? 'Click each corner; click the first again or press Enter to close'
+        ? editorText('Click each corner; click the first again or press Enter to close')
         : regionShape?.value === 'sided'
-          ? 'Drag out from the centre to size it'
-          : 'Drag on the map to size it';
+          ? editorText('Drag out from the centre to size it')
+          : editorText('Drag on the map to size it');
     };
     this.listen(regionShape, 'change', () => {
       if (['polygon', 'shape'].includes(this.gesture?.phase)) this.cancelGesture(editorText('Cancelled the region'));
@@ -892,7 +892,8 @@ class MapEditor {
         }
         const confirmed = await editorAppBridge().requestConfirmation?.({
           eyebrow: editorText('Discard terrain draft'),
-          title: `Discard ${changed} unsaved terrain change${changed === 1 ? '' : 's'}?`,
+          title: changed === 1 ? editorText('Discard 1 unsaved terrain change?')
+            : editorText('Discard {count} unsaved terrain changes?', { count: changed }),
           description: editorText('Pending edits will be removed and applied-edit changes will return to the last saved baseline. The committed world and its saved history stay untouched.'),
           confirmLabel: editorText('Discard terrain draft'),
         });
@@ -1350,15 +1351,15 @@ class MapEditor {
       if (hint) hint.textContent = this.activeTool === 'built-island'
         ? editorText('Freehand draws round its outline; the edge is a sheer wall either way.')
         : polygon
-          ? 'New polygons feather inward. Size sets the maximum transition; Hardness narrows it. Saved older polygons keep their hard edge.' : '';
+          ? editorText('New polygons feather inward. Size sets the maximum transition; Hardness narrows it. Saved older polygons keep their hard edge.') : '';
       const sizeLabel = document.getElementById('editor-radius-slider')?.closest('label')?.querySelector('span');
       if (sizeLabel) sizeLabel.title = polygon && this.activeTool !== 'built-island'
         ? editorText('On a polygon, Size is how far in from its edge the change fades in, at most, and the reach of a polygon placed with one click. Drag out from the centre to size the polygon itself.')
         : editorText('Brush radius on the ground. [ and ] resize; Shift-drag on the map resizes too.');
       const hardnessLabel = document.getElementById('editor-hardness-slider')?.closest('label')?.querySelector('span');
       if (hardnessLabel) hardnessLabel.title = polygon
-        ? 'Softens only inside new polygons: 0% uses the full Size; 100% keeps a thin 5% inner rim. Saved older polygons keep their hard edge.'
-        : '0% fades from the centre; 100% is a flat disc with a thin soft rim';
+        ? editorText('Softens only inside new polygons: 0% uses the full Size; 100% keeps a thin 5% inner rim. Saved older polygons keep their hard edge.')
+        : editorText('0% fades from the centre; 100% is a flat disc with a thin soft rim');
     }
     document.querySelectorAll('#sculpt-control-grid [data-sculpt-control]')
       .forEach(control => {
@@ -1714,7 +1715,7 @@ class MapEditor {
     const readout = document.getElementById('editor-blend-val');
     if (readout) {
       readout.textContent = this.brushBlendKm > 0
-        ? editorDisplayUnit('distance-km', this.brushBlendKm, 0) : 'Hard edge';
+        ? editorDisplayUnit('distance-km', this.brushBlendKm, 0) : editorText('Hard edge');
     }
     this.brushChanged();
     return this.brushBlendKm;
@@ -1728,7 +1729,7 @@ class MapEditor {
     const readout = document.getElementById('editor-scale-val');
     if (readout) {
       readout.textContent = this.brushScaleKm > 0
-        ? editorDisplayUnit('distance-km', this.brushScaleKm, 0) : 'Follows brush';
+        ? editorDisplayUnit('distance-km', this.brushScaleKm, 0) : editorText('Follows brush');
     }
     this.brushChanged();
     return this.brushScaleKm;
@@ -5865,8 +5866,8 @@ class MapEditor {
     }
     // The cell route's names and details in the reader's language
     // (world/cell_inspector.py); the recorded edit keeps their English.
-    name.textContent = editorSaid(this.selectedFeature, 'name') || 'Selected feature';
-    detail.textContent = `${editorSaid(this.selectedFeature, 'detail') || this.selectedFeature.type || ''} · ${this.selectedFeature.domain || 'world'}`;
+    name.textContent = editorSaid(this.selectedFeature, 'name') || editorText('Selected feature');
+    detail.textContent = `${editorSaid(this.selectedFeature, 'detail') || this.selectedFeature.type || ''} · ${this.selectedFeature.domain || editorText('world')}`;
     choices.replaceChildren(...this.featureCandidates.map(feature => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -5877,7 +5878,7 @@ class MapEditor {
         'is-selected', feature.id === this.selectedFeature.id);
       button.setAttribute(
         'aria-pressed', String(feature.id === this.selectedFeature.id));
-      button.textContent = editorSaid(feature, 'name') || feature.type || 'Feature';
+      button.textContent = editorSaid(feature, 'name') || feature.type || editorText('Feature');
       button.title = editorSaid(feature, 'detail');
       return button;
     }));
@@ -5915,12 +5916,12 @@ class MapEditor {
         || Boolean(this.relocatingFeature);
       action.textContent = staged ? editorText('Change staged') : (
         this.selectedFeature.type === 'biome'
-          ? 'Replace with surrounding biome'
+          ? editorText('Replace with surrounding biome')
           : this.selectedFeature.type === 'island'
-            ? 'Remove island'
+            ? editorText('Remove island')
             : ['mountains', 'hills'].includes(this.selectedFeature.type)
-              ? `Flatten ${this.selectedFeature.name}`
-              : `Remove ${this.selectedFeature.name}`);
+              ? editorText('Flatten {name}', { name: this.selectedFeature.name })
+              : editorText('Remove {name}', { name: this.selectedFeature.name }));
     }
     if (clearRealms) {
       const realms = window.AtlasEditorBridge?.realms?.current?.();
@@ -5928,22 +5929,25 @@ class MapEditor {
       clearRealms.disabled = !realms || Boolean(realms.rebuilding)
         || realms.realm_source === 'authored';
       clearRealms.textContent = realms?.realm_source === 'authored'
-        ? 'Generated realms are cleared' : 'Remove all generated realms';
+        ? editorText('Generated realms are cleared') : editorText('Remove all generated realms');
     }
     if (reshape) reshape.hidden = !canReshapeElevation;
     if (biomeActions) biomeActions.hidden = !canReshapeBiome;
     if (boundaryLabel) boundaryLabel.textContent =
       this.selectedFeature.type === 'realm'
-        ? 'Move realm frontier one band'
+        ? editorText('Move realm frontier one band')
         : this.selectedFeature.type === 'magical_region'
-          ? 'Resize magical footprint one band'
-          : 'Reshape classification boundary';
+          ? editorText('Resize magical footprint one band')
+          : editorText('Reshape classification boundary');
     if (routeActions) {
       routeActions.hidden = !canReshapeRoute;
       const heading = routeActions.querySelector(':scope > span');
       if (heading) heading.textContent = this.selectedFeature.drawn
-        ? `Reshape the ${routeNoun(this.selectedFeature.type)} you drew`
-        : 'Re-solve generated route';
+        ? ({ 'sea lane': editorText('Reshape the sea lane you drew'),
+          railway: editorText('Reshape the railway you drew'),
+          wall: editorText('Reshape the wall you drew') })[routeNoun(this.selectedFeature.type)]
+          || editorText('Reshape the road you drew')
+        : editorText('Re-solve generated route');
     }
     if (civilizationActions) {
       civilizationActions.hidden = !canReshapeSettlement;
@@ -5955,7 +5959,7 @@ class MapEditor {
       keepActions.hidden = !canKeep;
       const keepNote = keepActions.querySelector("span");
       if (keepNote) keepNote.textContent = this.selectedFeature.type === 'lake'
-        ? 'Basin heights kept; water supply still rebuilds' : 'Through every rebuild';
+        ? editorText('Basin heights kept; water supply still rebuilds') : editorText('Through every rebuild');
     }
     if (keepButton) {
       keepButton.disabled = staged || this.featureCivilizationPending
@@ -5995,13 +5999,13 @@ class MapEditor {
         || this.featureClassPending || this.featureCivilizationPending;
       if (this.selectedFeature.type === 'river') {
         button.textContent = button.id.endsWith('raise') ? editorText('Raise bed')
-          : button.id.endsWith('lower') ? 'Deepen course' : 'Smooth valley';
+          : button.id.endsWith('lower') ? editorText('Deepen course') : editorText('Smooth valley');
       } else if (this.selectedFeature.type === 'lake') {
         button.textContent = button.id.endsWith('raise') ? editorText('Raise basin')
-          : button.id.endsWith('lower') ? 'Deepen basin' : 'Smooth basin';
+          : button.id.endsWith('lower') ? editorText('Deepen basin') : editorText('Smooth basin');
       } else {
         button.textContent = button.id.endsWith('raise') ? editorText('Raise')
-          : button.id.endsWith('lower') ? 'Lower' : 'Smooth';
+          : button.id.endsWith('lower') ? editorText('Lower') : editorText('Smooth');
       }
     });
     biomeButtons.forEach(button => {
@@ -7384,13 +7388,14 @@ class MapEditor {
       toggle.dataset.appliedAction = 'toggle';
       toggle.dataset.appliedId = String(operation.id || '');
       toggle.textContent = operation.enabled === false ? editorText('Enable') : editorText('Disable');
-      toggle.title = `${toggle.textContent} this edit on the next rebuild`;
+      toggle.title = operation.enabled === false ? editorText('Enable this edit on the next rebuild')
+        : editorText('Disable this edit on the next rebuild');
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.dataset.appliedAction = 'remove';
       remove.dataset.appliedId = String(operation.id || '');
       remove.textContent = editorText('Remove');
-      remove.title = 'Remove this edit on the next rebuild';
+      remove.title = editorText('Remove this edit on the next rebuild');
       if (operation.mode === 'built_island') {
         item.classList.add('is-built-island');
         actions.append(...this.builtIslandButtons({ bucket: 'applied', id: operation.id }));
@@ -7400,18 +7405,18 @@ class MapEditor {
       }
       actions.append(toggle, remove);
       title.textContent = label;
-      description.textContent = `${operation.domain || 'world'} · ${state}${operation.baked_terrain ? ' · heights baked into saved terrain' : ''}`;
+      description.textContent = `${operation.domain || editorText('world')} · ${state === 'disabled' ? editorText('disabled') : editorText('active')}${operation.baked_terrain ? ` · ${editorText('heights baked into saved terrain')}` : ''}`;
       const result = this.riverLineApi()?.isLine(operation) ? this.riverLineOutcome(operation) : null;
       if (result) {
-        description.textContent += ` · ${({ river: 'kept as a river', partial: 'partly dry',
-          dry: 'dry', sea: 'no land under it' })[this.riverLineApi().outcome(result)] || ''}`;
+        description.textContent += ` · ${({ river: editorText('kept as a river'), partial: editorText('partly dry'),
+          dry: editorText('dry'), sea: editorText('no land under it') })[this.riverLineApi().outcome(result)] || ''}`;
       }
       // Saved with the author's words; in the maps after the next rebuild.
       if (operation.bucket === 'custom_pois' && this.unbuiltStoryPins.has(String(operation.id))) {
         description.textContent += ` · ${editorText('saved, not in the maps yet')}`;
         item.classList.add('is-unbuilt');
       }
-      identifier.textContent = operation.id || 'legacy';
+      identifier.textContent = operation.id || editorText('legacy');
       item.append(title, description, identifier, actions);
       return item;
     }));
@@ -8054,7 +8059,7 @@ class MapEditor {
               || (operation.feature_type === 'railway' ? 'Railway' : 'Road'))}`
             + (origin ? ` · ${editorText(origin)}` : '')
             + ` · ${editorText('author canon, the peoples rebuild')}`
-        : `${operation.domain || 'world'} · ${editorText('applied during re-simulation')}`;
+        : `${operation.domain || editorText('world')} · ${editorText('applied during re-simulation')}`;
       item.append(description, detail);
       actions(item, index, 'feature_removals', true);
       list.appendChild(item);
@@ -9000,8 +9005,9 @@ class MapEditor {
       const waiting = realms.filter(realm => !realm.founded).length;
       found.disabled = !waiting || Boolean(this._realmsFounding);
       found.textContent = waiting
-        ? `Found the ${waiting === 1 ? 'realm' : `${waiting} realms`} you drew`
-        : 'Found the realms you drew';
+        ? (waiting === 1 ? editorText('Found the realm you drew')
+          : editorText('Found the {count} realms you drew', { count: waiting }))
+        : editorText('Found the realms you drew');
     }
   }
 
@@ -10596,7 +10602,7 @@ class MapEditor {
     if (!edits.elevation_nudges.length && !edits.feature_removals.length
         && !edits.custom_pois.length && !edits.region_briefs.length) {
       host.textContent = this.appliedChangeCount()
-        ? 'Applied edits changed. Review the rebuild to inspect released areas and downstream scope.'
+        ? editorText('Applied edits changed. Review the rebuild to inspect released areas and downstream scope.')
         : this.unbuiltPinCount()
           ? editorText('Saved story pins wait for a rebuild that starts at the names. Review it to see the time it takes.') : '';
       return;
@@ -10643,13 +10649,13 @@ class MapEditor {
     const rows = (plan.edits || []).map(edit => `
       <li><strong>${esc(edit.count)} × ${esc(edit.name)}</strong>
         <span>${esc(edit.summary)}</span>
-        <em>Reaches ${esc(edit.needs_name || 'nothing in the pipeline')}.</em></li>`
+        <em>${esc(editorText('Reaches {stage}.', { stage: edit.needs_name || editorText('nothing in the pipeline') }))}</em></li>`
     ).join('');
     const untouched = (plan.needs?.untouched || []).length;
     return `
       <div class="edit-plan-card cost-${esc(plan.cost.id)}">
         <div class="edit-plan-head">
-          <strong>Applying this rebuilds: ${esc(plan.cost.label)}</strong>
+          <strong>${esc(editorText('Applying this rebuilds: {cost}', { cost: plan.cost.label }))}</strong>
           <span>${esc(plan.estimate?.text || '')}</span>
         </div>
         ${plan.whole_reason ? `<p class="edit-plan-why">${esc(editorText(
@@ -10657,7 +10663,8 @@ class MapEditor {
           { reason: editorSaid(plan, 'whole_reason') }))}</p>` : ''}
         <ul class="edit-plan-list">${rows}</ul>
         ${plan.waste && !plan.whole_reason ?`<p class="edit-plan-waste">${esc(plan.waste.text)}</p>` : ''}
-        ${untouched ? `<p class="edit-plan-safe">${untouched} earlier stage${untouched === 1 ? '' : 's'} come out identical.</p>` : ''}
+        ${untouched ? `<p class="edit-plan-safe">${esc(untouched === 1 ? editorText('1 earlier stage come out identical.')
+          : editorText('{count} earlier stages come out identical.', { count: untouched }))}</p>` : ''}
         ${plan.generator?.title ? `<p class="edit-plan-generator"><strong>${esc(plan.generator.title)}.</strong> ${esc(plan.generator.detail)}</p>` : ''}
         <p class="edit-plan-checkpoint">${esc(plan.checkpoint?.text || '')}</p>
         <p class="edit-plan-browse">${esc(plan.browsing || '')}</p>
@@ -10922,12 +10929,12 @@ class MapEditor {
     details.className = 'local-regeneration-review';
     const summary = document.createElement('summary');
     summary.textContent = local.execution?.current_mode === 'local_rebuild'
-      ? 'Local rebuild boundary · solves the area around the edit'
+      ? editorText('Local rebuild boundary · solves the area around the edit')
       : local.execution?.current_mode === 'resume_at_peoples'
-        ? 'Local rebuild boundary · starts at the peoples'
+        ? editorText('Local rebuild boundary · starts at the peoples')
         : local.execution?.selective_available
-        ? 'Local rebuild boundary · starts at the names'
-        : 'Local rebuild boundary · full-world rebuild required';
+        ? editorText('Local rebuild boundary · starts at the names')
+        : editorText('Local rebuild boundary · full-world rebuild required');
     details.appendChild(summary);
     const addText = (host, className, value) => {
       const paragraph = document.createElement('p');
@@ -10947,7 +10954,7 @@ class MapEditor {
     const dependency = local.dependency_boundary || {};
     const dependencyDetails = document.createElement('details');
     const dependencySummary = document.createElement('summary');
-    dependencySummary.textContent = `Affected systems · ${(dependency.systems || []).length}`;
+    dependencySummary.textContent = editorText('Affected systems · {count}', { count: (dependency.systems || []).length });
     dependencyDetails.appendChild(dependencySummary);
     addText(dependencyDetails, 'local-regeneration-note',
       editorSaid(dependency, 'statement'));
@@ -10985,10 +10992,10 @@ class MapEditor {
 
     const protection = local.protections || {};
     addText(details, 'local-regeneration-protection',
-      `Protected elevation overlaps ${(protection.terrain?.overlap_cells || 0).toLocaleString()} changed-footprint cells. ${editorSaid(protection, 'statement')}`);
+      `${editorText('Protected elevation overlaps {count} changed-footprint cells.', { count: (protection.terrain?.overlap_cells || 0).toLocaleString() })} ${editorSaid(protection, 'statement')}`);
     const provenance = addText(details, 'local-regeneration-provenance',
-      `Evidence ${local.review_id} · ${local.provenance?.algorithm || 'boundary contract'}.`);
-    provenance.title = `Edit SHA-256 ${local.provenance?.edit_digest_sha256 || 'unavailable'}`;
+      editorText('Evidence {id} · {algorithm}.', { id: local.review_id, algorithm: local.provenance?.algorithm || editorText('boundary contract') }));
+    provenance.title = editorText('Edit SHA-256 {digest}', { digest: local.provenance?.edit_digest_sha256 || editorText('unavailable') });
 
     const download = document.createElement('button');
     download.type = 'button'; download.className = 'btn btn-ghost btn-sm';
@@ -11077,7 +11084,8 @@ class MapEditor {
         control: applyButton, working: editorText('Reviewing…'), onTick: showReviewProgress,
         notice: {
           after: REVIEW_NOTICE_AFTER_S * 1000,
-          title: `Still reviewing ${nEdits} edit${nEdits === 1 ? '' : 's'}`,
+          title: nEdits === 1 ? editorText('Still reviewing 1 edit')
+            : editorText('Still reviewing {count} edits', { count: nEdits }),
           detail: editorText('Long strokes take a while to measure. The review is working; no rebuild has started yet.'),
         },
       });
@@ -11147,16 +11155,16 @@ class MapEditor {
     }
     if (stepText) {
       stepText.textContent = this._lastEditPlan?.applied_via === 'resume'
-        ? 'Drawing names, lore and maps again from the kept simulation…'
+        ? editorText('Drawing names, lore and maps again from the kept simulation…')
         : this._lastEditPlan?.applied_via === 'resume_peoples'
-          ? 'Rebuilding the peoples on the kept ground…'
+          ? editorText('Rebuilding the peoples on the kept ground…')
           : rebuildScope === 'local'
             ? localRebuildText('Rebuilding the area around your edit…')
-            : 'Cascading your edits through the whole world…';
+            : editorText('Cascading your edits through the whole world…');
     }
     if (subtitle) {
-      subtitle.textContent = `${worldId} · seed ${seed} · ${preset} · ` +
-        `${nEdits} author edit${nEdits === 1 ? '' : 's'}`;
+      subtitle.textContent = `${worldId} · ${editorText('seed {seed}', { seed })} · ${preset} · ` +
+        (nEdits === 1 ? editorText('1 author edit') : editorText('{count} author edits', { count: nEdits }));
     }
     if (clock) clock.textContent = editorText('elapsed 0s');
     if (logTerminal) logTerminal.innerHTML = '';

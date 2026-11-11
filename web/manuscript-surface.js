@@ -390,8 +390,8 @@
             rows.push(kit.Decoration.inline(base + span.from, base + span.to, {
               class: span.agent ? 'ms-lens-passive has-agent' : 'ms-lens-passive',
               title: span.agent
-                ? `Passive: ${span.be} ${span.participle} — names who acted`
-                : `Passive: ${span.be} ${span.participle} — does not say who acted`,
+                ? t('Passive: {phrase} — names who acted', { phrase: `${span.be} ${span.participle}` })
+                : t('Passive: {phrase} — does not say who acted', { phrase: `${span.be} ${span.participle}` }),
             }));
           }
           if (flags.overused && context.watch.size) for (const word of para.words) {
@@ -413,7 +413,7 @@
             if (match) {
               const plain = tag.base === 'say' || tag.base === 'ask';
               rows.push(kit.Decoration.inline(base + region[0] + match.index, base + region[0] + match.index + match[0].length,
-                { class: plain ? 'ms-lens-tag-plain' : 'ms-lens-tag', title: plain ? 'Dialogue tag' : 'Dialogue tag other than said or asked' }));
+                { class: plain ? 'ms-lens-tag-plain' : 'ms-lens-tag', title: plain ? t('Dialogue tag') : t('Dialogue tag other than said or asked') }));
             }
           }
           return false;
@@ -703,8 +703,8 @@
         const label = document.createElement('button');
         label.type = 'button';
         label.className = 'manuscript-scene-label';
-        label.textContent = hub.sceneLabelFor ? hub.sceneLabelFor(node.attrs.id, pane.slot) : 'Scene';
-        label.title = 'Edit this scene in the Chapter panel';
+        label.textContent = hub.sceneLabelFor ? hub.sceneLabelFor(node.attrs.id, pane.slot) : t('Scene');
+        label.title = t('Edit this scene in the Chapter panel');
         // The Chapter panel follows the active pane, so this pane goes active first.
         label.addEventListener('click', event => {
           event.preventDefault();
@@ -716,7 +716,7 @@
           dom: box,
           update(next) {
             if (next.type !== node.type) return false;
-            label.textContent = hub.sceneLabelFor ? hub.sceneLabelFor(next.attrs.id, pane.slot) : 'Scene';
+            label.textContent = hub.sceneLabelFor ? hub.sceneLabelFor(next.attrs.id, pane.slot) : t('Scene');
             box.setAttribute('data-scene-id', next.attrs.id);
             return true;
           },
@@ -1335,9 +1335,9 @@
       const items = linkMenu.items;
       if (!items.length) {
         const loading = !view.linkTargets;
-        menu.innerHTML = `<li class="manuscript-link-empty">${loading ? 'Looking up vault pages…'
-          : (linkMenu.query ? `No vault page matches “${escapeHtml(linkMenu.query)}”. Type ]] to link it anyway.`
-            : 'Type a name to search the vault.')}</li>`;
+        menu.innerHTML = `<li class="manuscript-link-empty">${escapeHtml(loading ? t('Looking up vault pages…')
+          : (linkMenu.query ? t('No vault page matches “{query}”. Type ]] to link it anyway.', { query: linkMenu.query })
+            : t('Type a name to search the vault.')))}</li>`;
       } else {
         menu.innerHTML = items.map((row, index) =>
           `<li><button type="button" class="manuscript-link-item${index === linkMenu.index ? ' active' : ''}"
@@ -1399,12 +1399,12 @@
       const selection = editorView.state.selection;
       insertTarget = { kind, existing, path, world: view.worldId, chapter: view.chapter.chapter,
         book: view.bookId, from: selection.from, to: selection.to };
-      el('manuscript-insert-title').textContent = kind === 'figure' ? 'Map and caption' : 'Insert or edit link';
+      el('manuscript-insert-title').textContent = kind === 'figure' ? t('Map and caption') : t('Insert or edit link');
       el('manuscript-figure-fields').hidden = kind !== 'figure';
       el('manuscript-link-fields').hidden = kind !== 'link';
       el('manuscript-insert-error').textContent = '';
       el('manuscript-insert-remove').hidden = !existing;
-      el('manuscript-insert-remove').textContent = kind === 'figure' ? 'Remove map' : 'Remove link';
+      el('manuscript-insert-remove').textContent = kind === 'figure' ? t('Remove map') : t('Remove link');
       if (kind === 'figure') {
         const row = (view.figures || []).find(row => row.path === path);
         const options = Design.figureOptions(existing?.node.attrs.alias || row?.label || '');

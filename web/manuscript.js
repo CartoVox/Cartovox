@@ -67,6 +67,10 @@
 
   const { wordCount, formatWords, formatStamp, saveStatusLabel, AUTOSAVE_DELAY_MS } = Text;
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   function create(context = {}) {
     const deps = {
       document: context.document || {},
@@ -546,10 +550,10 @@
       const say = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
         ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       words.textContent = (target
-        ? `${formatWords(count)} of ${target.toLocaleString()}`
+        ? say('{words} of {target}', { words: formatWords(count), target: target.toLocaleString() })
         : formatWords(count))
         + (proposed ? ` · ${say('{count} suggested', { count: proposed.toLocaleString() })}` : '')
-        + (selectionShown() ? ` · ${view.selectionWords.toLocaleString()} selected` : '');
+        + (selectionShown() ? ` · ${say('{count} selected', { count: view.selectionWords.toLocaleString() })}` : '');
       // An empty title, not a removed one: the hint layer already took the
       // attribute away when it made the tooltip, so removing it again would
       // leave the previous chapter's figures on screen.
@@ -557,7 +561,7 @@
       const session = el(ids.session);
       if (session) {
         const change = count - Number(view.sessionStartWords || 0);
-        session.textContent = change ? `Session ${change > 0 ? '+' : ''}${change.toLocaleString()}` : '';
+        session.textContent = change ? say('Session {change}', { change: `${change > 0 ? '+' : ''}${change.toLocaleString()}` }) : '';
       }
     }
 
@@ -592,24 +596,24 @@
     function emptyStep() {
       const state = writeState();
       if (state === 'no-world') {
-        return { title: 'Write inside your world', action: 'library',
-          label: 'Open the Library',
+        return { title: t('Write inside your world'), action: 'library',
+          label: t('Open the Library'),
           message: '' };
       }
       if (state === 'no-book') {
-        return { title: 'Start a book', action: 'new-book', label: 'New book',
+        return { title: t('Start a book'), action: 'new-book', label: t('New book'),
           message: '' };
       }
       const resume = resumeTarget();
       if (resume) {
-        return { title: 'Pick up where you left off', action: 'resume',
-          label: resume.title ? `Resume “${resume.title}”` : 'Resume the chapter',
+        return { title: t('Pick up where you left off'), action: 'resume',
+          label: resume.title ? t('Resume “{title}”', { title: resume.title }) : t('Resume the chapter'),
           message: '' };
       }
       // Only a book without chapters gets here (any chapter is resumable),
       // so there is nothing to choose: the step is writing the first one.
-      return { title: 'Begin the first chapter', action: 'new-chapter',
-        label: 'Add chapter',
+      return { title: t('Begin the first chapter'), action: 'new-chapter',
+        label: t('Add chapter'),
         message: '' };
     }
 
@@ -660,7 +664,7 @@
       panels.applyStyle();
       if (!open) {
         const title = el(ids.title);
-        if (title) title.textContent = panelOnly ? (view.sideTab === 'world' ? 'World reference' : 'Manuscript trash') : '';
+        if (title) title.textContent = panelOnly ? (view.sideTab === 'world' ? t('World reference') : t('Manuscript trash')) : '';
         return;
       }
       for (const pane of Object.values(panes)) {
@@ -688,7 +692,7 @@
       if (history) {
         const copies = view.chapter.history || [];
         history.innerHTML = '<option value="" data-i18n="Earlier copies">Earlier copies</option>' + copies.map(row =>
-          `<option value="${escapeHtml(row.stamp)}">${escapeHtml(formatStamp(row.stamp))} · ${Number(row.bytes).toLocaleString()} bytes</option>`).join('');
+          `<option value="${escapeHtml(row.stamp)}">${escapeHtml(formatStamp(row.stamp))} · ${escapeHtml(t('{count} bytes', { count: Number(row.bytes).toLocaleString() }))}</option>`).join('');
         history.disabled = copies.length === 0;
       }
       // This notice is the left pane's; the pane beside carries its own.
@@ -698,7 +702,8 @@
         conflict.classList.toggle('hidden', !mainSlot.conflict);
         const text = el(ids.conflictText);
         if (text && mainSlot.conflict) {
-          text.textContent = `The saved chapter now has ${formatWords(mainSlot.conflict.words)}; your editor holds ${formatWords(wordCount(mainSlot.text))}. Keep yours to overwrite the saved copy (it is kept in history), or take the saved copy and discard yours.`;
+          text.textContent = t('The saved chapter now has {saved}; your editor holds {yours}. Keep yours to overwrite the saved copy (it is kept in history), or take the saved copy and discard yours.',
+            { saved: formatWords(mainSlot.conflict.words), yours: formatWords(wordCount(mainSlot.text)) });
         }
       }
       surface.renderFigures();

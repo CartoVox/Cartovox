@@ -80,9 +80,9 @@
       if (!view.sideOpen) return;
       const sideHeading = el(ids.sideHeading);
       if (sideHeading) sideHeading.textContent = ({
-        plan: 'Chapter plan', world: 'World reference', search: 'Find in book',
-        style: 'Book style', insights: 'Insights', trash: 'Manuscript trash', draft: 'Drafting desk',
-      })[view.sideTab] || 'Manuscript';
+        plan: t('Chapter plan'), world: t('World reference'), search: t('Find in book'),
+        style: t('Book style'), insights: t('Insights'), trash: t('Manuscript trash'), draft: t('Drafting desk'),
+      })[view.sideTab] || t('Manuscript');
       const tabs = el(ids.sideTabs);
       if (tabs && typeof tabs.querySelectorAll === 'function') {
         tabs.querySelectorAll('[data-side-tab]').forEach(button => {
@@ -276,9 +276,14 @@
       const list = el(ids.searchResults);
       const result = view.searchResults;
       if (summary) {
-        summary.textContent = view.searchBusy ? 'Searching…'
-          : result?.error ? `Search failed · ${result.error}`
-            : result ? `${result.matches || 0} match${result.matches === 1 ? '' : 'es'} in ${(result.chapters || []).length} chapter${(result.chapters || []).length === 1 ? '' : 's'}`
+        const matches = result?.matches || 0;
+        const chapters = (result?.chapters || []).length;
+        summary.textContent = view.searchBusy ? t('Searching…')
+          : result?.error ? t('Search failed · {error}', { error: result.error })
+            : result ? (result.matches === 1
+              ? (chapters === 1 ? t('1 match in 1 chapter') : t('1 match in {chapters} chapters', { chapters }))
+              : (chapters === 1 ? t('{count} matches in 1 chapter', { count: matches })
+                : t('{count} matches in {chapters} chapters', { count: matches, chapters })))
               : '';
       }
       if (!list) return;

@@ -8,6 +8,9 @@
   if (root) root.AtlasManuscriptBrew = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (Text) {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const snippets = Object.freeze({
     adventure: `# The Lantern Marsh\n\nA short adventure for your table. Replace these details with places and people from your world.\n\n## The hook\n\nA ferryman returns with an unlit lantern and a warning: something beneath the reeds is calling travelers by name.\n\n## Three discoveries\n\n- The abandoned landing hides a fresh trail.\n- A village elder recognizes the lantern's crest.\n- The creature in the marsh is guarding a promise.\n\n> #### At the table\n> Give each traveler a reason to cross the marsh. Let their choices decide whether the guardian becomes an ally.\n\n## Rewards\n\nA safe crossing, a forgotten map, and a favor owed by the ferryman.\n`,
     creature: `> ### Ember marsh drake\n> *Small dragon, unaligned*\n>\n> **Armor class** 13 · **Hit points** 27 · **Speed** 30 ft., swim 30 ft.\n>\n> | STR | DEX | CON | INT | WIS | CHA |\n> |:---:|:---:|:---:|:---:|:---:|:---:|\n> | 12 (+1) | 14 (+2) | 13 (+1) | 6 (−2) | 12 (+1) | 8 (−1) |\n>\n> **Senses** darkvision 60 ft. · **Languages** understands Draconic\n>\n> **Reed camouflage.** The drake blends into dense marsh grass.\n>\n> #### Actions\n> **Bite.** Melee attack: +4 to hit, reach 5 ft., one target. Hit: 6 (1d8 + 2) piercing damage.\n`,
@@ -140,7 +143,7 @@
       listen(el('manuscript-brew-view'), 'click', () => {
         previewOnly = !previewOnly;
         const button = el('manuscript-brew-view');
-        button.textContent = previewOnly ? 'Show source' : 'Show preview';
+        button.textContent = previewOnly ? t('Show source') : t('Show preview');
         button.setAttribute('aria-pressed', previewOnly ? 'true' : 'false');
         renderBrew();
       });

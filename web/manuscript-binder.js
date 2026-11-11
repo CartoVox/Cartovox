@@ -295,8 +295,8 @@
         const first = imported[0];
         if (!first) throw new Error('The import finished without creating a chapter.');
         setImportStatus(imported.length === 1
-          ? `Imported ${first.title}; the original file is preserved.`
-          : `Imported ${imported.length} chapters; the original file is preserved.`);
+          ? t('Imported {title}; the original file is preserved.', { title: first.title })
+          : t('Imported {count} chapters; the original file is preserved.', { count: imported.length }));
         render();
         if (first?.file) await openChapter(result.body.book || book?.id, first.file);
         announceInteraction('completed',
@@ -721,7 +721,7 @@
         // its chapters' targets.
         const target = Number(book?.goals?.book_words || book?.target_words || 0);
         bookWords.textContent = book
-          ? (target ? `${formatWords(book.words)} of ${target.toLocaleString()}` : formatWords(book.words))
+          ? (target ? t('{words} of {target}', { words: formatWords(book.words), target: target.toLocaleString() }) : formatWords(book.words))
           : '';
       }
       renderExportPresets();
@@ -782,15 +782,15 @@
         const labels = (row.labels || []).slice(0, 3);
         return `${divider}<li data-chapter-row="${escapeHtml(row.file)}" data-colour="${escapeHtml(hub.colourOf?.(row.colour) || '')}"><button type="button" class="manuscript-chapter${active ? ' active' : ''}${inOther ? ' beside' : ''}"
             data-chapter="${escapeHtml(row.file)}" aria-current="${active ? 'true' : 'false'}" draggable="true"
-            title="${inOther ? 'Open beside the chapter you are writing; click to write in it' : 'Drag to reorder, or Alt+Up / Alt+Down'}">
+            title="${escapeHtml(inOther ? t('Open beside the chapter you are writing; click to write in it') : t('Drag to reorder, or Alt+Up / Alt+Down'))}">
           <span class="manuscript-chapter-index">${index + 1}</span>
           <span class="manuscript-chapter-title">${escapeHtml(row.title)}</span>
           <span class="manuscript-chapter-meta" data-status="${escapeHtml(row.status)}">${escapeHtml(t(STATUS_LABELS[row.status] || row.status || ''))} · ${formatWords(words)}${inOther ? ` · ${escapeHtml(t('beside'))}` : ''}</span>
-          ${(hub.chapterPlaceholders?.(row) || []).length ? `<span class="ms-placeholder-badge" title="Unfinished details in this chapter" data-i18n-attrs="title">${hub.chapterPlaceholders(row).length} to revisit</span>` : ''}
+          ${(hub.chapterPlaceholders?.(row) || []).length ? `<span class="ms-placeholder-badge" title="Unfinished details in this chapter" data-i18n-attrs="title">${escapeHtml(t('{count} to revisit', { count: hub.chapterPlaceholders(row).length }))}</span>` : ''}
           ${suggestions ? `<span class="ms-suggest-badge">${escapeHtml(suggestions === 1 ? t('1 suggestion') : t('{count} suggestions', { count: suggestions }))}</span>` : ''}
           ${comments ? `<span class="ms-comment-badge">${escapeHtml(comments === 1 ? t('1 comment') : t('{count} comments', { count: comments }))}</span>` : ''}
           ${labels.length ? `<span class="manuscript-labels">${labels.map(label => `<span class="manuscript-label">${escapeHtml(label)}</span>`).join('')}</span>` : ''}
-          ${target ? `<span class="manuscript-progress" aria-label="${progress}% of target"><span style="width:${progress}%"></span></span>` : ''}
+          ${target ? `<span class="manuscript-progress" aria-label="${escapeHtml(t('{progress}% of target', { progress }))}"><span style="width:${progress}%"></span></span>` : ''}
         </button>${hub.chapterScenesHtml ? hub.chapterScenesHtml(row, Boolean(active)) : ''}${
           !active && !inOther && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm manuscript-chapter-beside" data-chapter-beside="${escapeHtml(row.file)}" aria-label="Open beside" title="Open beside the chapter you are writing" data-i18n-attrs="aria-label title"><svg class="icon" aria-hidden="true"><use href="#i-split"/></svg><span class="manuscript-chapter-beside-label" data-i18n="Open beside">Open beside</span></button>` : ''}</li>`;
       }).join('');

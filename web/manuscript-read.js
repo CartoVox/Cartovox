@@ -111,7 +111,7 @@
         if (hint) { layout = { align: hint[1], indent: Number(hint[2]), style: hint[3] }; continue; }
         if (raw === '%%ATLASPAGEBREAK%%') {
           const divider = document.createElement('div'); divider.className = 'manuscript-page-break';
-          divider.textContent = 'Page break'; blocks.push(divider); continue;
+          divider.textContent = t('Page break'); blocks.push(divider); continue;
         }
         if (raw === '%%ATLASSCENE%%') {
           // A marker at the very top starts the chapter; no ornament above it.

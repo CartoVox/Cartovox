@@ -239,7 +239,7 @@
         if (on) active += 1;
       });
       const summary = menu.querySelector('summary');
-      if (summary) summary.textContent = active ? `Lenses · ${active}` : 'Lenses';
+      if (summary) summary.textContent = active ? t('Lenses · {count}', { count: active }) : t('Lenses');
       menu.classList?.toggle?.('active', active > 0);
     }
 
@@ -610,7 +610,7 @@
         tiles.push(tile('pages', num(o.pages, 1), `${num(o.readingMinutes)} min to read`));
       }
       const longest = o.longest && o.longest.words
-        ? `<p class="ms-insights-note">Longest sentence: ${num(o.longest.words)} words${compact ? '' : ` — <q${/^[\s"'“‘«„‚]/u.test(o.longest.text) ? ' class="ms-own-quotes"' : ''}>${escapeHtml(o.longest.text)}</q>`}</p>` : '';
+        ? `<p class="ms-insights-note">${escapeHtml(t('Longest sentence: {count} words', { count: num(o.longest.words) }))}${compact ? '' : ` — <q${/^[\s"'“‘«„‚]/u.test(o.longest.text) ? ' class="ms-own-quotes"' : ''}>${escapeHtml(o.longest.text)}</q>`}</p>` : '';
       return `<div class="ms-stats${compact ? ' compact' : ''}">${tiles.join('')}</div>${longest}`;
     }
 
@@ -664,14 +664,13 @@
               num(row.grade, 1), `${num(row.passive, 1)}%`]))}`;
         }
       }
-      const caveat = '<p class="ms-insights-note" data-hint>Flesch scores estimate syllables; '
-        + 'passive voice is found by rule, so treat both as close.</p>';
+      const caveat = '<p class="ms-insights-note" data-hint data-i18n="Flesch scores estimate syllables; passive voice is found by rule, so treat both as close.">Flesch scores estimate syllables; passive voice is found by rule, so treat both as close.</p>';
       return `${scores}${voice}${forms}${chapters}${caveat}`;
     }
 
     function sentencesHtml(data, compact) {
       const rows = data.summary.tiers.map(tier => ({ label: tier.label, value: tier.count, share: tier.share }));
-      const chart = Charts.columns({ rows, width: compact ? 300 : 620, height: compact ? 150 : 240, title: compact ? '' : 'Sentence length distribution', id: `ms-tiers-${data.scope}` });
+      const chart = Charts.columns({ rows, width: compact ? 300 : 620, height: compact ? 150 : 240, title: compact ? '' : t('Sentence length distribution'), id: `ms-tiers-${data.scope}` });
       const heads = columnHeads(data);
       const body = data.summary.tiers.map((tier, index) => [tier.label, tier.count, `${num(tier.share, 2)}%`,
         ...(data.columns || []).map(column => `${num(column.summary.tiers[index].share, 2)}%`)]);
@@ -691,8 +690,8 @@
       const rows = data.summary.reused.slice(0, limit).map((row, index) => [index + 1, row.label, row.count, num(row.per1000, 1),
         ...(data.columns || []).map(column => wordColumnCount(row, column))]);
       const controls = compact ? '' : `<div class="ms-insights-controls">
-        <label><input type="checkbox" id="manuscript-insights-stop"${view.insightsStopWords ? ' checked' : ''}> Show grammatical words</label>
-        <label>Ignore <input type="text" id="manuscript-insights-ignore" value="${escapeHtml(view.insightsIgnore)}" placeholder="words to leave out, comma separated" data-i18n-attrs="placeholder"></label>
+        <label data-i18n="Show grammatical words"><input type="checkbox" id="manuscript-insights-stop"${view.insightsStopWords ? ' checked' : ''}> Show grammatical words</label>
+        <label data-i18n="Ignore">Ignore <input type="text" id="manuscript-insights-ignore" value="${escapeHtml(view.insightsIgnore)}" placeholder="words to leave out, comma separated" data-i18n-attrs="placeholder"></label>
       </div>`;
       return `${controls}${table(['#', 'Word (forms)', 'Total', 'Per 1,000', ...heads], rows)}`;
     }
@@ -728,7 +727,7 @@
       if (!compact && (data.summary.speakers || []).length) {
         speakers = `<h4 data-i18n="By speaker">By speaker</h4>${table(['Speaker', 'Lines', 'Words', 'Share of dialogue'],
           data.summary.speakers.map(row => [row.name, row.lines, row.words, `${num(row.share, 1)}%`]))}
-          <p class="ms-insights-note">${num(d.attributedShare, 1)}% of the dialogue has a named speaker.</p>`;
+          <p class="ms-insights-note">${escapeHtml(t('{share}% of the dialogue has a named speaker.', { share: num(d.attributedShare, 1) }))}</p>`;
       }
       return `<div class="ms-stats${compact ? ' compact' : ''}">${tiles.join('')}</div>${speakers}${viewpoints}${chapters}`;
     }
@@ -748,7 +747,7 @@
         if (data.summary.tagAdverbs.length) extras += `<h4 data-i18n="Tags with adverbs">Tags with adverbs</h4>${table(['Tag', 'Count'], data.summary.tagAdverbs.map(row => [row.key, row.count]))}`;
         if (data.summary.candidates.length) extras += `<h4 data-i18n="Possible tags the list does not know">Possible tags the list does not know</h4>${table(['Word', 'Count'], data.summary.candidates.map(row => [row.key, row.count]))}`;
       }
-      return `<p class="ms-insights-note">${num(data.summary.tagTotal)} tags on ${num(data.summary.dialogue.lines)} lines of dialogue.</p>${chart}${table(['#', 'Dialogue tag', 'Total', '% of tags', ...heads], body)}${extras}`;
+      return `<p class="ms-insights-note">${escapeHtml(t('{count} tags on {lines} lines of dialogue.', { count: num(data.summary.tagTotal), lines: num(data.summary.dialogue.lines) }))}</p>${chart}${table(['#', 'Dialogue tag', 'Total', '% of tags', ...heads], body)}${extras}`;
     }
 
     function namesHtml(data, compact) {
@@ -768,14 +767,14 @@
       const s = data.summary;
       return `<div class="ms-insights-grid">
         <section><h4 data-i18n="Repeated phrases">Repeated phrases</h4>${table(['Phrase', 'Count'], s.phrases.map(row => [row.key, row.count]))}</section>
-        <section><h4>Adverbs · ${num(s.adverbs.per1000, 1)} per 1,000 words</h4>${table(['Adverb', 'Count'], s.adverbs.rows.map(row => [row.key, row.count]))}</section>
+        <section><h4>${escapeHtml(t('Adverbs · {count} per 1,000 words', { count: num(s.adverbs.per1000, 1) }))}</h4>${table(['Adverb', 'Count'], s.adverbs.rows.map(row => [row.key, row.count]))}</section>
         <section><h4 data-i18n="Filter words">Filter words</h4>${table(['Word', 'Count', 'Per 1,000'], s.filters.map(row => [row.key, row.count, num(row.per1000, 1)]))}</section>
         <section><h4 data-i18n="Sentence openers">Sentence openers</h4>${table(['First word', 'Sentences', '% of sentences'], s.openers.map(row => [row.key, row.count, `${num(row.share, 1)}%`]))}</section>
       </div>`;
     }
 
     function scopeButtons(active) {
-      return SCOPES.map(scope => `<button type="button" class="btn btn-ghost btn-sm${scope === active ? ' active' : ''}" data-insights-scope="${scope}" aria-pressed="${scope === active}">${scope === 'chapter' ? 'Chapter' : scope === 'book' ? 'Book' : 'Series'}</button>`).join('');
+      return SCOPES.map(scope => `<button type="button" class="btn btn-ghost btn-sm${scope === active ? ' active' : ''}" data-insights-scope="${scope}" aria-pressed="${scope === active}">${escapeHtml(scope === 'chapter' ? t('Chapter') : scope === 'book' ? t('Book') : t('Series'))}</button>`).join('');
     }
 
     function statusHtml() {
@@ -787,7 +786,9 @@
     function skippedHtml(data) {
       if (!data.skipped?.length) return '';
       const names = data.skipped.map(row => data.scope === 'series' ? `“${row.title}” (${row.bookTitle})` : `“${row.title}”`);
-      return `<p class="ms-insights-note is-error">Not measured: ${escapeHtml(names.join(', '))}. ${data.skipped.length === 1 ? 'Its chapter file is' : 'Their chapter files are'} missing or unreadable.</p>`;
+      return `<p class="ms-insights-note is-error">${escapeHtml(data.skipped.length === 1
+        ? t('Not measured: {names}. Its chapter file is missing or unreadable.', { names: names.join(', ') })
+        : t('Not measured: {names}. Their chapter files are missing or unreadable.', { names: names.join(', ') }))}</p>`;
     }
 
     /* The side tab: headline numbers and the short tables. */
