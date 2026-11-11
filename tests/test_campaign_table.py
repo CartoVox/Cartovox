@@ -22,7 +22,7 @@ def test_the_clock_advances_and_reads_as_a_date_in_the_worlds_calendar(world):
     assert "northern" in campaign["clock_label"]
     assert act(world, action="advance_clock", days=-50)["clock"]["day"] == 0
     later = act(world, action="set_clock", day=400, start_day_of_year=90)
-    assert later["clock"] == {"day": 400, "start_day_of_year": 90.0}
+    assert later["clock"] == {"day": 400, "start_day_of_year": 90.0, "weather_shown": False}
     assert "year 2" in later["clock_label"]
     # The label is worked out on reading; the file keeps only the clock.
     import json, os
@@ -125,6 +125,6 @@ def test_old_campaigns_open_with_an_empty_table(tmp_path):
     with open(os.path.join(tmp_path, campaigns.CAMPAIGN_FILE), "w") as handle:
         json.dump({"campaigns": [{"id": "c1", "name": "Old"}], "active_id": "c1"}, handle)
     campaign = campaigns.load_campaigns(str(tmp_path))["campaigns"][0]
-    assert campaign["clock"] == {"day": 0, "start_day_of_year": 0.0}
+    assert campaign["clock"] == {"day": 0, "start_day_of_year": 0.0, "weather_shown": False}
     assert campaign["sessions"] == campaign["tokens"] == campaign["quests"] == campaign["operations"] == []
     assert campaign["clock_label"].startswith("Day 1")

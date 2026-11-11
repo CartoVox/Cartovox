@@ -31,7 +31,8 @@ What is derived here, and from what:
   build's year stands and when the closest approach reaches each season.
 
 None of this is a naming scheme. Names belong to the cultures that keep the
-calendar, and a world usually has several who disagree.
+calendar, and a world usually has several who disagree: each keeps its own in
+world/calendar_designer.py, laid on this one.
 """
 
 from __future__ import annotations
@@ -348,10 +349,16 @@ def _intercalation(year: float, synodic: float, whole_months: int,
     }
 
 
-def date_for_day(calendar: Mapping[str, Any], day_of_year: float
-                 ) -> Dict[str, Any]:
-    """Which month, week and season a given day of the year falls in."""
+def date_for_day(calendar: Mapping[str, Any], day_of_year: float,
+                 design: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """Which month, week and season a given day of the year falls in.
+
+    With a culture's calendar (world/calendar_designer.py) the result also
+    carries ``named``: the date as that culture writes it ("3 Hearthmoon,
+    412 AR"). A day past the first year names its own year.
+    """
     year = float(calendar["year"]["days"])
+    absolute = float(day_of_year)
     day = float(day_of_year) % year if year > 0 else 0.0
 
     season = None
@@ -378,6 +385,9 @@ def date_for_day(calendar: Mapping[str, Any], day_of_year: float
     week = calendar.get("week")
     if week:
         result["day_of_week"] = int(day // float(week["days"])) % WEEK_QUARTERS
+    if design is not None:
+        from .calendar_designer import civil_date
+        result["named"] = civil_date(design, calendar, absolute)
     return result
 
 

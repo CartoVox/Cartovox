@@ -33,7 +33,8 @@ import math
 from typing import Any, Dict, List, Mapping, Optional
 
 from . import campaign_battles, campaign_board, campaign_fog
-from .campaign import clock_label, load_campaigns, territory_in_force, world_calendar, world_realms
+from .campaign import (campaign_calendar, clock_label, load_campaigns, territory_in_force,
+                       world_calendar, world_realms)
 from .interactive_map import SOURCES, _sheet, render_page
 from .lore_map import build_lore_overlay
 
@@ -247,13 +248,19 @@ def build(world_dir: str, campaign_id: Optional[str] = None, *, max_width=4096) 
     quests = quest_lines(campaign)
     if quests:
         intro += " Quests: " + "; ".join(quests) + "."
+    # The day's weather where the party stands, when the players are shown it.
+    from .campaign_today import player_today
+    weather = player_today(world_dir, campaign)
+    if weather:
+        intro += " Today: " + weather
     data = {"world": title, "map": SOURCES[source][0], "places": rows, "groups": groups,
             "width": sheet.width, "height": sheet.height, "subtitle": subtitle, "intro": intro}
     # The campaign board's cards shown to players, never a GM-only one.
     calendar = world_calendar(world_dir)
+    design = campaign_calendar(world_dir, campaign, calendar)
     start = (campaign.get("clock") or {}).get("start_day_of_year") or 0.0
     board = campaign_board.player_cards(
-        campaign.get("board"), lambda day: clock_label(calendar, {"day": day, "start_day_of_year": start}))
+        campaign.get("board"), lambda day: clock_label(calendar, {"day": day, "start_day_of_year": start}, design))
     if board:
         data["board"] = board
     battles = campaign_battles.player_battles(campaign)

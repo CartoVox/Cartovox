@@ -1,0 +1,725 @@
+"""The calendars a world's cultures keep: their months, days, eras and feasts.
+
+world/calendar.py derives the year, the month and the seasons from the orbit
+and says that the names "belong to the cultures that keep the calendar".
+This is where they keep it. Each culture's calendar is laid on the world's
+own year:
+
+* **Months.** A month is a moon when the moon makes between six and
+  twenty-four of them in a year, as the climate charts count them
+  (world/climograph.py); otherwise the year is cut into twelve months by
+  agreement. Month names are made in the culture's tongue from what the
+  month is like at the culture's hearth (frost, thaw, sun, storm and the
+  moon), through the same dictionary the world's place names come from
+  (world/name_by_meaning.py), or typed by the author.
+* **The days left over.** The months rarely fill the year. The author keeps
+  them as days outside the months, with a name of their own, or folds them
+  into the last month. The fraction of a day the year runs past its whole
+  days is a leap day in the years it falls, where the left-over days go.
+* **Weekdays.** As many as the moon's quarter has days (world/calendar.py
+  ``week``), seven on a moonless world; they run on without a break across
+  months and years.
+* **The era.** A name, a short form and the number of the first year.
+* **Festivals.** Generated feasts fall on the solstices and equinoxes, the
+  full moon nearest the harvest, the hearth's sowing and harvest (read from
+  the weather year at the hearth), the new year and the culture's faiths; the
+  author adds, edits or removes any.
+
+Calendars are author data, kept in ``calendars.json`` beside the world and
+untouched by a rebuild. A culture without a saved calendar is given a
+generated one on every read, the same each time for the same world, until
+the author saves it. Nothing here changes a simulated field.
+"""
+from __future__ import annotations
+
+import copy
+import itertools
+import math
+import os
+import re
+import time
+from typing import Any, Dict, List, Mapping, Optional, Sequence
+
+from . import annotations as anno
+from .manifest import atomic_write_json, read_json
+from .ui_text import Text, messages
+
+CALENDAR_FILE = "calendars.json"
+SCHEMA_VERSION = 1
+MAX_CALENDARS = 60
+MAX_MONTHS = 24
+MAX_WEEKDAYS = 12
+MAX_FESTIVALS = 80
+#: Months follow the moon when it makes this many in a year (the climate
+#: charts' range, world/climograph.py MONTH_RANGE).
+MONTH_RANGE = (6, 24)
+DEFAULT_MONTHS = 12
+#: What becomes of the days the months leave over.
+RULES = ("outside_days", "last_month")
+FESTIVAL_KINDS = ("solstice", "equinox", "full_moon", "new_year", "sowing", "harvest",
+                  "faith", "founding", "custom")
+#: A festival on every full moon, or once a year.
+RECURRENCES = ("yearly", "monthly")
+
+#: What a month is like in each season, the words its name is made from.
+SEASON_WORDS = {
+    "winter": ("frost", "snow", "ice", "dark", "wolf", "night"),
+    "spring": ("rain", "green", "flower", "dawn", "leaf", "seed"),
+    "summer": ("sun", "gold", "fire", "light", "bright", "noon"),
+    "autumn": ("storm", "wind", "red", "ash", "oak", "dusk"),
+}
+#: What each weekday is named for, in order.
+WEEKDAY_WORDS = ("sun", "moon", "fire", "water", "stone", "wind", "star", "tree",
+                 "iron", "gold", "sky", "night")
+#: The southern hemisphere's season at the same time of year.
+SOUTHERN = {"winter": "summer", "summer": "winter", "spring": "autumn", "autumn": "spring"}
+
+_text = anno.text
+
+
+# ---------------------------------------------------------------------------
+# The shape of the year
+# ---------------------------------------------------------------------------
+
+def layout(world_calendar: Mapping[str, Any], rule: str = "outside_days") -> Dict[str, Any]:
+    """How a culture's months lie on the world's year.
+
+    ``month_days`` is the length every month but the last runs to (the moon's
+    period, or a twelfth of the year); ``outside_days`` is how many whole
+    days stand outside the months in an ordinary year, zero when they are
+    folded into the last month.
+    """
+    year = float(world_calendar["year"]["days"])
+    month = world_calendar.get("month") or {}
+    count = int(month.get("whole_months_in_a_year") or 0)
+    lunar = bool(month) and MONTH_RANGE[0] <= count <= MONTH_RANGE[1]
+    rule = rule if rule in RULES else RULES[0]
+    if lunar:
+        length = float(month["synodic_days"])
+    else:
+        count = DEFAULT_MONTHS
+        length = year / count if rule == "last_month" else max(1.0, math.floor(year / count))
+    whole = math.floor(year)
+    left = max(0, whole - int(math.ceil(count * length - 1e-9))) if rule == "outside_days" else 0
+    return {"lunar": lunar, "months": count, "month_days": length, "rule": rule,
+            "year_days": year, "whole_days": whole, "outside_days": left,
+            "leap_fraction": round(year - whole, 4)}
+
+
+def _shape(design: Mapping[str, Any], world_calendar: Mapping[str, Any]) -> Dict[str, Any]:
+    return layout(world_calendar, (design.get("intercalation") or {}).get("rule", RULES[0]))
+
+
+def civil_date(design: Mapping[str, Any], world_calendar: Mapping[str, Any],
+               absolute_day: float) -> Dict[str, Any]:
+    """The date a culture writes for a day counted from the world's first year.
+
+    ``absolute_day`` counts as the campaign clock counts (its start day of the
+    year plus the days gone): day zero is the northern spring equinox of year
+    one. The month is found from the day of the year as world/calendar.py
+    ``date_for_day`` finds it, so the two never disagree.
+    """
+    shape = _shape(design, world_calendar)
+    year_days = shape["year_days"]
+    absolute = float(absolute_day)
+    year_index = math.floor(absolute / year_days) if year_days > 0 else 0
+    day = absolute - year_index * year_days
+    length, count = shape["month_days"], shape["months"]
+    months = design.get("months") or []
+    index = int(day // length)
+    out: Dict[str, Any] = {"year_index": year_index, "day_of_year": round(day, 3)}
+    era = design.get("era") or {}
+    year_number = int(era.get("start_year", 1)) + year_index
+    out["year"] = year_number
+    if index >= count and shape["rule"] == "outside_days":
+        out.update(month_index=None, day_of_month=int(day - count * length) + 1,
+                   month_name=_text((design.get("intercalation") or {}).get("name"), 60) or "Days outside")
+    else:
+        index = min(index, count - 1)
+        out.update(month_index=index, day_of_month=int(day - index * length) + 1,
+                   month_name=_month_name(months, index))
+    weekdays = design.get("weekdays") or []
+    if weekdays:
+        weekday = int(math.floor(absolute)) % len(weekdays)
+        out["weekday_index"] = weekday
+        out["weekday"] = str(weekdays[weekday].get("name") or "")
+    month = world_calendar.get("month")
+    if month:
+        synodic = float(month["synodic_days"])
+        out["moon_phase"] = round((day % synodic) / synodic, 4)
+    short = str(era.get("short") or "").strip()
+    out["text"] = f"{out['day_of_month']} {out['month_name']}, {year_number}" + (f" {short}" if short else "")
+    out["long"] = (f"{out['weekday']}, " if out.get("weekday") else "") + out["text"]
+    feasts = festivals_on(design, world_calendar, day)
+    if feasts:
+        out["festivals"] = [row["name"] for row in feasts]
+    return out
+
+
+def _month_name(months: Sequence[Mapping[str, Any]], index: int) -> str:
+    if 0 <= index < len(months):
+        name = str(months[index].get("name") or "").strip()
+        if name:
+            return name
+    return f"Month {index + 1}"
+
+
+def festivals_on(design: Mapping[str, Any], world_calendar: Mapping[str, Any],
+                 day_of_year: float) -> List[Dict[str, Any]]:
+    """The festivals that fall on the whole day holding ``day_of_year``."""
+    shape = _shape(design, world_calendar)
+    month = world_calendar.get("month") or {}
+    today = math.floor(float(day_of_year))
+    out = []
+    for row in design.get("festivals") or []:
+        if row.get("recurrence") == "monthly" and month:
+            synodic = float(month["synodic_days"])
+            offset = float(row["day_of_year"]) % synodic
+            # The same phase of every month in the year.
+            k = math.floor((today - offset) / synodic)
+            hits = any(math.floor(offset + j * synodic) == today for j in (k, k + 1))
+            if hits and today < shape["year_days"]:
+                out.append(row)
+        elif math.floor(float(row["day_of_year"])) == today:
+            out.append(row)
+    return out
+
+
+def year_days(design: Mapping[str, Any], world_calendar: Mapping[str, Any],
+              year_index: int) -> List[Dict[str, Any]]:
+    """Every whole day of one year of a culture's calendar, in order."""
+    year = float(world_calendar["year"]["days"])
+    first = math.ceil(year_index * year - 1e-9)
+    last = math.ceil((year_index + 1) * year - 1e-9)
+    return [civil_date(design, world_calendar, day) for day in range(first, last)]
+
+
+# ---------------------------------------------------------------------------
+# Names in the culture's tongue
+# ---------------------------------------------------------------------------
+
+class _Namer:
+    """Words in one tongue made from what they should mean, never repeated."""
+
+    def __init__(self, world_dir: str, language: Optional[str], key: Any):
+        self.world_dir = world_dir
+        self.language = language
+        self.key = key
+        self.used: set = set()
+
+    def __enter__(self):
+        from .names import family_specs, installed_tongues
+        from .tongues import specs_from_world_dir
+        self._install = installed_tongues(specs_from_world_dir(self.world_dir))
+        self._install.__enter__()
+        specs = family_specs()
+        self.spec = specs.get(self.language) if self.language else None
+        if self.spec is None and specs:
+            self.language = next(iter(specs))
+            self.spec = specs[self.language]
+        from .name_by_meaning import _roots
+        from .names import Language, _stable_hash
+        self.roots = []
+        if self.spec:
+            # Each culture speaks its own dialect of the tongue (a share of its
+            # dictionary, as world/names.py Language takes one), so two
+            # cultures of one tongue name their months alike but not the same.
+            dialect = Language(self.language, _stable_hash(("calendar", self.key)) % (2 ** 31))
+            self.roots = _roots({"prefixes": dialect.prefixes, "stems": dialect.stems,
+                                 "suffixes": dialect.suffixes})
+        return self
+
+    def __exit__(self, *exc):
+        self._install.__exit__(*exc)
+        return False
+
+    def word(self, words: Sequence[str], fallback: str,
+             *others: Sequence[str]) -> Dict[str, str]:
+        """A name meaning ``words``, or else one of ``others``; the English
+        ``fallback`` if the tongue has a root for none of them."""
+        for variant in (words, *others):
+            made = self._made(variant)
+            if made:
+                return made
+        name = fallback
+        while name.lower() in self.used:
+            name += "'"
+        self.used.add(name.lower())
+        return {"name": name, "meaning": " ".join(words)}
+
+    def _made(self, words: Sequence[str]) -> Optional[Dict[str, str]]:
+        import numpy as np
+        from .name_by_meaning import roots_for
+        from .names import _glue, _is_ugly, _stable_hash, _tidy, _title
+        options = [roots_for(word, self.roots, limit=4) for word in words]
+        options = [row for row in options if row]
+        if self.spec and options:
+            loose = {**self.spec, "min_len": 3, "max_len": max(int(self.spec.get("max_len", 12)), 14)}
+            # The best roots first, then the next ones, so a name already
+            # given is not repeated.
+            combos = sorted(itertools.product(*[range(len(row)) for row in options]),
+                            key=lambda combo: (sum(combo), combo))[:12]
+            for combo in combos:
+                chosen = [options[position][pick] for position, pick in enumerate(combo)]
+                forms = [root["form"] for root in chosen]
+                if len(set(forms)) < len(forms):
+                    continue
+                rng = np.random.default_rng(_stable_hash(("calendar", self.key, tuple(forms))) % (2 ** 31))
+                raw = _glue(rng, forms, self.spec)
+                raw = raw.strip("'-") if self.spec.get("sounds") else _tidy(raw)
+                name = _title(raw)
+                if not name or name.lower() in self.used or _is_ugly(name, loose):
+                    continue
+                self.used.add(name.lower())
+                return {"name": name, "meaning": " + ".join(str(root.get("sense") or "") for root in chosen)}
+        return None
+
+
+# ---------------------------------------------------------------------------
+# What the world says about a culture
+# ---------------------------------------------------------------------------
+
+def world_calendar(world_dir: str) -> Optional[Dict[str, Any]]:
+    """The world's derived calendar (world/calendar.py), or None if unreadable."""
+    from .campaign import world_calendar as derived
+    return derived(world_dir)
+
+
+def cultures(world_dir: str) -> List[Dict[str, Any]]:
+    """The world's cultures: key, name, tongue and hearth."""
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    names = summary.get("names") or {}
+    languages = names.get("languages") or {}
+    hearths = summary.get("cradles") or []
+    rows = []
+    for key, name in (names.get("cultures") or {}).items():
+        match = re.fullmatch(r"C(\d+)", str(key))
+        if not match:
+            continue
+        index = int(match.group(1)) - 1
+        hearth = hearths[index] if 0 <= index < len(hearths) and isinstance(hearths[index], Mapping) else {}
+        rows.append({"id": str(key), "name": str(name), "language": languages.get(key),
+                     "lat": hearth.get("lat"), "lon": hearth.get("lon"),
+                     "hearth": (names.get("cities") or {}).get(key) or ""})
+    rows.sort(key=lambda row: int(row["id"][1:]))
+    return rows
+
+
+def _faiths(world_dir: str, culture: Mapping[str, Any]) -> List[Dict[str, str]]:
+    """The faiths of a culture's realms: a religion named for one of its realms."""
+    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    realms = [str(row.get("name") or "") for row in lore.get("realms") or []
+              if isinstance(row, Mapping) and str(row.get("culture_name") or "") == culture["name"]]
+    out = []
+    for row in lore.get("religions") or []:
+        if not isinstance(row, Mapping):
+            continue
+        name = str(row.get("name") or "")
+        if any(realm and realm in name for realm in realms):
+            out.append({"id": str(row.get("id") or ""), "name": name,
+                        "sacred_site": str(row.get("sacred_site") or "")})
+    return out
+
+
+def hearth_seasons(world_dir: str, lat: Optional[float], lon: Optional[float],
+                   world_cal: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """When the hearth's fields are sown and reaped, from its weather year.
+
+    The growing season is the longest run of the year warm enough for crops
+    (10 °C, the farming line the agricultural calendar reads) and not dry; it
+    is sown as it opens and reaped four fifths of the way through it. None
+    when the world kept no weather year, or the hearth never warms enough.
+    """
+    if lat is None or lon is None:
+        return None
+    from .calendar import day_for_solar_longitude
+    from .weather_route import _blend_at, _cell, _rain_reference
+    from .weather_year import PHASE_ZERO_SOLAR_LONGITUDE_DEG, load_year
+    try:
+        year = load_year(world_dir)
+    except Exception:  # noqa: BLE001 - a world without frames has no hearth reading
+        return None
+    length = float(year.orbit["year_length_days"])
+    row, col = _cell(year, float(lat), float(lon))
+    reference = _rain_reference(year)
+    samples = 48
+    days, warm, wet = [], [], []
+    for step in range(samples):
+        phase = step / samples
+        longitude = (PHASE_ZERO_SOLAR_LONGITUDE_DEG + 360.0 * phase) % 360.0
+        days.append(day_for_solar_longitude(longitude, length, year.orbit["orbital_eccentricity"],
+                                            year.orbit["periapsis_phase_deg"]))
+        warm.append(_blend_at(year, "temperature", phase, row, col) >= 10.0)
+        wet.append(_blend_at(year, "precip_raw", phase, row, col) / reference >= 0.04)
+    growing = [a and b for a, b in zip(warm, wet)]
+    if not any(growing):
+        growing = warm
+    if not any(growing):
+        return None
+    order = sorted(range(samples), key=lambda index: days[index])
+    flags = [growing[index] for index in order]
+    ordered_days = [days[index] for index in order]
+    if all(flags):
+        return None
+    # The longest run of growing samples, going round the year's end.
+    best, best_start, run, run_start = 0, 0, 0, 0
+    for position in range(samples * 2):
+        if flags[position % samples]:
+            if run == 0:
+                run_start = position
+            run += 1
+            if run > best and run <= samples:
+                best, best_start = run, run_start
+        else:
+            run = 0
+    sow = ordered_days[best_start % samples]
+    span = best / samples * length
+    return {"sowing_day": round(sow % length, 2), "harvest_day": round((sow + 0.8 * span) % length, 2),
+            "growing_days": round(span, 1)}
+
+
+# ---------------------------------------------------------------------------
+# A generated calendar
+# ---------------------------------------------------------------------------
+
+def _seed(world_dir: str) -> int:
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    return int((summary.get("planet") or {}).get("seed") or 0)
+
+
+def generate(world_dir: str, culture: Mapping[str, Any],
+             world_cal: Mapping[str, Any]) -> Dict[str, Any]:
+    """A culture's calendar made from its tongue and its hearth's year."""
+    from .calendar import date_for_day
+    shape = layout(world_cal, RULES[0])
+    southern = isinstance(culture.get("lat"), (int, float)) and culture["lat"] < 0
+    key = (_seed(world_dir), culture["id"])
+    with _Namer(world_dir, culture.get("language"), key) as namer:
+        months = []
+        seen: Dict[str, int] = {}
+        # Where in each season's words a culture starts, its own.
+        turn = int(re.sub(r"\D", "", culture["id"]) or 0)
+        for index in range(shape["months"]):
+            middle = (index + 0.5) * shape["month_days"]
+            season = date_for_day(world_cal, middle).get("season") or "spring"
+            season = SOUTHERN[season] if southern else season
+            words = SEASON_WORDS[season]
+            word = words[(seen.get(season, 0) + turn) % len(words)]
+            seen[season] = seen.get(season, 0) + 1
+            parts = [word, "moon"] if shape["lunar"] else [word, "time"]
+            made = namer.word(parts, f"{word.title()}{'moon' if shape['lunar'] else 'month'}",
+                              [word], [words[(seen[season] + 2) % len(words)], parts[1]])
+            months.append({**made, "season": season})
+        week = (world_cal.get("week") or {}).get("whole_days") or 7
+        weekdays = [namer.word([word, "day"], f"{word.title()}day", [word], [word, "time"])
+                    for word in WEEKDAY_WORDS[:max(3, min(MAX_WEEKDAYS, int(week)))]]
+        era_word = namer.word(["first", "crown"], "First Crown", ["old", "king"], ["crown"])
+        outside = namer.word(["void", "day"], "Days outside", ["lost", "time"], ["void"])
+        hearth = hearth_seasons(world_dir, culture.get("lat"), culture.get("lon"), world_cal)
+        festivals = _generated_festivals(world_dir, culture, world_cal, namer, southern, hearth)
+        tongue = namer.language
+    short = re.sub(r"[^A-Za-z]", "", era_word["name"])[:2].upper() or "Y"
+    design = {
+        "id": culture["id"],
+        "culture": culture["id"],
+        "name": Text("Reckoning of {people}", people=culture["name"].removeprefix("The ").strip() or culture["name"]),
+        "language": tongue,
+        "months": months,
+        "weekdays": weekdays,
+        "era": {"name": era_word["name"], "meaning": era_word["meaning"], "short": short, "start_year": 1},
+        "intercalation": {"rule": RULES[0], "name": outside["name"], "meaning": outside["meaning"]},
+        "festivals": festivals,
+        "hearth": hearth,
+        "status": "generated",
+    }
+    said = messages(design, ("name",))
+    if said:
+        design["i18n"] = said
+    return design
+
+
+def _generated_festivals(world_dir, culture, world_cal, namer, southern, hearth):
+    year = float(world_cal["year"]["days"])
+    rows = []
+
+    def add(kind, day, words, fallback, notes="", recurrence="yearly", others=(), **extra):
+        made = namer.word(words, fallback, *others)
+        row = {"id": f"festival_{kind}_{len(rows) + 1}", "kind": kind, **made,
+               "day_of_year": round(float(day) % year, 3), "recurrence": recurrence,
+               "notes": notes, "generated": True, **extra}
+        said = messages(row, ("notes",))
+        if said:
+            row["i18n"] = said
+        rows.append(row)
+
+    add("new_year", 0.0, ["new", "year"], "Year's Turning", Text("The first day of the year, at the spring equinox."),
+        others=(["new", "time"], ["dawn"]))
+    marks = {row["id"]: float(row["day_of_year"]) for row in world_cal.get("marks") or []}
+    local = {"summer_solstice": ("winter_solstice" if southern else "summer_solstice"),
+             "winter_solstice": ("summer_solstice" if southern else "winter_solstice"),
+             "autumn_equinox": ("spring_equinox" if southern else "autumn_equinox")}
+    if "summer_solstice" in marks:
+        add("solstice", marks[local["summer_solstice"]], ["sun", "high"], "Midsummer",
+            Text("The longest day at the hearth."), others=(["sun"], ["noon"]))
+        add("solstice", marks[local["winter_solstice"]], ["night", "fire"], "Midwinter",
+            Text("The shortest day at the hearth."), others=(["night"], ["dark"]))
+    if "autumn_equinox" in marks:
+        add("equinox", marks[local["autumn_equinox"]], ["dusk", "gold"], "Even Night",
+            Text("Day and night are even as the year turns cold."), others=(["dusk"], ["evening"]))
+    month = world_cal.get("month")
+    harvest_day = hearth["harvest_day"] if hearth else marks.get(local["autumn_equinox"])
+    if month and harvest_day is not None:
+        synodic = float(month["synodic_days"])
+        full = (math.floor((harvest_day - synodic / 2) / synodic + 0.5) + 0.5) * synodic
+        add("full_moon", full, ["moon", "harvest"], "Harvest Moon",
+            Text("The full moon nearest the harvest."), others=(["moon", "gold"], ["moon", "red"]))
+    if month:
+        synodic = float(month["synodic_days"])
+        add("full_moon", synodic / 2, ["moon", "bright"], "Full Moon Night",
+            Text("Kept at every full moon."), recurrence="monthly", others=(["moon", "white"], ["moon"]))
+    if hearth:
+        add("sowing", hearth["sowing_day"], ["seed", "field"], "Sowing Day",
+            Text("When the hearth's growing season opens."), others=(["green", "land"], ["green"]))
+        add("harvest", hearth["harvest_day"], ["harvest", "field"], "Harvest Home",
+            Text("When the hearth's fields are reaped."), others=(["gold", "land"], ["gold", "home"]))
+    spring = marks.get("autumn_equinox" if southern else "spring_equinox", 0.0)
+    for faith in _faiths(world_dir, culture):
+        day = spring + (float(month["synodic_days"]) / 2 if month else 7.0)
+        place = faith["sacred_site"]
+        add("faith", day, ["holy", "journey"], f"Pilgrimage to {place}" if place else "Holy Day",
+            Text("Kept by {faith} at {place}.", faith=faith["name"], place=place) if place
+            else Text("Kept by {faith}.", faith=faith["name"]), faith=faith["name"],
+            others=(["sacred", "road"], ["holy"]))
+    rows.sort(key=lambda row: row["day_of_year"])
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# Saved calendars
+# ---------------------------------------------------------------------------
+
+def _word_rows(values: Any, limit: int) -> List[Dict[str, str]]:
+    out = []
+    for row in values if isinstance(values, list) else []:
+        if isinstance(row, str):
+            row = {"name": row}
+        if not isinstance(row, Mapping):
+            continue
+        name = _text(row.get("name"), 60)
+        if not name:
+            continue
+        item = {"name": name, "meaning": _text(row.get("meaning"), 120)}
+        if row.get("season") in SEASON_WORDS:
+            item["season"] = row["season"]
+        out.append(item)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _festival(value: Any, design: Mapping[str, Any], world_cal: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    if not isinstance(value, Mapping):
+        return None
+    name = _text(value.get("name"), 80)
+    if not name:
+        return None
+    year = float(world_cal["year"]["days"])
+    shape = _shape(design, world_cal)
+    day = None
+    month = value.get("month")
+    if isinstance(month, (int, float)) and not isinstance(month, bool) and value.get("day") is not None:
+        # A date the author chose: day N of a month (1-based), or of the days
+        # outside the months when the month is the one after the last.
+        try:
+            number = max(1, int(value.get("day")))
+        except (TypeError, ValueError):
+            number = 1
+        index = int(month)
+        # The whole day that is that day of the month: months begin part of
+        # the way through a day when the moon keeps them.
+        if 0 <= index <= shape["months"]:
+            day = math.ceil(index * shape["month_days"] - 1e-9) + number - 1
+    if day is None:
+        try:
+            day = float(value.get("day_of_year"))
+        except (TypeError, ValueError):
+            return None
+    if not math.isfinite(day):
+        return None
+    kind = _text(value.get("kind"), 20)
+    recurrence = _text(value.get("recurrence"), 10)
+    out = {"id": _text(value.get("id"), 80) or anno.identifier("festival"),
+           "kind": kind if kind in FESTIVAL_KINDS else "custom",
+           "name": name, "meaning": _text(value.get("meaning"), 120),
+           "day_of_year": round(min(max(day, 0.0), year - 1e-3), 3),
+           "recurrence": recurrence if recurrence in RECURRENCES else "yearly",
+           "notes": _text(value.get("notes"), 600)}
+    if value.get("faith"):
+        out["faith"] = _text(value.get("faith"), 120)
+    if value.get("generated") is True:
+        out["generated"] = True
+    if value.get("player_visible") is False:
+        out["player_visible"] = False
+    return out
+
+
+def normalise(value: Mapping[str, Any], world_cal: Mapping[str, Any]) -> Dict[str, Any]:
+    """A calendar as saved: bounded, every name a name, every feast on a day."""
+    shape_rule = _text((value.get("intercalation") or {}).get("rule"), 20)
+    rule = shape_rule if shape_rule in RULES else RULES[0]
+    shape = layout(world_cal, rule)
+    months = _word_rows(value.get("months"), MAX_MONTHS)
+    # Months beyond the year's are dropped; missing ones are numbered on read.
+    months = months[:shape["months"]]
+    era = value.get("era") if isinstance(value.get("era"), Mapping) else {}
+    try:
+        start_year = int(era.get("start_year", 1))
+    except (TypeError, ValueError):
+        start_year = 1
+    design = {
+        "id": _text(value.get("id") or value.get("culture"), 80) or anno.identifier("calendar"),
+        "culture": _text(value.get("culture"), 80),
+        "name": _text(value.get("name"), 120) or "Calendar",
+        "language": _text(value.get("language"), 80),
+        "months": months,
+        "weekdays": _word_rows(value.get("weekdays"), MAX_WEEKDAYS),
+        "era": {"name": _text(era.get("name"), 80), "meaning": _text(era.get("meaning"), 120),
+                "short": _text(era.get("short"), 12), "start_year": max(-1_000_000, min(1_000_000, start_year))},
+        "intercalation": {"rule": rule,
+                          "name": _text((value.get("intercalation") or {}).get("name"), 60) or "Days outside",
+                          "meaning": _text((value.get("intercalation") or {}).get("meaning"), 120)},
+        "festivals": [],
+        "status": "authored",
+        "updated_at": int(value.get("updated_at") or time.time()),
+    }
+    if isinstance(value.get("hearth"), Mapping):
+        design["hearth"] = {key: value["hearth"][key] for key in ("sowing_day", "harvest_day", "growing_days")
+                            if isinstance(value["hearth"].get(key), (int, float))}
+    festivals = []
+    for row in value.get("festivals") if isinstance(value.get("festivals"), list) else []:
+        festival = _festival(row, design, world_cal)
+        if festival and festival["id"] not in {item["id"] for item in festivals}:
+            festivals.append(festival)
+        if len(festivals) >= MAX_FESTIVALS:
+            break
+    festivals.sort(key=lambda row: row["day_of_year"])
+    design["festivals"] = festivals
+    return design
+
+
+def _saved(world_dir: str) -> Dict[str, Any]:
+    data = read_json(os.path.join(world_dir, CALENDAR_FILE), {}) or {}
+    rows = data.get("calendars") if isinstance(data, Mapping) else None
+    return {"calendars": [row for row in rows or [] if isinstance(row, Mapping)][:MAX_CALENDARS]}
+
+
+def describe_layout(shape: Mapping[str, Any]) -> Dict[str, Any]:
+    """The facts the designer shows beside the months."""
+    return {"lunar": shape["lunar"], "months": shape["months"],
+            "month_days": round(shape["month_days"], 3), "outside_days": shape["outside_days"],
+            "leap_fraction": shape["leap_fraction"], "year_days": round(shape["year_days"], 3),
+            "rule": shape["rule"]}
+
+
+def _decorate(design: Dict[str, Any], world_cal: Mapping[str, Any]) -> Dict[str, Any]:
+    """What a read adds: the layout, and each festival's date in the calendar."""
+    shape = _shape(design, world_cal)
+    design["layout"] = describe_layout(shape)
+    for row in design.get("festivals") or []:
+        date = civil_date({**design, "festivals": []}, world_cal, math.floor(row["day_of_year"]))
+        row["month_index"] = date["month_index"]
+        row["day_of_month"] = date["day_of_month"]
+        row["date"] = f"{date['day_of_month']} {date['month_name']}"
+    return design
+
+
+_CACHE: Dict[tuple, Dict[str, Any]] = {}
+
+
+def _stamp(world_dir: str) -> tuple:
+    parts = [os.path.realpath(world_dir)]
+    for name in ("world_summary.json", "world_config.json", "world_data.npz", "world_lore.json",
+                 "world_brief.json", CALENDAR_FILE):
+        try:
+            parts.append(os.stat(os.path.join(world_dir, name)).st_mtime_ns)
+        except OSError:
+            parts.append(None)
+    return tuple(parts)
+
+
+def _design_for(world_dir: str, culture: Mapping[str, Any], saved: Optional[Mapping[str, Any]],
+                world_cal: Mapping[str, Any]) -> Dict[str, Any]:
+    """One culture's calendar: the saved one, or a generated one (cached on
+    the files it is made from, so a campaign read does not remake it)."""
+    key = _stamp(world_dir) + (culture["id"], saved is not None)
+    if key not in _CACHE:
+        design = normalise(saved, world_cal) if saved is not None else generate(world_dir, culture, world_cal)
+        design["culture_name"] = culture.get("name") or ""
+        if len(_CACHE) > 64:
+            _CACHE.clear()
+        _CACHE[key] = _decorate(design, world_cal)
+    return copy.deepcopy(_CACHE[key])
+
+
+def list_calendars(world_dir: str) -> Dict[str, Any]:
+    """Every culture's calendar, saved or generated, and any saved for a
+    culture the world no longer has."""
+    world_cal = world_calendar(world_dir)
+    if not world_cal:
+        raise LookupError("This world has no saved orbit to keep a calendar by")
+    saved = {str(row.get("id")): row for row in _saved(world_dir)["calendars"]}
+    out = []
+    for culture in cultures(world_dir):
+        out.append(_design_for(world_dir, culture, saved.pop(culture["id"], None), world_cal))
+    for row in saved.values():
+        out.append(_design_for(world_dir, {"id": str(row.get("id")), "name": ""}, row, world_cal))
+    from .calendar import describe
+    return {"schema_version": SCHEMA_VERSION, "calendars": out,
+            "world": {"summary": describe(world_cal), "year_days": world_cal["year"]["days"],
+                      "month": world_cal.get("month"), "week": world_cal.get("week"),
+                      "marks": world_cal.get("marks")},
+            "kinds": list(FESTIVAL_KINDS), "rules": list(RULES)}
+
+
+def find(world_dir: str, calendar_id: Any,
+         world_cal: Optional[Mapping[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """One calendar by its id (a culture's key), decorated; None if absent."""
+    wanted = _text(calendar_id, 80)
+    if not wanted:
+        return None
+    world_cal = world_cal or world_calendar(world_dir)
+    if not world_cal:
+        return None
+    saved = next((row for row in _saved(world_dir)["calendars"] if str(row.get("id")) == wanted), None)
+    culture = next((row for row in cultures(world_dir) if row["id"] == wanted), None)
+    if culture is None and saved is None:
+        return None
+    return _design_for(world_dir, culture or {"id": wanted, "name": ""}, saved, world_cal)
+
+
+def update_calendars(world_dir: str, command: Mapping[str, Any]) -> Dict[str, Any]:
+    """Save a calendar whole, or forget one so its culture's is generated again."""
+    from .document_lock import document_lock
+    world_cal = world_calendar(world_dir)
+    if not world_cal:
+        raise LookupError("This world has no saved orbit to keep a calendar by")
+    action = str(command.get("action") or "save")
+    with document_lock(world_dir):
+        data = _saved(world_dir)
+        rows = data["calendars"]
+        if action == "save":
+            value = command.get("calendar")
+            if not isinstance(value, Mapping):
+                raise ValueError("Send the whole calendar")
+            design = normalise({**value, "updated_at": int(time.time())}, world_cal)
+            rows = [row for row in rows if str(row.get("id")) != design["id"]] + [design]
+            if len(rows) > MAX_CALENDARS:
+                raise ValueError(f"Keep at most {MAX_CALENDARS} calendars")
+        elif action == "reset":
+            wanted = _text(command.get("calendar_id"), 80)
+            rows = [row for row in rows if str(row.get("id")) != wanted]
+        else:
+            raise ValueError("Unknown calendar action")
+        atomic_write_json(os.path.join(world_dir, CALENDAR_FILE),
+                          {"schema_version": SCHEMA_VERSION, "calendars": rows})
+    return list_calendars(world_dir)

@@ -239,6 +239,30 @@ def region_image(world_dir, project, source_files=None):
     return _crop(source, project['bounds'])
 
 
+def _calendars(world_dir, world_name, journals):
+    """Each culture's calendar as a Simple Calendar import file, and a journal
+    with its months and festivals (world/calendar_export.py)."""
+    from .calendar_designer import list_calendars, world_calendar
+    from .calendar_export import simple_calendar
+    world_cal = world_calendar(world_dir)
+    if not world_cal:
+        return {}
+    files = {}
+    for design in list_calendars(world_dir)['calendars']:
+        slug = ''.join(ch if ch.isalnum() else '-' for ch in str(design['id'])).strip('-') or 'calendar'
+        files[f'calendars/{slug}.simple-calendar.json'] = json.dumps(
+            simple_calendar(design, world_cal, world_name), ensure_ascii=False).encode()
+        months = ''.join(f'<li>{_text(row["name"])}' + (f' <em>({_text(row["meaning"])})</em>' if row.get('meaning') else '')
+                         + '</li>' for row in design['months'])
+        feasts = ''.join(f'<li><strong>{_text(row.get("date") or "")}</strong> {_text(row["name"])}: '
+                         f'{_text(row.get("notes") or row.get("meaning") or "")}</li>' for row in design['festivals'])
+        weekdays = ', '.join(_text(row['name']) for row in design['weekdays'])
+        journals.append(_journal('calendar:' + str(design['id']), str(design['name']),
+                                 f'<h1>{_text(design["name"])}</h1><h2>Months</h2><ol>{months}</ol>'
+                                 f'<h2>Weekdays</h2><p>{weekdays}</p><h2>Festivals</h2><ul>{feasts}</ul>'))
+    return files
+
+
 def build(world_dir):
     from .gazetteer import build_gazetteer_index, build_gazetteer_entry, bulk_world
     from .lore_scope import with_lore, catalog
@@ -461,6 +485,9 @@ def build(world_dir):
     from .roll_tables import read as read_roll_tables, foundry as foundry_roll_table
     roll_tables = [{'key': 'roll-table:' + row['id'], 'document': foundry_roll_table(row)}
                    for row in read_roll_tables(root)['tables']]
+    calendars = _calendars(str(root), name, journals)
+    for key, data in calendars.items():
+        assets[key] = data
     after = _world_stamp(root)
     current_linked = scene_projects.listing(world_id=identity[0])['scenes']
     if before != after or linked != current_linked or any(
@@ -495,7 +522,10 @@ def build(world_dir):
         'grid, walls, doors, lights and units. Native journal links open included town and scene '
         'maps; other destinations remain CartoVox references. Only composition-sheet scene pins are included. '
         'Inspect content.json warnings for other saved-sheet pins. Foundry 13/14 API targets; native Foundry '
-        'qualification is pending. No verified-version claim or remote manifest URL is supplied.\n').encode()
+        'qualification is pending. No verified-version claim or remote manifest URL is supplied.\n'
+        + ('\nCalendars: each culture\'s calendar is in calendars/ as a Simple Calendar Reborn import file '
+           '(Simple Calendar > Configuration > Import), and as a journal listing its months and festivals.\n'
+           if calendars else '')).encode()
     if sum(map(len, assets.values())) > MAX_BYTES:
         raise ValueError('Foundry module exceeds 256 MiB; reduce the number of saved maps')
     buffer = io.BytesIO()

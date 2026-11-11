@@ -74,6 +74,8 @@ AUTHORITATIVE_FILES = (
     "simulation_health.json",
     "campaigns.json",
     "roll_tables.json",
+    # The cultures' calendars (world/calendar_designer.py).
+    "calendars.json",
     "world_hotspots.json",
     "map_measurements.json",
     "regional_projects.json",

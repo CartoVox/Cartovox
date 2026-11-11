@@ -39,7 +39,7 @@ def test_a_setup_travels_to_another_world_without_its_places(worlds):
     new = next(row for row in made["campaigns"] if row["name"] == "Second road")
     assert made["active_id"] == new["id"]
     assert new["player_title"] == "The Salt Road" and new["visible_lore_categories"] == ["capitals", "roads"]
-    assert new["clock"] == {"day": 0, "start_day_of_year": 120.0} and new["fog"]["enabled"] is True
+    assert new["clock"] == {"day": 0, "start_day_of_year": 120.0, "weather_shown": False} and new["fog"]["enabled"] is True
     assert new["fog"]["steps"] == [] and new["tracks"] == [] and new["territory"] == []
     token, quest = new["tokens"][0], new["quests"][0]
     assert token["name"] == "The Company" and token["reveal_km"] == 150 and token["trail"] == []

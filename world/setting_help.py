@@ -300,6 +300,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "sky_observatory": "climate_lab",
     # A place's almanac: the saved sun, moon and tides for one place's year.
     "place_almanac": "climate_lab",
+    "calendar_designer": "climate_lab",
+    "calendar_export": "climate_lab",
     # The sky tool's catalogue drawn as printable star charts.
     "star_chart": "climate_lab",
     # The planet beside Earth in Sky & planet; it saves nothing.

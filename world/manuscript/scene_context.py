@@ -167,7 +167,8 @@ def _describe_day(temperature: float, rain: float, u: float, v: float) -> dict:
             "wind_ms": round(speed, 1), "wind": wind, "wind_from": _compass(-u, -v)}
 
 
-def _seasonal_weather(world: gz._World, lat: float, lon: float, day: float, year_days: float) -> Optional[dict]:
+def _seasonal_weather(world: gz._World, lat: float, lon: float, day: float, year_days: float,
+                      ahead: int = 3) -> Optional[dict]:
     """Weather from the four saved seasons when a world kept no daily frames."""
     from ..weather_year import season_blend
     seasonal = world.seasonal(lat, lon)
@@ -191,18 +192,21 @@ def _seasonal_weather(world: gz._World, lat: float, lon: float, day: float, year
         return row
 
     today = describe(day)
-    today["next"] = [describe(day + offset) for offset in (1, 2, 3)]
+    today["next"] = [describe(day + offset) for offset in range(1, ahead + 1)]
     return today
 
 
 def _weather(world_dir: str, lat: float, lon: float, day: float, radius_km: float,
-             world: Optional[gz._World] = None, year_days: float = 365.0) -> Optional[dict]:
+             world: Optional[gz._World] = None, year_days: float = 365.0,
+             ahead: int = 3) -> Optional[dict]:
+    """The day's weather at a place and the ``ahead`` days after it (a
+    campaign's Today card reads a week, world/campaign_today.py)."""
     from ..weather_route import _blend_at, _cell, _rain_reference
     from ..weather_year import load_year
     try:
         year = load_year(world_dir)
     except Exception:  # noqa: BLE001 - a world without daily frames falls back to its seasons
-        return _seasonal_weather(world, lat, lon, day, year_days) if world is not None else None
+        return _seasonal_weather(world, lat, lon, day, year_days, ahead) if world is not None else None
     length = float(year.orbit["year_length_days"])
     row, col = _cell(year, lat, lon)
     reference = _rain_reference(year)
@@ -220,7 +224,7 @@ def _weather(world_dir: str, lat: float, lon: float, day: float, radius_km: floa
         return described
 
     today = describe(day)
-    today["next"] = [describe(day + offset) for offset in (1, 2, 3)]
+    today["next"] = [describe(day + offset) for offset in range(1, ahead + 1)]
     return today
 
 

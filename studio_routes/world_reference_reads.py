@@ -45,9 +45,14 @@ def get_calendar(_world_id: str, world_dir: str, query: Query,
     calendar["summary"] = describe(calendar)
     day = query_value(query, "day", "")
     if day:
+        # ``calendar=C1`` names the date in that culture's calendar too.
+        design = None
+        if query_value(query, "calendar", ""):
+            from world.calendar_designer import find
+            design = find(world_dir, query_value(query, "calendar", ""), calendar)
         try:
             calendar["date"] = date_for_day(
-                calendar, _finite_query(query, "day", "0"))
+                calendar, _finite_query(query, "day", "0"), design)
         except ValueError as exc:
             return JsonResponse({"error": str(exc)}, 400)
     return JsonResponse(calendar)

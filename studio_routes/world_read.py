@@ -47,6 +47,9 @@ from studio_routes.society import (
     get_price_list_file, get_relations_graph_file, get_town_services, get_town_services_file,
     get_more_arms, get_more_arms_file, get_trade_flows, get_trade_flows_file,
 )
+from studio_routes.calendars import (
+    get_calendar_foundry, get_calendar_sheet, get_calendars, get_campaign_today,
+)
 from studio_routes.map_measurements import get_map_measurements
 from studio_routes.mountain_guide_reads import get_mountain_guide
 from studio_routes.plate_motion_reads import get_plate_motions
@@ -233,6 +236,10 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/sculpt-field", "sculpt-field",
                  get_sculpt_field),
     _world_route("/api/worlds/{world_id}/calendar", "calendar", get_calendar),
+    # The cultures' calendars (world/calendar_designer.py) and their exports.
+    _world_route("/api/worlds/{world_id}/calendars/sheet", "calendars/sheet", get_calendar_sheet),
+    _world_route("/api/worlds/{world_id}/calendars/foundry", "calendars/foundry", get_calendar_foundry),
+    _world_route("/api/worlds/{world_id}/calendars", "calendars", get_calendars),
     _world_route("/api/worlds/{world_id}/arms", "arms", get_arms),
     _world_route("/api/worlds/{world_id}/lineages", "lineages", get_lineages),
     _world_route("/api/worlds/{world_id}/flags", "flags", get_flags),
@@ -287,6 +294,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/campaigns/snapshot-diff",
                  "campaigns/snapshot-diff", get_campaign_snapshot_diff),
     _world_route('/api/worlds/{world_id}/roll-tables', 'roll-tables', get_roll_tables),
+    _world_route("/api/worlds/{world_id}/campaigns/today", "campaigns/today",
+                 get_campaign_today),
     _world_route("/api/worlds/{world_id}/campaigns", "campaigns",
                  get_campaigns),
     _world_route("/api/worlds/{world_id}/hotspots", "hotspots", get_hotspots),

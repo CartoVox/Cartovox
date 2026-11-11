@@ -70,7 +70,10 @@ def _new_campaign(name: str = "First campaign") -> Dict[str, Any]:
         "tracks": [],
         "regions": [],
         "snapshots": [],
-        "clock": {"day": 0, "start_day_of_year": 0.0},
+        "clock": {"day": 0, "start_day_of_year": 0.0, "weather_shown": False},
+        # The culture's calendar the clock is read in (world/calendar_designer.py);
+        # empty for the world's own count of days.
+        "calendar": "",
         "sessions": [],
         "tokens": [],
         "quests": [],
@@ -114,6 +117,7 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
         anno.normalise_children(value.get("snapshots"), discovery.normalise,
                                 discovery.MAX_SNAPSHOTS + 1))
     campaign["clock"] = _normalise_clock(value.get("clock"))
+    campaign["calendar"] = _text(value.get("calendar"), 80)
     campaign["sessions"] = anno.normalise_children(
         value.get("sessions"), _normalise_session, MAX_SESSIONS)
     campaign["tokens"] = anno.normalise_children(
@@ -389,7 +393,9 @@ def _normalise_clock(value: Any) -> Dict[str, Any]:
     """Where the campaign is in time: its day, and the day of the year it began on."""
     value = value if isinstance(value, Mapping) else {}
     return {"day": _day(value.get("day")),
-            "start_day_of_year": round(_number(value.get("start_day_of_year"), 0, 100000), 3)}
+            "start_day_of_year": round(_number(value.get("start_day_of_year"), 0, 100000), 3),
+            # Whether the players are shown the day's weather where the party stands.
+            "weather_shown": bool(value.get("weather_shown", False))}
 
 
 def _normalise_session(value: Mapping[str, Any]) -> Dict[str, Any]:
@@ -565,8 +571,10 @@ def world_realms(world_dir: str) -> list:
     return sorted(rows, key=lambda row: int(row["key"][1:]))
 
 
-def clock_label(calendar: Mapping[str, Any] | None, clock: Mapping[str, Any]) -> str:
-    """The campaign's date in the world's own calendar: day, year, month, season."""
+def clock_label(calendar: Mapping[str, Any] | None, clock: Mapping[str, Any],
+                design: Mapping[str, Any] | None = None) -> str:
+    """The campaign's date in the world's own calendar: day, year, month,
+    season; with a culture's calendar, the date as that culture writes it."""
     import math
     day = int(clock.get("day") or 0)
     label = f"Day {day + 1}"
@@ -575,6 +583,9 @@ def clock_label(calendar: Mapping[str, Any] | None, clock: Mapping[str, Any]) ->
     from .calendar import date_for_day
     year_days = float(calendar["year"]["days"]) or 1.0
     absolute = float(clock.get("start_day_of_year") or 0.0) + day
+    if design is not None:
+        named = date_for_day(calendar, absolute, design)["named"]
+        return f"{label} · {named['long']}"
     date = date_for_day(calendar, absolute)
     label += f" · year {int(absolute // year_days) + 1}"
     if "month_index" in date:
@@ -583,6 +594,13 @@ def clock_label(calendar: Mapping[str, Any] | None, clock: Mapping[str, Any]) ->
     if date.get("season"):
         label += f" · northern {date['season']}"
     return label
+
+
+def date_for(calendar: Mapping[str, Any], design: Mapping[str, Any], day: Any,
+             start_day_of_year: Any = 0.0) -> Dict[str, Any]:
+    """A campaign day as a culture's calendar writes it (world/calendar_designer.py)."""
+    from .calendar_designer import civil_date
+    return civil_date(design, calendar, float(start_day_of_year or 0.0) + int(day or 0))
 
 
 def world_calendar(world_dir: str) -> Dict[str, Any] | None:
@@ -596,17 +614,34 @@ def world_calendar(world_dir: str) -> Dict[str, Any] | None:
         return None
 
 
+def campaign_calendar(world_dir: str, campaign: Mapping[str, Any],
+                      calendar: Mapping[str, Any] | None) -> Dict[str, Any] | None:
+    """The culture's calendar a campaign keeps its clock in, or None."""
+    if not calendar or not campaign.get("calendar"):
+        return None
+    try:
+        from .calendar_designer import find
+        return find(world_dir, campaign["calendar"], calendar)
+    except Exception:  # noqa: BLE001 - a date label is a convenience
+        return None
+
+
 def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]:
     calendar = world_calendar(world_dir)
     for campaign in result.get("campaigns") or []:
-        campaign["clock_label"] = clock_label(calendar, campaign.get("clock") or {})
+        design = campaign_calendar(world_dir, campaign, calendar)
+        campaign["clock_label"] = clock_label(calendar, campaign.get("clock") or {}, design)
+        if design is not None:
+            clock = campaign.get("clock") or {}
+            campaign["calendar_date"] = date_for(calendar, design, clock.get("day") or 0,
+                                                 clock.get("start_day_of_year") or 0.0)
         # The revision a board save names, then each card's date in the
         # world's calendar: both computed on read, never stored.
         campaign["board_revision"] = campaign_board.revision(campaign.get("board"))
         start = (campaign.get("clock") or {}).get("start_day_of_year") or 0.0
         for card in (campaign.get("board") or {}).get("cards") or []:
             if card.get("day") is not None:
-                card["date_label"] = clock_label(calendar, {"day": card["day"], "start_day_of_year": start})
+                card["date_label"] = clock_label(calendar, {"day": card["day"], "start_day_of_year": start}, design)
     # What a territory change can be given to, and in which colour.
     result["realms"] = world_realms(world_dir)
     # Campaign setups kept to start from, shared by every world.
@@ -633,8 +668,9 @@ def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]
         # force has left after the applied battles: computed, never stored.
         campaign['battles_revision'] = campaign_battles.revision(campaign.get('battles'))
         start = (campaign.get('clock') or {}).get('start_day_of_year') or 0.0
+        design = campaign_calendar(world_dir, campaign, calendar)
         for battle in campaign.get('battles') or []:
-            battle['date_label'] = clock_label(calendar, {'day': battle['day'], 'start_day_of_year': start})
+            battle['date_label'] = clock_label(calendar, {'day': battle['day'], 'start_day_of_year': start}, design)
         campaign['force_states'] = campaign_battles.force_states(campaign, military['sources'])
     return result
 
@@ -812,7 +848,9 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
                     token["supplies_days"] = round(min(MAX_SUPPLY_DAYS, max(0.0, token["supplies_days"] - days)), 1)
         elif action == "set_clock":
             campaign["clock"] = _normalise_clock({**campaign["clock"], **{
-                key: command[key] for key in ("day", "start_day_of_year") if key in command}})
+                key: command[key] for key in ("day", "start_day_of_year", "weather_shown") if key in command}})
+        elif action == "set_calendar":
+            campaign["calendar"] = _text(command.get("calendar"), 80)
         elif action == "start_session":
             # The session in play ends today, and the party's discoveries up to
             # now are kept as a snapshot named after it, so the board can be
@@ -1029,9 +1067,10 @@ def board_markdown(world_dir: str, campaign_id: Any = None) -> Dict[str, Any]:
     data = load_campaigns(world_dir)
     campaign = _find(data, _text(campaign_id, 80) or _text(data.get("active_id"), 80))
     calendar = world_calendar(world_dir)
+    design = campaign_calendar(world_dir, campaign, calendar)
     start = campaign["clock"]["start_day_of_year"]
     from .manifest import load_manifest
     world_name = str((load_manifest(world_dir) or {}).get("name") or "")
     text = campaign_board.markdown(
-        campaign, lambda day: clock_label(calendar, {"day": day, "start_day_of_year": start}), world_name)
+        campaign, lambda day: clock_label(calendar, {"day": day, "start_day_of_year": start}, design), world_name)
     return {"campaign": campaign["id"], "name": campaign["name"], "markdown": text}
