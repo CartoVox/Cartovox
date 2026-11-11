@@ -173,15 +173,23 @@
       </div>`;
     }
 
+    // The reason world/atlas_freshness.py gives a sheet nobody has drawn yet.
+    const NOT_DRAWN_REASON = 'This requested sheet has not been drawn.';
+
     function renderAtlasFreshnessCard(freshness, unlabelled = null) {
       const missing = [freshness, unlabelled].flatMap((report, index) =>
         (report?.plates || []).filter(row => row.status === 'not_drawn')
           .map(row => ({ ...row, lettering: index ? t('No labels') : t('Labeled') })));
+      // A sheet that was simply never drawn says so once for the card; only
+      // a sheet with its own reason (a missing file, a memory limit) says it
+      // on its row. Twenty rows repeating one sentence read as twenty faults.
+      const plain = row => !row.reason || row.reason === NOT_DRAWN_REASON;
       const missingCard = missing.length ? `<div class="atlas-deferred-card">
         <strong>${escapeHtml(missing.length === 1 ? t('1 sheet version not drawn') : t('{count} sheet versions not drawn', { count: missing.length }))}</strong>
+        ${missing.some(plain) ? `<p data-i18n="Framed from the saved world and waiting to be drawn.">Framed from the saved world and waiting to be drawn.</p>` : ''}
         <ul class="atlas-deferred-list">${missing.map(row => `<li>
           <strong>${escapeHtml(row.title || row.file)} · ${escapeHtml(row.lettering)}</strong>
-          <span>${escapeHtml(row.reason || '')}</span></li>`).join('')}</ul>
+          ${plain(row) ? '' : `<span>${escapeHtml(row.reason)}</span>`}</li>`).join('')}</ul>
         <button type="button" id="atlas-show-generation" class="btn btn-ghost btn-sm" data-i18n="Choose sheets to draw">Choose sheets to draw</button>
       </div>` : '';
       if (!freshness || !['older', 'unknown'].includes(freshness.status)) return missingCard;
