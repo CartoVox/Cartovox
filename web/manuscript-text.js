@@ -553,6 +553,8 @@
       const chapter = chapterHeading(row, index, style, say);
       const values = runningText(book, style, chapter);
       rules.push(page(`atlas-ms-${index}`, values.header ? content(values.header) : 'none', values.footer ? content(values.footer) : 'none'));
+      // A paperback's left-hand pages carry the author instead.
+      if (values.verso) rules.push(`@page atlas-ms-${index}:left { ${box('top-' + style.header_align, content(values.verso))} }`);
     });
     // With no cover, the first front page takes the title page's name (see
     // frontPageNames) and so its numbering; with neither, the first chapter
@@ -579,10 +581,13 @@
   function runningText(book, style, chapter) {
     const header = { 'author-title': [style.author, book.title].filter(Boolean).join(' · '),
       author: style.author, title: book.title, chapter: [book.title, chapter].join(' · '),
+      'paperback-title': book.title, 'paperback-chapter': chapter,
       custom: Design.furniture(style.header_text, { ...book, style }, chapter), none: '' }[style.header] || '';
+    // A paperback: the author on left-hand pages, the header above on the right.
+    const verso = String(style.header || '').startsWith('paperback-') ? (style.author || book.title) : '';
     const footer = { page: '{page}', 'page-title': book.title + ' · {page}',
       custom: Design.furniture(style.footer_text, { ...book, style }, chapter), none: '' }[style.footer] || '';
-    return { header, footer };
+    return { header, footer, verso };
   }
 
   return Object.freeze({

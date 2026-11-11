@@ -15614,3 +15614,5 @@ Prints the copyright line, all rights reserved, a fiction notice and this editio
 {day} October {year}	{day}. Oktober {year}	{day} octobre {year}	{day} de octubre de {year}	{day} de outubro de {year}	{day} października {year}
 {day} November {year}	{day}. November {year}	{day} novembre {year}	{day} de noviembre de {year}	{day} de novembro de {year}	{day} listopada {year}
 {day} December {year}	{day}. Dezember {year}	{day} décembre {year}	{day} de diciembre de {year}	{day} de dezembro de {year}	{day} grudnia {year}
+Paperback: author left, title right	Taschenbuch: Autor links, Titel rechts	Poche : auteur à gauche, titre à droite	Bolsillo: autor a la izquierda, título a la derecha	Livro de bolso: autor à esquerda, título à direita	Wydanie kieszonkowe: autor po lewej, tytuł po prawej
+Paperback: author left, chapter right	Taschenbuch: Autor links, Kapitel rechts	Poche : auteur à gauche, chapitre à droite	Bolsillo: autor a la izquierda, capítulo a la derecha	Livro de bolso: autor à esquerda, capítulo à direita	Wydanie kieszonkowe: autor po lewej, rozdział po prawej

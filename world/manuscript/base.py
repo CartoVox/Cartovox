@@ -42,7 +42,8 @@ STYLE_CHOICES: dict[str, tuple[str, ...]] = {
     "measure": ("narrow", "normal", "wide", "full"),
     "paragraphs": ("spaced", "indent", "both"),
     "page_margin": ("narrow", "normal", "wide"),
-    "header": ("author-title", "author", "title", "chapter", "custom", "none"),
+    # "paperback-…": the author on left-hand pages, the title or chapter on right-hand ones.
+    "header": ("author-title", "author", "title", "chapter", "paperback-title", "paperback-chapter", "custom", "none"),
     "footer": ("page", "page-title", "custom", "none"),
     # "trade" is 6 x 9 in; the rest are the trims world/book_map.py TRIMS names.
     "page_size": ("letter", "a4", "trade", "5x8", "5.25x8", "5.5x8.5", "6.14x9.21", "a5", "b-format"),

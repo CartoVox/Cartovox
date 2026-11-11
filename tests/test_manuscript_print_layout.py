@@ -117,3 +117,42 @@ def test_the_word_drop_cap_spans_three_lines_at_any_spacing():
     # Tighter spacing makes a smaller letter; every face gets a size.
     assert _docx_drop_cap("Georgia", 26, 1.5)[0] < size
     assert _docx_drop_cap("Unknown Face", 26, 1.65)[0] > 26 * 3
+
+
+@pytest.mark.parametrize("kind", ["paperback-title", "paperback-chapter"])
+def test_paperback_heads_put_the_author_on_left_hand_pages_in_word(tmp_path, kind):
+    world = _book(tmp_path, header=kind, author="Ana Vel")
+    with zipfile.ZipFile(export_book(world, "Book", "docx")["path"]) as bundle:
+        names = bundle.namelist()
+        document = bundle.read("word/document.xml").decode("utf-8")
+        settings = bundle.read("word/settings.xml").decode("utf-8")
+        recto = bundle.read("word/header1.xml").decode("utf-8")
+        verso = bundle.read("word/header2.xml").decode("utf-8")
+        rels = bundle.read("word/_rels/document.xml.rels").decode("utf-8")
+    assert "<w:evenAndOddHeaders/>" in settings and "word/footer2.xml" in names
+    assert 'w:type="even" r:id="rIdHeaderEven"' in document and 'w:type="even" r:id="rIdFooterEven"' in document
+    assert "header2.xml" in rels and ">Ana Vel<" in verso
+    if kind == "paperback-title":
+        assert ">Book<" in recto and "STYLEREF" not in recto
+    else:
+        assert "STYLEREF" in recto and " · " not in recto
+    set_book_style(world, "Book", {"header": "title"})
+    with zipfile.ZipFile(export_book(world, "Book", "docx")["path"]) as bundle:
+        assert "word/header2.xml" not in bundle.namelist()
+        assert "evenAndOddHeaders" not in bundle.read("word/settings.xml").decode("utf-8")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_print_paperback_heads_change_on_left_hand_pages():
+    script = f"""
+        const T = require({json.dumps((ROOT / 'web' / 'manuscript-text.js').as_posix())});
+        const book = {{ title: 'B', chapters: [{{ title: 'One' }}] }};
+        const style = {{ header: 'paperback-chapter', author: 'Ana', chapter_numbers: true }};
+        console.log(JSON.stringify({{ css: T.printStyles(book, style),
+          plain: T.printStyles(book, {{ header: 'title' }}) }}));
+    """
+    out = json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True,
+                                    check=True).stdout)
+    assert '@page atlas-ms-0:left { @top-center { content: "Ana";' in out["css"]
+    assert 'content: "Chapter 1: One"' in out["css"]
+    assert "atlas-ms-0:left" not in out["plain"]

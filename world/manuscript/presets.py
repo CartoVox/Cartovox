@@ -52,7 +52,7 @@ BUILT_IN_PRESETS: dict[str, dict[str, Any]] = {
         "style": {
             "page_size": "5.5x8.5", "page_margin": "normal", "page_gutter": "normal", "keep_lines": "2",
             "paragraphs": "indent", "text_align": "justify", "line_height": "1.5", "font_size": 15,
-            "opening": "both", "header": "chapter", "header_align": "center", "footer": "page",
+            "opening": "both", "header": "paperback-chapter", "header_align": "center", "footer": "page",
             "footer_align": "center", "page_layout": "prose",
         },
     },

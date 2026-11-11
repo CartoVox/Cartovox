@@ -479,8 +479,13 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         "title": manifest["title"],
         "chapter": manifest["title"],
         "custom": _furniture_text(style.get("header_text", ""), manifest, "{chapter}"),
+        "paperback-title": manifest["title"],
+        "paperback-chapter": "",
         "none": "",
     }.get(style.get("header"), manifest["title"])
+    # A paperback's running heads: the author on the left-hand (even) page,
+    # the title or the chapter on the right-hand one.
+    paperback = str(style.get("header") or "").startswith("paperback-")
     footer_kind = style.get("footer", "page")
     page_field = ('<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
                   '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
@@ -490,16 +495,21 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<w:hdr xmlns:w="{W_NS}"><w:p><w:pPr><w:jc w:val="{style.get("header_align", "center")}"/></w:pPr>'
         f'<w:r><w:t xml:space="preserve">{html.escape(header_text, quote=False)}</w:t></w:r></w:p></w:hdr>')
-    if style.get("header") == "chapter":
+    if style.get("header") in ("chapter", "paperback-chapter"):
         # STYLEREF follows the current chapter heading on every Word page.
         # The cached value also makes the first header readable before an
         # importing editor updates fields.
         chapter_title = html.escape(pages[0]["title"] if pages else "", quote=False)
         header_xml = header_xml.replace(
             '</w:p></w:hdr>',
-            '<w:r><w:t xml:space="preserve"> · </w:t></w:r>'
-            '<w:fldSimple w:instr=" STYLEREF &quot;Heading 1&quot; " w:dirty="true">'
+            ('' if paperback else '<w:r><w:t xml:space="preserve"> · </w:t></w:r>')
+            + '<w:fldSimple w:instr=" STYLEREF &quot;Heading 1&quot; " w:dirty="true">'
             f'<w:r><w:t>{chapter_title}</w:t></w:r></w:fldSimple></w:p></w:hdr>')
+    even_header_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:hdr xmlns:w="{W_NS}"><w:p><w:pPr><w:jc w:val="{style.get("header_align", "center")}"/></w:pPr>'
+        f'<w:r><w:t xml:space="preserve">{html.escape(style.get("author") or manifest["title"], quote=False)}'
+        '</w:t></w:r></w:p></w:hdr>')
     def custom_runs(template):
         runs = []
         for part in re.split(r"(\{page\}|\{chapter\})", _furniture_text(template, manifest, "{chapter}")):
@@ -528,6 +538,12 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         refs += f'<w:headerReference xmlns:r="{rel_ns}" w:type="default" r:id="rIdHeader"/>'
     if footer_kind != "none":
         refs += f'<w:footerReference xmlns:r="{rel_ns}" w:type="default" r:id="rIdFooter"/>'
+    if paperback:
+        # With even and odd headers on, an even page shows only the even
+        # parts, so the footer is given there too.
+        refs += f'<w:headerReference xmlns:r="{rel_ns}" w:type="even" r:id="rIdHeaderEven"/>'
+        if footer_kind != "none":
+            refs += f'<w:footerReference xmlns:r="{rel_ns}" w:type="even" r:id="rIdFooterEven"/>'
     columns = '<w:cols w:num="2" w:space="360"/>' if style.get("page_layout") == "rulebook" else ''
     document = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -578,7 +594,8 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
     settings_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<w:settings xmlns:w="{W_NS}">' + ('<w:mirrorMargins/>' if gutter else '')
-        + '<w:defaultTabStop w:val="720"/><w:compat><w:compatSetting w:name="compatibilityMode" '
+        + '<w:defaultTabStop w:val="720"/>' + ('<w:evenAndOddHeaders/>' if paperback else '')
+        + '<w:compat><w:compatSetting w:name="compatibilityMode" '
         'w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>')
     ctype = "application/vnd.openxmlformats-officedocument.wordprocessingml"
     content_types = (
@@ -591,6 +608,8 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         f'<Override PartName="/word/settings.xml" ContentType="{ctype}.settings+xml"/>'
         f'<Override PartName="/word/header1.xml" ContentType="{ctype}.header+xml"/>'
         f'<Override PartName="/word/footer1.xml" ContentType="{ctype}.footer+xml"/>'
+        + (f'<Override PartName="/word/header2.xml" ContentType="{ctype}.header+xml"/>'
+           f'<Override PartName="/word/footer2.xml" ContentType="{ctype}.footer+xml"/>' if paperback else '')
         + (f'<Override PartName="/word/footnotes.xml" ContentType="{ctype}.footnotes+xml"/>'
            if footnotes else '')
         + '</Types>')
@@ -606,6 +625,8 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         f'<Relationship Id="rIdSettings" Type="{rel_ns}/settings" Target="settings.xml"/>'
         f'<Relationship Id="rIdHeader" Type="{rel_ns}/header" Target="header1.xml"/>'
         f'<Relationship Id="rIdFooter" Type="{rel_ns}/footer" Target="footer1.xml"/>'
+        + (f'<Relationship Id="rIdHeaderEven" Type="{rel_ns}/header" Target="header2.xml"/>'
+           f'<Relationship Id="rIdFooterEven" Type="{rel_ns}/footer" Target="footer2.xml"/>' if paperback else '')
         + (f'<Relationship Id="rIdFootnotes" Type="{rel_ns}/footnotes" Target="footnotes.xml"/>'
            if footnotes else '')
         + '</Relationships>')
@@ -623,6 +644,9 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         archive.writestr("word/settings.xml", settings_xml)
         archive.writestr("word/header1.xml", header_xml)
         archive.writestr("word/footer1.xml", footer_xml)
+        if paperback:
+            archive.writestr("word/header2.xml", even_header_xml)
+            archive.writestr("word/footer2.xml", footer_xml)
         if footnotes:
             archive.writestr("word/footnotes.xml", footnotes_xml)
         archive.writestr("word/_rels/document.xml.rels", document_rels)
