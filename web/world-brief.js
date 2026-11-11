@@ -2184,7 +2184,13 @@
         collect();
         updateOverrideCount();
         loadCreationChecklist();
-        scheduleReading();
+        // The example's own words arrive applied: it was written for the
+        // settings it suggests, so a search straight after it does not ask
+        // the author to apply what the app wrote. A suggestion that would
+        // replace a value set by hand still waits for the author.
+        if (readingTimer) cancel(readingTimer);
+        readingTimer = null;
+        if (await readThesis()) await applyAllCues();
         return true;
       }
 
