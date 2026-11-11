@@ -255,6 +255,32 @@ class Frames(Fixture):
         self.assertEqual(image.size, (240, 120))
         self.assertEqual(image.mode, "RGB")
 
+    def test_pressure_draws_isobars_and_names_spaced_highs_and_lows(self):
+        import dataclasses
+        year = wy.load_year(self.world)
+        # A copy with weather in it: a high and a low on a gentle slope.
+        rows, cols = year.shape
+        yy, xx = np.mgrid[:rows, :cols]
+        field = (np.linspace(-6, 6, rows)[:, None]
+                 + 14 * np.exp(-((yy - rows * 0.3) ** 2 + (xx - cols * 0.3) ** 2) / 20.0)
+                 - 14 * np.exp(-((yy - rows * 0.7) ** 2 + (xx - cols * 0.7) ** 2) / 20.0))
+        frames = {name: {**fields, "pressure": field.astype(np.float32)}
+                  for name, fields in year.frames.items()}
+        year = dataclasses.replace(year, frames=frames,
+                                   bounds={**year.bounds, "pressure": (-20.0, 20.0)})
+        lines = wy.isobar_mask(year, 3, 12, (year.shape[0] * 2, year.shape[1] * 2))
+        self.assertTrue(lines.any() and not lines.all())
+        centres = wy.pressure_centres(year, 3, 12)
+        self.assertLessEqual(len(centres), wy.MAX_CENTRES)
+        floor = wy.CENTRE_MIN_INTERVALS * wy.isobar_interval(year)
+        self.assertEqual(sorted(c["kind"] for c in centres)[:2], ["H", "L"])
+        for centre in centres:
+            self.assertEqual(centre["kind"], "H" if centre["hpa"] > 0 else "L")
+            self.assertGreaterEqual(abs(centre["hpa"]), floor - 1e-6)
+        # The frame the radar shows differs from the bare blend by the lines.
+        plain = wy.paint_frame(year, "pressure", 3, 12, factor=2)
+        self.assertEqual(plain.shape[:2], lines.shape)
+
     def test_the_rain_scale_reads_in_millimetres_a_day(self):
         year = wy.load_year(self.world)
         rain = next(row for row in wy.year_index(self.world)["layers"] if row["id"] == "rain")

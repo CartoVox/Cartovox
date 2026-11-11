@@ -5732,6 +5732,7 @@
     "Mode": "Mode",
     "Model assumptions": "Model assumptions",
     "Model limits & unavailable checks ({count})": "Model limits & unavailable checks ({count})",
+    "Modeled sea-level pressure departures in hPa, with isobars every few hPa and H and L over the highs and lows; these are not absolute surface-pressure readings.": "Modeled sea-level pressure departures in hPa, with isobars every few hPa and H and L over the highs and lows; these are not absolute surface-pressure readings.",
     "Modeled sea-level pressure departures in hPa. Negative values indicate lows, positive values highs; these are not absolute surface-pressure readings.": "Modeled sea-level pressure departures in hPa. Negative values indicate lows, positive values highs; these are not absolute surface-pressure readings.",
     "Modelled": "Modelled",
     "Modelled or authored context · not measured production": "Modelled or authored context · not measured production",

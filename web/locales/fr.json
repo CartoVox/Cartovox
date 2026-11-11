@@ -5732,6 +5732,7 @@
     "Mode": "Mode",
     "Model assumptions": "Hypothèses du modèle",
     "Model limits & unavailable checks ({count})": "Limites du modèle et contrôles indisponibles ({count})",
+    "Modeled sea-level pressure departures in hPa, with isobars every few hPa and H and L over the highs and lows; these are not absolute surface-pressure readings.": "Écarts de pression au niveau de la mer modélisés, en hPa, avec des isobares tous les quelques hPa et H et L sur les anticyclones et les dépressions ; ce ne sont pas des pressions de surface absolues.",
     "Modeled sea-level pressure departures in hPa. Negative values indicate lows, positive values highs; these are not absolute surface-pressure readings.": "Écarts modélisés de la pression au niveau de la mer, en hPa. Les valeurs négatives indiquent des dépressions, les positives des anticyclones ; ce ne sont pas des mesures absolues de pression en surface.",
     "Modelled": "Modélisé",
     "Modelled or authored context · not measured production": "Contexte modélisé ou rédigé · pas une production mesurée",

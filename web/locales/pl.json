@@ -5732,6 +5732,7 @@
     "Mode": "Tryb",
     "Model assumptions": "Założenia modelu",
     "Model limits & unavailable checks ({count})": "Ograniczenia modelu i niedostępne kontrole ({count})",
+    "Modeled sea-level pressure departures in hPa, with isobars every few hPa and H and L over the highs and lows; these are not absolute surface-pressure readings.": "Modelowane odchylenia ciśnienia na poziomie morza w hPa, z izobarami co kilka hPa oraz H i L nad wyżami i niżami; to nie są bezwzględne odczyty ciśnienia przy powierzchni.",
     "Modeled sea-level pressure departures in hPa. Negative values indicate lows, positive values highs; these are not absolute surface-pressure readings.": "Modelowane odchylenia ciśnienia na poziomie morza w hPa. Wartości ujemne oznaczają niże, dodatnie wyże; to nie są bezwzględne odczyty ciśnienia przy powierzchni.",
     "Modelled": "Modelowane",
     "Modelled or authored context · not measured production": "Kontekst modelowany lub autorski · nie zmierzona produkcja",

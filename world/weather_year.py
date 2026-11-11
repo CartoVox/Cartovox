@@ -78,9 +78,9 @@ LAYERS: Dict[str, Dict[str, Any]] = {
                                  "year.")},
     "pressure": {"label": Text("Pressure anomaly"), "unit": "hPa", "covers": "all",
                  "moves": True,
-                 "note": Text("Modeled sea-level pressure departures in hPa. "
-                              "Negative values indicate lows, positive values highs; "
-                              "these are not absolute surface-pressure readings.")},
+                 "note": Text("Modeled sea-level pressure departures in hPa, with isobars "
+                              "every few hPa and H and L over the highs and lows; these "
+                              "are not absolute surface-pressure readings.")},
     "wind": {"label": Text("Wind speed"), "unit": "m/s", "covers": "all",
              "moves": True,
              "note": Text("Near-surface wind speed. Turn on the wind particles to "
@@ -835,12 +835,14 @@ def _display_land(year: YearData, shape: Tuple[int, int]) -> np.ndarray:
 
 
 def paint_frame(year: YearData, layer: str, step: int, steps: int,
-                ice: bool = True, factor: int = 1) -> np.ndarray:
+                ice: bool = True, factor: int = 1, display: bool = False) -> np.ndarray:
     """RGB bytes for one frame of one layer.
 
     ``factor`` above 1 paints a display frame that many times larger along
     each side: the frame's colours blended between cells and the coast
     inked from the world's finest land. The readings are the frame's own.
+    ``display`` (implied by a factor above 1) draws the frame as the radar
+    shows it, with the pressure layer's isobars and highs and lows.
     """
     spec = LAYERS[layer]
     values = scalar_field(year, layer, step, steps)
@@ -875,7 +877,7 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
         ice_alpha = np.where(edge, ICE_ALPHA, 0.0)[..., None]
         rgb = rgb * (1.0 - ice_alpha) + np.array(ICE_RGB, dtype=np.float32) * ice_alpha
 
-    if factor > 1:
+    if factor > 1 or display:
         return _display_frame(year, layer, step, steps, rgb, mask, covers, int(factor))
     # The coastline is inked last so it reads through every layer, except
     # where a coast-only layer has just painted those very cells.
@@ -911,17 +913,136 @@ def _display_frame(year: YearData, layer: str, step: int, steps: int,
     height, width = year.shape
     shape = (height * factor, width * factor)
     fine = _bilinear(np.asarray(rgb, dtype=np.float32), shape)
+    if layer == "pressure":
+        lines = isobar_mask(year, step, steps, shape)
+        fine[lines] = fine[lines] * (1 - ISOBAR_ALPHA) + np.array(ISOBAR_RGB) * ISOBAR_ALPHA
     if layer != 'hydrography':
         land = _display_land(year, shape)
-        # Both sides of the shore, so the line keeps the weight the
-        # cell-sized coast had at the radar's size.
-        coast = _coast_mask(land) | _coast_mask(~land)
+        # Both sides of the shore once the frame is drawn up, so the line
+        # keeps the weight the cell-sized coast had at the radar's size.
+        coast = _coast_mask(land) | (_coast_mask(~land) if factor > 1 else False)
         if covers == "shelf":
             # A coast-only layer keeps the coast cells it painted.
             painted = _bilinear(mask.astype(np.float32), shape) > 0.5
             coast &= ~painted
         fine[coast] = COAST_RGB
-    return np.clip(fine + 0.5, 0, 255).astype(np.uint8)
+    out = np.clip(fine + 0.5, 0, 255).astype(np.uint8)
+    if layer == "pressure":
+        out = _mark_centres(out, year, step, steps)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Isobars, highs and lows
+# ---------------------------------------------------------------------------
+
+#: The isobars' ink and how strongly it is laid on the colours.
+ISOBAR_RGB = (16, 20, 28)
+ISOBAR_ALPHA = 0.55
+#: Highs and lows are named where the anomaly is at least this many
+#: isobar intervals from nought, and the strongest within this many cells.
+CENTRE_MIN_INTERVALS = 1.0
+CENTRE_WINDOW_DEG = 18.0
+#: How far apart two named centres stand, how near a pole none is named,
+#: and the most a frame names.
+CENTRE_SPACING_DEG = 35.0
+CENTRE_POLE_MARGIN_DEG = 8.0
+MAX_CENTRES = 16
+
+
+def isobar_interval(year: YearData) -> float:
+    """Hectopascals between isobars: 4, the weather map's convention, or
+    2 where the year's departures are small."""
+    span = float(year.bounds["pressure"][1])
+    return 4.0 if span >= 12.0 else 2.0
+
+
+def isobar_mask(year: YearData, step: int, steps: int,
+                shape: Tuple[int, int]) -> np.ndarray:
+    """Pixels where the pressure departure crosses an isobar."""
+    values = scalar_field(year, "pressure", step, steps)
+    fine = _bilinear(np.asarray(values, dtype=np.float32), shape)
+    band = np.floor(fine / isobar_interval(year))
+    across = band != np.roll(band, 1, axis=1)
+    down = np.zeros_like(across)
+    down[1:] = band[1:] != band[:-1]
+    return across | down
+
+
+def _smoothed(values: np.ndarray, passes: int = 3) -> np.ndarray:
+    out = np.asarray(values, dtype=np.float64)
+    for _ in range(passes):
+        padded = np.vstack([out[:1], out, out[-1:]])
+        out = (padded[:-2] + padded[1:-1] + padded[2:]) / 3.0
+        out = (np.roll(out, 1, axis=1) + out + np.roll(out, -1, axis=1)) / 3.0
+    return out
+
+
+def pressure_centres(year: YearData, step: int, steps: int) -> List[Dict[str, Any]]:
+    """The step's highs and lows: the strongest departure within a window,
+    at least an isobar interval from nought, in latitude and longitude."""
+    values = _smoothed(scalar_field(year, "pressure", step, steps))
+    height, width = values.shape
+    reach_rows = max(1, int(round(CENTRE_WINDOW_DEG / (180.0 / height) / 2)))
+    reach_cols = max(1, int(round(CENTRE_WINDOW_DEG / (360.0 / width) / 2)))
+    highest = values.copy()
+    lowest = values.copy()
+    for dr in range(-reach_rows, reach_rows + 1):
+        rows = np.clip(np.arange(height) + dr, 0, height - 1)
+        shifted = values[rows]
+        for dc in range(-reach_cols, reach_cols + 1):
+            moved = np.roll(shifted, dc, axis=1)
+            highest = np.maximum(highest, moved)
+            lowest = np.minimum(lowest, moved)
+    floor = CENTRE_MIN_INTERVALS * isobar_interval(year)
+    latitude = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
+    # A belt of equal pressure ties all along itself, and the pole row is a
+    # seam: take the strongest first and keep the centres apart.
+    inside = (np.abs(latitude) < 90.0 - CENTRE_POLE_MARGIN_DEG)[:, None]
+    candidates = []
+    for kind, picks in (("H", (values >= highest) & (values >= floor)),
+                        ("L", (values <= lowest) & (values <= -floor))):
+        for row, col in zip(*np.nonzero(picks & inside)):
+            candidates.append((abs(float(values[row, col])), kind, int(row), int(col)))
+    candidates.sort(reverse=True)
+    centres: List[Dict[str, Any]] = []
+    for _strength, kind, row, col in candidates:
+        lat = float(latitude[row])
+        lon = (col + 0.5) * 360.0 / width - 180.0
+        near = False
+        for kept in centres:
+            dlon = abs((lon - kept["lon"] + 180.0) % 360.0 - 180.0) * math.cos(math.radians(lat))
+            if math.hypot(dlon, lat - kept["lat"]) < CENTRE_SPACING_DEG:
+                near = True
+                break
+        if near:
+            continue
+        centres.append({"kind": kind, "hpa": round(float(values[row, col]), 1),
+                        "lat": round(lat, 2), "lon": round(lon, 2)})
+        if len(centres) >= MAX_CENTRES:
+            break
+    return centres
+
+
+def _mark_centres(rgb: np.ndarray, year: YearData, step: int, steps: int) -> np.ndarray:
+    """An H over each high and an L over each low, as a weather map marks
+    them, on a frame of any size."""
+    from PIL import Image, ImageDraw, ImageFont
+    image = Image.fromarray(rgb, mode=("RGBA" if rgb.shape[2] == 4 else "RGB"))
+    draw = ImageDraw.Draw(image)
+    height, width = rgb.shape[:2]
+    size = max(9, int(round(width / 48)))
+    try:
+        font = ImageFont.load_default(size=size)
+    except TypeError:
+        font = ImageFont.load_default()
+    for centre in pressure_centres(year, step, steps):
+        x = (centre["lon"] + 180.0) / 360.0 * width
+        y = (90.0 - centre["lat"]) / 180.0 * height
+        ink = (40, 60, 160, 255) if centre["kind"] == "H" else (170, 30, 40, 255)
+        draw.text((x, y), centre["kind"], fill=ink[:len(image.mode)], font=font, anchor="mm",
+                  stroke_width=max(1, size // 6), stroke_fill=(245, 245, 240, 255)[:len(image.mode)])
+    return np.asarray(image)
 
 
 @functools.lru_cache(maxsize=192)
@@ -930,7 +1051,7 @@ def _frame_png_cached(path: str, source_stamp: tuple, layer: str, step: int,
     year = _year_data(path, source_stamp)
     from PIL import Image
     rgb = paint_frame(year, layer, step, steps, ice=ice,
-                      factor=display_factor(year.shape))
+                      factor=display_factor(year.shape), display=True)
     buffer = io.BytesIO()
     Image.fromarray(rgb, mode="RGB").save(buffer, format="PNG",
                                           optimize=False, compress_level=6)
@@ -990,10 +1111,18 @@ def paint_overlay(year: YearData, layer: str, step: int, steps: int,
         colour[edge] = ICE_RGB
         alpha[edge] = ICE_ALPHA
     rgba = np.concatenate([colour, alpha[..., None] * 255.0], axis=2)
+    height, width = year.shape
+    shape = (height * factor, width * factor)
     if factor > 1:
-        height, width = year.shape
-        rgba = _bilinear(rgba.astype(np.float32), (height * factor, width * factor))
-    return np.clip(rgba + 0.5, 0, 255).astype(np.uint8)
+        rgba = _bilinear(rgba.astype(np.float32), shape)
+    if layer == "pressure":
+        lines = isobar_mask(year, step, steps, shape)
+        rgba[lines, :3] = ISOBAR_RGB
+        rgba[lines, 3] = 230.0
+    out = np.clip(rgba + 0.5, 0, 255).astype(np.uint8)
+    if layer == "pressure":
+        out = _mark_centres(out, year, step, steps)
+    return out
 
 
 @functools.lru_cache(maxsize=96)

@@ -153,7 +153,7 @@ def source_frames(spec):
         layer = spec.options["layer"]
         for index in range(spec.frames):
             rgb = paint_frame(year, layer, index, spec.frames, ice=spec.options["ice"],
-                              factor=display_factor(year.shape))
+                              factor=display_factor(year.shape), display=True)
             date = step_date(year, index, spec.frames)
             yield caption(Image.fromarray(rgb), spec.width,
                           f"{LAYERS[layer]['label']} | day {date['day_of_year'] + 1:g} | saved seasonal blend {index + 1}/{spec.frames}")
