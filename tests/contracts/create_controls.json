@@ -371,7 +371,12 @@
       "history-step-later": "MODE:playback",
       "history-tectonic-tempo": "PERSISTENT",
       "history-timeline": "MODE:playback",
-      "history-undo": "MODE:mask"
+      "history-undo": "MODE:mask",
+      "history-view:climate": "MODE:playback",
+      "history-view:elevation": "MODE:playback",
+      "history-view:plates": "MODE:playback",
+      "history-view:rock-age": "MODE:playback",
+      "history-view:shaped-by": "MODE:playback"
     }
   }
 }

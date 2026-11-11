@@ -380,6 +380,8 @@ CREATE_IDENTITY = (
     r'data-(director-map-tool)="([\w-]+)"',
     r'data-(open-tab)="([\w-]+)"',
     r'data-(desktop-open)="([\w-]+)"',
+    # Deep Time's era views (deep-time-viewer.js reads the value it names).
+    r'data-(history-view)="([\w-]+)"',
 )
 
 #: Valueless dispatch attributes: flags, not values.
