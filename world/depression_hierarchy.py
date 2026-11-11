@@ -14,6 +14,7 @@ import math
 
 import numpy as np
 
+from . import flood_kernel
 from .surface_topology import neighbours as surface_neighbours, step_lengths_m
 from .surface_water_boundary import surface_heads
 
@@ -118,6 +119,12 @@ def native_drainage(grid, elevation, land, *, ocean_level_m=0.) -> NativeDrainag
         found = nearest < count
         receiver[cells[found]] = nearest[found]
     seen = ~flat_land
+    # The compiled walk (world/flood_kernel.py) is the loop below.
+    walked = flood_kernel.native_flats(neighbours, height, land_flat, flat_land,
+                                       receiver, flat_distance)
+    if walked is not None:
+        receiver, flat_distance = walked
+        flat_land = np.zeros_like(flat_land)
     for start in np.flatnonzero(flat_land):
         start = int(start)
         if seen[start]:
@@ -186,17 +193,17 @@ def build_hierarchy(grid, elevation, land, *, ocean_level_m=0.) -> DepressionHie
     cell_area = typed_array('d', np.ascontiguousarray(areas, dtype=np.float64).tobytes())
     is_land = land_flat.astype(np.uint8).tobytes()
     active = bytearray((~land_flat).astype(np.uint8).tobytes())
-    union = typed_array('q', range(count))
     tree = typed_array('q', bytes(8 * count))
     component_area = typed_array('d', bytes(8 * count))
     component_moment = typed_array('d', bytes(8 * count))
     owned = typed_array('q', bytes(8 * count))
     records = []; junctions = []
     ocean = np.flatnonzero(~land_flat)
+    # Every cell its own component, and the whole sea one.
+    joined = np.arange(count, dtype=np.int64)
     if ocean.size:
-        first = int(ocean[0])
-        for cell in ocean.tolist():
-            union[cell] = first
+        joined[ocean] = int(ocean[0])
+    union = typed_array('q', joined.tobytes())
 
     def root(cell):
         while union[cell] != cell:
@@ -219,6 +226,19 @@ def build_hierarchy(grid, elevation, land, *, ocean_level_m=0.) -> DepressionHie
 
     indices = np.flatnonzero(land_flat)
     indices = indices[np.argsort(height[indices], kind='stable')]
+    # The compiled sweep (world/flood_kernel.py) is the loop below, from the
+    # same starting state; it hands back the state the loop leaves.
+    swept = flood_kernel.hierarchy_sweep(
+        neighbours, height, areas, land_flat, indices,
+        np.frombuffer(union, dtype=np.int64), np.frombuffer(active, dtype=np.uint8))
+    if swept is not None:
+        records, junction_rows, union_after, tree_after, area_after, owned_after = swept
+        junctions = [SpillJunction(level, contacts) for level, contacts in junction_rows]
+        union = typed_array('q', union_after.tobytes())
+        tree = typed_array('q', tree_after.tobytes())
+        component_area = typed_array('d', area_after.tobytes())
+        owned = typed_array('q', owned_after.tobytes())
+        indices = indices[:0]
     for start in indices.tolist():
         if active[start]:
             continue

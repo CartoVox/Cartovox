@@ -18,6 +18,7 @@ import heapq
 
 import numpy as np
 
+from . import flood_kernel
 from .analysis import label_components
 
 
@@ -119,6 +120,25 @@ def _priority_flood_core(grid, elevation: np.ndarray,
         # A physically invalid all-land planet still receives deterministic
         # drainage toward its global low point instead of hanging forever.
         coast = np.array([int(np.argmin(zf))], dtype=np.int64)
+    if flood_kernel.available() and np.isfinite(zf).all():
+        # The compiled flood (world/flood_kernel.py) is the loop below, and
+        # the coast's way to the sea is the loop's, a column per coast cell:
+        # argmin's first lowest ocean neighbour, in neighbour order.
+        around = neighbours[:, coast]
+        sea = ~landf[around]
+        lowest = np.where(sea, zf[around], np.inf).argmin(axis=0)
+        reaches = sea.any(axis=0)
+        parent[coast[reaches]] = around[lowest[reaches], np.flatnonzero(reaches)]
+        visited[coast] = True
+        swept = flood_kernel.priority_flood(neighbours, zf, visited | ~landf, parent,
+                                            flat_distance, coast)
+        if swept is not None:
+            filled, parent, flat_distance = swept
+            return (filled.reshape(z.shape), parent.reshape(z.shape),
+                    flat_distance.astype(np.int32).reshape(z.shape))
+        parent[:] = -1
+        visited = ~landf.copy()
+
     for cell in coast:
         cell = int(cell)
         visited[cell] = True

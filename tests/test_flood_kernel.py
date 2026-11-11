@@ -1,0 +1,107 @@
+"""The compiled flood sweeps give exactly the Python sweeps' answers."""
+import numpy as np
+import pytest
+
+from world import depression_hierarchy as hierarchy
+from world import flood_kernel
+from world.hydrography import _priority_flood_core
+from world.sphere import Grid
+
+pytestmark = pytest.mark.skipif(not flood_kernel.available(),
+                                reason="the compiled flood sweeps are not built here")
+
+
+def _terrain(seed, w=64, h=32, step=25.0):
+    rng = np.random.default_rng(seed)
+    grid = Grid(w, h, 3000.0)
+    # Smooth hills and hollows, in height steps so plateaus, rims and saddles
+    # tie often; a wide flat crosses NumPy's 128-value pairwise block.
+    z = grid._smooth_cpu(rng.normal(0.0, 1.0, (h, w)), 6) * 3000.0 + 200.0
+    z = np.round(z / step) * step
+    flat = slice(h // 4, max(h // 4 + 1, 3 * h // 4)), slice(w // 6, w // 6 + 30)
+    z[flat] = np.where(z[flat] > 0, 150.0, z[flat])
+    z[0, 3] = -0.0
+    return grid, z
+
+
+def _same(a, b):
+    return a.dtype == b.dtype and a.shape == b.shape and a.tobytes() == b.tobytes()
+
+
+@pytest.mark.parametrize("seed,w,h", [(1, 64, 32), (2, 63, 31), (3, 40, 1), (4, 48, 24)])
+def test_the_priority_flood_is_the_python_one(seed, w, h):
+    grid, z = _terrain(seed, w, h)
+    for land in (z > 0.0, z > -300.0, np.ones(z.shape, dtype=bool)):
+        compiled = _priority_flood_core(grid, z, land)
+        with flood_kernel.python_only():
+            python = _priority_flood_core(grid, z, land)
+        assert all(_same(a, b) for a, b in zip(compiled, python))
+
+
+def test_the_priority_flood_runs_compiled():
+    grid, z = _terrain(5)
+    land = (z > 0.0).ravel()
+    neighbours = np.arange(z.size).reshape(grid.h, grid.w)
+    neighbours = grid.neighbors8(neighbours).reshape(8, -1)
+    swept = flood_kernel.priority_flood(neighbours, z.ravel(), ~land, np.full(z.size, -1),
+                                        np.zeros(z.size, dtype=np.int64), np.flatnonzero(~land)[:1])
+    assert swept is not None
+
+
+def _hierarchy_state(result):
+    rows = [(node.id, node.children, node.parent, node.pit, node.birth_m, node.spill_m,
+             node.spill_from, node.spill_to, node.area_m2, node.capacity_m3, node.junction)
+            for node in result.nodes]
+    return (rows, result.junctions, result.owner.tobytes(), result._cell_order.tobytes(),
+            result._start.tobytes(), result._stop.tobytes())
+
+
+@pytest.mark.parametrize("seed,w,h", [(11, 64, 32), (12, 63, 31), (13, 48, 24), (14, 96, 48)])
+def test_the_depression_hierarchy_is_the_python_one(seed, w, h):
+    grid, z = _terrain(seed, w, h)
+    hollows = 0
+    for land in (z > 0.0, np.ones(z.shape, dtype=bool)):
+        compiled = hierarchy.build_hierarchy(grid, z, land)
+        with flood_kernel.python_only():
+            python = hierarchy.build_hierarchy(grid, z, land)
+        hollows += len(compiled.nodes)
+        assert _hierarchy_state(compiled) == _hierarchy_state(python)
+        # Floats compared by their bits, signed zeros included.
+        for a, b in zip(compiled.nodes, python.nodes):
+            assert repr((a.birth_m, a.spill_m, a.area_m2, a.capacity_m3)) == repr(
+                (b.birth_m, b.spill_m, b.area_m2, b.capacity_m3))
+    assert hollows
+
+
+def test_the_hierarchy_sweep_runs_compiled():
+    grid, z = _terrain(15)
+    land = (z > 0.0).ravel()
+    union = np.arange(z.size)
+    union[~land] = np.flatnonzero(~land)[0]
+    order = np.flatnonzero(land)
+    order = order[np.argsort(z.ravel()[order], kind='stable')]
+    neighbours = hierarchy.surface_neighbours(grid)
+    swept = flood_kernel.hierarchy_sweep(neighbours, z.ravel(), grid.cell_area_km2.ravel() * 1e6,
+                                         land, order, union, ~land)
+    assert swept is not None and swept[0] and swept[1]
+
+
+def test_a_declined_sweep_runs_in_python_from_untouched_state(monkeypatch):
+    """A sweep the kernel declines runs in Python from untouched state."""
+    grid, z = _terrain(16)
+    land = z > 0.0
+    calls = []
+    original = flood_kernel.hierarchy_sweep
+
+    def declined(*args):
+        calls.append(original(*args))
+        return None
+    monkeypatch.setattr(flood_kernel, "hierarchy_sweep", declined)
+    declined_result = hierarchy.build_hierarchy(grid, z, land)
+    monkeypatch.setattr(flood_kernel, "hierarchy_sweep", original)
+    assert calls and calls[0] is not None
+    assert _hierarchy_state(declined_result) == _hierarchy_state(hierarchy.build_hierarchy(grid, z, land))
+
+
+def test_the_library_check_passes():
+    assert flood_kernel.self_check() is None

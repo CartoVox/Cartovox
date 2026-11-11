@@ -1343,3 +1343,629 @@ static double cvx_pairwise_products(const double *f, const double *a, int64_t n)
 CVX_EXPORT double cvx_area_total(const double *field, const double *area, int64_t n) {
     return 0.0 + cvx_pairwise_products(field, area, n);
 }
+
+/* ------------------------------------------------------------------ */
+/* Floods: the land-cell sweeps of the water routing.                 */
+/* ------------------------------------------------------------------ */
+
+/* Several steps of a build visit every land cell once, in Python, in an
+ * order a heap or a height sort decides. The routines below are those loops
+ * line for line, with the Python as the reference and the fallback
+ * (world/flood_kernel.py loads them; tests/test_flood_kernel.py compares
+ * both ways). Every key a heap orders by is unique, so the order cells
+ * leave it is the one Python's heapq gives whatever the heap's layout.
+ * They keep no state between calls and run on the calling thread.
+ * `cvx_flood_version` lets the loader refuse a library built from other
+ * source. */
+
+#define CVX_FLOOD_VERSION 1
+
+CVX_EXPORT int cvx_flood_version(void) {
+    return CVX_FLOOD_VERSION;
+}
+
+/* A min-heap of (level, cell), ordered as Python orders the tuples: by
+ * level, and by cell between equal levels (-0.0 equals 0.0). */
+typedef struct {
+    double level;
+    int64_t cell;
+} cvx_flood_entry;
+
+static int cvx_flood_before(const cvx_flood_entry *a, const cvx_flood_entry *b) {
+    if (a->level < b->level) return 1;
+    if (a->level == b->level) return a->cell < b->cell;
+    return 0;
+}
+
+static void cvx_flood_push(cvx_flood_entry *heap, int64_t *size, double level, int64_t cell) {
+    int64_t at = (*size)++;
+    cvx_flood_entry item;
+    item.level = level;
+    item.cell = cell;
+    while (at > 0) {
+        int64_t parent = (at - 1) / 2;
+        if (!cvx_flood_before(&item, &heap[parent])) break;
+        heap[at] = heap[parent];
+        at = parent;
+    }
+    heap[at] = item;
+}
+
+static cvx_flood_entry cvx_flood_pop(cvx_flood_entry *heap, int64_t *size) {
+    cvx_flood_entry top = heap[0];
+    cvx_flood_entry last = heap[--(*size)];
+    int64_t at = 0, n = *size;
+    for (;;) {
+        int64_t child = 2 * at + 1;
+        if (child >= n) break;
+        if (child + 1 < n && cvx_flood_before(&heap[child + 1], &heap[child])) child += 1;
+        if (!cvx_flood_before(&heap[child], &last)) break;
+        heap[at] = heap[child];
+        at = child;
+    }
+    if (n > 0) heap[at] = last;
+    return top;
+}
+
+/* hydrography._priority_flood_core's flood from the coast. `adjacent` is
+ * `degree` neighbours per cell, cell by cell; `blocked` one byte per cell,
+ * set for the coast and the sea; `raised` the heights on entry, the filled
+ * levels on return; `parents` and `distance` as the Python keeps them. The
+ * seeds are the coast cells and their heights. Returns 0, or 1 when it
+ * cannot allocate its heap (nothing is written then). */
+CVX_EXPORT int cvx_priority_flood(const int64_t *adjacent, int64_t degree,
+                                  const double *heights, int64_t count,
+                                  uint8_t *blocked, double *raised,
+                                  int64_t *parents, int64_t *distance,
+                                  const int64_t *seeds, int64_t seed_count) {
+    cvx_flood_entry *heap;
+    int64_t size = 0, i, k;
+    /* Every cell enters at most once. */
+    heap = (cvx_flood_entry *)malloc((size_t)(count + seed_count + 1) * sizeof(cvx_flood_entry));
+    if (!heap) return 1;
+    for (i = 0; i < seed_count; ++i) {
+        cvx_flood_push(heap, &size, heights[seeds[i]], seeds[i]);
+    }
+    while (size > 0) {
+        cvx_flood_entry here = cvx_flood_pop(heap, &size);
+        const int64_t *around = adjacent + here.cell * degree;
+        for (k = 0; k < degree; ++k) {
+            int64_t neighbour = around[k];
+            double ground, next_level;
+            if (blocked[neighbour]) continue;
+            blocked[neighbour] = 1;
+            ground = heights[neighbour];
+            /* Python's max(ground, level): ground unless level is greater. */
+            next_level = here.level > ground ? here.level : ground;
+            raised[neighbour] = next_level;
+            parents[neighbour] = here.cell;
+            distance[neighbour] = fabs(next_level - here.level) <= 1e-12
+                ? distance[here.cell] + 1 : 0;
+            cvx_flood_push(heap, &size, next_level, neighbour);
+        }
+    }
+    free(heap);
+    return 0;
+}
+
+/* depression_hierarchy.build_hierarchy's sweep: land enters in increasing
+ * height, plateau by plateau; union-find tracks the flooded components and
+ * a merge forest keeps each one's identity before it joins another. The
+ * routine below is the Python sweep step for step: the same plateau walk,
+ * the same contacts and their order, Python's math.fsum (CPython's own
+ * algorithm) and NumPy's pairwise sum where the Python takes them, so
+ * every record and every junction is the Python's. */
+
+/* CPython's math.fsum for finite summands whose partial sums stay finite
+ * (Modules/mathmodule.c). `partials` has room for `count` values. Returns
+ * 0, or 1 when a value or a partial sum is not finite (the caller then
+ * leaves the whole call to the Python, which raises as it always did). */
+static int cvx_fsum(const double *values, int64_t count, double *partials, double *sum) {
+    int64_t n = 0, i, j, k;
+    double x, y, t, hi, yr, lo = 0.0;
+    for (k = 0; k < count; ++k) {
+        x = values[k];
+        if (!isfinite(x)) return 1;
+        for (i = j = 0; j < n; ++j) {
+            y = partials[j];
+            if (fabs(x) < fabs(y)) {
+                t = x;
+                x = y;
+                y = t;
+            }
+            hi = x + y;
+            yr = hi - x;
+            lo = y - yr;
+            if (lo != 0.0) partials[i++] = lo;
+            x = hi;
+        }
+        n = i;
+        if (x != 0.0) {
+            if (!isfinite(x)) return 1;
+            partials[n++] = x;
+        }
+    }
+    hi = 0.0;
+    if (n > 0) {
+        hi = partials[--n];
+        while (n > 0) {
+            x = hi;
+            y = partials[--n];
+            hi = x + y;
+            yr = hi - x;
+            lo = y - yr;
+            if (lo != 0.0) break;
+        }
+        if (n > 0 && ((lo < 0.0 && partials[n - 1] < 0.0) ||
+                      (lo > 0.0 && partials[n - 1] > 0.0))) {
+            y = lo * 2.0;
+            x = hi + y;
+            yr = x - hi;
+            if (y == yr) hi = x;
+        }
+    }
+    *sum = hi;
+    return 0;
+}
+
+/* A growable int64 or double list. */
+typedef struct { int64_t *v; int64_t n, cap; } cvx_ints;
+typedef struct { double *v; int64_t n, cap; } cvx_doubles;
+
+static int cvx_ints_push(cvx_ints *list, int64_t value) {
+    if (list->n == list->cap) {
+        int64_t cap = list->cap ? 2 * list->cap : 256;
+        int64_t *grown = (int64_t *)realloc(list->v, (size_t)cap * sizeof(int64_t));
+        if (!grown) return 1;
+        list->v = grown;
+        list->cap = cap;
+    }
+    list->v[list->n++] = value;
+    return 0;
+}
+
+static int cvx_doubles_push(cvx_doubles *list, double value) {
+    if (list->n == list->cap) {
+        int64_t cap = list->cap ? 2 * list->cap : 256;
+        double *grown = (double *)realloc(list->v, (size_t)cap * sizeof(double));
+        if (!grown) return 1;
+        list->v = grown;
+        list->cap = cap;
+    }
+    list->v[list->n++] = value;
+    return 0;
+}
+
+/* What the sweep found, for world/flood_kernel.py to read and free.
+ * Records are node ids 1..records (index id - 1). A spill or capacity of
+ * None is NaN with its `closed` flag 0. Children and junction contacts are
+ * runs: record r's children are child[child_start[r] .. child_start[r+1]),
+ * junction j's contacts are contact rows [contact_start[j] ..
+ * contact_start[j+1]), each (node, inside cell, plateau cell). */
+typedef struct {
+    int64_t records;
+    int64_t *parent, *pit, *spill_from, *spill_to, *junction, *closed, *child_start;
+    double *birth, *spill, *area, *capacity;
+    int64_t children;
+    int64_t *child;
+    int64_t junctions;
+    double *level;
+    int64_t *contact_start;
+    int64_t contacts;
+    int64_t *contact;  /* 3 per row */
+} cvx_hierarchy_result;
+
+CVX_EXPORT void cvx_hierarchy_free(cvx_hierarchy_result *result) {
+    if (!result) return;
+    free(result->parent);
+    free(result->pit);
+    free(result->spill_from);
+    free(result->spill_to);
+    free(result->junction);
+    free(result->closed);
+    free(result->child_start);
+    free(result->birth);
+    free(result->spill);
+    free(result->area);
+    free(result->capacity);
+    free(result->child);
+    free(result->level);
+    free(result->contact_start);
+    free(result->contact);
+    free(result);
+}
+
+typedef struct {
+    cvx_ints parent, pit, spill_from, spill_to, junction, closed, child_start, child;
+    cvx_doubles birth, spill, area, capacity;
+    cvx_doubles level;
+    cvx_ints contact_start, contact;
+} cvx_forest;
+
+static void cvx_forest_free(cvx_forest *f) {
+    free(f->parent.v);
+    free(f->pit.v);
+    free(f->spill_from.v);
+    free(f->spill_to.v);
+    free(f->junction.v);
+    free(f->closed.v);
+    free(f->child_start.v);
+    free(f->child.v);
+    free(f->birth.v);
+    free(f->spill.v);
+    free(f->area.v);
+    free(f->capacity.v);
+    free(f->level.v);
+    free(f->contact_start.v);
+    free(f->contact.v);
+    memset(f, 0, sizeof(*f));
+}
+
+static int64_t cvx_root(int64_t *union_of, int64_t cell) {
+    while (union_of[cell] != cell) {
+        union_of[cell] = union_of[union_of[cell]];
+        cell = union_of[cell];
+    }
+    return cell;
+}
+
+static int cvx_compare_int64(const void *a, const void *b) {
+    int64_t x = *(const int64_t *)a, y = *(const int64_t *)b;
+    return (x > y) - (x < y);
+}
+
+/* One plateau's contacts: the component each touches, and the least
+ * (inside cell, plateau cell) edge to it. */
+typedef struct {
+    int64_t component;
+    int64_t inside;
+    int64_t cell;
+} cvx_contact;
+
+static int cvx_compare_contact(const void *a, const void *b) {
+    return cvx_compare_int64(&((const cvx_contact *)a)->component,
+                             &((const cvx_contact *)b)->component);
+}
+
+/* The sweep. `order` is the land cells in increasing height (a stable
+ * sort), `union_of` each cell's union parent (the sea already joined to its
+ * first cell), `active` the sea, `owned`, `tree`, `component_area` and
+ * `component_moment` zero; all of them are left as the Python leaves its
+ * own. Returns 0 with *out set, 1 when out of memory, 2 for a value it
+ * leaves to the Python (a non-finite sum, or negative storage, which the
+ * Python raises on); nothing is kept then. */
+CVX_EXPORT int cvx_hierarchy(const int64_t *adjacent, int64_t degree, const double *heights,
+                             const double *cell_area, const uint8_t *is_land, int64_t count,
+                             const int64_t *order, int64_t order_count, uint8_t *active,
+                             int64_t *union_of, int64_t *tree, double *component_area,
+                             double *component_moment, int64_t *owned,
+                             cvx_hierarchy_result **out) {
+    cvx_forest f;
+    int64_t *plateau = NULL, *slot = NULL;
+    cvx_contact *contacts = NULL;
+    double *gathered = NULL, *moments = NULL, *summands = NULL, *partials = NULL;
+    int64_t summand_cap = 0;
+    int64_t s, k;
+    int status = 0;
+    cvx_hierarchy_result *result = NULL;
+    memset(&f, 0, sizeof(f));
+    *out = NULL;
+    plateau = (int64_t *)malloc((size_t)(count + 1) * sizeof(int64_t));
+    slot = (int64_t *)malloc((size_t)(count + 1) * sizeof(int64_t));
+    contacts = (cvx_contact *)malloc((size_t)(count + 1) * sizeof(cvx_contact));
+    gathered = (double *)malloc((size_t)(count + 1) * sizeof(double));
+    moments = (double *)malloc((size_t)(count + 1) * sizeof(double));
+    if (!plateau || !slot || !contacts || !gathered || !moments) {
+        status = 1;
+        goto done;
+    }
+    for (k = 0; k < count; ++k) slot[k] = -1;
+    if (cvx_ints_push(&f.child_start, 0) || cvx_ints_push(&f.contact_start, 0)) {
+        status = 1;
+        goto done;
+    }
+    for (s = 0; s < order_count; ++s) {
+        int64_t start = order[s], size = 1, at, found = 0, c, node_id, child_count = 0;
+        int64_t first_child, drains = 0, representative;
+        double level = heights[start], total_area = 0.0, total_moment = 0.0;
+        if (active[start]) continue;
+        plateau[0] = start;
+        active[start] = 1;
+        for (at = 0; at < size; ++at) {
+            int64_t cell = plateau[at];
+            const int64_t *around = adjacent + cell * degree;
+            for (k = 0; k < degree; ++k) {
+                int64_t near = around[k];
+                if (is_land[near] && heights[near] == level) {
+                    if (!active[near]) {
+                        active[near] = 1;
+                        plateau[size++] = near;
+                    }
+                } else if (active[near]) {
+                    int64_t component = cvx_root(union_of, near);
+                    /* contacts[component] = min((near, cell), contacts.get(...)) */
+                    if (slot[component] < 0) {
+                        slot[component] = found;
+                        contacts[found].component = component;
+                        contacts[found].inside = near;
+                        contacts[found].cell = cell;
+                        found += 1;
+                    } else {
+                        cvx_contact *held = &contacts[slot[component]];
+                        if (near < held->inside || (near == held->inside && cell < held->cell)) {
+                            held->inside = near;
+                            held->cell = cell;
+                        }
+                    }
+                }
+            }
+        }
+        for (c = 0; c < found; ++c) slot[contacts[c].component] = -1;
+        /* components = sorted(contacts): distinct, so by component alone. */
+        qsort(contacts, (size_t)found, sizeof(cvx_contact), cvx_compare_contact);
+        /* children = tuple(sorted(tree[c] for c in components if tree[c])) */
+        first_child = f.child.n;
+        for (c = 0; c < found; ++c) {
+            int64_t node = tree[contacts[c].component];
+            if (node) {
+                if (cvx_ints_push(&f.child, node)) { status = 1; goto done; }
+                child_count += 1;
+            } else {
+                drains = 1;
+            }
+        }
+        qsort(f.child.v + first_child, (size_t)child_count, sizeof(int64_t), cvx_compare_int64);
+        if (drains) {
+            node_id = 0;
+            f.child.n = first_child;
+        } else if (child_count == 1) {
+            node_id = f.child.v[first_child];
+            f.child.n = first_child;
+        } else {
+            int64_t pit;
+            node_id = f.parent.n + 1;
+            if (child_count) {
+                /* min(children's pits, key=(height, cell)) */
+                pit = f.pit.v[f.child.v[first_child] - 1];
+                for (c = first_child + 1; c < f.child.n; ++c) {
+                    int64_t other = f.pit.v[f.child.v[c] - 1];
+                    if (heights[other] < heights[pit] || (heights[other] == heights[pit] && other < pit)) pit = other;
+                }
+            } else {
+                pit = plateau[0];
+                for (at = 1; at < size; ++at) if (plateau[at] < pit) pit = plateau[at];
+            }
+            if (cvx_ints_push(&f.parent, -1) || cvx_ints_push(&f.pit, pit)
+                    || cvx_doubles_push(&f.birth, level) || cvx_doubles_push(&f.spill, NAN)
+                    || cvx_ints_push(&f.spill_from, -1) || cvx_ints_push(&f.spill_to, -1)
+                    || cvx_doubles_push(&f.area, 0.0) || cvx_doubles_push(&f.capacity, NAN)
+                    || cvx_ints_push(&f.junction, -1) || cvx_ints_push(&f.closed, 0)
+                    || cvx_ints_push(&f.child_start, f.child.n)) {
+                status = 1;
+                goto done;
+            }
+        }
+        if (drains || child_count > 1) {
+            int64_t junction = f.level.n;
+            if (cvx_doubles_push(&f.level, level)) { status = 1; goto done; }
+            for (c = 0; c < found; ++c) {
+                if (cvx_ints_push(&f.contact, tree[contacts[c].component])
+                        || cvx_ints_push(&f.contact, contacts[c].inside)
+                        || cvx_ints_push(&f.contact, contacts[c].cell)) {
+                    status = 1;
+                    goto done;
+                }
+            }
+            if (cvx_ints_push(&f.contact_start, f.contact.n / 3)) { status = 1; goto done; }
+            for (c = 0; c < found; ++c) {
+                int64_t component = contacts[c].component, closing = tree[component], r;
+                double rise, capacity, pair[2], scratch[2];
+                if (!closing) continue;
+                r = closing - 1;
+                /* close(): fsum(((level - birth) * area, -moment)) */
+                rise = (level - f.birth.v[r]) * component_area[component];
+                pair[0] = rise;
+                pair[1] = -component_moment[component];
+                if (cvx_fsum(pair, 2, scratch, &capacity)) { status = 2; goto done; }
+                if (capacity < -1e-10 * (fabs(rise) > 1.0 ? fabs(rise) : 1.0)) { status = 2; goto done; }
+                f.parent.v[r] = node_id;
+                f.spill.v[r] = level;
+                f.spill_from.v[r] = contacts[c].inside;
+                f.spill_to.v[r] = contacts[c].cell;
+                f.area.v[r] = component_area[component];
+                f.capacity.v[r] = capacity > 0.0 ? capacity : 0.0;
+                f.junction.v[r] = junction;
+                f.closed.v[r] = 1;
+            }
+        }
+        /* The representative: the sea's, else the largest (the first of
+         * equal ones), else the plateau's first cell. */
+        if (drains) {
+            representative = start;
+            for (c = 0; c < found; ++c) {
+                if (tree[contacts[c].component] == 0) {
+                    representative = contacts[c].component;
+                    break;
+                }
+            }
+        } else if (found) {
+            representative = contacts[0].component;
+            for (c = 1; c < found; ++c) {
+                if (component_area[contacts[c].component] > component_area[representative]) {
+                    representative = contacts[c].component;
+                }
+            }
+        } else {
+            representative = start;
+        }
+        if (node_id) {
+            double birth = f.birth.v[node_id - 1], own_area, own_moment, sum;
+            if (size == 1) {
+                /* A NumPy sum of one value adds it to zero. */
+                own_area = 0.0 + cell_area[start];
+                own_moment = 0.0 + cell_area[start] * (heights[start] - birth);
+            } else {
+                for (at = 0; at < size; ++at) {
+                    gathered[at] = cell_area[plateau[at]];
+                    moments[at] = cell_area[plateau[at]] * (heights[plateau[at]] - birth);
+                }
+                own_area = cvx_numpy_sum(gathered, size);
+                own_moment = cvx_numpy_sum(moments, size);
+            }
+            if (found + 1 > summand_cap) {
+                double *grown;
+                summand_cap = 2 * (found + 1);
+                grown = (double *)realloc(summands, (size_t)summand_cap * sizeof(double));
+                if (!grown) { status = 1; goto done; }
+                summands = grown;
+                grown = (double *)realloc(partials, (size_t)summand_cap * sizeof(double));
+                if (!grown) { status = 1; goto done; }
+                partials = grown;
+            }
+            summands[0] = own_area;
+            for (c = 0; c < found; ++c) summands[c + 1] = component_area[contacts[c].component];
+            if (cvx_fsum(summands, found + 1, partials, &sum)) { status = 2; goto done; }
+            total_area = sum;
+            summands[0] = own_moment;
+            for (c = 0; c < found; ++c) {
+                int64_t component = contacts[c].component;
+                summands[c + 1] = component_moment[component]
+                    + (f.birth.v[tree[component] - 1] - birth) * component_area[component];
+            }
+            if (cvx_fsum(summands, found + 1, partials, &sum)) { status = 2; goto done; }
+            total_moment = sum;
+        }
+        for (c = 0; c < found; ++c) union_of[contacts[c].component] = representative;
+        for (at = 0; at < size; ++at) {
+            union_of[plateau[at]] = representative;
+            owned[plateau[at]] = node_id;
+        }
+        tree[representative] = node_id;
+        component_area[representative] = total_area;
+        component_moment[representative] = total_moment;
+    }
+    result = (cvx_hierarchy_result *)calloc(1, sizeof(cvx_hierarchy_result));
+    if (!result) { status = 1; goto done; }
+    result->records = f.parent.n;
+    result->parent = f.parent.v;
+    result->pit = f.pit.v;
+    result->spill_from = f.spill_from.v;
+    result->spill_to = f.spill_to.v;
+    result->junction = f.junction.v;
+    result->closed = f.closed.v;
+    result->child_start = f.child_start.v;
+    result->birth = f.birth.v;
+    result->spill = f.spill.v;
+    result->area = f.area.v;
+    result->capacity = f.capacity.v;
+    result->children = f.child.n;
+    result->child = f.child.v;
+    result->junctions = f.level.n;
+    result->level = f.level.v;
+    result->contact_start = f.contact_start.v;
+    result->contacts = f.contact.n / 3;
+    result->contact = f.contact.v;
+    memset(&f, 0, sizeof(f));
+    *out = result;
+done:
+    cvx_forest_free(&f);
+    free(plateau);
+    free(slot);
+    free(contacts);
+    free(gathered);
+    free(moments);
+    free(summands);
+    free(partials);
+    return status;
+}
+
+/* depression_hierarchy.native_drainage's walk across true flats: each
+ * plateau of equal-height land is gathered from its first cell, its exits
+ * (cells that already descend, then equal-height sea neighbours) found, and
+ * the plateau routed outward from them breadth first, as the Python does it.
+ * `seen` is one byte per cell, set for every cell that is not a flat land
+ * cell; `receiver` and `distance` are updated in place. Returns 0, or 1
+ * when out of memory (nothing is guaranteed written then; the caller
+ * starts the Python walk from its own copies). */
+CVX_EXPORT int cvx_native_flats(const int64_t *adjacent, int64_t degree, const double *height,
+                                const uint8_t *land, const uint8_t *flat_land, uint8_t *seen,
+                                int64_t *receiver, int64_t *distance, int64_t count) {
+    int64_t *plateau = (int64_t *)malloc((size_t)(count + 1) * sizeof(int64_t));
+    int64_t *queue = (int64_t *)malloc((size_t)(count + 1) * sizeof(int64_t));
+    int64_t *stamp = (int64_t *)malloc((size_t)(count + 1) * sizeof(int64_t));
+    int64_t start, k, mark = 0;
+    if (!plateau || !queue || !stamp) {
+        free(plateau);
+        free(queue);
+        free(stamp);
+        return 1;
+    }
+    for (k = 0; k < count; ++k) stamp[k] = -1;
+    for (start = 0; start < count; ++start) {
+        int64_t size = 1, at, exits = 0, length, cell;
+        double level;
+        if (!flat_land[start] || seen[start]) continue;
+        level = height[start];
+        plateau[0] = start;
+        seen[start] = 1;
+        for (at = 0; at < size; ++at) {
+            const int64_t *around = adjacent + plateau[at] * degree;
+            for (k = 0; k < degree; ++k) {
+                int64_t near = around[k];
+                if (!seen[near] && height[near] == level) {
+                    seen[near] = 1;
+                    plateau[size++] = near;
+                }
+            }
+        }
+        /* exits: the cells that already descend, then the cells with an
+         * equal-height sea neighbour (the lowest index of them); sorted. */
+        for (at = 0; at < size; ++at) {
+            if (receiver[plateau[at]] >= 0) queue[exits++] = plateau[at];
+        }
+        for (at = 0; at < size; ++at) {
+            int64_t lowest = -1;
+            const int64_t *around;
+            cell = plateau[at];
+            if (receiver[cell] >= 0) continue;
+            around = adjacent + cell * degree;
+            for (k = 0; k < degree; ++k) {
+                int64_t near = around[k];
+                if (!land[near] && height[near] == height[cell] && (lowest < 0 || near < lowest)) lowest = near;
+            }
+            if (lowest >= 0) {
+                receiver[cell] = lowest;
+                queue[exits++] = cell;
+            }
+        }
+        if (exits) {
+            qsort(queue, (size_t)exits, sizeof(int64_t), cvx_compare_int64);
+        } else {
+            queue[0] = plateau[0];
+            for (at = 1; at < size; ++at) if (plateau[at] < queue[0]) queue[0] = plateau[at];
+            exits = 1;
+        }
+        mark += 1;
+        for (at = 0; at < exits; ++at) stamp[queue[at]] = mark;
+        length = exits;
+        for (at = 0; at < length; ++at) {
+            const int64_t *around;
+            cell = queue[at];
+            around = adjacent + cell * degree;
+            for (k = 0; k < degree; ++k) {
+                int64_t near = around[k];
+                if (land[near] && height[near] == level && stamp[near] != mark) {
+                    stamp[near] = mark;
+                    queue[length++] = near;
+                    receiver[near] = cell;
+                    distance[near] = distance[cell] + 1;
+                }
+            }
+        }
+    }
+    free(plateau);
+    free(queue);
+    free(stamp);
+    return 0;
+}
+

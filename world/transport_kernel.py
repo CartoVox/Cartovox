@@ -323,11 +323,13 @@ def self_check() -> dict[str, Any]:
     rivers = river_kernel.self_check()
     if rivers is not None:
         return {"ok": False, "path": _path, "reason": rivers}
-    # And the sphere's noise and smoothing (world/grid_kernel.py).
-    from . import grid_kernel
-    reason = grid_kernel.self_check()
-    if reason is not None:
-        return {"ok": False, "path": _path, "reason": reason}
+    # And the water routing's floods and the sphere's noise
+    # (world/flood_kernel.py, world/grid_kernel.py).
+    from . import flood_kernel, grid_kernel
+    for check in (flood_kernel.self_check, grid_kernel.self_check):
+        reason = check()
+        if reason is not None:
+            return {"ok": False, "path": _path, "reason": reason}
     return {"ok": True, "path": _path, "reason": "loaded", "threads": CHECK_THREADS}
 
 

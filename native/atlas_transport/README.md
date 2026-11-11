@@ -177,12 +177,20 @@ match. `tests/test_river_kernel.py` compares them on random terrain and courses
 calling thread and keep no state between calls. On Linux the compile links
 `-lm` for `nextafter`.
 
-## Noise and smoothing (Delta V16, November 2026)
+## Floods, noise and smoothing (Delta V16, November 2026)
 
-One more loader reads the same library, with its own version number
-(`cvx_grid_version`) so a library built from older source keeps everything
-else working and the new work runs in NumPy:
+Two more loaders read the same library, each with its own version number
+(`cvx_flood_version`, `cvx_grid_version`) so a library built from older
+source keeps everything else working and the new work runs in Python or NumPy:
 
+- `world/flood_kernel.py` carries the water routing's land-cell sweeps:
+  `cvx_priority_flood` (`hydrography._priority_flood_core`'s heap flood from
+  the coast), `cvx_hierarchy` / `cvx_hierarchy_free` (the union-find sweep of
+  `depression_hierarchy.build_hierarchy`, with CPython's `math.fsum` and
+  NumPy's pairwise sum where the Python takes them) and `cvx_native_flats`
+  (`native_drainage`'s walk across equal-height plateaus). Every heap key is
+  unique, so the order cells leave the heap is heapq's whatever its layout.
+  `ATLAS_FLOOD_KERNEL=0` forces the Python.
 - `world/grid_kernel.py` carries the sphere grid's whole-plane work:
   `cvx_noise_threads` (`Noise3D._sample` and the octave sums of `fbm` and
   `ridged`, with the octave constants worked out by the Python),
@@ -197,14 +205,14 @@ else working and the new work runs in NumPy:
   runs of many lengths once per process and leaves the sums to NumPy if they
   ever differ.
 
-Each routine is its NumPy expression term by term in the same order
+Each routine is its Python or NumPy expression term by term in the same order
 (no FMA, see the build flags), and the inputs it would read differently
 (non-finite values, coordinates past int32, other dtypes) are left to the
 reference path. Every saved field and file of a Quick and a Full world is
 byte-identical with and without them (docs/PERFORMANCE.md, "Delta V16 kernels").
-`transport_kernel.self_check()` runs its check, and `tests/test_grid_kernel.py`
-compares them on odd widths, one-row grids, signed zeros and the threaded
-split.
+`transport_kernel.self_check()` runs both modules' checks, and
+`tests/test_flood_kernel.py` and `tests/test_grid_kernel.py` compare them on
+random terrain, odd widths, one-row grids, signed zeros and the threaded split.
 
 ## Build
 

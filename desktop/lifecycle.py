@@ -321,7 +321,8 @@ def run_server_worker(port: Optional[int] = None, host: str = "127.0.0.1",
     logger.info("Moisture transport kernel: %s", transport_kernel.summary())
     from world import river_kernel
     logger.info("River-course walks: %s", river_kernel.summary())
-    from world import grid_kernel
+    from world import flood_kernel, grid_kernel
+    logger.info("Flood sweeps: %s", flood_kernel.summary())
     logger.info("Noise and smoothing: %s", grid_kernel.summary())
     factory = server_factory or _default_server_factory
     server, actual_port = factory(int(port), host)
