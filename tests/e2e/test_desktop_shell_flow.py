@@ -9,10 +9,13 @@ place of the app.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from playwright.sync_api import expect
 
 pytestmark = [pytest.mark.e2e, pytest.mark.viewports("desktop", reason="the desktop app's own window")]
+
 
 def test_the_desktop_shell_menu_recovery_and_drop(atlas_page):
     page = atlas_page.page
@@ -79,3 +82,41 @@ def test_the_desktop_shell_menu_recovery_and_drop(atlas_page):
     # chooser would have attached it.
     page.locator("#tab-explorer.active").wait_for(state="visible")
     assert inspected.value.ok
+
+
+def test_a_double_clicked_project_is_imported_and_opened(atlas_page, tmp_path, monkeypatch):
+    """The system or a second launch hands the shell a .cartovox file; the
+    page imports it by the shell's token, as a chosen backup would be."""
+    from desktop.shell import OPENED_FILES_DIR_ENV, OpenedFiles
+    from world.project_backup import export_project_backup
+
+    page = atlas_page.page
+    page.wait_for_function("performance.getEntriesByName('cartovox.library.paint').length === 1")
+    archive = Path(export_project_backup(str(atlas_page.server.world_dir),
+                                         output_path=str(tmp_path / "Fixture.cartovox")))
+    entry = OpenedFiles(tmp_path / "state").add(archive)
+    monkeypatch.setenv(OPENED_FILES_DIR_ENV, str(tmp_path / "state" / "opened"))
+    with page.expect_response(lambda response: response.request.method == "POST"
+                              and response.url.endswith("/api/project-backup/import-opened"),
+                              timeout=60_000) as imported:
+        page.evaluate("""entry => {
+          localStorage.setItem('cartovox.desktopWelcomeVersion', '9.9.9');
+          window.pywebview = {api: {
+            get_app_info: async () => ({ok: true, name: 'CartoVox', version: '9.9.9', packaged: true}),
+            menu_labels: async () => ({ok: true, menu: false, labels: []}),
+            sync_shell: async () => ({ok: true}),
+            take_opened_files: async () => {
+              const files = window.openedOnce ? [] : [entry];
+              window.openedOnce = true;
+              return {ok: true, files};
+            },
+            take_recovery: async () => ({ok: true, recovery: null}),
+          }};
+          dispatchEvent(new Event('pywebviewready'));
+        }""", entry)
+    assert imported.value.status == 201
+    world_id = imported.value.json()["world_id"]
+    page.wait_for_function("id => globalThis.AtlasHelpers?.appState?.()?.activeWorldId === id",
+                           arg=world_id, timeout=60_000)
+    # The token is spent: the same file is not imported twice.
+    assert not (tmp_path / "state" / "opened" / f"{entry['token']}.json").exists()
