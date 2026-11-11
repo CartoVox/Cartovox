@@ -77,7 +77,7 @@ function combSubdivide(block,params,rng){
 }
 
 /* Plot depth off the street, by ward: how far a house and its yard run back. */
-const PLOT_DEPTH={townhouse:17,craft:21,docks:23,residential:23,slum:13};
+const PLOT_DEPTH={townhouse:17,craft:21,docks:23,residential:23,slum:13,smithy:22,shambles:16,tannery:28};
 
 /**
  * Perimeter (burgage) subdivision: plots on EVERY street side of the block, each running

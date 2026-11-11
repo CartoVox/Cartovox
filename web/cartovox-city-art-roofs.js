@@ -32,6 +32,7 @@ const WARD_WEIGHTS={
  residential:[.55,.15,.18,.12],craft:[.55,.12,.18,.15],docks:[.5,.3,.05,.15],warehouse:[.5,.35,0,.15],market:[.6,.2,.05,.15],
  townhouse:[.4,.55,0,.05],gentry:[.3,.65,0,.05],manor:[.3,.65,0,.05],civic:[.3,.7,0,0],university:[.35,.65,0,0],
  temple:[.3,.7,0,0],barracks:[.5,.5,0,0],industry:[.6,.3,0,.1],
+ tannery:[.45,.05,.3,.2],smithy:[.6,.25,0,.15],shambles:[.6,.15,.1,.15],guild:[.3,.7,0,0],
 };
 
 function pickWeighted(weights,u){

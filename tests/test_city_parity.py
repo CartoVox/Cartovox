@@ -36,7 +36,8 @@ out({kinds,buildings:d1.counts.buildings,unique:ids.size===features.length,
  limited:(()=>{try{sheet.cityFeatures(town,box,{limit:10});return false;}catch(e){return !!e.tooMuch;}})()});
 """)
     kinds = result['kinds']
-    assert kinds['house'] + kinds.get('temple', 0) == result['buildings']
+    # A town's guild hall and its tanyards' works read as a hall and a forge (Delta V16).
+    assert sum(kinds.get(k, 0) for k in ('house', 'temple', 'hall', 'forge')) == result['buildings']
     assert kinds['road'] > 50 and kinds['water'] >= 1 and kinds['field'] >= 1
     assert result['unique'] and result['hasFirst'] and result['limited']
     # The scene's source is the settlement maker's interchange, its SVG well formed.

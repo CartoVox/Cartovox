@@ -13,7 +13,7 @@ import {measureEm} from './cartovox-city-labels.js';
 /** Map-key entries in the order a key lists them. */
 export const LEGEND_ORDER=['arterials','streets','buildings','roof:tile','roof:slate','roof:thatch','roof:shingle','roof:lead','roof:copper','roof:plaster','roof:canvas',
  'landmark','walls','gates','watergates','bridges','quays','water','trees','fields','contours','cliffs',
- 'ward:market','ward:temple','ward:civic','ward:gentry','ward:manor','ward:townhouse','ward:craft','ward:docks','ward:warehouse','ward:industry','ward:university','ward:slum','ward:green','ward:park','ward:garden','ward:cemetery'];
+ 'ward:market','ward:temple','ward:civic','ward:gentry','ward:manor','ward:townhouse','ward:craft','ward:guild','ward:smithy','ward:tannery','ward:shambles','ward:docks','ward:warehouse','ward:industry','ward:university','ward:slum','ward:green','ward:park','ward:garden','ward:cemetery'];
 
 /** The legend keys used by a list of operations, in key order. */
 export function legendKeys(ops){

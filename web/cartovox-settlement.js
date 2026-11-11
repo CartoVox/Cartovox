@@ -858,7 +858,8 @@ export function generate(input,options={}){
   const lotOf=new Map(town.lots.map(x=>[x.id,x]));
   // Lots do not overlap by construction, so there is no rejection sampling here. The
   // old loop ran up to 240,000 candidates against an unindexed occupancy test.
-  const wardAsset={craft:'workshop',townhouse:'townhouse',gentry:'courtyard',manor:'courtyard',temple:'temple',docks:'longhouse',slum:'cottage',toft:'longhouse',residential:'cottage'};
+  const wardAsset={craft:'workshop',townhouse:'townhouse',gentry:'courtyard',manor:'courtyard',temple:'temple',docks:'longhouse',slum:'cottage',toft:'longhouse',residential:'cottage',
+   tannery:'longhouse',smithy:'workshop',shambles:'workshop',guild:'courtyard'};
   // The plan's houses were laid out without knowing where the landmarks and water
   // sources went, so they are what gives way. This runs before any house is reserved:
   // houses in a row can share a wall and would otherwise block their own neighbours.

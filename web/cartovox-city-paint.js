@@ -43,7 +43,7 @@ export const LAYERS=ART_LAYERS;
 export const STYLES=ART_STYLES;
 export const STYLE_IDS=ART_STYLE_IDS;
 
-const BLOCK_TEXTURE={market:'flags',temple:'flags',civic:'flags',university:'flags',docks:'flags',warehouse:'flags',green:'grass',park:'grass',cemetery:'grass',garden:'garden',slum:'dirt',toft:'dirt',farm:'dirt'};
+const BLOCK_TEXTURE={guild:'flags',smithy:'dirt',tannery:'dirt',market:'flags',temple:'flags',civic:'flags',university:'flags',docks:'flags',warehouse:'flags',green:'grass',park:'grass',cemetery:'grass',garden:'garden',slum:'dirt',toft:'dirt',farm:'dirt'};
 const PAVED=new Set(['royal','main','town']);
 
 function enumCode(chunk,key,value){return chunk.enums[key].indexOf(value);}

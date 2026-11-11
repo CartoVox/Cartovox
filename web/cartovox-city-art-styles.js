@@ -94,6 +94,9 @@ const WARDS=(land,road,roof,paper,ink,water)=>({
  temple:mix(paper,roof,.14),docks:mix(road,water,.22),slum:mix(land,ink,.12),toft:mix(land,'#a7b07a',.3),
  industry:mix(land,ink,.2),university:mix(paper,'#8c7a5a',.2),park:mix(land,'#7f9e55',.45),cemetery:mix(land,'#6f8a5a',.35),
  farm:mix(land,'#b9b46c',.3),suburb:mix(land,paper,.15),civic:mix(paper,roof,.2),barracks:mix(land,ink,.16),warehouse:mix(road,roof,.2),
+ // The trades' quarters: tanyards brown, smithies sooty, the shambles a little red, the
+ // guild halls a warm gilt among the market's paving.
+ tannery:mix(land,'#7a5434',.24),smithy:mix(land,ink,.24),shambles:mix(land,'#a3473a',.2),guild:mix(paper,'#b48a3c',.24),
 });
 
 const HAND={
@@ -129,7 +132,8 @@ const HAND={
  'atlas-colour':base('atlas-colour','Atlas colour',{family:'atlas',paper:'#f3eee2',land:'#e7e2d1',countryside:'#e3e4cf',water:'#a9c8d6',waterDeep:'#93b9cb',road:'#fbf8f0',roadEdge:'#b7ab93',roof:'#c99a83',ink:'#4a4038',
   block:'#e2d6c4',mass:'#cfa892',shadow:'rgba(70,55,45,.16)',
   wards:{residential:'#e9d3c3',market:'#efe2bf',green:'#cfdcb6',garden:'#d5ddb8',craft:'#e6cdbb',townhouse:'#e3c3b6',gentry:'#e2d1e0',manor:'#dacbe0',temple:'#e9dcc0',docks:'#c9d7dc',slum:'#dcc9ad',toft:'#dfe0c0',
-   industry:'#d2c9c2',university:'#dad3e6',park:'#c9dbb2',cemetery:'#c7d3bb',farm:'#e1dfbd',suburb:'#ebdfcf',civic:'#ecd9bf',barracks:'#d8cfc4',warehouse:'#dcd2c0'},
+   industry:'#d2c9c2',university:'#dad3e6',park:'#c9dbb2',cemetery:'#c7d3bb',farm:'#e1dfbd',suburb:'#ebdfcf',civic:'#ecd9bf',barracks:'#d8cfc4',warehouse:'#dcd2c0',
+   tannery:'#d8c1a2',smithy:'#cbc3bf',shambles:'#e6bfb5',guild:'#efd9a6'},
   materials:{tile:'#c98f73',slate:'#9399a3',thatch:'#cfb784',shingle:'#a98e78',lead:'#9fa6ad',copper:'#8fb7aa',plaster:'#e6d7bd',canvas:'#d8a77f'},
   fields:['#e9e2bd','#e2e0b8','#d8e0b8','#e8dcc0','#d4dfb4'],reliefStrength:.75,contourAlpha:.25,textures:{paper:'none',roofs:false},buildings:'tint',
   type:typography(SERIF,'#3e352e','#f3eee2',{caps:true})}),
@@ -137,7 +141,8 @@ const HAND={
   road:'#ffffff',roadEdge:'#8a8f94',roof:'#d9d9d3',ink:'#2b3036',block:'#ecece4',mass:'#c9cac4',lot:'#f0f0ea',shadow:'rgba(0,0,0,0)',
   green:'#e3eedb',tree:'#cfe1c2',treeDark:'#6f8f62',hedge:'#8fae82',bank:'#e9efe4',wall:'#bcbcb4',stone:'#d0d0c8',
   wards:{residential:'#eeeee7',market:'#f5f1e2',green:'#e3eedb',garden:'#e8f0dc',craft:'#eeeae1',townhouse:'#ecebe4',gentry:'#efecf2',manor:'#eeebf2',temple:'#f2eee2',docks:'#e6eef1',slum:'#ece8de',toft:'#eef0e2',
-   industry:'#e7e5e1',university:'#ebe9f1',park:'#e1edd7',cemetery:'#e2ead9',farm:'#f0f0df',suburb:'#f1f0ea',civic:'#f3eee0',barracks:'#e9e7e2',warehouse:'#ebe8e1'},
+   industry:'#e7e5e1',university:'#ebe9f1',park:'#e1edd7',cemetery:'#e2ead9',farm:'#f0f0df',suburb:'#f1f0ea',civic:'#f3eee0',barracks:'#e9e7e2',warehouse:'#ebe8e1',
+   tannery:'#ece5d9',smithy:'#e5e3e1',shambles:'#f1e4e0',guild:'#f5eed8'},
   materials:{tile:'#dcd6cf',slate:'#d3d5d8',thatch:'#e0dccd',shingle:'#d9d4cc',lead:'#d5d8db',copper:'#d3ddd8',plaster:'#e3e0d8',canvas:'#e0dbd0'},
   fields:['#f3f2e6','#eff1e3','#edf1e4','#f2efe4','#ebf0e1'],reliefShadow:'#5b6470',reliefStrength:.55,contour:'#b07a45',contourAlpha:.8,contours:'always',
   textures:{ground:false,roofs:false,water:'none',paper:'grid'},buildings:'outline',

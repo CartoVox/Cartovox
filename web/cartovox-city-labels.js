@@ -47,7 +47,8 @@ const SAINTS=['Aldric','Brede','Cuthwin','Dunstan','Edda','Fenna','Gareth','Hild
 const SUFFIX={royal:['Way','Road','Gate'],main:['Street','Street','Road'],town:['Street','Row','Hill'],local:['Lane','Lane','Alley','Close','Yard','Walk'],trail:['Track','Path']};
 
 /* A quarter's placeholder: a stem and a word for its kind ("Bell Market", "Ash Hill"). */
-const QUARTER_WORD={market:'Market',temple:'Close',docks:'Docks',gentry:'Hill',manor:'Park',craft:'Quarter',townhouse:'Row',slum:'Rookery',toft:'Tofts',industry:'Works',university:'College',civic:'Court',barracks:'Barracks',warehouse:'Wharf',park:'Park',cemetery:'Acre',green:'Green',garden:'Gardens'};
+const QUARTER_WORD={market:'Market',temple:'Close',docks:'Docks',gentry:'Hill',manor:'Park',craft:'Quarter',townhouse:'Row',slum:'Rookery',toft:'Tofts',industry:'Works',university:'College',civic:'Court',barracks:'Barracks',warehouse:'Wharf',park:'Park',cemetery:'Acre',green:'Green',garden:'Gardens',
+ tannery:'Tanyards',smithy:'Forge',shambles:'Shambles',guild:'Hall'};
 /* A district's word by its type: "Bell Hill" for gentry, "Salt Wharf" by the water. */
 const DISTRICT_WORDS={'old-town':['Cross','Market','Old Town','Minster'],market:['Market','Cross'],residential:['Ward','Side','End','Quarter','Row'],
  town:['Ward','Quarter'],docks:['Docks','Quay','Strand'],warehouse:['Wharf','Stores'],industry:['Works','Foundry','Yards'],slums:['Rookery','Bottoms','Warren'],

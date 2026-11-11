@@ -97,7 +97,11 @@ function attempt(archetype,radius,seed,context){
  // Dangling fixed streets have no face boundary; reserve their full width as well.
  const blocks=context.lockedStreets.length?built.blocks.filter(b=>avoidsLockedStreets(b.ring,context.lockedStreets)):built.blocks;
  const shorePoints=(fitted?.shore||[]).flat();
- assignWards(blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts,temple:context.temple});
+ // Which way the river runs (its course is laid downstream), for the trades that use it.
+ const course=(site?.bodies||[]).find(body=>body.kind==='river'&&body.centre?.length>=2)?.centre;
+ const run=course?[course.at(-1).p[0]-course[0].p[0],course.at(-1).p[1]-course[0].p[1]]:null,runLength=run?Det.hypot(run[0],run[1]):0;
+ assignWards(blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts,temple:context.temple,
+  flow:runLength>1?[run[0]/runLength,run[1]/runLength]:null});
  const wards=context.wards;
  // How built-up the middle of the town is: a village keeps its gardens, a town's core is
  // built up in continuous rows, a city's more so (cartovox-settlement-lots.js).

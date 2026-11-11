@@ -150,3 +150,49 @@ for(const seed of [7,1])rows.push((await city.generateCity({version:1,recipe:rec
 out(rows);
 """)
     assert all(placed >= 255 for placed in result), result
+
+
+def test_a_citys_trades_keep_their_own_quarters():
+    """Tanners and dyers on the river's bank downstream, smiths and wheelwrights by the
+    gates, the butchers' shambles away from the market square, the guild halls by it (Delta
+    V16); the same seed places them the same, and a whole town keeps them too."""
+    result = run("""
+const TRADES=['tannery','smithy','shambles','guild'];
+async function trades(population,seed){
+ const recipe=recipeFor(population,{seed,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}});
+ const made=await city.generateCity({version:1,recipe});
+ const flow=[Math.sin(Math.PI/6),-Math.cos(Math.PI/6)],out={all:[]};
+ for(const [,bytes] of made.chunks){
+  const c=doc.decodeChunk(bytes),e=c.enums['blocks.ward'];
+  if(!e)continue;
+  for(let i=0;i<c.blocks.count;i++){
+   let x=0,y=0,n=0;
+   for(let v=c.blocks.offsets[i];v<c.blocks.offsets[i+1];v++){x+=c.blocks.coords[2*v]+c.origin[0];y+=c.blocks.coords[2*v+1]+c.origin[1];n++;}
+   const p=[x/n,y/n],w=e[c.blocks.ward[i]];
+   out.all.push(p[0]*flow[0]+p[1]*flow[1]);
+   if(TRADES.includes(w))(out[w]||(out[w]=[])).push(p);
+  }
+ }
+ const walls=made.header.plan.walls||[],gates=walls.flatMap(w=>(w.gates||[]).map(g=>g.point||g));
+ const country=(made.header.plan.arterials?.edges||[]).filter(l=>l.kind==='country').map(l=>l.points[0]);
+ const near=(p,list)=>Math.min(...list.map(q=>Math.hypot(p[0]-q[0],p[1]-q[1])));
+ return {count:Object.fromEntries(TRADES.map(t=>[t,(out[t]||[]).length])),
+  downstream:(out.tannery||[]).map(p=>(p[0]*flow[0]+p[1]*flow[1])/Math.max(...out.all)),
+  smithyGate:(out.smithy||[]).map(p=>near(p,[...gates,...country])),
+  guildMarket:(out.guild||[]).map(p=>Math.hypot(p[0],p[1])),
+  shamblesMarket:(out.shambles||[]).map(p=>Math.hypot(p[0],p[1])),
+  sha:made.header.plan.districts.map(d=>d.sha256).join()};
+}
+const city40=await trades(40000,42),again=await trades(40000,42),town=await trades(4000,7);
+out({city40,same:city40.sha===again.sha,town});
+""")
+    city40, town = result['city40'], result['town']
+    assert result['same']
+    assert all(city40['count'][t] for t in ('tannery', 'smithy', 'shambles', 'guild')), city40['count']
+    # The tanyards stand on the last reach of the river through the city.
+    assert min(city40['downstream']) > .7
+    assert max(city40['smithyGate']) < 200
+    assert max(city40['guildMarket']) < 300 < min(city40['shamblesMarket'])
+    # A whole town of 4,000 on its river: its guild hall, smiths, shambles and tanyard.
+    assert all(town['count'][t] for t in ('tannery', 'smithy', 'shambles', 'guild')), town['count']
+    assert min(town['downstream']) > .5

@@ -63,6 +63,56 @@ function countryRoads(network,nodes,field,sheet,footprint=[],cell=0){
  return out;
 }
 
+/**
+ * Where a city's trades keep their quarters, city-wide, as places the districts round
+ * them fill (cartovox-settlement-blocks.js tradeQuarters): the guild halls by the market
+ * square; smiths and wheelwrights by each gate and where each high road leaves the town;
+ * tanners and dyers on the river's bank at its last reach through the town, downstream;
+ * the butchers' shambles out from the market square, away from it. Each place reads only
+ * the population, the seed and where the city stands, so an edit elsewhere does not move it.
+ */
+function cityTrades({market,gates,field,grid,foot,flow,population,citySeed}){
+ const trades=[{trade:'guild',point:market,reach:240,most:population<100000?2:3}];
+ const built=p=>{const i=cellOf(grid,p);return i>=0&&foot.inside[i]===1&&!field.isWet(p);};
+ // Smiths a little inside each gate, on the town's side of it.
+ const seen=[];
+ for(const g of gates){
+  // A gate of the old town's first wall may stand at the market itself: the guilds' ground.
+  if(Det.hypot(g[0]-market[0],g[1]-market[1])<180||seen.some(q=>Det.hypot(q[0]-g[0],q[1]-g[1])<120))continue;
+  seen.push(g);
+  const L=Det.hypot(g[0]-market[0],g[1]-market[1])||1,inward=[g[0]-(g[0]-market[0])/L*45,g[1]-(g[1]-market[1])/L*45];
+  trades.push({trade:'smithy',point:roundPoints([inward])[0],reach:130,most:2});
+  if(seen.length>=10)break;
+ }
+ // The river's bank furthest downstream that the town still stands on.
+ if(flow){
+  let best=null,bestAlong=-Infinity;
+  for(const body of field.water){
+   if(body.kind!=='river')continue;
+   for(const p of bodyRing(body)){
+    const along=p[0]*flow[0]+p[1]*flow[1];
+    if(along<=bestAlong)continue;
+    // Built ground within a cell or two of the bank.
+    if([[grid.cell,0],[-grid.cell,0],[0,grid.cell],[0,-grid.cell],[2*grid.cell,0],[-2*grid.cell,0],[0,2*grid.cell],[0,-2*grid.cell]].some(([dx,dy])=>built([p[0]+dx,p[1]+dy]))){bestAlong=along;best=p;}
+   }
+  }
+  // A little back upstream, so the tanyards stand along the bank and not past the town.
+  if(best)trades.push({trade:'tannery',point:roundPoints([[best[0]-flow[0]*80,best[1]-flow[1]*80]])[0],reach:320,most:3,wet:80});
+ }
+ // The shambles stand off from the market square, about a quarter of an hour's walk in a
+ // great city, a few streets in a town; one a side in a city of 100,000 or more.
+ const out=Math.min(900,Math.max(220,2.2*Math.sqrt(population))),phase=hash32(`${citySeed}:shambles`)%360*Math.PI/180;
+ for(const side of population<100000?[0]:[0,Math.PI]){
+  for(let k=0;k<12;k++){
+   const a=phase+side+k*Math.PI/6,p=[market[0]+Det.cos(a)*out,market[1]+Det.sin(a)*out];
+   if(!built(p))continue;
+   trades.push({trade:'shambles',point:roundPoints([p])[0],reach:110,most:2});
+   break;
+  }
+ }
+ return trades;
+}
+
 /** A short, deterministic hash of a string, for district seeds. */
 export function hash32(text){
  let h=0x811c9dc5;
@@ -586,6 +636,23 @@ export function planCity(raw){
  const was=kept&&Array.isArray(input.state?.extent)?input.state.extent:null;
  if(was){ex0=Math.min(ex0,was[0]);ey0=Math.min(ey0,was[1]);ex1=Math.max(ex1,was[0]+was[2]);ey1=Math.max(ey1,was[1]+was[3]);}
  network.push(...countryRoads(network,net.nodes,field,[ex0,ey0,ex1,ey1],footprint,grid.cell));
+ // The trades' quarters, given to the districts they reach.
+ const oldTown=parts.districts.find(d=>d.hasCentre);
+ const market=oldTown?.plazas[0]?.point||oldTown?.centroid||[0,0];
+ const gates=[...net.walls.flatMap(w=>w.gates.map(g=>g.point)),...network.filter(l=>l.kind==='country').map(l=>l.points[0])];
+ const river=field.water.find(b=>b.kind==='river'&&b.centreline?.length>=2)?.centreline;
+ const bearing=recipe.waterSystem?.surface==='river'&&Number.isFinite(recipe.waterSystem.bearingDeg)?recipe.waterSystem.bearingDeg*Math.PI/180:null;
+ let flow=river?[river.at(-1)[0]-river[0][0],river.at(-1)[1]-river[0][1]]:bearing!==null?[Det.sin(bearing),-Det.cos(bearing)]:null;
+ if(flow){const L=Det.hypot(flow[0],flow[1]);flow=L>1e-6?[flow[0]/L,flow[1]/L]:null;}
+ const trades=cityTrades({market:roundPoints([market])[0],gates,field,grid,foot,flow,population,citySeed});
+ // Each place is one district's, the one it stands in (else the nearest), so a trade's
+ // quarter is a few blocks, not a few in every district it reaches.
+ const bounded=specs.filter(spec=>spec.boundary);
+ for(const t of trades){
+  const owner=bounded.find(spec=>pointInRing(t.point,spec.boundary))
+   ||bounded.reduce((best,spec)=>!best||Det.hypot(spec.centre[0]-t.point[0],spec.centre[1]-t.point[1])<Det.hypot(best.centre[0]-t.point[0],best.centre[1]-t.point[1])?spec:best,null);
+  if(owner)(owner.trades||(owner.trades=[])).push(t);
+ }
  const layout={
   eras,people_scale:scale,extent:[ex0,ey0,ex1-ex0,ey1-ey0],footprint,
   arterials:{nodes:net.nodes.map(n=>({...n,point:[round2(n.point[0]),round2(n.point[1])]})),edges:network,

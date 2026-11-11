@@ -44,7 +44,77 @@ export const WARDS={
  farm:      {lot:2600, sigma:.4,  coverage:.05, setback:6,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:1},
  park:      {lot:0,    sigma:0,   coverage:0,   setback:0,  strategy:'none', forms:[],                   align:true,  jitter:0,   open:true},
  cemetery:  {lot:0,    sigma:0,   coverage:0,   setback:0,  strategy:'none', forms:[],                   align:true,  jitter:0,   open:true},
+ // The trades that keep to a quarter of their own (TRADES): tanyards of sheds round their
+ // pits, smithies and wheelwrights' yards, the butchers' narrow shambles, guild halls.
+ tannery:   {lot:340,  sigma:.30, coverage:.46, setback:1,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:.35},
+ smithy:    {lot:170,  sigma:.30, coverage:.58, setback:1,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:.3,  terrace:true},
+ shambles:  {lot:90,   sigma:.22, coverage:.74, setback:0,  strategy:'comb', forms:['rect'],             align:true,  jitter:.15, terrace:true},
+ guild:     {lot:650,  sigma:.2,  coverage:.48, setback:2,  strategy:'obb',  forms:['rect'],             align:true,  jitter:0},
 };
+
+/** The trades a town keeps to their own quarters, each where its work had to be: tanners
+    and dyers downstream on the river, smiths and wheelwrights by the gates, the butchers'
+    shambles away from the market square, the guild halls by it. */
+export const TRADES=['tannery','smithy','shambles','guild'];
+/* The wards a trade's quarter may take over: ordinary houses and workshops, never the
+   market, a church, a manor or open ground. */
+const TRADE_FROM=new Set(['residential','craft','townhouse','slum','docks','warehouse','suburb']);
+
+/**
+ * Trade quarters about given places (the city builder plans them city-wide,
+ * cartovox-city-plan.js): each anchor {trade, point, reach, most, wet?} takes up to `most`
+ * of the ordinary blocks within `reach` metres of its point, nearest first; `wet`, the
+ * most metres a block may stand from the water (`water`, shore points). Deterministic:
+ * distance, then the block's own id, decide.
+ */
+export function tradeQuarters(blocks,anchors,water=[]){
+ const shore=b=>b.dWater??(water.length?Math.min(...water.map(w=>dist(b.centroid,w))):Infinity);
+ for(const a of anchors){
+  const near=[];
+  for(const b of blocks){
+   if(!TRADE_FROM.has(b.ward)||b.area<150)continue;
+   const d=dist(b.centroid,a.point);
+   if(d<=a.reach&&!(a.wet&&shore(b)>a.wet))near.push({b,d});
+  }
+  near.sort((p,q)=>p.d-q.d||p.b.id-q.b.id);
+  for(const {b} of near.slice(0,a.most))b.ward=a.trade;
+ }
+ return blocks;
+}
+
+/* A whole town's trades, from its own plan: `flow` the river's direction downstream. */
+function townTrades(blocks,{population,median,flow}){
+ const free=b=>TRADE_FROM.has(b.ward)&&b.area>=median*.5;
+ const byId=(p,q)=>p.id-q.id;
+ const take=(list,n,trade,apart=0)=>{
+  const chosen=[];
+  for(const b of list){
+   if(chosen.length>=n)break;
+   if(!free(b)||chosen.some(c=>dist(c.centroid,b.centroid)<apart))continue;
+   b.ward=trade;chosen.push(b);
+  }
+ };
+ const far=Math.max(...blocks.map(b=>b.dCore))||1;
+ // The guild halls round the market, the nearest blocks to it.
+ take([...blocks].sort((p,q)=>p.dCore-q.dCore||byId(p,q)),population<8000?1:population<30000?2:3,'guild');
+ // Tanners and dyers on the river's bank below the town, where their water ran away
+ // from it: the bank blocks furthest downstream.
+ if(flow){
+  const along=b=>b.centroid[0]*flow[0]+b.centroid[1]*flow[1];
+  take(blocks.filter(b=>b.dWater<=70&&b.dCore>=.3).sort((p,q)=>along(q)-along(p)||byId(p,q)),population<5000?1:2,'tannery');
+ }
+ // Smiths and wheelwrights where the roads come in: the outermost blocks on a through
+ // street, a main street's first, apart from one another.
+ const edge=blocks.filter(b=>b.access>=CLASS.TOWN&&b.dCore>=.6*far);
+ const spread=Math.max(...blocks.map(b=>dist(b.centroid,[0,0])))*.35;
+ take(edge.sort((p,q)=>(q.access>=CLASS.MAIN)-(p.access>=CLASS.MAIN)||q.dCore-p.dCore||byId(p,q)),population<5000?2:population<20000?3:4,'smithy',spread);
+ // The butchers' shambles off a through street, halfway out: kept away from the market
+ // square for its blood and its smell.
+ if(population>=3000){
+  const mid=b=>Math.abs(b.dCore/far-.45);
+  take(blocks.filter(b=>b.access>=CLASS.TOWN&&b.dCore>=.3*far&&b.dCore<=.65*far).sort((p,q)=>mid(p)-mid(q)||byId(p,q)),population<20000?1:2,'shambles',spread);
+ }
+}
 
 /**
  * Apply the author's plan controls to the ward table.
@@ -296,6 +366,9 @@ export function assignWards(blocks,context={}){
    }
   }
  }
+ // The trades in their quarters, once the town's own quarters are laid. The city
+ // builder's districts are given theirs city-wide instead (tradeQuarters).
+ if(!village&&context.trades!==false&&population>=1500)townTrades(blocks,{population,median,flow:context.flow||null});
  smoothWards(blocks,neighbours);
  // Author districts are applied last and are never smoothed away: drawing a boundary
  // and naming it is an explicit decision, not a suggestion the generator may overrule.
@@ -333,7 +406,7 @@ function blockNeighbours(blocks){
 /** Two majority passes over block neighbours, keeping the singleton wards fixed. */
 function smoothWards(blocks,neighbours){
  // Poor quarters are deliberate once grown as a district, so smoothing leaves them be.
- const fixed=new Set(['market','green','garden','manor','temple','docks','slum']);
+ const fixed=new Set(['market','green','garden','manor','temple','docks','slum',...TRADES]);
  const near=b=>neighbours.get(b)||[];
  for(let pass=0;pass<2;pass++){
   const next=new Map();

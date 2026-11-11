@@ -19,7 +19,7 @@ import {simplifyLine,simplifyRing,traceLoops,loopArea} from './cartovox-city-foo
 import {planSeed,chooseArchetype} from './cartovox-settlement-plan.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {buildStreetGraph,pruneToCore,dropEnclosed,keepEdges,CLASS} from './cartovox-settlement-graph.js';
-import {densifyBlocks,buildBlocks,assignWards,tunedWards} from './cartovox-settlement-blocks.js';
+import {densifyBlocks,buildBlocks,assignWards,tunedWards,tradeQuarters} from './cartovox-settlement-blocks.js';
 import {subdivideBlock} from './cartovox-settlement-lots.js';
 import {buildingsFor} from './cartovox-settlement-buildings.js';
 import {isWetFace} from './cartovox-settlement-site.js';
@@ -275,7 +275,7 @@ function quayLine(ring,d){
 }
 
 /* Storeys by ward until the city engine accounts for people per building (Phase 1). */
-const STOREYS={townhouse:3,craft:2,docks:2,gentry:2,manor:2,residential:2,slum:1,toft:1,temple:1,market:1};
+const STOREYS={townhouse:3,craft:2,docks:2,gentry:2,manor:2,residential:2,slum:1,toft:1,temple:1,market:1,tannery:1,smithy:2,shambles:2,guild:2};
 
 function codeFor(chunk,key,value){
  const table=chunk.enums[key];
@@ -506,7 +506,7 @@ export function fillDistrict(spec){
  const bbox=boxOf([...fabric,...streets.map(s=>s.points)]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
  const chunk=chunkFrom(spec.district,origin,{streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings},
-  {kind:b=>b.church?'church':b.ward==='market'?'stall':'house',storeys:b=>b.church?1:STOREYS[b.ward]||1});
+  {kind:b=>b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.church?1:STOREYS[b.ward]||1});
 
  // The site water the plan stood beside, and water the author drew.
  const water=[];
@@ -538,7 +538,7 @@ const BLOCK_M2={'old-town':1700,market:2000,residential:2600,town:2600,docks:360
 const STOREY_RANGE={'old-town':[3,5],market:[2,4],residential:[2,4],town:[2,3],docks:[2,3],warehouse:[2,4],industry:[1,2],slums:[2,4],
  wealthy:[2,3],temple:[2,3],civic:[2,3],university:[2,3],park:[1,1],cemetery:[1,1],farm:[1,1],suburb:[1,2],barracks:[2,3]};
 /* How much of a building's floor people live on, by ward. */
-const DWELLING={market:0,temple:0,industry:.1,warehouse:.1,civic:.2,university:.5,park:0,cemetery:0};
+const DWELLING={market:0,temple:0,industry:.1,warehouse:.1,civic:.2,university:.5,park:0,cemetery:0,tannery:.4,smithy:.6,shambles:.6,guild:.2};
 /* The fewest square metres of floor a person lives on, and the floor a district is
    built up to before it is that crowded. */
 export const MIN_FLOOR_M2=8;
@@ -681,7 +681,7 @@ function districtWards(blocks,spec,centre,water){
  const mix=WARD_MIX[type];
  if(!mix){
   const slum={'old-town':.05,residential:.08,market:.03,town:.12}[type]??0;
-  assignWards(blocks,{population:Math.max(1500,spec.people||0),anchors:[{kind:'market',pt:centre,importance:1,label:spec.district}],water,slumShare:slum,temple:true});
+  assignWards(blocks,{population:Math.max(1500,spec.people||0),anchors:[{kind:'market',pt:centre,importance:1,label:spec.district}],water,slumShare:slum,temple:true,trades:false});
   if(type==='temple'||type==='civic'){
    const near=[...blocks].sort((p,q)=>Det.hypot(p.centroid[0]-centre[0],p.centroid[1]-centre[1])-Det.hypot(q.centroid[0]-centre[0],q.centroid[1]-centre[1])||p.id-q.id);
    const pick=near.find(b=>b.ward!=='market'&&b.area>=600);
@@ -701,6 +701,8 @@ function districtWards(blocks,spec,centre,water){
    b.ward=d<90?'docks':b.ward==='docks'?'warehouse':b.ward;
   }
  }
+ // The trades' quarters the plan placed city-wide (tannery, smithy, shambles, guild).
+ if(spec.trades?.length)tradeQuarters(blocks,spec.trades,water);
  for(const plaza of spec.plazas||[]){
   const h=plaza.size/2;
   for(const b of blocks)if(Math.abs(b.centroid[0]-plaza.point[0])<=h&&Math.abs(b.centroid[1]-plaza.point[1])<=h)b.ward='market';
@@ -749,7 +751,7 @@ function housePeople(buildings,spec){
  return {storeys,people,placed:sum};
 }
 
-const BUILDING_KIND={industry:'works',warehouse:'warehouse',civic:'hall',university:'hall',barracks:'hall',market:'stall'};
+const BUILDING_KIND={industry:'works',warehouse:'warehouse',civic:'hall',university:'hall',barracks:'hall',market:'stall',tannery:'works',guild:'hall'};
 
 /**
  * Fill a district bounded by its outline (the metropolis engine). The pattern's streets
