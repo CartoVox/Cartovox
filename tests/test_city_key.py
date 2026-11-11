@@ -1,6 +1,8 @@
 """The printed city key and street directory's lists (web/cartovox-city-key.js) and the
 pages of text the PDF sink adds after the plan (cartovox-city-tiles.js areaPdf)."""
+import base64
 import re
+import zlib
 
 from city_node import run
 
@@ -49,3 +51,8 @@ out({grid:k.grid,places:k.places.map(p=>({n:p.n,kind:p.kind,ref:p.ref})),distric
     assert len(result['named']) == 1 and result['named'][0]['refs']
     # The plan's page, then the two pages of text.
     assert result['count'] == '3'
+    # Its words are written in the standard fonts' own bytes: a curly apostrophe is one
+    # byte (0x92), not the two of UTF-8 that a reader showed as "Â’".
+    pdf = base64.b64decode(result['pdf'])
+    streams = [zlib.decompress(m) for m in re.findall(rb'stream\n(.*?)\nendstream', pdf, re.S) if m[:1] == b'x']
+    assert any(b'(Butchers\x92 Row, Z\xfcrich)' in s for s in streams)

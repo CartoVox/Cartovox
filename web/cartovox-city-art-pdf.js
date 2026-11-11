@@ -21,7 +21,10 @@ async function deflate(bytes){
  const stream=new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
-const enc=new TextEncoder();
+/* PDF bytes are bytes: text already in WinAnsi (winAnsi below) is written one byte a
+   character. Encoded as UTF-8, a curly apostrophe (0x92) or an é (0xe9) came out as two
+   bytes, which a reader shows as "Â’" and "Ã©". */
+const enc={encode(text){const out=new Uint8Array(text.length);for(let i=0;i<text.length;i++)out[i]=text.charCodeAt(i)&255;return out;}};
 const f=v=>{const r=Math.round(v*1000)/1000;return Object.is(r,-0)?'0':String(r);};
 const rgb=c=>{const p=parseColour(c);return [p[0]/255,p[1]/255,p[2]/255,p[3]];};
 
