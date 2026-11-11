@@ -160,15 +160,23 @@ def test_packaged_measurement_is_valid_and_stale_or_failed_evidence_is_hidden(tm
     data['cold_process_runs'][0]['peak_rss_bytes'] = low_memory.LIMIT_BYTES
     assert publish()['status'] == 'over_budget'
     data['cold_process_runs'][0]['peak_rss_bytes'] = 2_000_000_000
-    data['source_hashes'] = {'generate.py': 'changed'}
-    assert publish()['status'] == 'stale'
-    data['source_hashes'] = hashes
-    data['runtime'] = {'different': 'runtime'}
-    assert publish()['status'] == 'stale'
-    data['runtime'] = runtime
+    # The figure belongs to the release: an installed (frozen) copy, a
+    # different machine or a later edit to the source still quotes it ...
     monkeypatch.setattr(low_memory.sys, 'frozen', True, raising=False)
-    assert publish()['status'] == 'stale'
+    monkeypatch.setattr(low_memory, 'source_identity', lambda: {'generate.py': 'edited later'})
+    monkeypatch.setattr(low_memory, 'runtime_identity', lambda: {'different': 'runtime'})
+    assert publish()['status'] == 'qualified'
     monkeypatch.setattr(low_memory.sys, 'frozen', False)
+    # ... and another version or generator epoch does not.
+    data['made_with'] = dict(current_stamp(), app_version='0.0.1')
+    assert publish()['status'] == 'stale'
+    data['made_with'] = dict(current_stamp(), generator_epoch=current_stamp()['generator_epoch'] - 1)
+    assert publish()['status'] == 'stale'
+    data['made_with'] = current_stamp()
+    # A record whose own runs disagree about the source they measured is hidden.
+    data['source_identity_sha256'] = 'tampered'
+    assert publish()['reference'] is None
+    data['source_identity_sha256'] = binding
     data['integrated_run']['sample_access_errors'] = ['denied']
     assert publish()['status'] == 'partial'
     data['integrated_run']['sample_access_errors'] = []

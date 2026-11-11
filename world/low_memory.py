@@ -102,10 +102,11 @@ def offer(memory: dict[str, Any], *, active: bool = False) -> dict[str, Any]:
 
 
 def source_identity() -> dict[str, str]:
-    """Source-runtime inputs, excluding the receipt itself and generated data.
+    """The source files a measurement ran on, excluding the receipt itself.
 
-    This reference measures source Python and Chromium, not a frozen desktop
-    binary. A native build needs its own measurement rather than inheriting it.
+    The record keeps these as provenance and to prove nothing changed while
+    it ran (``source_unchanged``); whether a copy of the app may quote the
+    figure is decided by :func:`release_identity`, not by these bytes.
     """
     from .paths import project_root
     root = project_root()
@@ -120,6 +121,19 @@ def source_identity() -> dict[str, str]:
                      and p != root / 'assets/low-memory/measurement.json')
     return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sorted(paths)}
+
+
+def release_identity() -> dict[str, Any]:
+    """The release a measurement belongs to: the app version and generator epoch.
+
+    An installed app is the release's own source frozen with the locked
+    runtime, so a figure measured for that version and generator holds for
+    it. A later version, or a generator that builds different worlds, needs
+    its own measurement.
+    """
+    from .build_stamp import current_stamp
+    stamp = current_stamp()
+    return {'app_version': stamp['app_version'], 'generator_epoch': stamp['generator_epoch']}
 
 
 def identity_sha256(hashes: dict[str, str]) -> str:
@@ -139,15 +153,13 @@ def runtime_identity() -> dict[str, Any]:
 
 
 #: What Create says when there is no qualified figure for this copy of the
-#: app. An installed app can never qualify (the reference measures a source
-#: run), so this is what every installed app shows: plain words, no figure.
+#: app: no measurement was recorded for this version and generator epoch.
 UNMEASURED_TEXT = ('Low memory keeps this build small. Its memory use has not been '
                    'measured for this version of CartoVox.')
 
 
 def measured_status() -> dict[str, Any]:
     from .paths import resource_path
-    from .build_stamp import current_stamp
     def unavailable(status, why):
         # ``status`` and ``reason`` are for tests and support; an author only
         # ever reads the plain sentence.
@@ -161,11 +173,13 @@ def measured_status() -> dict[str, Any]:
                 or data.get('bounds') != BOUNDS or data.get('profile') != PROFILE
                 or data.get('target_bytes') != LIMIT_BYTES):
             return unavailable('stale', 'Low memory reference needs remeasurement for this build.')
-        if (data.get('made_with') != current_stamp() or getattr(sys, 'frozen', False)
-                or data.get('runtime') != runtime_identity()
-                or data.get('source_hashes') != source_identity()
+        made_with = data.get('made_with')
+        if (not isinstance(made_with, dict)
+                or {key: made_with.get(key) for key in ('app_version', 'generator_epoch')} != release_identity()):
+            return unavailable('stale', 'Low memory reference needs remeasurement for this release.')
+        if (not isinstance(data.get('source_hashes'), dict) or not isinstance(data.get('runtime'), dict)
                 or data.get('source_identity_sha256') != identity_sha256(data['source_hashes'])):
-            return unavailable('stale', 'Low memory reference needs remeasurement for this runtime.')
+            return unavailable('invalid', 'Low memory reference measurement is unavailable.')
         runs = data.get('cold_process_runs') or []
         if not isinstance(runs, list):
             runs = []
