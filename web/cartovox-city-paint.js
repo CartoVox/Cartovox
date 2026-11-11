@@ -537,7 +537,9 @@ function drawText(ctx,op,box,scale){
   ctx.setTransform(1,0,0,1,(item.x-box[0])*scale,(item.y-box[1])*scale);
   ctx.rotate(item.angle||0);
   ctx.font=fontFor(item,px);
-  ctx.textAlign='center';ctx.textBaseline='middle';
+  // A key's words start at their point (`align: 'left'`), so a column of them lines up
+  // whatever the font's widths; a map's names are centred on theirs.
+  ctx.textAlign=item.align==='left'?'left':'center';ctx.textBaseline='middle';
   if('letterSpacing' in ctx)ctx.letterSpacing=`${((item.tracking||0)*px).toFixed(2)}px`;
   // A font that runs wider than the label's measured width is squeezed into it here,
   // not by fillText's maxWidth: WebKit draws nothing at all for spaced text given a

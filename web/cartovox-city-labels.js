@@ -319,9 +319,23 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null}={}){
   return {text:shown,x,y,angle,size,width,family:type.family,weight:spec.weight,italic:spec.italic,tracking:spec.tracking,fill:spec.fill,halo:spec.halo,haloPx:spec.haloPx,kind,corners};
  };
  const inFrame=corners=>corners.every(p=>p[0]>=frame[0]&&p[0]<=frame[2]&&p[1]>=frame[1]&&p[1]<=frame[3]);
+ // A street's name is not written over a town wall: a ring street under its wall had its
+ // name across the wall's line and towers. (Gates' names stand on their walls.)
+ if(!art.walls){art.walls=wallLines(header);for(const w of art.walls)w.gateAt=inferGates(w,[...doc.chunks.values()]);}
+ const walled=new Collider(Math.max(40,260*mpp));
+ for(const wall of art.walls){
+  const pts=wall.closed?[...wall.points,wall.points[0]]:wall.points,h=wall.width/2+1;
+  for(let k=1;k<pts.length;k++){
+   const a=pts[k-1],b=pts[k],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(L<1e-6)continue;
+   const n=[-(b[1]-a[1])/L*h,(b[0]-a[0])/L*h];
+   walled.add([[a[0]+n[0],a[1]+n[1]],[b[0]+n[0],b[1]+n[1]],[b[0]-n[0],b[1]-n[1]],[a[0]-n[0],a[1]-n[1]]]);
+  }
+ }
  const tryPlace=label=>{
   if(only&&!only.has(labelKey(label)))return false;
   if(!inFrame(label.corners)||!collider.free(label.corners))return false;
+  if(label.kind==='street'&&!walled.free(label.corners))return false;
   collider.add(label.corners);placed.push(label);return true;
  };
  const nameOf=(id,fallback)=>typeof names[id]==='string'&&names[id].trim()?names[id].trim().slice(0,80):fallback;
@@ -443,7 +457,6 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null}={}){
     tryPlace(make('landmark',text,type.landmark,cx,cy,0));
    }
   }
-  if(!art.walls){art.walls=wallLines(header);for(const w of art.walls)w.gateAt=inferGates(w,[...doc.chunks.values()]);}
   for(const wall of art.walls)wall.gateAt.forEach((g,k)=>{
    const id=`${wall.id}:gate:${k}`;
    tryPlace(make('gate',nameOf(id,placeholderName('gate',id)),type.landmark,g[0],g[1]-type.landmark.size*mpp*1.6,0));

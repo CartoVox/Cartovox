@@ -7,7 +7,7 @@
  * is passed in already translated (the page knows the interface language; a worker does
  * not), so this module only lays out.
  */
-import {LAYERS,styleFor,mix,lighter} from './cartovox-city-art-styles.js';
+import {LAYERS,styleFor,mix,lighter,parseColour} from './cartovox-city-art-styles.js';
 import {measureEm} from './cartovox-city-labels.js';
 
 /** Map-key entries in the order a key lists them. */
@@ -100,23 +100,45 @@ function swatch(key,x,y,w,h,style,unit){
  return ops;
 }
 
+/* Ward grounds nearer than this in colour (0-255 a channel, straight-line) read as one. */
+const LIKE_WARDS=10;
+
+/* The key's wards whose ground the map draws in colours the eye cannot tell apart, as one
+   row with all their names: a key of four pale swatches, Manors, Town houses, Workshops
+   and Poor quarter, matched no block on the map to one of them. */
+function likeWards(entries,style){
+ const out=[],shown=[];
+ for(const e of entries){
+  const [kind,name]=e.key.split(':');
+  if(kind!=='ward'){out.push(e);continue;}
+  const c=parseColour(style.wards[name]||style.lot);
+  const same=shown.find(s=>Math.hypot(s.c[0]-c[0],s.c[1]-c[1],s.c[2]-c[2])<LIKE_WARDS);
+  if(same){same.entry.label=`${same.entry.label}, ${e.label}`;continue;}
+  const entry={...e};
+  shown.push({c,entry});out.push(entry);
+ }
+ return out;
+}
+
 /** A map key: entries [{key, label}] under a heading, in up to two columns. */
 export function legend({x,y,entries,heading,style,family,unit=1,anchor='bottom-right'}){
+ entries=likeWards(entries,style);
  const row=20*unit,sw=24*unit,pad=12*unit,size=11.5*unit,spec={...style.type.small,fill:style.ink};
  const rows=entries.length>12?Math.ceil(entries.length/2):entries.length,cols=entries.length>12?2:1;
- const colW=sw+10*unit+Math.max(40*unit,...entries.map(e=>measureEm(e.label)*size));
- const w=pad*2+cols*colW+(cols-1)*14*unit,h=pad*2+(heading?row*1.2:0)+rows*row;
+ // Each column as wide as its own longest words (a key's two columns differ).
+ const colW=[...Array(cols).keys()].map(c=>sw+10*unit+Math.max(40*unit,...entries.slice(c*rows,(c+1)*rows).map(e=>measureEm(e.label)*size)));
+ const w=pad*2+colW.reduce((a,b)=>a+b,0)+(cols-1)*14*unit,h=pad*2+(heading?row*1.2:0)+rows*row;
  const bx=anchor.endsWith('right')?x-w:x,by=anchor.startsWith('bottom')?y-h:y,ops=[],items=[];
  ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,alpha:.94,source:{rings:[rect(bx,by,w,h)]}});
  ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit*1.2,source:{rings:[rect(bx,by,w,h),rect(bx+3*unit,by+3*unit,w-6*unit,h-6*unit)]}});
  let top=by+pad;
  if(heading){items.push(text(heading,bx+w/2,top+row*.45,13*unit,{...spec,weight:700,caps:true,tracking:.12},family));top+=row*1.2;}
  entries.forEach((e,k)=>{
-  const c=Math.floor(k/rows),r=k%rows,cx=bx+pad+c*(colW+14*unit),cy=top+r*row;
+  const c=Math.floor(k/rows),r=k%rows,cx=bx+pad+colW.slice(0,c).reduce((a,b)=>a+b+14*unit,0),cy=top+r*row;
   ops.push(...swatch(e.key,cx,cy+3*unit,sw,row-7*unit,style,unit));
-  const t=text(e.label,0,cy+row/2-unit,size,spec,family);
-  t.x=cx+sw+10*unit+t.width/2;
-  items.push(t);
+  // Started at the swatch, not centred on a width the font may not keep: centred, the
+  // key's words began a few points apart down the column.
+  items.push(text(e.label,cx+sw+10*unit,cy+row/2-unit,size,spec,family,{align:'left'}));
  });
  ops.push({layer:LAYERS.labels,kind:'text',items,source:{rings:[]}});
  return {ops,width:w,height:h};
@@ -182,8 +204,7 @@ export function placesKey({x,y,places,heading,style,family,unit=1,maxHeight=Infi
   const c=Math.floor(k/rows),r=k%rows,cx=x+pad+c*(colW+14*unit),cy=top+r*row+row*.68;
   const figure=text(String(p.n),0,cy,size,{...spec,weight:700},family);
   figure.x=cx+num-6*unit-figure.width/2;
-  const name=text(p.name,0,cy,size,spec,family);
-  name.x=cx+num+name.width/2;
+  const name=text(p.name,cx+num,cy,size,spec,family,{align:'left'});
   items.push(figure,name);
  });
  ops.push({layer:LAYERS.labels,kind:'text',items,source:{rings:[]}});
@@ -242,7 +263,7 @@ export function furnitureBoxes(ops){
   const points=op.source?.points;
   if(points&&op.kind==='circles')for(let k=0;k+2<points.length;k+=3)add([[points[k]-points[k+2],points[k+1]-points[k+2]],[points[k]+points[k+2],points[k+1]+points[k+2]]]);
   if(points&&op.kind==='symbols')for(let k=0;k+1<points.length;k+=2)add([[points[k]-op.sizePx/2,points[k+1]-op.sizePx/2],[points[k]+op.sizePx/2,points[k+1]+op.sizePx/2]]);
-  if(op.kind==='text')for(const item of op.items||[])add([[item.x-item.width/2,item.y-item.size*.7],[item.x+item.width/2,item.y+item.size*.7]]);
+  if(op.kind==='text')for(const item of op.items||[]){const x0=item.align==='left'?item.x:item.x-item.width/2;add([[x0,item.y-item.size*.7],[x0+item.width,item.y+item.size*.7]]);}
  }
  // What lies inside another piece (a key's swatches and words inside its frame) adds nothing.
  const area=b=>(b[2]-b[0])*(b[3]-b[1]),kept=[];

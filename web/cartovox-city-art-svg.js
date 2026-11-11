@@ -95,7 +95,7 @@ export async function opsToSvg(ops,{box,width,height,style='plan',paper='#ffffff
     const x=map.x(item.x),y=map.y(item.y),deg=(item.angle||0)*180/Math.PI;
     const font=`font-family="${escapeXml(item.family)}" font-size="${n(px)}"${item.italic?' font-style="italic"':''} font-weight="${item.weight||400}"${item.tracking?` letter-spacing="${n(item.tracking*px)}"`:''}`;
     const halo=item.halo?` stroke="${item.halo}" stroke-width="${n((item.haloPx||2.5)*Math.min(1.6,Math.max(.8,px/12)))}" stroke-linejoin="round" paint-order="stroke"`:'';
-    body.push(`<text x="${n(x)}" y="${n(y)}"${deg?` transform="rotate(${n(deg)} ${n(x)} ${n(y)})"`:''} ${font} text-anchor="middle" dominant-baseline="central" fill="${item.fill}"${halo}${opacity}>${escapeXml(item.text)}</text>`);
+    body.push(`<text x="${n(x)}" y="${n(y)}"${deg?` transform="rotate(${n(deg)} ${n(x)} ${n(y)})"`:''} ${font} text-anchor="${item.align==='left'?'start':'middle'}" dominant-baseline="central" fill="${item.fill}"${halo}${opacity}>${escapeXml(item.text)}</text>`);
    }
    return;
   }

@@ -150,3 +150,31 @@ out({ids:styles.STYLE_IDS.some(id=>id.includes('@')),seasons:styles.SEASONS,
     assert result['lighter'] == [True, True]
     assert result['autumn']
     assert result['survey'] == 'survey' and result['round'] == ['old-map', 'winter'] and result['summerId'] == 'plan'
+
+
+def test_a_printed_key_lines_up_merges_like_grounds_and_no_street_name_crosses_a_wall():
+    """Round fourteen's look at the sheets at print size: the key's words began a few
+    points apart down a column (centred on a width the font did not keep); its pale ward
+    swatches could not be told apart; and a ring street under a town wall had its name
+    written across the wall."""
+    result = run("""
+const furn=await import('./web/cartovox-city-furniture.js'),styles=await import('./web/cartovox-city-art-styles.js');
+const labels=await import('./web/cartovox-city-labels.js'),tiles=await import('./web/cartovox-city-tiles.js'),works=await import('./web/cartovox-city-art-works.js');
+const style=styles.styleFor('old-map');
+const entries=[{key:'arterials',label:'High roads'},{key:'streets',label:'Streets'},{key:'ward:market',label:'Market'},{key:'ward:temple',label:'Temple ground'},{key:'ward:docks',label:'Docks'}];
+const key=furn.legend({x:800,y:600,entries,heading:'Map key',style,family:'serif',unit:1});
+const words=key.ops.filter(op=>op.kind==='text').flatMap(op=>op.items).filter(i=>i.align==='left');
+const recipe=recipeFor(60000,{seed:206,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:160,riverWidthM:90,riverForm:'braided'}});
+Object.assign(recipe.settlement,{port:true,roadBearings:[0,120,240]});
+const g=await city.generateCity({version:1,recipe});
+const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
+const placed=labels.placeLabels(view,1,'engraved');
+const walls=works.wallLines(g.header);
+const seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+const onWall=placed.filter(l=>l.kind==='street'&&walls.some(w=>{const pts=w.closed?[...w.points,w.points[0]]:w.points;return pts.some((p,k)=>k>0&&seg([l.x,l.y],pts[k-1],p)<w.width/2);}));
+out({labels:words.map(i=>i.text),xs:[...new Set(words.map(i=>Math.round(i.x)))],streets:placed.filter(l=>l.kind==='street').length,walls:walls.length,onWall:onWall.length});
+""", timeout=300)
+    # Market and temple ground are one colour on the old map: one row, both names.
+    assert 'Market, Temple ground' in result['labels'] and len(result['labels']) == 4, result
+    assert len(result['xs']) == 1, result
+    assert result['walls'] and result['streets'] > 5 and result['onWall'] == 0, result
