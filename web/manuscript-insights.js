@@ -606,7 +606,7 @@
         tiles.push(tile('pages', num(o.pages, 1), `${num(o.readingMinutes)} min to read`));
       }
       const longest = o.longest && o.longest.words
-        ? `<p class="ms-insights-note">Longest sentence: ${num(o.longest.words)} words${compact ? '' : ` — <q>${escapeHtml(o.longest.text)}</q>`}</p>` : '';
+        ? `<p class="ms-insights-note">Longest sentence: ${num(o.longest.words)} words${compact ? '' : ` — <q${/^[\s"'“‘«„‚]/u.test(o.longest.text) ? ' class="ms-own-quotes"' : ''}>${escapeHtml(o.longest.text)}</q>`}</p>` : '';
       return `<div class="ms-stats${compact ? ' compact' : ''}">${tiles.join('')}</div>${longest}`;
     }
 

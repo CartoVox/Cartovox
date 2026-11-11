@@ -14,6 +14,9 @@
 .ms-insights-note { margin: 0 0 var(--space-2); color: var(--ink-3); }
 .ms-insights-note.is-error { color: var(--danger); }
 .ms-insights-note q { color: var(--ink-2); font-style: italic; }
+/* A sentence that opens with its own quotation mark (dialogue) is shown
+   without a second pair around it. */
+.ms-insights-note q.ms-own-quotes { quotes: none; }
 .ms-insights-empty { margin: 0; color: var(--ink-3); }
 .ms-insights-more { margin: var(--space-3) 0 0; }
 .ms-insights-controls { display: flex; flex-wrap: wrap; gap: var(--space-3) 20px; align-items: center; margin: 0 0 10px; color: var(--ink-2); }
