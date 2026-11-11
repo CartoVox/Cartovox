@@ -85,13 +85,16 @@ def _saved_world(root, name="world_c2"):
 
 
 def _hashes(world):
-    """Every file of the world outside its continent maps."""
+    """Every file of the world outside its continent maps and its render
+    cache (where the World map's river courses the tiles read are kept,
+    world/render_cache.py)."""
+    from world.render_cache import DIRNAME as RENDER_CACHE
     out = {}
     for base, _dirs, files in os.walk(world):
         for name in files:
             path = os.path.join(base, name)
             relative = os.path.relpath(path, world)
-            if relative.split(os.sep)[0] == cn.CACHE_DIR:
+            if relative.split(os.sep)[0] in (cn.CACHE_DIR, RENDER_CACHE):
                 continue
             with open(path, "rb") as handle:
                 out[relative] = hashlib.sha256(handle.read()).hexdigest()
