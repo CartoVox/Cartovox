@@ -5,7 +5,10 @@
  * {action: 'update', payload: {districtId, bytes, sha256, header?}} → {district}: one district's chunk
  *   replaced after an edit, regeneration or undo (tiles touching it miss the view's cache by sha256)
  * {action: 'names', payload: {names}}          → {names}: names.json arrived or changed; labels re-placed
- * {action: 'tile', payload: {z, x, y, style}} → {bitmap, ms}, the bitmap transferred
+ * {action: 'tile', payload: {z, x, y, style, labels?}} → {bitmap, ms}, the bitmap transferred;
+ *   with labels false the tile carries no names (the live view draws them over it)
+ * {action: 'labels', payload: {z, style, box, avoid}} → {labels, mpp}: the names the live
+ *   view draws over its tiles in `box`, kept from under its furniture (liveLabels)
  * {action: 'pick', payload: {point, reach}}    → {id, district, cls, serial} or null
  * {action: 'legend', payload: {area, mpp, style}} → [legend key]
  * {action: 'places', payload: {area}}           → {places: [{n, id, kind, x, y, name}], inset}: the numbered places
@@ -18,7 +21,7 @@
  *   one part of the tilted view's sheet (cartovox-city-oblique.js sheetPart), transferred
  */
 import {placesWithInset} from './cartovox-city-places.js';
-import {loadDocView,renderTile,setNames,updateDistrict,renderPagePart,legendFor,areaSvg,areaPdf,areaFeatures} from './cartovox-city-tiles.js';
+import {loadDocView,renderTile,liveLabels,setNames,updateDistrict,renderPagePart,legendFor,areaSvg,areaPdf,areaFeatures} from './cartovox-city-tiles.js';
 import {pick} from './cartovox-city-index.js';
 import {featureId} from './cartovox-city-doc.js';
 import {joinBytes} from './cartovox-city-art-png.js';
@@ -47,8 +50,12 @@ self.onmessage=async event=>{
   }
   if(action==='tile'){
    const started=performance.now();
-   const bitmap=renderTile(view,payload.z,payload.x,payload.y,payload.style);
+   const bitmap=renderTile(view,payload.z,payload.x,payload.y,payload.style,{labels:payload.labels!==false});
    self.postMessage({id,result:{bitmap,ms:performance.now()-started}},[bitmap]);
+   return;
+  }
+  if(action==='labels'){
+   self.postMessage({id,result:liveLabels(view,payload)});
    return;
   }
   if(action==='pick'){

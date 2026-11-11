@@ -293,6 +293,45 @@ out({boxes:boxes.length,before:under(plain),after:under(kept),kept:kept.length,p
     assert result['kept'] >= result['plain'] - len(result['before'])
 
 
+def test_the_live_views_names_keep_clear_of_its_furniture_and_the_rest_stay_put():
+    """The live view's tiles are drawn once for every pan, so a name drawn into one sat
+    under the map key wherever the key came to lie. The view's tiles carry no names; it
+    draws the tiles' own names over them, with those the furniture covers placed again."""
+    result = run(LOADED + """
+const labels=await import('./web/cartovox-city-labels.js');
+const furniture=await import('./web/cartovox-city-furniture.js');
+const [fx,fy,fw,fh]=generated.header.frame.extent,box=[fx+fw/3,fy+fh/3,fx+2*fw/3,fy+2*fh/3];
+const z=Math.min(zmax,3),{mpp}=tiles.tileBox(generated.header,z,0,0),W=Math.round((box[2]-box[0])/mpp),H=Math.round((box[3]-box[1])/mpp);
+const legend=Array.from({length:22},(_,k)=>({key:'water',label:'A long map key entry '+k}));
+const ops=furniture.furnitureOps({show:{title:true,legend:true,scale:true,compass:true},title:'Testford',subtitle:'20,000 people',
+ legend,legendHeading:'Map key',north:'N'},'plan',W,H,mpp);
+const avoid=furniture.furnitureBoxes(ops).map(([x0,y0,x1,y1])=>[box[0]+x0*mpp,box[1]+y0*mpp,box[0]+x1*mpp,box[1]+y1*mpp]);
+const plain=tiles.liveLabels(view,{z,style:'plan',box}).labels;
+const started=performance.now();
+const live=tiles.liveLabels(view,{z,style:'plan',box,avoid}).labels;
+const ms=performance.now()-started;
+const key=l=>`${l.kind}|${l.text}|${l.x}|${l.y}`,liveKeys=new Set(live.map(key));
+const clear=plain.filter(l=>!labels.labelCovered(l,avoid));
+let overlaps=0;
+for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++)if(labels.boxesOverlap(live[i].corners,live[j].corners))overlaps++;
+const tile=tiles.tileOps(view,z,...centre(z),'plan',{labels:false}).ops.filter(o=>o.kind==='text').length;
+const named=tiles.tileOps(view,z,...centre(z),'plan').ops.filter(o=>o.kind==='text').length;
+out({covered:plain.length-clear.length,under:live.filter(l=>labels.labelCovered(l,avoid)).length,
+ stayed:clear.every(l=>liveKeys.has(key(l))),added:live.length-clear.length,overlaps,tile,named,ms,
+ moved:live.filter(l=>!clear.some(c=>key(c)===key(l))).every(l=>plain.some(p=>labels.labelKey(p)===labels.labelKey(l))),
+ same:JSON.stringify(plain.map(key))===JSON.stringify(labels.labelsIn(labels.placeLabels({...view,labelCache:{}},mpp,'plan'),box).map(key))});
+""", timeout=300)
+    assert result['covered'] > 0, 'the test view must put the key over some name'
+    assert result['under'] == 0 and result['overlaps'] == 0
+    # Names clear of the furniture never move; a covered one may find other ground of its
+    # own (a street another spot along it), as an export's does, and nothing else appears.
+    assert result['stayed'] and result['moved'] and result['added'] >= 0, result
+    # Without furniture the live names are the tiles' own names for that ground.
+    assert result['same']
+    assert result['tile'] == 0 and result['named'] == 1
+    assert result['ms'] < 1500, result['ms']
+
+
 def test_exports_are_valid_png_zip_svg_and_pdf(tmp_path):
     pypdf = pytest.importorskip('pypdf')
     from PIL import Image

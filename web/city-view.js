@@ -8,9 +8,14 @@
  * (style, z/x/y, revision of every district they touch), so an edit to one district
  * redraws only that district's tiles.
  *
- * Over the tiles the view keeps the map furniture (scale bar and compass, and the map
- * key and title when asked for) and a small strip of map tools: the style, the key, the
- * tilted view (city-oblique.js) and Export (city-export.js), each opened on demand.
+ * Over the tiles the view draws the city's names, and over them the map furniture (scale
+ * bar and compass, and the map key and title when asked for) and a small strip of map
+ * tools: the style, the key, the tilted view (city-oblique.js) and Export
+ * (city-export.js), each opened on demand. The tiles carry no names: a tile is drawn once
+ * for every pan, and the furniture stays put on screen, so a name drawn into a tile would
+ * sit under the key wherever the key came to lie. The names are the tiles' own (placed
+ * once for the whole city at the tiles' scale); after each move the workers hand back
+ * those in view with the few the furniture covers placed again clear of it.
  *
  * Events (EventTarget): 'viewport' {centre, mpp, box, z, lod}; 'pick' {point, feature};
  * 'hover' {point}; 'tile' {key, ms}; 'style' {style}.
@@ -18,11 +23,14 @@
 import {tileSquare,maxZoom,tileBox,tileKey,TILE_PX} from './cartovox-city-tiles.js';
 import {STYLES,lodFor,drawOps} from './cartovox-city-paint.js';
 import {FEATURED_STYLES} from './cartovox-city-art-styles.js';
-import {furnitureOps} from './cartovox-city-furniture.js';
+import {furnitureOps,furnitureBoxes} from './cartovox-city-furniture.js';
+import {labelCovered} from './cartovox-city-labels.js';
 
 /* 256 tiles of 512 × 512 RGBA: the 256 MB the plan's tile cache allows. */
 const MAX_TILES=256;
 const GESTURE_IDLE_MS=160;
+/* After a move, how long the view waits before asking for its names clear of the furniture. */
+const LABELS_IDLE_MS=90;
 const METRIC_KEEP=600;
 
 const t=(key,values={})=>{
@@ -72,6 +80,10 @@ export class CityView extends EventTarget{
   this.dragging=null;this.pointers=new Map();this.gestureUntil=0;this.frameQueued=false;
   this.furniture={scale:true,compass:true,legend:false,title:false,places:false};
   this.legendKeys=[];
+  // The names drawn over the tiles: {labels, z, style, generation}, in frame metres.
+  this.names=null;this.namesAsked=0;
+  // The ground the furniture covers on screen, in frame metres, as last drawn.
+  this.furnitureAvoid=[];
   // The numbered places on screen, in frame metres (cartovox-city-places.js).
   this.places=[];
   this.metrics={frameMs:[],tileMs:[],tilesDrawn:0,fallbackDraws:0};
@@ -99,12 +111,14 @@ export class CityView extends EventTarget{
   this.byPlace.clear();
   for(const request of this.pending.values())request.cancel();
   this.pending.clear();
+  this.names=null;
  }
  setStyle(style){
   if(!STYLES[style])return;
   this._setStyle(style);
   this.requestFrame();
   this._legendSoon();
+  this._namesSoon();
  }
  _setStyle(style){
   this.style=style;
@@ -118,17 +132,19 @@ export class CityView extends EventTarget{
   this.clearCache();
   this.requestFrame();
   this._legendSoon();
+  this._namesSoon();
  }
  /** Which furniture shows over the map: {scale, compass, legend, title}. */
  setFurniture(changes){
   Object.assign(this.furniture,changes);
+  this._namesSoon();
   if(this.keyToggle)this.keyToggle.setAttribute('aria-pressed',String(!!(this.furniture.legend&&this.furniture.title)));
   if(this.placesToggle)this.placesToggle.setAttribute('aria-pressed',String(!!this.furniture.places));
   this._legendSoon();
   this.requestFrame();
  }
  /** After a header change (an edit bumps district revisions), redraw what changed. */
- refresh(header){this.header=header;this.requestFrame();this._legendSoon();}
+ refresh(header){this.header=header;this.requestFrame();this._legendSoon();this._namesSoon();}
  /**
   * One district's chunk changed (an edit, a regeneration or an undo): send it to every
   * tile worker, drop the cached tiles that touch it, and redraw. Tiles of other
@@ -146,6 +162,7 @@ export class CityView extends EventTarget{
   for(const [key,job] of this.pending)if(key.includes(mark)||key.includes(also)){job.cancel();this.pending.delete(key);}
   this.requestFrame();
   this._legendSoon();
+  this._namesSoon();
  }
 
  get size(){return [Math.max(1,this.host.clientWidth),Math.max(1,this.host.clientHeight)];}
@@ -206,6 +223,7 @@ export class CityView extends EventTarget{
  get gesturing(){return !!this.dragging||this.pointers.size>1||performance.now()<this.gestureUntil;}
  _changed(){
   this.requestFrame();
+  this._namesSoon();
   this.dispatchEvent(new CustomEvent('viewport',{detail:this.viewport}));
  }
  requestFrame(){
@@ -227,7 +245,7 @@ export class CityView extends EventTarget{
  }
  _request(key,z,x,y,priority){
   if(this.pending.has(key)||!this.pool)return;
-  const job=this.pool.submit('tile',{z,x,y,style:this.style},{priority}),generation=this.generation;
+  const job=this.pool.submit('tile',{z,x,y,style:this.style,labels:false},{priority}),generation=this.generation;
   this.pending.set(key,job);
   job.promise.then(({bitmap,ms})=>{
    // Drawn before the cache was cleared (new names, a new city): its labels or ground
@@ -316,7 +334,41 @@ export class CityView extends EventTarget{
   const bar=this.toolbar,clear=bar&&bar.offsetWidth?{x:bar.offsetLeft*dpr,bottom:(bar.offsetTop+bar.offsetHeight)*dpr}:null;
   const ops=furnitureOps({...this.furnitureSpec({unit:dpr,show:{...f,compass:false}}),clear},this.style,W,H,this.mpp/dpr);
   if(f.compass)ops.push(...furnitureOps({...this.furnitureSpec({unit:dpr}),show:{compass:true}},this.style,W,H+0,this.mpp/dpr).map(op=>shiftOp(op,0,(this.toolbar?.offsetHeight||0)*dpr)));
+  // The tools strip is furniture too: no name runs under it.
+  const boxes=furnitureBoxes(ops);
+  if(clear)boxes.push([clear.x,0,W,clear.bottom]);
+  const a=this.toFrame(0,0),k=this.mpp/dpr;
+  this.furnitureAvoid=boxes.map(([x0,y0,x1,y1])=>[a[0]+x0*k,a[1]+y0*k,a[0]+x1*k,a[1]+y1*k]);
+  // The furniture itself changed (the key's entries arrived, the places were numbered):
+  // the names are placed round it again.
+  const shape=boxes.map(b=>b.map(Math.round).join(',')).join(';');
+  if(shape!==this._furnitureShape){this._furnitureShape=shape;this._namesSoon();}
+  this._drawNames(c,a,dpr/this.mpp);
   drawOps(c,ops,{box:[0,0,W,H],scale:1,style:this.style});
+ }
+ /* The names over the tiles. A name the furniture covers now (the view moved since they
+    were placed) is left out until the workers place it again. */
+ _drawNames(c,origin,scale){
+  const names=this.names;
+  if(!names||names.style!==this.style||names.generation!==this.generation)return;
+  const items=names.labels.filter(l=>!labelCovered(l,this.furnitureAvoid));
+  if(items.length)drawOps(c,[{layer:0,kind:'text',items,source:{rings:[]}}],{box:[origin[0],origin[1],origin[0]+c.canvas.width/scale,origin[1]+c.canvas.height/scale],scale,style:this.style});
+ }
+ /* Ask the workers for the names in view (and a margin round it) once the view rests. */
+ _namesSoon(){
+  if(!this.header||!this.pool)return;
+  clearTimeout(this._namesTimer);
+  this._namesTimer=setTimeout(()=>{
+   if(this.gesturing){this._namesSoon();return;}
+   const {box}=this.viewport,mx=(box[2]-box[0])/4,my=(box[3]-box[1])/4;
+   const asked=++this.namesAsked,generation=this.generation,style=this.style,z=this.settledZ;
+   this.pool.run('labels',{z,style,box:[box[0]-mx,box[1]-my,box[2]+mx,box[3]+my],avoid:this.furnitureAvoid},{priority:1}).then(({labels})=>{
+    // A later request, a new city or new names since: this answer is out of date.
+    if(asked!==this.namesAsked||generation!==this.generation)return;
+    this.names={labels,z,style,generation};
+    this.requestFrame();
+   },error=>{if(!error.cancelled)this.dispatchEvent(new CustomEvent('error',{detail:error}));});
+  },LABELS_IDLE_MS);
  }
  _legendSoon(){
   if(!this.header||!this.pool||!(this.furniture.legend||this.furniture.places))return;
@@ -457,6 +509,7 @@ export class CityView extends EventTarget{
  destroy(){
   clearTimeout(this._settleTimer);
   clearTimeout(this._legendTimer);
+  clearTimeout(this._namesTimer);
   this._resize.disconnect();
   this.clearCache();
   this.canvas.remove();

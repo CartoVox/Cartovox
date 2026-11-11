@@ -279,14 +279,21 @@ export function quarters(view){
  * doc: {header, chunks: Map(id → indexed view), field, names?: {featureId: name}}.
  * Returns [{text, x, y, angle, size, width, family, weight, italic, tracking, fill, halo,
  * haloPx, kind, corners}] in frame metres, none overlapping another.
+ *
+ * options: avoid (furniture, [x0, y0, x1, y1] in frame metres, that no name sits under);
+ * fixed (labels already standing, which nothing placed now may overlap) and only (a set of
+ * labelKey()s: just these names are placed) re-place a few names around the others.
  */
-export function placeLabels(doc,mpp,styleId,{avoid=[]}={}){
+export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null}={}){
  const style=styleFor(styleId),type=style.type,names=doc.names||{},header=doc.header;
  const lod=mpp>=3?'overview':mpp>=1?'blocks':mpp>=.3?'buildings':'full';
  const collider=new Collider(Math.max(40,260*mpp)),placed=[];
  // An export's furniture (its key, cartouche, scale bar, compass and numbered places, in
  // frame metres) is ground no name may sit under.
  for(const [x0,y0,x1,y1] of avoid)collider.add([[x0,y0],[x1,y0],[x1,y1],[x0,y1]]);
+ for(const label of fixed||[])collider.add(label.corners);
+ // Whether a name is one of those being placed, before any work is spent on it.
+ const want=(kind,text,spec)=>!only||only.has(`${kind}|${spec.caps?text.toUpperCase():text}`);
  const [ex,ey,ew,eh]=header.frame.extent,frame=[ex,ey,ex+ew,ey+eh];
  const art=doc.labelCache||(doc.labelCache={});
  const make=(kind,text,spec,x,y,angle,scale=1)=>{
@@ -297,6 +304,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[]}={}){
  };
  const inFrame=corners=>corners.every(p=>p[0]>=frame[0]&&p[0]<=frame[2]&&p[1]>=frame[1]&&p[1]<=frame[3]);
  const tryPlace=label=>{
+  if(only&&!only.has(labelKey(label)))return false;
   if(!inFrame(label.corners)||!collider.free(label.corners))return false;
   collider.add(label.corners);placed.push(label);return true;
  };
@@ -305,6 +313,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[]}={}){
  // Water first: it is the widest and the least movable.
  for(const body of doc.field.water){
   const text=nameOf(body.id,body.name||placeholderName('water',body.id,body.kind));
+  if(!want('water',text,type.water))continue;
   if(body.polygon){
    const inner=innerPoint(body.polygon,frame);
    if(!inner)continue;
@@ -323,7 +332,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[]}={}){
  if(lod!=='full'){
   const districts=header.plan.districts.filter(d=>d.type&&d.type!=='town'&&d.type!=='network');
   if(!art.districtNames)art.districtNames=districtNames(header,names);
-  const spots=districts.length?districts.map(d=>{
+  const spots=districts.length?districts.filter(d=>want('district',art.districtNames[d.id],type.district)).map(d=>{
    const ring=d.boundary||d.polygon||header.intent?.districts?.find(x=>x.id===d.id)?.polygon;
    const others=avoid.length?[]:null;
    const inner=Array.isArray(ring)&&ring.length>=3?innerPoint(ring,null,others):null;
@@ -374,6 +383,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[]}={}){
    const spec=c.cls==='royal'||c.cls==='main'?type.arterial:type.street;
    const fallback=placeholderName('street',c.ids[0],c.cls);
    const text=c.ids.map(id=>names[id]).find(n=>typeof n==='string'&&n.trim())?.trim().slice(0,80)||fallback;
+   if(!want('street',text,spec))continue;
    // Close up a street's name grows with the street, to about three fifths of its width.
    const grow=lod==='full'||lod==='buildings'?Math.max(1,Math.min(1.7,(c.width||0)/mpp*.6/spec.size)):1;
    const em=measureEm(text,spec)*spec.size*grow*mpp;
@@ -405,12 +415,25 @@ export function placeLabels(doc,mpp,styleId,{avoid=[]}={}){
  return placed;
 }
 
-/** Labels that touch `box`, as one text operation. */
-export function labelOp(labels,box,layer){
- const items=labels.filter(l=>{
+/** What names a placed label, for placeLabels' `only`: its kind and its words as shown. */
+export function labelKey(label){return `${label.kind}|${label.text}`;}
+
+/** The labels of `labels` that touch `box`. */
+export function labelsIn(labels,box){
+ return labels.filter(l=>{
   const r=l.width/2+l.size*2;
   return l.x+r>=box[0]&&l.x-r<=box[2]&&l.y+r>=box[1]&&l.y-r<=box[3];
  });
+}
+
+/** Labels that touch `box`, as one text operation. */
+export function labelOp(labels,box,layer){
+ const items=labelsIn(labels,box);
  return items.length?{layer,kind:'text',items,source:{rings:[]}}:null;
+}
+
+/** Whether a label lies over any of `boxes` ([x0, y0, x1, y1], in its own units). */
+export function labelCovered(label,boxes){
+ return boxes.some(([x0,y0,x1,y1])=>boxesOverlap(label.corners,[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]));
 }
 

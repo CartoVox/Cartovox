@@ -14,7 +14,7 @@ import {paint,paintGround,drawOps,lodFor,STYLES,LAYERS} from './cartovox-city-pa
 import {styleFor} from './cartovox-city-art-styles.js';
 import {climateOf} from './cartovox-city-art-roofs.js';
 import {paintWorks,wallLines,inferGates,landmarkPoints} from './cartovox-city-art-works.js';
-import {placeLabels,labelOp} from './cartovox-city-labels.js';
+import {placeLabels,labelOp,labelsIn,labelKey,labelCovered} from './cartovox-city-labels.js';
 import {legendKeys} from './cartovox-city-furniture.js';
 import {opsToSvg} from './cartovox-city-art-svg.js';
 import {opsToPdf,PX_PT} from './cartovox-city-art-pdf.js';
@@ -161,21 +161,44 @@ export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=tr
  return {ops,lod};
 }
 
-/** Every operation a tile draws, ground first. */
-export function tileOps(view,z,x,y,style){
+/** Every operation a tile draws, ground first; with labels false, no names. */
+export function tileOps(view,z,x,y,style,{labels=true}={}){
  const {box,mpp}=tileBox(view.header,z,x,y);
- const {ops,lod}=opsForBox(view,box,mpp,style);
+ const {ops,lod}=opsForBox(view,box,mpp,style,{labels});
  return {ops,box,mpp,lod};
 }
 
-/** Draw one tile. Returns an ImageBitmap (in a worker, from an OffscreenCanvas). */
-export function renderTile(view,z,x,y,style='plan',{size=TILE_PX}={}){
- const {ops,box}=tileOps(view,z,x,y,style);
+/**
+ * Draw one tile. Returns an ImageBitmap (in a worker, from an OffscreenCanvas). The live
+ * view draws its names itself over the tiles (liveLabels), so asks for none.
+ */
+export function renderTile(view,z,x,y,style='plan',{size=TILE_PX,labels=true}={}){
+ const {ops,box}=tileOps(view,z,x,y,style,{labels});
  const canvas=new OffscreenCanvas(size,size),ctx=canvas.getContext('2d');
  ctx.fillStyle=(STYLES[style]||STYLES.plan).paper;
  ctx.fillRect(0,0,size,size);
  drawOps(ctx,ops,{box,scale:size/(box[2]-box[0]),style});
  return canvas.transferToImageBitmap();
+}
+
+/**
+ * The names the live view draws over its tiles at zoom `z`: those of the whole city at the
+ * tiles' own scale (the names a tile would carry) that touch `box`, but none under the
+ * view's furniture (`avoid`, [x0, y0, x1, y1] in frame metres). A name the furniture
+ * covers is placed again around the others, as an export places it: a street's at another
+ * spot along it, a district's on other ground of the district. Names clear of the
+ * furniture never move, so panning moves only the few the furniture meets.
+ * Returns {labels, mpp}, labels in frame metres.
+ */
+export function liveLabels(view,{z,style='plan',box,avoid=[]}){
+ const {mpp}=tileBox(view.header,z,0,0),all=labelsAt(view,mpp,style);
+ const shown=labelsIn(all,box);
+ if(!avoid.length)return {labels:shown,mpp};
+ const covered=new Set(shown.filter(l=>labelCovered(l,avoid)));
+ if(!covered.size)return {labels:shown,mpp};
+ const fixed=all.filter(l=>!covered.has(l));
+ const again=placeLabels(view,mpp,style,{avoid,fixed,only:new Set([...covered].map(labelKey))});
+ return {labels:[...shown.filter(l=>!covered.has(l)),...labelsIn(again,box)],mpp};
 }
 
 /**

@@ -59,6 +59,14 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
     assert page.locator('#city-scale').inner_text().endswith('Overview')
     assert scan(page) == [], format_rows(scan(page))
 
+    # The names are drawn over the tiles, and none lies under the map key or the cartouche.
+    page.evaluate("async()=>{window.__cityLabels=await import('./cartovox-city-labels.js');}")
+    page.locator('#city-key-toggle').click()
+    page.wait_for_function(f"""(()=>{{const v={BUILDER}.view,n=v.names;
+      return v.legendKeys.length>0&&n&&n.generation===v.generation&&n.labels.length>0
+        &&n.labels.every(l=>!window.__cityLabels.labelCovered(l,v.furnitureAvoid));}})()""", timeout=30000)
+    page.locator('#city-key-toggle').click()
+
     page.get_by_role('button', name='Save city', exact=True).click()
     status(page, 'Saved Harrowgate.')
     city_id = page.evaluate(f'{BUILDER}.state.doc.header.id')
