@@ -585,7 +585,14 @@ const mapLegendDomain = appActions.composeMapLegendDomain();
    says how many and offers them straight back. */
 const surfaceDepthDomain = appActions.composeSurfaceDepthDomain();
 
-const mapCatalogDomain = appActions.composeMapCatalogDomain();
+/* The map catalogue loads with the World workspace. Before then there is
+   no world, so the Library's redraws (a depth change, the empty sheet)
+   have nothing to draw; once it loads it draws the empty catalogue the
+   World tab shows until a world opens. */
+const mapCatalogDomain = workspaceAssets.defer('world', () => appActions.composeMapCatalogDomain(), {
+  renderMapCatalog: () => {}, clearMapCatalog: () => {}, forgetView: () => {}, mapSeason: () => null,
+});
+workspaceAssets.register('world', () => { mapCatalogDomain.renderMapCatalog(); });
 
 const mapExportsDomain = workspaceAssets.defer('world', () => appActions.composeMapExportsDomain());
 
