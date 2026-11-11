@@ -87,6 +87,8 @@
     let tool = null, draft = [], drag = null, mounted = false, militaryPick = null;
     const rolls = globalThis.AtlasRollTables?.create({document:doc, state, fetch:request, escapeHtml, requestConfirmation});
     const beasts = globalThis.AtlasBestiary?.create({document:doc, state, fetch:request, escapeHtml});
+    // The world moving with the clock (web/living-world.js): news, markets, rumours.
+    const living = globalThis.AtlasLivingWorld?.create({document: doc, state, fetch: request, escapeHtml, command});
 
     function status(text) { const line = node('campaign-table-status'); if (line) line.textContent = text; }
     const active = () => campaign.active();
@@ -147,6 +149,7 @@
           </div>
           <section id="campaign-today" class="campaign-today" aria-live="polite"></section>
           <label class="campaign-table-line" data-i18n="Players see today’s weather"><input type="checkbox" id="campaign-weather-shown"> Players see today’s weather</label>
+          <section id="campaign-living" class="campaign-today living-world" aria-live="polite"></section>
         </div>
         <details class="campaign-disclosure"><summary data-i18n="Sessions">Sessions</summary>
           <div id="campaign-sessions" class="campaign-table-list"></div></details>
@@ -550,6 +553,7 @@
       syncMoveUndo(current);
       renderCalendars(current);
       renderToday(current);
+      living?.render(current);
     }
 
     function syncMoveUndo(current) {
@@ -755,14 +759,19 @@
       }).catch(() => { calendars.pending = null; });
     }
 
-    /* After the clock moves: name whoever has run out of supplies. */
+    /* After the clock moves: name whoever has run out of supplies, and the
+       clocks the world moved (world/living_world.py). */
     function suppliesNote(result, said) {
       if (!result) return;
       const out = (active()?.tokens || []).filter(token => token.supplies_days === 0).map(token => shownName(token.name));
-      if (out.length) status(`${said} ${t('Out of supplies: {names}.', {names: out.join(', ')})}`);
+      const lines = [];
+      if (out.length) lines.push(t('Out of supplies: {names}.', {names: out.join(', ')}));
+      if (result.clocks_ticked?.length) lines.push(t('The world moved clocks: {names}.', {names: result.clocks_ticked.join(', ')}));
+      if (lines.length) status(`${said} ${lines.join(' ')}`);
     }
 
     function wire(panel, layer) {
+      living?.wire();
       node('campaign-clock-next').addEventListener('click', async () => suppliesNote(await command({action: 'advance_clock', days: 1}, t('A day passes.'),
         {control: node('campaign-clock-next'), working: t('Advancing…')}), t('A day passes.')));
       node('campaign-clock-advance').addEventListener('click', () => {
@@ -799,6 +808,8 @@
         if (result?.clocks_ticked?.length) {
           node('campaign-table-status').textContent += ` ${t('Clocks moved on: {names}.', {names: result.clocks_ticked.join(', ')})}`;
         }
+        const since = result?.since_last_session ? living?.showDigest(result.since_last_session) : '';
+        if (since) node('campaign-table-status').textContent += ` ${since}`;
       });
       node('campaign-calendar').addEventListener('change', event => {
         const label = event.target.selectedOptions?.[0]?.textContent || '';

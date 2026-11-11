@@ -170,6 +170,15 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-today-warning { color: var(--warning); font-weight: 600; }
 .campaign-today-outlook ol { margin: var(--space-1) 0 0; padding-left: var(--space-4); display: grid; gap: var(--space-1); }
 .campaign-today-outlook span { color: var(--ink-3); margin-right: var(--space-1); }
+/* The living world's news, market and digest (web/living-world.js). */
+.living-world { border-top: 1px solid var(--line); padding-top: var(--space-2); }
+.living-world-list { margin: 0; padding-left: var(--space-4); display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
+.living-world-list .btn { margin-left: var(--space-1); white-space: normal; }
+.living-world-when { color: var(--ink-3); margin-right: var(--space-1); }
+.living-world-clock { color: var(--accent); }
+.lore-feature-body .living-world-heard { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.lore-feature-body .living-world-heard:empty { display: none; }
+.lore-feature-body .living-world-heard p { margin: 0; }
 /* A card's progress clock: a pie of segments and its count. */
 .campaign-board-clock { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--ink-2); }
 .campaign-board-clock .btn { min-width: 0; padding-inline: var(--space-2); }
@@ -184,6 +193,8 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-board-editor-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
 .campaign-board-editor-row > * { flex: 1 1 120px; min-width: 0; }
 .campaign-board-editor-row > .btn { flex: 0 0 auto; }
+/* What moves a clock: a long realm name or choice gets the whole width. */
+.campaign-board-driver > * { flex-basis: 100%; }
 .campaign-board-editor :is(textarea, select, input:not([type="checkbox"])) { width: 100%; min-width: 0; }
 .campaign-board-links { display: grid; gap: var(--space-2); }
 .campaign-board-links ul,

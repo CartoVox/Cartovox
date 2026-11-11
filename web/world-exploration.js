@@ -808,6 +808,7 @@
         <p>${escapeHtml(feature.summary
           || 'A mapped place awaiting the author’s interpretation.')}</p>
         ${hooks}
+        ${settlement ? '<section class="living-world-heard" data-living-heard aria-live="polite"></section>' : ''}
         ${placeRow}
         <div class="lore-feature-actions">
           ${townPlan}
@@ -817,6 +818,12 @@
           <button type="button" class="btn btn-ghost btn-sm" data-lore-action="codex" data-i18n="Open in Lore">Open in Lore</button>
           ${feature.source === 'route_sites' ? '<button type="button" class="btn btn-ghost btn-sm" data-lore-action="keep-site" data-i18n="Keep as a story pin">Keep as a story pin</button>' : ''}
         </div>`;
+      // What the town has heard on the active campaign's day (web/living-world.js),
+      // for the game master only.
+      if (settlement) {
+        globalThis.AtlasLivingWorld?.heardHere({document: doc, state, fetch: request, escapeHtml,
+          host: doc.querySelector('#lore-feature-body [data-living-heard]'), placeId: feature.id});
+      }
       claimWorldPanel('lore-feature-card');
       elements.cellInspector?.classList.add('hidden');
       elements.loreFeatureCard.classList.remove('hidden');

@@ -31,6 +31,11 @@
   const MAX_LANES = 12, MAX_CARDS = 400, MAX_LINKS = 24;
   // A progress clock's sizes (world/campaign_board.py CLOCK_SEGMENTS).
   const CLOCK_SEGMENTS = [4, 6, 8, 12];
+  // What in the world may move a clock as the campaign's days pass
+  // (world/living_world.py), and how often a war moves one.
+  const CLOCK_DRIVERS = [['', 'Only by hand or at a session’s end'], ['war', 'While a realm is at war'],
+    ['famine', 'At each bad harvest in a realm']];
+  const WAR_EVERY = [7, 14, 30];
   const SVG_NS = 'http://www.w3.org/2000/svg';
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -267,6 +272,22 @@
       </li>`;
     }
 
+    /* What in the world moves a card's clock: a realm's war every so many
+       days, or each bad harvest at the realm's markets. */
+    function driverMarkup(clock) {
+      const driver = clock.driver || null;
+      const realms = state.campaignData?.realms || [];
+      const kind = driver?.kind || '';
+      const realm = kind ? `<label class="travel-field"><span data-i18n="Realm">Realm</span><select data-card-field="clock_driver_realm">
+          ${realms.map(row => `<option value="${escapeHtml(row.key)}"${row.key === driver.realm ? ' selected' : ''}>${escapeHtml(row.name)}</option>`).join('')}</select></label>` : '';
+      const every = kind === 'war' ? `<label class="travel-field"><span data-i18n="Every">Every</span><select data-card-field="clock_driver_every">
+          ${WAR_EVERY.map(days => `<option value="${days}"${days === driver.every_days ? ' selected' : ''}>${escapeHtml(t('{count} days', {count: days}))}</option>`).join('')}</select></label>` : '';
+      return `<div class="campaign-board-editor-row campaign-board-driver">
+          <label class="travel-field"><span data-i18n="Moved by the world">Moved by the world</span><select data-card-field="clock_driver_kind">
+            ${CLOCK_DRIVERS.map(([value, label]) => `<option value="${value}"${value === kind ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}</select></label>
+          ${realm}${every}</div>`;
+    }
+
     function editorMarkup(card, current, author) {
       if (!author) {
         return `<div class="campaign-board-editor-head"><strong>${escapeHtml(card.title)}</strong>
@@ -303,7 +324,8 @@
               `<option value="${count}"${card.clock?.segments === count ? ' selected' : ''}>${escapeHtml(t('{count} segments', {count}))}</option>`).join('')}</select></label>
         </div>
         ${card.clock ? `<label class="campaign-table-line"><input type="checkbox" data-card-field="clock_session_end"${card.clock.session_end ? ' checked' : ''}>
-          <span data-i18n="Tick at the end of each session">Tick at the end of each session</span></label>` : ''}
+          <span data-i18n="Tick at the end of each session">Tick at the end of each session</span></label>
+          ${driverMarkup(card.clock)}` : ''}
         <label class="travel-field"><span data-i18n="Notes">Notes</span>
           <textarea rows="7" maxlength="8000" data-card-field="body" placeholder="Plain text or Markdown. Players read it only if they see the card." data-i18n-attrs="placeholder">${escapeHtml(card.body || '')}</textarea></label>
         <section class="campaign-board-links" aria-label="Linked things" data-i18n-attrs="aria-label">
@@ -697,8 +719,27 @@
           const segments = Number(value);
           editCard(editing, card => {
             card.clock = segments ? {segments, filled: Math.min(card.clock?.filled || 0, segments),
-              session_end: Boolean(card.clock?.session_end)} : null;
+              session_end: Boolean(card.clock?.session_end),
+              ...(card.clock?.driver ? {driver: card.clock.driver} : {})} : null;
           }, segments ? t('The card keeps a clock of {count} segments.', {count: segments}) : t('The clock is removed.'));
+          return;
+        }
+        if (field.startsWith('clock_driver_')) {
+          const realms = state.campaignData?.realms || [];
+          editCard(editing, card => {
+            if (!card.clock) return;
+            const driver = {...(card.clock.driver || {})};
+            if (field === 'clock_driver_kind') {
+              if (!value) { delete card.clock.driver; return; }
+              driver.kind = value;
+              driver.realm = driver.realm || realms[0]?.key || '';
+            } else if (field === 'clock_driver_realm') driver.realm = value;
+            else driver.every_days = Number(value);
+            if (driver.kind === 'war') driver.every_days = driver.every_days || WAR_EVERY[0];
+            else delete driver.every_days;
+            driver.label = realms.find(row => row.key === driver.realm)?.name || driver.realm;
+            card.clock.driver = driver;
+          }, field === 'clock_driver_kind' && !value ? t('The clock moves only by hand.') : t('The world moves this clock as the days pass.'));
           return;
         }
         if (field === 'clock_session_end') {
