@@ -55,5 +55,7 @@ def test_a_world_opened_from_the_library_shows_its_home_map_and_no_tools(atlas_p
 
     # And after a restart nothing is waiting to reopen either.
     atlas_page.reload()
+    # The reload reopens the world by itself; this open is the author's own.
+    atlas_page.wait_until_settled()
     _open_from_library(atlas_page, home)
     assert page.evaluate(STATE)["sculptor"] is False

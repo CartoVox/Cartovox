@@ -595,9 +595,16 @@ const realmsControl = appActions.composeRealmsControl();
 /* Published on AtlasEditorBridge as `realms`, never as a global of its own. */
 const realmsApi = appActions.composeRealmsApi();
 
-const mapDetailDomain = appActions.composeMapDetailDomain();
+/* The map's drawing detail, its key and its pan and zoom load with the
+   World workspace: before a world opens there is no map to draw, frame or
+   explain, and they set up the empty sheet once they arrive. */
+const mapDetailDomain = workspaceAssets.defer('world', () => appActions.composeMapDetailDomain(), {
+  pause: () => {}, cancel: () => {}, setStatus: () => {}, hideStatusSoon: () => {},
+  updateControl: () => {}, updateDrawingActions: () => {}, updateResolutionBadge: () => {},
+});
 
-const mapLegendDomain = appActions.composeMapLegendDomain();
+const mapLegendDomain = workspaceAssets.defer('world', () => appActions.composeMapLegendDomain(),
+  { render: () => {} });
 
 /* How much of the app to show at once. Hides specialist surfaces; changes
    nothing about how a world is simulated or saved, and everything it hides
@@ -625,7 +632,12 @@ const cellInspectorDomain = workspaceAssets.defer('world', () => appActions.comp
    middle. Built before the interaction domain, which drives it. */
 const mapWrapDomain = appActions.composeMapWrapDomain();
 
-const mapInteractionsDomain = appActions.composeMapInteractionsDomain();
+const mapInteractionsDomain = workspaceAssets.defer('world', () => appActions.composeMapInteractionsDomain(), {
+  currentMapView: () => null, currentGeoFrame: () => null, currentGeoRect: () => null,
+  currentMapIsInspectable: () => false, mapEventTargetsInterface: () => false,
+  renderMapInteractionPoints: () => {}, captureCamera: () => null, restoreCamera: () => {},
+  clampPan: () => {}, updateTransform: () => {}, resetTurn: () => {},
+});
 
 const candidateWorkspaceDomain = workspaceAssets.defer('brief', () => appActions.composeCandidateWorkspaceDomain());
 

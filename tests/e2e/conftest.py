@@ -375,12 +375,15 @@ class AtlasBrowserPage:
             self.failures.ignore_navigation_aborts = False
         self.page.locator("#archive-grid article.world-card").first.wait_for(
             state="visible")
-        # A reload reopens the world that was open; a journey starts once
-        # that open, and Create's restored sheet, have landed.
         self.page.wait_for_function("""
           document.querySelector('#tab-explorer')?.dataset.createRouteState
-            !== 'loading' && window.__cartovoxSettled === true
-        """, timeout=30_000)
+            !== 'loading' && workspaceAssets.isLoaded('brief')
+        """, timeout=10_000)
+
+    def wait_until_settled(self) -> None:
+        """Wait for atlas:ready: the Library, the world a reload reopens
+        and Create's restored sheet have all landed."""
+        self.page.wait_for_function("window.__cartovoxSettled === true", timeout=30_000)
 
 
 def _remove_fixture_tree(fixture_path: Path) -> None:
@@ -678,7 +681,7 @@ def atlas_page(
     context.add_init_script("""
         performance.setResourceTimingBufferSize(3000);
         // The app has settled: the Library, the world it reopens and Create's
-        // restored sheet (app-startup.js). A reload waits for it.
+        // restored sheet (app-startup.js); wait_until_settled reads it.
         window.addEventListener('atlas:ready', () => { window.__cartovoxSettled = true; });
         if (!sessionStorage.getItem('cartovox.e2eInitialized')) {
           localStorage.clear();
