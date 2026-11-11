@@ -456,16 +456,19 @@
         && sheetView.sheets.find(row => row.source === sheetView.current);
       const both = Boolean(sheet?.variants.named && sheet?.variants.unlabelled);
       const shown = sheet ? (sheetPlate(sheet).variant === 'unlabelled' ? 'unlabelled' : 'named') : sheetView.lettering;
+      // Each button says why it waits, as the group does: the stock
+      // "required inputs" sentence named neither the plate nor its lettering.
+      const reason = both ? ''
+        : sheet ? 'This sheet was drawn in one lettering only.'
+          : 'Choose a plate to change its lettering.';
+      const states = globalThis.AtlasInteractionState;
       doc.querySelectorAll?.('[data-atlas-lettering]').forEach(button => {
-        button.disabled = !both;
+        if (states?.setDisabled) states.setDisabled(button, !both, reason);
+        else button.disabled = !both;
         button.setAttribute('aria-pressed', String(button.dataset.atlasLettering === shown));
       });
       const group = doc.getElementById?.('atlas-lettering');
-      if (group) {
-        group.title = both ? ''
-          : sheet ? 'This sheet was drawn in one lettering only'
-            : 'Choose a plate to change its lettering';
-      }
+      if (group) group.title = reason;
     }
 
     function showSheet(source) {

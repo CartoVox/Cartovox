@@ -467,6 +467,12 @@ RENAMED: dict[str, tuple[str, str]] = {
         "Delta V15 zoom that keeps going: the real-detail card's Automatically switch became "
         "View, Sharpen as I zoom (web/map-sharpen.js), on by default, which lays finer ground "
         "over the view without opening the HD region."),
+    "data:button:data-atlas-lettering=named": (
+        "id:atlas-lettering-named",
+        "Delta V16 polish: the atlas plate's Labeled / No labels buttons got ids, so each says why it waits instead of the stock disabled sentence."),
+    "data:button:data-atlas-lettering=unlabelled": (
+        "id:atlas-lettering-unlabelled",
+        "Delta V16 polish: the atlas plate's Labeled / No labels buttons got ids, so each says why it waits instead of the stock disabled sentence."),
     "00-world.png": (
         "00-world.webp",
         "Delta V9 saves atlas plates as lossless WebP (owner, 15 October 2026): the same pixels at about a quarter less disk."),

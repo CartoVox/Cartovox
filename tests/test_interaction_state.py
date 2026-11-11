@@ -160,6 +160,27 @@ class InteractionStateModuleTests(unittest.TestCase):
         """)
         self.assertEqual(result, "Start a book with New book first.")
 
+    def test_lore_editor_and_atlas_lettering_say_what_they_wait_for(self):
+        result = run_node("""
+          const stock = 'This action becomes available when its required inputs are ready.';
+          const ids = ['le-arms-keep', 'le-arms-world', 'le-arms-second', 'le-arms-line',
+            'le-arms-ordinary-tincture', 'le-provinces-keep', 'le-provinces-world',
+            'le-regiments-keep', 'le-regiments-world', 'le-markets-keep', 'le-markets-world',
+            'le-diplomacy-keep', 'atlas-lettering-named', 'atlas-lettering-unlabelled'];
+          return ids.map(id => {
+            const attrs = new Map();
+            const control = {
+              id, disabled: false, dataset: {}, textContent: 'Keep',
+              setAttribute(name, value) { attrs.set(name, String(value)); },
+              getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
+              removeAttribute(name) { attrs.delete(name); }
+            };
+            states.setDisabled(control, true);
+            return [id, control.dataset.disabledReason !== stock && Boolean(control.dataset.disabledReason)];
+          });
+        """)
+        self.assertEqual([row[0] for row in result if not row[1]], [])
+
     def test_reobserving_a_control_does_not_preserve_a_generated_title(self):
         result = run_node("""
           const attrs = new Map();
