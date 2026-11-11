@@ -863,3 +863,32 @@ def test_an_empty_shelf_says_what_would_put_a_world_on_it():
     assert "More menu" in result[0]
     assert "No favourites yet." in result[1]
     assert "No worlds match this view." in result[2]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_archived_card_offers_restore_beside_open():
+    result = _run_library("""
+        const listeners = {};
+        const control = id => ({
+          id, value: '', addEventListener(type, handler) { listeners[`${id}:${type}`] = handler; },
+          removeEventListener() {},
+        });
+        const controls = Object.fromEntries(['trash-list', 'library-shelf-tools'].map(id => [id, control(id)]));
+        const archiveGrid = {innerHTML: '', querySelectorAll() { return []; }, addEventListener() {}};
+        const state = {savedWorlds: [
+          {id: 'kept', name: 'Kept', project_status: 'committed', archived: true, stats: {}},
+          {id: 'shown', name: 'Shown', project_status: 'committed', stats: {}}]};
+        const controller = library.create({
+          document: {getElementById: id => controls[id] || null},
+          state, elements: {archiveGrid}, fetch: () => {},
+          value: value => String(value), displayUnit: (_kind, value) => String(value),
+        });
+        controller.init();
+        controller.render(state.savedWorlds);
+        const main = archiveGrid.innerHTML;
+        listeners['library-shelf-tools:input']({target: {id: 'library-filter', value: 'archived'}});
+        return {main, archived: archiveGrid.innerHTML};
+    """)
+    assert 'class="btn btn-ghost" data-ui-action="archive-world"' not in result["main"]
+    assert 'class="btn btn-ghost" data-ui-action="archive-world" data-world-id="kept" data-archived="false"' in result["archived"]
+    assert ">Restore</button>" in result["archived"]
