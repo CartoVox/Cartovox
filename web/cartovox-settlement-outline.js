@@ -11,6 +11,7 @@
  * bridged; a genuine notch between two quarters survives. No polygon-clipping library.
  */
 import {simplify, bbox, dist, convexHull, area as ringArea} from './cartovox-settlement-geom.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /** Scanline-fill one ring into the grid. */
 function fillRing(grid,cols,rows,x0,y0,cell,ring){
@@ -259,7 +260,7 @@ export function surveyedWall(outline,options={}){
  const standoff=options.standoff??26;
  const centre=outline.reduce((acc,p)=>[acc[0]+p[0]/outline.length,acc[1]+p[1]/outline.length],[0,0]);
  const pushed=outline.map(([x,y])=>{
-  const dx=x-centre[0],dy=y-centre[1],len=Math.hypot(dx,dy)||1;
+  const dx=x-centre[0],dy=y-centre[1],len=Det.hypot(dx,dy)||1;
   return [x+dx/len*standoff,y+dy/len*standoff];
  });
  // Simplify hard until the wall is a surveyed circuit rather than a traced edge.

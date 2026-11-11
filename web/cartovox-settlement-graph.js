@@ -14,6 +14,7 @@
 import {pseudoAngle} from './cartovox-settlement-rng.js';
 import {UniformGrid, bbox, dist, segmentIntersect, sub, unit, dot, pointInRing, EPS} from './cartovox-settlement-geom.js';
 import {extractFaces} from './cartovox-settlement-faces.js';
+import * as Det from './cartovox-settlement-math.js';
 
 export const CLASS={ROYAL:6,MAIN:5,TOWN:4,LOCAL:3,ALLEY:2,QUAY:4,PATH:1};
 
@@ -271,7 +272,7 @@ export function countCrossings(graph,eps=1e-6){
  if(!m)return 0;
  const boxes=[],all=bbox(graph.x.map((x,i)=>[x,graph.y[i]]));
  for(let e=0;e<m;e++)boxes.push(bbox([graph.point(graph.ea[e]),graph.point(graph.eb[e])]));
- const mean=boxes.reduce((n,b)=>n+Math.hypot(b.w,b.h),0)/m;
+ const mean=boxes.reduce((n,b)=>n+Det.hypot(b.w,b.h),0)/m;
  const grid=new UniformGrid(Math.max(2*mean,1),{x0:all.x0-1,y0:all.y0-1,x1:all.x1+1,y1:all.y1+1});
  boxes.forEach((b,i)=>grid.insert(i,b));
  let count=0;
@@ -293,7 +294,7 @@ export function countCrossings(graph,eps=1e-6){
  * what produce sliver faces, and a sliver face becomes an unusable lot.
  */
 function mergeShallowAngles(graph,degrees){
- const limit=Math.cos(degrees*Math.PI/180);
+ const limit=Det.cos(degrees*Math.PI/180);
  const {start,half}=graph.ensureCSR();
  const drop=new Set();
  for(let v=0;v<graph.nodeCount;v++){
@@ -392,8 +393,8 @@ export function keepComponentNear(graph,point){
  const {label,count}=graph.components();
  if(count<2)return graph;
  const length=new Float64Array(count),near=new Float64Array(count).fill(Infinity);
- for(let e=0;e<graph.edgeCount;e++)length[label[graph.ea[e]]]+=Math.hypot(graph.x[graph.ea[e]]-graph.x[graph.eb[e]],graph.y[graph.ea[e]]-graph.y[graph.eb[e]]);
- for(let v=0;v<graph.nodeCount;v++)if(label[v]>=0)near[label[v]]=Math.min(near[label[v]],Math.hypot(graph.x[v]-point[0],graph.y[v]-point[1]));
+ for(let e=0;e<graph.edgeCount;e++)length[label[graph.ea[e]]]+=Det.hypot(graph.x[graph.ea[e]]-graph.x[graph.eb[e]],graph.y[graph.ea[e]]-graph.y[graph.eb[e]]);
+ for(let v=0;v<graph.nodeCount;v++)if(label[v]>=0)near[label[v]]=Math.min(near[label[v]],Det.hypot(graph.x[v]-point[0],graph.y[v]-point[1]));
  let keep=0;
  for(let c=1;c<count;c++)if(length[c]>length[keep]*1.05||length[c]>=length[keep]*.95&&near[c]<near[keep])keep=c;
  const kept=new PlanarGraph(),remap=new Int32Array(graph.nodeCount).fill(-1);

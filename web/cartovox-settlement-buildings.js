@@ -16,6 +16,7 @@
 import {area, centroid, orientedBox, dist, sub, add, unit, dot, lerp, pointInRing, distToSegment, crossesProperly} from './cartovox-settlement-geom.js';
 import {vary, gauss, pick} from './cartovox-settlement-rng.js';
 import {WARDS} from './cartovox-settlement-blocks.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /** Largest axis-aligned rectangle in the lot frame, by an eight-step depth sweep. */
 function fitRectangle(ring,origin,u,v,maxDepth){
@@ -185,7 +186,7 @@ export function churchFor(lot,length){
  const fits=poly=>poly.every(p=>pointInRing(p,ring)&&ring.every((q,j)=>distToSegment(p,q,ring[(j+1)%ring.length])>=2.5));
  const axes=[[1,0],lot.church?.axis||orientedBox(ring).axis];
  for(let k=0;k<12;k++){
-  const L=length*Math.pow(.88,k);if(L<12)break;
+  const L=length*Det.pow(.88,k);if(L<12)break;
   for(const u of axes){
    const v=[-u[1],u[0]],W=Math.max(6,L*.3);
    const nave=L*.7,chancel=L-nave;
@@ -194,7 +195,7 @@ export function churchFor(lot,length){
    const ranges=[{cx:nx,cy:ny,w:nave,d:W},{cx,cy,w:chancel,d:W*.78}];
    if(L>=30)ranges.push({cx:tx,cy:ty,w:W*.9,d:W*2.3});
    const poly=unionRanges(ranges,u,v);
-   if(fits(poly))return {ring:poly,ranges,roof:'gable',angle:Math.atan2(u[1],u[0])};
+   if(fits(poly))return {ring:poly,ranges,roof:'gable',angle:Det.atan2(u[1],u[0])};
   }
  }
  return null;
@@ -294,7 +295,7 @@ export function buildingsFor(lots,streams,options={}){
   if(area(built.ring)<(front?9:4))continue;
   out.push({
    ring:built.ring,ranges:built.ranges,roof:built.form,ward:lot.ward,lot:lot.id,
-   angle:Math.atan2(u[1],u[0]),area:area(built.ring),
+   angle:Det.atan2(u[1],u[0]),area:area(built.ring),
    frontage:!!front,
   });
  }

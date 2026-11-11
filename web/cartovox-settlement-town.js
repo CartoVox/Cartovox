@@ -18,12 +18,13 @@ import {subdivideBlock} from './cartovox-settlement-lots.js';
 import {buildingsFor} from './cartovox-settlement-buildings.js';
 import {siteTerrain,conformStreets,markSteppedLanes,STEEP_GROUND} from './cartovox-settlement-terrain.js';
 import {villagePlan} from './cartovox-settlement-castle.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /* Plans with a main axis. On a regional slope of 1 in 20 or more that axis is laid
    along the contour, so the main street runs across the slope rather than up it. */
 const AXIAL=new Set(['linear','crossroads','organic','twin','boroughs']);
 function contourAxis(axis,uphill){
- const along=Math.atan2(uphill[1],uphill[0])+Math.PI/2;
+ const along=Det.atan2(uphill[1],uphill[0])+Math.PI/2;
  // Of the two ways along the contour, the one nearer the seeded axis, so the plan's
  // ends and its sides stay the seed's own.
  const turn=a=>Math.abs(((a-axis)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI);
@@ -80,11 +81,11 @@ function attempt(archetype,radius,seed,context){
   // whole, so the town either stood back from its river or doubled across it.
   if(site?.bodies?.some(body=>body.kind==='river')&&!site.straddle&&fitted.bridges.length){
    const ends=fitted.bridges.map(b=>site.side(b.a)<0?b.a:b.b),reach=radius*(context.population<600?.2:context.population<2500?.32:.45);
-   graph=keepComponentNear(keepEdges(graph,(a,b,meta)=>{const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];return meta.role==='bridge'||site.side(m)>0||ends.some(f=>Math.hypot(m[0]-f[0],m[1]-f[1])<=reach);}),home);
+   graph=keepComponentNear(keepEdges(graph,(a,b,meta)=>{const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];return meta.role==='bridge'||site.side(m)>0||ends.some(f=>Det.hypot(m[0]-f[0],m[1]-f[1])<=reach);}),home);
   }
  }
  // A bridge stands where the kept plan reaches it; one stranded with a fragment is not built.
- const onPlan=p=>{for(let v=0;v<graph.nodeCount;v++)if(Math.hypot(graph.x[v]-p[0],graph.y[v]-p[1])<3)return true;return false;};
+ const onPlan=p=>{for(let v=0;v<graph.nodeCount;v++)if(Det.hypot(graph.x[v]-p[0],graph.y[v]-p[1])<3)return true;return false;};
  const bridges=(fitted?.bridges||[]).filter(b=>onPlan(b.a)||onPlan(b.b));
  const core=pruneToCore(graph),pruned=dropEnclosed(core.graph,core.spurs);
  graph=pruned.graph;
@@ -163,7 +164,7 @@ export function planTown(recipe,options={}){
  // Score by log ratio, not absolute difference. A plan with a quarter of the housing
  // it needs is worse than one with a fifth too much, and absolute difference says the
  // opposite whenever the target is small.
- const error=n=>n>0?Math.abs(Math.log(n/target)):Infinity;
+ const error=n=>n>0?Math.abs(Det.log(n/target)):Infinity;
  const measure=radius=>{
   const result=attempt(archetype,radius,seed,context);
   result.radius=radius;
@@ -175,7 +176,7 @@ export function planTown(recipe,options={}){
  const inBand=n=>n>=target*.85&&n<=target*1.2;
  // A locked street fixes part of the town's footprint. The calibration may grow
  // around it, but cannot start or shrink to a town that excludes that footprint.
- const minimumRadius=context.lockedStreets.length?context.lockedStreets.reduce((reach,f)=>f.geometry.coordinates.reduce((r,p)=>Math.max(r,Math.hypot(...p)+streetWidth(f)/2),reach),50):0;
+ const minimumRadius=context.lockedStreets.length?context.lockedStreets.reduce((reach,f)=>f.geometry.coordinates.reduce((r,p)=>Math.max(r,Det.hypot(...p)+streetWidth(f)/2),reach),50):0;
  if(context.lockedStreets.length&&minimumRadius>6000)throw Error('Cannot re-plan with locked streets: the fixed street footprint exceeds the planner\'s 6,000 metre radius limit. Unlock or shorten the street first.');
  let radius=pinned??Math.max(70,minimumRadius,Math.sqrt(target)*(village?10:9));
  let n=measure(radius);

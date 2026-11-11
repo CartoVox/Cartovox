@@ -11,6 +11,7 @@
  *    stage can then be re-run, re-ordered, or applied to a subset without moving
  *    anything that was already placed.
  */
+import * as Det from './cartovox-settlement-math.js';
 
 // Integer avalanche (Murmur-style finaliser). Used to decorrelate stream seeds.
 export function hash32(x){
@@ -88,12 +89,12 @@ export function pseudoAngle(dx,dy){
 export function gauss(rng){
  let u=0,v=0,s=0;
  do{u=rng()*2-1;v=rng()*2-1;s=u*u+v*v;}while(s>=1||s===0);
- return u*Math.sqrt(-2*Math.log(s)/s);
+ return u*Math.sqrt(-2*Det.log(s)/s);
 }
 
 // Log-normal jitter about a target, clamped. The everyday "vary this size" helper.
 export function vary(rng,target,sigma,low=.4,high=3){
- return target*Math.min(high,Math.max(low,Math.exp(sigma*gauss(rng))));
+ return target*Math.min(high,Math.max(low,Det.exp(sigma*gauss(rng))));
 }
 
 export const pick=(rng,items)=>items[Math.min(items.length-1,Math.floor(rng()*items.length))];

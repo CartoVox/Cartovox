@@ -11,6 +11,7 @@
  * warm brown ink, warm fills, a sunlit slope and a shaded one, soft offset shadow.
  */
 import {mix} from './cartovox-settlement-art.js';
+import * as Det from './cartovox-settlement-math.js';
 
 const n=v=>Math.round(v*100)/100;
 const pts=list=>list.map(([x,y])=>`${n(x)},${n(y)}`).join(' ');
@@ -116,7 +117,7 @@ function range(r,u,v,paint,form,detail){
 export function buildingArtwork(footprint,roof,angle,p,options={}){
  const paint=roofPaint(p);
  const a=Number.isFinite(angle)?angle:0;
- const u=[Math.cos(a),Math.sin(a)],v=[-Math.sin(a),Math.cos(a)];
+ const u=[Det.cos(a),Det.sin(a)],v=[-Det.sin(a),Det.cos(a)];
  const ranges=(roof&&Array.isArray(roof.ranges)?roof.ranges:[]).filter(r=>r&&Number.isFinite(r.cx)&&r.w>0&&r.d>0);
  if(!ranges.length)return null;
  const detail=options.detail!==false;

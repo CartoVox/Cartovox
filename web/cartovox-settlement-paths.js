@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: MIT
  * Water-aware path partitioning and deliberate settlement crossing selection.
  */
+import * as Det from './cartovox-settlement-math.js';
 
 const EPSILON=1e-7;
-const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.001;
+const near=(a,b)=>Det.hypot(a[0]-b[0],a[1]-b[1])<.001;
 const point=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 
 function inside(p,polygon){
@@ -24,14 +25,14 @@ function intersection(a,b,c,d){
 
 export function pathLength(points){
  let length=0;
- for(let index=1;index<points.length;index++)length+=Math.hypot(points[index][0]-points[index-1][0],points[index][1]-points[index-1][1]);
+ for(let index=1;index<points.length;index++)length+=Det.hypot(points[index][0]-points[index-1][0],points[index][1]-points[index-1][1]);
  return length;
 }
 
 export function pathMidpoint(points){
  const target=pathLength(points)/2;let travelled=0;
  for(let index=1;index<points.length;index++){
-  const a=points[index-1],b=points[index],length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const a=points[index-1],b=points[index],length=Det.hypot(b[0]-a[0],b[1]-a[1]);
   if(travelled+length>=target)return point(a,b,length?(target-travelled)/length:0);
   travelled+=length;
  }
@@ -42,7 +43,7 @@ export function partitionPathByPolygons(points,polygons){
  const sections=[];let active=null;
  const blocked=p=>polygons.some(polygon=>inside(p,polygon));
  const append=(wet,start,end)=>{
-  if(Math.hypot(end[0]-start[0],end[1]-start[1])<EPSILON)return;
+  if(Det.hypot(end[0]-start[0],end[1]-start[1])<EPSILON)return;
   if(active&&active.wet===wet&&near(active.points.at(-1),start))active.points.push(end);
   else{if(active)sections.push(active);active={wet,points:[start,end]};}
  };
@@ -76,12 +77,12 @@ function chainedCrossings(roads,riverPolygons,sections){
    const before=end?first.at(-2):first[1];
    if(!entry.wet||before?.wet!==false)continue;
    const pts=(end?entry.points:entry.points.slice().reverse()).slice(),used=new Set([index]);
-   let here=road.points[end],heading=Math.atan2(pts.at(-1)[1]-pts.at(-2)[1],pts.at(-1)[0]-pts.at(-2)[0]),links=[road];
+   let here=road.points[end],heading=Det.atan2(pts.at(-1)[1]-pts.at(-2)[1],pts.at(-1)[0]-pts.at(-2)[0]),links=[road];
    for(let step=0;step<12;step++){
     let best=null;
     for(const {index:next,end:joint} of at.get(key(here))||[]){
      if(used.has(next))continue;const other=roads[next],line=joint?other.points.slice().reverse():other.points;
-     const turn=Math.abs(((Math.atan2(line[1][1]-line[0][1],line[1][0]-line[0][0])-heading)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI);
+     const turn=Math.abs(((Det.atan2(line[1][1]-line[0][1],line[1][0]-line[0][0])-heading)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI);
      if(turn<=Math.PI*35/180&&(!best||turn<best.turn))best={next,line,turn};
     }
     if(!best)break;
@@ -90,7 +91,7 @@ function chainedCrossings(roads,riverPolygons,sections){
     if(!parts.length||!parts[0].wet)break;
     pts.push(...parts[0].points.slice(1));
     if(parts.length>1){out.push({road,links,points:pts});break;}
-    here=best.line.at(-1);heading=Math.atan2(best.line.at(-1)[1]-best.line.at(-2)[1],best.line.at(-1)[0]-best.line.at(-2)[0]);
+    here=best.line.at(-1);heading=Det.atan2(best.line.at(-1)[1]-best.line.at(-2)[1],best.line.at(-1)[0]-best.line.at(-2)[0]);
    }
   }
  });
@@ -122,7 +123,7 @@ export function selectBridgeCrossings(roads,riverPolygons,{limit=2,minSeparation
  const selected=[],roadsUsed=new Set();
  for(const candidate of candidates){
   if(selected.length>=limit)break;
-  if(roadsUsed.has(candidate.road.id)||selected.some(other=>Math.hypot(other.midpoint[0]-candidate.midpoint[0],other.midpoint[1]-candidate.midpoint[1])<minSeparation))continue;
+  if(roadsUsed.has(candidate.road.id)||selected.some(other=>Det.hypot(other.midpoint[0]-candidate.midpoint[0],other.midpoint[1]-candidate.midpoint[1])<minSeparation))continue;
   selected.push(candidate);roadsUsed.add(candidate.road.id);
  }
  return selected;

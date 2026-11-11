@@ -7,6 +7,7 @@
  * y south. Phase 0 makes only flat fields (one height everywhere); world/city_site.py and
  * the author's terrain tools fill real ones through the same interface.
  */
+import * as Det from './cartovox-settlement-math.js';
 
 export const FIELD_FORMAT='cartovox-city-terrain';
 export const FIELD_VERSION=1;
@@ -27,7 +28,7 @@ function pointInRing(p,ring){
 }
 function segmentDistance(p,a,b){
  const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));
- return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
+ return Det.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
 }
 function boxOf(points,pad=0){
  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
@@ -96,7 +97,7 @@ export class TerrainField{
   const d=this.cellM;
   const gx=(this.heightAt([p[0]+d,p[1]])-this.heightAt([p[0]-d,p[1]]))/(2*d);
   const gy=(this.heightAt([p[0],p[1]+d])-this.heightAt([p[0],p[1]-d]))/(2*d);
-  return Math.hypot(gx,gy);
+  return Det.hypot(gx,gy);
  }
  /** The water body at p, or null. Cells wholly in or out of water answer from a grid. */
  waterAt(p){
@@ -136,7 +137,7 @@ export class TerrainField{
    for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)grid[r*cols+c]=MIXED;
   };
   const along=(a,b,reach,fn)=>{
-   const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(cellM*.5)));
+   const n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/(cellM*.5)));
    for(let i=0;i<=n;i++)fn(a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n,reach);
   };
   this.water.forEach((body,k)=>{
@@ -174,7 +175,7 @@ export class TerrainField{
   * cell along the line.
   */
  cost(p,q){
-  const length=Math.hypot(q[0]-p[0],q[1]-p[1]);
+  const length=Det.hypot(q[0]-p[0],q[1]-p[1]);
   if(!length)return 0;
   if(this.cliffs.length&&this._crossesCliff(p,q))return Infinity;
   const steps=Math.max(1,Math.ceil(length/this.cellM));
@@ -218,7 +219,7 @@ export class TerrainField{
    const l=height[r*cols+Math.max(0,c-1)],rt=height[r*cols+Math.min(cols-1,c+1)];
    const u=height[Math.max(0,r-1)*cols+c],d=height[Math.min(rows-1,r+1)*cols+c];
    const sx=(Math.min(cols-1,c+1)-Math.max(0,c-1))||1,sy=(Math.min(rows-1,r+1)-Math.max(0,r-1))||1;
-   out[r*cols+c]=Math.hypot((rt-l)/(sx*cellM*DM),(d-u)/(sy*cellM*DM));
+   out[r*cols+c]=Det.hypot((rt-l)/(sx*cellM*DM),(d-u)/(sy*cellM*DM));
   }
   return this._slope=out;
  }
@@ -238,7 +239,7 @@ export class TerrainField{
   if(this._cliffCells)return this._cliffCells;
   const {cols,rows,cellM}=this,[ox,oy]=this.origin,out=new Uint8Array(cols*rows);
   for(const line of this.cliffs)for(let i=1;i<line.length;i++){
-   const a=line[i-1],b=line[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(cellM*.5)));
+   const a=line[i-1],b=line[i],n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/(cellM*.5)));
    for(let k=0;k<=n;k++){
     const c=Math.floor((a[0]+(b[0]-a[0])*k/n-ox)/cellM),r=Math.floor((a[1]+(b[1]-a[1])*k/n-oy)/cellM);
     if(c>=0&&r>=0&&c<cols&&r<rows)out[r*cols+c]=1;
@@ -335,7 +336,7 @@ export function travelField(field,sources,{bridges=[],maxCost=Infinity}={}){
  for(const bridge of bridges){
   const a=field.cellOf(bridge.a),b=field.cellOf(bridge.b);
   if(!a||!b)continue;
-  const ia=a[1]*cols+a[0],ib=b[1]*cols+b[0],c=Number.isFinite(bridge.cost)?bridge.cost:Math.hypot(bridge.b[0]-bridge.a[0],bridge.b[1]-bridge.a[1]);
+  const ia=a[1]*cols+a[0],ib=b[1]*cols+b[0],c=Number.isFinite(bridge.cost)?bridge.cost:Det.hypot(bridge.b[0]-bridge.a[0],bridge.b[1]-bridge.a[1]);
   for(const [x,y] of [[ia,ib],[ib,ia]]){if(!links.has(x))links.set(x,[]);links.get(x).push([y,c]);}
  }
  for(const p of sources){
@@ -387,13 +388,13 @@ export function siteForm(field,p,{radius=300,rise=8}={}){
 
 function formAt(field,p,radius,rise){
  const centre=[];
- for(let k=0;k<9;k++){const a=k*Math.PI/4.5,r=k?radius/3:0;centre.push(field.heightAt([p[0]+Math.cos(a)*r,p[1]+Math.sin(a)*r]));}
+ for(let k=0;k<9;k++){const a=k*Math.PI/4.5,r=k?radius/3:0;centre.push(field.heightAt([p[0]+Det.cos(a)*r,p[1]+Det.sin(a)*r]));}
  const here=centre.reduce((s,v)=>s+v,0)/centre.length,ring=[];
- for(let k=0;k<16;k++){const a=k*Math.PI/8;ring.push(field.heightAt([p[0]+Math.cos(a)*radius,p[1]+Math.sin(a)*radius]));}
+ for(let k=0;k<16;k++){const a=k*Math.PI/8;ring.push(field.heightAt([p[0]+Det.cos(a)*radius,p[1]+Det.sin(a)*radius]));}
  const lo=Math.min(...ring),hi=Math.max(...ring),relief=hi-lo;
  let gx=0,gy=0;
- for(let k=0;k<16;k++){const a=k*Math.PI/8;gx+=Math.cos(a)*ring[k];gy+=Math.sin(a)*ring[k];}
- const grade=Math.hypot(gx,gy)/(8*radius),uphill=Math.atan2(gy,gx);
+ for(let k=0;k<16;k++){const a=k*Math.PI/8;gx+=Det.cos(a)*ring[k];gy+=Det.sin(a)*ring[k];}
+ const grade=Det.hypot(gx,gy)/(8*radius),uphill=Det.atan2(gy,gx);
  // Cross-sections: opposite pairs of the ring.
  let lowPair=Infinity,highPair=-Infinity;
  for(let k=0;k<8;k++){const m=Math.min(ring[k],ring[k+8]);lowPair=Math.min(lowPair,Math.max(ring[k],ring[k+8]));highPair=Math.max(highPair,m);}

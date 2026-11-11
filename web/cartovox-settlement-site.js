@@ -20,6 +20,7 @@ import {villagePlan} from './cartovox-settlement-castle.js';
 import {grownRing} from './cartovox-settlement-outline.js';
 import {partitionPathByPolygons,pathLength} from './cartovox-settlement-paths.js';
 import {pointInRing,dist,bbox} from './cartovox-settlement-geom.js';
+import * as Det from './cartovox-settlement-math.js';
 
 const round=v=>Math.round(v*1000)/1000;
 function random(seed){let a=(seed^0x51e5a7)>>>0;return()=>{a=(Math.imul(a,1664525)+1013904223)>>>0;return a/4294967296;};}
@@ -91,18 +92,18 @@ function clipRing(ring,keep){
  */
 export function courseFrame(points,{blend=150}={}){
  const pts=[];
- for(const p of points){const q=[Number(p[0]),Number(p[1])];if(!pts.length||Math.hypot(q[0]-pts.at(-1)[0],q[1]-pts.at(-1)[1])>1e-6)pts.push(q);}
+ for(const p of points){const q=[Number(p[0]),Number(p[1])];if(!pts.length||Det.hypot(q[0]-pts.at(-1)[0],q[1]-pts.at(-1)[1])>1e-6)pts.push(q);}
  if(pts.length<2)return null;
  const s=[0],dir=[];
- for(let i=1;i<pts.length;i++){const dx=pts[i][0]-pts[i-1][0],dy=pts[i][1]-pts[i-1][1],d=Math.hypot(dx,dy);s.push(s[i-1]+d);dir.push([dx/d,dy/d]);}
+ for(let i=1;i<pts.length;i++){const dx=pts[i][0]-pts[i-1][0],dy=pts[i][1]-pts[i-1][1],d=Det.hypot(dx,dy);s.push(s[i-1]+d);dir.push([dx/d,dy/d]);}
  const L=s.at(-1);
  let s0=0,best=Infinity,offset=0;
  for(let i=1;i<pts.length;i++){
-  const a=pts[i-1],u=dir[i-1],len=s[i]-s[i-1],t=Math.max(0,Math.min(len,-a[0]*u[0]-a[1]*u[1])),q=[a[0]+u[0]*t,a[1]+u[1]*t],d=Math.hypot(q[0],q[1]);
+  const a=pts[i-1],u=dir[i-1],len=s[i]-s[i-1],t=Math.max(0,Math.min(len,-a[0]*u[0]-a[1]*u[1])),q=[a[0]+u[0]*t,a[1]+u[1]*t],d=Det.hypot(q[0],q[1]);
   if(d<best){best=d;s0=s[i-1]+t;offset=-q[0]*-u[1]+-q[1]*u[0];}
  }
  const segment=t=>{let k=0;while(k<dir.length-1&&t>s[k+1])k++;return k;};
- const mix=(u,v,f)=>{const x=u[0]*(1-f)+v[0]*f,y=u[1]*(1-f)+v[1]*f,d=Math.hypot(x,y)||1;return [x/d,y/d];};
+ const mix=(u,v,f)=>{const x=u[0]*(1-f)+v[0]*f,y=u[1]*(1-f)+v[1]*f,d=Det.hypot(x,y)||1;return [x/d,y/d];};
  const direction=t=>{
   const k=segment(t);let u=dir[k];
   if(k>0&&t-s[k]<blend)u=mix(dir[k-1],dir[k],.5+.5*Math.max(0,t-s[k])/blend);
@@ -112,7 +113,7 @@ export function courseFrame(points,{blend=150}={}){
  const at=t=>{const k=segment(t),u=dir[k],d=t-s[k];return [pts[k][0]+u[0]*d,pts[k][1]+u[1]*d];};
  return {offset,length:L,s0,first:pts[0],firstDir:dir[0],last:pts.at(-1),lastDir:dir.at(-1),
   map:(x,y)=>{const t=s0+x,p=at(t),u=direction(t);return [p[0]-u[1]*y,p[1]+u[0]*y];},
-  angle:x=>{const u=direction(s0+x);return Math.atan2(u[1],u[0]);}};
+  angle:x=>{const u=direction(s0+x);return Det.atan2(u[1],u[0]);}};
 }
 
 /**
@@ -197,7 +198,7 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
   // quay street on the water.
   const roll=rng(),gapFor=archetype=>straddle?.08+roll*.06:archetype==='hilltop'?.3+roll*.14:archetype==='harbour'?.62+roll*.08:archetype==='linear'?.1+roll*.08:.05+roll*.06;
   const braided=plan.riverForm==='braided',w=width*(braided?2.2:1);
-  const angle=plan.bearingDeg*Math.PI/180-Math.PI/2,n=[-Math.sin(angle),Math.cos(angle)];
+  const angle=plan.bearingDeg*Math.PI/180-Math.PI/2,n=[-Det.sin(angle),Det.cos(angle)];
   // Labelled with the world's own name for the river and nothing else: "perennial river"
   // is how it flows, not what it is called.
   const properties={regime:plan.riverRegime,width_m:round(width),...(width<plan.riverWidthM-.01?{regional_width_m:round(plan.riverWidthM)}:{}),channel_form:plan.riverForm,showLabel:!!plan.waterName,
@@ -209,7 +210,7 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
   // down the valley, the reach is the same river, and the bank the plan was told stands
   // a few metres from the market does. Before, a bend could as well put the water a
   // hundred metres off, and the bridge went to wherever a street did meet it.
-  const u=[Math.cos(angle),Math.sin(angle)],calm=r0*1.8;
+  const u=[Det.cos(angle),Det.sin(angle)],calm=r0*1.8;
   const slide=s=>{let best=null;for(const c of channel.centre){const x=c.p[0]*u[0]+c.p[1]*u[1];if(Math.abs(x)>calm)continue;const y=(c.p[0]*n[0]+c.p[1]*n[1])*s;if(!best||y<best.y)best={x,y};}return best?best.x:0;};
   const slides={1:slide(1),[-1]:slide(-1)};
   const at=(radius,archetype=null)=>{
@@ -228,7 +229,7 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
   return {kind:'river',width,straddle,at};
  }
  if(surface==='lake'||surface==='coast'){
-  const u=[Math.sin(plan.bearingDeg*Math.PI/180),-Math.cos(plan.bearingDeg*Math.PI/180)];
+  const u=[Det.sin(plan.bearingDeg*Math.PI/180),-Det.cos(plan.bearingDeg*Math.PI/180)];
   // A lake in the saved world fills at least a whole world cell (hundreds of square
   // kilometres): from a town on its shore it is a shoreline with the far side out of
   // sight, drawn as a coast is, not a pond-sized bowl a few hundred metres across standing
@@ -274,7 +275,7 @@ export function wetShare(ring,rings){
 /* The stretches of a closed ring inside the disc of radius `r` about the origin, each an
    open polyline cut exactly where the ring crosses the circle. */
 export function clipRingToDisc(ring,r){
- const n=ring.length,inside=p=>Math.hypot(p[0],p[1])<r;
+ const n=ring.length,inside=p=>Det.hypot(p[0],p[1])<r;
  const cross=(a,b)=>{// the parameters t in (0,1) where a->b meets the circle, sorted
   const d=[b[0]-a[0],b[1]-a[1]],A=d[0]*d[0]+d[1]*d[1],B=2*(a[0]*d[0]+a[1]*d[1]),C=a[0]*a[0]+a[1]*a[1]-r*r,disc=B*B-4*A*C;
   if(A<1e-12||disc<0)return [];const q=Math.sqrt(disc);return [(-B-q)/(2*A),(-B+q)/(2*A)].filter(t=>t>0&&t<1);};
@@ -299,16 +300,16 @@ function withContacts(run,contacts){
   const a=run[i-1],b=run[i],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1e-12,on=[];
   for(const c of contacts){
    const t=((c[0]-a[0])*dx+(c[1]-a[1])*dy)/l2;if(t<-1e-9||t>1+1e-9)continue;
-   if(Math.hypot(a[0]+dx*t-c[0],a[1]+dy*t-c[1])>.02)continue;
+   if(Det.hypot(a[0]+dx*t-c[0],a[1]+dy*t-c[1])>.02)continue;
    on.push({t,c});
   }
   on.sort((p,q)=>p.t-q.t);
   for(const {t,c} of on){
    if(t<1e-6){out[out.length-1]=c;continue;}
-   if(Math.hypot(out.at(-1)[0]-c[0],out.at(-1)[1]-c[1])<.02){out[out.length-1]=c;continue;}
+   if(Det.hypot(out.at(-1)[0]-c[0],out.at(-1)[1]-c[1])<.02){out[out.length-1]=c;continue;}
    out.push(c);
   }
-  if(Math.hypot(out.at(-1)[0]-b[0],out.at(-1)[1]-b[1])>=.02)out.push(b);
+  if(Det.hypot(out.at(-1)[0]-b[0],out.at(-1)[1]-b[1])>=.02)out.push(b);
  }
  return out;
 }
@@ -318,16 +319,16 @@ export const QUAY_STEP=8;
 /* A polyline thinned so consecutive corners are at least `step` apart, keeping both ends
    and every point in `fixed`. */
 export function coarsen(run,fixed,step){
- const pinned=p=>fixed.some(c=>Math.hypot(c[0]-p[0],c[1]-p[1])<.02);
+ const pinned=p=>fixed.some(c=>Det.hypot(c[0]-p[0],c[1]-p[1])<.02);
  const out=[run[0]];
  for(let i=1;i<run.length-1;i++){
   const p=run[i];
   if(pinned(p)){
    // A fixed corner too close to the last free one takes its place.
-   if(out.length>1&&!pinned(out.at(-1))&&Math.hypot(out.at(-1)[0]-p[0],out.at(-1)[1]-p[1])<step)out.pop();
+   if(out.length>1&&!pinned(out.at(-1))&&Det.hypot(out.at(-1)[0]-p[0],out.at(-1)[1]-p[1])<step)out.pop();
    out.push(p);continue;
   }
-  if(Math.hypot(out.at(-1)[0]-p[0],out.at(-1)[1]-p[1])>=step&&Math.hypot(run.at(-1)[0]-p[0],run.at(-1)[1]-p[1])>=step*.5)out.push(p);
+  if(Det.hypot(out.at(-1)[0]-p[0],out.at(-1)[1]-p[1])>=step&&Det.hypot(run.at(-1)[0]-p[0],run.at(-1)[1]-p[1])>=step*.5)out.push(p);
  }
  out.push(run.at(-1));
  return out;
@@ -423,7 +424,7 @@ export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],t
    // Both abutments must land on the town's quays (inside the reach they are laid in).
    const ends=j=>{const c=centre[j],nrm=[-c.u[1],c.u[0]],span=(c.left+c.right)/2+QUAY_M*4;
     const a=rayHit(c.p,nrm,river.corridor,span*2),z=rayHit(c.p,[-nrm[0],-nrm[1]],river.corridor,span*2);
-    return a&&z&&Math.hypot(...a.point)<reach*.98&&Math.hypot(...z.point)<reach*.98?{a,z}:null;};
+    return a&&z&&Det.hypot(...a.point)<reach*.98&&Det.hypot(...z.point)<reach*.98?{a,z}:null;};
    let best=null,bestOpen=Infinity;
    // Where the street meets the river on a bend, a crossing square to the flow may find no
    // bank to land on within two channel widths; it looks a little further along before
@@ -471,7 +472,7 @@ export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],t
  const quays=[];
  for(const run of shore){
   const pts=coarsen(withContacts(run,contacts),contacts,QUAY_STEP);
-  const on=pts.map((p,i)=>contacts.some(c=>Math.hypot(c[0]-p[0],c[1]-p[1])<.02)?i:-1).filter(i=>i>=0);
+  const on=pts.map((p,i)=>contacts.some(c=>Det.hypot(c[0]-p[0],c[1]-p[1])<.02)?i:-1).filter(i=>i>=0);
   if(on.length<2)continue;
   const kept=pts.slice(on[0],on.at(-1)+1);
   if(pathLength(kept)<8)continue;
@@ -534,7 +535,7 @@ export function harbourWorks(quays,{wet,clear=()=>true,toward=[0,0],size='small'
    if(rng()<.35)continue;
    const along=QUAY_M+length*(.35+rng()*.4),c=[f.p[0]+f.n[0]*along+f.u[0]*side*(width/2+3),f.p[1]+f.n[1]*along+f.u[1]*side*(width/2+3)];
    const boat=rect(c,f.u,f.n,-4.5,4.5,3.2);
-   if(boat.every(wet)&&clear(boat))out.boats.push({ring:boat,angle:Math.atan2(f.n[1],f.n[0])});
+   if(boat.every(wet)&&clear(boat))out.boats.push({ring:boat,angle:Det.atan2(f.n[1],f.n[0])});
   }
  }
  if(!placed.length)return out;

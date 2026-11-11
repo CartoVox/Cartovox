@@ -24,6 +24,7 @@
  * Presets build the polygons the coast tools offer: islandRing, peninsulaRing.
  */
 import {TerrainField,cleanWaterBody,scanRing} from './cartovox-city-terrain.js';
+import * as Det from './cartovox-settlement-math.js';
 
 export const EDIT_OPS=['land','water','river','canal','raise','lower','ridge','valley','flatten','contour','cliff','heightmap'];
 const DM=10;
@@ -125,8 +126,8 @@ function rng(seed){let s=(seed>>>0)||1;return ()=>{s^=s<<13;s^=s>>>17;s^=s<<5;re
 export function islandRing({centre=[0,0],radius=600,roughness=.18,seed=1,points=96}={}){
  const r=rng(seed),waves=[1,2,3,5,8].map(k=>({k,a:(r()-.5)*2*roughness/Math.sqrt(k),p:r()*Math.PI*2}));
  return Array.from({length:points},(_,i)=>{
-  const t=i/points*Math.PI*2,f=1+waves.reduce((s,w)=>s+w.a*Math.sin(w.k*t+w.p),0);
-  return [centre[0]+Math.cos(t)*radius*f,centre[1]+Math.sin(t)*radius*f];
+  const t=i/points*Math.PI*2,f=1+waves.reduce((s,w)=>s+w.a*Det.sin(w.k*t+w.p),0);
+  return [centre[0]+Det.cos(t)*radius*f,centre[1]+Det.sin(t)*radius*f];
  });
 }
 
@@ -135,11 +136,11 @@ export function islandRing({centre=[0,0],radius=600,roughness=.18,seed=1,points=
  * with a rounded tip; overlap it with the mainland so it joins.
  */
 export function peninsulaRing({base,tip,width=600,points=24}){
- const dx=tip[0]-base[0],dy=tip[1]-base[1],len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len,nx=-uy,ny=ux,half=width/2,out=[];
+ const dx=tip[0]-base[0],dy=tip[1]-base[1],len=Det.hypot(dx,dy)||1,ux=dx/len,uy=dy/len,nx=-uy,ny=ux,half=width/2,out=[];
  out.push([base[0]+nx*half,base[1]+ny*half]);
  const shaft=tip.map((v,i)=>v-(i?uy:ux)*half);
  out.push([shaft[0]+nx*half,shaft[1]+ny*half]);
- for(let k=1;k<points;k++){const a=Math.PI*k/points;out.push([shaft[0]+(nx*Math.cos(a)+ux*Math.sin(a))*half,shaft[1]+(ny*Math.cos(a)+uy*Math.sin(a))*half]);}
+ for(let k=1;k<points;k++){const a=Math.PI*k/points;out.push([shaft[0]+(nx*Det.cos(a)+ux*Det.sin(a))*half,shaft[1]+(ny*Det.cos(a)+uy*Det.sin(a))*half]);}
  out.push([shaft[0]-nx*half,shaft[1]-ny*half]);
  out.push([base[0]-nx*half,base[1]-ny*half]);
  return out;
@@ -223,7 +224,7 @@ function simplify(ring,tolerance){
   let best=-1,bi=-1;
   for(let k=i+1;k<j;k++){
    const p=ring[k],dx=b[0]-a[0],dy=b[1]-a[1],t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1),0,1);
-   const d=Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
+   const d=Det.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
    if(d>best){best=d;bi=k;}
   }
   if(best>tolerance){keep[bi]=1;stack.push([i,bi],[bi,j]);}
@@ -236,7 +237,7 @@ function simplify(ring,tolerance){
 
 function segmentDistance(p,a,b){
  const dx=b[0]-a[0],dy=b[1]-a[1],t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1),0,1);
- return [Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy),t];
+ return [Det.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy),t];
 }
 /** Distance from p to a polyline, the segment and where along it, and which side. */
 function lineDistance(p,line){
@@ -250,7 +251,7 @@ function falloff(kind,t){
  if(t>=1)return 0;
  if(kind==='flat')return 1;
  if(kind==='linear')return 1-t;
- return (1+Math.cos(Math.PI*t))/2;
+ return (1+Det.cos(Math.PI*t))/2;
 }
 function boxCells(field,box){
  const {cols,rows,cellM}=field,[ox,oy]=field.origin;
@@ -303,7 +304,7 @@ export function applyTerrainEdits(field,edits){
    case 'raise':case 'lower':{
     const sign=edit.op==='raise'?1:-1,{centre,radius}=edit;
     eachCell(field,[centre[0]-radius,centre[1]-radius,centre[0]+radius,centre[1]+radius],(i,x,y)=>{
-     h[i]+=sign*edit.amount_m*falloff(edit.falloff,Math.hypot(x-centre[0],y-centre[1])/radius);
+     h[i]+=sign*edit.amount_m*falloff(edit.falloff,Det.hypot(x-centre[0],y-centre[1])/radius);
     });
     break;
    }
@@ -315,7 +316,7 @@ export function applyTerrainEdits(field,edits){
    case 'flatten':{
     const cells=[];
     if(edit.polygon){const inside=scanRing(edit.polygon,ctx.cols,ctx.rows,ctx.origin[0],ctx.origin[1],ctx.cellM);for(let i=0;i<inside.length;i++)if(inside[i])cells.push([i,1]);}
-    else eachCell(field,editBounds(edit,field.cellM),(i,x,y)=>{const w=falloff('smooth',Math.max(0,Math.hypot(x-edit.centre[0],y-edit.centre[1])/edit.radius*1.25-.25));if(w>0)cells.push([i,w]);});
+    else eachCell(field,editBounds(edit,field.cellM),(i,x,y)=>{const w=falloff('smooth',Math.max(0,Det.hypot(x-edit.centre[0],y-edit.centre[1])/edit.radius*1.25-.25));if(w>0)cells.push([i,w]);});
     if(!cells.length)break;
     const level=edit.level_m??cells.reduce((s,[i])=>s+h[i],0)/cells.length;
     for(const [i,w] of cells)h[i]+=(level-h[i])*w*edit.strength;
@@ -401,7 +402,7 @@ function carveChannel(ctx,line,width,depth,pounds){
  // Ground levels along the line, every cell.
  const along=[];let s=0;
  for(let i=0;i<line.length;i++){
-  if(i)s+=Math.hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1]);
+  if(i)s+=Det.hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1]);
   along.push(s);
  }
  const ground=p=>{const c=field.cellOf(p);return c?h[c[1]*ctx.cols+c[0]]:field.heightAt(p);};
@@ -409,7 +410,7 @@ function carveChannel(ctx,line,width,depth,pounds){
  // earlier (a river this one leaves or joins) does not sink its level.
  const reach=width/2+cellM*2;
  const levels=line.map((p,i)=>{
-  const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],len=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+  const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],len=Det.hypot(b[0]-a[0],b[1]-a[1])||1;
   const nx=-(b[1]-a[1])/len,ny=(b[0]-a[0])/len;
   return Math.min(ground([p[0]+nx*reach,p[1]+ny*reach]),ground([p[0]-nx*reach,p[1]-ny*reach]))-.6;
  });

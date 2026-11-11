@@ -14,11 +14,12 @@
 import {pick, gauss} from './cartovox-settlement-rng.js';
 import {dist, unit, sub, add, scale as vscale} from './cartovox-settlement-geom.js';
 import {roadWidth} from './cartovox-settlement-transport.js';
+import * as Det from './cartovox-settlement-math.js';
 
 export const ARCHETYPES=['linear','green','crossroads','radial','organic','harbour','hilltop','twin','boroughs'];
 
 const TAU=Math.PI*2;
-const rot=(p,a)=>[p[0]*Math.cos(a)-p[1]*Math.sin(a),p[0]*Math.sin(a)+p[1]*Math.cos(a)];
+const rot=(p,a)=>[p[0]*Det.cos(a)-p[1]*Det.sin(a),p[0]*Det.sin(a)+p[1]*Det.cos(a)];
 
 /** A gently wandering polyline from a to b. Streets are surveyed by feet, not rulers.
     `eased` (the city builder's districts) bends the line rather than kinking it. */
@@ -36,7 +37,7 @@ function wander(a,b,rng,segments,amplitude,eased=false){
  const gain=kept>1e-9?Math.min(2,reach/kept):0;
  const out=[a];
  for(let i=1;i<segments;i++){
-  const t=i/segments,bow=Math.sin(t*Math.PI)*amplitude*bows[i]*gain;
+  const t=i/segments,bow=Det.sin(t*Math.PI)*amplitude*bows[i]*gain;
   out.push([a[0]+d[0]*t+n[0]*bow,a[1]+d[1]*t+n[1]*bow]);
  }
  out.push(b);
@@ -49,8 +50,8 @@ function ringPath(radius,rng,count,wobble){
  const phase=rng()*TAU;
  for(let i=0;i<count;i++){
   const a=i/count*TAU;
-  const r=radius*(1+wobble*(Math.sin(a*3+phase)*.6+(rng()-.5)));
-  pts.push([Math.cos(a)*r,Math.sin(a)*r]);
+  const r=radius*(1+wobble*(Det.sin(a*3+phase)*.6+(rng()-.5)));
+  pts.push([Det.cos(a)*r,Det.sin(a)*r]);
  }
  pts.push(pts[0]);
  return pts;
@@ -114,7 +115,7 @@ export function planSeed(archetype,radius,rng,context={}){
     for(const fraction of [.4,.72,1])add2(ringPath(R*fraction,rng,10+k*2,k?.21:.1).map(local),3,5,'borough-loop');
     for(let i=0;i<5;i++){
      const a=(i+.3)/5*TAU;
-     add2([local([0,0]),local([Math.cos(a)*R*1.15,Math.sin(a)*R*1.15])],i===0?4:3,i===0?7:5,'borough-lane');
+     add2([local([0,0]),local([Det.cos(a)*R*1.15,Det.sin(a)*R*1.15])],i===0?4:3,i===0?7:5,'borough-lane');
     }
    }
    anchors.push({kind:'market',pt:place([cx,cy]),importance:k?.8:1,label:names[k]});
@@ -142,7 +143,7 @@ export function planSeed(archetype,radius,rng,context={}){
   for(const side of [-1,1]){
    let inner=spine,reach=spine.map(()=>0);
    for(let tier=1;tier<=tiers;tier++){
-    reach=reach.map((r,i)=>r+depth*(1+.12*Math.sin(i+tier)));
+    reach=reach.map((r,i)=>r+depth*(1+.12*Det.sin(i+tier)));
     const lane=spine.map(([x,y],i)=>[x*(.92-rng()*.04-tier*.03),y+side*reach[i]]);
     add2(lane,3,5,'back');
     const steps=Math.max(2,Math.round(spine.length/2));
@@ -167,7 +168,7 @@ export function planSeed(archetype,radius,rng,context={}){
    const a=i/spokes*TAU+rng()*.3;
    // Overshoot both rings. They wobble, so a spoke aimed at the nominal radius
    // often stops short, dangles, and is pruned away as a spur.
-   add2([[Math.cos(a)*green*.55,Math.sin(a)*green*.55],[Math.cos(a)*radius*1.14,Math.sin(a)*radius*1.14]],3,5,'spoke');
+   add2([[Det.cos(a)*green*.55,Det.sin(a)*green*.55],[Det.cos(a)*radius*1.14,Det.sin(a)*radius*1.14]],3,5,'spoke');
   }
   anchors.push({kind:'green',pt:[0,0],importance:1},{kind:'church',pt:place([green*1.4,green*.3]),importance:.85});
  }else if(archetype==='crossroads'){
@@ -181,13 +182,13 @@ export function planSeed(archetype,radius,rng,context={}){
    // Offset every spoke off the cardinals. A spoke landing exactly on a main street is
    // a collinear overlap, and removing those cascades until the plan has no blocks left.
    const a=(i+.5)/spokes*TAU+.16+rng()*.22;
-   add2([[Math.cos(a)*radius*.34,Math.sin(a)*radius*.34],[Math.cos(a)*radius*1.14,Math.sin(a)*radius*1.14]],3,5,'spoke');
+   add2([[Det.cos(a)*radius*.34,Det.sin(a)*radius*.34],[Det.cos(a)*radius*1.14,Det.sin(a)*radius*1.14]],3,5,'spoke');
   }
   anchors.push({kind:'market',pt:[0,0],importance:1});
  }else if(archetype==='radial'||archetype==='hilltop'){
   const rings=archetype==='hilltop'?4:3+Math.floor(rng()*2);
   for(let k=1;k<=rings;k++){
-   const r=radius*Math.pow(.97,0)*(k/rings);
+   const r=radius*Det.pow(.97,0)*(k/rings);
    add2(ringPath(r,rng,8+k*3,archetype==='hilltop'?.09:.13),k===rings?3:4,k===rings?5:6,'ring');
   }
   const spokes=6+Math.floor(rng()*4);
@@ -195,7 +196,7 @@ export function planSeed(archetype,radius,rng,context={}){
    const a=i/spokes*TAU+rng()*.18;
    // not every spoke reaches the centre, which is what stops a wheel pattern
    const from=rng()<.45?radius/rings*.85:0;
-   add2([[Math.cos(a)*from,Math.sin(a)*from],[Math.cos(a)*radius*1.16,Math.sin(a)*radius*1.16]],i%2?3:4,i%2?5:7,'spoke');
+   add2([[Det.cos(a)*from,Det.sin(a)*from],[Det.cos(a)*radius*1.16,Det.sin(a)*radius*1.16]],i%2?3:4,i%2?5:7,'spoke');
   }
   anchors.push({kind:archetype==='hilltop'?'citadel':'market',pt:[0,0],importance:1});
  }else if(archetype==='harbour'){
@@ -241,7 +242,7 @@ export function planSeed(archetype,radius,rng,context={}){
    const spokes=3+Math.floor(rng()*3);
    for(let i=0;i<spokes;i++){
     const a=i/spokes*TAU+rng()*.4;
-    add2([[centre[0],centre[1]],[centre[0]+Math.cos(a)*r*1.25,centre[1]+Math.sin(a)*r*1.25]],3,5,'spoke');
+    add2([[centre[0],centre[1]],[centre[0]+Det.cos(a)*r*1.25,centre[1]+Det.sin(a)*r*1.25]],3,5,'spoke');
    }
   });
   anchors.push({kind:'market',pt:place(centres[0]),importance:1},{kind:'church',pt:place(centres[1]),importance:.8});
@@ -287,11 +288,11 @@ export function approachLines(bearings,radius,reach,anchors,rng){
  }
  for(const {bearing,kind,...identity} of merged){
   const a=(bearing-90)*Math.PI/180;
-  const entry=[Math.cos(a)*reach,Math.sin(a)*reach];
-  let target=[Math.cos(a)*radius*.35,Math.sin(a)*radius*.35];
+  const entry=[Det.cos(a)*reach,Det.sin(a)*reach];
+  let target=[Det.cos(a)*radius*.35,Det.sin(a)*radius*.35];
   let best=-Infinity;
   for(const anchor of anchors){
-   const toward=Math.cos(Math.atan2(anchor.pt[1],anchor.pt[0])-a);
+   const toward=Det.cos(Det.atan2(anchor.pt[1],anchor.pt[0])-a);
    const score=(anchor.importance||.5)+toward*.35;
    if(score>best){best=score;target=anchor.pt;}
   }

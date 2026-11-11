@@ -9,6 +9,7 @@
 import {area, centroid, orientedBox, clipByLine, convexHull, dist, sub, add, unit, dot, lerp, cross, insetVariable, crossesProperly, pointInRing} from './cartovox-settlement-geom.js';
 import {vary, gauss, lotId} from './cartovox-settlement-rng.js';
 import {WARDS} from './cartovox-settlement-blocks.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /** The longest run of consecutive street-facing edges, which a comb subdivision needs. */
 function frontageChain(block){
@@ -192,7 +193,7 @@ function designateFrontage(lot,block){
 function pointToSegment(p,a,b){
  const dx=b[0]-a[0],dy=b[1]-a[1],d=dx*dx+dy*dy;
  const t=d<1e-12?0:Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/d));
- return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
+ return Det.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
 }
 
 /**

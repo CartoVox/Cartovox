@@ -12,6 +12,7 @@
  * share is the old town, the next its medieval ring, and so on outward (the eras).
  */
 import {BUILDABLE_SLOPE} from './cartovox-city-terrain.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /** The footprint grid has at most this many cells a side. */
 export const GRID_MAX=512;
@@ -39,7 +40,7 @@ const DIRS=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]];
 export function defaultEras(population){
  // A small town is low and open: cottages and yards, not tenements. Its eras are
  // thinner the smaller it is, so a village of 800 spreads over about 7 ha.
- const thin=Math.max(.4,Math.min(1,(population/30000)**.2));
+ const thin=Math.max(.4,Math.min(1,Det.pow(population/30000,.2)));
  if(population<=30000)return [
   {id:'e1',name:'Old town',share:.4,walled:population>=2000,industry:false,density:Math.round(300*thin)},
   {id:'e2',name:'Outskirts',share:.6,walled:false,industry:false,density:Math.round(170*thin)},
@@ -102,7 +103,7 @@ function fillLine(grid,line,width,value,into){
   const r0=Math.max(0,Math.floor((Math.min(a[1],b[1])-half-origin[1])/cell)),r1=Math.min(rows-1,Math.floor((Math.max(a[1],b[1])+half-origin[1])/cell));
   for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){
    const x=origin[0]+(c+.5)*cell,y=origin[1]+(r+.5)*cell,t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/L2));
-   if(Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy)<=half)into[r*cols+c]=value;
+   if(Det.hypot(x-a[0]-t*dx,y-a[1]-t*dy)<=half)into[r*cols+c]=value;
   }
  }
 }
@@ -130,7 +131,7 @@ export function siteGrid(field,{maxCells=GRID_MAX}={}){
   const i=r*cols+c;
   const gx=(height[r*cols+Math.min(cols-1,c+1)]-height[r*cols+Math.max(0,c-1)])/(cell*((c>0&&c<cols-1)?2:1));
   const gy=(height[Math.min(rows-1,r+1)*cols+c]-height[Math.max(0,r-1)*cols+c])/(cell*((r>0&&r<rows-1)?2:1));
-  slope[i]=Math.hypot(gx,gy);
+  slope[i]=Det.hypot(gx,gy);
   buildable[i]=!water[i]&&slope[i]<=BUILDABLE_SLOPE?1:0;
  }
  return Object.assign(grid,{height,water,slope,buildable,bodies:field.water});
@@ -151,7 +152,7 @@ export function nearestBuildable(grid,p,reach=64){
    if(Math.max(Math.abs(r-r0),Math.abs(c-c0))!==k||c<0||r<0||c>=grid.cols||r>=grid.rows)continue;
    const i=r*grid.cols+c;
    if(!grid.buildable[i])continue;
-   const q=cellCentre(grid,i),d=Math.hypot(q[0]-p[0],q[1]-p[1]);
+   const q=cellCentre(grid,i),d=Det.hypot(q[0]-p[0],q[1]-p[1]);
    if(d<bestD){bestD=d;best=i;}
   }
   if(best>=0)return best;
@@ -416,11 +417,11 @@ export function simplifyIndices(points,epsilon){
  while(stack.length){
   const [i,j]=stack.pop();
   if(j<=i+1)continue;
-  const a=points[i],b=points[j],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);
+  const a=points[i],b=points[j],dx=b[0]-a[0],dy=b[1]-a[1],L=Det.hypot(dx,dy);
   let best=-1,at=-1;
   for(let k=i+1;k<j;k++){
    const p=points[k];
-   const d=L<1e-9?Math.hypot(p[0]-a[0],p[1]-a[1]):Math.abs((p[0]-a[0])*dy-(p[1]-a[1])*dx)/L;
+   const d=L<1e-9?Det.hypot(p[0]-a[0],p[1]-a[1]):Math.abs((p[0]-a[0])*dy-(p[1]-a[1])*dx)/L;
    if(d>best){best=d;at=k;}
   }
   if(best>epsilon){keep[at]=1;stack.push([i,at],[at,j]);}
@@ -435,7 +436,7 @@ export const simplifyLine=(points,epsilon)=>points.length<3?points.slice():simpl
 export function simplifyRing(ring,epsilon){
  if(ring.length<5)return ring.slice();
  let far=0,best=-1;
- for(let k=1;k<ring.length;k++){const d=Math.hypot(ring[k][0]-ring[0][0],ring[k][1]-ring[0][1]);if(d>best){best=d;far=k;}}
+ for(let k=1;k<ring.length;k++){const d=Det.hypot(ring[k][0]-ring[0][0],ring[k][1]-ring[0][1]);if(d>best){best=d;far=k;}}
  const a=simplifyLine(ring.slice(0,far+1),epsilon),b=simplifyLine([...ring.slice(far),ring[0]],epsilon);
  return [...a.slice(0,-1),...b.slice(0,-1)];
 }
@@ -451,7 +452,7 @@ export function simplifyRing(ring,epsilon){
 export function smoothLoop(loop,cell,{closed=true}={}){
  const pts=[],segs=closed?loop.length:loop.length-1;
  for(let i=0;i<segs;i++){
-  const a=loop[i],b=loop[(i+1)%loop.length],n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/(cell/2)));
+  const a=loop[i],b=loop[(i+1)%loop.length],n=Math.max(1,Math.round(Det.hypot(b[0]-a[0],b[1]-a[1])/(cell/2)));
   for(let k=0;k<n;k++)pts.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);
  }
  if(!closed)pts.push(loop.at(-1));
@@ -496,7 +497,7 @@ export function chaikin(points,{closed=false,rounds=1}={}){
 
 export function lineLength(points){
  let s=0;
- for(let i=1;i<points.length;i++)s+=Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);
+ for(let i=1;i<points.length;i++)s+=Det.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);
  return s;
 }
 
@@ -504,7 +505,7 @@ export function lineLength(points){
 export function pointAlong(points,s){
  let walked=0;
  for(let i=1;i<points.length;i++){
-  const a=points[i-1],b=points[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const a=points[i-1],b=points[i],L=Det.hypot(b[0]-a[0],b[1]-a[1]);
   if(walked+L>=s||i===points.length-1){
    const t=L?Math.max(0,Math.min(1,(s-walked)/L)):0;
    return {point:[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],tangent:L?[(b[0]-a[0])/L,(b[1]-a[1])/L]:[1,0]};
@@ -541,7 +542,7 @@ export function rasterLine(grid,points,width,mark){
    const rr0=Math.max(0,Math.floor((Math.min(a[1],b[1])-half-origin[1])/cell)),rr1=Math.min(rows-1,Math.floor((Math.max(a[1],b[1])+half-origin[1])/cell));
    for(let rr=rr0;rr<=rr1;rr++)for(let cc=cc0;cc<=cc1;cc++){
     const px=origin[0]+(cc+.5)*cell,py=origin[1]+(rr+.5)*cell,t=Math.max(0,Math.min(1,((px-a[0])*ex+(py-a[1])*ey)/L2));
-    if(Math.hypot(px-a[0]-t*ex,py-a[1]-t*ey)<=half)mark(rr*cols+cc);
+    if(Det.hypot(px-a[0]-t*ex,py-a[1]-t*ey)<=half)mark(rr*cols+cc);
    }
   }
  }

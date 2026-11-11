@@ -25,6 +25,7 @@ import {villagePlan} from './cartovox-settlement-castle.js';
 import {validateWaterSystem} from './cartovox-settlement-water.js';
 import {siteTerrain} from './cartovox-settlement-terrain.js';
 import {segmentIntersect} from './cartovox-settlement-geom.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /* A spout running a litre a second, all day. */
 export const OUTLET_M3_DAY=86.4;
@@ -43,10 +44,10 @@ const CELL=64,round=v=>Math.round(v*1000)/1000,tenth=v=>Math.round(v*10)/10;
 const BUILT=new Set(['house','shanty','temple','hall','citadel','granary','windmill','watermill','forge','chapel','gatehouse','keep','barracks','stable','kitchen','tower','dock','market']);
 const GROUND=new Set(['aquifer','woodland','meadow','field','water','plaza','yard','terrace','road','wall','bridge','channel','shrub','fence','conduit']);
 function inside([x,y],ring){let r=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])r=!r;}return r;}
-function edgeGap(p,ring){let best=Infinity;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));best=Math.min(best,Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy));}return best;}
+function edgeGap(p,ring){let best=Infinity;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));best=Math.min(best,Det.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy));}return best;}
 const ringOf=f=>f.geometry.coordinates[0].slice(0,-1);
 const centreOf=ring=>{const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]);return [(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2];};
-const length=pts=>pts.slice(1).reduce((s,q,i)=>s+Math.hypot(q[0]-pts[i][0],q[1]-pts[i][1]),0);
+const length=pts=>pts.slice(1).reduce((s,q,i)=>s+Det.hypot(q[0]-pts[i][0],q[1]-pts[i][1]),0);
 
 /** Whether the ground holds water a well can reach. */
 function groundwater(plan){return plan.wellCount>0||plan.showAquifer||plan.groundwaterDepthM!==null;}
@@ -100,12 +101,12 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
  const node=p=>{const k=p[0].toFixed(2)+','+p[1].toFixed(2);let n=byKey.get(k);if(n===undefined){n=nodes.length;byKey.set(k,n);nodes.push({p,adj:[]});}return n;};
  const link=(a,b,d)=>{if(a===b)return;nodes[a].adj.push([b,d]);nodes[b].adj.push([a,d]);};
  const bridges=objects.filter(f=>f.properties.kind==='bridge'&&f.geometry.type==='LineString').map(f=>f.geometry.coordinates);
- const gap=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+ const gap=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Det.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
  const bridged=(a,b)=>bridges.some(line=>line.every(q=>gap(q,a,b)<=1.5));
  const segments=[];
  for(const road of roads){
   const pts=road.points;
-  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.01||wetSegment(a,b)&&!bridged(a,b))continue;const u=node(a),v=node(b);link(u,v,d);segments.push({u,v,a,b});}
+  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],d=Det.hypot(b[0]-a[0],b[1]-a[1]);if(d<.01||wetSegment(a,b)&&!bridged(a,b))continue;const u=node(a),v=node(b);link(u,v,d);segments.push({u,v,a,b});}
  }
  const segmentAt=index(segments,s=>boxOf([s.a,s.b]));
  for(let n=0;n<nodes.length;n++){
@@ -113,15 +114,15 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
   for(const s of segmentAt(p[0]-1.5,p[1]-1.5,p[0]+1.5,p[1]+1.5)){
    if(s.u===n||s.v===n)continue;
    const dx=s.b[0]-s.a[0],dy=s.b[1]-s.a[1],t=Math.max(0,Math.min(1,((p[0]-s.a[0])*dx+(p[1]-s.a[1])*dy)/(dx*dx+dy*dy||1)));
-   if(Math.hypot(s.a[0]+dx*t-p[0],s.a[1]+dy*t-p[1])>1.5)continue;
-   link(n,s.u,Math.hypot(p[0]-s.a[0],p[1]-s.a[1]));link(n,s.v,Math.hypot(p[0]-s.b[0],p[1]-s.b[1]));break;
+   if(Det.hypot(s.a[0]+dx*t-p[0],s.a[1]+dy*t-p[1])>1.5)continue;
+   link(n,s.u,Det.hypot(p[0]-s.a[0],p[1]-s.a[1]));link(n,s.v,Det.hypot(p[0]-s.b[0],p[1]-s.b[1]));break;
   }
  }
  if(!nodes.length)return result;
  const heights=nodes.map(n=>h(n.p));
- const nearestNodes=(p,limit,count)=>nodes.map((n,i)=>[i,Math.hypot(n.p[0]-p[0],n.p[1]-p[1])]).filter(x=>x[1]<=limit).sort((a,b)=>a[1]-b[1]||a[0]-b[0]).slice(0,count);
+ const nearestNodes=(p,limit,count)=>nodes.map((n,i)=>[i,Det.hypot(n.p[0]-p[0],n.p[1]-p[1])]).filter(x=>x[1]<=limit).sort((a,b)=>a[1]-b[1]||a[0]-b[0]).slice(0,count);
  // A straight run over open ground stays below the grade line all along it.
- const underGrade=(a,b,head,start)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1]),steps=Math.max(1,Math.ceil(d/10));for(let i=1;i<=steps;i++){const q=[a[0]+(b[0]-a[0])*i/steps,a[1]+(b[1]-a[1])*i/steps];if(h(q)>head-HEAD_LOSS*(start+d*i/steps))return false;}return true;};
+ const underGrade=(a,b,head,start)=>{const d=Det.hypot(b[0]-a[0],b[1]-a[1]),steps=Math.max(1,Math.ceil(d/10));for(let i=1;i<=steps;i++){const q=[a[0]+(b[0]-a[0])*i/steps,a[1]+(b[1]-a[1])*i/steps];if(h(q)>head-HEAD_LOSS*(start+d*i/steps))return false;}return true;};
 
  // Sources and their heads.
  const sources=[];
@@ -132,7 +133,7 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
  }
  for(const w of waters)if(w.water_kind==='reservoir'){
   // The reservoir's edge nearest the town, where its outlet would be.
-  const at=w.points.reduce((best,p)=>Math.hypot(...p)<Math.hypot(...best)?p:best);
+  const at=w.points.reduce((best,p)=>Det.hypot(...p)<Det.hypot(...best)?p:best);
   sources.push({kind:'reservoir',at,head:h(at),id:w.id,name:'Reservoir',onBank:true});
  }
  let lift=null;
@@ -145,12 +146,12 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
   // Beside the town, a wheel on the bank lifts it into a tank.
   if(!lift){
    const centre=[w.points.reduce((s,p)=>s+p[0],0)/w.points.length,w.points.reduce((s,p)=>s+p[1],0)/w.points.length];
-   for(const [i] of bank.map((p,i)=>[i,Math.hypot(...p)]).sort((a,b)=>a[1]-b[1]||a[0]-b[0]).slice(0,60)){
-    const p=bank[i],k=w.points.indexOf(p),q=w.points[(k+1)%w.points.length],len=Math.hypot(q[0]-p[0],q[1]-p[1])||1;
+   for(const [i] of bank.map((p,i)=>[i,Det.hypot(...p)]).sort((a,b)=>a[1]-b[1]||a[0]-b[0]).slice(0,60)){
+    const p=bank[i],k=w.points.indexOf(p),q=w.points[(k+1)%w.points.length],len=Det.hypot(q[0]-p[0],q[1]-p[1])||1;
     let nx=-(q[1]-p[1])/len,ny=(q[0]-p[0])/len;if((p[0]-centre[0])*nx+(p[1]-centre[1])*ny<0){nx=-nx;ny=-ny;}
-    const at=[p[0]+nx*8,p[1]+ny*8],poly=emit.ring(at[0],at[1],9,9,Math.atan2(q[1]-p[1],q[0]-p[0]));
+    const at=[p[0]+nx*8,p[1]+ny*8],poly=emit.ring(at[0],at[1],9,9,Det.atan2(q[1]-p[1],q[0]-p[0]));
     if(inside(at,w.points)||!fits(poly))continue;
-    lift={kind:'lift',at,head:h(p)+LIFT_M,poly,angle:Math.atan2(q[1]-p[1],q[0]-p[0]),name:'Water-wheel lift'};break;
+    lift={kind:'lift',at,head:h(p)+LIFT_M,poly,angle:Det.atan2(q[1]-p[1],q[0]-p[0]),name:'Water-wheel lift'};break;
    }
   }
  }
@@ -166,7 +167,7 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
    if(s.legs.size>=3)break;
    const to=nodes[n].p;
    // A leg from a bank starts a metre inland, so touching its own water is not crossing it.
-   const d0=Math.hypot(to[0]-s.at[0],to[1]-s.at[1])||1,from=s.onBank?[s.at[0]+(to[0]-s.at[0])/d0,s.at[1]+(to[1]-s.at[1])/d0]:s.at;
+   const d0=Det.hypot(to[0]-s.at[0],to[1]-s.at[1])||1,from=s.onBank?[s.at[0]+(to[0]-s.at[0])/d0,s.at[1]+(to[1]-s.at[1])/d0]:s.at;
    if(!clearOfBuildings(s.at,to)||wetSegment(from,to)||heights[n]>s.head-HEAD_LOSS*d||!underGrade(s.at,to,s.head,0))continue;
    s.legs.set(n,d);s.dist[n]=Math.min(s.dist[n],d);
   }
@@ -185,7 +186,7 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
  const otherAt=index(others,o=>boxOf(o.ring));
  const clearSite=(poly,skip)=>{const [x0,y0,x1,y1]=boxOf(poly);for(const o of otherAt(x0,y0,x1,y1))if(o.ring!==skip&&polygonsMeet(poly,o.ring))return false;return true;};
  const sites=[];
- const squares=objects.filter(f=>f.geometry.type==='Polygon'&&['market-place','village-green'].includes(f.properties.role)).map(f=>({f,ring:ringOf(f)})).sort((a,b)=>Math.hypot(...centreOf(a.ring))-Math.hypot(...centreOf(b.ring)));
+ const squares=objects.filter(f=>f.geometry.type==='Polygon'&&['market-place','village-green'].includes(f.properties.role)).map(f=>({f,ring:ringOf(f)})).sort((a,b)=>Det.hypot(...centreOf(a.ring))-Det.hypot(...centreOf(b.ring)));
  for(const {f,ring} of squares){
   if(sites.length>=want.outlets)break;
   // The point of the square farthest from its edges.
@@ -193,13 +194,13 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
   for(let i=0;i<=16;i++)for(let j=0;j<=16;j++){const p=[x0+(x1-x0)*i/16,y0+(y1-y0)*j/16];if(!inside(p,ring))continue;const g=edgeGap(p,ring);if(!best||g>best.g+1e-9)best={p,g};}
   if(!best||best.g<6)continue;
   const poly=emit.ring(best.p[0],best.p[1],7,7,0);
-  if(!clearSite(poly,ring)||sites.some(s=>Math.hypot(s.at[0]-best.p[0],s.at[1]-best.p[1])<spacing*.5))continue;
+  if(!clearSite(poly,ring)||sites.some(s=>Det.hypot(s.at[0]-best.p[0],s.at[1]-best.p[1])<spacing*.5))continue;
   sites.push({at:best.p,poly,angle:0,square:f.id,name:f.properties.name||'the square'});
   // A large square has a second fountain at its far side, as a market place often did.
   const [bx0,by0,bx1,by1]=boxOf(ring);
   if(sites.length<want.outlets&&(bx1-bx0)*(by1-by0)>2400){
    let far=null;
-   for(let i=0;i<=16;i++)for(let j=0;j<=16;j++){const p=[bx0+(bx1-bx0)*i/16,by0+(by1-by0)*j/16];if(!inside(p,ring)||edgeGap(p,ring)<6)continue;const d=Math.hypot(p[0]-best.p[0],p[1]-best.p[1]);if(d>=18&&(!far||d>far.d))far={p,d};}
+   for(let i=0;i<=16;i++)for(let j=0;j<=16;j++){const p=[bx0+(bx1-bx0)*i/16,by0+(by1-by0)*j/16];if(!inside(p,ring)||edgeGap(p,ring)<6)continue;const d=Det.hypot(p[0]-best.p[0],p[1]-best.p[1]);if(d>=18&&(!far||d>far.d))far={p,d};}
    if(far){const second=emit.ring(far.p[0],far.p[1],7,7,0);if(clearSite(second,ring))sites.push({at:far.p,poly:second,angle:0,square:f.id,name:f.properties.name||'the square'});}
   }
  }
@@ -211,13 +212,13 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
   const pointAt=index(roads.flatMap(r=>r.points.map(q=>[r,q])),([,q])=>[q[0],q[1],q[0],q[1]]);
   for(let n=0;n<nodes.length;n++){
    const here=nodes[n];if(here.adj.length<3||!inTown(here.p))continue;
-   const dirs=here.adj.map(([v])=>Math.atan2(nodes[v].p[1]-here.p[1],nodes[v].p[0]-here.p[0])).sort((a,b)=>a-b);
-   const through=[...pointAt(here.p[0]-.05,here.p[1]-.05,here.p[0]+.05,here.p[1]+.05)].filter(([,q])=>Math.hypot(q[0]-here.p[0],q[1]-here.p[1])<.02);
+   const dirs=here.adj.map(([v])=>Det.atan2(nodes[v].p[1]-here.p[1],nodes[v].p[0]-here.p[0])).sort((a,b)=>a-b);
+   const through=[...pointAt(here.p[0]-.05,here.p[1]-.05,here.p[0]+.05,here.p[1]+.05)].filter(([,q])=>Det.hypot(q[0]-here.p[0],q[1]-here.p[1])<.02);
    const widest=Math.max(...through.map(([r])=>r.width),4);
    for(let i=0;i<dirs.length;i++){
     const a=dirs[i],b=i+1<dirs.length?dirs[i+1]:dirs[0]+Math.PI*2,gap=b-a;if(gap<.6||gap>Math.PI*1.4)continue;
-    const mid=a+gap/2,reach=Math.min(24,(widest/2+5)/Math.sin(gap/2));
-    corners.push({at:[here.p[0]+Math.cos(mid)*reach,here.p[1]+Math.sin(mid)*reach],angle:mid});
+    const mid=a+gap/2,reach=Math.min(24,(widest/2+5)/Det.sin(gap/2));
+    corners.push({at:[here.p[0]+Det.cos(mid)*reach,here.p[1]+Det.sin(mid)*reach],angle:mid});
    }
    // A crossing of wide streets can hold its fountain in the middle of the way, where a
    // town built right up to its corners has no corner left free.
@@ -226,11 +227,11 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
   const count=want.outlets-sites.length,used=new Set();
   for(let i=0;i<count*3&&sites.length<want.outlets;i++){
    // About the town's own middle: a town on one bank of a river stands off the sheet's.
-   const r=radius*.85*Math.sqrt((i%count+.5)/count),a=i*2.39996323,target=[centre[0]+Math.cos(a)*r,centre[1]+Math.sin(a)*r];
-   const order=corners.map((c,k)=>[k,Math.hypot(c.at[0]-target[0],c.at[1]-target[1])]).filter(x=>x[1]<spacing*1.5).sort((x,y)=>x[1]-y[1]||x[0]-y[0]);
+   const r=radius*.85*Math.sqrt((i%count+.5)/count),a=i*2.39996323,target=[centre[0]+Det.cos(a)*r,centre[1]+Det.sin(a)*r];
+   const order=corners.map((c,k)=>[k,Det.hypot(c.at[0]-target[0],c.at[1]-target[1])]).filter(x=>x[1]<spacing*1.5).sort((x,y)=>x[1]-y[1]||x[0]-y[0]);
    for(const [k] of order){
     if(used.has(k))continue;const c=corners[k];
-    if(sites.some(s=>Math.hypot(s.at[0]-c.at[0],s.at[1]-c.at[1])<spacing))continue;
+    if(sites.some(s=>Det.hypot(s.at[0]-c.at[0],s.at[1]-c.at[1])<spacing))continue;
     const poly=emit.ring(c.at[0],c.at[1],c.junction?5:6,c.junction?5:6,c.angle);used.add(k);
     if(!inTown(c.at)||!(c.junction?clearSite(poly):fits(poly)))continue;
     sites.push({at:c.at,poly,angle:c.angle,name:'a street corner'});break;

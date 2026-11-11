@@ -17,6 +17,7 @@
    The levels come from the sheet's height model (cartovox-settlement-terrain.js),
    so they are as illustrative as it is. */
 import {slopeAt,STEEP_GROUND} from './cartovox-settlement-terrain.js';
+import * as Det from './cartovox-settlement-math.js';
 
 export const TERRACE_MIN_DROP=1.5;
 export const TERRACE_STEP=.75;
@@ -59,7 +60,7 @@ export function terracePlots(lots,ground,{houses=new Map()}={}){
   const heights=ring.map(height),drop=Math.max(...heights)-Math.min(...heights);
   if(drop<TERRACE_MIN_DROP)continue;
   // Uphill, from the ground at the plot's middle.
-  const dx=height([c[0]+1,c[1]])-height([c[0]-1,c[1]]),dy=height([c[0],c[1]+1])-height([c[0],c[1]-1]),l=Math.hypot(dx,dy)||1,g=[dx/l,dy/l];
+  const dx=height([c[0]+1,c[1]])-height([c[0]-1,c[1]]),dy=height([c[0],c[1]+1])-height([c[0],c[1]-1]),l=Det.hypot(dx,dy)||1,g=[dx/l,dy/l];
   const u=p=>(p[0]-c[0])*g[0]+(p[1]-c[1])*g[1],us=ring.map(u),lo=Math.min(...us),hi=Math.max(...us);
   const house=houses.get(lot.id);
   const band=house?[Math.min(...house.map(u))-HOUSE_MARGIN,Math.max(...house.map(u))+HOUSE_MARGIN]:[lo,hi];
@@ -81,11 +82,11 @@ export function terracePlots(lots,ground,{houses=new Map()}={}){
   for(let i=Math.floor(Math.min(...xs)/CELL);i<=Math.floor(Math.max(...xs)/CELL);i++)for(let j=Math.floor(Math.min(...ys)/CELL);j<=Math.floor(Math.max(...ys)/CELL);j++){const k=key(i,j);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(lot);}}
  const plotAt=(p,not)=>(grid.get(key(Math.floor(p[0]/CELL),Math.floor(p[1]/CELL)))||[]).find(lot=>lot!==not&&inside(p,lot.ring));
  const walls=[];let garden=0;
- const tolerance=Math.sin(CONTOUR_TOLERANCE_DEG*Math.PI/180);
+ const tolerance=Det.sin(CONTOUR_TOLERANCE_DEG*Math.PI/180);
  for(const plot of plots){
   const {ring,g,ccw}=plot;
   for(let i=0;i<ring.length;i++){
-   const a=ring[i],b=ring[(i+1)%ring.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<1)continue;
+   const a=ring[i],b=ring[(i+1)%ring.length],len=Det.hypot(b[0]-a[0],b[1]-a[1]);if(len<1)continue;
    const d=[(b[0]-a[0])/len,(b[1]-a[1])/len];
    if(Math.abs(d[0]*g[0]+d[1]*g[1])>tolerance)continue;
    // Outward: to the right of a counter-clockwise ring's sides.
@@ -113,7 +114,7 @@ export function terracePlots(lots,ground,{houses=new Map()}={}){
  }
  // Terraces step down with the ground, so each wall is turned to have the lower
  // ground on its right (the side its ticks are drawn on).
- for(const w of walls){const [p,q]=w.points,l=Math.hypot(q[0]-p[0],q[1]-p[1])||1,m=[(p[0]+q[0])/2,(p[1]+q[1])/2],r=[(q[1]-p[1])/l,-(q[0]-p[0])/l];
+ for(const w of walls){const [p,q]=w.points,l=Det.hypot(q[0]-p[0],q[1]-p[1])||1,m=[(p[0]+q[0])/2,(p[1]+q[1])/2],r=[(q[1]-p[1])/l,-(q[0]-p[0])/l];
   if(height([m[0]+r[0],m[1]+r[1]])>height([m[0]-r[0],m[1]-r[1]]))w.points=[q,p];}
  return {walls:chain(walls),terraced:plots.length,garden,earthworks:plots.flatMap(earthworks)};
 }
@@ -185,7 +186,7 @@ export function terraceReport(features){
  let walls=0,metres=0,stepped=0,cut=0,fill=0;
  for(const f of features||[]){
   const p=f.properties||{};if(p.hidden)continue;
-  if(p.kind==='terrace-wall'&&f.geometry?.type==='LineString'){walls++;const c=f.geometry.coordinates;for(let i=1;i<c.length;i++)metres+=Math.hypot(c[i][0]-c[i-1][0],c[i][1]-c[i-1][1]);}
+  if(p.kind==='terrace-wall'&&f.geometry?.type==='LineString'){walls++;const c=f.geometry.coordinates;for(let i=1;i<c.length;i++)metres+=Det.hypot(c[i][0]-c[i-1][0],c[i][1]-c[i-1][1]);}
   else if(p.kind==='road'&&p.stepped)stepped++;
   else if(p.kind==='terrace'&&Number.isFinite(p.volume_m3)){if(p.role==='cut')cut+=p.volume_m3;else if(p.role==='fill')fill+=p.volume_m3;}
  }

@@ -1,4 +1,5 @@
 /* Saved transport keeps its own alignment and identity at town scale. */
+import * as Det from './cartovox-settlement-math.js';
 export const ROAD_KINDS=['royal','main','market','town','local','trail','footpath','road','foot','roads','trails','trunk','spur','track','cart','pass','causeway','old'];
 export const RAIL_KINDS=['mainline','branch'];
 export const isRail=record=>record?.route_type==='railway'||RAIL_KINDS.includes(record?.kind);
@@ -14,7 +15,7 @@ export function clippedLines(line,half){
   }
   if(!ok){if(current.length>1)pieces.push(current);current=[];continue;}
   const start=[a[0]+dx*t0,a[1]+dy*t0],end=[a[0]+dx*t1,a[1]+dy*t1];
-  if(!current.length||Math.hypot(current.at(-1)[0]-start[0],current.at(-1)[1]-start[1])>1e-5){if(current.length>1)pieces.push(current);current=[start];}
+  if(!current.length||Det.hypot(current.at(-1)[0]-start[0],current.at(-1)[1]-start[1])>1e-5){if(current.length>1)pieces.push(current);current=[start];}
   current.push(end);
   if(t1<1){pieces.push(current);current=[];}
  }
@@ -25,7 +26,7 @@ export function railSvg(pts,props,ink,round){
  const points=pts.map(p=>p.map(round).join(',')).join(' '),branch=props.class==='branch';
  let ties='',carry=branch?7:5;
  for(let i=1;i<pts.length;i++){
-  const a=pts[i-1],z=pts[i],dx=z[0]-a[0],dy=z[1]-a[1],l=Math.hypot(dx,dy);if(!l)continue;
+  const a=pts[i-1],z=pts[i],dx=z[0]-a[0],dy=z[1]-a[1],l=Det.hypot(dx,dy);if(!l)continue;
   const ux=dx/l,uy=dy/l,h=branch?2.2:3;
   let at=carry;for(;at<=l;at+=branch?14:10){const x=a[0]+ux*at,y=a[1]+uy*at;ties+=`M${round(x-uy*h)} ${round(y+ux*h)}L${round(x+uy*h)} ${round(y-ux*h)}`;}carry=at-l;
  }

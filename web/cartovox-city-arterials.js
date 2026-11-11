@@ -9,6 +9,7 @@
  * road. The author's own arterials are kept exactly where they were drawn.
  */
 import {travel,cellCentre,cellOf,nearestBuildable,traceLoops,loopArea,simplifyLine,smoothLoop,chaikin,lineLength} from './cartovox-city-footprint.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /** Road classes, as the chunk's `streets.class` names them, and their widths in metres. */
 export const ARTERIAL_CLASS={high:{cls:'royal',width:16},avenue:{cls:'main',width:12},street:{cls:'town',width:9},lane:{cls:'local',width:6}};
@@ -23,10 +24,10 @@ function hash32(text){
 export {hash32};
 
 /** A compass bearing (0 north, clockwise) as a unit vector in the frame (x east, y south). */
-const bearingVector=deg=>[Math.sin(deg*Math.PI/180),-Math.cos(deg*Math.PI/180)];
+const bearingVector=deg=>[Det.sin(deg*Math.PI/180),-Det.cos(deg*Math.PI/180)];
 
 /** How many high roads a city of this size has. */
-export function roadCount(population){return Math.max(population<3000?3:4,Math.min(10,Math.round(4+2*Math.log2(Math.max(1,population/50000)))));}
+export function roadCount(population){return Math.max(population<3000?3:4,Math.min(10,Math.round(4+2*Det.log2(Math.max(1,population/50000)))));}
 /** A town under 30,000 people has narrower high roads: half as wide at a few thousand. */
 export function roadScale(population){return Math.max(.5,Math.min(1,Math.sqrt(population/30000)));}
 
@@ -52,7 +53,7 @@ function pathToRoot(pred,i){
 
 /* The last dry point before water on the way from a to b, so a bridge lands on its banks. */
 function shore(grid,a,b){
- const steps=Math.max(2,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(grid.cell/4)));
+ const steps=Math.max(2,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/(grid.cell/4)));
  let last=a;
  for(let k=1;k<=steps;k++){
   const p=[a[0]+(b[0]-a[0])*k/steps,a[1]+(b[1]-a[1])*k/steps],i=cellOf(grid,p);
@@ -88,14 +89,14 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
  }
  const centrePoint=cellCentre(grid,root);
  let reach=0;
- for(const i of cells){const p=cellCentre(grid,i);reach=Math.max(reach,Math.hypot(p[0]-centrePoint[0],p[1]-centrePoint[1]));}
+ for(const i of cells){const p=cellCentre(grid,i);reach=Math.max(reach,Det.hypot(p[0]-centrePoint[0],p[1]-centrePoint[1]));}
  const targets=[];
  for(const b of bearings){
   const i=entryCell(grid,foot.inside,cells,centrePoint,bearingVector(b));
   if(i<0)continue;
   const p=cellCentre(grid,i);
-  if(Math.hypot(p[0]-centrePoint[0],p[1]-centrePoint[1])<reach*.3)continue;
-  if(targets.some(t=>Math.hypot(t.point[0]-p[0],t.point[1]-p[1])<reach*.22))continue;
+  if(Det.hypot(p[0]-centrePoint[0],p[1]-centrePoint[1])<reach*.3)continue;
+  if(targets.some(t=>Det.hypot(t.point[0]-p[0],t.point[1]-p[1])<reach*.22))continue;
   targets.push({cell:i,point:p,kind:'gate'});
  }
  for(const s of satellites){const i=nearestBuildable(grid,s);if(i>=0&&foot.inside[i])targets.push({cell:i,point:cellCentre(grid,i),kind:'centre'});}
@@ -244,7 +245,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    if(line.kind==='ring'||line.kind==='outline')continue;
    for(let i=1;i<line.points.length;i++)for(let j=1;j<ring.length;j++){
     const hit=crossing(line.points[i-1],line.points[i],ring[j-1],ring[j]);
-    if(hit&&!wall.gates.some(g=>Math.hypot(g.point[0]-hit[0],g.point[1]-hit[1])<30))wall.gates.push({point:hit,arterial:line.id});
+    if(hit&&!wall.gates.some(g=>Det.hypot(g.point[0]-hit[0],g.point[1]-hit[1])<30))wall.gates.push({point:hit,arterial:line.id});
    }
   }
  }
@@ -257,7 +258,7 @@ function nearestOn(ring,p){
  for(let i=0;i<ring.length;i++){
   const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dy=b[1]-a[1];
   const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1))),q=[a[0]+dx*t,a[1]+dy*t];
-  const d=Math.hypot(p[0]-q[0],p[1]-q[1]);
+  const d=Det.hypot(p[0]-q[0],p[1]-q[1]);
   if(d<best.d)best={d,q};
  }
  return best;
@@ -279,7 +280,7 @@ export function freeRuns(ring,older,tol){
   return best;
  });
  const shared=near.map(h=>h.d<tol);
- const step=k=>Math.hypot(ring[(k+1)%n][0]-ring[k][0],ring[(k+1)%n][1]-ring[k][1]);
+ const step=k=>Det.hypot(ring[(k+1)%n][0]-ring[k][0],ring[(k+1)%n][1]-ring[k][1]);
  // Runs shorter than three tolerances, shared or not, take their neighbours' side: a
  // wall does not touch another for a few metres, nor leave it for a few.
  for(const flip of [true,false]){
@@ -362,7 +363,7 @@ export function portsAlong(line){
  const pts=line.points,G=PORT_LATTICE_M,L=lineLength(pts),out=[],seen=new Map();
  let walked=0,last=-Infinity;
  for(let i=1;i<pts.length;i++){
-  const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);
+  const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dy=b[1]-a[1],l=Det.hypot(dx,dy);
   if(!l)continue;
   const axis=Math.abs(dx)>=Math.abs(dy)?0:1,from=a[axis],to=b[axis],step=Math.sign(to-from);
   const k0=step>0?Math.floor(from/G)+1:Math.ceil(from/G)-1;

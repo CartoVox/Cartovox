@@ -17,6 +17,7 @@ import {siteRecipe,harbourSites,bridgeSites,shoreSegments} from './cartovox-city
 import {siteGrid,growFootprint,joinCentres,resolveEras,traceLoops,loopArea,simplifyRing,cellOf,causewayLinks,bridgeSpan,CAUSEWAY_MAX_M,encodeCells,decodeCells,pinFootprint} from './cartovox-city-footprint.js';
 import {planArterials} from './cartovox-city-arterials.js';
 import {planDistricts,MEAN_TYPE_PEOPLE} from './cartovox-city-districts.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /* The recipe validator caps population at today's Settlement Studio limit; the city's own
    cap is checked here and the rest of the recipe is checked by that validator. */
@@ -205,7 +206,7 @@ function bodyRing(body){
  if(body.polygon)return body.polygon;
  const line=body.centreline,h=body.width_m/2,left=[],right=[];
  for(let i=0;i<line.length;i++){
-  const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/L,(b[0]-a[0])/L];
+  const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],L=Det.hypot(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/L,(b[0]-a[0])/L];
   left.push([line[i][0]+n[0]*h,line[i][1]+n[1]*h]);right.push([line[i][0]-n[0]*h,line[i][1]-n[1]*h]);
  }
  return [...left,...right.reverse()];
@@ -272,7 +273,7 @@ function quayCells(field,grid){
 /* Two moles closing a harbour basin: from the shore either side of it, out into the water
    and in towards each other, kept only where they stand in the water. */
 function harbourMoles(field,site,population){
- const n=[Math.cos(site.heading_rad),Math.sin(site.heading_rad)],t=[-n[1],n[0]];
+ const n=[Det.cos(site.heading_rad),Det.sin(site.heading_rad)],t=[-n[1],n[0]];
  const span=Math.max(70,Math.min(220,40+.18*Math.sqrt(population))),reach=span*1.4;
  const moles=[];
  for(const side of [1,-1]){
@@ -314,7 +315,7 @@ function planHarbours(field,grid,foot,population){
 function harbourCentre(field,recipe,radius){
  if(!recipe.settlement.port||!field.water.some(b=>b.kind==='sea'||b.kind==='lake'))return null;
  const reach=radius*1.6+600;
- const sites=harbourSites(field,{count:8}).map(site=>({site,d:Math.hypot(site.shore[0],site.shore[1])})).filter(s=>s.d<=reach);
+ const sites=harbourSites(field,{count:8}).map(site=>({site,d:Det.hypot(site.shore[0],site.shore[1])})).filter(s=>s.d<=reach);
  if(!sites.length)return null;
  sites.sort((p,q)=>p.d/(.5+p.site.shelter)-q.d/(.5+q.site.shelter)||p.d-q.d);
  const {site,d}=sites[0];
@@ -327,7 +328,7 @@ function satellitesFor(population,seed,radius){
  const count=Math.min(4,1+Math.floor(population/400000)),out=[];
  for(let k=0;k<count;k++){
   const bearing=(hash32(`${seed}:satellite:${k}`)%360+k*360/count)%360,d=radius*(.55+(hash32(`${seed}:satellite-d:${k}`)%200)/1000);
-  out.push([Math.sin(bearing*Math.PI/180)*d,-Math.cos(bearing*Math.PI/180)*d]);
+  out.push([Det.sin(bearing*Math.PI/180)*d,-Det.cos(bearing*Math.PI/180)*d]);
  }
  return out;
 }
@@ -419,7 +420,7 @@ export function planCity(raw){
   return withWater(ground.field,extra);
  };
  const satellites=satellitesFor(population,citySeed,radius);
- const baseCentres=[{point:[0,0],start:0},...satellites.map(p=>({point:p,start:Math.hypot(p[0],p[1])*.55}))];
+ const baseCentres=[{point:[0,0],start:0},...satellites.map(p=>({point:p,start:Det.hypot(p[0],p[1])*.55}))];
  let centres=baseCentres;
  let half=cityReach(population,intent).half,field,grid,foot,links=[];
  // A city the ground hems in (a spit, a delta) grows further than a round one; a
@@ -474,7 +475,7 @@ export function planCity(raw){
  // quays stand on the bank (cartovox-city-fill.js), not over the water.
  const narrow=waterRings.map(ring=>{
   let twice=0,length=0;
-  for(let k=0;k<ring.length;k++){const a=ring[k],b=ring[(k+1)%ring.length];twice+=a[0]*b[1]-b[0]*a[1];length+=Math.hypot(b[0]-a[0],b[1]-a[1]);}
+  for(let k=0;k<ring.length;k++){const a=ring[k],b=ring[(k+1)%ring.length];twice+=a[0]*b[1]-b[0]*a[1];length+=Det.hypot(b[0]-a[0],b[1]-a[1]);}
   const area=Math.abs(twice)/2;
   return area>=STREAM_MIN_AREA_M2&&length>0&&2*area/length<STREAM_WIDTH_M;
  });
@@ -494,7 +495,7 @@ export function planCity(raw){
   return {district:d.id,type:d.type,seed:d.seed??districtSeed(citySeed,d.id),recipe,boundary:roundPoints(d.boundary),edges:d.edges,
    pattern:d.pattern,density:d.density,ports:d.ports.map(p=>({id:p.id,point:[round2(p.point[0]),round2(p.point[1])],dir:[round2(p.dir[0]*1000)/1000,round2(p.dir[1]*1000)/1000]})),
    people:Math.round(d.raw*scale),era:d.era,centre:[round2(d.centroid[0]),round2(d.centroid[1])],
-   uphill:Math.hypot(g[0],g[1])>.4?round2(Math.atan2(g[1],g[0])):null,water,...(streams.length?{streams}:{}),steep:steepRings(field,[x0-20,y0-20,x1+20,y1+20]),
+   uphill:Det.hypot(g[0],g[1])>.4?round2(Det.atan2(g[1],g[0])):null,water,...(streams.length?{streams}:{}),steep:steepRings(field,[x0-20,y0-20,x1+20,y1+20]),
    plazas:d.plazas,landmarks:d.landmarks,...(d.name?{name:d.name}:{})};
  });
  // A road over ground steeper than a street may climb (a wall's ring road down a cliff,
@@ -502,7 +503,7 @@ export function planCity(raw){
  const steppedSegments=points=>{
   const out=[];
   for(let k=1;k<points.length;k++){
-   const a=points[k-1],b=points[k],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   const a=points[k-1],b=points[k],L=Det.hypot(b[0]-a[0],b[1]-a[1]);
    if(!L)continue;
    const n=Math.max(1,Math.ceil(L/(field.cellM*2)));
    let steep=Math.abs(field.heightAt(b)-field.heightAt(a))/L>.15;

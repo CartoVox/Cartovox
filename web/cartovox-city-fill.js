@@ -24,6 +24,7 @@ import {subdivideBlock} from './cartovox-settlement-lots.js';
 import {buildingsFor} from './cartovox-settlement-buildings.js';
 import {isWetFace} from './cartovox-settlement-site.js';
 import {emptyChunk,packRings,encodeChunk,sha256Hex,specHash,chunkCounts,NONE,STREET_FLAGS,LOT_FLAGS} from './cartovox-city-doc.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /* generate()'s seeded draw (cartovox-settlement.js), so the plan axis it takes from the
    seed is the same axis here. */
@@ -101,14 +102,14 @@ function streetPieces(town,village){
   const near=grid.near(lo,hi);
   // A piece cut at a block's edge stops half a metre short of it.
   const cutEnd=(end,next)=>{
-   if(Math.hypot(end[0]-spur.a[0],end[1]-spur.a[1])<1e-9||Math.hypot(end[0]-spur.b[0],end[1]-spur.b[1])<1e-9)return end;
-   const d=Math.hypot(next[0]-end[0],next[1]-end[1])||1;
+   if(Det.hypot(end[0]-spur.a[0],end[1]-spur.a[1])<1e-9||Det.hypot(end[0]-spur.b[0],end[1]-spur.b[1])<1e-9)return end;
+   const d=Det.hypot(next[0]-end[0],next[1]-end[1])||1;
    return [end[0]+(next[0]-end[0])/d*.5,end[1]+(next[1]-end[1])/d*.5];
   };
   const parts=near.length?partitionPathByPolygons([spur.a,spur.b],near):null;
   const pieces=parts&&parts.wet.length?parts.dry.filter(piece=>pathLength(piece)>=3).map(piece=>[cutEnd(piece[0],piece.at(-1)),...piece.slice(1,-1),cutEnd(piece.at(-1),piece[0])]):[[spur.a,spur.b]];
   const approach=role==='approach';
-  if(role==='quay'&&Math.hypot((spur.a[0]+spur.b[0])/2,(spur.a[1]+spur.b[1])/2)>town.builtRadius*1.05&&Math.min(Math.hypot(...spur.a),Math.hypot(...spur.b))>town.builtRadius)continue;
+  if(role==='quay'&&Det.hypot((spur.a[0]+spur.b[0])/2,(spur.a[1]+spur.b[1])/2)>town.builtRadius*1.05&&Math.min(Det.hypot(...spur.a),Det.hypot(...spur.b))>town.builtRadius)continue;
   for(const piece of pieces)out.push({points:piece,cls:role==='quay'?'town':approach?'main':'local',role:role==='quay'?'quay':approach?'approach':'lane',
    width:approach?Math.min(spur.props.width||6,village?4:5):3.5,flags:approach?STREET_FLAGS.approachSpur:0});
  }
@@ -131,8 +132,8 @@ function extendApproaches(streets,field,builtRadius){
   if(street.role!=='approach'||street.points.length<2)continue;
   for(const last of [true,false]){
    const pts=street.points,end=last?pts.at(-1):pts[0],before=last?pts.at(-2):pts[1];
-   const r=Math.hypot(end[0],end[1]);
-   if(ends.get(key(end))===1&&r>=builtRadius*1.05)loose.push({street,last,end,before,r,bearing:Math.atan2(end[1],end[0])});
+   const r=Det.hypot(end[0],end[1]);
+   if(ends.get(key(end))===1&&r>=builtRadius*1.05)loose.push({street,last,end,before,r,bearing:Det.atan2(end[1],end[0])});
   }
  }
  loose.sort((a,b)=>b.r-a.r);
@@ -144,9 +145,9 @@ function extendApproaches(streets,field,builtRadius){
  }
  for(const {street,last,end,before} of kept){
   if(dropped.has(street))continue;
-  const l=Math.hypot(end[0]-before[0],end[1]-before[1]);
+  const l=Det.hypot(end[0]-before[0],end[1]-before[1]);
   if(!l)continue;
-  const way=countryWay(end,Math.atan2(end[1]-before[1],end[0]-before[0]),field,onSheet,step);
+  const way=countryWay(end,Det.atan2(end[1]-before[1],end[0]-before[0]),field,onSheet,step);
   if(way.length<2)continue;
   street.points=last?[...street.points,...way]:[...way.reverse(),...street.points];
  }
@@ -165,12 +166,12 @@ function countryWay(end,bearing,field,onSheet,step){
  const out=[];
  let p=end,heading=bearing,run=0;
  for(let k=0;k<20000;k++){
-  const want=bearing+swing*Math.sin(offset+run/wave*2*Math.PI);
+  const want=bearing+swing*Det.sin(offset+run/wave*2*Math.PI);
   const here=field.heightAt(p);
   let best=null;
   for(const turn of [-TURN,-TURN/2,0,TURN/2,TURN]){
    const h=Math.max(bearing-WIDE,Math.min(bearing+WIDE,heading+turn));
-   const q=[p[0]+Math.cos(h)*step,p[1]+Math.sin(h)*step];
+   const q=[p[0]+Det.cos(h)*step,p[1]+Det.sin(h)*step];
    // A road climbs as little as it can, but not by wandering off its way.
    const cost=8*Math.abs(field.heightAt(q)-here)/step+.4*Math.abs(h-want);
    if(!best||cost<best.cost)best={q,h,cost};
@@ -194,18 +195,18 @@ function quayLine(ring,d){
  if(n<3)return ring;
  // Which side is land: off the middle of the first edge that has a length.
  let k0=0;
- while(k0<n-1&&Math.hypot(ring[k0+1][0]-ring[k0][0],ring[k0+1][1]-ring[k0][1])<1e-6)k0++;
- const a0=ring[k0],b0=ring[(k0+1)%n],l0=Math.hypot(b0[0]-a0[0],b0[1]-a0[1])||1;
+ while(k0<n-1&&Det.hypot(ring[k0+1][0]-ring[k0][0],ring[k0+1][1]-ring[k0][1])<1e-6)k0++;
+ const a0=ring[k0],b0=ring[(k0+1)%n],l0=Det.hypot(b0[0]-a0[0],b0[1]-a0[1])||1;
  const probe=[(a0[0]+b0[0])/2+(b0[1]-a0[1])/l0*.25,(a0[1]+b0[1])/2-(b0[0]-a0[0])/l0*.25];
  const sign=pointInRing(probe,ring)?-1:1;
  const normal=k=>{
-  const a=ring[k],b=ring[(k+1)%n],l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const a=ring[k],b=ring[(k+1)%n],l=Det.hypot(b[0]-a[0],b[1]-a[1]);
   return l<1e-6?null:[sign*(b[1]-a[1])/l,-sign*(b[0]-a[0])/l];
  };
  return ring.map((p,k)=>{
   const u=normal((k-1+n)%n)||normal(k)||[0,0],v=normal(k)||u;
   let m=[u[0]+v[0],u[1]+v[1]];
-  const len=Math.hypot(m[0],m[1]);
+  const len=Det.hypot(m[0],m[1]);
   m=len<1e-6?v:[m[0]/len,m[1]/len];
   const cos=Math.max(.5,m[0]*v[0]+m[1]*v[1]);
   return [p[0]+m[0]*d/cos,p[1]+m[1]*d/cos];
@@ -517,15 +518,15 @@ function frontAngle(boundary,edges){
  let best=-1,angle=0;
  for(let pass=0;pass<2&&best<0;pass++)for(let i=0;i<boundary.length;i++){
   if(!pass&&!edges[i])continue;
-  const a=boundary[i],b=boundary[(i+1)%boundary.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
-  if(L>best){best=L;angle=Math.atan2(b[1]-a[1],b[0]-a[0]);}
+  const a=boundary[i],b=boundary[(i+1)%boundary.length],L=Det.hypot(b[0]-a[0],b[1]-a[1]);
+  if(L>best){best=L;angle=Det.atan2(b[1]-a[1],b[0]-a[0]);}
  }
  return angle;
 }
 
 /* Two families of straight streets, `along` apart one way and `across` the other. */
 function gridLines(centre,angle,R,along,across,rng,{mainEvery=4}={}){
- const u=[Math.cos(angle),Math.sin(angle)],v=[-u[1],u[0]],out=[];
+ const u=[Det.cos(angle),Det.sin(angle)],v=[-u[1],u[0]],out=[];
  const family=(dir,normal,step,width)=>{
   let k=0;
   for(let t=-R+rng()*step;t<=R;t+=step,k++){
@@ -582,7 +583,7 @@ function frontIndex(boundary,edges){
 /* A piece run on 1.5 m at each end, so where it was cut at the outline it still crosses
    it and the graph joins the two there. */
 function overhang(pts){
- const ext=(a,b)=>{const L=Math.hypot(a[0]-b[0],a[1]-b[1])||1;return [a[0]+(a[0]-b[0])/L*1.5,a[1]+(a[1]-b[1])/L*1.5];};
+ const ext=(a,b)=>{const L=Det.hypot(a[0]-b[0],a[1]-b[1])||1;return [a[0]+(a[0]-b[0])/L*1.5,a[1]+(a[1]-b[1])/L*1.5];};
  return [ext(pts[0],pts[1]),...pts.slice(1,-1),ext(pts.at(-1),pts.at(-2))];
 }
 
@@ -594,7 +595,7 @@ function trimLine(line,front,margin,wet,boundary){
  for(const pts of pieces){
   let run=null;
   for(let k=1;k<pts.length;k++){
-   const a=pts[k-1],b=pts[k],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/8));
+   const a=pts[k-1],b=pts[k],n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/8));
    for(let j=0;j<n;j++){
     const p=[a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n],q=[a[0]+(b[0]-a[0])*(j+1)/n,a[1]+(b[1]-a[1])*(j+1)/n];
     const keep=!front.within([(p[0]+q[0])/2,(p[1]+q[1])/2],margin);
@@ -618,7 +619,7 @@ function districtWards(blocks,spec,centre,water){
   const slum={'old-town':.05,residential:.08,market:.03,town:.12}[type]??0;
   assignWards(blocks,{population:Math.max(1500,spec.people||0),anchors:[{kind:'market',pt:centre,importance:1,label:spec.district}],water,slumShare:slum,temple:true});
   if(type==='temple'||type==='civic'){
-   const near=[...blocks].sort((p,q)=>Math.hypot(p.centroid[0]-centre[0],p.centroid[1]-centre[1])-Math.hypot(q.centroid[0]-centre[0],q.centroid[1]-centre[1])||p.id-q.id);
+   const near=[...blocks].sort((p,q)=>Det.hypot(p.centroid[0]-centre[0],p.centroid[1]-centre[1])-Det.hypot(q.centroid[0]-centre[0],q.centroid[1]-centre[1])||p.id-q.id);
    const pick=near.find(b=>b.ward!=='market'&&b.area>=600);
    if(pick){pick.ward=type==='temple'?'temple':'civic';pick.principal=true;}
   }
@@ -628,11 +629,11 @@ function districtWards(blocks,spec,centre,water){
    let acc=0,ward=mix[mix.length-1][0];
    for(const [name,share] of mix){acc+=share;if(r<acc){ward=name;break;}}
    b.ward=ward;
-   b.dCore=Math.min(1,Math.hypot(b.centroid[0]-centre[0],b.centroid[1]-centre[1])/600);
+   b.dCore=Math.min(1,Det.hypot(b.centroid[0]-centre[0],b.centroid[1]-centre[1])/600);
   }
   // Docks front the water; their back blocks are stores.
   if(type==='docks'&&water.length)for(const b of blocks){
-   const d=Math.min(...water.map(w=>Math.hypot(w[0]-b.centroid[0],w[1]-b.centroid[1])));
+   const d=Math.min(...water.map(w=>Det.hypot(w[0]-b.centroid[0],w[1]-b.centroid[1])));
    b.ward=d<90?'docks':b.ward==='docks'?'warehouse':b.ward;
   }
  }
@@ -642,7 +643,7 @@ function districtWards(blocks,spec,centre,water){
  }
  for(const mark of spec.landmarks||[]){
   let best=null,bestD=Infinity;
-  for(const b of blocks){const d=pointInRing(mark.point,b.ring)?0:Math.hypot(b.centroid[0]-mark.point[0],b.centroid[1]-mark.point[1]);if(d<bestD){bestD=d;best=b;}}
+  for(const b of blocks){const d=pointInRing(mark.point,b.ring)?0:Det.hypot(b.centroid[0]-mark.point[0],b.centroid[1]-mark.point[1]);if(d<bestD){bestD=d;best=b;}}
   if(best){best.ward=LANDMARK_WARD[mark.kind]||'civic';best.principal=true;best.landmark=mark.id;}
  }
 }
@@ -701,7 +702,7 @@ function fillBounded(spec){
  const box=ringBox(boundary);
  const plaza=(spec.plazas||[])[0];
  const centre=plaza?plaza.point:spec.centre||centroid(boundary);
- let R=0;for(const p of boundary)R=Math.max(R,Math.hypot(p[0]-centre[0],p[1]-centre[1]));
+ let R=0;for(const p of boundary)R=Math.max(R,Det.hypot(p[0]-centre[0],p[1]-centre[1]));
  R*=1.05;
  const angle=Number.isFinite(spec.angle)?spec.angle:frontAngle(boundary,edges);
  const wet=(spec.water||[]).filter(ring=>{const b=ringBox(ring);return b.x0<=box.x1&&b.x1>=box.x0&&b.y0<=box.y1&&b.y1>=box.y0;});
@@ -727,7 +728,7 @@ function fillBounded(spec){
    inset.source.forEach((k,j)=>{
     const a=inset.ring[j],b=inset.ring[(j+1)%inset.ring.length];
     if(!edges[k]){flush();return;}
-    if(run&&Math.hypot(run.at(-1)[0]-a[0],run.at(-1)[1]-a[1])<.01)run.push(b);
+    if(run&&Det.hypot(run.at(-1)[0]-a[0],run.at(-1)[1]-a[1])<.01)run.push(b);
     else{flush();run=[a,b];}
    });
    flush();
@@ -752,7 +753,7 @@ function fillBounded(spec){
   lines.push({pts:[...quay,quay[0]],cls:CLASS.TOWN,width:6,role:'quay',locked_id:'water'});
  }
  for(const p of spec.plazas||[]){
-  const h=p.size/2,u=[Math.cos(angle),Math.sin(angle)],v=[-u[1],u[0]];
+  const h=p.size/2,u=[Det.cos(angle),Det.sin(angle)],v=[-u[1],u[0]];
   const corner=(i,j)=>[p.point[0]+u[0]*h*i+v[0]*h*j,p.point[1]+u[1]*h*i+v[1]*h*j];
   const ring=[corner(-1,-1),corner(1,-1),corner(1,1),corner(-1,1)];
   lines.push({pts:[...ring,ring[0]],cls:CLASS.TOWN,width:8,role:'street',plaza:p.id});
@@ -798,7 +799,7 @@ function fillBounded(spec){
   // A street over ground too steep to build on is a stair or a ramp in turns.
   let stepped=false;
   if(steep.length){
-   const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/4));
+   const n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/4));
    for(let k=0;k<=n&&!stepped;k++)stepped=onSteep([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);
   }
   streets.push({points:[a,b],cls:STREET_CLASS[Math.max(0,Math.min(6,graph.eclass[e]))],
@@ -847,7 +848,7 @@ function fringeGardens(blocks,boundary,edges,wet,spec){
   let d=Infinity;
   for(const [p,q] of sides)d=Math.min(d,distToSegment(b.centroid,p,q));
   if(d>=W)continue;
-  if(most&&unit01(spec.seed^0x5eed,b.id)<most*(1-d/W)**1.2){b.ward=unit01(spec.seed^0x9a7d,b.id)<.5?'garden':'farm';b.fringe=true;}
+  if(most&&unit01(spec.seed^0x5eed,b.id)<most*Det.pow(1-d/W,1.2)){b.ward=unit01(spec.seed^0x9a7d,b.id)<.5?'garden':'farm';b.fringe=true;}
  }
 }
 
@@ -867,7 +868,7 @@ function connectors(graph){
   for(let v=0;v<graph.nodeCount;v++){
    if(label[v]!==c)continue;
    for(const u of mainNodes){
-    const d=Math.hypot(graph.x[v]-graph.x[u],graph.y[v]-graph.y[u]);
+    const d=Det.hypot(graph.x[v]-graph.x[u],graph.y[v]-graph.y[u]);
     if(!best||d<best.d)best={d,a:graph.point(v),b:graph.point(u)};
    }
   }
@@ -878,13 +879,13 @@ function connectors(graph){
   let far=null;
   for(let v=0;v<graph.nodeCount;v++){
    if(label[v]!==c)continue;
-   const d=Math.hypot(graph.x[v]-best.a[0],graph.y[v]-best.a[1]);
+   const d=Det.hypot(graph.x[v]-best.a[0],graph.y[v]-best.a[1]);
    if(!far||d>far.d)far={d,v};
   }
   if(!far||far.d<20)continue;
   let second=null;
   for(const u of mainNodes){
-   const d=Math.hypot(graph.x[far.v]-graph.x[u],graph.y[far.v]-graph.y[u]);
+   const d=Det.hypot(graph.x[far.v]-graph.x[u],graph.y[far.v]-graph.y[u]);
    if(!second||d<second.d)second={d,b:graph.point(u)};
   }
   if(second)out.push({pts:[graph.point(far.v),second.b],cls:CLASS.LOCAL,width:5,role:'lane'});

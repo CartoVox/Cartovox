@@ -19,6 +19,7 @@
  * the settlement planner (cartovox-settlement.js) does that.
  */
 import {convexHull,pointInRing,ringsOverlap,shoelace,distToSegment} from './cartovox-settlement-geom.js';
+import * as Det from './cartovox-settlement-math.js';
 
 export const CASTLE_STYLES=['motte','keep','concentric','spur'];
 export const CASTLE_MOATS=['none','dry','wet'];
@@ -65,10 +66,10 @@ export function resolveCastle(request,{population=400,relief=0,water=false,seed=
 
 const round=n=>Math.round(n*1000)/1000;
 function random(seed){let a=(seed^0x6d2b79f5)>>>0;return()=>{a=(Math.imul(a,1664525)+1013904223)>>>0;return a/4294967296;};}
-const unit=(x,y)=>{const l=Math.hypot(x,y)||1;return [x/l,y/l];};
+const unit=(x,y)=>{const l=Det.hypot(x,y)||1;return [x/l,y/l];};
 /** A w by h rectangle about (cx, cy), its w side along `angle`; corners in ring order. */
-function rect(cx,cy,w,h,angle=0){const c=Math.cos(angle),s=Math.sin(angle);return [[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]].map(([x,y])=>[cx+x*c-y*s,cy+x*s+y*c]);}
-function circle(cx,cy,r,count=12){return Array.from({length:count},(_,i)=>[cx+Math.cos(i/count*Math.PI*2)*r,cy+Math.sin(i/count*Math.PI*2)*r]);}
+function rect(cx,cy,w,h,angle=0){const c=Det.cos(angle),s=Det.sin(angle);return [[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]].map(([x,y])=>[cx+x*c-y*s,cy+x*s+y*c]);}
+function circle(cx,cy,r,count=12){return Array.from({length:count},(_,i)=>[cx+Det.cos(i/count*Math.PI*2)*r,cy+Det.sin(i/count*Math.PI*2)*r]);}
 
 /**
  * A convex ring moved out by `d` (in by a negative `d`): each side shifted along its
@@ -103,7 +104,7 @@ function frontFirst(ring){
 /** A jittered n-sided circuit on an a by b ellipse, convex, front side first. */
 function circuit(rng,a,b,n,jitter){
  const pts=[];
- for(let k=0;k<n;k++){const t=Math.PI/n+2*Math.PI*k/n,f=1+(rng()-.5)*jitter;pts.push([Math.cos(t)*a*f,Math.sin(t)*b*f]);}
+ for(let k=0;k<n;k++){const t=Math.PI/n+2*Math.PI*k/n,f=1+(rng()-.5)*jitter;pts.push([Det.cos(t)*a*f,Det.sin(t)*b*f]);}
  return frontFirst(convexHull(pts));
 }
 
@@ -111,7 +112,7 @@ function circuit(rng,a,b,n,jitter){
 function frontGate(ring){
  const p=ring.at(-1),q=ring[0],t=p[1]/(p[1]-q[1]),at=[p[0]+(q[0]-p[0])*t,0];
  const e=unit(q[0]-p[0],q[1]-p[1]);let out=[e[1],-e[0]];if(out[0]<0)out=[-out[0],-out[1]];
- return {at,e,out,length:Math.hypot(q[0]-p[0],q[1]-p[1])};
+ return {at,e,out,length:Det.hypot(q[0]-p[0],q[1]-p[1])};
 }
 
 /**
@@ -121,19 +122,19 @@ function frontGate(ring){
 function defences(ring,{wall,towerR,spacing,gateW,gateD,name,role,material,height,props}){
  const g=frontGate(ring),parts=[],gap=gateW/2-1;
  const centre=[g.at[0]+g.out[0]*gateD*.15,g.at[1]+g.out[1]*gateD*.15];
- const angle=Math.atan2(g.out[1],g.out[0])-Math.PI/2;
+ const angle=Det.atan2(g.out[1],g.out[0])-Math.PI/2;
  const gatehouse=rect(centre[0],centre[1],gateW,gateD,angle);
  const outer=[centre[0]+g.out[0]*(gateD/2+.3),centre[1]+g.out[1]*(gateD/2+.3)],inner=[centre[0]-g.out[0]*gateD/2,centre[1]-g.out[1]*gateD/2];
  const curtain=[[g.at[0]+g.e[0]*gap,g.at[1]+g.e[1]*gap],...ring,[g.at[0]-g.e[0]*gap,g.at[1]-g.e[1]*gap]];
- const length=ring.reduce((sum,p,i)=>{const q=ring[(i+1)%ring.length];return sum+Math.hypot(q[0]-p[0],q[1]-p[1]);},0);
+ const length=ring.reduce((sum,p,i)=>{const q=ring[(i+1)%ring.length];return sum+Det.hypot(q[0]-p[0],q[1]-p[1]);},0);
  parts.push({kind:'wall',line:curtain,props:{...props,castle_part:role==='palisade'?'palisade':'curtain',role:role==='palisade'?'palisade':'curtain-wall',name,width:wall,thickness_m:wall,height_m:height,circuit_m:Math.round(length),material,
   notes:role==='palisade'?'A timber palisade on a bank, broken only at its gate.':'The curtain wall, closed all round and broken only by its gatehouse.'}});
  // Towers where the runs turn, and along any run longer than a bowshot's flanking reach.
- const towers=[],clearOfGate=q=>Math.hypot(q[0]-g.at[0],q[1]-g.at[1])>gateW/2+towerR+1.5;
+ const towers=[],clearOfGate=q=>Det.hypot(q[0]-g.at[0],q[1]-g.at[1])>gateW/2+towerR+1.5;
  for(let i=0;i<ring.length;i++){
-  const a=ring[i],b=ring[(i+1)%ring.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]),m=Math.floor(l/spacing);
+  const a=ring[i],b=ring[(i+1)%ring.length],l=Det.hypot(b[0]-a[0],b[1]-a[1]),m=Math.floor(l/spacing);
   if(clearOfGate(a))towers.push(a);
-  for(let j=1;j<=m;j++){const t=j/(m+1),q=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];if(clearOfGate(q)&&towers.every(o=>Math.hypot(o[0]-q[0],o[1]-q[1])>towerR*2.6))towers.push(q);}
+  for(let j=1;j<=m;j++){const t=j/(m+1),q=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];if(clearOfGate(q)&&towers.every(o=>Det.hypot(o[0]-q[0],o[1]-q[1])>towerR*2.6))towers.push(q);}
  }
  for(const t of towers)parts.push({kind:'tower',polygon:circle(t[0],t[1],towerR,role==='palisade'?8:12),props:{...props,castle_part:'tower',role:role==='palisade'?'palisade-tower':'wall-tower',name:role==='palisade'?'Timber tower':'Wall tower',height_m:height+(role==='palisade'?3:6),diameter_m:towerR*2,material}});
  parts.push({kind:'gatehouse',polygon:gatehouse,props:{...props,castle_part:'gatehouse',asset:'gatehouse',angle,name:role==='palisade'?'Gate tower':'Gatehouse',width_m:gateW,depth_m:gateD,height_m:height+(role==='palisade'?2:5),material,notes:'The way in: a passage between two towers, closed by gates and a portcullis.'}});
@@ -150,7 +151,7 @@ function ditch(ring,{wet,width,berm,props,gate,from}){
  const line=offsetConvex(ring,berm+width/2);
  const parts=[{kind:'moat',line:[...line,line[0]],props:{...props,castle_part:'moat',wet,width,width_m:width,depth_m:wet?3:4,name:wet?'Moat':'Dry ditch',notes:wet?'A water-filled moat round the walls.':'A dry ditch round the walls, its spoil thrown up as a bank.'}}];
  const reach=berm+width+1.5,end=[gate.at[0]+gate.out[0]*reach,gate.at[1]+gate.out[1]*reach];
- parts.push({kind:'bridge',line:[from,end],props:{...props,castle_part:'drawbridge',role:'drawbridge',class:'drawbridge',width:4,name:'Drawbridge',span_m:round(Math.hypot(end[0]-from[0],end[1]-from[1])),notes:'A timber bridge over the ditch, its last span raised from the gatehouse.'}});
+ parts.push({kind:'bridge',line:[from,end],props:{...props,castle_part:'drawbridge',role:'drawbridge',class:'drawbridge',width:4,name:'Drawbridge',span_m:round(Det.hypot(end[0]-from[0],end[1]-from[1])),notes:'A timber bridge over the ditch, its last span raised from the gatehouse.'}});
  return {parts,outer:end,edge:offsetConvex(ring,berm+width)};
 }
 
@@ -174,7 +175,7 @@ const BUILDINGS={
  */
 function bailey(rng,ring,{wall,asks,obstacles,ward,props,scale=1,back=true}){
  const usable=offsetConvex(ring,-(wall/2+.8)),placed=[],out=[];
- const sides=usable.map((a,i)=>{const b=usable[(i+1)%usable.length];return {a,b,mid:[(a[0]+b[0])/2,(a[1]+b[1])/2],length:Math.hypot(b[0]-a[0],b[1]-a[1])};});
+ const sides=usable.map((a,i)=>{const b=usable[(i+1)%usable.length];return {a,b,mid:[(a[0]+b[0])/2,(a[1]+b[1])/2],length:Det.hypot(b[0]-a[0],b[1]-a[1])};});
  // The hall faces the gate across the courtyard; the rest go round from there.
  const order=sides.map((s,i)=>i).sort((i,j)=>back?sides[i].mid[0]-sides[j].mid[0]:sides[j].mid[0]-sides[i].mid[0]);
  const fits=(poly,room)=>poly.every(p=>pointInRing(p,usable))&&![...obstacles,...placed].some(o=>ringsOverlap(o,room));
@@ -189,7 +190,7 @@ function bailey(rng,ring,{wall,asks,obstacles,ward,props,scale=1,back=true}){
    for(let k=0;k<=60&&!found;k++){
     const shift=(k%2?1:-1)*Math.ceil(k/2),along=s.length/2+shift;
     if(along-w0/2<1||along+w0/2>s.length-1)continue;
-    const c=[s.a[0]+u[0]*along+inward[0]*d0/2,s.a[1]+u[1]*along+inward[1]*d0/2],angle=Math.atan2(u[1],u[0]);
+    const c=[s.a[0]+u[0]*along+inward[0]*d0/2,s.a[1]+u[1]*along+inward[1]*d0/2],angle=Det.atan2(u[1],u[0]);
     const poly=rect(c[0],c[1],w0,d0,angle),room=rect(c[0],c[1],w0+2,d0+2,angle);
     if(fits(poly,room))found={poly,angle};
    }
@@ -207,7 +208,7 @@ function bailey(rng,ring,{wall,asks,obstacles,ward,props,scale=1,back=true}){
 function courtyardWell(ring,{obstacles,ward,props}){
  const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
  for(let k=0;k<80;k++){
-  const a=k*2.39996,r=Math.sqrt(k)*3.2,p=[cx+Math.cos(a)*r,cy+Math.sin(a)*r],poly=rect(p[0],p[1],4.5,4.5);
+  const a=k*2.39996,r=Math.sqrt(k)*3.2,p=[cx+Det.cos(a)*r,cy+Det.sin(a)*r],poly=rect(p[0],p[1],4.5,4.5);
   if(!poly.every(q=>pointInRing(q,ring))||obstacles.some(o=>ringsOverlap(o,rect(p[0],p[1],7,7))))continue;
   return {kind:'well',polygon:poly,props:{...props,castle_part:'well',castle_ward:ward,asset:'well',angle:0,name:'Castle well',notes:'The castle’s own well, sunk to hold out a siege.'}};
  }
@@ -216,9 +217,9 @@ function courtyardWell(ring,{obstacles,ward,props}){
 /** A path across a courtyard, and the strip it keeps clear of buildings. */
 function walk(from,to,props,name='Bailey path'){
  // A few decimetres short of the faces at either end, so it meets them and never enters.
- const d=Math.hypot(to[0]-from[0],to[1]-from[1])||1,u=[(to[0]-from[0])/d,(to[1]-from[1])/d];
+ const d=Det.hypot(to[0]-from[0],to[1]-from[1])||1,u=[(to[0]-from[0])/d,(to[1]-from[1])/d];
  const a=[from[0]+u[0]*.3,from[1]+u[1]*.3],b=[to[0]-u[0]*.3,to[1]-u[1]*.3];
- const l=Math.hypot(b[0]-a[0],b[1]-a[1]),angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
+ const l=Det.hypot(b[0]-a[0],b[1]-a[1]),angle=Det.atan2(b[1]-a[1],b[0]-a[0]);
  return {part:{kind:'road',line:[a,b],props:{...props,castle_part:'bailey-path',class:'lane',role:'bailey-path',width:3,name}},clear:rect((a[0]+b[0])/2,(a[1]+b[1])/2,Math.max(1,l-1),5,angle)};
 }
 function keepPart(at,size,{props,material,ward,asset}){
@@ -254,16 +255,16 @@ function planConcentric(rng,{wet,moat,props,k=1}){
  if(moat!=='none'){const m=ditch(outerRing,{wet,width,berm,props,gate:g,from:dout.outer});parts.push(...m.parts.filter(p=>p.kind==='moat'));edge=m.edge;}
  // The barbican stands before the outer gate (beyond the moat where there is one), its
  // flanking walls running back to the gatehouse; the drawbridge crosses between them.
- const reach=moat!=='none'?berm+width+1.5:Math.hypot(dout.outer[0]-g.at[0],dout.outer[1]-g.at[1])+6;
- const bd=10,bw=13,bc=[g.at[0]+g.out[0]*(reach+bd/2),g.at[1]+g.out[1]*(reach+bd/2)],angle=Math.atan2(g.out[1],g.out[0])-Math.PI/2;
+ const reach=moat!=='none'?berm+width+1.5:Det.hypot(dout.outer[0]-g.at[0],dout.outer[1]-g.at[1])+6;
+ const bd=10,bw=13,bc=[g.at[0]+g.out[0]*(reach+bd/2),g.at[1]+g.out[1]*(reach+bd/2)],angle=Det.atan2(g.out[1],g.out[0])-Math.PI/2;
  const barbican=rect(bc[0],bc[1],bw,bd,angle),bInner=[bc[0]-g.out[0]*bd/2,bc[1]-g.out[1]*bd/2],bOuter=[bc[0]+g.out[0]*(bd/2+.3),bc[1]+g.out[1]*(bd/2+.3)];
  parts.push({kind:'gatehouse',polygon:barbican,props:{...props,castle_part:'barbican',role:'barbican',asset:'gatehouse',angle,name:'Barbican',width_m:bw,depth_m:bd,height_m:9,material:'stone',notes:'An outwork before the gate, so an attacker is held in its passage under fire.'}});
  parts.push({kind:'gate',polygon:rect(bc[0],bc[1],4,bd+1,angle),props:{...props,castle_part:'gate-passage',role:'castle-gate',name:'Barbican passage'}});
- if(moat!=='none')parts.push({kind:'bridge',line:[dout.outer,bInner],props:{...props,castle_part:'drawbridge',role:'drawbridge',class:'drawbridge',width:4,name:'Drawbridge',span_m:round(Math.hypot(bInner[0]-dout.outer[0],bInner[1]-dout.outer[1])),notes:'A timber bridge from the barbican over the moat, its last span raised from the gatehouse.'}});
+ if(moat!=='none')parts.push({kind:'bridge',line:[dout.outer,bInner],props:{...props,castle_part:'drawbridge',role:'drawbridge',class:'drawbridge',width:4,name:'Drawbridge',span_m:round(Det.hypot(bInner[0]-dout.outer[0],bInner[1]-dout.outer[1])),notes:'A timber bridge from the barbican over the moat, its last span raised from the gatehouse.'}});
  for(const side of [-1,1]){
   // Each flanking wall runs to the gatehouse's outer corner on its own side.
   const half=bw/2-1,from=[bInner[0]+g.e[0]*half*side,bInner[1]+g.e[1]*half*side];
-  const corner=[dout.gatehouse[2],dout.gatehouse[3]].sort((u,v)=>Math.hypot(u[0]-from[0],u[1]-from[1])-Math.hypot(v[0]-from[0],v[1]-from[1]))[0];
+  const corner=[dout.gatehouse[2],dout.gatehouse[3]].sort((u,v)=>Det.hypot(u[0]-from[0],u[1]-from[1])-Det.hypot(v[0]-from[0],v[1]-from[1]))[0];
   parts.push({kind:'wall',line:[from,corner],props:{...props,castle_part:'barbican-wall',role:'barbican-wall',name:'Barbican wall',width:2,thickness_m:2,height_m:7,material:'stone'}});
  }
  gateFace=bOuter;
@@ -291,8 +292,8 @@ function planMotte(rng,{wet,moat,props,k=1}){
  parts.push({kind:'motte',polygon:circle(mc[0],mc[1],base,28),props:{...props,castle_part:'motte',role:'motte',name:'Motte',diameter_m:round(base*2),summit_m:round(top*2),height_m:Math.round(base*.4),notes:'An earth mound raised from its own ditch, the keep on its summit.'}});
  const ditchR=base+ditchW/2;
  parts.push({kind:'moat',line:[...circle(mc[0],mc[1],ditchR,28),[mc[0]+ditchR,mc[1]]],props:{...props,castle_part:'moat',role:'motte-ditch',wet,width:ditchW,width_m:ditchW,depth_m:wet?2.5:3.5,name:wet?'Motte moat':'Motte ditch',notes:'The ditch the motte was dug from.'}});
- const gapA=Math.asin(2.5/top);
- const summit=Array.from({length:15},(_,i)=>{const t=gapA+(Math.PI*2-2*gapA)*i/14;return [mc[0]+Math.cos(t)*top,mc[1]+Math.sin(t)*top];});
+ const gapA=Det.asin(2.5/top);
+ const summit=Array.from({length:15},(_,i)=>{const t=gapA+(Math.PI*2-2*gapA)*i/14;return [mc[0]+Det.cos(t)*top,mc[1]+Det.sin(t)*top];});
  parts.push({kind:'wall',line:summit,props:{...props,castle_part:'palisade',role:'palisade',name:'Summit palisade',width:1.2,thickness_m:1.2,height_m:4,material:'timber'}});
  parts.push({kind:'gate',polygon:rect(mc[0]+top,mc[1],5.6,4,Math.PI/2),props:{...props,castle_part:'gate-passage',role:'castle-gate',name:'Summit gate'}});
  const keep=keepPart([mc[0]-1,mc[1]],15*k,{props,material:'timber',ward:'inner',asset:'timberkeep'});
@@ -318,8 +319,8 @@ function planMotte(rng,{wet,moat,props,k=1}){
   // The bailey's ditch runs into the motte's: the stretch of it inside the motte ditch's
   // ring is not dug twice, so the line stops where it meets that ditch.
   const m=ditch(ring,{wet,width:7,berm:8,props,gate:d.gate,from:d.outer}),loop=m.parts[0].line.slice(0,-1),dense=[];
-  for(let i=0;i<loop.length;i++){const p=loop[i],q=loop[(i+1)%loop.length],k=Math.max(1,Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/3));for(let j=0;j<k;j++)dense.push([p[0]+(q[0]-p[0])*j/k,p[1]+(q[1]-p[1])*j/k]);}
-  const clear=p=>Math.hypot(p[0]-mc[0],p[1]-mc[1])>ditchR,start=dense.findIndex((p,i)=>clear(p)&&!clear(dense[(i-1+dense.length)%dense.length]));
+  for(let i=0;i<loop.length;i++){const p=loop[i],q=loop[(i+1)%loop.length],k=Math.max(1,Math.ceil(Det.hypot(q[0]-p[0],q[1]-p[1])/3));for(let j=0;j<k;j++)dense.push([p[0]+(q[0]-p[0])*j/k,p[1]+(q[1]-p[1])*j/k]);}
+  const clear=p=>Det.hypot(p[0]-mc[0],p[1]-mc[1])>ditchR,start=dense.findIndex((p,i)=>clear(p)&&!clear(dense[(i-1+dense.length)%dense.length]));
   m.parts[0].line=start<0?[...loop,loop[0]]:[...dense.slice(start),...dense.slice(0,start)].filter(clear);
   parts.push(...m.parts);outer=m.outer;edge=convexHull([...m.edge,...edge]);
  }
@@ -404,7 +405,7 @@ export function planCastle({style='keep',moat='dry',seed=0,at=[0,0],facing=0,nam
  if(!CASTLE_STYLES.includes(style))throw Error('Choose a supported castle style.');
  if(!CASTLE_MOATS.includes(moat))throw Error('Choose no moat, a dry ditch or a wet moat.');
  const k=Math.max(.7,Math.min(1,Number(scale)||1)),plan=localPlan(style,moat,seed,name,k),{hull,mid}=plan;
- const c=Math.cos(facing),s=Math.sin(facing),move=([x,y])=>{const u=x-mid[0],v=y-mid[1];return [round(at[0]+u*c-v*s),round(at[1]+u*s+v*c)];};
+ const c=Det.cos(facing),s=Det.sin(facing),move=([x,y])=>{const u=x-mid[0],v=y-mid[1];return [round(at[0]+u*c-v*s),round(at[1]+u*s+v*c)];};
  const parts=plan.parts.map(part=>{
   const props={...part.props};
   if(Number.isFinite(props.angle))props.angle=round(props.angle+facing);
@@ -412,13 +413,13 @@ export function planCastle({style='keep',moat='dry',seed=0,at=[0,0],facing=0,nam
  });
  const footprint=offsetConvex(hull,3).map(move);
  const gate=move(plan.outer),out=[c,s];
- const radius=Math.max(...footprint.map(p=>Math.hypot(p[0]-at[0],p[1]-at[1])));
+ const radius=Math.max(...footprint.map(p=>Det.hypot(p[0]-at[0],p[1]-at[1])));
  return {style,moat:style==='spur'&&moat==='wet'?'dry':moat,parts,footprint,gate,out,wards:plan.wards.map(w=>({role:w.role,ring:w.ring.map(move)})),keep:plan.keep.map(move),radius};
 }
 
 /** Whether a segment from `a` to `b` enters a convex ring (touching it at `a` aside). */
 export function entersRing(a,b,ring){
- const l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<1e-9)return pointInRing(a,ring);
+ const l=Det.hypot(b[0]-a[0],b[1]-a[1]);if(l<1e-9)return pointInRing(a,ring);
  const steps=Math.max(2,Math.ceil(l/2));
  for(let i=1;i<=steps;i++){const t=i/steps,p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];if(pointInRing(p,ring))return true;}
  return false;

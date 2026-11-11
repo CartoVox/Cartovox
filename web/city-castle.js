@@ -26,6 +26,7 @@ import {chunkFrom} from './cartovox-city-fill.js';
 import {assembleCity} from './cartovox-city.js';
 import {emptyIntent} from './cartovox-city-plan.js';
 import {encodeChunk,sha256Hex,specHash,chunkCounts,validateHeader} from './cartovox-city-doc.js';
+import * as Det from './cartovox-settlement-math.js';
 
 export {CASTLE_STYLES,CASTLE_MOATS};
 /** A castle's household and garrison when the author gives no number. */
@@ -90,7 +91,7 @@ const STOREY_M=3.5;
 
 /* The rectangle a building's roof covers, along its own angle. */
 function roofRange(ring,angle){
- const c=Math.cos(angle),s=Math.sin(angle);
+ const c=Det.cos(angle),s=Det.sin(angle);
  let a0=Infinity,a1=-Infinity,b0=Infinity,b1=-Infinity;
  for(const [x,y] of ring){const u=x*c+y*s,v=-x*s+y*c;a0=Math.min(a0,u);a1=Math.max(a1,u);b0=Math.min(b0,v);b1=Math.max(b1,v);}
  const mu=(a0+a1)/2,mv=(b0+b1)/2;

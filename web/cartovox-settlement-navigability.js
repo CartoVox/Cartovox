@@ -9,6 +9,7 @@
    town's streets" -- and names every building that is either nowhere near a
    road or only near a road cut off from the town's streets. */
 import {distToSegment,segmentIntersect} from './cartovox-settlement-geom.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /** Buildings a traveller must be able to reach. Mills keep to rivers and fields. */
 export const CHECKED_KINDS=new Set(['house','shanty','temple','hall','citadel','chapel','forge','granary']);
@@ -61,7 +62,7 @@ function network(scene,eps){
  });
  // A settlement with no gate, approach or main road -- a hamlet on its own --
  // is anchored by its longest network.
- if(!anchored.size&&segments.length){const length=new Map();for(const s of segments){const r=find(s.road);length.set(r,(length.get(r)||0)+Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1]));}
+ if(!anchored.size&&segments.length){const length=new Map();for(const s of segments){const r=find(s.road);length.set(r,(length.get(r)||0)+Det.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1]));}
   anchored.add([...length].sort((x,y)=>y[1]-x[1])[0][0]);}
  return {features,roads,segments,bins,find,join,anchored};
 }
@@ -181,7 +182,7 @@ export function reconnectLanes(scene,{reach=12,eps=1.5,maxLink=MAX_LINK_M,limit=
   for(let r=0;r<=rings;r++)for(let x=cx-r;x<=cx+r;x++)for(let y=cy-r;y<=cy+r;y++){
    if(Math.max(Math.abs(x-cx),Math.abs(y-cy))!==r)continue;
    for(const s of bins.get(x+','+y)||[]){if(seen.has(s)||!anchored.has(find(s.road)))continue;seen.add(s);
-    const q=closestOn(p,s.a,s.b),d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<=maxLink)out.push({q,d,s});}
+    const q=closestOn(p,s.a,s.b),d=Det.hypot(q[0]-p[0],q[1]-p[1]);if(d<=maxLink)out.push({q,d,s});}
   }
   return out.sort((u,v)=>u.d-v.d);
  };

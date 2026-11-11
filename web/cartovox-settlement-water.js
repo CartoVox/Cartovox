@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: MIT. Atlas local water-system planning, September 2026. */
 import {riverChannel,coastShore,lakeShore,FORM_SINUOSITY} from './cartovox-settlement-banks.js';
+import * as Det from './cartovox-settlement-math.js';
 const copy=value=>structuredClone(value);
 const finite=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(`${label} must be between ${min} and ${max}.`);return value;};
 const integer=(value,min,max,label)=>{finite(value,min,max,label);if(!Number.isInteger(value))throw Error(`${label} must be a whole number.`);return value;};
 const round=value=>Math.round(value*1000)/1000;
 const random=seed=>{let a=(seed^0xa71a5e3)>>>0;return()=>{a=(Math.imul(a,1664525)+1013904223)>>>0;return a/4294967296;};};
-const blob=(cx,cy,rx,ry,phase,count=40)=>Array.from({length:count},(_,i)=>{const a=i/count*Math.PI*2,f=1+.11*Math.sin(a*3+phase)+.06*Math.cos(a*7-phase);return [round(cx+Math.cos(a)*rx*f),round(cy+Math.sin(a)*ry*f)];});
+const blob=(cx,cy,rx,ry,phase,count=40)=>Array.from({length:count},(_,i)=>{const a=i/count*Math.PI*2,f=1+.11*Det.sin(a*3+phase)+.06*Det.cos(a*7-phase);return [round(cx+Det.cos(a)*rx*f),round(cy+Det.sin(a)*ry*f)];});
 
 export const DEFAULT_WATER_SYSTEM={version:1,basis:'authored',surface:'none',bearingDeg:180,riverWidthM:8,riverRegime:'unknown',riverForm:'unknown',floodplainWidthM:null,lakeRegime:'unknown',waterName:null,pondCount:1,pondKind:'pond',springCount:0,wellCount:1,cisternCount:0,showAquifer:false,aquiferId:null,aquiferName:null,groundwaterDepthM:null,groundwaterYieldM3Day:null,renewable:null,dailyLitresPerPerson:90,notes:['Authored local water plan; replace these assumptions with setting evidence where available.']};
 
@@ -88,9 +89,9 @@ export function waterGeometry(input,{half,radius,seed,relief=null,surface=true,p
  for(let index=0;index<plan.pondCount;index++){
   let body=null;
   for(let attempt=0;attempt<40&&!body;attempt++){
-   const angle=rng()*Math.PI*2,distance=radius*(pondFits?1.05+rng()*.75:.75+rng()*.95),candidate=[Math.cos(angle)*distance,Math.sin(angle)*distance];
+   const angle=rng()*Math.PI*2,distance=radius*(pondFits?1.05+rng()*.75:.75+rng()*.95),candidate=[Det.cos(angle)*distance,Det.sin(angle)*distance];
    const size=Math.max(9,Math.min(radius*.1,12+Math.sqrt(radius)*1.6))*(.7+rng()*.55),stretch=1.1+rng()*.65,phase=rng()*6;
-   if(!pondCentres.every(other=>Math.hypot(candidate[0]-other[0],candidate[1]-other[1])>radius*.3))continue;
+   if(!pondCentres.every(other=>Det.hypot(candidate[0]-other[0],candidate[1]-other[1])>radius*.3))continue;
    const points=blob(candidate[0],candidate[1],size*stretch,size,phase,28);
    if(pondFits&&!pondFits(points))continue;
    body={centre:candidate,points};
@@ -99,7 +100,7 @@ export function waterGeometry(input,{half,radius,seed,relief=null,surface=true,p
   const name=pondNames[Math.min(pondNames.length-1,pondCentres.length-1)];
   addWater(body.points,plan.pondKind,name,{showLabel:false,managed:plan.pondKind==='reservoir',notes:plan.pondKind==='reservoir'?'Authored water storage; capacity is not simulated.':'Climate-informed local pond; exact shoreline and persistence are design choices.'});
  }
- const utility=(kind,count,distance,name,properties={})=>{for(let index=0;index<count;index++){const angle=(index/Math.max(1,count))*Math.PI*2+rng()*.7,spread=distance*(.72+rng()*.45);utilities.push({kind,point:[round(Math.cos(angle)*spread),round(Math.sin(angle)*spread)],size:kind==='spring'?10:kind==='cistern'?8:6,properties:{asset:kind,name:count>1?`${name} ${index+1}`:name,water_source:kind,source_basis:plan.basis,showLabel:false,...properties}});}};
+ const utility=(kind,count,distance,name,properties={})=>{for(let index=0;index<count;index++){const angle=(index/Math.max(1,count))*Math.PI*2+rng()*.7,spread=distance*(.72+rng()*.45);utilities.push({kind,point:[round(Det.cos(angle)*spread),round(Det.sin(angle)*spread)],size:kind==='spring'?10:kind==='cistern'?8:6,properties:{asset:kind,name:count>1?`${name} ${index+1}`:name,water_source:kind,source_basis:plan.basis,showLabel:false,...properties}});}};
  utility('spring',plan.springCount,radius*.9,'Spring',{depth_m:plan.groundwaterDepthM,notes:'A likely groundwater outcrop placed from relief and water-table evidence; verify in a local survey.'});
  utility('well',plan.wellCount,radius*.42,'Public well',{depth_m:plan.groundwaterDepthM,aquifer_id:plan.aquiferId,renewable:plan.renewable,estimated_yield_m3_day:plan.groundwaterYieldM3Day,notes:'Public groundwater access. Depth and yield come from saved regional evidence when available.'});
  utility('cistern',plan.cisternCount,radius*.6,'Cistern',{notes:'Rainwater or hauled-water storage. Capacity and roof catchment are not simulated.'});

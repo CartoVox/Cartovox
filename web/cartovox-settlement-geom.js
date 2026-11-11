@@ -9,6 +9,7 @@
  * point is implied). Positive shoelace area means counter-clockwise in the numeric
  * plane, which is what the face walk in cartovox-settlement-faces.js relies on.
  */
+import * as Det from './cartovox-settlement-math.js';
 
 export const EPS=1e-9;
 
@@ -17,11 +18,11 @@ export const add=(a,b)=>[a[0]+b[0],a[1]+b[1]];
 export const scale=(a,k)=>[a[0]*k,a[1]*k];
 export const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
 export const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
-export const len=a=>Math.hypot(a[0],a[1]);
-export const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+export const len=a=>Det.hypot(a[0],a[1]);
+export const dist=(a,b)=>Det.hypot(a[0]-b[0],a[1]-b[1]);
 export const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 export const normal=a=>[-a[1],a[0]];
-export function unit(a){const l=Math.hypot(a[0],a[1]);return l<EPS?[0,0]:[a[0]/l,a[1]/l];}
+export function unit(a){const l=Det.hypot(a[0],a[1]);return l<EPS?[0,0]:[a[0]/l,a[1]/l];}
 
 /** Signed area. Positive is counter-clockwise. Summed in ring order so the
  *  result is reproducible: float addition is not associative. */
@@ -62,7 +63,7 @@ export function pointInRing(p,ring){
 export function distToSegment(p,a,b){
  const dx=b[0]-a[0],dy=b[1]-a[1],d=dx*dx+dy*dy;
  const t=d<EPS?0:Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/d));
- return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
+ return Det.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
 }
 
 /** Segment intersection. Reports the collinear-overlap case explicitly: it is the
@@ -123,7 +124,7 @@ export function orientedBox(points){
  }
  const longAxis=best.w>=best.h?best.e:best.n;
  return {centre:best.centre,axis:longAxis,long:Math.max(best.w,best.h),short:Math.min(best.w,best.h),
-         angle:Math.atan2(longAxis[1],longAxis[0])};
+         angle:Det.atan2(longAxis[1],longAxis[0])};
 }
 
 /**

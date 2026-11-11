@@ -24,6 +24,7 @@ import {layWaterNetwork,waterNetworkReport,waterNetworkPlan} from './cartovox-se
 import {waterGeometry,validateWaterSystem} from './cartovox-settlement-water.js';
 import {siteTerrain} from './cartovox-settlement-terrain.js';
 import {cityFields,waterRing} from './city-sheet.js';
+import * as Det from './cartovox-settlement-math.js';
 
 const CELL=64;
 const round=v=>Math.round(v*1000)/1000;
@@ -120,7 +121,7 @@ function ringsMeet(a,b){
  return false;
 }
 function rect(cx,cy,w,h,angle=0){
- const c=Math.cos(angle),s=Math.sin(angle);
+ const c=Det.cos(angle),s=Det.sin(angle);
  return [[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]].map(([x,y])=>[round(cx+x*c-y*s),round(cy+x*s+y*c)]);
 }
 
@@ -142,7 +143,7 @@ export function waterNetwork(doc,{field=doc.terrain,cache}={}){
  const [ex,ey,ew,eh]=header.frame.extent;
  const half=Math.max(ew,eh)/2;
  let reach=0;
- for(const ring of footprint)for(const p of ring)reach=Math.max(reach,Math.hypot(p[0],p[1]));
+ for(const ring of footprint)for(const p of ring)reach=Math.max(reach,Det.hypot(p[0],p[1]));
  const radius=Math.max(60,reach||half*.6);
  const objects=[],roads=[],occupied=ringGrid();
  // The city's water, as the network's sources and obstacles.
@@ -194,14 +195,14 @@ export function waterNetwork(doc,{field=doc.terrain,cache}={}){
   for(let k=0;k<12;k++){
    const candidate=rect(x,y,utility.size,utility.size);
    if(!wet([x,y])&&clear(candidate)){ring=candidate;break;}
-   const d=Math.hypot(x,y)||1;x+=x/d*utility.size*2;y+=y/d*utility.size*2;
+   const d=Det.hypot(x,y)||1;x+=x/d*utility.size*2;y+=y/d*utility.size*2;
   }
   if(!ring)continue;
   occupied.add(ring);
   const feature=polygon(`water:${utility.kind}:${++n}`,utility.kind,ring,{...utility.properties});
   objects.push(feature);features.push(feature);
  }
- const inTown=footprint.length?p=>footprint.some(ring=>inside(p,ring)):p=>Math.hypot(p[0],p[1])<=radius;
+ const inTown=footprint.length?p=>footprint.some(ring=>inside(p,ring)):p=>Det.hypot(p[0],p[1])<=radius;
  const emit={
   area(kind,ring,props){const f=polygon(`water:${kind}:${++n}`,kind,ring,props);features.push(f);objects.push(f);return f;},
   path(kind,points,props){const f={type:'Feature',id:`water:${kind}:${++n}`,geometry:{type:'LineString',coordinates:points},properties:{kind,...props}};features.push(f);return f;},

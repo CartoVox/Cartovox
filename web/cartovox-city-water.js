@@ -21,6 +21,7 @@
  *    settlement planner takes, so a district fill keeps off the site's water.
  */
 import {BUILDABLE_SLOPE} from './cartovox-city-terrain.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /** A bridge metre costs this many metres of level road. */
 export const BRIDGE_COST_PER_M=12;
@@ -60,7 +61,7 @@ export function landmasses(field){
 }
 
 const RAYS=16;
-const DIRS=Array.from({length:RAYS},(_,k)=>[Math.cos(k*2*Math.PI/RAYS),Math.sin(k*2*Math.PI/RAYS)]);
+const DIRS=Array.from({length:RAYS},(_,k)=>[Det.cos(k*2*Math.PI/RAYS),Det.sin(k*2*Math.PI/RAYS)]);
 
 /** Dry cells beside water, each with the index of the body it faces. */
 function shoreCells(field){
@@ -121,11 +122,11 @@ export function bridgeSites(field,{maxSpan=MAX_BRIDGE_SPAN_M,spacing=120,kinds=n
   if(la===lb&&kind!=='river'&&kind!=='canal')continue;
   const a=field.centre(c,r),b=field.centre(best.j%cols,Math.floor(best.j/cols));
   const climb=Math.abs(field.heightAt(a)-field.heightAt(b));
-  found.push({a,b,span:Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])*10)/10,cost:best.span*BRIDGE_COST_PER_M+climb*20,
+  found.push({a,b,span:Math.round(Det.hypot(b[0]-a[0],b[1]-a[1])*10)/10,cost:best.span*BRIDGE_COST_PER_M+climb*20,
    body:field.water[body].id,kind,landmasses:[la,lb]});
  }
  found.sort((p,q)=>p.cost-q.cost||p.a[0]-q.a[0]||p.a[1]-q.a[1]);
- const kept=[],near=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<spacing;
+ const kept=[],near=(p,q)=>Det.hypot(p[0]-q[0],p[1]-q[1])<spacing;
  for(const site of found){
   if(kept.some(k=>(near(k.a,site.a)||near(k.a,site.b)||near(k.b,site.a)||near(k.b,site.b))))continue;
   kept.push({id:`bridge-${kept.length+1}`,...site});
@@ -157,7 +158,7 @@ export function shoreSegments(field,{step=null}={}){
   const ring=body.polygon;let run=null;
   const level=waterLevel(field,body);
   for(let i=0;i<ring.length;i++){
-   const a=ring[i],b=ring[(i+1)%ring.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   const a=ring[i],b=ring[(i+1)%ring.length],len=Det.hypot(b[0]-a[0],b[1]-a[1]);
    if(len<1e-6)continue;
    const n=Math.max(1,Math.round(len/spacing)),tx=(b[0]-a[0])/len,ty=(b[1]-a[1])/len;
    for(let k=0;k<n;k++){
@@ -179,7 +180,7 @@ export function shoreSegments(field,{step=null}={}){
 }
 
 function inside(field,p){const [x,y,w,h]=field.extent;return p[0]>=x&&p[1]>=y&&p[0]<=x+w&&p[1]<=y+h;}
-function pathLength(points){let s=0;for(let i=1;i<points.length;i++)s+=Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);return s;}
+function pathLength(points){let s=0;for(let i=1;i<points.length;i++)s+=Det.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);return s;}
 function extend(out,run,body,cls,p){
  if(run&&run.cls===cls){run.points.push(p);return run;}
  if(run){run.points.push(p);out.push(run);}
@@ -229,24 +230,24 @@ export function harbourSites(field,{count=4,reach=1500,spacing=600,offset=null}=
   const stride=Math.max(1,Math.floor(seg.points.length/Math.max(1,seg.length_m/(spacing/3))));
   for(let i=0;i<seg.points.length;i+=stride){
    const p=seg.points[i],q=seg.points[Math.min(seg.points.length-1,i+1)],o=seg.points[Math.max(0,i-1)];
-   const tx=q[0]-o[0],ty=q[1]-o[1],len=Math.hypot(tx,ty)||1;
+   const tx=q[0]-o[0],ty=q[1]-o[1],len=Det.hypot(tx,ty)||1;
    let nx=-ty/len,ny=tx/len;
    if(!field.isWet([p[0]+nx*off,p[1]+ny*off])){nx=-nx;ny=-ny;}
    const w=[p[0]+nx*off,p[1]+ny*off];
    if(!field.isWet(w))continue;
    let hits=0,open=0;
    for(let k=0;k<24;k++){
-    const a=k*Math.PI/12,d=[Math.cos(a),Math.sin(a)],f=fetch(field,w,d,reach);
+    const a=k*Math.PI/12,d=[Det.cos(a),Det.sin(a)],f=fetch(field,w,d,reach);
     if(f<reach)hits++;else open+=1;
    }
-   found.push({water:w,shore:p,shelter:hits/24,fetch_m:fetch(field,w,[nx,ny],reach*2),heading_rad:Math.atan2(ny,nx),body:seg.body,open});
+   found.push({water:w,shore:p,shelter:hits/24,fetch_m:fetch(field,w,[nx,ny],reach*2),heading_rad:Det.atan2(ny,nx),body:seg.body,open});
   }
  }
  found.sort((a,b)=>b.shelter-a.shelter||a.fetch_m-b.fetch_m||a.water[0]-b.water[0]);
  const kept=[];
  for(const site of found){
   if(kept.length>=count)break;
-  if(kept.some(k=>Math.hypot(k.water[0]-site.water[0],k.water[1]-site.water[1])<spacing))continue;
+  if(kept.some(k=>Det.hypot(k.water[0]-site.water[0],k.water[1]-site.water[1])<spacing))continue;
   const {open,...rest}=site;
   kept.push({id:`harbour-${kept.length+1}`,...rest,shelter:Math.round(rest.shelter*1000)/1000});
  }
@@ -258,7 +259,7 @@ export function riverBanks(field,body,{bank=4}={}){
  if(!body.centreline)return null;
  const line=body.centreline,half=body.width_m/2+bank,left=[],right=[];
  for(let i=0;i<line.length;i++){
-  const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],len=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+  const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],len=Det.hypot(b[0]-a[0],b[1]-a[1])||1;
   const nx=-(b[1]-a[1])/len,ny=(b[0]-a[0])/len;
   left.push([line[i][0]+nx*half,line[i][1]+ny*half]);
   right.push([line[i][0]-nx*half,line[i][1]-ny*half]);
@@ -276,7 +277,7 @@ export function canalLocks(field,body,{step=2,spacing=null}={}){
  const every=spacing??Math.max(field.cellM,10),locks=[],line=body.centreline;
  let level=null;
  for(let i=1;i<line.length;i++){
-  const a=line[i-1],b=line[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(len/every));
+  const a=line[i-1],b=line[i],len=Det.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(len/every));
   for(let k=i===1?0:1;k<=n;k++){
    const p=[a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n];
    // The ground beside the cut, not the cut itself.
@@ -296,7 +297,7 @@ export function canalLocks(field,body,{step=2,spacing=null}={}){
 export function bufferLine(line,width){
  const half=width/2,left=[],right=[];
  for(let i=0;i<line.length;i++){
-  const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],len=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+  const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],len=Det.hypot(b[0]-a[0],b[1]-a[1])||1;
   const nx=-(b[1]-a[1])/len,ny=(b[0]-a[0])/len;
   left.push([line[i][0]+nx*half,line[i][1]+ny*half]);
   right.push([line[i][0]-nx*half,line[i][1]-ny*half]);

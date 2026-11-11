@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT. Atlas countryside planning assumptions and accounting. */
 import {mix, artworkUse} from './cartovox-settlement-art.js';
+import * as Det from './cartovox-settlement-math.js';
 export const polygonArea=points=>Math.abs(points.reduce((n,p,i)=>{const q=points[(i+1)%points.length];return n+p[0]*q[1]-q[0]*p[1];},0))/2;
 /* The area covered by a set of simple polygons, shared ground counted once.
    Exact: the plane is cut into vertical slabs at every vertex and every
@@ -55,8 +56,8 @@ export function woodlandDefinitions(p,symbols,prefix='cartovox-art'){
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   for(let trial=0;trial<1200&&centres.length<130;trial++){
    const x=10+random()*220,y=10+random()*220,size=16+random()*12,angle=random()*Math.PI*2;
-   if(centres.some(p=>Math.hypot(p[0]-x,p[1]-y)<13))continue;centres.push([x,y]);
-   const c=Math.cos(angle)*size/64,s=Math.sin(angle)*size/64;uses.push(artworkUse(asset,centres.length%3,[c,s,-s,c,x,y],prefix));
+   if(centres.some(p=>Det.hypot(p[0]-x,p[1]-y)<13))continue;centres.push([x,y]);
+   const c=Det.cos(angle)*size/64,s=Det.sin(angle)*size/64;uses.push(artworkUse(asset,centres.length%3,[c,s,-s,c,x,y],prefix));
   }
   items.push(`<pattern id="cartovox-wood-${asset}" patternUnits="userSpaceOnUse" width="240" height="240"><rect width="240" height="240" fill="${forest}"/>${symbols?uses.join(''):''}</pattern>`);
  }

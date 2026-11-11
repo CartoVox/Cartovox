@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT. Atlas feature editing and bounded command history. */
 import {CATALOG,validateRecipe} from './cartovox-settlement.js';
+import * as Det from './cartovox-settlement-math.js';
 const clone=value=>structuredClone(value);
 const finite=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(`${label} must be between ${min} and ${max}.`);return value;};
 export function validateFeature(f){
@@ -63,7 +64,7 @@ export class SettlementEdits{
    if(before.properties.locked&&Object.keys(command.properties).some(k=>k!=='locked'))throw Error('Unlock this feature before changing it.');
    Object.assign(after.properties,clone(command.properties));
   }else if(command.action==='transform'){
-   const [cx,cy]=featureCentre(after),dx=finite(command.dx??0,-1e6,1e6,'Horizontal movement'),dy=finite(command.dy??0,-1e6,1e6,'Vertical movement'),scale=finite(command.scale??1,.02,50,'Scale'),angle=finite(command.angle??0,-3600,3600,'Rotation')*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+   const [cx,cy]=featureCentre(after),dx=finite(command.dx??0,-1e6,1e6,'Horizontal movement'),dy=finite(command.dy??0,-1e6,1e6,'Vertical movement'),scale=finite(command.scale??1,.02,50,'Scale'),angle=finite(command.angle??0,-3600,3600,'Rotation')*Math.PI/180,c=Det.cos(angle),s=Det.sin(angle);
    const transform=([x,y])=>[cx+(x-cx)*scale*c-(y-cy)*scale*s+dx,cy+(x-cx)*scale*s+(y-cy)*scale*c+dy];
    withPoints(after,featurePoints(after).map(transform));transformRoof(after,transform,scale);after.properties.angle=(after.properties.angle||0)+angle;
   }else if(command.action==='points'){

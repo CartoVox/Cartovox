@@ -13,6 +13,7 @@
  */
 import {cellCentre,cellOf,traceLoops,loopArea,simplifyIndices,rasterLine,smoothLoop} from './cartovox-city-footprint.js';
 import {portsAlong,hash32} from './cartovox-city-arterials.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /** District types: today's quarters and the city's own. */
 export const DISTRICT_TYPES=['old-town','market','residential','docks','industry','slums','wealthy','temple','civic','university','park','cemetery','farm','suburb','barracks','warehouse','town'];
@@ -67,7 +68,7 @@ function moments(grid,cells){
  const cx=sx/cells.length,cy=sy/cells.length;
  let xx=0,yy=0,xy=0;
  for(const i of cells){const p=cellCentre(grid,i),dx=p[0]-cx,dy=p[1]-cy;xx+=dx*dx;yy+=dy*dy;xy+=dx*dy;}
- return {centroid:[cx,cy],axis:.5*Math.atan2(2*xy,xx-yy)};
+ return {centroid:[cx,cy],axis:.5*Det.atan2(2*xy,xx-yy)};
 }
 
 /* A segment index over the network, for "which road is nearest this point". */
@@ -91,7 +92,7 @@ function lineIndex(lines,bucket){
 function densify(ring,step){
  const out=[];
  for(let i=0;i<ring.length;i++){
-  const a=ring[i],b=ring[(i+1)%ring.length],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/step));
+  const a=ring[i],b=ring[(i+1)%ring.length],n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/step));
   for(let k=0;k<n;k++)out.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);
  }
  return out;
@@ -109,7 +110,7 @@ function snapOutline(grid,loop,index,lines){
  const probes=pts.map((p,k)=>{
   const q=pts[(k+1)%n],o=pts[(k-1+n)%n];
   // The district lies on the right of its outline's walk (y south).
-  const tx=q[0]-o[0],ty=q[1]-o[1],tl=Math.hypot(tx,ty)||1;
+  const tx=q[0]-o[0],ty=q[1]-o[1],tl=Det.hypot(tx,ty)||1;
   return [p[0]-ty/tl*grid.cell*.3,p[1]+tx/tl*grid.cell*.3];
  });
  // The nearest point of one road (or of any, line < 0) to p, within reach of its edge.
@@ -120,7 +121,7 @@ function snapOutline(grid,loop,index,lines){
    if(only>=0&&seg.line!==only)continue;
    const {a,b}=seg,line=lines[seg.line];
    const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L2));
-   const f=[a[0]+dx*t,a[1]+dy*t],d=Math.hypot(p[0]-f[0],p[1]-f[1])-line.width/2;
+   const f=[a[0]+dx*t,a[1]+dy*t],d=Det.hypot(p[0]-f[0],p[1]-f[1])-line.width/2;
    if(d>grid.cell*2)continue;
    if(!best||d<best.d)best={d,f,a,b,line:seg.line,t};
   }
@@ -148,7 +149,7 @@ function snapOutline(grid,loop,index,lines){
   if(label[k]<0)continue;
   const best=nearest(pts[k],label[k]);
   if(!best)continue;
-  const L=Math.hypot(best.b[0]-best.a[0],best.b[1]-best.a[1])||1,u=[(best.b[0]-best.a[0])/L,(best.b[1]-best.a[1])/L];
+  const L=Det.hypot(best.b[0]-best.a[0],best.b[1]-best.a[1])||1,u=[(best.b[0]-best.a[0])/L,(best.b[1]-best.a[1])/L];
   const side=Math.sign(u[0]*(probes[k][1]-best.a[1])-u[1]*(probes[k][0]-best.a[0]))||1;
   const off=lines[best.line].width/2+VERGE_M;
   out[k]=[best.f[0]-u[1]*side*off,best.f[1]+u[0]*side*off];
@@ -181,7 +182,7 @@ function snapOutline(grid,loop,index,lines){
   let changed=false;
   for(let k=ring.length-1;k>=0&&ring.length>3;k--){
    const a=ring[(k-1+ring.length)%ring.length],p=ring[k],b=ring[(k+1)%ring.length];
-   const ux=p[0]-a[0],uy=p[1]-a[1],vx=b[0]-p[0],vy=b[1]-p[1],lu=Math.hypot(ux,uy),lv=Math.hypot(vx,vy);
+   const ux=p[0]-a[0],uy=p[1]-a[1],vx=b[0]-p[0],vy=b[1]-p[1],lu=Det.hypot(ux,uy),lv=Det.hypot(vx,vy);
    if(lu<.5||lv<.5||(ux*vx+uy*vy)/(lu*lv)<-.985){ring.splice(k,1);edges.splice(k,1);changed=true;}
   }
   if(!changed)break;
@@ -273,8 +274,8 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
   // Across the long axis through the middle; through a hole, to open the ring.
   let through=m.centroid,angle=m.axis+Math.PI/2;
   if(holes.length&&!big){const h=holes[0];through=h.reduce((s,p)=>[s[0]+p[0]/h.length,s[1]+p[1]/h.length],[0,0]);angle=m.axis;}
-  const u=[Math.cos(angle),Math.sin(angle)];
-  let reach=0;for(const i of r.cells){const p=cellCentre(grid,i);reach=Math.max(reach,Math.hypot(p[0]-through[0],p[1]-through[1]));}
+  const u=[Det.cos(angle),Det.sin(angle)];
+  let reach=0;for(const i of r.cells){const p=cellCentre(grid,i);reach=Math.max(reach,Det.hypot(p[0]-through[0],p[1]-through[1]));}
   // The cut runs where the cut line crosses this face, in pieces.
   const pieces=[];let run=null;
   for(let t=-reach-grid.cell;t<=reach+grid.cell;t+=grid.cell/3){
@@ -312,9 +313,9 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
  const lastWalled=eras.reduce((k,era,i)=>era.walled?i:k,-1);
  // A loop, not Math.max(...cells): a large city has more cells than a call takes arguments.
  let reachAll=1;
- for(const i of cells){const p=cellCentre(grid,i);reachAll=Math.max(reachAll,Math.hypot(p[0]-centre[0],p[1]-centre[1]));}
- const windTo=Number.isFinite(recipe.worldContext?.evidence?.prevailing_wind_deg)?[Math.sin((recipe.worldContext.evidence.prevailing_wind_deg+180)*Math.PI/180),-Math.cos((recipe.worldContext.evidence.prevailing_wind_deg+180)*Math.PI/180)]:[1,0];
- const flow=recipe.waterSystem?.surface==='river'&&Number.isFinite(recipe.waterSystem.bearingDeg)?[Math.sin(recipe.waterSystem.bearingDeg*Math.PI/180),-Math.cos(recipe.waterSystem.bearingDeg*Math.PI/180)]:null;
+ for(const i of cells){const p=cellCentre(grid,i);reachAll=Math.max(reachAll,Det.hypot(p[0]-centre[0],p[1]-centre[1]));}
+ const windTo=Number.isFinite(recipe.worldContext?.evidence?.prevailing_wind_deg)?[Det.sin((recipe.worldContext.evidence.prevailing_wind_deg+180)*Math.PI/180),-Det.cos((recipe.worldContext.evidence.prevailing_wind_deg+180)*Math.PI/180)]:[1,0];
+ const flow=recipe.waterSystem?.surface==='river'&&Number.isFinite(recipe.waterSystem.bearingDeg)?[Det.sin(recipe.waterSystem.bearingDeg*Math.PI/180),-Det.cos(recipe.waterSystem.bearingDeg*Math.PI/180)]:null;
  const centreCell=cellOf(grid,centre),hCentre=field.heightAt(centre);
  // The heights the quarters are judged against: the city's own, or those its first plan
  // found (a replan), so a hill drawn in one place does not make another quarter 'upslope'.
@@ -352,7 +353,7 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
   const era=[...tally].sort((p,q)=>q[1]-p[1]||p[0]-q[0])[0][0];
   const perimeterCells=Math.max(1,Math.sqrt(r.cells.length)*4);
   const d={id,cells:r.cells,boundary:ring,edges,centroid:m.centroid,area_m2:r.cells.length*cellM2,era,
-   hasCentre:r.cells.includes(centreCell),hasSatellite:satellites.some(p=>r.cells.some(i=>{const q=cellCentre(grid,i);return Math.hypot(q[0]-p[0],q[1]-p[1])<grid.cell*3;})),
+   hasCentre:r.cells.includes(centreCell),hasSatellite:satellites.some(p=>r.cells.some(i=>{const q=cellCentre(grid,i);return Det.hypot(q[0]-p[0],q[1]-p[1])<grid.cell*3;})),
    shoreShare:shore/perimeterCells,navigable,edge:edge/perimeterCells,
    downwind:along(m.centroid,centre,windTo,reachAll),upwind:-along(m.centroid,centre,windTo,reachAll),
    downstream:flow?along(m.centroid,centre,flow,reachAll):0,

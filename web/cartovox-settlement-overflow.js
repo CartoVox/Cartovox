@@ -28,6 +28,7 @@
    built ground is drawn exactly as before. */
 import {VALLEY_SIDE,VALLEY_REACH_M} from './cartovox-settlement-terrain.js';
 import {segmentIntersect} from './cartovox-settlement-geom.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /* A street corner this close to a river bank or the culvert hands its water
    to it; a street end this close to the sheet's edge lets it leave the sheet. */
@@ -35,7 +36,7 @@ export const OUTLET_M=30;
 /* Water standing deeper than this at a dip is a pond on the plan. */
 export const POND_M=.05;
 const round=v=>Math.round(v*1000)/1000,tenth=v=>Math.round(v*10)/10;
-const gap=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+const gap=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Det.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
 const lineGap=(p,line)=>{let best=Infinity;for(let i=1;i<line.length;i++)best=Math.min(best,gap(p,line[i-1],line[i]));return best;};
 function inside([x,y],ring){let r=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])r=!r;}return r;}
 const ringGap=(p,ring)=>{let best=Infinity;for(let i=0;i<ring.length;i++)best=Math.min(best,gap(p,ring[i],ring[(i+1)%ring.length]));return best;};
@@ -49,10 +50,10 @@ export function townDrains(recipe){
 /** The culvert's line across the sheet: through `centre` along the world's flow bearing. */
 export function culvertLine(bearingDeg,centre,half){
  const b=Number(bearingDeg)*Math.PI/180;if(!Number.isFinite(b))return null;
- const d=[Math.sin(b),-Math.cos(b)],reach=t=>{const q=[centre[0]+d[0]*t,centre[1]+d[1]*t];return Math.abs(q[0])<=half&&Math.abs(q[1])<=half;};
+ const d=[Det.sin(b),-Det.cos(b)],reach=t=>{const q=[centre[0]+d[0]*t,centre[1]+d[1]*t];return Math.abs(q[0])<=half&&Math.abs(q[1])<=half;};
  let back=0,on=0;while(reach(-(back+10)))back+=10;while(reach(on+10))on+=10;
  const pts=[];for(let t=-back;t<=on+1e-9;t+=20)pts.push([round(centre[0]+d[0]*t),round(centre[1]+d[1]*t)]);
- const end=[round(centre[0]+d[0]*on),round(centre[1]+d[1]*on)];if(pts.length&&Math.hypot(end[0]-pts.at(-1)[0],end[1]-pts.at(-1)[1])>1)pts.push(end);
+ const end=[round(centre[0]+d[0]*on),round(centre[1]+d[1]*on)];if(pts.length&&Det.hypot(end[0]-pts.at(-1)[0],end[1]-pts.at(-1)[1])>1)pts.push(end);
  return pts.length>1?pts:null;
 }
 
@@ -95,10 +96,10 @@ export function layOverflow({recipe,objects,roads,terrain,half,inTown,townAreaM2
  const wet=(a,b)=>[...rivers,...shores].some(ring=>inside([(a[0]+b[0])/2,(a[1]+b[1])/2],ring)||ring.some((q,i)=>segmentIntersect(a,b,q,ring[(i+1)%ring.length]).kind!=='none'));
  const segments=[];
  for(const road of roads){const pts=road.points;
-  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.01||wet(a,b))continue;const u=node(a),v=node(b);link(u,v,d);segments.push({u,v,a,b});}}
+  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],d=Det.hypot(b[0]-a[0],b[1]-a[1]);if(d<.01||wet(a,b))continue;const u=node(a),v=node(b);link(u,v,d);segments.push({u,v,a,b});}}
  for(let n=0;n<nodes.length;n++){if(nodes[n].adj.length!==1)continue;const p=nodes[n].p;
   for(const s of segments){if(s.u===n||s.v===n||gap(p,s.a,s.b)>1.5)continue;
-   link(n,s.u,Math.hypot(p[0]-s.a[0],p[1]-s.a[1]));link(n,s.v,Math.hypot(p[0]-s.b[0],p[1]-s.b[1]));break;}}
+   link(n,s.u,Det.hypot(p[0]-s.a[0],p[1]-s.a[1]));link(n,s.v,Det.hypot(p[0]-s.b[0],p[1]-s.b[1]));break;}}
  if(!nodes.length)return report;
  const z=nodes.map(n=>height(n.p));
  // Outlets: the bank, the culvert, the sheet's edge.
@@ -140,7 +141,7 @@ export function layOverflow({recipe,objects,roads,terrain,half,inTown,townAreaM2
   let mouth=u;while(down[mouth]>=0)mouth=down[mouth];
   const flow=carried[last],width=tenth(Math.min(6,1.5+4.5*Math.sqrt(flow/Math.max(share,1e-12))));
   emit.path('flood-route',pts.map(q=>q.map(round)),{width,role:'overflow',flow_m3s:round(flow),name:'Flood route',notes:'Storm water the drains cannot carry runs along the streets, not across the plots, to the '+({river:'river',shore:'shore',culvert:'culvert'}[kind[mouth]]||'low edge of the town')+'.'});
-  report.routes++;report.route_m+=pts.slice(1).reduce((s,q,i)=>s+Math.hypot(q[0]-pts[i][0],q[1]-pts[i][1]),0);
+  report.routes++;report.route_m+=pts.slice(1).reduce((s,q,i)=>s+Det.hypot(q[0]-pts[i][0],q[1]-pts[i][1]),0);
  }
  report.route_m=Math.round(report.route_m);
  return report;

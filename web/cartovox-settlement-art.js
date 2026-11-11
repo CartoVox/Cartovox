@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT. Original Atlas vector artwork, September 2026.
  * Reusable local SVG symbols keep detailed maps compact. All geometry is code-native.
  */
+import * as Det from './cartovox-settlement-math.js';
 export const ART_VERSION='1.4.0';
 export const ART_STYLES=['medieval','technological','crystal','adobe','pavilion'];
 export const ASSETS=[
@@ -53,7 +54,7 @@ const polygon=(points,fill,stroke='none',width=.8)=>`<polygon points="${points.m
 const line=(points,stroke,width=1)=>`<polyline points="${points.map(p=>p.map(n).join(',')).join(' ')}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
 const circle=(x,y,r,fill,stroke='none',width=.8)=>`<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="${fill}" stroke="${stroke}" stroke-width="${width}"/>`;
 const rect=(x,y,w,h,fill,stroke='none',width=.8)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${width}"/>`;
-function crown(x,y,r,phase=0,spiky=false){return Array.from({length:spiky?32:48},(_,i)=>{const a=i*Math.PI*2/(spiky?32:48),radius=r*(spiky?(i%2?.57+.09*Math.sin(a*5+phase):.85+.15*Math.cos(a*3+phase)):.91+.06*Math.sin(a*7+phase)+.03*Math.cos(a*11-phase));return [x+Math.cos(a)*radius,y+Math.sin(a)*radius];});}
+function crown(x,y,r,phase=0,spiky=false){return Array.from({length:spiky?32:48},(_,i)=>{const a=i*Math.PI*2/(spiky?32:48),radius=r*(spiky?(i%2?.57+.09*Det.sin(a*5+phase):.85+.15*Det.cos(a*3+phase)):.91+.06*Det.sin(a*7+phase)+.03*Det.cos(a*11-phase));return [x+Det.cos(a)*radius,y+Det.sin(a)*radius];});}
 function tree(id,p,variant){
  const dark=mix(p.land,p.ink,.42),leaf=mix(p.land,p.ink,.25+variant*.045),light=mix(p.land,p.paper,.13),wood=id==='birch'?mix(p.paper,p.ink,.15):mix(p.roof,p.ink,.4),shadow=mix(p.land,p.ink,.6);
  let art=`<g opacity=".2" transform="translate(3 4)">${polygon(crown(0,0,26,variant),shadow)}</g>`;
@@ -64,13 +65,13 @@ function tree(id,p,variant){
  }
  if(id==='palm'){
   art=line([[7,26],[3,7],[0,0]],wood,3);
-  for(let i=0;i<9;i++){const a=i*Math.PI*2/9+variant*.25,tip=[Math.cos(a)*28,Math.sin(a)*28],side=[Math.cos(a+1.57)*6,Math.sin(a+1.57)*6];art+=`<path d="M0 0 Q${n(tip[0]*.6+side[0])} ${n(tip[1]*.6+side[1])} ${n(tip[0])} ${n(tip[1])} Q${n(tip[0]*.5-side[0])} ${n(tip[1]*.5-side[1])} 0 0" fill="${i%2?leaf:light}" stroke="${dark}" stroke-width=".8"/>`;art+=line([[0,0],tip],dark,.65);}
+  for(let i=0;i<9;i++){const a=i*Math.PI*2/9+variant*.25,tip=[Det.cos(a)*28,Det.sin(a)*28],side=[Det.cos(a+1.57)*6,Det.sin(a+1.57)*6];art+=`<path d="M0 0 Q${n(tip[0]*.6+side[0])} ${n(tip[1]*.6+side[1])} ${n(tip[0])} ${n(tip[1])} Q${n(tip[0]*.5-side[0])} ${n(tip[1]*.5-side[1])} 0 0" fill="${i%2?leaf:light}" stroke="${dark}" stroke-width=".8"/>`;art+=line([[0,0],tip],dark,.65);}
   return art+circle(0,0,3,wood);
  }
  if(id==='willow'){
   art+=line([[0,26],[-2,-2]],wood,3.4);
   for(let i=0;i<10;i++){
-   const a=i/10*Math.PI*2+variant*.3,x=Math.cos(a)*17,y=Math.sin(a)*12-4;
+   const a=i/10*Math.PI*2+variant*.3,x=Det.cos(a)*17,y=Det.sin(a)*12-4;
    art+=`<path d="M-2 -4 Q${n(x*.7)} ${n(y-6)} ${n(x)} ${n(y+13)}" fill="none" stroke="${i%2?leaf:light}" stroke-width="3.2" stroke-linecap="round"/>`;
   }
   return art+polygon(crown(-2,-6,12,variant),leaf,dark,.6);
@@ -95,7 +96,7 @@ function tree(id,p,variant){
   art+=line([[0,27],[0,-14]],wood,3);
   for(const [a,l] of [[-.9,17],[-.4,22],[.5,20],[1.1,14],[-1.3,12]]){
    const ang=a+variant*.14;
-   art+=line([[0,-2+ -a*4],[Math.cos(ang-Math.PI/2)*l,-6+Math.sin(ang-Math.PI/2)*l]],wood,1.8);
+   art+=line([[0,-2+ -a*4],[Det.cos(ang-Math.PI/2)*l,-6+Det.sin(ang-Math.PI/2)*l]],wood,1.8);
   }
   return art;
  }
@@ -106,7 +107,7 @@ function tree(id,p,variant){
  }
  const count=id==='acacia'?4:id==='birch'?6:7;
  art+=line([[0,22],[0,-5]],wood,3);
- for(let i=0;i<count;i++){const a=i*Math.PI*2/count+variant*.4,x=Math.cos(a)*(id==='acacia'?13:10),y=Math.sin(a)*(id==='acacia'?6:11);art+=polygon(crown(x,y,id==='birch'?13:15,i*.7+variant),leaf,dark,.8);art+=polygon(crown(x-3,y-4,5.5+(i%3),i*.7),light);}
+ for(let i=0;i<count;i++){const a=i*Math.PI*2/count+variant*.4,x=Det.cos(a)*(id==='acacia'?13:10),y=Det.sin(a)*(id==='acacia'?6:11);art+=polygon(crown(x,y,id==='birch'?13:15,i*.7+variant),leaf,dark,.8);art+=polygon(crown(x-3,y-4,5.5+(i%3),i*.7),light);}
  art+=polygon(crown(-2,-3,13,variant),leaf,dark,.6)+polygon(crown(-5,-6,8,variant),light);
  return art+line([[0,17],[0,9],[7,4]],wood,.8);
 }
@@ -154,7 +155,7 @@ function propArt(id,p,variant=0){
  if(id==='trough')return rect(-28,-11,56,22,stone,p.ink,1.6)+rect(-23,-6,46,12,p.water,mix(p.water,p.ink,.3),1)+line([[-28,11],[28,11]],mix(stone,p.ink,.3),1.5);
  if(id==='fountain')return circle(0,0,27,stone,p.ink,1.8)+circle(0,0,20,p.water,mix(p.water,p.ink,.28),1.2)
   +circle(0,0,8,stone,p.ink,1.2)+circle(0,0,4,mix(p.water,p.paper,.3),p.ink,.6)
-  +[0,1,2,3].map(i=>{const a=i*Math.PI/2+.4+variant*.3;return line([[Math.cos(a)*6,Math.sin(a)*6],[Math.cos(a)*17,Math.sin(a)*17]],mix(p.water,p.paper,.5),1.6);}).join('');
+  +[0,1,2,3].map(i=>{const a=i*Math.PI/2+.4+variant*.3;return line([[Det.cos(a)*6,Det.sin(a)*6],[Det.cos(a)*17,Det.sin(a)*17]],mix(p.water,p.paper,.5),1.6);}).join('');
  if(id==='woodpile'){let out=rect(-27,-14,54,28,wood,p.ink,1.2);for(let r=0;r<3;r++)for(let c=0;c<7;c++)out+=circle(-22+c*7.4,-8+r*8,3.1,light,p.ink,.5);return out;}
  if(id==='fence'){let out='';for(let i=0;i<6;i++)out+=rect(-28+i*11,-14,3.4,28,wood,p.ink,.5);return out+line([[-28,-7],[28,-7]],wood,2)+line([[-28,6],[28,6]],wood,2);}
  if(id==='pen'){let out=rect(-28,-20,56,40,mix(p.land,p.road,.45),p.ink,1.4);
@@ -228,7 +229,7 @@ function landmark(id,p,style,variant=0){
   return s+rect(-6,-14,12,9,mix(p.land,p.road,.45),p.ink,.6)+line([[-6,-9.5],[6,-9.5]],wood,.6);
  }
  if(id==='kitchen'){
-  const oct=Array.from({length:8},(_,i)=>{const a=Math.PI/8+i*Math.PI/4;return [Math.cos(a)*29,Math.sin(a)*29];});
+  const oct=Array.from({length:8},(_,i)=>{const a=Math.PI/8+i*Math.PI/4;return [Det.cos(a)*29,Det.sin(a)*29];});
   let s=polygon(oct,stone,p.ink,1.4);
   for(let i=0;i<8;i++){const a=oct[i],b=oct[(i+1)%8];s+=polygon([[a[0]*.84,a[1]*.84],[b[0]*.84,b[1]*.84],[0,0]],i%2?p.roof:mix(p.roof,p.ink,.2),p.ink,.5);}
   return s+circle(0,0,6.5,stone,p.ink,1)+circle(0,0,3.2,mix(p.ink,p.roof,.3),'none',0)+circle(7,-7,4.5,mix(p.paper,p.road,.35),'none',0)+circle(11,-12,3,mix(p.paper,p.road,.5),'none',0);
@@ -238,7 +239,7 @@ function landmark(id,p,style,variant=0){
   let out=circle(0,4,15,stone,p.ink,1.6)+polygon([[-13,4],[0,-14],[13,4]],p.roof,p.ink,1.2);
   for(let i=0;i<4;i++){
    const ang=a+i*Math.PI/2;
-   const tip=[Math.cos(ang)*29,Math.sin(ang)*29-2],side=[Math.cos(ang+1.57)*5,Math.sin(ang+1.57)*5];
+   const tip=[Det.cos(ang)*29,Det.sin(ang)*29-2],side=[Det.cos(ang+1.57)*5,Det.sin(ang+1.57)*5];
    out+=polygon([[0,-2],[tip[0]+side[0],tip[1]+side[1]],[tip[0]-side[0],tip[1]-side[1]]],light,p.ink,.8);
   }
   return out+circle(0,-2,4,wood,p.ink,1);
@@ -247,7 +248,7 @@ function landmark(id,p,style,variant=0){
   let out=rect(-27,-22,40,44,stone,p.ink,1.4)+rect(-22,-17,30,34,light,p.ink,.8)
    +polygon([[-29,-22],[-7,-30],[15,-22]],p.roof,p.ink,1.1);
   out+=circle(19,6,14,'none',wood,2.4)+circle(19,6,4,wood,p.ink,1);
-  for(let i=0;i<8;i++){const ang=i*Math.PI/4+variant*.2;out+=line([[19+Math.cos(ang)*4,6+Math.sin(ang)*4],[19+Math.cos(ang)*14,6+Math.sin(ang)*14]],wood,1.4);}
+  for(let i=0;i<8;i++){const ang=i*Math.PI/4+variant*.2;out+=line([[19+Det.cos(ang)*4,6+Det.sin(ang)*4],[19+Det.cos(ang)*14,6+Det.sin(ang)*14]],wood,1.4);}
   return out+line([[-29,22],[29,22]],mix(p.water,p.ink,.15),3);
  }
  if(id==='granary'){
@@ -299,7 +300,7 @@ export function artworkUse(id,variant,matrix,prefix='cartovox-art'){return `<use
 // Agricultural detail is placed in local metres, never stretched to a plot rectangle.
 // A field can change outline/aspect ratio without changing its trees into ellipses.
 export function fieldArtwork(points,props,p,detailLimit=180,prefix='cartovox-art'){
- const angle=Number.isFinite(props.angle)?props.angle:0,c=Math.cos(angle),s=Math.sin(angle);
+ const angle=Number.isFinite(props.angle)?props.angle:0,c=Det.cos(angle),s=Det.sin(angle);
  const origin=points[0],poly=points.map(([x,y])=>[(x-origin[0])*c+(y-origin[1])*s,-(x-origin[0])*s+(y-origin[1])*c]);
  const xs=poly.map(q=>q[0]),ys=poly.map(q=>q[1]),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),w=maxX-minX,h=maxY-minY;
  let seed=(props.detailSeed||1)>>>0;const rand=()=>{seed=(Math.imul(seed,1103515245)+12345)>>>0;return seed/4294967296;};
@@ -319,7 +320,7 @@ export function fieldArtwork(points,props,p,detailLimit=180,prefix='cartovox-art
   return `<g data-field-style="pasture" transform="matrix(${[c,s,-s,c,origin[0],origin[1]].join(' ')})">${polygon(poly,mix(p.land,p.ink,.04+rand()*.05),mix(p.land,p.ink,.18),.3)}<path d="${tufts}" fill="none" stroke="${mix(p.land,p.ink,.34)}" stroke-width=".6"/></g>`;}
  if(kind==='orchard'&&w*h>40000){
   const id='cartovox-orchard-'+Math.abs(Math.trunc(origin[0]*137+origin[1]*71+(props.detailSeed||0))),trees=[];
-  for(let row=0;row<2;row++)for(let col=0;col<2;col++){const angle=rand()*Math.PI*2,size=6+rand()*2,co=Math.cos(angle)*size/64,si=Math.sin(angle)*size/64;trees.push(`<g data-orchard-tree="true">${artworkUse('oak',(row+col)%3,[co,si,-si,co,5+col*12+rand()*2,5+row*12+rand()*2],prefix)}</g>`);}
+  for(let row=0;row<2;row++)for(let col=0;col<2;col++){const angle=rand()*Math.PI*2,size=6+rand()*2,co=Det.cos(angle)*size/64,si=Det.sin(angle)*size/64;trees.push(`<g data-orchard-tree="true">${artworkUse('oak',(row+col)%3,[co,si,-si,co,5+col*12+rand()*2,5+row*12+rand()*2],prefix)}</g>`);}
   art+=`<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="24" height="24">${trees.join('')}</pattern></defs>`+polygon(poly,'url(#'+id+')','none',0);
   return `<g data-field-style="orchard" transform="matrix(${[c,s,-s,c,origin[0],origin[1]].join(' ')})">${art}</g>`;
  }
@@ -334,7 +335,7 @@ export function fieldArtwork(points,props,p,detailLimit=180,prefix='cartovox-art
     const px=x+(rand()-.5)*spacing*.2,py=y+(rand()-.5)*spacing*.17,radius=kind==='orchard'?2.6+rand()*1.2:1;
     if(px<start||![[px-radius-1,py-radius-1],[px+radius+1,py-radius-1],[px+radius+1,py+radius+1],[px-radius-1,py+radius+1]].every(contains))continue;
     if(kind==='orchard'){
-     const rotation=rand()*Math.PI*2,scale=radius/28,co=Math.cos(rotation)*scale,si=Math.sin(rotation)*scale;
+     const rotation=rand()*Math.PI*2,scale=radius/28,co=Det.cos(rotation)*scale,si=Det.sin(rotation)*scale;
      art+=`<g data-orchard-tree="true">${artworkUse('oak',Math.floor(rand()*3),[co,si,-si,co,px,py],prefix)}</g>`;
     }else if(kind==='vineyard'){
      // Vines are trained on a row, so they read as short strokes rather than dots.

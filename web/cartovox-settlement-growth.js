@@ -10,6 +10,7 @@
    phases by that distance, and every street, yard and cart follows the
    buildings it serves. It is an inference from the plan, not a simulated
    history, and the page says so. */
+import * as Det from './cartovox-settlement-math.js';
 
 export const PHASES=Object.freeze([
  {phase:1,title:'The first settlement',summary:'Where the roads meet: the market and the first houses around it.'},
@@ -68,11 +69,11 @@ export function townHeart(scene){
  */
 function roadWalk(roads,heart){
  const nodes=new Map(),edges=new Map();
- const node=p=>{const k=key(p);if(!nodes.has(k))nodes.set(k,{p,d:Math.hypot(p[0]-heart[0],p[1]-heart[1])*CROSS_COUNTRY});return k;};
+ const node=p=>{const k=key(p);if(!nodes.has(k))nodes.set(k,{p,d:Det.hypot(p[0]-heart[0],p[1]-heart[1])*CROSS_COUNTRY});return k;};
  for(const road of roads){
   const cost=ROAD_COST[road.properties.class]??1,c=road.geometry.coordinates;
   for(let i=1;i<c.length;i++){
-   const a=node(c[i-1]),b=node(c[i]),w=Math.hypot(c[i][0]-c[i-1][0],c[i][1]-c[i-1][1])*cost;
+   const a=node(c[i-1]),b=node(c[i]),w=Det.hypot(c[i][0]-c[i-1][0],c[i][1]-c[i-1][1])*cost;
    if(!edges.has(a))edges.set(a,[]);if(!edges.has(b))edges.set(b,[]);
    edges.get(a).push([b,w]);edges.get(b).push([a,w]);
   }
@@ -113,8 +114,8 @@ export function growthPhases(scene){
  const roads=features.filter(f=>f.properties.kind==='road'&&f.geometry.type==='LineString'&&f.geometry.coordinates.length>=2);
  const vertices=roadWalk(roads,heart),vertexBins=binned(vertices,v=>v.p);
  const walk=p=>{
-  let best=Math.hypot(p[0]-heart[0],p[1]-heart[1])*CROSS_COUNTRY;
-  for(const v of nearby(vertexBins,p,2)){const d=v.d+Math.hypot(p[0]-v.p[0],p[1]-v.p[1])*CROSS_COUNTRY;if(d<best)best=d;}
+  let best=Det.hypot(p[0]-heart[0],p[1]-heart[1])*CROSS_COUNTRY;
+  for(const v of nearby(vertexBins,p,2)){const d=v.d+Det.hypot(p[0]-v.p[0],p[1]-v.p[1])*CROSS_COUNTRY;if(d<best)best=d;}
   return best;
  };
  const buildings=features.filter(isBuilding).map(f=>({feature:f,at:centroid(f)})).filter(row=>row.at);
@@ -153,7 +154,7 @@ export function growthPhases(scene){
    // fields they belong to the countryside, there from the start.
    const at=centroid(feature);
    let best=null,bestD=NEAR;
-   if(at)for(const row of nearby(buildingBins,at,Math.ceil(NEAR/CELL))){const d=Math.hypot(at[0]-row.at[0],at[1]-row.at[1]);if(d<bestD){bestD=d;best=row;}}
+   if(at)for(const row of nearby(buildingBins,at,Math.ceil(NEAR/CELL))){const d=Det.hypot(at[0]-row.at[0],at[1]-row.at[1]);if(d<bestD){bestD=d;best=row;}}
    phase=best?best.phase:1;
   }
   phases.set(feature.id,phase);

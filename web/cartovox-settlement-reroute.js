@@ -19,6 +19,7 @@
    together so the editor applies it as one undo step. */
 import {navigabilityReport,roadNetwork} from './cartovox-settlement-navigability.js';
 import {segmentIntersect} from './cartovox-settlement-geom.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /** What a street may not pass through. Fountains and wells stand in the way too. */
 export const OBSTACLE_AREAS=new Set(['house','shanty','temple','hall','citadel','chapel','forge','granary','windmill','watermill','tower','gatehouse','keep','barracks','stable','kitchen','dock','water','fountain','well','cistern']);
@@ -30,9 +31,9 @@ const BIN=64,round=v=>Math.round(v*1000)/1000;
 
 const ringOf=f=>f.geometry.coordinates[0].slice(0,-1);
 function inside([x,y],ring){let r=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])r=!r;}return r;}
-function gap(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);}
+function gap(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Det.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);}
 function closest(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return [a[0]+dx*t,a[1]+dy*t];}
-const length=pts=>pts.slice(1).reduce((s,q,i)=>s+Math.hypot(q[0]-pts[i][0],q[1]-pts[i][1]),0);
+const length=pts=>pts.slice(1).reduce((s,q,i)=>s+Det.hypot(q[0]-pts[i][0],q[1]-pts[i][1]),0);
 const boxOf=pts=>{let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const [x,y] of pts){if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y;}return [x0,y0,x1,y1];};
 
 /* Obstacles binned by bounding box. Each is {id, pts, area, box}. */
@@ -110,7 +111,7 @@ function detour(pts,width,hitIds,obstacles,maxDetour){
  while(a>0&&!clear(cut(pts,a).at))a=Math.max(0,a-1);
  while(z<total&&!clear(cut(pts,z).at))z=Math.min(total,z+1);
  const from=cut(pts,a),to=cut(pts,z),way=findWay(from.at,to.at,obstacles,{pad});
- const tidy=list=>list.map(p=>p.map(round)).filter((p,i,all)=>!i||Math.hypot(p[0]-all[i-1][0],p[1]-all[i-1][1])>.01);
+ const tidy=list=>list.map(p=>p.map(round)).filter((p,i,all)=>!i||Det.hypot(p[0]-all[i-1][0],p[1]-all[i-1][1])>.01);
  // A way round that loops behind the next house as well is no longer the same street.
  if(way&&length(way)<=Math.min(maxDetour,Math.max(40,(z-a)*2.5)))return {points:tidy([...from.before,...way,...to.after])};
  // No short way round: in a close-built quarter the way round is the next street
@@ -130,7 +131,7 @@ function findWay(from,goal,obstacles,{pad,reach}){
  const segs=Array.isArray(goal[0])?goal:null,to=segs?null:goal;
  const pts=segs?[from,...segs.flat()]:[from,to];
  let [x0,y0,x1,y1]=boxOf(pts);
- const margin=segs?0:Math.max(30,Math.hypot(to[0]-from[0],to[1]-from[1])*.75);
+ const margin=segs?0:Math.max(30,Det.hypot(to[0]-from[0],to[1]-from[1])*.75);
  if(segs){x0=from[0]-reach;y0=from[1]-reach;x1=from[0]+reach;y1=from[1]+reach;}
  else{x0-=margin;y0-=margin;x1+=margin;y1+=margin;}
  const span=Math.max(x1-x0,y1-y0),cell=Math.max(.75,Math.min(3,span/320));
@@ -151,7 +152,7 @@ function findWay(from,goal,obstacles,{pad,reach}){
  else{const [gi,gj]=cellOf(to);for(let i=gi-1;i<=gi+1;i++)for(let j=gj-1;j<=gj+1;j++)if(i>=0&&j>=0&&i<W&&j<H){blocked[j*W+i]=0;}goalCell[gj*W+gi]=1;}
  // A* (Dijkstra towards a set of goals): eight neighbours.
  const dist=new Float64Array(N).fill(Infinity),prev=new Int32Array(N).fill(-1),heap=[];
- const hEst=k=>to?Math.hypot((k%W)*cell+x0-to[0],Math.floor(k/W)*cell+y0-to[1]):0;
+ const hEst=k=>to?Det.hypot((k%W)*cell+x0-to[0],Math.floor(k/W)*cell+y0-to[1]):0;
  const push=(f,k)=>{heap.push([f,k]);let i=heap.length-1;while(i){const u=(i-1)>>1;if(heap[u][0]<=heap[i][0])break;[heap[u],heap[i]]=[heap[i],heap[u]];i=u;}};
  const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<heap.length&&heap[l][0]<heap[m][0])m=l;if(r<heap.length&&heap[r][0]<heap[m][0])m=r;if(m===i)break;[heap[m],heap[i]]=[heap[i],heap[m]];i=m;}}return top;};
  const start=sj*W+si;dist[start]=0;push(hEst(start),start);let found=-1;
@@ -169,9 +170,9 @@ function findWay(from,goal,obstacles,{pad,reach}){
  const path=cells.map(k=>at(k%W,Math.floor(k/W)));
  path[0]=from;
  if(to)path[path.length-1]=to;
- else{const end=path.at(-1);let best=null;for(const [a,b] of segs){const q=closest(end,a,b),d=Math.hypot(q[0]-end[0],q[1]-end[1]);if(!best||d<best.d)best={q,d};}path.push(best.q);}
+ else{const end=path.at(-1);let best=null;for(const [a,b] of segs){const q=closest(end,a,b),d=Det.hypot(q[0]-end[0],q[1]-end[1]);if(!best||d<best.d)best={q,d};}path.push(best.q);}
  // Pulled taut: from each point, the farthest later point in plain sight.
- const sight=(a,b)=>{const [ax0,ay0,ax1,ay1]=boxOf([a,b]);for(const o of obstacles.near(ax0-pad,ay0-pad,ax1+pad,ay1+pad)){if(crosses(a,b,o))return false;const d=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(d/(cell*.5)));for(let s=1;s<n;s++){if(clearance([a[0]+(b[0]-a[0])*s/n,a[1]+(b[1]-a[1])*s/n],o)<pad*.8)return false;}}return true;};
+ const sight=(a,b)=>{const [ax0,ay0,ax1,ay1]=boxOf([a,b]);for(const o of obstacles.near(ax0-pad,ay0-pad,ax1+pad,ay1+pad)){if(crosses(a,b,o))return false;const d=Det.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(d/(cell*.5)));for(let s=1;s<n;s++){if(clearance([a[0]+(b[0]-a[0])*s/n,a[1]+(b[1]-a[1])*s/n],o)<pad*.8)return false;}}return true;};
  const taut=[path[0]];let i=0;
  while(i<path.length-1){let j=path.length-1;while(j>i+1&&!sight(path[i],path[j]))j--;taut.push(path[j]);i=j;}
  return taut.map(p=>p.map(round));
@@ -180,7 +181,7 @@ function findWay(from,goal,obstacles,{pad,reach}){
 /* The point at arc length s along a polyline, and the vertices before it. */
 function cut(points,s){
  let run=0;
- for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(run+d>=s){const t=d?(s-run)/d:0;return {at:[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],before:points.slice(0,i),after:points.slice(i)};}run+=d;}
+ for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],d=Det.hypot(b[0]-a[0],b[1]-a[1]);if(run+d>=s){const t=d?(s-run)/d:0;return {at:[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],before:points.slice(0,i),after:points.slice(i)};}run+=d;}
  return {at:points.at(-1),before:points.slice(0,-1),after:[points.at(-1)]};
 }
 
@@ -245,7 +246,7 @@ export function rerouteStreets(scene,{except=null,deleted=[],maxDetour=MAX_DETOU
   }
   if(!best){unresolved.push({id:roads.find((_,i)=>find(i)===root).id,reason:'no-way-round'});continue;}
   const c=pointsOf(best.road);
-  const next=(best.index===0?[...best.way.slice().reverse(),...c.slice(1)]:[...c.slice(0,-1),...best.way]).map(p=>p.map(round)).filter((p,i,list)=>!i||Math.hypot(p[0]-list[i-1][0],p[1]-list[i-1][1])>.01);
+  const next=(best.index===0?[...best.way.slice().reverse(),...c.slice(1)]:[...c.slice(0,-1),...best.way]).map(p=>p.map(round)).filter((p,i,list)=>!i||Det.hypot(p[0]-list[i-1][0],p[1]-list[i-1][1])>.01);
   edited.set(best.road.id,next);
   const restored=adds.find(f=>f.id===best.road.id),prior=changes.find(x=>x.id===best.road.id);
   if(restored)restored.geometry.coordinates=next;
