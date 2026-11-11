@@ -350,6 +350,20 @@ def test_a_generated_faith_question_has_its_own_page(world: Path):
     assert "religions:religion_1" in {row["id"] for row in power["related"]}
 
 
+def test_pointer_cards_come_with_the_index_without_building_dossiers(world: Path, monkeypatch):
+    from world import gazetteer
+    # A card is read from the summary and lore alone: no cell, no dossier.
+    monkeypatch.setattr(gazetteer._World, "cell", lambda *args: pytest.fail("a card read a cell"))
+    cards = gazetteer.build_gazetteer_cards(str(world))["cards"]
+    realm = {row["label"]: row["value"] for row in cards["realms:C1"]["facts"]}
+    assert set(realm) >= {"Territory"}
+    assert "cities:C1" in cards and "cultures:culture_1" in cards
+    faith = {row["label"]: row["value"] for row in cards["religions:religion_1"]["facts"]}
+    assert faith == {"Asked of": "Kingdom of the Vale", "Holy site": "The Hollow"}
+    # Kept as long as the index is.
+    assert gazetteer.build_gazetteer_cards(str(world)) is gazetteer.build_gazetteer_cards(str(world))
+
+
 def test_search_puts_prefix_matches_capitals_and_familiar_kinds_first(world: Path):
     index = build_gazetteer_index(str(world))
     names = [row["name"] for row in search_gazetteer(index, "the")["entries"]]

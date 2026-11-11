@@ -127,6 +127,21 @@ def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+@document_snapshot_read
+def get_gazetteer_cards(_world_id: str, world_dir: str, _query: Query,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    """Every realm's, settlement's, culture's and faith's pointer card at
+    once (world/gazetteer.py build_gazetteer_cards), so a hover card has its
+    arms and facts without waiting for the whole dossier."""
+    from world.gazetteer import build_gazetteer_cards
+    from world.ui_text import sidecars
+
+    try:
+        return JsonResponse(sidecars(build_gazetteer_cards(world_dir)))
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_tongue_figure(_world_id: str, world_dir: str, query: Query,
                       _params: Mapping[str, str]) -> RouteResponse:
     """A tongue's script sheet or the world's tree of tongues, as SVG in the

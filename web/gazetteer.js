@@ -715,7 +715,7 @@
     const HISTORY_LENGTH = 10;
     /* A link's hover card: the entry it names, then its dossier's first
        facts once read (dossiers are kept per world for the next hover). */
-    const preview = { timer: 0, node: null, card: null, id: '', dossiers: new Map() };
+    const preview = { timer: 0, node: null, card: null, id: '', dossiers: new Map(), cards: new Map(), cardsKey: '' };
     const PREVIEW_DELAY_MS = 450;
     const PREVIEW_LINKS = '.ms-chip[data-gazetteer-id], [data-wikilink], [data-gazetteer-open], [data-compendium-open]';
 
@@ -789,6 +789,7 @@
         view.index = result.body;
         view.indexWorld = worldId;
         view.indexRevision = revision;
+        loadCards(worldId, revision);
         return view.index;
       })();
       try {
@@ -796,6 +797,20 @@
       } finally {
         indexPromise = null;
       }
+    }
+
+    /* Every realm's, town's, culture's and faith's pointer card, read once
+       with the index (world/gazetteer.py build_gazetteer_cards): a card has
+       its arms and facts at once rather than waiting for the dossier. */
+    function loadCards(worldId, revision) {
+      const key = `${worldId}\n${revision}`;
+      if (preview.cardsKey === key) return;
+      preview.cardsKey = key;
+      preview.cards = new Map();
+      json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/cards`).then(result => {
+        if (!result.ok || preview.cardsKey !== key || !result.body?.cards) return;
+        preview.cards = new Map(Object.entries(result.body.cards));
+      }).catch(() => {});
     }
 
     /* The id a bare name answers to, from the loaded index; null until the
@@ -1462,12 +1477,13 @@
       const dossier = preview.dossiers.get(id) || (view.dossier?.id === id ? view.dossier : null);
       if (!entry && !dossier) return '';
       const said = dossier ? sayAll(dossier) : null;
+      const card = !said && preview.cards.has(id) ? sayAll(preview.cards.get(id)) : null;
       const name = said?.name || entry?.name || '';
       const kind = said?.kind_label || entry?.kind_label || '';
       const subtitle = said?.subtitle || entry?.subtitle || '';
-      const arms = (said?.figures || []).find(row => row.kind === 'arms');
+      const arms = card ? (card.arms ? { path: card.arms } : null) : (said?.figures || []).find(row => row.kind === 'arms');
       const armsSrc = arms ? figureUrl(view.worldId, arms.path) : null;
-      const facts = (said ? (infoboxSection(said) || said.sections?.[0]) : null)?.facts || [];
+      const facts = card ? card.facts || [] : (said ? (infoboxSection(said) || said.sections?.[0]) : null)?.facts || [];
       return `${armsSrc ? `<img class="gazetteer-preview-arms" src="${escapeHtml(armsSrc)}" alt="">` : ''}
         <p class="gazetteer-preview-kind">${escapeHtml(t(kind))}</p>
         <p class="gazetteer-preview-name">${escapeHtml(name)}</p>
@@ -1496,7 +1512,7 @@
       preview.id = id;
       node.setAttribute('aria-describedby', card.id);
       placePreview(card, node);
-      if (preview.dossiers.has(id) || !view.worldId || typeof request !== 'function') return;
+      if (preview.dossiers.has(id) || preview.cards.has(id) || !view.worldId || typeof request !== 'function') return;
       const worldId = view.worldId;
       json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(id)}`).then(result => {
         if (!result.ok || !Array.isArray(result.body?.sections) || view.worldId !== worldId) return;
@@ -1684,6 +1700,12 @@
         if (src && slot) slot.innerHTML = `<img src="${escapeHtml(src)}" alt="${escapeHtml(sayAll(arms).label || '')}">`;
       };
       if (preview.dossiers.has(id)) { fill(preview.dossiers.get(id)); return; }
+      // The realm's card has its arms already, without its whole dossier.
+      const card = preview.cards.get(id);
+      if (card?.arms) {
+        fill({ figures: [{ kind: 'arms', path: card.arms, label: t('Arms of {name}', { name: featured.querySelector('h3')?.textContent || '' }) }] });
+        return;
+      }
       json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(id)}`).then(result => {
         if (!result.ok || !Array.isArray(result.body?.sections) || state.activeWorldId !== worldId) return;
         preview.dossiers.set(id, result.body);

@@ -1228,6 +1228,70 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
     return index
 
 
+_CARDS_CACHE: Dict[str, Tuple[dict, dict]] = {}
+
+
+def build_gazetteer_cards(world_dir: str) -> Dict[str, Any]:
+    """A pointer card's arms and first facts for every realm, settlement,
+    culture and faith, from the saved summary and lore alone.
+
+    A hover card used to wait on the whole dossier, which for a realm reads
+    its seat's cell, hazards and storms (about a second the first time).
+    These are read once with the index and kept as long as it is."""
+    root = os.path.realpath(world_dir)
+    index = build_gazetteer_index(root)
+    cached = _CARDS_CACHE.get(root)
+    if cached and cached[0] is index:
+        return cached[1]
+    world = _World(root)
+    cards: Dict[str, Dict[str, Any]] = {}
+    realm_names = world.names.get("realms") or {}
+    arms_by_id = {str(row.get("id")): row for row in world.summary.get("arms") or [] if isinstance(row, Mapping)}
+    for fid, name in realm_names.items():
+        lore = world.lore_realm_by_fid.get(str(fid)) or {}
+        facts = []
+        if lore.get("government_type"):
+            facts.append(_fact(Text("Government"), str(lore["government_type"]), DERIVED))
+        if lore.get("capital"):
+            facts.append(_fact(Text("Capital"), str(lore["capital"]), DERIVED))
+        if _num(lore.get("territory_share_pct")) is not None:
+            facts.append(_fact(Text("Territory"), Text("{share}% of {basis}", share=_fmt(lore.get("territory_share_pct"), 1),
+                                                       basis=_said(LAND_BASIS)), DERIVED))
+        if lore.get("culture_name"):
+            facts.append(_fact(Text("People"), str(lore["culture_name"]), DERIVED))
+        arms = arms_by_id.get(str(lore.get("id")))
+        drawn = arms and os.path.isfile(os.path.join(root, str(arms.get("path") or "")))
+        cards[f"realms:{fid}"] = {"arms": arms["path"] if drawn else None, "facts": facts}
+    for row in world.settlements:
+        data = row["data"]
+        facts = []
+        if _num(data.get("population")):
+            facts.append(_fact(Text("Population"), Text("{count} people", count=_fmt(data["population"])), MODELLED))
+        if _num(data.get("elevation_m")) is not None:
+            facts.append(_fact(Text("Elevation"), _m(data["elevation_m"])))
+        cards[f"cities:{row['id']}"] = {"arms": None, "facts": facts}
+    for culture in world.lore_cultures:
+        facts = [_fact(label, _clean_markdown_links(culture[key]), _status_of(culture, key))
+                 for key, label in (("demonym", Text("One of them")), ("way_of_life", Text("Way of life")),
+                                    ("philosophy", Text("Outlook"))) if culture.get(key)]
+        cards[f"cultures:{culture.get('id')}"] = {"arms": None, "facts": facts}
+    for faith in _faiths(world):
+        realms = [str(realm_names[fid]) for fid in _faith_realm_fids(world, faith)]
+        facts = []
+        if realms:
+            facts.append(_fact(Text("Followed in") if _faith_written(faith) else Text("Asked of"),
+                               ", ".join(realms), DERIVED))
+        sites = [site["name"] for site in _faith_sites(world, faith)]
+        if sites:
+            facts.append(_fact(Text("Holy site"), ", ".join(sites), DERIVED))
+        if faith.get("primary_doctrine"):
+            facts.append(_fact(Text("Doctrine"), str(faith["primary_doctrine"]), AUTHORED))
+        cards[f"religions:{faith['id']}"] = {"arms": None, "facts": facts}
+    out = {"schema_version": SCHEMA_VERSION, "cards": cards}
+    _CARDS_CACHE[root] = (index, out)
+    return out
+
+
 def _grid_shape(world: _World) -> Tuple[int, int]:
     return world.grid_shape
 
