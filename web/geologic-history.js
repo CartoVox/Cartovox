@@ -25,6 +25,26 @@
     ];
     const PLATE_SCALE = 2;
 
+    /* The scheduled phase an era is saved under (world/geologic_history.py
+       cycle_phase), as it opens a sentence. */
+    const PHASE_WORDS = Object.freeze({
+      'assembled supercontinent': 'Assembled supercontinent', breakup: 'Breakup',
+      dispersal: 'Dispersal', reassembly: 'Reassembly',
+    });
+    /* Each boundary event as playback says it inside its sentence. */
+    const EVENT_IN_SENTENCE = Object.freeze({
+      seafloor_spreading: 'seafloor spreading at {count} cells',
+      continental_rifting: 'continental rifting at {count} cells',
+      opened_rift: 'opened rifts at {count} cells',
+      subduction: 'subduction at {count} cells',
+      island_arc: 'island-arc volcanism at {count} cells',
+      hotspot_volcanism: 'hotspot volcanism at {count} cells',
+      juvenile_crust: 'new continental crust at {count} cells',
+      continental_collision: 'continental collision at {count} cells',
+      continental_escape: 'crust squeezed sideways at {count} cells',
+      terrane_suture: 'terrane sutures at {count} cells',
+    });
+
     const HISTORY_STAGES = Object.freeze({
       assembled: { label: 'Assembled supercontinent',
         criterion: 'at least 75% of dry land in the largest landmass' },
@@ -232,7 +252,7 @@
         doc.getElementById('history-age').textContent =
           `${Math.round(snapshot.age_myr)} Myr`;
         doc.getElementById('history-phase').textContent =
-          snapshot.phase || 'geological era';
+          snapshot.phase ? say(PHASE_WORDS[snapshot.phase] || snapshot.phase) : say('Geological era');
         doc.getElementById('history-timeline-age').textContent =
           `${Math.round(snapshot.age_myr)} Myr`;
         const relative = doc.getElementById('history-relative');
@@ -296,22 +316,22 @@
             say('Era {index} of {count}', { index: state.activeGeologicSnapshot + 1, count: history.snapshots.length });
         }
         if (elements.historyPlayNarration) {
-          const activeEvents = Object.entries(eventLabels)
-            .map(([key, label]) => [label, Number(events[key] || 0)])
+          const activeEvents = Object.keys(eventLabels)
+            .map(key => [key, Number(events[key] || 0)])
             .filter(([, count]) => count > 0)
             .sort((left, right) => right[1] - left[1]);
           // An ice age is said in the era's own words: which ice sheets.
           const iceAge = metrics.glacial_epoch?.summary
             ? ` ${metrics.glacial_epoch.summary}` : '';
-          // The phase is stored lower case ("breakup"); it opens a sentence.
-          const phase = snapshot.phase
-            ? String(snapshot.phase).charAt(0).toUpperCase() + String(snapshot.phase).slice(1) : 'This era';
+          // The phase is stored lower case ("breakup"); it opens a sentence,
+          // and each event is said as it reads inside one.
+          const named = String(snapshot.phase || '');
+          const phase = !named ? say('This era')
+            : say(PHASE_WORDS[named] || named.charAt(0).toUpperCase() + named.slice(1));
           elements.historyPlayNarration.textContent = (activeEvents.length
-            ? `${phase}: ${activeEvents.slice(0, 3).map(
-              ([label, count]) =>
-                `${label.toLowerCase()} at ${count.toLocaleString()} cells`
-            ).join(', ')}.`
-            : `${phase}: no major boundary event was recorded since the previous frame.`)
+            ? say('{phase}: {events}.', {phase, events: activeEvents.slice(0, 3).map(
+              ([key, count]) => say(EVENT_IN_SENTENCE[key], {count: count.toLocaleString()})).join(', ')})
+            : say('{phase}: no major boundary event was recorded since the previous frame.', {phase}))
             + iceAge;
         }
 

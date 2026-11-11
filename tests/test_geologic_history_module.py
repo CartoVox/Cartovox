@@ -159,6 +159,7 @@ def test_snapshot_rendering_preserves_metrics_events_and_foundation_state():
     assert "18.3 C" in result["metrics"]
     assert "Continental rifting · 12" in result["events"]
     assert "continental rifting at 12 cells" in result["narration"]
+    assert result["narration"].startswith("Rifting age: continental rifting at 12 cells, terrane sutures at 4 cells.")
     assert result["position"] == "Era 1 of 1"
     assert result["button"] == "This era is the foundation"
     assert result["promoteDisabled"] is False
