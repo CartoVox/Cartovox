@@ -2627,7 +2627,8 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         manifest["label_records"] = LABEL_RECORDS_FILENAME
     if "lighting" in layer_ids:
         with open(os.path.join(out_dir, "lighting.svg"), "w", encoding="utf-8") as handle:
-            handle.write(map_lighting.svg_document(manifest["appearance"]["lighting"], width, height))
+            handle.write(map_lighting.svg_document(manifest["appearance"]["lighting"], width, height,
+                                                  manifest["appearance"]))
         manifest["lighting_svg"] = "lighting.svg"
     if any(layer in map_furniture.DESIGNS for layer in layer_ids):
         drawn = map_furniture.svg_document(plan_data, source, layer_ids, cache)

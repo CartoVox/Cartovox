@@ -6,7 +6,7 @@
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   /* Metres per scene unit, as world/scene_height.py UNIT_METRES. */
-  const UNIT_METRES={m:1,ft:.3048,squares:1.524};
+  const UNIT_METRES={m:1,ft:.3048,mi:1609.344,km:1000,squares:1.524};
   /* world/vtt_export.py EYE_LEVEL_M. */
   const EYE_LEVEL_M=1.5;
   /* world/map_objects.py DOOR_SPAN: where a Door's opening lies. */
@@ -48,7 +48,8 @@
     const ex=x2-x1,ey=y2-y1,den=dx*ey-dy*ex;
     if(Math.abs(den)<1e-12)return Infinity;
     const t=((x1-ox)*ey-(y1-oy)*ex)/den,u=((x1-ox)*dy-(y1-oy)*dx)/den;
-    return t>=0&&u>=-1e-9&&u<=1+1e-9?t:Infinity;
+    // A point on a wall's own line sees past it (a torch hung on a wall).
+    return t>1e-6&&u>=-1e-9&&u<=1+1e-9?t:Infinity;
   }
 
   /* The visibility polygon from (x, y) inside a width x height sheet: a ray
@@ -68,8 +69,31 @@
     return polygon;
   }
 
+  /* Does segment [a, b] come within `radius` of (x, y)? */
+  function near(x,y,radius,[[x1,y1],[x2,y2]]){
+    const ex=x2-x1,ey=y2-y1,length=ex*ex+ey*ey;
+    const t=length?Math.max(0,Math.min(1,((x-x1)*ex+(y-y1)*ey)/length)):0;
+    const dx=x1+ex*t-x,dy=y1+ey*t-y;
+    return dx*dx+dy*dy<=radius*radius;
+  }
+
+  /* Where a light at (x, y) reaching `radius` falls: its visibility polygon
+     inside the square that holds its circle (and the sheet). Only blockers
+     within reach are read, so a light in one room of a big dungeon casts
+     its rays against that room's walls alone. Null when nothing is near
+     enough to cast a shadow: the light is its plain circle. */
+  function lit(x,y,radius,segments,width,height){
+    const close=segments.filter(segment=>near(x,y,radius,segment));
+    if(!close.length)return null;
+    const left=Math.max(0,x-radius),top=Math.max(0,y-radius);
+    const right=Math.min(width,x+radius),bottom=Math.min(height,y+radius);
+    if(right<=left||bottom<=top)return null;
+    const shifted=close.map(([[x1,y1],[x2,y2]])=>[[x1-left,y1-top],[x2-left,y2-top]]);
+    return visible(x-left,y-top,shifted,right-left,bottom-top).map(([px,py])=>[px+left,py+top]);
+  }
+
   /* Share of the sheet in view, for the status line. */
   function area(polygon){let sum=0;for(let i=0;i<polygon.length;i++){const [x1,y1]=polygon[i],[x2,y2]=polygon[(i+1)%polygon.length];sum+=x1*y2-x2*y1;}return Math.abs(sum)/2;}
 
-  return {UNIT_METRES,EYE_LEVEL_M,DOOR_SPAN,place,blockers,visible,area};
+  return {UNIT_METRES,EYE_LEVEL_M,DOOR_SPAN,place,blockers,visible,lit,area};
 }));

@@ -1184,8 +1184,12 @@
       }
       shownSelection = new Set(selection);
       sheet.reconcile(composition, layerNodes);
-      sheet.section('tail', JSON.stringify([studio.layers.includes('lighting') && lighting(), studio.layers.includes('scene_grid') && studio.appearance.scene, height]), tail => {
-        if (studio.layers.includes('lighting')) lightingTools.render(svg, svg('defs', {}, tail), tail, lighting(), height);
+      // Lights stop at the walls and closed doors that block sight.
+      const lit = studio.layers.includes('lighting') && lighting().enabled && lighting().lights.length;
+      const walls = lit ? sightBlockers() : [];
+      sheet.section('tail', JSON.stringify([studio.layers.includes('lighting') && lighting(), studio.layers.includes('scene_grid') && studio.appearance.scene, height, wallsKey(walls)]), tail => {
+        if (studio.layers.includes('lighting')) lightingTools.render(svg, svg('defs', {}, tail), tail, lighting(), height,
+          {reach: (x, y, radius) => sightTools.lit(x, y, radius, walls, 1000, height)});
         if (studio.layers.includes('scene_grid')) drawScene(tail);
       });
       sheet.overlays(stage => {
@@ -1217,6 +1221,15 @@
           const layer = drawingLayers().find(value => value.id === (item.layer ?? 'base'));
           return groupHidden(item) || !(layer?.visible ?? true) || !onShownFloor(layer);
         }});
+    }
+    /* A short fingerprint of the sight blockers, so the lighting redraws
+       when a wall or door moves and not otherwise. */
+    function wallsKey(walls) {
+      let hash = 2166136261;
+      for (const [[x1, y1], [x2, y2]] of walls) {
+        for (const value of [x1, y1, x2, y2]) hash = Math.imul(hash ^ Math.round(value * 100), 16777619);
+      }
+      return `${walls.length}:${hash >>> 0}`;
     }
     function drawSight(stage) {
       const width = 1000, height = canvasHeight(), blockers = sightBlockers();

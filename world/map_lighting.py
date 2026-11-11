@@ -84,6 +84,102 @@ def _influence(item, xs, ys, width, height):
     return falloff.astype(np.float32) * item["intensity"]
 
 
+def sight_segments(appearance, width, height):
+    """The segments that block sight and light on a width x height sheet.
+
+    As web/render-sight.js blockers and world/vtt_export.py scene_features
+    read a scene: a door that is not open blocks, a shape at least eye height
+    blocks along its own lines, anything lower or flat does not. Only the
+    floor the scene shows counts, and only its visible layers.
+    """
+    from .map_objects import DOOR_SPAN, effective, geometry, transform_points
+    from .scene_height import UNIT_METRES
+    from .vtt_export import EYE_LEVEL_M
+
+    unit_m = UNIT_METRES.get((appearance.get("scene") or {}).get("unit", "ft"), UNIT_METRES["ft"])
+    shown = {layer["id"]: layer.get("visible", True) for layer in appearance.get("object_layers") or []}
+    segments = []
+
+    def add(points):
+        points = np.asarray(points, dtype=np.float64)
+        if len(points) >= 2:
+            segments.extend(np.stack((points[:-1], points[1:]), axis=1))
+
+    for raw in appearance.get("objects") or []:
+        item = effective(raw, appearance)
+        if not item["visible"] or not shown.get(item.get("layer", "base"), True):
+            continue
+        if item["kind"] == "door":
+            if item.get("door_state", "closed") != "open":
+                add(transform_points(item, DOOR_SPAN, width, height))
+            continue
+        if float(item.get("height") or 0.0) * unit_m < EYE_LEVEL_M:
+            continue
+        if item["kind"] == "art":
+            corners = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]]
+            add(transform_points(item, corners, width, height))
+            continue
+        for points, spec in geometry(item, width, height):
+            points = np.asarray(points, dtype=np.float64)
+            if spec.get("closed") and len(points):
+                points = np.vstack((points, points[:1]))
+            add(points)
+    return np.asarray(segments, dtype=np.float64).reshape(-1, 2, 2)
+
+
+def _visible(x, y, segments, width, height):
+    """web/render-sight.js visible: a ray to either side of every corner,
+    each stopped at the nearest segment or the box's edge, in angle order."""
+    edges = np.array([[[0, 0], [width, 0]], [[width, 0], [width, height]],
+                      [[width, height], [0, height]], [[0, height], [0, 0]]], dtype=np.float64)
+    every = np.concatenate((segments, edges))
+    corners = every.reshape(-1, 2)
+    base = np.arctan2(corners[:, 1] - y, corners[:, 0] - x)
+    angles = np.sort(np.concatenate((base - 1e-5, base, base + 1e-5)))
+    dx, dy = np.cos(angles)[:, None], np.sin(angles)[:, None]
+    x1, y1 = every[None, :, 0, 0], every[None, :, 0, 1]
+    ex, ey = every[None, :, 1, 0] - x1, every[None, :, 1, 1] - y1
+    den = dx * ey - dy * ex
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t = ((x1 - x) * ey - (y1 - y) * ex) / den
+        u = ((x1 - x) * dy - (y1 - y) * dx) / den
+    # A point on a wall's own line sees past it (a torch hung on a wall).
+    ok = (np.abs(den) >= 1e-12) & (t > 1e-6) & (u >= -1e-9) & (u <= 1 + 1e-9)
+    best = np.where(ok, t, np.inf).min(axis=1)
+    keep = np.isfinite(best)
+    return np.stack((x + dx[keep, 0] * best[keep], y + dy[keep, 0] * best[keep]), axis=1)
+
+
+def reach(x, y, radius, segments, width, height):
+    """web/render-sight.js lit: where a light falls, its walls' shadows cut
+    away, or None when no blocker is within its reach (its whole circle)."""
+    if not len(segments):
+        return None
+    start, end = segments[:, 0], segments[:, 1]
+    along = end - start
+    length = (along ** 2).sum(axis=1)
+    t = np.clip(np.divide(((np.array([x, y]) - start) * along).sum(axis=1), length,
+                          out=np.zeros_like(length), where=length > 0), 0, 1)
+    nearest = start + along * t[:, None]
+    close = segments[((nearest - [x, y]) ** 2).sum(axis=1) <= radius * radius]
+    if not len(close):
+        return None
+    left, top = max(0.0, x - radius), max(0.0, y - radius)
+    right, bottom = min(float(width), x + radius), min(float(height), y + radius)
+    if right <= left or bottom <= top:
+        return None
+    polygon = _visible(x - left, y - top, close - [left, top], right - left, bottom - top)
+    return polygon + [left, top]
+
+
+def _reach_mask(polygon, window):
+    from PIL import Image, ImageDraw
+    image = Image.new("L", window.size, 0)
+    ox, oy = window.origin
+    ImageDraw.Draw(image).polygon([(float(px) - ox, float(py) - oy) for px, py in polygon], fill=255)
+    return np.asarray(image, dtype=np.float32) / 255
+
+
 def render(window):
     """Render darkness and warm light as one source-over RGBA layer."""
     spec = window.plan["appearance"]["lighting"]
@@ -96,8 +192,13 @@ def render(window):
     remaining = np.ones(window.size[::-1], dtype=np.float32)
     glow_weight = np.zeros_like(remaining)
     glow_rgb = np.zeros(window.size[::-1] + (3,), dtype=np.float32)
+    segments = sight_segments(window.plan["appearance"], width, height) if spec["lights"] else None
     for item in spec["lights"]:
         influence = _influence(item, xs, ys, width, height)
+        polygon = reach(item["x"] * width / 100, item["y"] * height / 100,
+                        max(.5, item["radius"] * width / 100), segments, width, height)
+        if polygon is not None and len(polygon) >= 3:
+            influence *= _reach_mask(polygon, window)
         remaining *= 1 - influence
         glow_weight += influence
         glow_rgb += influence[..., None] * np.asarray(ImageColor.getrgb(item["color"]), dtype=np.float32)
@@ -115,8 +216,21 @@ def render(window):
                            np.rint(total_alpha[..., None] * 255).astype(np.uint8)), axis=2)
 
 
-def _svg_contents(root, spec, width, height):
+def _svg_contents(root, spec, width, height, appearance=None):
     defs = ET.SubElement(root, "defs")
+    # Each light is clipped to where it falls, its walls' shadows cut away.
+    segments = sight_segments(appearance, width, height) if appearance and spec["lights"] else None
+    clips = []
+    for index, item in enumerate(spec["lights"]):
+        polygon = reach(item["x"] * width / 100, item["y"] * height / 100,
+                        item["radius"] * width / 100, segments, width, height)
+        if polygon is None or len(polygon) < 3:
+            clips.append(None)
+            continue
+        clip = ET.SubElement(defs, "clipPath", {"id": f"lighting-reach-{index}",
+                                                "clipPathUnits": "userSpaceOnUse"})
+        ET.SubElement(clip, "polygon", {"points": " ".join(f"{px:.2f},{py:.2f}" for px, py in polygon)})
+        clips.append(f"url(#lighting-reach-{index})")
     mask = ET.SubElement(defs, "mask", {"id": "lighting-darkness-mask", "maskUnits": "userSpaceOnUse"})
     ET.SubElement(mask, "rect", {"width": str(width), "height": str(height), "fill": "white"})
     for index, item in enumerate(spec["lights"]):
@@ -130,6 +244,8 @@ def _svg_contents(root, spec, width, height):
         ET.SubElement(gradient, "stop", {"offset": "1", "stop-color": "black", "stop-opacity": "0"})
         attrs = {"cx": str(item["x"] * width / 100), "cy": str(item["y"] * height / 100),
                  "r": str(radius), "fill": f"url(#{hole_id})", "opacity": str(item["intensity"])}
+        if clips[index]:
+            attrs["clip-path"] = clips[index]
         ET.SubElement(mask, "circle", attrs)
     ET.SubElement(root, "rect", {"width": str(width), "height": str(height), "fill": spec["shade"],
                                   "opacity": str(spec["darkness"]), "mask": "url(#lighting-darkness-mask)"})
@@ -143,16 +259,20 @@ def _svg_contents(root, spec, width, height):
                                               "stop-color": item["color"],
                                               "stop-opacity": str(min(.32, item["intensity"] * .24))})
         ET.SubElement(gradient, "stop", {"offset": "1", "stop-color": item["color"], "stop-opacity": "0"})
-        ET.SubElement(root, "circle", {"cx": str(item["x"] * width / 100),
-                                        "cy": str(item["y"] * height / 100),
-                                        "r": str(item["radius"] * width / 100), "fill": f"url(#{glow_id})"})
+        attrs = {"cx": str(item["x"] * width / 100), "cy": str(item["y"] * height / 100),
+                 "r": str(item["radius"] * width / 100), "fill": f"url(#{glow_id})"}
+        if clips[index]:
+            attrs["clip-path"] = clips[index]
+        ET.SubElement(root, "circle", attrs)
 
 
-def svg_document(spec, width, height):
+def svg_document(spec, width, height, appearance=None):
+    """The lighting overlay as editable SVG; given the scene's ``appearance``
+    each light stops at its walls and closed doors."""
     root = ET.Element("svg", {"xmlns": "http://www.w3.org/2000/svg", "width": str(width),
                               "height": str(height), "viewBox": f"0 0 {width} {height}",
                               "data-light-count": str(len(spec["lights"]))})
     ET.SubElement(root, "desc").text = "Atlas authored lighting overlay; sheet-space artwork, not simulated illumination."
     if spec["enabled"]:
-        _svg_contents(root, spec, width, height)
+        _svg_contents(root, spec, width, height, appearance)
     return ET.tostring(root, encoding="unicode")

@@ -24,21 +24,32 @@
     });
     return result;
   }
-  function render(svg,defs,parent,value,height=500){
+  /* `reach(x, y, radius)` answers the polygon a light at that point falls
+     on, its walls' shadows cut away (render-sight.js lit), or null for its
+     whole circle. */
+  function render(svg,defs,parent,value,height=500,{reach=null}={}){
     const spec=validate(value);if(!spec.enabled)return null;
+    const clips=spec.lights.map((item,index)=>{
+      const polygon=reach?.(item.x*10,item.y*height/100,item.radius*10);
+      if(!polygon||polygon.length<3)return null;
+      const clip=svg('clipPath',{id:`preview-lighting-reach-${index}`,clipPathUnits:'userSpaceOnUse'},defs);
+      svg('polygon',{points:polygon.map(([x,y])=>`${x.toFixed(2)},${y.toFixed(2)}`).join(' ')},clip);
+      return `url(#preview-lighting-reach-${index})`;
+    });
+    const clipped=(attrs,index)=>clips[index]?{...attrs,'clip-path':clips[index]}:attrs;
     const group=svg('g',{'data-scene-lighting':'','data-light-count':spec.lights.length,'pointer-events':'none'},parent);
     const mask=svg('mask',{id:'preview-lighting-darkness-mask',maskUnits:'userSpaceOnUse'},defs);
     svg('rect',{width:1000,height,fill:'white'},mask);
     spec.lights.forEach((item,index)=>{
       const gradient=svg('radialGradient',{id:`preview-lighting-hole-${index}`},defs),inner=Math.max(0,1-item.softness);
       svg('stop',{offset:0,'stop-color':'black','stop-opacity':1},gradient);if(inner)svg('stop',{offset:inner,'stop-color':'black','stop-opacity':1},gradient);svg('stop',{offset:1,'stop-color':'black','stop-opacity':0},gradient);
-      svg('circle',{cx:item.x*10,cy:item.y*height/100,r:item.radius*10,fill:`url(#preview-lighting-hole-${index})`,opacity:item.intensity},mask);
+      svg('circle',clipped({cx:item.x*10,cy:item.y*height/100,r:item.radius*10,fill:`url(#preview-lighting-hole-${index})`,opacity:item.intensity},index),mask);
     });
     svg('rect',{width:1000,height,fill:spec.shade,opacity:spec.darkness,mask:'url(#preview-lighting-darkness-mask)'},group);
     spec.lights.forEach((item,index)=>{
       const gradient=svg('radialGradient',{id:`preview-lighting-glow-${index}`},defs);
       const glow=Math.min(.32,item.intensity*.24);svg('stop',{offset:0,'stop-color':item.color,'stop-opacity':glow},gradient);if(item.softness<1)svg('stop',{offset:1-item.softness,'stop-color':item.color,'stop-opacity':glow},gradient);svg('stop',{offset:1,'stop-color':item.color,'stop-opacity':0},gradient);
-      svg('circle',{cx:item.x*10,cy:item.y*height/100,r:item.radius*10,fill:`url(#preview-lighting-glow-${index})`},group);
+      svg('circle',clipped({cx:item.x*10,cy:item.y*height/100,r:item.radius*10,fill:`url(#preview-lighting-glow-${index})`},index),group);
     });
     return group;
   }
