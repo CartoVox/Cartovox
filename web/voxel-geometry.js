@@ -43,8 +43,11 @@
   function color(data, index, mode) {
     const f = data.fields, e = f.elevation[index];
     if (mode === 'natural') {
-      let rgb = NATURAL_PALETTE[f.biome_id[index]] || [132,145,102];
       if (e <= 0) return mix([18,43,58], [96,153,151], Math.exp(e / 950));
+      // The Satellite look's own ground (world/voxels.py COLOUR_FIELDS):
+      // canopy, rock, desert and snow are already in it.
+      if (f.natural_r) return [f.natural_r[index], f.natural_g[index], f.natural_b[index]];
+      let rgb = NATURAL_PALETTE[f.biome_id[index]] || [132,145,102];
       const snow = clamp((e - 2900) / 3300, 0, 1) * clamp((8 - f.temp_annual[index]) / 18, 0, 1);
       rgb = mix(rgb, [157,148,126], clamp((e - 1200) / 3300, 0, .68));
       return mix(rgb, [231,236,229], snow);

@@ -202,3 +202,22 @@ def test_elevation_precision_survives_the_float32_transport():
     cast = np.asarray(values, dtype=np.float32)
     assert np.all(np.abs(cast - values) < 0.002)
     assert np.all(np.sign(cast) == np.sign(values))
+
+
+def test_natural_terrain_carries_the_satellite_looks_ground(tmp_path):
+    """Natural terrain in 3D is the Satellite look's ground colour at each
+    sampled cell, and it travels in the packed body beside the fields."""
+    from world.satellite import native_inputs
+    from world.voxels import COLOUR_FIELDS
+    path, fields = make_world(tmp_path)
+    land = fields['elevation'] > 0
+    np.savez_compressed(path / 'world_data.npz', **fields, land=land)
+    data = voxel_data(str(path), detail=48)
+    albedo = native_inputs(str(path))['albedo']
+    expected = np.clip(np.rint(albedo[np.ix_(data['source_rows'], data['source_columns'])]), 0, 255)
+    for channel, name in enumerate(COLOUR_FIELDS):
+        assert data['fields'][name].dtype == np.uint8
+        assert data['fields'][name].tolist() == expected[..., channel].ravel().astype(int).tolist()
+    back = decode(encode(data))
+    for name in COLOUR_FIELDS:
+        assert np.array_equal(back['fields'][name], data['fields'][name])

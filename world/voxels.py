@@ -28,9 +28,15 @@ FIELDS = ("elevation", "biome_id", "is_river", "lake", "realm",
           "temp_annual", "precip_annual")
 #: Transport dtype per field. Elevation keeps millimetres at 10 km in
 #: float32; classes and masks are exact integers.
+#: The Satellite look's ground colour (world/satellite.py native_inputs:
+#: biome tone, canopy, rock, desert and snow), one sRGB byte per channel.
+#: A picture of the saved fields, not a field of its own, so the 3D view's
+#: Natural terrain shows the ground the Satellite look shows.
+COLOUR_FIELDS = ("natural_r", "natural_g", "natural_b")
 DTYPES = {"elevation": np.float32, "temp_annual": np.float32,
           "precip_annual": np.float32, "biome_id": np.uint8, "realm": np.int32,
-          "lake": np.uint8, "is_river": np.uint8}
+          "lake": np.uint8, "is_river": np.uint8,
+          "natural_r": np.uint8, "natural_g": np.uint8, "natural_b": np.uint8}
 MAGIC = b"ATLASVOX"
 CONTENT_TYPE = "application/vnd.atlas.voxel-sample"
 
@@ -100,6 +106,7 @@ def voxel_data(world_dir: str, *, detail: int = 160,
             elif np.any(np.abs(sample) > 1e9):
                 raise ValueError(f"Saved voxel field out of range: {name}")
             fields[name] = np.ascontiguousarray(sample.ravel(), dtype=DTYPES[name])
+    fields.update(_natural_colour(world_dir, ri, ci))
     if _stamp(path) != before or (load_manifest(world_dir) or {}).get("active_revision") != revision:
         raise RuntimeError("The world changed while loading terrain. Try again.")
     return {
@@ -123,6 +130,26 @@ def voxel_data(world_dir: str, *, detail: int = 160,
 
 
 
+def _natural_colour(world_dir, rows, columns) -> dict:
+    """The Satellite look's ground colour at the sampled cells, or nothing
+    when the saved world cannot give it (the browser then falls back to its
+    own biome palette)."""
+    from .satellite import native_inputs
+    try:
+        albedo = native_inputs(world_dir)["albedo"]
+    except (OSError, ValueError, KeyError):
+        return {}
+    sample = np.clip(np.rint(albedo[np.ix_(rows, columns)]), 0, 255).astype(np.uint8)
+    return {name: np.ascontiguousarray(sample[..., channel].ravel())
+            for channel, name in enumerate(COLOUR_FIELDS)}
+
+
+def _carried(data: dict) -> tuple:
+    """The fields a sample carries: every source field, and the ground
+    colour when it has one."""
+    return FIELDS + tuple(name for name in COLOUR_FIELDS if name in data["fields"])
+
+
 def encode(data: dict) -> bytes:
     """Pack a sample as ``MAGIC``, a 4-byte header length, the JSON header and
     the field arrays in header order, each 4-byte aligned.
@@ -133,21 +160,22 @@ def encode(data: dict) -> bytes:
     as lists (tests and fixtures); they are cast to the transport dtypes
     exactly as ``voxel_data`` does.
     """
+    carried = _carried(data)
     arrays = {name: np.ascontiguousarray(np.asarray(data["fields"][name]).ravel(), dtype=DTYPES[name])
-              for name in FIELDS}
+              for name in carried}
     count = data["width"] * data["height"]
     if any(array.size != count for array in arrays.values()):
         raise ValueError("Voxel fields must match the sample grid")
     header = {key: value for key, value in data.items() if key != "fields"}
     layout, offset = [], 0
-    for name in FIELDS:
+    for name in carried:
         layout.append({"name": name, "dtype": arrays[name].dtype.name, "offset": offset, "count": count})
         offset += (arrays[name].nbytes + 3) // 4 * 4
     header["encoding"] = {"format": "cartovox-voxel-sample", "version": 1, "layout": layout}
     text = json.dumps(header, allow_nan=False, separators=(",", ":")).encode("utf-8")
     text += b" " * (-len(text) % 4)
     body = bytearray(MAGIC + struct.pack("<I", len(text)) + text)
-    for name in FIELDS:
+    for name in carried:
         body += arrays[name].tobytes()
         body += b"\0" * (-arrays[name].nbytes % 4)
     return bytes(body)
