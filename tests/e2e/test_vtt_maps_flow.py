@@ -82,3 +82,29 @@ def test_hexcrawl_and_regional_vtt_bundles(atlas_page, tmp_path, theme):
     assert len(outputs) == 6
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert hashlib.sha256((root / 'world_data.npz').read_bytes()).hexdigest() == before
+
+
+def test_a_flat_top_hexcrawl_reaches_foundry_as_a_flat_top_grid(atlas_page, tmp_path):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.locator('#btn-export-dropdown').click()
+    page.locator('#btn-dl-hexcrawl').click()
+    expect(page.locator('#hexcrawl-modal')).to_be_visible()
+    page.locator('#hexcrawl-format').select_option('foundry')
+    # The grid and numbering lay every download, not only the sheet.
+    expect(page.locator('#hexcrawl-grid')).to_be_visible()
+    expect(page.locator('#hexcrawl-nest')).to_be_hidden()
+    page.locator('#hexcrawl-grid').select_option('flat')
+    page.locator('#hexcrawl-region').select_option('world')
+    page.locator('#hexcrawl-size').fill('1500')
+    page.locator('#hexcrawl-pixels').select_option('2048')
+    expect(page.locator('#hexcrawl-plan')).to_contain_text('flat-top, odd columns shifted south')
+    with page.expect_download(timeout=30000) as event:
+        page.locator('#btn-hexcrawl-export').click()
+    path = tmp_path / 'flat.zip'
+    event.value.save_as(str(path))
+    with zipfile.ZipFile(path) as archive:
+        prefix = next(n for n in archive.namelist() if n.endswith('/module.json')).split('/')[0]
+        scene = json.loads(archive.read(prefix + '/content.json'))['scenes'][0]['document']
+        assert scene['grid']['type'] == 4
+        assert json.loads(archive.read(prefix + '/grid.json'))['orientation'] == 'flat-top'
