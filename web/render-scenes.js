@@ -698,19 +698,80 @@
     bedroom:['bedroom','guardroom','storeroom','kitchen'],
     dungeon:['guardroom','storeroom','crypt','shrine','library','throne','bedroom','kitchen'],
   };
+  /* A room the sentence counts ("three bedrooms", "two cells", "a kitchen
+     and a pantry"): the noun and the use its room is laid for. Only nouns
+     that name one room are here; a dungeon's theme ("a wizard's tower",
+     "the king's keep") is read from DUNGEON_WORDS and counts nothing. */
+  const ROOM_NOUNS=[
+    [/^(bed ?rooms?|cells?|dormitor(y|ies)|bunk ?rooms?|prison cells?|quarters)$/,'bedroom'],
+    [/^(kitchens?|larders?|pantr(y|ies)|sculler(y|ies))$/,'kitchen'],
+    [/^(store ?rooms?|cellars?|vaults?|treasur(y|ies)|warehouses?)$/,'storeroom'],
+    [/^(crypts?|tombs?|ossuar(y|ies)|catacombs?|burial chambers?)$/,'crypt'],
+    [/^(shrines?|chapels?|temples?|sanctums?|sanctuar(y|ies))$/,'shrine'],
+    [/^(librar(y|ies)|stud(y|ies)|archives?|scriptori(a|um))$/,'library'],
+    [/^(guard ?rooms?|barracks|armou?r(y|ies)|garrisons?)$/,'guardroom'],
+    [/^(throne ?rooms?|audience chambers?)$/,'throne'],
+    [/^(halls?|great halls?|mead ?halls?|dining halls?|taverns?|taprooms?|common rooms?)$/,'tavern'],
+  ];
+  /* Words that end a count's reach: "two cells and a kitchen" counts the
+     cells, then starts again at "a". */
+  const COUNT_STOPS=new Set(['and','or','of','with','the','in','on','at','to','but','where','under','beneath','below','above']);
+  /* Every counted room in the sentence, in the order it names them. A
+     count may stand a few words before its noun ("two damp cells", "a
+     ruined wizard library"), and a two-word noun ("throne room") is read
+     before the one word in it. */
+  function countedRooms(words){
+    const tokens=words.match(/[a-z0-9'-]+/g)||[],out=[];
+    const countAt=i=>{
+      const word=tokens[i];
+      if(word==='a'&&['couple','pair'].includes(tokens[i+1])&&tokens[i+2]==='of')return [2,i+3];
+      if(/^\d{1,2}$/.test(word))return [Number(word),i+1];
+      if(word==='a'||word==='an')return [1,i+1];
+      if(Object.hasOwn(NUMBERS,word)&&!['couple','few','several','many'].includes(word))return [NUMBERS[word],i+1];
+      return null;
+    };
+    const nounAt=j=>{
+      for(const [length,candidate] of [[2,tokens[j]+' '+tokens[j+1]],[1,tokens[j]]]){
+        const found=ROOM_NOUNS.find(([re])=>re.test(candidate));
+        if(found)return [found[1],length];
+      }
+      return null;
+    };
+    for(let i=0;i<tokens.length;i++){
+      const counted=countAt(i);
+      if(!counted)continue;
+      const [count,start]=counted;
+      for(let j=start;j<tokens.length&&j<start+4;j++){
+        if(COUNT_STOPS.has(tokens[j])||countAt(j))break;
+        const noun=nounAt(j);
+        if(noun){out.push({count,use:noun[0]});i=j+noun[1]-1;break;}
+      }
+    }
+    return out;
+  }
   function readDungeon(text){
     const words=String(text||'').toLowerCase();
-    let rooms=0;
-    const count=/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|couple|few|several|many)(?:[\s-]+\w+){0,2}?[\s-]+(rooms?|chambers?|halls?|cells?|vaults?|crypts?|tombs?)\b/.exec(words)
-      ||/\b(?:of|with)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|many|a few)\b/.exec(words);
-    if(count){const word=count[1].replace('a few','few');rooms=/^\d+$/.test(word)?Number(word):NUMBERS[word];}
+    // A total the sentence states ("of six rooms", "ten chambers", "a
+    // three-room shrine"), and the rooms it counts one kind at a time.
+    let total=0;
+    const stated=/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|couple|few|several|many)(?:[\s-]+\w+){0,2}?[\s-]+(rooms?|chambers?)\b/.exec(words)
+      ||/\b(?:of|with)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|many|a few)\b(?![\s-]+[a-z]+)/.exec(words);
+    if(stated){const word=stated[1].replace('a few','few');total=/^\d+$/.test(word)?Number(word):NUMBERS[word];}
+    const counted=countedRooms(words),sum=counted.reduce((n,row)=>n+row.count,0);
+    // One room named with "a" is usually the place itself ("a crypt", "a
+    // smugglers' cellar"), not its only room; two or more counted rooms
+    // are the plan ("three bedrooms, two cells, a kitchen and a pantry").
+    const plan=counted.length>1||counted.some(row=>row.count>1);
+    let rooms=Math.max(total,plan?sum:0);
     if(!rooms)rooms=/\b(small|little|tiny)\b/.test(words)?3:/\b(large|big|huge|vast|sprawling|great)\b/.test(words)?9:5;
     rooms=Math.max(1,Math.min(12,rooms));
-    // Each room the sentence names comes first; the theme's mix fills the rest.
+    // Each room the sentence counts comes first, as many as it says; then
+    // each room or theme it only names; the theme's mix fills the rest.
     const named=[];
     for(const [pattern,use] of DUNGEON_WORDS){const at=words.search(pattern);if(at>=0)named.push([at,use]);}
     named.sort((a,b)=>a[0]-b[0]);
     const theme=named[0]?.[1]||'dungeon',mix=DUNGEON_MIX[theme],uses=[];
+    if(plan)for(const row of counted)for(let i=0;i<row.count;i++)uses.push(row.use);
     for(const [,use] of named)if(!uses.includes(use))uses.push(use);
     for(let i=0;uses.length<rooms;i++)uses.push(mix[i%mix.length]);
     return {rooms,theme,uses:uses.slice(0,rooms),

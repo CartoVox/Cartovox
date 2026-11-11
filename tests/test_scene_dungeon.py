@@ -76,3 +76,20 @@ def test_the_same_seed_lays_the_same_dungeon_and_another_seed_another():
 def test_a_tiny_grid_lays_what_fits():
     plan = _plan("twelve rooms", columns=8)
     assert 0 < len(plan["rooms"]) < 12
+
+
+@pytest.mark.parametrize("text, rooms, uses", [
+    ("three bedrooms, two cells, a kitchen and a pantry", 7, ["bedroom"] * 5 + ["kitchen"] * 2),
+    ("a couple of tombs and an armoury", 3, ["crypt", "crypt", "guardroom"]),
+    ("a keep with a throne room and two damp cells", 3, ["throne", "bedroom", "bedroom"]),
+])
+def test_rooms_the_sentence_counts_are_its_rooms(text, rooms, uses):
+    brief = _run(f"s.readDungeon({json.dumps(text)})")
+    assert brief["rooms"] == rooms and brief["uses"] == uses
+
+
+def test_one_place_named_with_a_is_the_dungeon_not_its_only_room():
+    # "a crypt" names the place; a stated total still wins over a short count.
+    assert _run('s.readDungeon("a crypt")')["rooms"] == 5
+    brief = _run('s.readDungeon("a crypt of six rooms with two tombs and a shrine")')
+    assert brief["rooms"] == 6 and brief["uses"][:4] == ["crypt", "crypt", "crypt", "shrine"]
