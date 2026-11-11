@@ -6857,6 +6857,7 @@
     "Planned district {id} again in {seconds} s; the rest of the city is unchanged.": "Planned district {id} again in {seconds} s; the rest of the city is unchanged.",
     "Planned {count} districts again.": "Planned {count} districts again.",
     "Planned {name}, a castle of {people} people. Save the city to keep it.": "Planned {name}, a castle of {people} people. Save the city to keep it.",
+    "Planned {people} of the {asked} people asked for in {seconds} s. Save the city to keep it.": "Planned {people} of the {asked} people asked for in {seconds} s. Save the city to keep it.",
     "Planned {people} people in {seconds} s. Save the city to keep it.": "Planned {people} people in {seconds} s. Save the city to keep it.",
     "Planner": "Planner",
     "Planning assumptions, not measured yields.": "Planning assumptions, not measured yields.",

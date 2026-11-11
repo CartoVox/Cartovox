@@ -6857,6 +6857,7 @@
     "Planned district {id} again in {seconds} s; the rest of the city is unchanged.": "Dzielnica {id} zaplanowana ponownie w {seconds} s; reszta miasta bez zmian.",
     "Planned {count} districts again.": "Ponownie zaplanowane dzielnice: {count}.",
     "Planned {name}, a castle of {people} people. Save the city to keep it.": "Zaplanowano {name}, zamek na {people} osób. Zapisz miasto, aby je zachować.",
+    "Planned {people} of the {asked} people asked for in {seconds} s. Save the city to keep it.": "Zaplanowano {people} z {asked} żądanych mieszkańców w {seconds} s. Zapisz miasto, aby je zachować.",
     "Planned {people} people in {seconds} s. Save the city to keep it.": "Zaplanowano {people} mieszkańców w {seconds} s. Zapisz miasto, aby je zachować.",
     "Planner": "Planista",
     "Planning assumptions, not measured yields.": "Założenia planistyczne, nie zmierzone plony.",

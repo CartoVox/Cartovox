@@ -498,7 +498,12 @@ async function generate(recipe,{site=null,terrain=null,sketch=null,notice=null}=
    // so the drawn outlines the Terrain tool shows are not dashed over the finished city.
    if(sketch)setTool('select');
    state.saved=false;
-   status(notice||t('Planned {people} people in {seconds} s. Save the city to keep it.',{people:number(doc.header.population.placed),seconds:(doc.report.timings_ms.total/1000).toFixed(2)}));
+   // A town planned whole stops near its number rather than stretching its plan to hit
+   // it exactly; when it stops well short, say so, so the author knows to ask again.
+   const {placed,target}=doc.header.population,seconds=(doc.report.timings_ms.total/1000).toFixed(2);
+   status(notice||(placed<target*.97
+    ?t('Planned {people} of the {asked} people asked for in {seconds} s. Save the city to keep it.',{people:number(placed),asked:number(target),seconds})
+    :t('Planned {people} people in {seconds} s. Save the city to keep it.',{people:number(placed),seconds})));
   }finally{clearTimeout(timer);}
  });
  if(state.doc&&!isSketch(state.doc))await refreshNames();
