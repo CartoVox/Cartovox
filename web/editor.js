@@ -736,8 +736,17 @@ class MapEditor {
           this.scheduleBrushCursor();
           return;
         }
-        this.hoverOperationIndex = this.operationIndexNearPointer(e, point);
-        this.landmarkHover = this.landmarkHoverAt(e);
+        const index = this.operationIndexNearPointer(e, point);
+        const landmark = this.landmarkHoverAt(e);
+        // With nothing to place under the pointer and no edit or marker
+        // near it, before or now, a move changes nothing the preview draws.
+        // Redrawing it anyway rewrote two dozen elements on every move,
+        // which restyled the page for the next reading of the map's box.
+        const unchanged = index === this.hoverOperationIndex
+          && !landmark && !this.landmarkHover && !this.operationForActiveTool();
+        this.hoverOperationIndex = index;
+        this.landmarkHover = landmark;
+        if (unchanged) return;
         this.refreshImmediatePreview();
       });
       this.listen(img, 'pointerleave', () => {
