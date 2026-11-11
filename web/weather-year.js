@@ -183,6 +183,38 @@
         elapsedInWindow(event, start, end, yearDays) !== null);
     }
 
+    /* Saffir-Simpson-shaped bands on wind, metres a second, as the storms
+       were sampled with (world/weather_events.py CATEGORIES). */
+    const CATEGORY_WINDS = Object.freeze([
+      [33, 'tropical storm'], [43, 'category 1'], [50, 'category 2'],
+      [58, 'category 3'], [70, 'category 4'], [Infinity, 'category 5'],
+    ]);
+
+    function categoryForWind(wind) {
+      const value = Number(wind) || 0;
+      return CATEGORY_WINDS.find(([limit]) => value < limit)[1];
+    }
+
+    /* The whole year's storms at once, as a hurricane season's summary map
+       draws them: every cyclone's full track, each stretch in the colour of
+       its wind there, and the fronts as faint lines under them. */
+    function seasonTracks(events) {
+      const rows = (events || []).filter(event => (event.track || []).length);
+      // Fronts first so the cyclones draw over them.
+      rows.sort((a, b) => (a.kind === 'cyclone') - (b.kind === 'cyclone')
+        || (Number(a.peak_wind) || 0) - (Number(b.peak_wind) || 0));
+      return rows.map(event => {
+        const track = event.track.map(point => ({
+          lat: point.lat, lon: point.lon, wind: Number(point.wind) || 0 }));
+        const peak = track.reduce((best, point) => (point.wind > best.wind ? point : best), track[0]);
+        return {
+          kind: event.kind, season: true, colour: stormColour(event), name: event.name || '',
+          category: event.category, path: track, peak, head: null,
+          landfalls: (event.landfalls || []).map(landfall => ({ lat: landfall.lat, lon: landfall.lon })),
+        };
+      });
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const state = context.state || {};
@@ -517,8 +549,13 @@
          now and the landfalls it has made, in latitude and longitude. The
          panel draws them on its world; a continent or region map draws
          them through its own frame (continent-weather.js). */
+      function seasonShown() {
+        return Boolean(node('weather-year-season-tracks')?.checked);
+      }
+
       function stormMarks() {
         if (!stormsShown() || !year.events) return [];
+        if (seasonShown()) return seasonTracks(year.events.events);
         const window = stepWindow(year.step);
         if (!window) return [];
         const marks = [];
@@ -557,7 +594,7 @@
 
       /* This step's heatwaves and cold snaps, for drawing as rings. */
       function spellMarks() {
-        if (!stormsShown() || !year.events) return [];
+        if (!stormsShown() || !year.events || seasonShown()) return [];
         const blooms = (year.events.blooms?.events || []).filter(event => (event.steps || []).includes(year.step));
         return [...activeSpells(year.events.extremes, year.step), ...blooms].map(event => ({
           kind: event.kind, lat: event.lat, lon: event.lon, radius_deg: event.radius_deg,
@@ -592,8 +629,56 @@
         broadcast(marks);
         if (!ctx) return;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
+        paintStorms(ctx, canvas, marks, spellMarks());
+      }
+
+      /* A whole-year track: each stretch in the colour of its wind, the
+         fronts faint; the strongest cyclones named at their peak. */
+      function paintSeasonTrack(ctx, canvas, mark, scale, labels) {
+        const cyclone = mark.kind === 'cyclone';
+        ctx.lineWidth = (cyclone ? 1.8 : 0.8) * scale;
+        ctx.globalAlpha = cyclone ? 0.95 : 0.35;
+        for (let index = 1; index < mark.path.length; index += 1) {
+          const from = mark.path[index - 1];
+          const to = mark.path[index];
+          if (Math.abs(to.lon - from.lon) > 180) continue;
+          ctx.strokeStyle = cyclone ? STORM_COLOURS[categoryForWind(from.wind)] : mark.colour;
+          ctx.beginPath();
+          ctx.moveTo(...toCanvas(canvas, from.lat, from.lon));
+          ctx.lineTo(...toCanvas(canvas, to.lat, to.lon));
+          ctx.stroke();
+        }
+        if (!cyclone) return;
+        // Where it was born, a small open ring, as season maps mark genesis.
+        const [gx, gy] = toCanvas(canvas, mark.path[0].lat, mark.path[0].lon);
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = STORM_COLOURS[categoryForWind(mark.path[0].wind)];
+        ctx.lineWidth = scale;
+        ctx.beginPath();
+        ctx.arc?.(gx, gy, 2 * scale, 0, Math.PI * 2);
+        ctx.stroke();
+        const strong = mark.peak && mark.peak.wind >= 58;
+        if (!labels || !strong || !mark.name || typeof ctx.fillText !== 'function') return;
+        const [px, py] = toCanvas(canvas, mark.peak.lat, mark.peak.lon);
+        if (labels.some(([x, y]) => Math.abs(x - px) < 60 * scale && Math.abs(y - py) < 12 * scale)) return;
+        labels.push([px, py]);
+        ctx.globalAlpha = 1;
+        ctx.font = `${Math.round(10 * scale)}px sans-serif`;
+        ctx.lineWidth = 3 * scale;
+        ctx.strokeStyle = 'rgba(8, 10, 14, 0.85)';
+        ctx.strokeText?.(mark.name, px + 4 * scale, py - 4 * scale);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(mark.name, px + 4 * scale, py - 4 * scale);
+      }
+
+      function paintStorms(ctx, canvas, marks, spells) {
+        const scale = Math.max(1, canvas.width / CANVAS_WIDTH);
+        const labels = canvas.width > CANVAS_WIDTH ? [] : null;
+        marks.filter(mark => mark.season).forEach(mark => paintSeasonTrack(ctx, canvas, mark, scale, labels));
+        ctx.globalAlpha = 1;
+        marks = marks.filter(mark => !mark.season);
         // Heatwaves and cold snaps under the storms: dashed footprints.
-        spellMarks().forEach(spell => {
+        spells.forEach(spell => {
           const [x, y] = toCanvas(canvas, spell.lat, spell.lon);
           const ry = Math.max(3, (spell.radius_deg / 180) * canvas.height);
           const rx = Math.min(canvas.width / 4, ry / Math.max(0.2, Math.cos(spell.lat * Math.PI / 180)));
@@ -684,6 +769,56 @@
         ctx.lineTo(x - size, y);
         ctx.closePath();
         ctx.fill();
+      }
+
+      /* The year's storms as one picture: the layer shown at twice the
+         radar's size, every track over it in the colours of its wind, the
+         strongest named, and a key with the year's counts beneath. */
+      async function downloadSeasonMap() {
+        if (!year.events || !year.index) return;
+        const canvas = doc.createElement?.('canvas');
+        const ctx = canvas?.getContext?.('2d');
+        if (!ctx) return;
+        canvas.width = CANVAS_WIDTH * 2;
+        canvas.height = CANVAS_HEIGHT * 2 + 72;
+        const map = { width: canvas.width, height: CANVAS_HEIGHT * 2 };
+        ctx.fillStyle = '#0d1118';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const entry = frameImage(year.layer, displayStep());
+        if (entry?.ready) ctx.drawImage(entry.image, 0, 0, map.width, map.height);
+        paintStorms(ctx, map, seasonTracks(year.events.events), []);
+        ctx.globalAlpha = 1;
+        // The key: each band's colour, then the year's counts.
+        const top = map.height + 22;
+        ctx.font = '15px sans-serif';
+        ctx.textBaseline = 'middle';
+        let x = 16;
+        const swatch = (colour, word, thin) => {
+          ctx.fillStyle = colour;
+          ctx.fillRect(x, top - (thin ? 1 : 3), 22, thin ? 2 : 6);
+          x += 28;
+          ctx.fillStyle = '#e6e9ee';
+          ctx.fillText(word, x, top);
+          x += ctx.measureText(word).width + 18;
+        };
+        CATEGORY_WINDS.forEach(([, category]) => swatch(STORM_COLOURS[category], stormCategoryWord(category), false));
+        swatch(STORM_COLOURS.gale, stormCategoryWord('gale'), true);
+        const total = year.events.summary || {};
+        ctx.fillStyle = '#aab3c0';
+        ctx.fillText([
+          t('Seed {seed}', { seed: year.events.seed }),
+          t('{count} cyclones', { count: total.cyclones }),
+          t('{count} fronts', { count: total.frontal }),
+          t('{count} landfalls', { count: total.landfalls }),
+        ].join(' · '), 16, top + 28);
+        const blob = await new Promise(resolve => canvas.toBlob?.(resolve, 'image/png'));
+        if (!blob) return;
+        const url = win.URL.createObjectURL(blob);
+        const link = doc.createElement('a');
+        link.href = url;
+        link.download = 'storm-season-' + year.events.seed + '.png';
+        link.click();
+        win.setTimeout(() => win.URL.revokeObjectURL(url), 1000);
       }
 
       function renderSummary() {
@@ -850,8 +985,8 @@
           'weather-year-speed', 'weather-year-wind', 'weather-year-currents',
           'weather-year-ice', 'weather-year-cloud', 'weather-year-drift', 'weather-year-seed', 'btn-weather-year-randomize',
           'weather-year-frequency', 'weather-year-intensity',
-          'weather-year-variability', 'weather-year-storms-toggle',
-          'btn-weather-year-save'].forEach(id => {
+          'weather-year-variability', 'weather-year-storms-toggle', 'weather-year-season-tracks',
+          'btn-weather-year-season-map', 'btn-weather-year-save'].forEach(id => {
           const control = node(id);
           if (control) control.disabled = !enabled;
         });
@@ -1403,6 +1538,14 @@
         listen(node('weather-year-intensity'), 'change', loadEvents);
         listen(node('weather-year-variability'), 'change', loadEvents);
         listen(node('weather-year-storms-toggle'), 'change', () => { drawStorms(); renderLog(); });
+        listen(node('weather-year-season-tracks'), 'change', () => {
+          // The whole year is a storm picture: turning it on shows the storms.
+          const shown = node('weather-year-storms-toggle');
+          if (seasonShown() && shown && !shown.checked) shown.checked = true;
+          drawStorms();
+          renderLog();
+        });
+        listen(node('btn-weather-year-season-map'), 'click', downloadSeasonMap);
         listen(node('weather-year-log'), 'click', event => {
           const button = event.target?.closest?.('button[data-event-id]');
           if (button) jumpToEvent(button.getAttribute('data-event-id'));
@@ -1474,6 +1617,8 @@
       gridToLatLon,
       legendGradient,
       stormColour,
+      categoryForWind,
+      seasonTracks,
       activeSpells,
       vortexLine,
       SPELL_COLOURS,

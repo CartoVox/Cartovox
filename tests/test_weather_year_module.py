@@ -649,3 +649,29 @@ def test_heatwaves_cold_snaps_and_the_polar_vortex_join_the_log_on_their_dates()
     assert result["jumped"] == 0
     assert "gusts 33 m/s a year, 44 m/s a decade" in result["reading"]
     assert result["line"] == "Polar vortex: north 38 m/s, weak"
+
+
+def test_the_whole_year_draws_every_track_coloured_by_its_wind():
+    result = _run("""
+      const events = [
+        { kind: 'cyclone', name: 'Ama', category: 'category 3', peak_wind: 60,
+          track: [{lat: 12, lon: 40, wind: 20}, {lat: 15, lon: 38, wind: 45}, {lat: 18, lon: 35, wind: 60}],
+          landfalls: [{lat: 18, lon: 35}] },
+        { kind: 'frontal', name: '', category: 'gale', peak_wind: 30,
+          track: [{lat: 50, lon: -20, wind: 30}, {lat: 52, lon: -10, wind: 28}] },
+        { kind: 'cyclone', name: 'Empty', track: [] },
+      ];
+      const marks = weatherYear.seasonTracks(events);
+      return {
+        kinds: marks.map(mark => mark.kind),
+        peak: marks[1].peak.wind,
+        season: marks.every(mark => mark.season && mark.head === null),
+        bands: [10, 33, 45, 57.9, 69, 90].map(weatherYear.categoryForWind),
+      };
+    """)
+    # Fronts underneath, the cyclone over them; a storm without a track is left out.
+    assert result["kinds"] == ["frontal", "cyclone"]
+    assert result["peak"] == 60 and result["season"] is True
+    # The same bands as world/weather_events.py category_for.
+    from world.weather_events import category_for
+    assert result["bands"] == [category_for(w) for w in (10, 33, 45, 57.9, 69, 90)]
