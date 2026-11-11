@@ -95,3 +95,21 @@ out({sheet:g.header.frame.extent,town:[x1-x0,y1-y0]});
     # round the planner's roads in, with its fields a patch in one corner (Delta V16).
     pad = max(200, .15 * max(result['town']))
     assert result['sheet'][2] <= result['town'][0] + 2 * pad + 200, result
+
+
+def test_a_town_whose_plan_kept_none_of_its_roads_has_them_on_its_own_bearings():
+    result = run("""
+const recipe=recipeFor(3000,{seed:72,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:80,riverWidthM:24}});
+Object.assign(recipe.settlement,{roadBearings:[0,180,90]});
+const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+const [ex,ey,ew,eh]=g.header.frame.extent,roles=chunk.enums['streets.role'],out_=[];
+for(let i=0;i<chunk.streets.count;i++){
+ if(roles[chunk.streets.role[i]]!=='approach')continue;
+ const r=doc.ringOf(chunk,'streets',i);
+ for(const [x,y] of [r[0],r.at(-1)])if(Math.min(x-ex,ex+ew-x,y-ey,ey+eh-y)<30)out_.push(Math.round((Math.atan2(y,x)*180/Math.PI+450)%360));
+}
+out(out_);
+""", timeout=300)
+    # Its roads from the north, the east and the south, not two on bearings of its seed's.
+    for bearing in (0, 90, 180):
+        assert any(abs((b - bearing + 180) % 360 - 180) < 35 for b in result), result

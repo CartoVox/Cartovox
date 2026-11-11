@@ -791,7 +791,11 @@ export function fillDistrict(spec){
  const own=s=>options.field||village||s.role!=='approach';
  let fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...streets.filter(own).map(s=>s.points)];
  let core=boxOf(fabric);
- let out=roadsOut?blankRoads(town,streets,core,recipe):[];
+ // A town whose planner kept none of its roads in has them laid from it: on its recipe's
+ // bearings where it has some (a river town of 3,000 with roads from the north, east and
+ // south had two roads on seeded bearings instead), else on bearings fixed by its seed.
+ const asked=lostRoads(recipe,[],core);
+ let out=roadsOut?blankRoads(town,streets,core,recipe,null,asked.length?asked:null):[];
  // The roads in run on over the fields to the sheet's edge: the planner stops them a
  // short way out, and on open ground they ended in a field two hundred metres short.
  if(!options.field&&!roadsOut){
@@ -814,7 +818,7 @@ export function fillDistrict(spec){
    citadel={plan:{...plan,district:spec.district},walls};
    fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...castle.map(b=>b.ring),...streets.filter(own).map(s=>s.points)];
    core=boxOf(fabric);
-   if(roadsOut)out=blankRoads(town,streets.filter(s=>!s.castle),core,recipe,plan.footprint);
+   if(roadsOut)out=blankRoads(town,streets.filter(s=>!s.castle),core,recipe,plan.footprint,asked.length?asked:null);
   }
  }
  const homes=town.buildings.length;
