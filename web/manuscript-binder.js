@@ -52,8 +52,11 @@
 
     async function newBook() {
       if (!view.worldId) return null;
+      // A title is required, so the field starts with one: an empty
+      // Create book used to close the dialog and make nothing.
       const title = await requestTextInput({
         title: t('New book'), description: t('Title'),
+        initial: t('Untitled book'),
         confirmLabel: t('Create book'),
       });
       if (!title) return null;
@@ -144,6 +147,7 @@
       if (!book) return null;
       const title = await requestTextInput({
         title: t('New chapter'), description: t('Title'),
+        initial: t('Chapter {number}', { number: (book.chapters?.length || 0) + 1 }),
         confirmLabel: t('Create chapter'),
       });
       if (!title) return null;
@@ -710,8 +714,10 @@
       const select = el(ids.bookSelect);
       const books = view.manuscript?.books || [];
       if (select) {
-        setHtml(select, books.map(row =>
-          `<option value="${escapeHtml(row.id)}"${row.id === view.bookId ? ' selected' : ''}>${escapeHtml(row.title)}</option>`).join(''));
+        // An empty list read as a broken control; it says why it is empty.
+        setHtml(select, books.length ? books.map(row =>
+          `<option value="${escapeHtml(row.id)}"${row.id === view.bookId ? ' selected' : ''}>${escapeHtml(row.title)}</option>`).join('')
+          : `<option value="">${escapeHtml(t('No books yet'))}</option>`);
         select.disabled = books.length === 0;
       }
       const book = currentBook();
