@@ -194,7 +194,7 @@ def test_replicating_a_world_applies_every_input_in_dependency_order():
     assert result["applied"] == ["inland_sea preset", "1 setting", "seed 4471", "World Brief",
                                  "realm roster (1 realm)", "tectonic intent", "drawn foundation"]
     assert "Confirm the foundation coastline" in result["statuses"][-1]
-    assert result["announcements"][-1][0] == "success"
+    assert result["announcements"][-1][0] == "completed"
 
 
 def test_a_recipe_without_a_brief_replaces_the_sheets_brief_with_an_empty_one():
@@ -291,7 +291,7 @@ def test_exporting_downloads_the_recipe_as_one_json_file():
     assert result["none"] is None
     assert "1 note inside" in result["statuses"][0]
     assert result["statuses"][1] == "no manifest"
-    assert result["kinds"] == ["success", "failed"]
+    assert result["kinds"] == ["completed", "failed"]
 
 
 def test_domain_hooks_translate_a_recipe_into_each_editor():
@@ -688,3 +688,29 @@ def test_the_recipe_module_is_wired_into_the_app_and_the_markup():
         ['import', {'kind': 'world'}, {'label': 'Imported'}], ['nation', {'realms': [{'id': 'r1'}]}],
         ['terrain', {'id': 'drawing'}], ['replicate', 'saved', 'replicate-world'],
         ['export', 'saved', 'export-world-recipe'], ['reuse']], 'collected': {'kind': 'cartovox-world-recipe'}}
+
+
+def test_another_like_a_library_world_reads_its_foundation_not_its_current_terrain():
+    """The Library card's "Build another like this" (app-shell.js
+    replicate-library-world): no seed, the card's own name, and the recipe
+    without the world's current terrain, which as JSON is larger than any
+    request the studio reads."""
+    result = _run(f"""
+      const recipe={json.dumps(RECIPE)};
+      const fetches=[];
+      const hooks=new Proxy({{}},{{get:()=>async()=>true}});
+      const controller=recipeModule.create({{document,state,Blob,URL,hooks,
+        fetch:async(url,options)=>{{fetches.push(url);
+          if(url.startsWith('/api/worlds/'))return {{ok:true,json:async()=>recipe}};
+          return {{ok:true,json:async()=>({{recipe:JSON.parse(options.body).recipe,notes:[],problems:[],
+            summary:{{seed:4471,preset:'balanced',world_name:'Other'}}}})}};}},
+        requestConfirmation:async options=>{{globalThis.dialog=options;return false;}},
+        announce:()=>{{}},setStatus:()=>{{}}}});
+      await controller.replicateWorld('world_1',{{includeSeed:false,currentTerrain:false,
+        label:'Satoshima',eyebrow:'Build another like this'}});
+      process.stdout.write(JSON.stringify({{fetches,dialog:globalThis.dialog}}));
+    """)
+    assert result["fetches"][0] == "/api/worlds/world_1/recipe?embed_terrain=1"
+    assert result["dialog"]["title"] == "Load Satoshima into Create?"
+    assert result["dialog"]["eyebrow"] == "Build another like this"
+    assert "seed 4471" not in result["dialog"]["description"]

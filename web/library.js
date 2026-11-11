@@ -680,6 +680,11 @@
                         data-ui-action="archive-world" data-world-id="${worldId}" data-archived="${!w.archived}">
                       <svg class="icon"><use href="#${w.archived ? 'i-unarchive' : 'i-archive'}"/></svg>
                     </button>`}
+                ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(t('Build another like this'))}"
+                        aria-label="${escapeHtml(t('Build another world like {name}', { name: w.name }))}"
+                        data-ui-action="replicate-library-world" data-world-id="${worldId}" data-world-name="${escapeHtml(w.name)}">
+                      <svg class="icon"><use href="#i-generate"/></svg>
+                    </button>`}
                 ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(t('Show folder {folder}', { folder: w.id }))}"
                         aria-label="${escapeHtml(t('Show the folder of {name}', { name: w.name }))}"
                         data-ui-action="show-world-folder" data-world-id="${worldId}">

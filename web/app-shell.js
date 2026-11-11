@@ -467,6 +467,15 @@
               services.libraryDomain.setArchived(
                 control.dataset.worldId, control.dataset.archived === 'true');
               break;
+            // A Library card's "Build another like this": every input the
+            // world was built from but its seed, on the Create sheet, so
+            // the next search finds its siblings.
+            case 'replicate-library-world':
+              services.worldRecipeDomain.replicateWorld(control.dataset.worldId, {
+                control, includeSeed: false, currentTerrain: false, label: control.dataset.worldName,
+                eyebrow: 'Build another like this',
+              });
+              break;
             default:
               break;
           }

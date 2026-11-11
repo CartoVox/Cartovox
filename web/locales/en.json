@@ -1283,6 +1283,7 @@
     "Build a name from two roots in the lexicon below, keep the stress where the tongue puts it, and check it against the sound-alike list of any place it will share a page with.": "Build a name from two roots in the lexicon below, keep the stress where the tongue puts it, and check it against the sound-alike list of any place it will share a page with.",
     "Build a world from your map": "Build a world from your map",
     "Build another like this": "Build another like this",
+    "Build another world like {name}": "Build another world like {name}",
     "Build climate, rivers, settlements, lore, and optional atlas art.": "Build climate, rivers, settlements, lore, and optional atlas art.",
     "Build comparison draft": "Build comparison draft",
     "Build countries, states and counties, or use your world's own titles. Each border stays inside its parent territory.": "Build countries, states and counties, or use your world's own titles. Each border stays inside its parent territory.",

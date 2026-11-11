@@ -111,9 +111,12 @@
         removeListeners.push(() => target.removeEventListener?.(name, handler));
       }
 
-      async function fetchWorldRecipe(worldId) {
+      /* The world's terrain as it stands now (Replicate's exact copy), or
+         the foundation it was built from (another like it: an imported or
+         drawn map again, a generated world's seed-free inputs alone). */
+      async function fetchWorldRecipe(worldId, currentTerrain = true) {
         const response = await request(
-          `/api/worlds/${encodeURIComponent(worldId)}/recipe?embed_terrain=1&terrain=current`);
+          `/api/worlds/${encodeURIComponent(worldId)}/recipe?embed_terrain=1${currentTerrain ? '&terrain=current' : ''}`);
         const data = await response.json();
         if (!response.ok) {
           throw new Error(data.error || 'This world did not save what it was built with.');
@@ -162,7 +165,7 @@
             ? ` ${recipe.notes.length} note${recipe.notes.length === 1 ? '' : 's'} inside say what it cannot carry.`
             : '';
           setStatus(`Exported ${fileName(recipe)}. It holds the seed, preset, settings, World Brief, realm roster, saved terrain and authored features. Saved rivers, settlements, names and lore travel with the world.${notes}`);
-          announce('success', 'World recipe exported', fileName(recipe),
+          announce('completed', 'World recipe exported', fileName(recipe),
             'Anyone with CartoVox can import it in Create to rebuild this world.');
           return recipe;
         } catch (error) {
@@ -255,7 +258,7 @@
             ? ' Confirm the foundation coastline in Advanced settings before generating.'
             : '';
           setStatus(`Loaded ${label}: ${applied.join(', ')}.${terrainNote}`);
-          announce('success', `Loaded ${label}`, applied.join(', '),
+          announce('completed', `Loaded ${label}`, applied.join(', '),
             `${terrainNote.trim() || 'Nothing generates until you ask.'}${
               notes.length ? ` ${notes.join(' ')}` : ''}`);
           return applied;
@@ -268,7 +271,8 @@
         if (!worldId || busy) return null;
         let result;
         try {
-          result = await trackWork(async () => inspect(await fetchWorldRecipe(worldId)), {
+          result = await trackWork(async () => inspect(
+            await fetchWorldRecipe(worldId, options.currentTerrain !== false)), {
             control: options.control, working: options.control ? 'Reading…' : '',
             notice: { title: 'Still reading the world recipe',
                       detail: 'The recipe is being read and checked before it is offered to Create.' } });
@@ -278,11 +282,12 @@
             'The source world and your Create sheet are unchanged.');
           return null;
         }
-        const name = state.activeWorldData?.name || result.summary?.world_name || worldId;
+        // A Library card names its own world; the open world names itself.
+        const name = options.label || state.activeWorldData?.name || result.summary?.world_name || worldId;
         return confirmAndApply(result, {
           includeSeed: options.includeSeed !== false,
           label: name,
-          eyebrow: 'Replicate this world',
+          eyebrow: options.eyebrow || 'Replicate this world',
           confirmLabel: 'Load into Create',
         });
       }

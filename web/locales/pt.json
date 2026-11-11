@@ -1283,6 +1283,7 @@
     "Build a name from two roots in the lexicon below, keep the stress where the tongue puts it, and check it against the sound-alike list of any place it will share a page with.": "Forme um nome a partir de duas raízes do léxico abaixo, mantenha o acento onde a língua o coloca e compare-o com a lista de nomes de som semelhante de qualquer lugar com que vá partilhar uma página.",
     "Build a world from your map": "Gerar um mundo a partir do seu mapa",
     "Build another like this": "Construir outro igual",
+    "Build another world like {name}": "Construir outro mundo como {name}",
     "Build climate, rivers, settlements, lore, and optional atlas art.": "Gere clima, rios, povoações, contexto e, opcionalmente, a arte do atlas.",
     "Build comparison draft": "Gerar rascunho de comparação",
     "Build countries, states and counties, or use your world's own titles. Each border stays inside its parent territory.": "Crie países, estados e condados, ou use os títulos próprios do seu mundo. Cada fronteira fica dentro do seu território superior.",
