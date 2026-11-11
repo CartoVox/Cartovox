@@ -620,3 +620,40 @@ def test_the_scan_sees_cut_text_and_spares_whole_text(atlas_page):
     for whole in ("#probe-whole", "#probe-wraps", "#probe-live", "#probe-hidden-text"):
         assert whole not in found, (whole, found.get(whole))
     page.evaluate("document.getElementById('clip-probe').remove()")
+
+
+@pytest.mark.viewports('laptop', reason='the shortest window the sweep measures, at the largest text')
+def test_delta_v16_surfaces_keep_their_words_at_the_largest_text(atlas_page):
+    """Every surface Delta V16 added or changed, with App settings' text size
+    at its largest (125%), in the 1280 x 720 window: nothing is cut off."""
+    from test_axe_accessibility import V16_SURFACES, _open_v16
+    from test_standalone_scene_flow import navigating
+    page = atlas_page.page
+    page.evaluate("() => atlasAppSettings.set({appearance: {textScale: 1.25}})")
+    assert page.locator("html").get_attribute("data-text-scale") == "1.25"
+    sweep = Sweep(atlas_page, "dark")
+    try:
+        for surface in V16_SURFACES:
+            def steps(surface=surface):
+                _open_v16(atlas_page, surface)
+                sweep.scan(surface)
+            if surface != "scene-room":
+                sweep.visit(surface, steps)
+                continue
+            # Scene Studio is a page of its own: come back to the app after.
+            try:
+                steps()
+            except Exception as error:  # noqa: BLE001 - reported, not swallowed
+                sweep.unreached.append(f"{surface}: {str(error).splitlines()[0][:160]}")
+            with navigating(atlas_page):
+                page.goto(atlas_page.server.url)
+            page.locator("#archive-grid article.world-card").first.wait_for(state="visible")
+    finally:
+        page.evaluate("() => atlasAppSettings.set({appearance: {textScale: 1}})")
+    problems = []
+    if sweep.rows:
+        problems.append(f"{len(sweep.rows)} control(s) show cut-off text at 125%:\n"
+                        + format_rows(sweep.rows))
+    if sweep.unreached:
+        problems.append("Surfaces this journey could not reach:\n  " + "\n  ".join(sweep.unreached))
+    assert not problems, "\n\n".join(problems)

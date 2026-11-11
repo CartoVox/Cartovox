@@ -159,6 +159,10 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-board-card-meta { font-size: var(--text-xs); color: var(--ink-3); }
 /* The campaign's day where the party stands (web/campaign-table.js). */
 .campaign-calendar-line { flex-wrap: wrap; align-items: end; }
+/* A calendar named at length, or text set larger, narrows the picker
+   instead of pushing it past the panel. */
+#app .campaign-calendar-line .campaign-clock-days { flex: 1 1 auto; min-width: 0; max-width: 100%; white-space: normal; }
+#app .campaign-calendar-line .campaign-clock-days select { display: block; width: 100%; max-width: 100%; }
 .campaign-today { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
 .campaign-today:empty { display: none; }
 .campaign-today p { margin: 0; overflow-wrap: anywhere; }

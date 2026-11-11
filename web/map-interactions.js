@@ -791,7 +791,7 @@
           if (!elements.mapMouseCoords) return;
           if (!point) {
             elements.mapMouseCoords.textContent = context.currentMapCanMeasure?.()
-              ? 'Move onto the map · click to add a measurement point'
+              ? 'Click the map to add a measurement point'
               : 'Choose a whole-world map to continue measuring';
             return;
           }
@@ -829,7 +829,7 @@
         context.setMapMeasureHover?.(null);
         if (elements.mapMouseCoords) {
           elements.mapMouseCoords.textContent = context.currentMapCanMeasure?.()
-            ? 'Move onto the map · click to add a measurement point'
+            ? 'Click the map to add a measurement point'
             : 'Choose a whole-world map to continue measuring';
         }
       }
