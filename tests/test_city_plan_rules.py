@@ -227,3 +227,37 @@ out({harbours:made.header.plan.harbours.length,moles:made.header.plan.harbours.f
 """)
     assert result['harbours'] >= 1 and result['moles'] >= 1
     assert 'docks' in result['types']
+
+
+def test_a_ports_waterfront_districts_have_quays_along_the_water():
+    """A port's docks met the sea along their outline, where a district's edge was a lane,
+    so a city of 40,000 on a blank coast had 411 m of quay in its docks. Its docks, its
+    warehouses and its old town are quayed along the water now, with bollards, jetties
+    and boats along them."""
+    result = run("""
+const tiles=await import('./web/cartovox-city-tiles.js');
+const works=await import('./web/cartovox-city-art-works.js');
+const made=await city.generateCity(inputFor(40000,{waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:30}}));
+const view=tiles.loadDocView(made.header,{terrain:{height:made.terrainFiles.height,water:made.terrainFiles.water},chunks:Object.fromEntries(made.chunks)});
+const quays={},waterLanes={},harbour={bollards:0,jetties:0};
+for(const d of made.header.plan.districts){
+ const chunk=doc.decodeChunk(made.chunks.get(d.id)),t=chunk.streets,roles=chunk.enums['streets.role'],[ox,oy]=chunk.origin;
+ for(let i=0;i<t.count;i++)for(let v=t.offsets[i];v+1<t.offsets[i+1];v++){
+  const a=[t.coords[2*v]+ox,t.coords[2*v+1]+oy],b=[t.coords[2*v+2]+ox,t.coords[2*v+3]+oy],l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if(l<1)continue;
+  const role=roles[t.role[i]];
+  if(role==='quay')quays[d.type]=(quays[d.type]||0)+l;
+  // A lane with the sea a few metres beside it is waterfront left without its quay.
+  const n=[-(b[1]-a[1])/l,(b[0]-a[0])/l],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  if(role==='lane'&&[1,-1].some(s=>view.field.isWet([m[0]+s*n[0]*8,m[1]+s*n[1]*8])))waterLanes[d.type]=(waterLanes[d.type]||0)+l;
+ }
+ const h=works.chunkHarbour(chunk,view.field);
+ harbour.bollards+=h.bollards.length/3;harbour.jetties+=h.jetties.length;
+}
+out({quays,waterLanes,harbour});
+""")
+    quays, lanes = result['quays'], result['waterLanes']
+    # Over twice the quay the docks had, and the warehouses and the old town quayed too.
+    assert quays.get('docks', 0) > 800 and quays.get('warehouse', 0) > 150 and quays.get('old-town', 0) > 150, quays
+    assert sum(lanes.get(t, 0) for t in ('docks', 'warehouse', 'old-town')) < 200, lanes
+    assert result['harbour']['bollards'] > 120 and result['harbour']['jetties'] > 25, result['harbour']

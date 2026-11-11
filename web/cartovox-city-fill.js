@@ -814,12 +814,17 @@ function fillBounded(spec){
  const margin=Math.max(14,Math.min(45,.55*Math.sqrt(blockM2)));
  const open=spec.type==='park'||spec.type==='cemetery';
  const lines=[];
- // The outline: along a road it is the road's edge (no street of its own); elsewhere a lane.
+ // The outline: along a road it is the road's edge (no street of its own); along a port's
+ // waterfront a quay (spec.quays, the sides the plan found on water a boat can come to);
+ // elsewhere a lane.
+ const quays=new Set(spec.quays||[]);
  for(let i=0;i<boundary.length;i++){
   const a=boundary[i],b=boundary[(i+1)%boundary.length];
   // Held fixed (`locked_id`), as a locked street is: the graph neither snaps its corners
   // nor drops a short side of it where a street meets it at a shallow angle.
-  lines.push(edges[i]?{pts:[a,b],cls:CLASS.LOCAL,width:1,role:'frontage',boundary:true,locked_id:'outline'}:{pts:[a,b],cls:CLASS.LOCAL,width:4,role:'lane',boundary:true,locked_id:'outline'});
+  lines.push(edges[i]?{pts:[a,b],cls:CLASS.LOCAL,width:1,role:'frontage',boundary:true,locked_id:'outline'}
+   :quays.has(i)?{pts:[a,b],cls:CLASS.TOWN,width:6,role:'quay',boundary:true,locked_id:'outline'}
+    :{pts:[a,b],cls:CLASS.LOCAL,width:4,role:'lane',boundary:true,locked_id:'outline'});
  }
  let inset=null;
  if(!open){

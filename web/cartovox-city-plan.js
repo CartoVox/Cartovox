@@ -352,6 +352,29 @@ export function steepRings(field,box){
  return traceLoops({cols,rows,cell:cellM,origin:field.origin},member,cells).filter(loop=>loopArea(loop)>0).map(roundPoints);
 }
 
+/* The districts of a port whose waterfront is quays: the docks and the warehouses, and
+   the old town, the markets, the works and the civic quarter where they meet the water. */
+const QUAYED=new Set(['docks','warehouse','old-town','market','industry','civic']);
+
+/* The sides of a district's outline (indices into `boundary`) that front water a boat can
+   come to: dry where the side runs, the water within a quay's width beyond it, and beside
+   a shore of B's quay or beach runs (`quayable`, quayCells). The district's fill lays its
+   quay street along them (cartovox-city-fill.js), as along the water inside it. */
+function quayFront(field,grid,quayable,boundary){
+ const out=[];
+ for(let k=0;k<boundary.length;k++){
+  const a=boundary[k],b=boundary[(k+1)%boundary.length],l=Det.hypot(b[0]-a[0],b[1]-a[1]);
+  if(l<2)continue;
+  const m=[(a[0]+b[0])/2,(a[1]+b[1])/2],i=cellOf(grid,m);
+  if(i<0||!quayable[i]||field.isWet(m))continue;
+  // Outward: the side of the outline the district is not on.
+  let n=[(b[1]-a[1])/l,-(b[0]-a[0])/l];
+  if(pointInRing([m[0]+n[0],m[1]+n[1]],boundary))n=[-n[0],-n[1]];
+  if([4,8].some(d=>field.isWet([m[0]+n[0]*d,m[1]+n[1]*d])))out.push(k);
+ }
+ return out;
+}
+
 /* Footprint grid cells beside a shore a boat can come to (B's quay and beach runs), so
    docks follow the quays and not the cliffs or the marsh. */
 function quayCells(field,grid){
@@ -562,7 +585,8 @@ export function planCity(raw){
  // A replan keeps the high roads the city has, re-routing only those the changed edits reach.
  const roads=kept&&Array.isArray(input.state?.roads?.lines)?{lines:input.state.roads.lines,nodes:input.state.roads.nodes,boxes:reground}:null;
  const net=planArterials(grid,foot,{centre:[0,0],satellites,population,eras,recipe,intent,harbour:harbours[0]?.shore??null,links,keep:roads});
- const parts=planDistricts(grid,foot,net,{eras,population,intent,centre:[0,0],satellites,field,recipe,quay:quayCells(field,grid),relief:kept?.relief});
+ const quayable=quayCells(field,grid);
+ const parts=planDistricts(grid,foot,net,{eras,population,intent,centre:[0,0],satellites,field,recipe,quay:quayable,relief:kept?.relief});
  const rawPeople=parts.districts.reduce((sum,d)=>sum+d.raw,0)||1;
  // People per unit of capacity: set when the city is first planned, then kept, so a
  // district redrawn later neither takes people from the others nor gives them any.
@@ -592,6 +616,7 @@ export function planCity(raw){
  });
  const waterBoxes=waterRings.map(ring=>{let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const p of ring){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}return [x0,y0,x1,y1];});
  const specs=parts.districts.map(d=>{
+  const boundary=roundPoints(d.boundary),quays=QUAYED.has(d.type)?quayFront(field,grid,quayable,boundary):[];
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
   for(const p of d.boundary){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
   const near=[];
@@ -603,10 +628,11 @@ export function planCity(raw){
   });
   const water=near.map(w=>w.ring),streams=near.flatMap((w,k)=>w.stream?[k]:[]);
   const g=[field.heightAt([d.centroid[0]+20,d.centroid[1]])-field.heightAt([d.centroid[0]-20,d.centroid[1]]),field.heightAt([d.centroid[0],d.centroid[1]+20])-field.heightAt([d.centroid[0],d.centroid[1]-20])];
-  return {district:d.id,type:d.type,seed:d.seed??districtSeed(citySeed,d.id),recipe,boundary:roundPoints(d.boundary),edges:d.edges,
+  return {district:d.id,type:d.type,seed:d.seed??districtSeed(citySeed,d.id),recipe,boundary,edges:d.edges,
    pattern:d.pattern,density:d.density,ports:d.ports.map(p=>({id:p.id,point:[round2(p.point[0]),round2(p.point[1])],dir:[round2(p.dir[0]*1000)/1000,round2(p.dir[1]*1000)/1000]})),
    people:Math.round(d.raw*scale),era:d.era,centre:[round2(d.centroid[0]),round2(d.centroid[1])],
-   uphill:Det.hypot(g[0],g[1])>.4?round2(Det.atan2(g[1],g[0])):null,water,...(streams.length?{streams}:{}),steep:steepRings(field,[x0-20,y0-20,x1+20,y1+20]),
+   uphill:Det.hypot(g[0],g[1])>.4?round2(Det.atan2(g[1],g[0])):null,water,...(streams.length?{streams}:{}),...(quays.length?{quays}:{}),
+   steep:steepRings(field,[x0-20,y0-20,x1+20,y1+20]),
    plazas:d.plazas,landmarks:d.landmarks,...(d.name?{name:d.name}:{})};
  });
  // A road over ground steeper than a street may climb (a wall's ring road down a cliff,
