@@ -986,6 +986,15 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     named_river = (_river_name(summary, features, lat, lon, math.hypot(north_km, east_km) * .75, start=river.get('reach'))
                    if river else None)
     context['rivers'] = _named_rivers(around, named_river)
+    # What the world's history says of the place (world/city_chronicle.py): the city
+    # builder dates the city's eras by its founding and lists the Chronicle's events in them.
+    if for_city:
+        from .city_chronicle import place_chronicle
+        recorded = (_number(site.get('lon')), _number(site.get('lat')))
+        history = place_chronicle(folder, settlement_id, site['name'],
+                                  recorded if None not in recorded else None, radius_km=radius)
+        if history['founded'] is not None or history['standing_by'] is not None or history['events']:
+            context['chronicle'] = history
     if evidence['elevation'] is not None:recipe['settlement']['elevation']=evidence['elevation']
     if temp is not None:recipe['settlement']['temperature']=temp
     if _snapshot(folder)!=snapshot:raise ValueError('The world metadata changed during sampling. Review it again.')

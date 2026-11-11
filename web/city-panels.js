@@ -335,6 +335,17 @@ export function createPanels(ctx){
   node('city-growth-title').textContent=t('{n} of {count} · {title}',{n:step+1,count:growth.steps.length,title:growth.kind==='phases'?t(s.title):s.title});
   const parts=[t('{standing} of {total} buildings standing, about {people} people.',{standing:number(s.buildings),total:number(growth.total),people:number(s.people)})];
   if(s.walls.length)parts.push(s.walls.length===1?t('1 wall circuit stands.'):t('{count} wall circuits stand.',{count:s.walls.length}));
+  // The years the world's history gives the step, and the history's events in them.
+  if(s.years){
+   const {from,to}=s.years,founded=growth.chronicle?.founded;
+   const span=from!==null&&to!==null?t('From {from} to {to}.',{from:String(from),to:String(to)})
+    :from!==null?t('From {from}.',{from:String(from)}):to!==null?t('Before {to}.',{to:String(to)}):null;
+   const lead=[];
+   if(step===0&&Number.isFinite(founded))lead.push(t('Founded in {year}: the old town stands where it was first settled.',{year:String(founded)}));
+   if(span)lead.push(span);
+   parts.unshift(...lead);
+   if(s.events?.length)parts.push(t('In its history: {events}.',{events:s.events.slice(0,4).map(e=>`${e.year} ${e.title}`).join('; ')}));
+  }
   if(growth.inferred)parts.push(t('Read from the plan: every building’s age is the walk to it from the market. Not simulated.'));
   node('city-growth-note').textContent=parts.join(' ');
   node('city-growth-keep').hidden=last;

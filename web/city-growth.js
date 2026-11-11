@@ -23,12 +23,51 @@ import {FrameLayer,pathOf,svgNode} from './city-layers.js';
 const wallRing=w=>w?.ring||w?.circuit||w?.points||w?.polygon||w?.line||null;
 
 /**
+ * The years of a city's `count` steps of growth, from what the world's history says of
+ * the place (recipe.worldContext.chronicle, world/city_chronicle.py): [{from, to}], a
+ * year or null each, or null when the history gives the city no year at all. A city
+ * founded in year X grows from X to the latest year its history reaches; the first step
+ * lasts longest, as a town's first centuries do (its eras hold ever more people), so
+ * step k begins (k / count)^0.7 of the way along. A place a Living History run found
+ * already standing has an old town older than the run's first year.
+ */
+export function stepYears(chronicle,count){
+ const c=chronicle||{},num=v=>Number.isFinite(v)?v:null;
+ const founded=num(c.founded),standing=num(c.standing_by),present=num(c.present);
+ if(count<1||(founded===null&&standing===null))return null;
+ const along=(a,b,k,n)=>a+Math.round((b-a)*Math.pow(k/n,.7));
+ const from=[];
+ if(founded!==null)for(let k=0;k<count;k++)from.push(present===null?(k?null:founded):along(founded,present,k,count));
+ else{
+  from.push(null);
+  for(let k=1;k<count;k++)from.push(present===null?(k===1?standing:null):along(standing,present,k-1,count-1));
+ }
+ return from.map((year,k)=>({from:year,to:k+1<count?from[k+1]??(k===0&&founded===null?standing:null):present}));
+}
+
+/* The history's events within one step's years (the last step takes the rest). */
+function stepEvents(chronicle,years,k){
+ const events=chronicle?.events||[];
+ if(!years)return [];
+ const {from,to}=years[k],last=k===years.length-1;
+ return events.filter(e=>Number.isFinite(e.year)&&(from===null||e.year>=from)&&(last||to===null||e.year<to));
+}
+
+/**
  * The steps of a city's growth. Returns {kind: 'eras'|'phases', steps: [{id, title,
  * summary?, people, buildings, walls: [wall]}], total (buildings), and, for drawing,
  * `later(k)` → {rings, lines}: what had not been built by step k}.
  */
 export function growthSteps(doc,{cache=new Map()}={}){
  const header=doc.header,plan=header.plan,eras=plan.eras||[];
+ // The years of each step, and the history's events in them, where the world's history
+ // dates the place (stepYears).
+ const chronicle=header.recipe?.worldContext?.chronicle||null;
+ const dated=steps=>{
+  const years=stepYears(chronicle,steps.length);
+  if(!years)return steps;
+  return steps.map((s,k)=>({...s,years:years[k],events:stepEvents(chronicle,years,k)}));
+ };
  const districts=plan.districts.filter(d=>d.type!=='network');
  const total=districts.reduce((n,d)=>n+(d.counts?.buildings||0),0);
  const walls=(plan.walls||[]).filter(w=>wallRing(w));
@@ -43,7 +82,7 @@ export function growthSteps(doc,{cache=new Map()}={}){
   });
   const later=k=>({rings:districts.filter(d=>eraOf(d)>k&&Array.isArray(d.boundary)).map(d=>d.boundary),
    lines:walls.filter(w=>(index.get(w.era)??0)>k).map(wallRing)});
-  return {kind:'eras',steps,total,later};
+  return {kind:'eras',steps:dated(steps),total,later,chronicle};
  }
  // A town planned whole: its plan read as it grew, phase by phase.
  const [x,y,w,h]=header.frame.extent;
@@ -93,7 +132,7 @@ export function growthSteps(doc,{cache=new Map()}={}){
   if(phase<4)for(const w of walls)out.lines.push(wallRing(w));
   return out;
  };
- return {kind:'phases',steps,total:read.total,later,inferred:true};
+ return {kind:'phases',steps:dated(steps),total:read.total,later,inferred:true,chronicle};
 }
 
 /**
