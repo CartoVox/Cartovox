@@ -546,6 +546,11 @@ This note grows as the work lands.
   language.
 - The note under a chosen candidate's preview says "Structural preview" once
   instead of twice.
+- Reloading the app partway through Create no longer changes the world it
+  will build. The land shape you picked, or that applying the description's
+  suggestions chose, used to go back to Balanced on a reload while the
+  candidate on screen stayed an archipelago, so Build made a different
+  world.
 
 ## Imported and drawn worlds
 
