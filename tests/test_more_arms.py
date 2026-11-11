@@ -116,3 +116,33 @@ def test_town_and_character_dossiers_carry_their_arms(tmp_path):
     assert figures[0]["path"] == "arms/places/C1.svg" and figures[0]["insert_path"] == "arms/places/C1.png"
     blazon, figures = arms(build_gazetteer_entry(str(world), "characters:Aldric Vane"))
     assert blazon and figures[0]["path"] == "arms/houses/vane.svg"
+
+
+def test_an_authors_town_arms_follow_the_town_through_a_rebuild(tmp_path):
+    """Arms keyed by a settlement id go with the town when the rebuild
+    renumbers it; a town the rebuild did not find gives its arms to the
+    released review, and a province's arms are left as they are."""
+    from tests.test_name_continuity import _sites
+    from world.name_continuity import carry_author_data, write_released
+    from world.name_reconciliation import released_entries
+    one = {"shape": "heater", "field": {"division": "plain", "tinctures": ["azure"]}}
+    two = {"shape": "heater", "field": {"division": "plain", "tinctures": ["gules"]}}
+    lost = {"shape": "heater", "field": {"division": "plain", "tinctures": ["vert"]}}
+    province = {"shape": "heater", "field": {"division": "plain", "tinctures": ["or"]}}
+    path = tmp_path / "lore_overrides.json"
+    path.write_text(json.dumps({"arms": {"houses": {"vane": one},
+                                         "places": {"t1": one, "t2": two, "t3": lost, "prov_4": province}}}))
+    before = _sites(cities=["C1", "t1", "t2", "t3"])
+    # t1 is now what t2 was, and t2 what t1 was; t3 is gone.
+    report = carry_author_data(str(tmp_path), {"cities": {"C1": "C1", "t1": "t2", "t2": "t1"}}, before)
+    arms = json.loads(path.read_text())["arms"]
+    assert arms["places"] == {"t1": two, "t2": one, "prov_4": province}
+    assert arms["houses"] == {"vane": one}
+    released = [row for row in report["released_entries"] if row["section"] == "arms.places"]
+    assert [(row["feature_id"], row["entry"]) for row in released] == [("t3", lost)]
+    write_released(str(tmp_path), report, {"cities": {"t1": "New One", "t2": "New Two"}})
+    assert released_entries(str(tmp_path))[0]["held_by"] is None
+    # Given to another town, the review reads them as given back.
+    arms["places"]["t5"] = lost
+    path.write_text(json.dumps({"arms": arms}))
+    assert released_entries(str(tmp_path))[0]["held_by"] == "t5"

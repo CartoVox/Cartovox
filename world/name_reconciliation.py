@@ -185,6 +185,16 @@ def released_names(directory):
     return out
 
 
+#: Released canon filed one level down in the overrides: a town's market
+#: specialty and the author's arms for a town.
+NESTED_SECTIONS = ('markets.town_specialties', 'arms.places')
+
+
+def _nested(overrides, section):
+    outer, inner = section.split('.', 1)
+    return (overrides.get(outer) or {}).get(inner)
+
+
 def released_entries(directory):
     """What a re-simulation took off a place it did not find, besides names.
 
@@ -207,9 +217,9 @@ def released_entries(directory):
         if not section or not source: continue
         entry = row.get('entry') if isinstance(row.get('entry'), dict) else None
         held_by = None
-        if entry is not None and (section in sections or section == 'markets.town_specialties'):
-            candidates = ((overrides.get('markets') or {}).get('town_specialties')
-                          if section == 'markets.town_specialties' else overrides.get(section))
+        if entry is not None and (section in sections or section in NESTED_SECTIONS):
+            candidates = (_nested(overrides, section) if section in NESTED_SECTIONS
+                          else overrides.get(section))
             for key, current in (candidates if isinstance(candidates, dict) else {}).items():
                 if current == entry:
                     held_by = str(key).removeprefix(f'{bucket}:'); break

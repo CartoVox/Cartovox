@@ -1077,7 +1077,9 @@ function releasedEntriesSection(world, actionTargets) {
 <p>This ${escapeHtml(kind)} was not found when the world was rebuilt. ${escapeHtml(what)}</p>
 </article>`;
     }
-    const summary = `${(row.fields || []).join(', ')}${row.words ? ` · ${Formatting.number(row.words)} words` : ''}`;
+    // Arms are a design, not words: say what they are.
+    const summary = row.section === 'arms.places' ? 'a coat of arms'
+      : `${(row.fields || []).join(', ')}${row.words ? ` · ${Formatting.number(row.words)} words` : ''}`;
     if (row.held_by) {
       return `<article class="name-record released-name">
 <span class="eyebrow">released notes · from ${escapeHtml(from)}</span>
@@ -1234,6 +1236,11 @@ async function restoreReleasedEntry(index) {
           }
           towns[place] = {...row.entry};
           return {...overrides, markets: {...markets, town_specialties: towns}};
+        }
+        if (row.section === 'arms.places') {
+          // A town's arms are filed under its settlement id, whole.
+          const arms = { ...(overrides.arms || {}) };
+          return {...overrides, arms: {...arms, places: {...(arms.places || {}), [place]: {...row.entry}}}};
         }
         const section = { ...(overrides[row.section] || {}) };
         section[key] = { ...(section[key] || {}), ...row.entry };

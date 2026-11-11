@@ -819,6 +819,23 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
                     released_entry("markets.town_specialties", "cities", ident, entry=entry)
                     changed = True
             market_choices["town_specialties"] = {**kept, **moving}
+        # The author's arms for a town are keyed by its settlement id; a
+        # province's id is no settlement's, so it is left as it is.
+        arms = overrides.get("arms")
+        if isinstance(arms, dict) and isinstance(arms.get("places"), dict):
+            kept, moving = {}, {}
+            for ident, spec in arms["places"].items():
+                fate, new = fates.of("cities", ident)
+                if fate == "keep":
+                    kept[ident] = spec
+                elif fate == "move":
+                    moving[new] = spec
+                    moved("cities", ident, new)
+                    changed = True
+                else:
+                    released_entry("arms.places", "cities", ident, entry=spec)
+                    changed = True
+            arms["places"] = {**kept, **moving}
         if changed:
             write("lore_overrides.json", overrides)
 
