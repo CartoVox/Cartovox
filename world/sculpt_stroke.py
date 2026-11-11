@@ -41,12 +41,17 @@ import numpy as np
 STROKE_TOOLS = (
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
     "land", "sea", "terrace", "cliff", "forest", "clearing", "canyon", "mesa",
-    "crater", "weather",
+    "crater", "weather", "erode",
 )
 #: Weather wears crests down to the smoothed ground at full strength and
 #: fills hollows toward it at this share: material comes off the heights
 #: faster than it settles in the low ground, as a slope's weathering takes it.
 WEATHER_FILL = 0.35
+#: Erode runs the world's own erosion (world/hydrology.erosion_increment,
+#: routed by world/erosion_flow.erosion_routing) this many passes over the
+#: whole planet, so the rivers that reach the brush bring their catchment
+#: with them, and keeps the change only under the brush.
+ERODE_PASSES = 4
 #: The tools that paint where trees grow rather than where the ground is.
 #: They ride the stroke machinery (validation, the pending list, undo, the
 #: rebuild) but never move a cell; their weights become a multiplier on
@@ -577,6 +582,29 @@ def smooth_length_km(grid, radius_km: float) -> float:
     return min(radius_km * SMOOTH_LENGTH_SHARE, cell_km * max(1, grid.h // 4))
 
 
+def eroded_ground(grid, elevation: np.ndarray) -> np.ndarray:
+    """``elevation`` after ``ERODE_PASSES`` passes of the world's erosion.
+
+    The same kernel a build wears its ground with: stream-power incision
+    down the drainage the ground routes, hillslope diffusion and the
+    floodplains' build-up, at the default rates, routed down the steepest
+    descent (a brush has no seed to wander by). Land is the sea basins'
+    land, as a rebuild reads the sculpted ground; the sea is left alone.
+    """
+    from .config import CONFIG
+    from .erosion_flow import erosion_routing
+    from .hydrology import erosion_increment
+    from .sea_basins import land_mask
+    from .terrain_metrics import maximum_descent
+    worn = np.asarray(elevation, dtype=np.float64).copy()
+    land = land_mask(grid, worn)
+    for _ in range(ERODE_PASSES):
+        drainage, _receiver = erosion_routing(grid, worn, land)
+        worn = erosion_increment(grid, worn, land, drainage,
+                                 maximum_descent(grid, worn), CONFIG)["elevation"]
+    return worn
+
+
 def terrace(height: np.ndarray, step_m: float) -> np.ndarray:
     """Flat treads with short risers: the classic terrace curve."""
     level = height / step_m
@@ -632,6 +660,10 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
         soft = soft[first:last + 1][selected]
         share = 1.0 if tool == "smooth" else np.where(soft < h, 1.0, WEATHER_FILL)
         new = h + (soft - h) * w * strength * share
+    elif tool == "erode":
+        # Water's work on the whole planet, kept under the brush only.
+        worn = eroded_ground(grid, out)[first:last + 1][selected]
+        new = h + (worn - h) * w * strength
     elif tool == "flatten":
         new = h + (params["target_m"] - h) * w * strength
     elif tool == "coast":

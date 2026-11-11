@@ -278,6 +278,7 @@ SERVICE_OWNER_RULES = (
     ("/feature-civilization", "world.feature_civilization"),
     ("/feature-selection", "world.feature_selection"),
     ("/sculpt-preview", "world.sculpt_preview"),
+    ("/sculpt-measure", "world.sculpt_preview"),
     ("/sculpt-quick-look", "world.quick_look"),
     ("/sculpt-field", "world.sculpt_preview"),
     ("/sculpt-review", "world.sculpt_review"),
@@ -454,7 +455,7 @@ READ_COMPUTE_SUFFIXES = (
     "/feature-keep-operation",
     "/nation-brief/check", "/nation-operation", "/nations/preview", "/river-line-check",
     "/render-studio/editable-terrain",
-    "/render-studio/plan", "/sculpt-preview", "/sculpt-quick-look",
+    "/render-studio/plan", "/sculpt-preview", "/sculpt-measure", "/sculpt-quick-look",
     "/sculpt-review", "/continent-sculpt", "/region-sculpt",
     "/tester-report/preview", "/travel/route", "/weather-year/route",
 )

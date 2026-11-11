@@ -168,6 +168,16 @@
       intensityLabel: 'Relief',
       defaults: { intensity: 250 },
     },
+    // The world's own hydraulic erosion, kept under the brush
+    // (world/sculpt_stroke.eroded_ground). Measured by the server once the
+    // stroke is down: the live layer shows exactly what it answers.
+    erode: {
+      name: 'Erode', kind: 'paint', stroke: 'erode', measured: true,
+      controls: ['radius', 'strength', 'hardness', 'pressure'],
+      description: 'Lets the world\'s rivers and rain wear the ground under the brush: the same erosion a build runs, with water gathered from the whole catchment above, so valleys deepen where rivers run and slopes soften into them. Only the ground you paint changes.',
+      instruction: 'Drag over the ground to wear. The change appears a moment after you lift the brush, once the water has been run; lower strength for a lighter wear.',
+      defaults: { strength: 1 },
+    },
     weather: {
       name: 'Weather', kind: 'paint', stroke: 'weather',
       controls: ['radius', 'strength', ...PAINT_CONTROLS.slice(1)],

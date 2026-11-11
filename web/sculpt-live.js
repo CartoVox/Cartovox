@@ -302,7 +302,10 @@
     /* ----- the pending batch ------------------------------------------ */
 
     static opKey(op) {
-      return op?.id ? `${op.id}:${op.enabled === false ? 0 : 1}` : JSON.stringify(op);
+      // A measured stroke (an Erode, sculpt-engine applyMeasured) is a new
+      // edit to the field each time the server measures it again.
+      const measured = op?.measured?.pending_digest ? `:${op.measured.pending_digest}` : '';
+      return op?.id ? `${op.id}:${op.enabled === false ? 0 : 1}${measured}` : JSON.stringify(op);
     }
 
     /** Make the live field describe exactly this list of pending edits.

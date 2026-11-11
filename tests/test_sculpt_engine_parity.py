@@ -734,3 +734,29 @@ def test_a_kept_area_on_a_moved_island_goes_with_it_in_both_engines(scope):
     from world.terrain_protection import sculpt_protection_mask
     # The old site is let go: it sank with the rest of the island's ground.
     assert moved[sculpt_protection_mask(grid, kept)].max() <= 0.0
+
+
+def test_an_erode_stroke_is_the_change_the_server_measured_in_both_engines():
+    """Erode routes the whole planet's water, which the browser does not
+    run: the server measures the stroke after the edits before it
+    (sculpt_preview.stroke_change) and the browser adds that change in the
+    stroke's place. The field then matches the rebuild's, edits after it
+    included."""
+    from world.sculpt_preview import stroke_change
+    grid, elevation = _world()
+    before = [dict(STROKE, tool="raise", id="edit_a")]
+    erode = {"mode": "stroke", "tool": "erode", "id": "edit_b", "radius_km": 500,
+             "hardness": 0.4, "strength": 1.0,
+             "path": [{"lat": 14, "lon": -30}, {"lat": 14, "lon": 10}]}
+    after = [dict(STROKE, tool="smooth", id="edit_c")]
+    measured = stroke_change(grid, elevation, before + [erode])
+    assert measured["cells"] and min(measured["delta_m"]) < -1.0
+    operations = before + [dict(erode, measured=measured)] + after
+    expected = _python(grid, elevation, before + [erode] + after)
+    actual = _browser(grid, elevation, operations)
+    assert float(np.abs(expected - actual).max()) < TOLERANCE_M
+    # Unmeasured, the browser moves nothing for it; nor for another grid's.
+    alone = _browser(grid, elevation, [erode])
+    assert float(np.abs(alone - elevation).max()) == 0.0
+    elsewhere = dict(erode, measured=dict(measured, grid=[grid.h * 2, grid.w * 2]))
+    assert float(np.abs(_browser(grid, elevation, [elsewhere]) - elevation).max()) == 0.0

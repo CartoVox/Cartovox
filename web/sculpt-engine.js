@@ -437,8 +437,14 @@
   const STROKE_TOOLS = Object.freeze([
     'raise', 'lower', 'smooth', 'flatten', 'noise', 'mountains', 'coast',
     'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing', 'canyon', 'mesa', 'weather',
-    'crater',
+    'crater', 'erode',
   ]);
+  /* Erode routes the whole planet's water (world/sculpt_stroke.eroded_ground),
+     which the browser does not run under the pointer: the server measures
+     the stroke once it is down (world/sculpt_preview.measure_stroke) and the
+     record carries that change, cell for cell, as `measured`. Until then it
+     moves nothing here. */
+  const MEASURED_TOOLS = Object.freeze(['erode']);
   /* Forest and clearing paint the biomes (world/sculpt_stroke.py,
      woodland_from_strokes), never the ground: the live terrain is untouched
      and the trees show in Quick look and after Apply. */
@@ -671,6 +677,8 @@
   function strokeCell(grid, params, base, weight, index, soft, noise, freq, offset) {
     if (weight <= 0) return NaN;
     if (WOODLAND_TOOLS.includes(params.tool)) return NaN;
+    // Measured once the stroke is down (applyMeasured), never cell by cell.
+    if (MEASURED_TOOLS.includes(params.tool)) return NaN;
     if (params.affect === 'land' && !(base > 0)) return NaN;
     if (params.affect === 'sea' && !(base <= 0)) return NaN;
     const { tool, strength } = params;
@@ -891,7 +899,30 @@
     return { lat: grid.latDeg[row], lon: grid.lonDeg[best % grid.w], height: field[best] };
   }
 
+  /* A measured stroke's change, in its place in the list: exactly what the
+     rebuild applies there, when the edits before it are the ones it was
+     measured after (the editor measures again when they change). */
+  function applyMeasured(grid, out, op) {
+    const measured = op?.measured || {};
+    const shape = Array.isArray(measured.grid) ? measured.grid.map(Number) : [];
+    if (shape[0] !== grid.h || shape[1] !== grid.w) return null;
+    const cells = measured.cells || [];
+    const change = measured.delta_m || [];
+    let r0 = Infinity;
+    let r1 = -Infinity;
+    for (let k = 0; k < cells.length; k += 1) {
+      const i = Number(cells[k]);
+      if (!(i >= 0 && i < grid.size)) continue;
+      out[i] += Number(change[k]) || 0;
+      const row = Math.floor(i / grid.w);
+      if (row < r0) r0 = row;
+      if (row > r1) r1 = row;
+    }
+    return Number.isFinite(r0) ? [r0, r1] : null;
+  }
+
   function applyStroke(grid, out, op) {
+    if (MEASURED_TOOLS.includes(op?.tool)) return applyMeasured(grid, out, op);
     const params = strokeParams(op);
     if (!params.nodes.length) return null;
     const weights = new Float64Array(grid.size);
@@ -2628,6 +2659,7 @@
     strokeCell,
     applyStroke,
     isWoodlandStroke,
+    MEASURED_TOOLS,
     woodlandFactor,
     applyWoodland,
     woodlandField,

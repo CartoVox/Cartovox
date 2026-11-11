@@ -75,8 +75,11 @@ from .sculpt_stroke import (KEEP_COAST_MARGIN_M, MIN_PRESSURE_SIZE, MIN_RADIUS_K
 #: The mode of a record made on a continent map.
 FOLD_MODE = "fold"
 #: The painted tools that move the ground; forests and clearings paint the
-#: world's biomes and are kept as the world's own strokes.
-TOOLS = tuple(tool for tool in STROKE_TOOLS if tool not in WOODLAND_TOOLS)
+#: world's biomes and are kept as the world's own strokes. Erode routes the
+#: whole planet's water (sculpt_stroke.eroded_ground), which a continent's
+#: own cells do not hold, so it is painted on the World map.
+TOOLS = tuple(tool for tool in STROKE_TOOLS
+              if tool not in WOODLAND_TOOLS and tool != "erode")
 #: The strokes whose new land out at sea stands, as a moved island does.
 LAND_MAKING_TOOLS = ("raise", "mountains", "land", "cliff")
 #: The maps an edit can be made on besides the world: a continent's, and a

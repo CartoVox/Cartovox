@@ -1104,6 +1104,29 @@ def post_sculpt_quick_look(world_id: str, world_dir: str, body: Body,
         }, 422)
 
 
+def post_sculpt_measure(world_id: str, world_dir: str, body: Body,
+                        _context: Context) -> JsonResponse:
+    """The change one pending Erode stroke makes, for the live Sculptor
+    (world.sculpt_preview.measure_stroke). Writes nothing."""
+    allowed = {"active_revision", "elevation_nudges", "id"}
+    if any(key not in allowed for key in body):
+        return JsonResponse({"error": "A measure takes the pending edits and the id of one"}, 400)
+    try:
+        from world.sculpt_preview import measure_stroke
+        return JsonResponse(measure_stroke(
+            world_dir, body.get("elevation_nudges", []), body.get("id"),
+            expected_revision=body.get("active_revision")))
+    except RuntimeError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": error_text(exc)}, 400)
+    except (EOFError, OSError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": "The saved terrain could not be read to measure the stroke.",
+                             "detail": str(exc)}, 422)
+
+
 def post_sculpt_preview(world_id: str, world_dir: str, body: Body,
                         _context: Context) -> JsonResponse:
     # A body that carries the edits under some other name previewed nothing
@@ -1336,6 +1359,8 @@ WORLD_ACTION_ROUTES = (
                  post_sculpt_review),
     _world_route("/api/worlds/{world_id}/sculpt-preview", "sculpt-preview",
                  post_sculpt_preview),
+    _world_route("/api/worlds/{world_id}/sculpt-measure", "sculpt-measure",
+                 post_sculpt_measure),
     _world_route("/api/worlds/{world_id}/sculpt-quick-look", "sculpt-quick-look",
                  post_sculpt_quick_look),
     _world_route("/api/worlds/{world_id}/continent-sculpt", "continent-sculpt",

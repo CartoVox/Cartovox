@@ -184,6 +184,8 @@ class MapEditor {
     this.changes = null;
     this.liveView = 'terrain';
     this.regionTerrain = new Map();
+    // Erode strokes' changes as the server measured them (measureStroke).
+    this.strokeMeasures = new Map();
     /* Realms traced with the Realm tool: saved on the world's realm roster,
        founded by a rebuild that starts at the peoples. */
     this.drawnRealms = [];
@@ -4938,13 +4940,73 @@ class MapEditor {
   /** Pending brushes, then the ground edits described regions make -- the
       order the rebuild applies them in. */
   liveOperations() {
-    const operations = [...(this.pendingEdits.elevation_nudges || [])];
+    const rows = this.pendingEdits.elevation_nudges || [];
+    const operations = rows.map((op, index) => this.withMeasure(op, index, rows));
     for (const described of this.pendingEdits.region_briefs || []) {
       if (described.enabled === false) continue;
       const terrain = this.regionTerrain.get(described.id);
       if (terrain?.length) operations.push(...terrain);
     }
     return operations;
+  }
+
+  /* ----- measured strokes (Erode) --------------------------------------
+
+     Erode runs the world's own erosion over the whole planet
+     (world/sculpt_stroke.eroded_ground), which the browser does not. The
+     server measures each Erode stroke after the pending edits before it
+     (POST /sculpt-measure) and the live layer adds that change in the
+     stroke's place, so what shows is what the rebuild applies there. An
+     edit added, undone or changed before it measures it again. */
+
+  isMeasuredStroke(op) {
+    return op?.mode === 'stroke' && (window.AtlasSculptEngine?.MEASURED_TOOLS || []).includes(op.tool)
+      && op.enabled !== false;
+  }
+
+  withMeasure(op, index, rows) {
+    if (!this.isMeasuredStroke(op) || !op.id) return op;
+    const key = `${this.currentRevision()}:${window.AtlasSculptPreview?.pendingDigest?.(
+      rows.slice(0, index + 1).filter(row => row.enabled !== false)) || index}`;
+    const held = this.strokeMeasures.get(op.id);
+    if (held?.key === key) return held.measured ? { ...op, measured: held.measured } : op;
+    if (held?.asking !== key) this.measureStroke(op.id, key);
+    return op;
+  }
+
+  async measureStroke(id, key) {
+    const worldId = this.currentWorldId;
+    if (!worldId) return;
+    this.strokeMeasures.set(id, { ...(this.strokeMeasures.get(id) || {}), asking: key });
+    const lifecycle = this._lifecycleEpoch;
+    const rows = this.pendingEdits.elevation_nudges || [];
+    const upTo = rows.findIndex(row => row.id === id);
+    if (upTo < 0) return;
+    this.flashFeedback(editorText('Running the water over the stroke…'));
+    try {
+      const response = await this.request(
+        `/api/worlds/${encodeURIComponent(worldId)}/sculpt-measure`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ active_revision: this.currentRevision(), id,
+            elevation_nudges: rows.slice(0, upTo + 1).filter(row => row.enabled !== false) }),
+        });
+      if (!this.isCurrent(lifecycle)) return;
+      const body = await response.json();
+      if (!this.isCurrent(lifecycle) || this.strokeMeasures.get(id)?.asking !== key) return;
+      if (!response.ok) throw new Error(body.error || editorText('the stroke could not be measured'));
+      this.strokeMeasures.set(id, { key, measured: { grid: body.grid, cells: body.cells,
+        delta_m: body.delta_m, pending_digest: key } });
+      this.syncLive();
+      this.renderPreviewOverlays();
+      const lowered = (body.delta_m || []).reduce((most, value) => Math.min(most, value), 0);
+      this.flashFeedback(editorText('Erode · the water wore up to {depth} off {count} cells', {
+        depth: editorDisplayUnit('length-m', -lowered, 0), count: (body.cells || []).length }));
+    } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
+      this.strokeMeasures.set(id, { key, measured: null });
+      this.flashProblem(editorText('Could not run the water over the stroke: {error}', {
+        error: error.message }));
+    }
   }
 
   syncLive() {
@@ -5396,6 +5458,7 @@ class MapEditor {
     if (this.gesture) this.endGesture();
     this.live?.unload();
     this.regionTerrain.clear();
+    this.strokeMeasures.clear();
     this.currentWorldId = worldId || null;
     this.drawnRealms = [];
     this.realmAwaitingCapital = null;
@@ -7929,7 +7992,7 @@ class MapEditor {
 
   strokeToolName(stroke) {
     return ({
-      raise: 'Raise', lower: 'Lower', smooth: 'Smooth', weather: 'Weather', flatten: 'Flatten',
+      raise: 'Raise', lower: 'Lower', smooth: 'Smooth', weather: 'Weather', erode: 'Erode', flatten: 'Flatten',
       noise: 'Roughen', mountains: 'Mountains', coast: 'Coast',
       land: 'Paint land', sea: 'Paint sea', terrace: 'Terrace',
       cliff: 'Cliff', canyon: 'Canyon', mesa: 'Mesa',
@@ -11068,6 +11131,7 @@ class MapEditor {
             // starts from the new revision, not from the field it replaced.
             window.mapEditor.live?.unload();
             window.mapEditor.regionTerrain.clear();
+            window.mapEditor.strokeMeasures.clear();
             window.mapEditor.updateEditsBadge();
             window.mapEditor.loadAppliedEdits();
           }

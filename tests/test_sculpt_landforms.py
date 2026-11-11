@@ -62,3 +62,36 @@ def test_weather_wears_crests_more_than_it_fills_hollows():
     assert weather[ridge].min() < -100 and weather[trench].max() > 10
     assert abs(weather[ridge].sum()) > 2 * weather[trench].sum()
     assert weather.sum() < 0.5 * smooth.sum() - 1000
+
+
+def _mountain_world():
+    """A continent with a range down its middle and the sea round it."""
+    grid = Grid(180, 90, 6371)
+    lat, lon = grid.lat2d, grid.lon2d
+    land = (np.abs(lat) < 0.7) & (np.abs(lon) < 1.2)
+    ridge = 2600.0 * np.exp(-((lon / 0.25) ** 2)) * np.cos(lat * 4) ** 2
+    before = np.where(land, 300.0 + ridge + 200.0 * np.cos(lat * 9), -3000.0)
+    return grid, before
+
+
+def test_erode_wears_the_ground_under_the_brush_with_the_worlds_erosion():
+    """Erode is the build's own erosion (hydrology.erosion_increment) kept
+    under the brush: valleys cut into the range it is painted over, nothing
+    beyond the brush or in the sea moves, and land stays land."""
+    from world.sculpt_stroke import eroded_ground, stroke_mask
+    grid, before = _mountain_world()
+    operation = dict(mode="stroke", tool="erode", radius_km=600, hardness=.5, strength=1,
+                     path=[{"lat": -10, "lon": 0}, {"lat": 10, "lon": 0}])
+    after = before.copy()
+    apply_stroke(grid, after, operation)
+    change = after - before
+    reach = stroke_mask(grid, operation)
+    assert np.all(change[~reach] == 0)
+    assert np.all(change[before <= 0] == 0)
+    assert np.all(after[before > 0] > 0)
+    # The water took more off the range than it laid down.
+    assert change[reach].min() < -10 and change[reach].sum() < 0
+    # Under the brush's flat middle it is exactly the world's erosion.
+    worn = eroded_ground(grid, before)
+    centre = (np.abs(grid.lat2d) < np.radians(2)) & (np.abs(grid.lon2d) < np.radians(2))
+    np.testing.assert_allclose(after[centre], worn[centre])

@@ -210,6 +210,7 @@
     "data:button:data-tool=cliff": "button",
     "data:button:data-tool=coast": "button",
     "data:button:data-tool=crater": "button",
+    "data:button:data-tool=erode": "button",
     "data:button:data-tool=flatten": "button",
     "data:button:data-tool=forest": "button",
     "data:button:data-tool=land": "button",

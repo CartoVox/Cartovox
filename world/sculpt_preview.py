@@ -194,6 +194,60 @@ def calculate_delta(
     return grid, elevation, np.asarray(sculpted - elevation, dtype=np.float64)
 
 
+#: Painted tools the browser's live engine cannot run under the pointer:
+#: Erode routes the whole planet's water (world/sculpt_stroke.eroded_ground).
+#: The live layer shows what :func:`measure_stroke` answers instead.
+MEASURED_TOOLS = ("erode",)
+
+
+def stroke_change(grid: Grid, elevation: np.ndarray,
+                  operations: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """What the last of ``operations`` changes, after the ones before it,
+    on ``elevation``: ``{"grid": [h, w], "cells": [...], "delta_m": [...]}``,
+    row-major cells and metres. The live engine adds these to its field in
+    the edit's place in the list, which is what the rebuild applies there."""
+    before = apply_elevation_nudges(grid, elevation, list(operations[:-1]))
+    after = apply_elevation_nudges(grid, elevation, list(operations))
+    change = (after - before).ravel()
+    cells = np.flatnonzero(change != 0.0)
+    return {"grid": [int(grid.h), int(grid.w)], "cells": cells.tolist(),
+            "delta_m": change[cells].tolist()}
+
+
+def measure_stroke(world_dir: str, operations: Any, operation_id: Any, *,
+                   expected_revision: str | None = None) -> Dict[str, Any]:
+    """The change one pending painted stroke makes on the saved world, after
+    the pending edits before it, for the live layer (``MEASURED_TOOLS``)."""
+    edits = _validated_operations(operations)
+    index = next((k for k, op in enumerate(edits)
+                  if str(op.get("id") or "") == str(operation_id or "")), None)
+    if index is None:
+        raise ValueError("The edit to measure is not in the pending list")
+    target = edits[index]
+    if target.get("mode") != "stroke" or target.get("tool") not in MEASURED_TOOLS:
+        raise ValueError("Only an Erode stroke is measured on the server")
+    manifest = load_manifest(world_dir) or {}
+    revision = str(manifest.get("active_revision") or "legacy")
+    if expected_revision and str(expected_revision) != revision:
+        raise RuntimeError(
+            f"The active revision changed from {expected_revision} to {revision}")
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError("This world has no saved numerical terrain to sculpt")
+    with np.load(data_path, allow_pickle=False) as saved:
+        elevation = np.asarray(saved["elevation"], dtype=np.float64).copy()
+    grid = Grid(elevation.shape[1], elevation.shape[0],
+                _world_radius_km(world_dir, manifest))
+    # The browser's field holds float32 elevations (field_payload); the change
+    # is measured from the same numbers so its sum is the live field's.
+    elevation = elevation.astype(np.float32).astype(np.float64)
+    overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    answer = stroke_change(grid, elevation, _saved_holds(overrides) + edits[:index + 1])
+    answer.update({"id": str(operation_id), "active_revision": revision,
+                   "pending_digest": pending_digest(edits[:index + 1])})
+    return answer
+
+
 def _summary(grid: Grid, elevation: np.ndarray, delta: np.ndarray) -> Dict[str, Any]:
     affected = np.abs(delta) > CHANGE_EPSILON_M
     raised = delta > CHANGE_EPSILON_M
