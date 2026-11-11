@@ -417,6 +417,42 @@ This note grows as the work lands.
   armies, markets and relations) say what they are waiting for, such as
   "Change the provinces above first", or that what is shown is already the
   world's own.
+- A chapter that opens with its own title as a heading now shows that title
+  once in Read book, Print/PDF and every export, instead of twice.
+- The Plan tab now takes a whole-book word target and a finish date, and
+  says how many words a day are still needed to finish on time. Under it, a
+  thirty-day bar chart shows what you wrote each day and which days met your
+  daily goal.
+- Book → Outline is now a planning board: write each chapter's synopsis and
+  each scene's summary straight on its card, and it saves when you click
+  away.
+- Style has a new Openings and breaks group: open each chapter with a drop
+  cap, small capitals or both, and print scene breaks as stars, an asterism,
+  a fleuron, three dots or a blank line, in Read book, Print/PDF, Word, web
+  page and EPUB.
+- Style has a new Front and back matter group: a copyright page, dedication,
+  contents page, acknowledgements and About the author print around the
+  chapters in Read book, Print/PDF, Word, web page, EPUB and Markdown. Every
+  EPUB now opens on a title page.
+- An EPUB now carries the book's cover picture, so e-readers show it on the
+  shelf and the book opens on it.
+- Each chapter's status (outline, draft, revising, done) now shows as a
+  coloured dot in the chapter list and the Outline, and the book's word
+  count there counts towards the book target.
+- Book → Outline has a new Timeline view: the scenes in story time, a band
+  per year ordered by day and hour, each card saying which chapter tells it.
+  A scene told after one that happens later is marked Told later.
+- The word count under the page now also shows how many words are selected.
+- Ctrl/Cmd+Alt+Down and Up step to the next or previous scene while writing,
+  moving on to the next or previous chapter at the ends.
+- Insights no longer wraps a line of dialogue in a second pair of quotation
+  marks when it shows the longest sentence.
+- The Draft tab has an Ideas inbox for lines, scenes and names to use one
+  day: edit them in place, insert one at the cursor, or turn one into a new
+  chapter. Ideas never appear in exports.
+- Book → Outline can start a plan from a story structure (three acts, the
+  hero's journey, fifteen beats or four-part kishōtenketsu): each beat
+  becomes an empty outline chapter with a note on what it asks of the story.
 
 ## Campaigns and the tabletop
 
