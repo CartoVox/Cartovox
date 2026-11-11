@@ -717,6 +717,9 @@ STATIC_MAP_VIEWS = (
         "id": "aridity", "group": "climate", "title": "Aridity",
         "filename": "09_aridity.png", "inspectable": True, "framed": True,
         "description": "Precipitation relative to the Köppen dryness threshold; values below one are dry.",
+        "tasks": {
+            "climate": "Where the land is dry enough for desert or steppe",
+        },
     },
     {
         "id": "koppen", "group": "climate",
@@ -839,9 +842,6 @@ STATIC_MAP_VIEWS = (
         "title": "Moisture provenance",
         "filename": "__dynamic_moisture_provenance.png", "inspectable": True,
         "description": "Where each cell's annual rain comes from: the ocean-evaporated share, the share recycled from land evapotranspiration, and the unresolved share that no tracer explains. Worlds saved before moisture provenance need one re-simulation.",
-        "tasks": {
-            "climate": "Whether the rain comes from the sea or from the land upwind",
-        },
     },
     {
         "id": "stream_order", "group": "water_air",
