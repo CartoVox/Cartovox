@@ -217,6 +217,8 @@
 .map-satellite-controls :is(.map-satellite-season, .map-satellite-hour) { justify-content:space-between; }
 .map-satellite-controls output { font-variant-numeric:tabular-nums; color:var(--ink-2); }
 .map-satellite-hour-slider { width:100%; min-width:0; margin:0; }
+/* The clock moves only the night side: without it the hour reads as off. */
+.map-satellite-controls:has(.map-satellite-hour-slider:disabled) :is(.map-satellite-hour, .map-satellite-hour-slider) { opacity:.45; }
 .map-satellite-controls select { min-width:0; max-width:60%; }
 .map-satellite-status { margin:0; font-size:var(--text-xs); line-height:1.35; color:var(--ink-3); overflow-wrap:anywhere; }
 .map-cloud-layer { position:absolute; z-index:1; pointer-events:none; transition:opacity .2s ease; }

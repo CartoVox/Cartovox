@@ -240,7 +240,7 @@
           // Past a couple of pixels a cell, the honest measure is how far
           // the saved grid is magnified, not how wide the tiles are.
           // Class edges drawn smooth between cells are said so on the line.
-          // That clause replaces "Viewport tiles" so the line stays one line.
+          // That clause replaces the drawn width so the line stays one line.
           // Past the tiles' finest level the same tiles are only zoomed, so
           // the cell is measured at the zoom on screen, not at the drawing's.
           const cellPixels = drawn.cellPixels * (drawn.zoom > 0 ? (state.mapZoom || 1) / drawn.zoom : 1);
@@ -257,7 +257,7 @@
             : cellPixels >= 2
               ? t(drawn.classEdges ? 'One cell = {pixels} px, magnified, edges smoothed'
                 : 'One cell = {pixels} px, magnified', values)
-              : t('Viewport tiles · {width} px world scale', { width: drawn.width.toLocaleString() });
+              : t('Whole world drawn {width} px wide', { width: drawn.width.toLocaleString() });
           // A town plan on screen is designed, not simulated, and the line
           // says so in place of the grid's size.
           summary.textContent = state.mapTownPlansShown > 0
