@@ -164,7 +164,7 @@
             const kind = h < SEA_LEVEL - 0.12 ? 'deep sea' : h < SEA_LEVEL ? 'shelf'
               : h < LAND_LEVEL + 0.04 ? 'lowland' : h < LAND_LEVEL + 0.16 ? 'hills'
               : h < LAND_LEVEL + 0.3 ? 'mountains' : 'high peaks';
-            readout.textContent = `${Math.abs(lat).toFixed(1)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'} · ${kind} · h ${h.toFixed(2)}`;
+            readout.textContent = `${Math.abs(lat).toFixed(1)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'} · ${kind} · h\u00a0${h.toFixed(2)}`;
           } else {
             readout.textContent = '';
           }

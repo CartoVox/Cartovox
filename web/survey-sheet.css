@@ -3153,6 +3153,9 @@ body.cmdk-open .ui-tip { display: none; }
 #app .wc-desk .world-canvas-readout {
   flex: 0 0 30ch; width: 30ch; max-width: 100%; overflow-wrap: break-word;
   font-variant-numeric: tabular-nums;
+  /* Its own two lines, not one that runs on under Geography: the plain
+     readout's nowrap left "h 0.30" behind that button on a desk. */
+  white-space: normal;
 }
 #app .wc-desk .world-canvas-foot > button,
 #app .wc-desk .world-canvas-foot > select { flex: 0 0 auto; }
