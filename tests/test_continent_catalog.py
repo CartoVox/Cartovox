@@ -668,3 +668,55 @@ def test_a_region_says_which_continent_it_lies_on(built):
     found = cn.continent_at(world, float(grid.lat_deg[rows[middle]]),
                             float(grid.lon_deg[cols[middle]]))
     assert found["number"] == number
+
+
+def test_a_region_view_reads_a_finer_level_where_it_simulates_finer_cells(built, monkeypatch):
+    """Where High is built over a region's Standard (here under a window)
+    and simulates finer cells than Standard does, zoomed in the views are
+    worked out tile by tile on High's finer simulated step there, on
+    Standard's key, and on Standard's own steps elsewhere."""
+    import os
+
+    from world import region_generation as rg
+    from world import region_maps as rm
+    from world import region_views as rv
+    world, rid = built["world"], built["rid"]
+    plan, _record = rv._plan(world, rid, "standard")
+    before = [sf.frame.cell_km for sf in plan["steps"]]
+    # High's physics reaching below Standard's, as on a continent-sized
+    # region, without changing Standard's own chain.
+    monkeypatch.setattr(rm, "PHYSICS_FLOOR_KM", 0.3)
+    side = rm.read_spec(world, rid)
+    high_plan = rm.plan_level(world, side, "high")
+
+    def sim(steps):
+        return min(sf.frame.cell_km for sf in steps if sf.kind == "simulated")
+
+    if ([sf.frame.cell_km for sf in rm.plan_level(world, side, "standard")["steps"]] != before
+            or not sim(high_plan["steps"]) < sim(plan["steps"]) - 1e-9):
+        pytest.skip("this region's High simulates no finer cells")
+    finest = plan["steps"][-1]
+    middle_x = finest.frame.x_min_km + finest.frame.w * finest.frame.cell_km / 2
+    middle_y = finest.frame.y_max_km - finest.frame.h * finest.frame.cell_km / 2
+    rg.generate(world, rid, "high", workers=1,
+                window=[middle_x - 10, middle_x + 10, middle_y - 10, middle_y + 10])
+    try:
+        target = rv.catalogue_target(world, rid, "standard")
+        rows = np.arange(finest.frame.h // 2 - 16, finest.frame.h // 2 + 16, dtype=float)
+        cols = np.arange(finest.frame.w // 2 - 16, finest.frame.w // 2 + 16, dtype=float)
+        deep = 4.0
+        parts = target.finer(rows, cols, deep)
+        own = [part for _r, _c, part in parts if part.key[3] == "standard"]
+        high = [(prow, pcol, part) for prow, pcol, part in parts if part.key[3] == "high"]
+        assert own and high
+        for prow, pcol, part in high:
+            assert part.compute.cell_km == pytest.approx(sim(high_plan["steps"]))
+            made = cc.bundle(part, "rugosity")
+            assert made["detail"] == cc.FINE and made["fallback"] is None
+        finer = cc.paint_block(target, "rugosity", rows, cols, deep)
+        target.finer = lambda r, c, s: [p for p in parts if p[2].key[3] == "standard"]
+        standard = cc.paint_block(target, "rugosity", rows, cols, deep)
+        assert np.abs(finer - standard).mean() > 0.5
+    finally:
+        os.remove(rg.build_path(world, rid, "high"))
+        cc.clear()

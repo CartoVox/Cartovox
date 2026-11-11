@@ -32,7 +32,9 @@ from the routes this module answers:
   world/region_generation.py ``plan_window``) and current, the tiles of
   the level open are drawn from it once zoomed in past the open level's
   cells, coloured on the open level's key; elsewhere the open level's own
-  cells are drawn (:func:`finer`).
+  cells are drawn (:func:`finer`). Where a finer level simulates finer
+  cells than the open one (a large region), the catalogue views are worked
+  out on them there too (:func:`step_parts`).
 
 Nothing here writes: tiles are drawn in memory and kept a while.
 """
@@ -57,8 +59,9 @@ from . import region_maps as rm
 #: water's level (continent_views.lake_sign). 4: a finer level is blended
 #: into the level below over FINER_BLEND_CELLS where its built tiles end.
 #: 5: the catalogue views computed tile by tile on a finer simulated step
-#: once zoomed in past the first step (step_parts).
-VERSION = 5
+#: once zoomed in past the first step (step_parts). 6: and on a finer
+#: level's finer simulated step where it is built.
+VERSION = 6
 TILE_SIZE = cv.TILE_SIZE
 #: The deepest level shows a finest cell this many pixels across; below the
 #: finest cell, the coast's vectors keep the edge crisp.
@@ -374,32 +377,128 @@ def step_parts(world_dir: str, rid: str, level: str, rev: str, plan, record: Map
     rows and columns of the block it holds and the target that tile's views
     are computed on (its cells and a halo round them), as a continent's
     built finer tiles are (``continent_catalog.finer_parts``). Empty where
-    the first step's cells are no larger than the pixels."""
+    the first step's cells are no larger than the pixels.
+
+    Where High or Ultra is built over the level (whole, or under windows)
+    and simulates finer cells than the level's own steps (a large region:
+    its finer levels' physics reaches below the level's), their built tiles'
+    parts follow, so they are drawn over the level's own."""
+    first, finest = plan["steps"][0], plan["steps"][-1]
+    if not scale * first.units > 1.0:
+        return []
+    rows = np.asarray(rows, dtype=float)
+    cols = np.asarray(cols, dtype=float)
+    parts = []
+    cell_km = first.frame.cell_km
+    sf = finer_step(plan, record, scale)
+    if sf is not None:
+        built = {t["id"] for t in (record.get("steps") or [])[sf.step].get("tiles") or []
+                 if t.get("digest")}
+        srows, scols = _on_step(finest, sf, rows, cols)
+        parts += _step_tile_parts(world_dir, rid, level, rev, plan, sf, built, srows, scols,
+                                  float(sf.units), finest, ground, style)
+        cell_km = sf.frame.cell_km
+    pixel_km = finest.frame.cell_km / max(float(scale), 1e-9)
+    detail = finer(world_dir, rid, level)
+    for row in (detail or {}).get("levels") or []:
+        if cell_km <= pixel_km:
+            break
+        chosen = _finer_level_step(row, cell_km, pixel_km)
+        if chosen is None:
+            continue
+        fine_sf, fine_built = chosen
+        trows, tcols = _on_level(finest, row["plan"]["steps"][-1], fine_sf, rows, cols)
+        parts += _step_tile_parts(world_dir, rid, row["level"], rev, row["plan"], fine_sf,
+                                  fine_built, trows, tcols,
+                                  fine_sf.frame.cell_km / finest.frame.cell_km, finest, ground,
+                                  style, through=True)
+        cell_km = fine_sf.frame.cell_km
+    return parts
+
+
+def _on_level(finest: rm.StepFrame, fine: rm.StepFrame, sf: rm.StepFrame, rows: np.ndarray,
+              cols: np.ndarray):
+    """The open level's finest-cell positions as positions on step ``sf`` of
+    a finer level whose finest step is ``fine``, through the plane."""
+    x = finest.frame.x_min_km + (np.asarray(cols, dtype=float) + 0.5) * finest.frame.cell_km
+    y = finest.frame.y_max_km - (np.asarray(rows, dtype=float) + 0.5) * finest.frame.cell_km
+    return _on_step(fine, sf, (fine.frame.y_max_km - y) / fine.frame.cell_km - 0.5,
+                    (x - fine.frame.x_min_km) / fine.frame.cell_km - 0.5)
+
+
+def _finer_level_step(row: Mapping[str, Any], cell_km: float, pixel_km: float):
+    """A finer level's simulated step for the pixels (``pixel_km`` across)
+    whose cells are finer than ``cell_km``: the coarsest no larger than a
+    pixel, else the finest; with the ids of its built tiles. None where it
+    simulates no finer cells or builds none of them."""
+    chosen = None
+    for sf in row["plan"]["steps"]:
+        if sf.kind != "simulated" or sf.frame.cell_km >= cell_km * (1.0 - 1e-6):
+            continue
+        recorded = row["record"].get("steps") or []
+        if sf.step >= len(recorded):
+            continue
+        built = {t["id"] for t in recorded[sf.step].get("tiles") or [] if t.get("digest")}
+        if not built:
+            continue
+        chosen = (sf, built)
+        if sf.frame.cell_km <= pixel_km:
+            break
+    return chosen
+
+
+def _all_built(sf: rm.StepFrame, built: set, box: Sequence[int]) -> bool:
+    """Whether every listed tile of ``sf`` whose core meets ``box`` (``[r0,
+    r1, c0, c1]``) is built."""
+    r0, r1, c0, c1 = box
+    if r0 >= r1 or c0 >= c1:
+        return True
+    for tile in sf.listed:
+        t0, t1, s0, s1 = tile["core"]
+        if t0 < r1 and t1 > r0 and s0 < c1 and s1 > c0 and tile["id"] not in built:
+            return False
+    return True
+
+
+def _step_tile_parts(world_dir: str, rid: str, level: str, rev: str, plan, sf: rm.StepFrame,
+                     built: set, srows: np.ndarray, scols: np.ndarray, units: float,
+                     finest: rm.StepFrame, ground, style: str, through: bool = False) -> list:
+    """The parts of the pixels at step ``sf`` positions ``srows`` by
+    ``scols`` that its built tiles hold, each with the target its views are
+    computed on: the tile's cells and :data:`STEP_HALO_CELLS` round them,
+    on each side where the cells there are built (cells no tile stores
+    read as zero ground). ``units`` is a step cell in the display's
+    (the open level's ``finest``) cells; ``through`` when ``sf`` is a finer
+    level's, whose positions are found through the plane."""
     from . import continent_catalog as cc
     from .field_source import RegionWindowFieldSource, WorldFieldSource
-    sf = finer_step(plan, record, scale)
-    if sf is None:
-        return []
-    finest = plan["steps"][-1]
-    srows, scols = _on_step(finest, sf, np.asarray(rows, dtype=float),
-                            np.asarray(cols, dtype=float))
     f = sf.frame
+    h = STEP_HALO_CELLS
     parts = []
     for tile in sf.listed:
+        if tile["id"] not in built:
+            continue
         r0, r1, c0, c1 = tile["core"]
         inr = np.flatnonzero((srows >= r0 - 0.5) & (srows < r1 - 0.5))
         inc = np.flatnonzero((scols >= c0 - 0.5) & (scols < c1 - 0.5))
         if inr.size < 2 or inc.size < 2:
             continue
-        h = STEP_HALO_CELLS
-        bounds = (max(r0 - h, 0), min(r1 + h, f.h), max(c0 - h, 0), min(c1 + h, f.w))
+        top = max(r0 - h, 0) if _all_built(sf, built, (max(r0 - h, 0), r0, c0, c1)) else r0
+        bottom = min(r1 + h, f.h) if _all_built(sf, built, (r1, min(r1 + h, f.h), c0, c1)) else r1
+        left = max(c0 - h, 0) if _all_built(sf, built, (r0, r1, max(c0 - h, 0), c0)) else c0
+        right = min(c1 + h, f.w) if _all_built(sf, built, (r0, r1, c1, min(c1 + h, f.w))) else c1
+        bounds = (top, bottom, left, right)
         source = RegionWindowFieldSource(WorldFieldSource(world_dir), rid, level, sf.step,
                                          bounds, plan=plan)
 
-        def on_compute(prows, pcols, pscale, bounds=bounds):
-            trows, tcols = _on_step(finest, sf, np.asarray(prows, dtype=float),
-                                    np.asarray(pcols, dtype=float))
-            return trows - bounds[0], tcols - bounds[2], pscale * sf.units
+        def on_compute(prows, pcols, pscale, bounds=bounds, sf=sf):
+            prows = np.asarray(prows, dtype=float)
+            pcols = np.asarray(pcols, dtype=float)
+            if through:
+                trows, tcols = _on_level(finest, plan["steps"][-1], sf, prows, pcols)
+            else:
+                trows, tcols = _on_step(finest, sf, prows, pcols)
+            return trows - bounds[0], tcols - bounds[2], pscale * units
 
         target = cc.Target(world_dir=world_dir,
                            key=("region-step", os.path.realpath(world_dir), rid, level,
@@ -1024,10 +1123,16 @@ def detail_summary(world_dir: str, rid: str, level: str, spec: Mapping[str, Any]
     built = {row["level"]: row for row in (detail or {}).get("levels") or []}
     levels = {}
     for name in later:
-        finest = rm.plan_level(world_dir, spec, name, grid)["steps"][-1]
+        steps = rm.plan_level(world_dir, spec, name, grid)["steps"]
+        finest = steps[-1]
         row = built.get(name)
         levels[name] = {"per_standard": round(base.frame.cell_km / finest.frame.cell_km, 6),
                         "cell_km": round(finest.frame.cell_km, 6),
+                        # Its simulated steps' cells, coarsest first: the
+                        # views are worked out on them where they are finer
+                        # than the level's own (step_parts).
+                        "simulated_km": [round(sf.frame.cell_km, 6) for sf in steps
+                                         if sf.kind == "simulated"],
                         "tiles": row["tiles"] if row else 0, "tile_count": len(finest.listed)}
     return {"status": "current" if detail else "none",
             "revision": detail["revision"] if detail else "", "levels": levels,

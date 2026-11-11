@@ -2080,16 +2080,34 @@
             if (scale * units(step) <= 1) break;
           }
         }
-        return chosen.cell_km;
+        // High or Ultra built under the middle of the view, simulating
+        // finer cells than the level open (a large region's finer physics).
+        let km = chosen.cell_km;
+        const pixelKm = finest / Math.max(scale, 1e-9);
+        for (const [name, level] of Object.entries(open.info.detail?.levels || {})) {
+          if (km <= pixelKm) break;
+          if (!underView(name)) continue;
+          for (const cell of level.simulated_km || []) {
+            if (cell >= km * (1 - 1e-6)) continue;
+            km = cell;
+            if (cell <= pixelKm) break;
+          }
+        }
+        return km;
       }
       const detail = open.info.detail;
       const levels = Object.entries(detail?.levels || {});
       if (!levels.length || scale <= 1) return open.info.frame.cell_km;
-      const built = levels.filter(([name]) => (detail.coverage?.[name] || []).some(([r0, r1, c0, c1]) =>
-        open.camera.cy >= r0 && open.camera.cy < r1 && open.camera.cx >= c0 && open.camera.cx < c1));
+      const built = levels.filter(([name]) => underView(name));
       if (!built.length) return open.info.frame.cell_km;
       const [, level] = built.find(([, item]) => item.per_standard >= scale) || built[built.length - 1];
       return level.cell_km || open.info.frame.cell_km / level.per_standard;
+    }
+
+    /* Whether a finer level is built under the middle of the view. */
+    function underView(name) {
+      return (open.info.detail?.coverage?.[name] || []).some(([r0, r1, c0, c1]) =>
+        open.camera.cy >= r0 && open.camera.cy < r1 && open.camera.cx >= c0 && open.camera.cx < c1);
     }
 
     function syncCells() {
