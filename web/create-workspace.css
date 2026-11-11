@@ -282,6 +282,16 @@ body.create-workspace-ready #app #tab-explorer .create-step[aria-disabled="true"
   height: auto;
 }
 
+/* On a very wide screen the steps keep a reading width, centred: at 2560 px
+   the story box ran 1,500 px across and the candidates floated in an empty
+   band (screen-size pass, Delta V16). The strip above keeps the same edges. */
+:where(body.create-workspace-ready) #tab-explorer > :is(.create-contract, .create-workspace) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1760px;
+  margin-inline: auto;
+}
+
 :where(body.create-workspace-ready) #tab-explorer .foundry-layout {
   flex: 1 1 auto;
   display: block;
