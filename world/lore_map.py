@@ -609,8 +609,10 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
     # Each realm's tongue family and, where the lore records one, its faith,
     # filled the way an imported map's faiths are (world/culture_maps.py).
     # An imported map's own faith areas stand in place of these.
-    from .culture_maps import area_layers
+    from .culture_maps import area_layers, faith_label
     layers = area_layers(world_dir)
+    faith_pages = {faith_label(row): str(row["id"]) for row in lore.get("religions") or []
+                   if isinstance(row, Mapping) and row.get("id") and row.get("name")}
     imported_faiths = any(area["category"] == "religions" for area in areas)
     for category, prefix in (("languages", "culture"), ("religions", "religion")):
         if category == "religions" and imported_faiths:
@@ -627,6 +629,9 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
                              lore={"summary": item["summary"], "canon_status": "generated_suggestion"})
             label["label_kind"] = prefix
             label["area_km2"] = 0
+            # A faith's name opens its page (world/gazetteer.py).
+            if category == "religions" and faith_pages.get(item["name"]):
+                label["gazetteer_id"] = f"religions:{faith_pages[item['name']]}"
             features.append(label)
 
     # Names read off the author's own map picture and accepted in the review

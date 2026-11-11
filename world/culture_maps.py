@@ -241,6 +241,15 @@ def _faith_realms(record: Mapping[str, Any], by_name: Mapping[str, int],
     return []
 
 
+def faith_label(record: Mapping[str, Any]) -> str:
+    """A faith's name on the map and in its key. A faith question names its
+    realm; until the author writes the faith, the key says whose it is and
+    that it is not yet written."""
+    name = str(record.get("name") or "Unnamed faith")
+    asked = re.match(r"^Faith question for (.+)$", name)
+    return f"{asked.group(1)} · unwritten" if asked else name
+
+
 def faith_regions(world_dir: str) -> Optional[Dict[str, Any]]:
     """``{"categories": [...], "grid": int16 (H, W), "written": int}`` or None
     when the world has no realms or no faiths in its lore."""
@@ -294,10 +303,7 @@ def faith_regions_from(source) -> Optional[Dict[str, Any]]:
         value = len(categories) + 1
         lookup[realms] = value
         name = str(record.get("name") or "Unnamed faith")
-        # A faith question names its realm; until the author writes the
-        # faith, the key says whose it is and that it is not yet written.
-        asked = re.match(r"^Faith question for (.+)$", name)
-        label = f"{asked.group(1)} · unwritten" if asked else name
+        label = faith_label(record)
         colour = record.get("colour") if isinstance(record.get("colour"), str) \
             and re.fullmatch(r"#[0-9a-fA-F]{6}", record.get("colour")) \
             else FAITH_COLOURS[(value - 1) % len(FAITH_COLOURS)]

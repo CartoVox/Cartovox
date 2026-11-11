@@ -308,7 +308,7 @@ def test_index_lists_one_entry_per_named_thing_with_kinds_and_pages(world: Path)
     by_id = {row["id"]: row for row in index["entries"]}
     assert index["world"] == "Testland"
     assert {row["id"] for row in index["kinds"]} == {
-        "world", "extremes", "cities", "realms", "cultures", "tongues", "continents", "lands",
+        "world", "extremes", "cities", "realms", "cultures", "religions", "tongues", "continents", "lands",
         "ranges", "deserts", "biomes", "rivers", "lakes", "waters", "powers",
     }
     assert by_id["cities:C1"]["subtitle"] == "Capital · Kingdom of the Vale · Temperate broadleaf forest"
@@ -324,6 +324,30 @@ def test_index_lists_one_entry_per_named_thing_with_kinds_and_pages(world: Path)
     assert "hyport" in by_id["cities:C1"]["search"]
     assert index["statuses"] == STATUS_LABELS
     assert all(row["kind_label"] == KIND_LABELS[row["kind"]] for row in index["entries"])
+
+
+def test_a_generated_faith_question_has_its_own_page(world: Path):
+    index = build_gazetteer_index(str(world))
+    entry = next(row for row in index["entries"] if row["id"] == "religions:religion_1")
+    assert entry["subtitle"] == "faith question · unwritten"
+    faith = build_gazetteer_entry(str(world), "religions:religion_1")
+    assert faith["kind_label"] == "Faith question"
+    # It stands at its holy site, the place of power of the same name.
+    assert faith["location"] is not None
+    assert _facts(faith, "faith")["The question"]["status"] == "prompt"
+    tenets = _facts(faith, "tenets")
+    assert tenets["Unwritten"]["status"] == "prompt" and "doctrine" in tenets["Unwritten"]["value"]
+    assert set(_facts(faith, "sites")) == {"The Hollow"}
+    followers = _facts(faith, "followers")
+    assert set(followers) == {"Kingdom of the Vale"}
+    assert followers["Kingdom of the Vale"]["value"].startswith("asked of this realm")
+    related = {row["id"]: row for row in faith["related"]}
+    assert {"powers:P1", "realms:C1"} <= set(related)
+    # And the realm and the holy site link back to it.
+    realm = build_gazetteer_entry(str(world), "realms:C1")
+    assert "religions:religion_1" in {row["id"] for row in realm["related"]}
+    power = build_gazetteer_entry(str(world), "powers:P1")
+    assert "religions:religion_1" in {row["id"] for row in power["related"]}
 
 
 def test_search_puts_prefix_matches_capitals_and_familiar_kinds_first(world: Path):

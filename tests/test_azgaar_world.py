@@ -186,13 +186,18 @@ def test_faiths_and_peoples_open_as_dossiers(tmp_path):
     world = _imported_world(tmp_path)
     index = build_gazetteer_index(str(world))
     ids = {row["id"]: row for row in index["entries"]}
-    # The generated world's faith question is a question, not a faith.
-    assert [key for key in ids if key.startswith("religions:")] == ["religions:religion_imported_1"]
+    # The imported faith and the generated world's faith questions each
+    # have a page.
+    assert "religions:religion_imported_1" in ids
+    assert all(ids[key]["subtitle"] == "faith question · unwritten" for key in ids
+               if key.startswith("religions:religion_") and "imported" not in key)
     faith = build_gazetteer_entry(str(world), "religions:religion_imported_1")
     facts = {row["label"]: row["value"] for section in faith["sections"] if section
              for row in section["facts"]}
     assert facts["Deity"] == "Maren" and facts["Form"] == "Monotheism"
-    assert facts["Held in"] == "Kingdom of the Vale (90%), The Sea Compact (20%)"
+    followers = {row["label"]: row["value"] for section in faith["sections"]
+                 if section["id"] == "followers" for row in section["facts"]}
+    assert followers == {"Kingdom of the Vale": "90% of its ground", "The Sea Compact": "20% of its ground"}
     assert {row["name"] for row in faith["related"]} >= {"Kingdom of the Vale", "Angshire"}
     people = build_gazetteer_entry(str(world), "cultures:culture_imported_1")
     facts = {row["label"]: row["value"] for section in people["sections"] if section
@@ -228,5 +233,7 @@ def test_a_world_without_an_imported_map_offers_only_its_own_tongues_and_faiths(
     assert {area["source"] for area in overlay.get("areas") or []} <= {"generated"}
     assert {area["category"] for area in overlay.get("areas") or []} <= {"languages", "religions"}
     assert "cultures" not in {row["id"] for row in overlay["categories"]}
-    assert not [key for key in (row["id"] for row in build_gazetteer_index(
-        str(tmp_path / "world_gazetteer"))["entries"]) if key.startswith("religions:")]
+    # Its faith question opens its own page from the faith's name on the map.
+    faiths = [row["gazetteer_id"] for row in overlay["features"] if row.get("label_kind") == "religion"]
+    pages = {row["id"] for row in build_gazetteer_index(str(tmp_path / "world_gazetteer"))["entries"]}
+    assert faiths and set(faiths) <= pages

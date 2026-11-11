@@ -66,8 +66,9 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     # baronies and so on (world/provinces.py, world/divisions.py).
     ("divisions", "Division", "lands"),
     ("cultures", "Culture", "peoples"),
-    # A faith the author's world holds: an imported map's religions, not the
-    # faith questions a generated world asks (world/imported_structure.py).
+    # A faith the lore records: an imported map's religions
+    # (world/imported_structure.py) and the faith questions a generated world
+    # asks of its realms (world/lore.py), each on its own page.
     ("religions", "Faith", "peoples"),
     ("tongues", "Tongue", "peoples"),
     ("continents", "Continent", "lands"),
@@ -1050,11 +1051,12 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
             aliases=[str(culture.get("demonym") or "")]))
 
     for faith in _faiths(world):
-        centre = faith.get("centre") or {}
+        centre = faith.get("centre") or next(
+            (site for site in _faith_sites(world, faith) if site.get("lat") is not None), None) or {}
         entries.append(_entry(
-            "religions", str(faith["id"]), str(faith["name"]),
-            " · ".join(str(faith[key]) for key in ("kind", "form") if faith.get(key)) or "faith",
-            centre.get("lat"), centre.get("lon"), aliases=[str(faith.get("deity") or "")]))
+            "religions", str(faith["id"]), str(faith["name"]), _faith_subtitle(faith),
+            centre.get("lat"), centre.get("lon"), world.page_for("root", "Religions"),
+            aliases=[str(faith.get("deity") or "")]))
 
     for key, tongue in (names.get("tongues") or {}).items():
         if not isinstance(tongue, Mapping):
@@ -3747,6 +3749,7 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
             capital_story["id"] = "story-capital"
             capital_story["title"] = Text("At the capital, {name}", name=lore["capital"])
             dossier["sections"].append(capital_story)
+    dossier["related"].extend(_faith_links(world, fid))
     page = world.page_for("realms", str(name))
     if page:
         dossier["pages"].append(page)
@@ -3822,17 +3825,99 @@ def _culture_dossier(world: _World, fid: str) -> Dict[str, Any]:
 
 
 def _faiths(world: _World) -> List[dict]:
-    """The faiths the author's world holds, not the questions it asks."""
+    """Every faith the lore records: the author's own and the questions a
+    generated world asks of its realms, each of which has its own page."""
     return [row for row in world.lore.get("religions") or []
-            if isinstance(row, Mapping) and row.get("id") and row.get("name")
-            and row.get("canon_status") == "author_canon"]
+            if isinstance(row, Mapping) and row.get("id") and row.get("name")]
+
+
+def _faith_written(faith: Mapping[str, Any]) -> bool:
+    """A faith the author holds, or a generated question they have answered."""
+    return faith.get("canon_status") == "author_canon" or bool(faith.get("primary_doctrine"))
+
+
+def _faith_subtitle(faith: Mapping[str, Any]) -> str:
+    bits = [str(faith[key]) for key in ("kind", "form") if faith.get(key)]
+    if bits:
+        return " · ".join(bits)
+    return "faith" if _faith_written(faith) else "faith question · unwritten"
+
+
+def _faith_realm_fids(world: _World, faith: Mapping[str, Any]) -> List[str]:
+    """The realms that follow a faith, as gazetteer realm ids (C1, C2, ...).
+
+    An author's faith lists its realms; a generated question names the one
+    realm it is asked of, in its name and in its question."""
+    realm_names = world.names.get("realms") or {}
+    by_lore_id = {str(lore.get("id")): realm_fid for realm_fid, lore in world.lore_realm_by_fid.items()}
+    by_name = {str(name).casefold(): str(realm_fid) for realm_fid, name in realm_names.items()}
+    fids = [by_lore_id[str(value)] for value in faith.get("follower_realm_ids") or []
+            if str(value) in by_lore_id]
+    fids += [by_name[str(value).casefold()] for value in faith.get("followers") or []
+             if str(value).casefold() in by_name]
+    if not fids:
+        for key in ("realm_id", "realm"):
+            value = str(faith.get(key) or "")
+            if value in by_lore_id:
+                fids.append(by_lore_id[value])
+            elif value.casefold() in by_name:
+                fids.append(by_name[value.casefold()])
+    if not fids:
+        for text, pattern in ((faith.get("name"), r"^Faith question for (.+)$"),
+                              (faith.get("author_question"), r"^Does (.+?) recognise ")):
+            match = re.match(pattern, str(text or ""))
+            if match and match.group(1).casefold() in by_name:
+                fids.append(by_name[match.group(1).casefold()])
+                break
+    return [fid for fid in _uniq(fids) if realm_names.get(fid)]
+
+
+def _faith_sites(world: _World, faith: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The faith's holy sites: a place of power or a settlement of the same
+    name opens its own entry; any other name is listed as written."""
+    names = [str(faith.get("sacred_site") or "").strip()]
+    names += [str(site).strip() for site in faith.get("holy_sites") or [] if isinstance(site, str)]
+    powers = world.names.get("powers") or {}
+    out: List[Dict[str, Any]] = []
+    for name in _uniq(name for name in names if name):
+        site: Dict[str, Any] = {"name": name}
+        for index, row in enumerate(world.summary.get("places_of_power") or [], 1):
+            if not isinstance(row, Mapping):
+                continue
+            label = str(powers.get(f"P{index}") or row.get("name") or "")
+            if label.casefold() == name.casefold():
+                site.update(id=f"powers:P{index}", kind="powers", lat=row.get("lat"), lon=row.get("lon"),
+                            what=str(row.get("kind") or "place of power"))
+                break
+        else:
+            town = world.settlements_by_name.get(name.casefold())
+            if town:
+                site.update(id=f"cities:{town['id']}", kind="cities", lat=town["lat"], lon=town["lon"],
+                            what=str(town["tier"]).lower())
+        out.append(site)
+    return out
+
+
+def _faith_links(world: _World, fid: str) -> List[Dict[str, Any]]:
+    """The faiths a realm follows or is asked about, as related links."""
+    return [{"id": f"religions:{faith['id']}", "name": str(faith["name"]), "kind": "religions",
+             "relation": Text("faith") if _faith_written(faith) else Text("faith question")}
+            for faith in _faiths(world) if fid in _faith_realm_fids(world, faith)]
+
+
+def _faith_site_links(world: _World, name: str) -> List[Dict[str, Any]]:
+    """The faiths that hold this place sacred, as related links."""
+    return [{"id": f"religions:{faith['id']}", "name": str(faith["name"]), "kind": "religions",
+             "relation": Text("holy site of")}
+            for faith in _faiths(world)
+            if any(site["name"].casefold() == name.casefold() for site in _faith_sites(world, faith))]
 
 
 #: A culture's or faith's unwritten fields, as the dossier lists them.
 _UNSET_WORDS = {"architecture": Text("architecture"), "attire": Text("attire"), "diet": Text("diet"),
                 "taboos": Text("taboos"), "military": Text("military"), "burial": Text("burial"),
                 "domain": Text("domain"), "holy_symbol": Text("holy symbol"), "clergy_title": Text("clergy"),
-                "primary_doctrine": Text("doctrine")}
+                "primary_doctrine": Text("doctrine"), "commandment": Text("commandment")}
 
 
 def _held_share(value: Any) -> str:
@@ -3844,40 +3929,107 @@ def _religion_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if not faith:
         raise KeyError(f"No faith {fid!r} in this world")
     name = str(faith["name"])
-    centre = faith.get("centre") or {}
-    subtitle = " · ".join(str(faith[key]) for key in ("kind", "form") if faith.get(key))
-    dossier = _base("religions", fid, name, subtitle, centre.get("lat"), centre.get("lon"))
+    written = _faith_written(faith)
+    canon = faith.get("canon_status") == "author_canon"
+    sites = _faith_sites(world, faith)
+    realm_fids = _faith_realm_fids(world, faith)
+    realm_names = world.names.get("realms") or {}
+    # It stands at its holy site, else at the seat of the realm it is asked of.
+    centre = faith.get("centre") or next((site for site in sites if site.get("lat") is not None), None) or {}
+    if not centre and realm_fids:
+        centre = ((world.lore_realm_by_fid.get(realm_fids[0]) or {}).get("provenance") or {}).get("seat") or {}
+    dossier = _base("religions", fid, name, _faith_subtitle(faith), centre.get("lat"), centre.get("lon"))
+    if not written:
+        dossier["kind_label"] = Text("Faith question")
     dossier["edit"] = {"bucket": "religions", "id": fid}
+
     facts = [_fact(label, faith[key], AUTHORED) for key, label in (
         ("kind", Text("Kind")), ("form", Text("Form")), ("deity", Text("Deity")), ("culture", Text("Culture")),
-        ("domain", Text("Domain")), ("holy_symbol", Text("Holy symbol")), ("clergy_title", Text("Clergy")),
-        ("primary_doctrine", Text("Doctrine")), ("sacred_site", Text("Sacred site")), ("history", Text("History")))
-        if faith.get(key)]
-    held = faith.get("held") or {}
-    if held:
-        facts.append(_fact(Text("Held in"), ", ".join(
-            f"{realm} ({_held_share(share)})" for realm, share in
-            sorted(held.items(), key=lambda item: -float(item[1] or 0))), MEASURED,
-            note=Text("The share of each realm's ground whose people follow it, "
-                      "counted from the imported map's own cells.")))
-    unset = [_UNSET_WORDS[key] for key in ("domain", "holy_symbol", "clergy_title", "primary_doctrine")
-             if not faith.get(key)]
-    if unset:
-        facts.append(_fact(Text("Unwritten"), Text("{fields} — yours to decide", fields=Joined(unset, ", ")), PROMPT))
+        ("history", Text("History"))) if faith.get(key)]
+    if faith.get("author_question") and not canon:
+        facts.append(_fact(Text("The question"), _clean_markdown_links(faith["author_question"]),
+                           AUTHORED if written else PROMPT,
+                           note="" if written else Text(
+                               "Asked of this realm by the generated world; nothing here is canon "
+                               "until you answer it.")))
     dossier["sections"].append(_section("faith", Text("The faith"), facts))
-    realm_ids = {str(lore.get("id")): realm_fid for realm_fid, lore in world.lore_realm_by_fid.items()}
-    realm_names = world.names.get("realms") or {}
-    for realm_id in faith.get("follower_realm_ids") or []:
-        realm_fid = realm_ids.get(str(realm_id))
-        if realm_fid and realm_names.get(realm_fid):
-            dossier["related"].append({"id": f"realms:{realm_fid}", "name": realm_names[realm_fid],
-                                       "kind": "realms", "relation": Text("realm of this faith")})
+
+    # Tenets: what the author has written, what is still theirs to decide,
+    # and the generated world's constrained suggestions beside them.
+    tenets = [_fact(label, faith[key], AUTHORED) for key, label in (
+        ("domain", Text("Domain")), ("primary_doctrine", Text("Doctrine")), ("commandment", Text("Commandment")),
+        ("holy_symbol", Text("Holy symbol")), ("clergy_title", Text("Clergy"))) if faith.get(key)]
+    if faith.get("focus_suggestion") and not faith.get("primary_doctrine"):
+        tenets.append(_fact(Text("A possible practice"), _clean_markdown_links(faith["focus_suggestion"]),
+                            SUGGESTION))
+    # An imported faith has no commandment field, so none is asked of it.
+    unset = [_UNSET_WORDS[key] for key in ("domain", "holy_symbol", "clergy_title", "primary_doctrine", "commandment")
+             if not faith.get(key) and (key != "commandment" or "commandment" in faith)]
+    if unset:
+        tenets.append(_fact(Text("Unwritten"), Text("{fields} — yours to decide", fields=Joined(unset, ", ")), PROMPT))
+    symbols = [{"kind": "symbol", "title": row.get("suggestion"), "text": row.get("basis"), "status": SUGGESTION}
+               for row in faith.get("symbol_suggestions") or []
+               if isinstance(row, Mapping) and row.get("suggestion") and not faith.get("holy_symbol")]
+    dossier["sections"].append(_section("tenets", Text("Tenets"), tenets, items=symbols))
+
+    site_facts = []
+    for site in sites:
+        bits = [bit for bit in (site.get("what"), _coord(site.get("lat"), site.get("lon"))
+                                if site.get("lat") is not None else "") if bit]
+        site_facts.append(_fact(site["name"], Joined(bits, " · ") if bits else Text("not a place on the map yet"),
+                                AUTHORED if canon else DERIVED))
+        if site.get("id"):
+            dossier["related"].append({"id": site["id"], "name": site["name"], "kind": site["kind"],
+                                       "relation": Text("holy site")})
+    if not sites:
+        site_facts.append(_fact(Text("Holy site"), Text("none recorded — yours to decide"), PROMPT))
+    dossier["sections"].append(_section("sites", Text("Holy sites"), site_facts))
+
+    # Followers by realm: an imported faith's measured share of each realm's
+    # ground; otherwise the realm it is followed in or asked of, with the
+    # share of the world's land that realm holds.
+    held = faith.get("held") or {}
+    followers = [_fact(str(realm), Text("{share} of its ground", share=_held_share(share)), MEASURED)
+                 for realm, share in sorted(held.items(), key=lambda item: -float(item[1] or 0))]
+    if followers:
+        followers[0]["note"] = Text("The share of each realm's ground whose people follow it, "
+                                    "counted from the imported map's own cells.")
+    for realm_fid in realm_fids:
+        realm_name = str(realm_names[realm_fid])
+        lore = world.lore_realm_by_fid.get(realm_fid) or {}
+        if realm_name not in held:
+            share = _num(lore.get("territory_share_pct"))
+            relation = Text("followed here") if written else Text("asked of this realm")
+            followers.append(_fact(realm_name, relation if share is None else Joined([relation, Text(
+                "the realm holds {share}% of {basis}", share=_fmt(share, 1), basis=_said(LAND_BASIS))], " · "),
+                DERIVED))
+        dossier["related"].append({"id": f"realms:{realm_fid}", "name": realm_name,
+                                   "kind": "realms", "relation": Text("realm of this faith")})
+        culture = world.culture_by_id.get(str(lore.get("culture_id") or ""))
+        if culture:
+            dossier["related"].append({"id": f"cultures:{culture.get('id')}", "name": culture.get("name"),
+                                       "kind": "cultures", "relation": Text("culture")})
+    dossier["sections"].append(_section("followers", Text("Followers by realm"), followers))
+
+    evidence = [_fact(str(row["label"]), str(row["value"]),
+                      AUTHORED if str(row.get("source") or "").startswith("generation_intent") else MEASURED)
+                for row in faith.get("measured_basis") or []
+                if isinstance(row, Mapping) and row.get("label") and row.get("value")]
+    dossier["sections"].append(_section("evidence", Text("Brief and map evidence"), evidence))
+
     culture = next((row for row in world.lore_cultures
                     if faith.get("culture") and row.get("name") == faith.get("culture")), None)
     if culture:
         dossier["related"].append({"id": f"cultures:{culture.get('id')}", "name": culture.get("name"),
                                    "kind": "cultures", "relation": Text("culture")})
+    for other in _faiths(world):
+        if str(other["id"]) != fid and set(_faith_realm_fids(world, other)) & set(realm_fids):
+            dossier["related"].append({"id": f"religions:{other['id']}", "name": str(other["name"]),
+                                       "kind": "religions", "relation": Text("faith of the same realm")})
     dossier["sections"].append(_story_material(world, name))
+    page = world.page_for("root", "Religions")
+    if page:
+        dossier["pages"].append(page)
     return _finish(world, dossier)
 
 
@@ -4458,6 +4610,7 @@ def _power_dossier(world: _World, fid: str) -> Dict[str, Any]:
                                                                   cost=intent.get("magic_cost")), AUTHORED))
     dossier["sections"].append(_section("power", Text("The place of power") if magical else Text("The landmark"), facts))
     dossier["related"].extend(_realms_listing(world, "powers", name))
+    dossier["related"].extend(_faith_site_links(world, name))
     _landmark_common(world, dossier, lat, lon, name=name, radius_km=max(150.0, (_num(row.get("radius_km")) or 0.0) * 3), bucket="powers", fid=fid)
     page = world.page_for("places_of_power", name)
     if page:
