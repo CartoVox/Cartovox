@@ -602,6 +602,34 @@ def _above_window(task: Mapping[str, Any]):
     return rs.read_window(parent["tiles"], need, names)
 
 
+#: A step keeps the yardstick it was built with while the one measured now is
+#: within this many of continent_generation.yardstick's steps of it.
+YARDSTICK_HOLD_STEPS = 1
+
+
+def held_yardstick(measured: float, held: Any) -> float:
+    """The yardstick a step builds with: the one it was built with, while the
+    one measured now is within :data:`YARDSTICK_HOLD_STEPS` of it, else the
+    one measured.
+
+    A yardstick is part of every tile's exact key, so a stroke beside a tile
+    that moved the step's yardstick by one step (a 99th percentile of stream
+    power, the spread of the heights) built every tile of the step again,
+    and every finer tile under them. Held, the tiles the stroke does not reach
+    are kept. The yardstick is still the one measured to within a step, so
+    edits cannot drift it away; taking the edit away gives the measured one
+    back, and with it the region's bytes.
+    """
+    try:
+        held = float(held)
+    except (TypeError, ValueError):
+        return measured
+    if not (measured > 0.0 and held > 0.0 and np.isfinite(held)):
+        return measured
+    apart = abs(np.log2(measured / held)) * cg.YARDSTICK_STEPS
+    return held if apart <= YARDSTICK_HOLD_STEPS + 1e-6 else measured
+
+
 def task_reads(task: Mapping[str, Any], own: Optional[Mapping[str, Optional[str]]] = None
                ) -> Dict[str, Any]:
     """What one tile's pass reads, split in two: ``key``, a digest of what
@@ -934,7 +962,10 @@ def generate(world_dir: str, rid: str, level: str, *,
         # were unless it moves them by a step.
         clock = time.perf_counter()
         sample = rs.survey_sample(sf.tiles, rm.SURVEY_TILES)
-        first_scales = {"relief_m": cg.yardstick(inputs["relief_m"])} if sf.step == 0 else {}
+        built_with = (old.get("scales") or {}) if same else {}
+        first_scales = {"relief_m": held_yardstick(cg.yardstick(inputs["relief_m"]),
+                                                   built_with.get("relief_m"))
+                        } if sf.step == 0 else {}
         survey_keys: Dict[str, str] = {}
         unsurveyed = []
         for task in tasks_for("survey", sample, first_scales):
@@ -971,9 +1002,11 @@ def generate(world_dir: str, rid: str, level: str, *,
                       np.asarray(survey["counts"], dtype=np.int64))
             below += int(survey["below"])
             reliefs.append({"relief_m": survey.get("relief_m")})
-        relief = first_scales["relief_m"] if sf.step == 0 else cg.yardstick(
-            rs.tile_relief(reliefs))
-        scales = {"relief_m": relief, "power": cg.yardstick(cg._percentile(counts, below, 99.0))}
+        relief = first_scales["relief_m"] if sf.step == 0 else held_yardstick(
+            cg.yardstick(rs.tile_relief(reliefs)), built_with.get("relief_m"))
+        scales = {"relief_m": relief,
+                  "power": held_yardstick(cg.yardstick(cg._percentile(counts, below, 99.0)),
+                                          built_with.get("power"))}
         entry["scales"] = scales
         entry["survey_seconds"] = round(time.perf_counter() - clock, 3)
         entry["tiles_surveyed"] = len(unsurveyed)

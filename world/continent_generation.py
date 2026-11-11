@@ -833,7 +833,11 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
     survey_started = time.perf_counter()
     survey_keys = {}
     unsurveyed = []
-    relief_m = yardstick(inputs["relief_m"])
+    # The yardsticks it was built with hold while the world's stay within a
+    # step of them (region_generation.held_yardstick).
+    from .region_generation import held_yardstick
+    built_with = ((stored.get("generation") or {}).get("scales") or {}) if same_frame else {}
+    relief_m = held_yardstick(yardstick(inputs["relief_m"]), built_with.get("relief_m"))
     for task in _tasks(world_dir, number, cf, inputs, {"relief_m": relief_m},
                        "survey", cf.tiles, edits=edits):
         tile_id = task["tile"]["id"]
@@ -865,7 +869,9 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         np.add.at(counts, np.asarray(survey["bins"], dtype=np.int64),
                   np.asarray(survey["counts"], dtype=np.int64))
         below += int(survey["below"])
-    scales = {"relief_m": relief_m, "power": yardstick(_percentile(counts, below, 99.0))}
+    scales = {"relief_m": relief_m,
+              "power": held_yardstick(yardstick(_percentile(counts, below, 99.0)),
+                                      built_with.get("power"))}
     generation["scales"] = scales
     generation["timings"]["survey_seconds"] = round(time.perf_counter() - survey_started, 3)
     generation["timings"]["tiles_surveyed"] = len(unsurveyed)

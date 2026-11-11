@@ -532,3 +532,33 @@ def test_a_stroke_is_laid_where_it_was_painted_and_the_ground_away_from_it_stays
         rsc.world_counts(str(world), rid, "standard", first, Grid(144, 72, RADIUS))[cell]
         for cell in record["fold"]["cells"]]))
     assert change[known].sum() == pytest.approx(total, rel=0.25)
+
+
+def test_a_yardstick_within_a_step_of_the_one_built_with_is_held():
+    held = 0.648
+    assert rg.held_yardstick(0.648 * 2 ** (1 / 16), held) == held
+    assert rg.held_yardstick(0.648 * 2 ** (-1 / 16), held) == held
+    assert rg.held_yardstick(0.648 * 2 ** (2 / 16), held) == pytest.approx(0.648 * 2 ** (2 / 16))
+    assert rg.held_yardstick(0.7, None) == 0.7 and rg.held_yardstick(0.0, held) == 0.0
+
+
+def test_a_yardstick_moved_a_step_by_an_edit_beside_the_tiles_builds_none_of_them_again(
+        tmp_path, small_levels, monkeypatch):  # noqa: F811
+    from world import continent_generation as cg
+    world = _world(tmp_path)
+    _with_basins(world)
+    rid = rm.create_region(str(world), EXTENT, "Kerrow Fells", room=_room())["id"]
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    held = _level_bytes(world, rid)
+    # A world rebuild after an edit beside the region: everything under it
+    # moved a little, and every step's stream power by one yardstick step.
+    _drift_like_a_rebuild(world, far_cell=60 * 144 + 72)
+    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": [
+        {"id": "edit_far", "mode": "delta", "lat": -40.0, "lon": 0.0, "radius_km": 300.0,
+         "delta_m": 400.0}]}))
+    percentile = cg._percentile
+    monkeypatch.setattr(cg, "_percentile",
+                        lambda *args: percentile(*args) * 2 ** (1 / 16))
+    record = rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    assert all(row["built"] == 0 for row in record["measured"]["by_step"])
+    assert _level_bytes(world, rid) == held
