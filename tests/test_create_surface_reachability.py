@@ -280,8 +280,11 @@ def test_a_signpost_is_not_shaped_like_the_action_it_points_at():
     assert "btn-ghost" not in renderer, (
         "a control that only navigates must not wear the action's clothes")
     # The label still names the destination -- that is what a signpost is
-    # for -- so the accessible name has to carry the difference.
-    assert 'aria-label="Go to ${escapeHtml(step.label)}"' in renderer
+    # for -- so the accessible name has to carry the difference, in the
+    # reader's language and escaped as a whole.
+    assert (
+        "aria-label=\"${escapeHtml(t('Go to {place}', { place: step.label }))}\""
+        in renderer)
     assert "data-route-element=" in renderer, "the step must still know its target"
 
 
