@@ -1214,6 +1214,7 @@
           }
           elements.generationModal?.classList?.add('hidden');
           switchTab(destination === 'atlas' ? 'atlas' : 'studio');
+          node('btn-dock-dismiss')?.click?.(); // seen: no second Open
         });
         listen(elements.btnExportMarkdown, 'click', () => {
           if (!state.activeWorldId) return;
