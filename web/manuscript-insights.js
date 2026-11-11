@@ -25,6 +25,9 @@
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const { formatWords } = Text;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   // Which lenses the author keeps on; a local preference (see
   // tests/test_app_settings.py STATE_OWNERSHIP).
   const LENS_KEY = 'cartovox.manuscriptLenses.v1';
@@ -200,7 +203,7 @@
       if (!clean || !view.worldId) return null;
       const result = await runCommand({ action: 'create_character', name: clean, fields });
       if (!result?.character) return null;
-      announceInteraction('completed', 'Character page made', `${result.character.name} now has a page under codex/characters and a dossier in the World panel.`);
+      announceInteraction('completed', t('Character page made'), t('{name} now has a page under codex/characters and a dossier in the World panel.', { name: result.character.name }));
       hub.forgetLinkTargets?.();
       await Promise.all([loadLinkTargets(), loadGazetteer({ force: true })]);
       mentionCache = { source: null, matcher: null };
@@ -497,7 +500,7 @@
         }
         const result = Prose.merge(columns.map(column => column.result));
         scopeData = {
-          scope, title: scope === 'book' ? books[0].title : 'All books',
+          scope, title: scope === 'book' ? books[0].title : t('All books'),
           summary: Prose.summarize(result, summaryOptions()), result,
           columns: scope === 'series' ? columns : [], chapters,
           viewpoints: viewpointRows(chapters),
@@ -506,7 +509,7 @@
         };
       } catch (error) {
         if (sequence !== scopeSequence) return null;
-        view.insightsError = error.message || 'The book could not be measured.';
+        view.insightsError = error.message || t('The book could not be measured.');
         scopeData = null;
       } finally {
         if (sequence === scopeSequence) view.insightsBusy = false;
@@ -736,7 +739,7 @@
       const rows = data.summary.tags.slice(0, limit);
       const chart = compact ? '' : Charts.ranked({
         rows: rows.slice(0, 30).map(row => ({ label: row.tag, value: row.count, share: row.share })),
-        width: 620, title: 'Dialogue tag frequency', id: `ms-tags-${data.scope}`,
+        width: 620, title: t('Dialogue tag frequency'), id: `ms-tags-${data.scope}`,
       });
       const body = rows.map((row, index) => [index + 1, row.tag, row.count, `${num(row.share, 2)}%`,
         ...(data.columns || []).map(column => column.result.tags[row.tag] || 0)]);
@@ -839,8 +842,8 @@
       if (save) save.disabled = !data || view.insightsBusy || reportBusy;
       if (xlsx) xlsx.disabled = !data || view.insightsBusy || reportBusy;
       if (info) {
-        info.textContent = view.insightsBusy ? 'Measuring…' : view.insightsError ? view.insightsError
-          : data ? `${data.title} · ${formatWords(data.summary.overview.words)} · ${num(data.summary.overview.sentences)} sentences`
+        info.textContent = view.insightsBusy ? t('Measuring…') : view.insightsError ? view.insightsError
+          : data ? `${data.title} · ${formatWords(data.summary.overview.words)} · ${t('{count} sentences', { count: num(data.summary.overview.sentences) })}`
             : '';
       }
       if (!body) return;
@@ -990,20 +993,20 @@
             data: { scope: data.scope, title: data.title, generated_at: generatedAt,
                     context, overview: data.summary.overview, tables, books: (data.columns || []).map(column => column.title) },
           },
-        }), { control: el(download ? ids.insightsXlsx : ids.insightsSave), working: download ? 'Exporting…' : 'Saving…',
-              notice: { title: 'Still saving the Insights report',
-                        detail: 'The tables are being written beside the book\'s exports.' } });
+        }), { control: el(download ? ids.insightsXlsx : ids.insightsSave), working: download ? t('Exporting…') : t('Saving…'),
+              notice: { title: t('Still saving the Insights report'),
+                        detail: t('The tables are being written beside the book’s exports.') } });
         if (!result?.report) return null;
         if (download && reportIdentity() === identity && result.report.files.includes('report.xlsx')) {
           deps.openExternal(manuscriptUrl(worldId, '/export', {
             book: book.id, format: 'insights-xlsx', report: result.report.path,
           }), '_blank');
         }
-        announceInteraction('completed', 'Insights report saved',
-          `${result.report.files.length} files under ${result.report.path} in the world folder.`);
+        announceInteraction('completed', t('Insights report saved'),
+          t('{count} files under {path} in the world folder.', { count: result.report.files.length, path: result.report.path }));
         return result.report;
       } catch (error) {
-        announceInteraction('unavailable', 'Insights export could not be saved', error.message || 'Measure and try again.');
+        announceInteraction('unavailable', t('Insights export could not be saved'), error.message || t('Measure and try again.'));
         return null;
       } finally {
         reportBusy = false;

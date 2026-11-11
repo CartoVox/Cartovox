@@ -6,6 +6,9 @@
   if (root) root.AtlasManuscriptPlotlines = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (Text) {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const PAGE_COLUMNS = 12, PAGE_ROWS = 20;
   // A corkboard card and the gaps of the board's own first layout.
   const CARD_W = 210, CARD_H = 150, GAP_X = 22, GAP_Y = 16;
@@ -51,7 +54,7 @@
         const tags = scene.plotlines?.length ? scene.plotlines : [''];
         for (const name of tags) {
           const id = name ? `plot:${key(name)}` : '';
-          if (!rows.has(id)) rows.set(id, {id, title: name || 'Unassigned', cells: new Map()});
+          if (!rows.has(id)) rows.set(id, {id, title: name || t('Unassigned'), cells: new Map()});
           const row = rows.get(id);
           if (!row.cells.has(chapter.file)) row.cells.set(chapter.file, []);
           row.cells.get(chapter.file).push(scene);
@@ -117,17 +120,25 @@
     function card(scene, chapter) {
       const label = Text.sceneLabel(scene, scene.index);
       const year = number(scene.year), day = number(scene.day);
-      const date = [year !== null ? `Year ${year}` : '', day !== null ? `day ${day}` : ''].filter(Boolean).join(' · ');
+      const date = [year !== null ? t('Year {year}', { year }) : '', day !== null ? t('day {day}', { day }) : ''].filter(Boolean).join(' · ');
       return `<article class="ms-plotline-card" data-pov-color="${povColor(scene.pov)}">
-        <button type="button" class="ms-plotline-open" data-outline-chapter="${escape(chapter.file)}" data-outline-scene="${scene.index}"><strong>${escape(label)}</strong><span>${escape(scene.pov || 'No point of view')} · ${escape(Text.formatWords(scene.words))}</span>${scene.summary ? `<p>${escape(scene.summary)}</p>` : ''}</button>
-        ${scene.location_id ? `<button type="button" class="ms-plotline-link" data-plotline-place="${escape(scene.location_id)}">Place: ${escape(scene.location || scene.location_id)}</button>` : `<span class="ms-plotline-fact">${escape(scene.location || 'No world place')}</span>`}
-        ${year !== null ? `<button type="button" class="ms-plotline-link" data-plotline-year="${year}" data-plotline-branch="${escape(scene.history_branch || 'canon')}">${escape(date)} · Chronicle</button>` : `<span class="ms-plotline-fact">${escape(date || scene.when || 'No world date')}</span>`}
+        <button type="button" class="ms-plotline-open" data-outline-chapter="${escape(chapter.file)}" data-outline-scene="${scene.index}"><strong>${escape(label)}</strong><span>${escape(scene.pov || t('No point of view'))} · ${escape(Text.formatWords(scene.words))}</span>${scene.summary ? `<p>${escape(scene.summary)}</p>` : ''}</button>
+        ${scene.location_id ? `<button type="button" class="ms-plotline-link" data-plotline-place="${escape(scene.location_id)}">${escape(t('Place: {place}', { place: scene.location || scene.location_id }))}</button>` : `<span class="ms-plotline-fact">${escape(scene.location || t('No world place'))}</span>`}
+        ${year !== null ? `<button type="button" class="ms-plotline-link" data-plotline-year="${year}" data-plotline-branch="${escape(scene.history_branch || 'canon')}">${escape(t('{date} · Chronicle', { date }))}</button>` : `<span class="ms-plotline-fact">${escape(date || scene.when || t('No world date'))}</span>`}
       </article>`;
     }
 
-    function pager(name, page, count, size, label) {
+    // The pager's words for its chapters or its plotlines, each said whole.
+    const PAGER_WORDS = {
+      columns: () => ({ label: t('Chapters'), previous: t('Previous chapters'), next: t('Next chapters') }),
+      rows: () => ({ label: t('Plotlines'), previous: t('Previous plotlines'), next: t('Next plotlines') }),
+    };
+
+    function pager(name, page, count, size) {
       if (count <= size) return '';
-      return `<div class="ms-plotline-pager" role="group" aria-label="${label}"><button type="button" class="btn btn-ghost btn-sm" data-plotline-page="${name}" data-step="-1"${page === 0 ? ' disabled' : ''}>Previous ${label.toLowerCase()}</button><span>${page * size + 1}–${Math.min(count, (page + 1) * size)} of ${count}</span><button type="button" class="btn btn-ghost btn-sm" data-plotline-page="${name}" data-step="1"${(page + 1) * size >= count ? ' disabled' : ''}>Next ${label.toLowerCase()}</button></div>`;
+      const words = PAGER_WORDS[name]();
+      const range = t('{first}–{last} of {count}', { first: page * size + 1, last: Math.min(count, (page + 1) * size), count });
+      return `<div class="ms-plotline-pager" role="group" aria-label="${escape(words.label)}"><button type="button" class="btn btn-ghost btn-sm" data-plotline-page="${name}" data-step="-1"${page === 0 ? ' disabled' : ''}>${escape(words.previous)}</button><span>${escape(range)}</span><button type="button" class="btn btn-ghost btn-sm" data-plotline-page="${name}" data-step="1"${(page + 1) * size >= count ? ' disabled' : ''}>${escape(words.next)}</button></div>`;
     }
 
     // The Outline's filter and collections apply in every mode.
@@ -159,9 +170,9 @@
         body.innerHTML = `<p class="ms-outline-empty">${escape(grid.error || (grid.total ? 'No scenes match these filters. Clear the filters to see the book.' : 'Add text and scene breaks, then assign plotlines in the Chapter panel.'))}</p>`;
         return;
       }
-      body.innerHTML = pager('columns', columnPage, grid.columns.length, PAGE_COLUMNS, 'Chapters')
-        + pager('rows', rowPage, grid.rows.length, PAGE_ROWS, 'Plotlines')
-        + `<table class="ms-plotline-grid"><caption>Plotlines across chapters. Cards show point of view; a scene can belong to several plotlines.</caption><thead><tr><th scope="col">Plotline</th>${columns.map(chapter => `<th scope="col"><button type="button" class="ms-plotline-link" data-outline-chapter="${escape(chapter.file)}">${escape(chapter.title || chapter.file)}</button></th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr><th scope="row">${escape(row.title)}</th>${columns.map(chapter => `<td>${(row.cells.get(chapter.file) || []).map(scene => card(scene, chapter)).join('') || '<span class="ms-plotline-fact" data-i18n="No scenes">No scenes</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      body.innerHTML = pager('columns', columnPage, grid.columns.length, PAGE_COLUMNS)
+        + pager('rows', rowPage, grid.rows.length, PAGE_ROWS)
+        + `<table class="ms-plotline-grid"><caption data-i18n="Plotlines across chapters. Cards show point of view; a scene can belong to several plotlines.">Plotlines across chapters. Cards show point of view; a scene can belong to several plotlines.</caption><thead><tr><th scope="col">${escape(t('Plotline'))}</th>${columns.map(chapter => `<th scope="col"><button type="button" class="ms-plotline-link" data-outline-chapter="${escape(chapter.file)}">${escape(chapter.title || chapter.file)}</button></th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr><th scope="row">${escape(row.title)}</th>${columns.map(chapter => `<td>${(row.cells.get(chapter.file) || []).map(scene => card(scene, chapter)).join('') || '<span class="ms-plotline-fact" data-i18n="No scenes">No scenes</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     }
 
     async function openPlace(id) {
@@ -175,7 +186,7 @@
       const worldId = view.worldId;
       if (!await hub.flush() || view.worldId !== worldId || typeof deps.openChronicleYear !== 'function') return;
       try { await deps.openChronicleYear(Number(year), branch); }
-      catch (error) { announceInteraction('unavailable', 'Scene date needs review', error.message); }
+      catch (error) { announceInteraction('unavailable', t('Scene date needs review'), error.message); }
     }
 
     function bind() {
@@ -208,7 +219,7 @@
         ? {...chapter, scenes: hub.scenes()} : chapter);
       const keep = collectionFilter();
       const line = timeline(chapters, keep);
-      if (info) info.textContent = `${book.title} · ${line.dated} of ${line.total} scenes dated`;
+      if (info) info.textContent = `${book.title} · ${t('{dated} of {total} scenes dated', { dated: line.dated, total: line.total })}`;
       if (!line.total && keep) {
         body.innerHTML = '<p class="ms-outline-empty" data-i18n="No scenes match these filters. Clear the filters to see the book.">No scenes match these filters. Clear the filters to see the book.</p>';
         return;
@@ -217,11 +228,11 @@
         body.innerHTML = '<p class="ms-outline-empty" data-i18n="Add text and scene breaks, then give scenes a year or day in the Plan tab.">Add text and scene breaks, then give scenes a year or day in the Plan tab.</p>';
         return;
       }
-      const heading = group => group.year !== null ? `Year ${group.year}`
-        : group.kind === 'day' ? 'Day only, no year' : 'Not dated yet';
-      const when = scene => [scene.dayValue !== null ? `Day ${scene.dayValue}` : '',
-        scene.hourValue !== null ? `hour ${scene.hourValue}` : ''].filter(Boolean).join(', ') || scene.when || '';
-      const tell = scene => `Ch ${scene.chapterIndex + 1} · ${Text.sceneLabel(scene, scene.index)}`;
+      const heading = group => group.year !== null ? t('Year {year}', { year: group.year })
+        : group.kind === 'day' ? t('Day only, no year') : t('Not dated yet');
+      const when = scene => [scene.dayValue !== null ? t('Day {day}', { day: scene.dayValue }) : '',
+        scene.hourValue !== null ? t('hour {hour}', { hour: scene.hourValue }) : ''].filter(Boolean).join(', ') || scene.when || '';
+      const tell = scene => `${t('Ch {number}', { number: scene.chapterIndex + 1 })} · ${Text.sceneLabel(scene, scene.index)}`;
       body.innerHTML = (line.dated ? '' : '<p class="ms-timeline-lead" data-i18n="No scene has a year or day yet. Set them in the Plan tab and the scenes line up here in story time.">No scene has a year or day yet. Set them in the Plan tab and the scenes line up here in story time.</p>')
         + line.groups.map(group => `<section class="ms-timeline-year${group.year === null ? ' undated' : ''}">
           <h3>${escape(heading(group))}</h3>
@@ -230,7 +241,7 @@
               <button type="button" class="ms-plotline-open" data-outline-chapter="${escape(scene.chapter.file)}" data-outline-scene="${scene.index}">
                 ${when(scene) ? `<span class="ms-timeline-when">${escape(when(scene))}</span>` : ''}
                 <strong>${escape(scene.chapter.title || scene.chapter.file)}</strong>
-                <span>${escape(tell(scene))} · ${escape(scene.pov || 'No point of view')}${scene.location ? ` · ${escape(scene.location)}` : ''}</span>
+                <span>${escape(tell(scene))} · ${escape(scene.pov || t('No point of view'))}${scene.location ? ` · ${escape(scene.location)}` : ''}</span>
                 ${scene.summary ? `<p>${escape(scene.summary)}</p>` : ''}
               </button>
               ${scene.early || scene.chronology === 'flashback' ? '<span class="ms-timeline-flag" data-i18n="Told later">Told later</span>' : ''}
@@ -279,7 +290,7 @@
           </article>`;
         });
       }).join('');
-      if (info) info.textContent = `${book.title} · ${shown} scene${shown === 1 ? '' : 's'}`;
+      if (info) info.textContent = `${book.title} · ${shown === 1 ? t('1 scene') : t('{count} scenes', { count: shown })}`;
       if (!shown) {
         body.innerHTML = '<p class="ms-outline-empty" data-i18n="No scenes match this filter.">No scenes match this filter.</p>';
         return;

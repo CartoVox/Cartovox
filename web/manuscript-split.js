@@ -16,6 +16,9 @@
   'use strict';
 
   const { wordCount, formatWords, saveStatusLabel } = Text;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   function create(ctx) {
     const { view, panes, ids, hub, deps, el, listen, setHtml } = ctx;
@@ -127,8 +130,8 @@
       const result = await hub.fetchChapter(bookId, chapterId);
       if (view.bookId !== bookId || target !== otherPane()) return null;
       if (!result.ok) {
-        announceInteraction('failed', 'Chapter not opened beside',
-          result.body?.error || 'The chapter could not be opened.');
+        announceInteraction('failed', t('Chapter not opened beside'),
+          result.body?.error || t('The chapter could not be opened.'));
         return null;
       }
       hub.closeChapter(slot);
@@ -159,8 +162,8 @@
     async function closeBeside() {
       if (!isSplit()) return true;
       if (!await hub.flushSlot(panes.beside.slot)) {
-        announceInteraction('failed', 'Chapter beside not closed',
-          'Its text has not saved yet. Resolve the notice in that pane, then close it.');
+        announceInteraction('failed', t('Chapter beside not closed'),
+          t('Its text has not saved yet. Resolve the notice in that pane, then close it.'));
         return false;
       }
       dropSplit();
@@ -242,7 +245,8 @@
         conflict.classList?.toggle?.('hidden', !slot.conflict);
         const text = el(panes.beside.ids.conflictText);
         if (text && slot.conflict) {
-          text.textContent = `The saved chapter now has ${formatWords(slot.conflict.words)}; this pane holds ${formatWords(wordCount(slot.text))}. Keep yours to overwrite the saved copy (it is kept in history), or take the saved copy and discard yours.`;
+          text.textContent = t('The saved chapter now has {saved}; this pane holds {mine}. Keep yours to overwrite the saved copy (it is kept in history), or take the saved copy and discard yours.',
+            { saved: formatWords(slot.conflict.words), mine: formatWords(wordCount(slot.text)) });
         }
       }
     }

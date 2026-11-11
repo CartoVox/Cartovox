@@ -7,6 +7,9 @@
   if (root) root.AtlasManuscriptHandoff = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function(Text) {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const DETAIL_FIELDS = ['title','pov','day','hour','year','history-branch','travel-mode','travel-profile','travel-party-size','travel-season'];
   function create(ctx) {
     const doc = ctx.document, manuscript = ctx.manuscript;
@@ -23,12 +26,12 @@
     function chapter() { return book()?.chapters.find(row => row.file === value('chapter')); }
     function changedBook() {
       node('scene-start-book-new-label').hidden = Boolean(value('book'));
-      options('chapter', book()?.chapters || [], 'New chapter…');
+      options('chapter', book()?.chapters || [], t('New chapter…'));
       changedChapter();
     }
     function changedChapter() {
       node('scene-start-chapter-new-label').hidden = Boolean(value('chapter'));
-      options('scene', (chapter()?.scenes || []).map((row, index) => ({id:row.id,title:row.title || `Scene ${index + 1}`})), 'New scene');
+      options('scene', (chapter()?.scenes || []).map((row, index) => ({id:row.id,title:row.title || t('Scene {number}', { number: index + 1 })})), t('New scene'));
       changedScene();
     }
     function changedScene() {
@@ -50,13 +53,13 @@
     }
     async function readReview(keepSelection = false) {
       const mine = ++version;
-      status('Reading this place and your manuscript destinations…');
+      status(t('Reading this place and your manuscript destinations…'));
       node('scene-start-confirm').disabled = true;
       try {
         const response = await ctx.fetch(`/api/worlds/${encodeURIComponent(pending.worldId)}/manuscript/scene-start?place=${encodeURIComponent(pending.place.gazetteerId)}&year=${encodeURIComponent(value('year'))}&history_branch=${encodeURIComponent(value('history-branch') || 'canon')}`);
         const result = await response.json();
         if (mine !== version || !pending) return;
-        if (!response.ok) throw new Error(result.error || 'The destination could not be read.');
+        if (!response.ok) throw new Error(result.error || t('The destination could not be read.'));
         review = result;
         Text?.applySceneCalendar?.(node('scene-start-day'), node('scene-start-hour'), result.calendar);
         const branch = value('history-branch') || 'canon';
@@ -67,17 +70,17 @@
         node('scene-start-place').textContent = `${result.place.name} · ${result.place.id}`;
         if (keepSelection) {
           node('scene-start-confirm').disabled = false;
-          status('Place and history reviewed. Your destination and scene details are kept.');
+          status(t('Place and history reviewed. Your destination and scene details are kept.'));
           return;
         }
-        options('book', result.books, 'New book…');
+        options('book', result.books, t('New book…'));
         node('scene-start-book').value = manuscript.view.worldId === pending.worldId ? manuscript.view.bookId || '' : result.books[0]?.id || '';
         changedBook();
         if (book()?.chapters.some(row => row.file === manuscript.view.chapter?.chapter)) node('scene-start-chapter').value = manuscript.view.chapter.chapter;
         else node('scene-start-chapter').value = book()?.chapters[0]?.file || '';
         changedChapter(); changedScene();
         node('scene-start-confirm').disabled = false;
-        status('Choose where this manuscript scene belongs. Its world place is kept; no prose is generated.');
+        status(t('Choose where this manuscript scene belongs. Its world place is kept; no prose is generated.'));
       } catch(error) { if (mine === version) status(error.message); }
     }
     async function open(place, journey = null, event = null) {
@@ -85,8 +88,8 @@
       pending = {place, journey, event, worldId:ctx.state.activeWorldId, source:{...ctx.captureSource(),
         ...(event ? {chronicleEventId:event.id, chronicleBranch:event.history_branch} : {})}};
       created = null; review = null;
-      node('scene-start-confirm').textContent = 'Start scene';
-      node('scene-start-place').textContent = `${place.name || 'Selected place'} · ${place.gazetteerId}`;
+      node('scene-start-confirm').textContent = t('Start scene');
+      node('scene-start-place').textContent = `${place.name || t('Selected place')} · ${place.gazetteerId}`;
       for (const field of ['book-new','chapter-new','title','pov','day','hour','year']) node(`scene-start-${field}`).value = '';
       const branch = event?.history_branch || journey?.history_branch || 'canon';
       node('scene-start-year').value = event?.year ?? journey?.year ?? '';
@@ -104,7 +107,7 @@
     }
     async function confirm() {
       if (busy || !pending || !review) return;
-      if (pending.worldId !== ctx.state.activeWorldId) { status('The open world changed. Close this review and choose the place in its own world.'); return; }
+      if (pending.worldId !== ctx.state.activeWorldId) { status(t('The open world changed. Close this review and choose the place in its own world.')); return; }
       busy = true;
       const mine = version;
       for (const control of node('scene-start-modal').querySelectorAll('input,select')) control.disabled = true;
@@ -118,7 +121,7 @@
         // A planet journey leaves a settlement; a region journey names its region place.
         if (pending.journey?.from && details.travel_mode) details.journey_from_id = /^regionplaces:/.test(String(pending.journey.from))
           ? String(pending.journey.from) : `cities:${String(pending.journey.from).replace(/^cities:/,'')}`;
-        status('Saving both manuscript panes before the handoff…');
+        status(t('Saving both manuscript panes before the handoff…'));
         if (!created) created = await manuscript.startLinkedScene({place_id:review.place.id,
           place_fingerprint:review.place_fingerprint,
           book:value('book') || value('book-new'), chapter:value('chapter') || value('chapter-new'),
@@ -129,15 +132,15 @@
           created.opened = Boolean(opened);
           if (opened) { manuscript.view.returnSource = pending.source; manuscript.selectScene(created.scene, {reveal:true}); }
         }
-        if (!created) { status('The handoff was not applied. Resolve any save conflict, or review the place again, then retry. Your writing is kept.'); return; }
+        if (!created) { status(t('The handoff was not applied. Resolve any save conflict, or review the place again, then retry. Your writing is kept.')); return; }
         if (!created.opened) {
-          node('scene-start-confirm').textContent = 'Open created scene';
-          status('The linked scene was created, but could not be opened. Retry opens that same scene without creating another.'); return;
+          node('scene-start-confirm').textContent = t('Open created scene');
+          status(t('The linked scene was created, but could not be opened. Retry opens that same scene without creating another.')); return;
         }
         ctx.openManuscript();
         node('scene-start-modal').classList.add('hidden');
         pending = null; review = null;
-      } catch(error) { status(error.message || 'The scene could not be started; your writing was kept.'); }
+      } catch(error) { status(error.message || t('The scene could not be started; your writing was kept.')); }
       finally {
         busy = false;
         for (const control of node('scene-start-modal').querySelectorAll('input,select')) control.disabled = false;

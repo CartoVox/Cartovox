@@ -569,7 +569,7 @@
       } catch (error) {
         if (sequence !== readSequence) return false;
         pagesHost.replaceChildren();
-        if (info) info.textContent = `Book not ready · ${error.message} Reopen Read to retry.`;
+        if (info) info.textContent = t('Book not ready · {error} Reopen Read to retry.', { error: error.message });
         return false;
       }
       if (sequence !== readSequence || view.worldId !== worldId || currentBook()?.id !== book.id) return false;
@@ -629,7 +629,8 @@
       const pending = Suggest ? texts.reduce((sum, text) => sum + Suggest.count(text), 0) : 0;
       const toggle = el(ids.readSuggestions)?.closest?.('label');
       if (toggle) toggle.hidden = !pending;
-      if (info) info.textContent = `${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${formatWords(reading.reduce((sum, text) => sum + wordCount(text), 0))} · Print: ${size.label}`;
+      const chapters = book.chapters.length === 1 ? t('1 chapter') : t('{count} chapters', { count: book.chapters.length });
+      if (info) info.textContent = `${chapters} · ${formatWords(reading.reduce((sum, text) => sum + wordCount(text), 0))} · ${t('Print: {size}', { size: size.label })}`;
       return true;
     }
 
@@ -694,7 +695,7 @@
         return true;
       } catch (error) {
         finishPrint();
-        announceInteraction('failed', 'Book could not be printed', error.message);
+        announceInteraction('failed', t('Book could not be printed'), error.message);
         return false;
       } finally {
         // window.print blocks until its dialog closes. afterprint also

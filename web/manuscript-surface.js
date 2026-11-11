@@ -20,6 +20,9 @@
 
   const { chapterOutline, linkQueryBefore, filterLinkTargets, linkTargetName, isFigurePath, figureSrc, LEAF,
           LINK_CLOSE_RE } = Text;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   function create(ctx) {
     const { view, linkMenu, editor, ids, hub, deps, el, listen, panes } = ctx;
@@ -377,7 +380,7 @@
           const para = Prose.analyzeParagraph(paragraph, state, { dialogue: context.dialogue });
           state = { carry: para.carry };
           if (flags.rhythm) for (const sentence of para.sentences) {
-            rows.push(kit.Decoration.inline(base + sentence.from, base + sentence.to, { class: `ms-lens-rhythm ms-tier-${sentence.tier}`, title: `${sentence.words} words` }));
+            rows.push(kit.Decoration.inline(base + sentence.from, base + sentence.to, { class: `ms-lens-rhythm ms-tier-${sentence.tier}`, title: t('{count} words', { count: sentence.words }) }));
           }
           if (flags.dialogue) for (const span of para.dialogue) rows.push(kit.Decoration.inline(base + span.from, base + span.to, { class: 'ms-lens-dialogue' }));
           /* The rate in Insights says how much; this says where. A passive
@@ -392,7 +395,7 @@
             }));
           }
           if (flags.overused && context.watch.size) for (const word of para.words) {
-            if (context.watch.has(word.text.toLowerCase())) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-overused', title: 'Reused often in this chapter' }));
+            if (context.watch.has(word.text.toLowerCase())) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-overused', title: t('Reused often in this chapter') }));
           }
           if (flags.mentions && context.mentions) {
             const { re, kinds } = context.mentions;
@@ -400,7 +403,7 @@
             let hit;
             while ((hit = re.exec(paragraph))) {
               rows.push(kit.Decoration.inline(base + hit.index, base + hit.index + hit[0].length,
-                { class: 'ms-mention', title: `${kinds.get(hit[0]) || 'World'} · Ctrl/Cmd-click to open, right-click for more` }, { mention: hit[0] }));
+                { class: 'ms-mention', title: t('{kind} · Ctrl/Cmd-click to open, right-click for more', { kind: kinds.get(hit[0]) || t('World') }) }, { mention: hit[0] }));
             }
           }
           if (flags.tags) for (const tag of para.tags) {
@@ -629,8 +632,8 @@
         // Not onto another chapter, nor over anything typed since it opened.
         if (chapterHistoryKey !== key || text !== markdown || undoLog.depth()) return;
         if (kept.status === 'stale') {
-          announceInteraction('unavailable', 'Earlier undo steps set aside',
-            'This chapter was changed elsewhere since its undo steps were kept, so they were left out.');
+          announceInteraction('unavailable', t('Earlier undo steps set aside'),
+            t('This chapter was changed elsewhere since its undo steps were kept, so they were left out.'));
           return;
         }
         if (kept.status !== 'ok') return;
@@ -673,9 +676,9 @@
         image.draggable = false;
         figure.appendChild(image);
         const caption = document.createElement('figcaption');
-        caption.textContent = settings.caption || 'Add a caption…';
+        caption.textContent = settings.caption || t('Add a caption…');
         const edit = document.createElement('button');
-        edit.type = 'button'; edit.className = 'ms-edit-figure'; edit.textContent = 'Edit map & caption';
+        edit.type = 'button'; edit.className = 'ms-edit-figure'; edit.textContent = t('Edit map & caption');
         // The dialog edits the active pane's figure, so this pane goes active first.
         edit.addEventListener('click', event => {
           event.preventDefault();
@@ -1218,8 +1221,8 @@
           surface = createProseMirrorSurface(mount, textarea, pane);
         } catch (error) {
           surface = null;
-          announceInteraction('unavailable', 'Rich editor unavailable',
-            'The editor kit did not start; the plain text editor is in use.');
+          announceInteraction('unavailable', t('Rich editor unavailable'),
+            t('The editor kit did not start; the plain text editor is in use.'));
         }
       }
       if (!surface) surface = createTextareaSurface(textarea);
@@ -1445,7 +1448,7 @@
     function applyInsertPanel(remove = false) {
       const target = insertTarget;
       if (!target || target.world !== view.worldId || target.book !== view.bookId || target.chapter !== view.chapter?.chapter) {
-        el('manuscript-insert-error').textContent = 'The open chapter changed. Close this panel and try again.'; return;
+        el('manuscript-insert-error').textContent = t('The open chapter changed. Close this panel and try again.'); return;
       }
       const editorView = editor.surface.view, kit = editorKit;
       let tr = editorView.state.tr;
@@ -1468,7 +1471,7 @@
         const address = el('manuscript-link-address').value.trim();
         const vault = el('manuscript-link-kind').value === 'vault';
         if (!address || (!vault && !/^(https?:\/\/|mailto:)[^\s<>]+$/i.test(address)) || (vault && /[\[\]\r\n|]/.test(address))) {
-          el('manuscript-insert-error').textContent = 'Enter a vault page name or a complete https://, http:// or mailto: link.'; return;
+          el('manuscript-insert-error').textContent = t('Enter a vault page name or a complete https://, http:// or mailto: link.'); return;
         }
         const node = vault ? kit.wikilinkNode(address, label || null)
           : kit.schema.text(label || address, [kit.schema.marks.link.create({ href: address })]);
@@ -1486,12 +1489,12 @@
       // Native modal dialogs make the shared confirmation overlay inert.
       dialog.close();
       const confirmed = await requestConfirmation({
-        eyebrow: 'Manuscript',
-        title: `Remove this ${kind} from the chapter?`,
+        eyebrow: t('Manuscript'),
+        title: kind === 'map' ? t('Remove this map from the chapter?') : t('Remove this link from the chapter?'),
         description: kind === 'map'
-          ? 'The figure and its caption leave the text. Undo in the editor brings it back.'
-          : 'The link leaves the text; the words stay. Undo in the editor brings it back.',
-        confirmLabel: kind === 'map' ? 'Remove map' : 'Remove link',
+          ? t('The figure and its caption leave the text. Undo in the editor brings it back.')
+          : t('The link leaves the text; the words stay. Undo in the editor brings it back.'),
+        confirmLabel: kind === 'map' ? t('Remove map') : t('Remove link'),
       });
       if (insertTarget !== target || target.world !== view.worldId
           || target.book !== view.bookId || target.chapter !== view.chapter?.chapter) return;

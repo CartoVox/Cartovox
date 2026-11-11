@@ -346,7 +346,7 @@
       if (!String(name || '').trim()) return null;
       const chosen = Object.fromEntries(FILTER_KEYS.filter(key => filter[key]).map(key => [key, filter[key]]));
       const result = await savePlanning({ collections: [...collections(), { name: String(name).trim(), filter: chosen }] });
-      if (result) announceInteraction?.('completed', 'Collection saved', String(name).trim());
+      if (result) announceInteraction?.('completed', t('Collection saved'), String(name).trim());
       return result;
     }
 
@@ -438,7 +438,7 @@
       const fact = String(el('manuscript-fact-kind')?.value || '').trim();
       const value = String(el('manuscript-fact-value')?.value || '').trim();
       if (!book || !file || !character || !fact) {
-        announceInteraction?.('unavailable', 'Fact not set', 'Name the character and the fact.');
+        announceInteraction?.('unavailable', t('Fact not set'), t('Name the character and the fact.'));
         return null;
       }
       // One value per character, fact and chapter: setting it again replaces it.
