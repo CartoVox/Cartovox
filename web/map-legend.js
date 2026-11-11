@@ -149,6 +149,18 @@
         });
       }
 
+      /* Colours a scale cannot hold, named beside it. One rides on the
+         folded key's line; more (the Satellite look's ground covers) make
+         the key a card, as a key with choices is, so none is cut off. */
+      function swatchRow(swatches) {
+        const row = swatches.map(swatch => `
+            <span class="map-property-swatch">
+              <i style="--map-property-swatch:${escape(swatch.colour)}" aria-hidden="true"></i>
+              <span data-i18n="${escape(swatch.label)}">${escape(swatch.label)}</span>
+            </span>`).join('');
+        return swatches.length > 1 ? `<div class="map-property-controls map-property-swatches">${row}</div>` : row;
+      }
+
       function precipitationEntries() {
         const digits = units.current?.() === 'imperial' ? 1 : 0;
         const suffix = units.unit?.('precipitation-mm') || 'mm';
@@ -644,11 +656,7 @@
               <span>${escape(number(scale.minimum))}</span>
               <i style="--map-property-gradient:${escape(gradient)}"></i>
               <span>${escape(number(scale.maximum))} ${escape(display.unit)}</span>
-            </div>${(scale.swatches || []).map(swatch => `
-            <span class="map-property-swatch">
-              <i style="--map-property-swatch:${escape(swatch.colour)}" aria-hidden="true"></i>
-              <span data-i18n="${escape(swatch.label)}">${escape(swatch.label)}</span>
-            </span>`).join('')}`;
+            </div>${swatchRow(scale.swatches || [])}`;
           target.classList.add('is-interactive', 'is-variant');
           target.classList.remove('hidden');
           if (view.dynamic?.mode === 'scalar') attachHistogram(view, filter);

@@ -1801,6 +1801,39 @@ def _relief_scale(world_dir: str) -> dict | None:
     return relief_scale_for(elevation, land, look["map_style"], look["shallows"])
 
 
+def _satellite_scale(low: float) -> dict:
+    """The Satellite look's key: its colours are ground cover and sea depth.
+
+    world/satellite.py paints the land from biomes, canopy, snow and ice,
+    not from height, so a sea-floor-to-summit ramp named colours the sheet
+    does not use. The key is the sea's depth ramp, from this world's
+    deepest water to the shore, and a swatch for each kind of ground."""
+    from . import satellite
+
+    def hex_of(colour):
+        return "#%02x%02x%02x" % tuple(int(round(float(v))) for v in colour[:3])
+
+    deepest = min(low, -1.0)
+    stops = []
+    for depth, colour in satellite.DEEP_SEA:
+        # The ramp's step just deeper than this world's floor opens the key.
+        position = max(0.0, (depth - deepest) / -deepest * 100.0)
+        if stops and position == 0.0:
+            stops[-1] = "%s 0.0%%" % hex_of(colour)
+        else:
+            stops.append("%s %.1f%%" % (hex_of(colour), position))
+    tones = satellite.BIOME_TONES
+    swatches = [
+        ("Forest", satellite.FOREST), ("Grassland and savanna", tones[18]),
+        ("Desert sand", tones[26]), ("Rocky desert", satellite.ROCKY_DESERT),
+        ("Tundra and bare rock", satellite.ROCK), ("Snow and ice", satellite.SNOW),
+        ("Lakes", satellite.LAKE),
+    ]
+    return {"label": "Sea depth, deepest to the shore", "unit": "m",
+            "minimum": deepest, "maximum": 0.0, "gradient": stops, "log": False,
+            "swatches": [{"label": label, "colour": hex_of(colour)} for label, colour in swatches]}
+
+
 def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str,
                      shallows: str = "glow") -> dict | None:
     """The hypsometric key for heights ``elevation`` in the map style
@@ -1817,6 +1850,9 @@ def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str,
     high = float(finite.max())
     if not high > low:
         return None
+
+    if style == "satellite":
+        return _satellite_scale(low)
 
     from .map_appearance import (band_ramp_stops, band_table, below_sea_land_colour,
                                  ramp, ramp_stops, sea_colour_depth, tint_steps)

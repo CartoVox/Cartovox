@@ -258,3 +258,18 @@ def test_svg_key_without_a_viewbox_uses_its_size_or_passes_through():
     assert root.get('height') == ('%.4f' % box[3]).rstrip('0').rstrip('.') + 'px'
     unsized = b'<svg xmlns="http://www.w3.org/2000/svg" width="100%"><path d="M0 0"/></svg>'
     assert append_svg_key(unsized, {'title': 'Vector'}) == unsized
+
+
+def test_the_satellite_look_keys_its_sea_depth_and_ground_not_heights():
+    import numpy as np
+    from world.map_catalog import relief_scale_for
+    elevation = np.array([[-6000.0, -200.0], [300.0, 4000.0]])
+    land = elevation > 0
+    scale = relief_scale_for(elevation, land, "satellite")
+    # The land is painted from what covers it, so no height is keyed.
+    assert scale["label"] == "Sea depth, deepest to the shore"
+    assert scale["minimum"] == -6000.0 and scale["maximum"] == 0.0
+    assert scale["gradient"][0].endswith(" 0.0%") and scale["gradient"][-1].endswith(" 100.0%")
+    assert {row["label"] for row in scale["swatches"]} >= {"Forest", "Desert sand", "Snow and ice"}
+    # Every other look keys elevation.
+    assert relief_scale_for(elevation, land, "natural")["label"] == "Elevation, sea floor to summit"
