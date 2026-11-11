@@ -266,3 +266,89 @@ def test_paint_is_in_the_objects_svg_and_absent_without_it():
     assert np.array_equal(picture, drawn)
     plain = cartography.clean_appearance({}, rs.LAYER_IDS)
     assert "data-painting" not in map_objects.svg_document(plain, 400, 200)
+
+
+# Rotation and colour variation for the stamp scatter: the browser and the
+# server turn and tint the same stamps by the same amounts.
+
+VARIED = dict(rotate_jitter=40.0, color_jitter=.6)
+
+
+@needs_node
+@pytest.mark.parametrize("kind", painting.STAMPS)
+def test_browser_and_server_turn_and_tint_the_same_stamps(kind):
+    strokes = [stamp(kind, **VARIED), stamp(kind, id="t2", rotate_jitter=180.0, points=[[50, 50, .6]]),
+               stamp(kind, id="t3", color_jitter=1.0, seed=7, points=path(90, 10, 5, 95, n=40))]
+    theirs = node("const p=require(process.argv[1]);const s=JSON.parse(process.argv[2]);"
+                  "process.stdout.write(JSON.stringify(s.map(x=>p.scatter(x,.5))))", json.dumps(strokes))
+    ours = [painting.scatter(stroke, .5) for stroke in strokes]
+    assert theirs == ours
+    first = ours[0]
+    assert all(-40 <= item["angle"] <= 40 for item in first)
+    assert len({round(item["angle"]) for item in first}) > 3
+    assert all(.82 <= item["shade"] <= 1.18 and abs(item["warmth"]) <= .09 for item in first)
+    assert "shade" not in ours[1][0] and "angle" not in ours[2][0]
+
+
+def test_variation_leaves_positions_and_unvaried_strokes_as_they_were():
+    plain = painting.scatter(stamp("forest"), .5)
+    varied = painting.scatter(stamp("forest", **VARIED), .5)
+    keep = ("x", "y", "kind", "variant", "mirror", "size", "snow", "alpha", "i")
+    assert [{key: item[key] for key in keep} for item in varied] == plain
+    # A stroke saved before the two settings reads them as none.
+    cleaned = painting.clean([stamp("forest")])[0]
+    assert cleaned["rotate_jitter"] == 0.0 and cleaned["color_jitter"] == 0.0
+    assert painting.scatter(cleaned, .5) == plain
+    for bad in (dict(rotate_jitter=181), dict(color_jitter=-.1), dict(rotate_jitter=True)):
+        with pytest.raises(ValueError):
+            painting.clean([stamp("forest", **bad)])
+    with pytest.raises(ValueError):
+        painting.clean([dict(brush(), rotate_jitter=10)])
+
+
+@needs_node
+def test_browser_validates_variation_as_the_server_does():
+    good = [stamp("forest"), stamp("range", id="v", **VARIED)]
+    theirs = node("const p=require(process.argv[1]);process.stdout.write(JSON.stringify(p.validate(JSON.parse(process.argv[2]))))",
+                  json.dumps(good))
+    assert theirs == painting.clean(good)
+    for bad in (dict(stamp("forest"), rotate_jitter=200), dict(brush(), color_jitter=.5)):
+        result = subprocess.run([NODE, "-e", "const p=require(process.argv[1]);p.validate(JSON.parse(process.argv[2]))",
+                                 str(MODULE), json.dumps([bad])], capture_output=True, text=True)
+        assert result.returncode != 0
+
+
+@needs_node
+@pytest.mark.parametrize("key", [(37, 1.0, 0.0), (0, .84, .1), (-122, 1.16, -.08), (90, 1.0, 0.0)])
+def test_browser_and_server_turn_and_tint_a_stamp_to_the_same_pixels(key):
+    rng = np.random.default_rng(11)
+    sprite = rng.integers(0, 256, (13, 17, 4), dtype=np.uint8)
+    sprite[:3, :, 3] = 0
+    ours, ax, ay = painting.vary_sprite(sprite, 8, 11, key)
+    theirs = node("const p=require(process.argv[1]);const [w,h,data,key]=JSON.parse(process.argv[2]);"
+                  "const out=p.varySprite({data:Uint8ClampedArray.from(data),width:w,height:h,ax:8,ay:11},key);"
+                  "process.stdout.write(JSON.stringify([out.width,out.height,out.ax,out.ay,Array.from(out.data)]))",
+                  json.dumps([17, 13, sprite.ravel().tolist(), list(key)]))
+    width, height, tax, tay, data = theirs
+    assert (width, height, tax, tay) == (ours.shape[1], ours.shape[0], ax, ay)
+    data = np.asarray(data, dtype=np.uint8).reshape(height, width, 4)
+    # The same pixels, to the last bit where the two sides' cosines agree.
+    assert int(np.abs(data.astype(int) - ours.astype(int)).max()) <= 1
+    if key[0] == 0:
+        assert np.array_equal(data, ours) and (ax, ay) == (8, 11)
+
+
+def test_turned_and_tinted_stamps_draw_differently_and_tiles_still_agree():
+    plain = cartography.clean_appearance({"painting": [stamp("range")]}, rs.LAYER_IDS)
+    varied = cartography.clean_appearance({"painting": [stamp("range", **VARIED)]}, rs.LAYER_IDS)
+
+    def drawn(appearance, origin=(0, 0), size=(1200, 600)):
+        plan = {"appearance": appearance, "resolution": {"width": 1200, "height": 600}, "layer_ids": ["objects"]}
+        return np.asarray(painting.draw_layer(Image.new("RGBA", size), _Window(plan, origin, size), "base", {}))
+    whole = drawn(varied)
+    assert whole[..., 3].any() and not np.array_equal(whole, drawn(plain))
+    stitched = np.zeros_like(whole)
+    for x in (0, 600):
+        window = drawn(varied, (x - 16, -16), (632, 632))
+        stitched[:, x:x + 600] = window[16:616, 16:616]
+    assert np.array_equal(whole, stitched)

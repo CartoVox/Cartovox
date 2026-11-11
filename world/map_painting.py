@@ -14,7 +14,9 @@ positions are interpolated in the same order of operations, randomness comes
 from a 32-bit integer hash rather than a platform generator, there is no
 trigonometry, and every number is rounded half up. ``web/render-painting.js``
 carries the same functions and ``tests/test_map_painting.py`` holds the two to
-the same dabs, the same stamps and the same pixels.
+the same dabs, the same stamps and the same pixels. A stamp's turn and colour
+variation are numbers on its instance like the rest; only drawing the turned
+stamp takes a cosine, the one place the two sides may differ, by a level.
 
 Paint belongs to a drawing layer (``stroke["layer"]``) and is laid down under
 that layer's stamps and shapes, so the layer's opacity, blend and mask apply
@@ -76,6 +78,16 @@ STAMP_DEFAULTS = {
 }
 
 COMMON_KEYS = {"id", "layer", "tool", "points", "size", "opacity", "pressure"}
+#: A stamp stroke's turn and colour variation: how far each stamp may turn
+#: either way (degrees) and how much its colour may vary (0 to 1). Both are
+#: 0 when a stroke leaves them out, so a stroke painted before them draws as
+#: it always did.
+STAMP_VARIATION = {"rotate_jitter": (0.0, 180.0, "rotation"), "color_jitter": (0.0, 1.0, "colour variation")}
+#: The most a stamp's colour varies at full colour variation: lighter or
+#: darker by this share, and warmer or cooler (red up and blue down, or the
+#: reverse) by this share.
+SHADE_RANGE = .3
+WARMTH_RANGE = .15
 KEYS = {
     "brush": COMMON_KEYS | {"hardness", "grain", "color"},
     "erase": COMMON_KEYS | {"hardness", "grain"},
@@ -127,8 +139,11 @@ def _number(value, low, high, label):
 
 
 def _keys(raw):
-    """The fields a stroke has: an artwork stamp also names its artwork."""
+    """The fields a stroke has: an artwork stamp also names its artwork, and
+    a stamp stroke may carry its turn and colour variation."""
     keys = KEYS[raw["tool"]]
+    if raw["tool"] == "stamp":
+        keys = keys | (set(STAMP_VARIATION) & set(raw))
     return keys | {"asset"} if raw["tool"] == "stamp" and raw.get("stamp") == ART_STAMP else keys
 
 
@@ -185,6 +200,8 @@ def clean(value, layer_ids: Iterable[str] = ("base",), asset_ids: Optional[Itera
             item["spacing"] = _number(item["spacing"], .1, 4, "spacing")
             item["jitter"] = _number(item["jitter"], 0, 4, "scatter")
             item["scale_jitter"] = _number(item["scale_jitter"], 0, 1, "size variation")
+            for key, (low, high, label) in STAMP_VARIATION.items():
+                item[key] = _number(item.get(key, 0.0), low, high, label)
         else:
             item["hardness"] = _number(item["hardness"], 0, 1, "hardness")
             item["grain"] = _number(item["grain"], 0, 1, "texture")
@@ -322,7 +339,9 @@ def scatter(stroke, ratio) -> List[Dict[str, Any]]:
     sheet fractions, a base stamp kind, which of the four drawings, whether it
     is mirrored, its size as a fraction of sheet width and its snow cap.
     Instances are drawn top to bottom, so nearer stamps overlap farther ones
-    as they do on the Illustrated map.
+    as they do on the Illustrated map. A stroke with rotation gives each an
+    ``angle`` (degrees, clockwise) and one with colour variation a ``shade``
+    and a ``warmth`` (:func:`vary_sprite`).
     """
     kind = stroke["stamp"]
     size = stroke["size"] / 100
@@ -361,6 +380,12 @@ def scatter(stroke, ratio) -> List[Dict[str, Any]]:
         })
         if kind == ART_STAMP:
             placed[-1]["asset"] = stroke["asset"]
+        turn, colour = stroke.get("rotate_jitter", 0.0), stroke.get("color_jitter", 0.0)
+        if turn > 0:
+            placed[-1]["angle"] = (rand(seed, index, 6) * 2 - 1) * turn
+        if colour > 0:
+            placed[-1]["shade"] = 1 + (rand(seed, index, 7) * 2 - 1) * colour * SHADE_RANGE
+            placed[-1]["warmth"] = (rand(seed, index, 8) * 2 - 1) * colour * WARMTH_RANGE
     placed.sort(key=lambda item: (item["y"], item["x"], item["i"]))
     return placed
 
@@ -533,6 +558,56 @@ def stamp_sprite(art, instance, width: int, reader=None, sprites=None, painted=N
     return art.volcano(variant, size, mirror)
 
 
+def variation_key(instance) -> Tuple[int, float, float]:
+    """The turn and colour an instance is drawn with: whole degrees and
+    fiftieths, so stamps that differ by less share one drawing."""
+    return (_half_up(instance.get("angle", 0.0)), _half_up(instance.get("shade", 1.0) * 50) / 50,
+            _half_up(instance.get("warmth", 0.0) * 50) / 50)
+
+
+def vary_sprite(pixels: np.ndarray, ax: int, ay: int, key: Tuple[int, float, float]
+                ) -> Tuple[np.ndarray, int, int]:
+    """A stamp's straight-alpha RGBA pixels shaded, warmed and turned about
+    its anchor, as ``web/render-painting.js`` ``varySprite`` does it: the
+    colour first (red and blue scaled by the shade and the warmth, green by
+    the shade), then the turn, sampled bilinearly in premultiplied colour
+    from the whole-degree angle. Returns the pixels and their new anchor."""
+    degrees, shade, warmth = key
+    out = pixels.astype(np.float64)
+    if shade != 1 or warmth != 0:
+        gains = np.array([shade * (1 + warmth), shade, shade * (1 - warmth)])
+        out[..., :3] = np.clip(np.floor(out[..., :3] * gains + .5), 0, 255)
+    if not degrees:
+        return out.astype(np.uint8), ax, ay
+    h, w = out.shape[:2]
+    turn = math.radians(degrees)
+    cos, sin = math.cos(turn), math.sin(turn)
+    corners = [(x - ax, y - ay) for x in (0, w) for y in (0, h)]
+    xs = [x * cos - y * sin for x, y in corners]
+    ys = [x * sin + y * cos for x, y in corners]
+    left, top = math.floor(min(xs)), math.floor(min(ys))
+    nw, nh = math.ceil(max(xs)) - left, math.ceil(max(ys)) - top
+    premultiplied = out.copy()
+    premultiplied[..., :3] *= premultiplied[..., 3:4] / 255
+    gx, gy = np.meshgrid(np.arange(nw) + left + .5, np.arange(nh) + top + .5)
+    # Back from each new pixel's centre into the stamp, in its pixel grid.
+    sx = gx * cos + gy * sin + ax - .5
+    sy = -gx * sin + gy * cos + ay - .5
+    x0, y0 = np.floor(sx), np.floor(sy)
+    fx, fy = (sx - x0)[..., None], (sy - y0)[..., None]
+    x0, y0 = x0.astype(int), y0.astype(int)
+
+    def at(xi, yi):
+        inside = ((xi >= 0) & (xi < w) & (yi >= 0) & (yi < h))[..., None]
+        return np.where(inside, premultiplied[np.clip(yi, 0, h - 1), np.clip(xi, 0, w - 1)], 0.0)
+    value = (at(x0, y0) * (1 - fx) * (1 - fy) + at(x0 + 1, y0) * fx * (1 - fy)
+             + at(x0, y0 + 1) * (1 - fx) * fy + at(x0 + 1, y0 + 1) * fx * fy)
+    alpha = value[..., 3:4]
+    rgb = np.where(alpha > 0, value[..., :3] * 255 / np.maximum(alpha, 1e-9), 0.0)
+    turned = np.concatenate([np.floor(rgb + .5), np.floor(alpha + .5)], axis=-1)
+    return np.clip(turned, 0, 255).astype(np.uint8), -left, -top
+
+
 def _stamp_reach(instance, width):
     return instance["size"] * width * 1.9 + 4
 
@@ -545,12 +620,21 @@ def paint_stamps(image: Image.Image, instances, width: int, height: int, art, or
     stamps; ``sprites`` keeps their resized pictures between tiles.
     """
     ox, oy = origin
+    varied: Dict[Any, Tuple[Any, ...]] = {}
     for instance in instances:
         cx, cy = instance["x"] * width, instance["y"] * height
         reach = _stamp_reach(instance, width)
         if cx + reach < ox or cx - reach > ox + image.width or cy + reach < oy or cy - reach > oy + image.height:
             continue
         sprite, ax, ay = stamp_sprite(art, instance, width, reader, sprites, painted)
+        key = variation_key(instance)
+        if key != (0, 1.0, 0.0):
+            # A turned or tinted stamp, drawn once for every stamp that shares it.
+            held = (id(sprite), key)
+            if held not in varied:
+                pixels, nax, nay = vary_sprite(np.asarray(sprite.convert("RGBA")), ax, ay, key)
+                varied[held] = (Image.fromarray(pixels, "RGBA"), nax, nay, sprite)
+            sprite, ax, ay = varied[held][:3]
         if instance["alpha"] < 1:
             sprite = sprite.copy()
             sprite.putalpha(sprite.getchannel("A").point(lambda a, k=instance["alpha"]: int(a * k + .5)))

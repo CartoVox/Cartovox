@@ -35,6 +35,10 @@
     stamp: [...COMMON, 'stamp', 'seed', 'spacing', 'jitter', 'scale_jitter', 'snow'].sort().join(','),
   };
   const LIMITS = {strokes: 2000, stroke_points: 256, points: 60000, dabs: 6000, stamps: 600};
+  // A stamp stroke's turn (degrees either way) and colour variation (0-1),
+  // 0 when left out (world/map_painting.py STAMP_VARIATION).
+  const STAMP_VARIATION = {rotate_jitter: [0, 180, 'rotation'], color_jitter: [0, 1, 'colour variation']};
+  const SHADE_RANGE = .3, WARMTH_RANGE = .15;
   const DAB_SPACING = .1, MIN_STEP = 1e-4, MIN_PRESSURE_SIZE = .2, MIN_PRESSURE_STAMP = .4;
   const GRAIN_CELLS = 360, MIN_TREE_PX = 3, MIN_RELIEF_PX = 6;
 
@@ -46,6 +50,14 @@
   }
 
   const ART_KEYS = [...KEYS.stamp.split(','), 'asset'].sort().join(',');
+  /* The fields a stroke has: an artwork stamp also names its artwork, and a
+     stamp stroke may carry its turn and colour variation. */
+  function keysOf(raw) {
+    if (raw.tool !== 'stamp') return KEYS[raw.tool];
+    const keys = (raw.stamp === 'art' ? ART_KEYS : KEYS.stamp).split(',');
+    for (const key of Object.keys(STAMP_VARIATION)) if (Object.hasOwn(raw, key)) keys.push(key);
+    return keys.sort().join(',');
+  }
   /* `assetIds`: the sheet's artwork, which an artwork stamp must name (not
      checked when left out). */
   function validate(value, layerIds = ['base'], assetIds = null) {
@@ -55,7 +67,7 @@
     let total = 0;
     const result = value.map(raw => {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !TOOLS.includes(raw.tool)
-          || Object.keys(raw).sort().join(',') !== (raw.tool === 'stamp' && raw.stamp === 'art' ? ART_KEYS : KEYS[raw.tool])) throw Error('Invalid painted stroke.');
+          || Object.keys(raw).sort().join(',') !== keysOf(raw)) throw Error('Invalid painted stroke.');
       const item = {...raw};
       if (typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) || seen.has(item.id)) throw Error('Invalid or duplicate painted stroke ID.');
       seen.add(item.id);
@@ -81,6 +93,7 @@
         number(item.spacing, .1, 4, 'spacing');
         number(item.jitter, 0, 4, 'scatter');
         number(item.scale_jitter, 0, 1, 'size variation');
+        for (const [key, [lo, hi, label]] of Object.entries(STAMP_VARIATION)) item[key] = number(item[key] ?? 0, lo, hi, label);
       } else {
         number(item.hardness, 0, 1, 'hardness');
         number(item.grain, 0, 1, 'texture');
@@ -182,6 +195,12 @@
         variant: Math.floor(rVariant * 4) % 4, mirror: rMirror < .5, size: size * scale, snow,
         alpha: stroke.opacity * alphaFactor(mode, p), i: index};
       if (kind === 'art') instance.asset = stroke.asset;
+      const turn = stroke.rotate_jitter || 0, colour = stroke.color_jitter || 0;
+      if (turn > 0) instance.angle = (rand(seed, index, 6) * 2 - 1) * turn;
+      if (colour > 0) {
+        instance.shade = 1 + (rand(seed, index, 7) * 2 - 1) * colour * SHADE_RANGE;
+        instance.warmth = (rand(seed, index, 8) * 2 - 1) * colour * WARMTH_RANGE;
+      }
       return instance;
     });
     return placed.sort((a, b) => (a.y - b.y) || (a.x - b.x) || (a.i - b.i));
@@ -260,6 +279,65 @@
     return {w, h, ax, ay};
   }
 
+  /* The turn and colour an instance is drawn with: whole degrees and
+     fiftieths, so stamps that differ by less share one drawing. */
+  function variationKey(instance) {
+    return [Math.round(instance.angle || 0), Math.round((instance.shade ?? 1) * 50) / 50,
+      Math.round((instance.warmth || 0) * 50) / 50];
+  }
+
+  /* A stamp's straight-alpha pixels {data, width, height, ax, ay} shaded,
+     warmed and turned about its anchor, as world/map_painting.py
+     vary_sprite does it: colour first, then the turn, sampled bilinearly in
+     premultiplied colour. */
+  function varySprite(art, [degrees, shade, warmth]) {
+    const {width: w, height: h, ax, ay} = art;
+    let data = art.data;
+    if (shade !== 1 || warmth !== 0) {
+      const gains = [shade * (1 + warmth), shade, shade * (1 - warmth)];
+      data = Uint8ClampedArray.from(data);
+      for (let k = 0; k < data.length; k += 4) {
+        for (let c = 0; c < 3; c++) data[k + c] = Math.min(255, Math.max(0, Math.floor(data[k + c] * gains[c] + .5)));
+      }
+    }
+    if (!degrees) return {data, width: w, height: h, ax, ay};
+    const turn = degrees * Math.PI / 180, cos = Math.cos(turn), sin = Math.sin(turn);
+    const corners = [[-ax, -ay], [-ax, h - ay], [w - ax, -ay], [w - ax, h - ay]];
+    const xs = corners.map(([x, y]) => x * cos - y * sin), ys = corners.map(([x, y]) => x * sin + y * cos);
+    const left = Math.floor(Math.min(...xs)), top = Math.floor(Math.min(...ys));
+    const nw = Math.ceil(Math.max(...xs)) - left, nh = Math.ceil(Math.max(...ys)) - top;
+    const out = new Uint8ClampedArray(nw * nh * 4);
+    const sample = (x, y, c) => {
+      if (x < 0 || x >= w || y < 0 || y >= h) return 0;
+      const k = (y * w + x) * 4;
+      return c === 3 ? data[k + 3] : data[k + c] * data[k + 3] / 255;
+    };
+    for (let Y = 0; Y < nh; Y++) {
+      for (let X = 0; X < nw; X++) {
+        const gx = X + left + .5, gy = Y + top + .5;
+        const sx = gx * cos + gy * sin + ax - .5, sy = -gx * sin + gy * cos + ay - .5;
+        const x0 = Math.floor(sx), y0 = Math.floor(sy), fx = sx - x0, fy = sy - y0;
+        const value = [0, 1, 2, 3].map(c => sample(x0, y0, c) * (1 - fx) * (1 - fy) + sample(x0 + 1, y0, c) * fx * (1 - fy)
+          + sample(x0, y0 + 1, c) * (1 - fx) * fy + sample(x0 + 1, y0 + 1, c) * fx * fy);
+        const k = (Y * nw + X) * 4, alpha = value[3];
+        for (let c = 0; c < 3; c++) out[k + c] = alpha > 0 ? Math.floor(value[c] * 255 / alpha + .5) : 0;
+        out[k + 3] = Math.floor(alpha + .5);
+      }
+    }
+    return {data: out, width: nw, height: nh, ax: -left, ay: -top};
+  }
+  // Turned and tinted drawings, kept beside the sprite they were made from.
+  const varied = new WeakMap();
+  function variedSprite(art, instance) {
+    const key = variationKey(instance);
+    if (key[0] === 0 && key[1] === 1 && key[2] === 0) return art;
+    let held = varied.get(art);
+    if (!held) { held = new Map(); varied.set(art, held); }
+    const id = key.join(',');
+    if (!held.has(id)) held.set(id, varySprite(art, key));
+    return held.get(id);
+  }
+
   function spriteKey(instance) {
     return instance.kind === 'mountain' ? `mountain-${instance.snow}` : instance.kind;
   }
@@ -274,8 +352,9 @@
       if (cx + reach < ox || cx - reach > ox + cols || cy + reach < oy || cy - reach > oy + rows) continue;
       const tree = Object.hasOwn(TREE_STAMPS, instance.kind) || Object.hasOwn(PAINTED_TREE_STAMPS, instance.kind);
       const px = Math.max(Math.round(instance.size * width), tree ? MIN_TREE_PX : MIN_RELIEF_PX);
-      const art = sprite(instance, px);
-      if (!art) { complete = false; continue; }
+      const drawn = sprite(instance, px);
+      if (!drawn) { complete = false; continue; }
+      const art = variedSprite(drawn, instance);
       const left = Math.floor(cx + .5) - art.ax - ox, top = Math.floor(cy + .5) - art.ay - oy;
       for (let y = Math.max(0, -top); y < art.height && top + y < rows; y++) {
         for (let x = Math.max(0, -left); x < art.width && left + x < cols; x++) {
@@ -511,6 +590,7 @@
           ...(stamp === 'art' ? {asset: node('render-paint-art')?.value || ''} : {}),
           seed: (seed + pieceIndex) % 2147483648, spacing: value('render-paint-spacing', .1, 4, .5),
           jitter: value('render-paint-jitter', 0, 4, .5), scale_jitter: value('render-paint-scale-jitter', 0, 100, 25) / 100,
+          rotate_jitter: value('render-paint-rotate-jitter', 0, 180, 0), color_jitter: value('render-paint-color-jitter', 0, 100, 0) / 100,
           snow: Math.round(value('render-paint-snow', 0, 3, 0))};
       }
       const stroke = {...common, size: value('render-paint-size', .05, 25, 1.5),
@@ -712,6 +792,8 @@
       node('render-paint-spacing').value = String(defaults.spacing);
       node('render-paint-jitter').value = String(defaults.jitter);
       node('render-paint-scale-jitter').value = String(Math.round(defaults.scale_jitter * 100));
+      if (node('render-paint-rotate-jitter')) node('render-paint-rotate-jitter').value = String(defaults.rotate_jitter ?? 0);
+      if (node('render-paint-color-jitter')) node('render-paint-color-jitter').value = String(Math.round((defaults.color_jitter ?? 0) * 100));
     }
     function clearLayer() {
       const layer = drawingLayers().find(item => item.id === activeLayer());
@@ -757,5 +839,5 @@
   }
 
   return {TOOLS, STAMPS, TREE_STAMPS, RELIEF_STAMPS, LIMITS, validate, mix, rand, walk, dabs, scatter, grain,
-    paintStroke, paintStamps, sheetRatio, ratioOf, spriteKey, spriteFrame, editor};
+    paintStroke, paintStamps, sheetRatio, ratioOf, spriteKey, spriteFrame, variationKey, varySprite, editor};
 }));
