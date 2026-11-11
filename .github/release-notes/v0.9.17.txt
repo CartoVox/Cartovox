@@ -678,6 +678,10 @@ This note grows as the work lands.
   drawing when you are done.
 - The coastline check writes its landmass count the way the rest of the app
   does ("1 532"), matching the note beside it.
+- A black-and-white map now imports as land and sea only, instead of a
+  legend of sixteen greys with a guessed forest; a map painted in a few flat
+  colours lists just those colours, ignoring the blended shades along their
+  edges.
 
 ## Editing a built world
 
@@ -910,6 +914,13 @@ This note grows as the work lands.
 - The log after a re-simulation names renamed places by what they are
   ("renamed city: Ormawold → Ulhukaz", "renamed place of power: …") instead
   of internal codes like "t387" and "P1".
+- The Sculptor's Edits tab says when nothing is pending and how an edit gets
+  listed, instead of showing an empty heading.
+- Tectonics on a world built without a plate plan now says there is nothing
+  to check and shows the plates the world grew, in your language.
+- The Sculptor's tile for levelling every piece of land is now called "Level
+  all land", as its heading and button are; Plate motion no longer repeats
+  its instructions before a plate is chosen.
 
 ## Render Studio
 
@@ -1095,6 +1106,8 @@ This note grows as the work lands.
   hard edge. Clear (transparent) is still the default.
 - The 3D view's sky and distance haze now use the standard 3D engine
   features rather than a stand-in. They look the same.
+- An empty tooltip box no longer lingers by the Preview button after a
+  preview finishes.
 
 ## Maps and exports
 
@@ -1756,6 +1769,18 @@ This note grows as the work lands.
   and wash) now look like a printed globe: the map on grained paper, a fine
   ink graticule every 15 degrees, and a soft varnish shine. Analytic maps
   keep their plain, readable light.
+- On narrower windows the map's resolution line now wraps beside the Planet
+  card instead of sliding under the "Discover tools" strip.
+- The bound atlas dialog's "Review / retry" button is now "Check again",
+  which reads the saved plates again.
+- An empty Working maps page now says no working map is open and what a
+  working map is, without technical wording.
+- After a continent map finishes, the Continents panel says it is ready (or
+  that it stopped or failed) instead of still pointing at the build dock.
+- Zoomed out, the map's resolution line says how wide the whole world is
+  drawn instead of "Viewport tiles … world scale".
+- In the Satellite look, Time of day is dimmed until Night side is on, since
+  it only moves the night.
 
 ## Writing, lore and history
 
@@ -2334,6 +2359,9 @@ This note grows as the work lands.
   Letter while the atlas started on A4.
 - The lore editor's Redo button names what it redoes ("Redo canon edit"),
   matching Undo beside it.
+- A faith the world only asks about is now called a "Faith question"
+  everywhere: in the Compendium list, its hover card, its page and the
+  religion tree, until you write it.
 
 ## Campaigns and the tabletop
 
@@ -3164,6 +3192,8 @@ This note grows as the work lands.
 - A world's card menu in the Library has Back up, which saves the same
   complete project backup as the world's Export menu without opening the
   world first.
+- Deleting your newest world no longer moves the Library's "New" stamp onto
+  an older world.
 
 ## Settings and the app
 
@@ -3377,6 +3407,8 @@ This note grows as the work lands.
   plain 0 rather than "+0" or "-0" (route length changes, sea-temperature
   offsets, erosion and climate-adjust differences, monsoon swing, population
   growth).
+- The build dock no longer says the same thing twice when a job finishes
+  ("Continent map ready" over "The continent map is ready").
 
 ## Known limits
 
