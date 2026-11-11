@@ -23,7 +23,7 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('POST', '/api/scenes/import-atlas'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'thumbnail', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/invite', 'ground']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'thumbnail', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/invite', 'tabletop/npc', 'ground']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite'])] for suffix in suffixes]
 
 #: Thumbnails drawn this session, by (scene, map, saved version). A version
 #: never changes once saved, so a picture of it never goes stale.
@@ -116,6 +116,10 @@ def dispatch_scene_route(
             from world import tabletop
             document = (query.get('document') or ['composition'])[0]
             floor = int(query['floor'][0]) if 'floor' in query else None
+            if suffix == 'tabletop/npc' and method == 'GET':
+                # Someone the party meets, named in the place's own tongue.
+                from world import quick_npc
+                return JsonResponse(quick_npc.make(identifier))
             if suffix == 'tabletop/context' and method == 'GET':
                 return JsonResponse(tabletop.context(identifier))
             if suffix in ('tabletop', 'tabletop/player') and method == 'GET':

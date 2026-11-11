@@ -14248,3 +14248,49 @@ Download the players' picture	Bild der Spieler herunterladen	Télécharger l’i
 What the players have seen, as a picture to hand out or post: their fog, their tokens and the areas, with the scene's name and scale	Was die Spieler gesehen haben, als Bild zum Austeilen oder Posten: ihr Nebel, ihre Spielfiguren und die Bereiche, mit Name und Maßstab der Szene	Ce que les joueurs ont vu, en image à distribuer ou publier : leur brouillard, leurs pions et les zones, avec le nom et l’échelle de la scène	Lo que han visto los jugadores, como imagen para repartir o publicar: su niebla, sus fichas y las áreas, con el nombre y la escala de la escena	O que os jogadores viram, como imagem para entregar ou publicar: a névoa deles, as fichas e as áreas, com o nome e a escala da cena	To, co widzieli gracze, jako obraz do rozdania lub opublikowania: ich mgła, żetony i obszary, z nazwą i skalą sceny
 {size} {unit} per cell	{size} {unit} pro Feld	{size} {unit} par case	{size} {unit} por casilla	{size} {unit} por célula	{size} {unit} na pole
 The players' picture is downloaded: only what they have seen.	Das Bild der Spieler ist heruntergeladen: nur, was sie gesehen haben.	L’image des joueurs est téléchargée : seulement ce qu’ils ont vu.	La imagen de los jugadores se ha descargado: solo lo que han visto.	A imagem dos jogadores foi baixada: apenas o que eles viram.	Obraz graczy pobrany: tylko to, co widzieli.
+Quick NPC	Schnelle NSC	PNJ rapide	PNJ rápido	PdM rápido	Szybki BN
+Someone the party might meet here, named in the tongue spoken at the scene's linked place	Jemand, dem die Gruppe hier begegnen könnte, benannt in der Sprache, die am verknüpften Ort der Szene gesprochen wird	Quelqu’un que le groupe pourrait croiser ici, nommé dans la langue parlée au lieu lié à la scène	Alguien con quien el grupo podría cruzarse aquí, con un nombre en la lengua que se habla en el lugar enlazado a la escena	Alguém que o grupo pode encontrar aqui, com um nome na língua falada no lugar vinculado à cena	Ktoś, kogo drużyna może tu spotkać, nazwany w języku używanym w miejscu powiązanym ze sceną
+{name} ({say}), “{meaning}”.	{name} ({say}), „{meaning}“.	{name} ({say}), « {meaning} ».	{name} ({say}), «{meaning}».	{name} ({say}), “{meaning}”.	{name} ({say}), „{meaning}”.
+{people} of {realm}, from {home}.	{people} aus {realm}, aus {home}.	{people} de {realm}, venu de {home}.	{people} de {realm}, de {home}.	{people} de {realm}, de {home}.	{people} z {realm}, z {home}.
+A stranger	Ein Fremder	Un étranger	Un forastero	Um forasteiro	Obcy
+{role}: {manner}; {want}.	{role}: {manner}; {want}.	{role} : {manner} ; {want}.	{role}: {manner}; {want}.	{role}: {manner}; {want}.	{role}: {manner}; {want}.
+A new face: {name}. Save the token to put them on the table.	Ein neues Gesicht: {name}. Speichere die Spielfigur, um sie auf den Tisch zu setzen.	Un nouveau visage : {name}. Enregistrez le pion pour le placer sur la table.	Una cara nueva: {name}. Guarda la ficha para ponerla en la mesa.	Um rosto novo: {name}. Salve a ficha para colocá-la na mesa.	Nowa twarz: {name}. Zapisz żeton, aby postawić go na stole.
+innkeeper	Wirt	aubergiste	posadero	estalajadeiro	karczmarz
+market trader	Markthändler	marchand du marché	comerciante del mercado	comerciante do mercado	kupiec targowy
+smith	Schmied	forgeron	herrero	ferreiro	kowal
+town guard	Stadtwache	garde de la ville	guardia de la ciudad	guarda da cidade	strażnik miejski
+priest	Priester	prêtre	sacerdote	sacerdote	kapłan
+scribe	Schreiber	scribe	escriba	escriba	skryba
+stable hand	Stallknecht	palefrenier	mozo de cuadra	cavalariço	stajenny
+tax collector	Steuereintreiber	collecteur d’impôts	recaudador	coletor de impostos	poborca
+ferry keeper	Fährmann	passeur	barquero	barqueiro	przewoźnik
+fisher	Fischer	pêcheur	pescador	pescador	rybak
+boat hand	Bootsknecht	matelot	marinero	marinheiro	flisak
+hunter	Jäger	chasseur	cazador	caçador	myśliwy
+herder	Hirte	berger	pastor	pastor	pasterz
+pilgrim	Pilger	pèlerin	peregrino	peregrino	pielgrzym
+charcoal burner	Köhler	charbonnier	carbonero	carvoeiro	węglarz
+outlaw	Geächteter	hors-la-loi	forajido	fora da lei	banita
+hermit	Einsiedler	ermite	ermitaño	eremita	pustelnik
+wary	misstrauisch	méfiant	receloso	desconfiado	nieufny
+talkative	gesprächig	bavard	hablador	falador	gadatliwy
+proud	stolz	fier	orgulloso	orgulhoso	dumny
+kindly	gütig	bienveillant	amable	bondoso	życzliwy
+nervous	nervös	nerveux	nervioso	nervoso	nerwowy
+blunt	unverblümt	franc	brusco	direto	bezpośredni
+pious	fromm	pieux	piadoso	devoto	pobożny
+greedy	gierig	avide	codicioso	ganancioso	chciwy
+weary	müde	las	cansado	cansado	znużony
+curious	neugierig	curieux	curioso	curioso	ciekawski
+superstitious	abergläubisch	superstitieux	supersticioso	supersticioso	przesądny
+cheerful	fröhlich	joyeux	alegre	alegre	pogodny
+wants news from far away	will Neuigkeiten aus der Ferne	veut des nouvelles de loin	quiere noticias de lejos	quer notícias de longe	chce wieści z daleka
+wants to be paid first	will zuerst bezahlt werden	veut être payé d’abord	quiere cobrar primero	quer ser pago primeiro	chce zapłaty z góry
+wants someone found	will, dass jemand gefunden wird	veut qu’on retrouve quelqu’un	quiere que encuentren a alguien	quer que alguém seja encontrado	chce, by ktoś został odnaleziony
+wants to leave this place	will diesen Ort verlassen	veut quitter cet endroit	quiere irse de este lugar	quer deixar este lugar	chce opuścić to miejsce
+wants revenge on a neighbour	will Rache an einem Nachbarn	veut se venger d’un voisin	quiere vengarse de un vecino	quer vingança contra um vizinho	chce zemsty na sąsiedzie
+wants a debt forgotten	will, dass eine Schuld vergessen wird	veut qu’on oublie une dette	quiere que olviden una deuda	quer que uma dívida seja esquecida	chce, by zapomniano o długu
+wants protection on the road	will Schutz auf der Straße	veut une escorte sur la route	quiere protección en el camino	quer proteção na estrada	chce ochrony w drodze
+wants a secret kept	will, dass ein Geheimnis gewahrt bleibt	veut qu’un secret soit gardé	quiere que se guarde un secreto	quer que um segredo seja guardado	chce, by sekret pozostał w tajemnicy
+wants to sell something odd	will etwas Seltsames verkaufen	veut vendre quelque chose d’étrange	quiere vender algo raro	quer vender algo estranho	chce sprzedać coś dziwnego
+wants the strangers gone	will, dass die Fremden verschwinden	veut que les étrangers partent	quiere que los forasteros se vayan	quer que os forasteiros partam	chce, by obcy odeszli

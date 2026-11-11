@@ -84,6 +84,7 @@
       node('tabletop-turn').disabled = !data.state.tokens.some(row => row.initiative !== null);
       node('tabletop-turn-back').disabled = !data.state.active;
       node('tabletop-template-clear').disabled = !data.state.templates.length;
+      node('tabletop-quick-npc').disabled = !context?.scene?.link;
       node('tabletop-copy-party').disabled = !previousParty.length;
       node('tabletop-scene-pins').querySelectorAll('[data-unavailable]').forEach(el => {el.disabled = true;});
       if (data.state.visibility === 'party') {
@@ -587,6 +588,21 @@
     status(tool === 'select' ? 'Drag tokens to move or drag the background to pan.' : tool === 'sight' ? 'Click a point to reveal its sight into manual fog.' : ({ruler: 'Drag on the map to measure a distance.', area: 'Drag from the origin to place an area; players see it too.', reveal: 'Drag on the map to reveal an area.', cover: 'Drag on the map to cover an area.'})[tool]);
   }));
   node('tabletop-new-token').addEventListener('click', () => newToken());
+  /* A quick NPC (world/quick_npc.py): a new, unsaved token named in the
+     linked place's tongue, with who they are in its GM notes. */
+  node('tabletop-quick-npc').addEventListener('click', async () => {
+    if (!data || busy || loading) return;
+    if (tokenDirty) {status('Save or cancel the token edit first.'); return;}
+    try {
+      const npc = await json(`${base()}/npc`);
+      const role = t(npc.role), label = role[0].toUpperCase() + role.slice(1), who = [];
+      who.push(t('{name} ({say}), “{meaning}”.', npc));
+      if (npc.people || npc.realm) who.push(t('{people} of {realm}, from {home}.', {people: npc.people || t('A stranger'), realm: npc.realm || t('no realm'), home: npc.home}));
+      who.push(t('{role}: {manner}; {want}.', {role: label, manner: t(npc.manner), want: t(npc.want)}));
+      newToken({name: npc.name, label, kind: 'npc', color: '#8a7a5a', notes: who.join(' ')});
+      status('A new face: {name}. Save the token to put them on the table.', {name: npc.name});
+    } catch (error) {status(error.message);}
+  });
   node('tabletop-token-form').addEventListener('input', () => {tokenDirty = true; controls();});
   async function saveToken() {
     if (!draft || busy || loading || !node('tabletop-token-form').reportValidity()) return false;

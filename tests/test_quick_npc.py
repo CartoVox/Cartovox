@@ -1,0 +1,39 @@
+"""A quick NPC is named in the tongue spoken at the scene's linked place."""
+import random
+
+import pytest
+
+from professionalization_world import build_professionalization_world
+from world import quick_npc, scene_projects as scenes
+
+
+@pytest.fixture
+def linked_scene(tmp_path, monkeypatch):
+    monkeypatch.setattr(scenes, "data_root", lambda: str(tmp_path))
+    from world.manifest import read_json, record_revision
+    import json
+    world = build_professionalization_world(tmp_path / "worlds")
+    summary = json.loads((world / "world_summary.json").read_text())
+    # The fixture's town, named in one of the built-in tongues.
+    summary["names"]["etymology"] = {"cities": {"C1": {"name": "Westhaven", "lang": "motu"}}}
+    (world / "world_summary.json").write_text(json.dumps(summary))
+    record_revision(str(world), kind="generate", label="fixture",
+                    resolved_config=read_json(str(world / "world_config.json"), {}))
+    return world, scenes.create("Market brawl", link={"world_id": world.name})["id"]
+
+
+def test_each_press_gives_someone_new_from_the_worlds_own_peoples(linked_scene):
+    world, identifier = linked_scene
+    first = quick_npc.make(identifier, random.Random(1))
+    second = quick_npc.make(identifier, random.Random(2))
+    assert first["name"] and first["name"] != second["name"]
+    assert first["role"] in quick_npc.ROLES["wild"]  # no place picked: wild country
+    assert first["manner"] in quick_npc.MANNERS and first["want"] in quick_npc.WANTS
+    assert first["home"]  # the settlement whose tongue named them
+
+
+def test_an_unlinked_scene_has_no_people_to_draw_on(tmp_path, monkeypatch):
+    monkeypatch.setattr(scenes, "data_root", lambda: str(tmp_path))
+    identifier = scenes.create("Nowhere")["id"]
+    with pytest.raises(ValueError, match="Link this scene"):
+        quick_npc.make(identifier)

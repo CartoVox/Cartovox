@@ -1,0 +1,92 @@
+"""A quick non-player character for the table, from the world's own peoples.
+
+The tabletop's "Quick NPC" asks for someone the party might meet at the
+scene's linked place: a given name in the tongue spoken there (built the way
+the world names its people, world/gazetteer.py `_person_names`), the people
+and realm they belong to, and a role, a manner and a want to play them by.
+Each press gives someone new. The role, manner and want are interface
+messages, said in the reader's language; the world is only read.
+"""
+from __future__ import annotations
+
+import secrets
+from typing import Any, Dict, Optional
+
+#: Who the party meets, by what the place is: a settlement, a river crossing
+#: or wild country.
+ROLES = {
+    "settled": ("innkeeper", "market trader", "smith", "town guard", "priest", "scribe", "stable hand",
+                "tax collector"),
+    "river": ("ferry keeper", "fisher", "boat hand"),
+    "wild": ("hunter", "herder", "pilgrim", "charcoal burner", "outlaw", "hermit"),
+}
+MANNERS = ("wary", "talkative", "proud", "kindly", "nervous", "blunt", "pious", "greedy", "weary", "curious",
+           "superstitious", "cheerful")
+WANTS = ("wants news from far away", "wants to be paid first", "wants someone found", "wants to leave this place",
+         "wants revenge on a neighbour", "wants a debt forgotten", "wants protection on the road",
+         "wants a secret kept", "wants to sell something odd", "wants the strangers gone")
+
+
+def _settlement_id(world: Any, feature: Optional[Dict[str, Any]], folder: str) -> Optional[str]:
+    """The settlement whose tongue is spoken at the place."""
+    cities = world.etymology.get("cities") or {}
+    if feature and str(feature.get("id")) in cities:
+        return str(feature["id"])
+    if feature and feature.get("lat") is not None:
+        from .cell_inspector import inspect_world_cell
+        civ = inspect_world_cell(folder, feature["lat"], feature["lon"]).get("civilization") or {}
+        near = (civ.get("settlement") or civ.get("nearest_settlement") or {}).get("id")
+        if near and str(near) in cities:
+            return str(near)
+    return next(iter(sorted(cities)), None)
+
+
+def make(identifier: str, pick: Any = secrets.SystemRandom()) -> Dict[str, Any]:
+    from . import scene_links
+    from .gazetteer import _World
+    from .lore_map import build_lore_overlay
+    from .names import Language, installed_tongues
+    from .tongues import specs_from_world_dir
+    import numpy as np
+
+    link = scene_links.read(identifier).get("link")
+    if not link:
+        raise ValueError("Link this scene to a world in Scene Studio first.")
+    folder, _manifest = scene_links.world(link["world_id"])
+    world = _World(str(folder))
+    feature = None
+    if link.get("feature_id"):
+        feature = next((row for row in build_lore_overlay(str(folder))["features"]
+                        if row["id"] == link["feature_id"]), None)
+    city = _settlement_id(world, feature, str(folder))
+    record = (world.etymology.get("cities") or {}).get(city or "", {})
+    language = record.get("lang")
+    if not language:
+        raise ValueError("This world has no tongue to name people in.")
+    with installed_tongues(specs_from_world_dir(str(folder))):
+        made = Language(language, pick.randrange(2 ** 31)).compose(
+            np.random.default_rng(pick.randrange(2 ** 31)), "person")
+    # The realm whose settlements include this one (world_lore.json
+    # realm_settlements: realm id -> [{id, name}]).
+    held = world.lore.get("realm_settlements") or {}
+    realm = next((row for row in world.lore.get("realms") or []
+                  if any(str(item.get("id")) == city for item in held.get(row.get("id"), []) or []
+                         if isinstance(item, dict))), None)
+    culture = next((row for row in world.lore.get("cultures") or []
+                    if realm and row.get("id") == realm.get("culture_id")), None)
+    river = bool(feature and feature.get("category") in ("ports",))
+    settled = bool(feature and feature.get("category") in ("settlements", "capitals", "ports", "markets"))
+    roles = ROLES["settled"] if settled else ROLES["wild"]
+    if river:
+        roles = roles + ROLES["river"]
+    return {
+        "name": str(made.get("name") or ""),
+        "say": made.get("say") or "",
+        "meaning": " + ".join(str(root.get("meaning")) for root in made.get("roots") or [] if root.get("meaning")),
+        "people": (culture or {}).get("demonym") or "",
+        "realm": (realm or {}).get("name") or "",
+        "home": record.get("name") or "",
+        "role": pick.choice(roles),
+        "manner": pick.choice(MANNERS),
+        "want": pick.choice(WANTS),
+    }
