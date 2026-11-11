@@ -40,3 +40,25 @@ def test_light_pen_pressure_still_changes_ground(tool):
     light = np.max(np.abs(painted(.35) - before))
     full = np.max(np.abs(painted(1) - before))
     assert 0 < light < full
+
+
+def test_weather_wears_crests_more_than_it_fills_hollows():
+    """Weather is Smooth that takes off the heights faster than it settles in
+    the low ground: a ridge loses more than its trench gains, so the ground
+    beneath it is lowered on balance, where Smooth keeps its mean."""
+    grid = Grid(360, 180, 6371)
+    _rows, cols = np.indices((grid.h, grid.w))
+    before = np.where(cols % 6 < 3, 1400.0, 600.0)
+    path = [{"lat": 0, "lon": 0}, {"lat": 0, "lon": 6}]
+
+    def painted(tool):
+        out = before.copy()
+        apply_stroke(grid, out, dict(mode="stroke", tool=tool, radius_km=500, hardness=.6,
+                                    strength=1, path=path))
+        return out - before
+
+    weather, smooth = painted("weather"), painted("smooth")
+    ridge, trench = before > 1000, before < 1000
+    assert weather[ridge].min() < -100 and weather[trench].max() > 10
+    assert abs(weather[ridge].sum()) > 2 * weather[trench].sum()
+    assert weather.sum() < 0.5 * smooth.sum() - 1000

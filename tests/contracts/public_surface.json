@@ -236,6 +236,7 @@
     "data:button:data-tool=terrace": "button",
     "data:button:data-tool=view": "button",
     "data:button:data-tool=wall": "button",
+    "data:button:data-tool=weather": "button",
     "data:button:data-tour-why-pick=dry": "button",
     "data:button:data-tour-why-pick=wet": "button",
     "data:button:data-ui-action=clear-comparison": "button",

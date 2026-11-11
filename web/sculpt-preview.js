@@ -168,6 +168,13 @@
       intensityLabel: 'Relief',
       defaults: { intensity: 250 },
     },
+    weather: {
+      name: 'Weather', kind: 'paint', stroke: 'weather',
+      controls: ['radius', 'strength', ...PAINT_CONTROLS.slice(1)],
+      description: 'Wears crests and sharp ridges down and lets a little of them settle in the hollows below, as weathering does: older, softer ground without losing the valleys.',
+      instruction: 'Drag over ground that looks too new or too sharp; lower strength for a lighter wear.',
+      defaults: { strength: 0.7 },
+    },
     terrace: {
       name: 'Terrace', kind: 'paint', stroke: 'terrace',
       controls: ['radius', 'step', 'strength', ...PAINT_CONTROLS.slice(1)],
@@ -628,7 +635,8 @@
     if (mode === 'fold') {
       const tool = String(operation?.tool || 'raise');
       return ['lower', 'canyon', 'coast', 'sea'].includes(tool) ? 'lower'
-        : ['flatten', 'smooth', 'terrace'].includes(tool) ? (tool === 'terrace' ? 'flatten' : tool) : 'raise';
+        : ['flatten', 'smooth', 'terrace', 'weather'].includes(tool)
+          ? ({ terrace: 'flatten', weather: 'smooth' })[tool] || tool : 'raise';
     }
     if (mode === 'footprint_target') return operation?.action === 'remove'
       ? 'lower' : 'flatten';

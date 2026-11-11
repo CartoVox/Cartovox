@@ -7740,7 +7740,7 @@ class MapEditor {
 
   strokeToolName(stroke) {
     return ({
-      raise: 'Raise', lower: 'Lower', smooth: 'Smooth', flatten: 'Flatten',
+      raise: 'Raise', lower: 'Lower', smooth: 'Smooth', weather: 'Weather', flatten: 'Flatten',
       noise: 'Roughen', mountains: 'Mountains', coast: 'Coast',
       land: 'Paint land', sea: 'Paint sea', terrace: 'Terrace',
       cliff: 'Cliff', canyon: 'Canyon', mesa: 'Mesa',

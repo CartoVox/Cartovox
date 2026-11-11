@@ -436,7 +436,7 @@
      Painted strokes (world/sculpt_stroke.py). */
   const STROKE_TOOLS = Object.freeze([
     'raise', 'lower', 'smooth', 'flatten', 'noise', 'mountains', 'coast',
-    'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing', 'canyon', 'mesa',
+    'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing', 'canyon', 'mesa', 'weather',
     'crater',
   ]);
   /* Forest and clearing paint the biomes (world/sculpt_stroke.py,
@@ -643,6 +643,8 @@
     return Number.isFinite(r0) ? [r0, r1] : null;
   }
 
+  const WEATHER_FILL = 0.35;
+
   function smoothLengthKm(grid, radiusKm) {
     const cellKm = Math.PI * grid.radiusKm / grid.h;
     return Math.min(radiusKm * SMOOTH_LENGTH_SHARE,
@@ -677,6 +679,12 @@
     if (tool === 'raise') next = base + weight * amount;
     else if (tool === 'lower') next = base - weight * amount;
     else if (tool === 'smooth') next = base + (soft[index] - base) * weight * strength;
+    else if (tool === 'weather') {
+      // Crests worn to the smoothed ground, hollows filled toward it at a
+      // share (world/sculpt_stroke.WEATHER_FILL).
+      const share = soft[index] < base ? 1 : WEATHER_FILL;
+      next = base + (soft[index] - base) * weight * strength * share;
+    }
     else if (tool === 'flatten') next = base + (params.targetM - base) * weight * strength;
     else if (tool === 'coast') next = base + (0.0 - base) * weight * strength;
     else if (tool === 'land') {
@@ -720,7 +728,7 @@
 
   function strokeExtras(grid, params, field) {
     const extras = { soft: null, noise: null, freq: 0, offset: 0 };
-    if (params.tool === 'smooth') {
+    if (params.tool === 'smooth' || params.tool === 'weather') {
       extras.soft = smoothKm(grid, field, smoothLengthKm(grid, params.radiusKm));
     }
     if (params.tool === 'noise' || params.tool === 'mountains') {

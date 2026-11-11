@@ -99,7 +99,7 @@ STROKE = {"mode": "stroke", "radius_km": 420, "hardness": 0.3,
 
 @pytest.mark.parametrize("tool", [
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
-    "land", "sea", "terrace", "cliff", "canyon", "mesa"])
+    "land", "sea", "terrace", "cliff", "canyon", "mesa", "weather"])
 def test_every_painted_tool_is_the_same_landform_in_both_engines(tool):
     stroke = dict(STROKE, tool=tool, target_m=250.0 if tool == "land" else
                   (-600.0 if tool == "sea" else 400.0), step_m=300.0,

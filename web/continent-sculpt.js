@@ -49,6 +49,7 @@
     { id: 'raise', label: 'Raise', height: true },
     { id: 'lower', label: 'Lower', height: true },
     { id: 'smooth', label: 'Smooth' },
+    { id: 'weather', label: 'Weather' },
     { id: 'flatten', label: 'Flatten', target: true },
     { id: 'mountains', label: 'Mountains', height: true },
     // One centre, measured on the map's own cells like a stroke

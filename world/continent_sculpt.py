@@ -69,7 +69,8 @@ import numpy as np
 from .sculpt_stroke import (KEEP_COAST_MARGIN_M, MIN_PRESSURE_SIZE, MIN_RADIUS_KM,
                             SMOOTH_LENGTH_SHARE,
                             STROKE_TOOLS, WOODLAND_TOOLS, CLIFF_FACE_SHARE, PortableNoise,
-                            cliff_face, falloff, noise_frequency, terrace, validate_stroke)
+                            WEATHER_FILL, cliff_face, falloff, noise_frequency, terrace,
+                            validate_stroke)
 
 #: The mode of a record made on a continent map.
 FOLD_MODE = "fold"
@@ -419,10 +420,11 @@ def stroke_ground(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon
         new = h + w * abs(delta)
     elif tool == "lower":
         new = h - w * abs(delta)
-    elif tool == "smooth":
+    elif tool in ("smooth", "weather"):
         length = float(params["radius_km"]) * SMOOTH_LENGTH_SHARE
-        soft = _blurred(z, max(1, int(round(length / max(float(cell_km), 1e-6)))))
-        new = h + (soft[selected] - h) * w * strength
+        soft = _blurred(z, max(1, int(round(length / max(float(cell_km), 1e-6)))))[selected]
+        share = 1.0 if tool == "smooth" else np.where(soft < h, 1.0, WEATHER_FILL)
+        new = h + (soft - h) * w * strength * share
     elif tool == "flatten":
         new = h + (params["target_m"] - h) * w * strength
     elif tool == "coast":
@@ -935,7 +937,7 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
     for op in edits:
         params = edit_params(op, planet_radius_km, gravity_ms2)
         pad = 0
-        if params["tool"] == "smooth":
+        if params["tool"] in ("smooth", "weather"):
             pad = int(math.ceil(params["radius_km"] * SMOOTH_LENGTH_SHARE * 2.0
                                 / window.cell_km)) + 1
         box = box_on(window.frame, params, window.row0, window.row1, window.col0,

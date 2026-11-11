@@ -41,8 +41,12 @@ import numpy as np
 STROKE_TOOLS = (
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
     "land", "sea", "terrace", "cliff", "forest", "clearing", "canyon", "mesa",
-    "crater",
+    "crater", "weather",
 )
+#: Weather wears crests down to the smoothed ground at full strength and
+#: fills hollows toward it at this share: material comes off the heights
+#: faster than it settles in the low ground, as a slope's weathering takes it.
+WEATHER_FILL = 0.35
 #: The tools that paint where trees grow rather than where the ground is.
 #: They ride the stroke machinery (validation, the pending list, undo, the
 #: rebuild) but never move a cell; their weights become a multiplier on
@@ -621,11 +625,13 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
         new = h + w * abs(delta)
     elif tool == "lower":
         new = h - w * abs(delta)
-    elif tool == "smooth":
+    elif tool in ("smooth", "weather"):
         # Smoothed from the whole grid so the band's edges read their true
         # neighbours; the same cascade the browser runs.
         soft = grid.smooth_km(out, smooth_length_km(grid, params["radius_km"]))
-        new = h + (soft[first:last + 1][selected] - h) * w * strength
+        soft = soft[first:last + 1][selected]
+        share = 1.0 if tool == "smooth" else np.where(soft < h, 1.0, WEATHER_FILL)
+        new = h + (soft - h) * w * strength * share
     elif tool == "flatten":
         new = h + (params["target_m"] - h) * w * strength
     elif tool == "coast":
