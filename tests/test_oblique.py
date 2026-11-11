@@ -352,6 +352,28 @@ def test_a_bundle_can_be_tilted_and_the_bundle_is_not_changed(world, tmp_path):
         manifest_before
 
 
+def test_a_sky_stands_tall_over_the_tilt_and_the_far_ground_melts_into_it(world, tmp_path):
+    """Under a sky the camera leaves a band of air the 3D view would show,
+    not the strip a transparent sheet keeps, and the farthest ground is
+    hazed nearly to the horizon's colour, as the 3D view's fog lays it."""
+    bundle = str(tmp_path / "bundle")
+    rs.render(world, bundle, resolution=512, layers=LAYERS)
+    with Image.open(rs.oblique_view(world, bundle, pitch_deg=55.0)["file"]) as handle:
+        alpha = np.asarray(handle)[..., 3]
+    with Image.open(rs.oblique_view(world, bundle, pitch_deg=55.0, sky="day")["file"]) as handle:
+        dressed = np.asarray(handle.convert("RGB")).astype(int)
+    assert dressed.shape[0] > alpha.shape[0] * 1.15
+    overhead, horizon = (np.array(colour) for colour in rs.OBLIQUE_SKIES["day"])
+    assert np.abs(dressed[0, 0] - overhead).max() <= 2
+    # The extra air is added above: the ground keeps its rows, one lower.
+    solid = alpha > 0
+    meets = solid.any(axis=0)
+    first = int(np.median(np.argmax(solid[:, meets], axis=0))) + dressed.shape[0] - alpha.shape[0]
+    # The farthest ground is nearly the horizon's colour; the nearest is not.
+    assert np.abs(dressed[first + 1, meets] - horizon).max(axis=1).mean() < 30
+    assert np.abs(dressed[-1, meets] - horizon).max(axis=1).mean() > 40
+
+
 def test_the_tilted_picture_is_the_shape_the_camera_reported(world, tmp_path):
     bundle = str(tmp_path / "bundle")
     rs.render(world, bundle, resolution=512, layers=LAYERS)

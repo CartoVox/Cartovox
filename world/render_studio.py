@@ -2976,8 +2976,17 @@ OBLIQUE_SKIES: Dict[str, Optional[Tuple[Tuple[int, int, int], Tuple[int, int, in
     "dusk": ((48, 54, 98), (238, 172, 128)),
     "paper": ((222, 208, 176), (241, 232, 210)),
 }
-#: How far the farthest ground fades into the horizon's colour.
-OBLIQUE_HAZE = .38
+#: Under a sky, the share of the frame left as air above the highest point:
+#: a sky the 3D view would show, not the thin strip a transparent sheet keeps
+#: so it crops cleanly.
+OBLIQUE_SKY_SHARE = .24
+#: The sky reaches its horizon colour this far down from the top, and holds
+#: it to the horizon: the pale band the 3D view's sky has.
+OBLIQUE_SKY_GRADE = .7
+#: Haze as the 3D view's fog lays it: none over the nearer ground, then rising
+#: evenly with distance to this much of the horizon's colour at the far edge.
+OBLIQUE_HAZE_NEAR = .4
+OBLIQUE_HAZE = .9
 
 
 def dress_sky(image: np.ndarray, sky: str) -> np.ndarray:
@@ -2998,9 +3007,11 @@ def dress_sky(image: np.ndarray, sky: str) -> np.ndarray:
     first = (int(np.median(np.argmax(solid[:, meets], axis=0))) if meets.any()
              else height)
     rows = np.arange(height, dtype=np.float64)[:, None, None]
-    lift = np.clip(rows / max(first, 1), 0.0, 1.0) ** 1.4
+    lift = np.clip(rows / max(first * OBLIQUE_SKY_GRADE, 1.0), 0.0, 1.0) ** 1.4
     backdrop = overhead * (1 - lift) + horizon * lift
-    depth = np.clip(1 - (rows - first) / max((height - first) * .7, 1.0), 0.0, 1.0) ** 2 * OBLIQUE_HAZE
+    # 0 at the bottom edge (the nearest ground), 1 at the horizon.
+    far = np.clip(1 - (rows - first) / max(height - first, 1.0), 0.0, 1.0)
+    depth = np.clip((far - OBLIQUE_HAZE_NEAR) / (1 - OBLIQUE_HAZE_NEAR), 0.0, 1.0) * OBLIQUE_HAZE
     ground = image[..., :3].astype(np.float64) * (1 - depth) + horizon * depth
     out = np.empty_like(image)
     out[..., :3] = np.clip(np.rint(ground * alpha + backdrop * (1 - alpha)), 0, 255).astype(np.uint8)
@@ -3116,7 +3127,9 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
         # The sea is flat. An ocean floor lifted with everything else is a
         # seascape with hills in it, and the saved bathymetry is real enough
         # that it would be a convincing one.
-        sea_level=0.0)
+        sea_level=0.0,
+        sky_share=(oblique.DEFAULT_SKY_SHARE if sky == "clear"
+                   else OBLIQUE_SKY_SHARE))
     if sky != "clear":
         # Under the names, which stay crisp and unhazed above it.
         view["image"] = dress_sky(view["image"], sky)
