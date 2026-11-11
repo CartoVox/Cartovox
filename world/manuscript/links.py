@@ -145,6 +145,86 @@ def born_year(value: Any) -> int | None:
     return int(numbers[0]) if len(numbers) == 1 and not named else None
 
 
+def age_in(born: Any, died: Any, year: Any) -> int | None:
+    """A character's age in a year of the world, from their page's years.
+
+    Ages count the world's own years (the numbering the born field and the
+    scene's Year share), so a culture calendar's year length changes the
+    days in a year, not the count. None when a year is unknown, before the
+    birth, or after the death: a dead character has no age to show.
+    """
+    if not isinstance(born, int):
+        born = born_year(born)
+    if not isinstance(died, int):
+        died = born_year(died)
+    if born is None or year is None:
+        return None
+    try:
+        year = int(math.floor(float(year)))
+    except (TypeError, ValueError):
+        return None
+    if year < born or (died is not None and year > died):
+        return None
+    return year - born
+
+
+#: The most scenes a lifelines answer carries across every book.
+MAX_LIFELINE_SCENES = 4000
+
+
+def lifelines(world_dir: str) -> dict[str, Any]:
+    """Every character page's born and died years, and the dated scenes they are in.
+
+    For ages beside a scene's characters, a Chronicle event's participants
+    and a dossier's timeline, and the Chronicle's Lifelines view. A house
+    is the page's own or its first parent's (world/family.py). A scene is
+    listed when it has a Year and names a character with a page, by name or
+    alias, as its point of view or among its characters.
+    """
+    from ..family import graph
+    from .base import MANIFEST_NAME
+    from .characters import list_characters
+    from .scenes import scene_rows
+    from .storage import _novels_root
+    pages = list_characters(world_dir)
+    kin = graph(pages)["people"]
+    people, lookup = [], {}
+    for page in pages:
+        fields = page.get("fields") or {}
+        people.append({"id": page["id"], "name": page["name"], "aliases": page.get("aliases") or [],
+                       "house": str((kin.get(page["id"]) or {}).get("house") or fields.get("house") or ""),
+                       "born": born_year(fields.get("born")), "died": born_year(fields.get("died"))})
+        for name in [page["id"], page["name"], *(page.get("aliases") or [])]:
+            lookup.setdefault(str(name).strip().casefold(), page["id"])
+    scenes: list[dict[str, Any]] = []
+    root = _novels_root(world_dir)
+    for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        book_dir = os.path.join(root, name)
+        if name.startswith((".", "_")) or not os.path.isfile(os.path.join(book_dir, MANIFEST_NAME)):
+            continue
+        try:
+            manifest = _load_manifest(book_dir)
+        except (OSError, ValueError, KeyError):
+            continue
+        for number, chapter in enumerate(manifest.get("chapters") or [], 1):
+            try:
+                text = _read_text(os.path.join(book_dir, chapter["file"] + ".md"))
+            except OSError:
+                text = ""
+            for scene in scene_rows(text, chapter.get("scenes")):
+                if scene.get("year") is None or len(scenes) >= MAX_LIFELINE_SCENES:
+                    continue
+                names = [str(scene.get("pov") or "").strip(), *(str(n).strip() for n in scene.get("characters") or [])]
+                ids = list(dict.fromkeys(lookup[n.casefold()] for n in names if n and n.casefold() in lookup))
+                if ids:
+                    scenes.append({"book": name, "book_title": manifest.get("title") or name,
+                                   "chapter": chapter["file"], "chapter_number": number,
+                                   "chapter_title": chapter.get("title") or chapter["file"],
+                                   "scene": scene.get("id"), "title": scene.get("title") or "",
+                                   "year": int(math.floor(float(scene["year"]))), "people": ids})
+    return {"people": people, "scenes": scenes}
+
+
 def _characters_by_name(world_dir: str) -> dict[str, dict[str, Any]]:
     """Character pages, by folded name and alias, with a stated birth year."""
     from .characters import list_characters

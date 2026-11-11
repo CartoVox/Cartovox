@@ -200,7 +200,7 @@
       if (!items?.length) return '';
       return `<ul class="ms-items">${items.map(item => {
         if (typeof item === 'string') return `<li>${esc(item)}</li>`;
-        return `<li class="ms-item ms-item-${esc(item.kind || 'note')}"><strong>${esc(item.title || '')}</strong>${badgeHtml(item.status, statuses)}${item.text ? `<span>${esc(item.text)}</span>` : ''}${item.question ? `<em>${esc(item.question)}</em>` : ''}${item.evidence ? `<small>${esc(item.evidence)}</small>` : ''}</li>`;
+        return `<li class="ms-item ms-item-${esc(item.kind || 'note')}"><strong>${esc(item.title || '')}</strong>${item.age ? ` <span class="ms-item-age">(${esc(item.age)})</span>` : ''}${badgeHtml(item.status, statuses)}${item.text ? `<span>${esc(item.text)}</span>` : ''}${item.question ? `<em>${esc(item.question)}</em>` : ''}${item.evidence ? `<small>${esc(item.evidence)}</small>` : ''}</li>`;
       }).join('')}</ul>`;
     }
 

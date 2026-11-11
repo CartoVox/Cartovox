@@ -576,6 +576,44 @@
       return value ? `<span class="ms-scene-chip" title="${escapeHtml(label)}">${escapeHtml(value)}</span>` : '';
     }
 
+    // Born and died years from the character pages, for the ages beside a
+    // scene's people (world/manuscript/links.py lifelines). Read once a
+    // world, and again when the gazetteer is: a new character page reloads it.
+    let lifelines = { key: null, people: null };
+    function loadLifelines() {
+      const worldId = view.worldId;
+      const key = worldId ? [worldId, view.gazetteer] : null;
+      if (!key || (lifelines.key && lifelines.key[0] === key[0] && lifelines.key[1] === key[1])) return;
+      lifelines = { key, people: null };
+      Promise.resolve(api(manuscriptUrl(worldId, '/lifelines'))).then(result => {
+        if (lifelines.key !== key) return;
+        const people = new Map();
+        for (const person of (result?.ok && result.body?.people) || []) {
+          for (const name of [person.id, person.name, ...(person.aliases || [])]) {
+            const folded = String(name || '').trim().toLocaleLowerCase();
+            if (folded && !people.has(folded)) people.set(folded, person);
+          }
+        }
+        lifelines.people = people;
+        if (people.size) renderScenes();
+      }).catch(() => {});
+    }
+
+    /* "Mira, aged 34 · Tomas, aged 12": each of the scene's people whose
+       page gives a birth year, at the scene's Year. Nobody past their death. */
+    function sceneAges(scene) {
+      loadLifelines();
+      const year = Number(scene?.year);
+      if (!lifelines.people?.size || scene?.year === null || scene?.year === undefined || scene?.year === '' || !Number.isFinite(year)) return '';
+      const names = [...new Set([scene.pov, ...(scene.characters || [])].map(name => String(name || '').trim()).filter(Boolean))];
+      return names.map(name => {
+        const person = lifelines.people.get(name.toLocaleLowerCase());
+        const at = Math.floor(year);
+        if (!person || !Number.isInteger(person.born) || at < person.born || (Number.isInteger(person.died) && at > person.died)) return '';
+        return t('{name}, aged {age}', { name, age: at - person.born });
+      }).filter(Boolean).join(' · ');
+    }
+
     function renderSceneStatus() {
       const status = el(ids.sceneSave);
       if (status) status.textContent = view.sceneStatus || '';
@@ -602,6 +640,7 @@
             <button type="button" class="manuscript-scene" data-scene-jump="${index}" aria-current="${scene.id === view.sceneId ? 'true' : 'false'}">
               <strong>${escapeHtml(sceneLabel(scene, index))}</strong>
               <span>${escapeHtml(formatWords(scene.words))}${scene.pov ? ` · ${escapeHtml(scene.pov)}` : ''}${scene.location ? ` · ${escapeHtml(scene.location)}` : ''}</span>
+              ${sceneAges(scene) ? `<span class="ms-scene-ages">${escapeHtml(sceneAges(scene))}</span>` : ''}
             </button>
             <span class="ms-scene-tools">
               <button type="button" class="btn btn-ghost btn-sm" data-scene-move="-1" data-scene-id="${escapeHtml(scene.id)}" title="Move this scene up"${index === 0 ? ' disabled' : ''} data-i18n-attrs="title">▲</button>
@@ -717,7 +756,7 @@
           <li class="ms-outline-scene${active && scene.id === view.sceneId ? ' active' : ''}" data-outline-card="${escapeHtml(scene.id)}" data-outline-file="${escapeHtml(row.file)}" data-colour="${escapeHtml(hub.colourOf?.(scene.colour) || '')}">
             <button type="button" class="ms-outline-scene-open" data-outline-chapter="${escapeHtml(row.file)}" data-outline-scene="${index}" draggable="true" title="Open the scene, or drag the card to move it (Alt and an arrow key move it too)" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" data-i18n-attrs="title">
               <strong>${escapeHtml(sceneLabel(scene, index))}</strong>
-              <span class="ms-outline-meta">${chip(t('Point of view'), scene.pov)}${chip(t('Place'), scene.location)}${chip(t('When'), scene.when)}${hub.sceneFieldChips?.(scene) || ''}<span class="ms-scene-chip ms-scene-words">${escapeHtml(formatWords(scene.words))}</span></span>
+              <span class="ms-outline-meta">${chip(t('Point of view'), scene.pov)}${chip(t('Place'), scene.location)}${chip(t('When'), scene.when)}${chip(t('Ages'), sceneAges(scene))}${hub.sceneFieldChips?.(scene) || ''}<span class="ms-scene-chip ms-scene-words">${escapeHtml(formatWords(scene.words))}</span></span>
             </button>
             <textarea class="ms-outline-note" rows="3" maxlength="4000" data-outline-summary="${escapeHtml(scene.id)}" data-outline-file="${escapeHtml(row.file)}" aria-label="Summary" placeholder="What happens, in a line or two" data-i18n-attrs="aria-label placeholder">${escapeHtml(scene.summary || '')}</textarea>
           </li>`).join('');

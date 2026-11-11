@@ -229,6 +229,17 @@ def get_manuscript_glossary(_world_id: str, world_dir: str, query: Query,
         return _manuscript_error(exc)
 
 
+def get_manuscript_lifelines(_world_id: str, world_dir: str, _query: Query,
+                             _params: Mapping[str, str]) -> JsonResponse:
+    """Each character page's born and died years, and the dated scenes they are in."""
+    from world.manuscript.links import lifelines
+
+    try:
+        return JsonResponse(lifelines(world_dir))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
 def get_manuscript_scene_context(_world_id: str, world_dir: str, query: Query,
                                  _params: Mapping[str, str]) -> JsonResponse:
     """What the world knows about a scene's place on its day."""

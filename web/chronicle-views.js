@@ -11,6 +11,33 @@
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const finite = value => typeof value === 'number' && Number.isFinite(value);
+  /* The character pages' born and died years (world/manuscript/links.py
+     lifelines), by folded name and alias, for the ages beside an event's
+     participants. Set by create() once read; empty until then. */
+  let people = new Map();
+  const fold = value => String(value ?? '').trim().toLocaleLowerCase();
+  function peopleBy(list = []) {
+    const out = new Map();
+    for (const person of list) {
+      for (const name of [person.id, person.name, ...(person.aliases || [])]) {
+        if (fold(name) && !out.has(fold(name))) out.set(fold(name), person);
+      }
+    }
+    return out;
+  }
+  // A character's age in a year: none before the birth or after the death.
+  function ageIn(person, year) {
+    if (!person || !Number.isInteger(person.born) || !finite(year)) return null;
+    const at = Math.floor(year);
+    if (at < person.born || (Number.isInteger(person.died) && at > person.died)) return null;
+    return at - person.born;
+  }
+  function participantAges(row) {
+    return (row.event.participants || []).map(name => {
+      const age = ageIn(people.get(fold(name)), row.start);
+      return age === null ? '' : t('{name}, aged {age}', {name, age});
+    }).filter(Boolean).join(', ');
+  }
   function rows(eras = [], query = '') {
     const search = query.trim().toLocaleLowerCase();
     return eras.flatMap(era => (era.events || []).map(event => ({event, era,
@@ -31,7 +58,8 @@
   function button(row) {
     const status = row.event.canon_status || 'author_canon';
     const provenance = esc(status.startsWith('generated_') ? t('Suggested') : status === 'measured_foundation' ? t('Measured') : t('Canon'));
-    return `<div class="date-event-entry"><button type="button" class="date-event" data-chronicle-edit-event="${esc(row.event.id)}"><strong>${esc(row.event.title)}</strong><small>${esc(date(row))} · ${esc(row.era.title)} · ${provenance}</small></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${esc(row.event.id)}" aria-label="${esc(t('Places and writing for {title}', {title: row.event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></div>`;
+    const ages = participantAges(row);
+    return `<div class="date-event-entry"><button type="button" class="date-event" data-chronicle-edit-event="${esc(row.event.id)}"><strong>${esc(row.event.title)}</strong><small>${esc(date(row))} · ${esc(row.era.title)} · ${provenance}</small>${ages ? `<small class="date-event-ages">${esc(ages)}</small>` : ''}</button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${esc(row.event.id)}" aria-label="${esc(t('Places and writing for {title}', {title: row.event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></div>`;
   }
   function timeline(list) {
     if (!list.length) return '<p class="side-note" data-i18n="No matching events. Add an event in the Chronicle editor.">No matching events. Add an event in the Chronicle editor.</p>';
@@ -49,6 +77,37 @@
       return `<li>${button(row)}<div class="gantt-track" aria-hidden="true"><i class="${row.end === null ? 'gantt-point' : 'gantt-bar'}" style="left:${left}%;width:${Math.max(0, right-left)}%"></i></div></li>`;
     }).join('');
     return `<p class="side-note">${esc(t('Years {min}–{max}. Bars show explicit durations; dots mark events without an end year. Persistent consequences remain recorded in the event.', {min, max}))}</p><ol class="date-gantt">${plotted}</ol>${list.some(row => row.start === null) ? `<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row => row.start === null))}` : ''}`;
+  }
+  /* One bar per character from birth to death (to the last dated year for
+     the living), with a dot at each Chronicle event they take part in and
+     each dated scene they are in. Filtered by house. */
+  function lifelinesMarkup(list, data, house = '') {
+    const all = (data?.people || []).filter(person => Number.isInteger(person.born));
+    const houses = [...new Set(all.map(person => person.house).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const shown = all.filter(person => !house || person.house === house)
+      .sort((a, b) => a.born - b.born || String(a.name).localeCompare(String(b.name)));
+    const filter = houses.length ? `<div class="data-view-controls"><label><span data-i18n="House">House</span> <select data-lifelines-house><option value="" data-i18n="Every house">Every house</option>${houses.map(name => `<option value="${esc(name)}"${name === house ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label></div>` : '';
+    if (!data) return `<p class="side-note" role="status">${esc(t('Reading the character pages…'))}</p>`;
+    if (!shown.length) return `${filter}<p class="side-note" data-i18n="Give a character page a Born year to draw their lifeline.">Give a character page a Born year to draw their lifeline.</p>`;
+    const touches = person => {
+      const names = new Set([person.id, person.name, ...(person.aliases || [])].map(fold));
+      return list.filter(row => row.start !== null && (row.event.participants || []).some(name => names.has(fold(name))));
+    };
+    const scenes = person => (data.scenes || []).filter(scene => (scene.people || []).includes(person.id));
+    const years = shown.flatMap(person => [person.born, person.died ?? person.born,
+      ...touches(person).map(row => row.start), ...scenes(person).map(scene => scene.year)])
+      .concat(list.filter(row => row.start !== null).map(row => row.start)).filter(finite);
+    const min = Math.min(...years);
+    const max = Math.max(min + 1, ...years);
+    const at = year => (year - min) / (max - min) * 100;
+    const plotted = shown.map(person => {
+      const end = Number.isInteger(person.died) ? person.died : max;
+      const dots = touches(person).map(row => `<i class="lifeline-event" style="left:${at(row.start)}%" title="${esc(t('{name}, aged {age}', {name: row.event.title, age: ageIn(person, row.start) ?? '—'}))}"></i>`)
+        .concat(scenes(person).map(scene => `<i class="lifeline-scene" style="left:${at(scene.year)}%" title="${esc(t('{name}, aged {age}', {name: scene.title || scene.chapter_title, age: ageIn(person, scene.year) ?? '—'}))}"></i>`)).join('');
+      const span = Number.isInteger(person.died) ? t('Year {start}–{end}', {start: person.born, end: person.died}) : t('Born year {year}', {year: person.born});
+      return `<li><div class="lifeline-who"><strong>${esc(person.name)}</strong><small>${esc(span)}${person.house ? ` · ${esc(person.house)}` : ''}</small></div><div class="gantt-track lifeline-track" aria-hidden="true"><i class="gantt-bar${Number.isInteger(person.died) ? '' : ' lifeline-living'}" style="left:${at(person.born)}%;width:${Math.max(0, at(end) - at(person.born))}%"></i>${dots}</div></li>`;
+    }).join('');
+    return `${filter}<p class="side-note">${esc(t('Years {min}–{max}. Each bar runs from birth to death; round dots are Chronicle events, square dots are dated scenes.', {min, max}))}</p><ol class="date-gantt date-lifelines">${plotted}</ol>`;
   }
   function monthBlocks(calendar) {
     const length = Number(calendar?.year?.days);
@@ -106,6 +165,8 @@
   }
   function create({document:doc, state, fetch:request, onSelect = () => {}, onConnections = () => {}}) {
     let world = null, calendar = null, pending = null, error = '', block = 0, pageOffset = 0, chosenYear = null;
+    // The character pages' lifelines, read once a world, and the house shown.
+    let lives = null, house = '';
     // The cultures' calendars, read once a world, and the one shown.
     let designs = null, culture = '';
     let active = false;
@@ -114,7 +175,7 @@
     const listen = (node, type, fn) => {if(node?.addEventListener){node.addEventListener(type,fn);listeners.push([node,type,fn]);}};
     function load() {
       const id = state.activeWorldId;
-      if (id !== world) {world=id;calendar=null;pending=null;error='';block=0;pageOffset=0;chosenYear=null;designs=null;culture='';}
+      if (id !== world) {world=id;calendar=null;pending=null;error='';block=0;pageOffset=0;chosenYear=null;designs=null;culture='';lives=null;house='';people=new Map();if(id)loadLives(id);}
       if (!id || calendar || pending || error) return;
       const captured = id;
       pending = request(`/api/worlds/${encodeURIComponent(id)}/calendar`).then(async response => {
@@ -123,6 +184,11 @@
         if (world===captured && state.activeWorldId===captured) {calendar=result;pending=null;render();}
       }).catch(reason=>{if(world===captured && state.activeWorldId===captured){error=reason.message;pending=null;render();}});
       loadDesigns(captured);
+    }
+    function loadLives(captured) {
+      request(`/api/worlds/${encodeURIComponent(captured)}/manuscript/lifelines`).then(response => (response.ok ? response.json() : null)).then(result => {
+        if (world===captured) {lives=result||{people:[],scenes:[]};people=peopleBy(lives.people);render();}
+      }).catch(()=>{if(world===captured){lives={people:[],scenes:[]};render();}});
     }
     function loadDesigns(captured) {
       request(`/api/worlds/${encodeURIComponent(captured)}/calendars`).then(response => (response.ok ? response.json() : null)).then(result => {
@@ -143,7 +209,7 @@
       const design = (designs || []).find(row => row.id === culture) || null;
       host.innerHTML = view === 'calendar' ? (calendar ? calendarMarkup(list,{...calendar,pageOffset,choices,design},chosenYear,block)
         : `<p class="side-note" role="status">${esc(error || t('Reading world calendar…'))}</p>${error ? '<button type="button" data-calendar-retry data-i18n="Retry">Retry</button>' : ''}`)
-        : view === 'gantt' ? gantt(list) : timeline(list);
+        : view === 'gantt' ? gantt(list) : view === 'lifelines' ? lifelinesMarkup(list, lives, house) : timeline(list);
     }
     function init() {
       if(active)return;active=true;
@@ -151,7 +217,8 @@
       listen(el('chronicle-date-search'),'input',render);
       listen(el('chronicle-calendar-year'),'change',()=>{const value=el('chronicle-calendar-year').value; if(value.trim() && Number.isInteger(Number(value)))chosenYear=Number(value);render();});
       listen(el('chronicle-date-content'),'change',event=>{if(event.target.matches('[data-calendar-block]')){block=Number(event.target.value);pageOffset=0;render();}
-        if(event.target.matches('[data-calendar-culture]')){culture=event.target.value;render();}});
+        if(event.target.matches('[data-calendar-culture]')){culture=event.target.value;render();}
+        if(event.target.matches('[data-lifelines-house]')){house=event.target.value;render();}});
       // A calendar saved in the designer is read again.
       listen(doc,'atlas:calendars-changed',()=>{if(world)loadDesigns(world);});
       listen(el('chronicle-date-content'),'click',event=>{
@@ -161,8 +228,10 @@
         if(event.target.closest('[data-calendar-retry]')){error='';render();}
       });
     }
-    function dispose(){active=false;world=null;calendar=null;pending=null;listeners.splice(0).forEach(([node,type,fn])=>node.removeEventListener(type,fn));}
+    function dispose(){active=false;world=null;calendar=null;pending=null;lives=null;listeners.splice(0).forEach(([node,type,fn])=>node.removeEventListener(type,fn));}
     return {init,render,dispose};
   }
-  return {rows,date,timeline,gantt,monthBlocks,calendarMarkup,festivalsOn,create};
+  // For tests: the people the ages are read from.
+  const setPeople = list => { people = peopleBy(list); };
+  return {rows,date,timeline,gantt,lifelinesMarkup,ageIn,setPeople,monthBlocks,calendarMarkup,festivalsOn,create};
 }));

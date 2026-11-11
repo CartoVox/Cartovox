@@ -2854,6 +2854,15 @@ def _chronicle_section(world: _World, dossier: Mapping[str, Any]) -> Optional[Di
     if not names or not world.chronicle_events:
         return None
     folded = {name.casefold() for name in names}
+    # A character's page gives their age at each dated event.
+    born = died = None
+    if dossier.get("kind") == "characters":
+        from .manuscript.characters import list_characters
+        from .manuscript.links import born_year
+        page = next((row for row in list_characters(world.dir)
+                     if f"characters:{row['id']}" == dossier.get("id")), None)
+        if page:
+            born, died = born_year(page["fields"].get("born")), born_year(page["fields"].get("died"))
     pattern = re.compile(r"(?<![\w'’])(?:" + "|".join(re.escape(name) for name in names)
                          + r")(?![\w'’])", re.I)
     rows = []
@@ -2868,9 +2877,14 @@ def _chronicle_section(world: _World, dossier: Mapping[str, Any]) -> Optional[Di
         if len(text) > MENTION_EXCERPT:
             text = text[:MENTION_EXCERPT].rsplit(" ", 1)[0] + "…"
         when = _chronicle_when(era, event)
-        rows.append(((event.get("year") is None, event.get("year") or 0, era.get("order") or 0),
-                     {"kind": "event", "title": f"{when}: {event.get('title')}" if when else str(event.get("title")),
-                      "text": text or None, "status": AUTHORED}))
+        item = {"kind": "event", "title": f"{when}: {event.get('title')}" if when else str(event.get("title")),
+                "text": text or None, "status": AUTHORED}
+        if born is not None and isinstance(event.get("year"), int):
+            from .manuscript.links import age_in
+            age = age_in(born, died, event["year"])
+            if age is not None:
+                item["age"] = Text("aged {age}", age=age)
+        rows.append(((event.get("year") is None, event.get("year") or 0, era.get("order") or 0), item))
     if not rows:
         return None
     rows.sort(key=lambda row: row[0])
