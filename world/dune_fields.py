@@ -69,14 +69,23 @@ crests stand across it; linear dunes run along it, the gross-bedform-normal
 rule for bidirectional winds (Rubin & Hunter 1987) reducing to the resultant
 when one wind dominates. Star dunes have no single trend.
 
+**Migration.** Dunes advance downwind at c = q / H (Bagnold 1941), the sand
+flux over their height, and a field's dunes have run for the Holocene
+(``DUNE_FIELD_AGE_YR``) under its resultant drift: small barchans tens of
+kilometres, the great linear and star dunes almost nowhere. Each free field
+is carried that far along its drift onto ground that can hold it, and piles
+up where water, plants or rough ground stop it (``migrate``); plants pin
+parabolic dunes where they stand.
+
 Limits, said plainly: the climate solves four seasons, and the wander of
 its weather is a reading of their fields, not a weather record; sand is a
 supply index, not a sediment budget, so its thickness and the dune heights
-are estimates; dunes do not migrate; dunes far smaller than a cell are
-summarised as the cell's dominant pattern.
+are estimates; a field moves as one pattern under one age, not dune by dune;
+dunes far smaller than a cell are summarised as the cell's dominant pattern.
 
-The evidence packets are docs/scientific-evidence/dune-fields-2026-10-15/
-and docs/scientific-evidence/dunes-2-2026-10-16/.
+The evidence packets are docs/scientific-evidence/dune-fields-2026-10-15/,
+docs/scientific-evidence/dunes-2-2026-10-16/ and
+docs/scientific-evidence/terrain-limits-2026-11-10/.
 """
 from __future__ import annotations
 
@@ -209,6 +218,17 @@ SLACKENING_RANGE = (0.5, 2.0)
 #: plants, spread their sand in low arms and sheets (≈ 2).
 HEIGHT_PER_SAND_M = {"barchan": 15.0, "transverse": 4.0, "linear": 6.0,
                      "star": 8.0, "parabolic": 2.0, "coastal": 4.0}
+#: Bulk sand flux, m3 across a metre of ground a year, per vector unit of
+#: drift potential (Fryberger et al. 1984: 1 VU is about 0.07).
+FLUX_PER_VU = 0.07
+#: How long a sand sea's dunes have run under the present winds, years: most
+#: active ergs were reworked after the last glacial maximum, and their dune
+#: patterns are Holocene ones (Lancaster 1995).
+DUNE_FIELD_AGE_YR = 10_000.0
+#: A sheet of sand lower than this has no slip face to advance, m.
+MIN_MIGRATING_HEIGHT_M = 1.0
+#: The farthest a field's dunes are carried, km.
+MAX_MIGRATION_KM = 300.0
 #: A coastal dune belt's equivalent sand thickness, m, from a fringe of low
 #: foredunes (coastal sand supply COASTAL_SUPPLY) to a deep transgressive
 #: dune sheet (supply 1): the Landes, Oregon and Fraser Island belts.
@@ -718,6 +738,79 @@ def dune_height(types: np.ndarray, thickness: np.ndarray) -> np.ndarray:
     return ratio * np.asarray(thickness, dtype=float)
 
 
+def migration_km(rdp_vu: Any, height_m: Any, age_yr: float = DUNE_FIELD_AGE_YR) -> np.ndarray:
+    """How far a field's dunes have run downwind in ``age_yr``, km.
+
+    A dune advances as fast as the sand crossing its crest can rebuild it a
+    height further on: celerity c = q / H (Bagnold 1941), with q the bulk
+    sand flux, ``FLUX_PER_VU`` m3 per metre a year for each vector unit of the
+    resultant drift (Fryberger et al. 1984). A 5 m barchan under 400 VU runs
+    about 6 m a year, within the 5-95 m a year measured on barchans; a 100 m
+    star or linear dune under a weak resultant hardly moves."""
+    height = np.maximum(np.asarray(height_m, dtype=float), MIN_MIGRATING_HEIGHT_M)
+    celerity = FLUX_PER_VU * np.maximum(np.asarray(rdp_vu, dtype=float), 0.0) / height
+    return np.minimum(celerity * age_yr / 1000.0, MAX_MIGRATION_KM)
+
+
+def migrate(grid, types: np.ndarray, drift: np.ndarray, thickness: np.ndarray,
+            east: np.ndarray, north: np.ndarray, hold: np.ndarray):
+    """Each free dune field run on downwind by ``migration_km``.
+
+    The dunes of a cell are carried along their own resultant drift, half a
+    cell at a time, over every cell they cross, and stop where the next step
+    would leave ground that can ``hold`` them: water, wet or wooded country
+    and rough uplands pile them up instead. The sand that fed them still
+    arrives, so the field's upwind edge stays where its supply puts it and its
+    downwind edge has run on (an erg's dune corridors). Where two fields cross
+    one cell the deeper sand stands. Parabolic dunes are pinned by their
+    plants and stay. Returns (types, drift, thickness)."""
+    types, drift, thickness = (np.asarray(a).copy() for a in (types, drift, thickness))
+    moving = (types > 0) & (types != DUNE_INDEX["parabolic"]) & (types != COASTAL)
+    cells = np.flatnonzero(moving)
+    if not cells.size:
+        return types, drift, thickness
+    h, w = types.shape
+    east, north = np.asarray(east, dtype=float), np.asarray(north, dtype=float)
+    rdp = np.hypot(east, north).reshape(-1)[cells]
+    remaining = migration_km(rdp, dune_height(types, thickness).reshape(-1)[cells])
+    unit_e = east.reshape(-1)[cells] / np.maximum(rdp, 1e-12)
+    unit_n = north.reshape(-1)[cells] / np.maximum(rdp, 1e-12)
+    row, col = (cells // w).astype(float), (cells % w).astype(float)
+    cell_km = float(grid.dlat_km)
+    step_km = 0.5 * cell_km
+    dlon = np.maximum(np.broadcast_to(np.asarray(grid.dlon_km, dtype=float), (h, w))[:, 0],
+                      0.1 * cell_km)
+    alive = remaining > 0.0
+    crossed, by = [], []
+    for _ in range(int(math.ceil(MAX_MIGRATION_KM / step_km))):
+        if not alive.any():
+            break
+        step = np.minimum(remaining, step_km)
+        next_row = row - unit_n * step / cell_km
+        next_col = col + unit_e * step / dlon[np.clip(np.rint(row).astype(int), 0, h - 1)]
+        r, c = np.rint(next_row).astype(int), np.rint(next_col).astype(int) % w
+        ok = alive & (r >= 0) & (r < h)
+        ok &= hold[np.clip(r, 0, h - 1), c]
+        crossed.append(np.clip(r, 0, h - 1)[ok] * w + c[ok])
+        by.append(np.flatnonzero(ok))
+        row, col = np.where(ok, next_row, row), np.where(ok, next_col, col)
+        remaining = np.where(ok, remaining - step, remaining)
+        alive = ok & (remaining > 0.0)
+    if not crossed:
+        return types, drift, thickness
+    target, source = np.concatenate(crossed), cells[np.concatenate(by)]
+    # The field as it stood, then every cell its dunes ran over, the deeper
+    # sand written last so that it is the one that stands.
+    flat = [a.reshape(-1) for a in (types, drift, thickness)]
+    here = np.flatnonzero(flat[0] > 0)
+    target, source = np.concatenate([here, target]), np.concatenate([here, source])
+    order = np.argsort(flat[2][source], kind="stable")
+    values = [a[source[order]] for a in flat]
+    for a, carried in zip(flat, values):
+        a[target[order]] = carried
+    return types, drift, thickness
+
+
 def _shore_normal(grid, land: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     """The landward unit vector (east, north) on each shore cell, from the
     sea cells beside it; zero inland and at sea."""
@@ -894,6 +987,11 @@ def build_dune_fields(grid, *, land, elevation, aridity, canopy, biome_id,
     drift = np.where(field, regime["bearing_deg"], NO_DRIFT)
     thickness = np.where(field, sand_thickness(supply)
                          * slackening(grid, regime["east"], regime["north"]), 0.0)
+    # The dunes have run downwind since they formed, onto ground that can hold them.
+    hold = dry & ~wet & (relief < ERG_RELIEF_M) & (mobility >= CREST_MOBILITY)
+    types, drift, thickness = migrate(grid, types, drift, thickness, regime["east"],
+                                      regime["north"], hold)
+    field = types > 0
 
     coast = coastal_dune_belts(
         grid, land=land, elevation=elevation, season_winds=season_winds,

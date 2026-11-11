@@ -579,3 +579,27 @@ def test_painted_ridges_follow_the_crests_and_fade_out_of_the_field():
     assert north_south.std() > 0.1
     outside = ill._crest_ridges(np.zeros((32, 64)), np.zeros((32, 64)), fx, fy, 64, 32, mottle, default)
     assert np.allclose(outside, default)
+
+
+def test_dunes_run_on_downwind_by_their_age_and_stop_at_water():
+    """c = q / H over the Holocene: a low barchan field under a strong drift
+    runs on downwind, a tall dune under the same drift barely moves, and the
+    run stops where the ground can no longer hold dunes (packet
+    docs/scientific-evidence/terrain-limits-2026-11-10)."""
+    assert df.migration_km(400.0, 5.0) == pytest.approx(0.07 * 400 / 5 * 10.0)
+    assert df.migration_km(400.0, 100.0) < 3.0
+    grid = Grid(SHAPE[1], SHAPE[0], 6371.0)
+    types = np.zeros(SHAPE, np.int8)
+    types[45, 60] = df.DUNE_INDEX["barchan"]
+    drift = np.where(types > 0, 90.0, df.NO_DRIFT)
+    thickness = np.where(types > 0, 0.4, 0.0)
+    east, north = np.full(SHAPE, 4000.0), np.zeros(SHAPE)
+    hold = np.ones(SHAPE, bool)
+    hold[:, 62] = False
+    moved, moved_drift, moved_sand = df.migrate(grid, types, drift, thickness, east, north, hold)
+    assert moved[45, 60] and moved[45, 61], "the field runs on and its source still feeds it"
+    assert not moved[45, 62:].any(), "water stops it"
+    assert moved_drift[45, 61] == 90.0 and moved_sand[45, 61] == pytest.approx(0.4)
+    # Plants pin parabolic dunes.
+    pinned = np.where(types > 0, df.DUNE_INDEX["parabolic"], 0).astype(np.int8)
+    assert (df.migrate(grid, pinned, drift, thickness, east, north, hold)[0] == pinned).all()
