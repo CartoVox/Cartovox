@@ -329,3 +329,67 @@ def test_a_world_lake_reaches_no_further_than_the_ring_round_its_cells():
     assert lake[ring].all()
     assert not lake[~ring].any()
     assert np.all(surface[lake] == 1000.0) and np.all(ids[lake] == 0)
+
+
+def _longest_straight_run(receiver, cells):
+    longest = 0
+    flat = receiver.ravel()
+    for start in np.flatnonzero(cells.ravel()):
+        cell, run, last = int(start), 0, None
+        while flat[cell] >= 0 and cells.ravel()[cell]:
+            step = int(flat[cell]) - cell
+            run = run + 1 if step == last else 1
+            longest = max(longest, run)
+            last, cell = step, int(flat[cell])
+    return longest
+
+
+def test_water_crosses_a_filled_lowland_down_its_floor_not_in_ruled_lines():
+    # A lowland basin under a metre high, walled but for one gap to the sea
+    # in the west, is filled whole by the flood. Routed by the flood's
+    # parents, its rivers ran in long straight rays from the gap; down the
+    # hollow's own floor they gather and bend, and all its water still
+    # leaves by the gap.
+    import cv2
+    from types import SimpleNamespace
+
+    from world.continent_hydrology import _breach, _receivers, hollow_courses
+    from world.regional_refinement_hydrology import priority_flood
+    from world.regional_refinement_settings import _OFFSETS
+    shape = (90, 90)
+    rows, cols = np.indices(shape)
+    rng = np.random.default_rng(4)
+    noise = cv2.GaussianBlur(rng.standard_normal(shape).astype(np.float32), (0, 0), 6)
+    z = 0.5 + 0.2 * noise / np.abs(noise).max()
+    z = np.where((rows < 2) | (rows > 87) | (cols > 87) | (cols < 3), 3.0, z)
+    z[45, 1:3] = 0.9
+    land = cols > 0
+    z = np.where(land, z, -5.0)
+    seeds = land & (cols == 1)
+    exits = np.zeros(shape, dtype=bool)
+    filled, parent, _order = priority_flood(z, land, seeds)
+    routing = _breach(z, land, filled, parent, seeds)
+    steps = [np.full(shape, np.hypot(dy, dx)) for dy, dx in _OFFSETS]
+    drainable = np.zeros((len(_OFFSETS),) + shape, dtype=bool)
+    for k, (dy, dx) in enumerate(_OFFSETS):
+        drainable[k] = ~np.roll(np.roll(land, -dy, axis=0), -dx, axis=1)
+    receiver = _receivers(routing, land, parent, exits, steps, np.zeros(shape), drainable)
+    window = SimpleNamespace(lat=10.0 - rows * 0.01, lon=20.0 + cols * 0.01, cell_km=1.0,
+                             row0=0, col0=0)
+    moved, order = hollow_courses(window, 6100.0, 7, receiver, land, filled - z, routing,
+                                  exits, None)
+    assert order is not None
+    assert (land & ((filled - z) > 0.0)).sum() > 0.8 * land.sum()
+    ruled = _longest_straight_run(receiver, land)
+    wandering = _longest_straight_run(moved, land)
+    assert ruled >= 40
+    assert wandering <= 0.5 * ruled, (wandering, ruled)
+    # Upstream cells first, and every drop leaves by the gap.
+    rank = np.empty(order.size, dtype=np.int64)
+    rank[order] = np.arange(order.size)
+    flat = moved.ravel()
+    going = np.flatnonzero(flat >= 0)
+    assert np.all(rank[flat[going]] < rank[going])
+    from world.continent_hydrology import accumulate_many
+    (drainage,) = accumulate_many([land.astype(float)], moved, order, clamp=[False])
+    assert drainage[45, 1] >= (land & (z < 3.0)).sum() - 1

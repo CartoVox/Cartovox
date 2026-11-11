@@ -823,6 +823,9 @@ def _all_held(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepFrame
                     tile_path(world_dir, rid, level, sf.step, tile["id"])) != held["digest"]:
                 return False
             if sf.kind == "simulated":
+                # Water routed by other rules is routed again.
+                if held.get("water_algorithm") != WATER_ALGORITHM:
+                    return False
                 if cg.file_digest(water_path(world_dir, rid, level, sf.step, tile["id"])) \
                         != held.get("water_digest"):
                     return False
