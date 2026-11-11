@@ -9,6 +9,8 @@
   if (root) root.AtlasPlaceClimate = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function placeClimateModule() {
   'use strict';
+  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
@@ -77,12 +79,12 @@
   }
 
   function number(value, digits = 1) {
-    return value == null ? '—' : Number(value).toFixed(digits);
+    return value == null ? '—' : unsignedZero(Number(value).toFixed(digits));
   }
 
   function temperature(value) {
     if (value == null) return '—';
-    return current.units === 'imperial' ? `${(value * 9 / 5 + 32).toFixed(1)} °F` : `${Number(value).toFixed(1)} °C`;
+    return current.units === 'imperial' ? `${unsignedZero((value * 9 / 5 + 32).toFixed(1))} °F` : `${unsignedZero(Number(value).toFixed(1))} °C`;
   }
 
   function rain(value) {
@@ -183,7 +185,7 @@
         throw new Error(body.error || t('The download could not be made'));
       }
       const Helpers = globalThis.AtlasHelpers;
-      const stem = `${place.name || `${place.lat.toFixed(2)} ${place.lon.toFixed(2)}`} — ${t(VIEWS[place.view])}`;
+      const stem = `${place.name || `${unsignedZero(place.lat.toFixed(2))} ${unsignedZero(place.lon.toFixed(2))}`} — ${t(VIEWS[place.view])}`;
       Helpers.saveBlob(await response.blob(), `${Helpers.safeFilename(stem)}.${format}`, { document: host.ownerDocument });
       status(t('Downloaded.'));
     } catch (error) {

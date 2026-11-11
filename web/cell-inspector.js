@@ -9,6 +9,8 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+    const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
     // The inspector's words in the reader's language (web/interface-language.js).
     // A reading's label is said from the catalog when it is a message.
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -166,7 +168,7 @@
           return '<span class="cell-empty" data-i18n="not recorded">not recorded</span>';
         }
         const shown = typeof value === 'number' && digits != null
-          ? value.toFixed(digits) : value;
+          ? unsignedZero(value.toFixed(digits)) : value;
         return `${escapeHtml(shown)}${escapeHtml(suffix)}`;
       }
 

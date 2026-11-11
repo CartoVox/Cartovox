@@ -41,7 +41,7 @@
         }, options.locale);
         if (shown === '—') return shown;
         const amount = Number(value);
-        return `${options.sign && amount > 0 ? '+' : ''}${shown}${
+        return `${options.sign && amount > 0 && /[1-9]/.test(shown) ? '+' : ''}${shown}${
           metricUnit ? ` ${metricUnit}` : ''}`;
       }
 

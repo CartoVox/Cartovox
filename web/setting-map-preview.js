@@ -55,7 +55,7 @@
     const choice = (field?.choices || []).find(row => String(row.value) === String(value));
     if (choice) return t(choice.label);
     if (typeof value === 'boolean') return t(value ? 'On' : 'Off');
-    if (typeof value === 'number') return value.toLocaleString(undefined, { maximumFractionDigits: 3 });
+    if (typeof value === 'number') return value.toLocaleString(undefined, { maximumFractionDigits: 3, signDisplay: 'negative' });
     return String(value);
   }
 

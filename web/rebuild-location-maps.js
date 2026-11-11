@@ -1,6 +1,8 @@
 /* Geographic evidence is a preview, never an identity decision. */
 'use strict';
 (() => {
+  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -101,7 +103,7 @@
         views.forEach(({side},index)=>exported.append(element('text',{x:index*480+12,y:291,fill:'white','font-size':12},shapes[side].reason?'Location geometry unavailable':shapes[side].simplified?'Simplified route preview':'Saved location geometry')));
         exported.append(element('text',{x:12,y:310,fill:'white','font-size':14},'Original: gold circle / dashed path. Rebuilt: blue square / solid path. North at top.'));
         exported.append(element('text',{x:12,y:335,fill:'white','font-size':14},'Saved comparison evidence. Land downsampled; routes may be simplified. Proximity is not identity.'));
-        exported.append(element('text',{x:12,y:357,fill:'white','font-size':12},`View center: ${(-view[1]-view[3]/2).toFixed(2)}° latitude, ${near(view[0]+view[2]/2,0).toFixed(2)}° longitude. Span: ${view[2].toFixed(2)}° × ${view[3].toFixed(2)}°.`));
+        exported.append(element('text',{x:12,y:357,fill:'white','font-size':12},`View center: ${unsignedZero((-view[1]-view[3]/2).toFixed(2))}° latitude, ${unsignedZero(near(view[0]+view[2]/2,0).toFixed(2))}° longitude. Span: ${view[2].toFixed(2)}° × ${view[3].toFixed(2)}°.`));
         download.href='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(exported));
       }
       draw();

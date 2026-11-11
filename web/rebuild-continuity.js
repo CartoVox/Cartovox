@@ -1,6 +1,13 @@
 /* Correspondence evidence and reversible identity decisions. Detailed evidence stays behind each row. */
 'use strict';
 (() => {
+  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
+  // A change shows its sign, except one that rounds to nothing: +1.2, -0.4, 0.0.
+  const signedChange = text => {
+    const shown = unsignedZero(text);
+    return shown.startsWith('-') || /^[0.]+$/.test(shown) ? shown : `+${shown}`;
+  };
   // Interface text in the reader's language (web/interface-language.js).
   const uiText=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
     ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
@@ -294,7 +301,7 @@
         if(row.decision) text(card,'p',`Your decision: ${row.decision==='confirm'?'confirmed identity':row.decision==='reject'?'rejected match':'not reviewed'}`);
         if(row.changes.length) text(card,'p',row.changes.join(' · '));
         if(Number.isFinite(row.distance_km)) text(card,'p',`Site separation: ${row.distance_km.toFixed(2)} km, using the original world radius.`);
-        if(Number.isFinite(row.length_delta_km)) text(card,'p',`Saved route length change: ${row.length_delta_km>=0?'+':''}${row.length_delta_km.toFixed(2)} km.`);
+        if(Number.isFinite(row.length_delta_km)) text(card,'p',`Saved route length change: ${signedChange(row.length_delta_km.toFixed(2))} km.`);
         for(const side of ['before','after']) {
           const value=row[side]; if(!value) continue;
           evidence(card,value,side==='before'?'Original':'Rebuilt');

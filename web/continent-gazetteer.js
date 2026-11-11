@@ -64,7 +64,7 @@
 
   function grouped(value, digits = 0) {
     return Number(value).toLocaleString('en-US', {
-      minimumFractionDigits: 0, maximumFractionDigits: digits,
+      minimumFractionDigits: 0, maximumFractionDigits: digits, signDisplay: 'negative',
     });
   }
 

@@ -91,7 +91,7 @@
     const change = finite(value.delta_m);
     return `${kind[0].toUpperCase()}${kind.slice(1)} at ${where}`
       + (size ? `, ${Math.round(size)} km across` : '')
-      + (change ? `, ${change > 0 ? '+' : '−'}${Math.round(Math.abs(change))} m` : '');
+      + (change ? `, ${Math.round(Math.abs(change)) ? (change > 0 ? '+' : '−') : ''}${Math.round(Math.abs(change))} m` : '');
   }
 
   /* How the queue will be applied once the world is saved, in the words the

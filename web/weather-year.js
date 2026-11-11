@@ -11,6 +11,13 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+    const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
+    // A change shows its sign, except one that rounds to nothing: +1.2, -0.4, 0.0.
+    const signedChange = text => {
+      const shown = unsignedZero(text);
+      return shown.startsWith('-') || /^[0.]+$/.test(shown) ? shown : `+${shown}`;
+    };
     // The panel's words in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -1213,7 +1220,7 @@
         const offset = Number(character.sea_offset_c || 0);
         if (offset) {
           parts.push(escapeHtml(t('sea {offset} °C against the climatology', {
-            offset: `${offset > 0 ? '+' : ''}${offset.toFixed(1)}`,
+            offset: signedChange(offset.toFixed(1)),
           })));
         }
         host.innerHTML = parts.join(' · ');
@@ -1698,7 +1705,7 @@
         const label = say(spec?.i18n?.label, spec?.label || year.layer);
         const unit = data.unit === 'C' ? ' °C' : (data.unit === 'rel' || data.unit === 'index' ? '' : ` ${data.unit}`);
         const digits = Math.abs(value) >= 100 ? 0 : 1;
-        return `${label} ${Number(value).toFixed(digits)}${unit}`;
+        return `${label} ${unsignedZero(Number(value).toFixed(digits))}${unit}`;
       }
 
       /* With the weather on the World map, the pointer reads it there, as

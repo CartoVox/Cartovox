@@ -32,16 +32,16 @@
     const signed = (value, digits = 0) => {
       const number = Number(value) || 0;
       const text = Math.abs(number).toLocaleString(undefined, { maximumFractionDigits: digits });
-      return number ? `${number < 0 ? '−' : '+'}${text}` : text;
+      return /[1-9]/.test(text) ? `${number < 0 ? '−' : '+'}${text}` : text;
     };
     // How a review row's number is written: a share as a percentage of land.
     function reading(value, unit) {
       if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
       if (unit === 'share of land') {
-        return `${(value * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+        return `${(value * 100).toLocaleString(undefined, { maximumFractionDigits: 1, signDisplay: 'negative' })}%`;
       }
       const text = value.toLocaleString(undefined, {
-        maximumFractionDigits: unit === 'mm/year' ? 0 : 1 });
+        maximumFractionDigits: unit === 'mm/year' ? 0 : 1, signDisplay: 'negative' });
       if (unit === 'cells') return text;
       return `${text} ${unit === 'mm/year' ? t('mm a year') : unit}`;
     }

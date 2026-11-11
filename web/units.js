@@ -113,7 +113,8 @@
   function format(kind, value, options = {}) {
     const shown = number(kind, value, options);
     if (shown === '—') return shown;
-    return `${options.sign && Number(value) > 0 ? '+' : ''}${shown} ${
+    // A change that rounds to nothing is written 0, with no sign.
+    return `${options.sign && Number(value) > 0 && /[1-9]/.test(shown) ? '+' : ''}${shown} ${
       unit(kind, options.system)}`;
   }
 

@@ -28,6 +28,8 @@
   if (root) root.AtlasContinentWeather = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function continentWeatherModule() {
   'use strict';
+  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
@@ -381,7 +383,7 @@
       const rows = [
         [t('Date'), say(reading.i18n?.date, reading.date)],
         [t('Season'), season],
-        [t('Temperature'), `${Number(reading.temperature_c).toFixed(1)} °C`],
+        [t('Temperature'), `${unsignedZero(Number(reading.temperature_c).toFixed(1))} °C`],
         [t('Rain'), reading.wet ? t('Wet') : t('Dry')],
         [t('Wind'), t('{speed} m/s toward {compass}', { speed: Number(reading.wind_ms).toFixed(1), compass: compassWord(reading.wind_toward) })],
       ];

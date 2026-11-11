@@ -24,6 +24,8 @@
   function importMosaicModule() {
     'use strict';
 
+    // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+    const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
     const MAX_SECTIONS = 12;
     const IDENTITY = Object.freeze({ x: 0, y: 0, scale: 1, rotation: 0, aspect: 1 });
     // Colours that tell the files apart on the canvas and in the parts map
@@ -590,7 +592,7 @@
         }
         state.extent = placed.extent;
         const e = placed.extent;
-        const edges = { count, west: e.west.toFixed(1), east: e.east.toFixed(1), south: e.south.toFixed(1), north: e.north.toFixed(1) };
+        const edges = { count, west: unsignedZero(e.west.toFixed(1)), east: unsignedZero(e.east.toFixed(1)), south: unsignedZero(e.south.toFixed(1)), north: unsignedZero(e.north.toFixed(1)) };
         setStatus(count === 1
           ? uiText('Placed 1 file by latitude and longitude: {west}° to {east}° east, {south}° to {north}° north.', edges)
           : uiText('Placed {count} files by latitude and longitude: {west}° to {east}° east, {south}° to {north}° north.', edges), 'ok');
@@ -938,20 +940,20 @@
             const input = box.querySelector(`[data-mosaic-field="${field}"]`);
             if (input && doc.activeElement !== input) input.value = v;
           };
-          write('x', t.x.toFixed(1));
-          write('y', t.y.toFixed(1));
+          write('x', unsignedZero(t.x.toFixed(1)));
+          write('y', unsignedZero(t.y.toFixed(1)));
           write('scale', (t.scale * 100).toFixed(2));
-          write('rotation', t.rotation.toFixed(2));
+          write('rotation', unsignedZero(t.rotation.toFixed(2)));
           return;
         }
         box.dataset.section = String(section.id);
         box.innerHTML = `
           <h4>${escapeHtml(section.name)} <small>${section.width} × ${section.height} px</small></h4>
           <div class="import-mosaic-fields">
-            <label data-i18n="Across">Across <input type="number" step="1" value="${t.x.toFixed(1)}" data-mosaic-field="x"></label>
-            <label data-i18n="Down">Down <input type="number" step="1" value="${t.y.toFixed(1)}" data-mosaic-field="y"></label>
+            <label data-i18n="Across">Across <input type="number" step="1" value="${unsignedZero(t.x.toFixed(1))}" data-mosaic-field="x"></label>
+            <label data-i18n="Down">Down <input type="number" step="1" value="${unsignedZero(t.y.toFixed(1))}" data-mosaic-field="y"></label>
             <label data-i18n="Size %">Size % <input type="number" step="0.1" min="0.1" value="${(t.scale * 100).toFixed(2)}" data-mosaic-field="scale"></label>
-            <label data-i18n="Turn °">Turn ° <input type="number" step="0.1" value="${t.rotation.toFixed(2)}" data-mosaic-field="rotation"></label>
+            <label data-i18n="Turn °">Turn ° <input type="number" step="0.1" value="${unsignedZero(t.rotation.toFixed(2))}" data-mosaic-field="rotation"></label>
           </div>
           <div class="import-mosaic-nudges" role="group" aria-label="${escapeHtml(uiText('Nudge {name}', { name: section.name }))}">
             <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="left" title="Left 1 px (Shift: 10)" data-i18n-attrs="title">←</button>

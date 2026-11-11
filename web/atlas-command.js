@@ -23,6 +23,8 @@
   'use strict';
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // The world chip's words in the reader's language (web/interface-language.js).
   // Not `t`: the fuzzy match below reads its text as `t`.
   const uiText = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
@@ -767,7 +769,7 @@
       if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
       return {
         id: 'goto:coordinates', group: 'Go to',
-        label: `Go to ${lat.toFixed(2)}°${lat < 0 ? 'S' : 'N'}, ${Math.abs(lon).toFixed(2)}°${lon < 0 ? 'W' : 'E'}`,
+        label: `Go to ${unsignedZero(lat.toFixed(2))}°${lat < 0 ? 'S' : 'N'}, ${Math.abs(lon).toFixed(2)}°${lon < 0 ? 'W' : 'E'}`,
         hint: 'Centre the map there and open the inspector', needsWorld: true,
         run: () => { go('studio'); after(() => g('focusCoordinate')?.(lat, lon), 120); },
       };

@@ -101,6 +101,8 @@
       const state = context.state || {};
       const fetchApi = context.fetch;
       const escapeHtml = context.escapeHtml || (value => String(value));
+      // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+      const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
       // Interface text in the reader's language (web/interface-language.js).
       const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
         ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -137,7 +139,7 @@
         if (!Number.isFinite(number)) return '';
         if (Math.abs(number) >= 10000) return number.toFixed(0);
         if (Math.abs(number) >= 100) return number.toFixed(1).replace(/\.0$/, '');
-        return number.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+        return unsignedZero(number.toFixed(4).replace(/0+$/, '').replace(/\.$/, ''));
       }
 
       function controlMarkup(spec, schema) {

@@ -188,7 +188,7 @@
         }
         const label = t(row.label || 'Climate');
         const unit = maps.unit || row.unit || '';
-        const value = number => `${Number(number).toLocaleString(undefined, {maximumFractionDigits: 1})} ${unit}`;
+        const value = number => `${Number(number).toLocaleString(undefined, {maximumFractionDigits: 1, signDisplay: 'negative'})} ${unit}`;
         const legend = (scale, difference = false) => `<div class="climate-comparison-legend">
           <span class="climate-comparison-ramp" aria-hidden="true" style="background:linear-gradient(to right,${scale.colours.join(',')})"></span>
           <div><span>${escapeHtml(value(scale.min))}</span>${difference ? `<span>${escapeHtml(value(0))}</span>` : ''}<span>${escapeHtml(value(scale.max))}</span></div>
@@ -285,7 +285,7 @@
       function comparedValue(value, unit) {
         if (unit === 'share') {
           return t('{percent}% of the globe', {
-            percent: (Number(value) * 100).toLocaleString(undefined, { maximumFractionDigits: 1 }) });
+            percent: (Number(value) * 100).toLocaleString(undefined, { maximumFractionDigits: 1, signDisplay: 'negative' }) });
         }
         return displayMetricUnit(value, unit, 1);
       }
@@ -354,7 +354,7 @@
             ? t('A change from this world as built: +5 is warmer, −5 colder.')
             : value === null ? ''
               : t('This world now: {value}. Type the new value.', {
-                value: `${value.toLocaleString(undefined, { maximumFractionDigits: 6 })}${UNITS[parameter] ?? ''}` });
+                value: `${value.toLocaleString(undefined, { maximumFractionDigits: 6, signDisplay: 'negative' })}${UNITS[parameter] ?? ''}` });
           note.textContent = [
             now,
             earth === undefined ? '' : t('Earth: {value}.', {

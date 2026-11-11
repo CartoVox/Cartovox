@@ -171,7 +171,7 @@
       const lat = `${Math.abs(probe.lat).toFixed(0)}°${probe.lat >= 0 ? 'N' : 'S'}`;
       const lon = `${Math.abs(probe.lon).toFixed(0)}°${probe.lon >= 0 ? 'E' : 'W'}`;
       const title = `${say(SURFACES[probe.surface] || probe.surface)} · ${lat} ${lon}`;
-      const height = Math.round(probe.elevation_m).toLocaleString();
+      const height = Math.round(probe.elevation_m).toLocaleString(undefined, { signDisplay: 'negative' });
       lines.push(probe.elevation_m > 0
         ? say('{height} m above the era’s sea.', { height })
         : say('{depth} m below the era’s sea.', { depth: Math.round(-probe.elevation_m).toLocaleString() }));

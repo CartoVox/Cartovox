@@ -5411,7 +5411,8 @@ class MapEditor {
     }
     // Biome names are catalog messages (world/biomes.py BIOMES).
     (changes.biomes || []).slice(0, 5).forEach(row => {
-      lines.push(`${editorText(String(row.biome))}: ${row.change_km2 > 0 ? '+' : '−'}${km2(row.change_km2)}`);
+      const sign = Math.round(Math.abs(row.change_km2) / 1000) ? (row.change_km2 > 0 ? '+' : '−') : '';
+      lines.push(`${editorText(String(row.biome))}: ${sign}${km2(row.change_km2)}`);
     });
     const side = this._quickLookSide || 'after';
     const statement = globalThis.AtlasInterfaceLanguage?.say(data.i18n?.statement, data.statement) ?? data.statement;
@@ -5655,7 +5656,7 @@ class MapEditor {
     const detail = document.getElementById('feature-selection-detail');
     if (panel) panel.hidden = false;
     if (name) name.textContent = editorText('Reading saved world…');
-    if (detail) detail.textContent = `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
+    if (detail) detail.textContent = `${editorUnsignedZero(lat.toFixed(2))}°, ${editorUnsignedZero(lon.toFixed(2))}°`;
     try {
       const reach = this.pickReachKm();
       const response = await this.request(
@@ -10371,7 +10372,7 @@ class MapEditor {
         description: editorText('{shape}, centred at {lat}°, {lon}°. Say what is here in plain words: "a walled stone city" is built ground no river runs over, "a desert" dries it, "white gypsum sand" or "black volcanic sand" says what its ground is made of, "hills" add modest relief, "a deep lake" digs a basin whose water the climate settles, "delta" makes low marshy ground, "mountains" raise it, "a built island 6 m" makes it a paved stone platform behind a sea wall, "a great wall" draws a wall round it or along a long shape, "amethyst deposit" pins an author-placed deposit at the centre on land, "metal-rich mountains" raise ground and place rich metal deposits inside it, "do not change this" keeps it. After rebuilding, turn on Deposits to see the mineral pins.',
           // The question shows the centre to 0.01° (about a kilometre); the
           // shape keeps six places.
-          { shape: shapeText, lat: lat.toFixed(2), lon: lon.toFixed(2) }),
+          { shape: shapeText, lat: editorUnsignedZero(lat.toFixed(2)), lon: editorUnsignedZero(lon.toFixed(2)) }),
         initial: '',
         confirmLabel: editorText('Read it'),
         multiline: true,
@@ -10851,7 +10852,7 @@ class MapEditor {
       const footprint = local.requested_footprint || {};
       const bounds = footprint.bounds;
       const boundary = bounds
-        ? `Bounds ${bounds.south.toFixed(1)}° to ${bounds.north.toFixed(1)}° latitude and ${bounds.west.toFixed(1)}° to ${bounds.east.toFixed(1)}° longitude${bounds.crosses_antimeridian ? ', crossing the date line' : ''}.`
+        ? `Bounds ${editorUnsignedZero(bounds.south.toFixed(1))}° to ${editorUnsignedZero(bounds.north.toFixed(1))}° latitude and ${editorUnsignedZero(bounds.west.toFixed(1))}° to ${editorUnsignedZero(bounds.east.toFixed(1))}° longitude${bounds.crosses_antimeridian ? ', crossing the date line' : ''}.`
         : 'One or more changed edits have no recoverable saved-grid geometry.';
       const dependency = local.dependency_boundary || {};
       const execution = local.execution?.current_mode === 'local_rebuild'
@@ -10948,7 +10949,7 @@ class MapEditor {
     const area = editorDisplayUnit('area-km2', footprint.area_km2 || 0, 0);
     const bounds = footprint.bounds;
     addText(details, 'local-regeneration-footprint', bounds
-      ? `Authored footprint · ${area} across ${(footprint.cells || 0).toLocaleString()} saved cells · ${bounds.south.toFixed(1)}° to ${bounds.north.toFixed(1)}° latitude · ${bounds.west.toFixed(1)}° to ${bounds.east.toFixed(1)}° longitude${bounds.crosses_antimeridian ? ' across the date line' : ''}.`
+      ? `Authored footprint · ${area} across ${(footprint.cells || 0).toLocaleString()} saved cells · ${editorUnsignedZero(bounds.south.toFixed(1))}° to ${editorUnsignedZero(bounds.north.toFixed(1))}° latitude · ${editorUnsignedZero(bounds.west.toFixed(1))}° to ${editorUnsignedZero(bounds.east.toFixed(1))}° longitude${bounds.crosses_antimeridian ? ' across the date line' : ''}.`
       : `Authored footprint · ${area}. Some changed edits have no recoverable saved-grid geometry.`);
     addText(details, 'local-regeneration-note', editorSaid(footprint, 'statement'));
 
@@ -11328,6 +11329,11 @@ function storyPinForm() {
 function editorText(key, values = {}) {
   return globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+}
+
+// A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+function editorUnsignedZero(text) {
+  return /^-[0.]+$/.test(text) ? text.slice(1) : text;
 }
 
 // A field the server wrote, in the reader's language from the message it

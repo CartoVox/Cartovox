@@ -41,7 +41,7 @@
 
   function grouped(value, digits = 0) {
     return Number(value || 0).toLocaleString('en-US', {
-      minimumFractionDigits: digits, maximumFractionDigits: digits,
+      minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: 'negative',
     });
   }
 

@@ -1,6 +1,8 @@
 /* Full rebuild review is independent of the current map's sculpt draft. */
 'use strict';
 (() => {
+  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // Interface text in the reader's language (web/interface-language.js).
   const uiText = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -39,7 +41,7 @@
     const details=document.createElement('details');details.className='local-regeneration-review';
     const summary=document.createElement('summary');summary.textContent=boundary.execution?.current_mode==='local_rebuild'?uiText('Local rebuild boundary · solves the area around the edit'):boundary.execution?.current_mode==='resume_at_peoples'?uiText('Local rebuild boundary · starts at the peoples'):boundary.execution?.selective_available?uiText('Local rebuild boundary · starts at the names'):uiText('Local rebuild boundary · full-world rebuild required');details.append(summary);
     const footprint=boundary.requested_footprint||{},bounds=footprint.bounds;
-    paragraph(details,bounds?`Authored footprint: ${Math.round(footprint.area_km2||0).toLocaleString()} km² across ${(footprint.cells||0).toLocaleString()} saved cells. Latitude ${bounds.south.toFixed(1)}° to ${bounds.north.toFixed(1)}°; longitude ${bounds.west.toFixed(1)}° to ${bounds.east.toFixed(1)}°${bounds.crosses_antimeridian?' across the date line':''}.`:`The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.`);
+    paragraph(details,bounds?`Authored footprint: ${Math.round(footprint.area_km2||0).toLocaleString()} km² across ${(footprint.cells||0).toLocaleString()} saved cells. Latitude ${unsignedZero(bounds.south.toFixed(1))}° to ${unsignedZero(bounds.north.toFixed(1))}°; longitude ${unsignedZero(bounds.west.toFixed(1))}° to ${unsignedZero(bounds.east.toFixed(1))}°${bounds.crosses_antimeridian?' across the date line':''}.`:`The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.`);
     paragraph(details,said(boundary.dependency_boundary,'statement'));
     // How Apply carries the batch, from the local rebuild's own decision.
     const execution=boundary.execution||{},reasons=execution.blockers||[];
@@ -166,7 +168,7 @@
     const read=document.createElement('button'); read.type='submit'; read.className='btn btn-ghost btn-sm'; read.textContent=uiText('Read this cell'); probe.append(read);
     const readout=document.createElement('div'); readout.className='rebuild-cell-readout'; readout.setAttribute('role','status'); readout.setAttribute('aria-live','polite');
     section.append(probe,readout);
-    const shown=value=>typeof value==='boolean'?(value?'yes':'no'):typeof value==='number'?value.toLocaleString():String(value??'—');
+    const shown=value=>typeof value==='boolean'?(value?'yes':'no'):typeof value==='number'?value.toLocaleString(undefined,{signDisplay:'negative'}):String(value??'—');
     async function readCell(row,col) {
       const world=owner(), ticket=epoch;
       readout.textContent=uiText('Reading the cell…');
@@ -186,7 +188,7 @@
           const unit=field.unit?` ${field.unit}`:'';
           tr.insertCell().textContent=shown(field.before)+(typeof field.before==='number'?unit:'');
           tr.insertCell().textContent=shown(field.after)+(typeof field.after==='number'?unit:'');
-          tr.insertCell().textContent=field.changed?(Number.isFinite(field.delta)?`${field.delta>0?'+':''}${field.delta.toLocaleString()}${unit}`:uiText('changed')):'';
+          tr.insertCell().textContent=field.changed?(Number.isFinite(field.delta)?`${field.delta.toLocaleString(undefined,{signDisplay:'exceptZero'})}${unit}`:uiText('changed')):'';
         }
         readout.replaceChildren(head,table);
       } catch(error) { if(current(world,ticket)) readout.textContent=error.message; }
@@ -204,7 +206,7 @@
       const box=img.getBoundingClientRect(); if(!box.width||!box.height) return;
       const fx=(event.clientX-box.left)/box.width, fy=(event.clientY-box.top)/box.height;
       if(fx<0||fx>1||fy<0||fy>1) return;
-      latInput.value=(90-fy*180).toFixed(1); lonInput.value=(fx*360-180).toFixed(1);
+      latInput.value=unsignedZero((90-fy*180).toFixed(1)); lonInput.value=unsignedZero((fx*360-180).toFixed(1));
       probe.requestSubmit();
     });
     img.classList.add('is-pickable');
@@ -245,7 +247,7 @@
         for(const field of row.report.fields) {
           const tr=body.insertRow();
           const values=[uiText(field.label), field.available ? `${field.changed_cells.toLocaleString()} (${field.percent.toFixed(2)}%)` : uiText('Unavailable'),
-            field.available && field.unit ? uiText('{minimum} to {maximum} {unit}; tolerance {tolerance}',{minimum:field.minimum.toFixed(2),maximum:field.maximum.toFixed(2),unit:field.unit,tolerance:field.tolerance}) : field.available ? uiText('Cells with a different classification') : uiText('Missing or incompatible saved field')];
+            field.available && field.unit ? uiText('{minimum} to {maximum} {unit}; tolerance {tolerance}',{minimum:unsignedZero(field.minimum.toFixed(2)),maximum:unsignedZero(field.maximum.toFixed(2)),unit:field.unit,tolerance:field.tolerance}) : field.available ? uiText('Cells with a different classification') : uiText('Missing or incompatible saved field')];
           values.forEach(text=>{const td=tr.insertCell(); td.textContent=text;});
         }
         card.append(table);

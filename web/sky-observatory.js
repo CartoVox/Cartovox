@@ -3,6 +3,8 @@
  if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasSkyObservatory=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){'use strict';
  const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+ const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
  const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t(key,values)??key.replace(/\{(\w+)\}/g,(m,n)=>(n in values?String(values[n]):m));
  const fields={moons:[['name','Name'],['mass_lunar','Mass (Moons)'],['radius_km','Radius (km)'],['distance_km','Orbit radius (km)'],['inclination_deg','Inclination (°)'],['node_deg','Ascending node (°)'],['phase_deg','Initial phase (°)'],['albedo','Albedo']],
  planets:[['name','Name'],['radius_earth','Radius (Earths)'],['distance_au','Orbit radius (AU)'],['phase_deg','Initial phase (°)'],['albedo','Albedo']],
@@ -35,7 +37,7 @@
   ice_sheet_mkm2:['Ice sheets (million km²)',2],mean_land_height_m:['Mean land height (m)',0],highest_m:['Highest point (m)',0],
   deepest_m:['Deepest point (m)',0],moon_mass:['Moon mass (Moons)',2],moon_distance_km:['Moon distance (km)',0],
   month_local_days:['Month (its own days)',2],longest_river_km:['Longest river (km)',0]};
- const formatNumber=(value,digits)=>Number(value).toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits});
+ const formatNumber=(value,digits)=>Number(value).toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits,signDisplay:'negative'});
  /* The night sky's dome at a sun height, zenith then horizon: night below
     18 degrees down, blending through astronomical, nautical and civil
     twilight to a day sky. Exported for tests. */
@@ -334,7 +336,7 @@
     data=body;if(first||!draft){revision=body.revision;draft=body.setup;form();node('sky-save').disabled=false;}
     // On a disc the observer starts on it: halfway out, below the hub.
     const at=discPoint(Number(node('sky-lat').value)||0,Number(node('sky-lon').value)||0);
-    if(first&&at&&Math.hypot(at.x,at.y)>body.disc.rim_km){const start=discLatLon(0,-body.disc.rim_km/2);node('sky-lat').value=start.lat.toFixed(3);node('sky-lon').value=start.lon.toFixed(3);return refresh();}node('sky-play').disabled=false;node('sky-export').disabled=false;render();status('');return true;
+    if(first&&at&&Math.hypot(at.x,at.y)>body.disc.rim_km){const start=discLatLon(0,-body.disc.rim_km/2);node('sky-lat').value=unsignedZero(start.lat.toFixed(3));node('sky-lon').value=unsignedZero(start.lon.toFixed(3));return refresh();}node('sky-play').disabled=false;node('sky-export').disabled=false;render();status('');return true;
    }catch(error){if(token===version&&state.activeWorldId===id){data=null;node('sky-play').disabled=true;node('sky-map').hidden=true;node('sky-stars').hidden=true;node('sky-report').textContent='';status(error.message);node('sky-refresh').hidden=false;}}
    finally{if(token===version)node('sky-stage').setAttribute('aria-busy','false');}
   }
@@ -374,7 +376,7 @@
    // must not clamp a late day of a long year.
    node('sky-day').max='100000';node('sky-day').value=String(Math.round(context.getDay?.()??0));node('sky-hour').value='0';
    // A place's Night sky here stands the observer there.
-   if(Number.isFinite(Number(options.lat))&&Number.isFinite(Number(options.lon))){node('sky-lat').value=Number(options.lat).toFixed(3);node('sky-lon').value=Number(options.lon).toFixed(3);}
+   if(Number.isFinite(Number(options.lat))&&Number.isFinite(Number(options.lon))){node('sky-lat').value=unsignedZero(Number(options.lat).toFixed(3));node('sky-lon').value=unsignedZero(Number(options.lon).toFixed(3));}
    if(node('sky-layer').value==='eclipse')loadEclipses();else renderEclipses();
    draft=null;data=null;node('sky-report').textContent='';node('sky-warnings').textContent='';node('sky-setup').textContent='';
    translate();loadCalendar(state.activeWorldId);refresh(true);
@@ -388,8 +390,8 @@
    const box=node('sky-map').getBoundingClientRect();if(!box.width||!box.height)return;
    const x=Math.max(0,Math.min(1,(event.clientX-box.left)/box.width)),y=Math.max(0,Math.min(1,(event.clientY-box.top)/box.height));
    if(data.disc){const half=data.disc.half_km,at=discLatLon((2*x-1)*half,(1-2*y)*half);
-    node('sky-lat').value=at.lat.toFixed(3);node('sky-lon').value=at.lon.toFixed(3);pause();readouts();refresh();return;}
-   node('sky-lat').value=(90-y*180).toFixed(1);node('sky-lon').value=(x*360-180).toFixed(1);
+    node('sky-lat').value=unsignedZero(at.lat.toFixed(3));node('sky-lon').value=unsignedZero(at.lon.toFixed(3));pause();readouts();refresh();return;}
+   node('sky-lat').value=unsignedZero((90-y*180).toFixed(1));node('sky-lon').value=unsignedZero((x*360-180).toFixed(1));
    pause();readouts();refresh();
   }
   /* A star chart: a hemisphere or both for print, or the sky now over the

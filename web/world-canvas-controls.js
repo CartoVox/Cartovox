@@ -17,6 +17,8 @@
       canvasToGeo, radiusFromSlider, sliderFromRadius,
     } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
+    // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+    const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
       ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -172,7 +174,7 @@
             const kind = h < SEA_LEVEL - 0.12 ? 'deep sea' : h < SEA_LEVEL ? 'shelf'
               : h < LAND_LEVEL + 0.04 ? 'lowland' : h < LAND_LEVEL + 0.16 ? 'hills'
               : h < LAND_LEVEL + 0.3 ? 'mountains' : 'high peaks';
-            readout.textContent = `${Math.abs(lat).toFixed(1)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'} · ${kind} · h\u00a0${h.toFixed(2)}`;
+            readout.textContent = `${Math.abs(lat).toFixed(1)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'} · ${kind} · h\u00a0${unsignedZero(h.toFixed(2))}`;
           } else {
             readout.textContent = '';
           }

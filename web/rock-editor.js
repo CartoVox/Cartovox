@@ -6,6 +6,8 @@
   if (root) root.AtlasRockEditor = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -63,14 +65,14 @@
         regionHost.innerHTML = `<h5>${escape(t('Saved rock regions ({count})', { count: catalogue.regions.length }))}</h5>
           ${catalogue.regions.length ? '<ol class="rock-region-list">' + catalogue.regions.map(region => {
             const rock = catalogue.rocks.find(row => row.key === region.rock);
-            return `<li><span><strong>${escape(region.name)}</strong><small>${escape(rock?.name || region.rock)} · ${escape(region.radius_km)} km · ${Number(region.lat).toFixed(2)}°, ${Number(region.lon).toFixed(2)}°</small></span>
+            return `<li><span><strong>${escape(region.name)}</strong><small>${escape(rock?.name || region.rock)} · ${escape(region.radius_km)} km · ${unsignedZero(Number(region.lat).toFixed(2))}°, ${unsignedZero(Number(region.lon).toFixed(2))}°</small></span>
               <button type="button" class="btn btn-ghost btn-sm" data-rock-delete="${escape(region.id)}" aria-label="${escape(t('Remove {name}', { name: region.name }))}" data-i18n="Remove">Remove</button></li>`;
           }).join('') + '</ol>' : '<p class="cell-grid-note" data-i18n="No authored regions. Bedrock follows the model.">No authored regions. Bedrock follows the model.</p>'}`;
       }
       function renderForm() {
         const families = [...new Set(catalogue.rocks.map(row => row.family))];
         formHost.innerHTML = `<form data-rock-region-form class="rock-region-form">
-          <p class="cell-grid-note">${escape(t('Centre: {lat}°, {lon}°', { lat: Number(point.lat).toFixed(2), lon: Number(point.lon).toFixed(2) }))}</p>
+          <p class="cell-grid-note">${escape(t('Centre: {lat}°, {lon}°', { lat: unsignedZero(Number(point.lat).toFixed(2)), lon: unsignedZero(Number(point.lon).toFixed(2)) }))}</p>
           <div class="rock-editor-field"><label for="rock-region-type" data-i18n="Rock type">Rock type</label><select id="rock-region-type" name="rock" required>${families.map(family => `<optgroup label="${escape(family)}">${catalogue.rocks.filter(row => row.family === family).map(row =>
             `<option value="${escape(row.key)}" ${row.key === reading?.rock_key ? 'selected' : ''}>${escape(row.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
           <div class="rock-editor-field"><label for="rock-region-name" data-i18n="Region name">Region name</label><input id="rock-region-name" name="name" aria-label="Region name" maxlength="100" placeholder="Optional name" data-i18n-attrs="aria-label placeholder"></div>

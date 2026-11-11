@@ -104,7 +104,7 @@
             return kind
               ? context.displayUnitNumber?.(kind, value, digits)
               : Number(value).toLocaleString(undefined, {
-                maximumFractionDigits: digits,
+                maximumFractionDigits: digits, signDisplay: 'negative',
               });
           },
           converted(value) {
@@ -247,7 +247,7 @@
         const kind = units.kindForMetricUnit?.(row.unit);
         const shown = value => (kind
           ? context.displayUnitNumber?.(kind, value, 0)
-          : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 }))
+          : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2, signDisplay: 'negative' }))
           ?? String(value);
         const suffix = kind ? (units.unit?.(kind) || row.unit) : (row.unit || '');
         const tail = suffix ? ` ${suffix}` : '';
@@ -402,7 +402,7 @@
             <ol class="map-species-stops">
               ${stops.map(stop => `
                 <li><i style="--swatch:${escape(stop.color)}"></i><b>${escape(
-                  Number(stop.value).toLocaleString(undefined, { maximumFractionDigits: 2 }))}</b>${
+                  Number(stop.value).toLocaleString(undefined, { maximumFractionDigits: 2, signDisplay: 'negative' }))}</b>${
                   escape(stop.label)}</li>`).join('')}
             </ol>
             ${collapsed ? '' : `
@@ -561,10 +561,11 @@
           const metricNumber = metric => {
             const value = Number(metric.value);
             if (!Number.isFinite(value)) return String(metric.value ?? '');
-            const prefix = metric.signed && value > 0 ? '+' : '';
-            return `${prefix}${value.toLocaleString(undefined, {
+            // A signed change shows +, except one that rounds to nothing.
+            return value.toLocaleString(undefined, {
               maximumFractionDigits: Math.abs(value) < 100 ? 1 : 0,
-            })}`;
+              signDisplay: metric.signed ? 'exceptZero' : 'negative',
+            });
           };
           target.innerHTML = `
             <div class="map-property-head">

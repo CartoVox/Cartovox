@@ -140,7 +140,7 @@
 
   function grouped(value, digits = 0) {
     return Number(value).toLocaleString('en-US', {
-      minimumFractionDigits: digits, maximumFractionDigits: digits,
+      minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: 'negative',
     });
   }
 

@@ -15,6 +15,8 @@
       const state = context.state || {};
       const request = context.fetch;
       const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
+      // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+      const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
       // Interface text in the reader's language (web/interface-language.js).
       const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
         ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -308,7 +310,7 @@
           if (where) {
             where.textContent = place
               ? t('Reporting {latitude}, {longitude} on the {layer} layer.', {
-                latitude: place.latitude.toFixed(3), longitude: place.longitude.toFixed(3), layer: place.layer })
+                latitude: unsignedZero(place.latitude.toFixed(3)), longitude: unsignedZero(place.longitude.toFixed(3)), layer: place.layer })
               : t('No particular place — reporting the world as a whole.');
           }
           doc.getElementById?.('report-shot')?.classList.toggle(

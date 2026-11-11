@@ -20,6 +20,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function candidateViewModule() {
     'use strict';
+    // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+    const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -134,7 +136,7 @@
         if (value === null || value === undefined) return '—';
         const label = figureLabel(key);
         const rounded = Math.abs(value) >= 10 || Number.isInteger(value)
-          ? String(Math.round(value)) : value.toFixed(1);
+          ? String(Math.round(value)) : unsignedZero(value.toFixed(1));
         return `${rounded}${unit ? label.unit || '' : ''}`;
       }
 
@@ -536,7 +538,7 @@
           return `${Number(value.toFixed(digits))}%`;
         }
         const text = Math.abs(value) >= 10 || Number.isInteger(value)
-          ? String(Math.round(value)) : value.toFixed(1);
+          ? String(Math.round(value)) : unsignedZero(value.toFixed(1));
         return `${text}${check.unit || ''}`;
       }
 

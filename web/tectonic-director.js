@@ -9,6 +9,8 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+    const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
     // The plate map's words in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -864,8 +866,8 @@
         return `<g class="${classes}" data-director-kind="${kind}" `
           + `data-director-id="${escapeHtml(item.id)}" tabindex="0" role="button" `
           + `aria-pressed="${String(selected)}" `
-          + `aria-label="${escapeHtml(label)}, ${Number(item.lat).toFixed(1)} degrees latitude, `
-          + `${Number(item.lon).toFixed(1)} degrees longitude" `
+          + `aria-label="${escapeHtml(label)}, ${unsignedZero(Number(item.lat).toFixed(1))} degrees latitude, `
+          + `${unsignedZero(Number(item.lon).toFixed(1))} degrees longitude" `
           + `transform="translate(${target.x.toFixed(2)} ${target.y.toFixed(2)})">`
           + `${shape}<text x="18" y="-15">${escapeHtml(label)}</text></g>`;
       }

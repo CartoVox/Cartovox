@@ -28,6 +28,8 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.AtlasBuildWorkbench = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function buildWorkbench(root) {
+  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // The workbench's words in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -82,7 +84,7 @@
   }
 
   function metres(value) {
-    return `${Math.round(value).toLocaleString('en-GB')} m`;
+    return `${Math.round(value).toLocaleString('en-GB', { signDisplay: 'negative' })} m`;
   }
 
   function percent(value) {
@@ -147,7 +149,7 @@
         }
       }
       if (land > 0) {
-        rows.push(['Mean land temperature', `${(warmth / land).toFixed(1)} °C`]);
+        rows.push(['Mean land temperature', `${unsignedZero((warmth / land).toFixed(1))} °C`]);
         const top = [...area.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
         rows.push(['Most of the land is', top.map(([id, value]) =>
           `${names[id] || 'unclassified'} ${percent(value / land)}`).join(', ')]);
@@ -385,7 +387,7 @@
         const i = cellIndex(header, point.lat, point.lon);
         const name = header.biome_names?.[arrays.biome_id[i]];
         if (name) parts.push(name);
-        parts.push(t('{value} °C mean', { value: (arrays.temperature_c[i] * (header.scales?.temperature_c || 0.1)).toFixed(1) }));
+        parts.push(t('{value} °C mean', { value: unsignedZero((arrays.temperature_c[i] * (header.scales?.temperature_c || 0.1)).toFixed(1)) }));
         parts.push(t('{value} mm of rain a year', { value: Math.round(arrays.precipitation_mm[i]).toLocaleString('en-GB') }));
       }
       return parts.join(' · ');

@@ -26,6 +26,8 @@
   const QUEST_STATUSES = [['open', 'Open', 'Open (quest status)'], ['done', 'Done'], ['failed', 'Failed']];
   const OPERATION_KINDS = [['advance', 'Advance'], ['retreat', 'Retreat'], ['raid', 'Raid'], ['supply', 'Supply line']];
   const SVG = 'http://www.w3.org/2000/svg';
+  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // Interface text in the reader's language (web/interface-language.js),
   // and text the server wrote, from the message it sent beside its English.
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -666,7 +668,7 @@
     const today = {key: '', data: null, pending: null};
     const calendars = {worldId: null, rows: [], pending: null};
     const weatherWord = word => (word ? t(word) : '');
-    const temperature = value => `${Number(value).toFixed(0)} °C`;
+    const temperature = value => `${unsignedZero(Number(value).toFixed(0))} °C`;
 
     function todayKey(current) {
       const party = (current?.tokens || []).find(row => row.kind === 'party') || (current?.tokens || [])[0];

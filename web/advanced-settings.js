@@ -29,6 +29,8 @@
 
     const fill = (key, values = {}) => String(key).replace(/\{(\w+)\}/g,
       (match, name) => (name in values ? String(values[name]) : match));
+    // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+    const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
       ?? fill(key, values);
 
@@ -1198,9 +1200,9 @@
             <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img"
                  aria-label="${escapeHtml(data.title)}">${lines}</svg>
             <div class="demo-scale">
-              <span>${escapeHtml(t('top {value} {unit}', { value: high.toFixed(1), unit: data.y_label }))}</span>
+              <span>${escapeHtml(t('top {value} {unit}', { value: unsignedZero(high.toFixed(1)), unit: data.y_label }))}</span>
               <span>${escapeHtml(axis)}</span>
-              <span>${escapeHtml(t('bottom {value}', { value: low.toFixed(1) }))}</span>
+              <span>${escapeHtml(t('bottom {value}', { value: unsignedZero(low.toFixed(1)) }))}</span>
             </div>
             <div class="demo-legend">${legend}</div>
             <p class="demo-source">${escapeHtml(data.source || '')}</p>

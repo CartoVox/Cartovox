@@ -9,6 +9,8 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+    const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -111,7 +113,7 @@
       const request = context.fetch;
       const displayUnit = context.displayUnit || ((_kind, value) => String(value));
       const fixed = context.fixed || ((value, digits, suffix = '') =>
-        `${Number(value || 0).toFixed(digits)}${suffix}`);
+        `${unsignedZero(Number(value || 0).toFixed(digits))}${suffix}`);
       const triggerFullGeneration = context.triggerFullGeneration || (() => {});
       const ImageClass = context.Image;
       const setIntervalFn = context.setInterval || win.setInterval?.bind(win);

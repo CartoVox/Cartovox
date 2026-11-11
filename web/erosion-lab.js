@@ -238,7 +238,7 @@
           : `${Math.abs(delta).toFixed(digits)}${unit}`;
         row.innerHTML = `<span>${escapeHtml(label)}</span>`
           + `<span>${escapeHtml(shown(before))} <em>${arrow}</em> ${escapeHtml(shown(after))}`
-          + `<b class="${sense.trim()}">${delta > 0 ? '+' : delta < 0 ? '−' : ''}${escapeHtml(shownDelta)}</b></span>`;
+          + `<b class="${sense.trim()}">${!/[1-9]/.test(shownDelta) ? '' : delta > 0 ? '+' : delta < 0 ? '−' : ''}${escapeHtml(shownDelta)}</b></span>`;
         return row;
       }
 

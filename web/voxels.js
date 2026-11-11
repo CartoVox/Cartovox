@@ -7,6 +7,8 @@
   'use strict';
   /* Save PNG draws the view this many pixels across. */
   const PICTURE_WIDTH = 3840;
+  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -606,9 +608,9 @@
       selection = cell;
       const f = data.fields, i = cell.index;
       const waterKind = t(f.elevation[i] <= 0 ? 'Ocean' : f.lake[i] ? 'Lake' : f.is_river[i] ? 'River' : 'Land');
-      $('inspection').textContent = t('{lat}° latitude · {lon}° longitude', {lat: cell.lat.toFixed(2), lon: cell.lon.toFixed(2)}) + '\n'
-        + `${f.elevation[i].toLocaleString()} m · ${data.biomes[f.biome_id[i]].name}\n`
-        + t('{temperature} °C · {rain} mm/year', {temperature: f.temp_annual[i].toFixed(1), rain: Math.round(f.precip_annual[i]).toLocaleString()}) + '\n'
+      $('inspection').textContent = t('{lat}° latitude · {lon}° longitude', {lat: unsignedZero(cell.lat.toFixed(2)), lon: unsignedZero(cell.lon.toFixed(2))}) + '\n'
+        + `${f.elevation[i].toLocaleString(undefined, {signDisplay: 'negative'})} m · ${data.biomes[f.biome_id[i]].name}\n`
+        + t('{temperature} °C · {rain} mm/year', {temperature: unsignedZero(f.temp_annual[i].toFixed(1)), rain: Math.round(f.precip_annual[i]).toLocaleString()}) + '\n'
         + `${waterKind}${f.realm[i] >= 0 ? ` · ${t('Territory {number}', {number: f.realm[i] + 1})}` : ''}`;
       $('region').disabled = false;
       disposeObject(marker);

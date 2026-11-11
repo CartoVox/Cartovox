@@ -50,7 +50,7 @@
       // the number beside it is what the range filters compare.
       const said = row.readings?.[key];
       if (Number.isFinite(facts[key])) result.push([label, said
-        || `${facts[key].toLocaleString(undefined, {maximumFractionDigits: 1})} ${unit}`, row.sources[key]]);
+        || `${facts[key].toLocaleString(undefined, {maximumFractionDigits: 1, signDisplay: 'negative'})} ${unit}`, row.sources[key]]);
     }
     if (facts.port != null) result.push(['Port', facts.port ? 'Yes' : 'No', row.sources.port]);
     return result;

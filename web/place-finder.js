@@ -7,6 +7,8 @@
   if (root) root.AtlasPlaceFinder = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -76,7 +78,7 @@
     /* Where a place is: on a disc world, so far from the hub on a bearing,
        as the disc's map reads it (world/place_finder.py); else its degrees. */
     function where(found) {
-      if (!found.hub) return `${found.lat.toFixed(2)}°, ${found.lon.toFixed(2)}°`;
+      if (!found.hub) return `${unsignedZero(found.lat.toFixed(2))}°, ${unsignedZero(found.lon.toFixed(2))}°`;
       const values = { distance: Math.round(found.hub.distance_km).toLocaleString('en-US'),
         bearing: Math.round(found.hub.bearing_deg) };
       return globalThis.AtlasInterfaceLanguage?.t('{distance} km from the hub, bearing {bearing}°', values)

@@ -263,6 +263,8 @@
     }).sort((a, b) => a.i - b.i).map(value => value.item);
   }
 
+  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   const say = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(values, name) ? String(values[name]) : match);
   // The same, under the name the catalogue checker reads (tools/update_interface_languages.py).
@@ -1506,7 +1508,7 @@
       customPivot={...point};pickingPivot=false;
       node('render-pivot-x').value=point.x;node('render-pivot-y').value=point.y;
       const off=point.x<0||point.x>100||point.y<0||point.y>100;
-      pivotStatus(`Fixed pivot: ${point.x.toFixed(2)}% from left, ${point.y.toFixed(2)}% from top${off?', off the canvas (its marker waits at the nearest edge)':''}. Reset pivot restores automatic origins.`);
+      pivotStatus(`Fixed pivot: ${unsignedZero(point.x.toFixed(2))}% from left, ${unsignedZero(point.y.toFixed(2))}% from top${off?', off the canvas (its marker waits at the nearest edge)':''}. Reset pivot restores automatic origins.`);
       pivotScope=JSON.stringify([state.activeWorldId,node('render-pivot-keep')?.checked?'kept':[...selection].sort(),node('render-pivot-keep')?.checked?'':groupScope,canvasHeight()]);
       draw();
     }
@@ -1591,7 +1593,7 @@
           transformDrag.start,snapped.point,canvasHeight(),event.shiftKey,transformDrag.pivot);
         const clean=validate(result.objects,studio.catalog,assets());
         transformDrag.preview=new Map(clean.map(item=>[item.id,item]));
-        transformStatus(result.degrees!==undefined?`Rotate selection: ${result.degrees.toFixed(1)}°`:
+        transformStatus(result.degrees!==undefined?`Rotate selection: ${unsignedZero(result.degrees.toFixed(1))}°`:
           `${result.axis||'Selection size'}: ${(result.scale*100).toFixed(1)}%${result.limited?' · size, aspect or canvas limit reached':''}`);
         scheduleDraw();
       } catch(error) { transformStatus(error.message+' Last valid preview kept.'); }
@@ -2786,7 +2788,7 @@
       return `${warpTools.NAMES[c.projection]}${c.method==='warp'?' warp':''} (${meridian})`;
     }
     function calibrationText(spec){
-      const c=spec.calibration,points=c.points,coords=points.map((p,i)=>`${i+1}: ${p.lat.toFixed(4)}° latitude, ${p.lon.toFixed(4)}° longitude`).join('; ');
+      const c=spec.calibration,points=c.points,coords=points.map((p,i)=>`${i+1}: ${unsignedZero(p.lat.toFixed(4))}° latitude, ${unsignedZero(p.lon.toFixed(4))}° longitude`).join('; ');
       if(points.length===2)return `${calibrationFrame(c)} controls: ${coords}. Two points place the image exactly, so its fit elsewhere is not measured; add a third control point to measure it.`;
       const fit=referenceTools.residuals(spec,c,planetRadiusKm()),misses=fit.points.map((d,i)=>`${i+1}: ${kmText(d)}`).join(', '),worst=fit.points.indexOf(fit.max_km)+1;
       if(c.method==='warp')return `${calibrationFrame(c)} controls: ${coords}. Warped through all ${points.length} points; each is checked against the warp the others make: ${misses}. Largest miss ${kmText(fit.max_km)} (point ${worst}); ${kmText(fit.rms_km)} RMS.`;
@@ -2797,7 +2799,7 @@
       const session=referenceAlignment,{points,preview,cursor}=session,step=alignmentStep(session),pairs=controlPairs(session).length;
       node('render-reference-geographic-inputs').hidden=!session.geographic||isSourcePick(points.length)||(points.length>=4&&!(points.length%2));
       if(node('render-reference-calibration-options'))node('render-reference-calibration-options').hidden=!session.geographic;
-      const drawn=preview&&referenceTools.warped(preview)?uiText('Preview drawn from the control points.'):preview?uiText('Preview: {rotation}° clockwise, width {width}% of sheet.',{rotation:preview.rotation.toFixed(2),width:preview.width_percent.toFixed(2)}):'';
+      const drawn=preview&&referenceTools.warped(preview)?uiText('Preview drawn from the control points.'):preview?uiText('Preview: {rotation}° clockwise, width {width}% of sheet.',{rotation:unsignedZero(preview.rotation.toFixed(2)),width:preview.width_percent.toFixed(2)}):'';
       const short=' '+(session.short?(session.short===1?uiText('A warp bends the map through every point: add 1 more control point to warp it.'):uiText('A warp bends the map through every point: add {count} more control points to warp it.',{count:session.short})):uiText('Apply to keep this alignment.'));
       let described='';if(preview?.calibration){try{described=' '+calibrationText(preview);}catch(e){described=' '+e.message;}}
       node('render-reference-alignment-status').textContent=error||(preview&&!session.adding?`${drawn}${short}${described}`:step||uiText('Go back and choose different destination points.'));
@@ -2805,7 +2807,7 @@
       node('btn-reference-align-apply').disabled=!preview||session.adding||!!session.short;
       const add=node('btn-reference-align-add');
       if(add){add.hidden=!session.geographic;add.disabled=!preview||session.adding||pairs>=maxControlPoints();}
-      canvas().setAttribute('aria-description',uiText('Reference alignment. {step} Crosshair {x}% from left, {y}% from top.',{step:step||uiText('Preview ready.'),x:(cursor.x/10).toFixed(1),y:(cursor.y/yScale()).toFixed(1)}));
+      canvas().setAttribute('aria-description',uiText('Reference alignment. {step} Crosshair {x}% from left, {y}% from top.',{step:step||uiText('Preview ready.'),x:unsignedZero((cursor.x/10).toFixed(1)),y:unsignedZero((cursor.y/yScale()).toFixed(1))}));
     }
     function addReferencePoint(){
       const session=referenceAlignment;if(!session?.geographic||!session.preview||controlPairs(session).length>=maxControlPoints())return;
@@ -3194,7 +3196,7 @@
     }
     function savedCalibrationText(ref){
       const c=ref.calibration,n=c.points.length;
-      let text=`Saved ${calibrationFrame(c)} calibration: ${c.points.map((p,i)=>`${i+1}: ${p.lat.toFixed(4)}°, ${p.lon.toFixed(4)}°`).join('; ')}.`;
+      let text=`Saved ${calibrationFrame(c)} calibration: ${c.points.map((p,i)=>`${i+1}: ${unsignedZero(p.lat.toFixed(4))}°, ${unsignedZero(p.lon.toFixed(4))}°`).join('; ')}.`;
       if(n>2){try{const fit=referenceTools.residuals(ref,c,planetRadiusKm());text+=c.method==='warp'?` Warped through ${n} points; checked against each other, ${kmText(fit.rms_km)} RMS, largest miss ${kmText(fit.max_km)}.`:` Fitted to ${n} points; ${kmText(fit.rms_km)} RMS, largest miss ${kmText(fit.max_km)}.`;}catch(_){}}
       return text+(geographicSheet()?'':' Geographic calibration is inactive on this local sheet.');
     }

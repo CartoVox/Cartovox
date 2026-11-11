@@ -2,6 +2,8 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasLoreLocation=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
+  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -37,9 +39,9 @@
       const el=(tag,text,attrs={})=>{const node=doc.createElement(tag);if(text!==null)node.textContent=text;for(const [key,value]of Object.entries(attrs))node.setAttribute(key,value);return node;};
       const button=(text,fn,off=false)=>{const node=el('button',text,{type:'button',class:'btn btn-ghost btn-sm'});node.disabled=disabled||off;node.addEventListener('click',fn);return node;};
       const section=el('section',null,{class:'lore-location','aria-label':t('Imported note location')});host.append(section);
-      section.append(el('h4',t('Location on this world')),el('p',saved?t('{lat}° latitude, {lon}° longitude',{lat:saved.lat.toFixed(4),lon:saved.lon.toFixed(4)}):t('This note has no world location yet.'),{role:'status','data-location-saved':''}));
+      section.append(el('h4',t('Location on this world')),el('p',saved?t('{lat}° latitude, {lon}° longitude',{lat:unsignedZero(saved.lat.toFixed(4)),lon:unsignedZero(saved.lon.toFixed(4))}):t('This note has no world location yet.'),{role:'status','data-location-saved':''}));
       section.append(el('p',t('Up to {count} pins; the first is its location. Terrain is not changed.',{count:MAX_PINS}),{'data-hint':''}));
-      const where=(point)=>`${point.lat.toFixed(4)}°, ${point.lon.toFixed(4)}°`;
+      const where=(point)=>`${unsignedZero(point.lat.toFixed(4))}°, ${unsignedZero(point.lon.toFixed(4))}°`;
       if(placed.length>1){const list=el('ol',null,{class:'lore-location-pins','aria-label':t('Other pins for this note'),start:'2'});
         placed.slice(1).forEach((point,offset)=>{const index=offset+1,item=el('li',where(point)+' ');
           item.append(button(t('Show pin {number} on world map',{number:index+1}),()=>showMap(point,index+1)),button(t('Remove pin {number}',{number:index+1}),()=>save('remove',null,index)));list.append(item);});
@@ -53,7 +55,7 @@
       const pin=doc.createElementNS(canvas.namespaceURI,'circle');pin.setAttribute('r','8');pin.setAttribute('fill','#ffcf5b');pin.setAttribute('stroke','#101921');pin.setAttribute('stroke-width','3');canvas.append(pin);viewport.append(canvas);
       const lat=el('input',null,{type:'number',min:'-90',max:'90',step:'any','aria-label':t('Note latitude')}),lon=el('input',null,{type:'number',min:'-180',max:'180',step:'any','aria-label':t('Note longitude')});
       const saveButton=button(t('Save note location'),()=>save(mode,draft),true);
-      function update(){pin.style.display=draft?'':'none';if(draft){pin.setAttribute('cx',String((draft.lon+180)/360*1000));pin.setAttribute('cy',String((90-draft.lat)/180*500));}lat.value=draft?.lat??'';lon.value=draft?.lon??'';saveButton.disabled=disabled||!draft;status.textContent=draft?t('Chosen: {lat}°, {lon}°. Save to keep this location.',{lat:draft.lat.toFixed(4),lon:draft.lon.toFixed(4)}):t('Click the map to choose a location. Arrow keys start at the map center.');}
+      function update(){pin.style.display=draft?'':'none';if(draft){pin.setAttribute('cx',String((draft.lon+180)/360*1000));pin.setAttribute('cy',String((90-draft.lat)/180*500));}lat.value=draft?.lat??'';lon.value=draft?.lon??'';saveButton.disabled=disabled||!draft;status.textContent=draft?t('Chosen: {lat}°, {lon}°. Save to keep this location.',{lat:unsignedZero(draft.lat.toFixed(4)),lon:unsignedZero(draft.lon.toFixed(4))}):t('Click the map to choose a location. Arrow keys start at the map center.');}
       function cancel(){opened=false;picker.hidden=true;mode='set';draft=saved?{...saved}:null;saveButton.textContent=t('Save note location');status.textContent=t('Location choice cancelled.');choose.focus();}
       async function open(next='set'){mode=next;opened=true;picker.hidden=false;if(mode==='add')draft=null;saveButton.textContent=mode==='add'?t('Save the new pin'):t('Save note location');update();if(ready){canvas.focus({preventScroll:true});return;}status.textContent=t('Drawing the world map…');
         try{const url=await background(world);if(!section.isConnected||state.activeWorldId!==world)return;
