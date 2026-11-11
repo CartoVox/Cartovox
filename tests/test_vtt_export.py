@@ -474,6 +474,37 @@ def test_a_tabletop_map_is_the_floor_the_scene_shows():
     assert scene_plan(appearance)["counts"]["doors"] == 1
 
 
+def test_every_floor_is_its_own_universal_vtt_map_with_its_own_picture():
+    import io
+    import json
+    import zipfile
+    from PIL import Image
+    from world.map_objects import LAYER_DEFAULT
+    from world.vtt_export import every_floor, filename, floors
+    ground = _shape(id="ground", kind="path", points=[[-1, 0], [1, 0]], x=50, y=30, size=20, height=10)
+    cellar = _shape(id="cellar", kind="door", x=20, y=50, size=4, layer="cellar")
+    appearance = _scene_appearance([ground, cellar])
+    appearance["object_layers"] = [dict(LAYER_DEFAULT), {**LAYER_DEFAULT, "id": "cellar", "name": "Cellar", "level": -1}]
+    assert floors(appearance) == [-1, 0]
+    drawn = []
+
+    def picture(level):
+        drawn.append(level)
+        buffer = io.BytesIO()
+        Image.new("RGB", (400, 200), "#202020" if level else "#c0c0c0").save(buffer, "PNG")
+        return buffer.getvalue()
+
+    archive = zipfile.ZipFile(io.BytesIO(every_floor(appearance, picture, "Old Mill")))
+    assert drawn == [-1, 0]
+    assert sorted(archive.namelist()) == ["old-mill-cellar-1.dd2vtt", "old-mill-ground.dd2vtt"]
+    cellar_map = json.loads(archive.read("old-mill-cellar-1.dd2vtt"))
+    ground_map = json.loads(archive.read("old-mill-ground.dd2vtt"))
+    assert len(cellar_map["portals"]) == 1 and not cellar_map["line_of_sight"]
+    assert not ground_map["portals"] and len(ground_map["line_of_sight"]) == 1
+    assert cellar_map["image"] != ground_map["image"]
+    assert filename("Old Mill", "floors_zip") == "old-mill.floors.zip"
+
+
 def test_a_foundry_scene_with_its_picture_sets_its_own_background(tmp_path, monkeypatch):
     import base64
     import io

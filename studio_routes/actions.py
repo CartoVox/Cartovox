@@ -509,6 +509,22 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                 document = atlas_vtt.collection(image, native, name=name, identity=folder.name,
                     notes=notes, pins=pins, metadata=dict(scene=appearance['scene'],
                     note='Square grids are calibrated. Hex grids remain gridless; configure against the background.'))
+            elif kind == "dd2vtt" and body.get("every_floor"):
+                # One map per floor, each drawn here with the scene showing it.
+                import tempfile
+                from world import render_studio
+                from world.vtt_export import every_floor
+
+                def picture(level):
+                    options = {key: value for key, value in settings.items() if key != "resolution"}
+                    options["appearance"] = {**appearance, "scene": {**appearance["scene"], "level": level}}
+                    with tempfile.TemporaryDirectory(prefix="cartovox-floor-") as scratch:
+                        target = os.path.join(scratch, "floor.png")
+                        render_studio.preview(str(folder), target, width=1600, **options)
+                        with open(target, "rb") as handle:
+                            return handle.read()
+                document = every_floor(appearance, picture, name, int(pixels))
+                kind = "floors_zip"
             elif kind == "dd2vtt":
                 document = universal_vtt(geojson, grid=grid, pixels_per_grid=int(pixels),
                                          image_png=image, extent=extent, lights_m=lights)
@@ -555,8 +571,8 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
     except (TypeError, ValueError, KeyError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
 
-    data = document if kind in ('atlas', 'foundry_zip') else json.dumps(document, ensure_ascii=False, allow_nan=False).encode()
-    if kind in ('atlas', 'foundry_zip'):
+    data = document if kind in ('atlas', 'foundry_zip', 'floors_zip') else json.dumps(document, ensure_ascii=False, allow_nan=False).encode()
+    if kind in ('atlas', 'foundry_zip', 'floors_zip'):
         mime = 'application/zip'
     return JsonResponse({
         "name": filename(name, kind),

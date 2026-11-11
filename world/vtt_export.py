@@ -543,8 +543,41 @@ def _slug(name: str) -> str:
 
 def filename(name: str, kind: str) -> str:
     """A download name a file system and a tabletop will both accept."""
-    ending = {"atlas": "atlas-collection.zip", "dd2vtt": "dd2vtt", "foundry_zip": "foundry.zip"}.get(kind, "json")
+    ending = {"atlas": "atlas-collection.zip", "dd2vtt": "dd2vtt", "foundry_zip": "foundry.zip",
+              "floors_zip": "floors.zip"}.get(kind, "json")
     return f"{_slug(name)}.{ending}"
+
+
+def floors(appearance: Dict[str, Any]) -> List[int]:
+    """The floors a scene has: every drawing layer's, and the one it shows."""
+    levels = {int(layer.get("level", 0)) for layer in appearance.get("object_layers") or []}
+    return sorted(levels | {int(appearance["scene"].get("level", 0))})
+
+
+def every_floor(appearance: Dict[str, Any], picture, name: str = "",
+                pixels_per_grid: int = DEFAULT_PIXELS_PER_GRID) -> bytes:
+    """One Universal VTT map per floor of a scene, in one ZIP.
+
+    A tabletop map is one floor (``scene_features`` reads the floor the scene
+    shows), so each floor is read with the scene showing it, and drawn by
+    ``picture(level)``, which answers that floor's PNG. Files are named for
+    the floor: ``-cellar-1``, ``-ground``, ``-floor-1`` and so on.
+    """
+    import io
+    import json
+    import zipfile
+
+    slug = _slug(name)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for level in floors(appearance):
+            shown = {**appearance, "scene": {**appearance["scene"], "level": level}}
+            geojson, extent, grid, lights = scene_features(shown)
+            document = universal_vtt(geojson, grid=grid, pixels_per_grid=pixels_per_grid,
+                                     image_png=picture(level), extent=extent, lights_m=lights)
+            label = "ground" if level == 0 else f"floor-{level}" if level > 0 else f"cellar-{-level}"
+            archive.writestr(f"{slug}-{label}.dd2vtt", json.dumps(document, ensure_ascii=False, allow_nan=False))
+    return buffer.getvalue()
 
 
 def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "") -> bytes:
