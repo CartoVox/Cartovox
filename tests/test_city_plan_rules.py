@@ -138,3 +138,15 @@ out(rows);
     for row in result:
         assert row['roads'] >= 1, row
         assert all(e <= 30 for e in row['edges']), row
+
+
+def test_a_village_whose_plans_jump_past_its_number_is_gardened_down_not_left_short():
+    """A plan's houses jump with its radius; past the band the outer blocks become gardens.
+    The planner now prefers a plan with too many houses to one with far too few: a river
+    village of 300 (seeds 7 and 1) was planned for 172 and 160 people (Delta V16)."""
+    result = run("""
+const rows=[];
+for(const seed of [7,1])rows.push((await city.generateCity({version:1,recipe:recipeFor(300,{seed,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30,riverWidthM:10}})})).header.population.placed);
+out(rows);
+""")
+    assert all(placed >= 255 for placed in result), result

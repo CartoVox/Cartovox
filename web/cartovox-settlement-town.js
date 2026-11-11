@@ -164,7 +164,11 @@ export function planTown(recipe,options={}){
  // Score by log ratio, not absolute difference. A plan with a quarter of the housing
  // it needs is worse than one with a fifth too much, and absolute difference says the
  // opposite whenever the target is small.
- const error=n=>n>0?Math.abs(Det.log(n/target)):Infinity;
+ // A plan with too many houses past the band has its outermost blocks laid out as
+ // gardens below (gardenOutskirts), so it ends near the number; one with too few stays
+ // short. Too many therefore counts for half: a river village of 300 people chose a plan
+ // of 43 houses (172 people) over one of 158 that gardens down to the number.
+ const error=n=>n>0?(n>target?.5:1)*Math.abs(Det.log(n/target)):Infinity;
  const measure=radius=>{
   const result=attempt(archetype,radius,seed,context);
   result.radius=radius;
