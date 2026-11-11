@@ -163,6 +163,47 @@ VECTOR_SOURCE_NAMES = {"geojson": "GeoJSON file", "shapefile": "shapefile"}
 # Reading a source
 # ---------------------------------------------------------------------------
 
+#: Files that look like pictures by name but are read some other way, or not
+#: at all, and what to do instead.
+_UNREADABLE_BY_EXTENSION = {
+    ".psd": "Save it from Photoshop again with Maximize Compatibility on, "
+            "or export the map as a PNG.",
+    ".psb": "Large documents (.psb) cannot be read; save an 8-bit .psd or "
+            "export the map as a PNG.",
+    ".svg": "Save it again from your drawing program as a plain SVG, or "
+            "export the map as a PNG.",
+    ".heic": "Export the photo as a JPEG or PNG first.",
+    ".heif": "Export the photo as a JPEG or PNG first.",
+    ".pdf": "Export the page as a PNG or JPEG first.",
+    ".ai": "Export the artwork as a PNG or SVG first.",
+}
+
+
+def unreadable_image_message(exc: BaseException, extension: str = "") -> str:
+    """Plain words for a picture the decoder refused.
+
+    The decoder's own message names a byte stream at a memory address, or a
+    truncated read, which tells a map-maker nothing they can act on. Our own
+    refusals (too many pixels, a bad heightmap scale) are already written for
+    people and pass through as they are.
+    """
+    text = str(exc)
+    lowered = text.lower()
+    advice = _UNREADABLE_BY_EXTENSION.get(str(extension or "").lower(),
+                                          "Save it as a PNG or JPEG and try again.")
+    if "cannot identify image file" in lowered:
+        return f"That file is not a picture CartoVox can read. {advice}"
+    if "truncated" in lowered or "broken data stream" in lowered or "unexpected end" in lowered:
+        return ("That picture ends early: the file is damaged or was not "
+                f"copied completely. {advice}")
+    if "decompression bomb" in lowered:
+        return ("That image has too many pixels to decode safely; resize it "
+                "below 80 megapixels first")
+    if isinstance(exc, ValueError) and "object at 0x" not in text:
+        return text
+    return f"Could not read that picture. {advice}"
+
+
 def _bounded_numeric(array: np.ndarray) -> Tuple[np.ndarray, List[int]]:
     """Bound a numeric preview before downstream float copies multiply RAM."""
     values = np.asarray(array, dtype=float)
@@ -534,9 +575,9 @@ def read_source(data: bytes, filename: str = "", *,
             rgb = rgba[..., :3]
             alpha = rgba[..., 3]
     except (OSError, ValueError) as exc:
-        raise ValueError(f"Could not read that image: {exc}") from exc
+        raise ValueError(unreadable_image_message(exc, extension)) from exc
 
-    luminance = (rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587
+    luminance =(rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587
                  + rgb[..., 2] * 0.114).astype(float)
     return {"kind": "image", "field": luminance, "rgb": rgb,
             "alpha": alpha, "shape": shape,
