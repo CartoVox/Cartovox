@@ -1026,6 +1026,45 @@ This note grows as the work lands.
   timeline opens with the supercontinents its history held, by name, when
   each gathered the land and when it broke apart, dated in millions of years
   before the world's present.
+- Print/PDF and Word now offer the common book trims: 5 × 8, 5.25 × 8, 5.5 ×
+  8.5, 6 × 9, Royal 6.14 × 9.21, B-format and A5, beside US Letter and A4.
+- Style › Page and export has a gutter for the bound edge of a printed book,
+  which swaps sides between left- and right-hand pages, and a widows-and-
+  orphans setting that keeps two or three lines of a paragraph together at a
+  page break.
+- The copyright, dedication and contents pages no longer count towards the
+  page numbers in Print/PDF and Word: the first chapter page now carries the
+  book's "First chapter page number".
+- A Word drop cap now reaches down exactly three lines at any line spacing
+  and font, instead of stopping short at about two.
+- The keyboard shortcut sheet and the Contents, Acknowledgements and About
+  the author headings in Read book now appear in the app's language.
+- Read book has a Preview choice: see the book as printed pages, or reflowed
+  in one narrow column the way an e-reader or a phone shows the EPUB,
+  without running headers or page breaks.
+- Book → Outline now rearranges by drag and drop: drag a chapter by its
+  title to move it, or drag a scene card to another place in its chapter or
+  into another chapter, its details going with it.
+- Colour labels: name your own labels and pick their colours on Book →
+  Outline → Labels and fields, then give any chapter or scene one in the
+  Plan tab. The chapter list, the Outline's chapters and its scene cards
+  show the colour.
+- Scene fields: add your own details for every scene, such as Goal, Conflict
+  or Stakes, fill them in under each scene in the Plan tab, and see them on
+  the Outline cards.
+- The Outline's chapters view can be filtered by words and names, colour
+  label, chapter status or a scene field, and a filter can be saved as a
+  named collection to show those scenes again in one choice.
+- The World panel keeps character facts that change over the book, such as
+  age, title or allegiance: set one from the open chapter and it holds until
+  a later chapter changes it. The panel shows each character's facts as they
+  stand at the chapter you are writing.
+- Export › Presets sets the book for one purpose in one choice, without
+  changing its style: a submission manuscript in Word (Times 12 pt, double
+  spaced, one-inch margins, author, title and page number at the top), a
+  paperback PDF (5.5 × 8.5 with a gutter, justified, drop caps) or an
+  e-book. Style › Export presets keeps the book's current setting as a
+  preset of your own for Word, Print/PDF, EPUB, web page or Markdown.
 
 ## Campaigns and the tabletop
 
