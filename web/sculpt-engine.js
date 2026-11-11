@@ -1778,6 +1778,74 @@
     return { source, target, turn, wraps: Boolean(op.wraps) };
   }
 
+  /* world/sea_basins.py INLAND_SEA_MIN_AREA_KM2: an enclosed basin this
+     large stays sea; smaller water the ocean does not reach is land. */
+  const INLAND_SEA_MIN_AREA_KM2 = 90000.0;
+
+  /** Which water is sea on ``field``, by the rule the rebuild draws land
+      with (world/sea_basins.land_mask): ground at or under the datum is sea
+      only where the ocean reaches it -- the largest body on the
+      surface-water graph (eight neighbours, longitude wrapping, the poles
+      folded, world/surface_topology.py) -- or where it lies in an enclosed
+      basin as large as an inland sea. Per cell: 0 above the datum, 1 sea,
+      2 land below the datum. ``scratch`` reuses buffers between floods. */
+  function seaWater(grid, field, scratch = {}) {
+    const { w, h, size } = grid;
+    if (!(scratch.label?.length === size)) {
+      scratch.label = new Int32Array(size);
+      scratch.stack = new Int32Array(size);
+    }
+    const { label, stack } = scratch;
+    label.fill(-1);
+    const half = Math.trunc(w / 2);
+    // Across a pole a row meets itself half a turn round; at an odd width
+    // the reciprocal graph has a fourth such neighbour.
+    const polar = [-half - 1, -half, -half + 1, ...(w % 2 ? [half - 1] : [])];
+    const areas = [];
+    for (let seed = 0; seed < size; seed += 1) {
+      if (label[seed] !== -1 || field[seed] > 0) continue;
+      const body = areas.length;
+      let area = 0;
+      let top = 0;
+      label[seed] = body;
+      stack[top++] = seed;
+      while (top) {
+        const i = stack[--top];
+        const r = (i / w) | 0;
+        const c = i - r * w;
+        area += grid.cellAreaKm2[r];
+        for (let dr = -1; dr <= 1; dr += 1) {
+          const rr = r + dr;
+          if (rr < 0 || rr >= h) {
+            for (const offset of polar) {
+              const j = r * w + ((c + offset) % w + w) % w;
+              if (label[j] === -1 && !(field[j] > 0)) { label[j] = body; stack[top++] = j; }
+            }
+            continue;
+          }
+          for (let dc = -1; dc <= 1; dc += 1) {
+            if (!dr && !dc) continue;
+            const cc = c + dc;
+            const j = rr * w + (cc < 0 ? cc + w : cc >= w ? cc - w : cc);
+            if (label[j] === -1 && !(field[j] > 0)) { label[j] = body; stack[top++] = j; }
+          }
+        }
+      }
+      areas.push(area);
+    }
+    // The ocean is the largest body whatever its size; equal areas keep the
+    // first found, as world/sea_basins.water_components numbers them.
+    let ocean = -1;
+    for (let k = 0; k < areas.length; k += 1) if (ocean < 0 || areas[k] > areas[ocean]) ocean = k;
+    const sea = areas.map((area, k) => k === ocean || area >= INLAND_SEA_MIN_AREA_KM2);
+    const out = new Uint8Array(size);
+    for (let i = 0; i < size; i += 1) {
+      const body = label[i];
+      if (body >= 0) out[i] = sea[body] ? 1 : 2;
+    }
+    return out;
+  }
+
   function shelfCells(grid) {
     const cells = Math.floor(MOVE_SHELF_KM / grid.dlatKm + 0.5);
     return Math.min(MOVE_MAX_SHELF, Math.max(MOVE_MIN_SHELF, cells));
@@ -1806,14 +1874,25 @@
     return added;
   }
 
+  /** The world's land on ``field`` (island_moves._land): ground above the
+      datum and every hollow below it the sea does not reach (seaWater). */
+  function landOf(grid, field) {
+    const water = seaWater(grid, field);
+    const land = new Uint8Array(grid.size);
+    for (let i = 0; i < grid.size; i += 1) land[i] = water[i] === 1 ? 0 : 1;
+    return land;
+  }
+
   /** island_moves.footprint: the island's weight (1 on it, fading over its
-      shelf), whether each cell has any of it, and those cells ascending. */
-  function islandFootprint(grid, field, polygon) {
+      shelf), whether each cell has any of it, those cells ascending, and the
+      land it was read on (``land``: landOf ``field``, worked out if not given). */
+  function islandFootprint(grid, field, polygon, land = null) {
+    land = land || landOf(grid, field);
     const region = new Uint8Array(grid.size);
     let frontier = polygonCells(grid, polygon, MOVE_MAX_CORNERS);
     for (const i of frontier) region[i] = 1;
     for (let step = 0; step < MOVE_FRINGE; step += 1) {
-      const added = growCells(grid, frontier, j => field[j] > 0.0, region);
+      const added = growCells(grid, frontier, j => land[j] === 1, region);
       if (!added.length) break;
       frontier = added;
     }
@@ -1823,7 +1902,7 @@
     frontier = [];
     for (let i = 0; i < grid.size; i += 1) if (region[i]) frontier.push(i);
     for (let k = 1; k <= steps; k += 1) {
-      const added = growCells(grid, frontier, j => !(field[j] > 0.0), reached);
+      const added = growCells(grid, frontier, j => land[j] === 0, reached);
       if (!added.length) break;
       for (const j of added) level[j] = k;
       frontier = added;
@@ -1840,7 +1919,7 @@
         weight[i] = s * s * (3.0 - 2.0 * s);
       }
     }
-    return { weight, reached, cells };
+    return { weight, reached, cells, land };
   }
 
   function cellXyz(grid, i) {
@@ -1857,10 +1936,10 @@
     const params = islandMoveParams(op);
     if (!params) return null;
     const before = Float64Array.from(out);
-    const { weight, reached, cells } = islandFootprint(grid, before, op.polygon);
+    const { weight, reached, cells, land } = islandFootprint(grid, before, op.polygon);
     if (!cells.length) return null;
     // The old site: the floor round it, interpolated from the sea outside.
-    const ring = growCells(grid, cells, j => before[j] <= 0.0, Uint8Array.from(reached))
+    const ring = growCells(grid, cells, j => land[j] === 0, Uint8Array.from(reached))
       .sort((a, b) => a - b);
     const count = ring.length;
     const samples = Math.min(count, MOVE_RING);
@@ -1964,7 +2043,7 @@
         for (let k = 0; k < 4; k += 1) {
           const j = corners[k];
           share += ks[k] * weight[j];
-          if (reached[j] && before[j] > 0.0) {
+          if (reached[j] && land[j] === 1) {
             landWeight += ks[k];
             landSum += ks[k] * before[j];
           } else {
@@ -1984,7 +2063,7 @@
           let most = -1;
           for (let k = 0; k < 4; k += 1) {
             const j = corners[k];
-            const pull = reached[j] && before[j] > 0.0 ? ks[k] : 0.0;
+            const pull = reached[j] && land[j] === 1 ? ks[k] : 0.0;
             if (pull > most) {
               most = pull;
               source = j;
@@ -2187,11 +2266,14 @@
       world/analysis.label_components joins them), its area, its centre on
       the sphere and its outline; or { error: 'sea' | 'wraps' }. A landmass
       that reaches all the way round the world is traced as a band
-      (`wraps`), its middle on its mean latitude where it was picked up. */
-  function traceLandmass(grid, field, lat, lon) {
+      (`wraps`), its middle on its mean latitude where it was picked up.
+      Land is landOf ``field`` (``land``, when given): a dry hollow below
+      the datum belongs to the land round it. */
+  function traceLandmass(grid, field, lat, lon, land = null) {
     const { w, h } = grid;
     const start = cellIndexAt(grid, lat, lon);
-    if (!(field[start] > 0)) return { error: 'sea' };
+    land = land || landOf(grid, field);
+    if (!land[start]) return { error: 'sea' };
     const inside = new Uint8Array(grid.size);
     const cells = [start];
     inside[start] = 1;
@@ -2202,7 +2284,7 @@
       const around = [row > 0 ? i - w : -1, row < h - 1 ? i + w : -1,
         row * w + ((col + 1) % w), row * w + ((col - 1 + w) % w)];
       for (const j of around) {
-        if (j >= 0 && !inside[j] && field[j] > 0) { inside[j] = 1; cells.push(j); }
+        if (j >= 0 && !inside[j] && land[j]) { inside[j] = 1; cells.push(j); }
       }
     }
     let area = 0;
@@ -2565,6 +2647,8 @@
     moveRotation,
     moveOf,
     movePoint,
+    seaWater,
+    landOf,
     islandFootprint,
     applyIslandMove,
     traceLandmass,

@@ -77,11 +77,11 @@ def is_move_fold(operation: Any) -> bool:
 # The world's landmass, traced as the Sculptor traces one
 # ---------------------------------------------------------------------------
 
-def _world_component(field: np.ndarray, start: int) -> np.ndarray:
-    """The four-connected land (``field > 0``) holding flat cell ``start``,
-    longitude wrapping; flat indices in the order found."""
-    h, w = field.shape
-    flat = field.reshape(-1) > 0.0
+def _world_component(land: np.ndarray, start: int) -> np.ndarray:
+    """The four-connected land (``land``, world/island_moves._land) holding
+    flat cell ``start``, longitude wrapping; flat indices in the order found."""
+    h, w = land.shape
+    flat = land.reshape(-1)
     inside = np.zeros(h * w, dtype=bool)
     inside[start] = True
     cells = [start]
@@ -311,9 +311,10 @@ def trace_landmass(grid, field: np.ndarray, lat: float, lon: float) -> Dict[str,
     row = min(max(int(math.floor((90.0 - lat) / 180.0 * h)), 0), h - 1)
     col = int(math.floor((lon + 180.0) / 360.0 * w)) % w
     start = row * w + col
-    if not field.reshape(-1)[start] > 0.0:
+    land = island_moves._land(grid, field)
+    if not land.reshape(-1)[start]:
         return {"error": "sea"}
-    cells = _world_component(field, start)
+    cells = _world_component(land, start)
     areas = grid.cell_area_km2.reshape(-1)[cells]
     xyz = grid.xyz.reshape(-1, 3)[cells]
     total = (areas[:, None] * xyz).sum(axis=0)
@@ -416,7 +417,8 @@ def _world_landmass(grid, field: np.ndarray, sf, z: np.ndarray, known: np.ndarra
     of, or None when the island is only the region's: of the fine land on
     a landmass's world cells, at least :data:`WORLD_SHARE` is the island."""
     every = cs.world_cells(grid, np.nan_to_num(sf.frame.lat_deg), np.nan_to_num(sf.frame.lon_deg))
-    world_land = field.reshape(-1) > 0.0
+    land = island_moves._land(grid, field)
+    world_land = land.reshape(-1)
     under = np.unique(every[island])
     fine_land = known & (z > 0.0)
     seen = np.zeros(field.size, dtype=bool)
@@ -424,7 +426,7 @@ def _world_landmass(grid, field: np.ndarray, sf, z: np.ndarray, known: np.ndarra
     for start in under[world_land[under]]:
         if seen[start]:
             continue
-        cells = _world_component(field, int(start))
+        cells = _world_component(land, int(start))
         seen[cells] = True
         on = np.isin(every, cells)
         land_there = int((fine_land & on).sum())

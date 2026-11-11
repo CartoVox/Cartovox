@@ -258,12 +258,23 @@ def _grow(mask: np.ndarray) -> np.ndarray:
     return grown | np.roll(grown, 1, axis=1) | np.roll(grown, -1, axis=1)
 
 
-def footprint(grid, elevation: np.ndarray, corners: List[Tuple[float, float]]
-              ) -> Tuple[np.ndarray, np.ndarray]:
+def _land(grid, elevation: np.ndarray) -> np.ndarray:
+    """The world's land on ``elevation`` (world/sea_basins.land_mask): ground
+    above the datum and every hollow below it the sea does not reach. A dry
+    hollow below sea level is the island's as the land round it is; read as
+    sea it could not be picked up and was left behind when the island moved
+    (web/sculpt-engine.js landOf)."""
+    from .sea_basins import land_mask
+    return land_mask(grid, elevation)
+
+
+def footprint(grid, elevation: np.ndarray, corners: List[Tuple[float, float]],
+              land: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray]:
     """(weight, reached): how much of each cell is the island, 1 on the island
-    and fading to 0 across its shelf, and every cell with any of it."""
+    and fading to 0 across its shelf, and every cell with any of it.
+    ``land``: :func:`_land` of ``elevation``, worked out if not given."""
     from .terrain_protection import polygon_mask
-    land = elevation > 0.0
+    land = _land(grid, elevation) if land is None else land
     region = polygon_mask(grid, corners)
     frontier = region
     for _ in range(FRINGE_STEPS):
@@ -290,9 +301,10 @@ def footprint(grid, elevation: np.ndarray, corners: List[Tuple[float, float]]
     return weight, reached
 
 
-def _sea_floor(grid, elevation: np.ndarray, reached: np.ndarray) -> np.ndarray:
+def _sea_floor(grid, elevation: np.ndarray, reached: np.ndarray,
+               land: np.ndarray) -> np.ndarray:
     """The floor under the old site, interpolated from the sea round it."""
-    ring = _grow(reached) & ~reached & (elevation <= 0.0)
+    ring = _grow(reached) & ~reached & ~land
     cells = np.flatnonzero(reached)
     indices = np.flatnonzero(ring)
     count = len(indices)
@@ -372,12 +384,13 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any], holds=None,
     """
     params = validate(operation)
     before = out.copy()
-    weight, reached = footprint(grid, before, params["corners"])
+    land = _land(grid, before)
+    weight, reached = footprint(grid, before, params["corners"], land)
     changed = np.zeros(out.shape, dtype=bool)
     if not reached.any():
         return changed
     # The old site: lowered to the floor round it, as the shelf was taken.
-    floor = _sea_floor(grid, before, reached)
+    floor = _sea_floor(grid, before, reached, land)
     flat = out.reshape(-1)
     cells = np.flatnonzero(reached)
     taken = weight.reshape(-1)[cells]
@@ -411,7 +424,7 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any], holds=None,
     rows = (90.0 - lat) / 180.0 * grid.h - 0.5
     cols = (lon + 180.0) / 360.0 * grid.w - 0.5
     share = _bilinear(weight, rows, cols)
-    ground, on_land = _ground(before, (before > 0.0) & reached, rows, cols)
+    ground, on_land = _ground(before, land & reached, rows, cols)
     keep = share > 0.0
     near, share, ground, on_land = near[keep], share[keep], ground[keep], on_land[keep]
     # The island's land stands whole; its shelf fades into the sea floor.
@@ -424,7 +437,7 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any], holds=None,
         # its four nearest at the source, the one weighing most (the first
         # of equals).
         corners, shares = _corners_of(before, rows[keep], cols[keep])
-        marks = (before > 0.0) & reached
+        marks = land & reached
         pull = np.stack([k * marks[cell] for cell, k in zip(corners, shares)])
         best = np.argmax(pull, axis=0)
         flat_corners = np.stack([r * grid.w + c for r, c in corners])

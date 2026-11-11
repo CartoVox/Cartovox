@@ -73,9 +73,6 @@
      own band, as every saved map draws it:
      world/map_appearance.below_sea_land_colour(LAND_STOPS). */
   const BELOW_SEA_LAND = [96, 125, 74];
-  /* world/sea_basins.py INLAND_SEA_MIN_AREA_KM2: an enclosed basin this
-     large stays sea; smaller water the ocean does not reach is land. */
-  const INLAND_SEA_MIN_AREA_KM2 = 90000.0;
   /* How long the field must rest before the sea is flooded again. */
   const WATER_DELAY_MS = 120;
   const MAX_LUT_WIDTH = 1600;
@@ -156,68 +153,13 @@
     return mask;
   }
 
-  /** Which water is sea on ``field``, by the rule the rebuild draws land
-      with (world/sea_basins.land_mask): ground at or under the datum is sea
-      only where the ocean reaches it -- the largest body on the
-      surface-water graph (eight neighbours, longitude wrapping, the poles
-      folded, world/surface_topology.py) -- or where it lies in an enclosed
-      basin as large as an inland sea. Per cell: 0 above the datum, 1 sea,
-      2 land below the datum. ``scratch`` reuses buffers between floods. */
+  /** Which water is sea on ``field`` (sculpt-engine.js seaWater, the rule
+      the rebuild draws land with): per cell 0 above the datum, 1 sea, 2 land
+      below the datum. */
   function seaWater(grid, field, scratch = {}) {
-    const { w, h, size } = grid;
-    if (!(scratch.label?.length === size)) {
-      scratch.label = new Int32Array(size);
-      scratch.stack = new Int32Array(size);
-    }
-    const { label, stack } = scratch;
-    label.fill(-1);
-    const half = Math.trunc(w / 2);
-    // Across a pole a row meets itself half a turn round; at an odd width
-    // the reciprocal graph has a fourth such neighbour.
-    const polar = [-half - 1, -half, -half + 1, ...(w % 2 ? [half - 1] : [])];
-    const areas = [];
-    for (let seed = 0; seed < size; seed += 1) {
-      if (label[seed] !== -1 || field[seed] > 0) continue;
-      const body = areas.length;
-      let area = 0;
-      let top = 0;
-      label[seed] = body;
-      stack[top++] = seed;
-      while (top) {
-        const i = stack[--top];
-        const r = (i / w) | 0;
-        const c = i - r * w;
-        area += grid.cellAreaKm2[r];
-        for (let dr = -1; dr <= 1; dr += 1) {
-          const rr = r + dr;
-          if (rr < 0 || rr >= h) {
-            for (const offset of polar) {
-              const j = r * w + ((c + offset) % w + w) % w;
-              if (label[j] === -1 && !(field[j] > 0)) { label[j] = body; stack[top++] = j; }
-            }
-            continue;
-          }
-          for (let dc = -1; dc <= 1; dc += 1) {
-            if (!dr && !dc) continue;
-            const cc = c + dc;
-            const j = rr * w + (cc < 0 ? cc + w : cc >= w ? cc - w : cc);
-            if (label[j] === -1 && !(field[j] > 0)) { label[j] = body; stack[top++] = j; }
-          }
-        }
-      }
-      areas.push(area);
-    }
-    // The ocean is the largest body whatever its size; equal areas keep the
-    // first found, as world/sea_basins.water_components numbers them.
-    let ocean = -1;
-    for (let k = 0; k < areas.length; k += 1) if (ocean < 0 || areas[k] > areas[ocean]) ocean = k;
-    const sea = areas.map((area, k) => k === ocean || area >= INLAND_SEA_MIN_AREA_KM2);
-    const out = new Uint8Array(size);
-    for (let i = 0; i < size; i += 1) {
-      const body = label[i];
-      if (body >= 0) out[i] = sea[body] ? 1 : 2;
-    }
-    return out;
+    const engine = root.AtlasSculptEngine
+      || (typeof require === 'function' ? require('./sculpt-engine.js') : null);
+    return engine.seaWater(grid, field, scratch);
   }
 
   class LiveSculpt {

@@ -210,3 +210,61 @@ def test_the_crust_lands_with_the_island():
     landed = moved > 0.0
     assert landed.any() and (tec.craton_field[landed] == 900.0).all()
     assert craton[landed].max() == -50.0, "the field the old site reads is not changed in place"
+
+
+def _hollow_world():
+    """The island with a dry hollow below sea level in its middle and a
+    second one along its coast, closed off from the sea by a low rim the
+    outline does not take in."""
+    grid, elevation, island = _world()
+    dy = grid.lat2d_deg - 20.0
+    dx = (grid.lon2d_deg - 40.0) * math.cos(math.radians(20.0))
+    reach, angle = np.hypot(dy, dx), np.degrees(np.arctan2(dy, dx))
+    elevation[reach < 1.0] = -40.0
+    rim = (np.abs(angle) < 35.0) & (reach >= 4.5) & (reach < 7.6)
+    pocket = (np.abs(angle) < 20.0) & (reach >= 5.8) & (reach < 6.8)
+    elevation[rim] = 30.0
+    elevation[pocket] = -25.0
+    return grid, elevation, (reach < 5.0) | rim, pocket
+
+
+def test_land_below_sea_level_is_the_islands_and_goes_with_it():
+    """Pressed on a dry hollow below sea level, the Move island tool found
+    "sea"; and a hollow along the coast, behind a low rim the outline does
+    not take in, was left behind as the island moved."""
+    from world import region_island_moves as rim
+    from world.sea_basins import land_mask
+    grid, elevation, island, pocket = _hollow_world()
+    assert land_mask(grid, elevation)[pocket].all() and land_mask(grid, elevation)[20, 70] == 0
+    trace = rim.trace_landmass(grid, elevation, 20.0, 40.0)
+    assert "error" not in trace
+    assert trace["area_km2"] == pytest.approx(float(grid.cell_area_km2[island].sum()), rel=0.02)
+    # Moved 135 degrees west: 90 columns exactly.
+    moved = apply_elevation_nudges(grid, elevation.copy(), [_move({"lat": 20.0, "lon": -95.0})])
+    landed = np.roll(pocket, -90, axis=1)
+    assert moved[landed] == pytest.approx(-25.0), "the hollow did not go with the island"
+    assert land_mask(grid, moved)[landed].all()
+    assert not land_mask(grid, moved)[island | pocket].any(), "land was left at the old site"
+
+
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs Node")
+def test_the_sculptor_picks_up_land_below_sea_level_as_the_world_does():
+    import subprocess
+    from pathlib import Path
+    from world import region_island_moves as rim
+    grid, elevation, _island, _pocket = _hollow_world()
+    engine = (Path(__file__).resolve().parents[1] / "web" / "sculpt-engine.js").as_posix()
+    source = (f"const engine = require({json.dumps(engine)});\n"
+              "let raw = ''; process.stdin.on('data', c => raw += c);\n"
+              "process.stdin.on('end', () => { const d = JSON.parse(raw);\n"
+              "  const grid = engine.createGrid(d.w, d.h, d.radius);\n"
+              "  const t = engine.traceLandmass(grid, Float64Array.from(d.z), d.lat, d.lon);\n"
+              "  process.stdout.write(JSON.stringify({error: t.error || null, cells: t.cells.length}));\n"
+              "});")
+    payload = json.dumps({"w": grid.w, "h": grid.h, "radius": grid.radius_km,
+                          "z": elevation.ravel().tolist(), "lat": 20.0, "lon": 40.0})
+    done = subprocess.run(["node", "-e", source], input=payload, capture_output=True, text=True,
+                          timeout=60, check=True)
+    browser = json.loads(done.stdout)
+    assert browser["error"] is None
+    assert browser["cells"] == len(rim.trace_landmass(grid, elevation, 20.0, 40.0)["cells"])
