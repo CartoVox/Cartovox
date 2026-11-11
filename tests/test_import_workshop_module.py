@@ -963,7 +963,7 @@ def test_a_guide_reads_into_its_own_card_and_one_cover_map_replaces_the_other():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_a_colour_answer_can_be_undone_one_at_a_time():
+def test_undo_steps_back_through_the_readings_one_at_a_time():
     result = _run('''
       const controller=workshopModule.create({...base,
         fetch:async(url,options)=>{
@@ -975,21 +975,30 @@ def test_a_colour_answer_can_be_undone_one_at_a_time():
       state.terrainImportUpload={name:'painted.png',size:1024,
         data_url:'data:image/png;base64,AAAA',interpretation:null};
       await controller.inspectImportSource();
+      const offeredFirst=nodes['import-workshop'].innerHTML.includes('data-import-undo');
       nodes['import-workshop'].querySelectorAll=()=>[];
       const panel=nodes['import-workshop'];
       panel.listeners.change({target:{dataset:{importClass:'3'},value:'forest'}});
-      panel.listeners.change({target:{dataset:{importClass:'5'},value:'mountains'}});
+      await controller.inspectImportSource();
+      panel.listeners.change({target:{dataset:{importSpeckSize:''},value:'256'}});
+      await new Promise(resolve=>setImmediate(resolve));
+      const offered=panel.innerHTML.includes('data-import-undo');
       const click=selector=>panel.listeners.click({target:{
         closest:wanted=>wanted===selector ? node('button') : null}});
-      click('[data-import-legend-undo]');
+      click('[data-import-undo]');
       await new Promise(resolve=>setImmediate(resolve));
-      const once=calls.at(-1).legend;
-      click('[data-import-legend-undo]');
+      const once=calls.at(-1);
+      click('[data-import-undo]');
       await new Promise(resolve=>setImmediate(resolve));
-      process.stdout.write(JSON.stringify({once,twice:calls.at(-1).legend}));
+      const twice=calls.at(-1);
+      process.stdout.write(JSON.stringify({offeredFirst,offered,
+        once:{legend:once.legend,ops:once.operations},
+        twice:{legend:twice.legend,ops:twice.operations}}));
     ''')
-    assert result["once"] == [{"cluster": 3, "class": "forest"}]
-    assert result["twice"] == []
+    assert result["offeredFirst"] is False and result["offered"] is True
+    assert result["once"] == {"legend": [{"cluster": 3, "class": "forest"}],
+                              "ops": [{"op": "despeckle", "min_cells": 8}]}
+    assert result["twice"] == {"legend": [], "ops": [{"op": "despeckle", "min_cells": 8}]}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

@@ -77,7 +77,9 @@
       const removeListeners = [];
       // Colour picking and legend undo (openColourPick, setLegendClass).
       let pickSets = [];
-      const legendHistory = [];
+      // Undo on the coastline page: what each reading was read from
+      // (readingSnapshot), newest last; the top is the reading on screen.
+      const readingHistory = [];
       const pickCanvases = new WeakMap();
       let initialized = false;
       // The region Create › A region › Draw it opened the canvas for.
@@ -134,7 +136,7 @@
         cleanup.extent_chosen = false;
         cleanup.region_world = null;
         cleanup.legend = {};
-        legendHistory.length = 0;
+        readingHistory.length = 0;
         cleanup.request_id += 1;
         // Opened from Create › A region › Draw it: the map is that region
         // at its true size, already chosen.
@@ -1054,6 +1056,7 @@
           const panelScroll = panel.scrollTop || 0;
           const openSections = Array.from(panel.querySelectorAll?.('details[open]') || [])
             .map(section => section.className);
+          recordReading();
           renderImportWorkshop(panel, data);
           panel.removeAttribute?.('aria-busy');
           Array.from(panel.querySelectorAll?.('details') || []).forEach(section => {
@@ -2325,6 +2328,7 @@
                has the way on to Build beside its own Next. -->
           <div class="import-generation-actions" aria-label="Confirm this coastline" data-i18n-attrs="aria-label">
             <button type="button" class="text-btn create-stage-back" data-create-back data-i18n="← Import or draw">← Import or draw</button>
+            ${readingHistory.length > 1 ? `<button type="button" class="btn btn-ghost btn-sm import-undo" data-import-undo data-import-page="review" title="${escapeHtml(t('Step back to the reading before your last change'))}" data-i18n="Undo">Undo</button>` : ''}
             <div class="import-generation-copy">
               <strong data-i18n="Your coastline → a simulated world">Your coastline → a simulated world</strong>
             </div>
@@ -2388,17 +2392,38 @@
          them a class, which is the same answer as its legend menu. Every
          legend change can be undone, one at a time. */
       function setLegendClass(cluster, klass) {
-        legendHistory.push({ ...(cleanup.legend || {}) });
-        if (legendHistory.length > 30) legendHistory.shift();
         cleanup.legend = { ...(cleanup.legend || {}), [cluster]: klass };
         if (state.terrainImportUpload?.interpretation) {
           state.terrainImportUpload.interpretation.legend = importLegend();
         }
       }
 
-      function undoLegend() {
-        if (!legendHistory.length) return false;
-        cleanup.legend = legendHistory.pop();
+      /* The choices a coastline is read from. Each finished reading
+         records them; Undo steps back to the reading before, whatever
+         changed it -- the reading, the water line, the clean-up, the
+         rivers or a colour's meaning. */
+      const UNDO_FIELDS = Object.freeze(['kind', 'crop_frame', 'invert', 'remove_ink',
+        'despeckle', 'speck_cells', 'sea_level', 'ocean_sensitivity', 'import_rivers',
+        'rivers_chosen', 'legend']);
+
+      function readingSnapshot() {
+        return JSON.stringify(Object.fromEntries(UNDO_FIELDS.map(field => [field, cleanup[field] ?? null])));
+      }
+
+      function recordReading() {
+        const snapshot = readingSnapshot();
+        if (readingHistory.at(-1) === snapshot) return;
+        readingHistory.push(snapshot);
+        if (readingHistory.length > 40) readingHistory.shift();
+      }
+
+      function undoReading() {
+        if (readingHistory.length < 2) return false;
+        readingHistory.pop();
+        const previous = JSON.parse(readingHistory.at(-1));
+        UNDO_FIELDS.forEach(field => {
+          cleanup[field] = field === 'legend' ? { ...(previous.legend || {}) } : previous[field];
+        });
         if (state.terrainImportUpload?.interpretation) {
           state.terrainImportUpload.interpretation.legend = importLegend();
         }
@@ -2543,7 +2568,6 @@
               <summary><strong data-i18n="Legend">Legend</strong><span class="side-note" data-keep-note>${koppen
                 ? `${rows.length} zones · give any zone another cover` : `${rows.length} colours · correct any guess`}</span></summary>
               <div class="import-legend-rows">${legendRows}</div>
-              ${legendHistory.length ? `<button type="button" class="text-btn" data-import-legend-undo data-i18n="Undo last colour change">Undo last colour change</button>` : ''}
               <button type="button" class="text-btn" data-import-legend-reset>Reset to CartoVox's ${koppen ? 'covers' : 'guesses'}</button>
             </details>
           </div>`;
@@ -4284,8 +4308,8 @@
             openColourPick(pickFigure, event);
             return;
           }
-          if (target.closest?.('[data-import-legend-undo]')) {
-            if (undoLegend()) inspectImportSource();
+          if (target.closest?.('[data-import-undo]')) {
+            if (undoReading()) inspectImportSource();
             return;
           }
           if (target.closest?.('[data-import-clear-scatter]')) {
@@ -4300,7 +4324,6 @@
             return;
           }
           if (target.closest?.('[data-import-legend-reset]')) {
-            legendHistory.push({ ...(cleanup.legend || {}) });
             cleanup.legend = {};
             if (state.terrainImportUpload?.interpretation) {
               state.terrainImportUpload.interpretation.legend = [];
