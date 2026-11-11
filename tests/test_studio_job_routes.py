@@ -285,6 +285,30 @@ def test_resimulate_and_erosion_validate_before_launching(tmp_path):
     assert run.call_args.args[1].updated_config["erosion_strength"] == 2.0
 
 
+def test_an_erosion_change_is_named_from_the_world_and_priced_before_it_runs(tmp_path):
+    """The Erosion Lab's apply reads from the world's own settings: a world
+    built with three rounds is not rebuilt with the catalogue's two, and the
+    preview names the change and prices it without launching anything."""
+    world = _world(tmp_path)
+    config = json.loads((world / "world_config.json").read_text(encoding="utf-8"))
+    config["erosion_passes"] = 3
+    (world / "world_config.json").write_text(json.dumps(config), encoding="utf-8")
+    path = f"/api/worlds/{WORLD_ID}/erosion-lab/accept"
+    preview, launcher = _dispatch(tmp_path, path, {"settings": {"fluvial": 2.0}, "preview": True})
+    assert preview.status == 200 and launcher.launches == []
+    assert preview.body["current"]["passes"] == 3
+    assert preview.body["label"] == "Erosion: river incision x1 → x2"
+    assert preview.body["unchanged"] is False
+    assert preview.body["estimate"]["text"]
+    same, _ = _dispatch(tmp_path, path, {"settings": {"passes": 3}, "preview": True})
+    assert same.body["unchanged"] is True
+    response, launcher = _dispatch(tmp_path, path, {"settings": {"fluvial": 2.0}})
+    assert response.status == 200
+    # The untouched rounds keep the world's three.
+    assert response.body["settings"]["erosion_passes"] == 3
+    assert response.body["settings"]["fluvial_erosion_scale"] == 2.0
+
+
 def test_a_climate_change_is_previewed_then_applied_as_a_whole_rebuild(tmp_path):
     """The Climate Lab's apply mirrors the Erosion Lab's accept: validated
     before launch, the saved recipe untouched until the worker runs, and a

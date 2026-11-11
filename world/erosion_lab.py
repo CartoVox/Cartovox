@@ -57,9 +57,9 @@ CONTROLS: Tuple[Dict[str, Any], ...] = (
         "label": "Rounds of erosion",
         "plain": "How many times water is routed over the land and allowed to "
                  "cut it.",
-        "honest_limit": "A round is not a length of time. Two rounds is not "
-                        "twice as old a landscape; it is one more increment of "
-                        "the same arithmetic.",
+        "honest_limit": "A round is not a length of time: two rounds is not "
+                        "a landscape twice as old, only one more pass of the "
+                        "same cutting.",
         "min": 0, "max": MAX_PASSES, "step": 1, "default": 2,
     },
     {
@@ -67,9 +67,9 @@ CONTROLS: Tuple[Dict[str, Any], ...] = (
         "label": "River incision",
         "plain": "How hard rivers cut down. Raise it for deep gorges and "
                  "sharp divides.",
-        "honest_limit": "Cut is proportional to catchment and gradient, and "
-                        "capped at 260 m in one round so a single pass cannot "
-                        "punch through a mountain.",
+        "honest_limit": "The cut grows with the river's catchment and slope, "
+                        "and is capped at 260 m a round so one pass cannot "
+                        "cut through a mountain.",
         "min": 0.0, "max": 4.0, "step": 0.05, "default": 1.0,
     },
     {
@@ -77,9 +77,8 @@ CONTROLS: Tuple[Dict[str, Any], ...] = (
         "label": "Slope creep",
         "plain": "How readily steep faces slump into the valleys below them. "
                  "Raise it for rounded hills, lower it for cliffs.",
-        "honest_limit": "Smoothing, weighted by gradient. It moves material "
-                        "between neighbouring cells and does not carry it "
-                        "any further.",
+        "honest_limit": "It smooths slopes by moving rock to the neighbouring "
+                        "ground only, and carries it no further.",
         "min": 0.0, "max": 4.0, "step": 0.05, "default": 1.0,
     },
     {
@@ -87,10 +86,9 @@ CONTROLS: Tuple[Dict[str, Any], ...] = (
         "label": "Glacial scour",
         "plain": "How much the cold phases carved. Raise it for U-valleys, "
                  "fjords and till plains.",
-        "honest_limit": "Applied by the glaciation stage, not by these rounds, "
-                        "so this preview cannot show it — the number here is "
-                        "carried to the re-simulation and read back from the "
-                        "finished world.",
+        "honest_limit": "The ice ages carve in a stage of their own, not in "
+                        "these rounds, so this preview cannot show it; the "
+                        "value is used when you apply and rebuild.",
         "min": 0.0, "max": 3.0, "step": 0.05, "default": 1.0,
         "preview": False,
     },
@@ -99,10 +97,8 @@ CONTROLS: Tuple[Dict[str, Any], ...] = (
         "label": "Landscape age",
         "plain": "How mature the river channels look: older networks wander "
                  "more and braid less.",
-        "honest_limit": "This changes channel *character* only. It does not "
-                        "deepen a valley or remove a metre of rock, and a "
-                        "label that implied otherwise would be the single "
-                        "most misleading control on this bench.",
+        "honest_limit": "This changes how the river channels look, and only "
+                        "that: it does not deepen a valley or remove any rock.",
         "min": 0.0, "max": 500.0, "step": 1.0, "default": 18.0,
         "preview": False,
     },
@@ -494,14 +490,14 @@ def approximation(settings: Mapping[str, Any]) -> Dict[str, Any]:
 
 OVERLAYS: Tuple[Dict[str, Any], ...] = (
     {"id": "incision", "label": "River incision",
-     "note": "Metres cut down by stream power."},
+     "note": "Metres cut down by rivers."},
     {"id": "hillslope", "label": "Slope creep",
-     "note": "Metres moved by diffusion, either way."},
+     "note": "Metres moved downhill by slope creep, either way."},
     {"id": "deposition", "label": "Floodplain build-up",
-     "note": "Metres added where a large river lost its gradient."},
+     "note": "Metres laid down where a large river slowed on flat ground."},
     {"id": "glacial", "label": "Glacial scour",
-     "note": "Metres cut by the cold phases. Read from the finished world, "
-             "not from this bench."},
+     "note": "Metres cut by ice in the cold phases, read from the finished "
+             "world rather than this preview."},
 )
 
 OVERLAY_IDS = tuple(entry["id"] for entry in OVERLAYS)
@@ -594,17 +590,46 @@ def overlay_scale(overlay: Mapping[str, Any]) -> Dict[str, Any]:
 # Accepting the result
 # ---------------------------------------------------------------------------
 
-def revision_label(settings: Mapping[str, Any]) -> str:
-    """A name that says what was changed, not merely that something was."""
+def world_settings(world_dir: str) -> Dict[str, float]:
+    """This world's own value of every control, so the bench starts from
+    the world as built and an untouched Apply changes nothing. A tester's
+    world built with three rounds opened at the catalogue's two, and an
+    Apply rebuilt it with two."""
+    from .upsample import load_saved_config
+
+    cfg, _saved = load_saved_config(world_dir)
+    return clean_settings({control["id"]: getattr(cfg, control["field"], control["default"])
+                           for control in CONTROLS})
+
+
+def _shown(control: Mapping[str, Any], value: float) -> str:
+    if control["id"] == "age":
+        return f"{value:g} Myr"
+    return f"{int(value)}" if control["step"] == 1 else f"x{value:g}"
+
+
+def revision_label(settings: Mapping[str, Any],
+                   current: Optional[Mapping[str, Any]] = None) -> str:
+    """A name that says what was changed, not merely that something was.
+
+    With ``current`` (the world's own settings) each change reads from the
+    world's value to the new one; without it, from the catalogue default.
+    """
     cleaned = clean_settings(settings)
+    base = clean_settings(current) if current is not None else None
     parts = []
     for control in CONTROLS:
         value = cleaned[control["id"]]
-        if value != control["default"]:
-            if control["step"] == 1:
-                parts.append(f"{control['label'].lower()} {int(value)}")
-            else:
-                parts.append(f"{control['label'].lower()} x{value:g}")
+        was = base[control["id"]] if base is not None else control["default"]
+        if value == was:
+            continue
+        if base is not None:
+            parts.append(f"{control['label'].lower()} {_shown(control, was)} → "
+                         f"{_shown(control, value)}")
+        elif control["step"] == 1:
+            parts.append(f"{control['label'].lower()} {int(value)}")
+        else:
+            parts.append(f"{control['label'].lower()} x{value:g}")
     if not parts:
         return "Erosion re-run at the world's own settings"
     return "Erosion: " + ", ".join(parts)
@@ -618,6 +643,6 @@ def catalog() -> Dict[str, Any]:
         "divisors": list(PREVIEW_DIVISORS),
         "default_divisor": DEFAULT_DIVISOR,
         "note": ("Nothing here changes the world until you accept it. A "
-                 "preview runs the same erosion kernel the simulation uses, "
-                 "on a coarser copy of the saved terrain."),
+                 "preview runs the same erosion the simulation uses, on a "
+                 "coarser copy of the saved ground."),
     }

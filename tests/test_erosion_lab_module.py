@@ -133,7 +133,7 @@ def test_catalog_defaults_preview_and_accept_keep_the_server_contract():
         ["/api/worlds/world%201/erosion-lab/accept", "POST",
          {"settings": {"passes": 2}}],
     ]
-    assert result["status"].startswith("Re-simulating: Erosion settings changed.")
+    assert result["status"].startswith("Rebuilding: Erosion settings changed.")
     assert "climate, rivers, biomes, settlements, names" in result["status"]
     assert result["cleared"] == [1200]
     assert result["settings"] == {"passes": 2}
@@ -145,7 +145,7 @@ def test_catalog_defaults_preview_and_accept_keep_the_server_contract():
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_overlay_url_uses_current_settings_and_clear_restores_the_map():
     result = _run("""
-      const buttons = [{textContent:'River incision',
+      const buttons = [{textContent:'River incision', dataset:{erosionOverlay:'incision'},
         classList:{values:[],toggle(name,on){this.values.push([name,on]);},remove(){}}}];
       const layer = {src:'', className:'', alt:'',
         classList:{hidden:true,add(){this.hidden=true;},remove(){this.hidden=false;}}};
@@ -198,3 +198,58 @@ def test_app_commands_use_injected_controllers():
         ('acceptErosion', 'accept', []),
         ('pollErosionJob', 'poll', []),
     ])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_sliders_start_from_the_world_and_apply_asks_then_hands_over_the_build():
+    result = _run("""
+      const calls = [], asked = [], started = [];
+      const element = id => ({id, type:'', value:'', textContent:'', innerHTML:'',
+        disabled:false, title:'', dataset:{}, children:[], options:[], style:{},
+        classList:{contains(){return true;}, add(){}, remove(){}, toggle(){}},
+        setAttribute(){}, removeEventListener(){},
+        addEventListener(type, handler){this.handlers ??= {}; this.handlers[type] = handler;},
+        append(...nodes){this.children.push(...nodes);},
+        appendChild(node){this.children.push(node); return node;},
+        closest(){return null;}});
+      const ids = ['btn-erosion-lab', 'erosion-lab-panel', 'erosion-controls',
+        'erosion-status', 'btn-erosion-accept', 'erosion-note', 'erosion-divisor'];
+      const controls = Object.fromEntries(ids.map(id => [id, element(id)]));
+      let panelHidden = true;
+      controls['erosion-lab-panel'].classList = {contains(){return panelHidden;},
+        toggle(_name, on){panelHidden = on;}, add(){}, remove(){}};
+      const document = {getElementById:id => controls[id] || null,
+        querySelector(){return null;}, querySelectorAll(){return [];},
+        createElement:tag => element(tag)};
+      const controller = erosionLab.create({document,
+        state:{activeWorldId:'w1'}, escapeHtml:String,
+        async requestConfirmation(options){asked.push(options); return true;},
+        startJob(worldId, options){started.push([worldId, options.kind]); return true;},
+        async fetch(url, options={}) {
+          calls.push([url, options.body ? JSON.parse(options.body) : null]);
+          if (url === '/api/erosion-lab') return {ok:true, async json(){return {
+            default_divisor:4, divisors:[4], note:'', overlays:[],
+            controls:[{id:'passes',label:'Rounds',min:0,max:8,step:1,default:2,plain:'',preview:true}]};}};
+          if (url.endsWith('/settings')) return {ok:true, async json(){return {settings:{passes:3}};}};
+          return {ok:true, async json(){return {label:'Erosion: rounds of erosion 3 → 5',
+            estimate:{text:'About a minute.'}};}};
+        }});
+      controller.init();
+      return controls['btn-erosion-lab'].handlers.click().then(() => {
+        const slider = controls['erosion-controls'].children[0].children[1];
+        const atWorld = {value:slider.value, disabled:controls['btn-erosion-accept'].disabled};
+        slider.value = '5';
+        controls['erosion-controls'].handlers.input({target:{closest:() => slider}});
+        const moved = controls['btn-erosion-accept'].disabled;
+        return controller.accept().then(() => ({atWorld, moved, calls, asked:asked.length,
+          description:asked[0]?.description, started,
+          status:controls['erosion-status'].textContent}));
+      });
+    """)
+    assert result["atWorld"] == {"value": "3", "disabled": True}
+    assert result["moved"] is False
+    accepts = [body for url, body in result["calls"] if url.endswith("/accept")]
+    assert accepts == [{"settings": {"passes": 5}, "preview": True}, {"settings": {"passes": 5}}]
+    assert result["asked"] == 1 and "About a minute." in result["description"]
+    assert result["started"] == [["w1", "erosion"]]
+    assert result["status"].startswith("Rebuilding: Erosion: rounds of erosion 3 → 5.")

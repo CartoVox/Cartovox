@@ -46,6 +46,9 @@
           URLSearchParams: window.URLSearchParams,
           setInterval: (...args) => window.setInterval(...args),
           clearInterval: timer => window.clearInterval(timer),
+          requestConfirmation: actions.requestConfirmation,
+          // An applied setting is a whole rebuild, followed in the build window.
+          startJob: (worldId, options) => services.generationRunnerDomain.attach(worldId, options),
         });
       }
 

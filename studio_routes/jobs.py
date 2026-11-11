@@ -1613,8 +1613,13 @@ def post_erosion_accept(world_id: str, world_dir: str, body: Body,
                         context: Context) -> JsonResponse:
     # Accepting is the only destructive step, and it is the ordinary
     # re-simulation path: the settings are merged into the world's own config
-    # and the whole cascade runs again, exactly as a sculpt does.
-    from world.erosion_lab import overrides_for, revision_label
+    # and the whole cascade runs again, exactly as a sculpt does. ``preview``
+    # names the change and prices the rebuild, for the confirmation before
+    # it starts, without running anything (the Climate Lab's apply).
+    from world.build_estimate import quote
+    from world.build_history import load as load_build_history
+    from world.build_stamp import world_generator_notice
+    from world.erosion_lab import overrides_for, revision_label, world_settings
 
     settings = body.get("settings") or {}
     if not isinstance(settings, dict):
@@ -1632,9 +1637,24 @@ def post_erosion_accept(world_id: str, world_dir: str, body: Body,
                       "rebuilding a different world."),
             "reason": "no_seed",
         }, 409)
+    current = world_settings(world_dir)
+    # A control the request leaves out keeps the world's own value.
+    settings = {**current, **settings}
+    label = revision_label(settings, current)
+    if body.get("preview"):
+        atlas = (os.path.isdir(os.path.join(world_dir, "plates"))
+                 or os.path.exists(os.path.join(world_dir, "16_atlas_world.png")))
+        try:
+            estimate = sidecars(quote("rebuild", width=int(saved.get("width") or 0),
+                                      height=int(saved.get("height") or 0), atlas=atlas,
+                                      history=load_build_history()))
+        except (TypeError, ValueError):
+            estimate = None
+        return JsonResponse({"label": label, "current": current, "estimate": estimate,
+                             "unchanged": label == revision_label(current, current),
+                             "generator": world_generator_notice(world_dir)})
     manifest = load_manifest(world_dir) or {}
     preset = manifest.get("preset") or body.get("preset") or "balanced"
-    label = revision_label(settings)
     updated = dict(saved)
     updated.update(overrides_for(settings))
     refused = _held_world_refusal(world_dir)

@@ -11,6 +11,9 @@
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const trackWork = (task, options) => Helpers.trackWork(task, options);
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -24,9 +27,18 @@
         || (typeof URLSearchParams !== 'undefined' ? URLSearchParams : null);
       const startInterval = context.setInterval || setInterval;
       const stopInterval = context.clearInterval || clearInterval;
+      const requestConfirmation = context.requestConfirmation || null;
+      // Adopts the started rebuild into the build window and the dock
+      // (generation-runner.js attach), as the Climate and Coast Labs do.
+      const startJob = context.startJob || null;
+      // ``current`` is the world's own value of every control
+      // (world/erosion_lab.world_settings), for ``currentWorld``; the
+      // sliders start from it, so an untouched Apply changes nothing.
       const erosion = {
         catalog: null,
         settings: null,
+        current: null,
+        currentWorld: null,
         divisor: 4,
         overlay: null,
         polling: null,
@@ -66,7 +78,7 @@
         loadPromise = (async () => {
           const response = await request('/api/erosion-lab');
           const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'the Erosion Lab could not load');
+          if (!response.ok) throw new Error(data.error || t('the Erosion Lab could not load'));
           erosion.catalog = data;
           erosion.divisor = data.default_divisor;
           if (!erosion.settings) {
@@ -84,6 +96,41 @@
         }
       }
 
+      /* The world's own settings, read once per world: the sliders start
+         there and a value beside each says when a slider has moved away. */
+      async function loadWorldSettings(worldId = state.activeWorldId) {
+        if (!worldId || erosion.currentWorld === worldId) return erosion.current;
+        const response = await request(
+          `/api/worlds/${encodeURIComponent(worldId)}/erosion-lab/settings`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || t('this world’s erosion settings could not be read'));
+        if (worldId !== state.activeWorldId) return null;
+        erosion.current = data.settings || null;
+        erosion.currentWorld = worldId;
+        if (erosion.current) erosion.settings = { ...erosion.current };
+        erosion.preview = null;
+        return erosion.current;
+      }
+
+      /* True when every slider sits at the world's own value. */
+      function atWorldSettings() {
+        const current = erosion.current;
+        if (!current || !erosion.settings) return false;
+        return Object.keys(current).every(id => Number(erosion.settings[id]) === Number(current[id]));
+      }
+
+      function syncAccept() {
+        const button = doc.getElementById?.('btn-erosion-accept');
+        if (!button) return;
+        const same = atWorldSettings();
+        button.disabled = same;
+        if (button.dataset) {
+          button.dataset.tip = same
+            ? t('Move a slider first: these are this world’s own erosion settings.')
+            : t('Rebuild this world with these erosion settings; the world as it is now stays as a restore point');
+        }
+      }
+
       function renderControls() {
         const host = doc.getElementById?.('erosion-controls');
         const catalog = erosion.catalog;
@@ -96,7 +143,7 @@
 
           const head = doc.createElement('label');
           head.className = 'erosion-control-head';
-          head.textContent = control.label;
+          head.textContent = t(control.label);
           const value = doc.createElement('output');
           value.className = 'erosion-value';
           value.dataset.erosionValue = control.id;
@@ -119,14 +166,14 @@
           // badge's tip (cut pass, 2026-10-02).
           const plain = doc.createElement('p');
           plain.className = 'side-note';
-          plain.textContent = control.plain;
+          plain.textContent = t(control.plain);
 
           block.append(head, slider, plain);
           if (control.preview === false) {
             const badge = doc.createElement('span');
             badge.className = 'erosion-badge';
-            badge.textContent = 'not in this preview';
-            badge.dataset.tip = control.honest_limit || '';
+            badge.textContent = t('not in this preview');
+            badge.dataset.tip = t(control.honest_limit || '');
             block.appendChild(badge);
           }
           host.appendChild(block);
@@ -137,14 +184,15 @@
           catalog.divisors.forEach((number) => {
             const option = doc.createElement('option');
             option.value = String(number);
-            option.textContent = number === 2 ? 'Finer (slower)'
-              : number === 4 ? 'Balanced' : 'Coarser (fastest)';
+            option.textContent = t(number === 2 ? 'Finer (slower)'
+              : number === 4 ? 'Balanced' : 'Coarser (fastest)');
             divisor.appendChild(option);
           });
           divisor.value = String(erosion.divisor);
         }
         const note = doc.getElementById?.('erosion-note');
-        if (note) note.textContent = catalog.note;
+        if (note) note.textContent = t(catalog.note);
+        syncAccept();
       }
 
       function showControlValue(slider, output = null) {
@@ -153,12 +201,13 @@
           `[data-erosion-value="${id}"]`);
         if (!id || !value) return;
         const step = Number(slider.dataset.erosionStep);
-        value.textContent = step === 1
-          ? String(Math.round(Number(slider.value)))
-          : `×${Number(slider.value).toFixed(2)}`;
-        if (id === 'age') {
-          value.textContent = `${Math.round(Number(slider.value))} Myr`;
-        }
+        const shown = number => (id === 'age' ? `${Math.round(number)} Myr`
+          : step === 1 ? String(Math.round(number)) : `×${number.toFixed(2)}`);
+        const own = erosion.current?.[id];
+        // A slider moved off the world's own value says what it was.
+        value.textContent = typeof own === 'number' && own !== Number(slider.value)
+          ? t('{value} (world: {own})', { value: shown(Number(slider.value)), own: shown(own) })
+          : shown(Number(slider.value));
       }
 
       function handleControlInput(event) {
@@ -167,6 +216,7 @@
         const id = slider.dataset.erosionControl;
         erosion.settings[id] = Number(slider.value);
         showControlValue(slider);
+        syncAccept();
       }
 
       function figure(label, before, after, unit, invert, displayKind = null) {
@@ -197,7 +247,8 @@
         const version = ++previewVersion;
         button.disabled = true;
         const previous = button.textContent;
-        button.textContent = 'Running…';
+        button.textContent = t('Eroding…');
+        status.textContent = t('Running the rounds on a coarser copy of this world…');
         try {
           const response = await request(
             `/api/worlds/${encodeURIComponent(worldId)}/erosion-lab/preview`,
@@ -205,10 +256,10 @@
               body: JSON.stringify({ settings: erosion.settings,
                                      divisor: erosion.divisor }) });
           const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'the bench could not run');
+          if (!response.ok) throw new Error(data.error || t('the preview could not run'));
           if (!currentWorld(version, previewVersion, worldId)) return;
           renderPreview(data);
-          status.textContent = 'Nothing has been changed. This is a preview.';
+          status.textContent = t('Nothing has been changed. This is a preview.');
         } catch (error) {
           if (currentWorld(version, previewVersion, worldId)) {
             status.textContent = error.message;
@@ -231,11 +282,11 @@
         if (compare) {
           compare.innerHTML = '';
           compare.append(
-            figure('Mean land height', data.before.mean_elevation_m,
+            figure(t('Mean land height'), data.before.mean_elevation_m,
               data.after.mean_elevation_m, '', false, 'length-m'),
-            figure('Local relief', data.before.local_relief_m,
+            figure(t('Local relief'), data.before.local_relief_m,
               data.after.local_relief_m, '', false, 'length-m'),
-            figure('Land carrying a channel',
+            figure(t('Land carrying a channel'),
               +(data.before.channel_share * 100).toFixed(2),
               +(data.after.channel_share * 100).toFixed(2), '%', true));
         }
@@ -248,8 +299,9 @@
           Object.entries(data.moved).forEach(([key, term]) => {
             const row = doc.createElement('div');
             row.className = 'erosion-figure';
-            row.innerHTML = `<span>${escapeHtml(labels[key] || key)}</span>`
-              + `<span>${escapeHtml(displayUnit('length-m', term.mean_m, 2))} average · ${escapeHtml(displayUnit('length-m', term.max_m, 2))} at most</span>`;
+            row.innerHTML = `<span>${escapeHtml(t(labels[key] || key))}</span>`
+              + `<span>${escapeHtml(t('{mean} average · {most} at most', {
+                mean: displayUnit('length-m', term.mean_m, 2), most: displayUnit('length-m', term.max_m, 2) }))}</span>`;
             moved.appendChild(row);
           });
         }
@@ -288,15 +340,15 @@
           const button = doc.createElement('button');
           button.type = 'button';
           button.className = 'erosion-overlay-btn';
-          button.textContent = overlay.label;
-          button.title = overlay.note;
+          button.textContent = t(overlay.label);
+          button.title = t(overlay.note);
           button.dataset.erosionOverlay = overlay.id;
           host.appendChild(button);
         });
         const off = doc.createElement('button');
         off.type = 'button';
         off.className = 'erosion-overlay-btn';
-        off.textContent = 'None';
+        off.textContent = t('None');
         off.dataset.erosionOverlay = '';
         host.appendChild(off);
       }
@@ -327,7 +379,7 @@
             if (!erosion.overlay || overlayWorld !== state.activeWorldId) return;
             layer.classList.add('hidden');
             const status = doc.getElementById?.('erosion-status');
-            if (status) status.textContent = 'This overlay could not load. Choose it again to retry.';
+            if (status) status.textContent = t('This overlay could not load. Choose it again to retry.');
           });
         }
         return layer;
@@ -369,10 +421,10 @@
         if (maps) maps.setToolLayer?.('erosion', { picture: { url, opacity: 1 } });
         else layer.src = url;
         doc.querySelectorAll?.('.erosion-overlay-btn').forEach((button) => {
-          button.classList.toggle('active', button.textContent === overlay.label);
+          button.classList.toggle('active', button.dataset?.erosionOverlay === overlay.id);
         });
         const scale = doc.getElementById?.('erosion-overlay-scale');
-        if (scale) scale.textContent = overlay.note;
+        if (scale) scale.textContent = t(overlay.note);
       }
 
       function fitOverlay() {
@@ -395,30 +447,71 @@
         doc.getElementById?.('erosion-overlay-img')?.classList.add('hidden');
       }
 
+      /* Rebuild the world with these settings, as the Climate and Coast
+         Labs' apply does: name the change and say how long it takes, ask,
+         then hand the job to the build window. */
       async function accept() {
         const status = doc.getElementById?.('erosion-status');
+        const button = doc.getElementById?.('btn-erosion-accept');
         const worldId = state.activeWorldId;
         if (!worldId || !status) return;
         const version = ++acceptVersion;
-        status.textContent = 'Starting the re-simulation…';
+        const settings = { ...(erosion.settings || {}) };
+        const post = body => request(
+          `/api/worlds/${encodeURIComponent(worldId)}/erosion-lab/accept`,
+          { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body) });
+        status.textContent = '';
         try {
+          if (requestConfirmation) {
+            const { response, data } = await trackWork(async () => {
+              const answer = await post({ settings, preview: true });
+              return { response: answer, data: await answer.json() };
+            }, { control: button, working: t('Checking…'), notice: false });
+            if (!response.ok) throw new Error(data.error || t('the rebuild could not be planned'));
+            if (!currentWorld(version, acceptVersion, worldId)) return;
+            const description = [
+              `${data.label}.`,
+              t('The whole world is simulated again with these erosion settings: its terrain, then its climate, rivers, biomes, settlements and names. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
+              globalThis.AtlasInterfaceLanguage?.say?.(data.estimate?.i18n?.text, data.estimate?.text || '')
+                ?? (data.estimate?.text || ''),
+              data.generator?.title ? `${data.generator.title}. ${data.generator.detail || ''}` : '',
+            ].filter(Boolean).join(' ');
+            if (!await requestConfirmation({
+              eyebrow: t('Erosion Lab'),
+              title: t('Apply these erosion settings and rebuild the world?'),
+              description,
+              confirmLabel: t('Apply and rebuild'),
+            })) return;
+            if (!currentWorld(version, acceptVersion, worldId)) return;
+          }
+          status.textContent = t('Starting the rebuild…');
           const { response, data } = await trackWork(async () => {
-            const answer = await request(
-              `/api/worlds/${encodeURIComponent(worldId)}/erosion-lab/accept`,
-              { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ settings: erosion.settings }) });
+            const answer = await post({ settings });
             return { response: answer, data: await answer.json() };
-          }, { control: doc.getElementById?.('btn-erosion-accept'), working: 'Starting…',
-            notice: { title: 'Still starting the re-simulation',
-              detail: 'The erosion settings are being handed to the world. Progress shows below once it runs.' } });
+          }, { control: button, working: t('Starting…'),
+            notice: { title: t('Still starting the rebuild'),
+              detail: t('The erosion settings are being handed to the world. Progress shows in the build window once it runs.') } });
           if (!response.ok) {
-            throw new Error(data.error || 'the re-simulation could not start');
+            throw new Error(data.error || t('the rebuild could not start'));
           }
           if (!currentWorld(version, acceptVersion, worldId)) return;
-          status.textContent = `Re-simulating: ${data.label}. `
-            + 'Everything downstream — climate, rivers, biomes, settlements, names — '
-            + 'is rebuilt from the new terrain.';
-          pollJob(worldId);
+          // The rebuilt world's own settings are these: the next open reads
+          // them afresh.
+          erosion.currentWorld = null;
+          status.textContent = t('Rebuilding: {label}. Everything downstream — climate, rivers, biomes, settlements, names — is rebuilt from the new terrain.', { label: data.label });
+          if (startJob) {
+            startJob(worldId, { kind: 'erosion', startText: data.label,
+              subtitle: t('Erosion Lab · whole rebuild'),
+              doneText: t('{label}. A restore point is in this world’s history.', { label: data.label }),
+              onFailure: failed => {
+                if (currentWorld(version, acceptVersion, worldId)) {
+                  status.textContent = failed?.error || t('The rebuild failed. Check the build window for details.');
+                }
+              } });
+          } else {
+            pollJob(worldId);
+          }
         } catch (error) {
           if (currentWorld(version, acceptVersion, worldId)) {
             status.textContent = error.message;
@@ -456,8 +549,8 @@
             }
             stopPolling();
             status.textContent = job.status === 'completed'
-              ? `${job.current_step}. A restore point is in this world's history.`
-              : (job.error || 'The re-simulation did not finish.');
+              ? t('{label}. A restore point is in this world’s history.', { label: job.current_step })
+              : (job.error || t('The rebuild did not finish.'));
           } catch (error) {
             if (!currentWorld(version, pollVersion, worldId)) return;
             stopPolling();
@@ -499,9 +592,10 @@
           // The panel opens empty on its first visit; say so until the
           // controls arrive, and leave the note blank afterwards as before.
           const firstOpen = !erosion.catalog && note && !note.textContent;
-          if (firstOpen) note.textContent = 'Loading the Erosion Lab…';
+          if (firstOpen) note.textContent = t('Loading the Erosion Lab…');
           try {
-            await trackWork(() => loadCatalog(), { region: note, notice: false });
+            await trackWork(() => Promise.all([loadCatalog(), loadWorldSettings()]),
+              { region: note, notice: false });
             if (!initialized) return;
             if (firstOpen) note.textContent = '';
             renderControls();

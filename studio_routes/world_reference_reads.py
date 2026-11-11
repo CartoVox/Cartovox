@@ -846,6 +846,17 @@ def _coast_lab_view(query: Query) -> dict:
             "settings": settings, "divisor": query_value(query, "divisor")}
 
 
+def get_erosion_settings(_world_id: str, world_dir: str, _query: Query,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    """This world's own erosion settings, where the Erosion Lab's sliders
+    start (world/erosion_lab.py world_settings)."""
+    from world.erosion_lab import world_settings
+    try:
+        return JsonResponse({"settings": world_settings(world_dir)})
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_coast_lab(_world_id: str, world_dir: str, _query: Query,
                   _params: Mapping[str, str]) -> JsonResponse:
     """What the sea did to this world's coasts, from what it saved."""
