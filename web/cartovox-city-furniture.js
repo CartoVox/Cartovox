@@ -234,6 +234,7 @@ export function furnitureBoxes(ops){
   if(x0<=x1&&y0<=y1)boxes.push([x0,y0,x1,y1]);
  };
  for(const op of ops){
+  if(op.frame)continue;
   for(const ring of op.source?.rings||[])add(ring);
   const segments=op.source?.segments;
   if(segments)for(let k=0;k+3<segments.length;k+=4)add([[segments[k],segments[k+1]],[segments[k+2],segments[k+3]]]);
@@ -252,13 +253,54 @@ export function furnitureBoxes(ops){
 }
 
 /**
+ * The frame an old map is drawn in: the paper margin, a heavy outer rule and a light
+ * inner one, and in each corner a bracket ending in curls, a fan of two quarter arcs and
+ * a lozenge on the diagonal (the World map sheets' 'corners' border, world/map_furniture.py,
+ * drawn the same way in page pixels). Its operations are marked `frame`: a name may sit
+ * anywhere inside it, so furnitureBoxes leaves them out.
+ */
+export function mapBorder({width,height,style,unit=1}){
+ const L=LAYERS.labels,band=12*unit,weight=Math.max(.8,unit*1.05),ink=style.ink,ops=[];
+ const m=band*.7,a0=m,b0=m,a1=width-m,b1=height-m;
+ ops.push({layer:L,kind:'polygons',fill:style.paper,frame:true,source:{rings:[rect(0,0,width,m),rect(0,height-m,width,m),rect(0,0,m,height),rect(width-m,0,m,height)]}});
+ const frame=(off,w)=>({layer:L,kind:'polygons',stroke:ink,width:w,frame:true,source:{rings:[rect(a0+off,b0+off,a1-a0-2*off,b1-b0-2*off)]}});
+ ops.push(frame(0,weight*2.2),frame(band*.5,weight*.7));
+ const lines=[],curls=[],lozenges=[],dots=[],reach=band*4,g=band*.45;
+ for(const [cx,cy,sx,sy] of [[a0,b0,1,1],[a1,b0,-1,1],[a0,b1,1,-1],[a1,b1,-1,-1]]){
+  const ix=cx+sx*band*.5,iy=cy+sy*band*.5,at=(dx,dy)=>[ix+sx*dx,iy+sy*dy];
+  // A bracket inside the corner, ending in small curls.
+  lines.push([at(reach,g),at(g,g),at(g,reach)]);
+  curls.push(...at(reach+band*.22,g),band*.22,...at(g,reach+band*.22),band*.22);
+  // A fan of quarter arcs about the corner, and a lozenge on its diagonal.
+  for(const r of [band*2.1,band*2.5]){
+   const arc=[];
+   for(let k=0;k<=16;k++){const t=k/16*Math.PI/2;arc.push([ix+sx*r*Math.cos(t),iy+sy*r*Math.sin(t)]);}
+   lines.push(arc);
+  }
+  const d=band*.32,[mx,my]=at(band*1.05,band*1.05);
+  lozenges.push([[mx,my-d],[mx+d,my],[mx,my+d],[mx-d,my]]);
+  dots.push(...at(band*2.25,band*2.25),band*.14);
+ }
+ ops.push({layer:L,kind:'lines',stroke:ink,width:weight*1.2,cap:'round',frame:true,source:{rings:lines}});
+ ops.push({layer:L,kind:'circles',stroke:ink,width:weight*.8,frame:true,source:{points:Float32Array.from(curls)}});
+ ops.push({layer:L,kind:'polygons',fill:ink,frame:true,source:{rings:lozenges}});
+ ops.push({layer:L,kind:'circles',fill:ink,frame:true,source:{points:Float32Array.from(dots)}});
+ return {ops,inset:m+band*.5};
+}
+
+/**
  * All the furniture for a page of `width` × `height` pixels showing the map at `mpp`.
- * spec: {show: {title, legend, scale, compass, places}, title, subtitle, legend: [{key, label}],
+ * spec: {show: {title, legend, scale, compass, places, border}, title, subtitle, legend: [{key, label}],
  * legendHeading, places: [{n, name, px, py}] (page units), placesHeading, units, northRad,
  * north, unit}.
  */
 export function furnitureOps(spec,styleId,width,height,mpp){
- const style=styleFor(styleId),family=style.type.family,unit=spec.unit||1,m=18*unit,ops=[],show=spec.show||{};
+ const style=styleFor(styleId),family=style.type.family,unit=spec.unit||1,ops=[],show=spec.show||{};
+ // A style drawn in a frame (the old map) has it round every page and view, and the
+ // rest of the furniture stands inside it.
+ const framed=style.border&&show.border!==false?mapBorder({width,height,style,unit}):null;
+ if(framed)ops.push(...framed.ops);
+ const m=18*unit+(framed?framed.inset:0);
  let below=m;
  if(show.title&&spec.title){
   // Below whatever stands in the top corner (`clear`: the view's tool strip) when the

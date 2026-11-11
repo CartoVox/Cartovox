@@ -66,7 +66,8 @@ function furnitureAvoid(ops,area,mpp){
 
 /* Furniture laid out for a page of width × height units at `mpp` metres a unit. */
 async function furnitureFor(view,area,width,height,mpp,show,unit){
- if(!Object.values(show).some(Boolean))return [];
+ // A style drawn in a frame (the old map) keeps it on every page, with or without the rest.
+ if(!Object.values(show).some(Boolean)&&!styleFor(view.style).border)return [];
  if(show.legend)view.legendKeys=await legendKeys(view,area,mpp);
  // The numbered places of the area exported, on the page's own scale.
  let places=[],inset=null;

@@ -359,7 +359,7 @@ export class CityView extends EventTarget{
   // The strip of tools sits in the top right; the compass stays clear of it.
   const bar=this.toolbar,clear=bar&&bar.offsetWidth?{x:bar.offsetLeft*dpr,bottom:(bar.offsetTop+bar.offsetHeight)*dpr}:null;
   const ops=furnitureOps({...this.furnitureSpec({unit:dpr,show:{...f,compass:false}}),clear},this.style,W,H,this.mpp/dpr);
-  if(f.compass)ops.push(...furnitureOps({...this.furnitureSpec({unit:dpr}),show:{compass:true}},this.style,W,H+0,this.mpp/dpr).map(op=>shiftOp(op,0,(this.toolbar?.offsetHeight||0)*dpr)));
+  if(f.compass)ops.push(...furnitureOps({...this.furnitureSpec({unit:dpr}),show:{compass:true,border:false}},this.style,W,H+0,this.mpp/dpr).map(op=>shiftOp(op,0,(this.toolbar?.offsetHeight||0)*dpr)));
   // The tools strip is furniture too: no name runs under it.
   const boxes=furnitureBoxes(ops);
   if(clear)boxes.push([clear.x,0,W,clear.bottom]);

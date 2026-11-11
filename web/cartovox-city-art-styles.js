@@ -3,9 +3,9 @@
  * typography. Every sink (the canvas tiles, the SVG and PDF exports) reads the same
  * style, so a print matches the screen.
  *
- * Eight styles are drawn by hand: the Phase 0 plan, the three the app's world maps
+ * Nine styles are drawn by hand: the Phase 0 plan, the three the app's world maps
  * share (adventure, engraved, tabletop), the three new ones of owner decision D5
- * (ink and wash, atlas colour, survey) and the city by night (Delta V16). The rest of Settlement Studio's thirteen
+ * (ink and wash, atlas colour, survey), and the city by night and the old map (Delta V16). The rest of Settlement Studio's thirteen
  * palettes come across through derive(), which builds a whole style from a palette's
  * six colours (paper, land, water, road, roof, ink).
  */
@@ -48,6 +48,9 @@ function materialSet(base){
 const SERIF="Georgia, 'Times New Roman', serif";
 const BOOK="'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif";
 const SANS="'Helvetica Neue', Helvetica, Arial, sans-serif";
+/* A hand-lettered face for the old map: the chancery hands the systems carry (macOS,
+   Windows, Linux), then a book face. */
+const SCRIPT="'Apple Chancery', 'Lucida Calligraphy', 'Segoe Script', 'URW Chancery L', 'Palatino Linotype', Palatino, serif";
 
 function typography(family,ink,halo,{caps=true,italicWater=true,sans=false}={}){
  return {
@@ -83,6 +86,8 @@ function base(id,label,c){
   relief:{shadow:c.reliefShadow||darker(c.ink,.2),light:c.reliefLight||'#fffaf0',strength:c.reliefStrength??1,contour:c.contour||mix(c.ink,'#8a6a3a',.4),contourAlpha:c.contourAlpha??.45,contours:c.contours||'detail'},
   textures:{ground:true,roofs:true,water:'ripples',paper:'grain',hatch:false,...c.textures},
   buildings:c.buildings||'roofs',
+  // A frame drawn round the sheet with the furniture (cartovox-city-furniture.js mapBorder).
+  border:c.border||null,
   // The night style's lit windows and lamps (cartovox-city-art-roofs.js, -paint.js).
   night:c.night?{window:c.night.window||'#ffd27a',glow:c.night.glow||'#ffb84d',lamp:c.night.lamp||'#ffe2a0'}:null,
   type:c.type||typography(SERIF,c.ink,c.paper),
@@ -139,6 +144,16 @@ const HAND={
   materials:{tile:'#c98f73',slate:'#9399a3',thatch:'#cfb784',shingle:'#a98e78',lead:'#9fa6ad',copper:'#8fb7aa',plaster:'#e6d7bd',canvas:'#d8a77f'},
   fields:['#e9e2bd','#e2e0b8','#d8e0b8','#e8dcc0','#d4dfb4'],reliefStrength:.75,contourAlpha:.25,textures:{paper:'none',roofs:false},buildings:'tint',
   type:typography(SERIF,'#3e352e','#f3eee2',{caps:true})}),
+ // An old map: a city drawn in sepia ink and washes on aged paper, its water ruled in
+ // lines, its hills hatched, its names lettered by hand and the sheet framed.
+ 'old-map':base('old-map','Old map',{family:'engraved',paper:'#e9d6a7',land:'#dcc692',countryside:'#e2cd9a',water:'#bcc4ab',waterDeep:'#aab49c',waterLight:'#cfd3bb',waterEdge:'#5a4630',
+  road:'#ecdbb0',roadEdge:'#6a5437',roof:'#a77d55',ink:'#46311c',block:'#d4bd87',mass:'#b38c62',lot:'#dac38f',shadow:'rgba(70,49,28,.24)',
+  bank:'#d8c38d',green:'#cbc38c',tree:'#9e9b63',treeDark:'#4d4728',hedge:'#7c7347',wall:'#a8936a',wallInk:'#3b2915',stone:'#c6ae80',track:'#b39668',boat:'#6e4f31',
+  wards:{...WARDS('#d9c38c','#ecdbb0','#a77d55','#e9d6a7','#46311c','#bcc4ab'),market:'#e6d2a0',green:'#cdc58e',garden:'#cfc68f',temple:'#e2cf9e'},
+  materials:{tile:'#a67a53',slate:'#7d7563',thatch:'#bb9c62',shingle:'#8d6e4c',lead:'#8d8a7b',copper:'#839a7f',plaster:'#d8c293',canvas:'#b79a6c'},
+  fields:['#dccb8f','#d3c588','#c9c288','#dac69a','#c4c085'],reliefShadow:'#46311c',reliefLight:'#f6ead0',reliefStrength:1.1,contour:'#7a5934',contourAlpha:.32,
+  textures:{hatch:true,water:'lines',paper:'fibre'},border:'corners',
+  type:typography(SCRIPT,'#3d2914','#ecdcb2',{caps:false})}),
  // The city by night: dark slate roofs under a moonlit sky, the water black, and every
  // street lit by its lamps and its houses by their windows.
  night:base('night','Night',{family:'night',paper:'#121826',land:'#222a35',countryside:'#1c252c',water:'#0e2034',waterDeep:'#0a1828',waterLight:'#22405a',waterEdge:'#3b5c7a',
@@ -196,7 +211,7 @@ export const STYLES={...HAND};
 for(const [id,colours] of Object.entries(PALETTES))STYLES[id]=derive(id,PALETTE_LABELS[id],colours);
 /** Styles in the order a picker lists them: the hand-drawn seven first. */
 export const STYLE_IDS=Object.keys(STYLES);
-export const FEATURED_STYLES=['plan','adventure','engraved','tabletop','ink-and-wash','atlas-colour','survey','night'];
+export const FEATURED_STYLES=['plan','adventure','engraved','tabletop','ink-and-wash','atlas-colour','survey','night','old-map'];
 export function styleFor(id){return STYLES[id]||STYLES.plan;}
 
 /* ---- the light ---------------------------------------------------------------- */

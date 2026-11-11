@@ -102,3 +102,22 @@ out({night:lit('night'),plan:lit('plan'),far,featured:styles.FEATURED_STYLES.inc
     assert result['night']['panes'] > 50 and result['night']['lamps'] > 5, result
     assert result['plan']['panes'] == 0 and result['plan']['lamps'] == 0
     assert result['featured']
+
+
+def test_the_old_map_is_lettered_by_hand_and_framed_with_a_decorative_border():
+    result = run(LOADED + """
+const furniture=await import('./web/cartovox-city-furniture.js');
+const spec={show:{title:true,scale:true},title:'Testford',subtitle:''};
+const old=furniture.furnitureOps(spec,'old-map',1200,800,2),plain=furniture.furnitureOps(spec,'plan',1200,800,2);
+const titleAt=ops=>Math.min(...ops.filter(o=>o.kind==='text').flatMap(o=>o.items.map(i=>i.y)));
+const unframed=furniture.furnitureOps({...spec,show:{...spec.show,border:false}},'old-map',1200,800,2);
+const boxes=furniture.furnitureBoxes(old);
+out({frames:old.filter(o=>o.frame).length,plainFrames:plain.filter(o=>o.frame).length,unframed:unframed.filter(o=>o.frame).length,
+ whole:boxes.some(b=>b[2]-b[0]>1000),titleOld:titleAt(old),titlePlain:titleAt(plain),
+ family:styles.styleFor('old-map').type.family,featured:styles.FEATURED_STYLES.includes('old-map'),
+ paints:closeOps('old-map').length>0});
+""")
+    assert result['frames'] >= 5 and result['plainFrames'] == 0 and result['unframed'] == 0
+    # The frame is no furniture a name must keep clear of; the title stands inside it.
+    assert not result['whole'] and result['titleOld'] > result['titlePlain']
+    assert 'Chancery' in result['family'] and result['featured'] and result['paints']
