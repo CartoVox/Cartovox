@@ -126,7 +126,7 @@ def test_the_view_lists_each_tongue_its_roots_and_every_name_on_them(world):
     root = tongue["roots"][0]
     assert root["uses"] and all(use["id"].split(":")[0] in (
         "cities", "realms", "rivers", "lakes", "ranges", "deserts", "waters", "oceans",
-        "continents", "powers", "lands", "world") for use in root["uses"])
+        "continents", "powers", "lands", "peaks", "world") for use in root["uses"])
     assert view["rules"]["allowed"] == ["motu"]
 
 
