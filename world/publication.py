@@ -298,8 +298,13 @@ def _validation_failure_message(checks: list[dict]) -> str:
     return message[:2400]
 
 
-def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = True) -> dict:
-    """Validate and seal final outputs before the job can report completion."""
+def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = True,
+           validated=None) -> dict:
+    """Validate and seal final outputs before the job can report completion.
+
+    ``validated``, when given, is a call that returns this world's
+    ``validate_saved_world`` report, begun by a caller once every file it
+    reads was final."""
     from .folder_access import moving
     from .scientific_validation import validate_saved_world
 
@@ -327,7 +332,8 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
                 value = load_json(root / name)
                 if not isinstance(value, dict) or not value:
                     raise ValueError(f"World publication has an empty or invalid {name}")
-        validation = validate_saved_world(root) if numerical else None
+        validation = ((validated() if validated is not None else validate_saved_world(root))
+                      if numerical else None)
         if not numerical:
             from .datum_migration_validation import saved_check
             datum_migration = saved_check(root)

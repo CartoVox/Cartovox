@@ -3646,6 +3646,13 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         print(f"Warning: snapshot failed: {e}")
 
     terrain_kept = getattr(sim, "terrain_kept", None)
+    # Every file the saved world's checks read is final here, and the
+    # checkpoints below are mostly compressing: the checks run beside them
+    # (publication.finish takes their report).
+    checks = None
+    if cfg.save_npz:
+        from .scientific_validation import validate_saved_world
+        checks = _drawn_beside(ctx, validate_saved_world, out_dir)
     # The two checkpoints are written side by side (world/stage_checkpoint.py).
     why_not, ground_not = stage_checkpoint.save_both(ctx, sim, simulation_kept, terrain_kept)
     if simulation_kept is not None:
@@ -3695,7 +3702,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
 
     from . import publication
     step("verifying the saved world and recording its completed outputs")
-    publication.finish(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json))
+    publication.finish(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json),
+                       validated=checks)
     prog.finish()
     # The wall time of this build, sealed with the world it made, for the
     # Library (world/build_history.record_world).
