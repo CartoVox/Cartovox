@@ -714,3 +714,31 @@ def test_another_like_a_library_world_reads_its_foundation_not_its_current_terra
     assert result["dialog"]["title"] == "Load Satoshima into Create?"
     assert result["dialog"]["eyebrow"] == "Build another like this"
     assert "seed 4471" not in result["dialog"]["description"]
+
+
+def test_a_sharing_code_pasted_into_the_description_is_offered_as_a_code():
+    result = _run("""
+      const fetches=[];
+      const controller=recipeModule.create({document,state,Blob,URL,hooks:{},
+        fetch:async(url,options)=>{fetches.push([url,JSON.parse(options.body)]);
+          return {ok:false,json:async()=>({error:'That code is from a newer CartoVox.'})};},
+        requestConfirmation:async()=>true,
+        announce:(...args)=>globalThis.announced=args,setStatus:()=>{}});
+      const listeners={};document.addEventListener=(name,handler)=>{listeners[name]=handler;};
+      controller.init();
+      const paste=(text,target=node('brief-thesis'))=>{let stopped=false;
+        listeners.paste({target,clipboardData:{getData:()=>text},preventDefault(){stopped=true;}});return stopped;};
+      const elsewhere=paste('CVX1.abc',node('brief-must-have'));
+      const story=paste('A warm inner sea.');
+      const code=paste('  CVX1.eNptVMty2zAM_JWOzk6m  ');
+      await new Promise(resolve=>setImmediate(resolve));
+      await new Promise(resolve=>setImmediate(resolve));
+      process.stdout.write(JSON.stringify({elsewhere,story,code,fetches,announced:globalThis.announced,
+        check:[controller.isSharingCode('CVX1.abc_-.9f3a'),controller.isSharingCode('CVX1 abc')]}));
+    """)
+    assert result["elsewhere"] is False
+    assert result["story"] is False
+    assert result["code"] is True
+    assert result["fetches"] == [["/api/recipe/code/decode", {"code": "CVX1.eNptVMty2zAM_JWOzk6m"}]]
+    assert result["announced"][:2] == ["failed", "Sharing code not loaded"]
+    assert result["check"] == [True, False]

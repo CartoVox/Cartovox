@@ -391,7 +391,7 @@
         }
       }
 
-      async function importCode(value = node('settings-recipe-code')?.value) {
+      async function importCode(value = node('settings-recipe-code')?.value, options = {}) {
         if (busy) return null;
         if (typeof value !== 'string' || !value.trim() || value.length > MAX_CODE_CHARS) {
           setStatus(`Paste a complete sharing code of at most ${MAX_CODE_CHARS} characters.`);
@@ -400,7 +400,7 @@
         busy = true;
         try {
           const result = await trackWork(() => codeRequest('decode', { code: value }), {
-            control: node('btn-settings-load-code'), working: 'Checking code…',
+            control: options.control || node('btn-settings-load-code'), working: 'Checking code…',
           });
           return await confirmAndApply(result, {
             label: result.summary?.world_name || 'this sharing code',
@@ -408,6 +408,11 @@
           });
         } catch (error) {
           setStatus(error.message);
+          // Away from Advanced's recipe box its status line is out of
+          // sight, so the reason is said where the author is.
+          if (options.loud) {
+            announce('failed', 'Sharing code not loaded', error.message, 'Your Create sheet is unchanged.');
+          }
           return null;
         } finally {
           busy = false;
@@ -426,8 +431,26 @@
         copiedTimer = setTimeout(() => { label.textContent = button.dataset.label; }, 2400);
       }
 
+      /* A sharing code pasted into the description is a code, not a story:
+         it is offered as one (decoded, then the usual confirmation), and
+         the description is left as it was. */
+      function isSharingCode(text) {
+        const value = String(text || '').trim();
+        return value.length <= MAX_CODE_CHARS && /^CVX\d+\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?$/.test(value);
+      }
+
+      function onDescriptionPaste(event) {
+        if (event.target?.id !== 'brief-thesis') return;
+        const text = event.clipboardData?.getData?.('text') || '';
+        if (!isSharingCode(text)) return;
+        event.preventDefault?.();
+        importCode(text.trim(), { loud: true });
+      }
+
       function init() {
         if (initialized) return true;
+        // On the document: the description's markup mounts with Create.
+        listen(doc, 'paste', onDescriptionPaste);
         listen(node('btn-settings-copy-code'), 'click', () => createCode());
         listen(node('btn-copy-recipe-code'), 'click', event => createCode(event.currentTarget));
         listen(node('btn-settings-load-code'), 'click', () => importCode());
@@ -449,6 +472,7 @@
         importRaw,
         createCode,
         importCode,
+        isSharingCode,
         inspect,
         apply,
         confirmAndApply,
