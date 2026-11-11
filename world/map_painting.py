@@ -51,7 +51,11 @@ PAINTED_STAMPS = (*PAINTED_TREE_STAMPS, "dune", *PLACE_STAMPS)
 #: artwork assets (``stroke["asset"]``), which may have come from the shared
 #: artwork library. Its size is its width; it sits centred on its place.
 ART_STAMP = "art"
-STAMPS = (*BRUSH_STAMPS, *RELIEF_STAMPS, *TREE_STAMPS, *PAINTED_STAMPS, ART_STAMP)
+#: Sea ornaments (``sea_ornaments``): a serpent, a whale, a kraken, a galleon,
+#: a wind head and a small rose, drawn in the sheet's stamp style and set
+#: centred on their place, one to a click.
+SEA_STAMPS = ("serpent", "whale", "kraken", "galleon", "wind_head", "rose")
+STAMPS = (*BRUSH_STAMPS, *RELIEF_STAMPS, *TREE_STAMPS, *PAINTED_STAMPS, *SEA_STAMPS, ART_STAMP)
 
 #: Starting brush for each stamp: size (% of sheet width; a tree's height or a
 #: glyph's width), spacing (× size), scatter across the stroke (× size) and
@@ -74,6 +78,7 @@ STAMP_DEFAULTS = {
     # (``map_painted_stamps.SETTLEMENT_WIDTHS``) relative to a town.
     **{kind: {"size": size, "spacing": 1.3, "jitter": .3, "scale_jitter": .15}
        for kind, size in (("hamlet", .85), ("village", 1.0), ("port", 1.25), ("open_city", 1.2), ("capital", 1.9))},
+    **{kind: {"size": 5.0, "spacing": 2.0, "jitter": 0, "scale_jitter": .1} for kind in SEA_STAMPS},
     ART_STAMP: {"size": 1.2, "spacing": .9, "jitter": .6, "scale_jitter": .25},
 }
 
@@ -530,11 +535,12 @@ def _art_sprite(reader, instance, px, cache):
     return cache[key]
 
 
-def stamp_sprite(art, instance, width: int, reader=None, sprites=None, painted=None):
+def stamp_sprite(art, instance, width: int, reader=None, sprites=None, painted=None, sea="drawn"):
     """The Illustrated drawing for one instance at its size on this sheet,
     or the author's artwork for an artwork stamp (drawn through ``reader``).
     ``painted`` draws the subjects only the painted set has (``art`` itself
-    when it is the painted set)."""
+    when it is the painted set); ``sea`` is the stamp style sea ornaments
+    are drawn in."""
     from . import map_illustration
     px = instance["size"] * width
     if px > STAMP_SNAP_PX:
@@ -542,6 +548,9 @@ def stamp_sprite(art, instance, width: int, reader=None, sprites=None, painted=N
     if instance["kind"] == ART_STAMP:
         return _art_sprite(reader, instance, max(px, map_illustration.MIN_RELIEF_PX), {} if sprites is None else sprites)
     kind, variant, mirror = instance["kind"], instance["variant"], instance["mirror"]
+    if kind in SEA_STAMPS:
+        from . import sea_ornaments
+        return sea_ornaments.sprite(kind, variant, max(_half_up(px), map_illustration.MIN_RELIEF_PX), mirror, sea)
     if kind in PAINTED_STAMPS:
         painted = painted or art
         if kind in PAINTED_TREE_STAMPS:
@@ -613,7 +622,7 @@ def _stamp_reach(instance, width):
 
 
 def paint_stamps(image: Image.Image, instances, width: int, height: int, art, origin=(0, 0),
-                 reader=None, sprites=None, painted=None) -> None:
+                 reader=None, sprites=None, painted=None, sea="drawn") -> None:
     """Draw scattered stamps onto a PIL RGBA image covering the sheet from ``origin``.
 
     ``reader`` draws the sheet's artwork (``map_art.ArtReader``) for artwork
@@ -626,7 +635,7 @@ def paint_stamps(image: Image.Image, instances, width: int, height: int, art, or
         reach = _stamp_reach(instance, width)
         if cx + reach < ox or cx - reach > ox + image.width or cy + reach < oy or cy - reach > oy + image.height:
             continue
-        sprite, ax, ay = stamp_sprite(art, instance, width, reader, sprites, painted)
+        sprite, ax, ay = stamp_sprite(art, instance, width, reader, sprites, painted, sea)
         key = variation_key(instance)
         if key != (0, 1.0, 0.0):
             # A turned or tinted stamp, drawn once for every stamp that shares it.
@@ -681,7 +690,9 @@ def draw_layer(image: Image.Image, window, layer_id: str, cache: Dict[str, Any])
                 image = Image.fromarray(pixels, "RGBA")
                 pixels = None
             painted = _painted_art(art, window.plan, cache) if stroke["stamp"] in PAINTED_STAMPS else None
-            paint_stamps(image, shapes[key], width, height, art, window.origin, reader, sprites, painted)
+            from .map_painted_stamps import style_of
+            paint_stamps(image, shapes[key], width, height, art, window.origin, reader, sprites, painted,
+                         style_of(window.plan))
         else:
             if pixels is None:
                 pixels = np.array(image)
@@ -721,6 +732,7 @@ def layer_picture(appearance, layer_id, width: int, height: int, layer_ids=(), f
 #: Reference sizes of the browser's copies: trees by height, glyphs by width.
 SHEET_TREE_PX = 40
 SHEET_RELIEF_PX = 64
+SHEET_SEA_PX = 80
 
 _SHEETS: Dict[str, Dict[str, Any]] = {}
 
@@ -763,6 +775,10 @@ def stamp_sheet(map_style: Optional[str] = None, custom_ramp=None, stamp_style: 
     sheet["dune"] = [encode(*painted.dune(v, SHEET_RELIEF_PX, False), SHEET_RELIEF_PX) for v in range(4)]
     for name in PLACE_STAMPS:
         sheet[name] = [encode(*painted.place(name, v, SHEET_RELIEF_PX, False), SHEET_RELIEF_PX) for v in range(4)]
+    from . import sea_ornaments
+    for name in SEA_STAMPS:
+        sheet[name] = [encode(*sea_ornaments.sprite(name, v, SHEET_SEA_PX, False, stamp_style or "drawn"),
+                              SHEET_SEA_PX) for v in range(4)]
     if len(_SHEETS) >= 32:
         _SHEETS.clear()
     _SHEETS[key] = {"stamps": list(STAMPS), "defaults": STAMP_DEFAULTS, "sprites": sheet,

@@ -4466,7 +4466,7 @@
       listen('render-object-reference-snap', 'change', syncReferenceLines);
       paintingPanel = paintingTools?.editor({document: doc, studio, canvas, canvasHeight, activeLayer: () => activeLayer,
         drawingLayers, shownFloor, change, message, redraw: draw, requestConfirmation,
-        request, ownerId: () => state.activeWorldId || ''}) || null;
+        request, ownerId: () => state.activeWorldId || '', renderOptions: backdropOptions}) || null;
       paintingPanel?.init();
       initDrawingLayers();
       initLighting();

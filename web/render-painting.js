@@ -30,7 +30,11 @@
   const PAINTED_TREE_STAMPS = {swamp: 5, grass: 6};
   const STAMPS = ['forest', 'range', 'mountain', 'hill', 'volcano', 'pine', 'broadleaf', 'tropical', 'dead', 'reeds',
     'swamp', 'grass', 'dune', 'town', 'city', 'castle', 'ruins', 'hamlet', 'village', 'port', 'open_city', 'capital',
-    'art'];
+    'serpent', 'whale', 'kraken', 'galleon', 'wind_head', 'rose', 'art'];
+  // Sea ornaments (world/sea_ornaments.py); "Decorate the seas" lays them as
+  // one-stamp strokes whose ids start `seas-` until the author keeps them.
+  const SEA_STAMPS = ['serpent', 'whale', 'kraken', 'galleon', 'wind_head', 'rose'];
+  const ROLLED = 'seas-', KEPT = 'kept-sea-';
   const COMMON = ['id', 'layer', 'tool', 'points', 'size', 'opacity', 'pressure'];
   const KEYS = {
     brush: [...COMMON, 'hardness', 'grain', 'color'].sort().join(','),
@@ -393,7 +397,8 @@
   const round = (value, places) => Math.round(value * 10 ** places) / 10 ** places;
 
   function editor({document: doc, studio, canvas, canvasHeight, activeLayer, drawingLayers, shownFloor,
-                   change, message, redraw, requestConfirmation, request = null, ownerId = () => ''}) {
+                   change, message, redraw, requestConfirmation, request = null, ownerId = () => '',
+                   renderOptions = null}) {
     const node = id => doc.getElementById(id);
     const view = doc.defaultView;
     const listeners = [];
@@ -815,7 +820,54 @@
         description: 'Brush strokes, erasing and scattered stamps on this layer are removed. Undo restores them.', confirmLabel: 'Clear painting'}, run);
     }
 
+    /* Decorate the seas: 3-8 ornaments on open water, clear of coasts, sea
+       lanes, names and the ornaments already kept. Each roll replaces the
+       last one's; Keep these makes them ordinary strokes a roll leaves be. */
+    async function decorateSeas() {
+      const layer = drawingLayers().find(item => item.id === activeLayer());
+      const worldId = ownerId();
+      if (!layer || layer.locked) { status(uiText('Choose a visible, unlocked drawing layer first.')); return; }
+      if (!worldId || !request || !renderOptions) { status(uiText('Decorating the seas needs a world map under the sheet.')); return; }
+      const button = node('btn-paint-decorate-seas');
+      if (button) button.disabled = true;
+      status(uiText('Finding open water…'));
+      try {
+        const kept = painting().filter(stroke => stroke.tool === 'stamp' && SEA_STAMPS.includes(stroke.stamp)
+          && !stroke.id.startsWith(ROLLED)).map(stroke => stroke.points[0].slice(0, 2));
+        const options = renderOptions();
+        options.appearance = {...options.appearance, painting: []};
+        const seed = Math.floor(Math.random() * 2147483647);
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/render-studio/decorate-seas`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({...options, seed, layer: layer.id, keep: kept})});
+        const value = await response.json();
+        if (!response.ok) throw Error(value.error || uiText('The seas could not be decorated.'));
+        if (!alive || ownerId() !== worldId) return;
+        const before = painting();
+        const next = [...before.filter(stroke => !stroke.id.startsWith(ROLLED)), ...value.strokes];
+        if (!value.strokes.length) { status(uiText('No open water on this sheet is wide enough for an ornament.')); return; }
+        if (!change(() => { studio.appearance.painting = next; }, 'decorate the seas')) { studio.appearance.painting = before; return; }
+        status(uiText('Laid {count} sea ornaments. Decorate again for another arrangement, or keep these.', {count: value.strokes.length}));
+      } catch (error) {
+        status(error.message);
+      } finally {
+        if (button) button.disabled = false;
+        sync();
+      }
+    }
+    function keepSeas() {
+      const before = painting();
+      const rolled = before.filter(stroke => stroke.id.startsWith(ROLLED));
+      if (!rolled.length) { status(uiText('Decorate the seas first; there is nothing new to keep.')); return; }
+      const next = before.map(stroke => stroke.id.startsWith(ROLLED) ? {...stroke, id: KEPT + stroke.id.slice(ROLLED.length)} : stroke);
+      if (change(() => { studio.appearance.painting = next; }, 'keep sea ornaments')) {
+        status(uiText('Kept {count} sea ornaments. Decorate the seas again to add more around them.', {count: rolled.length}));
+      } else studio.appearance.painting = before;
+    }
+
     function init() {
+      listen(node('btn-paint-decorate-seas'), 'click', decorateSeas);
+      listen(node('btn-paint-keep-seas'), 'click', keepSeas);
       listen(canvas(), 'pointermove', pointerMove);
       listen(canvas(), 'pointerup', event => pointerUp(event));
       listen(canvas(), 'pointercancel', event => pointerUp(event, true));

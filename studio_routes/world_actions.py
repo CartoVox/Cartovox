@@ -660,6 +660,33 @@ def post_render_studio_preview(_world_id: str, world_dir: str, body: Body,
     return BinaryResponse(image, content_type="image/png", cache_control="no-store")
 
 
+def post_render_studio_decorate_seas(_world_id: str, world_dir: str, body: Body,
+                                     _context: Context) -> JsonResponse:
+    """Painting strokes that lay sea ornaments on the sheet's open water
+    (world/sea_ornaments.decorate_sheet); nothing is written."""
+    from world import sea_ornaments
+
+    plan, error = render_studio_plan(world_dir, body)
+    if error is not None:
+        return error
+    seed, layer, keep = body.get("seed"), body.get("layer"), body.get("keep") or []
+    if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed <= 2 ** 31 - 1:
+        return JsonResponse(error_body(Text("A painting seed is a whole number from 0 to 2147483647.")), 400)
+    if not isinstance(layer, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", layer):
+        return JsonResponse(error_body(Text("Choose a drawing layer for the sea ornaments.")), 400)
+    if (not isinstance(keep, list) or len(keep) > 200
+            or any(not isinstance(point, list) or len(point) != 2
+                   or any(isinstance(value, bool) or not isinstance(value, (int, float))
+                          or not math.isfinite(value) for value in point) for point in keep)):
+        return JsonResponse(error_body(Text("Kept ornaments must be a list of sheet positions.")), 400)
+    try:
+        strokes = sea_ornaments.decorate_sheet(world_dir, plan, seed=seed, layer=layer,
+                                               keep=[(float(x), float(y)) for x, y in keep])
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    return JsonResponse({"strokes": strokes})
+
+
 def post_render_studio_oblique(_world_id: str, world_dir: str, body: Body,
                                _context: Context) -> JsonResponse:
     """Tilt a finished render and report what the camera did.
@@ -1367,6 +1394,8 @@ WORLD_ACTION_ROUTES = (
                  "render-studio/plan", post_render_studio_plan),
     _world_route("/api/worlds/{world_id}/render-studio/preview",
                  "render-studio/preview", post_render_studio_preview),
+    _world_route("/api/worlds/{world_id}/render-studio/decorate-seas",
+                 "render-studio/decorate-seas", post_render_studio_decorate_seas),
     _world_route("/api/worlds/{world_id}/render-studio/oblique",
                  "render-studio/oblique", post_render_studio_oblique),
     _world_route("/api/worlds/{world_id}/render-studio/editable-terrain",

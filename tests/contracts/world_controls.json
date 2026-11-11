@@ -247,6 +247,8 @@
     "btn-open-sculptor": "PERSISTENT",
     "btn-open-voxels": "PERSISTENT",
     "btn-paint-clear": "MODE:render",
+    "btn-paint-decorate-seas": "MODE:render",
+    "btn-paint-keep-seas": "MODE:render",
     "btn-paint-seed": "MODE:render",
     "btn-pivot-apply": "MODE:render",
     "btn-pivot-canvas": "MODE:render",

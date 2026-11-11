@@ -2597,25 +2597,33 @@ def label_ink(plan_data: Mapping[str, Any], record: Mapping[str, Any]) -> Tuple[
     return cartography.color(plan_data, "labels", INK + (255,))
 
 
-def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
+def placed_labels(source: "Source", plan_data: Dict[str, Any],
+                  cache: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The sheet's names where the labels layer sets them, placed once."""
     placed = cache.get("placed_labels")
-    sheet_width = window.plan["resolution"]["width"]
-    sheet_height = window.plan["resolution"]["height"]
     if placed is None:
+        sheet_width = plan_data["resolution"]["width"]
         records, _dropped, _editor = cartography.label_context(
-            window.source, window.plan["appearance"], sheet_width,
-            (window.plan.get("window") or {}).get("cells"))
+            source, plan_data["appearance"], sheet_width,
+            (plan_data.get("window") or {}).get("cells"))
         placed, _collided = place_labels(
-            records, cache, columns=window.source.columns,
-            rows=window.source.rows,
-            window_cells=(window.plan.get("window") or {}).get("cells"),
+            records, cache, columns=source.columns,
+            rows=source.rows,
+            window_cells=(plan_data.get("window") or {}).get("cells"),
             sheet_width=sheet_width,
-            sheet_height=sheet_height, label_scale=cartography.style(window.plan, "labels").get("size", 1),
-            font_face=cartography.style(window.plan, "labels").get("font", "serif"),
-            halo_width=cartography.style(window.plan, "labels").get("halo_width", 1),
-            density=window.plan["appearance"]["label_layout"]["density"],
-            marks=cartography.painted_label_marks(window.source, window.plan, cache))
+            sheet_height=plan_data["resolution"]["height"],
+            label_scale=cartography.style(plan_data, "labels").get("size", 1),
+            font_face=cartography.style(plan_data, "labels").get("font", "serif"),
+            halo_width=cartography.style(plan_data, "labels").get("halo_width", 1),
+            density=plan_data["appearance"]["label_layout"]["density"],
+            marks=cartography.painted_label_marks(source, plan_data, cache))
         cache["placed_labels"] = placed
+    return placed
+
+
+def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
+    placed = placed_labels(window.source, window.plan, cache)
+    sheet_width = window.plan["resolution"]["width"]
 
     ox, oy = window.origin
     image = Image.new("RGBA", window.size, (0, 0, 0, 0))

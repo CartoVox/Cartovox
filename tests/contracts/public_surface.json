@@ -785,6 +785,8 @@
     "id:btn-open-voxels": "button",
     "id:btn-open-world-facts": "button",
     "id:btn-paint-clear": "button",
+    "id:btn-paint-decorate-seas": "button",
+    "id:btn-paint-keep-seas": "button",
     "id:btn-paint-seed": "button",
     "id:btn-pivot-apply": "button",
     "id:btn-pivot-canvas": "button",
