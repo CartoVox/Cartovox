@@ -75,6 +75,8 @@
   });
   /* A flight to a found place, in ms (none with reduced motion). */
   const FLIGHT_MS = 420;
+  // A map opened from the World map dives in from this much further out.
+  const DIVE_FROM = 0.55;
   const UNAVAILABLE = 'Not on continent maps yet';
   /* The World map's vector sheet: Export › Large map (SVG or PDF) here. */
   const VECTOR_SHEET = 'vector_sheet';
@@ -1345,6 +1347,7 @@
       note(open.region ? regionNote(body) : t('{name}: the continent’s own fields at {cell} km cells', {
         name: body.name || '', cell: grouped(body.frame.cell_km, 1) }));
       canvas?.focus({ preventScroll: true });
+      dive();
       // A world edit made since its tiles were built: the tiles it reaches
       // are built again now, the rest kept (world/continent_generation.py,
       // region_generation.py); a region world's region settles its peoples
@@ -1359,6 +1362,20 @@
         });
       }
       return true;
+    }
+
+    /* Opened from the World map, the map comes in as a dive (Google Earth's
+       fly-in): it fades in from further out and settles at its fit. A
+       region world's own region opens still, as does every map for an
+       author who reduces motion. */
+    function dive() {
+      if (!open || open.home || open.camera.pending) return;
+      const reduced = doc.documentElement?.dataset?.motion === 'reduced'
+        || Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+      if (reduced) return;
+      stage.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+      open.camera.scale = open.camera.fit * DIVE_FROM;
+      flyTo(0.5, 0.5, open.camera.fit);
     }
 
     /* The map opened or closed: the World tools that draw on the World
@@ -1887,7 +1904,8 @@
       measurer?.paintOver(ctx);
       placeBar();
       distanceScale()?.schedule();
-      if (stage) stage.setAttribute('aria-busy', waiting ? 'true' : 'false');
+      // A flight (flyTo) is busy until the map comes to rest.
+      if (stage) stage.setAttribute('aria-busy', waiting || stage.hasAttribute('data-flying') ? 'true' : 'false');
       stage?.setAttribute('data-level', String(level));
       stage?.setAttribute('data-view', open.view);
       stage?.setAttribute('data-label-zoom', names.zoom === null ? '' : String(names.zoom));
@@ -2721,6 +2739,8 @@
         } else {
           flight = 0;
           stage?.removeAttribute('data-flying');
+          // Busy no longer: the map rests where the flight ended.
+          draw();
         }
       };
       stage?.setAttribute('data-flying', 'true');
