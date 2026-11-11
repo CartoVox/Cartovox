@@ -562,6 +562,7 @@
     "GET /api/worlds/{world_id}/sculpt-field": {"service": "world.sculpt_preview", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/settlement-catalog": {"service": "world.settlement_context", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/settlement-context": {"service": "world.settlement_context", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/star-chart": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/styles/{path}": {"service": "world.styles", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/sync-safety": {"service": "world.sync_conflicts", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/tectonic-director/audit": {"service": "world.tectonic_director", "side_effect": "read-only"},

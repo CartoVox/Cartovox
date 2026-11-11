@@ -9,6 +9,11 @@
  impacts:[['name','Name'],['lat','Latitude'],['lon','Longitude'],['radius_km','Radius (km)']]};
  const defaults={moons:{name:'Moon',mass_lunar:.1,radius_km:800,distance_km:200000,inclination_deg:5,node_deg:0,phase_deg:0,albedo:.12},
  planets:{name:'Companion',radius_earth:1,distance_au:1.7,phase_deg:90,albedo:.3},impacts:{name:'Authored impact',lat:0,lon:0,radius_km:25}};
+ /* What the foot's Export writes: the catalogue as JSON, or a star chart
+    drawn for print (world/star_chart.py). */
+ const EXPORTS=[['catalogue','Sky catalogue (JSON)'],['north:png','Northern star chart (PNG)'],['north:svg','Northern star chart (SVG)'],
+  ['south:png','Southern star chart (PNG)'],['south:svg','Southern star chart (SVG)'],['both:pdf','Planisphere for print, both skies (PDF)'],
+  ['tonight:png','Tonight’s sky here (PNG)'],['tonight:svg','Tonight’s sky here (SVG)']];
  const LAYERS=[['daylight','Day & night'],['polar','Polar day / night'],['aurora','Auroral oval scenario'],['eclipse','Solar eclipse footprint'],['stars','Night sky'],['impacts','Authored impact zones'],['craters','Impact history']];
  /* The key for each picture, in the colours world/sky_observatory.py paints
     with: a swatch, a line or the observer's ring. */
@@ -113,6 +118,7 @@
    node('sky-map').alt=t('Planetary sky map');node('sky-stars').setAttribute('aria-label',t('Local night sky'));
    node('sky-play').textContent=t(playing?'Pause':'Play');
    for(const option of node('sky-layer').options)option.textContent=t(LAYERS.find(([k])=>k===option.value)[1]);
+   for(const option of node('sky-export-what')?.options||[])option.textContent=t(EXPORTS.find(([k])=>k===option.value)[1]);
    key();readouts();
   }
   function drawStars() {
@@ -277,6 +283,21 @@
    node('sky-lat').value=(90-y*180).toFixed(1);node('sky-lon').value=(x*360-180).toFixed(1);
    pause();readouts();refresh();
   }
+  /* A star chart: a hemisphere or both for print, or the sky now over the
+     observer at the chosen day and hour, as a night sky. */
+  async function exportChart(what){const id=worldId||state.activeWorldId;if(!id)return;
+   const[kind,format]=what.split(':');
+   const lang=globalThis.__atlasInterfaceLanguage?.language?.()||'en';
+   const params=new URLSearchParams({kind,format,lang,style:kind==='tonight'?'night':'print'});
+   if(kind==='tonight')for(const[key,el]of [['lat','sky-lat'],['lon','sky-lon'],['day','sky-day'],['hour','sky-hour']])params.set(key,String(Number(node(el)?.value)||0));
+   status(t('Drawing the star chart…'));
+   try{const response=await request(`/api/worlds/${encodeURIComponent(id)}/star-chart?${params}`);
+    if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(body.error||t('The star chart could not be drawn'));}
+    const blob=await response.blob(),url=URL.createObjectURL(blob),a=doc.createElement('a');
+    a.href=url;a.download=`${kind==='tonight'?'tonights-sky':kind==='both'?'planisphere':`${kind}ern-star-chart`}.${format}`;a.click();win.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    status(t('Star chart downloaded.'));
+   }catch(error){status(error.message);}
+  }
   function init(){if(initialized)return controller;host=node('sky-observatory');if(!host)return controller;initialized=true;
    host.setAttribute('aria-labelledby','sky-title');
    host.innerHTML=`<div class="modal-head sky-head"><div><span class="eyebrow" id="sky-eyebrow">${escape(t('Weather'))}</span><h2 id="sky-title">${escape(t('Sky & planet'))}</h2></div>
@@ -300,7 +321,7 @@
       <details id="sky-assumptions"><summary>${escape(t('Model assumptions'))}</summary><p class="side-note" data-i18n="Local solar time: midnight is 0; noon is half the day length.">${escape(t('Local solar time: midnight is 0; noon is half the day length.'))}</p><p id="sky-limits" class="side-note"></p></details>
      </div>
     </div>
-    <div class="modal-foot sky-foot"><p id="sky-status" role="status" aria-live="polite"></p><button id="sky-refresh" type="button" class="btn btn-ghost" hidden>${escape(t('Try again'))}</button><button id="sky-export" type="button" class="btn btn-secondary" title="${escape(t('Export sky catalogue'))}" aria-label="${escape(t('Export sky catalogue'))}">${escape(t('Export'))}</button></div>`;
+    <div class="modal-foot sky-foot"><p id="sky-status" role="status" aria-live="polite"></p><button id="sky-refresh" type="button" class="btn btn-ghost" hidden>${escape(t('Try again'))}</button><label class="sky-export-what"><span class="sr-only" data-i18n="What to export">${escape(t('What to export'))}</span><select id="sky-export-what">${EXPORTS.map(([value,label])=>`<option value="${value}">${escape(t(label))}</option>`).join('')}</select></label><button id="sky-export" type="button" class="btn btn-secondary" title="${escape(t('Export sky catalogue'))}" aria-label="${escape(t('Export sky catalogue'))}">${escape(t('Export'))}</button></div>`;
    listen(host.querySelector('.sky-close'),'click',close);
    listen(host,'close',()=>{saveVersion++;pause();context.onClose?.();version++;if(timer!==null){win?.clearTimeout(timer);timer=null;}});
    listen(doc,'visibilitychange',()=>{if(doc.hidden)pause();});
@@ -319,7 +340,9 @@
     if(add){draftEpoch++;const k=add.dataset.skyAdd;if(draft[k].length>=({moons:4,planets:6,impacts:64}[k]))return;draft[k].push({...defaults[k],...(k==='impacts'?{lat:Number(node('sky-lat').value),lon:Number(node('sky-lon').value)}:{})});form();}
     if(remove){draftEpoch++;draft[remove.dataset.skyRemove].splice(Number(remove.dataset.index),1);form();}
    });
-   listen(node('sky-export'),'click',()=>{if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=doc.createElement('a');a.href=url;a.download='sky-catalogue.json';a.click();win.setTimeout(()=>URL.revokeObjectURL(url),1000);});
+   listen(node('sky-export'),'click',()=>{const what=node('sky-export-what')?.value||'catalogue';
+    if(what!=='catalogue'){exportChart(what);return;}
+    if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=doc.createElement('a');a.href=url;a.download='sky-catalogue.json';a.click();win.setTimeout(()=>URL.revokeObjectURL(url),1000);});
    listen(win,'atlas:interface-language-changed',()=>{translate();if(data)render();});
    translate();
    return controller;

@@ -2,7 +2,7 @@
 from collections.abc import Mapping
 from typing import Any
 
-from studio_routes.parsers import JsonResponse, QueryParams, query_value
+from studio_routes.parsers import BinaryResponse, JsonResponse, QueryParams, RouteResponse, query_value
 
 
 def get_observatory(_world_id: str, world_dir: str, query: QueryParams,
@@ -27,6 +27,29 @@ def get_impact_history(_world_id: str, world_dir: str, _query: QueryParams,
     except (FileNotFoundError, LookupError) as exc:
         return JsonResponse({'error': str(exc)}, 404)
     except (OSError, ValueError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
+def get_star_chart(_world_id: str, world_dir: str, query: QueryParams,
+                   _params: Mapping[str, str]) -> RouteResponse:
+    """A printable star chart: a hemisphere, both, or tonight's sky over a place."""
+    from world.star_chart import FORMATS, draw
+    from world.ui_text import language
+    try:
+        fmt = (query_value(query, 'format', 'svg') or 'svg').lower()
+        kind = query_value(query, 'kind', 'north') or 'north'
+        place = None
+        if kind == 'tonight':
+            place = {key: float(query_value(query, key, '0') or 0) for key in ('lat', 'lon', 'day', 'hour')}
+            place['name'] = (query_value(query, 'name', '') or '').strip()[:80]
+        body = draw(world_dir, kind, fmt, style=query_value(query, 'style', 'print') or 'print',
+                    language=language(query_value(query, 'lang', 'en')), place=place)
+        if fmt not in FORMATS:
+            raise ValueError('A star chart downloads as SVG, PNG or PDF')
+        return BinaryResponse(body, FORMATS[fmt], cache_control='no-store')
+    except FileNotFoundError as exc:
+        return JsonResponse({'error': str(exc)}, 404)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse({'error': str(exc)}, 400)
 
 
