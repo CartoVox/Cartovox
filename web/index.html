@@ -2714,11 +2714,14 @@
               <p class="history-probe-hint side-note" data-i18n="Click the map to ask what that ground is and what last shaped it.">Click the map to ask what that ground is and what last shaped it.</p>
               <div id="history-probe" class="history-probe" role="status" aria-live="polite" hidden></div>
               <div class="history-playback" aria-label="Deep Time playback controls" data-i18n-attrs="aria-label">
-                <button id="history-step-earlier" class="btn btn-ghost btn-sm" type="button" data-i18n="‹ Earlier">‹ Earlier</button>
+                <button id="history-step-earlier" class="btn btn-ghost btn-sm" type="button"
+                        title="Step back one era" data-i18n="‹ Earlier" data-i18n-attrs="title">‹ Earlier</button>
                 <button id="history-play-toggle" class="btn btn-ghost btn-sm" type="button"
                         aria-pressed="false" data-i18n="▶ Play history">▶ Play history</button>
-                <button id="history-step-later" class="btn btn-ghost btn-sm" type="button" data-i18n="Later ›">Later ›</button>
-                <button id="history-step-kept" class="btn btn-ghost btn-sm" type="button" data-i18n="Kept era">Kept era</button>
+                <button id="history-step-later" class="btn btn-ghost btn-sm" type="button"
+                        title="Step on one era" data-i18n="Later ›" data-i18n-attrs="title">Later ›</button>
+                <button id="history-step-kept" class="btn btn-ghost btn-sm" type="button"
+                        title="Jump back to the era your world is built from" data-i18n="Kept era" data-i18n-attrs="title">Kept era</button>
                 <label data-i18n="Speed">Speed
                   <select id="history-play-speed">
                     <option value="1600">0.5×</option>
@@ -2890,7 +2893,7 @@
                         class="btn btn-ghost btn-sm workbench-toggle"
                         type="button" aria-expanded="false"
                         aria-controls="render-studio"
-                        title="Render Studio: edit artwork, colours and oblique terrain views" data-i18n-attrs="title">
+                        title="Render Studio: edit artwork, colours and tilted terrain views" data-i18n-attrs="title">
                   <svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg>
                   <span>Render Studio</span>
                 </button>
@@ -3972,7 +3975,7 @@
 
                 <h5 data-i18n="Included export layers">Included export layers</h5>
                 <p class="side-note render-layer-help" data-i18n="Layers are ingredients in this one composition, not Map Library maps.">Layers are ingredients in this one composition, not Map Library maps.</p>
-                <label class="render-layer-filter"><input type="checkbox" id="render-layers-in-use"> <span data-i18n="Only layers in use">Only layers in use</span></label>
+                <label class="render-layer-filter" title="Hide the layers this sheet does not draw; moving a layer steps past the hidden ones" data-i18n-attrs="title"><input type="checkbox" id="render-layers-in-use"> <span data-i18n="Only layers in use">Only layers in use</span></label>
                 <div id="render-layers" class="render-layers render-layer-stack"></div>
 
                 <details class="render-appearance render-object-editor">
@@ -4714,7 +4717,9 @@
                 </label>
                 <img id="render-preview-img" class="render-preview-img hidden" alt="Render preview">
                 <button type="button" id="btn-render-preview-large" class="btn btn-ghost btn-sm hidden"
-                        aria-controls="render-preview-stage" data-i18n="Larger preview">Larger preview</button>
+                        aria-controls="render-preview-stage"
+                        title="Open the preview beside the panel at the size of the map; Escape puts it back"
+                        data-i18n="Larger preview" data-i18n-attrs="title">Larger preview</button>
                 <div id="render-list" class="render-list"></div>
                 </fieldset>
               </div>
@@ -5162,7 +5167,9 @@
                 <p data-animation-status class="side-note" role="status" aria-live="polite" data-i18n="Choose settings, then export the saved frames.">Choose settings, then export the saved frames.</p>
                 <p class="side-note" data-i18n="Record the live loop plays the year once from its first step and films the radar as it moves: the layer, the wind and current particles, the clouds and the storms, with the date beneath.">Record the live loop plays the year once from its first step and films the radar as it moves: the layer, the wind and current particles, the clouds and the storms, with the date beneath.</p>
                 <div class="animation-export-actions">
-                  <button id="btn-weather-year-record" type="button" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Record the live loop">Record the live loop</button>
+                  <button id="btn-weather-year-record" type="button" class="btn btn-ghost btn-sm" aria-pressed="false"
+                          title="Film the year as it plays, with its particles, clouds and storms, and download the video"
+                          data-i18n="Record the live loop" data-i18n-attrs="title">Record the live loop</button>
                 </div>
                 <p id="weather-year-record-status" class="side-note" role="status" aria-live="polite"></p>
               </details>
@@ -6889,7 +6896,8 @@
                 <label>Event view <select id="chronicle-date-view"><option value="timeline" data-i18n="Timeline">Timeline</option><option value="gantt" data-i18n="Gantt">Gantt</option><option value="calendar" data-i18n="Calendar">Calendar</option></select></label>
                 <label>Find events <input id="chronicle-date-search" type="search" placeholder="Title, era, participant" data-i18n-attrs="placeholder"></label>
                 <label id="chronicle-calendar-year-field" hidden>Calendar year <input id="chronicle-calendar-year" type="number" step="1" value="0"></label>
-                <button type="button" id="chronicle-calendars" class="btn btn-ghost btn-sm" data-i18n="Design calendars">Design calendars</button>
+                <button type="button" id="chronicle-calendars" class="btn btn-ghost btn-sm"
+                        title="Rename each culture's months, weekdays, era and festivals" data-i18n="Design calendars" data-i18n-attrs="title">Design calendars</button>
               </div>
               <div id="chronicle-date-content"></div>
             </details>
@@ -9800,7 +9808,7 @@
             <article><strong data-i18n="Create">Create</strong><span data-i18n="Brief, Deep Time, shortlist, compare, and generate.">Brief, Deep Time, shortlist, compare, and generate.</span></article>
             <article><strong data-i18n="World">World</strong><span data-i18n="Map, Atlas, Travel and Campaign: explore, edit, draw, plan journeys, and prepare play.">Map, Atlas, Travel and Campaign: explore, edit, draw, plan journeys, and prepare play.</span></article>
             <article><strong data-i18n="Write">Write</strong><span data-i18n="Chronicle, Compendium and Manuscript: history, lore, and the book itself.">Chronicle, Compendium and Manuscript: history, lore, and the book itself.</span></article>
-            <article><strong data-i18n="Library">Library</strong><span data-i18n="Resume worlds, open Scene maps and the Map gallery, import projects, or recover trash.">Resume worlds, open Scene maps and the Map gallery, import projects, or recover trash.</span></article>
+            <article><strong data-i18n="Library">Library</strong><span data-i18n="Resume, duplicate or archive worlds, open Scene maps and the Map gallery, import projects, or recover trash.">Resume, duplicate or archive worlds, open Scene maps and the Map gallery, import projects, or recover trash.</span></article>
           </section>
 
           <ol class="manual-workflow" aria-label="Recommended workflow" data-i18n-attrs="aria-label">
@@ -9831,8 +9839,17 @@
                  with the output choices and estimates. Open <strong data-i18n="Build">Build</strong>
                  to enter a seed without searching: <strong data-i18n="Preview this seed">Preview this seed</strong> evaluates that one
                  seed, and building it makes the saved world.</p>
+              <p><strong data-i18n="Surprise me">Surprise me</strong>, beside New brief, rolls a land shape, a planet,
+                 the climate, rainfall, seasons, age, coasts and mountains, and lists what it picked;
+                 anything you set yourself stays, and pressing it again re-rolls only its own picks.
+                 A region's and a disc world's sheet have one too.
+                 <strong data-i18n="Copy sharing code">Copy sharing code</strong>, beside the seed on the Build step,
+                 copies one line holding the seed, the description and every setting; paste such a
+                 code into the description box and CartoVox offers to load it.</p>
               <p>Use <strong data-i18n="Advanced settings">Advanced settings</strong> for exact planet, climate, tectonic,
-                 hydrology, civilisation, naming, and output values—or to import a heightfield.</p>
+                 hydrology, civilisation, naming, and output values—or to import a heightfield.
+                 Moons added in the planetarium raise tides of their own, and it warns when a set
+                 of moons would not last.</p>
             </section>
             <section class="manual-section">
               <h3 data-i18n="What a full build does">What a full build does</h3>
@@ -9892,6 +9909,14 @@
                  measured pending changes and the real scope of the run; a comparison draft can build
                  the rebuilt world beside the original and show exactly which cells, coasts, rivers
                  and biomes moved, then you keep it or discard it.</p>
+              <p>Most edits rebuild only the ground they reach, a coast moved a little and ground
+                 the last ice age wore included; a new island, joined or split landmasses, an opened
+                 or closed strait, or ice-worn ground near a fjord still rebuild the whole world, and
+                 the review says which and how long it will take on this world. The Sculptor's
+                 brushes can <strong>Mirror</strong> across the equator or the middle meridian,
+                 trail the pointer with <strong>Steady hand</strong>, and be kept with
+                 <strong>Save this brush</strong>; the <strong>Weather</strong> brush (E) wears new
+                 ground older. Story pins can wear one of 42 icons in a colour you pick.</p>
               <p>Turn on <strong data-i18n="Lore">Lore</strong> over the main map to filter and inspect capitals,
                  settlements, ports, places of power, story pins, and passes. Choose
                  <strong data-i18n="Explore region">Explore region</strong> from a marker—or enable <strong data-i18n="Regional lens">Regional lens</strong>
@@ -9925,6 +9950,14 @@
               <p data-i18n="World › Tools › Continents &amp; regions builds any continent of your world, or any region you draw on it, as its own finer map. Open shows it in the World map with every view, a key, four projections, its own borders, roads and names, Sculpt, atlas plates and a large map export up to 16,384 pixels. Esc goes back to the world.">World › Tools › Continents &amp; regions builds any continent of your world, or any region you draw on it, as its own finer map. Open shows it in the World map with every view, a key, four projections, its own borders, roads and names, Sculpt, atlas plates and a large map export up to 16,384 pixels. Esc goes back to the world.</p>
               <p data-i18n="Create › A region makes a world that is one region at its true size, from 50 miles across to a continent, at Standard, High or Ultra (16K) detail; an imported or drawn map can be one too. Climate and water are simulated down to cells of about 1 km, finer relief, coasts and streams are drawn to match them, and a click on the map says which. A region world has its own towns, roads and divisions, and its own Travel and Campaign tables.">Create › A region makes a world that is one region at its true size, from 50 miles across to a continent, at Standard, High or Ultra (16K) detail; an imported or drawn map can be one too. Climate and water are simulated down to cells of about 1 km, finer relief, coasts and streams are drawn to match them, and a click on the map says which. A region world has its own towns, roads and divisions, and its own Travel and Campaign tables.</p>
               <p data-i18n="In the Satellite map look, the clouds and the night side show on continent and region maps too, and the Weather panel&#x27;s year plays over them. Move island in the Sculptor picks up any island and sets it down elsewhere on the globe.">In the Satellite map look, the clouds and the night side show on continent and region maps too, and the Weather panel's year plays over them. Move island in the Sculptor picks up any island and sets it down elsewhere on the globe.</p>
+              <p><strong data-i18n="Finer detail here">Finer detail here</strong> builds a continent's Fine and
+                 Finest detail, or a region's High and Ultra, for just the place on screen, within a
+                 disk budget set on its card; <strong>Sharpen as I zoom</strong> adds more where the
+                 map comes to rest, and <strong>Free finer detail</strong> removes it again. On these
+                 maps the number keys 1 to 9 switch views, <strong>Compare</strong> splits the map at
+                 a divider, <strong>Measure</strong> can measure an area, the Planet (or a small
+                 locator in the corner) outlines in gold the part on screen, and a saved view brings
+                 you back to the same map.</p>
             </section>
             <section class="manual-section">
               <h3 data-i18n="Drawing on top of the simulation">Drawing on top of the simulation</h3>
@@ -9949,6 +9982,15 @@
                  portrait proportions. Scenes nest into parent/child trees, link back to a world,
                  region or mapped place, and export as portable backups. Reusable artwork lives in a
                  shared on-device structure and art library.</p>
+              <p>Render Studio's map furniture (compass rose, scale bar true at the sheet's centre
+                 latitude, cartouche, legend, neatline border and inset locator) comes in several
+                 designs, letters itself in your interface language, and is dragged and resized on
+                 the preview, which opens larger beside the panel with
+                 <strong data-i18n="Larger preview">Larger preview</strong>. Every layer has a blend
+                 mode, a paper texture can lie over the sheet, the tilted view can stand names
+                 upright under a sky, output sizes include A4 to A2 at 300 dpi, and the History list
+                 goes straight back to any step. Bundles carry the names as data, the furniture as
+                 vectors and, up to 8K, a print-ready <code>sheet.pdf</code>.</p>
               <p><strong data-i18n="Settlements are planned street-first.">Settlements are planned street-first.</strong> Choose a place from a saved
                  world and the generator lays the street network, takes the blocks those streets
                  enclose, divides each block into plots, and fits a building to each plot facing its
@@ -9959,6 +10001,13 @@
                  belts come from saved hydrology and seasonal evidence. Steer it by hand with street
                  density, plot size, coverage, irregularity and countryside depth, or draw a quarter
                  and rebuild only that part.</p>
+              <p>The city builder plans an old town of terraced houses round an irregular market
+                 square, trades in their own quarters, harbours with quays and boats, walls that stop
+                 at water gates where they meet a river, roads out over the fields, and farmland as the
+                 climate farms it (or as the <strong>Farming</strong> choice says on blank ground).
+                 <strong>Places</strong> numbers the city's sights with a key and an inset plan of its
+                 greatest church, and a city exports as a battle map picture for Owlbear Rodeo or
+                 Roll20 or as a poster.</p>
             </section>
             <section class="manual-section">
               <h3 data-i18n="Deep Time, Chronicle and exports">Deep Time, Chronicle and exports</h3>
@@ -9967,6 +10016,12 @@
                  era into the normal world pipeline. Play the result at four speeds, pause on any
                  frame, loop the history, or drag the wide era control; the narration identifies
                  the dominant event in each frame. Playback never promotes an era automatically.</p>
+              <p>Deep Time eras draw as Climate, Rock age, Height, Plates or Last shaped by, with a
+                 key, <strong>Plate motions</strong> arrows, <strong>Past names</strong> for landmasses
+                 and oceans and <strong>Compare with</strong> another era; the timeline charts the
+                 supercontinent cycle, a click asks what the ground is, and Earlier, Later and Kept
+                 era step through it. <strong>Giant host</strong> follows a moon of a giant planet
+                 through its whole history.</p>
               <p><strong data-i18n="Chronicle">Chronicle</strong> is the human-history companion to Deep Time. Import the
                  generated lore timeline, add or edit eras, draw settlements, wars, borders,
                  migrations, routes and disasters as point, line or area events, and play them over
@@ -9987,6 +10042,84 @@
                  imported into another installation. Coastlines and terrain come back in the same way:
                  heightfields, painted maps, GeoJSON outlines, STL and OBJ all enter through coastline
                  review.</p>
+            </section>
+            <section class="manual-section">
+              <h3 data-i18n="Reading the map">Reading the map</h3>
+              <p>The World map names its oceans, seas, continents, ranges, summits, rivers, lakes,
+                 deserts and natural regions as you zoom (<strong data-i18n="Geographic names">Geographic names</strong>
+                 and <strong data-i18n="Peak heights">Peak heights</strong> under Text and symbols), and
+                 has four more looks: Vintage atlas, Ink and wash, Modern minimal and Night atlas.
+                 <strong>Symbol drawing › Line art</strong> draws any look's symbols in pen and ink,
+                 and <strong>Shallows › Ripple lines</strong> rings every coast with water lines.</p>
+              <p>Click a place for its <strong>Climate chart</strong>, its <strong>Almanac</strong>
+                 (daylight, moons, eclipses and tides) and <strong>Night sky here</strong>.
+                 <strong>Measure distance</strong> draws a <strong data-i18n="Profile">Profile</strong>
+                 of the ground, what a watchtower sees, beacon chains and, on continent and region
+                 maps, areas. <strong>World › Tools › Peoples</strong> holds
+                 <strong data-i18n="Trade flows">Trade flows</strong> and the
+                 <strong data-i18n="Name forge">Name forge</strong>; Landmarks adds roadside sites,
+                 mines and battlefields; saved views become a <strong data-i18n="World tour">World tour</strong>
+                 to play full screen or download as one web page.</p>
+              <p>The Weather panel's year plays <strong data-i18n="On the map">On the map</strong>
+                 itself, shows the <strong data-i18n="Whole year">Whole year</strong>'s storms at once,
+                 draws isobars and the aurora, and can <strong data-i18n="Record the live loop">Record the live loop</strong>.
+                 Sky &amp; planet lists the year's eclipses, prints star charts and a planisphere,
+                 names the constellations in the world's tongues and sets the world
+                 <strong>Compared with Earth</strong>. The weather, the sky and the Satellite look
+                 share one date.</p>
+            </section>
+            <section class="manual-section">
+              <h3 data-i18n="Writing the book">Writing the book</h3>
+              <p>The Manuscript's <strong>Plan</strong> tab takes a whole-book target and a finish date;
+                 chapters carry a status, colour labels and your own scene fields. <strong>Book ›
+                 Outline</strong> is a planning board with drag and drop, story-structure templates,
+                 filters and saved collections, a <strong>Timeline</strong> in story time and a
+                 <strong>Corkboard</strong>. The Draft tab keeps an <strong>Ideas inbox</strong>, and
+                 <strong>Full screen</strong> shows only the page.</p>
+              <p>The World panel keeps character facts that change over the book (and across a
+                 series), draws <strong>Paths through the book</strong>, and puts a small map on each
+                 scene card; <strong>Checks</strong> catches facts out of time, names spelled two ways
+                 and festival days. <strong>Style</strong> sets drop caps and scene breaks, front and
+                 back matter (copyright notice, contents, dramatis personae, glossary), Parts, the
+                 book's language, trims, gutter and running heads, export presets, and a
+                 black-and-white <strong>book map</strong> sized to the trim. EPUBs carry the cover,
+                 and Read previews printed pages or an e-reader's column.</p>
+              <p>Dossiers show where your lore mentions a place and its own Chronicle timeline, with
+                 <strong>Write lore about it</strong>. Noble houses, towns and provinces bear arms you
+                 can redraw, every culture keeps its own calendar and festivals, and family trees
+                 export as GEDCOM and the web of relations as an Obsidian canvas, GraphML or SVG.</p>
+            </section>
+            <section class="manual-section">
+              <h3 data-i18n="At the table">At the table</h3>
+              <p>The tabletop's turn order is a combat tracker: <strong data-i18n="Roll the rest">Roll the rest</strong>,
+                 hit points typed as -8 or +5, temporary hit points, a Defeated tick, condition chips
+                 that count down and group initiative. The <strong>Area</strong> tool places circles,
+                 cones, lines and squares; dice keep the highest or lowest (<code>2d20kh1</code>);
+                 <strong data-i18n="Quick NPC">Quick NPC</strong> names someone the party might meet
+                 there; and Scene Studio lays a battle map out <strong>From the linked place</strong>,
+                 in any season.</p>
+              <p>Each session has <strong>Prep</strong> (a strong start, secrets and clues) and a
+                 printable session sheet; tokens carry supplies and forage; board cards carry
+                 progress clocks; the <strong>Today</strong> card gives the weather where the party
+                 stands. Every settlement has <strong>Services and townsfolk</strong>, every market
+                 <strong>Coins and prices</strong>. The Journey Lab flies and goes by river boat, and
+                 draws how far a traveller gets in so many days, when the news arrives, distance
+                 charts and pointcrawls. Hexcrawls can be flat-top or square, with a hex key booklet
+                 and a poster across ordinary pages; roll tables add weather, rumours, loot, travel
+                 events and your own bestiary.</p>
+            </section>
+            <section class="manual-section">
+              <h3 data-i18n="Library, keys and settings">Library, keys and settings</h3>
+              <p>A Library card's <strong>More</strong> menu holds Rename, <strong data-i18n="Duplicate">Duplicate</strong>,
+                 Archive (Show › Archived brings it back) and <strong data-i18n="Build another like this">Build another like this</strong>.
+                 The shelf shows cards or a list, sorts by size on disk, and walks by arrow keys;
+                 <code>/</code> searches it.</p>
+              <p>The command palette (<code>Ctrl</code>/<code>⌘</code> <code>K</code>) sets any
+                 preference by name, finds this manual's sections and lists
+                 <strong>Messages from this session</strong>. App settings has a search field.
+                 <code>?</code> opens the shortcut sheet, where map-tool keys can be changed, and
+                 <code>Ctrl</code>/<code>⌘</code> <code>1</code>–<code>5</code> switch workspaces.
+                 The window's title names the open world and shows a build's progress.</p>
             </section>
           </div>
 
@@ -10115,11 +10248,11 @@
       <button type="button" id="oblique-close" class="icon-btn" data-panel-close aria-label="Close oblique terrain" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </header>
     <div class="oblique-body">
-      <div id="oblique-stage" aria-label="Oblique artwork preview" data-i18n-attrs="aria-label">
+      <div id="oblique-stage" aria-label="Tilted view of the artwork" data-i18n-attrs="aria-label">
         <p id="oblique-empty" data-i18n="Your artwork, seen from a new angle.">Your artwork, seen from a new angle.</p>
-        <img id="oblique-image" alt="Oblique preview of the saved map artwork" hidden>
+        <img id="oblique-image" alt="Tilted view of the saved map artwork" hidden>
       </div>
-      <aside class="oblique-settings" aria-label="Oblique display settings" data-i18n-attrs="aria-label">
+      <aside class="oblique-settings" aria-label="Tilted view settings" data-i18n-attrs="aria-label">
         <label for="oblique-pitch">Camera tilt <output id="oblique-pitch-value" for="oblique-pitch">58°</output><input id="oblique-pitch" type="range" min="0" max="75" step="1" value="58"></label>
         <label for="oblique-height">Relief height <output id="oblique-height-value" for="oblique-height">1×</output><input id="oblique-height" type="range" min="0" max="4" step="0.25" value="1" aria-describedby="oblique-height-note"></label>
         <p class="oblique-note" id="oblique-height-note" data-i18n="1× uses the automatic height for this sheet. Lower it for gentle relief, or raise it for dramatic peaks.">1× uses the automatic height for this sheet. Lower it for gentle relief, or raise it for dramatic peaks.</p>

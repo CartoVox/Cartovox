@@ -70,7 +70,7 @@
             ...(chosen.sky && chosen.sky !== 'clear' ? {sky: chosen.sky} : {})})});
         const report = await response.json();
         if (!current()) return;
-        if (!response.ok) throw new Error(report.error || 'The oblique view could not be drawn.');
+        if (!response.ok) throw new Error(report.error || 'The tilted view could not be drawn.');
         const image = await request(`${endpoint}?name=${encodeURIComponent(session.entry.name)}&t=${Date.now()}`);
         if (!current()) return;
         if (!image.ok) throw new Error('The drawing could not be opened.');
