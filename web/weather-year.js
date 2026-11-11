@@ -847,8 +847,57 @@
         ctx.fillText(mark.name, px + 4 * scale, py - 4 * scale);
       }
 
+      /* The sky scenario's auroral oval (world/sky_observatory.py
+         aurora_oval): a ring round each magnetic pole at the oval's magnetic
+         latitude, as wide as its glow, where auroras are seen on a dark
+         night. The Sky window paints the same ring on its aurora layer. */
+      const AURORA_COLOUR = 'rgb(65, 220, 170)';
+      function auroraRings(oval, count = 144) {
+        const rad = Math.PI / 180;
+        const colatitude = (90 - oval.magnetic_latitude_deg) * rad;
+        return [[oval.magnetic_lat, oval.magnetic_lon], [-oval.magnetic_lat, oval.magnetic_lon + 180]]
+          .map(([poleLat, poleLon]) => {
+            const lat0 = poleLat * rad;
+            const ring = [];
+            for (let index = 0; index <= count; index += 1) {
+              const bearing = (index / count) * 2 * Math.PI;
+              const lat = Math.asin(Math.sin(lat0) * Math.cos(colatitude)
+                + Math.cos(lat0) * Math.sin(colatitude) * Math.cos(bearing));
+              const lon = poleLon * rad + Math.atan2(Math.sin(bearing) * Math.sin(colatitude) * Math.cos(lat0),
+                Math.cos(colatitude) - Math.sin(lat0) * Math.sin(lat));
+              ring.push({ lat: lat / rad, lon: ((lon / rad + 540) % 360) - 180 });
+            }
+            return ring;
+          });
+      }
+      function paintAurora(ctx, canvas, scale) {
+        const oval = year.index?.aurora;
+        if (!oval || !node('weather-year-aurora')?.checked) return;
+        const band = Math.max(2 * scale, (2 * oval.half_width_deg / 180) * fullHeight(canvas));
+        auroraRings(oval).forEach(ring => {
+          for (const [width, alpha] of [[band, 0.28], [1.2 * scale, 0.85]]) {
+            ctx.lineWidth = width;
+            ctx.globalAlpha = alpha;
+            ctx.strokeStyle = AURORA_COLOUR;
+            ctx.beginPath();
+            let previous = null;
+            let last = null;
+            for (const point of ring) {
+              const at = toCanvas(canvas, point.lat, point.lon);
+              if (seam(canvas, previous, point, last || at, at)) ctx.moveTo(at[0], at[1]);
+              else ctx.lineTo(at[0], at[1]);
+              previous = point;
+              last = at;
+            }
+            ctx.stroke();
+          }
+        });
+        ctx.globalAlpha = 1;
+      }
+
       function paintStorms(ctx, canvas, marks, spells) {
         const scale = Math.max(1, canvas.width / CANVAS_WIDTH);
+        paintAurora(ctx, canvas, scale);
         const labels = canvas.width > CANVAS_WIDTH ? [] : null;
         marks.filter(mark => mark.season).forEach(mark => paintSeasonTrack(ctx, canvas, mark, scale, labels));
         ctx.globalAlpha = 1;
@@ -1263,7 +1312,7 @@
           'weather-year-frequency', 'weather-year-intensity',
           'weather-year-variability', 'weather-year-storms-toggle', 'weather-year-season-tracks',
           'btn-weather-year-season-map', 'btn-weather-year-record', 'btn-weather-year-save',
-          'weather-year-on-map'].forEach(id => {
+          'weather-year-on-map', 'weather-year-aurora'].forEach(id => {
           const control = node(id);
           if (control) control.disabled = !enabled;
         });
@@ -1943,6 +1992,7 @@
         listen(node('weather-year-ice'), 'change', changeIce);
         listen(node('weather-year-cloud'), 'change', changeOverlays);
         listen(node('weather-year-drift'), 'change', changeOverlays);
+        listen(node('weather-year-aurora'), 'change', drawStorms);
         listen(node('btn-weather-year-randomize'), 'click', randomize);
         listen(node('btn-weather-year-save'), 'click', () => saveSheet(false));
         listen(node('btn-weather-year-forget'), 'click', () => { forgetSheet(); });

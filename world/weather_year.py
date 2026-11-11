@@ -1289,6 +1289,16 @@ def _frame_divisor() -> int:
     return int(SEASONAL_FRAME_DIVISOR)
 
 
+def _aurora(world_dir: str) -> Optional[Dict[str, Any]]:
+    """The saved sky scenario's auroral oval, or None when its setup cannot
+    be read (the year plays without it)."""
+    from .sky_observatory import aurora_oval
+    try:
+        return aurora_oval(world_dir)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
     """Everything the player needs to scrub and play the year."""
     from .year_diagnostics import available as diagnostic_available
@@ -1360,6 +1370,8 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
         "speed_reference": {k: round(float(v), 3)
                             for k, v in year.speed_reference.items()},
         "freezing_onset_c": round(year.freezing_onset_c, 2),
+        # The Sky window's auroral oval, drawn over the year's map.
+        "aurora": _aurora(world_dir),
         "calendar": {
             "year_days": calendar.get("year", {}).get("days"),
             "day_hours": calendar.get("day", {}).get("hours"),

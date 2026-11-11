@@ -2164,6 +2164,7 @@
     "id:weather-animation-export-start": "button",
     "id:weather-animation-export-stop": "button",
     "id:weather-animation-export-width": "select",
+    "id:weather-year-aurora": "input",
     "id:weather-year-cloud": "input",
     "id:weather-year-currents": "input",
     "id:weather-year-drift": "input",

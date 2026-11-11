@@ -108,6 +108,13 @@ class CalendarPlacement(Fixture):
         self.assertTrue(by_step[6]["solved"])
         self.assertEqual(by_step[6]["solved_seasons"][0], "midsummer")
 
+    def test_the_year_carries_the_sky_scenarios_auroral_oval(self):
+        # The default scenario: the magnetic pole at 80 N, activity 2.
+        oval = wy.year_index(self.world, steps=12)["aurora"]
+        self.assertEqual((oval["magnetic_lat"], oval["magnetic_lon"]), (80.0, -72.0))
+        self.assertAlmostEqual(oval["magnetic_latitude_deg"], 64.8)
+        self.assertAlmostEqual(oval["half_width_deg"], 3.6)
+
     def test_a_step_between_seasons_names_both_and_its_blend(self):
         index = wy.year_index(self.world, steps=12)
         step = index["dates"][4]

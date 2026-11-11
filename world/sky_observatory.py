@@ -111,6 +111,23 @@ def load(world_dir):
     return clean(json.loads(path.read_text(encoding='utf-8'))) if path.exists() else clean({})
 
 
+def aurora_oval_of(setup):
+    """The auroral oval of a sky setup: rings at one magnetic latitude round
+    each magnetic pole, nearer the equator in a more active scenario, and
+    its half width (where the glow falls to 1/e)."""
+    activity = float(setup['activity'])
+    return {'magnetic_lat': float(setup['magnetic_lat']), 'magnetic_lon': float(setup['magnetic_lon']),
+            'activity': activity, 'magnetic_latitude_deg': 68 - 1.6 * activity,
+            'half_width_deg': 3 + .3 * activity}
+
+
+def aurora_oval(world_dir):
+    """The saved scenario's auroral oval, for the World map's weather (the
+    Sky window paints the same ring on its aurora layer). Reads only the
+    sky setup."""
+    return aurora_oval_of(load(world_dir))
+
+
 def revision(world_dir):
     from .freshness import input_stamp, digest
     return digest({'reading': VERSION, 'inputs': input_stamp(
@@ -363,10 +380,11 @@ def _surface(cfg, setup, layer, sun_geo, fixed, la=None, lo=None):
         rgb[np.broadcast_to(daylight <= 1e-7, (h, w))] = (7, 12, 32)
         rgb[np.broadcast_to(daylight >= cfg.day_length_hours - 1e-7, (h, w))] = (255, 231, 139)
     if layer == 'aurora':
-        magnetic = unit(setup['magnetic_lat'], setup['magnetic_lon'])
+        ring = aurora_oval_of(setup)
+        magnetic = unit(ring['magnetic_lat'], ring['magnetic_lon'])
         mlat = np.rad2deg(np.arcsin(np.clip(np.sum(xyz * magnetic, axis=-1), -1, 1)))
-        oval = np.exp(-((np.abs(mlat) - (68 - 1.6 * setup['activity']))
-                        / (3 + .3 * setup['activity'])) ** 2)
+        oval = np.exp(-((np.abs(mlat) - ring['magnetic_latitude_deg'])
+                        / ring['half_width_deg']) ** 2)
         oval *= np.clip(-elevation / 12, 0, 1)
         rgb += oval[..., None] * np.array([65, 220, 170])
     if layer == 'impacts':
