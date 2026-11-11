@@ -17,7 +17,7 @@
   // Server text in the reader's language, from the sidecars it sent beside its English.
   const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
   const KINDS = {war: 'War', storm: 'Storm', heatwave: 'Heatwave', cold_snap: 'Cold snap',
-    harvest: 'Harvest', sighting: 'Sighting', battle: 'Battle'};
+    harvest: 'Harvest', sighting: 'Sighting', battle: 'Battle', conquest: 'Conquest', peace: 'Peace'};
   const BY = {sea: 'by sea', land: 'by land', here: 'here'};
 
   /* When a town heard a thing, against the day it is read on. */

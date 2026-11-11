@@ -109,7 +109,8 @@ def test_grain_is_dear_after_a_poor_harvest_and_imports_dearer_under_blockade(wo
     current = campaign(world)
     world_facts = living_world.facts(world)
     town1 = world_facts.markets['market_C1']
-    assert town1['blockaded_by'] == ['realm_2']
+    # A world that records no fleets: every seafaring enemy blockades.
+    assert living_world.politics(world, current).blockaders(town1, 0) == ['realm_2']
     after = int(town1['harvest_day']) + 2
     moves = living_world._price_moves(world, current, 'market_C1', after)
     grain, why = moves['grain']
@@ -186,3 +187,71 @@ def test_the_routes_answer_the_day_a_town_and_a_digest(world):
     assert get_campaign_heard('w', world, {'place': ['C3']}, {}).status == 200
     assert get_campaign_heard('w', world, {'place': ['nowhere']}, {}).status == 404
     assert get_campaign_since('w', world, {}, {}).status == 200
+
+
+def _around(place, half=5.0):
+    """A territory outline: a square of ``half`` degrees about a town."""
+    lat, lon = place['lat'], place['lon']
+    return [[lon - half, lat - half], [lon + half, lat - half], [lon + half, lat + half], [lon - half, lat + half]]
+
+
+def test_a_conquest_starts_a_war_and_hands_the_town_to_its_taker(world, tmp_path):
+    # Realm 3 holds a second town, C4, further along the far shore.
+    world = _world(tmp_path / 'four', [(10, 19), (16, 19), (10, 28), (16, 30)])
+    _lore(world)
+    lore = json.loads((Path(world) / 'world_lore.json').read_text())
+    lore['realm_settlements']['realm_3'].append({'id': 'C4', 'name': 'Town 4'})
+    (Path(world) / 'world_lore.json').write_text(json.dumps(lore))
+    campaigns.update_campaigns(world, {'action': 'create', 'name': 'The Long Year'})
+    current = campaign(world)
+    places = living_world.facts(world).by_id
+    taken = {**current, 'territory': [{'id': 'fall_of_3', 'realm': 'C1', 'points': _around(places['C3']),
+                                       'from_day': 10, 'until_day': None}]}
+    held = living_world.politics(world, taken)
+    assert held.holder('C3', 9) == 'realm_3' and held.holder('C3', 10) == 'realm_1'
+    assert ('realm_1', 'realm_3') not in held.wars(9) and ('realm_1', 'realm_3') in held.wars(10)
+    # The war it started is over half a year after the conquest.
+    over = 10 + living_world.CONQUEST_WAR_DAYS
+    assert ('realm_1', 'realm_3') not in held.wars(over)
+    found = living_world.events(world, taken, 0, over)
+    assert [str(row['text']) for row in found if row['kind'] == 'conquest'] == ['Realm 1 takes Town 3.']
+    assert [row['day'] for row in found if row['kind'] == 'peace'] == [over]
+    assert any(row['kind'] == 'war' and row['realms'] == ['C1', 'C3'] for row in found)
+    # Town 3's market now belongs to a realm at war: an army's goods cost more.
+    assert living_world._price_moves(world, taken, 'market_C3', 20)['factor']('iron', True)[0] > 1.0
+    assert living_world._price_moves(world, current, 'market_C3', 20)['factor']('iron', True)[0] == 1.0
+
+
+def test_taking_a_realms_last_town_ends_its_war_and_handing_it_back_restores_it(world):
+    current = campaign(world)
+    places = living_world.facts(world).by_id
+    taken = {**current, 'territory': [{'id': 'fall_of_2', 'realm': 'C1', 'points': _around(places['C2']),
+                                       'from_day': 5, 'until_day': 40}]}
+    held = living_world.politics(world, taken)
+    assert held.wars(4) == [('realm_1', 'realm_2')] and held.wars(5) == []
+    assert held.wars(40) == [('realm_1', 'realm_2')]
+    found = living_world.events(world, taken, 0, 60)
+    assert [row['day'] for row in found if row['kind'] == 'peace'] == [5]
+    assert [str(row['text']) for row in found if row['kind'] == 'conquest'] == [
+        'Realm 1 takes Town 2.', 'Town 2 is handed back to Realm 2.']
+    assert not [row for row in found if row['kind'] == 'war' and 5 <= row['day'] < 40]
+
+
+def test_a_blockade_needs_the_enemy_fleet_off_the_port(world):
+    lore_path = Path(world) / 'world_lore.json'
+    lore = json.loads(lore_path.read_text())
+    lore['regiments'] = [{'id': 'fleet_2', 'kind': 'fleet', 'realm_id': 'realm_2', 'station': 'C2'}]
+    lore_path.write_text(json.dumps(lore))
+    current = campaign(world)
+    town1 = living_world.facts(world).markets['market_C1']
+    # Realm 2's fleet lies in its own harbour, far from Town 1.
+    assert living_world.politics(world, current).blockaders(town1, 0) == []
+    fleet = {'id': 'f', 'kind': 'fleet', 'lat': town1['lat'], 'lon': town1['lon'],
+             'trail': [{'day': 12, 'lat': town1['lat'], 'lon': town1['lon']}],
+             'military_source': {'snapshot': {'realm_id': 'realm_2'}}}
+    sailed = {**current, 'tokens': [fleet]}
+    # The campaign's fleet blockades from the day it reaches the port.
+    held = living_world.politics(world, sailed)
+    assert held.blockaders(town1, 11) == [] and held.blockaders(town1, 12) == ['realm_2']
+    assert living_world._price_moves(world, sailed, 'market_C1', 20)['factor']('pepper', False)[0] == \
+        living_world.BLOCKADE_IMPORTS

@@ -4,9 +4,13 @@ The campaign clock (world/campaign.py) counts days; this reads, for any span
 of them, what the world's own data says happened, the same every time it is
 asked:
 
-* **Wars** come from the realms' relations (world/diplomacy.py): two realms at
+* **Wars** come from the realms' relations (world/diplomacy.py), changed by
+  the campaign's own territory (``Politics``): a town the game master gives
+  to another realm is that realm's for its news and prices, taking it starts
+  a war, and a realm that has lost every town fights no more. Two realms at
   war send word of fighting every ``WAR_REPORT_DAYS`` from a town on the
-  border between them.
+  border between them. A port is blockaded only where an enemy's fleet lies
+  off it.
 * **Weather** is the seeded year's (world/weather_events.py): a storm that
   comes near a town strikes it, a heatwave or cold snap grips the country
   around one. Each campaign year is its own seeded year, the first being the
@@ -93,7 +97,7 @@ TIER_RANK = {"Capital": 0, "Regional centre": 1, "Town": 2}
 
 KIND_LABELS = {"war": Text("War"), "storm": Text("Storm"), "heatwave": Text("Heatwave"),
                "cold_snap": Text("Cold snap"), "harvest": Text("Harvest"), "sighting": Text("Sighting"),
-               "battle": Text("Battle")}
+               "battle": Text("Battle"), "conquest": Text("Conquest"), "peace": Text("Peace")}
 
 
 def _hash(*parts: Any) -> int:
@@ -175,17 +179,27 @@ class Facts:
             self.markets[market["id"]] = market
             for place_id in [market["settlement"], *[str(town) for town in row.get("towns") or []]]:
                 self.market_of.setdefault(place_id, market["id"])
-        # A realm whose markets reach the sea can blockade an enemy's ports.
-        seafaring = {market["realm_id"] for market in self.markets.values() if market["port"]}
         for market in self.markets.values():
-            market["blockaded_by"] = [enemy for enemy in self.enemies.get(market["realm_id"], [])
-                                      if market["port"] and enemy in seafaring]
             market.update(self._season(market))
+        # The realms that keep a navy, and where its fleets lie in harbour:
+        # the fleets the military lore records, or, in a world that records
+        # none, every realm whose markets reach the sea.
+        self.fleet_stations: Dict[str, List[Tuple[float, float]]] = {}
+        for row in lore.get("regiments") or []:
+            if isinstance(row, Mapping) and row.get("kind") == "fleet" and row.get("realm_id"):
+                station = self.by_id.get(str(row.get("station") or ""))
+                self.fleet_stations.setdefault(str(row["realm_id"]), []).extend(
+                    [(station["lat"], station["lon"])] if station else [])
+        self.seafaring = (set(self.fleet_stations) if self.fleet_stations
+                          else {market["realm_id"] for market in self.markets.values() if market["port"]})
         self.creatures = self._creatures()
 
-    def _frontier(self, a: str, b: str, pairs: int = 4) -> List[str]:
-        """The towns nearest the border between two realms, either side."""
-        ours, theirs = self.realm_towns.get(a) or [], self.realm_towns.get(b) or []
+    def _frontier(self, a: str, b: str, pairs: int = 4, ours: Optional[List[str]] = None,
+                  theirs: Optional[List[str]] = None) -> List[str]:
+        """The towns nearest the border between two realms, either side: the
+        lore's towns of each, or the ones each holds when they are given."""
+        ours = (self.realm_towns.get(a) or []) if ours is None else ours
+        theirs = (self.realm_towns.get(b) or []) if theirs is None else theirs
         if not ours or not theirs:
             return [place for place in (ours[:1] + theirs[:1])]
         their_lats = np.array([self.by_id[place]["lat"] for place in theirs])
@@ -266,6 +280,221 @@ def facts(world_dir: str) -> Facts:
         _FACTS[key] = found
         while len(_FACTS) > 2:
             _FACTS.popitem(last=False)
+    return found
+
+
+# ---------------------------------------------------------------------------
+# Who holds what, and who fights whom
+# ---------------------------------------------------------------------------
+
+#: A war a conquest started is over this many days after the conquest,
+#: unless the land is handed back sooner or a later conquest carries it on.
+CONQUEST_WAR_DAYS = 180
+#: An enemy fleet lying this near a port blockades it.
+BLOCKADE_KM = 150.0
+_POLITICS: "OrderedDict[tuple, Politics]" = OrderedDict()
+
+
+def _towns_inside(world: Facts, points: List[List[float]]) -> List[str]:
+    """The towns inside a territory change's outline, by place id."""
+    from .campaign_fog import _inside_area
+    if len(points) < 3 or not world.places:
+        return []
+    lats = [float(point[1]) for point in points]
+    candidates = np.nonzero((world.lats >= min(lats)) & (world.lats <= max(lats)))[0]
+    return [world.places[index]["id"] for index in candidates
+            if _inside_area((float(world.lons[index]), float(world.lats[index])), points)]
+
+
+def _position(token: Mapping[str, Any], day: int) -> Optional[Tuple[float, float]]:
+    """Where a campaign token stood on a day: the last step of its trail by
+    then; None before it was first placed."""
+    trail = token.get("trail") or []
+    if not trail:
+        return (float(token["lat"]), float(token["lon"])) if token.get("lat") is not None else None
+    before = [row for row in trail if int(row.get("day") or 0) <= day]
+    return (float(before[-1]["lat"]), float(before[-1]["lon"])) if before else None
+
+
+class Politics:
+    """Who holds each town and which realms are at war, day by day: the
+    lore's realms and wars, changed by the campaign's own territory.
+
+    A town inside a territory change belongs to the realm it was given to
+    while the change holds. Taking towns from a realm starts a war with it
+    that lasts ``CONQUEST_WAR_DAYS`` after the conquest, or until the land is
+    handed back; a realm that has lost every town is at war with no one.
+    Blockades follow the fleets: the campaign's own fleets of a realm where
+    it has placed them, else the stations of the realm's fleets in the
+    military lore, else (a world that records no fleets) every realm whose
+    markets reach the sea."""
+
+    def __init__(self, world: Facts, campaign: Mapping[str, Any]):
+        self.world = world
+        self.start = _clock(campaign)[1]
+        self.conquests: List[Dict[str, Any]] = []
+        for order, row in enumerate(campaign.get("territory") or []):
+            towns = _towns_inside(world, row.get("points") or [])
+            if not towns:
+                continue
+            until = row.get("until_day")
+            self.conquests.append({"id": str(row.get("id") or order), "order": order, "towns": towns,
+                                   "realm": world.realm_id(row["realm"]) if row.get("realm") else "",
+                                   "from": int(row.get("from_day") or 0),
+                                   "until": None if until is None else int(until)})
+        self.conquests.sort(key=lambda row: (row["from"], row["order"]))
+        # Whom each conquest took its towns from: their holders the day before it.
+        for conquest in self.conquests:
+            held = self._overrides(conquest["from"], upto=conquest)
+            conquest["taken_from"] = sorted({held.get(town, world.realm_of.get(town, ""))
+                                             for town in conquest["towns"]} - {conquest["realm"], ""})
+        self.fleets: Dict[str, List[Mapping[str, Any]]] = {}
+        for token in campaign.get("tokens") or []:
+            snapshot = (token.get("military_source") or {}).get("snapshot") or {}
+            if token.get("kind") == "fleet" and snapshot.get("realm_id"):
+                self.fleets.setdefault(str(snapshot["realm_id"]), []).append(token)
+        # The days on which anything changes, and what holds from each.
+        points = {0}
+        for conquest in self.conquests:
+            points |= {conquest["from"], conquest["from"] + CONQUEST_WAR_DAYS}
+            if conquest["until"] is not None:
+                points.add(conquest["until"])
+        self.starts = sorted(points)
+        self.segments = [self._segment(day) for day in self.starts]
+        self._frontiers: Dict[tuple, List[str]] = {}
+
+    def _overrides(self, day: int, upto: Optional[Mapping[str, Any]] = None) -> Dict[str, str]:
+        out: Dict[str, str] = {}
+        for conquest in self.conquests:
+            if conquest is upto:
+                break
+            if conquest["from"] <= day and (conquest["until"] is None or day < conquest["until"]):
+                out.update({town: conquest["realm"] for town in conquest["towns"]})
+        return out
+
+    def _segment(self, day: int) -> Dict[str, Any]:
+        overrides = self._overrides(day)
+        pairs = set(self.world.wars)
+        for conquest in self.conquests:
+            end = conquest["from"] + CONQUEST_WAR_DAYS
+            if conquest["until"] is not None:
+                end = min(end, conquest["until"])
+            if conquest["realm"] and conquest["from"] <= day < end:
+                pairs |= {tuple(sorted((conquest["realm"], loser))) for loser in conquest["taken_from"]}
+        held = {realm: self._held(realm, overrides) for pair in pairs for realm in pair}
+        fallen = {realm for realm, towns in held.items() if not towns and self.world.realm_towns.get(realm)}
+        wars = sorted(pair for pair in pairs if not fallen & set(pair)
+                      and pair[0] in self.world.realms and pair[1] in self.world.realms)
+        enemies: Dict[str, List[str]] = {}
+        for a, b in wars:
+            enemies.setdefault(a, []).append(b)
+            enemies.setdefault(b, []).append(a)
+        return {"overrides": overrides, "wars": wars, "enemies": enemies, "held": held}
+
+    def _held(self, realm: str, overrides: Mapping[str, str]) -> List[str]:
+        own = [town for town in self.world.realm_towns.get(realm) or [] if overrides.get(town, realm) == realm]
+        return own + [town for town, holder in overrides.items()
+                      if holder == realm and self.world.realm_of.get(town) != realm]
+
+    def index(self, day: int) -> int:
+        import bisect
+        return max(0, bisect.bisect_right(self.starts, int(day)) - 1)
+
+    def at(self, day: int) -> Dict[str, Any]:
+        return self.segments[self.index(day)]
+
+    def holder(self, place_id: str, day: int, default: str = "") -> str:
+        """The realm (lore id) that holds a town on a day; "" for no one."""
+        overrides = self.at(day)["overrides"]
+        return overrides[place_id] if place_id in overrides else self.world.realm_of.get(place_id, default)
+
+    def realm_name(self, place: Mapping[str, Any], day: int) -> str:
+        overrides = self.at(day)["overrides"]
+        if place["id"] not in overrides:
+            return place.get("realm") or ""
+        return self.world.realms.get(overrides[place["id"]], "")
+
+    def wars(self, day: int) -> List[Tuple[str, str]]:
+        return self.at(day)["wars"]
+
+    def enemies(self, realm: str, day: int) -> List[str]:
+        return self.at(day)["enemies"].get(realm) or []
+
+    def fought(self, realm: str, first: int, last: int) -> bool:
+        """Whether a realm was at war on any day from ``first`` to ``last``."""
+        return any(segment["enemies"].get(realm) for segment in self.segments[self.index(first):self.index(last) + 1])
+
+    def spans(self) -> Dict[Tuple[str, str], List[Tuple[int, Optional[int]]]]:
+        """Each war's spans of days: from its first day to the day it was
+        over (None while it goes on)."""
+        out: Dict[Tuple[str, str], List[List[Any]]] = {}
+        for number, segment in enumerate(self.segments):
+            end = self.starts[number + 1] if number + 1 < len(self.starts) else None
+            for pair in segment["wars"]:
+                rows = out.setdefault(pair, [])
+                if rows and rows[-1][1] == self.starts[number]:
+                    rows[-1][1] = end
+                else:
+                    rows.append([self.starts[number], end])
+        return {pair: [(start, end) for start, end in rows] for pair, rows in out.items()}
+
+    def frontier(self, pair: Tuple[str, str], day: int) -> List[str]:
+        """The towns on the border between two realms at war, as they hold it on a day."""
+        number = self.index(day)
+        key = (pair, number)
+        if key not in self._frontiers:
+            segment = self.segments[number]
+            if not segment["overrides"] and pair in self.world.frontiers:
+                self._frontiers[key] = self.world.frontiers[pair]
+            else:
+                held = segment["held"]
+                self._frontiers[key] = self.world._frontier(
+                    *pair, ours=held.get(pair[0], self._held(pair[0], segment["overrides"])),
+                    theirs=held.get(pair[1], self._held(pair[1], segment["overrides"])))
+        return self._frontiers[key]
+
+    def market_realm(self, market: Mapping[str, Any], day: int) -> str:
+        return self.holder(market["settlement"], day, market["realm_id"])
+
+    def blockaders(self, market: Mapping[str, Any], day: int) -> List[str]:
+        """The enemies whose fleets blockade a port market on a day."""
+        if not market["port"]:
+            return []
+        out = []
+        for enemy in self.enemies(self.market_realm(market, day), day):
+            if enemy in self.fleets:
+                where = [at for at in (_position(token, day) for token in self.fleets[enemy]) if at]
+            elif self.world.fleet_stations:
+                where = self.world.fleet_stations.get(enemy) or []
+            else:
+                if enemy in self.world.seafaring:
+                    out.append(enemy)
+                continue
+            if where and float(_km(market["lat"], market["lon"], np.array([at[0] for at in where]),
+                                   np.array([at[1] for at in where]), self.world.radius_km).min()) <= BLOCKADE_KM:
+                out.append(enemy)
+        return out
+
+
+def politics(world_dir: str, campaign: Mapping[str, Any]) -> Politics:
+    """The campaign's politics over the world's, read once while its
+    territory, fleets and clock stay as they are."""
+    import json
+    world = facts(world_dir)
+    fleets = [[token.get("id"), token.get("lat"), token.get("lon"), token.get("trail"),
+               ((token.get("military_source") or {}).get("snapshot") or {}).get("realm_id")]
+              for token in campaign.get("tokens") or [] if token.get("kind") == "fleet"]
+    key = (id(world), _clock(campaign)[1],
+           json.dumps([campaign.get("territory") or [], fleets], sort_keys=True, default=str))
+    with _LOCK:
+        if key in _POLITICS:
+            _POLITICS.move_to_end(key)
+            return _POLITICS[key]
+    found = Politics(world, campaign)
+    with _LOCK:
+        _POLITICS[key] = found
+        while len(_POLITICS) > 8:
+            _POLITICS.popitem(last=False)
     return found
 
 
@@ -395,8 +624,10 @@ def _weather_events(world: Facts, start: float, first: int, last: int) -> List[D
     return out
 
 
-def harvest(world: Facts, market: Mapping[str, Any], year_index: int) -> Dict[str, Any]:
-    """How a market's harvest of one campaign year came in, and why."""
+def harvest(world: Facts, market: Mapping[str, Any], year_index: int, politics: Politics) -> Dict[str, Any]:
+    """How a market's harvest of one campaign year came in, and why: the
+    weather over its fields, and a war fought in the growing season by the
+    realm that holds the market when it is reaped."""
     weather = year_weather(world.dir, year_index)
     reap = float(market["harvest_day"])
     sow = reap - float(market["growing_days"])
@@ -430,18 +661,20 @@ def harvest(world: Facts, market: Mapping[str, Any], year_index: int) -> Dict[st
             if float(distance.min()) <= STORM_FIELDS_KM:
                 why.append(Text("{storm} over the fields", storm=storm.get("name") or Text("a storm")))
                 break
-    if world.enemies.get(market["realm_id"]):
+    day = int(math.floor(year_index * world.year_days + reap))
+    reaped = day - int(math.floor(politics.start))
+    if politics.fought(politics.market_realm(market, reaped), int(reaped - (reap - sow)), reaped):
         why.append(Text("the war"))
     verdict = "good" if not why else "poor" if len(why) == 1 else "failed"
-    day = int(math.floor(year_index * world.year_days + reap))
     return {"market": market["id"], "verdict": verdict, "why": why, "absolute_day": day}
 
 
-def _harvest_events(world: Facts, start: float, first: int, last: int) -> List[Dict[str, Any]]:
+def _harvest_events(world: Facts, start: float, first: int, last: int,
+                    politics: Politics) -> List[Dict[str, Any]]:
     out = []
     for year_index in _year_span(start, first, last, world.year_days):
         for market in world.markets.values():
-            reaped = harvest(world, market, year_index)
+            reaped = harvest(world, market, year_index, politics)
             day = int(reaped["absolute_day"] - math.floor(start))
             if reaped["verdict"] == "good" or not first <= day <= last:
                 continue
@@ -456,21 +689,55 @@ def _harvest_events(world: Facts, start: float, first: int, last: int) -> List[D
     return out
 
 
-def _war_events(world: Facts, first: int, last: int) -> List[Dict[str, Any]]:
+def _war_events(world: Facts, politics: Politics, first: int, last: int) -> List[Dict[str, Any]]:
+    """Word of the fighting from the border every ``WAR_REPORT_DAYS`` while
+    two realms are at war, and word that a war is over on the day it ends."""
     out = []
-    for pair in world.wars:
-        frontier = world.frontiers.get(pair) or []
-        if not frontier:
-            continue
+    for pair, spans in politics.spans().items():
+        names = {"a": world.realms[pair[0]], "b": world.realms[pair[1]]}
+        keys = [world.realm_key(realm) for realm in pair]
         shift = _hash(world.seed, "war", *pair) % WAR_REPORT_DAYS
-        for period in range(max(0, (first - shift) // WAR_REPORT_DAYS), (last - shift) // WAR_REPORT_DAYS + 1):
-            day = period * WAR_REPORT_DAYS + shift
-            if not first <= day <= last:
-                continue
-            place = world.by_id[frontier[_hash(world.seed, "front", *pair, period) % len(frontier)]]
-            out.append(_event("war", day, place, Text(
-                "Fighting between {a} and {b} near {town}.", a=world.realms[pair[0]], b=world.realms[pair[1]],
-                town=place["name"]), "|".join(pair), 2, realms=[world.realm_key(realm) for realm in pair]))
+        for begin, end in spans:
+            low, high = max(first, begin), last if end is None else min(last, end - 1)
+            for period in range(max(0, (low - shift) // WAR_REPORT_DAYS), (high - shift) // WAR_REPORT_DAYS + 1):
+                day = period * WAR_REPORT_DAYS + shift
+                if not low <= day <= high:
+                    continue
+                frontier = politics.frontier(pair, day)
+                if not frontier:
+                    continue
+                place = world.by_id[frontier[_hash(world.seed, "front", *pair, period) % len(frontier)]]
+                out.append(_event("war", day, place, Text("Fighting between {a} and {b} near {town}.", **names,
+                                                          town=place["name"]), "|".join(pair), 2, realms=keys))
+            frontier = politics.frontier(pair, end - 1) if end is not None and first <= end <= last else []
+            if frontier:
+                out.append(_event("peace", end, world.by_id[frontier[0]],
+                                  Text("The war between {a} and {b} is over.", **names), "|".join(pair), 2,
+                                  realms=keys))
+    return out
+
+
+def _conquest_events(world: Facts, politics: Politics, first: int, last: int) -> List[Dict[str, Any]]:
+    """Word of the towns the campaign's territory changes give to a realm,
+    from the largest of them, on the day each is taken and handed back."""
+    out = []
+    for conquest in politics.conquests:
+        towns = sorted(conquest["towns"], key=lambda town: (TIER_RANK.get(world.by_id[town].get("tier"), 3), town))
+        place = world.by_id[towns[0]]
+        if first <= conquest["from"] <= last:
+            realm = world.realms.get(conquest["realm"])
+            text = (Text("{town} is held by no one now.", town=place["name"]) if not realm else
+                    Text("{realm} takes {town}.", realm=realm, town=place["name"]) if len(towns) == 1 else
+                    Text("{realm} takes {town} and {count} other towns.", realm=realm, town=place["name"],
+                         count=len(towns) - 1))
+            out.append(_event("conquest", conquest["from"], place, text, conquest["id"], 2,
+                              towns=len(towns), territory=conquest["id"]))
+        until = conquest["until"]
+        holder = politics.holder(place["id"], until) if until is not None else ""
+        if until is not None and first <= until <= last and holder != conquest["realm"] and world.realms.get(holder):
+            out.append(_event("conquest", until, place, Text("{town} is handed back to {realm}.",
+                                                             town=place["name"], realm=world.realms[holder]),
+                              f"{conquest['id']}:back", 1, territory=conquest["id"]))
     return out
 
 
@@ -517,14 +784,18 @@ def events(world_dir: str, campaign: Mapping[str, Any], first: int, last: int) -
     first, last = max(0, int(first)), int(last)
     if last < first:
         return []
-    found = (_war_events(world, first, last) + _weather_events(world, start, first, last)
-             + _harvest_events(world, start, first, last) + _sightings(world, first, last)
-             + _battle_events(world, campaign, first, last))
+    held = politics(world_dir, campaign)
+    found = (_war_events(world, held, first, last) + _conquest_events(world, held, first, last)
+             + _weather_events(world, start, first, last) + _harvest_events(world, start, first, last, held)
+             + _sightings(world, first, last) + _battle_events(world, campaign, first, last))
     found.sort(key=lambda row: (row["day"], row["kind"], row["id"]))
     label = date_label(world_dir, campaign)
     for row in found:
         row["date"] = label(row["day"])
         row["kind_label"] = KIND_LABELS[row["kind"]]
+        # The realm that holds the town on the day, for a town the campaign has given away.
+        if row["place"] in world.by_id:
+            row["realm"] = held.realm_name(world.by_id[row["place"]], row["day"])
     return found
 
 
@@ -630,7 +901,10 @@ def _price_moves(world_dir: str, campaign: Mapping[str, Any], market_id: str,
     today = today if day is None else int(day)
     absolute = start + today
     year_index, since = _last_harvest(world, market, absolute)
-    reaped = harvest(world, market, year_index)
+    held = politics(world_dir, campaign)
+    reaped = harvest(world, market, year_index, held)
+    realm = held.market_realm(market, today)
+    blockaders = held.blockaders(market, today)
     # Cheapest just after the harvest, dearest just before the next.
     season = 1.0 + SEASON_SWING * (2.0 * min(1.0, since / world.year_days) - 1.0)
     crops = HARVEST_PRICE.get(reaped["verdict"], 1.0)
@@ -638,10 +912,9 @@ def _price_moves(world_dir: str, campaign: Mapping[str, Any], market_id: str,
                           else Text("before the harvest") if since > 2 * world.year_days / 3 else None),
                "harvest": (Text("the harvest failed") if reaped["verdict"] == "failed"
                            else Text("the harvest was poor") if reaped["verdict"] == "poor" else None),
-               "blockade": (Text("blockaded by {enemy}", enemy=and_list([world.realms[realm]
-                                                                       for realm in market["blockaded_by"]]))
-                            if market["blockaded_by"] else None),
-               "war": (Text("the war") if world.enemies.get(market["realm_id"]) else None)}
+               "blockade": (Text("blockaded by {enemy}", enemy=and_list([world.realms[enemy] for enemy in blockaders]))
+                            if blockaders else None),
+               "war": (Text("the war") if held.enemies(realm, today) else None)}
 
     def factor(good: str, made_here: bool) -> Tuple[float, List[Text]]:
         pushes: List[Tuple[float, Optional[Text]]] = []
@@ -649,7 +922,7 @@ def _price_moves(world_dir: str, campaign: Mapping[str, Any], market_id: str,
             pushes.append((season, reasons["season"]))
             if crops > 1.0:
                 pushes.append((crops if good in FIELD_GOODS else 1.0 + (crops - 1.0) / 2.0, reasons["harvest"]))
-        if market["blockaded_by"]:
+        if blockaders:
             pushes.append((BLOCKADE_LOCAL if made_here else BLOCKADE_IMPORTS, reasons["blockade"]))
         if reasons["war"] and good in WAR_GOODS:
             pushes.append((WAR_PRICE, reasons["war"]))
@@ -659,10 +932,10 @@ def _price_moves(world_dir: str, campaign: Mapping[str, Any], market_id: str,
                if reason is not None and abs(push - 1.0) >= 0.04 and (push > 1.0) == (value > 1.0)]
         return round(value, 3), why
 
-    return {"market": {key: market[key] for key in ("id", "name", "port", "realm_id")},
+    return {"market": {**{key: market[key] for key in ("id", "name", "port")}, "realm_id": realm},
             "day": today, "harvest": {"verdict": reaped["verdict"], "why": reaped["why"],
                                       "days_ago": int(since)},
-            "factor": factor, "grain": factor("grain", True)}
+            "blockaded_by": blockaders, "factor": factor, "grain": factor("grain", True)}
 
 
 def market_today(world_dir: str, campaign: Mapping[str, Any], market_id: Any = None,
@@ -770,12 +1043,13 @@ def rumours(world_dir: str, campaign: Mapping[str, Any], place_id: Any = None,
                                why=and_list(why)))
         elif grain <= 0.92:
             add("market", Text("Bread is cheap at {market} this season.", market=world.markets[market_id]["name"]))
-        if world.markets[market_id]["blockaded_by"]:
+        if moves["blockaded_by"]:
             add("market", Text("Ships of {enemy} lie off the coast; little comes into {market} by sea.",
-                               enemy=and_list([world.realms[realm] for realm in world.markets[market_id]["blockaded_by"]]),
+                               enemy=and_list([world.realms[realm] for realm in moves["blockaded_by"]]),
                                market=world.markets[market_id]["name"]))
-    realm = world.realm_of.get(place["id"])
-    for enemy in (world.enemies.get(realm) or [])[:2]:
+    held = politics(world_dir, campaign)
+    realm = held.holder(place["id"], today)
+    for enemy in held.enemies(realm, today)[:2]:
         add("war", Text("{realm} is at war with {enemy}, and there is talk of levies.",
                         realm=world.realms[realm], enemy=world.realms[enemy]))
     for creature in world.creatures:
@@ -817,23 +1091,24 @@ def driver_ticks(world_dir: str, campaign: Mapping[str, Any], driver: Mapping[st
     for each poor harvest (twice for a failed one) at its market or its
     realm's markets."""
     world = facts(world_dir)
+    held = politics(world_dir, campaign)
     if last <= first:
         return 0, []
+    realm = world.realm_id(driver.get("realm"))
     if driver["kind"] == "war":
-        realm = world.realm_id(driver.get("realm"))
-        if not world.enemies.get(realm):
-            return 0, []
         every = int(driver.get("every_days") or 7)
-        ticks = last // every - first // every
-        enemies = and_list([world.realms[enemy] for enemy in world.enemies[realm]])
-        return ticks, ([Text("{realm} is at war with {enemy}", realm=world.realms[realm], enemy=enemies)]
-                       if ticks else [])
-    markets = ([str(driver["market"])] if driver.get("market") else
-               [market_id for market_id, market in world.markets.items()
-                if market["realm_id"] == world.realm_id(driver.get("realm"))])
+        # A tick on each ``every``-th day the realm is at war on.
+        days = [day for day in range((first // every + 1) * every, last + 1, every) if held.enemies(realm, day)]
+        enemies: List[str] = []
+        for day in days:
+            enemies += [enemy for enemy in held.enemies(realm, day) if enemy not in enemies]
+        return len(days), ([Text("{realm} is at war with {enemy}", realm=world.realms[realm],
+                                 enemy=and_list([world.realms[enemy] for enemy in enemies]))] if days else [])
     ticks, why = 0, []
-    for row in _harvest_events(world, _clock(campaign)[1], first + 1, last):
-        if row["market"] in markets:
+    for row in _harvest_events(world, _clock(campaign)[1], first + 1, last, held):
+        market = world.markets[row["market"]]
+        if (row["market"] == str(driver["market"]) if driver.get("market")
+                else held.market_realm(market, row["day"]) == realm):
             ticks += 2 if row["verdict"] == "failed" else 1
             why.append(row["text"])
     return ticks, why
@@ -981,7 +1256,7 @@ def today(world_dir: str, campaign: Mapping[str, Any]) -> Dict[str, Any]:
                            "market": None, "rumours": [], "digest": session_digest(world_dir, campaign),
                            "wars": [], "revealed": clean_living(campaign.get("living"))["revealed"]}
     world = facts(world_dir)
-    out["wars"] = [{"a": world.realms[a], "b": world.realms[b]} for a, b in world.wars]
+    out["wars"] = [{"a": world.realms[a], "b": world.realms[b]} for a, b in politics(world_dir, campaign).wars(news["day"])]
     if news["place"]:
         out["rumours"] = rumours(world_dir, campaign)
         market_id = world.market_of.get(news["place"]["id"])
