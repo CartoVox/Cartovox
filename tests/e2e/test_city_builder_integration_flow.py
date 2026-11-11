@@ -285,3 +285,24 @@ def test_new_settlement_from_a_world_starts_on_that_worlds_settlement(atlas_page
     page.wait_for_function(f'!!{BUILDER}')
     page.locator('#city-place option').first.wait_for(state='attached')
     page.wait_for_function("document.getElementById('city-start-world').checked")
+
+
+@pytest.mark.viewports('desktop', reason='the form keeps the same values at every width')
+def test_generating_a_world_city_plans_the_people_the_author_set(atlas_page):
+    """In world mode Generate city read the place's recipe again and silently put
+    its population back in the form; it plans with the people the author set."""
+    from conftest import FIXTURE_ID
+    from test_standalone_scene_flow import navigating
+    page = atlas_page.page
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + f'/city-builder.html?world_id={FIXTURE_ID}&place=C1')
+    page.wait_for_function(f'!!{BUILDER}')
+    page.wait_for_function('/^(Planned|Opened) /.test(document.getElementById("city-status").textContent)', timeout=180000)
+    idle(page)
+    page.locator('#city-population').fill('2400')
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    # Planned again (not the first plan's status): the plan's own target is the form's.
+    page.wait_for_function(f'!{BUILDER}.state.busy && {BUILDER}.state.doc?.header?.population?.target === 2400'
+                           ' && /^Planned /.test(document.getElementById("city-status").textContent)', timeout=180000)
+    assert page.locator('#city-population').input_value() == '2400'
+    assert page.evaluate(f'{BUILDER}.state.doc.header.population.target') == 2400

@@ -703,13 +703,22 @@ async function openFromWorld(){
  if(saved){await open(state.placeId);return;}
  await planFromWorld();
 }
-async function planFromWorld(){
+/* `keepForm`: Generate city was pressed, so the name, people and seed the author set
+   in the form are planned with, not the place's own (they used to be reset silently). */
+async function planFromWorld({keepForm=false}={}){
+ const asked={name:node('city-name').value.trim(),population:Math.round(Number(node('city-population').value)),
+  seed:Math.round(Number(node('city-seed').value))};
  await work(async()=>{
   status(t('Reading the ground at this place…'));
   state.site=await citySite(state.worldId,state.placeId,{region:state.region});
  });
  if(!state.site)return;
- const recipe=state.site.recipe;
+ const recipe=structuredClone(state.site.recipe);
+ if(keepForm){
+  if(asked.name)recipe.settlement.name=asked.name;
+  if(Number.isInteger(asked.population)&&asked.population>=1&&asked.population<=POPULATION_MAX)recipe.settlement.population=asked.population;
+  if(Number.isInteger(asked.seed))recipe.seed=asked.seed;
+ }
  node('city-name').value=recipe.settlement.name;
  setPopulation(recipe.settlement.population);
  node('city-seed').value=String(recipe.seed);
@@ -879,7 +888,7 @@ node('city-new').addEventListener('submit',event=>{
   openFromWorld();
   return;
  }
- planFromWorld();
+ planFromWorld({keepForm:true});
 });
 let placeTimer=null;
 node('city-place-search').addEventListener('input',()=>{clearTimeout(placeTimer);placeTimer=setTimeout(listPlaces,250);});
