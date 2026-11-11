@@ -209,7 +209,7 @@ def map_tasks(views) -> list[dict]:
 #: Words an author may search the map list with, each group standing for the
 #: others: a view whose title, description or keywords hold any word of a
 #: group is found by every word of it, so "rain" finds Annual rainfall and
-#: Seasonal precipitation and "earthquake" finds Seismic hazard. Kept to
+#: Seasonal rainfall and "earthquake" finds Seismic hazard. Kept to
 #: near-synonyms; a loose group would bury the answer in the list.
 MAP_SEARCH_SYNONYMS = (
     ("rain", "rainfall", "precipitation", "wet", "wettest"),
@@ -778,7 +778,7 @@ STATIC_MAP_VIEWS = (
     },
     {
         "id": "seasonal_precipitation", "group": "climate",
-        "title": "Seasonal precipitation", "filename": "14_seasonal_precipitation.png",
+        "title": "Seasonal rainfall", "filename": "14_seasonal_precipitation.png",
         "layout": "seasonal-panel",
         "description": "Midwinter, spring, midsummer, and autumn precipitation shown together.",
         "tasks": {

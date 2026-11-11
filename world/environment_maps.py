@@ -78,7 +78,7 @@ DRYLAND_CLASSES = (
 DUNE_CLASSES = tuple((key, label, "#%02x%02x%02x" % colour)
                      for key, label, colour in DUNE_TYPES[1:])
 VIEWS = (
-    _view("bathymetry", "Ocean-only bathymetry", "water_air", (),
+    _view("bathymetry", "Ocean depth", "water_air", (),
           "Seabed depth below sea level, with continents left blank.", "deterministic_derivative",
           "Saved elevation below sea level; lakes and continental relief are excluded.",
           # The deep end is the world's own: 0 to 11,000 m left an ocean
@@ -101,7 +101,7 @@ VIEWS = (
           "types remain in Geological survey.",
           (_variant("relief", "Local relief", "local_relief_m", "m across 3 × 3 cells", 0, 3000, "magma"),
            _variant("slope", "Surface slope", "surface_slope", "m / m", 0, .15, "cividis"))),
-    _view("annual_insolation", "Mean annual insolation", "climate", (),
+    _view("annual_insolation", "Annual sunlight", "climate", (),
           "Orbit-weighted annual sunlight at the top of the atmosphere, in W/m².", "deterministic_derivative",
           "Orbit-mean top-of-atmosphere flux: daily mean on rotating worlds, stationary stellar forcing on permanent day/night worlds. Clouds, terrain shadows and surface absorption are excluded.",
           # Over the world's own range: a fixed 0-600 W/m² drew an Earth-like
@@ -177,7 +177,7 @@ SCENARIO_NOTE = (
     "close passages on the bounded 240 × 120 routing graph."
 )
 VIEWS += (
-    _view("annual_evaporation", "Mean annual evaporation", "climate",
+    _view("annual_evaporation", "Annual evaporation", "climate",
           ("evaporation_annual_mm", "ocean_evaporation_mm", "land_evapotranspiration_mm"),
           "Annual ocean moisture uptake and land recycling recorded by the climate solver.", "simulated_field",
           "Saved annual moisture-source diagnostics, using the rainfall calibration. Land recycling is an "
