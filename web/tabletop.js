@@ -657,6 +657,47 @@
     }
     if (completed) {previousParty = []; node('tabletop-copy-party').hidden = true;}
   });
+  /* The players' picture as a PNG handout: exactly what the player window
+     shows (the map under their fog, their tokens and the placed areas),
+     with a strip naming the map and its scale. Read from the players' own
+     view, so nothing kept for the game master can reach it. */
+  async function playerPicture() {
+    const view = await json(`${base()}/player?document=${encodeURIComponent(map)}&floor=${data.floor}`);
+    const width = image.naturalWidth, height = image.naturalHeight, strip = Math.round(Math.max(36, width / 28));
+    const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height + strip;
+    const c = canvas.getContext('2d');
+    c.drawImage(image, 0, 0, width, height);
+    const fog = document.createElement('canvas'); fog.width = width; fog.height = height;
+    const steps = view.state.visibility === 'party' ? view.vision.filter(p => p.length >= 3).map(points => ({op: 'reveal', points})) : view.state.fog;
+    paint.paint(fog.getContext('2d'), width, height, steps);
+    for (const row of view.state.templates || []) {
+      areaPath(c, row, width, height); c.fillStyle = '#f08a5d40'; c.strokeStyle = '#f08a5d'; c.lineWidth = Math.max(2, width / 400); c.fill(); c.stroke();
+    }
+    c.drawImage(fog, 0, 0);
+    const cell = width / data.grid.columns;
+    c.textAlign = 'center'; c.textBaseline = 'top';
+    for (const row of view.state.tokens) {
+      const x = row.x / 100 * width, y = row.y / 100 * height, r = Math.max(6, row.size * cell / 2);
+      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = row.color; c.fill();
+      c.lineWidth = Math.max(2, r / 8); c.strokeStyle = '#ffffff'; c.stroke();
+      if (row.defeated) {
+        const d = r * .6; c.beginPath(); c.moveTo(x - d, y - d); c.lineTo(x + d, y + d); c.moveTo(x + d, y - d); c.lineTo(x - d, y + d); c.stroke();
+      }
+      c.font = `600 ${Math.max(11, Math.round(cell / 2.4))}px sans-serif`;
+      c.lineWidth = 4; c.strokeStyle = '#10141d'; c.strokeText(row.label, x, y + r + 4); c.fillStyle = '#ffffff'; c.fillText(row.label, x, y + r + 4);
+    }
+    c.fillStyle = '#10141d'; c.fillRect(0, height, width, strip);
+    c.fillStyle = '#f2ead8'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = `600 ${Math.round(strip * .42)}px serif`;
+    const scale = data.grid.unit === 'squares' ? '' : ' · ' + t('{size} {unit} per cell', {size: data.grid.cell_size, unit: data.grid.unit});
+    c.fillText((context?.scene?.name || data.name) + scale, strip / 3, height + strip / 2);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    const url = URL.createObjectURL(blob), link = document.createElement('a');
+    link.href = url; link.download = `${(context?.scene?.name || 'scene').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'scene'}-players.png`;
+    link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  node('tabletop-player-picture').addEventListener('click', () => playerPicture()
+    .then(() => status('The players\' picture is downloaded: only what they have seen.'))
+    .catch(error => status(error.message)));
   node('tabletop-backup').addEventListener('click', () => {
     const value = {format: 'cartovox-tabletop', version: 1, scene, document: map, floor: data.floor, map_revision: data.map_revision, state: data.state};
     const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {type: 'application/json'}));
