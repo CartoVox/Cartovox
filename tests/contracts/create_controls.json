@@ -322,6 +322,7 @@
       "history-animation-export-info": "MODE:playback",
       "history-animation-export-start": "MODE:playback",
       "history-animation-export-stop": "MODE:playback",
+      "history-animation-export-view": "MODE:playback",
       "history-animation-export-width": "MODE:playback",
       "history-brush": "MODE:mask",
       "history-brush-size": "MODE:mask",

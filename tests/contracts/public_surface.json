@@ -1300,6 +1300,7 @@
     "id:history-animation-export-info": "a",
     "id:history-animation-export-start": "button",
     "id:history-animation-export-stop": "button",
+    "id:history-animation-export-view": "select",
     "id:history-animation-export-width": "select",
     "id:history-brush": "button",
     "id:history-brush-size": "input",

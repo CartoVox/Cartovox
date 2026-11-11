@@ -89,7 +89,14 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
             raise ValueError("Saved Deep Time eras must be in increasing age order.")
         frames = min(frames, len(rows))
         selected = np.linspace(0, len(rows) - 1, frames, dtype=int).tolist()
-        options = {"snapshots": [rows[index] for index in selected], "saved_eras": len(rows)}
+        # The era drawn as the viewer can draw it: its climate frame, or by
+        # rock age, height or plate (world/geologic_history_eras.py).
+        from .geologic_history_eras import ERA_VIEWS
+        view = str(body.get("view") or "climate")
+        if view != "climate" and view not in ERA_VIEWS:
+            raise ValueError("Choose the climate, rock age, height or plates view.")
+        options = {"snapshots": [{**rows[index], "index": index} for index in selected],
+                   "saved_eras": len(rows), "view": view}
         inputs = ("history.json", "history_data.npz", *names)
     else:
         if not os.path.isfile(os.path.join(source_dir, "world_data.npz")):
@@ -206,9 +213,16 @@ def caption(image, width, text, subtitle=None):
 def source_frames(spec):
     """Yield captured numerical reads or real saved frames, one frame at a time."""
     if spec.kind == "deep-time":
+        view = spec.options.get("view") or "climate"
+        label = {"rock-age": " | rock age", "elevation": " | height",
+                 "plates": " | plates"}.get(view, "")
         for index, row in enumerate(spec.options["snapshots"]):
-            with Image.open(Path(spec.source_dir) / row["frame"]) as image:
-                yield caption(image, spec.width, f"Deep Time | {row['age_myr']:g} Myr | kept era {index + 1}/{spec.frames}")
+            path = Path(spec.source_dir) / row["frame"]
+            if view != "climate":
+                from .geologic_history_eras import ensure_era_view
+                path = Path(ensure_era_view(spec.source_dir, int(row["index"]), view))
+            with Image.open(path) as image:
+                yield caption(image, spec.width, f"Deep Time | {row['age_myr']:g} Myr{label} | kept era {index + 1}/{spec.frames}")
         return
     if spec.kind == "weather-year":
         from .weather_year import LAYERS, display_factor, load_year, paint_frame, step_date

@@ -128,7 +128,8 @@
       const Animations = typeof module !== 'undefined' && module.exports
         ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
       const animation = Animations.create({document: doc, window: win, fetch: request,
-        id: 'history-animation-export', source: () => ({kind: 'deep-time', history_id: state.activeGeologicHistory?.id || ''})});
+        id: 'history-animation-export', source: () => ({kind: 'deep-time', history_id: state.activeGeologicHistory?.id || '',
+          view: doc.getElementById?.('history-animation-export-view')?.value || 'climate'})});
       // The cycle chart, other views, plate motions, the ground probe and
       // the comparison divider (web/deep-time-viewer.js).
       const Viewer = typeof module !== 'undefined' && module.exports
