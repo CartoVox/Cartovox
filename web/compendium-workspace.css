@@ -591,3 +591,11 @@
   #app #tab-dossier #dossier-content li li::marker { content: '– '; }
   #app #tab-dossier #dossier-content > :is(ul, ol) > li { max-width: 72ch; }
 }
+
+/* The section chips under a long page read as its contents. */
+@layer workspaces {
+  .ms-jump-label {
+    align-self: center; margin-right: var(--space-1); color: var(--ink-3);
+    font: 600 var(--text-2xs)/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase;
+  }
+}

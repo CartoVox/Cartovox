@@ -379,7 +379,7 @@
       const rows = [...html.matchAll(/<details class="ms-section" data-ms-section="([^"]+)"[^>]*><summary[^>]*>([^<]*)/g)]
         .map(match => ({ id: match[1], title: match[2].trim() })).filter(row => row.title);
       if (rows.length < JUMP_FROM) return '';
-      return `<nav class="ms-jump" aria-label="${esc(t('Sections of this entry'))}">${rows.map(row =>
+      return `<nav class="ms-jump" aria-label="${esc(t('Sections of this entry'))}"><span class="ms-jump-label" aria-hidden="true">${esc(t('Contents'))}</span>${rows.map(row =>
         `<button type="button" class="ms-jump-link" data-ms-jump="${row.id}">${row.title}</button>`).join('')}</nav>`;
     }
 
