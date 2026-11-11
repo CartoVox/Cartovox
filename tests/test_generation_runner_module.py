@@ -93,6 +93,35 @@ def test_finished_rebuild_refreshes_without_taking_over_navigation(active, modal
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('status,hidden,permission,desktop,expected', [
+    ('completed', True, 'granted', False, ['Harbour Reach is ready']),
+    ('failed', True, 'granted', False, ['Harbour Reach stopped building']),
+    ('completed', False, 'granted', False, []),
+    ('completed', True, 'denied', False, []),
+    ('completed', True, 'granted', True, []),
+])
+def test_a_build_that_ends_behind_another_window_says_so_through_the_os(
+        status, hidden, permission, desktop, expected):
+    result = _run("""
+      const shown=[];
+      class Notice { constructor(title, options) { shown.push(title); this.options=options; } }
+      Notice.permission=PERMISSION;
+      document.hidden=HIDDEN; document.hasFocus=()=>!HIDDEN;
+      const state={activeWorldId:'other',savedWorlds:[{id:'w1',name:'Harbour Reach'}]};
+      const controller=generationRunner.create({document,state,elements,Notification:Notice,
+        window:DESKTOP?{pywebview:{}}:{},
+        setInterval,clearInterval,loadArchive:async()=>{},loadWorldIntoStudio:async()=>{},
+        fetch:async()=>({ok:true,json:async()=>({status:STATUS,world_id:'w1',error:'Out of memory',
+          progress:100,logs:[],log_from:0,log_total:0})})});
+      controller.init();controller.poll('w1');
+      timerCallbacks.get(2)().then(()=>{
+        controller.dispose();process.stdout.write(JSON.stringify(shown));});
+    """.replace('STATUS', json.dumps(status)).replace('HIDDEN', json.dumps(hidden))
+       .replace('PERMISSION', json.dumps(permission)).replace('DESKTOP', json.dumps(desktop)))
+    assert result == expected
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_start_preserves_recipe_before_exact_request_and_hands_off_to_poller():
     result = _run("""
       const order=[];const requests=[];const notes=[];

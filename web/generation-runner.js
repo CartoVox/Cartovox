@@ -138,6 +138,46 @@
         }
       }
 
+      /* A build that ends while the window is behind another says so through
+         the operating system (the web Notification API). The desktop app has
+         no such bridge -- pywebview offers none and its WebKit view has no
+         Notification -- and its window title already shows the build's
+         percentage and a tick, so it is left alone there. Permission is
+         asked once, when a build is started, and never again after a no. */
+      const tr = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+      const notifications = () => (win.pywebview ? null : (context.Notification || win.Notification || null));
+
+      function askToNotify() {
+        const Notice = notifications();
+        if (!Notice || Notice.permission !== 'default') return;
+        try {
+          Promise.resolve(Notice.requestPermission?.()).catch(() => {});
+        } catch (_error) { /* an older browser's callback form: nothing to do */ }
+      }
+
+      function notifyBuildEnd(finished, worldId, detail) {
+        const Notice = notifications();
+        if (!Notice || Notice.permission !== 'granted') return null;
+        // Only when the author is looking elsewhere.
+        if (!doc.hidden && doc.hasFocus?.() !== false) return null;
+        const world = (state.savedWorlds || []).find(row => row?.id === worldId);
+        const title = world?.name
+          ? tr(finished ? '{name} is ready' : '{name} stopped building', { name: world.name })
+          : tr(finished ? 'The world is ready' : 'The build stopped');
+        try {
+          const notice = new Notice(title, { body: String(detail || ''), tag: 'cartovox-build' });
+          notice.onclick = () => {
+            win.focus?.();
+            notice.close?.();
+          };
+          return notice;
+        } catch (error) {
+          logError('Build notification failed:', error);
+          return null;
+        }
+      }
+
       function hideLivePreview() {
         shownPreview = '';
         node('generation-preview')?.classList.add('hidden');
@@ -428,6 +468,7 @@
         // Remembered inputs from an earlier session are asked about once.
         if (context.confirmRemembered && !await context.confirmRemembered()) return false;
         if (!initialized || state.isGenerating) return false;
+        askToNotify();
 
         const imported = state.terrainImportUpload;
         // The Build step's "Name this world"; blank keeps the generated name.
@@ -851,6 +892,7 @@
               keepLogAtEnd(followingLog);
 
               await refreshArchive();
+              notifyBuildEnd(true, data.world_id || worldId, elements.generationStepText?.textContent);
               if (!currentRequest()) return;
               invokeHook(options.onComplete, data, 'completion');
               const finishedId = data.world_id || worldId;
@@ -893,6 +935,7 @@
                   `stopped after ${formatDuration(elapsed)}`;
               }
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
+              notifyBuildEnd(false, worldId, data.error || '');
               invokeHook(options.onFailure, data, 'failure');
               releaseDrawing();
             } else if (data.status === 'cancelled') {
