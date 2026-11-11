@@ -194,3 +194,29 @@ def test_a_legend_takes_the_authors_own_heading(world):
     with pytest.raises(ValueError, match="cartouche"):
         rs.plan(world, resolution=1024, layers=["legend"],
                 appearance={"layer_styles": {"legend": {"subtitle": "No"}}})
+
+
+def test_a_legend_leaves_out_the_rows_the_author_chose(world):
+    source = rs.Source(world)
+    layers = ["ocean", "rivers", "contours", "settlements", "legend"]
+    whole = rs.plan(world, resolution=512, layers=layers)
+    keys = [entry["key"] for entry in mf.legend_entries(whole, source)]
+    assert {"rivers", "contours", "capital"} <= set(keys)
+    assert set(keys) <= set(mf.LEGEND_ROWS)
+    trimmed = rs.plan(world, resolution=512, layers=layers,
+                      appearance={"layer_styles": {"legend": {"omit": ["contours", "rivers"]}}})
+    assert trimmed["appearance"]["layer_styles"]["legend"]["omit"] == ["rivers", "contours"]
+    left = [entry["key"] for entry in mf.legend_entries(trimmed, source)]
+    assert left == [key for key in keys if key not in ("rivers", "contours")]
+    words = {op["text"] for op in mf.operations(trimmed, source, "legend", {}) if op["kind"] == "text"}
+    assert "River" not in words and "Capital" in words
+    # Every row it can show is offered, each with the layer that draws it.
+    rows = mf.catalog()["legend_rows"]
+    assert [row["id"] for row in rows] == list(mf.LEGEND_ROWS)
+    assert {row["layer"] for row in rows} <= {layer["id"] for layer in rs.LAYERS}
+    with pytest.raises(ValueError, match="leaves out"):
+        rs.plan(world, resolution=512, layers=layers,
+                appearance={"layer_styles": {"legend": {"omit": ["dragons"]}}})
+    with pytest.raises(ValueError, match="leaves out"):
+        rs.plan(world, resolution=512, layers=layers,
+                appearance={"layer_styles": {"rivers": {"omit": ["rivers"]}}})

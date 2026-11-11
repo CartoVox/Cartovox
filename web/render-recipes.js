@@ -175,6 +175,11 @@
         } else if (id === 'legend' && key === 'columns') {
           if (value !== 1 && value !== 2) throw new Error('A legend has one or two columns.');
           clean[key] = value;
+        } else if (id === 'legend' && key === 'omit') {
+          // Rows the author leaves out (world/map_furniture.py LEGEND_ROWS).
+          const rows = (catalog.furniture?.legend_rows || []).map(row => row.id);
+          if (!Array.isArray(value) || value.some(row => !rows.includes(row))) throw new Error('A legend leaves out only rows it can show.');
+          clean[key] = rows.filter(row => value.includes(row));
         } else if (id === 'border' && key === 'inset') {
           clean[key] = number(value, catalog.furniture?.border_inset?.min ?? 0, catalog.furniture?.border_inset?.max ?? 12);
         } else throw new Error('Unknown layer style option.');
@@ -559,6 +564,23 @@
           }
           field.append(input); controls.append(field);
         });
+        if (id === 'legend') {
+          // The rows the shown layers would put in the legend, each one the
+          // author may leave out.
+          const omitted = new Set(spec.omit || []);
+          const rows = (furniture.legend_rows || []).filter(row => studio.layers?.includes(row.layer));
+          if (rows.length) {
+            const fieldset = doc.createElement('fieldset'); fieldset.className = 'render-legend-omit';
+            const caption = doc.createElement('legend'); caption.textContent = t('Leave out of the legend'); fieldset.append(caption);
+            for (const row of rows) {
+              const label = doc.createElement('label');
+              const box = doc.createElement('input'); box.type = 'checkbox'; box.dataset.legendOmit = row.id;
+              box.checked = omitted.has(row.id);
+              label.append(box, doc.createTextNode(` ${t(row.label)}`)); fieldset.append(label);
+            }
+            controls.append(fieldset);
+          }
+        }
         if (id === 'landmarks' && landmarkCatalog.length) {
           const pickerLabel = doc.createElement('label'); pickerLabel.textContent = t('Individual landmark');
           const picker = doc.createElement('select'); picker.setAttribute('aria-label', t('Individual landmark'));
@@ -1093,6 +1115,14 @@
           const spec = studio.appearance.landmark_styles[id];
           spec[individual.dataset.styleKey] = individual.type === 'checkbox' ? individual.checked : individual.type === 'number' ? Number(individual.value) : individual.value;
           history.record('change landmark style', before, settings()); update(); return;
+        }
+        const omit = e.target.closest('[data-legend-omit]');
+        if (omit) {
+          const before = settings();
+          const spec = studio.appearance.layer_styles.legend ||= {};
+          const rows = [...node('render-layers').querySelectorAll('[data-legend-omit]')].filter(box => box.checked).map(box => box.dataset.legendOmit);
+          if (rows.length) spec.omit = rows; else delete spec.omit;
+          history.record('leave rows out of the legend', before, settings()); update(); return;
         }
         const input = e.target.closest('[data-layer-style]');
         if (!input) { if (e.target.matches('[data-render-layer]')) update(); return; }

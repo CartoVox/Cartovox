@@ -71,6 +71,18 @@ BORDER_INSET = (0.0, 12.0)
 DEFAULT_BORDER_INSET = 2.0
 
 SUPERSAMPLE = 3
+#: The rows a legend can show, by key: the layer that draws each and what
+#: the row is called where the author chooses rows to leave out.
+LEGEND_ROWS = {
+    "capital": ("settlements", "Capital"), "town": ("settlements", "Town"),
+    "settlement": ("settlements", "Settlement"), "wonders": ("landmarks", "Wonder"),
+    "passes": ("landmarks", "Mountain pass"), "story_pins": ("landmarks", "Story pin"),
+    "roads": ("roads", "Road"), "sea_lanes": ("sea_lanes", "Sea lane"),
+    "borders": ("borders", "Realm border"), "divisions": ("divisions", "Region boundary"),
+    "rivers": ("rivers", "River"), "lakes": ("lakes", "Lake"), "salt_pans": ("lakes", "Salt pan"),
+    "contours": ("contours", "Contours"), "graticule": ("graticule", "Parallels and meridians"),
+    "biomes": ("biomes", "Biomes"), "land": ("land", "Lowland to high mountain"),
+}
 #: How each interface language groups thousands and points decimals.
 NUMBER_MARKS = {"de": (".", ","), "es": (".", ","), "pt": (".", ","),
                 "fr": ("\u00a0", ","), "pl": ("\u00a0", ",")}
@@ -108,6 +120,12 @@ def clean_style(layer: str, spec: Mapping[str, Any]) -> Dict[str, Any]:
                 or any(ord(character) < 32 for character in value)):
             raise ValueError(f"the cartouche {key} must be at most {limit} printable characters")
         clean[key] = " ".join(value.split())
+    if "omit" in spec:
+        value = spec["omit"]
+        if (layer != "legend" or not isinstance(value, list)
+                or any(row not in LEGEND_ROWS for row in value)):
+            raise ValueError("a legend leaves out only rows it can show")
+        clean["omit"] = [row for row in LEGEND_ROWS if row in value]
     if "columns" in spec:
         if layer != "legend" or spec["columns"] not in (1, 2) or isinstance(spec["columns"], bool):
             raise ValueError("a legend has one or two columns")
@@ -122,7 +140,7 @@ def clean_style(layer: str, spec: Mapping[str, Any]) -> Dict[str, Any]:
     return clean
 
 
-FURNITURE_KEYS = frozenset({"design", "columns", "inset", *CARTOUCHE_TEXT})
+FURNITURE_KEYS = frozenset({"design", "columns", "inset", "omit", *CARTOUCHE_TEXT})
 
 
 # ---------------------------------------------------------------------------
@@ -1012,11 +1030,11 @@ def legend_entries(plan: Mapping[str, Any], source: Any) -> List[Dict[str, Any]]
                  if _shows_point(plan, source, record["row"], record["column"])}
         if ranks and symbol == "default" and appearance.get("stamp_style") != "painted":
             if True in ranks:
-                entries.append({"kind": "symbol", "symbol": "square", "colour": colour, "label": Text("Capital")})
+                entries.append({"key": "capital", "kind": "symbol", "symbol": "square", "colour": colour, "label": Text("Capital")})
             if False in ranks:
-                entries.append({"kind": "symbol", "symbol": "circle", "colour": colour, "label": Text("Town")})
+                entries.append({"key": "town", "kind": "symbol", "symbol": "circle", "colour": colour, "label": Text("Town")})
         elif ranks and symbol != "default":
-            entries.append({"kind": "symbol", "symbol": symbol, "colour": colour, "label": Text("Settlement")})
+            entries.append({"key": "settlement", "kind": "symbol", "symbol": symbol, "colour": colour, "label": Text("Settlement")})
     if "landmarks" in chosen:
         colour = ink("landmarks", (125, 61, 52))
         categories = {record.get("category") for record in cartography.lore_records(source, "landmarks")
@@ -1024,34 +1042,34 @@ def legend_entries(plan: Mapping[str, Any], source: Any) -> List[Dict[str, Any]]
                                       (float(record.get("lon", 0)) + 180) / 360 * source.columns)}
         for category, symbol, words in (("wonders", "star", Text("Wonder")), ("passes", "triangle", Text("Mountain pass"))):
             if category in categories:
-                entries.append({"kind": "symbol", "symbol": symbol, "colour": colour, "label": words})
+                entries.append({"key": category, "kind": "symbol", "symbol": symbol, "colour": colour, "label": words})
         if categories - {"wonders", "passes"}:
-            entries.append({"kind": "symbol", "symbol": "diamond", "colour": colour, "label": Text("Story pin")})
+            entries.append({"key": "story_pins", "kind": "symbol", "symbol": "diamond", "colour": colour, "label": Text("Story pin")})
     if "roads" in chosen and cartography.lore_records(source, "roads"):
-        entries.append({"kind": "line", "colour": ink("roads", (142, 92, 52)), "width": .22, "label": Text("Road")})
+        entries.append({"key": "roads", "kind": "line", "colour": ink("roads", (142, 92, 52)), "width": .22, "label": Text("Road")})
     if "sea_lanes" in chosen and cartography.lore_records(source, "sea_lanes"):
-        entries.append({"kind": "line", "colour": ink("sea_lanes", cartography.DIVISION_INK),
+        entries.append({"key": "sea_lanes", "kind": "line", "colour": ink("sea_lanes", cartography.DIVISION_INK),
                         "width": .22, "label": Text("Sea lane")})
     if "borders" in chosen:
-        entries.append({"kind": "line", "colour": ink("borders", (168, 74, 62)), "width": .26,
+        entries.append({"key": "borders", "kind": "line", "colour": ink("borders", (168, 74, 62)), "width": .26,
                         "label": Text("Realm border")})
     if "divisions" in chosen and cartography.lore_records(source, "divisions"):
-        entries.append({"kind": "line", "colour": ink("divisions", cartography.DIVISION_INK),
+        entries.append({"key": "divisions", "kind": "line", "colour": ink("divisions", cartography.DIVISION_INK),
                         "width": .18, "label": Text("Region boundary")})
     if "rivers" in chosen and (bool(np.any(_in_window(plan, source, source.is_river)))
                                or float(np.max(_in_window(plan, source, source.drainage))) > 0.0):
-        entries.append({"kind": "line", "colour": ink("rivers", inks["river"]), "width": .26, "label": Text("River")})
+        entries.append({"key": "rivers", "kind": "line", "colour": ink("rivers", inks["river"]), "width": .26, "label": Text("River")})
     if "lakes" in chosen and bool(np.any(_in_window(plan, source, source.lake))):
-        entries.append({"kind": "swatch", "colour": ink("lakes", inks["lake"]), "label": Text("Lake")})
+        entries.append({"key": "lakes", "kind": "swatch", "colour": ink("lakes", inks["lake"]), "label": Text("Lake")})
     if "lakes" in chosen and bool(np.any(_in_window(plan, source, source.salt_pan))):
-        entries.append({"kind": "swatch", "colour": (226, 222, 208, 255), "label": Text("Salt pan")})
+        entries.append({"key": "salt_pans", "kind": "swatch", "colour": (226, 222, 208, 255), "label": Text("Salt pan")})
     surface = _in_window(plan, source, getattr(source, "surface", source.elevation))
     if "contours" in chosen and float(np.max(surface)) >= float(appearance.get("contour_interval", 500)):
-        entries.append({"kind": "line", "colour": ink("contours", cartography.CONTOUR_INK[:3]), "width": .12,
+        entries.append({"key": "contours", "kind": "line", "colour": ink("contours", cartography.CONTOUR_INK[:3]), "width": .12,
                         "label": Text("Contour every {interval} m",
                                       interval=f"{appearance.get('contour_interval', 500):g}")})
     if "graticule" in chosen:
-        entries.append({"kind": "line", "colour": ink("graticule", INK), "width": .1,
+        entries.append({"key": "graticule", "kind": "line", "colour": ink("graticule", INK), "width": .1,
                         "label": Text("Parallels and meridians every {step}°",
                                       step=f"{appearance.get('graticule_step', 30):g}")})
     if "biomes" in chosen:
@@ -1061,14 +1079,16 @@ def legend_entries(plan: Mapping[str, Any], source: Any) -> List[Dict[str, Any]]
         for index, _share in _present_biomes(plan, source):
             if 0 <= index < len(BIOME_NAMES):
                 colour = tuple(int(v) for v in np.clip(palette[index], 0, 255)) + (255,)
-                entries.append({"kind": "swatch", "colour": colour, "label": Text(BIOME_NAMES[index])})
+                entries.append({"key": "biomes", "kind": "swatch", "colour": colour, "label": Text(BIOME_NAMES[index])})
     elif "land" in chosen and plan.get("base") != "mono":
         from .map_appearance import land_ramp, ramp_stops
         stops = ramp_stops(plan.get("map_style"), appearance.get("custom_ramp"))[0]
         heights = np.array([50.0, 400.0, 900.0, 1600.0, 2600.0, 4000.0])
         colours = [tuple(int(v) for v in np.clip(c, 0, 255)) + (255,) for c in land_ramp(heights, stops)]
-        entries.append({"kind": "ramp", "colours": colours, "label": Text("Lowland to high mountain")})
-    return entries
+        entries.append({"key": "land", "kind": "ramp", "colours": colours, "label": Text("Lowland to high mountain")})
+    # The rows the author left out (the legend's ``omit``, LEGEND_ROWS).
+    omit = set(cartography.style(plan, "legend").get("omit") or ())
+    return [entry for entry in entries if entry["key"] not in omit]
 
 
 def _chip(entry: Mapping[str, Any], x: float, y: float, w: float, h: float, u: float,
@@ -1572,6 +1592,8 @@ def catalog() -> Dict[str, Any]:
                         for layer, designs in DESIGNS.items()},
             "positions": {layer: {"x": x, "y": y} for layer, (x, y) in POSITIONS.items()},
             "cartouche_text": dict(CARTOUCHE_TEXT),
+            "legend_rows": [{"id": key, "layer": layer, "label": label}
+                            for key, (layer, label) in LEGEND_ROWS.items()],
             "border_inset": {"min": BORDER_INSET[0], "max": BORDER_INSET[1],
                              "default": DEFAULT_BORDER_INSET}}
 
