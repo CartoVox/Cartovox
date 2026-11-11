@@ -112,6 +112,18 @@
   font: 400 var(--text-xs)/1.4 var(--sans);
 }
 #app .continent-note:empty { display: none; }
+/* The map still drawing a moment after a move (continent-maps.js
+   showDrawing): a quiet chip under the bar. */
+#app .continent-drawing {
+  position: absolute; left: 50%; top: var(--space-2);
+  transform: translateX(-50%);
+  margin: 0; padding: 2px var(--space-2);
+  border: 1px solid var(--dock-line); border-radius: var(--r-sm);
+  background: var(--dock-surface); color: var(--dock-ink-2);
+  font: 400 var(--text-xs)/1.4 var(--sans);
+  pointer-events: none;
+}
+#app .continent-drawing[hidden] { display: none; }
 /* The weather year's date, or the night's hour, while they are drawn over
    the map (continent-weather.js): in the corner above the zoom controls. */
 #app .continent-living {
@@ -454,4 +466,5 @@ body.disc-world-open #app .export-disc-note { display: block; }
   font: 600 var(--text-sm)/1.3 var(--sans);
 }
 #app .continent-swipe-close:hover { color: var(--dock-ink); }
+#app .continent-finer[aria-busy="true"] { cursor: progress; }
 #app .continent-compare-toggle[aria-pressed="true"] { border-color: var(--dock-accent-hi); color: var(--dock-ink); }

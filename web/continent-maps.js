@@ -77,6 +77,8 @@
   const FLIGHT_MS = 420;
   // A map opened from the World map dives in from this much further out.
   const DIVE_FROM = 0.55;
+  // Tiles still coming this long after a move: the map says it is drawing.
+  const DRAWING_AFTER_MS = 600;
   const UNAVAILABLE = 'Not on continent maps yet';
   /* The World map's vector sheet: Export › Large map (SVG or PDF) here. */
   const VECTOR_SHEET = 'vector_sheet';
@@ -698,7 +700,8 @@
                aria-labelledby="continent-focus-title"></aside>
         <aside class="continent-panel continent-plates" id="continent-plates" hidden
                aria-labelledby="continent-plates-title"></aside>
-        <p class="continent-note" id="continent-note" role="status" aria-live="polite"></p>`;
+        <p class="continent-note" id="continent-note" role="status" aria-live="polite"></p>
+        <p class="continent-drawing" id="continent-drawing" role="status" hidden>${escapeHtml(t('Drawing the map…'))}</p>`;
       const container = el('map-container');
       if (container?.parentElement === viewport) container.after(stage); else viewport.prepend(stage);
       canvas = stage.querySelector('canvas');
@@ -1033,6 +1036,7 @@
       // A continent's Fine and Finest; a region's High and Ultra over the
       // level open (none over Ultra).
       el('continent-finer').hidden = !open.info.detail;
+      syncFiner();
       // A disc is drawn on its own plane only: its globe's projections
       // would show the globe.
       el('continent-projection-select').closest('label').hidden = Boolean(open.info.disc);
@@ -1437,6 +1441,7 @@
       measurer?.reset();
       releasePlanet();
       if (el('continent-swipe')) el('continent-swipe').hidden = true;
+      showDrawing(false);
       const wasHome = open.home;
       open = null;
       gridLayer?.sync();
@@ -1906,12 +1911,37 @@
       distanceScale()?.schedule();
       // A flight (flyTo) is busy until the map comes to rest.
       if (stage) stage.setAttribute('aria-busy', waiting || stage.hasAttribute('data-flying') ? 'true' : 'false');
+      showDrawing(waiting > 0);
       stage?.setAttribute('data-level', String(level));
       stage?.setAttribute('data-view', open.view);
       stage?.setAttribute('data-label-zoom', names.zoom === null ? '' : String(names.zoom));
       stage?.setAttribute('data-labels', names.complete ? 'ready' : 'loading');
       scheduleDetail();
       schedulePlanet();
+    }
+
+    /* Tiles still coming a moment after the map moved (a view worked out
+       for the first time takes seconds): "Drawing the map…" under the bar,
+       so a slow step is not mistaken for a blank one. */
+    let drawingTimer = 0;
+    function showDrawing(busy) {
+      const chip = el('continent-drawing');
+      if (!chip) return;
+      if (!busy) {
+        win.clearTimeout(drawingTimer);
+        drawingTimer = 0;
+        chip.hidden = true;
+        return;
+      }
+      if (drawingTimer || !chip.hidden) return;
+      drawingTimer = win.setTimeout(() => {
+        drawingTimer = 0;
+        if (stage?.getAttribute('aria-busy') !== 'true' || !open) return;
+        const bar = el('continent-bar')?.getBoundingClientRect();
+        const box = stage.getBoundingClientRect();
+        chip.style.top = `${Math.max(8, Math.round((bar ? bar.bottom : box.top) - box.top + 8))}px`;
+        chip.hidden = false;
+      }, DRAWING_AFTER_MS);
     }
 
     // -- the Planet follows the open map (globe.js showPlace) -------------
@@ -2035,6 +2065,18 @@
       }, DETAIL_SETTLE_MS);
     }
 
+    /* Finer detail here says so while its job runs on this map, and takes
+       no second press: the first is building (one job at a time). */
+    function syncFiner() {
+      const button = el('continent-finer');
+      if (!button) return;
+      const mine = Boolean(detailJob && open && detailJob.worldId === open.worldId
+        && detailJob.region === open.region && detailJob.number === open.number);
+      button.disabled = Boolean(detailJob);
+      button.setAttribute('aria-busy', String(mine));
+      button.textContent = mine ? t('Building finer detail…') : t('Finer detail here');
+    }
+
     /* Build `level` (fine or finest; the next one the view asks for when
        none) under the view's Standard cells `box` (the screen's when none). */
     async function addDetail(level = null, box = null, auto = false) {
@@ -2068,6 +2110,7 @@
       }
       detailJob = { worldId: current.worldId, number: current.number, region: current.region };
       stage?.setAttribute('data-finer', 'building');
+      syncFiner();
       // The tile nearest the middle is finished first: take each tile in
       // as it is (continent_detail._build_level).
       const watch = win.setInterval(() => {
@@ -2079,6 +2122,7 @@
         win.clearInterval(watch);
         detailJob = null;
         stage?.setAttribute('data-finer', 'idle');
+        syncFiner();
         if (open !== current) return;
         if (message) note(message);
         await refreshDetail();
