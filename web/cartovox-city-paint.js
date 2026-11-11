@@ -396,13 +396,18 @@ function drawText(ctx,op,box,scale){
   ctx.font=fontFor(item,px);
   ctx.textAlign='center';ctx.textBaseline='middle';
   if('letterSpacing' in ctx)ctx.letterSpacing=`${((item.tracking||0)*px).toFixed(2)}px`;
-  const max=item.width*scale*1.02;
+  // A font that runs wider than the label's measured width is squeezed into it here,
+  // not by fillText's maxWidth: WebKit draws nothing at all for spaced text given a
+  // maxWidth once its centre is off the canvas, so a spaced name crossing a tile edge
+  // (a quarter's name) was cut off at the edge of the tile its centre was in.
+  const max=item.width*scale*1.02,wide=ctx.measureText(item.text).width;
+  if(wide>max)ctx.scale(max/wide,1);
   if(item.halo){
    ctx.strokeStyle=item.halo;ctx.lineWidth=(item.haloPx||2.5)*Math.min(1.6,Math.max(.8,px/12));ctx.lineJoin='round';
-   ctx.strokeText(item.text,0,0,max);
+   ctx.strokeText(item.text,0,0);
   }
   ctx.fillStyle=item.fill;
-  ctx.fillText(item.text,0,0,max);
+  ctx.fillText(item.text,0,0);
  }
  if('letterSpacing' in ctx)ctx.letterSpacing='0px';
 }
