@@ -27,6 +27,15 @@ BUILTINS = (
     ("faction", "Faction", ("Purpose and beliefs", "Members and leadership", "Resources and influence", "Allies and rivals")),
     ("event", "Event", ("When and where", "Causes", "What happened", "Consequences")),
     ("magic", "Magic or law", ("What it does", "Rules and limits", "Cost", "Who knows and uses it")),
+    ("faith", "Faith", ("What is worshipped", "Teachings and taboos", "Rites and holy days",
+                        "Clergy and holy places", "Schisms and heresies")),
+    ("creature", "Creature or species", ("Appearance and size", "Where it lives", "Diet and habits",
+                                         "Lifespan and young", "What people believe about it")),
+    ("item", "Item", ("Description", "Origin and maker", "Powers or uses", "Owners through time")),
+    ("era", "Era of history", ("When it began and ended", "Who held power", "Defining events",
+                               "How it ended", "What it left behind")),
+    ("phenomenon", "Phenomenon", ("What is seen", "Where and when it happens", "Causes, known and believed",
+                                  "Effects on people and land")),
 )
 
 

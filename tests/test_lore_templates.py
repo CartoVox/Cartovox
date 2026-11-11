@@ -75,3 +75,13 @@ def test_invalid_template_does_not_publish_a_file(tmp_path, name, category, text
     with pytest.raises(ValueError):
         templates.change(tmp_path, templates.library(tmp_path)["revision"], name=name, category=category, text=text)
     assert not list(tmp_path.rglob("cartovox-template-*.md"))
+
+
+def test_every_lore_category_has_a_built_in_template(tmp_path):
+    """A faith, a creature, an item, an era and a phenomenon start from
+    headings of their own, as a character or a place does."""
+    from world.lore_scope import CATEGORY_LABELS
+    built_in = {row["category"]: row for row in templates.library(tmp_path)["templates"] if not row["custom"]}
+    assert set(built_in) == set(CATEGORY_LABELS) - {"note"}
+    assert built_in["faith"]["text"].startswith("## What is worshipped\n")
+    assert not list(tmp_path.rglob("cartovox-template-*.md"))
