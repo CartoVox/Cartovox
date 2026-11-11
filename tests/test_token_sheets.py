@@ -159,3 +159,19 @@ def test_a_character_of_a_house_bears_its_arms_on_the_disc(world, monkeypatch):
     # The arms stand where the initials would; the name is still printed.
     assert "Edric Thorne" in built["labels"] and "ET" not in built["labels"]
     assert "TR" in built["labels"]
+
+
+def test_the_players_sheet_names_a_house_member_without_their_arms(world, monkeypatch):
+    from world import heraldry
+    from world.heraldry import clean_spec
+    from world.manuscript.characters import create_character
+    monkeypatch.setattr(heraldry, "realm_arms",
+                        lambda *_args, **_kwargs: [{"id": "realm_1", "key": "C1", "name": "Coastreach",
+                                                    "spec": clean_spec(ARMS)}])
+    create_character(str(world), "Edric Thorne", {"house": "Thorne"})
+    campaign = {"tokens": [], "revealed_feature_ids": ["characters:Edric Thorne"]}
+    people = {row["name"]: row for row in token_sheets.pieces(str(world), campaign)["characters"]}
+    # Met, so named; the house's arms stay on the game master's sheet.
+    assert "Edric Thorne" in people and "arms" not in people["Edric Thorne"]
+    every = token_sheets.pieces(str(world), campaign, every_character=True)
+    assert "arms" in {row["name"]: row for row in every["characters"]}["Edric Thorne"]

@@ -2,8 +2,8 @@
 
 A game master running a campaign on this world wants the pieces too: a disc
 for the party and every unit moved on the campaign map, one for each
-character the author has written a page for (bearing their house's arms
-when they belong to one), a banner in each realm's arms,
+character the author has written a page for (on the game master's copy,
+bearing their house's arms when they belong to one), a banner in each realm's arms,
 and a marker for each settlement the party knows. This draws them onto A4 or
 Letter pages at print resolution, with a thin cut line round each, as one PDF.
 
@@ -94,15 +94,18 @@ def pieces(world_dir: str, campaign: Mapping[str, Any],
     from .player_vault import known_characters
     met, strangers = known_characters(world_dir, campaign)
     people = sorted(met + strangers, key=lambda row: str(row["name"]).casefold()) if every_character else met
-    # A character of a house the pages name bears its arms on the disc.
+    # On the game master's every-character sheet a character of a house the
+    # pages name bears its arms on the disc. The players' sheet names the
+    # people they have met and never describes them, so it keeps the initials.
     houses: Dict[str, Any] = {}
-    try:
-        from .heraldry import house_arms
-        for house in house_arms(world_dir):
-            for member in house.get("members") or []:
-                houses.setdefault(str(member).casefold(), house["spec"])
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
+    if every_character:
+        try:
+            from .heraldry import house_arms
+            for house in house_arms(world_dir):
+                for member in house.get("members") or []:
+                    houses.setdefault(str(member).casefold(), house["spec"])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
     out["characters"] = [{"name": str(row["name"]),
                           **({"arms": houses[str(row["name"]).casefold()]}
                              if str(row["name"]).casefold() in houses else {})}
