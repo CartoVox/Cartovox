@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from test_sculptor_keeps_view_flow import MIDDLE
+
 
 pytestmark = pytest.mark.e2e
 
@@ -254,6 +256,7 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     map_stage = page.locator("#map-container")
     page.get_by_role("button", name="Zoom in", exact=True).click()
     focused_transform = map_stage.evaluate("element => element.style.transform")
+    zoomed = page.evaluate(MIDDLE)
 
     # The library and tools all own the same workbench slot. Opening a new
     # task makes the previous surface leave without destroying either tool.
@@ -295,8 +298,14 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     assert not library.is_visible()
     assert not page.locator("#map-measure-panel").is_visible()
     assert measure.get_attribute("aria-pressed") == "true"
-    assert map_stage.evaluate(
-        "element => element.style.transform") == focused_transform
+    # Focus widens the stage, and a zoomed-in map keeps the place in its
+    # middle at the same size on screen (e3d320d6f), so its zoom eases.
+    page.wait_for_function(
+        "sheet => Math.abs(AtlasMapGeometry.geoRectForImage(document.getElementById("
+        "'active-map-img'), null).width - sheet) <= 0.02 * sheet", arg=zoomed["sheet"])
+    held = page.evaluate(MIDDLE)
+    assert held["lat"] == pytest.approx(zoomed["lat"], abs=0.5)
+    assert held["lon"] == pytest.approx(zoomed["lon"], abs=0.5)
 
     atlas_page.open_world_tool("#btn-focus-map")
     assert focus.get_attribute("aria-pressed") == "false"
@@ -307,8 +316,13 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     assert not library.is_visible()
     assert page.locator("#map-measure-panel").is_visible()
     assert measure.get_attribute("aria-pressed") == "true"
-    assert map_stage.evaluate(
-        "element => element.style.transform") == focused_transform
+    # Leaving Focus gives the zoomed view back.
+    page.wait_for_function(
+        "zoom => Math.abs(state.mapZoom - zoom) <= 0.02 * zoom", arg=zoomed["zoom"])
+    back = page.evaluate(MIDDLE)
+    assert back["lat"] == pytest.approx(zoomed["lat"], abs=0.5)
+    assert back["lon"] == pytest.approx(zoomed["lon"], abs=0.5)
+    focused_transform = map_stage.evaluate("element => element.style.transform")
 
     # Tab navigation keeps map state without inventing a drawer that was not
     # open before leaving the map.
