@@ -341,6 +341,14 @@
   #editor-toolbar.is-minimized .sculpt-tool-group .editor-tool-btn:not(:hover, .active, [aria-pressed="true"]) {
     background: transparent;
   }
+  /* The pending-edits bar sits in the viewport, which runs under the
+     column too: centred on the whole stage it slid half under the column
+     and cut off "Show on map". Centre it on the map the column leaves. */
+  #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]) .sculpt-change-bar {
+    --sculpt-map-start: calc(var(--sculpt-dock-start) + var(--sculpt-dock-width) + var(--world-workspace-inset));
+    left: calc(50% + var(--sculpt-map-start) / 2);
+    max-width: calc(100% - var(--sculpt-map-start) - 24px);
+  }
 }
 @media (max-width: 899px) {
   /* Enlarged/translated headers need room for the scrolling settings pane.
