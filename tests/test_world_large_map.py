@@ -141,3 +141,28 @@ def test_other_projections_draw_whole_sheets(world, tmp_path, projection):
     assert result["height"] == round(1024 / pr.sheet_aspect(projection))
     with Image.open(tmp_path / f"{projection}.png") as picture:
         assert picture.size == (result["width"], result["height"])
+
+
+@pytest.mark.parametrize("projection", ["equirectangular", "equal-earth"])
+def test_the_whole_world_carries_its_geographic_names_through_the_projection(tmp_path, projection):
+    """Export › Large map of the whole world letters its oceans and lands as
+    the World map does, each letter carried through the sheet's projection."""
+    directory = tmp_path / "named"
+    directory.mkdir()
+    fields = _fields()
+    fields["land"] = fields["elevation"] > 0.0
+    np.savez_compressed(os.path.join(str(directory), "world_data.npz"), **fields)
+    (directory / "world_config.json").write_text(json.dumps({"seed": 5, "radius_km": 6100.0}))
+    (directory / "manifest.json").write_text(json.dumps({"name": "Rockfall"}))
+    land = fields["land"]
+    rows, cols = np.nonzero(~land)
+    middle = len(rows) // 2
+    (directory / "world_summary.json").write_text(json.dumps({"names": {
+        "continents": {"L1": "Westmark", "L2": "Eastholm"},
+        "ocean_sites": [{"row": int(rows[middle]), "col": int(cols[middle]), "name": "The Long Sea",
+                         "shore_distance_km": 3000.0}]}}))
+    subject = wl.WorldSubject(str(directory), projection)
+    assert "labels" in subject.LAYERS
+    result = lm.export(str(directory), _request(projection, size=2048, layers=["labels"]),
+                       str(tmp_path / "named.png"))
+    assert result["names"] >= 1

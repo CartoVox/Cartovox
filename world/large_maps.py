@@ -1217,14 +1217,17 @@ def _mark(kind: str, x: float, y: float, size: float, ink, halo, ratio: float) -
 def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Layout, *,
                   features: bool = True, places: bool = True, satellite: bool = False,
                   keep_out: Sequence[Tuple[float, float, float, float]] = (),
-                  origin: Optional[Tuple[float, float]] = None
+                  origin: Optional[Tuple[float, float]] = None,
+                  geographic: bool = False
                   ) -> Tuple[List[Dict[str, Any]], int]:
     """The names shown at the export's label zoom, magnified with the map:
     each with its boxes (export pixels), its glyphs, face and mark. Names
     that would cross the picture's edge or the map furniture are left out.
     ``origin`` (row, column of the labels' frame) is the export's first
-    cell when it shows only part of that frame. Returns the names and the
-    zoom they were set at."""
+    cell when it shows only part of that frame. ``geographic``: the labels
+    were placed on the world's own grid and the export is a sheet in a
+    projection, so each letter is carried through it (_projected_glyphs).
+    Returns the names and the zoom they were set at."""
     from .continent_labels import cell_px, layout as label_layout
     from .labels import text_advances
     zoom, ratio = layout.label_zoom(placed["zooms"], layout.labels_long_px(shape, origin))
@@ -1260,6 +1263,16 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
             for ch, advance in zip(label["text"], advances):
                 glyphs.append((ch, x + advance / 2.0, (y0 + y1) / 2.0, 0.0, advance))
                 x += advance
+        if geographic:
+            glyphs = _projected_glyphs(glyphs, ppc * ratio, shape, layout, size)
+            if glyphs is None:
+                continue
+            boxes = [(x - size * 0.45, y - size * 0.55, x + size * 0.45, y + size * 0.55)
+                     for ch, x, y, _angle, _advance in glyphs if not ch.isspace()]
+            if any(b[0] < 0 or b[1] < 0 or b[2] > layout.width or b[3] > layout.height for b in boxes):
+                continue
+            if any(_overlaps(b, k) for b in boxes for k in keep_out):
+                continue
         mark = None
         if label.get("mark") and "offset_px" in geometry:
             ar, ac = label["anchor"]
@@ -1270,6 +1283,32 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
                     "face": _face(label, satellite), "bold": bool(label.get("bold")),
                     "group": _group(label), "mark": mark, "priority": label["priority"]})
     return out, zoom
+
+
+def _projected_glyphs(glyphs, cell_px: float, shape: Tuple[int, int], layout: "Layout",
+                      size: float):
+    """Letters placed on the world's grid (centres in that grid's pixels at
+    ``cell_px`` a cell), carried through the sheet's projection: each centre
+    goes to its longitude and latitude and on to the sheet, and each letter
+    turns to the line through its neighbours. None where a letter falls off
+    the sheet or two neighbours land far apart (a cut of the projection)."""
+    height, width = shape
+    cols = np.array([g[1] for g in glyphs], dtype=float) / cell_px - 0.5
+    rows = np.array([g[2] for g in glyphs], dtype=float) / cell_px - 0.5
+    lon = (cols + 0.5) / width * 360.0 - 180.0
+    lat = 90.0 - (rows + 0.5) / height * 180.0
+    xy = layout.px(_plane(layout.frame, lat, lon))
+    if not np.all(np.isfinite(xy)):
+        return None
+    out = []
+    for index, (ch, _x, _y, _angle, advance) in enumerate(glyphs):
+        if index and np.hypot(*(xy[index] - xy[index - 1])) > size * 3.0 + advance * 2.0:
+            return None
+        before = xy[max(index - 1, 0)]
+        after = xy[min(index + 1, len(glyphs) - 1)]
+        angle = math.degrees(math.atan2(-(after[1] - before[1]), after[0] - before[0])) if len(glyphs) > 1 else 0.0
+        out.append((ch, float(xy[index][0]), float(xy[index][1]), angle, advance))
+    return out
 
 
 def _overlaps(a, b, pad: float = 2.0) -> bool:
@@ -1650,7 +1689,8 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
             origin = placed.get("origin")
             names, zoom = export_labels(placed["placed"], placed["shape"], layout,
                                         features="labels" in layers, places="places" in layers,
-                                        satellite=satellite, keep_out=keep_out, origin=origin)
+                                        satellite=satellite, keep_out=keep_out, origin=origin,
+                                        geographic=bool(placed.get("geographic")))
             _zoom, ratio = layout.label_zoom(placed["placed"]["zooms"],
                                              layout.labels_long_px(placed["shape"], origin))
             marks, letters = _lettering_items(names, ratio, satellite)

@@ -22,8 +22,10 @@ banded, tile-by-tile writer at up to 16,384 pixels.
   frame stands, so the layout, the estimate, the bands and the writers are
   the continent's own. A sheet unit is one world cell along the equator.
 
-Names, symbols and roads are a continent's and a region's; the whole world
-offers its coast, rivers, borders, a graticule and its title.
+Symbols and roads are a continent's and a region's; the whole world offers
+its coast, rivers, borders, its geographic names (world/world_labels.py, as
+the World map letters them, set again through the projection), a graticule
+and its title.
 """
 from __future__ import annotations
 
@@ -36,7 +38,7 @@ import numpy as np
 from . import continent_views as cv
 
 #: What the whole world can draw over its raster.
-WORLD_LAYERS = ("coast", "rivers", "borders", "graticule", "furniture")
+WORLD_LAYERS = ("coast", "rivers", "borders", "labels", "graticule", "furniture")
 #: Fields derived from the saved ones (the continent's own rules).
 DERIVED = ("_signed", "_shade", "_koppen", "_natural", "_vegetation")
 #: Paper round the world on the shaped sheets.
@@ -345,7 +347,15 @@ class WorldSubject:
         return None
 
     def labels(self) -> Optional[Dict[str, Any]]:
-        return None
+        """The World map's geographic names, placed on the world's grid;
+        ``geographic`` asks the export to carry each letter through the
+        sheet's projection (world/large_maps.export_labels)."""
+        from . import world_labels
+        try:
+            placed = world_labels.placed_names(self.world_dir)
+        except (OSError, KeyError, ValueError):
+            return None
+        return {"placed": placed, "shape": tuple(placed["shape"]), "geographic": True}
 
     def graticule(self, step: float = 30.0) -> List[np.ndarray]:
         """Parallels and meridians every ``step`` degrees, cut at the seams."""
