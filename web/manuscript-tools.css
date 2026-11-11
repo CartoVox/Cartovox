@@ -48,6 +48,19 @@
 .manuscript-diff-view del { background: color-mix(in srgb, var(--danger) 22%, transparent); text-decoration: line-through; color: var(--ink-2); }
 .manuscript-diff-view ins { background: color-mix(in srgb, var(--ok) 26%, transparent); text-decoration: none; }
 .ms-diff-open .manuscript-format { display: none; }
+/* Two versions side by side: one row per paragraph, the earlier version on
+   the left with what went struck, the later on the right with what came
+   underlined; a column of its own on a narrow window. */
+.manuscript-diff-pick { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink-2); font-size: var(--text-sm); }
+.manuscript-diff-pick select { max-width: 100%; min-width: 0; }
+.manuscript-diff-view.side { max-width: none; }
+.ms-diff-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18em), 1fr)); gap: var(--space-3); }
+.ms-diff-cell { min-width: 0; overflow-wrap: anywhere; }
+.ms-diff-cell.ms-diff-delete, .ms-diff-cell.ms-diff-change, .ms-diff-cell.ms-diff-insert { margin: 0 0 1em; }
+.ms-diff-cell.ms-diff-insert { padding: var(--space-2) var(--space-3); border-left: 3px solid var(--ok); background: var(--bg-raised); border-radius: 0 var(--r-md) var(--r-md) 0; }
+.ms-diff-cell.ms-diff-insert p { margin: 0; }
+.ms-diff-head { position: sticky; top: 0; z-index: 1; padding: var(--space-1) 0; background: var(--bg); border-bottom: 1px solid var(--line); margin-bottom: var(--space-3); color: var(--ink-3); font-size: var(--text-sm); }
+.ms-diff-gap { min-height: 1em; }
 }
 
 @layer overrides {

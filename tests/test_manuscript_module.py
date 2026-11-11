@@ -1787,3 +1787,46 @@ def test_revisiting_loaded_workspace_does_not_cancel_pending_chapter_open():
         return { returned: opened?.chapter || null, active: controller.view.chapter?.chapter };
     """)
     assert result == {"returned": "Two", "active": "Two"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_any_two_versions_compare_side_by_side_from_the_named_ones():
+    copies = {"20261101T100000": "One two three.\n\nOld paragraph.\n\nSame.",
+              "20261102T100000": "One two four.\n\nSame.\n\nNew paragraph."}
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = true; const announcements = []; const state = { activeWorldId: 'w1' }; const controller")
+                  .replace("updated_at: 1, history: [],", "updated_at: 1, history: server.history || [],")
+                  .replace("if (url.includes('/manuscript/chapter')) {", """if (url.includes('/manuscript/history')) {
+        return json({ markdown: server.copies[new URL(url, 'http://atlas').searchParams.get('stamp')] });
+      }
+      if (url.includes('/manuscript/chapter')) {""") + """
+        server.books = [{ id: 'Book', title: 'Book', words: 4, target_words: 0, goals: { daily_words: 0, log: {} },
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 3, target_words: 0 }] }];
+        server.copies = """ + json.dumps(copies) + """;
+        server.history = [{ stamp: '20261102T100000', bytes: 40, name: '' }, { stamp: '20261101T100000', bytes: 40, name: 'Draft one' }];
+        server.chapter = { markdown: 'One two four.\\n\\nSame.', version: 'v1' };
+        controller.init();
+        await controller.load();
+        const reads = () => calls.filter(row => row.url.includes('/manuscript/history')).length;
+        const two = await controller.compareVersions('20261101T100000', '20261102T100000');
+        const side = control('manuscript-diff-body').innerHTML;
+        const picker = control('manuscript-diff-from').innerHTML;
+        const info = control('manuscript-diff-info').textContent;
+        const readsAfterTwo = reads();
+        await controller.compareVersions('20261101T100000', '');
+        const againstNow = control('manuscript-diff-body').innerHTML;
+        handlers.get('manuscript-diff-side:click')();
+        const inline = control('manuscript-diff-body').innerHTML;
+        return { kinds: two.rows.map(row => row.kind), side, picker, info, readsAfterTwo, readsAfterNow: reads(), againstNow, inline,
+                 open: controller.view.diffOpen };
+    """)
+    assert result["kinds"] == ["change", "delete", "equal", "insert"]
+    side = result["side"]
+    assert side.count('class="ms-diff-row') == 5 and "<del>three.</del>" in side and "<ins>four.</ins>" in side
+    # Nothing can be put back into a saved copy; into the chapter now, it can.
+    assert "data-diff-restore" not in side and "data-diff-restore" in result["againstNow"]
+    assert '<optgroup label="Named versions"><option value="20261101T100000" selected>Draft one · ' in result["picker"]
+    assert result["info"].startswith("Draft one · ") and "1 changed, 1 removed, 1 added" in result["info"]
+    # Each copy is read once while the comparison stays open.
+    assert result["readsAfterTwo"] == 2 and result["readsAfterNow"] == 2
+    assert "ms-diff-row" not in result["inline"] and 'class="ms-diff-change"' in result["inline"]
+    assert result["open"] is True

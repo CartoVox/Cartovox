@@ -3,8 +3,9 @@
    Find and replace with match case, whole words and regular expressions
    (in the chapter, or across the book through the server, which keeps
    history); comments anchored in the prose, with replies, resolved and
-   reopened, their words in the manifest; named versions and a paragraph-then-word diff against any
-   earlier copy; focus mode; timed sprints; a daily goal with a streak; and
+   reopened, their words in the manifest; named versions and a
+   paragraph-then-word diff between any two copies (or a copy and the
+   chapter now), side by side or inline; focus mode; timed sprints; a daily goal with a streak; and
    the shortcuts sheet. Nothing here touches the world. */
 (function attachAtlasManuscriptTools(root, factory) {
   const text = typeof module === 'object' && module.exports ? require('./manuscript-text.js') : root.AtlasManuscriptText;
@@ -221,6 +222,8 @@
     view.sprint = null;
     view.diffOpen = false;
     view.diffStamp = null;
+    // Two versions side by side, or one column with the changes inline.
+    view.diffSide = true;
     view.todayWritten = 0;
 
     let noteTimers = new Map();
@@ -603,9 +606,13 @@
       return result;
     }
 
-    async function openDiff(stamp, control = null) {
-      if (!view.chapter || !stamp) return null;
-      if (!await flush()) return null;
+    /* A saved copy's text by its stamp ('' is the chapter now), read once
+       per comparison panel and kept while it stays open on this chapter. */
+    const copyCache = new Map();
+    async function versionText(stamp, control) {
+      if (!stamp) return view.text;
+      const key = `${view.bookId}/${view.chapter?.chapter}/${stamp}`;
+      if (copyCache.has(key)) return copyCache.get(key);
       let result;
       try {
         result = await trackWork(
@@ -619,8 +626,28 @@
         announceInteraction('failed', 'Version not available', result.body?.error || 'The copy could not be read.');
         return null;
       }
-      diffData = { stamp, before: result.body.markdown || '', after: view.text, rows: diffMarkdown(result.body.markdown || '', view.text) };
-      view.diffStamp = stamp;
+      const markdown = result.body.markdown || '';
+      if (copyCache.size >= 8) copyCache.delete(copyCache.keys().next().value);
+      copyCache.set(key, markdown);
+      return markdown;
+    }
+
+    /* One saved copy against the chapter now: what Compare in Versions opens. */
+    function openDiff(stamp, control = null) {
+      if (!view.chapter || !stamp) return Promise.resolve(null);
+      return compareVersions(stamp, '', control);
+    }
+
+    /* Any two versions of the chapter compared, `from` the earlier: each a
+       saved copy's stamp, or '' for the chapter now. */
+    async function compareVersions(from, to, control = null) {
+      if (!view.chapter) return null;
+      if (!await flush()) return null;
+      const before = await versionText(from, control);
+      const after = before === null ? null : await versionText(to, control);
+      if (before === null || after === null) return null;
+      diffData = { stamp: from || to, from, to, before, after, rows: diffMarkdown(before, after) };
+      view.diffStamp = diffData.stamp;
       view.diffOpen = true;
       if (view.reading) await hub.setReading(false);
       if (view.insightsOpen) await hub.setInsightsOpen(false);
@@ -632,6 +659,7 @@
 
     function setDiffOpen(flag) {
       view.diffOpen = Boolean(flag);
+      if (!view.diffOpen) copyCache.clear();
       renderDiffState();
     }
 
@@ -642,26 +670,80 @@
       renderReadState();
     }
 
-    function wordsHtml(ops) {
-      return ops.map(([kind, token]) => kind === 'equal' ? escapeHtml(token)
+    function wordsHtml(ops, keep = null) {
+      return ops.filter(([kind]) => !keep || kind === 'equal' || kind === keep).map(([kind, token]) => kind === 'equal' ? escapeHtml(token)
         : kind === 'delete' ? `<del>${escapeHtml(token)}</del>` : `<ins>${escapeHtml(token)}</ins>`).join('');
+    }
+
+    /* A version's name for the comparison: its given name and when it was
+       saved, or "The chapter now". */
+    function versionLabel(stamp) {
+      if (!stamp) return t('The chapter now');
+      const copy = (view.chapter?.history || []).find(row => row.stamp === stamp);
+      return copy?.name ? `${copy.name} · ${formatStamp(stamp)}` : formatStamp(stamp);
+    }
+
+    /* Both pickers list the chapter now, then the named versions, then
+       every other saved copy, newest first. */
+    function renderDiffPickers() {
+      const copies = view.chapter?.history || [];
+      const named = copies.filter(row => row.name);
+      const rest = copies.filter(row => !row.name).slice(0, 60);
+      const option = (stamp, chosen) => `<option value="${escapeHtml(stamp)}"${stamp === chosen ? ' selected' : ''}>${escapeHtml(versionLabel(stamp))}</option>`;
+      for (const [id, chosen] of [[ids.diffFrom, diffData.from], [ids.diffTo, diffData.to]]) {
+        const picker = el(id);
+        if (!picker) continue;
+        // A chosen copy past the list's end still shows as chosen.
+        const shown = new Set(['', ...copies.filter(row => row.name).map(row => row.stamp), ...rest.map(row => row.stamp)]);
+        setHtml(picker, option('', chosen)
+          + (named.length ? `<optgroup label="${escapeHtml(t('Named versions'))}">${named.map(row => option(row.stamp, chosen)).join('')}</optgroup>` : '')
+          + (rest.length ? `<optgroup label="${escapeHtml(t('Saved copies'))}">${rest.map(row => option(row.stamp, chosen)).join('')}</optgroup>` : '')
+          + (shown.has(chosen) ? '' : option(chosen, chosen)));
+      }
+      const side = el(ids.diffSide);
+      side?.setAttribute?.('aria-pressed', view.diffSide ? 'true' : 'false');
+      side?.classList?.toggle?.('active', Boolean(view.diffSide));
     }
 
     function renderDiff() {
       const body = el(ids.diffBody);
       const info = el(ids.diffInfo);
       if (!body || !diffData) return;
-      const copy = (view.chapter?.history || []).find(row => row.stamp === diffData.stamp);
+      renderDiffPickers();
       const removed = diffData.rows.filter(row => row.kind === 'delete').length;
       const added = diffData.rows.filter(row => row.kind === 'insert').length;
       const changed = diffData.rows.filter(row => row.kind === 'change').length;
-      if (info) info.textContent = `${copy?.name ? copy.name + ' · ' : ''}${formatStamp(diffData.stamp)} against the chapter now · ${formatWords(wordCount(diffData.before))} then, ${formatWords(wordCount(diffData.after))} now · ${changed} changed, ${removed} removed, ${added} added`;
+      if (info) {
+        info.textContent = t('{from} against {to} · {before} then, {after} after · {changed} changed, {removed} removed, {added} added', {
+          from: versionLabel(diffData.from), to: versionLabel(diffData.to),
+          before: formatWords(wordCount(diffData.before)), after: formatWords(wordCount(diffData.after)), changed, removed, added });
+      }
+      // The earlier wording can be put back only into the chapter now.
+      const restorable = !diffData.to;
+      const restore = (index, label, title) => (restorable
+        ? `<button type="button" class="btn btn-ghost btn-sm" data-diff-restore="${index}" title="${escapeHtml(t(title))}">${escapeHtml(t(label))}</button>` : '');
+      body.classList?.toggle?.('side', Boolean(view.diffSide));
+      if (view.diffSide) {
+        const cell = (html, kind) => `<div class="ms-diff-cell${kind ? ` ms-diff-${kind}` : ''}">${html}</div>`;
+        const head = `<div class="ms-diff-row ms-diff-head">${cell(escapeHtml(versionLabel(diffData.from)))}${cell(escapeHtml(versionLabel(diffData.to)))}</div>`;
+        const rows = diffData.rows.map((row, index) => {
+          if (row.kind === 'equal') return `<div class="ms-diff-row">${cell(`<p>${escapeHtml(row.text)}</p>`, 'equal')}${cell(`<p>${escapeHtml(row.text)}</p>`, 'equal')}</div>`;
+          if (row.kind === 'insert') return `<div class="ms-diff-row">${cell('', 'gap')}${cell(`<p><ins>${escapeHtml(row.text)}</ins></p>`, 'insert')}</div>`;
+          if (row.kind === 'delete') {
+            return `<div class="ms-diff-row">${cell(`<p><del>${escapeHtml(row.text)}</del></p>${restore(index, 'Restore paragraph', 'Put this paragraph back at the cursor')}`, 'delete')}${cell('', 'gap')}</div>`;
+          }
+          return `<div class="ms-diff-row">${cell(`<p>${wordsHtml(row.words, 'delete')}</p>${restore(index, 'Restore earlier wording', 'Put the earlier wording at the cursor')}`, 'change')}${cell(`<p>${wordsHtml(row.words, 'insert')}</p>`, 'change')}</div>`;
+        }).join('');
+        body.innerHTML = diffData.rows.length && (changed || removed || added)
+          ? head + rows : `<p class="ms-insights-empty">${escapeHtml(t('No differences.'))}</p>`;
+        return;
+      }
       body.innerHTML = diffData.rows.map((row, index) => {
         if (row.kind === 'equal') return `<p class="ms-diff-equal">${escapeHtml(row.text)}</p>`;
         if (row.kind === 'insert') return `<p class="ms-diff-insert"><ins>${escapeHtml(row.text)}</ins></p>`;
-        if (row.kind === 'delete') return `<div class="ms-diff-delete"><p><del>${escapeHtml(row.text)}</del></p><button type="button" class="btn btn-ghost btn-sm" data-diff-restore="${index}" title="Put this paragraph back at the cursor" data-i18n="Restore paragraph" data-i18n-attrs="title">Restore paragraph</button></div>`;
-        return `<div class="ms-diff-change"><p>${wordsHtml(row.words)}</p><button type="button" class="btn btn-ghost btn-sm" data-diff-restore="${index}" title="Put the earlier wording at the cursor" data-i18n="Restore earlier wording" data-i18n-attrs="title">Restore earlier wording</button></div>`;
-      }).join('') || '<p class="ms-insights-empty" data-i18n="No differences.">No differences.</p>';
+        if (row.kind === 'delete') return `<div class="ms-diff-delete"><p><del>${escapeHtml(row.text)}</del></p>${restore(index, 'Restore paragraph', 'Put this paragraph back at the cursor')}</div>`;
+        return `<div class="ms-diff-change"><p>${wordsHtml(row.words)}</p>${restore(index, 'Restore earlier wording', 'Put the earlier wording at the cursor')}</div>`;
+      }).join('') || `<p class="ms-insights-empty">${escapeHtml(t('No differences.'))}</p>`;
     }
 
     async function restoreParagraph(index) {
@@ -1159,6 +1241,16 @@
         if (restore) hub.restoreHistory?.(restore.dataset.versionRestore);
       });
       listen(el(ids.diffClose), 'click', () => { setDiffOpen(false); });
+      // Either side of the comparison is any saved copy or the chapter now.
+      for (const id of [ids.diffFrom, ids.diffTo]) {
+        listen(el(id), 'change', () => {
+          compareVersions(el(ids.diffFrom)?.value || '', el(ids.diffTo)?.value || '', el(id));
+        });
+      }
+      listen(el(ids.diffSide), 'click', () => {
+        view.diffSide = !view.diffSide;
+        renderDiff();
+      });
       listen(el(ids.diffBody), 'click', event => {
         const button = event?.target?.closest?.('[data-diff-restore]');
         if (button) restoreParagraph(button.dataset.diffRestore);
@@ -1200,7 +1292,7 @@
     const tools = {
       findPattern, findNext, replaceOne, replaceAllInChapterWithOptions, replaceInBook,
       addNote, deleteNote, saveNote, resolveNote, replyToNote, removeReply, renderNotes, liveCommentCount,
-      renderVersions, nameVersion, openDiff, setDiffOpen, renderDiffState, diffMarkdown,
+      renderVersions, nameVersion, openDiff, compareVersions, setDiffOpen, renderDiffState, diffMarkdown,
       setFocus, focusActive, setFullScreen, setDim, dimActive, startSprint, stopSprint, openSession, renderSession,
       trackWords, resetTracking, setDailyGoal, setBookGoal, renderGoal, logToday,
       openShortcuts, renderTools, stepScene,
