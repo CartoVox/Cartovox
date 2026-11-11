@@ -235,15 +235,17 @@
         + `${datasetAttributes(state.action.dataset)}`
         + `${state.action.ariaLabel
           ? ` aria-label="${escapeHtml(state.action.ariaLabel)}"` : ''}>`
-        + `${escapeHtml(state.action.label)}</button>`
+        + `${escapeHtml(t(state.action.label))}</button>`
       : '';
+    // Callers pass the English message, as notify() takes it; a sentence
+    // already in the reader's language has no entry and is said as it is.
     return `<article class="interaction-state is-${state.kind}${state.compact ? ' is-compact' : ''}"`
       + ` data-interaction-state="${state.kind}" role="${state.kind === 'failed' ? 'alert' : 'status'}"`
       + ` aria-live="${definition.live}">`
       + `<span class="interaction-state-label">${escapeHtml(t(state.label))}</span>`
-      + `${state.title ? `<h2>${escapeHtml(state.title)}</h2>` : ''}`
-      + `${state.detail ? `<p>${escapeHtml(state.detail)}</p>` : ''}`
-      + `${state.recovery ? `<p class="interaction-state-recovery">${escapeHtml(state.recovery)}</p>` : ''}`
+      + `${state.title ? `<h2>${escapeHtml(t(state.title))}</h2>` : ''}`
+      + `${state.detail ? `<p>${escapeHtml(t(state.detail))}</p>` : ''}`
+      + `${state.recovery ? `<p class="interaction-state-recovery">${escapeHtml(t(state.recovery))}</p>` : ''}`
       + `${action ? `<div class="interaction-state-actions">${action}</div>` : ''}`
       + '</article>';
   }

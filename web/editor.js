@@ -1459,28 +1459,32 @@ class MapEditor {
     const regions = (this.pendingEdits.region_briefs || []).length;
     const profile = window.AtlasSculptPreview?.toolProfile(this.activeTool);
     let text;
+    // Said in the reader's language: the line sat in English under a
+    // German Sculptor (screen-size and language pass, Delta V16).
     if (this.live?.loading && this.isTerrainTool()) {
-      text = 'Loading the saved terrain…';
+      text = editorText('Loading the saved terrain…');
     } else if (this.live?.error && this.isTerrainTool()) {
-      text = `The live terrain is unavailable (${this.live.error.message}); edits still apply.`;
+      text = editorText('The live terrain is unavailable ({error}); edits still apply.',
+        { error: this.live.error.message });
     } else if (this.gesture?.phase === 'paint') {
       const name = window.AtlasSculptPreview?.toolProfile(this.gesture.tool)?.name
         || profile?.name || 'brush';
       const land = this.isWoodlandTool(this.gesture.tool)
         ? this.live?.summary?.()?.stroke_land_km2 : null;
-      text = `Painting · ${name}`
+      text = editorText('Painting · {tool}', { tool: editorText(name) })
         + (land !== null && land !== undefined
-          ? ` · ${editorDisplayUnit('area-km2', land, 0)} of land so far` : '');
+          ? ` · ${editorText('{area} of land so far', { area: editorDisplayUnit('area-km2', land, 0) })}` : '');
     } else if (terrain + regions) {
       const woodland = (this.pendingEdits.elevation_nudges || [])
         .filter(op => op.enabled !== false && op.mode === 'stroke'
           && this.isWoodlandTool(op.tool)).length;
-      const count = `${terrain + regions} pending edit${terrain + regions === 1 ? '' : 's'}`;
+      const count = terrain + regions === 1 ? editorText('1 pending edit')
+        : editorText('{count} pending edits', { count: (terrain + regions).toLocaleString() });
       text = !woodland
         ? count
         : woodland === terrain + regions
-          ? `${count} — the hatching marks where you asked for forest (green) or clearing (brown)`
-          : `${count} — hatching marks painted forest (green) and clearings (brown)`;
+          ? `${count} — ${editorText('the hatching marks where you asked for forest (green) or clearing (brown)')}`
+          : `${count} — ${editorText('hatching marks painted forest (green) and clearings (brown)')}`;
     } else if (this.unbuiltPinCount()) {
       // Saved with the author's words; what the rebuild that takes it in does.
       const count = this.unbuiltPinCount();
