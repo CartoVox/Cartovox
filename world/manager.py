@@ -461,6 +461,15 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
         summary_health = summary.get("simulation_health")
         world["summary"] = {key: value for key, value in summary.items()
                             if key not in RECORD_OMITS_SUMMARY}
+        # The name registry's records (1 MB at Sketch) wait for the rename
+        # and meaning flows and the naming pages, which read GET names
+        # (web/shared-helpers.js nameRegistry); its audit stays for the
+        # overview.
+        registry = world["summary"].get("name_registry")
+        if isinstance(registry, dict) and "records" in registry:
+            world["summary"]["name_registry"] = {
+                key: value for key, value in registry.items() if key != "records"}
+            world["name_registry_deferred"] = True
     from .candidate_promise import promise_report, read as read_promise, saved_checks
     from .metrics import saved_continent_checks
     count = (world.get("stats") or {}).get("continent_count")

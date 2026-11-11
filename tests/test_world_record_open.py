@@ -81,3 +81,20 @@ def test_a_world_without_markets_defers_nothing(library):
     # the lore it has; nothing is left to ask for.
     assert world["lore_deferred"] == []
     assert "markets" not in world["lore"]
+
+
+def test_the_name_registry_records_wait_for_the_names_route(library):
+    summary = json.loads((library / "world_summary.json").read_text(encoding="utf-8"))
+    summary["name_registry"] = {"schema_version": 1, "audit": {"locked": 1},
+                                "records": [{"id": "cities:C1", "canonical": "Bellcast"}]}
+    atomic_write_json(str(library / "world_summary.json"), summary)
+    atomic_write_json(str(library / "name_registry.json"), summary["name_registry"])
+    world = manager.get_world(library.name)
+    # The overview's audit stays; the records are named as left out.
+    assert world["summary"]["name_registry"] == {"schema_version": 1, "audit": {"locked": 1}}
+    assert world["name_registry_deferred"] is True
+    response = dispatch_world_read_route(
+        f"/api/worlds/{library.name}/names", query={},
+        worlds_root=str(library.parent))
+    assert response.status == 200
+    assert response.body["registry"]["records"] == [{"id": "cities:C1", "canonical": "Bellcast"}]

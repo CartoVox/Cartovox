@@ -73,6 +73,17 @@
     }
 
     function show(entityId, options = {}) {
+      // The registry's records wait outside the world record until a flow
+      // like this one needs them (web/shared-helpers.js nameRegistry).
+      const helpers = globalThis.AtlasHelpers;
+      if (!options.record && state.activeWorldData?.name_registry_deferred && helpers?.nameRegistry) {
+        const again = () => showNow(entityId, options);
+        return helpers.nameRegistry(state, {fetch: request}).then(again, again);
+      }
+      return showNow(entityId, options);
+    }
+
+    function showNow(entityId, options) {
       const found = options.record || record(entityId);
       if (!found || !state.activeWorldId) return false;
       if (open) close();

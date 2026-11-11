@@ -322,3 +322,28 @@ def test_the_lore_the_record_left_out_is_read_once_and_joined_in():
     assert result == {"asked": ["/api/worlds/w%201/lore-detail"],
                       "joined": {"same": True, "markets": 1, "realms": 1, "left": None},
                       "wholeLeft": None}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_name_registry_the_record_left_out_is_read_once_and_joined_in():
+    """The record leaves the registry's records out (name_registry_deferred);
+    the rename and meaning flows wait on one GET names, and a record that
+    sent them asks for none."""
+    result = _run("""
+      const asked = [];
+      const transport = {fetch: async url => {
+        asked.push(url);
+        return {ok: true, json: async () => ({registry: {audit: {}, records: [{id: 'cities:C1'}]}})};
+      }};
+      const state = {activeWorldData: {id: 'w 1', summary: {name_registry: {audit: {}}},
+                                       name_registry_deferred: true}};
+      const [first, second] = await Promise.all([helpers.nameRegistry(state, transport),
+                                                 helpers.nameRegistry(state, transport)]);
+      const held = await helpers.nameRegistry(
+        {activeWorldData: {summary: {name_registry: {records: [1]}}}}, transport);
+      return {asked, same: first === second, records: first.records.length,
+              joined: state.activeWorldData.summary.name_registry.records.length,
+              left: state.activeWorldData.name_registry_deferred ?? null, held: held.records.length};
+    """)
+    assert result == {"asked": ["/api/worlds/w%201/names"], "same": True, "records": 1,
+                      "joined": 1, "left": None, "held": 1}

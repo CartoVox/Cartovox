@@ -43,6 +43,11 @@ from __future__ import annotations
 # of the whole lore (8 MB at Quick), and no longer echo the name registry,
 # which no client read from them (they reread the world). No route is added,
 # renamed or removed.
+#
+# The world record's summary.name_registry keeps its audit and leaves its
+# records out (0.9 MB at Sketch), saying so with `name_registry_deferred`;
+# the naming pages and the rename and meaning flows read them from the
+# existing GET names (web/shared-helpers.js nameRegistry).
 
 # Delta V16 world record: GET /api/worlds/<id> stops sending its lore twice
 # (summary.lore is gone; `lore` stays) and the summary sections no client

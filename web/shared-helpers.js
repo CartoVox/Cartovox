@@ -380,6 +380,33 @@
     return loreDetailRequests.get(world);
   }
 
+  /* The name registry's records, which the world record leaves out (1 MB
+     at Sketch; world/manager.py get_world names it `name_registry_deferred`).
+     The rename and meaning flows and the naming pages read them through
+     here: the first asks GET names once and the registry joins the open
+     world's summary; every other caller for that record waits on the same
+     request. A record that sent them answers at once. */
+  const nameRegistryRequests = new WeakMap();
+  function nameRegistry(target, transport) {
+    const world = target?.activeWorldData;
+    if (!world?.name_registry_deferred) {
+      return Promise.resolve(world?.summary?.name_registry || world?.name_registry || {});
+    }
+    if (!nameRegistryRequests.has(world)) {
+      const request = (async () => {
+        const response = await transport.fetch(`/api/worlds/${encodeURIComponent(world.id)}/names`);
+        const answer = await response.json();
+        if (!response.ok) throw new Error(answer.error || 'The world’s names could not be read');
+        world.summary = { ...(world.summary || {}), name_registry: answer.registry || {} };
+        delete world.name_registry_deferred;
+        return world.summary.name_registry;
+      })();
+      nameRegistryRequests.set(world, request);
+      request.catch(() => nameRegistryRequests.delete(world));
+    }
+    return nameRegistryRequests.get(world);
+  }
+
   /* Take what a save changed in the lore. A save answers with the sections
      it changed (`lore_changes`: the ones to replace, the ones that went;
      world/manager.py lore_changes) rather than the whole lore. A section
@@ -562,6 +589,7 @@
     updateLoreOverrides,
     adoptLoreOverrides,
     loreDetail,
+    nameRegistry,
     adoptWorldLore,
     keepTyping,
   };

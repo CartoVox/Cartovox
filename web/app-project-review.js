@@ -53,6 +53,7 @@
           const data = await response.json(); sameWorld(worldId);
           if (!response.ok || !data.registry?.records?.some(record => record.id === row.target.id)) throw new Error('This name is no longer in the registry. Refresh reports.');
           world.summary = {...world.summary, name_registry: data.registry};
+          delete world.name_registry_deferred;
           services.codexContentDomain.reviewName(worldId, row.target.id);
         } else if (!world.lore?.author_questions?.some(question => question.id === row.target.id)) {
           throw new Error('This question is no longer available. Refresh reports.');

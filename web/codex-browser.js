@@ -54,6 +54,12 @@
      sheet, which lists the trade as one of its entries. */
   const LORE_DETAIL_VIEWS = new Set(['trade', 'descriptions']);
 
+  /* Compendium pages drawn from the name registry's records, which the
+     world record leaves out (`name_registry_deferred`): the naming studio,
+     Rename everything and the descriptions sheet's settlements. Any other
+     page reads them in the background, for its rename and meaning buttons. */
+  const NAME_REGISTRY_VIEWS = new Set(['names', 'renames', 'descriptions']);
+
   function create(context = {}) {
     const doc = context.document || {};
     const state = context.state || {};
@@ -381,6 +387,22 @@
           if (state.activeWorldData === world && state.activeCodexView === view) renderActiveCodexView();
         });
         return;
+      }
+      if (world?.name_registry_deferred && fetcher) {
+        const Helpers = globalThis.AtlasHelpers;
+        const waiting = NAME_REGISTRY_VIEWS.has(view);
+        if (waiting) elements.dossierContent?.setAttribute?.('aria-busy', 'true');
+        const read = Helpers.nameRegistry(state, { fetch: fetcher }).catch(error => {
+          console.warn('The world’s names could not be read:', error);
+          if (world.name_registry_deferred) delete world.name_registry_deferred;
+        });
+        if (waiting) {
+          read.finally(() => {
+            elements.dossierContent?.removeAttribute?.('aria-busy');
+            if (state.activeWorldData === world && state.activeCodexView === view) renderActiveCodexView();
+          });
+          return;
+        }
       }
       if (world) context.primeGazetteer?.();
       if (view === 'charts') { context.renderCharts?.(); return; }

@@ -1171,6 +1171,7 @@ async function findReleasedTarget(bucket, what, typedTitle) {
 
 async function restoreReleasedName(name, entityId) {
   if (!state.activeWorldId || !name) return null;
+  await Helpers.nameRegistry(state, { fetch: request });
   const world = state.activeWorldData || {};
   const [bucketPart, placePart] = String(entityId || '').includes(':')
     ? String(entityId).split(/:(.*)/s) : ['cities', String(entityId || '')];
@@ -1304,6 +1305,8 @@ async function saveNames(worldId, revision, suffix, change) {
 
 async function lockName(entityId, suggested, options = {}) {
   if (!state.activeWorldId) return;
+  // Its Suggest names reads the registry, which the record leaves out.
+  if (!suggested) await Helpers.nameRegistry(state, { fetch: request }).catch(() => null);
   const worldId = state.activeWorldId, revision = state.activeWorldData?.names_revision;
   const drafts = state.nameEditDrafts ||= {};
   const draftKey = JSON.stringify([worldId, entityId]);
@@ -1353,6 +1356,7 @@ async function lockName(entityId, suggested, options = {}) {
    stays unlocked if it was); only its meaning becomes the author's. */
 async function editNameMeaning(entityId) {
   if (!state.activeWorldId) return null;
+  await Helpers.nameRegistry(state, { fetch: request });
   const worldId = state.activeWorldId, revision = state.activeWorldData?.names_revision;
   const drafts = state.nameMeaningDrafts ||= {};
   const draftKey = JSON.stringify([worldId, entityId]);
@@ -1394,6 +1398,7 @@ async function editNameMeaning(entityId) {
    before that year that uses it is a name before its time. */
 async function dateName(entityId) {
   if (!state.activeWorldId) return null;
+  await Helpers.nameRegistry(state, { fetch: request });
   const worldId = state.activeWorldId, revision = state.activeWorldData?.names_revision;
   const registry = state.activeWorldData?.summary?.name_registry
     || state.activeWorldData?.name_registry || {};
