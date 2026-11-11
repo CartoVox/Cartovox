@@ -669,6 +669,32 @@ def test_library_views_search_filter_and_sort_without_changing_the_source():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_archived_world_is_only_on_the_archived_shelf_and_offers_restore():
+    result = _run_library("""
+        const worlds = [
+          {id:'kept',name:'Kept',ready:true,updated_at:300,is_favorite:true,archived:true,stats:{}},
+          {id:'live',name:'Live',ready:true,updated_at:100,stats:{}},
+        ];
+        const ids = options => library.selectWorlds(worlds,options).map(w=>w.id);
+        const grid = { innerHTML: '', setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [] };
+        const hero = { innerHTML: '', hidden: true, querySelectorAll: () => [] };
+        const controller = library.create({
+          document: { getElementById: id => (id === 'library-continue' ? hero : null), dispatchEvent() {} },
+          state: {}, elements: { archiveGrid: grid },
+          value: String, figure: String, displayUnit: (unit, value) => String(value),
+        });
+        controller.render(worlds);
+        const main = grid.innerHTML;
+        return {all:ids({}),favourites:ids({filter:'favourites'}),archived:ids({filter:'archived'}),
+          resumes:hero.innerHTML.includes('Live') && !hero.innerHTML.includes('Kept'),
+          duplicate:main.includes('data-ui-action="duplicate-world" data-world-id="live"'),
+          archive:main.includes('data-ui-action="archive-world" data-world-id="live" data-archived="true"')};
+    """)
+    assert result == {'all': ['live'], 'favourites': [], 'archived': ['kept'],
+                      'resumes': True, 'duplicate': True, 'archive': True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_card_and_its_details_say_how_long_the_last_builds_took():
     """The world's own record (world.json ``builds``, newest first): the card
     says the last build's kind, wall time and tier; the details add a short

@@ -460,6 +460,13 @@
             case 'show-world-folder':
               services.libraryDomain.showWorldFolder(control.dataset.worldId);
               break;
+            case 'duplicate-world':
+              services.libraryDomain.duplicateWorld(control.dataset.worldId);
+              break;
+            case 'archive-world':
+              services.libraryDomain.setArchived(
+                control.dataset.worldId, control.dataset.archived === 'true');
+              break;
             default:
               break;
           }

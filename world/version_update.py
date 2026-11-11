@@ -384,20 +384,18 @@ def _relocate(directory: str, old_root: str, new_root: str) -> None:
     _relocate_config(directory, old_root, new_root)
 
 
-def keep_previous_version(world_dir: str, target_dir: str, target_id: str,
-                          name: str, *, cancel: Callable[[], None] = lambda: None
-                          ) -> Dict[str, Any]:
-    """Copy the whole world into the Library as a separate world.
+def copy_world_folder(world_dir: str, target_dir: str, *,
+                      cancel: Callable[[], None] = lambda: None) -> bool:
+    """Copy a world's folder to ``target_dir``, leaving out its caches.
 
     A clone where the disk can make one, else a plain copy that checks for
     a cancel between files. The copy's absolute recipe paths are moved to
-    its own folder, and its manifest names it and says whose version it is.
-    A copy that does not finish is removed.
+    its own folder, and the original's edit-session claim is not carried.
+    Returns whether the copy was a clone; a copy that does not finish is
+    removed. The copy's manifest is the caller's to rewrite.
     """
     if os.path.exists(target_dir):
         raise FileExistsError(f"{os.path.basename(target_dir)} already exists")
-    manifest = load_manifest(world_dir) or {}
-    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     cloned = False
     try:
         function = _clonefile()
@@ -429,6 +427,24 @@ def keep_previous_version(world_dir: str, target_dir: str, target_id: str,
         except FileNotFoundError:
             pass
         _relocate(target_dir, world_dir, target_dir)
+    except BaseException:
+        shutil.rmtree(target_dir, ignore_errors=True)
+        raise
+    return cloned
+
+
+def keep_previous_version(world_dir: str, target_dir: str, target_id: str,
+                          name: str, *, cancel: Callable[[], None] = lambda: None
+                          ) -> Dict[str, Any]:
+    """Copy the whole world into the Library as a separate world.
+
+    The copy (:func:`copy_world_folder`) has its manifest name it and say
+    whose version it is. A copy that does not finish is removed.
+    """
+    manifest = load_manifest(world_dir) or {}
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    cloned = copy_world_folder(world_dir, target_dir, cancel=cancel)
+    try:
         kept = {
             "world_id": os.path.basename(os.path.abspath(world_dir)),
             "name": str(manifest.get("name") or ""),
@@ -667,6 +683,6 @@ def write_record(world_dir: str, record: Dict[str, Any]) -> None:
 
 __all__ = [
     "GENERATOR_EPOCH", "KEPT_FIELD", "RECORD_NAME", "offer", "plan", "describe",
-    "estimate", "kept_name", "keep_previous_version", "discard_kept",
+    "estimate", "kept_name", "copy_world_folder", "keep_previous_version", "discard_kept",
     "measure_before", "outcome", "summary_line", "write_record", "last_update",
 ]

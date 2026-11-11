@@ -13827,3 +13827,20 @@ Wait for the map to load its reading.	Warte, bis die Karte ihre Ablesung geladen
 Open a refined child map larger than a county first.	Öffne zuerst eine verfeinerte Teilkarte, die größer als eine Grafschaft ist.	Ouvrez d’abord une carte fille affinée plus grande qu’un comté.	Abre primero un mapa hijo refinado mayor que un condado.	Abra primeiro um mapa filho refinado maior do que um condado.	Najpierw otwórz dopracowaną mapę podrzędną większą niż hrabstwo.
 Change a peoples setting above first.	Ändere zuerst oben eine Einstellung der Völker.	Modifiez d’abord un réglage des peuples ci-dessus.	Cambia primero un ajuste de los pueblos arriba.	Altere primeiro uma definição dos povos acima.	Najpierw zmień powyżej ustawienie ludów.
 Select one or more plates on the map first.	Wähle zuerst eine oder mehrere Platten auf der Karte aus.	Sélectionnez d’abord une ou plusieurs plaques sur la carte.	Selecciona primero una o varias placas en el mapa.	Selecione primeiro uma ou mais placas no mapa.	Najpierw zaznacz jedną lub więcej płyt na mapie.
+Duplicate {name}	{name} duplizieren	Dupliquer {name}	Duplicar {name}	Duplicar {name}	Duplikuj {name}
+Archive {name}	{name} archivieren	Archiver {name}	Archivar {name}	Arquivar {name}	Archiwizuj {name}
+Restore {name} to the shelf	{name} zurück ins Regal stellen	Remettre {name} sur l’étagère	Devolver {name} a la estantería	Devolver {name} à estante	Przywróć {name} na półkę
+Duplicating…	Wird dupliziert…	Duplication…	Duplicando…	A duplicar…	Duplikowanie…
+Still duplicating the world	Die Welt wird noch dupliziert	Duplication du monde en cours	Todavía duplicando el mundo	Ainda a duplicar o mundo	Wciąż duplikuję świat
+Every map, book and edit is being copied.	Jede Karte, jedes Buch und jede Bearbeitung wird kopiert.	Chaque carte, livre et modification est copié.	Se copian todos los mapas, libros y ediciones.	Cada mapa, livro e edição está a ser copiado.	Kopiowana jest każda mapa, książka i edycja.
+Duplicated as {name}	Dupliziert als {name}	Dupliqué sous le nom {name}	Duplicado como {name}	Duplicado como {name}	Zduplikowano jako {name}
+The copy is a world of its own; {name} is unchanged.	Die Kopie ist eine eigene Welt; {name} bleibt unverändert.	La copie est un monde à part entière ; {name} reste inchangé.	La copia es un mundo propio; {name} no cambia.	A cópia é um mundo próprio; {name} fica inalterado.	Kopia jest osobnym światem; {name} pozostaje bez zmian.
+the original	das Original	l’original	el original	o original	oryginał
+The world was not duplicated	Die Welt wurde nicht dupliziert	Le monde n’a pas été dupliqué	El mundo no se duplicó	O mundo não foi duplicado	Świat nie został zduplikowany
+The world was not duplicated.	Die Welt wurde nicht dupliziert.	Le monde n’a pas été dupliqué.	El mundo no se duplicó.	O mundo não foi duplicado.	Świat nie został zduplikowany.
+The world was not moved.	Die Welt wurde nicht verschoben.	Le monde n’a pas été déplacé.	El mundo no se movió.	O mundo não foi movido.	Świat nie został przeniesiony.
+{name} is archived	{name} ist archiviert	{name} est archivé	{name} está archivado	{name} está arquivado	{name} jest zarchiwizowany
+{name} is back on the shelf	{name} steht wieder im Regal	{name} est de retour sur l’étagère	{name} vuelve a estar en la estantería	{name} voltou à estante	{name} wrócił na półkę
+Find it under Show › Archived.	Du findest sie unter Einblenden › Archiviert.	Retrouvez-le sous Afficher › Archivé.	Encuéntralo en Mostrar › Archivado.	Encontre-o em Mostrar › Arquivado.	Znajdziesz go w Pokaż › Zarchiwizowany.
+The world was not archived	Die Welt wurde nicht archiviert	Le monde n’a pas été archivé	El mundo no se archivó	O mundo não foi arquivado	Świat nie został zarchiwizowany
+The world was not restored	Die Welt wurde nicht zurückgestellt	Le monde n’a pas été restauré	El mundo no se restauró	O mundo não foi restaurado	Świat nie został przywrócony

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from .manifest import load_manifest, read_json
 
 
@@ -50,6 +51,9 @@ def preserve_manifest_name(world_dir, *, hold=None):
         return False
     origin = read_json(os.path.join(world_dir, 'rebuild_origin.json'), {}) or {}
     if origin and value.endswith(' — rebuilt copy'):
+        return False
+    # A Library duplicate's "Name (copy)" (world/manager.duplicate_world).
+    if manifest.get('duplicated_from') and re.search(r' \(copy(?: \d+)?\)\Z', value):
         return False
     overrides = get_lore_overrides(world_dir)
     if overrides.get('renames', {}).get('world'):

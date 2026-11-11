@@ -33,6 +33,8 @@
   function selectWorlds(worlds, view = {}) {
     const terms = searchText(view.query).trim().split(/\s+/).filter(Boolean);
     return (worlds || []).filter(world => {
+      // The Archived shelf is the only one an archived world is on.
+      if ((view.filter === 'archived') !== Boolean(world.archived)) return false;
       if (view.filter === 'favourites' && !world.is_favorite) return false;
       if (view.filter === 'unfinished' && !isPending(world)) return false;
       if (view.filter === 'updates' && !(world.version_update && !isPending(world))) return false;
@@ -303,7 +305,7 @@
        had open, else the one most recently saved. A run still generating has
        nothing to resume yet. */
     function continueWorld(worlds) {
-      const usable = (worlds || []).filter(w => !isPending(w) && w.ready);
+      const usable = (worlds || []).filter(w => !isPending(w) && w.ready && !w.archived);
       if (!usable.length) return null;
       let stored = null;
       try { stored = globalThis.localStorage?.getItem?.('fantasymap.activeWorldId') || null; } catch (_error) { stored = null; }
@@ -667,6 +669,16 @@
                         aria-label="${escapeHtml(t('Rename {name}', { name: w.name }))}"
                         data-ui-action="rename-world" data-world-id="${worldId}">
                       <svg class="icon"><use href="#i-rename"/></svg>
+                    </button>`}
+                ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(t('Duplicate {name}', { name: w.name }))}"
+                        aria-label="${escapeHtml(t('Duplicate {name}', { name: w.name }))}"
+                        data-ui-action="duplicate-world" data-world-id="${worldId}">
+                      <svg class="icon"><use href="#i-copy"/></svg>
+                    </button>`}
+                ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(w.archived ? t('Restore {name} to the shelf', { name: w.name }) : t('Archive {name}', { name: w.name }))}"
+                        aria-label="${escapeHtml(w.archived ? t('Restore {name} to the shelf', { name: w.name }) : t('Archive {name}', { name: w.name }))}"
+                        data-ui-action="archive-world" data-world-id="${worldId}" data-archived="${!w.archived}">
+                      <svg class="icon"><use href="#${w.archived ? 'i-unarchive' : 'i-archive'}"/></svg>
                     </button>`}
                 ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(t('Show folder {folder}', { folder: w.id }))}"
                         aria-label="${escapeHtml(t('Show the folder of {name}', { name: w.name }))}"
@@ -1392,6 +1404,66 @@
       }
     }
 
+    /* Duplicate: a full copy under "Name (copy)", a world of its own
+       (world/manager.duplicate_world); Rename gives it another name. */
+    async function duplicateWorld(worldId) {
+      const world = (state.savedWorlds || []).find(row => row.id === worldId);
+      try {
+        let copy = null;
+        await trackWork(async () => {
+          const response = await request(`/api/worlds/${worldId}/duplicate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+          });
+          copy = await response.json();
+          if (!response.ok) throw new Error(copy.error || t('The world was not duplicated.'));
+          await loadArchive();
+        }, {
+          control: cardControl('duplicate-world', worldId),
+          working: t('Duplicating…'),
+          notice: { title: t('Still duplicating the world'), detail: t('Every map, book and edit is being copied.') },
+        });
+        context.announce?.('completed', t('Duplicated as {name}', { name: copy?.name || '' }),
+          t('The copy is a world of its own; {name} is unchanged.', { name: world?.name || t('the original') }));
+        return copy;
+      } catch (error) {
+        context.logError?.('Failed to duplicate world:', error);
+        context.announce?.('failed', t('The world was not duplicated'), error.message, t('Nothing changed.'));
+        return null;
+      }
+    }
+
+    /* Archive: off the main shelves, every file kept where it is; Show ›
+       Archived lists it with a Restore. Not the Trash: nothing ages out. */
+    async function setArchived(worldId, archived) {
+      const world = (state.savedWorlds || []).find(row => row.id === worldId);
+      try {
+        await trackWork(async () => {
+          const response = await request(`/api/worlds/${worldId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ archived }),
+          });
+          if (!response.ok) {
+            const result = await response.json().catch(() => ({}));
+            throw new Error(result.error || t('The world was not moved.'));
+          }
+          await loadArchive();
+        }, { control: cardControl('archive-world', worldId), notice: false });
+        const name = world?.name || t('The world');
+        context.announce?.('completed', archived
+          ? t('{name} is archived', { name }) : t('{name} is back on the shelf', { name }),
+        archived ? t('Find it under Show › Archived.') : '');
+        return true;
+      } catch (error) {
+        context.logError?.('Failed to archive world:', error);
+        context.announce?.('failed', archived ? t('The world was not archived')
+          : t('The world was not restored'), error.message, t('Nothing changed.'));
+        return false;
+      }
+    }
+
     async function deleteArchivedWorld(worldId) {
       const days = state.trashData?.retention?.completed_days || 30;
       // Named, so the confirmation says which world is going.
@@ -1800,6 +1872,8 @@
       toggleFavorite,
       deleteArchivedWorld,
       renameWorld,
+      duplicateWorld,
+      setArchived,
       showWorldFolder,
       updateWorldVersion,
       rebuildWorld,

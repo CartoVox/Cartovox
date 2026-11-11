@@ -243,6 +243,7 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         "created_at": (manifest or {}).get("created_at", cached.get("created_at", 0)),
         "updated_at": (manifest or {}).get("updated_at", cached.get("created_at", 0)),
         "is_favorite": (manifest or {}).get("is_favorite", cached.get("is_favorite", False)),
+        "archived": bool((manifest or {}).get("archived_at")),
         "tags": list((manifest or {}).get("tags", cached.get("tags", [])) or []),
         "notes": (manifest or {}).get("notes", cached.get("notes", "")),
         "stats": facts.get("stats") or cached.get("stats", {}),
@@ -534,6 +535,10 @@ def update_world(world_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, A
         return None
     allowed = {key: value for key, value in updates.items()
                if key in ("name", "is_favorite", "tags", "notes")}
+    if "archived" in updates:
+        # The Archived shelf hides a world from the Library's main list and
+        # keeps every file where it is: unlike the Trash, nothing ages out.
+        allowed["archived_at"] = int(time.time()) if updates["archived"] else None
     incomplete = []
     if "name" in allowed:
         from .project_name import save_name
@@ -560,6 +565,83 @@ def update_world(world_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, A
     if incomplete:
         result["incomplete"] = incomplete
     return result
+
+
+def copy_name(name: str, worlds_root: Optional[str] = None) -> str:
+    """The Library name of a duplicate: "Name (copy)", then "Name (copy 2)"."""
+    root = worlds_root or worlds_dir()
+    taken = set()
+    try:
+        for entry in os.listdir(root):
+            other = load_manifest(os.path.join(root, entry)) or {}
+            if other.get("name"):
+                taken.add(str(other["name"]))
+    except OSError:
+        pass
+    candidate, number = f"{name} (copy)", 2
+    while candidate in taken:
+        candidate, number = f"{name} (copy {number})", number + 1
+    return candidate
+
+
+def duplicate_world(world_id: str, name: Optional[str] = None) -> Dict[str, Any]:
+    """A full copy of a finished world under a new name and id.
+
+    The copy holds every file the world does but its caches
+    (world/version_update.copy_world_folder), its revision history with it,
+    and a revision of its own saying whose copy it is. It is a world of its
+    own from then on: born now, not a favourite, off the Archived shelf, not
+    anyone's kept previous version, and with an ordinary collection card of
+    its own rather than the original's edition. The name is the Library's:
+    the planet keeps its own name in its lore until the author renames it.
+    """
+    from .project_name import clean_name
+    from .region_worlds import unchosen_host
+    from .version_update import KEPT_FIELD, RECORD_NAME, copy_world_folder
+    from .world_collection import MARKER, ensure
+    root = worlds_dir()
+    source = os.path.join(root, world_id)
+    manifest = load_manifest(source)
+    if not manifest:
+        raise FileNotFoundError("World not found")
+    if (manifest.get("project_status") not in (None, "completed")
+            or not manifest.get("active_revision") or unchosen_host(manifest)):
+        raise ValueError("Only a finished world can be duplicated.")
+    source_name = str(manifest.get("name") or world_id)
+    name = clean_name(name) if name and str(name).strip() else copy_name(source_name, root)
+    target_id = new_world_id(name)
+    target = os.path.join(root, target_id)
+    copy_world_folder(source, target)
+    try:
+        for leftover in (MARKER, RECORD_NAME):
+            try:
+                os.unlink(os.path.join(target, leftover))
+            except FileNotFoundError:
+                pass
+        copied = load_manifest(target) or dict(manifest)
+        now = int(time.time())
+        copied.update(id=target_id, name=name, created_at=now, updated_at=now,
+                      is_favorite=False, project_status="completed",
+                      duplicated_from={"world_id": world_id, "name": source_name, "at": now})
+        for key in ("archived_at", KEPT_FIELD, "interrupted_job", "collection_card_id",
+                    "collection_discovery", "example_world", "starter_world"):
+            copied.pop(key, None)
+        atomic_write_json(os.path.join(target, "world.json"), copied)
+        record_revision(target, kind="duplicate", label=f"Duplicated from {source_name}",
+                        resolved_config=read_json(os.path.join(target, "world_config.json"), {}))
+    except BaseException:
+        from .windows_safe import remove_tree
+        remove_tree(target)
+        raise
+    try:
+        ensure(target)
+    except (OSError, ValueError):
+        # A card is the Library's keepsake, not the world: one that cannot be
+        # issued now is issued when the copy is next opened or edited.
+        pass
+    rebuild_index()
+    invalidate_search_index()
+    return _entry_from_dir(target_id)
 
 
 def delete_world(world_id: str) -> bool:

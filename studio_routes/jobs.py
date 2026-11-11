@@ -2472,6 +2472,28 @@ def post_terrain_foundation(world_id: str, world_dir: str, body: Body,
         memory_estimate_bytes=saved_world_estimate_bytes(world_dir)))
 
 
+def post_duplicate_world(world_id: str, world_dir: str, body: Body,
+                         context: Context) -> JsonResponse:
+    """Duplicate world: a full copy under a new name (world/manager.duplicate_world).
+
+    Refused while a job runs on the world, so the copy is never taken of a
+    world half rewritten."""
+    from world.jobs import REGISTRY
+    from world.manager import duplicate_world
+    if REGISTRY.status_snapshot(world_id, "", 0).get("status") in {"running", "queued"}:
+        return JsonResponse({**error_body(Text("Wait for the running job to finish first.")),
+                             "reason": "busy"}, 409)
+    try:
+        return JsonResponse(duplicate_world(os.path.basename(world_dir),
+                                            (body or {}).get("name")), 201)
+    except FileNotFoundError:
+        return JsonResponse(error_body(Text("World not found")), 404)
+    except (ValueError, FileExistsError) as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except OSError as exc:
+        return JsonResponse({"error": str(exc)}, 500)
+
+
 def post_version_update(world_id: str, world_dir: str, body: Body,
                         context: Context) -> JsonResponse:
     """Update to this version: keep a copy, then rebuild with this generator.
@@ -2668,6 +2690,7 @@ WORLD_JOB_ROUTES = (
     _world_route("/api/worlds/{world_id}/reseed", "reseed", post_reseed),
     _world_route("/api/worlds/{world_id}/version-update", "version-update",
                  post_version_update),
+    _world_route("/api/worlds/{world_id}/duplicate", "duplicate", post_duplicate_world),
 )
 GLOBAL_JOB_ROUTES = (
     JobRoute("/api/animations", re.compile(r"^/api/animations$"),
