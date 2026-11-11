@@ -598,3 +598,17 @@ def test_plate_stage_progress_preserves_cooperative_cancellation():
     with pytest.raises(GenerationCancelled):
         with timer.stage("paper"):
             pytest.fail("cancelled stages must not execute")
+
+
+def test_a_plan_reads_the_machine_once_for_all_its_plates():
+    """A dozen plates planned together read the free memory once: each
+    reading starts vm_stat, and a dozen cost a local rebuild a second."""
+    grid, _elevation, _land, _hydrology = _tiny_world()
+    cfg = dataclasses.replace(CONFIG, atlas_supersample=3)
+    plates = [{"file": f"{index:02d}", "kind": "continent", "width_px": 1600,
+               "region": (-30.0, 30.0, -40.0 + index, 40.0 + index)} for index in range(12)]
+    with patch("world.plate_memory.machine_memory",
+               return_value=(8 * GIB, 16 * GIB)) as reading:
+        planned = atlas.plan_plates(grid, cfg, plates)
+    assert reading.call_count == 1
+    assert {plan.budget_bytes for _plate, plan in planned} == {int(8 * GIB * 0.70)}

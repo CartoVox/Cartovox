@@ -34,6 +34,7 @@ the generation log, in ``world_summary.json`` and on the plate's own record.
 from __future__ import annotations
 
 import dataclasses
+import functools
 import os
 import re
 import subprocess
@@ -178,17 +179,22 @@ def _linux_memory() -> tuple[int, int]:
     return available, total
 
 
-def _macos_memory() -> tuple[int, int]:
-    total = 0
+@functools.cache
+def _macos_installed() -> int:
+    """The installed memory, read once: it does not change while CartoVox runs."""
     try:
-        total = int(subprocess.run(
+        return int(subprocess.run(
             ["sysctl", "-n", "hw.memsize"], capture_output=True, text=True,
             timeout=5).stdout.strip())
     except (OSError, ValueError, subprocess.SubprocessError):
         try:
-            total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+            return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
         except (ValueError, OSError, AttributeError):
-            total = 0
+            return 0
+
+
+def _macos_memory() -> tuple[int, int]:
+    total = _macos_installed()
     try:
         out = subprocess.run(["vm_stat"], capture_output=True, text=True,
                              timeout=5).stdout

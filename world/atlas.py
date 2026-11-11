@@ -1063,6 +1063,13 @@ def plan_plates(grid, cfg, plates, budget_bytes=None):
     *before* forty minutes of rendering, rather than after a plate dies.
     """
     planned = []
+    if not budget_bytes and plates and bool(getattr(cfg, "atlas_memory_guard", True)):
+        # One reading of the free memory for the whole plan. Every reading
+        # on macOS starts vm_stat, and beside a world in memory a dozen
+        # plates spent a second starting it to read the same machine; each
+        # plate is still sized against the memory free when it is planned.
+        from .plate_memory import memory_budget_bytes
+        budget_bytes = memory_budget_bytes(float(getattr(cfg, "atlas_memory_headroom", 0.70))) or None
     for plate in plates:
         r0, r1, c0, c1 = plate_window(grid, plate.get("region"))
         planned.append((plate, _preflight(cfg, plate.get("width_px") or 2600,
