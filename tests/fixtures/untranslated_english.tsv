@@ -41,9 +41,6 @@ web/app-project-review.js	Error	This book has no readable chapter. Open it in Ma
 web/app-project-review.js	Error	This book is no longer available. Refresh reports.
 web/app-project-review.js	Error	This name is no longer in the registry. Refresh reports.
 web/app-project-review.js	Error	This question is no longer available. Refresh reports.
-web/app-settings.js	Error	Settings could not initialize
-web/app-settings.js	Error	Settings fragment incomplete
-web/app-settings.js	Error	Settings fragment unavailable
 web/app-settings.js	Error	Unavailable
 web/app-settings.js	Error	Unavailable
 web/app-settings.js	closeDraft()	Preview cancelled.
@@ -76,7 +73,6 @@ web/atlas-browser.js	Error	Could not resume the atlas
 web/atlas-browser.js	Error	The atlas changed. Refresh Project review.
 web/atlas-browser.js	Error	The region’s plates could not be read.
 web/atlas-browser.js	Error	This sheet is no longer available. Refresh Project review.
-web/atlas-browser.js	showAtlasPlate()	cartographer pack
 web/brief-limits.js	Error	, in whole numbers
 web/brief-limits.js	Error	Enter a minimum, a maximum, or both.
 web/brief-limits.js	Error	Set both bounds for a continent range.
@@ -85,34 +81,11 @@ web/brief-limits.js	Error	The supported choices could not be read.
 web/brief-limits.js	Error	This measurement is unavailable. Add a supported range check instead.
 web/brief-limits.js	Error	Use – .
 web/brief-limits.js	Error	Write a request before saving the check.
-web/brief-positioning.js	number()	Bearing from north (°)
-web/brief-positioning.js	number()	Distance
-web/brief-positioning.js	number()	Way along route (%)
-web/brief-positioning.js	option()	Along a route
-web/brief-positioning.js	option()	At a reference place
-web/brief-positioning.js	option()	Distance and bearing
-web/brief-positioning.js	option()	Miles
-web/brief-sizing.js	input()	Rectangle width / height
-web/brief-sizing.js	input()	Requested circle distance
-web/brief-sizing.js	input()	Requested height
-web/brief-sizing.js	input()	Requested surface area
-web/brief-sizing.js	input()	Requested width
-web/brief-sizing.js	input()	Scale of current size (%)
-web/brief-sizing.js	option()	Diameter
-web/brief-sizing.js	option()	Hectares
-web/brief-sizing.js	option()	Miles
-web/brief-sizing.js	option()	Radius
-web/brief-sizing.js	option()	Scale current area
-web/brief-sizing.js	option()	Set dimensions
-web/brief-sizing.js	option()	Set surface area
-web/brief-sizing.js	option()	Share of planet (%)
-web/brief-sizing.js	option()	Square miles
 web/build-workbench.js	Error	The Sculptor’s tools have not loaded yet.
 web/build-workbench.js	Error	The build did not hand over its field. Try again in a moment.
 web/build-workbench.js	Error	The build handed back a field in an unknown format
 web/build-workbench.js	Error	The build has ended, and its working fields went with it.
 web/build-workbench.js	Error	The saved world did not open, so the edits are still staged.
-web/candidate-choice.js	Error	no clipboard
 web/candidate-preview.js	Error	The preview completed without a usable map image.
 web/candidate-preview.js	Error	The preview map image could not be decoded.
 web/candidate-preview.js	Error	The preview service could not build this candidate.
@@ -125,8 +98,6 @@ web/candidate-view.js	Error	The preview returned no map.
 web/candidate-view.js	setPreviewState()	Could not check this map at the selected build detail.
 web/candidate-view.js	setPreviewState()	Could not sharpen this map.
 web/candidate-view.js	setPreviewState()	Sharpening…
-web/cartovox-city-art-png.js	Error	A PNG is 1 to 2,147,483,647 pixels a side.
-web/cartovox-city-art-png.js	Error	The image has of rows.
 web/cartovox-city-art-styles.js	Error	Not a colour:
 web/cartovox-city-art-styles.js	base()	fibre
 web/cartovox-city-art-styles.js	base()	fibre
@@ -135,15 +106,7 @@ web/cartovox-city-art-styles.js	base()	grain
 web/cartovox-city-art-styles.js	base()	grid
 web/cartovox-city-art-styles.js	base()	lines
 web/cartovox-city-art-styles.js	base()	lines
-web/cartovox-city-art-styles.js	base()	none
-web/cartovox-city-art-styles.js	base()	none
-web/cartovox-city-art-styles.js	base()	none
-web/cartovox-city-art-styles.js	base()	none
-web/cartovox-city-art-styles.js	base()	none
-web/cartovox-city-art-styles.js	base()	none
 web/cartovox-city-art-styles.js	base()	ripples
-web/cartovox-city-art-svg.js	Error	Every symbol needs an SVG path.
-web/cartovox-city-art-textures.js	Error	Unknown texture:
 web/cartovox-city-commands.js	Error	A district id is 1-40 letters, digits, - or _.
 web/cartovox-city-commands.js	Error	Draw an arterial with at least two points.
 web/cartovox-city-commands.js	Error	Nothing called
@@ -187,7 +150,6 @@ web/cartovox-city-doc.js	Error	A district chunk is stored as districts/<id>.cvd.
 web/cartovox-city-doc.js	Error	A district holds at most features.
 web/cartovox-city-doc.js	Error	A district id is 1-64 letters, digits, - or _.
 web/cartovox-city-doc.js	Error	A serial is not below the next serial.
-web/cartovox-city-doc.js	Error	City chunks are read on little-endian machines only.
 web/cartovox-city-doc.js	Error	District ids must be unique.
 web/cartovox-city-doc.js	Error	Each district counts its features.
 web/cartovox-city-doc.js	Error	Each district counts its features.
@@ -212,7 +174,6 @@ web/cartovox-city-doc.js	Error	The terrain grid is 1 to 8,192 cells a side.
 web/cartovox-city-doc.js	Error	The terrain origin is two numbers.
 web/cartovox-city-doc.js	Error	This district is too large to store.
 web/cartovox-city-doc.js	Error	This is not a CartoVox city chunk.
-web/cartovox-city-doc.js	Error	Unknown feature class:
 web/cartovox-city-doc.js	Error	Use a CartoVox city chunk v1.
 web/cartovox-city-doc.js	Error	Use a CartoVox city chunk v1.
 web/cartovox-city-doc.js	Error	Use a CartoVox city document v1.
@@ -572,7 +533,6 @@ web/chronicle.js	Error	This Chronicle event could not be read. Its scene referen
 web/chronicle.js	Error	This Chronicle event or history is unavailable. Its scene reference is kept.
 web/chronicle.js	Error	This scene has no valid Chronicle year.
 web/chronicle.js	Error	Year is outside this history’s dated eras. Add the date in Chronicle before linking it.
-web/chronicle.js	renderStateChanges()	found
 web/city-castle.js	Error	A castle plan needs a castle recipe.
 web/city-castle.js	Error	Choose a supported castle style.
 web/city-castle.js	Error	Choose no moat, a dry ditch or a wet moat.
@@ -591,16 +551,12 @@ web/city-editor.js	Error	Unknown part of the plan:
 web/city-export.js	Error	Cancelled.
 web/city-export.js	Error	Cancelled.
 web/city-map-worker.js	Error	Open the city first.
-web/city-map-worker.js	Error	Unknown city map operation.
 web/city-names.js	Error	The server answered .
 web/city-oblique-worker.js	Error	The tilted view has no picture to turn yet.
-web/city-oblique-worker.js	Error	Unknown tilted view operation.
 web/city-panels.js	Error	The illustrated sheet could not be drawn.
 web/city-panels.js	Error	The picture could not be made.
 web/city-sheet.js	Error	Too much of the city for one sheet: zoom in, or choose a smaller area.
 web/city-tile-worker.js	Error	Open a city first.
-web/city-tile-worker.js	Error	Unknown tile operation.
-web/city-worker.js	Error	Unknown city operation.
 web/coastline-detection.js	Error	Canvas size changed. Detect again at the new size.
 web/coastline-detection.js	Error	Could not detect this coastline.
 web/coastline-detection.js	Error	The coastline preview could not be decoded.
@@ -621,39 +577,6 @@ web/codex-content.js	findReleasedTarget()	Give what you wrote for to a
 web/codex-content.js	html-text	Context
 web/codex-content.js	html-text	Evidence
 web/codex-content.js	html-text	What remains undecided?
-web/codex-content.js	kv()	Ambition
-web/codex-content.js	kv()	Archetype
-web/codex-content.js	kv()	Capital
-web/codex-content.js	kv()	Category
-web/codex-content.js	kv()	Creed
-web/codex-content.js	kv()	Culture
-web/codex-content.js	kv()	Currency
-web/codex-content.js	kv()	Domain
-web/codex-content.js	kv()	Environment
-web/codex-content.js	kv()	Everything you imported or wrote
-web/codex-content.js	kv()	Extent
-web/codex-content.js	kv()	Factions
-web/codex-content.js	kv()	Government
-web/codex-content.js	kv()	Hearth
-web/codex-content.js	kv()	Kind
-web/codex-content.js	kv()	Location
-web/codex-content.js	kv()	Manifestation
-web/codex-content.js	kv()	Mapped neighbours
-web/codex-content.js	kv()	Phenomenon
-web/codex-content.js	kv()	Position
-web/codex-content.js	kv()	Priesthood
-web/codex-content.js	kv()	Realm
-web/codex-content.js	kv()	Resources, roads and sea lanes
-web/codex-content.js	kv()	Ruler
-web/codex-content.js	kv()	Rumoured relic
-web/codex-content.js	kv()	Strength
-web/codex-content.js	kv()	Symbol
-web/codex-content.js	kv()	Weakness
-web/codex-content.js	kv()	eras
-web/codex-content.js	kv()	hooks
-web/codex-content.js	kv()	places
-web/codex-content.js	kv()	questions
-web/codex-content.js	kv()	· capital [[ ]] · [[ ]]
 web/codex-content.js	viewLink()	All entr of your lore
 web/codex-content.js	viewLink()	Choose a question to answer
 web/codex-content.js	viewLink()	Faith questions
@@ -680,10 +603,6 @@ web/creation-checklist.js	Error	Run details returned unreadable data.
 web/creation-checklist.js	Error	The run details request failed ( ).
 web/dashboard-shell.js	sayLayout()	Every panel is visible again.
 web/dashboard-shell.js	sayLayout()	Panel arrangement: applied.
-web/deep-time-editor.js	Error	Mask data is smaller than its declared dimensions
-web/deep-time-editor.js	Error	Plate data is smaller than its declared dimensions
-web/deep-time-editor.js	Error	RGBA mask data is smaller than its declared dimensions
-web/deep-time-viewer.js	Error	unreadable
 web/deposits-layer.js	Error	Could not read deposits
 web/diagnostics.js	renderSurface()	Could not start the local diagnostics download.
 web/diagnostics.js	renderSurface()	Local diagnostics enabled. Nothing will be uploaded automatically.
@@ -695,7 +614,6 @@ web/editor.js	Error	edit failed
 web/editor.js	Error	magical region
 web/editor.js	Error	re-simulation request failed
 web/editor.js	Error	realm
-web/editor.js	Error	unavailable
 web/editor.js	addText()	Authored footprint · . Some changed edits have no recoverable saved-grid geometry.
 web/editor.js	addText()	Authored footprint · across saved cells · ° to ° latitude · ° to ° longitude .
 web/editor.js	addText()	across the date line
@@ -723,8 +641,6 @@ web/geologic-history.js	Error	The server did not return a geological job
 web/geologic-history.js	Error	deep-time simulation failed
 web/geologic-history.js	Error	era selection failed
 web/geologic-history.js	Error	the plates could not be laid
-web/geologic-history.js	markCustom()	Empty custom drawing
-web/geologic-history.js	markCustom()	Filled custom landmass
 web/import-mosaic.js	Error	Could not read
 web/import-mosaic.js	Error	is not a picture this window can show
 web/import-workshop.js	Error	Could not preserve the combined map gaps
@@ -732,9 +648,6 @@ web/import-workshop.js	Error	The browser could not read .
 web/import-workshop.js	Error	could not read that file
 web/import-workshop.js	Error	the files could not be combined
 web/import-workshop.js	Error	the names could not be read
-web/import-workshop.js	choice()	author
-web/import-workshop.js	choice()	generated
-web/import-workshop.js	choice()	water
 web/import-workshop.js	html-text	% of the width
 web/import-workshop.js	refuse()	The browser could not read .
 web/import-workshop.js	refuse()	is larger than the current MB limit, so it was not added.
@@ -969,68 +882,6 @@ web/manuscript-charts.js	html-text	Chart
 web/manuscript-charts.js	html-text	Ranked chart
 web/manuscript-insights.js	Error	The analysis worker failed.
 web/manuscript-insights.js	Error	“ ” could not be read.
-web/manuscript-insights.js	table()	% of all
-web/manuscript-insights.js	table()	% of sentences
-web/manuscript-insights.js	table()	% of tags
-web/manuscript-insights.js	table()	Adverb
-web/manuscript-insights.js	table()	Automated Readability Index
-web/manuscript-insights.js	table()	Band
-web/manuscript-insights.js	table()	Chapter
-web/manuscript-insights.js	table()	Chapter
-web/manuscript-insights.js	table()	Construction
-web/manuscript-insights.js	table()	Constructions
-web/manuscript-insights.js	table()	Count
-web/manuscript-insights.js	table()	Count
-web/manuscript-insights.js	table()	Count
-web/manuscript-insights.js	table()	Count
-web/manuscript-insights.js	table()	Count
-web/manuscript-insights.js	table()	Count
-web/manuscript-insights.js	table()	Dialogue
-web/manuscript-insights.js	table()	Dialogue
-web/manuscript-insights.js	table()	Dialogue tag
-web/manuscript-insights.js	table()	First word
-web/manuscript-insights.js	table()	Flesch Reading Ease
-web/manuscript-insights.js	table()	Flesch–Kincaid Grade
-web/manuscript-insights.js	table()	Grade
-web/manuscript-insights.js	table()	Letters per word
-web/manuscript-insights.js	table()	Lines
-web/manuscript-insights.js	table()	Measure
-web/manuscript-insights.js	table()	Mentions
-web/manuscript-insights.js	table()	Mentions
-web/manuscript-insights.js	table()	Name
-web/manuscript-insights.js	table()	Name
-web/manuscript-insights.js	table()	Naming who acted
-web/manuscript-insights.js	table()	Not naming who acted
-web/manuscript-insights.js	table()	Passive
-web/manuscript-insights.js	table()	Passive voice
-web/manuscript-insights.js	table()	Per 1,000
-web/manuscript-insights.js	table()	Per 1,000
-web/manuscript-insights.js	table()	Per 1,000 words
-web/manuscript-insights.js	table()	Phrase
-web/manuscript-insights.js	table()	Point of view
-web/manuscript-insights.js	table()	Reading ease
-web/manuscript-insights.js	table()	Scenes
-web/manuscript-insights.js	table()	Sentences
-web/manuscript-insights.js	table()	Sentences
-web/manuscript-insights.js	table()	Sentences carrying one
-web/manuscript-insights.js	table()	Share
-web/manuscript-insights.js	table()	Share of dialogue
-web/manuscript-insights.js	table()	Speaker
-web/manuscript-insights.js	table()	Syllables per word
-web/manuscript-insights.js	table()	Tag
-web/manuscript-insights.js	table()	This
-web/manuscript-insights.js	table()	This
-web/manuscript-insights.js	table()	Tier
-web/manuscript-insights.js	table()	Total
-web/manuscript-insights.js	table()	Total
-web/manuscript-insights.js	table()	Word (forms)
-web/manuscript-insights.js	table()	Words
-web/manuscript-insights.js	table()	Words
-web/manuscript-insights.js	table()	Words
-web/manuscript-insights.js	table()	Words a sentence
-web/manuscript-insights.js	table()	Words of three syllables or more
-web/manuscript-insights.js	table()	Words per sentence
-web/manuscript-insights.js	table()	· % of them
 web/manuscript-insights.js	tile()	characters
 web/manuscript-insights.js	tile()	dialogue
 web/manuscript-insights.js	tile()	dialogue share
@@ -1059,14 +910,7 @@ web/manuscript-insights.js	tile()	words
 web/manuscript-insights.js	tile()	words each
 web/manuscript-insights.js	tile()	words per sentence
 web/manuscript-panels.js	Error	Continuity could not be checked. Use Run checks in Manuscript to retry.
-web/manuscript-plotlines.js	pager()	columns
-web/manuscript-plotlines.js	pager()	rows
 web/manuscript-read.js	Error	“ ” could not be loaded.
-web/manuscript-read.js	matterPage()	Dramatis personae
-web/manuscript-read.js	matterPage()	Glossary
-web/manuscript-scenes.js	insertChapterFigure()	calendar
-web/manuscript-scenes.js	insertChapterFigure()	journey
-web/manuscript-scenes.js	insertChapterFigure()	weather
 web/manuscript-store.js	Error	No transport
 web/manuscript-world.js	Error	No clipboard
 web/map-catalog.js	Error	Appearance saved, but maps could not be refreshed. Reopen the world to retry.
@@ -1076,13 +920,6 @@ web/map-catalog.js	Error	map catalogue request failed ( )
 web/map-catalog.js	Error	presentation request failed ( )
 web/map-catalog.js	clearMapCatalog()	The saved maps are still on disk, but the local CartoVox service could not be reached. Restart CartoVox if needed, then retry.
 web/map-discovery.js	Error	Storage unavailable
-web/map-dock.js	menu()	Tools
-web/map-dock.js	menu()	View
-web/map-dock.js	named()	Map toolbar
-web/map-dock.js	named()	Map view
-web/map-dock.js	named()	Move the toolbar
-web/map-dock.js	named()	Toolbar
-web/map-dock.js	named()	options
 web/map-documents.js	Error	A map document is damaged. Its files were preserved; restore a project backup before editing.
 web/map-documents.js	Error	Map documents could not be read or saved
 web/map-documents.js	Error	That document is no longer available
@@ -1100,65 +937,6 @@ web/map-exports.js	Error	The hex key could not be read.
 web/map-exports.js	Error	The hex key could not be saved.
 web/map-exports.js	Error	The server answered .
 web/map-exports.js	Error	The server answered .
-web/map-exports.js	requireWorld()	A hexcrawl needs a saved world
-web/map-exports.js	requireWorld()	A large map needs a saved world
-web/map-exports.js	requireWorld()	A map pack needs a saved world
-web/map-exports.js	requireWorld()	A polyhedral map needs a saved world
-web/map-exports.js	requireWorld()	A printable terrain needs a saved world
-web/map-exports.js	requireWorld()	A vector map needs a saved world
-web/map-exports.js	requireWorld()	Foundry export needs a saved world
-web/map-exports.js	requireWorld()	GeoJSON export needs a saved world
-web/map-exports.js	requireWorld()	GeoPackage export needs a saved world
-web/map-exports.js	requireWorld()	Heightmap export needs a saved world
-web/map-exports.js	requireWorld()	KML export needs a saved world
-web/map-exports.js	requireWorld()	Map provenance needs a saved world
-web/map-exports.js	requireWorld()	Map tiles need a saved world
-web/map-exports.js	requireWorld()	Map tiles need a saved world
-web/map-exports.js	requireWorld()	Mercator export needs a saved world
-web/map-exports.js	requireWorld()	Open a committed world and choose a map before exporting its evidence.
-web/map-exports.js	requireWorld()	Open a committed world before exporting its project backup.
-web/map-exports.js	requireWorld()	Open a committed world before exporting its saved maps and gazetteer.
-web/map-exports.js	requireWorld()	Open a saved world first.
-web/map-exports.js	requireWorld()	Open or generate a committed world before downloading its report.
-web/map-exports.js	requireWorld()	Open or generate a committed world before downloading its report.
-web/map-exports.js	requireWorld()	Open or generate a committed world before downloading its report.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting a hexcrawl.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting a large map.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting a polyhedral map.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting a vector map.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting it.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting it.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting it.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting it.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting it.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting it.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting it.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting it.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting it.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting it.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting it.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting its measured data.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting its vector data.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting terrain.
-web/map-exports.js	requireWorld()	Open or generate a committed world before exporting terrain.
-web/map-exports.js	requireWorld()	Open or generate a committed world before saving its map.
-web/map-exports.js	requireWorld()	Open or generate a committed world with illustrated plates first.
-web/map-exports.js	requireWorld()	Open or generate a committed world with illustrated plates first.
-web/map-exports.js	requireWorld()	Open or generate a saved world before exporting its terrain.
-web/map-exports.js	requireWorld()	Orbital provenance needs a saved world
-web/map-exports.js	requireWorld()	Project backup needs a saved world
-web/map-exports.js	requireWorld()	Rebuild map needs a saved world
-web/map-exports.js	requireWorld()	SVG export needs a saved world
-web/map-exports.js	requireWorld()	Saving the map needs a saved world
-web/map-exports.js	requireWorld()	Scientific bundle export needs a saved world
-web/map-exports.js	requireWorld()	Simulation health needs a saved world
-web/map-exports.js	requireWorld()	Tectonic provenance needs a saved world
-web/map-exports.js	requireWorld()	Terrain export needs a saved world
-web/map-exports.js	requireWorld()	Terrain kit needs a saved world
-web/map-exports.js	requireWorld()	The bound atlas needs a saved world
-web/map-exports.js	requireWorld()	The bound atlas needs a saved world
-web/map-exports.js	requireWorld()	The interactive map needs a saved world
-web/map-exports.js	requireWorld()	Vector bundle export needs a saved world
 web/map-extras.js	Error	The server answered .
 web/map-interactions.js	html-text	Located point
 web/map-legend.js	html-text	Map
@@ -1186,7 +964,6 @@ web/map-measurement.js	setCopy()	· points ·
 web/map-names.js	Error	Could not read the map names
 web/map-political-layers.js	html-attr	Draw over this map
 web/map-political-layers.js	html-attr	No in this world
-web/map-projection.js	Error	The unfolding tree does not reach every face.
 web/map-saved-state.js	Error	Close before saving the main map view.
 web/map-saved-state.js	Error	Open a saved world and wait for its map to finish drawing.
 web/map-saved-state.js	Error	Opening this view was cancelled.
@@ -1200,17 +977,8 @@ web/map-saved-state.js	Error	The saved map could not be drawn. Try opening the v
 web/map-saved-state.js	Error	The saved map layer is unavailable after refreshing the maps.
 web/map-saved-state.js	Error	This saved map appearance is no longer available. The saved view has been kept.
 web/map-saved-state.js	Error	is no longer available in this world. The saved view has been kept.
-web/map-sharpen.js	Error	The ground here could not be sharpened
-web/map-sharpen.js	Error	The ground here could not be sharpened
-web/map-sharpen.js	Error	The ground here could not be sharpened
-web/map-sharpen.js	Error	The ground here could not be sharpened
-web/map-sharpen.js	Error	replaced
-web/map-sharpen.js	Error	replaced
-web/map-sharpen.js	hide()	failed
 web/map-symbols.js	Error	Could not place the map symbols
 web/map-symbols.js	Error	Could not read the map symbols
-web/map-tiles.js	Error	Map detail unavailable
-web/map-tiles.js	Error	Map request replaced
 web/map-town-plans.js	Error	Town plan unavailable
 web/map-town-plans.js	Error	Town plans unavailable
 web/map-view-picture.js	Error	Open a whole-world map of a saved world first.
@@ -1220,7 +988,6 @@ web/memory-allowance.js	Error	Acceleration was not saved
 web/memory-allowance.js	Error	The memory setting could not be read
 web/memory-allowance.js	Error	The memory setting was not saved
 web/name-by-meaning.js	Error	No names could be found.
-web/name-forge.js	append	exclude
 web/narrative-impact.js	Error	The books could not be read.
 web/nation-brief.js	Error	Could not read government choices.
 web/nation-brief.js	Error	Government choices could not be loaded. Your saved choices are retained.
@@ -1382,8 +1149,6 @@ web/rebuild-location-maps.js	element()	View center: ° latitude, ° longitude. S
 web/regional-projects.js	Error	Could not load working maps
 web/regional-projects.js	Error	Could not update the regional project
 web/regional-projects.js	Error	Open a generated world first
-web/release-notes.js	Error	Invalid release history
-web/release-notes.js	Error	Release notes request failed
 web/render-art-directions.js	Error	Art directions are unavailable.
 web/render-art-directions.js	Error	Choose a supported art direction.
 web/render-art-directions.js	Error	Invalid art direction catalog.
@@ -1420,13 +1185,11 @@ web/render-clips.js	Error	Compound clipping masks are limited to 1024 points.
 web/render-clips.js	Error	Compound clipping masks need 1–32 rings.
 web/render-clips.js	Error	Compound clipping points must be finite decimal numbers within one sheet of the canvas.
 web/render-clips.js	Error	Compound clipping rings need 3–256 points each.
-web/render-clips.js	Error	Compound outlines need rings; use geometryOf to preserve their holes.
 web/render-clips.js	Error	Invalid clipping mask.
 web/render-clips.js	Error	Invalid or duplicate clipping mask ID.
 web/render-clips.js	Error	This shape has no outline to cut with. Choose a polygon, rectangle, ellipse or symbol.
 web/render-clips.js	Error	This shape reaches more than one sheet beyond the canvas.
 web/render-clips.js	Error	Use at most clipping masks.
-web/render-command-history.js	Error	Command history needs an apply function.
 web/render-curves.js	Error	A polygon has no filled area.
 web/render-curves.js	Error	Boolean boundaries are too close to resolve safely.
 web/render-curves.js	Error	Boolean boundaries are too close to resolve safely; the originals were kept.
@@ -1491,7 +1254,6 @@ web/render-curves.js	Error	Touching or numerically ambiguous boundaries are unsu
 web/render-curves.js	Error	Tracing ring 's curves as straight edges needs more than 256 points. Remove some of its anchors or make it straight first.
 web/render-curves.js	Error	Unknown Boolean operation.
 web/render-curves.js	Error	Use ordinary polygons without textures, masks, clips or blend effects.
-web/render-curves.js	Error	flatten limit
 web/render-feature-lettering.js	Error	Feature lettering group counts do not match their candidates.
 web/render-feature-lettering.js	Error	Feature lettering source does not match its candidate.
 web/render-feature-lettering.js	Error	Feature lettering total does not match its candidates.
@@ -2004,10 +1766,8 @@ web/render-transforms.js	Error	The handle is on the pivot. Choose another pivot 
 web/render-transforms.js	Error	The rotation handle is on the pivot. Choose another pivot position.
 web/render-transforms.js	Error	There is not room on the sheet to separate every item. Make some smaller or select fewer.
 web/render-transforms.js	Error	Unknown alignment action.
-web/roll-tables.js	Error	Draft recovery storage is full.
 web/roll-tables.js	Error	Each result needs text and an integer weight from 1 to 100.
 web/roll-tables.js	Error	Roll table request failed.
-web/roll-tables.js	Error	The random source is out of range.
 web/scene-iso-view.js	Error	This browser could not encode a picture this large. Choose a smaller size.
 web/scene-studio.js	Error	Atlas collection imports support up to 512 MiB. Export a smaller collection from Atlas.
 web/scene-studio.js	Error	Could not read this collection.
@@ -2030,16 +1790,6 @@ web/scene-studio.js	Error	The scene has unsaved edits. Retry saving or export a 
 web/scene-studio.js	Error	This scene is missing or in trash.
 web/scene-studio.js	Error	Wait for the current scene operation to finish.
 web/scene-studio.js	Error	Wait for the current scene operation to finish.
-web/scene-studio.js	json()	/api/scenes/ /atlas-source
-web/scene-studio.js	json()	/api/scenes/ /hierarchy
-web/scene-studio.js	json()	/api/scenes/ /hierarchy
-web/scene-studio.js	json()	/api/scenes/ /hierarchy
-web/scene-studio.js	json()	/api/scenes/ /link
-web/scene-studio.js	json()	/api/scenes/ /link
-web/scene-studio.js	json()	/api/scenes/ /restore
-web/scene-studio.js	json()	/api/scenes/ /trash
-web/scene-studio.js	json()	/api/scenes/targets?world_id=
-web/scene-studio.js	json()	/api/scenes?world_id= ®ion_id= &feature_id= &article_id=
 web/scene-studio.js	linkStatus()	. Reload saved link to retry.
 web/scene-studio.js	linkStatus()	Choose an available world or None, then save the link.
 web/scene-studio.js	linkStatus()	Link choices follow this world. Save link or leave the scene to attach it.
@@ -2050,46 +1800,17 @@ web/scene-studio.js	parentStatus()	. Refresh scene navigation to retry.
 web/scene-studio.js	parentStatus()	Opening scene navigation…
 web/scene-studio.js	parentStatus()	Parent choice is not applied. Choose Save parent to move this scene.
 web/scene-textures.js	Error	Unknown scene texture.
-web/scene-workspace.js	group()	Export and backups
-web/scene-workspace.js	group()	Layers and appearance
-web/scene-workspace.js	group()	Scene connections
-web/scene-workspace.js	wrap()	Brush color and softness
-web/scene-workspace.js	wrap()	Exact selection scale and rotation
-web/scene-workspace.js	wrap()	How canvas proportions and units work
-web/scene-workspace.js	wrap()	How to move, resize and rotate
-web/scene-workspace.js	wrap()	Reusable scene recipes
-web/scene-workspace.js	wrap()	Texture, blending and shadows
 web/sculpt-engine.js	Error	A built island stands to m above the sea
 web/sculpt-engine.js	Error	Levelled land stands 20 to 3000 m above the sea
-web/sculpt-engine.js	Error	Polygon falloff must be hard or inward-v1
 web/sculpt-live.js	Error	The saved terrain came back in an unknown format
 web/settlement-worker.js	Error	Edited source exceeds 48 MiB. Reduce artwork detail or map size.
 web/settlement-worker.js	Error	Generate a settlement first.
 web/settlement-worker.js	Error	Generate a settlement first.
-web/settlement-worker.js	Error	Unknown settlement operation.
 web/shared-helpers.js	Error	Not saved: the lore kept changing in another window while this was saving. Try again.
 web/shared-helpers.js	Error	The canon edit could not be saved
 web/shared-helpers.js	Error	The canon edits could not be read
 web/shared-helpers.js	Error	The world’s markets and trade could not be read
 web/shared-helpers.js	Error	The world’s names could not be read
-web/sky-observatory.js	metrics()	Daylight
-web/sky-observatory.js	metrics()	Sun altitude
-web/sky-observatory.js	reading()	Altitude
-web/sky-observatory.js	reading()	Altitude
-web/sky-observatory.js	reading()	Angular diameter
-web/sky-observatory.js	reading()	Angular diameter
-web/sky-observatory.js	reading()	Apparent magnitude
-web/sky-observatory.js	reading()	Distance
-web/sky-observatory.js	reading()	Eclipses
-web/sky-observatory.js	reading()	Eroded crater
-web/sky-observatory.js	reading()	Fresh crater
-web/sky-observatory.js	reading()	Longest eclipse
-web/sky-observatory.js	reading()	Lunar eclipse
-web/sky-observatory.js	reading()	Orbital period
-web/sky-observatory.js	reading()	Phases repeat
-web/sky-observatory.js	reading()	Solar eclipse
-web/sky-observatory.js	reading()	Solar eclipse
-web/sky-observatory.js	reading()	Worn crater
 web/staged-edits.js	Error	At most edits can be staged; apply these first.
 web/storage-manager.js	Error	Could not preview
 web/storage-manager.js	Error	Could not read storage
@@ -2120,48 +1841,11 @@ web/sync-safety.js	el()	Open a saved world to inspect its sync editions.
 web/sync-safety.js	el()	This CartoVox session owns editing.
 web/sync-safety.js	el()	bytes ·
 web/table-player.js	Error	The table did not answer.
-web/table-player.js	act()	Dice rolled.
-web/table-player.js	act()	Dice rolled.
-web/table-player.js	act()	Ping sent.
-web/table-player.js	act()	Token moved.
 web/tabletop.js	Error	Table-state files support up to 4 MiB.
 web/tabletop.js	Error	The map image could not be read.
 web/tabletop.js	Error	The scene could not be drawn.
 web/tabletop.js	Error	The table could not be read.
 web/tabletop.js	Error	This table-state file belongs to a different scene, map, floor or map revision. Use a scene backup to transfer maps.
-web/tabletop.js	change()	Area colour saved.
-web/tabletop.js	change()	Area covered.
-web/tabletop.js	change()	Area moved.
-web/tabletop.js	change()	Area moved.
-web/tabletop.js	change()	Area placed; players see it too. Remove it under Turns & dice.
-web/tabletop.js	change()	Area removed.
-web/tabletop.js	change()	Area revealed.
-web/tabletop.js	change()	Area turned.
-web/tabletop.js	change()	Back in the fight.
-web/tabletop.js	change()	Campaign linked to this table.
-web/tabletop.js	change()	Condition removed.
-web/tabletop.js	change()	Dice rolled.
-web/tabletop.js	change()	Door closed.
-web/tabletop.js	change()	Door opened.
-web/tabletop.js	change()	Door state saved.
-web/tabletop.js	change()	Encounter placed, hidden from the players. Show the tokens when they come into view.
-web/tabletop.js	change()	Every area cleared.
-web/tabletop.js	change()	Harm applied.
-web/tabletop.js	change()	Healing applied.
-web/tabletop.js	change()	Hit points set.
-web/tabletop.js	change()	Manual fog saved.
-web/tabletop.js	change()	Marked defeated; its turns are passed over.
-web/tabletop.js	change()	Party and campaign copied to this table.
-web/tabletop.js	change()	Party token copied.
-web/tabletop.js	change()	Player visibility saved.
-web/tabletop.js	change()	Session notes saved.
-web/tabletop.js	change()	Sight revealed into manual fog.
-web/tabletop.js	change()	Table state restored; the previous table was downloaded as a safety copy.
-web/tabletop.js	change()	Temporary hit points set.
-web/tabletop.js	change()	Token moved.
-web/tabletop.js	change()	Token moved.
-web/tabletop.js	change()	Token removed.
-web/tabletop.js	change()	Token saved.
 web/tectonic-director.js	Error	Tectonic Director could not load
 web/tectonic-director.js	Error	that intent could not be read
 web/tectonic-director.js	Error	the audit failed
@@ -2173,19 +1857,11 @@ web/tester-reports.js	Error	could not write the report
 web/tester-reports.js	Error	report options could not be loaded
 web/tongues.js	Error	could not load flavours
 web/tongues.js	Error	could not preview the tongue
-web/tongues.js	choice()	Stress
-web/tongues.js	choice()	Syllables per root
-web/tongues.js	soundField()	CV CVC (C)V(N)
-web/tongues.js	soundField()	a e i o ei
-web/tongues.js	soundField()	k t str sh r l n m
 web/vault-sync.js	Error	That folder holds no Markdown pages. Choose the vault folder you exported.
 web/vault-sync.js	Error	That zip is larger than 120 MB. Choose the vault folder instead; only its pages are sent.
 web/vault-sync.js	Error	The vault could not be read.
 web/vault-sync.js	Error	The vault’s pages and images come to more than 88 MB.
 web/vault-sync.js	Error	could not be read.
-web/vault-sync.js	keptAction()	forget
-web/vault-sync.js	keptAction()	undo
-web/vault-sync.js	keptAction()	unhide
 web/voxel-geometry.js	Error	Elevation exceeds the 3D display range.
 web/voxel-geometry.js	Error	Invalid voxel field:
 web/voxel-geometry.js	Error	Invalid voxel grid.
@@ -2203,13 +1879,7 @@ web/voxels.js	Error	This graphics device cannot draw 3D terrain: it needs WebGL 
 web/voxels.js	fail()	Could not draw terrain. Reload terrain to try again.
 web/voxels.js	fail()	The graphics context was lost. Use Reload terrain to recover.
 web/voxels.js	fail()	The terrain worker could not start. Reload terrain to try again.
-web/weather-year.js	Error	could not read
-web/weather-year.js	fetchVectors()	current
-web/weather-year.js	fetchVectors()	wind
-web/weather-year.js	fetchVectors()	wind
 web/workspace-assets.js	Error	Could not load this workspace. Open it again to retry.
-web/workspace-assets.js	Error	Register workspace controllers before opening it.
-web/workspace-assets.js	Error	Workspace assets must belong to this application.
 web/world-brief.js	Error	could not build the preview
 web/world-brief.js	Error	could not load World Brief starters
 web/world-brief.js	Error	could not read the vocabulary
@@ -2218,9 +1888,7 @@ web/world-brief.js	html-text	could not build the preview
 web/world-brief.js	html-text	could not read the vocabulary
 web/world-canvas-drafts.js	Error	Could not save the drawing
 web/world-canvas-drafts.js	Error	The saved drawing is unreadable. Your open drawing was kept.
-web/world-canvas-drafts.js	restoreRow()	Latest edits restored; saving them on disk…
 web/world-canvas-drafts.js	restoreRow()	Opened the newer version saved on disk. The version this browser held is kept as Recovered browser draft.
-web/world-canvas-drafts.js	restoreRow()	Opened {name}. Edits are kept as a draft.
 web/world-canvas-drafts.js	restoreRow()	Previous drawing restored; saving its draft on disk…
 web/world-dashboard.js	Error	Could not read it
 web/world-dashboard.js	Error	Could not start the full-resolution rebuild
@@ -2243,6 +1911,5 @@ web/world-facts.js	html-attr	Sort
 web/world-facts.js	html-attr	Sort by
 web/world-hotspots.js	Error	Hotspots could not be read.
 web/world-hotspots.js	Error	Hotspots could not be saved.
-web/world-recipe.js	Error	AtlasWorldRecipe needs a fetch function
 web/world-workspace.js	element()	Working maps
 web/write-workspace.js	element()	panel

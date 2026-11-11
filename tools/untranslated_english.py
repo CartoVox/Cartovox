@@ -51,6 +51,10 @@ HTML_SINKS = {'innerHTML', 'outerHTML'}
 ATTRIBUTE_SINKS = {'title', 'aria-label', 'placeholder', 'aria-description', 'alt'}
 CALL_SINKS = {'alert', 'confirm', 'prompt', 'createTextNode'}
 ERRORS = {'Error', 'TypeError', 'RangeError'}
+# String methods whose result is still the text they were called on.
+SHOWN_METHODS = {'trim', 'trimStart', 'trimEnd', 'toLowerCase', 'toUpperCase', 'toLocaleLowerCase',
+                 'toLocaleUpperCase', 'slice', 'substring', 'replace', 'replaceAll', 'padStart', 'padEnd',
+                 'concat', 'toString', 'normalize', 'join', 'at', 'charAt'}
 # A node's own methods that write their string arguments as text.
 APPEND_SINKS = {'append', 'prepend', 'replaceChildren'}
 # Calls that only make their argument safe to write, so what they are
@@ -88,6 +92,65 @@ STAYS_ENGLISH = {
     ('web/regional-projects.js', 'option title', '· county'): "a new county map's saved name",
     ('web/render-studio.js', 'option title', '· oblique'): "a saved map view's title",
     ('web/manuscript-read.js', 'textContent', 'Contents'): "the book's own print language, not the interface's",
+    ('web/manuscript-read.js', 'matterPage()', 'Dramatis personae'): "the book's own print language, said by say()",
+    ('web/manuscript-read.js', 'matterPage()', 'Glossary'): "the book's own print language, said by say()",
+    ('web/atlas-browser.js', 'showAtlasPlate()', 'cartographer pack'): "a plate kind, looked up in KIND_LABEL",
+    ('web/import-workshop.js', 'choice()', 'water'): 'a radio value',
+    ('web/import-workshop.js', 'choice()', 'author'): 'a radio value',
+    ('web/import-workshop.js', 'choice()', 'generated'): 'a radio value',
+    ('web/manuscript-plotlines.js', 'pager()', 'columns'): 'a key into the pager words',
+    ('web/manuscript-plotlines.js', 'pager()', 'rows'): 'a key into the pager words',
+    ('web/manuscript-scenes.js', 'insertChapterFigure()', 'journey'): 'a figure kind',
+    ('web/manuscript-scenes.js', 'insertChapterFigure()', 'calendar'): 'a figure kind',
+    ('web/manuscript-scenes.js', 'insertChapterFigure()', 'weather'): 'a figure kind',
+    ('web/map-sharpen.js', 'hide()', 'failed'): "a status state (hide(state, reason))",
+    ('web/tongues.js', 'soundField()', 'k t str sh r l n m'): 'example letters, not words',
+    ('web/tongues.js', 'soundField()', 'a e i o ei'): 'example letters, not words',
+    ('web/tongues.js', 'soundField()', 'CV CVC (C)V(N)'): 'an example syllable pattern',
+    ('web/weather-year.js', 'fetchVectors()', 'wind'): 'a vector layer kind',
+    ('web/weather-year.js', 'fetchVectors()', 'current'): 'a vector layer kind',
+}
+# Errors no reader sees in these words: a catch puts its own translated
+# message in their place (or reads them as a signal), or they are checks
+# on the app's own code that no file or click can reach.
+QUIET_ERRORS = {
+    ('web/app-settings.js', 'Settings fragment unavailable'),
+    ('web/app-settings.js', 'Settings fragment incomplete'),
+    ('web/app-settings.js', 'Settings could not initialize'),
+    ('web/candidate-choice.js', 'no clipboard'),
+    ('web/cartovox-city-art-png.js', 'A PNG is 1 to 2,147,483,647 pixels a side.'),
+    ('web/cartovox-city-art-png.js', 'The image has of rows.'),
+    ('web/cartovox-city-art-svg.js', 'Every symbol needs an SVG path.'),
+    ('web/cartovox-city-art-textures.js', 'Unknown texture:'),
+    ('web/cartovox-city-doc.js', 'Unknown feature class:'),
+    ('web/cartovox-city-doc.js', 'City chunks are read on little-endian machines only.'),
+    ('web/city-map-worker.js', 'Unknown city map operation.'),
+    ('web/city-oblique-worker.js', 'Unknown tilted view operation.'),
+    ('web/city-tile-worker.js', 'Unknown tile operation.'),
+    ('web/city-worker.js', 'Unknown city operation.'),
+    ('web/settlement-worker.js', 'Unknown settlement operation.'),
+    ('web/deep-time-editor.js', 'RGBA mask data is smaller than its declared dimensions'),
+    ('web/deep-time-editor.js', 'Mask data is smaller than its declared dimensions'),
+    ('web/deep-time-editor.js', 'Plate data is smaller than its declared dimensions'),
+    ('web/deep-time-viewer.js', 'unreadable'),
+    ('web/editor.js', 'unavailable'),
+    ('web/map-projection.js', 'The unfolding tree does not reach every face.'),
+    ('web/map-sharpen.js', 'The ground here could not be sharpened'),
+    ('web/map-sharpen.js', 'replaced'),
+    ('web/map-tiles.js', 'Map detail unavailable'),
+    ('web/map-tiles.js', 'Map request replaced'),
+    ('web/release-notes.js', 'Release notes request failed'),
+    ('web/release-notes.js', 'Invalid release history'),
+    ('web/render-clips.js', 'Compound outlines need rings; use geometryOf to preserve their holes.'),
+    ('web/render-command-history.js', 'Command history needs an apply function.'),
+    ('web/render-curves.js', 'flatten limit'),
+    ('web/roll-tables.js', 'The random source is out of range.'),
+    ('web/roll-tables.js', 'Draft recovery storage is full.'),
+    ('web/sculpt-engine.js', 'Polygon falloff must be hard or inward-v1'),
+    ('web/weather-year.js', 'could not read'),
+    ('web/workspace-assets.js', 'Workspace assets must belong to this application.'),
+    ('web/workspace-assets.js', 'Register workspace controllers before opening it.'),
+    ('web/world-recipe.js', 'AtlasWorldRecipe needs a fetch function'),
 }
 WORD = re.compile(r"[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’]+")
 IDENTIFIER = re.compile(r'^[\w$.\-/#:\[\]=@*]+$')
@@ -311,6 +374,17 @@ def _static(token):
     return ''.join(pieces), holes
 
 
+def _flat(tokens):
+    """The literal text an expression's strings and templates hold."""
+    out = []
+    for token in tokens:
+        if token.kind == 'str':
+            out.append(token.value)
+        elif token.kind == 'tpl':
+            out.extend(part if index % 2 == 0 else _flat(part) for index, part in enumerate(token.parts))
+    return ' '.join(out)
+
+
 def _is_markup(text):
     return bool(_TAG.search(text))
 
@@ -349,14 +423,23 @@ class Scan:
             self.add('html-' + kind, token.line, words)
         # What a ${…} writes is text where it stands between tags, a spoken
         # attribute's words inside one, and code anywhere else in a tag.
+        # A hole the element names as its message (data-i18n="${key}", or
+        # its attribute listed in data-i18n-attrs) is said by the catalogue.
         for index, hole in enumerate(holes):
-            before = text[:text.index(f'\x00{index}\x00')]
+            at = text.index(f'\x00{index}\x00')
+            before = text[:at]
             if before.rfind('<') > before.rfind('>'):
+                tag = before[before.rfind('<'):] + text[at:text.find('>', at) + 1 if '>' in text[at:] else len(text)]
                 attribute = re.search(r'([\w-]+)="[^"]*$', before[before.rfind('<'):])
-                if attribute and attribute.group(1) in SPOKEN:
+                marked = re.search(r'data-i18n-attrs="([^"]*)"', tag)
+                if attribute and attribute.group(1) in SPOKEN and not (marked and attribute.group(1) in marked.group(1).split()):
                     self.value(hole, 'html-attr')
             else:
-                self.value(hole, 'html-text', html_sink=True)
+                opening = before[before.rfind('<'):] if before.rfind('<') >= 0 else ''
+                # (A marker the tag writes conditionally, ${i18n ? ' data-i18n="…"' : ''}.)
+                opening = _HOLE.sub(lambda match: _flat(holes[int(match.group(0)[1:-1])]), opening)
+                if opening.startswith('</') or not re.search(r'\sdata-i18n="', opening):
+                    self.value(hole, 'html-text', html_sink=True)
 
     def value(self, tokens, kind, html_sink=False):
         """Check the literals an expression shows (not those it passes on)."""
@@ -391,7 +474,12 @@ class Scan:
                     and before.kind == 'p' and before.value in ('{', ',')
                 tagged = before is not None and before.kind == 'id' and token.kind == 'tpl' \
                     and before.value not in REGEX_BEFORE
-                if not compared and not keyed and not tagged:
+                # A literal a method is called on ('a,b'.split(','), rows.map(…))
+                # gives what the method makes of it, unless that is its text.
+                handled = after is not None and after.value in ('.', '?.') and i + 3 < n \
+                    and tokens[i + 2].kind == 'id' and tokens[i + 3].value == '(' \
+                    and tokens[i + 2].value not in SHOWN_METHODS
+                if not compared and not keyed and not tagged and not handled:
                     self.literal(token, kind, html_sink)
             i += 1
 
@@ -448,7 +536,10 @@ class Scan:
                     # What an error says reaches the reader wherever it is
                     # caught and shown (a status line, a notice, a dialog).
                     self.value(args[0], 'Error')
-                elif name in APPEND_SINKS and member:
+                elif name in APPEND_SINKS and member and not (
+                        len(args) > 1 and len(args[0]) == 1 and args[0][0].kind == 'str'
+                        and re.match(r'^[a-z][\w-]*$', args[0][0].value)):
+                    # (Not a form's or a query's append('name', value).)
                     for arg in args:
                         self.value(arg, name)
                 elif name in self.helpers and not member and not (before is not None and before.value == 'function'):
@@ -578,8 +669,10 @@ def _parameters(params):
 def _carried(expression, j, local):
     """Whether the value at ``expression[j]`` is what the expression gives:
     it stands outside every call, or inside only calls that hand it back
-    (escapeHtml(…), a local helper), not a DOM method's or a formatter's."""
-    depth = 0
+    (escapeHtml(…), a local function that returns that argument), not a DOM
+    method's or a formatter's. ``local`` maps such functions to the
+    argument positions they return."""
+    depth, commas = 0, 0
     for k in range(j - 1, -1, -1):
         token = expression[k]
         if token.kind != 'p':
@@ -593,12 +686,30 @@ def _carried(expression, j, local):
             callee = expression[k - 1] if k else None
             if token.value == '(' and callee is not None and callee.kind == 'id' and callee.value not in REGEX_BEFORE:
                 member = k > 1 and expression[k - 2].value in ('.', '?.')
-                if member or not (callee.value in TRANSPARENT or callee.value in local):
+                if member or not (callee.value in TRANSPARENT or commas in local.get(callee.value, ())):
                     return False
+            commas = 0
+        elif token.value == ',' and not depth:
+            commas += 1
     return True
 
 
-def _aliases(body, names, local=frozenset()):
+def _returned(params, body):
+    """The argument positions a function hands back (return cell.text)."""
+    names = _parameters(params)
+    found = set()
+    starts = [0] if not (body and body[0].value == '{') else \
+        [i + 1 for i, token in enumerate(body) if token.kind == 'id' and token.value == 'return']
+    for start in starts:
+        expression = _expression(body, start)
+        for j, token in enumerate(expression):
+            if token.kind == 'id' and token.value in names and not (j and expression[j - 1].value in ('.', '?.')) \
+                    and isinstance(names[token.value][0], int):
+                found.add(names[token.value][0])
+    return found
+
+
+def _aliases(body, names, local=None):
     """``names`` with the locals that carry one of them: ``const text =
     label || ''``, ``const value = cellValue(cell)``, and the items of a list
     one is (``cells.map(cell => …)``, ``for (const cell of cells)``)."""
@@ -613,10 +724,12 @@ def _aliases(body, names, local=frozenset()):
                     and body[i + 2].value == '=' and body[i + 1].value not in names:
                 expression = _expression(body, i + 3)
                 for j, item in enumerate(expression):
-                    measured = j + 2 < len(expression) and expression[j + 1].value in ('.', '?.') \
-                        and expression[j + 2].value in ('length', 'size', 'id', 'key', 'kind', 'type')
+                    measured = j + 2 < len(expression) and expression[j + 1].value in ('.', '?.') and (
+                        expression[j + 2].value in ('length', 'size', 'id', 'key', 'kind', 'type')
+                        or j + 3 < len(expression) and expression[j + 3].value == '('
+                        and expression[j + 2].value not in SHOWN_METHODS)
                     if item.kind == 'id' and item.value in names and not measured \
-                            and not (j and expression[j - 1].value in ('.', '?.')) and _carried(expression, j, local):
+                            and not (j and expression[j - 1].value in ('.', '?.')) and _carried(expression, j, local or {}):
                         names[body[i + 1].value] = names[item.value]
                         break
             elif token.value in names and i + 4 < n and body[i + 1].value in ('.', '?.') \
@@ -683,24 +796,51 @@ def _codes(body, names):
     return codes
 
 
+def _said_by_catalogue(body):
+    """Names a helper hands the catalogue as the element's message
+    (node.dataset.i18n = key; node.setAttribute('data-i18n', key))."""
+    said = set()
+    for i, token in enumerate(body):
+        if token.value == 'i18n' and i > 1 and body[i - 2].value == 'dataset' and i + 2 < len(body) \
+                and body[i + 1].value == '=' and body[i + 2].kind == 'id':
+            said.add(body[i + 2].value)
+        if token.value == 'setAttribute' and i + 4 < len(body) and body[i + 2].value == 'data-i18n' \
+                and body[i + 4].kind == 'id':
+            said.add(body[i + 4].value)
+    return said
+
+
 def find_helpers(tokens, saying=()):
     """The local functions of a script that write an argument where a reader
     sees it -- as text, a spoken attribute, a status line or markup's
-    words, directly or through another such helper -- as Scan.helpers."""
+    words, directly or through another such helper -- as Scan.helpers,
+    and the names (as their kind, 'name()') of those that only say their
+    words from the catalogue."""
     functions = [(name, params, body) for name, params, body in _functions(tokens)
                  if len(body) <= HELPER_TOKENS and not STATUS_CALL.match(name)]
-    local = {name for name, _params, _body in functions}
-    helpers = {}
+    # A value carried through a local call is the value only for a small
+    # function that hands it back (cellValue(cell)), not a fetch or a builder.
+    local = {name: _returned(params, body) for name, params, body in functions if len(body) <= 80}
+    helpers, saying = {}, set(saying)
     for _ in range(6):
-        found = {}
+        found, loud = {}, set()
         for name, params, body in functions:
             names = _aliases(body, _parameters(params), local)
+            for said in _said_by_catalogue(body):
+                names.pop(said, None)
             if not names:
                 continue
             scan = Scan('', saying=saying, helpers=helpers)
             scan.walk(_stand_in(body, names))
             codes = _codes(body, names)
+            # A helper that lists its attributes in data-i18n-attrs has them said.
+            attrs_said = any(token.value in ('data-i18n-attrs', 'i18nAttrs') for token in body)
             for _path, kind, text, _line in scan.found:
+                if attrs_said and kind in ATTRIBUTE_SINKS:
+                    continue
+                plain = kind.removesuffix('#code')
+                if _MARK.search(text) and not (plain.startswith('option ') or plain in SAYING_CALLS or plain in scan.saying):
+                    loud.add(name)
                 for index, key in _MARK.findall(text):
                     index = index if index.endswith('+') else int(index)
                     if (kind.endswith('#code') or index in codes) and key == '-':
@@ -710,10 +850,14 @@ def find_helpers(tokens, saying=()):
                         shown[index] = None
                     elif shown.get(index, set()) is not None:
                         shown.setdefault(index, set()).add(key)
-        if found == helpers:
+        # A helper that only hands its words to sinks that say them from the
+        # catalogue (status(t-saying), notify) says them too.
+        quiet = {name + '()' for name in found if name not in loud}
+        if found == helpers and quiet <= saying:
             break
         helpers = found
-    return helpers
+        saying |= quiet
+    return helpers, saying
 
 
 def _joined(tokens):
@@ -806,9 +950,9 @@ def catalogue_keys(root=ROOT):
 
 def scan_source(source, path='<source>', keys=frozenset()):
     """Every (path, kind, text, line) of visible English in one script."""
-    saying = saying_helpers(source)
     tokens, _ = tokenize(source)
-    scan = Scan(path, keys, saying, find_helpers(tokens, saying))
+    helpers, saying = find_helpers(tokens, saying_helpers(source))
+    scan = Scan(path, keys, saying, helpers)
     scan.walk(tokens)
     return [row for row in scan.found if not _MARK.search(row[2])]
 
@@ -819,7 +963,8 @@ def scan_web(root=ROOT):
         if path.name in SKIP_FILES or path.name.endswith('.min.js'):
             continue
         found += scan_source(path.read_text(encoding='utf-8'), str(path.relative_to(root)), keys)
-    return [row for row in found if row[:3] not in STAYS_ENGLISH]
+    return [row for row in found if row[:3] not in STAYS_ENGLISH
+            and not (row[1] == 'Error' and (row[0], row[2]) in QUIET_ERRORS)]
 
 
 def keyed(found):

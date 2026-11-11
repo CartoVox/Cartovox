@@ -111,3 +111,25 @@ def test_the_scan_follows_local_helpers_and_errors():
     """) == [('tile()', 'words'), ('element()', 'Nothing yet.'), ('option title', 'Steam railway'),
              ('hide()', 'The map could not load.'), ('fail()', 'Open a saved world first.'),
              ('Error', 'Use at most districts.')]
+
+
+def test_a_helper_that_names_its_message_is_said_by_the_catalogue():
+    assert found("""
+      const marked = (element, key) => {element.textContent = key; element.dataset.i18n = key; return element;};
+      function group(title) {
+        const summary = marked(document.createElement('summary'), title);
+        panel.append(summary);
+      }
+      function named(node, english) {
+        node.setAttribute('aria-label', english);
+        node.setAttribute('data-i18n-attrs', 'aria-label');
+      }
+      function metrics(rows) {
+        return `<dl>${rows.map(([name, value]) => `<dt>${escape(t(name))}</dt><dd>${escape(value)}</dd>`).join('')}</dl>`;
+      }
+      const option = (value, label, i18n = true) => `<option value="${value}"${i18n ? ` data-i18n="${esc(label)}"` : ''}>${esc(label)}</option>`;
+      group('Layers and appearance');
+      named(panel, 'View options');
+      host.innerHTML = metrics([['Altitude', '3°']]) + option('km', 'Miles');
+      params.append('exclude', names);
+    """) == []
