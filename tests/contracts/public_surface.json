@@ -118,6 +118,7 @@
     "data:button:data-open-manual=|occurrence:1": "button",
     "data:button:data-open-manual=|occurrence:2": "button",
     "data:button:data-open-manual=|occurrence:3": "button",
+    "data:button:data-open-shortcuts=": "button",
     "data:button:data-open-tab=explorer": "button",
     "data:button:data-open-tab=history": "button",
     "data:button:data-open-tracing-drafts=|occurrence:1": "button",

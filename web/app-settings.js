@@ -1544,6 +1544,13 @@
       const section = event.target.closest('[data-settings-section]');
       if (section) { showSection(section.dataset.settingsSection); return; }
       if (event.target.closest('[data-app-settings-close]')) { close(); return; }
+      // The shortcut sheet is the palette's (atlas-command.js); it opens over
+      // the desk once this dialog has given focus back.
+      if (event.target.closest('[data-open-shortcuts]')) {
+        close();
+        context.AtlasCommand?.instance?.showCheat?.(true);
+        return;
+      }
       const sectionReset = event.target.closest('[data-settings-reset-section]');
       if (sectionReset) {
         controller.resetSection(sectionReset.dataset.settingsResetSection);

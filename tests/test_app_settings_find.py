@@ -56,7 +56,7 @@ def test_a_sections_name_finds_all_of_it(settings):
     assert shown_panels(settings) == ["accessibility"]
     visible = settings.evaluate("""() => [...document.querySelectorAll(
       '#settings-panel-accessibility .settings-field')].filter(f => f.getClientRects().length).length""")
-    assert visible == 2
+    assert visible == 3
 
 
 def test_no_match_says_so(settings):
@@ -80,3 +80,14 @@ def test_choosing_a_section_leaves_the_search(settings):
     settings.click('[data-settings-section="workspace"]')
     assert settings.input_value("#app-settings-find") == ""
     assert shown_panels(settings) == ["workspace"]
+
+
+def test_accessibility_opens_the_shortcut_sheet(settings):
+    settings.evaluate("""() => {
+      window.AtlasCommand = {instance: {showCheat: open => { window.__sheet = open; }}};
+    }""")
+    settings.fill("#app-settings-find", "keyboard")
+    assert shown_panels(settings) == ["accessibility"]
+    settings.click("[data-open-shortcuts]")
+    assert settings.evaluate("window.__sheet") is True
+    assert not settings.evaluate("surface.isOpen()")
