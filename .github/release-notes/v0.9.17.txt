@@ -343,6 +343,15 @@ This note grows as the work lands.
 - The city builder's Population and Water fields now match the city on
   screen: a river town says River, and a grown city shows its new
   population.
+- On a region map's finest detail, small streams no longer cut straight
+  gorges where they leave a hollow: a hollow a stream crosses now holds a
+  pond with its outlet at the lowest point of its rim, or is filled in, and
+  two streams never cross each other.
+- Sharpen as I zoom and the HD region draw rivers whole across low coastal
+  flats, instead of as short pieces floating on the land.
+- The Stream order and River regimes maps draw their rivers as bending lines
+  at 2x-4x detail, coloured by class, instead of broken staircases of
+  squares, and every class map draws its lakes with rounded shores.
 
 ## Writing, lore and history
 
