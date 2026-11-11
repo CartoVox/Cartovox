@@ -274,6 +274,7 @@ function populateLoreEditor() {
     lore.realms.map(r => option(r.id || r.name,
       `${r.name} · ${r.presentation_tier === 'secondary' ? 'other polity' : 'full detail'}`)).join('');
   if (lore.realms.some(r => (r.id || r.name) === previousRealm)) realmSelect.value = previousRealm;
+  fillRealmFields();
 
   fillField(document.getElementById('le-political-detail'),
     state.loreOverrides?.presentation?.political_detail || '');
@@ -292,6 +293,23 @@ function populateLoreEditor() {
   /* Realms & settlements is a line here and the control on the world
      dashboard (realms-control.js fills both). */
   globalThis.AtlasEditorBridge?.realms?.render?.();
+}
+
+/* The realm quick edit shows the chosen realm's motto and ruler as they
+   stand, so an author edits them rather than typing blind over them; a
+   field emptied on purpose clears it. Choosing another realm (`force`)
+   hands both boxes to that realm. */
+function chosenRealm() {
+  const value = document.getElementById('le-realm-select')?.value;
+  return (leLore()?.realms || []).find(row => (row.id || row.name) === value) || null;
+}
+
+function fillRealmFields(force = false) {
+  const realm = chosenRealm();
+  for (const [id, value] of [['le-realm-motto', realm?.motto], ['le-realm-ruler', realm?.ruler?.name]]) {
+    if (force) filled.delete(id);
+    fillField(document.getElementById(id), String(value || ''));
+  }
 }
 
 /* The cards read applied lore, so saves, reopen and document Undo all show
@@ -673,6 +691,7 @@ function setupLoreEditor() {
   initialized = true;
 
   listen(el('le-rename-kind'), 'change', populateLoreEditor);
+  listen(el('le-realm-select'), 'change', () => fillRealmFields(true));
   listen(el('le-generated-lore-toggle'), 'click', toggleGeneratedLore);
   listen(el('le-undo'), 'click', () => { stepHistory('undo'); });
   listen(el('le-redo'), 'click', () => { stepHistory('redo'); });
@@ -736,11 +755,14 @@ function setupLoreEditor() {
     const presentationTier = el('le-realm-presentation').value;
     const motto = el('le-realm-motto').value.trim();
     const ruler = el('le-realm-ruler').value.trim();
-    if (!target || (!motto && !ruler && !presentationTier)) return;
+    const realm = chosenRealm();
+    const mottoChanged = motto !== String(realm?.motto || '');
+    const rulerChanged = ruler !== String(realm?.ruler?.name || '');
+    if (!target || (!mottoChanged && !rulerChanged && !presentationTier)) return;
     state.loreOverrides.realms = state.loreOverrides.realms || {};
     const cur = state.loreOverrides.realms[target] || {};
-    if (motto) cur.motto = motto;
-    if (ruler) cur.ruler = Object.assign({}, cur.ruler || {}, { name: ruler });
+    if (mottoChanged) cur.motto = motto;
+    if (rulerChanged) cur.ruler = Object.assign({}, cur.ruler || {}, { name: ruler });
     if (presentationTier) cur.presentation_tier = presentationTier;
     state.loreOverrides.realms[target] = cur;
     saveLoreOverrides(`the realm details for ${target}`, { control: el('le-apply-realm') });

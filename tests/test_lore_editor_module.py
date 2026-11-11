@@ -60,7 +60,8 @@ def test_lore_editor_lifecycle_is_idempotent_and_disposes_owned_listeners():
     # plus Undo, Redo, Reload the latest lore, and the recorded events' era selector.
     # Realms & settlements is a line and a way to the world dashboard here,
     # filled and listened to by realms-control.js, so it adds none.
-    assert len(result["added"]) == 18
+    # Choosing a realm fills its quick edit's motto and ruler.
+    assert len(result["added"]) == 19
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]
