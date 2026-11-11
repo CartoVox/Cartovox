@@ -507,6 +507,26 @@ class _World:
             return []
 
     @cached_property
+    def chronicle_events(self) -> List[Tuple[dict, dict]]:
+        """The canon Chronicle's events the author wrote there, with their eras.
+
+        Events the Chronicle took over from the generated history keep a
+        ``source_event_id`` and are left out: a dossier's story material
+        already lists them from the lore.
+        """
+        from .historical_maps import HISTORY_FILE, _lines
+        raw = self._json(HISTORY_FILE, {}) or {}
+        if not raw.get("eras"):
+            return []
+        try:
+            canon = _lines(raw)[0][0]
+        except (TypeError, ValueError, KeyError, IndexError):
+            return []
+        return [(era, event) for era in canon["eras"] for event in era["events"]
+                if not event.get("source_event_id")
+                and event.get("canon_status") in ("author_canon", None)]
+
+    @cached_property
     def names(self) -> dict:
         names = self.summary.get("names") or {}
         if not isinstance(names.get("etymology"), dict):
@@ -2632,6 +2652,52 @@ def _mentioned_section(world: _World, dossier: Dict[str, Any],
                     status=AUTHORED)
 
 
+def _chronicle_when(era: Mapping[str, Any], event: Mapping[str, Any]) -> str:
+    """"Year 312", "Year 312–318", or the era's own words for an undated event."""
+    year, end = event.get("year"), event.get("end_year")
+    if isinstance(year, int):
+        # end_year is exclusive: a one-year event is "Year 105".
+        last = end - 1 if isinstance(end, int) else None
+        return f"Year {year}" + (f"–{last}" if last is not None and last > year else "")
+    label = str(era.get("year_label") or "")
+    return label if label and label != "Undated" else str(era.get("title") or "")
+
+
+def _chronicle_section(world: _World, dossier: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The entry's own timeline: the canon Chronicle's events that touch it.
+
+    An event touches an entry that takes part in it, that it renames or
+    ends, or that its title or description names. In the order they
+    happened, as Kanka and World Anvil keep a timeline on every page.
+    """
+    names = _mention_names(dossier)
+    if not names or not world.chronicle_events:
+        return None
+    folded = {name.casefold() for name in names}
+    pattern = re.compile(r"(?<![\w'’])(?:" + "|".join(re.escape(name) for name in names)
+                         + r")(?![\w'’])", re.I)
+    rows = []
+    for era, event in world.chronicle_events:
+        touched = ({str(x).casefold() for x in event.get("participants") or []}
+                   | {str(x).casefold() for x in event.get("ends") or []}
+                   | {str(row.get(key) or "").casefold() for row in event.get("renames") or []
+                      for key in ("from", "to")})
+        if not (folded & touched or pattern.search(f"{event.get('title') or ''} {event.get('description') or ''}")):
+            continue
+        text = " ".join(_clean_markdown_links(event.get("description")).split())
+        if len(text) > MENTION_EXCERPT:
+            text = text[:MENTION_EXCERPT].rsplit(" ", 1)[0] + "…"
+        when = _chronicle_when(era, event)
+        rows.append(((event.get("year") is None, event.get("year") or 0, era.get("order") or 0),
+                     {"kind": "event", "title": f"{when}: {event.get('title')}" if when else str(event.get("title")),
+                      "text": text or None, "status": AUTHORED}))
+    if not rows:
+        return None
+    rows.sort(key=lambda row: row[0])
+    return _section("chronicle", Text("In the Chronicle"), items=[row[1] for row in rows[:MAX_LIST * 2]],
+                    status=AUTHORED)
+
+
 def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
     dossier["sections"].insert(0, _imported_section(world, dossier))
     # The author's lore filed as applying to this entry, or to the whole
@@ -2646,6 +2712,7 @@ def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
     filed = [row["id"] for row in (scoped or {}).get("entries") or []]
     # After the entry's own sections, beside "In your books": where else the
     # author has written about it.
+    dossier["sections"].append(_chronicle_section(world, dossier))
     dossier["sections"].append(_mentioned_section(world, dossier, filed))
     dossier["sections"].append(_books_section(world, dossier))
     dossier["sections"] = [row for row in dossier["sections"] if row]

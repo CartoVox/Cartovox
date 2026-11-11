@@ -228,3 +228,27 @@ def test_a_dossier_lists_the_authors_pages_that_mention_it(world):
     own = build_gazetteer_entry(str(world), "realms:C1")
     assert not any(row["id"] == "mentioned" for row in own["sections"])
     assert next(row for row in own["sections"] if row["id"] == "lore")
+
+
+def test_a_dossier_carries_its_own_timeline_from_the_canon_chronicle(world):
+    """Events the author wrote in the Chronicle that touch an entry -- as a
+    participant, by renaming it, or by naming it -- are listed on its
+    dossier in the order they happened; events taken over from the
+    generated history stay in its story material alone."""
+    from world.gazetteer import build_gazetteer_entry
+    name = build_gazetteer_entry(str(world), "realms:C2")["name"]
+    era = {"id": "era_a", "title": "The Salt Years", "order": 0, "events": [
+        {"id": "e2", "title": "The pans burn", "year": 318, "description": f"[[{name}]] loses its salt."},
+        {"id": "e1", "title": "A crown", "year": 312, "end_year": 315, "participants": [name]},
+        {"id": "e3", "title": "Renamed", "renames": [{"from": "Old Saltmere", "to": name}]},
+        {"id": "e4", "title": "Elsewhere", "year": 300, "description": "Nothing to do with it."},
+        {"id": "e5", "title": "Generated", "year": 1, "participants": [name], "source_event_id": "x",
+         "canon_status": "generated_suggestion"},
+    ]}
+    (world / "historical_map.json").write_text(json.dumps({"eras": [era]}))
+    realm = build_gazetteer_entry(str(world), "realms:C2")
+    section = next(row for row in realm["sections"] if row["id"] == "chronicle")
+    assert [item["title"] for item in section["items"]] == [
+        "Year 312–314: A crown", f"Year 318: The pans burn", "The Salt Years: Renamed"]
+    assert section["items"][1]["text"] == f"{name} loses its salt."
+    assert not any(row["id"] == "chronicle" for row in build_gazetteer_entry(str(world), "realms:C1")["sections"])
