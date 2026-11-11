@@ -8,7 +8,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-LIBRARY_SCRIPT_BUDGET_BYTES = 3_200_000
+LIBRARY_SCRIPT_BUDGET_BYTES = 2_200_000
 WORKSPACE_SCRIPT_TYPE = "application/x-cartovox-workspace"
 EXECUTABLE_SCRIPT_TYPES = frozenset(("", "module", "text/javascript", "application/javascript"))
 
