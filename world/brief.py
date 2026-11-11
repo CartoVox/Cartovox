@@ -626,13 +626,15 @@ THESIS_CUES = (
      "climate.seasonality", "gentle", Text("gentle seasons")),
     # --- geology ----------------------------------------------------------
     (r"\b(volcan\w*|young mountains|violent geology|earthquakes?|lava|"
-     r"calderas?|eruptions?|fresh crust|raw ranges?|still rising)\b",
+     r"calderas?|eruptions?|fresh crust|raw ranges?|still rising|"
+     r"a young (?:world|planet|land))\b",
      "geology.age", "young", Text("young, violent geology")),
     # "Ancient forests" are old trees, not old ground.
     (rf"\b(ancient(?!\s+{BUILT_QUALIFIERS}{BUILT_THINGS}\b)"
      r"(?!\s+(?:forests?|woods|woodlands?)\b)|worn down|eroded|"
      r"old mountains|weathered|"
-     r"ground down|time-?worn|stumps? of mountains|old bones of)\b",
+     r"ground down|time-?worn|stumps? of mountains|old bones of|"
+     r"an old (?:world|planet|land))\b",
      "geology.age", "old", Text("old, eroded geology")),
     (r"\b(towering|colossal peaks?|sky-?piercing|great ranges?|high ranges?|"
      r"soaring peaks?|roof of the world|immense mountains?|mountainous|"
@@ -666,7 +668,8 @@ THESIS_CUES = (
      "geology.coasts", "smooth", Text("broad, smooth coasts")),
     # --- water ------------------------------------------------------------
     (r"\b(great rivers?|mighty rivers?|river deltas?|river kingdoms?|"
-     r"a few rivers|one great river|the great river|river valleys? civilis)\b",
+     r"a few rivers|one great river|the great river|river valleys? civilis|"
+     r"(?:big|huge|long|vast|giant|broad) rivers?)\b",
      "hydrology.great_rivers", "few", Text("a few dominant rivers")),
     (r"\b(many rivers|river-?laced|laced with (many )?rivers|countless rivers|"
      r"veined with rivers|a thousand streams|river networks?|"
@@ -697,13 +700,15 @@ THESIS_CUES = (
      r"rare (?:ocean )?voyages?|half-?legendary (?:lands?|shores?|peoples?)|"
      r"distant cousins across|far-?off peoples?)\b",
      "civilisation.overseas_contact", "distant", Text("distant peoples known by rumour")),
-    (r"\b(empires?|crowded|dense (cities|heartland|old world|river)|"
+    (r"\b(empires?|crowded|dense (cities|heartland|old world|river|population)|"
+     r"densely (?:populated|settled|peopled)|"
      r"old kingdoms|ancient cities|teeming|packed with cities|"
      r"city-?states?|old and settled|long-?settled|one empire|"
      r"universal empire|imperial peace|the empire holds)\b",
      "civilisation.density", "dense", Text("a dense old world")),
     (r"\b(frontiers?|wilderness|sparse|untamed|few settlements|unsettled|"
-     r"thinly peopled|empty lands?|scattered holdfasts?|the edge of the map)\b",
+     r"thinly peopled|empty lands?|scattered holdfasts?|the edge of the map|"
+     r"few people|sparsely (?:populated|settled|peopled)|thinly (?:populated|settled))\b",
      "civilisation.density", "sparse", Text("sparse frontiers")),
     # A world with nobody in it. Testers who only want the physical planet
     # turned off roads, realms and sea lanes one by one and still waited on
@@ -966,7 +971,7 @@ THESIS_SETTING_CUES = (
      {"floodplain_development": 1.45, "runoff_infiltration_scale": 0.6,
       "wetland_cover": 1.8},
      Text("broad wetlands and standing water")),
-    (r"\b(great lakes?|many lakes?|lake ?districts?|lake country|"
+    (r"\b(great lakes?|many lakes?|lots of lakes|lakes everywhere|lake ?districts?|lake country|"
      r"a thousand lakes?|inland waters)\b",
      {"lake_min_area_km2": 2500.0, "lake_min_depth_m": 35.0,
       "glacial_lake_density": 1.7},
@@ -1063,7 +1068,7 @@ THESIS_SETTING_CUES = (
      {"draw_leylines": True, "leyline_max_km": 12000.0},
      Text("leylines drawn between places of power")),
     # --- peoples ----------------------------------------------------------
-    (r"\b(nomads?|herders?|drovers?|the wagon peoples?|following the herds?|"
+    (r"\b(nomads?|nomadic|herders?|drovers?|the wagon peoples?|following the herds?|"
      r"pastoral\w*)\b",
      {"w_agriculture": 0.30, "w_season": 0.14, "w_highland": 0.12},
      Text("herding rather than cropland deciding where people settle")),

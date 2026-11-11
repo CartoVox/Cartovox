@@ -614,6 +614,13 @@ EVERYDAY_WORDS = [
     ("vikings", "civilisation.maritime", "dominant"),
     ("longships", "civilisation.maritime", "dominant"),
     ("horse clans", "civilisation.maritime", "inland"),
+    ("an old world", "geology.age", "old"),
+    ("a young world", "geology.age", "young"),
+    ("big rivers", "hydrology.great_rivers", "few"),
+    ("a dense population", "civilisation.density", "dense"),
+    ("a densely populated coast", "civilisation.density", "dense"),
+    ("few people", "civilisation.density", "sparse"),
+    ("a sparsely populated land", "civilisation.density", "sparse"),
 ]
 
 
@@ -644,6 +651,8 @@ EVERYDAY_SETTINGS = [
     ("geysers and hot springs", "n_hotspots"),
     ("a shallow continental shelf", "shelf_sea_depth_m"),
     ("an eyeball planet", "illumination_mode"),
+    ("nomadic tribes", "w_agriculture"),
+    ("lots of lakes", "lake_min_area_km2"),
 ]
 
 
