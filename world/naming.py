@@ -27,6 +27,8 @@ REGISTRY_FILE = "name_registry.json"
 NAME_BUCKETS = (
     "continents", "oceans", "waters", "ranges", "rivers", "lakes",
     "deserts", "cities", "realms", "powers", "cultures", "built",
+    # The summits of the high ranges (names.name_world), local names.
+    "peaks",
 )
 
 
@@ -534,7 +536,7 @@ def build_name_registry(named: Dict[str, Any], seed: int,
             continue
         for key, generated_name in values.items():
             entity_id = f"{bucket}:{key}"
-            major = bucket != "cities" or str(key).startswith("C")
+            major = (bucket != "cities" or str(key).startswith("C")) and bucket != "peaks"
             choice = (choices.get("entities") or {}).get(entity_id, {})
             canonical = choice.get("selected") or generated_name
             etymology = (etymologies.get(bucket) or {}).get(key, {})
@@ -768,6 +770,10 @@ def apply_name_choices(named: Dict[str, Any], choices: Dict[str, Any]) -> Dict[s
         for site in out.get(site_bucket, []) or []:
             if site.get("name") in old_to_new:
                 site["name"] = old_to_new[site["name"]]
+    # A summit's site carries its own id, so it follows by id, not by text.
+    for site in out.get("peak_sites", []) or []:
+        if isinstance(site, dict) and site.get("id") in (out.get("peaks") or {}):
+            site["name"] = out["peaks"][site["id"]]
 
     # The IDs are stable provenance; the parallel display snapshot must follow
     # an author-selected city name rather than preserving the generated label.

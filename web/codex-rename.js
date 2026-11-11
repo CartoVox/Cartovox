@@ -19,7 +19,7 @@
 
   const GEOGRAPHIC_BUCKETS = Object.freeze({
     continents: 'continents', oceans: 'oceans', waters: 'waters', ranges: 'ranges',
-    rivers: 'rivers', lakes: 'lakes', deserts: 'deserts',
+    rivers: 'rivers', lakes: 'lakes', deserts: 'deserts', peaks: 'peaks',
   });
 
   function normalise(text) {

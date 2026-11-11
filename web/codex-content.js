@@ -980,7 +980,7 @@ ${important.slice(0, 60).map(recordCard).join('')}
 const RELEASED_KINDS = {
   cities: 'settlement', realms: 'realm', cultures: 'culture', continents: 'continent',
   ranges: 'range', rivers: 'river', lakes: 'lake', waters: 'sea', oceans: 'ocean',
-  deserts: 'desert', powers: 'place of power', regions: 'natural region', lands: 'natural region',
+  deserts: 'desert', powers: 'place of power', peaks: 'summit', regions: 'natural region', lands: 'natural region',
 };
 const releasedKind = bucket => RELEASED_KINDS[bucket] || 'place';
 

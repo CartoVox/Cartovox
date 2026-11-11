@@ -34,7 +34,7 @@
       continents: 'Continents', oceans: 'Oceans', waters: 'Seas & straits',
       realms: 'Realms', cities: 'Cities & towns', rivers: 'Rivers',
       lakes: 'Lakes', ranges: 'Mountain ranges', deserts: 'Deserts',
-      cultures: 'Cultures', powers: 'Places of power',
+      cultures: 'Cultures', powers: 'Places of power', peaks: 'Summits',
     });
 
     function label(type) {

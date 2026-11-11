@@ -91,3 +91,23 @@ def test_the_world_map_letters_each_summit_beside_its_peak_with_its_height_on_re
     features, _land = world_labels.world_features(str(root))
     assert [f["name"]["name"] for f in features if f["kind"] == "peak"] == ["The Old Tooth"]
     assert continent_labels.STYLES["peak"][0] == "point"
+
+
+def test_the_naming_studio_lists_summits_with_their_meaning_and_renames_them():
+    from world.naming import apply_name_choices, build_name_registry
+    named = _named(RANGES)
+    registry = build_name_registry(named, 4040)
+    peaks = [record for record in registry["records"] if record["type"] == "peaks"]
+    assert sorted(record["feature_id"] for record in peaks) == ["S1", "S3"]
+    assert all(record["scope"] == "local" for record in peaks)
+    assert all(record["gloss"] and record["language"] for record in peaks)
+    assert all(record["alternatives"] for record in peaks)
+    # Every other record is what it was without summits in the registry.
+    plain = build_name_registry({k: v for k, v in named.items() if k != "peaks"}, 4040)
+    others = [record for record in registry["records"] if record["type"] != "peaks"]
+    assert [(r["id"], r["canonical"], r["alternatives"]) for r in others] == \
+        [(r["id"], r["canonical"], r["alternatives"]) for r in plain["records"]]
+    # A rename follows the summit's site, which the map letters.
+    renamed = apply_name_choices(named, {"entities": {"peaks:S1": {"selected": "The Old Tooth"}}})
+    assert renamed["peaks"]["S1"] == "The Old Tooth"
+    assert [site["name"] for site in renamed["peak_sites"] if site["id"] == "S1"] == ["The Old Tooth"]
