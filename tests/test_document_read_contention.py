@@ -77,3 +77,95 @@ def test_reference_reads_wait_past_write_timeout_and_see_complete_save(tmp_path)
     assert not (path / EDIT_SESSION_FILE).exists()
     with document_lock(path, timeout=0):
         pass
+
+
+def test_snapshot_reads_run_beside_each_other_and_still_wait_for_saves(tmp_path):
+    """Two snapshot reads hold the lock together; a save waits for both,
+    and a save that is waiting goes before a read that has not started."""
+    project = tmp_path / 'project'
+    project.mkdir()
+    both_inside = threading.Barrier(3, timeout=5)
+    leave = threading.Event()
+
+    def read():
+        with document_lock(project, timeout=None, shared=True):
+            # Both readers must be in here at once to pass the barrier.
+            both_inside.wait()
+            assert leave.wait(5)
+
+    saved = threading.Event()
+    late = []
+
+    def save():
+        with document_lock(project, timeout=5):
+            saved.set()
+
+    def late_read():
+        with document_lock(project, timeout=None, shared=True):
+            late.append(saved.is_set())
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        readers = [pool.submit(read) for _ in range(2)]
+        both_inside.wait()
+        with pytest.raises(DocumentBusy):
+            with document_lock(project, timeout=.05):
+                pass
+        writer = pool.submit(save)
+        threading.Event().wait(.1)
+        # A new read queues behind the waiting save rather than joining in.
+        late_reader = pool.submit(late_read)
+        threading.Event().wait(.1)
+        assert not saved.is_set() and not late
+        leave.set()
+        for future in (*readers, writer, late_reader):
+            future.result(timeout=5)
+    assert late == [True]
+
+
+def test_a_lock_asked_for_inside_a_shared_read_is_a_read(tmp_path):
+    from world.document_lock import TRANSACTIONS
+    project = tmp_path / 'project'
+    project.mkdir()
+    other = tmp_path / 'other'
+    other.mkdir()
+    with document_lock(project, timeout=None, shared=True):
+        # Nested locks (map_documents' synchronized readers take them) are
+        # granted, on this project and on another, without waiting.
+        with document_lock(project, timeout=0), document_lock(other, timeout=0), TRANSACTIONS:
+            assert TRANSACTIONS.reading()
+        assert TRANSACTIONS.reading()
+    assert not TRANSACTIONS.reading()
+    with document_lock(project, timeout=0), document_lock(other, timeout=0):
+        pass
+
+
+def test_map_lore_and_gazetteer_reads_overlap(tmp_path, monkeypatch):
+    """At world open the map lore and the gazetteer are read together. Each
+    used to hold the whole process's document lock, so the second waited for
+    the first; here each read waits until the other has started."""
+    path = _saved_world(tmp_path)
+    political_maps.ensure_saved(str(path))
+    from world import gazetteer, lore_map
+    started = {'lore-map': threading.Event(), 'gazetteer': threading.Event()}
+    build_overlay, build_index = lore_map.build_lore_overlay, gazetteer.build_gazetteer_index
+
+    def overlay(*args, **kwargs):
+        started['lore-map'].set()
+        assert started['gazetteer'].wait(5), 'the gazetteer read waited for the map lore'
+        return build_overlay(*args, **kwargs)
+
+    def index(*args, **kwargs):
+        started['gazetteer'].set()
+        assert started['lore-map'].wait(5), 'the map lore waited for the gazetteer read'
+        return build_index(*args, **kwargs)
+
+    monkeypatch.setattr(lore_map, 'build_lore_overlay', overlay)
+    monkeypatch.setattr(gazetteer, 'build_gazetteer_index', index)
+
+    def read(suffix):
+        return dispatch_world_read_route(
+            f'/api/worlds/{path.name}/{suffix}', query={}, worlds_root=str(path.parent))
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(read, ['lore-map', 'gazetteer']))
+    assert [response.status for response in responses] == [200, 200]

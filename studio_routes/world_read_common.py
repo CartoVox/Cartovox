@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from functools import wraps
 import math
 import os
+import threading
 
 from studio_routes.parsers import JsonResponse, RouteResponse, query_flag, query_value
 from world.manifest import UnreadableProjectFile, read_json
@@ -18,17 +19,44 @@ RouteAdapter = Callable[
     [str, str, Query, Mapping[str, str]], RouteResponse]
 
 
+_FIRST_IMPORT = threading.Lock()
+_imported = False
+
+
+def import_snapshot_readers() -> None:
+    """Import the manuscript package on one thread at a time.
+
+    It and the gazetteer import each other's modules lazily. Snapshot reads
+    held one process-wide lock until they could share it; now two of them
+    importing the package for the first time at once (the gazetteer and the
+    map lore do at world open) each wait for a module the other is importing,
+    and Python answers one with an import deadlock error. (Present in
+    ``sys.modules`` is not imported: another thread may be halfway through.)
+    """
+    global _imported
+    if _imported:
+        return
+    with _FIRST_IMPORT:
+        import world.manuscript  # noqa: F401
+        _imported = True
+
+
 def document_snapshot_read(adapter: RouteAdapter) -> RouteAdapter:
     """Wait for a save, then read its documents as one local snapshot.
 
     Use the same lock order as saves, including nested manuscript reads and
     first-open political document completion. No edit-session claim is made.
+    Snapshot reads share the lock with each other, except when divisions
+    wait to be published: that read takes it alone and publishes them.
     """
     @wraps(adapter)
     def read(world_id: str, world_dir: str, query: Query,
              params: Mapping[str, str]) -> RouteResponse:
         from world.document_lock import document_lock
-        with document_lock(world_dir, timeout=None):
+        from world.political_maps import publication_pending
+        import_snapshot_readers()
+        with document_lock(world_dir, timeout=None,
+                           shared=not publication_pending(world_dir)):
             return adapter(world_id, world_dir, query, params)
     return read
 

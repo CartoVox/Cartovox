@@ -24,6 +24,7 @@ from studio_routes.world_read_common import (
     _integer_query,
     _saved_report,
     document_snapshot_read,
+    import_snapshot_readers,
     unreadable_project_file,
 )
 from world import geosite_specs
@@ -158,16 +159,21 @@ def get_physiography_detail(_world_id: str, world_dir: str, _query: Query,
 def get_lore_map(_world_id: str, world_dir: str, _query: Query,
                  _params: Mapping[str, str]) -> JsonResponse:
     from world.lore_map import build_lore_overlay
-    from world.political_maps import ensure_saved
+    from world.political_maps import ensure_saved, publication_pending
     from world.document_lock import document_lock
+    from world.manifest import shared_reads
 
     try:
         # First-open division is slow. Prepare before the document snapshot
         # so another project can still save while geometry is calculated.
         ensure_saved(world_dir)
-        with document_lock(world_dir, timeout=None):
-            # A save may have deferred preparation's document publication;
-            # complete it against the latest documents under this same lock.
+        import_snapshot_readers()
+        # A save may have deferred preparation's document publication;
+        # complete it against the latest documents under this same lock,
+        # held alone for that. Otherwise the read shares it with other reads.
+        # Its readers parsed world_summary.json eleven times (0.6 s at Quick).
+        with document_lock(world_dir, timeout=None,
+                           shared=not publication_pending(world_dir)), shared_reads():
             return JsonResponse(build_lore_overlay(world_dir, prepare=False))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)

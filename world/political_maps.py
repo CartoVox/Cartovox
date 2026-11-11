@@ -136,6 +136,16 @@ def held_lore(world_dir: str, lore):
     return copy.deepcopy(kept[1])
 
 
+def publication_pending(world_dir: str) -> bool:
+    """Whether divisions wait to be written into the world's documents.
+
+    A snapshot reader that finds them waiting takes its lock exclusively, so
+    ``ensure_saved(prepare=False)`` can publish them under it; otherwise it
+    reads beside other readers (world/document_lock.py ``shared``).
+    """
+    return os.path.realpath(world_dir) in _PENDING
+
+
 def ensure_saved(world_dir: str, *, prepare: bool = True) -> None:
     """Fill missing political data once; reuse existing generated divisions.
 

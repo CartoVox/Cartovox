@@ -1203,6 +1203,10 @@ def warm_map_stack():
         try:
             import world.map_catalog  # noqa: F401
             import world.override  # noqa: F401
+            # Two requests importing it first at once can deadlock on each
+            # other's modules (studio_routes/world_read_common.py).
+            from studio_routes.world_read_common import import_snapshot_readers
+            import_snapshot_readers()
         except Exception:
             # A request that needs these modules imports them again and
             # reports the failure where it can be seen.
