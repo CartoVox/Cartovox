@@ -554,6 +554,26 @@ class _World:
         return {str(row["id"]): row for row in self.regions}
 
     @cached_property
+    def place_arms(self) -> Dict[str, dict]:
+        """The arms each realm seat and regional centre bears (world/heraldry.py),
+        by settlement id, worked out once however many dossiers are built."""
+        try:
+            from .heraldry import place_arms
+            return {row["id"]: row for row in place_arms(self.dir, self.lore, self.summary)
+                    if row.get("kind") == "town"}
+        except Exception:  # noqa: BLE001 - arms that cannot be drawn must not cost a dossier
+            return {}
+
+    @cached_property
+    def house_arms(self) -> Dict[str, dict]:
+        """The arms of every house the character pages name, by house name."""
+        try:
+            from .heraldry import house_arms
+            return {row["name"].casefold(): row for row in house_arms(self.dir, self.lore, self.summary)}
+        except Exception:  # noqa: BLE001 - arms that cannot be drawn must not cost a dossier
+            return {}
+
+    @cached_property
     def city_plans(self) -> Dict[str, dict]:
         report = self._json(os.path.join("city_plans", "city_plans.json"), {}) or {}
         return {str(row.get("key")): row for row in (report.get("plans") or [])
@@ -3047,6 +3067,9 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
         if handbook:
             dossier["pages"].append(handbook)
     dossier["figures"] = _figures_for(world, fid, name)
+    _arms_part(world, dossier, "places", world.place_arms.get(fid),
+               next((section["facts"] for section in dossier["sections"]
+                     if isinstance(section, dict) and isinstance(section.get("facts"), list)), None))
     _city_part(world, dossier, fid)
     return _finish(world, dossier)
 
@@ -4831,6 +4854,27 @@ def _extreme_dossier(world: _World, fid: str) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
+def _arms_part(world: _World, dossier: Dict[str, Any], folder: str,
+               row: Optional[Mapping[str, Any]], facts: Optional[list]) -> None:
+    """A house's or a town's arms on its dossier: the blazon among its facts,
+    and, once they are drawn in the arms folder, the drawing first among its
+    figures, so it stands beside the name."""
+    if not row:
+        return
+    if facts is not None:
+        facts.insert(0, _fact(Text("Arms"), str(row["blazon"]), AUTHORED if row.get("authored") else DERIVED))
+    try:
+        from .heraldry import drawn_arms
+        drawn = drawn_arms(world.dir, folder, row)
+    except Exception:  # noqa: BLE001 - a drawing that cannot be read must not cost the dossier
+        return
+    if drawn["svg"]:
+        figure = {"path": drawn["svg"], "label": Text("Arms of {name}", name=row["name"]), "kind": "arms"}
+        if drawn["png"]:
+            figure["insert_path"] = drawn["png"]
+        dossier.setdefault("figures", []).insert(0, figure)
+
+
 def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
     from .manuscript.characters import list_characters
     person = next((row for row in list_characters(world.dir) if row["id"] == fid), None)
@@ -4878,6 +4922,9 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
                                "authored", Text("{count} other members", count=len(related["house"]))
                                if related["house"] else ""))
     section = _section("family", Text("Family"), family)
+    if house:
+        _arms_part(world, dossier, "houses", world.house_arms.get(str(house).casefold()),
+                   section["facts"] if section else None)
     if section:
         dossier["sections"].append(section)
         dossier["family_tree"] = tree(kin, fid)

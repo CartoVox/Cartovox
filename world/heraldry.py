@@ -1043,6 +1043,19 @@ def more_arms(world_dir: str, write_files: bool = True) -> Dict[str, Any]:
     return {"schema_version": SCHEMA_VERSION, "houses": houses, "places": places}
 
 
+def drawn_arms(world_dir: str, folder: str, row: Mapping[str, Any]) -> Dict[str, Optional[str]]:
+    """Where one house's or place's arms are drawn in ``arms/<folder>/``, as
+    they are now: ``svg`` and ``png`` paths, each None until the arms are
+    drawn there (:func:`more_arms`) or while the drawing is of older arms.
+    Reads only."""
+    text = svg(row["spec"], title=f"Arms of {row['name']}: {row['blazon']}")
+    relative = f"{FOLDER}/{folder}/{row['id']}"
+    current = _read_text(os.path.join(world_dir, f"{relative}.svg")) == text
+    return {"svg": f"{relative}.svg" if current else None,
+            "png": f"{relative}.png" if current and os.path.isfile(os.path.join(world_dir, f"{relative}.png"))
+            else None}
+
+
 def _write_more(world_dir: str, folder: str, rows: List[Dict[str, Any]]) -> None:
     from .heraldry_png import png
     target_dir = os.path.join(world_dir, FOLDER, folder)

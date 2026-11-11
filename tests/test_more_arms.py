@@ -93,3 +93,26 @@ def test_an_authors_arms_for_a_house_or_a_place_are_kept_and_drawn(tmp_path, mon
     overrides["arms"] = {"houses": {"vane": {"shape": "nonsense"}}, "places": {}}
     with pytest.raises(ValueError):
         save_lore_overrides(folder, overrides)
+
+
+def test_town_and_character_dossiers_carry_their_arms(tmp_path):
+    from tests.professionalization_world import build_professionalization_world
+    from world.gazetteer import build_gazetteer_entry
+    world = build_professionalization_world(tmp_path / "library", world_id="w1")
+    create_character(str(world), "Aldric Vane", {"house": "Vane", "realm": "Westreach"})
+
+    def arms(entry):
+        facts = [fact for section in entry["sections"] for fact in section.get("facts") or []]
+        return (next((str(fact["value"]) for fact in facts if fact["label"] == "Arms"), None),
+                [row for row in entry.get("figures") or [] if row["kind"] == "arms"])
+
+    # The blazon is there from the start; a dossier draws nothing.
+    blazon, figures = arms(build_gazetteer_entry(str(world), "cities:C1"))
+    assert blazon.startswith("Per fess") and figures == []
+    assert not (world / "arms" / "places").exists()
+    # Once drawn (the arms gallery), the drawing stands beside the name.
+    heraldry.more_arms(str(world))
+    blazon, figures = arms(build_gazetteer_entry(str(world), "cities:C1"))
+    assert figures[0]["path"] == "arms/places/C1.svg" and figures[0]["insert_path"] == "arms/places/C1.png"
+    blazon, figures = arms(build_gazetteer_entry(str(world), "characters:Aldric Vane"))
+    assert blazon and figures[0]["path"] == "arms/houses/vane.svg"
