@@ -72,3 +72,17 @@ def test_no_label_in_the_page_ends_in_an_ellipsis():
         "A trailing ellipsis reads as cut-off text. Say the label without "
         "it:\n" + "\n".join(f"  line {line}: <{tag}> {text!r}"
                              for line, tag, text in parser.found))
+
+
+def test_no_label_on_the_standalone_pages_ends_in_an_ellipsis():
+    """The scene, city and settings pages are their own documents, so the
+    workspace markup above never read them ("Blank city..." shipped)."""
+    found = []
+    for page in sorted((ROOT / "web").glob("*.html")):
+        if page == INDEX:
+            continue
+        parser = _Labels()
+        parser.feed(page.read_text(encoding="utf-8"))
+        found += [f"  {page.name} line {line}: <{tag}> {text!r}"
+                  for line, tag, text in parser.found]
+    assert not found, "A trailing ellipsis reads as cut-off text:\n" + "\n".join(found)
