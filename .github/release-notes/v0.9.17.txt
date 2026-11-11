@@ -2573,6 +2573,25 @@ This note grows as the work lands.
   why it stands where it does: on a river or a great river, a sheltered
   harbour or the coast, a crossroads, fertile soil, the farmland that feeds
   it, and minerals nearby.
+- Warm ocean currents along the western shores of the oceans, like the Gulf
+  Stream and the Kuroshio, now carry their warmth much further: the sea
+  beside them runs about 2–3 °C warmer than its latitude at 30–45°, against
+  about 1.5 °C before, and their warm tongues reach well up the coast. The
+  cold water off the western coasts of the continents stays cold, slightly
+  colder than before.
+- The east coasts of the continents at 25–35° now get rain all year, not
+  only in summer. In winter, spring and autumn, storms form over the warm
+  currents just offshore and bring their rain onto the coast, as they do off
+  China, the south-eastern United States and eastern South America. These
+  coasts get two to three times their former spring and autumn rain and
+  about 1,200 mm a year at 30–35°, close to Earth's. West coasts at the same
+  latitudes get a little more winter rain; summers, the deserts and the
+  tropics are as before.
+- Sea ice in the year's weather now spreads and retreats like Earth's. The
+  open sea must cool down through the autumn before it can freeze, so the
+  winter ice edge stops near 60° instead of reaching 50°, and the ice still
+  grows thickest at the end of winter and shrinks back toward the poles in
+  summer.
 
 ## Speed and memory
 

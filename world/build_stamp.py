@@ -75,7 +75,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 169
+GENERATOR_EPOCH = 171
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -530,6 +530,10 @@ GENERATOR_CHANGES = (
      "A moved region island's old site lowers the coarser steps by its own change, never raising them."),
     (169, "Delta V16",
      "Atlas plates set a long town name on two lines instead of dropping it."),
+    (170, "Delta V16",
+     "Western boundary currents carry their warmth through the gyre's warm layer: warmer Gulf Streams, colder eastern coasts."),
+    (171, "Delta V16",
+     "Cool-season storms form over warm currents and rain on subtropical east coasts: wet winters and springs at 25–35°."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
