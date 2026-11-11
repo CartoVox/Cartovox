@@ -178,6 +178,24 @@ This note grows as the work lands.
   ground now places its waterside quarters by the sea or river beside it.
   Before, only a town on a river had tanneries, and a small world town never
   saw its own shore.
+- A town on two roads leaving in opposite directions is now laid out as a
+  street town along its one road through, instead of a crossroads; two roads
+  meeting at an angle still make a crossroads.
+- A capital city now has its castle: the realm's seat raises a concentric
+  castle (a lesser seat a stone keep) with its keep, drum towers, gatehouses
+  and dry ditch on the most defensible ground near its old town (a hill, a
+  river bend or the old town's high point), with a road from its gate into
+  the streets, and the castle is numbered in the Places key.
+- A new "City key" export prints the whole city as a PDF: the plan with a
+  lettered and numbered grid and its numbered places, then pages listing the
+  places with their squares, each district with its people and trades, the
+  town's services, inns, smithies and notable people (for a world's city),
+  and its history era by era.
+- A new "Street directory" export prints the plan with its grid and then
+  every named street in alphabetical order with the squares it passes
+  through.
+- Names in a city's PDF exports keep their accents and curly apostrophes,
+  instead of printing them as stray letters.
 
 ## Create
 
