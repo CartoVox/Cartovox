@@ -33,6 +33,12 @@ This note grows as the work lands.
   mountains or high peaks, or Ctrl-click the drawing to pick the height
   under the pointer. "From stroke start" keeps the old behaviour of
   levelling to wherever each stroke begins.
+- Importing a map broken into hundreds of islands and specks is quicker: the
+  coastline page reads such a map in about half the time, and the build gets
+  going sooner.
+- A build that stops because of an internal fault now says it failed and
+  shows why in its log, instead of sitting at its last percentage; the next
+  build no longer waits behind it.
 
 ## Editing a built world
 
