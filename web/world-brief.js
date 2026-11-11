@@ -1512,7 +1512,9 @@
             ].filter(Boolean).join(' · '))}</span>
             ${conflicts > 1 ? '<button type="button" class="btn btn-sm" data-thesis-apply-all data-i18n="Apply all">Apply all</button>' : ''}
           </div>
-          ${ReviewTools.filterMarkup(reviewFilter,filtered.length,all.length)}
+          ${/* A few ideas are read at a glance; the search and two menus
+               over them were more to read than the ideas themselves. */
+            filtering || all.length>VISIBLE_CUES?ReviewTools.filterMarkup(reviewFilter,filtered.length,all.length):''}
           ${pending.length ? `<div class="thesis-selection-tools" role="group" aria-label="Choose suggestions to apply" data-i18n-attrs="aria-label">
             <button type="button" class="btn btn-ghost btn-sm" data-thesis-select-all data-i18n="Select all suggestions">Select all suggestions</button>
             <button type="button" class="btn btn-ghost btn-sm" data-thesis-clear-selection data-i18n="Clear selection">Clear selection</button>
