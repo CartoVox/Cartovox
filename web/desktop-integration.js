@@ -16,8 +16,7 @@
       const state = context.state || {};
       const elements = context.elements || {};
       const storage = context.storage;
-      /* The welcome is the illustrated tour now; the manual is still
-         one click away inside it, as reference rather than a greeting. */
+      // The welcome is the illustrated tour; the manual is one click inside it.
       const offerTour = context.offerTour || (() => false);
       const CustomEventClass = context.CustomEvent || win.CustomEvent;
       const logError = context.logError || (() => {});
@@ -60,11 +59,10 @@
 
       function renderDesktopInfo(info) {
         state.desktopInfo = info;
-        // The lazy host retains a snapshot for consumers mounted after bridge ready.
+        // A snapshot for settings mounted after the bridge answered.
         const settingsHost = doc.getElementById?.('app-settings-host');
         if (settingsHost) settingsHost.settingsDesktopInfo = Object.assign({}, info);
-        // App settings consumes the same event without either domain gaining a
-        // mutable global reference to the other.
+        // App settings reads this event; neither domain holds the other.
         if (typeof win.dispatchEvent === 'function'
             && typeof CustomEventClass === 'function') {
           win.dispatchEvent(new CustomEventClass(
@@ -112,11 +110,9 @@
             return;
           }
           renderDesktopInfo(info);
-          // Menu bar, opened files, drops (desktop-shell.js)
-          if (typeof workspaceAssets !== 'undefined') {
-            workspaceAssets.ensure('desktop').then(() => win.CartoVoxDesktopShell
-              ?.start({ document: doc, window: win, call: callDesktop }), logError);
-          }
+          // The desktop shell's page side
+          if (typeof workspaceAssets == 'object') workspaceAssets.ensure('desktop').then(() =>
+            win.CartoVoxDesktopShell.start({ document: doc, window: win, call: callDesktop }), logError);
           if (storage.getItem(DESKTOP_WELCOME_KEY) !== info.version) {
             storage.setItem(DESKTOP_WELCOME_KEY, info.version);
             offerTour(info.version);
@@ -206,26 +202,15 @@
           button.disabled = false;
         });
 
-        listen(elements.btnDesktopFeedback, 'click', async () => {
+        const openDiscord = say => async () => {
           const result = await callDesktop('open_feedback_page');
-          setDesktopSupportStatus(
-            result?.ok ? 'The CartoVox Discord opened in your browser.'
-              : (result?.error || 'Could not open the Discord invite.'),
-            !result?.ok,
-          );
-        });
-
+          say(result?.ok ? 'The CartoVox Discord opened in your browser.'
+            : (result?.error || 'Could not open the Discord invite.'), !result?.ok);
+        };
+        listen(elements.btnDesktopFeedback, 'click', openDiscord(setDesktopSupportStatus));
         // Updates are announced on Discord rather than polled for, so the
         // Updates row opens the same one fixed invite the bug button uses.
-        listen(elements.btnDesktopUpdatesDiscord, 'click', async () => {
-          const result = await callDesktop('open_feedback_page');
-          setDesktopUpdateSummary(
-            result?.ok
-              ? 'The CartoVox Discord opened in your browser.'
-              : (result?.error || 'Could not open the Discord invite.'),
-            !result?.ok,
-          );
-        });
+        listen(elements.btnDesktopUpdatesDiscord, 'click', openDiscord(setDesktopUpdateSummary));
       }
 
       function init() {
