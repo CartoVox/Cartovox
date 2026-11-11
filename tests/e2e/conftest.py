@@ -630,26 +630,61 @@ def _write_failure_artifacts(session: AtlasBrowserPage,
     )
 
 
+def _active_jobs() -> list[str]:
+    from world.jobs import REGISTRY
+    with REGISTRY.lock:
+        return [key for key, job in REGISTRY.jobs.items()
+                if job.get('status') in ('running', 'queued')]
+
+
+def _stop_active_jobs(timeout: float = 180.0) -> list[str]:
+    """Cancel every running or queued build and wait for each to stop.
+
+    Returns the jobs that were active. A job that protects a world mid-commit
+    refuses the cancel and is waited out instead. Raises if one is still
+    running at the deadline: the next library reset would delete its folder
+    from under it.
+    """
+    from browser_helpers import wait_until
+    from world.jobs import REGISTRY
+    active = _active_jobs()
+    for key in active:
+        REGISTRY.request_cancel(key)
+    wait_until(lambda: not _active_jobs(),
+               lambda: f'Stopping the leftover jobs {_active_jobs()}',
+               timeout=timeout, interval=0.25)
+    return active
+
+
 @pytest.fixture
 def isolated_library(atlas_server):
     """One owned filesystem baseline per journey, including non-world data.
 
-    Custom journey fixtures run after this autouse boundary. Do not erase a
-    previous journey's unfinished generation: report that ownership leak.
+    Custom journey fixtures run after this autouse boundary. A journey that
+    ends with a build still running fails in its own teardown, and the build
+    is cancelled there, so the leak is reported once, against the journey
+    that made it, and the journeys after it still run.
     """
     from e2e.library_state import reset_library
     from world.jobs import REGISTRY
+    # Nothing should be left by now (each journey's teardown stops its own),
+    # but a module fixture's build would otherwise be deleted mid-write.
+    leftover = _stop_active_jobs()
     with atlas_server.request_lifecycle.quiesce():
         with REGISTRY.lock:
-            active = [key for key, job in REGISTRY.jobs.items()
-                      if job.get('status') in ('running', 'queued')]
-            if active:
-                raise AssertionError(f'Previous journey left active jobs: {active}')
             REGISTRY.jobs.clear()
             REGISTRY.aliases.clear()
             REGISTRY._checkpoints.clear()
         reset_library(atlas_server.data_root)
         _fixture_world(atlas_server.data_root)
+    if leftover:
+        raise AssertionError(
+            f'Jobs were running before this journey began (cancelled): {leftover}')
+    yield
+    leaked = _stop_active_jobs()
+    if leaked:
+        pytest.fail(f'This journey left active jobs (cancelled them): {leaked}',
+                    pytrace=False)
 
 
 @pytest.fixture(autouse=True)
