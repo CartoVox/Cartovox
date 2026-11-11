@@ -100,6 +100,8 @@
       pointers.clear(); gesture = null;
     }
     function close() {
+      stopFlight();
+      views.length = 0; syncFlight();
       cancelWork();
       destroyScene();
       data = null; selection = null; world = null;
@@ -110,14 +112,123 @@
     function render(time = 0) {
       frame = 0;
       if (!dialog.open || !renderer || contextLost || document.hidden) return;
-      if ($('rotate').checked && !pointers.size) {
+      if (flight) fly(time);
+      else if ($('rotate').checked && !pointers.size) {
         if (lastTime) theta += Math.min(.05, (time - lastTime) / 1000) * .16;
         lastTime = time;
       } else lastTime = 0;
       updateCamera();
       try { renderer.render(scene, camera); }
-      catch (error) { fail(error.message || 'Could not draw terrain. Reload terrain to try again.'); return; }
-      if ($('rotate').checked) frame = requestAnimationFrame(render);
+      catch (error) { stopFlight(); fail(error.message || 'Could not draw terrain. Reload terrain to try again.'); return; }
+      if (flight?.done) finishFlight();
+      else if ($('rotate').checked || flight) frame = requestAnimationFrame(render);
+    }
+    /* The fly-through. Kept views are the path's stops, met in order on a
+       smooth curve, four seconds apart; with fewer than two the camera
+       circles the scene once, dipping toward the horizon and back. Record
+       video films one pass of the same flight. */
+    const views = [];
+    let flight = null, recorder = null;
+    const SEGMENT_MS = 4000, CIRCLE_MS = 16000;
+    const say = (text, values = {}) => root.AtlasInterfaceLanguage?.t?.(text, values)
+      ?? text.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    function pose() {
+      return {theta, phi, distance, lookOffset, target: target.clone()};
+    }
+    function catmull(a, b, c, d, t) {
+      const t2 = t * t, t3 = t2 * t;
+      return .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3);
+    }
+    function path() {
+      if (views.length >= 2) {
+        // Headings unwrapped so each leg turns the short way round.
+        const stops = views.map(view => ({...view}));
+        for (let i = 1; i < stops.length; i++) {
+          const turn = stops[i].theta - stops[i - 1].theta;
+          stops[i].theta -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
+        }
+        return {duration: SEGMENT_MS * (stops.length - 1), at(u) {
+          const span = u * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(span)), t = span - i;
+          const [a, b, c, d] = [stops[Math.max(0, i - 1)], stops[i], stops[i + 1], stops[Math.min(stops.length - 1, i + 2)]];
+          const eased = t * t * (3 - 2 * t);
+          const along = key => catmull(a[key], b[key], c[key], d[key], eased);
+          return {theta: along('theta'), phi: along('phi'), distance: along('distance'), lookOffset: along('lookOffset'),
+            target: new T.Vector3(...['x', 'y', 'z'].map(axis => catmull(a.target[axis], b.target[axis], c.target[axis], d.target[axis], eased)))};
+        }};
+      }
+      const start = pose(), low = isPlanet() ? Math.PI - .015 : 1.45;
+      return {duration: CIRCLE_MS, at(u) {
+        const swing = Math.sin(u * Math.PI);
+        return {theta: start.theta + u * 2 * Math.PI, phi: start.phi + (Math.min(low, start.phi + .45) - start.phi) * swing,
+          distance: start.distance * (1 - .18 * swing), lookOffset: start.lookOffset, target: start.target};
+      }};
+    }
+    function fly(time) {
+      if (flight.start === null) flight.start = time;
+      const u = Math.min(1, (time - flight.start) / flight.route.duration);
+      const at = flight.route.at(u);
+      theta = at.theta; distance = at.distance; lookOffset = at.lookOffset; target.copy(at.target);
+      phi = Math.max(.015, Math.min(isPlanet() ? Math.PI - .015 : 1.52, at.phi));
+      if (u >= 1) flight.done = true;
+    }
+    function startFlight(filming = false) {
+      if (!renderer || !meshData || $('dialog').dataset.ready !== 'true') return;
+      stopFrame();
+      $('rotate').checked = false;
+      flight = {route: path(), start: null, done: false, filming};
+      syncFlight(); invalidate();
+    }
+    function stopFlight() {
+      if (!flight) return;
+      const filming = flight.filming;
+      flight = null;
+      if (filming && recorder?.state === 'recording') { recorder.discard = true; recorder.stop(); }
+      syncFlight();
+    }
+    function finishFlight() {
+      const filming = flight.filming;
+      flight = null;
+      if (filming && recorder?.state === 'recording') recorder.stop();
+      syncFlight();
+    }
+    function videoType() {
+      const types = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+      return types.find(type => root.MediaRecorder?.isTypeSupported?.(type)) || '';
+    }
+    function record() {
+      const type = videoType();
+      if (!type || !canvas.captureStream || !world) { $('flight-note').textContent = say('This browser cannot record video.'); return; }
+      const chunks = [], name = `${world.id}-${meshData?.surface || 'terrain'}-flight.${type.includes('mp4') ? 'mp4' : 'webm'}`;
+      recorder = new root.MediaRecorder(canvas.captureStream(60), {mimeType: type, videoBitsPerSecond: 16_000_000});
+      const filming = recorder;
+      filming.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+      filming.onstop = () => {
+        filming.stream?.getTracks?.().forEach(track => track.stop());
+        if (recorder === filming) recorder = null;
+        syncFlight();
+        if (filming.discard || !chunks.length) return;
+        const link = document.createElement('a'), url = URL.createObjectURL(new Blob(chunks, {type: type.split(';')[0]}));
+        link.href = url; link.download = name;
+        link.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+        $('flight-note').textContent = say('Video saved.');
+      };
+      filming.start(250);
+      startFlight(true);
+    }
+    function syncFlight() {
+      const note = $('flight-note');
+      if (!note) return;
+      const flying = Boolean(flight), filming = Boolean(recorder);
+      $('fly').setAttribute('aria-pressed', String(flying && !flight.filming));
+      $('fly').textContent = flying && !flight.filming ? say('Stop') : say('Fly');
+      $('fly').disabled = filming;
+      $('record').disabled = flying || filming || !videoType();
+      $('clear-views').disabled = !views.length || flying;
+      $('keep-view').disabled = flying;
+      note.textContent = filming ? say('Recording the flight…')
+        : views.length >= 2 ? say('{count} views kept: Fly passes through them in order.', {count: views.length})
+          : views.length === 1 ? say('1 view kept: keep one more to fly between them.')
+            : say('No views kept: Fly circles the scene.');
     }
     function invalidate() {
       if (!frame && dialog.open && renderer && !document.hidden && !contextLost) frame = requestAnimationFrame(render);
@@ -387,7 +498,9 @@
         base.position.y = result.base - result.quantum / 2; base.receiveShadow = true; group.add(base);
       }
       lighting();
-      if (reset) resetCamera();
+      // Kept views belong to the scene they were kept in: a new world,
+      // region or view style starts the path again.
+      if (reset) { stopFlight(); views.length = 0; syncFlight(); resetCamera(); }
       else if (isPlanet()) distance = Math.max(distance, result.radius + result.max + 2);
       if (selection) showSelection(selection);
       $('stats').textContent = `${data.width} × ${data.height} samples · ${result.faces.toLocaleString()} ${result.surface === 'voxel' ? 'exposed faces' : 'triangles'}. Source: ${data.source_width} × ${data.source_height} cells. ${region ? 'Regional view.' : 'Whole world.'}`;
@@ -553,6 +666,8 @@
     }
     listen(canvas, 'pointerdown', event => {
       if (!renderer || event.button > 2) return;
+      // Taking the camera in hand ends a flight, but not a recording's.
+      if (flight && !flight.filming) stopFlight();
       canvas.focus(); canvas.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
       gesture = {...pointerSnapshot(), startX: event.clientX, startY: event.clientY,
@@ -616,7 +731,7 @@
       region = null;
       $('world-name').textContent = world.name || 'Saved world';
       $('rotate').checked = false;
-      syncControls(); dialog.showModal(); load();
+      syncControls(); syncFlight(); dialog.showModal(); load();
     });
     listen(canvas, 'webglcontextrestored', () => {
       if (dialog.open && contextLost) { destroyScene(); load(); }
@@ -674,6 +789,13 @@
     listen($('camera'), 'change', setCamera);
     listen($('rotate'), 'change', () => { stopFrame(); invalidate(); });
     listen($('reset'), 'click', () => resetCamera());
+    listen($('keep-view'), 'click', () => {
+      if (!meshData || !target) return;
+      views.push(pose()); syncFlight();
+    });
+    listen($('clear-views'), 'click', () => { views.length = 0; syncFlight(); });
+    listen($('fly'), 'click', () => { if (flight) stopFlight(); else startFlight(); });
+    listen($('record'), 'click', record);
     listen($('top'), 'click', () => resetCamera(true));
     listen($('horizon'), 'click', () => resetCamera(false, true));
     listen($('export'), 'click', () => {

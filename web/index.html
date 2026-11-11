@@ -10474,6 +10474,12 @@
           <label>Region span<select id="voxel-span"><option value="90" data-i18n="90° · continent">90° · continent</option><option value="45" selected data-i18n="45° · region">45° · region</option><option value="15" data-i18n="15° · local">15° · local</option><option value="5" data-i18n="5° · close detail">5° · close detail</option></select></label>
           <button type="button" class="btn btn-ghost btn-sm" id="voxel-region" disabled data-i18n="Explore selected region">Explore selected region</button>
         </section>
+        <section class="voxel-inspector voxel-flight" aria-labelledby="voxel-flight-title">
+          <h3 id="voxel-flight-title" data-i18n="Fly-through">Fly-through</h3>
+          <p id="voxel-flight-note" class="voxel-note" aria-live="polite">No views kept: Fly circles the scene.</p>
+          <div class="voxel-setting-pair"><button type="button" id="voxel-keep-view" class="btn btn-ghost btn-sm" data-i18n="Keep this view">Keep this view</button><button type="button" id="voxel-clear-views" class="btn btn-ghost btn-sm" disabled data-i18n="Clear views">Clear views</button></div>
+          <div class="voxel-setting-pair"><button type="button" id="voxel-fly" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Fly">Fly</button><button type="button" id="voxel-record" class="btn btn-ghost btn-sm" data-i18n="Record video">Record video</button></div>
+        </section>
         <div class="voxel-setting-pair"><button type="button" id="voxel-export" class="btn btn-primary btn-sm" disabled data-i18n="Save PNG">Save PNG</button><button type="button" id="voxel-retry" class="btn btn-ghost btn-sm" data-i18n="Reload terrain">Reload terrain</button></div>
         <p id="voxel-stats" class="voxel-note"></p>
       </aside>
