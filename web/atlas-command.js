@@ -720,7 +720,32 @@
       const found = kept.map(row => ({ cmd: row.cmd, group: groupOf(row) }));
       const coordinate = coordinateCommand(query);
       if (coordinate) found.unshift({ cmd: coordinate, group: coordinate.group });
+      // Any typed words can be looked for in App settings too, whose
+      // dialog is not part of the page until it first opens; the offer
+      // joins the Settings rows, or ends the list.
+      const settingsFind = typed ? settingsFindCommand(query) : null;
+      if (settingsFind) {
+        const last = found.map(row => row.group).lastIndexOf('Settings');
+        found.splice(last >= 0 ? last + 1 : found.length, 0, { cmd: settingsFind, group: 'Settings' });
+      }
       return found;
+    }
+    function settingsFindCommand(query) {
+      const host = doc.getElementById('app-settings-host');
+      if (!host?.settingsSurface) return null;
+      const words = String(query).trim();
+      return {
+        id: 'settings:find', group: 'Settings',
+        label: uiText('Find “{words}” in App settings').replace('{words}', words),
+        hint: uiText('Every section at once'),
+        run: () => Promise.resolve(host.settingsSurface.open()).then(() => {
+          const field = doc.getElementById('app-settings-find');
+          if (!field) return;
+          field.value = words;
+          field.dispatchEvent(new win.Event('input', { bubbles: true }));
+          field.focus();
+        }),
+      };
     }
     function render() {
       const hasWorld = !!activeWorld();
@@ -801,7 +826,7 @@
       if (!cmd) return;
       closePalette();
       if (chipMenu) chipMenu.hidden = true;
-      remember(cmd.id);
+      if (cmd.id !== 'settings:find') remember(cmd.id);
       try { cmd.run(); } catch (_error) { /* a command that fails leaves the desk as it was */ }
     }
 

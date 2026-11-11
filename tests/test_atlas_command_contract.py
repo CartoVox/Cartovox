@@ -214,3 +214,24 @@ def test_a_manual_section_is_found_and_opened_at_its_heading(palette):
     palette.locator('.cmdk-input').fill('support')
     palette.keyboard.press('Enter')
     palette.wait_for_function('window.__manual === true')
+
+
+def test_typed_words_can_be_looked_for_in_app_settings(palette):
+    palette.keyboard.press('Escape')
+    palette.evaluate("""() => {
+      const host = document.createElement('div');
+      host.id = 'app-settings-host';
+      host.innerHTML = '<input id="app-settings-find">';
+      host.settingsSurface = {open: () => { window.__opened = true; return Promise.resolve(); }};
+      document.body.appendChild(host);
+      document.getElementById('app-settings-find').addEventListener('input', event => {
+        window.__found = event.target.value;
+      });
+    }""")
+    found = palette.evaluate("AtlasCommand.instance.find('gpu acceleration')")
+    assert found[-1] == {'id': 'settings:find', 'label': 'Find “gpu acceleration” in App settings',
+                         'group': 'Settings'}
+    palette.locator('#rail-search').click()
+    palette.locator('.cmdk-input').fill('gpu acceleration')
+    palette.locator('[data-cmd-id="settings:find"]').click()
+    palette.wait_for_function("window.__found === 'gpu acceleration'")
