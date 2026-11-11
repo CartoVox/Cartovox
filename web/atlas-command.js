@@ -441,7 +441,7 @@
           run: () => doc.querySelector('[data-open-manual]')?.click() },
         { id: 'act:tour', group: 'Action', label: 'Take the tool tour',
           run: () => { doc.querySelector('[data-open-manual]')?.click(); after(() => doc.querySelector('[data-start-capability-tour]')?.click(), 120); } },
-        { id: 'act:keys', group: 'Action', label: 'Keyboard shortcuts', hint: 'Press ? on the map',
+        { id: 'act:keys', group: 'Action', label: 'Keyboard shortcuts', hint: 'Press ?',
           run: () => showCheat(true) },
         { id: 'set:appearance', group: 'Settings', label: 'Appearance', hint: 'Theme, density, units', run: settingsTab('appearance') },
         { id: 'set:accessibility', group: 'Settings', label: 'Accessibility', run: settingsTab('accessibility') },
@@ -1036,36 +1036,86 @@
       });
     }
 
+    /* The keys, grouped by where they work, in the reader's language and
+       with this computer's own modifier: ⌘ on a Mac, Ctrl elsewhere. */
+    const MAC = /Mac|iPhone|iPad/.test(String(win.navigator?.platform || win.navigator?.userAgent || ''));
+    const mod = key => (MAC ? `⌘${key}` : `Ctrl+${key}`);
+    function cheatGroups() {
+      return [
+        ['Anywhere', [
+          [mod('K'), 'Command palette'],
+          [mod(','), 'App settings'],
+          ['?', 'Keyboard shortcuts'],
+          ['Esc', 'Close panels and tips'],
+        ]],
+        ['On the map', MAP_TOOLS.filter(row => row[2]).map(([, label, key]) => [key.toUpperCase(), label])],
+        ['While sculpting', [
+          ['[ ]', 'Smaller or larger brush'],
+          [MAC ? '⇧[ ⇧]' : 'Shift+[ ]', 'Weaker or stronger brush'],
+        ]],
+        ['In App settings', [[mod('F'), 'Find a setting']]],
+      ];
+    }
+    let cheatReturnFocus = null;
     function showCheat(force) {
       if (!cheat) {
         cheat = doc.createElement('div');
         cheat.className = 'cmdk cmdk-cheat';
         cheat.hidden = true;
         cheat.setAttribute('role', 'dialog');
-        cheat.setAttribute('aria-label', 'Keyboard shortcuts');
+        cheat.setAttribute('aria-modal', 'true');
+        cheat.setAttribute('aria-labelledby', 'cmdk-cheat-title');
         const box = doc.createElement('div');
         box.className = 'cmdk-box cmdk-cheat-box';
+        const head = doc.createElement('div');
+        head.className = 'cmdk-cheat-head';
         const title = doc.createElement('h2');
-        title.textContent = 'Keys';
-        const grid = doc.createElement('dl');
-        grid.className = 'cmdk-cheat-grid';
-        const rows = [['⌘K / Ctrl+K', 'Command palette'], ['?', 'This sheet'], ['Esc', 'Close panels and tips']]
-          .concat(MAP_TOOLS.filter(row => row[2]).map(([, label, key]) => [key.toUpperCase(), label]));
-        rows.forEach(([key, label]) => {
-          const dt = doc.createElement('dt'); const kbd = doc.createElement('kbd'); kbd.textContent = key; dt.appendChild(kbd);
-          const dd = doc.createElement('dd'); dd.textContent = label;
-          grid.append(dt, dd);
+        title.id = 'cmdk-cheat-title';
+        title.textContent = uiText('Keyboard shortcuts');
+        const close = doc.createElement('button');
+        close.type = 'button';
+        close.className = 'icon-btn cmdk-cheat-close';
+        close.setAttribute('data-panel-close', '');
+        close.setAttribute('aria-label', uiText('Close keyboard shortcuts'));
+        close.textContent = '×';
+        close.addEventListener('click', () => showCheat(false));
+        head.append(title, close);
+        box.appendChild(head);
+        cheatGroups().forEach(([group, rows]) => {
+          const heading = doc.createElement('h3');
+          heading.className = 'cmdk-cheat-group';
+          heading.textContent = uiText(group);
+          const grid = doc.createElement('dl');
+          grid.className = 'cmdk-cheat-grid';
+          rows.forEach(([key, label]) => {
+            const dt = doc.createElement('dt'); const kbd = doc.createElement('kbd'); kbd.textContent = key; dt.appendChild(kbd);
+            const dd = doc.createElement('dd'); dd.textContent = uiText(label);
+            grid.append(dt, dd);
+          });
+          box.append(heading, grid);
         });
         const note = doc.createElement('p');
         note.className = 'cmdk-cheat-note';
-        note.textContent = 'Map keys work on the Map while you are not typing.';
-        box.append(title, grid, note);
+        note.textContent = uiText('Map keys work on the Map while you are not typing.');
+        box.appendChild(note);
         cheat.appendChild(box);
         cheat.addEventListener('click', event => { if (event.target === cheat) showCheat(false); });
+        // A modal keeps focus inside itself; the close button is all there is.
+        cheat.addEventListener('keydown', event => {
+          if (event.key === 'Tab') { event.preventDefault(); close.focus(); }
+        });
         doc.body.appendChild(cheat);
       }
       const open = force == null ? cheat.hidden : !!force;
+      if (open === !cheat.hidden) return;
       cheat.hidden = !open;
+      if (open) {
+        cheatReturnFocus = doc.activeElement;
+        cheat.querySelector('.cmdk-cheat-close')?.focus();
+      } else {
+        cheatReturnFocus?.focus?.({ preventScroll: true });
+        cheatReturnFocus = null;
+      }
     }
 
     /* --- rail search button ---------------------------------------------- */

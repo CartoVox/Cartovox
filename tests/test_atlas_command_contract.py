@@ -106,3 +106,22 @@ def test_a_make_section_names_its_workspace(palette):
     labels = palette.evaluate('AtlasCommand.instance.catalogue().map(row => row.label)')
     assert 'Make · Guides' in labels
     assert not any(label.startswith(' · ') for label in labels)
+
+
+def test_the_shortcut_sheet_is_a_closable_grouped_dialog(palette):
+    palette.keyboard.press('Escape')
+    palette.locator('#rail-search').focus()
+    palette.keyboard.press('?')
+    sheet = palette.locator('.cmdk-cheat')
+    sheet.wait_for(state='visible')
+    assert sheet.get_attribute('aria-modal') == 'true'
+    assert palette.locator('.cmdk-cheat-group').all_text_contents() == [
+        'Anywhere', 'On the map', 'While sculpting', 'In App settings']
+    close = palette.locator('.cmdk-cheat [data-panel-close]')
+    assert close.get_attribute('aria-label') == 'Close keyboard shortcuts'
+    assert palette.evaluate('document.activeElement.classList.contains("cmdk-cheat-close")')
+    keys = palette.locator('.cmdk-cheat kbd').all_text_contents()
+    assert any(key.endswith(',') for key in keys), 'App settings has its key'
+    palette.keyboard.press('Escape')
+    sheet.wait_for(state='hidden')
+    assert palette.evaluate('document.activeElement.id') == 'rail-search'
