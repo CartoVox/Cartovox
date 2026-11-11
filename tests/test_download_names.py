@@ -214,7 +214,17 @@ ROUTE_NAMES = {
     ("world_exports.py", "get_map_pack"): ["f'{_stem(world_dir)}_map_pack.zip'"],
     ("world_exports.py", "get_vtt_map"): [
         "f'{_stem(world_dir)}.atlas-collection.zip' if kind == 'atlas' else f'{_stem(world_dir)}_{kind}_map.zip'"],
-    ("world_exports.py", "get_hexcrawl"): ["f'{_stem(world_dir)}_hexcrawl_{size:g}km.zip'"],
+    ("world_exports.py", "get_hexcrawl"): [
+        "f'{_stem(world_dir)}_hexcrawl_{size:g}km.zip'",
+        # The hex key booklet, the GM's or the players' (suffix -players).
+        "f\"{_stem(world_dir)}_hex_key{suffix.replace('-', '_')}_{size:g}km.pdf\""],
+    # Both the saved and the freshly made zip: <stem>_realm_handbooks.zip.
+    ("world_exports.py", "get_handbooks_zip"): ["download_name", "download_name"],
+    # fmt is pdf or md.
+    ("world_exports.py", "get_session_sheet"): ["f'{_stem(world_dir)}_session_sheet.{fmt}'"],
+    # A city plan or atlas plate printed as a tiled poster.
+    ("world_map_reads.py", "get_plate_poster"): [
+        "f\"{stem} poster {shape['across']}x{shape['down']}.pdf\""],
     ("world_exports.py", "_hex_map"): [
         "f'{_stem(world_dir)}_hexmap_{size:g}km.png'",
         "f'{_stem(world_dir)}_hexmap_{size:g}km_poster.pdf'"],
