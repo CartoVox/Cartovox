@@ -485,8 +485,12 @@
       if (entry.count) return;
       clearTimeout(entry.timer);
       entry.timer = null;
-      entry.bar?.classList.remove('is-active');
-      doc.body.classList.remove('app-is-working');
+      // Most work ends before the bar was ever shown. remove() rewrites the
+      // class attribute even when the class is not there, and on <body>
+      // that woke every page-wide observer at the end of every request (a
+      // hover reading's included); a forced toggle writes only a change.
+      entry.bar?.classList.toggle('is-active', false);
+      doc.body.classList.toggle('app-is-working', false);
     };
   }
 
