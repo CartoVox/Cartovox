@@ -66,8 +66,20 @@ GYRE_CLOSURE_KM = 1500.0
 #: it at 20 W m-2 K-1 (Frankignoul, Czaja & L'Heveder 1998, J. Climate
 #: 11:2310-2324): about 180 days. A normalised current with no solved speed
 #: of its own is taken at 0.5 m/s, a boundary current's.
+#: The wind's own drift moves the mixed layer only, but the gyre's flow fills
+#: the warm water above the thermocline, ``GYRE_DEPTH_M`` deep: the Gulf
+#: Stream's warmth reaches 800 m (Halkin & Rossby 1985, J. Phys. Oceanogr.
+#: 15:1439-1452) and the air draws 100-200 W m-2 from it all year
+#: (Josey, Kent & Taylor 1999, J. Climate 12:2856-2880), the heat of a layer
+#: hundreds of metres thick and not a mixed layer's. Water the gyre carries
+#: is restored over that depth, by the gyre's share of the current
+#: (``Climate.current_gyre_share``). Restored over the mixed layer alone,
+#: the boundary currents of the open basins were +1.6 °C at 30-35° against
+#: the Gulf Stream's and Kuroshio's +3-5 (packet
+#: docs/scientific-evidence/v16-climate-2026-11-10, round three).
 SST_STEP_DAYS = 5.0
-SST_RESTORE_DAYS = 75.0 * RHO_SW * 3990.0 / 20.0 / 86400.0
+SST_MIXED_LAYER_M = 75.0
+SST_RESTORE_DAYS = SST_MIXED_LAYER_M * RHO_SW * 3990.0 / 20.0 / 86400.0
 SST_REFERENCE_MS = 0.5
 
 #: Surface winds (packet docs/scientific-evidence/surface-wind-speeds-2026-10-16).
@@ -1605,8 +1617,15 @@ class Climate:
         # not: smoothing against the coast would take the boundary current
         # out of the cells it runs in.
         drift = WIND_DRIFT_MS / (RHO_AIR * CD * TRADE_WIND_MS ** 2 / RHO_SW)
-        cu = -dpn / 1000.0 + g.smooth(tau_e / RHO_SW * drift * wet, passes=2, weight=0.45)
-        cv = dpe / 1000.0 + g.smooth(tau_n / RHO_SW * drift * wet, passes=2, weight=0.45)
+        drift_u = g.smooth(tau_e / RHO_SW * drift * wet, passes=2, weight=0.45)
+        drift_v = g.smooth(tau_n / RHO_SW * drift * wet, passes=2, weight=0.45)
+        cu = -dpn / 1000.0 + drift_u
+        cv = dpe / 1000.0 + drift_v
+        # How much of each cell's current is the gyre's: its water is the
+        # warm layer's, the drift's the mixed layer's (``SST_MIXED_LAYER_M``).
+        gyre_speed = np.hypot(dpn, dpe) / 1000.0
+        self.current_gyre_share = np.where(
+            wet, gyre_speed / np.maximum(gyre_speed + np.hypot(drift_u, drift_v), 1e-12), 0.0)
 
         cu, cv = cu * wet, cv * wet
         mag = np.hypot(cu, cv)
@@ -1715,7 +1734,14 @@ class Climate:
         if reference_ms is None:
             reference_ms = getattr(self, "current_reference_ms", SST_REFERENCE_MS)
         dt = SST_STEP_DAYS * 86400.0
-        restore = SST_STEP_DAYS / SST_RESTORE_DAYS
+        # The gyre's water carries its warmth through the whole warm layer it
+        # flows in, not the mixed layer alone, and the air takes as much
+        # longer to give it back (``SST_MIXED_LAYER_M``, ``GYRE_DEPTH_M``).
+        share = getattr(self, "current_gyre_share", None)
+        if share is None or np.shape(share) != np.shape(t_ref):
+            share = 0.0
+        depth = SST_MIXED_LAYER_M + (GYRE_DEPTH_M - SST_MIXED_LAYER_M) * share
+        restore = SST_STEP_DAYS / (SST_RESTORE_DAYS * depth / SST_MIXED_LAYER_M)
         wet_f = wet.astype(float)
         # Fixed wet-cell weights keep both transport and mixing from importing
         # temperatures on land into coastal water.

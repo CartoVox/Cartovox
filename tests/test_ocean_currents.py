@@ -234,3 +234,23 @@ def test_current_amplitude_is_relative_and_exported_with_its_normalization_basis
         assert '98th-percentile' in dictionary['fields'][name]['basis']
         assert 'not calibrated' in dictionary['fields'][name]['basis']
     assert c.current_solver['vector_units'] == 'relative vector'
+
+
+def test_the_gyres_warm_layer_keeps_its_boundary_current_warm():
+    # The gyre's flow fills the warm layer above the thermocline, so the air
+    # takes that much longer to draw a boundary current's warmth out; the
+    # wind's drift moves the mixed layer only.
+    c = make_climate()
+    reference = wind_driven_basin(144, 72)
+    cu, cv = c.ocean_currents(reference.fields["wind_u"], reference.fields["wind_v"])
+    lat, lon = c.g.lat2d_deg, c.g.lon2d_deg
+    west = (lat > 25) & (lat < 45) & (lon > -70) & (lon < -62)
+    sst = reference.fields["reference_sst"]
+    assert c.current_gyre_share[west].mean() > 0.7
+    deep = c.current_sst_anomaly(cu, cv, sst)
+    c.current_gyre_share = np.zeros_like(c.current_gyre_share)
+    mixed = c.current_sst_anomaly(cu, cv, sst)
+    assert deep[west].mean() > 1.5 * mixed[west].mean() > 0.0
+    channel = make_climate(terrain="channel")
+    channel.ocean_currents(np.full(channel.land.shape, 8.), np.zeros(channel.land.shape))
+    assert channel.current_gyre_share.max() < 1e-6
