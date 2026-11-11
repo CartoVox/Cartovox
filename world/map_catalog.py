@@ -2638,6 +2638,11 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "Create the no-label companion from saved fields without "
             "re-running the simulation."
             if can_create_unlabelled else
+            # No illustrated world at all: the world was built without the
+            # atlas, which is not the same as an old world.
+            "Whole-world illustrated atlas without names; generate with the "
+            "Full atlas option to create it."
+            if not found_world_plate else
             "This older world has no saved atlas source for a no-label "
             "companion; re-simulate it once with the current version."
         ),
