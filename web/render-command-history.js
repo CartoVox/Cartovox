@@ -96,6 +96,10 @@
       redoCount: redo.length,
       undoLabel: undo.at(-1)?.label || '',
       redoLabel: redo.at(-1)?.label || '',
+      // Every step, oldest first: the ones done, then the ones that can be
+      // done again, nearest first.
+      undoLabels: undo.map(entry => entry.label),
+      redoLabels: redo.map(entry => entry.label).reverse(),
       lastAction,
     });
     function notify() {
@@ -129,6 +133,28 @@
         direction === 'undo' ? entry.beforeContext : entry.afterContext);
       to.push(entry);
       lastAction = `${direction === 'undo' ? 'Undid' : 'Redid'} ${entry.label}.`;
+      notify();
+      return true;
+    }
+    /* Go straight to the state after the first `undoCount` steps, as a
+       History panel does: one apply however far it goes, and the steps
+       passed over stay to be redone or undone. */
+    function jump(undoCount) {
+      const target = Math.max(0, Math.min(undo.length + redo.length, Math.trunc(Number(undoCount) || 0)));
+      if (target === undo.length) return false;
+      if (target < undo.length) {
+        const moved = undo.splice(target);
+        const first = moved[0];
+        apply(copy(first.before, true), first.beforeContext);
+        redo.push(...moved.reverse());
+        lastAction = `Went back to before ${first.label}.`;
+      } else {
+        const moved = redo.splice(redo.length - (target - undo.length)).reverse();
+        const last = moved.at(-1);
+        apply(copy(last.after, true), last.afterContext);
+        undo.push(...moved);
+        lastAction = `Went forward to after ${last.label}.`;
+      }
       notify();
       return true;
     }
@@ -169,6 +195,7 @@
       record,
       undo: () => step(undo, redo, 'undo'),
       redo: () => step(redo, undo, 'redo'),
+      jump,
       reset,
       subscribe,
       state,

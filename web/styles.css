@@ -11852,6 +11852,15 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   background: var(--bg-sunken);
 }
 .render-command-history > p { margin: 0; }
+.render-history-list {
+  display: grid; gap: 2px; margin: var(--space-1) 0 0; padding: 0;
+  list-style: none; max-height: 220px; overflow: auto;
+}
+.render-history-list .btn {
+  width: 100%; justify-content: flex-start; text-align: left; white-space: normal;
+}
+.render-history-list [aria-current="step"] { border-color: var(--accent); color: var(--accent); }
+.render-history-undone .btn { opacity: .6; }
 
 .structure-library .btn-row { flex-wrap: wrap; }
 .structure-library input, .structure-library select { max-width: 100%; min-width: 0; }

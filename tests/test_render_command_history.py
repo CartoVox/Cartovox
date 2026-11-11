@@ -48,3 +48,31 @@ def test_history_orders_commands_clears_redo_and_bounds_memory():
     assert data["replacement"]["undoLabel"] == "replacement edit"
     assert data["noop"] is False
     assert any(state["lastAction"] == "Undid third edit." for state in data["states"])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_history_jumps_to_any_step_in_one_apply_and_keeps_the_rest():
+    source = textwrap.dedent(f"""
+      const historyTools=require({json.dumps(MODULE.as_posix())});
+      let value={{n:0}},applied=0;
+      const history=historyTools.create({{apply:next=>{{value=next;applied++;}}}});
+      for (const n of [1,2,3,4]) history.record('edit '+n,{{n:n-1}},{{n}});
+      const start=history.state();
+      history.jump(1);const back={{value,applied,...history.state()}};
+      history.jump(3);const forward={{value,applied,...history.state()}};
+      const same=history.jump(3);
+      history.jump(0);const origin={{value,...history.state()}};
+      process.stdout.write(JSON.stringify({{start,back,forward,same,origin}}));
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert data["start"]["undoLabels"] == ["edit 1", "edit 2", "edit 3", "edit 4"]
+    assert data["back"]["value"] == {"n": 1} and data["back"]["applied"] == 1
+    assert data["back"]["undoLabels"] == ["edit 1"]
+    assert data["back"]["redoLabels"] == ["edit 2", "edit 3", "edit 4"]
+    assert data["back"]["lastAction"] == "Went back to before edit 2."
+    assert data["forward"]["value"] == {"n": 3} and data["forward"]["applied"] == 2
+    assert data["forward"]["redoLabels"] == ["edit 4"]
+    assert data["same"] is False
+    assert data["origin"]["value"] == {"n": 0} and data["origin"]["undoCount"] == 0

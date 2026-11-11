@@ -186,6 +186,32 @@
         // The Undo button names the next step; the line only reports what
         // just happened or was restored.
         if (status) status.textContent = value.lastAction || keptHistoryNotice || '';
+        renderHistorySteps(value);
+      }
+
+      /* The History list: where the composition started, every step since,
+         and the undone steps still waiting to be redone. Choosing one goes
+         straight there. */
+      function renderHistorySteps(value) {
+        const list = doc.getElementById?.('render-history-list');
+        if (!list || !doc.createElement) return;
+        const done = value.undoLabels || [], waiting = value.redoLabels || [];
+        // Steps are recorded in lower case to read inside "Undo …"; a list
+        // of them starts each with a capital.
+        const named = label => { const said = t(label); return said.charAt(0).toUpperCase() + said.slice(1); };
+        const rows = [t('Where this session began'), ...done.map(named), ...waiting.map(named)];
+        list.replaceChildren(...rows.map((label, index) => {
+          const item = doc.createElement('li');
+          const button = doc.createElement('button');
+          button.type = 'button';
+          button.className = 'btn btn-ghost btn-sm';
+          button.dataset.historyStep = String(index);
+          button.textContent = label;
+          if (index === done.length) button.setAttribute('aria-current', 'step');
+          if (index > done.length) item.classList.add('render-history-undone');
+          item.append(button);
+          return item;
+        }));
       }
 
       /* A copy of the appearance that shares its strings (artwork is
@@ -1146,6 +1172,10 @@
         listen(textures, 'change', handleTextureChange);
         listen(doc.getElementById?.('render-list'), 'click', handleListClick);
         listen(doc.getElementById?.('btn-object-undo'), 'click', () => commandHistory?.undo());
+        listen(doc.getElementById?.('render-history-list'), 'click', event => {
+          const step = event.target.closest?.('[data-history-step]');
+          if (step) commandHistory?.jump(Number(step.dataset.historyStep));
+        });
         listen(doc.getElementById?.('btn-object-redo'), 'click', () => commandHistory?.redo());
         listen(panel, 'keydown', event => {
           if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
