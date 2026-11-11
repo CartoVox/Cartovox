@@ -27,6 +27,12 @@ from the routes this module answers:
   or procedural, and the world cell it lies in.
 * **Overlays.** The region's own rivers, traced on its fine ground, and the
   world's realm borders near it.
+* **High and Ultra over the level open.** Where a finer level is built
+  (whole, or only where the author looked: Finer detail here,
+  world/region_generation.py ``plan_window``) and current, the tiles of
+  the level open are drawn from it once zoomed in past the open level's
+  cells, coloured on the open level's key; elsewhere the open level's own
+  cells are drawn (:func:`finer`).
 
 Nothing here writes: tiles are drawn in memory and kept a while.
 """
@@ -116,15 +122,19 @@ def revision(world_dir: str, rid: str, level: str) -> str:
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:20]
 
 
-def pyramid(width: int, height: int) -> Dict[str, Any]:
+def pyramid(width: int, height: int, extra: int = 0) -> Dict[str, Any]:
+    """The tile pyramid of a ``width`` by ``height`` frame, ``extra`` levels
+    deeper for the finer levels drawn over it (:func:`extra_levels`)."""
     base = TILE_SIZE / float(max(width, height))
     deepest = max(0, int(math.ceil(math.log2(max(MAX_PIXELS_PER_CELL / base, 1.0)))))
-    return {"tile_size": TILE_SIZE, "base_pixels_per_cell": base, "max_level": deepest}
+    return {"tile_size": TILE_SIZE, "base_pixels_per_cell": base,
+            "max_level": deepest + int(extra)}
 
 
-def tile_window(width: int, height: int, level: int, x: int, y: int) -> Dict[str, float]:
+def tile_window(width: int, height: int, level: int, x: int, y: int,
+                extra: int = 0) -> Dict[str, float]:
     """A tile's place in finest cells (centres at whole numbers)."""
-    levels = pyramid(width, height)
+    levels = pyramid(width, height, extra)
     if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level <= levels["max_level"]:
         raise ValueError(f"tile level must be an integer from 0 to {levels['max_level']}")
     scale = levels["base_pixels_per_cell"] * 2 ** level
@@ -154,17 +164,23 @@ def _on_step(finest: rm.StepFrame, sf: rm.StepFrame, rows: np.ndarray, cols: np.
     return row, col
 
 
-def _read(world_dir: str, rid: str, level: str, plan, sf: rm.StepFrame, rows: np.ndarray,
-          cols: np.ndarray, names: Sequence[str]):
-    """Step ``sf``'s fields over the window the positions need, and the
-    positions within it."""
-    from .region_generation import level_fields
+def _box(sf: rm.StepFrame, rows: np.ndarray, cols: np.ndarray) -> tuple:
+    """The rows and columns of step ``sf`` positions read: theirs and
+    :data:`HALO_CELLS` more round them, inside the frame."""
     f = sf.frame
     r0 = max(int(math.floor(float(rows.min()))) - HALO_CELLS, 0)
     r1 = min(int(math.ceil(float(rows.max()))) + HALO_CELLS + 1, f.h)
     c0 = max(int(math.floor(float(cols.min()))) - HALO_CELLS, 0)
     c1 = min(int(math.ceil(float(cols.max()))) + HALO_CELLS + 1, f.w)
-    r1, c1 = max(r1, r0 + 1), max(c1, c0 + 1)
+    return r0, max(r1, r0 + 1), c0, max(c1, c0 + 1)
+
+
+def _read(world_dir: str, rid: str, level: str, plan, sf: rm.StepFrame, rows: np.ndarray,
+          cols: np.ndarray, names: Sequence[str]):
+    """Step ``sf``'s fields over the window the positions need, and the
+    positions within it."""
+    from .region_generation import level_fields
+    r0, r1, c0, c1 = _box(sf, rows, cols)
     stored = [name for name in names if not name.startswith("_")]
     fields = level_fields(world_dir, rid, level, stored, step=sf.step,
                           window=(r0, r1, c0, c1), plan=plan)
@@ -324,8 +340,9 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     satellite = view == "relief" and style == "satellite"
     include = choices.include if choices is not None and view in cv.CLASS_FILTERS else None
     disc = _disc(world_dir, rid)
+    detail = finer(world_dir, rid, level)
     key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, satellite, include,
-           disc and disc.get("edge"), z, x, y)
+           disc and disc.get("edge"), detail and detail["revision"], z, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
@@ -333,25 +350,14 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     names = _view_names(view, season, satellite)
     steps = plan["steps"]
     finest = steps[-1]
-    window = tile_window(finest.frame.w, finest.frame.h, z, x, y)
+    window = tile_window(finest.frame.w, finest.frame.h, z, x, y, extra_levels(detail))
     rows, cols = cv._pixel_cells(window)
-    sf = step_for(steps, window["scale"])
-    srows, scols = _on_step(finest, sf, rows, cols)
-    fields, wr, wc = _read(world_dir, rid, level, plan, sf, srows, scols, names)
-    _derived(fields, names, sf.frame.cell_km, world_dir, sf.frame.radius_km)
-    scale = window["scale"] * sf.units
     drawn = ["_koppen", "_signed", "_shade"] if view == "koppen" else names
-
-    def sampled_field(name):
-        value = fields[name]
-        if value.ndim == 3:
-            return np.stack([cv.sample(value[..., k], wr, wc) for k in range(value.shape[2])],
-                            axis=-1)
-        if name in cv._CLASS_FIELDS:
-            return cv.sample_classes(value, wr, wc, scale)
-        return cv.sample(value, wr, wc)
-
-    sampled = {name: sampled_field(name) for name in drawn if name in fields}
+    sampled = _sampled(world_dir, rid, level, plan, rows, cols, window["scale"], names, drawn)
+    _draw_finer(world_dir, rid, detail, finest, rows, cols, window["scale"], sampled,
+                lambda row, frows, fcols, scale: _sampled(world_dir, rid, row["level"],
+                                                          row["plan"], frows, fcols, scale,
+                                                          names, drawn))
     for name in _HAZARDS:
         if name in drawn:
             first = steps[0]
@@ -377,6 +383,189 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     buffer = io.BytesIO()
     image.save(buffer, format="PNG", optimize=False, compress_level=3)
     return _remember(key, buffer.getvalue())
+
+
+def _sampled(world_dir: str, rid: str, level: str, plan, rows: np.ndarray, cols: np.ndarray,
+             pixel_scale: float, names: Sequence[str], drawn: Sequence[str]
+             ) -> Dict[str, np.ndarray]:
+    """The fields ``drawn`` at the pixels whose finest cells are ``rows`` by
+    ``cols``, ``pixel_scale`` pixels to a finest cell, read from the step
+    that suits it (``names``: what they are worked out from)."""
+    steps = plan["steps"]
+    finest = steps[-1]
+    sf = step_for(steps, pixel_scale)
+    srows, scols = _on_step(finest, sf, rows, cols)
+    fields, wr, wc = _read(world_dir, rid, level, plan, sf, srows, scols, names)
+    _derived(fields, names, sf.frame.cell_km, world_dir, sf.frame.radius_km)
+    scale = pixel_scale * sf.units
+
+    def sampled_field(name):
+        value = fields[name]
+        if value.ndim == 3:
+            return np.stack([cv.sample(value[..., k], wr, wc) for k in range(value.shape[2])],
+                            axis=-1)
+        if name in cv._CLASS_FIELDS:
+            return cv.sample_classes(value, wr, wc, scale)
+        return cv.sample(value, wr, wc)
+
+    return {name: sampled_field(name) for name in drawn if name in fields}
+
+
+# ---------------------------------------------------------------------------
+# High and Ultra drawn over the level open
+# ---------------------------------------------------------------------------
+
+_FINER: "OrderedDict[tuple, tuple]" = OrderedDict()
+#: Cells of a finer level kept off the edge of what is built, where it
+#: meets the level below: their samples and shading read unbuilt cells.
+SHADE_EDGE_CELLS = 2
+
+
+def finer(world_dir: str, rid: str, level: str) -> Optional[Dict[str, Any]]:
+    """The finer levels drawn over ``level``'s map: each level after it that
+    is built (whole or under windows) and current, with its plan, its cells
+    across one of ``level``'s finest (``per``) and its finest step's built
+    tiles' cores in ``level``'s finest cells (``cores``), coarsest first,
+    and a revision that changes whenever a tile of them does; None when
+    none is. Kept until a build record changes."""
+    from .region_generation import build_path, record_current
+    world_dir = os.path.realpath(world_dir)
+    later = rm.LEVEL_ORDER[rm.LEVEL_ORDER.index(level) + 1:]
+    if not later:
+        return None
+    stamps = []
+    for name in (level, *later):
+        try:
+            stamps.append(os.stat(build_path(world_dir, rid, name)).st_mtime_ns)
+        except OSError:
+            stamps.append(None)
+    key = (world_dir, rid, level)
+    with _LOCK:
+        held = _FINER.get(key)
+        if held and held[0] == stamps:
+            return held[1]
+    base = _plan(world_dir, rid, level)[0]["steps"][-1]
+    rows = []
+    digests = []
+    for name in later:
+        try:
+            plan, record = _plan(world_dir, rid, name)
+        except FileNotFoundError:
+            continue
+        if not record_current(world_dir, record):
+            continue
+        finest = plan["steps"][-1]
+        tiles = (record.get("steps") or [{}])[-1].get("tiles") or []
+        built = {t["id"]: t.get("digest") for t in tiles if t.get("digest")}
+        if not built:
+            continue
+        cores = []
+        for tile in finest.listed:
+            if tile["id"] in built:
+                x0, x1, y0, y1 = rm.cells_to_km(finest, tile["core"])
+                cores.append([(base.frame.y_max_km - y1) / base.frame.cell_km,
+                              (base.frame.y_max_km - y0) / base.frame.cell_km,
+                              (x0 - base.frame.x_min_km) / base.frame.cell_km,
+                              (x1 - base.frame.x_min_km) / base.frame.cell_km])
+        rows.append({"level": name, "plan": plan, "record": record,
+                     "per": base.frame.cell_km / finest.frame.cell_km, "cores": cores,
+                     "tiles": len(built), "tile_count": len(finest.listed)})
+        digests.append([name, sorted(built.items())])
+    found = None
+    if rows:
+        revision_ = hashlib.sha256(json.dumps([VERSION, rid, level, digests]).encode("utf-8"))
+        found = {"levels": rows, "revision": revision_.hexdigest()[:16]}
+    with _LOCK:
+        _FINER[key] = (stamps, found)
+        while len(_FINER) > 2 * _PLAN_COUNT:
+            _FINER.popitem(last=False)
+    return found
+
+
+def extra_levels(detail: Optional[Mapping[str, Any]]) -> int:
+    """Tile-pyramid levels the finest level drawn over the open one adds."""
+    if not detail:
+        return 0
+    return int(math.ceil(math.log2(max(row["per"] for row in detail["levels"])) - 1e-9))
+
+
+def _built_cells(row: Mapping[str, Any], sf: rm.StepFrame, box: Sequence[int]) -> np.ndarray:
+    """Which cells of a finer level's step ``sf`` over ``box`` (``[r0, r1,
+    c0, c1]``) its built tiles store, less two cells round their edge where
+    no built tile lies beside (the samples and the hill shading there read
+    the cells past it)."""
+    r0, r1, c0, c1 = box
+    pad = SHADE_EDGE_CELLS
+    entry = (row["record"].get("steps") or [])[sf.step]
+    built = {t["id"] for t in entry.get("tiles") or [] if t.get("digest")}
+    known = np.zeros((r1 - r0 + 2 * pad, c1 - c0 + 2 * pad), dtype=bool)
+    for tile in sf.listed:
+        if tile["id"] not in built:
+            continue
+        t0, t1, s0, s1 = tile["core"]
+        a0, a1 = max(t0, r0 - pad), min(t1, r1 + pad)
+        b0, b1 = max(s0, c0 - pad), min(s1, c1 + pad)
+        if a0 < a1 and b0 < b1:
+            known[a0 - r0 + pad:a1 - r0 + pad, b0 - c0 + pad:b1 - c0 + pad] = True
+    for _ in range(pad):
+        inner = known.copy()
+        inner[1:-1, 1:-1] &= (known[:-2, 1:-1] & known[2:, 1:-1] & known[1:-1, :-2]
+                              & known[1:-1, 2:])
+        known = inner
+    return known[pad:-pad, pad:-pad]
+
+
+def _draw_finer(world_dir: str, rid: str, detail: Optional[Mapping[str, Any]],
+                finest: rm.StepFrame, rows: np.ndarray, cols: np.ndarray, pixel_scale: float,
+                sampled: Dict[str, np.ndarray], sample) -> None:
+    """``sampled`` (pixels whose open level's finest cells are ``rows`` by
+    ``cols``) drawn from the finer level that suits ``pixel_scale`` where it
+    is built, and from the coarser finer levels where only they are:
+    ``sample(row, rows, cols, scale)`` reads a level's pixels as ``sampled``
+    was read."""
+    from .continent_detail import level_for
+    chosen = level_for(detail, pixel_scale)
+    if chosen is None:
+        return
+    for row in detail["levels"]:
+        if row["per"] > chosen["per"]:
+            break
+        _draw_level(row, finest, rows, cols, pixel_scale, sampled, sample)
+
+
+def _draw_level(row: Mapping[str, Any], finest: rm.StepFrame, rows: np.ndarray,
+                cols: np.ndarray, pixel_scale: float, sampled: Dict[str, np.ndarray],
+                sample) -> None:
+    """``sampled`` drawn from one finer level where its tiles are built."""
+    from .continent_detail import covers
+    if not covers(row, float(rows.min()), float(rows.max()) + 1.0,
+                  float(cols.min()), float(cols.max()) + 1.0):
+        return
+    plan = row["plan"]
+    fine = plan["steps"][-1]
+    # The pixels on the finer level's finest cells, through the plane.
+    x = finest.frame.x_min_km + (np.asarray(cols, dtype=float) + 0.5) * finest.frame.cell_km
+    y = finest.frame.y_max_km - (np.asarray(rows, dtype=float) + 0.5) * finest.frame.cell_km
+    fcols = (x - fine.frame.x_min_km) / fine.frame.cell_km - 0.5
+    frows = (fine.frame.y_max_km - y) / fine.frame.cell_km - 0.5
+    scale = pixel_scale / row["per"]
+    sf = step_for(plan["steps"], scale)
+    srows, scols = _on_step(fine, sf, frows, fcols)
+    box = _box(sf, srows, scols)
+    known = _built_cells(row, sf, box)
+    ir = np.clip(np.rint(srows - box[0]).astype(np.int64), 0, known.shape[0] - 1)
+    ic = np.clip(np.rint(scols - box[2]).astype(np.int64), 0, known.shape[1] - 1)
+    inside = ((srows >= -0.5) & (srows <= sf.frame.h - 0.5))[:, None] \
+        & ((scols >= -0.5) & (scols <= sf.frame.w - 0.5))[None, :]
+    mask = known[np.ix_(ir, ic)] & inside
+    if not mask.any():
+        return
+    over = sample(row, frows, fcols, scale)
+    for name, value in over.items():
+        if name not in sampled:
+            continue
+        here = mask if value.ndim == 2 else mask[..., None]
+        sampled[name] = np.where(here, value, sampled[name])
 
 
 def _whole_first_step(world_dir: str, rid: str, level: str, names: Sequence[str]
@@ -554,20 +743,26 @@ def render_geography(world_dir: str, rid: str, level: str, z: int, x: int, y: in
     import contourpy
     plan, _record = _plan(world_dir, rid, level)
     rev = rev or revision(world_dir, rid, level)
-    key = ("json", os.path.realpath(world_dir), rid, level, rev, z, x, y)
+    detail = finer(world_dir, rid, level)
+    key = ("json", os.path.realpath(world_dir), rid, level, rev,
+           detail and detail["revision"], z, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
             return _TILES[key]
     steps = plan["steps"]
     finest = steps[-1]
-    window = tile_window(finest.frame.w, finest.frame.h, z, x, y)
+    window = tile_window(finest.frame.w, finest.frame.h, z, x, y, extra_levels(detail))
     halo = 4
     rows, cols = cv._pixel_cells(window, halo)
-    sf = step_for(steps, window["scale"])
-    srows, scols = _on_step(finest, sf, rows, cols)
-    fields, wr, wc = _read(world_dir, rid, level, plan, sf, srows, scols, ("elevation", "land"))
-    signed = cv.sample(cv.signed_height(fields["elevation"], fields["land"]), wr, wc)
+    names = ("elevation", "land", "_signed")
+    sampled = _sampled(world_dir, rid, level, plan, rows, cols, window["scale"], names,
+                       ("_signed",))
+    _draw_finer(world_dir, rid, detail, finest, rows, cols, window["scale"], sampled,
+                lambda row, frows, fcols, scale: _sampled(world_dir, rid, row["level"],
+                                                          row["plan"], frows, fcols, scale,
+                                                          names, ("_signed",)))
+    signed = sampled["_signed"]
     paths = []
     if signed.min() < 0 < signed.max():
         for points in contourpy.contour_generator(z=signed).lines(0.0):
@@ -605,12 +800,16 @@ def describe(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
     # out_of_date once the world or a stroke painted on a map changed since
     # its tiles were built: the viewer brings it up to date on open.
     status = level_status(world_dir, spec, level, plan)["status"]
+    detail = finer(world_dir, rid, level)
+    levels = pyramid(finest.frame.w, finest.frame.h, extra_levels(detail))
     return {
         "region": rid, "level": level, "name": spec.get("name"), "status": status,
         "revision": revision(world_dir, rid, level),
         "frame": _frame_fields(finest.frame),
         "size_km": [round(x1 - x0, 3), round(y1 - y0, 3)],
-        **pyramid(finest.frame.w, finest.frame.h),
+        **levels,
+        "standard_max_level": pyramid(finest.frame.w, finest.frame.h)["max_level"],
+        "detail": detail_summary(world_dir, rid, level, spec, detail),
         "steps": [{"step": sf.step, "kind": sf.kind, "cell_km": round(sf.frame.cell_km, 6)}
                   for sf in steps],
         "seasons": list(cv.SEASONS),
@@ -619,6 +818,37 @@ def describe(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
         # A disc world's region: drawn as the disc, read from its hub.
         "disc": _disc_info(world_dir, rid),
     }
+
+
+def detail_summary(world_dir: str, rid: str, level: str, spec: Mapping[str, Any],
+                   detail: Optional[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
+    """What the viewer is told of the finer levels it can build and draw over
+    ``level`` (as a continent's ``detail``): each one's cells across one of
+    ``level``'s (``per_standard``), tiles built of those listed, where they
+    lie in ``level``'s finest cells (``coverage``), the disk they take and
+    the region's budget. None for Ultra, which has nothing finer."""
+    from .continent_detail import BUDGET_CHOICES_MB
+    from .region_generation import budget_bytes, finer_disk_bytes
+    later = rm.LEVEL_ORDER[rm.LEVEL_ORDER.index(level) + 1:]
+    if not later:
+        return None
+    grid = rm.world_grid(world_dir)
+    base = _plan(world_dir, rid, level)[0]["steps"][-1]
+    built = {row["level"]: row for row in (detail or {}).get("levels") or []}
+    levels = {}
+    for name in later:
+        finest = rm.plan_level(world_dir, spec, name, grid)["steps"][-1]
+        row = built.get(name)
+        levels[name] = {"per_standard": round(base.frame.cell_km / finest.frame.cell_km, 6),
+                        "cell_km": round(finest.frame.cell_km, 6),
+                        "tiles": row["tiles"] if row else 0, "tile_count": len(finest.listed)}
+    return {"status": "current" if detail else "none",
+            "revision": detail["revision"] if detail else "", "levels": levels,
+            "coverage": {name: [[round(v, 3) for v in core] for core in row["cores"]]
+                         for name, row in built.items()},
+            "disk_bytes": finer_disk_bytes(world_dir, rid),
+            "budget_bytes": budget_bytes(world_dir, rid),
+            "budget_choices_mb": list(BUDGET_CHOICES_MB)}
 
 
 def _disc_info(world_dir: str, rid: str) -> Optional[Dict[str, Any]]:

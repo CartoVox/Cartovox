@@ -277,6 +277,12 @@ def level_status(world_dir: str, spec: Mapping[str, Any], level: str,
     stored = read_json(build_path(world_dir, spec["id"], level), None)
     if not isinstance(stored, Mapping) or stored.get("status") not in ("generated", "partial"):
         return {"status": "not_generated"}
+    if stored.get("whole") is False:
+        # Built only where the author looked (Finer detail here): drawn over
+        # the level below it where it is current, and Generate builds the rest.
+        return {"status": "partial", "measured": stored.get("measured"),
+                "disk_bytes": _disk_bytes(stored.get("steps") or []),
+                "coverage": coverage(stored), "current": record_current(world_dir, stored)}
     plan = plan or rm.plan_level(world_dir, spec, level)
     described = [_frame_part(sf.describe()) for sf in plan["steps"]]
     built = [_frame_part(s) for s in stored.get("steps") or []]
@@ -291,6 +297,14 @@ def level_status(world_dir: str, spec: Mapping[str, Any], level: str,
         status = "partial"
     return {"status": status, "measured": stored.get("measured"),
             "disk_bytes": _disk_bytes(stored.get("steps") or [])}
+
+
+def coverage(stored: Mapping[str, Any]) -> Dict[str, int]:
+    """How many of the finest step's tiles a build record holds, of those
+    listed."""
+    steps = stored.get("steps") or []
+    tiles = (steps[-1].get("tiles") or []) if steps else []
+    return {"tiles": sum(1 for t in tiles if t.get("digest")), "tile_count": len(tiles)}
 
 
 def record_current(world_dir: str, stored: Mapping[str, Any]) -> bool:
@@ -903,11 +917,113 @@ def _confine_pass(world_dir: str, rid: str, level: str, sf: rm.StepFrame, tile_i
         rcf.adopt(here, tile_id, kind, path, tile.get(field))
 
 
+# ---------------------------------------------------------------------------
+# High and Ultra where the author looks
+# ---------------------------------------------------------------------------
+#
+# Finer detail here, on a region map: a finer level is built under the view
+# only, as a continent's Fine and Finest are (world/continent_detail.py),
+# within the same kind of disk budget, and drawn over the level below it
+# where it is built (world/region_views.py). Free finer detail moves the
+# level to the Trash (:func:`delete`).
+
+#: The region's own finer-detail record, beside its region.json: the disk
+#: budget the author chose.
+DETAIL_NAME = "detail.json"
+#: The levels a region builds under a window.
+FINER = rm.LEVEL_ORDER[1:]
+
+
+def detail_path(world_dir: str, rid: str) -> str:
+    return os.path.join(rm.region_dir(world_dir, rid), DETAIL_NAME)
+
+
+def budget_bytes(world_dir: str, rid: str) -> int:
+    """The disk the region's finer levels may take under windows."""
+    from .continent_detail import DEFAULT_BUDGET_BYTES
+    from .manifest import read_json
+    stored = read_json(detail_path(world_dir, rid), None)
+    value = stored.get("budget_bytes") if isinstance(stored, Mapping) else None
+    return int(value) if isinstance(value, int) and value > 0 else DEFAULT_BUDGET_BYTES
+
+
+def set_budget(world_dir: str, rid: str, budget_mb: Any) -> int:
+    """Keep the author's finer-detail budget for the region (one of
+    continent_detail.BUDGET_CHOICES_MB)."""
+    from .continent_detail import clean_budget
+    from .manifest import atomic_write_json
+    rm.read_spec(world_dir, rid)
+    budget = clean_budget(budget_mb)
+    atomic_write_json(detail_path(world_dir, rid), {"budget_bytes": budget})
+    return budget
+
+
+def finer_disk_bytes(world_dir: str, rid: str) -> int:
+    """What the region's High and Ultra levels take on disk."""
+    from .manifest import read_json
+    total = 0
+    for level in FINER:
+        stored = read_json(build_path(world_dir, rid, level), None)
+        if isinstance(stored, Mapping):
+            total += _disk_bytes(stored.get("steps") or [])
+    return total
+
+
+def plan_window(world_dir: str, rid: str, level: str, window: Sequence[float],
+                budget: Optional[int] = None, *, plan: Optional[Mapping[str, Any]] = None,
+                stored: Any = False) -> Dict[str, Any]:
+    """What a build of ``level`` under ``window`` (``[x0, x1, y0, y1]`` km on
+    the region's plane) takes: the finest step's tiles there, nearest its
+    middle first, each with the tiles of the steps above it reads, while the
+    tiles not yet built fit the region's finer-detail budget (``budget``
+    bytes; the one the author chose by default). ``steps`` are the level's
+    steps with those tiles (region_maps.under_window); ``new`` counts the
+    tiles not built yet, ``left_out`` the tiles the budget leaves out."""
+    from .manifest import read_json
+    if plan is None:
+        plan = rm.plan_level(world_dir, rm.read_spec(world_dir, rid), level)
+    if stored is False:
+        stored = read_json(build_path(world_dir, rid, level), None)
+    steps = plan["steps"]
+    budget = budget_bytes(world_dir, rid) if budget is None else int(budget)
+    have: List[set] = [set() for _ in steps]
+    if isinstance(stored, Mapping) and record_current(world_dir, {**stored,
+                                                                  "status": "generated"}):
+        for k, entry in enumerate((stored.get("steps") or [])[:len(steps)]):
+            have[k] = {t["id"] for t in entry.get("tiles") or [] if t.get("digest")}
+    room = budget - finer_disk_bytes(world_dir, rid)
+    wanted = rm.tiles_under(steps[-1], window)
+    chosen: List[str] = []
+    taken: List[set] = [set() for _ in steps]
+    left_out = 0
+    for tile_id in wanted:
+        chain = rm.under_window(steps, [tile_id])
+        new = [[t for t in sf.tiles if t["id"] not in have[k] and t["id"] not in taken[k]]
+               for k, sf in enumerate(chain)]
+        cost = sum(rm._core_cells(tiles) * rm.DISK_BYTES_PER_CELL[rm.cost_kind(sf)]
+                   for tiles, sf in zip(new, chain))
+        if cost > room:
+            left_out += 1
+            continue
+        room -= cost
+        chosen.append(tile_id)
+        for k, tiles in enumerate(new):
+            taken[k].update(t["id"] for t in tiles)
+    return {"steps": rm.under_window(steps, chosen), "wanted": len(wanted),
+            "chosen": len(chosen), "left_out": left_out,
+            "new": sum(len(ids) for ids in taken), "budget_bytes": budget}
+
+
+def _asked(asked: Mapping[str, Any]) -> Dict[str, int]:
+    return {k: int(asked[k]) for k in ("wanted", "chosen", "left_out", "new", "budget_bytes")}
+
+
 def generate(world_dir: str, rid: str, level: str, *,
              progress: Optional[Callable[[float, str], None]] = None,
              stop: Optional[Callable[[], bool]] = None, log: Optional[Callable[[str], None]] = None,
-             workers: Optional[int] = None, room: Optional[Mapping[str, int]] = None
-             ) -> Dict[str, Any]:
+             workers: Optional[int] = None, room: Optional[Mapping[str, int]] = None,
+             window: Optional[Sequence[float]] = None,
+             budget_bytes: Optional[int] = None) -> Dict[str, Any]:
     """Build (or finish building, or bring up to date) a region's detail
     ``level``. Raises :class:`RegionRefused` when the level will not fit
     this machine. Returns the build record.
@@ -922,7 +1038,13 @@ def generate(world_dir: str, rid: str, level: str, *,
     the stroke (world/region_confine.py), its yardsticks held while every
     tile built again does, so the finer tiles away from it read the ground
     they were built from and are kept
-    (docs/scientific-evidence/region-stroke-window-2026-11-10)."""
+    (docs/scientific-evidence/region-stroke-window-2026-11-10).
+
+    Under ``window`` (``[x0, x1, y0, y1]`` km on the region's plane) only
+    the finest step's tiles there are built, nearest its middle first and
+    within the region's finer-detail disk budget (:func:`plan_window`), and
+    on every step above the tiles they read; the level's other tiles are
+    kept as they were. Its record then says it is not ``whole``."""
     from . import region_surface as rsf
     from .continent_sculpt import digest as edits_digest
     from .continent_sculpt import fold_records
@@ -935,6 +1057,18 @@ def generate(world_dir: str, rid: str, level: str, *,
     spec = rm.read_spec(world_dir, rid)
     plan = rm.plan_level(world_dir, spec, level)
     steps: List[rm.StepFrame] = plan["steps"]
+    stored = read_json(build_path(world_dir, rid, level), None)
+    asked = None
+    if window is not None:
+        if isinstance(stored, Mapping) and not record_current(world_dir,
+                                                              {**stored, "status": "generated"}):
+            # Built from another world or by other rules: nothing of it is
+            # kept, or the tiles outside the window would stand stale.
+            shutil.rmtree(level_dir(world_dir, rid, level), ignore_errors=True)
+            stored = None
+        asked = plan_window(world_dir, rid, level, window, budget_bytes, plan=plan,
+                            stored=stored)
+        steps = asked["steps"]
     # Each pool of workers reads this machine's memory again as it starts,
     # unless the caller said what room there is.
     fresh_room = room is None
@@ -948,7 +1082,6 @@ def generate(world_dir: str, rid: str, level: str, *,
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     seed = region_seed(int(config.get("seed") or 0), rid)
     algorithm = tile_algorithm(world_dir)
-    stored = read_json(build_path(world_dir, rid, level), None)
     stored_steps = (stored.get("steps") or []) if isinstance(stored, Mapping) else []
     if (isinstance(stored, Mapping) and stored.get("status") == "generated"
             and (stored.get("world") or {}).get("generation_digest") == digest
@@ -957,7 +1090,7 @@ def generate(world_dir: str, rid: str, level: str, *,
             and _all_held(world_dir, rid, level, steps, stored)):
         # Built from this world and these strokes: nothing to do.
         progress(1.0, "The region map is ready")
-        return dict(stored)
+        return {**stored, "window": _asked(asked)} if asked else dict(stored)
     record: Dict[str, Any] = {
         "schema_version": rm.SCHEMA_VERSION, "algorithm": algorithm,
         "framing": rm.ALGORITHM, "surface": rsf.ALGORITHM, "region": rid, "level": level,
@@ -1004,14 +1137,20 @@ def generate(world_dir: str, rid: str, level: str, *,
         routed = sf.kind == "simulated"
         procedural = sf.kind == "procedural"
         finest = k == len(steps) - 1
-        tiles_by_id = {t["id"]: {**t, "digest": None} for t in sf.tiles}
+        tiles_by_id = {t["id"]: {**t, "digest": None} for t in sf.listed}
+        if same and asked:
+            # Under a window, the tiles it does not take stay as they were.
+            taken = {t["id"] for t in sf.tiles}
+            for tile in old.get("tiles") or []:
+                if tile.get("id") in tiles_by_id and tile["id"] not in taken:
+                    tiles_by_id[tile["id"]] = dict(tile)
         entry = {**sf.describe(), "detail": detail, "inputs": key, "scales": None,
                  "surface_detail": rsf.surface_detail(sf),
-                 "tiles": [tiles_by_id[t["id"]] for t in sf.tiles]}
+                 "tiles": [tiles_by_id[t["id"]] for t in sf.listed]}
         record["steps"].append(entry)
 
         def publish():
-            entry["tiles"] = [tiles_by_id[t["id"]] for t in sf.tiles]
+            entry["tiles"] = [tiles_by_id[t["id"]] for t in sf.listed]
             _save(world_dir, rid, level, record)
 
         if inputs is None:
@@ -1071,8 +1210,14 @@ def generate(world_dir: str, rid: str, level: str, *,
         # (continent_generation.yardstick), so an edit leaves them as they
         # were unless it moves them by a step.
         clock = time.perf_counter()
-        sample = rs.survey_sample(sf.tiles, rm.SURVEY_TILES)
         built_with = (old.get("scales") or {}) if same else {}
+        # A build under a window keeps the yardsticks the step was first
+        # built with, and so does the build that finishes a level built
+        # under windows: its tiles are all worn alike, and those built
+        # where the author looked are kept.
+        windowed = bool(asked) or (isinstance(stored, Mapping) and stored.get("whole") is False)
+        reuse = windowed and bool(built_with.get("power"))
+        sample = [] if reuse else rs.survey_sample(sf.tiles, rm.SURVEY_TILES)
         first_scales = {"relief_m": held_yardstick(cg.yardstick(inputs["relief_m"]),
                                                    built_with.get("relief_m"))
                         } if sf.step == 0 else {}
@@ -1107,20 +1252,23 @@ def generate(world_dir: str, rid: str, level: str, *,
                      f"Measuring the ground of step {sf.step + 1} of {len(steps)}")
 
         cg._run_all(unsurveyed, count, surveyed_one, stop, log, runner=runner)
-        counts = np.zeros(cg.SURVEY_BINS.size - 1, dtype=np.int64)
-        below = 0
-        reliefs = []
-        for tile in sample:
-            survey = tiles_by_id[tile["id"]]["survey"]
-            np.add.at(counts, np.asarray(survey["bins"], dtype=np.int64),
-                      np.asarray(survey["counts"], dtype=np.int64))
-            below += int(survey["below"])
-            reliefs.append({"relief_m": survey.get("relief_m")})
-        relief = first_scales["relief_m"] if sf.step == 0 else held_yardstick(
-            cg.yardstick(rs.tile_relief(reliefs)), built_with.get("relief_m"))
-        scales = {"relief_m": relief,
-                  "power": held_yardstick(cg.yardstick(cg._percentile(counts, below, 99.0)),
-                                          built_with.get("power"))}
+        if reuse:
+            scales = {"relief_m": built_with.get("relief_m"), "power": built_with["power"]}
+        else:
+            counts = np.zeros(cg.SURVEY_BINS.size - 1, dtype=np.int64)
+            below = 0
+            reliefs = []
+            for tile in sample:
+                survey = tiles_by_id[tile["id"]]["survey"]
+                np.add.at(counts, np.asarray(survey["bins"], dtype=np.int64),
+                          np.asarray(survey["counts"], dtype=np.int64))
+                below += int(survey["below"])
+                reliefs.append({"relief_m": survey.get("relief_m")})
+            relief = first_scales["relief_m"] if sf.step == 0 else held_yardstick(
+                cg.yardstick(rs.tile_relief(reliefs)), built_with.get("relief_m"))
+            scales = {"relief_m": relief,
+                      "power": held_yardstick(cg.yardstick(cg._percentile(counts, below, 99.0)),
+                                              built_with.get("power"))}
         here = step_dir(world_dir, rid, level, sf.step)
         if routed and same and scales != {name: built_with.get(name) for name in scales}:
             # A step whose every tile built again is a stroke's change kept to
@@ -1357,7 +1505,12 @@ def generate(world_dir: str, rid: str, level: str, *,
             if built or not seams_held:
                 clock = time.perf_counter()
                 built_ids = {r["id"] for r in built}
-                for tile in sf.tiles:
+                # Every tile built, under a window those it did not take too.
+                joined = [t for t in sf.listed
+                          if tiles_by_id[t["id"]].get("unjoined_digest")
+                          and os.path.isfile(unjoined_path(world_dir, rid, level, sf.step,
+                                                           t["id"]))]
+                for tile in joined:
                     if tile["id"] not in built_ids:
                         shutil.copyfile(unjoined_path(world_dir, rid, level, sf.step, tile["id"]),
                                         tile_path(world_dir, rid, level, sf.step, tile["id"]))
@@ -1367,7 +1520,7 @@ def generate(world_dir: str, rid: str, level: str, *,
                                              (sf.frame.h, sf.frame.w))
                 for tile_id, new_digest in sorted(seams.pop("rewritten").items()):
                     tiles_by_id[tile_id]["digest"] = new_digest
-                for tile in sf.tiles:
+                for tile in joined:
                     tiles_by_id[tile["id"]]["bytes"] = os.path.getsize(
                         tile_path(world_dir, rid, level, sf.step, tile["id"]))
                 entry["seams"] = {**seams, "seconds": round(time.perf_counter() - clock, 3)}
@@ -1379,9 +1532,9 @@ def generate(world_dir: str, rid: str, level: str, *,
             old_reaches = old.get("reaches") if isinstance(old, Mapping) and same else None
             unchanged = (isinstance(old_reaches, Mapping)
                          and [t.get("digest") for t in old.get("tiles") or []]
-                         == [tiles_by_id[t["id"]].get("digest") for t in sf.tiles]
+                         == [tiles_by_id[t["id"]].get("digest") for t in sf.listed]
                          and [t.get("water_digest") for t in old.get("tiles") or []]
-                         == [tiles_by_id[t["id"]].get("water_digest") for t in sf.tiles]
+                         == [tiles_by_id[t["id"]].get("water_digest") for t in sf.listed]
                          and cg.file_digest(reaches_path(world_dir, rid, level, k))
                          == old_reaches.get("digest"))
             if unchanged:
@@ -1408,12 +1561,18 @@ def generate(world_dir: str, rid: str, level: str, *,
         "worker_peak_rss_bytes": max(peaks) if peaks else None,
         "disk_bytes": _disk_bytes(record["steps"]),
         "cells": steps[-1].cells}
-    progress(0.995, "Checking the region map")
-    clock = time.perf_counter()
-    record["validation"] = validation(world_dir, rid, level)
-    record["timings"]["validation_seconds"] = round(time.perf_counter() - clock, 3)
-    for line in record["validation"]["warnings"]:
-        log(f"[region] warning: {line}")
+    record["whole"] = all(t.get("digest") for s in record["steps"] for t in s["tiles"])
+    if asked:
+        record["window"] = _asked(asked)
+    if record["whole"]:
+        # The checks read the whole level: a level built under windows is
+        # checked once it is whole.
+        progress(0.995, "Checking the region map")
+        clock = time.perf_counter()
+        record["validation"] = validation(world_dir, rid, level)
+        record["timings"]["validation_seconds"] = round(time.perf_counter() - clock, 3)
+        for line in record["validation"]["warnings"]:
+            log(f"[region] warning: {line}")
     record["status"] = "generated"
     _save(world_dir, rid, level, record)
     progress(1.0, "The region map is ready")
@@ -1438,17 +1597,22 @@ def validation(world_dir: str, rid: str, level: str, *, peoples: bool = False,
 TILES_SHARE = 0.85
 
 
-def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool] = None) -> None:
+def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool] = None,
+            window: Optional[Sequence[float]] = None) -> None:
     """The background job behind ``POST …/region-maps/{id}/generate``. A
     region world's own region (or one asked for with ``peoples``) is then
-    settled: its towns, roads and divisions (world/region_peoples.py)."""
+    settled: its towns, roads and divisions (world/region_peoples.py). Under
+    ``window`` (km on the region's plane) only the finer level's tiles there
+    are built (Finer detail here), and nothing is settled."""
     from . import region_peoples as rp
     from .jobs import GenerationCancelled
-    peoples = rp.wanted(world_dir, rid) if peoples is None else bool(peoples)
+    peoples = False if window is not None else (
+        rp.wanted(world_dir, rid) if peoples is None else bool(peoples))
     share = TILES_SHARE if peoples else 1.0
     try:
         record = generate(world_dir, rid, level, log=handle.log, stop=handle.stop_requested,
-                          progress=lambda f, label: handle.progress(f * share, label))
+                          progress=lambda f, label: handle.progress(f * share, label),
+                          window=window)
         settled = None
         if peoples:
             settled = rp.build(world_dir, rid, level, log=handle.log, progress=lambda f, label:
@@ -1474,6 +1638,14 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
         for line in checked["warnings"]:
             handle.log(f"[region] warning: {line}")
     outputs["warnings"] = warnings
+    asked = record.get("window") if window is not None else None
+    if asked:
+        outputs["window"] = asked
+        message = ("The finer detail is ready" if not asked["left_out"] else
+                   "The finer detail is ready; the disk budget left out "
+                   f"{asked['left_out']} of {asked['wanted']} tiles")
+        handle.complete(message, outputs=outputs)
+        return
     handle.complete("The region map is ready", outputs=outputs)
 
 
@@ -1520,12 +1692,15 @@ def _step_tiles(world_dir: str, rid: str, level: str, sf: rm.StepFrame) -> list:
     archive (a simulated step's water archive too) and its window."""
     from .region_surface import surface_path
     simulated = sf.kind == "simulated"
+    # Every listed tile that is built: a level built under windows holds
+    # only some (region_maps.under_window).
     return [{"id": t["id"], "path": tile_path(world_dir, rid, level, sf.step, t["id"]),
              "water": water_path(world_dir, rid, level, sf.step, t["id"]) if simulated else None,
              "surface": (surface_path(world_dir, rid, level, sf.step, t["id"])
                          if simulated else None),
              "bounds": rs.window_bounds(t, sf.factor), "core": list(t["core"])}
-            for t in sf.tiles]
+            for t in sf.listed
+            if os.path.isfile(tile_path(world_dir, rid, level, sf.step, t["id"]))]
 
 
 #: Fields read on demand at a procedural step by the lapse rate on its ground.

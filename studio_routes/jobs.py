@@ -450,13 +450,19 @@ def post_region_generate(world_id: str, world_dir: str, body: Body,
     """Build a region map at a detail level in the background
     (world/region_generation.py). A level that will not fit this machine's
     disk or memory is refused with its estimate; finished tiles are kept, so
-    a stopped build carries on where it was."""
+    a stopped build carries on where it was. With ``window`` (rows and
+    columns ``[r0, r1, c0, c1]`` of the finest frame of the level open,
+    ``from``, Standard by default) a finer level is built only there, within
+    the region's finer-detail budget (Finer detail here); ``budget_mb``
+    keeps a new budget first, and with ``build`` false nothing more is done."""
     from world.continents import ContinentsUnavailable
     from world.region_maps import LEVEL_ORDER, RegionError, region_record
     rid = str(_context(context, "_path")())
     level = str((body or {}).get("level") or "standard")
     if level not in LEVEL_ORDER:
         return JsonResponse({"error": "Choose standard, high or ultra"}, 400)
+    if (body or {}).get("window") is not None or (body or {}).get("budget_mb") is not None:
+        return _launch_region_window(world_id, world_dir, rid, level, body, context)
     try:
         record = region_record(world_dir, rid)
     except ContinentsUnavailable as exc:
@@ -470,6 +476,73 @@ def post_region_generate(world_id: str, world_dir: str, body: Body,
     peoples = (body or {}).get("peoples")
     return _launch_region_level(world_id, world_dir, rid, level, record, context,
                                 peoples=None if peoples is None else bool(peoples))
+
+
+def _launch_region_window(world_id: str, world_dir: str, rid: str, level: str, body: Body,
+                          context: Context) -> JsonResponse:
+    """Finer detail here on a region map: ``level`` built under ``window``
+    of the open level's finest frame (world/region_generation.py
+    ``plan_window``), or the region's finer-detail budget kept."""
+    from world import region_generation as rg
+    from world import region_maps as rm
+    from world.continents import ContinentsUnavailable
+    base = str(body.get("from") or "standard")
+    window = body.get("window")
+    try:
+        if body.get("budget_mb") is not None:
+            rg.set_budget(world_dir, rid, body.get("budget_mb"))
+        if body.get("build") is False or window is None:
+            return JsonResponse({"status": "saved", "region": rid,
+                                 "budget_bytes": rg.budget_bytes(world_dir, rid),
+                                 "disk_bytes": rg.finer_disk_bytes(world_dir, rid)})
+        if base not in rm.LEVEL_ORDER or rm.LEVEL_ORDER.index(level) \
+                <= rm.LEVEL_ORDER.index(base):
+            return JsonResponse({"error": "Finer detail is a level finer than the one open"},
+                                400)
+        if not (isinstance(window, (list, tuple)) and len(window) == 4
+                and all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                        for v in window)
+                and window[0] < window[1] and window[2] < window[3]):
+            return JsonResponse({"error": "A window is [r0, r1, c0, c1] of the open level's "
+                                          "frame"}, 400)
+        spec = rm.read_spec(world_dir, rid)
+        grid = rm.world_grid(world_dir)
+        finest = rm.plan_level(world_dir, spec, base, grid)["steps"][-1]
+        window_km = rm.cells_to_km(finest, [float(v) for v in window])
+        asked = rg.plan_window(world_dir, rid, level, window_km)
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+    except (rm.RegionError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    out = {"world_id": world_id, "region": rid, "level": level,
+           "window": {k: v for k, v in asked.items() if k != "steps"}}
+    if not asked["wanted"]:
+        return JsonResponse({**out, "status": "nothing_here",
+                             "error": "No tile of this region lies here to add finer detail to"},
+                            409)
+    if not asked["chosen"]:
+        return JsonResponse({**out, "status": "over_budget",
+                             "error": "The finer detail has reached its disk budget"}, 409)
+    if not asked["new"]:
+        return JsonResponse({**out, "status": "ready"})
+    estimate = rm.estimate(asked["steps"], rm.machine_room(world_dir))
+    if not estimate["fits"]:
+        return JsonResponse({**out, "error": estimate["refusal"]["message"], "refused": True,
+                             "estimate": estimate}, 409)
+    manifest = load_manifest(world_dir) or {}
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=manifest.get("seed"),
+        preset=str(manifest.get("preset") or "balanced"),
+        first_line=f"[   0.0s] adding {level} detail to region map {rid} of {world_id}",
+        first_step="Reading the world for the finer detail…",
+        runner=lambda handle: rg.run_job(handle, world_dir, rid, level, window=window_km),
+        kind="region_map", cancellable=True,
+        # Writes only under regions/, and its build record says how far it got.
+        world_dir=None,
+        memory_estimate_bytes=int(estimate["peak_bytes"]),
+        started_response={**out, "estimate": estimate}))
 
 
 def _launch_region_level(world_id: str, world_dir: str, rid: str, level: str,

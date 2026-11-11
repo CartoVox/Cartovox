@@ -200,14 +200,13 @@
   /* The finer level a view of Standard cells [top, bottom, left, right]
      asks for: Fine where none is built under its middle, Finest where Fine
      is and Finest is not, none where Finest is. `coverage` is the
-     describe's, each level's built tiles in Standard cells. */
-  function nextDetailLevel(coverage, box) {
+     describe's, each level's built tiles in Standard cells. A region map's
+     finer levels are High and Ultra over the level open (`levels`). */
+  function nextDetailLevel(coverage, box, levels = ['fine', 'finest']) {
     const middle = [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2];
     const holds = level => (coverage?.[level] || []).some(([r0, r1, c0, c1]) =>
       middle[0] >= r0 && middle[0] < r1 && middle[1] >= c0 && middle[1] < c1);
-    if (!holds('fine')) return 'fine';
-    if (!holds('finest')) return 'finest';
-    return null;
+    return levels.find(level => !holds(level)) || null;
   }
 
   /* Which continent view a catalogue view stands for (and the projection a
@@ -935,10 +934,11 @@
        it comes, and its names, places and lines stay where they are (they
        do not depend on the detail). Anything more changed: reload. */
     async function refreshDetail() {
-      if (!open || open.region) return false;
+      if (!open) return false;
       const current = open;
-      const { ok, body } = await getJson(
-        `/api/worlds/${encodeURIComponent(current.worldId)}/continent-map?number=${current.number}`);
+      const { ok, body } = await getJson(current.region
+        ? `/api/worlds/${encodeURIComponent(current.worldId)}/region-view?${subjectQuery(current)}`
+        : `/api/worlds/${encodeURIComponent(current.worldId)}/continent-map?number=${current.number}`);
       if (!ok || open !== current) return false;
       if (body.revision !== current.info.revision) return reload();
       const before = current.info.detail?.revision;
@@ -995,8 +995,9 @@
       const seasonal = current?.seasonal;
       el('continent-season-field').hidden = !seasonal;
       el('continent-detail').hidden = current?.detail !== 'world';
-      // Finer detail is a continent's: a region's levels are built whole.
-      el('continent-finer').hidden = Boolean(open.region) || !open.info.detail;
+      // A continent's Fine and Finest; a region's High and Ultra over the
+      // level open (none over Ultra).
+      el('continent-finer').hidden = !open.info.detail;
       // A disc is drawn on its own plane only: its globe's projections
       // would show the globe.
       el('continent-projection-select').closest('label').hidden = Boolean(open.info.disc);
@@ -1444,7 +1445,7 @@
        it is built: their addresses name its revision. */
     function detailQuery() {
       const info = open.info;
-      return !open.region && info.detail?.status === 'current'
+      return info.detail?.status === 'current'
         ? `&detail=${encodeURIComponent(info.detail.revision)}` : '';
     }
 
@@ -1694,8 +1695,15 @@
        view, the finer level is built there too (one request at a time, each
        place asked for once, within the disk budget). A continent with none
        builds nothing until asked: the job takes minutes and the machine. */
+    /* The finer levels the open map builds, coarsest first. */
+    function detailLevels(current = open) {
+      return current?.region ? Object.keys(current.info.detail?.levels || {}) : ['fine', 'finest'];
+    }
+
     function scheduleDetail() {
       win.clearTimeout(detailTimer);
+      // A region's High and Ultra are built only when asked for: each is a
+      // chain of steps from the world, minutes of the machine.
       if (!open || open.region || open.projection !== 'laea' || !open.info.detail) return;
       if (open.info.detail.status !== 'current') return;
       detailTimer = win.setTimeout(() => {
@@ -1704,11 +1712,12 @@
         if (!(open.camera.scale >= DETAIL_CELL_PX) || info.detail.status !== 'current') return;
         if (Number(info.detail.disk_bytes) >= Number(info.detail.budget_bytes)) return;
         const box = viewBox();
-        const level = nextDetailLevel(info.detail.coverage, box);
-        // Finest is asked for only once its cells would show.
-        if (!level || (level === 'finest' && open.camera.scale
-            < DETAIL_CELL_PX * (info.detail.levels?.fine?.per_standard || 2))) return;
-        const key = `${open.worldId}|${open.number}|${level}|${box.map(v => Math.round(v / 64)).join(',')}`;
+        const levels = detailLevels();
+        const level = nextDetailLevel(info.detail.coverage, box, levels);
+        // The finer of them is asked for only once its cells would show.
+        if (!level || (level !== levels[0] && open.camera.scale
+            < DETAIL_CELL_PX * (info.detail.levels?.[levels[0]]?.per_standard || 2))) return;
+        const key = `${open.worldId}|${open.region || open.number}|${level}|${box.map(v => Math.round(v / 64)).join(',')}`;
         if (detailAsked.has(key)) return;
         detailAsked.add(key);
         addDetail(level, box, true);
@@ -1718,14 +1727,20 @@
     /* Build `level` (fine or finest; the next one the view asks for when
        none) under the view's Standard cells `box` (the screen's when none). */
     async function addDetail(level = null, box = null, auto = false) {
-      if (!open || open.region || detailJob) return;
+      if (!open || detailJob || !open.info.detail) return;
       const current = open;
+      const levels = detailLevels(current);
       box = box || viewBox();
-      level = level || nextDetailLevel(current.info.detail?.coverage, box) || 'finest';
-      const { ok, body } = await getJson(
-        `/api/worlds/${encodeURIComponent(current.worldId)}/continents/${current.number}/detail`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ level, window: box.map(v => Math.round(v * 100) / 100) }) });
+      level = level || nextDetailLevel(current.info.detail?.coverage, box, levels) || levels[levels.length - 1];
+      const window = box.map(v => Math.round(v * 100) / 100);
+      // A region's finer level is built through its own job, under the
+      // view of the level open (world/region_generation.py plan_window).
+      const world = `/api/worlds/${encodeURIComponent(current.worldId)}`;
+      const { ok, body } = await getJson(current.region
+        ? `${world}/region-maps/${encodeURIComponent(current.region)}/generate`
+        : `${world}/continents/${current.number}/detail`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(current.region ? { level, window, from: current.level } : { level, window }) });
       if (open !== current) return;
       if (!ok) {
         // Asked for by a zoom, only the budget is worth a word.
@@ -1740,15 +1755,15 @@
         if (!auto) note(t('Finer detail is already built here'));
         return;
       }
-      detailJob = { worldId: current.worldId, number: current.number };
+      detailJob = { worldId: current.worldId, number: current.number, region: current.region };
       stage?.setAttribute('data-finer', 'building');
       // The tile nearest the middle is finished first: take each tile in
       // as it is (continent_detail._build_level).
       const watch = win.setInterval(() => {
         if (open === current && detailJob) refreshDetail();
       }, DETAIL_WATCH_MS);
-      note(level === 'finest' ? t('Finest detail is coming for this place…')
-        : t('Fine detail is coming for this place…'));
+      note({ finest: t('Finest detail is coming for this place…'), high: t('High detail is coming for this place…'),
+        ultra: t('Ultra detail is coming for this place…') }[level] || t('Fine detail is coming for this place…'));
       const done = async (message) => {
         win.clearInterval(watch);
         detailJob = null;
@@ -1758,7 +1773,7 @@
         await refreshDetail();
       };
       bridge().pollGenerationLogs?.(current.worldId, {
-        kind: 'continent_detail',
+        kind: current.region ? 'region_map' : 'continent_detail',
         onComplete: () => done(t('Finer detail is ready')),
         onFailure: () => done(t('The finer detail could not be built.')),
         onCancel: () => done(t('Stopped; the finished tiles are kept')),
@@ -2940,7 +2955,7 @@
       /* The open disc's own record, or null when no disc is open. */
       disc: () => (open?.info.disc || null),
       focused: () => open?.focus?.id || null,
-      showPanel, hidePanel, openLargeMap, openPlates, closePlates, reload,
+      showPanel, hidePanel, openLargeMap, openPlates, closePlates, reload, refreshDetail,
       sculpt: () => sculpt(),
       living: () => livingLayer?.state() || null,
       legendView, refreshChoices,

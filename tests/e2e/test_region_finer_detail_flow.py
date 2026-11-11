@@ -1,0 +1,124 @@
+"""High detail on a region map, where the author looks (world/region_generation.py
+plan_window).
+
+On a Sketch world, a 50-mile region built at Standard opens in the map
+viewer. Zoomed in, Finer detail here builds High under the view only, as a
+job; Standard then draws it there (its tiles asked for with the finer
+revision, the map one level deeper), the card says High is partly built,
+and Free finer detail moves it to the Trash and Standard is as it was. With
+the Planet open the map's bar keeps its fields and buttons whole.
+"""
+import shutil
+
+import pytest
+
+from tests.e2e.test_continent_map_flow import WORLD_ID, WORLD_NAME, _build_world, _nothing_clipped
+
+pytestmark = pytest.mark.e2e
+
+
+def _describe(page, region):
+    return page.evaluate(
+        "async ([id, r]) => (await (await fetch(`/api/worlds/${id}/region-view?region=${r}&level=standard`)).json())",
+        [WORLD_ID, region])
+
+
+def _settled(page):
+    page.wait_for_function(
+        """() => {
+          const stage = document.getElementById('continent-stage');
+          return stage && !stage.hidden && stage.getAttribute('aria-busy') === 'false';
+        }""", timeout=120_000)
+
+
+def _region(world_dir):
+    """A 50-mile region at the middle of the world's smallest continent, built
+    at Standard."""
+    from world import continents as cn
+    from world import region_generation as rg
+    from world import region_maps as rm
+    rows = cn.analyse(str(world_dir))["continents"]
+    smallest = min(rows, key=lambda c: c["frames"]["standard"].frame.w
+                   * c["frames"]["standard"].frame.h)
+    frame = smallest["frames"]["standard"].frame
+    extent = {"kind": "centre", "lat": frame.lat0, "lon": frame.lon0, "width": 50,
+              "height": 50, "unit": "mi"}
+    rid = rm.create_region(str(world_dir), extent, "Finer test")["id"]
+    rg.generate(str(world_dir), rid, "standard")
+    return rid
+
+
+@pytest.mark.viewports('desktop', reason='a real finer build is the point; one viewport is enough')
+def test_high_detail_is_built_where_the_author_looks_on_a_region_and_freed(atlas_page):
+    world_dir = _build_world()
+    rid = _region(world_dir)
+    try:
+        _journey(atlas_page, world_dir, rid)
+    finally:
+        shutil.rmtree(world_dir / "regions" / rid, ignore_errors=True)
+
+
+def _journey(atlas_page, world_dir, rid):
+    page = atlas_page.page
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    atlas_page.wait_for_map_ready()
+    assert page.evaluate("r => AtlasContinentMaps.instance.openRegion(r, 'standard')", rid)
+    _settled(page)
+    before = _describe(page, rid)
+    assert before["detail"]["status"] == "none"
+    assert before["max_level"] == before["standard_max_level"]
+
+    # The bar offers it, and with the Planet open keeps every control whole.
+    finer = page.locator("#continent-finer")
+    assert finer.is_visible()
+    assert page.locator("#world-planet").is_visible()
+    _nothing_clipped(page, "#continent-bar")
+    rows = page.evaluate("""() => new Set([...document.getElementById('continent-bar').children]
+      .filter(node => node.offsetParent).map(node => Math.round(node.getBoundingClientRect().top / 8))).size""")
+    assert rows <= 3
+
+    # Zoomed in on the middle, Finer detail here builds High under the view.
+    page.evaluate("() => AtlasContinentMaps.instance.flyTo(0.5, 0.5, 6)")
+    _settled(page)
+    finer.click()
+    page.wait_for_function(
+        "() => document.getElementById('continent-stage').dataset.finer === 'building'",
+        timeout=60_000)
+    page.wait_for_function(
+        "() => document.getElementById('continent-stage').dataset.finer === 'idle'",
+        timeout=900_000)
+    assert "ready" in page.locator("#continent-note").inner_text()
+    after = _describe(page, rid)
+    assert after["detail"]["status"] == "current"
+    assert after["detail"]["coverage"]["high"]
+    assert after["max_level"] > after["standard_max_level"]
+    high = after["detail"]["levels"]["high"]
+    assert 0 < high["tiles"] < high["tile_count"]
+
+    # Standard draws it: its tiles are asked for with the finer revision.
+    page.evaluate("() => AtlasContinentMaps.instance.zoomBy(2)")
+    _settled(page)
+    asked = page.evaluate("""revision => performance.getEntriesByType('resource')
+      .some(entry => entry.name.includes('region-tile') && entry.name.includes(`detail=${revision}`))""",
+                          after["detail"]["revision"])
+    assert asked
+
+    # The card says High is partly built and frees it.
+    page.keyboard.press("Escape")
+    atlas_page.open_world_tool("#btn-continents")
+    row = page.locator(f'#region-maps-body [data-region-map="{rid}"] .region-level-row[data-level="high"]')
+    row.wait_for(state="visible", timeout=120_000)
+    assert "Partly built" in row.inner_text()
+    assert page.locator(f'#region-maps-body [data-region-budget="{rid}"]').is_visible()
+    _nothing_clipped(page, "#region-maps-body")
+    row.locator('[data-region-action="free"]').click()
+    page.wait_for_function(
+        "() => document.getElementById('region-maps-status').textContent.includes('Trash')",
+        timeout=60_000)
+    freed = _describe(page, rid)
+    assert freed["detail"]["status"] == "none"
+    assert freed["max_level"] == freed["standard_max_level"]
+    assert not (world_dir / "regions" / rid / "high").exists()
+    assert (world_dir / "regions" / rid / "standard").is_dir()

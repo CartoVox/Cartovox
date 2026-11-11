@@ -381,7 +381,9 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
     from .continent_tiles import TileWindow, world_crop_for
     grid = inputs["grid"]
     frame = cf.frame
-    listed = [tile["id"] for tile in cf.tiles]
+    # Which tile owns a cell is the whole listing's, whichever tiles a
+    # region's build under a window takes (region_maps.under_window).
+    listed = [tile["id"] for tile in getattr(cf, "listed", cf.tiles)]
     if path_for is None:
         def path_for(tile_id):
             return tile_path(world_dir, number, tile_id)

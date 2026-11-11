@@ -40,12 +40,13 @@ for the same extent twice finds the same region.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
 import os
 import shutil
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import numpy as np
 
@@ -534,7 +535,11 @@ class StepFrame:
         self.factor = int(step["factor"])
         self.units = int(step["units"])
         self.frame = frame
+        #: The tiles a build takes: every tile listed, or under a window
+        #: only those it needs (:func:`under_window`).
         self.tiles = tiles
+        #: Every tile that touches the region: what the step is framed by.
+        self.listed = tiles
         self.grid_tiles = grid_tiles
         self.reach_km = float(reach_km)
         self.x_units = int(x_units)
@@ -545,18 +550,24 @@ class StepFrame:
 
     @property
     def cells(self) -> int:
-        return int(sum((t["core"][1] - t["core"][0]) * (t["core"][3] - t["core"][2])
-                       for t in self.tiles))
+        return _core_cells(self.tiles)
 
     def describe(self) -> Dict[str, Any]:
+        """The step as framed: the same whichever of its tiles a build
+        takes, so a build under a window keeps what the others built."""
         f = self.frame
         return {"step": self.step, "kind": self.kind, "factor": self.factor,
                 "cell_km": round(f.cell_km, 9), "width": f.w, "height": f.h,
                 "x_min_km": round(f.x_min_km, 6), "y_max_km": round(f.y_max_km, 6),
                 "x_units": self.x_units, "y_units": self.y_units, "units": self.units,
                 "tile_grid": list(self.grid_tiles), "tile_cells": list(self.tile_cells),
-                "tile_count": len(self.tiles),
-                "cells": self.cells}
+                "tile_count": len(self.listed),
+                "cells": _core_cells(self.listed)}
+
+
+def _core_cells(tiles: Sequence[Mapping[str, Any]]) -> int:
+    return int(sum((t["core"][1] - t["core"][0]) * (t["core"][3] - t["core"][2])
+                   for t in tiles))
 
 
 def tile_sides(frame, tile_cells: int, factor: int) -> tuple:
@@ -821,13 +832,86 @@ def world_cell_km(grid) -> float:
     return math.pi * float(grid.radius_km) / grid.h
 
 
-def plan_level(world_dir: str, spec: Mapping[str, Any], level: str, grid=None) -> Dict[str, Any]:
-    """A level of a region framed: its chain of steps and their frames."""
+def plan_level(world_dir: str, spec: Mapping[str, Any], level: str, grid=None,
+               window: Optional[Sequence[float]] = None) -> Dict[str, Any]:
+    """A level of a region framed: its chain of steps and their frames.
+    Under ``window`` (``[x0, x1, y0, y1]`` km on the region's plane) each
+    step takes only the tiles the finest step's tiles there need
+    (:func:`under_window`)."""
     grid = world_grid(world_dir) if grid is None else grid
     shape = shape_of(world_dir, spec["extent"], grid)
     chain = level_chain(world_cell_km(grid), shape.side_km, level)
-    return {"level": level, "shape": shape, "chain": chain, "steps": frame_steps(shape, chain),
-            "grid": grid}
+    steps = frame_steps(shape, chain)
+    if window is not None:
+        steps = under_window(steps, tiles_under(steps[-1], window))
+    return {"level": level, "shape": shape, "chain": chain, "steps": steps, "grid": grid}
+
+
+# ---------------------------------------------------------------------------
+# A level built only where the author looks
+# ---------------------------------------------------------------------------
+
+def cells_to_km(sf: StepFrame, window: Sequence[float]) -> tuple:
+    """Rows and columns ``[r0, r1, c0, c1]`` of a step's frame as
+    ``(x0, x1, y0, y1)`` km on the plane."""
+    f = sf.frame
+    r0, r1, c0, c1 = (float(v) for v in window)
+    return (f.x_min_km + c0 * f.cell_km, f.x_min_km + c1 * f.cell_km,
+            f.y_max_km - r1 * f.cell_km, f.y_max_km - r0 * f.cell_km)
+
+
+def tiles_under(sf: StepFrame, window_km: Sequence[float]) -> List[str]:
+    """The listed tiles of ``sf`` whose cores meet ``window_km``
+    (``[x0, x1, y0, y1]`` on the plane), nearest its middle first."""
+    f = sf.frame
+    x0, x1, y0, y1 = (float(v) for v in window_km)
+    c0, c1 = (x0 - f.x_min_km) / f.cell_km, (x1 - f.x_min_km) / f.cell_km
+    r0, r1 = (f.y_max_km - y1) / f.cell_km, (f.y_max_km - y0) / f.cell_km
+    middle = (0.5 * (r0 + r1), 0.5 * (c0 + c1))
+    found = []
+    for tile in sf.listed:
+        t0, t1, s0, s1 = tile["core"]
+        if t0 < r1 and t1 > r0 and s0 < c1 and s1 > c0:
+            distance = math.hypot(0.5 * (t0 + t1) - middle[0], 0.5 * (s0 + s1) - middle[1])
+            found.append((distance, tile["id"]))
+    return [tile_id for _distance, tile_id in sorted(found)]
+
+
+def parents_needed(sf: StepFrame, above: StepFrame, tile_ids: Iterable[str]) -> List[str]:
+    """The tiles of the step above that the tiles ``tile_ids`` of ``sf``
+    read, as their tasks find them (region_generation._nested_tasks): those
+    whose windows meet their windows' parent blocks and the ring of the
+    step above's water round them."""
+    from .region_steps import WATER_MARGIN_BLOCKS, window_bounds
+    by_id = {tile["id"]: tile for tile in sf.listed}
+    f = sf.factor
+    ring = WATER_MARGIN_BLOCKS
+    off_r = (above.y_units - sf.y_units) // above.units
+    off_c = (sf.x_units - above.x_units) // above.units
+    need = set()
+    for tile_id in tile_ids:
+        b = window_bounds(by_id[tile_id], f)
+        box = (off_r + b[0] // f - ring, off_r + b[1] // f + ring,
+               off_c + b[2] // f - ring, off_c + b[3] // f + ring)
+        for parent in above.listed:
+            p = window_bounds(parent, above.factor)
+            if p[0] < box[1] and p[1] > box[0] and p[2] < box[3] and p[3] > box[2]:
+                need.add(parent["id"])
+    return [tile["id"] for tile in above.listed if tile["id"] in need]
+
+
+def under_window(steps: Sequence[StepFrame], finest_ids: Iterable[str]) -> List[StepFrame]:
+    """The steps with only the tiles a build of the finest step's tiles
+    ``finest_ids`` needs: those, and step by step up the tiles each reads.
+    Every step keeps its whole listing (``listed``)."""
+    out = [copy.copy(sf) for sf in steps]
+    ids = set(finest_ids)
+    for k in range(len(out) - 1, -1, -1):
+        sf = out[k]
+        sf.tiles = [tile for tile in sf.listed if tile["id"] in ids]
+        if k:
+            ids = set(parents_needed(sf, out[k - 1], ids))
+    return out
 
 
 def build_spec(world_dir: str, extent: Any, name: Optional[str] = None,
@@ -875,6 +959,16 @@ def read_spec(world_dir: str, rid: str) -> Dict[str, Any]:
     return dict(spec)
 
 
+def _finer_detail(world_dir: str, spec: Mapping[str, Any]) -> Dict[str, Any]:
+    """What the region's High and Ultra built where the author looked take,
+    and the disk budget they may use (world/region_generation.py)."""
+    from .continent_detail import BUDGET_CHOICES_MB
+    from .region_generation import budget_bytes, finer_disk_bytes
+    return {"disk_bytes": finer_disk_bytes(world_dir, spec["id"]),
+            "budget_bytes": budget_bytes(world_dir, spec["id"]),
+            "budget_choices_mb": list(BUDGET_CHOICES_MB)}
+
+
 def _levels(world_dir: str, spec: Mapping[str, Any], room) -> Dict[str, Any]:
     from .region_generation import level_status
     grid = world_grid(world_dir)
@@ -908,7 +1002,8 @@ def create_region(world_dir: str, extent: Any, name: Optional[str] = None, *,
         atomic_write_json(path, spec)
     room = machine_room(world_dir) if room is None else room
     return {**spec, "created": created and not dry_run, "saved": not dry_run,
-            "estimate_basis": ESTIMATE_BASIS, "levels": _levels(world_dir, spec, room)}
+            "estimate_basis": ESTIMATE_BASIS, "levels": _levels(world_dir, spec, room),
+            "finer_detail": _finer_detail(world_dir, spec)}
 
 
 def region_record(world_dir: str, rid: str, room: Optional[Mapping[str, int]] = None
@@ -916,7 +1011,8 @@ def region_record(world_dir: str, rid: str, room: Optional[Mapping[str, int]] = 
     """A region's record, every level's steps, estimate and status."""
     spec = read_spec(world_dir, rid)
     room = machine_room(world_dir) if room is None else room
-    return {**spec, "estimate_basis": ESTIMATE_BASIS, "levels": _levels(world_dir, spec, room)}
+    return {**spec, "estimate_basis": ESTIMATE_BASIS, "levels": _levels(world_dir, spec, room),
+            "finer_detail": _finer_detail(world_dir, spec)}
 
 
 def list_regions(world_dir: str) -> Dict[str, Any]:

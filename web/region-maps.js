@@ -8,7 +8,10 @@
    builds a level through the region map job (followed in the build dock; a
    level that will not fit this machine is refused with its estimate), Open
    shows it in the continent viewer (continent-maps.js openRegion), and
-   Delete moves it to the regions' Trash.
+   Delete moves it to the regions' Trash. High and Ultra can also be built
+   only where the author looks (the viewer's Finer detail here on a coarser
+   level): such a level reads Partly built, Finish generating builds the
+   rest, and the card's budget caps what they take, as a continent's.
 
    Loads with the World workspace, not at Library start. */
 (function attachAtlasRegionMaps(root, factory) {
@@ -79,16 +82,25 @@
         cell: cellText(finest.cell_km), detail, refused: estimate.fits === false,
         open: status === 'generated' || status === 'out_of_date',
         generate: status !== 'generated' && status !== 'building',
+        // Built where the author looked (Finer detail here): the rest is
+        // built whole from here.
+        finish: status === 'partial',
         // A finer level built goes alone, as a continent's finer detail does;
         // Standard stays.
         free: level !== 'standard' && status !== 'not_generated' && status !== 'building',
       };
     });
+    // The disk High and Ultra built where the author looked may use.
+    const finer = row?.finer_detail || null;
+    const budget = finer && levels.some(level => level.status !== 'not_generated') ? {
+      chosen: Math.round(Number(finer.budget_bytes) / 1024 ** 2),
+      choices: (finer.budget_choices_mb || []).map(Number),
+    } : null;
     return {
       id: String(row?.id || ''),
       name: row?.name || t('Region {number}', { number: index + 1 }),
       size: t('{width} × {height} km', { width: grouped(side[1] - side[0]), height: grouped(side[3] - side[2]) }),
-      levels,
+      levels, budget,
     };
   }
 
@@ -147,9 +159,11 @@
               <strong>${escapeHtml(level.name)}</strong>
               <span>${escapeHtml(`${level.statusLabel} · ${level.cell} · ${level.detail}`)}</span>
               ${level.open ? `<button type="button" class="btn btn-primary btn-sm" data-region-action="open" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(t('Open'))}</button>` : ''}
-              ${level.generate && !level.refused ? `<button type="button" class="btn btn-ghost btn-sm" data-region-action="generate" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(level.status === 'not_generated' ? t('Generate') : t('Update'))}</button>` : ''}
+              ${level.generate && !level.refused ? `<button type="button" class="btn btn-ghost btn-sm" data-region-action="generate" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(level.status === 'not_generated' ? t('Generate') : level.finish ? t('Finish generating') : t('Update'))}</button>` : ''}
               ${level.free ? `<button type="button" class="btn btn-ghost btn-sm" data-region-action="free" data-region="${escapeHtml(card.id)}" data-level="${level.level}" title="${escapeHtml(t('Free the disk this finer level takes; Standard stays'))}">${escapeHtml(t('Free finer detail'))}</button>` : ''}
             </div>`).join('')}
+            ${card.budget ? `<label class="continent-field continent-card-budget"><span>${escapeHtml(t('Finer detail may use'))}</span>
+              <select data-region-budget="${escapeHtml(card.id)}">${card.budget.choices.map(mb => `<option value="${mb}"${mb === card.budget.chosen ? ' selected' : ''}>${escapeHtml(bytesText(mb * 1024 ** 2))}</option>`).join('')}</select></label>` : ''}
             <div class="continent-card-actions"><button type="button" class="btn btn-ghost btn-sm" data-region-action="delete" data-region="${escapeHtml(card.id)}">${escapeHtml(t('Delete'))}</button></div>
           </li>`;
         }).join('')}</ul>` : ''}
@@ -215,7 +229,27 @@
         worldUrl(`region-maps/${encodeURIComponent(region)}?level=${encodeURIComponent(level)}`),
         { method: 'DELETE' });
       say(ok ? t('That finer detail is in the Trash') : (data.error || t('The finer detail could not be freed.')));
+      // A coarser level open in the viewer stops drawing it.
+      if (ok && current?.region === region && current.level !== level) viewer_.refreshDetail?.();
       load();
+    }
+
+    /* The disk a region's High and Ultra built where the author looked may
+       use (as a continent's finer detail). */
+    async function setBudget(region, megabytes) {
+      const { ok, body: data } = await request(worldUrl(`region-maps/${encodeURIComponent(region)}/generate`), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ level: 'high', budget_mb: megabytes, build: false }),
+      });
+      say(ok ? t('Finer detail may now use {size}', { size: bytesText(megabytes * 1024 ** 2) })
+        : (data.error || t('The disk budget could not be kept.')));
+      load();
+    }
+
+    function onChange(event) {
+      const control = event.target.closest?.('[data-region-budget]');
+      if (!control || !body()?.contains(control)) return;
+      setBudget(control.dataset.regionBudget, Number(control.value));
     }
 
     // -- where on the World map ----------------------------------------------
@@ -324,6 +358,7 @@
       if (!panel || !body()) return;
       initialized = true;
       body().addEventListener('click', onClick);
+      body().addEventListener('change', onChange);
       render();
       // The drawer opening (continent-maps.js) reads the list afresh.
       let shown = !panel.classList.contains('hidden');

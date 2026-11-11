@@ -480,6 +480,109 @@ def test_tiles_are_the_same_bytes_on_two_workers_and_a_stopped_build_carries_on(
             for s in pooled["steps"]] == digests
 
 
+def test_high_is_built_where_the_author_looks_and_drawn_over_standard(tmp_path, small_levels,
+                                                                     monkeypatch):
+    from studio_routes.jobs import dispatch_job_route
+    from world import region_views as rv
+    from world.jobs import JobRegistry, MemoryGate
+    from world.manifest import read_json
+    world = _world(tmp_path)
+    monkeypatch.setattr(rm, "machine_room", lambda _world_dir=None: _room())
+    rid = rm.create_region(str(world), EXTENT, room=_room())["id"]
+    spec = rm.read_spec(str(world), rid)
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    standard = rm.plan_level(str(world), spec, "standard")["steps"][-1]
+    h, w = standard.frame.h, standard.frame.w
+
+    def window(r, c):
+        return rm.cells_to_km(standard, [h * r, h * (r + 0.1), w * c, w * (c + 0.1)])
+
+    # Under a window, High's finest tiles there and on every step above the
+    # tiles they read; nothing else.
+    asked = rg.plan_window(str(world), rid, "high", window(0.4, 0.4))
+    assert asked["chosen"] == asked["wanted"] > 0 and not asked["left_out"]
+    steps = asked["steps"]
+    assert len(steps[-1].tiles) == asked["chosen"] < len(steps[-1].listed)
+    record = rg.generate(str(world), rid, "high", workers=1, room=_room(),
+                         window=window(0.4, 0.4))
+    assert record["status"] == "generated" and record["whole"] is False
+    status = rg.level_status(str(world), spec, "high")
+    assert status["status"] == "partial" and status["current"]
+    assert status["coverage"]["tiles"] == asked["chosen"]
+    for sf in steps:
+        taken = {t["id"] for t in sf.tiles}
+        on_disk = {t["id"] for t in sf.listed
+                   if os.path.isfile(rg.tile_path(str(world), rid, "high", sf.step, t["id"]))}
+        assert on_disk == taken, f"step {sf.step}"
+
+    def as_built():
+        # Each finest tile as it was built, before its rivers were joined
+        # across its seams with its neighbours'.
+        stored = read_json(rg.build_path(str(world), rid, "high"), None)
+        return {t["id"]: t.get("unjoined_digest") for t in stored["steps"][-1]["tiles"]}
+
+    first = {t["id"]: as_built()[t["id"]] for t in steps[-1].tiles}
+
+    # Standard draws High where it is built, once zoomed past its own cells,
+    # on its own key.
+    view = rv.describe(str(world), rid, "standard")
+    assert view["max_level"] == view["standard_max_level"] + 1
+    assert view["detail"]["status"] == "current"
+    assert view["detail"]["levels"]["high"]["per_standard"] == 2.0
+    core = view["detail"]["coverage"]["high"][0]
+    scale = rv.pyramid(w, h, 1)["base_pixels_per_cell"] * 2 ** view["max_level"]
+    x = int((core[2] + core[3]) / 2 * scale // rv.TILE_SIZE)
+    y = int((core[0] + core[1]) / 2 * scale // rv.TILE_SIZE)
+    over = rv.render_tile(str(world), rid, "standard", "relief", view["max_level"], x, y)
+    with monkeypatch.context() as patch:
+        patch.setattr(rv, "finer", lambda *_args: None)
+        rv._TILES.clear()
+        plain = rv.render_tile(str(world), rid, "standard", "relief", view["max_level"] - 1,
+                               x // 2, y // 2)
+    assert over != plain
+
+    # Another place, through the job: the first place's tiles stay as built.
+    registry = JobRegistry("regions-window-test", gate=MemoryGate())
+    route = f"/api/worlds/world_r1/region-maps/{rid}/generate"
+
+    def post(body):
+        return dispatch_job_route(route, body=body, worlds_root=str(tmp_path),
+                                  context={"launch": registry.launch})
+
+    box = [h * 0.6, h * 0.7, w * 0.6, w * 0.7]
+    assert post({"level": "high", "window": [5, 1, 0, 1]}).status == 400
+    assert post({"level": "standard", "window": box}).status == 400
+    started = post({"level": "high", "window": box})
+    assert started.status == 200 and started.body["window"]["new"] > 0
+    deadline = time.time() + 300
+    while registry.jobs["world_r1"]["status"] in ("running", "queued"):
+        assert time.time() < deadline
+        time.sleep(0.2)
+    job = registry.jobs["world_r1"]
+    assert job["status"] == "completed", job.get("error")
+    assert job["outputs"]["window"]["chosen"] > 0
+    assert post({"level": "high", "window": box}).body["status"] == "ready"
+    assert first == {t: as_built()[t] for t in first}
+
+    # The budget leaves out what does not fit.
+    tight = rg.plan_window(str(world), rid, "high", window(0.1, 0.1), budget=1)
+    assert tight["chosen"] == 0 and tight["left_out"] == tight["wanted"] > 0
+    from world.continent_detail import BUDGET_CHOICES_MB
+    chosen = BUDGET_CHOICES_MB[0]
+    kept = post({"level": "high", "budget_mb": chosen, "build": False})
+    assert kept.body["budget_bytes"] == chosen * 1024 ** 2
+
+    # Generate finishes the level whole and keeps what was built.
+    whole = rg.generate(str(world), rid, "high", workers=1, room=_room())
+    assert whole["whole"] is True
+    assert rg.level_status(str(world), spec, "high")["status"] == "generated"
+    assert whole["measured"]["by_step"][-1]["kept"] >= len(first)
+
+    # Free finer detail: Standard stops drawing it.
+    rg.delete(str(world), rid, "high")
+    assert rv.describe(str(world), rid, "standard")["detail"]["status"] == "none"
+
+
 def test_a_region_picture_is_each_pixels_mean_of_its_cells(tmp_path, small_levels,
                                                            monkeypatch):
     """The Library card's picture was the first map tile, a point sampled a
