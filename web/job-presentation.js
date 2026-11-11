@@ -29,6 +29,9 @@
     large_map_export: ['Exporting a large map', 'Large map ready', 'Large map export failed', 'Large map export stopped'],
   });
   const ATLAS = ['Rendering the atlas', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
+  /* A disc world's map is its disc (world/region_generation.run_job sets the
+     job's subject): the author never sees a region or the globe under it. */
+  const DISC_MAP = ['Building the disc map', 'Disc map ready', 'Disc map failed', 'Disc map stopped'];
   /* Jobs that build a world. Queued, they have not begun simulating, so the
      title says they are waiting to build rather than naming a phase. */
   const BUILDS = new Set(['generation', 'resimulate', 'world_recovery', 'version_update', 'resolution_upgrade']);
@@ -63,7 +66,9 @@
     const atlas = ATLAS_KINDS.has(job.kind);
     const sheets = atlas || ['city_plans', 'render_studio', 'continent_map', 'continent_detail']
       .includes(job.kind);
-    const labels = atlas ? ATLAS : OPERATIONS[job.kind] || OPERATIONS.generation;
+    const labels = atlas ? ATLAS
+      : job.kind === 'region_map' && job.subject === 'disc' ? DISC_MAP
+        : OPERATIONS[job.kind] || OPERATIONS.generation;
     const deferred = Number(job.outputs?.atlas_render?.deferred?.length
       ?? job.atlas_deferred_count ?? 0);
     const status = job.status || 'running';

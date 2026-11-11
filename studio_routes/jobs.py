@@ -562,12 +562,14 @@ def _launch_region_level(world_id: str, world_dir: str, rid: str, level: str,
         return JsonResponse({"error": estimate["refusal"]["message"], "refused": True,
                              "region": rid, "level": level, "estimate": estimate}, 409)
     manifest = load_manifest(world_dir) or {}
+    from world.disc_worlds import disc_of
     from world.region_generation import run_job
+    subject = "disc" if disc_of(world_dir) is not None else "region"
     return _launch(context, JobLaunch(
         world_id=world_id, seed=manifest.get("seed"),
         preset=str(manifest.get("preset") or "balanced"),
-        first_line=f"[   0.0s] building region map {rid} of {world_id} at {level}",
-        first_step="Reading the world for the region map…",
+        first_line=f"[   0.0s] building {subject} map {rid} of {world_id} at {level}",
+        first_step=f"Reading the world for the {subject} map…",
         runner=lambda handle: run_job(handle, world_dir, rid, level, peoples=settle),
         kind="region_map", cancellable=True,
         # No checkpoint in the world's folder: a region map writes only

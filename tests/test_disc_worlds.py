@@ -667,3 +667,27 @@ def test_a_globe_has_no_disc_map(tmp_path):
     (tmp_path / "world.json").write_text('{"id": "w1", "name": "Globe"}')
     dw._CACHE.clear()
     assert dw.disc_map(str(tmp_path), ("land",)) is None
+
+
+def test_a_disc_is_told_of_as_a_disc_not_its_hidden_globe():
+    """The build dock said "Region map ready" for a disc, and the Climate
+    Lab spoke of its hidden globe's grid and "global mean"."""
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+    from world.climate_lab import _frame_resolution_note
+    note = _frame_resolution_note((90, 180), (180, 360), disc=True)
+    assert "disc" in note and "360" not in note and "global" not in note
+    assert "360 × 180" in _frame_resolution_note((90, 180), (180, 360))
+    if shutil.which("node") is None:
+        return
+    module = (Path(__file__).resolve().parents[1] / "web" / "job-presentation.js").as_posix()
+    script = (f"const p = require({json.dumps(module)});\n"
+              "process.stdout.write(JSON.stringify([\n"
+              "  p.describe({kind: 'region_map', status: 'completed', subject: 'disc'}).title,\n"
+              "  p.describe({kind: 'region_map', status: 'running', subject: 'disc'}).title,\n"
+              "  p.describe({kind: 'region_map', status: 'completed'}).title]));")
+    titles = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True,
+                                       check=True).stdout)
+    assert titles == ["Disc map ready", "Building the disc map", "Region map ready"]

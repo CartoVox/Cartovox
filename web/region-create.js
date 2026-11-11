@@ -685,6 +685,7 @@
           }
           show('candidates');
           building = { worldId: body.world_id, currentId: body.world_id };
+          holdWhileBuilding(true);
           const cancel = el('btn-region-host-cancel');
           if (cancel) cancel.disabled = false;
           el('region-host-progress').hidden = false;
@@ -696,6 +697,7 @@
           const ended = await follow(body.world_id, 'generation', 'region-host-bar', 'region-host-step',
             { dock: false });
           building = null;
+          holdWhileBuilding(false);
           el('region-host-progress').hidden = true;
           if (ended.status === 'cancelled') {
             // The unfinished planet is deleted on the server; the brief is
@@ -715,11 +717,21 @@
         await search(values);
       } finally {
         busy = false;
+        holdWhileBuilding(false);
         el('btn-region-find')?.removeAttribute('aria-busy');
         const line = el('region-describe-status');
         if (line && line.dataset.tone !== 'error' && line.textContent !== t('The planet was cancelled.')) {
           status('region-describe-status', '');
         }
+      }
+    }
+
+    /* While the planet (a disc's globe) is built, Back and Another disc wait
+       for it: the build's own Cancel is the way out of it. */
+    function holdWhileBuilding(held) {
+      for (const id of ['btn-region-back-to-describe', 'btn-disc-another']) {
+        const button = el(id);
+        if (button) button.disabled = Boolean(held);
       }
     }
 

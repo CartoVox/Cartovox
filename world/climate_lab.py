@@ -711,14 +711,21 @@ def _seasonal_rain_rates(world_dir: str, data, season_names):
             np.asarray(data["precip_annual"], dtype=float), annual)
 
 
-def _frame_resolution_note(shape, native_shape) -> str:
-    """Describe the actual saved grids, including legacy and irregular layouts."""
+def _frame_resolution_note(shape, native_shape, disc: bool = False) -> str:
+    """Describe the actual saved grids, including legacy and irregular layouts.
+
+    A disc world is told of its disc: the hidden globe it is simulated on,
+    and that globe's grid, are never shown to its author."""
     height, width = (int(value) for value in shape)
     native_h, native_w = native_shape
     relation = ("half the simulation resolution each way" if
                 (height * 2, width * 2) == tuple(native_shape) else
                 "the simulation resolution" if tuple(shape) == tuple(native_shape)
                 else "a separate saved resolution")
+    if disc:
+        return (f"Seasonal frames use {relation}. The mean over the disc is weighted by "
+                "area. Four seasonal samples do not describe individual months or add "
+                "finer climate detail.")
     return (f"Seasonal frames use {relation}: {width} × {height} cells; "
             f"the simulation grid is {native_w} × {native_h}. "
             "The global mean is area-weighted. Four seasonal samples do not "
@@ -866,7 +873,7 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
         "frames": frames,
         "disc": disc is not None,
         "at_point": point_series or None,
-        "resolution_note": (_frame_resolution_note(frames[0]["shape"], native_shape)
+        "resolution_note": (_frame_resolution_note(frames[0]["shape"], native_shape, disc is not None)
                             + (" These legacy frames use a cropped extent; re-simulate for full coverage."
                                if legacy_extent else "")),
         "evidence": {
@@ -1171,7 +1178,9 @@ def _comparison_maps(first: np.ndarray, second: np.ndarray,
                   "colours": ["#%02x%02x%02x" % colour for colour in absolute_colours]},
         "difference_scale": {"min": -maximum_change, "max": maximum_change,
                              "colours": ["#%02x%02x%02x" % colour for colour in difference_colours]},
-        "note": "Current and scenario are solved on the same fixed terrain and share one colour scale. Difference is scenario minus current: blue decreases, red increases, pale means no change. Dark lines mark the same coastline. North is up; the full globe runs from 180°W to 180°E.",
+        "note": ("Current and scenario are solved on the same fixed terrain and share one colour scale. Difference is scenario minus current: blue decreases, red increases, pale means no change. Dark lines mark the same coastline. "
+                 + ("The whole disc is shown, its hub at the centre." if within is not None
+                    else "North is up; the full globe runs from 180°W to 180°E.")),
     }
 
 

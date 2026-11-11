@@ -175,7 +175,7 @@
           <figure class="climate-comparison-difference"><figcaption>Difference · scenario − current</figcaption>
             <img src="${escapeHtml(maps.difference_png)}" width="${maps.width}" height="${maps.height}" alt="${escapeHtml(`${label}: scenario minus current, full globe`)}">
             ${legend(maps.difference_scale, true)}</figure>
-          <p class="side-note">${escapeHtml(maps.note || '')} Comparison grid: ${maps.width} × ${maps.height}; current is recalculated at this resolution.</p>
+          <p class="side-note">${escapeHtml(maps.note || '')}${worldDisc() ? '' : ` Comparison grid: ${maps.width} × ${maps.height}; current is recalculated at this resolution.`}</p>
         </details>`;
       }
 

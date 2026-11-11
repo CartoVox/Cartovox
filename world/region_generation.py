@@ -1605,13 +1605,26 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
     ``window`` (km on the region's plane) only the finer level's tiles there
     are built (Finer detail here), and nothing is settled."""
     from . import region_peoples as rp
+    from .disc_worlds import disc_of
     from .jobs import GenerationCancelled
     peoples = False if window is not None else (
         rp.wanted(world_dir, rid) if peoples is None else bool(peoples))
     share = TILES_SHARE if peoples else 1.0
+    # A disc world's map is its disc: the build dock says so
+    # (web/job-presentation.js reads the job's subject), not "region map".
+    disc = disc_of(world_dir) is not None
+    if disc:
+        with handle.lock:
+            job = handle.job()
+            if job is not None:
+                job["subject"] = "disc"
+
+    def said(label):
+        return "The disc map is ready" if disc and label == "The region map is ready" else label
+
     try:
         record = generate(world_dir, rid, level, log=handle.log, stop=handle.stop_requested,
-                          progress=lambda f, label: handle.progress(f * share, label),
+                          progress=lambda f, label: handle.progress(f * share, said(label)),
                           window=window)
         settled = None
         if peoples:
@@ -1622,7 +1635,7 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
                          "[region] stopped; the finished tiles are kept")
         return
     except Exception as exc:
-        handle.fail(exc, f"The region map failed: {exc}")
+        handle.fail(exc, f"The {'disc' if disc else 'region'} map failed: {exc}")
         return
     outputs = {"region": rid, "level": level, "status": record["status"],
                "steps": len(record["steps"]), "measured": record.get("measured")}
@@ -1646,7 +1659,7 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
                    f"{asked['left_out']} of {asked['wanted']} tiles")
         handle.complete(message, outputs=outputs)
         return
-    handle.complete("The region map is ready", outputs=outputs)
+    handle.complete(said("The region map is ready"), outputs=outputs)
 
 
 # ---------------------------------------------------------------------------
