@@ -80,7 +80,9 @@ def test_registries_are_unique_governed_and_match_examples():
     # 6 before the editor could show the plates a run would seed.
     # A terminal checkpoint can now continue without restarting its solver.
     # Deep Time reading its eras back (an era, and an era's view) makes 12.
-    assert len(history) == len(set(history)) == 12
+    # The printed history booklet (eb5c52500) makes 13.
+    assert len(history) == len(set(history)) == 13
+    assert ("GET", "/api/geologic-history/{history_id}/booklet") in history
     assert ("GET", "/api/geologic-history/{history_id}/era/{index}") in history
     assert ("POST", "/api/geologic-history/{history_id}/continue") in history
     inventory = {(row["method"], row["pattern"]) for row in route_inventory()}
