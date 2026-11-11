@@ -140,6 +140,8 @@ This note grows as the work lands.
 - A build that stops because of an internal fault now says it failed and
   shows why in its log, instead of sitting at its last percentage; the next
   build no longer waits behind it.
+- On a region's finest detail, big rivers now run in valleys instead of
+  trenching straight through hills.
 
 ## Editing a built world
 
@@ -502,6 +504,12 @@ This note grows as the work lands.
 - The spaced capitals of region, realm and continent names on continent and
   region maps are evenly spaced: a narrow I no longer stands in a wide gap,
   and a broad M or W no longer crowds the letters beside it.
+- Tributaries no longer run beside the river they join, and several rivers
+  meeting at one spot now join one after another down the larger river.
+- The Stream order, River regimes and Upstream catchment maps draw smooth
+  coasts at 2x and 4x.
+- A region's High and Ultra detail fades into Standard where its built tiles
+  end, with no line in the shading.
 
 ## Writing, lore and history
 

@@ -75,7 +75,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 150
+GENERATOR_EPOCH = 152
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -492,6 +492,10 @@ GENERATOR_CHANGES = (
      "Generated lore rounds its approximate figures and names five market goods, counting the rest."),
     (150, "Delta V16",
      "Moved islands carry their dry ground below sea level with them, and can be picked up there."),
+    (151, "Delta V16",
+     "Region and continent finer steps carve valleys along carried rivers, so fewer trenches cut through ridges."),
+    (152, "Delta V16",
+     "Drawn river courses: tributaries beside their trunk join where they meet it; three-way confluences are staggered."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -507,6 +511,7 @@ GROUND_KEEPING_EPOCHS = frozenset({
     134,  # town sites inside their cells
     140, 141, 142, 143, 144, 145, 147, 148,  # continent and region water and coasts
     146, 149,  # division names, lore figures
+    151,  # region and continent finer-step valleys
 })
 
 
