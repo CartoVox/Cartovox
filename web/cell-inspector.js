@@ -563,7 +563,7 @@
               : `# Canon decision — ${target.subject}\n\n${authorText.trim()}\n\n`
                 + target.provenance_markdown;
           // One note, so it is filed again on whatever another window saved.
-          const saved = await Helpers.updateLoreOverrides({ fetch: fetchRequest }, worldId, overrides => {
+          const saved = await Helpers.updateLoreOverrides({ fetch: fetchRequest, label: `the canon note on ${target.subject}` }, worldId, overrides => {
             overrides.notes = { ...(overrides.notes || {}), [target.canon_slug]: note };
             return overrides;
           });

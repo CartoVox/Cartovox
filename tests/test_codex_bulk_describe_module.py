@@ -438,3 +438,77 @@ def test_the_panel_is_wired_where_the_markdown_pipeline_cannot_reach():
       config.navigated('descriptions');config.navigated('realms');return calls;
     """)
     assert calls == ['mount', 'render', 'reset']
+
+
+def _run_async(script):
+    """Drive the sheet's controller with a stub page, timers and server."""
+    source = textwrap.dedent(f"""
+        const sheet = require({json.dumps((WEB / 'codex-bulk-describe.js').as_posix())});
+        const lore = {json.dumps(LORE)};
+        const timers = [];
+        const sent = [];
+        let release = null;
+        const fetch = async (url, options = {{}}) => {{
+          if (options.method === 'PATCH') {{
+            const body = JSON.parse(options.body);
+            sent.push({{ url, overrides: body.overrides }});
+            if (release === null) await new Promise(done => {{ release = done; }});
+            return {{ ok: true, status: 200, json: async () => ({{ overrides: body.overrides, revision: 'r2' }}) }};
+          }}
+          if (url.includes('lore_overrides')) {{
+            return {{ ok: true, status: 200, json: async () => ({{ overrides: {{}}, revision: 'r1' }}) }};
+          }}
+          return {{ ok: true, status: 200, json: async () => ({{ entries: [] }}) }};
+        }};
+        const handlers = {{}};
+        const host = {{ innerHTML: '', addEventListener: (type, fn) => {{ handlers[type] = fn; }},
+                       querySelector: () => null, querySelectorAll: () => [], contains: () => false }};
+        const state = {{ activeWorldId: 'w1', activeWorldData: {{ lore }} }};
+        const controller = sheet.create({{ document: {{ activeElement: null }}, state, fetch,
+          host: () => host, setTimeout: fn => {{ timers.push(fn); return timers.length; }},
+          clearTimeout: () => {{}}, refreshWorldData: async () => {{}} }});
+        controller.init();
+        const type = (key, value) => handlers.input({{ target: {{ closest: selector =>
+          selector === '[data-describe-field]' ? {{ dataset: {{ describeField: key }}, value,
+            closest: () => null }} : null }} }});
+        const settle = () => new Promise(done => setImmediate(done));
+        (async () => {{ {script} }})().then(out => process.stdout.write(JSON.stringify(out)),
+          error => {{ console.error(error); process.exit(1); }});
+    """)
+    process = subprocess.run([NODE, "-e", source], capture_output=True,
+                             text=True, timeout=60)
+    if process.returncode:
+        raise AssertionError(process.stderr.strip() or "node failed")
+    return json.loads(process.stdout)
+
+
+def test_words_typed_while_a_save_is_on_its_way_are_kept_and_saved_next():
+    out = _run_async("""
+        type('realms|realm_1|motto', 'Salt');
+        const scheduled = timers.length;
+        timers.at(-1)();
+        await settle();
+        // The save is waiting on the server; the author goes on typing.
+        type('realms|realm_1|motto', 'Salt and iron');
+        release();
+        for (let i = 0; i < 5; i += 1) await settle();
+        return { scheduled, first: sent[0].overrides.realms.realm_1.motto,
+                 pending: controller.pendingCount(), again: timers.length > scheduled };
+    """)
+    assert out["scheduled"] == 1
+    assert out["first"] == "Salt"
+    assert out["pending"] == 1
+    assert out["again"] is True
+
+
+def test_edits_left_in_another_world_are_saved_into_that_world():
+    out = _run_async("""
+        release = () => {};
+        type('realms|realm_1|motto', 'Salt');
+        state.activeWorldId = 'w2';
+        controller.render();
+        for (let i = 0; i < 5; i += 1) await settle();
+        return { urls: sent.map(row => row.url), pending: controller.pendingCount() };
+    """)
+    assert out["urls"] == ["/api/worlds/w1/lore_overrides"]
+    assert out["pending"] == 0

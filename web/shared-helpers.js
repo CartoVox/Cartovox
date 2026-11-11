@@ -337,7 +337,16 @@
     };
     const first = await apply(cloneJson(held.overrides || {}));
     if (first == null) return null;
-    return saveLoreOverrides(transport, worldId, held.revision, first, apply, held.overrides || {});
+    const result = await saveLoreOverrides(transport, worldId, held.revision, first, apply, held.overrides || {});
+    // Saves made outside the Lore editor (a description, a note filed from a
+    // page, a reading kept from the map) are told to it, so its Undo can take
+    // them back like its own (lore-editor.js).
+    const page = typeof globalThis !== 'undefined' ? globalThis.document : null;
+    if (result && page?.dispatchEvent && typeof globalThis.CustomEvent === 'function') {
+      page.dispatchEvent(new globalThis.CustomEvent('cartovox:lore-saved', { detail: {
+        worldId, label: transport.label || '', overrides: result.overrides, replaced: result.replaced } }));
+    }
+    return result;
   }
 
   /* Hold a saved answer as the copy the editors work on, with the revision

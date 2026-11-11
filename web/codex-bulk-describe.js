@@ -30,6 +30,8 @@
     /* Cards carry a paragraph each, so far fewer fit before the browser
        spends longer laying the page out than the author spends reading it. */
     const CARD_LIMIT = 40;
+    /* How long the author may pause before what they typed is saved. */
+    const AUTOSAVE_MS = 1500;
     /* Separates bucket, entity and field in one DOM-safe key. Lore ids are
        `realm_1`-shaped and names are words, so neither contains it. */
     const KEY_SEP = '|';
@@ -141,6 +143,13 @@
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     const Words = Helpers.PROVENANCE;
+    /* Counted and composed lines in the interface language, English when
+       it is not loaded (the module's own tests). */
+    function say(key, values = {}) {
+      const language = globalThis.AtlasInterfaceLanguage;
+      if (language?.t) return language.t(key, values);
+      return key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    }
     const STATUS_LABELS = Object.freeze({
       unset: 'blank', generated: Words.suggested,
       generated_suggestion: Words.suggested, measured: Words.measured,
@@ -414,6 +423,14 @@
       let back = null;
       let focusField = '';
       let busy = false;
+      /* The world the pending edits were typed into: they are saved there
+         even if the author has opened another world since. */
+      let editsWorld = null;
+      let failure = '';
+      let savedOnce = false;
+      let autosaveTimer = null;
+      const setTimer = context.setTimeout || ((callback, delay) => globalThis.setTimeout(callback, delay));
+      const clearTimer = context.clearTimeout || (handle => { if (handle) globalThis.clearTimeout(handle); });
       let initialized = false;
       let subtitles = new Map();
       let subtitlesWorld = null;
@@ -519,6 +536,7 @@
       function render() {
         const target = host();
         if (!target) return;
+        flushOtherWorld();
         // Cheap after the first world: it returns at once once this world's
         // subtitles are in hand, and re-fetches when the author opens another.
         loadSubtitles();
@@ -569,15 +587,12 @@
                 <input type="checkbox" data-describe-blanks${blanksOnly ? ' checked' : ''}>
                 <span data-i18n="Only what is blank">Only what is blank</span>
               </label>
-              <span class="bulk-describe-count" role="status" aria-live="polite">${
-                changed ? `${changed} field${changed === 1 ? '' : 's'} changed`
-                        : 'No changes yet'}</span>
+              <span class="bulk-describe-count" role="status" aria-live="polite"
+                    data-save-state="${escapeHtml(saveState())}">${escapeHtml(saveLine())}</span>
               <button type="button" class="btn btn-ghost btn-sm" data-describe-revert
-                      ${changed ? '' : 'disabled'} data-i18n="Undo all">Undo all</button>
+                      ${changed && !busy ? '' : 'disabled'} data-i18n="Undo all">Undo all</button>
               <button type="button" class="btn btn-primary btn-sm" data-describe-apply
-                      ${changed && !busy ? '' : 'disabled'}>${
-                busy ? 'Applying…'
-                     : (changed ? `Apply ${changed} change${changed === 1 ? '' : 's'}` : 'Apply changes')}</button>
+                      ${changed && !busy ? '' : 'disabled'}>${escapeHtml(saveButton())}</button>
             </div>
             <div class="bulk-describe-cards">${
               shown.slice(0, CARD_LIMIT).map(cardHtml).join('')}</div>
@@ -601,15 +616,49 @@
         const revert = target?.querySelector?.('[data-describe-revert]');
         const changed = edits.size;
         if (count) {
-          count.textContent = changed
-            ? `${changed} field${changed === 1 ? '' : 's'} changed` : 'No changes yet';
+          count.textContent = saveLine();
+          count.dataset.saveState = saveState();
         }
         if (apply) {
           apply.disabled = !changed || busy;
-          apply.textContent = busy ? 'Applying…'
-            : (changed ? `Apply ${changed} change${changed === 1 ? '' : 's'}` : 'Apply changes');
+          apply.textContent = saveButton();
         }
-        if (revert) revert.disabled = !changed;
+        if (revert) revert.disabled = !changed || busy;
+      }
+
+      /* Where the author's words are: being saved, saved, waiting a moment
+         to be saved, or refused (and still in the boxes). */
+      function saveState() {
+        if (busy) return 'saving';
+        if (failure) return 'failed';
+        if (edits.size) return 'pending';
+        return savedOnce ? 'saved' : 'idle';
+      }
+
+      function saveLine() {
+        const count = edits.size;
+        const state = saveState();
+        if (state === 'saving') return say('Saving…');
+        if (state === 'failed') return say('Not saved: {message}', { message: failure });
+        if (state === 'pending') {
+          return say(count === 1 ? '{count} change not saved yet' : '{count} changes not saved yet', { count });
+        }
+        return say(state === 'saved' ? 'All changes saved' : 'Changes save as you type');
+      }
+
+      function saveButton() {
+        const count = edits.size;
+        if (busy) return say('Saving…');
+        if (!count) return say('Saved');
+        return say(count === 1 ? 'Save {count} change now' : 'Save {count} changes now', { count });
+      }
+
+      /* Words are saved a moment after the author stops typing, so nothing
+         is lost to a closed window or a forgotten button. */
+      function scheduleSave() {
+        clearTimer(autosaveTimer);
+        autosaveTimer = edits.size ? setTimer(() => { autosaveTimer = null; apply({ quiet: true }); },
+                                              AUTOSAVE_MS) : null;
       }
 
       /* The value the card was rendered from, found again without a repaint. */
@@ -627,11 +676,15 @@
         if (box) {
           const id = box.dataset.describeField;
           const value = String(box.value ?? '');
+          flushOtherWorld();
+          if (!edits.size) editsWorld = state.activeWorldId;
           if (isEdit(currentValue(id), value)) edits.set(id, value);
           else edits.delete(id);
+          failure = '';
           const row = box.closest('[data-describe-row]');
           row?.classList?.toggle('is-changed', edits.has(id));
           syncBar();
+          scheduleSave();
           return;
         }
         const search = event.target?.closest?.('[data-describe-search]');
@@ -658,34 +711,93 @@
          about would erase every rename and note beside it -- read first,
          merge, then write; and merge again onto what another window saved,
          if it saved first. */
-      async function apply() {
-        if (busy || !edits.size || !state.activeWorldId) return false;
+      /* What is saved is what the boxes held when the save began. Words
+         typed while it is on its way stay pending and are saved next, rather
+         than being cleared with the edits the save carried. `quiet` is the
+         autosave: it says so in the bar, not in a notice. */
+      function saveLabel(sent) {
+        const count = sent.size;
+        const names = [...new Set([...sent.keys()].map(key => entryName(parseKey(key))))];
+        return count === 1 ? `the description of ${names[0]}`
+          : `${count} descriptions${names.length === 1 ? ` of ${names[0]}` : ''}`;
+      }
+
+      /* Edits typed into a world the author has since left are saved into
+         that world, and never shown in or merged with the one now open. */
+      function flushOtherWorld() {
+        if (!edits.size || !editsWorld || editsWorld === state.activeWorldId) return;
+        const world = editsWorld;
+        const sent = new Map(edits);
+        clearTimer(autosaveTimer);
+        autosaveTimer = null;
+        edits.clear();
+        editsWorld = null;
+        Helpers.updateLoreOverrides({ fetch: request, label: saveLabel(sent) }, world,
+          held => merge(held, plan(sent))).catch(error => {
+          announce('failed', 'Descriptions in the world you left were not saved', error.message, '');
+        });
+      }
+
+      async function apply({ quiet = false } = {}) {
+        flushOtherWorld();
         const worldId = state.activeWorldId;
-        const count = edits.size;
-        const changes = plan(edits);
+        if (busy || !edits.size || !worldId) return false;
+        clearTimer(autosaveTimer);
+        autosaveTimer = null;
+        const sent = new Map(edits);
+        const count = sent.size;
+        const changes = plan(sent);
+        const label = saveLabel(sent);
         busy = true;
+        failure = '';
         syncBar();
         try {
-          const result = await Helpers.updateLoreOverrides({ fetch: request }, worldId,
+          await Helpers.updateLoreOverrides({ fetch: request, label }, worldId,
             held => merge(held, changes));
-          if (Helpers.adoptLoreOverrides(state, worldId, result)) edits.clear();
-          await context.refreshWorldData?.();
-          announce('completed',
-                   `${count} description${count === 1 ? '' : 's'} applied`,
-                   'They survive regeneration.');
+          for (const [key, value] of sent) {
+            if (edits.get(key) === value) edits.delete(key);
+          }
+          if (!edits.size) editsWorld = null;
+          savedOnce = true;
+          if (state.activeWorldId === worldId) await context.refreshWorldData?.();
+          if (!quiet) {
+            announce('completed',
+                     say(count === 1 ? '{count} description saved' : '{count} descriptions saved', { count }),
+                     say('They survive regeneration.'));
+          }
         } catch (error) {
+          failure = error.message || 'the save was refused';
           announce('failed', 'Those descriptions were not saved', error.message,
                    'Nothing was changed; what you wrote is still in the boxes.');
         } finally {
           busy = false;
-          render();
+          // The author may have gone on to another page; this one only
+          // redraws itself where it is still the page shown.
+          if (showing()) Helpers.keepTyping(doc, render);
+          if (edits.size && !failure) scheduleSave();
         }
         return true;
       }
 
+      function showing() {
+        return Boolean(host()?.querySelector?.('[data-bulk-describe]'));
+      }
+
+      /* An entry's name for the Undo label, from the key it was typed under. */
+      function entryName(parsed) {
+        if (!parsed) return 'an entry';
+        const rows = rowsFor(lore(), parsed.bucket, parsed.bucket === 'settlements' ? settlements() : []);
+        const entry = rows.find(row => entityKey(row) === parsed.id);
+        return String(entry?.name || parsed.id);
+      }
+
       function revert() {
-        if (!edits.size) return;
+        if (!edits.size || busy) return;
+        clearTimer(autosaveTimer);
+        autosaveTimer = null;
         edits.clear();
+        editsWorld = null;
+        failure = '';
         render();
       }
 
@@ -747,6 +859,10 @@
         listen(target, 'input', onInput);
         listen(target, 'change', onChange);
         listen(target, 'click', onClick);
+        // Leaving a box saves what it holds without waiting for the pause.
+        listen(target, 'focusout', event => {
+          if (event.target?.closest?.('[data-describe-field]') && edits.size) apply({ quiet: true });
+        });
         return controller;
       }
 
@@ -754,6 +870,8 @@
         for (const entry of listeners.splice(0)) {
           entry.target.removeEventListener?.(entry.type, entry.handler);
         }
+        clearTimer(autosaveTimer);
+        autosaveTimer = null;
         edits.clear();
         initialized = false;
       }
@@ -769,6 +887,6 @@
     return { create, entities, rowsFor, tally, blanks, plan, merge, isEdit, valueAt,
              statusAt, entityKey, fieldKey, parseKey, kindLabel,
              settlementRows, settlementOrder, describedCount,
-             CARD_LIMIT, FIELDS, KINDS, GENERATED_KINDS, KIND_LABELS,
+             CARD_LIMIT, AUTOSAVE_MS, FIELDS, KINDS, GENERATED_KINDS, KIND_LABELS,
              SETTLEMENT_RANK, STATUS_LABELS };
   }));

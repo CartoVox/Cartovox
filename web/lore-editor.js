@@ -89,6 +89,13 @@
       const { from, to } = event?.detail || {};
       if (from && to && history.world === from) history.world = to;
     });
+    /* A canon save made outside this editor (Describe everything, a note
+       filed from a page) is a step its Undo takes back too. */
+    listen(document, 'cartovox:lore-saved', event => {
+      const { worldId, label, overrides, replaced } = event?.detail || {};
+      if (!overrides || worldId !== state.activeWorldId) return;
+      remember(label || 'the last canon edit', overrides, replaced);
+    });
 
 function emptyOverrides() {
   return { renames: {}, realms: {}, cultures: {}, religions: {},
