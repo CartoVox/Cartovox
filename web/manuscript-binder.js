@@ -14,8 +14,8 @@
 
   const { wordCount, formatWords, STATUS_LABELS, bookParts, partLine } = Text;
   // The interface's words where a catalogue is loaded: a Part divider's
-  // "Part II" reads in the app's language.
-  const say = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+  // "Part II", the binder's dialogs and notices read in the app's language.
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   /* A chapter's comments still open: written, and not resolved. */
@@ -53,8 +53,8 @@
     async function newBook() {
       if (!view.worldId) return null;
       const title = await requestTextInput({
-        title: 'New book', description: 'Title',
-        confirmLabel: 'Create book',
+        title: t('New book'), description: t('Title'),
+        confirmLabel: t('Create book'),
       });
       if (!title) return null;
       if (!await flush()) return null;
@@ -73,8 +73,8 @@
       const book = currentBook();
       if (!book) return null;
       const title = await requestTextInput({
-        title: 'Rename book', initial: book.title, confirmLabel: 'Rename',
-        description: 'Title',
+        title: t('Rename book'), initial: book.title, confirmLabel: t('Rename'),
+        description: t('Title'),
       });
       if (!title || title === book.title) return null;
       if (!await flush()) return null;
@@ -97,10 +97,11 @@
       const book = currentBook();
       if (!book) return null;
       const confirmed = await requestConfirmation({
-        eyebrow: 'Move to trash',
-        title: `Move “${book.title}” to the manuscript trash?`,
-        description: `${book.chapters.length} chapter${book.chapters.length === 1 ? ' goes' : 's go'} with it.`,
-        confirmLabel: 'Move to trash',
+        eyebrow: t('Move to trash'),
+        title: t('Move “{title}” to the manuscript trash?', { title: book.title }),
+        description: book.chapters.length === 1 ? t('1 chapter goes with it.')
+          : t('{count} chapters go with it.', { count: book.chapters.length }),
+        confirmLabel: t('Move to trash'),
       });
       if (!confirmed) return null;
       if (!await flush()) return null;
@@ -142,8 +143,8 @@
       const book = currentBook();
       if (!book) return null;
       const title = await requestTextInput({
-        title: 'New chapter', description: 'Title',
-        confirmLabel: 'Create chapter',
+        title: t('New chapter'), description: t('Title'),
+        confirmLabel: t('Create chapter'),
       });
       if (!title) return null;
       if (!await flush()) return null;
@@ -208,26 +209,26 @@
       const count = Number(plan.chapter_count) || chapters.length;
       const words = Number(plan.word_count) || 0;
       const shown = chapters.slice(0, 8).map(
-        row => `  ${row.title} · ${Number(row.words).toLocaleString()} words`);
-      if (count > shown.length) shown.push(`  … and ${count - shown.length} more`);
+        row => `  ${row.title} · ${t('{count} words', { count: Number(row.words).toLocaleString() })}`);
+      if (count > shown.length) shown.push(`  ${t('… and {count} more', { count: count - shown.length })}`);
       const destination = intoBook
-        ? `It is added to “${intoBook.title}”, after the chapter you have open.`
-        : `They go into a new book of their own.`;
+        ? t('It is added to “{title}”, after the chapter you have open.', { title: intoBook.title })
+        : t('They go into a new book of their own.');
       // A whole book that came back in one piece is the one case worth
       // saying out loud: the chapters are still in there, the file just does
       // not mark them in any way this can read.
       const unsplit = mode === 'book' && count === 1
-        ? '\n\nNo chapter breaks found. Headings or “Chapter 3” lines would split it.'
+        ? '\n\n' + t('No chapter breaks found. Headings or “Chapter 3” lines would split it.')
         : '';
       const warnings = Array.isArray(plan.warnings) ? '\n\n' + plan.warnings.join('\n') : '';
       return requestConfirmation({
-        eyebrow: mode === 'book' ? 'Import book' : 'Import writing',
+        eyebrow: mode === 'book' ? t('Import book') : t('Import writing'),
         title: count === 1
-          ? `One chapter from ${file.name}`
-          : `${count} chapters from ${file.name}`,
-        description: `${shown.join('\n')}\n\n${words.toLocaleString()} words in all. `
-          + `${destination} The original is kept.${unsplit}${warnings}`,
-        confirmLabel: count === 1 ? 'Add chapter' : `Import ${count} chapters`,
+          ? t('One chapter from {file}', { file: file.name })
+          : t('{count} chapters from {file}', { count, file: file.name }),
+        description: `${shown.join('\n')}\n\n${t('{count} words in all.', { count: words.toLocaleString() })} `
+          + `${destination} ${t('The original is kept.')}${unsplit}${warnings}`,
+        confirmLabel: count === 1 ? t('Add chapter') : t('Import {count} chapters', { count }),
       });
     }
 
@@ -242,7 +243,7 @@
       const buttons = [el(ids.importWriting), el(ids.importBook), el(ids.importScrivener)];
       const input = el(ids.importFile);
       for (const button of buttons) { if (button) button.disabled = true; }
-      setImportStatus(`Importing ${file.name}…`);
+      setImportStatus(t('Importing {file}…', { file: file.name }));
       try {
         if (!await flush()) return null;
         // A Scrivener project picked as a folder travels as its binder and
@@ -264,9 +265,9 @@
           }),
         });
 
-        setImportStatus(`Reading ${file.name}…`);
+        setImportStatus(t('Reading {file}…', { file: file.name }));
         const looked = await send({ preview: true });
-        if (!looked.ok) throw new Error(looked.body?.error || 'Writing import failed.');
+        if (!looked.ok) throw new Error(looked.body?.error || t('Writing import failed.'));
         const plan = looked.body?.preview || {};
         // A file that comes apart into chapters is a book, and goes into one
         // of its own. Only a single chapter joins whatever is already open —
@@ -274,16 +275,16 @@
         // said nothing about having done so.
         const wholeBook = mode === 'book' || !book || (plan.chapter_count || 1) > 1;
         if (!await confirmImport(file, plan, wholeBook ? null : book, mode)) {
-          setImportStatus('Import cancelled; nothing was changed.');
+          setImportStatus(t('Import cancelled; nothing was changed.'));
           return null;
         }
-        setImportStatus(`Importing ${file.name}…`);
+        setImportStatus(t('Importing {file}…', { file: file.name }));
         const result = await send({
           book: wholeBook ? null : book.id,
           create_book: wholeBook,
           after: wholeBook ? null : (view.chapter?.chapter || null),
         });
-        if (!result.ok) throw new Error(result.body?.error || 'Writing import failed.');
+        if (!result.ok) throw new Error(result.body?.error || t('Writing import failed.'));
         applyManuscript(result.body.manuscript);
         if (result.body.book && result.body.book !== view.bookId) {
           hub.dropSplit?.();
@@ -303,9 +304,9 @@
           `${file.name} is now editable in this manuscript; CartoVox kept the original in the world.`);
         return first;
       } catch (error) {
-        setImportStatus(error?.message || 'Writing import failed.', true);
-        announceInteraction('failed', 'Writing not imported',
-          error?.message || 'The selected file could not be added to this book.');
+        setImportStatus(error?.message || t('Writing import failed.'), true);
+        announceInteraction('failed', t('Writing not imported'),
+          error?.message || t('The selected file could not be added to this book.'));
         return null;
       } finally {
         if (input) { input.value = ''; delete input.dataset.importMode; }
@@ -320,8 +321,8 @@
     async function renameChapter() {
       if (!view.chapter) return null;
       const title = await requestTextInput({
-        title: 'Rename chapter', initial: view.chapter.title, confirmLabel: 'Rename',
-        description: 'Title',
+        title: t('Rename chapter'), initial: view.chapter.title, confirmLabel: t('Rename'),
+        description: t('Title'),
       });
       if (!title || title === view.chapter.title) return null;
       if (!await flush()) return null;
@@ -346,9 +347,9 @@
     async function deleteChapter() {
       if (!view.chapter) return null;
       const confirmed = await requestConfirmation({
-        eyebrow: 'Move to trash',
-        title: `Move “${view.chapter.title}” to the manuscript trash?`,
-        confirmLabel: 'Move to trash',
+        eyebrow: t('Move to trash'),
+        title: t('Move “{title}” to the manuscript trash?', { title: view.chapter.title }),
+        confirmLabel: t('Move to trash'),
       });
       if (!confirmed) return null;
       if (!await flush()) return null;
@@ -401,7 +402,7 @@
       if (!await flush()) return null;
       const result = await runCommand({ action: 'reorder', book: book.id, order });
       render();
-      if (result) announceInteraction?.('completed', 'Chapter moved', `${book.chapters.find(row => row.file === file)?.title || file} is now chapter ${order.indexOf(file) + 1}.`);
+      if (result) announceInteraction?.('completed', t('Chapter moved'), t('{title} is now chapter {number}.', { title: book.chapters.find(row => row.file === file)?.title || file, number: order.indexOf(file) + 1 }));
       return result;
     }
 
@@ -481,9 +482,9 @@
     async function duplicateChapter() {
       if (!view.chapter) return null;
       const title = await requestTextInput({
-        title: 'Duplicate chapter', initial: `${view.chapter.title} copy`,
-        description: 'Title',
-        confirmLabel: 'Duplicate',
+        title: t('Duplicate chapter'), initial: t('{title} copy', { title: view.chapter.title }),
+        description: t('Title'),
+        confirmLabel: t('Duplicate'),
       });
       if (!title) return null;
       if (!await flush()) return null;
@@ -519,8 +520,8 @@
         render();
         await openChapter(restored.book, restored.chapter);
       }
-      announceInteraction('completed', 'Writing restored',
-        restored.kind === 'book' ? 'The book is back in the manuscript.' : 'The chapter is back in its book.');
+      announceInteraction('completed', t('Writing restored'),
+        restored.kind === 'book' ? t('The book is back in the manuscript.') : t('The chapter is back in its book.'));
       return restored;
     }
 
@@ -533,14 +534,15 @@
       if (item && !row) return null;
       if (!item && !rows.length) return null;
       const confirmed = await requestConfirmation({
-        eyebrow: 'Delete for good',
+        eyebrow: t('Delete for good'),
         title: item
-          ? `Delete “${row.title}” for good?`
-          : `Delete ${rows.length} trashed item${rows.length === 1 ? '' : 's'} for good?`,
+          ? t('Delete “{title}” for good?', { title: row.title })
+          : rows.length === 1 ? t('Delete 1 trashed item for good?')
+            : t('Delete {count} trashed items for good?', { count: rows.length }),
         description: item
-          ? 'It cannot be restored.'
-          : 'Every book and chapter in the trash, with its history. It cannot be restored.',
-        confirmLabel: item ? 'Delete for good' : 'Empty trash',
+          ? t('It cannot be restored.')
+          : t('Every book and chapter in the trash, with its history. It cannot be restored.'),
+        confirmLabel: item ? t('Delete for good') : t('Empty trash'),
       });
       if (!confirmed) return null;
       const result = await runCommand(
@@ -549,10 +551,11 @@
       structureChanged();
       render();
       const emptied = Number(result.emptied) || 0;
-      announceInteraction('completed', 'Trash emptied',
+      announceInteraction('completed', t('Trash emptied'),
         item
-          ? `“${row.title}” is gone from the world folder.`
-          : `${emptied} item${emptied === 1 ? '' : 's'} removed from the world folder.`);
+          ? t('“{title}” is gone from the world folder.', { title: row.title })
+          : emptied === 1 ? t('1 item removed from the world folder.')
+            : t('{count} items removed from the world folder.', { count: emptied }));
       return result;
     }
 
@@ -567,15 +570,16 @@
         result = { ok: false, status: 0, body: { error: error.message } };
       }
       if (!result.ok) {
-        announceInteraction('failed', 'History copy not available',
-          result.body?.error || 'The copy could not be read.');
+        announceInteraction('failed', t('History copy not available'),
+          result.body?.error || t('The copy could not be read.'));
         return null;
       }
       const confirmed = await requestConfirmation({
-        eyebrow: 'Restore history',
-        title: 'Replace the editor text with this earlier copy?',
-        description: `The earlier copy has ${formatWords(result.body.words)}; the editor holds ${formatWords(wordCount(view.text))}. The current text is kept in history when the restore saves.`,
-        confirmLabel: 'Restore copy',
+        eyebrow: t('Restore history'),
+        title: t('Replace the editor text with this earlier copy?'),
+        description: t('The earlier copy has {earlier}; the editor holds {current}. The current text is kept in history when the restore saves.',
+          { earlier: formatWords(result.body.words), current: formatWords(wordCount(view.text)) }),
+        confirmLabel: t('Restore copy'),
       });
       if (!confirmed) return null;
       view.text = result.body.markdown || '';
@@ -592,19 +596,19 @@
       if (format.startsWith('omnibus-')) {
         const books = view.manuscript?.books || [];
         const order = await requestTextInput({
-          title: 'Omnibus books and order', initial: books.map((_, index) => index + 1).join(', '),
+          title: t('Omnibus books and order'), initial: books.map((_, index) => index + 1).join(', '),
           description: books.map((row, index) => `${index + 1}: ${row.title}`).join(' · ') +
-            '. Enter book numbers separated by commas, in export order. Typography uses the first selected book; original styles remain in metadata. Markdown images keep world-relative links.',
-          confirmLabel: 'Choose books',
+            '. ' + t('Enter book numbers separated by commas, in export order. Typography uses the first selected book; original styles remain in metadata. Markdown images keep world-relative links.'),
+          confirmLabel: t('Choose books'),
         });
         if (!order) return null;
         const numbers = order.split(',').map(value => Number(value.trim()));
         if (numbers.some(number => !Number.isInteger(number) || number < 1 || number > books.length) ||
             new Set(numbers).size !== numbers.length) {
-          announceInteraction('failed', 'Invalid book selection', 'Use distinct book numbers separated by commas.');
+          announceInteraction('failed', t('Invalid book selection'), t('Use distinct book numbers separated by commas.'));
           return null;
         }
-        const title = await requestTextInput({ title: 'Omnibus title', initial: 'Omnibus', confirmLabel: 'Export' });
+        const title = await requestTextInput({ title: t('Omnibus title'), initial: t('Omnibus'), confirmLabel: t('Export') });
         if (!title || !await flush() || view.worldId !== worldId) return null;
         const url = manuscriptUrl(worldId, '/export', {
           books: JSON.stringify(numbers.map(number => books[number - 1].id)), format: format.slice(8), title,
@@ -616,8 +620,8 @@
       // The appendix is the latest saved report; without one the download
       // would be an error page, so say what to do instead.
       if (format === 'docx-insights' && !book.insights_report) {
-        announceInteraction?.('unavailable', 'No Insights report saved yet',
-          'Save a Book report in Insights first.');
+        announceInteraction?.('unavailable', t('No Insights report saved yet'),
+          t('Save a Book report in Insights first.'));
         return null;
       }
       if (format.startsWith('preset:')) return exportWithPreset(format.slice(7));
@@ -660,12 +664,12 @@
       const name = String(el('manuscript-preset-name')?.value || '').trim();
       const format = el('manuscript-preset-format')?.value || 'docx';
       if (!book) return null;
-      if (!name) { announceInteraction?.('unavailable', 'Preset not kept', 'Name the preset first.'); return null; }
+      if (!name) { announceInteraction?.('unavailable', t('Preset not kept'), t('Name the preset first.')); return null; }
       const result = await runCommand({ action: 'save_export_preset', book: book.id, name, format });
       if (result) {
         const input = el('manuscript-preset-name');
         if (input) input.value = '';
-        announceInteraction?.('completed', 'Preset kept', `${name} is in Export › Presets.`);
+        announceInteraction?.('completed', t('Preset kept'), t('{name} is in Export › Presets.', { name }));
         render();
       }
       return result;
@@ -744,13 +748,13 @@
       }
       if (!rows.length) {
         renderChapterFilter(0);
-        setHtml(list, '<li class="manuscript-chapter-empty">No chapters yet. Add the first one.</li>');
+        setHtml(list, '<li class="manuscript-chapter-empty" data-i18n="No chapters yet. Add the first one.">No chapters yet. Add the first one.</li>');
         return;
       }
       // The active row is the pane being written in; the chapter open in
       // the other pane is marked too, and offers no second copy of itself.
       const beside = hub.otherChapterFile ? hub.otherChapterFile() : null;
-      const parts = bookParts(rows, say);
+      const parts = bookParts(rows, t);
       // Suggestions to review and open comments, on screen for an open
       // chapter, else saved.
       const pending = row => hub.liveSuggestionCount?.(row.file) ?? Number(row.suggestions || 0);
@@ -781,17 +785,17 @@
             title="${inOther ? 'Open beside the chapter you are writing; click to write in it' : 'Drag to reorder, or Alt+Up / Alt+Down'}">
           <span class="manuscript-chapter-index">${index + 1}</span>
           <span class="manuscript-chapter-title">${escapeHtml(row.title)}</span>
-          <span class="manuscript-chapter-meta" data-status="${escapeHtml(row.status)}">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${formatWords(words)}${inOther ? ' · beside' : ''}</span>
+          <span class="manuscript-chapter-meta" data-status="${escapeHtml(row.status)}">${escapeHtml(t(STATUS_LABELS[row.status] || row.status || ''))} · ${formatWords(words)}${inOther ? ` · ${escapeHtml(t('beside'))}` : ''}</span>
           ${(hub.chapterPlaceholders?.(row) || []).length ? `<span class="ms-placeholder-badge" title="Unfinished details in this chapter" data-i18n-attrs="title">${hub.chapterPlaceholders(row).length} to revisit</span>` : ''}
-          ${suggestions ? `<span class="ms-suggest-badge">${escapeHtml(say(suggestions === 1 ? '1 suggestion' : '{count} suggestions', { count: suggestions }))}</span>` : ''}
-          ${comments ? `<span class="ms-comment-badge">${escapeHtml(say(comments === 1 ? '1 comment' : '{count} comments', { count: comments }))}</span>` : ''}
+          ${suggestions ? `<span class="ms-suggest-badge">${escapeHtml(suggestions === 1 ? t('1 suggestion') : t('{count} suggestions', { count: suggestions }))}</span>` : ''}
+          ${comments ? `<span class="ms-comment-badge">${escapeHtml(comments === 1 ? t('1 comment') : t('{count} comments', { count: comments }))}</span>` : ''}
           ${labels.length ? `<span class="manuscript-labels">${labels.map(label => `<span class="manuscript-label">${escapeHtml(label)}</span>`).join('')}</span>` : ''}
           ${target ? `<span class="manuscript-progress" aria-label="${progress}% of target"><span style="width:${progress}%"></span></span>` : ''}
         </button>${hub.chapterScenesHtml ? hub.chapterScenesHtml(row, Boolean(active)) : ''}${
           !active && !inOther && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm manuscript-chapter-beside" data-chapter-beside="${escapeHtml(row.file)}" aria-label="Open beside" title="Open beside the chapter you are writing" data-i18n-attrs="aria-label title"><svg class="icon" aria-hidden="true"><use href="#i-split"/></svg><span class="manuscript-chapter-beside-label" data-i18n="Open beside">Open beside</span></button>` : ''}</li>`;
       }).join('');
       const empty = view.chapterFilter === 'comments' ? 'No chapter has open comments.' : 'No chapter has suggestions to review.';
-      setHtml(list, html || `<li class="manuscript-chapter-empty">${escapeHtml(say(empty))}</li>`);
+      setHtml(list, html || `<li class="manuscript-chapter-empty">${escapeHtml(t(empty))}</li>`);
     }
 
     /* The Suggestions and Comments filters each show while any chapter has
@@ -821,10 +825,10 @@
       if (!list) return;
       setHtml(list, rows.length ? rows.map(row => {
         const detail = row.kind === 'book'
-          ? `${row.chapters || 0} chapter${row.chapters === 1 ? '' : 's'} · ${formatWords(row.words)}`
-          : `${row.book_title || row.book || 'Unknown book'} · ${formatWords(row.words)}`;
+          ? `${row.chapters === 1 ? t('1 chapter') : t('{count} chapters', { count: row.chapters || 0 })} · ${formatWords(row.words)}`
+          : `${row.book_title || row.book || t('Unknown book')} · ${formatWords(row.words)}`;
         return `<li class="manuscript-trash-item"><strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(detail)}</span><div class="manuscript-trash-item-actions"><button type="button" class="btn btn-ghost btn-sm" data-restore-trash="${escapeHtml(row.id)}"${row.can_restore ? '' : ' disabled'} data-i18n="Restore">Restore</button><button type="button" class="btn btn-ghost btn-sm danger" data-purge-trash="${escapeHtml(row.id)}" title="Delete this for good" data-i18n="Delete" data-i18n-attrs="title">Delete</button></div></li>`;
-      }).join('') : '<li class="manuscript-trash-empty">Trash is empty.</li>');
+      }).join('') : '<li class="manuscript-trash-empty" data-i18n="Trash is empty.">Trash is empty.</li>');
       const empty = el(ids.trashEmpty);
       if (empty) empty.disabled = !rows.length;
     }
@@ -855,7 +859,7 @@
         if (!files?.length) return;
         const project = scrivenerProject(files);
         if (!project) {
-          setImportStatus('That folder is not a Scrivener project. Choose the .scriv folder itself.', true);
+          setImportStatus(t('That folder is not a Scrivener project. Choose the .scriv folder itself.'), true);
           event.target.value = '';
           return;
         }
