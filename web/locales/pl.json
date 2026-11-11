@@ -6531,7 +6531,7 @@
     "Page size": "Rozmiar strony",
     "Pages": "Strony",
     "Paint": "Maluj",
-    "Paint a plate, then set its starting angular speed. Blank uses the run's tempo; later steering, welding and rifting can change it.": "Namaluj płytę, a potem ustaw jej początkową prędkość kątową. Puste pole używa tempa przebiegu; późniejsze sterowanie, spajanie i ryftowanie mogą ją zmienić.",
+    "Paint a plate, then set its angular speed. Blank uses the run's tempo. The plate keeps it through the reassembly; a block it welds to moves as one, and rifting can change it.": "Namaluj płytę, a potem ustaw jej prędkość kątową. Puste pole używa tempa przebiegu. Płyta zachowuje ją podczas ponownego łączenia; blok, z którym się zespoli, porusza się jako całość, a ryftowanie może ją zmienić.",
     "Paint and scatter stamps": "Maluj i rozsypuj stemple",
     "Paint at least two plates, or clear the plates so the run seeds its own.": "Namaluj co najmniej dwie płyty albo wyczyść płyty, aby przebieg utworzył własne.",
     "Paint districts (D; F to fill)": "Maluj dzielnice (D; F – wypełnij)",

@@ -139,8 +139,8 @@ def test_production_route_archives_rates_identity_and_selected_foundations(tmp_p
     manifest = wait_for_history(tmp_path, response)
     assert manifest["config"]["plate_initial_speeds"] == [[3, .2], [9, 1.4]]
     motion = manifest["painted_plate_motion"]
-    assert motion["method"] == "painted-starting-angular-speeds-v1"
-    assert "later steering" in motion["scope"]
+    assert motion["method"] == "painted-angular-speeds-v2"
+    assert "reassembly" in motion["scope"]
     root = tmp_path / ".geologic-history" / manifest["id"]
     assert hashlib.sha256((root / "initial_plates.png").read_bytes()).hexdigest() == hashlib.sha256(original).hexdigest()
     with np.load(root / "history_data.npz") as arrays:
@@ -172,3 +172,63 @@ def test_numpy_scalar_ids_and_rates_round_trip_saved_config():
     assert saved['plate_initial_speeds'] == [[3, .125]]
     restored = gh.CycleConfig(**saved).validate()
     assert restored.plate_initial_speeds == [[3, .125]]
+
+
+def _stripes():
+    ids = np.zeros((48, 96), dtype=np.int16)
+    for k in range(8):
+        ids[:, k * 12:(k + 1) * 12] = k + 1
+    return ids
+
+
+def _stripe_crust():
+    crust = np.zeros((48, 96), bool)
+    crust[12:36, 14:34] = True
+    return crust
+
+
+def test_a_painted_plate_keeps_the_heading_it_was_given_until_it_welds():
+    def run(hints):
+        cfg = replace(gh.CycleConfig(), width=96, height=48, n_plates=8, seed=5,
+                      duration_myr=150, step_myr=10, snapshot_interval_myr=10,
+                      plate_mask="initial_plates.png", plate_hints=hints).validate()
+        cycle = gh.GeologicCycle(cfg, _stripe_crust(), _stripes())
+        index = cycle.painted_numbers.index(7)
+        history = cycle.run()
+        first = history.snapshots[0].plate_euler_xyz[index]
+        turns = []
+        for snap in history.snapshots:
+            alone = int(np.sum(snap.plate_group_id == snap.plate_group_id[index])) == 1
+            turn = float(np.degrees(np.arccos(np.clip(snap.plate_euler_xyz[index] @ first, -1, 1))))
+            turns.append((alone, turn))
+        return turns
+
+    # Stripe 7, open sea from 90 to 135 degrees east: the author sends it north.
+    held = run(((0.0, 110.0, 0.0),))
+    free = run(())
+    # Until its first weld; a block that welds and rifts again sets off on
+    # the rift's course.
+    alone = []
+    for single, turn in held:
+        if not single:
+            break
+        alone.append(turn)
+    assert len(alone) >= 8
+    assert max(alone) < 1e-6, "a plate on its own keeps the author's course"
+    assert max(turn for _single, turn in free[:len(alone)]) > 5.0, \
+        "without a heading the mantle turns the same plate"
+
+
+def test_the_reassembly_cruises_at_the_speed_the_author_gave_a_plate():
+    def steered(speeds):
+        cfg = replace(gh.CycleConfig(), width=96, height=48, n_plates=8, seed=5,
+                      plate_mask="initial_plates.png", plate_initial_speeds=speeds,
+                      mantle_model="scripted").validate()
+        cycle = gh.GeologicCycle(cfg, _stripe_crust(), _stripes())
+        index = cycle.painted_numbers.index(2)
+        cycle.plate_speed_deg_myr[index] = 0.5
+        cycle._steer_motions(cfg.convergence_start_myr)
+        return cycle.plate_speed_deg_myr[index]
+
+    # The summons used to cruise every block at 0.72 deg/Myr or more.
+    assert steered(((2, 0.1),)) < 0.5 < steered(())

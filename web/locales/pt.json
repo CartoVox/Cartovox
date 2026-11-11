@@ -6531,7 +6531,7 @@
     "Page size": "Tamanho da página",
     "Pages": "Páginas",
     "Paint": "Pintar",
-    "Paint a plate, then set its starting angular speed. Blank uses the run's tempo; later steering, welding and rifting can change it.": "Pinte uma placa e defina a velocidade angular inicial. Em branco usa o ritmo da execução; a condução, a soldadura e o rifting posteriores podem alterá-la.",
+    "Paint a plate, then set its angular speed. Blank uses the run's tempo. The plate keeps it through the reassembly; a block it welds to moves as one, and rifting can change it.": "Pinte uma placa e defina a sua velocidade angular. Em branco usa o ritmo da execução. A placa mantém-na durante a reunificação; um bloco a que se solda move-se como um só, e o rifting pode alterá-la.",
     "Paint and scatter stamps": "Pintar e espalhar carimbos",
     "Paint at least two plates, or clear the plates so the run seeds its own.": "Pinte pelo menos duas placas, ou apague as placas para que a execução semeie as suas.",
     "Paint districts (D; F to fill)": "Pintar bairros (D; F para preencher)",

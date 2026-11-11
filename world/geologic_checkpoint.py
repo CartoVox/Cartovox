@@ -38,7 +38,7 @@ _weathering_reference _weathering_ratio _carbon_factor _last_glacial_epoch
 _sinking _slab_pull _welded_at _head_hits _plume_rifts _plume_births _next_track_myr
 igneous_provinces _marker_xyz _marker_plate _marker_ref _marker_lip _marker_myr
 _drive_reference _drive_torques _last_orbital_state painted_numbers
-continental_plate_count plate_base_speed plate_hint_heading'''.split())
+continental_plate_count plate_base_speed plate_hint_heading speed_plates course_plates'''.split())
 MANTLE_FIELDS = {'insulation_myr', 'slab_myr', 'hot', 'cold', 'background'}
 CLASSES = {cls.__name__: cls for cls in (CycleConfig, GeologicHistory,
                                        GeologicSnapshot, GeologicState)}

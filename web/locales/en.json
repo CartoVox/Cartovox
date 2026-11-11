@@ -6531,7 +6531,7 @@
     "Page size": "Page size",
     "Pages": "Pages",
     "Paint": "Paint",
-    "Paint a plate, then set its starting angular speed. Blank uses the run's tempo; later steering, welding and rifting can change it.": "Paint a plate, then set its starting angular speed. Blank uses the run's tempo; later steering, welding and rifting can change it.",
+    "Paint a plate, then set its angular speed. Blank uses the run's tempo. The plate keeps it through the reassembly; a block it welds to moves as one, and rifting can change it.": "Paint a plate, then set its angular speed. Blank uses the run's tempo. The plate keeps it through the reassembly; a block it welds to moves as one, and rifting can change it.",
     "Paint and scatter stamps": "Paint and scatter stamps",
     "Paint at least two plates, or clear the plates so the run seeds its own.": "Paint at least two plates, or clear the plates so the run seeds its own.",
     "Paint districts (D; F to fill)": "Paint districts (D; F to fill)",

@@ -1297,11 +1297,20 @@ class GeologicCycle:
         # Consume all original draws and compute the same default motion
         # first. Explicit values replace only their named plate's starting
         # speed, after the radial breakup scaling, without changing headings.
+        authored = []
         if self.cfg.plate_initial_speeds:
             indices = {number: index for index, number in enumerate(self.painted_numbers)}
             for number, speed in self.cfg.plate_initial_speeds:
                 speeds[indices[number]] = float(speed)
                 self.plate_base_speed[indices[number]] = float(speed)
+                authored.append(indices[number])
+        # What the author set holds past the breakup plan: a plate given a
+        # speed cruises at it through the reassembly, and a plate given a
+        # heading keeps that course until it welds to a block that is
+        # closing (``_steer_motions``, ``_mantle_steer``).
+        self.speed_plates = np.asarray(sorted(authored), dtype=np.int16)
+        self.course_plates = np.asarray(sorted(
+            getattr(self, "plate_hint_heading", {})), dtype=np.int16)
         return np.asarray(poles), speeds.astype(np.float64)
 
     def _aloof_plates(self) -> np.ndarray:
@@ -1675,16 +1684,19 @@ class GeologicCycle:
         blend = float(np.clip(self.cfg.motion_reorientation, 0.0, 1.0))
         area = self.grid.cell_area_km2
         continental = self.state.crust_kind == CONTINENTAL
+        # Blocks that never joined, and blocks the author set on a course,
+        # keep the course the breakup set.
+        held = np.union1d(self.aloof_plates, self.course_plates)
+        plate_area = None
         for group_id in np.unique(self.plate_group_id):
             members = np.flatnonzero(self.plate_group_id == group_id)
             carried = continental & np.isin(self.state.plate_id, members)
             if not carried.any():
                 continue
-            # A group made only of blocks that never joined keeps travelling on
-            # the course the breakup set. Once one of them welds to a group that
-            # is closing, the group is closing and it has been captured.
-            if len(self.aloof_plates) and np.all(
-                    np.isin(members, self.aloof_plates)):
+            # A group made only of blocks that keep their course keeps
+            # travelling on it. Once one of them welds to a group that is
+            # closing, the group is closing and it has been captured.
+            if len(held) and np.all(np.isin(members, held)):
                 continue
             centre = np.sum(
                 self.grid.xyz[carried] * area[carried][:, None], axis=0)
@@ -1710,6 +1722,16 @@ class GeologicCycle:
                 current = current - spin
             cruise_speed = max(
                 float(np.mean(self.plate_speed_deg_myr[members])), 0.72)
+            if len(self.speed_plates) and np.isin(members, self.speed_plates).any():
+                # A block holding a plate the author gave a speed cruises at
+                # its plates' own speeds, the author's among them, as the
+                # mantle driver's blocks do: a slow plate stays slow and a
+                # still one waits for the others to come to it.
+                if plate_area is None:
+                    plate_area = np.bincount(
+                        self.state.plate_id.reshape(-1).astype(np.int64),
+                        weights=area.reshape(-1), minlength=self.cfg.n_plates)
+                cruise_speed = self._base_speed(members, plate_area)
             # Brake into the assembly zone instead of overshooting it and
             # tearing the newly gathered continent apart again.
             target_speed = cruise_speed * np.clip(distance_deg / 32.0, 0.0, 1.0)
@@ -1881,6 +1903,10 @@ class GeologicCycle:
             self.cfg.motion_reorientation, 0.0, 1.0))) ** (dt_myr / 5.0)
         for members, drive, driven in zip(groups, drives, strength):
             if driven <= 1e-12:
+                continue
+            # A block made only of plates the author set on a course keeps it
+            # until it welds to one the mantle drives.
+            if len(self.course_plates) and np.all(np.isin(members, self.course_plates)):
                 continue
             target = drive / driven * self._base_speed(members, area) \
                 * float(np.clip(driven / reference, *MANTLE_SPEED_RANGE))
@@ -3429,11 +3455,13 @@ class GeologicCycle:
             plate_group_id=self.plate_group_id.copy(),
             last_rift_myr=self._last_rift_myr,
             painted_plate_motion=({
-                "method": "painted-starting-angular-speeds-v1",
+                "method": "painted-angular-speeds-v2",
                 "model_to_painted_plate": list(self.painted_numbers),
                 "requested": [{"plate": int(number), "speed_deg_myr": float(speed)}
                               for number, speed in self.cfg.plate_initial_speeds],
-                "scope": "Starting angular speed; later steering, welding and rifting can change motion.",
+                "scope": ("The plate's own angular speed: it starts at it and the reassembly's "
+                          "later steering cruises at it, while welding shares one motion across "
+                          "a joined block and rifting can change it."),
             } if self.cfg.plate_initial_speeds else None))
 
     def _name_phase(self, history: GeologicHistory) -> None:
