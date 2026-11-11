@@ -73,9 +73,12 @@
     const reach = CLUSTER_PX * unit;
     const groups = new Map();
     for (const item of hidden) {
-      let anchor = null;
+      // A pin that lies under a written name joins that name: a mark of its
+      // own would be drawn on top of the name's letters.
+      let anchor = placed.find(({ area }) => item.x >= area.x0 && item.x <= area.x1
+        && item.y >= area.y0 && item.y <= area.y1)?.item || null;
       let distance = reach;
-      for (const { item: other } of placed) {
+      for (const { item: other } of anchor ? [] : placed) {
         const d = Math.hypot(other.x - item.x, other.y - item.y);
         if (d <= distance) { anchor = other; distance = d; }
       }
