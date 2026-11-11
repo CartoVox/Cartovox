@@ -76,7 +76,9 @@ def test_a_chosen_alternative_brings_its_own_meaning(tmp_path):
     # Writing a meaning over it makes it the author's.
     choose_name(str(world), "cities:C1", "Emberfall", meaning="where embers fall")
     entry = load_name_choices(str(world))["entities"]["cities:C1"]
-    assert entry == {"selected": "Emberfall", "locked": True, "meaning": "where embers fall"}
+    # The name it replaced is kept as the "from" of a dated rename.
+    assert entry == {"selected": "Emberfall", "locked": True, "meaning": "where embers fall",
+                     "replaced": "Copper"}
 
 
 def test_an_own_name_without_a_meaning_is_unrecorded_not_stale(tmp_path):

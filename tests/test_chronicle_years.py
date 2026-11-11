@@ -170,6 +170,53 @@ def test_a_name_used_before_the_chronicle_gives_it_is_flagged(tmp_path):
     assert "says Saltmere, a name Westhaven took only in year 30 (The Salt Charter)" in later[0]["message"]
 
 
+def test_a_name_dated_in_the_naming_studio_is_checked_like_a_chronicle_rename(tmp_path):
+    """G-2: a Naming studio rename with a year reads like an event's renames."""
+    from tests.professionalization_world import build_professionalization_world
+    from studio_routes.world_mutations import patch_name
+    from world.manuscript import list_manuscript, save_chapter, set_scene_details, update_manuscript, continuity_report
+    from world.naming import load_name_choices, names_revision, write_name_registry
+    world = build_professionalization_world(tmp_path)
+    summary = json.loads((world / "world_summary.json").read_text())
+    write_name_registry(str(world), summary["names"], 20260830)
+
+    def rename(selected, **extra):
+        return patch_name(world.name, str(world), {
+            "entity_id": "cities:C1", "selected": selected,
+            "revision": names_revision(str(world)), **extra}, {})
+
+    assert rename("Saltmere", since_year="Year 30").status == 400
+    assert rename("Saltmere", since_year="30").status == 200
+    registry = json.loads((world / "name_registry.json").read_text())
+    record = next(row for row in registry["records"] if row["id"] == "cities:C1")
+    assert (record["canonical"], record["since_year"]) == ("Saltmere", 30)
+    book = update_manuscript(str(world), {"action": "create_book", "title": "Before"})["book"]["id"]
+    update_manuscript(str(world), {"action": "create_chapter", "book": book, "title": "Harbour"})
+    chapter = list_manuscript(str(world))["books"][0]["chapters"][0]["file"]
+    save_chapter(str(world), book, chapter, "<!-- atlas:scene id=s1 -->\nThe boats came into Saltmere at dusk.\n"
+                                            "<!-- atlas:scene id=s2 -->\nYears on, Saltmere thrived.\n")
+    set_scene_details(str(world), book, chapter, "s1", {"year": 12})
+    set_scene_details(str(world), book, chapter, "s2", {"year": 30})
+
+    def later():
+        issues = continuity_report(str(world), book)["chapters"][0]["scene_issues"]
+        return [issue for issue in issues if issue["kind"] == "later-name"]
+
+    (flagged,) = later()
+    assert flagged["scene"] == "s1"
+    assert "says Saltmere, a name Westhaven took only in year 30 (dated in the Naming studio)" in flagged["message"]
+    # Saving the same name without a year keeps its date; a blank year clears it.
+    assert rename("Saltmere").status == 200
+    assert load_name_choices(str(world))["entities"]["cities:C1"]["since_year"] == 30
+    assert rename("Saltmere", since_year="").status == 200
+    assert "since_year" not in load_name_choices(str(world))["entities"]["cities:C1"]
+    assert later() == []
+    # A date belongs to the name it was given for: another name starts undated.
+    assert rename("Saltmere", since_year=30).status == 200
+    assert rename("Brinemouth").status == 200
+    assert "since_year" not in load_name_choices(str(world))["entities"]["cities:C1"]
+
+
 def test_the_realms_grow_over_the_years_the_author_gives(tmp_path):
     world = str(tmp_path)
     saved = update_historical_map(world, {"action": "set_realm_growth", "realm_growth": {

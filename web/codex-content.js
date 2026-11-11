@@ -890,6 +890,11 @@ function generateNamingStudio(world, actionTargets = []) {
   record.language ? `· ${escapeHtml(record.language)}` : ''} · ${trustedActionLink(actionTargets, {
     uiAction: 'name-meaning', entityId: record.id,
   }, record.gloss ? 'Edit meaning' : 'Add meaning', 'text-btn')}</p>
+${record.replaced ? `<p>${Number.isInteger(record.since_year)
+    ? `${escapeHtml(record.replaced)} took this name in year ${escapeHtml(record.since_year)}`
+    : `Replaced ${escapeHtml(record.replaced)}`} · ${trustedActionLink(actionTargets, {
+    uiAction: 'name-since', entityId: record.id,
+  }, Number.isInteger(record.since_year) ? 'Change year' : 'Date this name', 'text-btn')}</p>` : ''}
 ${record.conflicts?.length ? `<div class="name-warning">${record.conflicts.map(c => `<span class="severity-${escapeHtml(c.severity)}">${escapeHtml(c.severity)} · ${escapeHtml(c.name)}</span>`).join('')}</div>` : ''}
 ${record.review_warnings?.length ? `<div class="name-warning">${record.review_warnings.map(w => `<span class="severity-medium">review · ${escapeHtml(w.message || 'Famous-name match requires author review.')}</span>`).join('')}</div>` : ''}
 <div class="name-alternatives">${(record.alternatives || []).slice(0, 4).map(a =>
@@ -1330,6 +1335,43 @@ async function editNameMeaning(entityId) {
   }
 }
 
+/* Say in which year a renamed place took its name. Dated, the name is
+   checked in the books the way a Chronicle event's renames are: a scene set
+   before that year that uses it is a name before its time. */
+async function dateName(entityId) {
+  if (!state.activeWorldId) return null;
+  const worldId = state.activeWorldId, revision = state.activeWorldData?.names_revision;
+  const registry = state.activeWorldData?.summary?.name_registry
+    || state.activeWorldData?.name_registry || {};
+  const record = (registry.records || []).find(row => row.id === entityId);
+  if (!record) return null;
+  const year = await requestTextInput({
+    title: 'When did it take this name?',
+    description: 'The year this place took its new name. Scenes set before then that use it are listed as a name before its time. Leave it empty to undate the name.',
+    initial: Number.isInteger(record.since_year) ? String(record.since_year) : '',
+    confirmLabel: 'Save year',
+  });
+  if (year === null || year === undefined) return null;
+  try {
+    await trackWork(async () => {
+      await saveNames(worldId, revision, 'names', { entity_id: entityId, selected: record.canonical,
+                               locked: record.status === 'locked', since_year: String(year).trim() });
+      if (state.activeWorldId !== worldId) return;
+      await refreshWorldData();
+    }, { region: namingRegion(),
+         notice: { title: `Still dating ${record.canonical}`,
+                   detail: 'The year is recorded with the name and the Compendium is redrawn.' } });
+    if (state.activeWorldId !== worldId) return String(year).trim();
+    state.activeCodexView = 'names';
+    renderActiveCodexView();
+    return String(year).trim();
+  } catch (error) {
+    announceInteraction('failed', 'Year was not saved', error.message,
+      'Reopen the year to try again.');
+    return null;
+  }
+}
+
 // ==========================================================================
 
     function renderPage(view, lore, world = state.activeWorldData) {
@@ -1383,6 +1425,7 @@ async function editNameMeaning(entityId) {
       applySuggestedNameBatch,
       lockName,
       editNameMeaning,
+      dateName,
       restoreReleasedName,
       restoreReleasedEntry,
       loreFieldValue,

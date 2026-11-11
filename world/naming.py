@@ -341,6 +341,7 @@ def choose_names(world_dir: str, selections: Iterable[Dict[str, Any]],
                  locked: bool = True) -> Dict[str, Any]:
     """Atomically accept several stable-name alternatives."""
     choices = load_name_choices(world_dir)
+    current = _current_names(world_dir)
     applied = []
     for selection in selections or []:
         entity_id = str(selection.get("entity_id") or "")
@@ -351,6 +352,8 @@ def choose_names(world_dir: str, selections: Iterable[Dict[str, Any]],
         previous = entry.get("selected")
         entry.update({"selected": selected, "locked": bool(locked)})
         _record_meaning(world_dir, entity_id, entry, previous, selection.get("meaning"))
+        _record_replaced(entry, current.get(entity_id))
+        _record_since(entry, previous, KEEP_SINCE)
         applied.append({"entity_id": entity_id, "selected": selected})
     if not applied:
         raise ValueError("Choose at least one name")
@@ -500,6 +503,13 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                 # undecided canonical value.
                 "review_warnings": (list(etymology.get("review_warnings") or [])
                                     if not choice.get("selected") else []),
+                # The in-world year the place took this name, when the
+                # author dated it in the Naming studio.
+                **({"since_year": choice["since_year"]}
+                   if type(choice.get("since_year")) is int else {}),
+                # The name this one replaced, kept from the Naming studio.
+                **({"replaced": str(choice["replaced"])}
+                   if choice.get("replaced") and choice["replaced"] != canonical else {}),
             }
             # Clear of this name and every name before it.
             taken.add(str(canonical))
@@ -651,24 +661,80 @@ def apply_name_choices(named: Dict[str, Any], choices: Dict[str, Any]) -> Dict[s
 
 
 def choose_name(world_dir: str, entity_id: str, selected: str,
-                locked: bool = True, meaning: Optional[str] = None) -> Dict[str, Any]:
-    """Lock a name, with what it means.
+                locked: bool = True, meaning: Optional[str] = None,
+                since_year: Any = None) -> Dict[str, Any]:
+    """Lock a name, with what it means and since when it has been used.
 
     ``meaning`` is the author's own (an empty string says "no meaning
     recorded"). Left out, a suggested alternative brings the meaning it was
     offered with, and any other new name has none rather than keeping the
     old name's: a tester renamed a town and it went on "meaning" what the
-    generated name had meant."""
+    generated name had meant.
+
+    ``since_year`` is the in-world year the place took this name, dated the
+    way a Chronicle event's ``renames`` are, so a book's later-name check
+    reads it (world/manuscript/links.py). None leaves the date as it is
+    (and a new name drops the old name's date); :data:`NO_SINCE` clears it."""
     selected = str(selected or "").strip()
     if not selected:
         raise ValueError("A chosen name cannot be empty")
     choices = load_name_choices(world_dir)
     entry = choices["entities"].setdefault(entity_id, {})
     previous = entry.get("selected")
+    replaced = _current_names(world_dir).get(entity_id)
     entry.update({"selected": selected, "locked": bool(locked)})
     _record_meaning(world_dir, entity_id, entry, previous, meaning)
+    _record_replaced(entry, replaced)
+    _record_since(entry, previous, KEEP_SINCE if since_year is None else since_year)
     save_name_choices(world_dir, choices)
     return entry
+
+
+#: ``since_year`` values for :func:`choose_name`: keep the date, or clear it.
+KEEP_SINCE = object()
+NO_SINCE = object()
+#: The years a name may be dated, as wide as any Chronicle's.
+SINCE_YEAR_LIMIT = 1_000_000
+
+
+def clean_since_year(value: Any) -> Any:
+    """An author's "called this since" year: a whole number, or NO_SINCE for blank."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return NO_SINCE
+    if isinstance(value, bool):
+        raise ValueError("The year must be a whole number.")
+    try:
+        year = int(str(value).strip()) if isinstance(value, str) else value
+    except ValueError:
+        raise ValueError("The year must be a whole number.") from None
+    if type(year) is not int or abs(year) > SINCE_YEAR_LIMIT:
+        raise ValueError("The year must be a whole number.")
+    return year
+
+
+def _current_names(world_dir: str) -> Dict[str, str]:
+    """Each record's name as the registry has it now, before a choice changes it."""
+    registry = read_json(os.path.join(world_dir, REGISTRY_FILE), {}) or {}
+    records = registry.get("records") if isinstance(registry, dict) else None
+    return {str(record.get("id")): str(record.get("canonical") or "")
+            for record in records or [] if isinstance(record, dict)}
+
+
+def _record_replaced(entry: Dict[str, Any], replaced: Optional[str]) -> None:
+    """Remember the name a new name replaced, the "from" of its dated rename."""
+    if replaced and replaced != entry.get("selected"):
+        entry["replaced"] = replaced
+
+
+def _record_since(entry: Dict[str, Any], previous: Optional[str], since_year: Any) -> None:
+    """Keep a name choice's date in step with its name: a date belongs to the
+    name it was given for, so another name starts undated."""
+    if since_year is NO_SINCE:
+        entry.pop("since_year", None)
+    elif since_year is not KEEP_SINCE:
+        entry["since_year"] = since_year
+    elif previous != entry.get("selected"):
+        entry.pop("since_year", None)
 
 
 #: A meaning is a phrase, not a page.

@@ -40,7 +40,7 @@
   const SAFE_URL_SCHEME = /^(https?:|mailto:|#)/i;
   const MARKDOWN_WIKI_LINK_PREFIX = '#atlas-wikilink-';
   const MARKDOWN_ACTION_LINK_PREFIX = '#atlas-action-';
-  const TRUSTED_CODEX_ACTIONS = new Set(['apply-name-batch', 'lock-name', 'restore-name', 'restore-entry', 'name-meaning', 'name-by-meaning']);
+  const TRUSTED_CODEX_ACTIONS = new Set(['apply-name-batch', 'lock-name', 'restore-name', 'restore-entry', 'name-meaning', 'name-since', 'name-by-meaning']);
 
   function isSafeMarkdownHref(value) {
     const href = String(value || '').trim();
@@ -240,7 +240,7 @@
         const entityId = action?.entityId;
         const validEntity = uiAction === 'restore-name'
           ? String(action?.nameSuggestion ?? '').trim()
-          : !['lock-name', 'name-meaning', 'name-by-meaning'].includes(uiAction)
+          : !['lock-name', 'name-meaning', 'name-since', 'name-by-meaning'].includes(uiAction)
             || (entityId !== undefined && String(entityId).trim());
         if (!TRUSTED_CODEX_ACTIONS.has(uiAction) || !validEntity) {
           // A placeholder present in imported Markdown is inert unless this

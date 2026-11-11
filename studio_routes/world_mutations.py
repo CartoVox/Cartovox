@@ -384,9 +384,15 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
     # An author's meaning travels with the name; absent, a suggested
     # alternative brings its own and any other new name has none.
     meaning = body.get("meaning") if "meaning" in body else None
+    # The year it took this name, dated as a Chronicle rename is; blank clears it.
+    from world.naming import clean_since_year
+    try:
+        since_year = clean_since_year(body.get("since_year")) if "since_year" in body else None
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
     choice = choose_name(
         world_dir, entity_id, selected, body.get("locked", True),
-        meaning=None if meaning is None else str(meaning))
+        meaning=None if meaning is None else str(meaning), since_year=since_year)
     bucket, feature_id = entity_id.split(":", 1)
     overrides.setdefault("renames", {}).setdefault(
         bucket, {})[feature_id] = selected

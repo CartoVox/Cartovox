@@ -504,7 +504,33 @@ def _renamings(world_dir: str, *, branch='canon') -> list[dict[str, Any]]:
                 if key and (key not in first or year < first[key]["year"]):
                     first[key] = {"from": row["from"], "to": row["to"], "year": year,
                                   "title": str(event.get("title") or "an event")}
+    for row in _dated_names(world_dir):
+        key = row["to"].casefold()
+        if key not in first or row["year"] < first[key]["year"]:
+            first[key] = row
     return list(first.values())
+
+
+def _dated_names(world_dir: str) -> list[dict[str, Any]]:
+    """Names the author dated in the Naming studio: the year a place took its name.
+
+    The name registry carries each choice's ``since_year`` and the name it
+    ``replaced`` (world/naming.py); a name dated so reads like a Chronicle
+    event's rename from the replaced name to the chosen one."""
+    from ..manifest import read_json
+    from ..naming import REGISTRY_FILE
+    registry = read_json(os.path.join(world_dir, REGISTRY_FILE), {}) or {}
+    records = registry.get("records") if isinstance(registry, dict) else None
+    rows = []
+    for record in records or []:
+        if not isinstance(record, dict) or type(record.get("since_year")) is not int:
+            continue
+        to = str(record.get("canonical") or "").strip()
+        replaced = str(record.get("replaced") or "").strip()
+        if to and replaced and to != replaced:
+            rows.append({"from": replaced, "to": to, "year": record["since_year"],
+                         "title": "dated in the Naming studio"})
+    return rows
 
 
 def _endings(world_dir: str, *, branch='canon') -> dict[str, dict[str, Any]]:

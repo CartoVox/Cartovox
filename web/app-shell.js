@@ -406,6 +406,9 @@
             case 'name-meaning':
               services.codexContentDomain.editNameMeaning(control.dataset.entityId);
               break;
+            case 'name-since':
+              services.codexContentDomain.dateName(control.dataset.entityId);
+              break;
             case 'name-by-meaning':
               services.nameByMeaningDomain.show(control.dataset.entityId);
               break;
