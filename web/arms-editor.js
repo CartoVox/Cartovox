@@ -147,8 +147,8 @@
             ${row.authored ? `<span class="side-note">${escapeHtml(tr('Your arms'))}</span>` : ''}
             <span>${escapeHtml(row.blazon)}</span>
             <span class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-edit-arms="${escapeHtml(row.id)}" data-arms-group="${group}" aria-label="${escapeHtml(tr('Edit the arms of {name}', {name: row.name}))}">${escapeHtml(tr('Edit'))}</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-more-arms="${escapeHtml(row.id)}" data-format="svg" data-name="${escapeHtml(row.name)}">SVG</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-more-arms="${escapeHtml(row.id)}" data-format="png" data-name="${escapeHtml(row.name)}">PNG</button></span></figcaption></figure>`;
+            <button type="button" class="btn btn-ghost btn-sm" data-more-arms="${escapeHtml(row.id)}" data-format="svg" data-name="${escapeHtml(row.name)}" aria-label="${escapeHtml(tr('Download the arms of {name} as SVG', {name: row.name}))}">SVG</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-more-arms="${escapeHtml(row.id)}" data-format="png" data-name="${escapeHtml(row.name)}" aria-label="${escapeHtml(tr('Download the arms of {name} as PNG', {name: row.name}))}">PNG</button></span></figcaption></figure>`;
         const towns = body.places.filter(row => row.kind === 'town');
         const provinces = body.places.filter(row => row.kind === 'province');
         const section = (title, rows, empty, group) => `<h4>${escapeHtml(tr(title))}</h4>${rows.length

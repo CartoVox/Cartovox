@@ -232,7 +232,7 @@
     card.setAttribute('aria-live', 'polite');
     card.innerHTML = `<h2></h2><p></p><div class="world-tour-card-bar">
         <button type="button" data-tour-step="-1" aria-label="${escape(t('Previous stop'))}">&larr;</button>
-        <button type="button" data-tour-step="pause" aria-label="${escape(t('Play or pause'))}">&#10074;&#10074;</button>
+        <button type="button" data-tour-step="pause" aria-pressed="false" aria-label="${escape(t('Pause the tour'))}">&#10074;&#10074;</button>
         <button type="button" data-tour-step="1" aria-label="${escape(t('Next stop'))}">&rarr;</button>
         <span></span>
         <button type="button" data-tour-step="end" data-i18n="End tour">${escape(t('End tour'))}</button></div>`;
@@ -250,6 +250,8 @@
       else if (step === 'pause') {
         player.playing = !player.playing;
         event.target.innerHTML = player.playing ? '&#10074;&#10074;' : '&#9658;';
+        // A toggle, pressed while the tour is paused.
+        event.target.setAttribute('aria-pressed', String(!player.playing));
         if (player.playing) showStop(0); else clearTimeout(player.timer);
       } else showStop(Number(step));
     });
