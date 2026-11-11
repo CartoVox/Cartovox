@@ -573,9 +573,12 @@ def test_the_continent_sea_floor_has_no_world_cell_steps(built):
     """The sea floor changes as much across the world's cell boundaries as
     within them, on the shelf and the deep floor alike, and each world cell
     keeps the world's mean, but in the open sea, where it is eased by at
-    most the cap (docs/scientific-evidence/seabed-2026-10-30)."""
+    most the cap (docs/scientific-evidence/seabed-2026-10-30), and on a low
+    plain, whose mean is lifted towards the ground round it
+    (continent_terrain.low_plain_lift)."""
     from world import continent_generation as gen
     from world import continent_terrain as terrain
+    from world.continent_tiles import WorldCrop
     world, number = built["world"], built["number"]
     frame = cv._frame(world, number)
     fields = cv.arrays(world, number, ("elevation", "land"))
@@ -592,6 +595,10 @@ def test_the_continent_sea_floor_has_no_world_cell_steps(built):
     with np.load(os.path.join(world, "world_data.npz")) as data:
         world_z = data["elevation"].astype(float)
         ease = terrain.sea_floor_ease(world_z, data["land"]).astype(float).ravel()
+        height, width = world_z.shape
+        crop = WorldCrop(height, width, 1.0, 0, height, 0, width,
+                         {"elevation": world_z, "land": data["land"], "lake": data["lake"]})
+        lift = terrain.low_plain_lift(crop).ravel()
         world_z = world_z.ravel()
     # World cells wholly on the frame: none its edge cuts.
     edge = np.zeros(z.shape, dtype=bool)
@@ -602,7 +609,7 @@ def test_the_continent_sea_floor_has_no_world_cell_steps(built):
     total = np.bincount(cells[owner >= 0], weights=z[owner >= 0], minlength=world_z.size)
     kept = (count == whole) & (count > 0) & ~cut
     assert kept.sum() > 50
-    assert np.abs(total[kept] / count[kept] - (world_z + ease)[kept]).max() < 0.5
+    assert np.abs(total[kept] / count[kept] - (world_z + ease + lift)[kept]).max() < 0.5
     eased = kept & (ease != 0.0)
     assert eased.sum() > 20 and (kept & (ease == 0.0)).sum() > 50
     assert np.abs(ease).max() <= terrain.SEA_FLOOR_EASE_CAP_M + 1e-3
