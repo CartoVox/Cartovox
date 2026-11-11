@@ -124,6 +124,17 @@ This note grows as the work lands.
   set with small lozenges over a faint shadow, and it now sits below the
   view's tools when they would cover it; before, a narrower window hid half
   the city's name behind them.
+- The last fields before open country now fade out along the farmland's own
+  uneven edge instead of in a staircase of small squares, and no two fields
+  overlap.
+- In a city PNG, SVG or PDF export, street and district names now stay clear
+  of the map key, the title cartouche, the scale bar, the compass and the
+  numbered places, moving elsewhere along their street or within their
+  district instead of being hidden underneath.
+- A port city's docks, warehouses and old town now have quays along the
+  whole of their waterfront, with bollards, jetties and moored boats. A
+  coastal city of 40,000 now has about 1,550 m of quay where it had about
+  450 m.
 
 ## Create
 
@@ -1362,6 +1373,9 @@ This note grows as the work lands.
   chapter and summary, which you can drag anywhere on the board to group and
   regroup your story; the cards keep their places with the book, and Tidy
   the board puts them back in chapter order.
+- The book map's "largest continent" frame now shows a continent that wraps
+  round most of the world whole: it is cut where the land is narrowest
+  rather than at the date line, and no coast appears twice at the edges.
 
 ## Campaigns and the tabletop
 
@@ -1601,6 +1615,12 @@ This note grows as the work lands.
   CartoVox in.
 - With a continent or region map open, the Journey Lab's reach bands are
   laid on that map too, with the starting town marked.
+- Open a continent or region map after drawing the reach in the Journey Lab
+  and the reach bands now appear on it straight away; before, they appeared
+  only on a map that was already open.
+- A pointcrawl names its mountain passes, its places of power and the tracks
+  to them in the language you use CartoVox in, on the sheet, its key, its
+  Foundry scene and the list of links.
 
 ## The living world
 
@@ -1850,6 +1870,10 @@ This note grows as the work lands.
 - Arms you draw for a province stay with that province when a rebuild or a
   finer-detail upgrade renumbers its towns; if its seat town is gone, the
   arms wait in the naming review to be given to another place.
+- The names and descriptions you write for provinces and their smaller
+  divisions stay with them when a rebuild or a finer-detail upgrade
+  renumbers their seat towns; if a seat town is gone, what you wrote waits
+  in the naming review to be given to another town's province.
 
 ## Settings and the app
 
