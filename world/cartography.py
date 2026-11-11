@@ -557,6 +557,8 @@ def clean_appearance(value, layer_ids):
     result["assets"] = clean_assets(result["assets"])
     result["objects"] = clean_objects(result["objects"], result["assets"])
     result["object_layers"] = clean_layers(result["object_layers"], result["objects"])
+    from .map_objects import link_stairs
+    link_stairs(result["objects"], result["object_layers"])
     from .map_objects import clean_groups
     result["object_groups"] = clean_groups(result["object_groups"], result["objects"],
                                            [layer["id"] for layer in result["object_layers"]])

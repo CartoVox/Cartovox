@@ -432,7 +432,12 @@
     try {
       const value = await json(base(), {revision: data.revision, document: map, floor: data.floor, map_revision: data.map_revision, ...command});
       data = value; floor = value.floor; sync(); announceDisplay();
-      try {await render(epoch); status(message);} catch (error) {status('{message} The picture could not refresh: {error}. Reload saved table to retry.', {message, error: error.message});}
+      try {
+        await render(epoch);
+        // A token moved onto a linked stair went to the other floor's table.
+        if (value.stairs) status('{token} took {stair} to floor {floor}. Choose that floor to see it.', value.stairs);
+        else status(message);
+      } catch (error) {status('{message} The picture could not refresh: {error}. Reload saved table to retry.', {message, error: error.message});}
       return true;
     } catch (error) {status(error.message); sync(); return false;}
     finally {busy = false; controls(); drawDoors();}

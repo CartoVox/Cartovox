@@ -1921,6 +1921,7 @@
     "id:render-object-shear_y": "input",
     "id:render-object-size": "input",
     "id:render-object-snap": "input",
+    "id:render-object-stair_to": "select",
     "id:render-object-stroke": "input",
     "id:render-object-texture": "select",
     "id:render-object-texture_tile": "input",

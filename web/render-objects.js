@@ -45,6 +45,7 @@
   /* world/map_objects.py MIN_TEXTURE_TILE. */
   const MIN_TEXTURE_TILE = .5;
   const DRAWING_KINDS = ['path', 'polygon'];
+  const STAIR_KINDS = ['stairs', 'trapdoor'];
   const CAPTION_PATH_KINDS = ['path', 'polygon', 'line', 'ellipse'];
   const clamp = Helpers.clamp;
   const clampUnit = value => clamp(value, -1, 1);
@@ -124,6 +125,9 @@
       if (!['auto', 'round', 'butt', 'square'].includes(item.cap)) throw Error('Unknown line end.');
       if (!['round', 'miter', 'bevel'].includes(item.join)) throw Error('Unknown line corner.');
       if (!['closed', 'open', 'locked', 'secret'].includes(item.door_state)) throw Error('Unknown door state.');
+      /* world/map_objects.py STAIR_KINDS: a stair names its partner on another floor. */
+      if (typeof item.stair_to !== 'string' || (item.stair_to && !/^[a-zA-Z0-9_-]{1,80}$/.test(item.stair_to))) throw Error('Invalid stair link.');
+      if (item.stair_to && !STAIR_KINDS.includes(item.kind)) throw Error('Only stairs and trapdoors lead to another floor.');
       if (!Array.isArray(item.points) || item.points.length > 256) throw Error('Use at most 256 points per drawing.');
       item.points = item.points.map(point => {
         if (!Array.isArray(point) || point.length !== 2 || point.some(v => !isNumeric(v) || Math.abs(Number(v)) > 1)) {
@@ -1685,10 +1689,52 @@
       // Only a Door says whether it is open; a tabletop export reads it.
       const doorLabel = node('render-object-door_state')?.closest('label');
       if (doorLabel) doorLabel.hidden = item.kind !== 'door';
+      showStairLink(item);
       node('render-object-fill').value = item.fill === 'none' ? '#eee0bb' : item.fill;
       node('render-object-no-fill').checked = item.fill === 'none';
       for (const key of ['visible', 'flip']) node(`render-object-${key}`).checked = item[key];
       showSceneSize();
+    }
+
+    /* A stair or trapdoor leads to one on another floor. Its partner names
+       it back, and a tabletop token that steps onto either comes out at
+       the other (world/map_objects.py link_stairs, world/tabletop.py). */
+    const floorOf = value => Number((studio.appearance?.object_layers || DEFAULT_LAYERS)
+      .find(layer => layer.id === (value.layer || 'base'))?.level || 0);
+    function showStairLink(item) {
+      const select = node('render-object-stair_to');
+      if (!select) return;
+      const stair = STAIR_KINDS.includes(item.kind);
+      const label = select.closest('label');
+      if (label) label.hidden = !stair;
+      if (!stair) return;
+      const here = floorOf(item);
+      const choices = [['', say('Nowhere')]];
+      for (const other of objects()) {
+        if (other.id === item.id || !STAIR_KINDS.includes(other.kind) || floorOf(other) === here) continue;
+        choices.push([other.id, `${other.name} · ${floorName(floorOf(other))}`]);
+      }
+      select.replaceChildren(...choices.map(([value, text]) => {
+        const option = doc.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        return option;
+      }));
+      select.value = choices.some(([value]) => value === item.stair_to) ? item.stair_to : '';
+    }
+
+    /* After `item` was linked to `partner` (or to nothing, ''): its old
+       partner lets go of it, and the new one lets go of its own old partner
+       and names `item` back. */
+    function relinkStairs(item, previous) {
+      const byId = new Map(objects().map(value => [value.id, value]));
+      const before = byId.get(previous);
+      if (before && before.stair_to === item.id) before.stair_to = '';
+      const partner = byId.get(item.stair_to);
+      if (!partner) return;
+      const theirs = byId.get(partner.stair_to);
+      if (theirs && theirs !== item && theirs.stair_to === partner.id) theirs.stair_to = '';
+      partner.stair_to = item.id;
     }
 
     /* A scene's object in the scene's own units, beside its share of the
@@ -4026,9 +4072,14 @@
       for (const key of ['dash', 'cap', 'join', 'door_state', 'texture', 'blend']) value[key] = node(`render-object-${key}`).value;
       value.fill = node('render-object-no-fill').checked ? 'none' : node('render-object-fill').value;
       for (const key of ['visible', 'flip']) value[key] = node(`render-object-${key}`).checked;
+      if (STAIR_KINDS.includes(item.kind) && node('render-object-stair_to')) value.stair_to = node('render-object-stair_to').value;
       try {
         const clean = validate([value], studio.catalog, assets())[0];
-        change(() => Object.assign(item, clean), 'edit artwork properties', true, new Set([item.id]));
+        const previous = item.stair_to;
+        change(() => {
+          Object.assign(item, clean);
+          if (item.stair_to !== previous) relinkStairs(item, previous);
+        }, 'edit artwork properties', true, new Set([item.id]));
       } catch (error) {
         message(error.message);
       }

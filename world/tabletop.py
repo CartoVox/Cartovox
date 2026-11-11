@@ -620,6 +620,7 @@ def save(identifier, command):
     if command.get('map_revision') != saved['revision']:
         raise documents.DocumentConflict('The saved map or floor changed. Reload the table before editing.')
     action = command.get('action'); appearance = saved['settings']['appearance']
+    climbed = None
     if action == 'token':
         row = token(command.get('token'))
         _snap(row, appearance['scene'], state['snap'])
@@ -638,8 +639,12 @@ def save(identifier, command):
     elif action == 'move':
         row = next((row for row in state['tokens'] if row['id'] == command.get('id')), None)
         if not row: raise ValueError('That token is no longer on the table')
+        start = _stair(appearance, state, row['x'], row['y'])
         row.update(x=_number(command.get('x'), 0, 100), y=_number(command.get('y'), 0, 100))
         _snap(row, appearance['scene'], state['snap'])
+        stair = _stair(appearance, state, row['x'], row['y'])
+        if stair and (not start or start['id'] != stair['id']):
+            climbed = _climb(folder, value, document, state, row, stair)
     elif action == 'remove':
         state['tokens'] = [row for row in state['tokens'] if row['id'] != command.get('id')]
         if state['active'] == command.get('id'): state['active'] = None
@@ -729,7 +734,41 @@ def save(identifier, command):
     clean_map(state)
     value['maps'][key] = state; value['revision'] += 1
     _write(folder, value)
-    return _view(folder, value, document, floor=int(key.rsplit('@', 1)[1]))
+    result = _view(folder, value, document, floor=int(key.rsplit('@', 1)[1]))
+    if climbed: result['stairs'] = climbed
+    return result
+
+
+def _stair(appearance, state, x, y):
+    """The linked stair under a point on this floor (world/map_objects.py)."""
+    from .map_objects import stair_under
+    return stair_under(effective_appearance(appearance, state), x, y)
+
+
+def _climb(folder, value, document, state, row, stair):
+    """Take a token that stepped onto a stair to its partner on the other floor.
+
+    The token leaves this floor's table and stands on the partner stair in
+    the other floor's, with everything it carries (hit points, conditions,
+    initiative). Its turn, if it had one, ends here. Answers what to tell
+    the game master.
+    """
+    from .map_objects import floor_of
+    appearance = documents.read_document(folder, document)['settings']['appearance']
+    partner = next((item for item in appearance.get('objects') or [] if item.get('id') == stair['stair_to']), None)
+    if partner is None: return None
+    level = floor_of(partner, appearance)
+    _, other_key, other = _map(folder, value, document, level)
+    if len(other['tokens']) >= MAX_TOKENS:
+        raise ValueError(f'The table on that floor already holds {MAX_TOKENS} tokens')
+    state['tokens'] = [item for item in state['tokens'] if item['id'] != row['id']]
+    if state['active'] == row['id']: state['active'] = None
+    arrived = {**row, 'x': partner['x'], 'y': partner['y']}
+    if any(item['id'] == arrived['id'] for item in other['tokens']): arrived['id'] = uuid4().hex
+    other['tokens'].append(token(arrived))
+    clean_map(other)
+    value['maps'][other_key] = other
+    return dict(token=row['name'], stair=stair['name'], floor=level)
 
 
 @documents.synchronized

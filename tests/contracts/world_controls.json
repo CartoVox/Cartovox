@@ -611,6 +611,7 @@
     "render-object-shear_y": "MODE:render",
     "render-object-size": "MODE:render",
     "render-object-snap": "MODE:render",
+    "render-object-stair_to": "MODE:render",
     "render-object-stroke": "MODE:render",
     "render-object-style-controls": "MODE:render",
     "render-object-texture": "MODE:render",

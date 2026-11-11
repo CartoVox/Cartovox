@@ -237,7 +237,11 @@ DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            # of the vector as it was made, so a rebuilt world can tell it is
            # stale and whether the author has changed it since
            # (`world/editable_terrain.py`). Empty for anything drawn by hand.
-           "origin": ""}
+           "origin": "",
+           # The stair on another floor this stair (or trapdoor) leads to, by
+           # id; the partner names this one back (`link_stairs`). A tabletop
+           # token that steps onto one comes out at the other.
+           "stair_to": ""}
 
 #: The steepest slant either way, in degrees. Past it a shape is a sliver
 #: and its handles crowd together; the matrix itself inverts at any angle.
@@ -263,6 +267,8 @@ JOINS = ("round", "miter", "bevel")
 #: Where a Door object's opening lies, in its own coordinates: the middle of
 #: its leaf, which is the line a tabletop's door sits on.
 DOOR_SPAN = [[-1.0, .89], [1.0, .89]]
+#: The stamps that join one floor to another (``stair_to``).
+STAIR_KINDS = ("stairs", "trapdoor")
 #: What a door is doing, as a virtual tabletop reads it. Only a Door object
 #: uses it; every other object carries the default and ignores it.
 DOOR_STATES = ("closed", "open", "locked", "secret")
@@ -340,6 +346,10 @@ def clean_object(entry, seen, assets):
         raise ValueError("unknown object line corner")
     if item["door_state"] not in DOOR_STATES:
         raise ValueError("unknown door state")
+    if not isinstance(item["stair_to"], str) or (item["stair_to"] and not IDENTIFIER.fullmatch(item["stair_to"])):
+        raise ValueError("invalid stair link")
+    if item["stair_to"] and item["kind"] not in STAIR_KINDS:
+        raise ValueError("only stairs and trapdoors lead to another floor")
     item["points"] = _clean_points(item["points"])
     minimum = 3 if item["kind"] == "polygon" else 2
     if item["kind"] in ("path", "polygon") and item["points"] and len(item["points"]) < minimum:
@@ -559,6 +569,51 @@ def group_state(item, groups):
     hidden = any(not (groups.get(identifier) or {}).get("visible", True) for identifier in chain)
     locked = any((groups.get(identifier) or {}).get("locked", False) for identifier in chain)
     return hidden, locked
+
+
+def link_stairs(objects, layers):
+    """Keep only stair links that join two floors, both ways.
+
+    A stair leads to a partner that is itself a stair on another floor and
+    leads back. Anything else is let go rather than refused, because it is
+    what an ordinary edit leaves behind: a partner deleted, a stair copied
+    (the copy names the partner, which names the original), or a layer
+    moved to the same floor as the partner.
+    """
+    floors = {layer["id"]: int(layer.get("level", 0)) for layer in layers}
+    by_id = {item["id"]: item for item in objects}
+    for item in objects:
+        partner = by_id.get(item["stair_to"]) if item["stair_to"] else None
+        if item["stair_to"] and not (
+                partner is not None and partner["kind"] in STAIR_KINDS
+                and partner["stair_to"] == item["id"]
+                and floors.get(partner.get("layer", "base"), 0) != floors.get(item.get("layer", "base"), 0)):
+            item["stair_to"] = ""
+    return objects
+
+
+def stair_under(appearance, x, y):
+    """The linked stair on the shown floor under a point (percent of the
+    sheet), or None. Its footprint is the stamp's own square, turned and
+    stretched as it is drawn."""
+    from .map_scene import ratio
+    across, down = ratio(appearance["scene"]["canvas"]) if appearance.get("scene") else (1, 1)
+    width, height = 1000.0, 1000.0 * down / across
+    for raw in appearance.get("objects") or []:
+        if raw.get("kind") not in STAIR_KINDS or not raw.get("stair_to"):
+            continue
+        item = effective({**DEFAULT, **raw}, appearance)
+        if not item["visible"]:
+            continue
+        dx = (x - item["x"]) / 100 * width
+        dy = (y - item["y"]) / 100 * height
+        turn = math.radians(item["angle"])
+        u = dx * math.cos(turn) + dy * math.sin(turn)
+        v = -dx * math.sin(turn) + dy * math.cos(turn)
+        scale = width * item["size"] / 200
+        if abs(u) <= scale * item["aspect"] and abs(v) <= scale:
+            return item
+    return None
 
 
 def floor_of(item, appearance):
