@@ -1262,7 +1262,8 @@ SHORT_TABLE = 12
 
 def native_key(view: str, season: Optional[str], values: Mapping[str, np.ndarray], *,
                style: str = "natural", satellite: bool = False,
-               scale: Optional[Tuple[float, float]] = None) -> Dict[str, Any]:
+               scale: Optional[Tuple[float, float]] = None,
+               shallows: str = "glow") -> Dict[str, Any]:
     """The key of one of this module's views as the map draws it, in the
     World map key's own forms (web/map-legend.js): ``value_scale`` (a ramp
     and its range), ``entries`` (swatches) or ``legend`` (one of the World
@@ -1279,7 +1280,7 @@ def native_key(view: str, season: Optional[str], values: Mapping[str, np.ndarray
         out["entries"].append([_hex_of(LAKE), "Lakes"])
     elif view == "relief":
         from .map_catalog import relief_scale_for
-        out["value_scale"] = relief_scale_for(values["elevation"], land, style)
+        out["value_scale"] = relief_scale_for(values["elevation"], land, style, shallows)
     elif view in STRETCHED:
         row = STRETCHED[view]
         low, high = scale or row["range"]
@@ -1345,8 +1346,10 @@ def continent_key(world_dir: str, number: int, view: str, *, season: Optional[st
     style = load_presentation(world_dir).get("map_style") or "natural"
     values = arrays(world_dir, number, key_fields(view, season), rev)
     scale = continent_range(world_dir, number, view, season, rev) if view in STRETCHED else None
+    from .presentation import look
     return native_key(view, season, values, style=style,
-                      satellite=view == "relief" and style == "satellite", scale=scale)
+                      satellite=view == "relief" and style == "satellite", scale=scale,
+                      shallows=look(world_dir)[1])
 
 
 # ---------------------------------------------------------------------------

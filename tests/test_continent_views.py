@@ -344,3 +344,23 @@ def test_continent_relief_paints_its_sea_in_the_shallows_choice():
     floor = np.full(z.shape, -3000.0, dtype=np.float32)
     even = cv.colour("relief", {"elevation": z, "_sea_floor": floor}, land, shade, style="natural")
     assert np.ptp(even.reshape(-1, 3), axis=0).max() < 1e-6
+
+
+def test_the_relief_key_paints_its_sea_as_the_shallows_choice_does():
+    """The World map's relief key (and a continent's or region's) colours
+    its sea as the sheet does: with the shelf glow from the palest shallows,
+    with Soft shallows no paler than 2,000 m, and a flat sea in one colour."""
+    from world.map_catalog import relief_scale_for
+    elevation = np.linspace(-6000.0, 3000.0, 400).reshape(20, 20)
+    land = elevation > 0
+
+    def sea(shallows):
+        scale = relief_scale_for(elevation, land, "natural", shallows)
+        return [stop.split()[0] for stop in scale["gradient"]
+                if float(stop.split()[1].rstrip("%")) < 66.0]
+
+    glow, soft, flat = sea("glow"), sea("soft"), sea("flat")
+    assert len(set(glow)) > len(set(soft)) > 1
+    assert len(set(flat)) == 1
+    assert glow == sea("glow") and relief_scale_for(elevation, land, "natural")["gradient"] \
+        == relief_scale_for(elevation, land, "natural", "glow")["gradient"]

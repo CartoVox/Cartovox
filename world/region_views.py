@@ -626,7 +626,7 @@ def region_key(world_dir: str, rid: str, level: str, view: str, *,
     ``native_key``, continent_catalog ``key``), its classes and heights
     read on the first step's whole frame."""
     from . import continent_catalog as cc
-    from .presentation import load_presentation
+    from .presentation import load_presentation, look
     rev = revision(world_dir, rid, level)
     if view not in cv.VIEWS:
         if season is not None and season not in cv.SEASONS:
@@ -639,7 +639,8 @@ def region_key(world_dir: str, rid: str, level: str, view: str, *,
     style = load_presentation(world_dir).get("map_style") or "natural"
     scale = region_range(world_dir, rid, level, view, season, rev) if view in cv.STRETCHED else None
     return cv.native_key(view, season, fields, style=style,
-                         satellite=view == "relief" and style == "satellite", scale=scale)
+                         satellite=view == "relief" and style == "satellite", scale=scale,
+                         shallows=look(world_dir)[1])
 
 
 #: Cells coloured at once while drawing a picture, a strip of rows at a

@@ -1687,13 +1687,18 @@ def _relief_scale(world_dir: str) -> dict | None:
     except (EOFError, OSError, ValueError, zipfile.BadZipFile):
         return None
     from .presentation import load_presentation
-    return relief_scale_for(elevation, land, load_presentation(world_dir)["map_style"])
+    look = load_presentation(world_dir)
+    return relief_scale_for(elevation, land, look["map_style"], look["shallows"])
 
 
-def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str) -> dict | None:
+def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str,
+                     shallows: str = "glow") -> dict | None:
     """The hypsometric key for heights ``elevation`` in the map style
     ``style``: the World map's relief sheet's (``_relief_scale``), and a
-    continent's or a region's over its own range."""
+    continent's or a region's over its own range. Its sea is coloured as
+    the Shallows choice paints it (map_appearance.sea_colour_depth): a soft
+    or rippled sea keeps the colour of 2,000 m up to the shore, a flat sea
+    is one colour."""
     elevation = np.asarray(elevation, dtype=float)
     finite = elevation[np.isfinite(elevation)]
     if not finite.size:
@@ -1704,7 +1709,7 @@ def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str)
         return None
 
     from .map_appearance import (band_ramp_stops, band_table, below_sea_land_colour,
-                                 ramp, ramp_stops, tint_steps)
+                                 ramp, ramp_stops, sea_colour_depth, tint_steps)
     land_stops, sea_stops = ramp_stops(style)
     # Dry ground below the sea's level has a band of its own on the sheet
     # (map_appearance.land_ramp), which a sea-to-summit gradient cannot
@@ -1747,7 +1752,7 @@ def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str)
     for position in breakpoints:
         value = np.array([[float(position)]])
         colour = (ramp(np.maximum(value, 0.0), land_stops) if position >= 0
-                  else ramp(np.minimum(value, 0.0), sea_stops))
+                  else ramp(sea_colour_depth(value, shallows), sea_stops))
         red, green, blue = np.asarray(colour, dtype=float).reshape(3)[:3]
         percent = (position - low) / (high - low) * 100.0
         stops.append("#%02x%02x%02x %.1f%%" % (
