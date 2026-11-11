@@ -685,6 +685,37 @@ def test_a_region_s_heightmap_is_its_finest_ground_in_16_bit_grey(built):
     assert refused.status == 400
 
 
+def test_a_continent_s_heightmap_is_its_standard_ground_in_16_bit_grey(built):
+    """Export › Heightmap on a continent map: its Standard ground as a 16-bit
+    PNG on the continent's own plane, the greys read back as metres by the
+    scale in its text."""
+    import io
+    import json
+
+    from PIL import Image
+
+    from studio_routes.continent_reads import get_continent_heightmap
+    world, number = built["world"], built["number"]
+    body, scale = cv.continent_heightmap(world, number)
+    frame = cv._frame(world, number)
+    image = Image.open(io.BytesIO(body))
+    assert image.mode.startswith("I;16") or image.mode == "I"
+    assert image.size == (frame.w, frame.h)
+    told = json.loads(image.text["cartovox:heightmap"])
+    assert told["projection"] == "laea" and "Lambert azimuthal" in image.text["Description"]
+    assert told["cell_m"] == pytest.approx(frame.cell_km * 1000.0, abs=1e-3)
+    assert told["lat0"] == pytest.approx(frame.lat0, abs=1e-5)
+    ground = cv.arrays(world, number, ["elevation"])["elevation"]
+    grey = np.asarray(image, dtype=float)
+    metres = scale["low_m"] + grey * scale["metres_per_step"]
+    assert np.abs(metres - ground).max() <= scale["metres_per_step"]
+    query = {"number": [str(number)], "bits": ["8"]}
+    answer = get_continent_heightmap("w", world, query, {})
+    assert answer.content_type == "image/png" and Image.open(io.BytesIO(answer.body)).mode == "L"
+    refused = get_continent_heightmap("w", world, {"number": [str(number)], "bits": ["12"]}, {})
+    assert refused.status == 400
+
+
 def test_a_region_says_which_continent_it_lies_on(built):
     """The region map's breadcrumb (World › continent › region) reads the
     continent the region was drawn on."""

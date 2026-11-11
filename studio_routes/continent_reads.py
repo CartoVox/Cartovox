@@ -7,6 +7,9 @@
   projection, ``kind=key`` the view's key as its tiles draw it (JSON). The
   World map key's choices ride along: ``variant``,
   ``include``, ``p_<parameter>`` and ``o_<switch>``.
+* ``GET …/continent-heightmap?number=N[&bits=8]``: the continent's ground
+  as a 16-bit (or 8-bit) greyscale PNG on its own plane
+  (world/continent_views.py ``continent_heightmap``).
 * ``GET …/continent-cell?number=N&fx=F&fy=F``: one fine cell's reading
   (``projection=P&sx=&sy=``: the cell under a point of a sheet).
 * ``GET …/continent-atlas?number=N`` and ``…/continent-atlas/plate``: the
@@ -77,6 +80,18 @@ def get_continent_map(world_dir: str, query: Query) -> RouteResponse:
     """What the browser needs to open a generated continent."""
     from world.continent_views import describe
     return JsonResponse(describe(world_dir, _number(query)))
+
+
+@_guarded
+def get_continent_heightmap(world_dir: str, query: Query) -> RouteResponse:
+    """The continent's ground as a greyscale PNG, its scale in the PNG's text."""
+    from world.continent_views import continent_heightmap
+    number = _number(query)
+    bits = str(query_value(query, "bits", "16") or "16")
+    if bits not in ("16", "8"):
+        raise ValueError("A heightmap is 16-bit or 8-bit.")
+    body, _scale = continent_heightmap(world_dir, number, int(bits))
+    return BinaryResponse(body, "image/png", cache_control="private, no-cache")
 
 
 @_guarded

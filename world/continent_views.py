@@ -1352,6 +1352,28 @@ def continent_key(world_dir: str, number: int, view: str, *, season: Optional[st
                       shallows=look(world_dir)[1])
 
 
+def continent_heightmap(world_dir: str, number: int, bits: int = 16) -> tuple:
+    """The continent's ground as a greyscale PNG (16-bit or 8-bit, as the
+    World map's heightmap, world/heightmap.py) on its own equal-area plane,
+    one pixel a Standard cell, with the scale that reads the greys back as
+    metres in its text (as a region map's, world/region_views.py
+    ``region_heightmap``); and that scale."""
+    from .continents import _find, analyse
+    from .heightmap import heightmap_levels, heightmap_png, heightmap_pnginfo
+    record = _record(world_dir, number)
+    continent = _find(analyse(world_dir), number)
+    frame = continent["frames"]["standard"].frame
+    elevation = arrays(world_dir, number, ["elevation"], revision(world_dir, number, record))
+    levels, scale = heightmap_levels(np.asarray(elevation["elevation"], dtype=float), int(bits))
+    scale.update({"projection": "laea", "cell_m": round(frame.cell_km * 1000.0, 3),
+                  "lat0": round(float(frame.lat0), 6), "lon0": round(float(frame.lon0), 6),
+                  "detail": "standard"})
+    buffer = io.BytesIO()
+    heightmap_png(levels, scale).save(
+        buffer, format="PNG", pnginfo=heightmap_pnginfo(scale, str(continent.get("name") or "")))
+    return buffer.getvalue(), scale
+
+
 # ---------------------------------------------------------------------------
 # What the viewer is told
 # ---------------------------------------------------------------------------

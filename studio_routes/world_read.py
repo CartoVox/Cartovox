@@ -32,8 +32,8 @@ from studio_routes.region_world_reads import (
 )
 from studio_routes.continent_reads import (
     get_continent_atlas, get_continent_atlas_plate,
-    get_continent_cell, get_continent_map, get_continent_overlays, get_continent_tile,
-    get_continent_weather,
+    get_continent_cell, get_continent_heightmap, get_continent_map, get_continent_overlays,
+    get_continent_tile, get_continent_weather,
 )
 from studio_routes.map_symbols import get_map_names, get_map_symbols
 from studio_routes.large_maps import get_large_map_download, get_large_map_plan, get_large_map_poster
@@ -334,6 +334,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/continent-map", "continent-map", get_continent_map),
     _world_route("/api/worlds/{world_id}/continent-tile", "continent-tile", get_continent_tile),
     _world_route("/api/worlds/{world_id}/continent-cell", "continent-cell", get_continent_cell),
+    _world_route("/api/worlds/{world_id}/continent-heightmap", "continent-heightmap",
+                 get_continent_heightmap),
     _world_route("/api/worlds/{world_id}/continent-overlays", "continent-overlays",
                  get_continent_overlays),
     _world_route("/api/worlds/{world_id}/continent-weather", "continent-weather",

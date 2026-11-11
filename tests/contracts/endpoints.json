@@ -430,6 +430,7 @@
     "GET /api/worlds/{world_id}/continent-atlas": {"service": "world.continent_views", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/continent-atlas/plate": {"service": "world.continent_views", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/continent-cell": {"service": "world.continent_views", "side_effect": "local-cache-write"},
+    "GET /api/worlds/{world_id}/continent-heightmap": {"service": "world.continent_views", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/continent-map": {"service": "world.continent_views", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/continent-overlays": {"service": "world.continent_views", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/continent-tile": {"service": "world.continent_views", "side_effect": "local-cache-write"},
