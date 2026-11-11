@@ -29,22 +29,21 @@ def _run(script):
     return json.loads(result.stdout)
 
 
-@pytest.mark.skipif(not NODE, reason="node is required")
-def test_jargon_findings_have_a_plain_title_and_every_one_names_a_real_check():
-    result = _run("""
-      process.stdout.write(JSON.stringify({
-        hairpins:advisor.plainTitle('hydrology.hairpin_turns'),
-        speckle:advisor.plainTitle('ecology.biome_speckle'),
-        unknown:advisor.plainTitle('no.such_check')}));
-    """)
-    assert result == {"hairpins": "Some rivers zigzag back and forth",
-                      "speckle": "Some biomes are scattered as single specks", "unknown": ""}
-    # Every plain title is for a check the health report can raise.
-    source = (WEB / "planet-advisor.js").read_text(encoding="utf-8")
-    table = source[source.index("const PLAIN_TITLES"):source.index("function plainTitle")]
-    health = (ROOT / "world" / "health.py").read_text(encoding="utf-8")
-    for check_id in re.findall(r"'([a-z_]+\.[a-z_]+)':", table):
-        assert f'"{check_id}"' in health, check_id
+def test_every_finding_is_titled_in_plain_words_from_the_catalog():
+    # A tester read "repeated raster hairpins" and "isolated-cell noise" and
+    # could not tell what was wrong with their world: the report's own
+    # titles say it in an author's words, and the Advisor shows them as sent.
+    import csv
+    from world.health import _ISSUE_TITLES
+    with (ROOT / "tools/localisation/messages.tsv").open(encoding="utf-8", newline="") as source:
+        catalog = {row[0] for row in csv.reader(source, delimiter="\t")}
+    assert _ISSUE_TITLES["hydrology.hairpin_turns"] == "Some rivers zigzag back and forth"
+    assert _ISSUE_TITLES["ecology.biome_speckle"] == "Some biomes are scattered as single specks"
+    jargon = re.compile(r"raster|noise|dendritic|canonical|topology|signal|normali[sz]ed|"
+                        r"delivered terrain|compact-model|configured|realized|fields", re.I)
+    for check_id, title in _ISSUE_TITLES.items():
+        assert title.key in catalog, check_id
+        assert not jargon.search(title), (check_id, title)
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")

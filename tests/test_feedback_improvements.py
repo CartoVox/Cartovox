@@ -243,9 +243,10 @@ class FeedbackImprovementTests(unittest.TestCase):
         report.add(
             "ecology.biome_speckle", "Ecology", "warning",
             "Biome regions are spatially coherent", "3.24% are isolated")
-        self.assertEqual(report.checks[0]["title"], "Ridge swell signal is missing")
+        self.assertEqual(report.checks[0]["title"],
+                         "The sea floor does not rise where plates pull apart")
         self.assertEqual(report.checks[1]["title"],
-                         "Biome map contains isolated-cell noise")
+                         "Some biomes are scattered as single specks")
 
     def test_story_affordances_respect_island_avoidance(self):
         metrics = {

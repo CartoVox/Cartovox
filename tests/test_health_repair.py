@@ -180,7 +180,7 @@ def test_the_rebuild_reports_what_came_of_a_setting_repair(tmp_path):
     from world.health import compare_health_reports
 
     previous = {"score": 90, "checks": [{"id": "ecology.biome_speckle", "status": "warning",
-                                         "title": "Biome map contains isolated-cell noise"}]}
+                                         "title": "Some biomes are scattered as single specks"}]}
     current = {"score": 95, "checks": [{"id": "ecology.biome_speckle", "status": "pass",
                                         "title": "Biome regions are spatially coherent"}]}
     comparison = compare_health_reports(current, previous, repair_attempts=[

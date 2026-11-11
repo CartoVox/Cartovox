@@ -114,7 +114,7 @@ def test_a_warning_is_shown_on_the_map_and_its_repair_previewed_discarded_and_ap
     page = _open(atlas_page)
 
     # Show on map frames the basin and outlines its cells.
-    finding = _finding(atlas_page, "inland sea is unusually compact")
+    finding = _finding(atlas_page, "inland sea is oddly round and compact")
     finding.get_by_role("button", name="Show on map", exact=True).click()
     page.locator("#map-point-overlay .map-focus-area-edge").wait_for(state="attached")
     page.wait_for_function("state.mapZoom > 1.5")
@@ -123,7 +123,7 @@ def test_a_warning_is_shown_on_the_map_and_its_repair_previewed_discarded_and_ap
     page.screenshot(path=str(tmp_path / "shown-on-map.png"))
 
     # Preview: the stroke is a pending edit on the live terrain, and nothing is written.
-    finding = _finding(atlas_page, "inland sea is unusually compact")
+    finding = _finding(atlas_page, "inland sea is oddly round and compact")
     finding.get_by_role("button", name="Preview repair", exact=True).click()
     card = page.locator("#sculpt-health-repair")
     card.wait_for(state="visible")
@@ -144,7 +144,7 @@ def test_a_warning_is_shown_on_the_map_and_its_repair_previewed_discarded_and_ap
     assert _hashes(world_dir) == before
 
     # Preview again, then apply through the Sculptor's own rebuild review.
-    finding = _finding(atlas_page, "inland sea is unusually compact")
+    finding = _finding(atlas_page, "inland sea is oddly round and compact")
     finding.get_by_role("button", name="Preview repair", exact=True).click()
     page.wait_for_function("window.mapEditor.pendingEdits.elevation_nudges.length === 1")
     assert page.evaluate("window.mapEditor.pendingEdits.elevation_nudges.length") == 1
@@ -190,7 +190,7 @@ def test_a_setting_repair_is_previewed_beside_its_finding_and_discarded_unwritte
     card = page.locator("[data-health-repair-card='ecology.biome_speckle']")
 
     def preview():
-        finding = _finding(atlas_page, "isolated-cell noise")
+        finding = _finding(atlas_page, "scattered as single specks")
         finding.get_by_role("button", name="Preview repair", exact=True).click()
         card.wait_for(state="visible")
         page.wait_for_function("""() => document.querySelector(

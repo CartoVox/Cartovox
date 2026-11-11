@@ -93,41 +93,6 @@
       text: t('The saved report flags no issues in the checks it ran. Physical accuracy requires independent calibration.') };
   }
 
-  /* A finding's title in an author's words, by check id (world/health.py
-     _ISSUE_TITLES); the model's own title stays beneath it, smaller. A
-     tester read "repeated raster hairpins" and "isolated-cell noise" and
-     could not tell what was wrong with their world. */
-  const PLAIN_TITLES = Object.freeze({
-    'ecology.biome_speckle': 'Some biomes are scattered as single specks',
-    'hydrology.hairpin_turns': 'Some rivers zigzag back and forth',
-    'hydrology.orthogonal_turns': 'Some rivers turn in sharp right angles',
-    'hydrology.river_loops': 'Some rivers loop back on themselves',
-    'hydrology.dominant_basin': 'One river basin drains most of the land',
-    'hydrology.network_form': 'Rivers branch unlike real river networks',
-    'hydrology.reach_monotonicity': 'Some rivers run uphill',
-    'hydrology.dry_channel_heights': 'Some dry riverbeds climb uphill',
-    'hydrology.lake_outlets': 'Some lakes drain in a way their water does not explain',
-    'hydrology.lake_water_balance': 'Some lakes gain or lose water from nowhere',
-    'hydrology.basin_coverage': 'Some land drains nowhere',
-    'hydrology.river_standing_water_overlap': 'Some rivers run through lakes or the sea',
-    'hydrology.river_presence': 'The land has no rivers',
-    'climate.unresolved_moisture': 'Some wet places get rain the model cannot trace',
-    'climate.moisture_transport_drift': 'The rain was carried with some numerical error',
-    'climate.moisture_budget_closure': 'The rain’s bookkeeping does not add up',
-    'climate.moisture_source_closure': 'The rain’s sources do not add up to the rain',
-    'climate.water_budget': 'The total rain misses the planet’s setting',
-    'climate.ice_target': 'The ice cover misses the amount asked for',
-    'climate.temperature_range': 'Temperatures go past what the model is built for',
-    'terrain.elevation_range': 'Heights go past what the model is built for',
-    'terrain.compact_inland_seas': 'A large inland sea is oddly round and compact',
-    'tectonics.coastal_elevation_transition_present': 'Coasts rise straight from the sea to high ground',
-    'tectonics.triple_junction_topology_only': 'Plates meet at odd four-way corners',
-  });
-
-  function plainTitle(id) {
-    return PLAIN_TITLES[id] ? t(PLAIN_TITLES[id]) : '';
-  }
-
   function groupChecks(report, disc = null) {
     const checks = Array.isArray(report?.checks) ? report.checks : [];
     return SYSTEMS.map(([system, label, asked]) => {
@@ -241,8 +206,7 @@
         const where = centre ? onDisc(centre.latitude, centre.longitude) : '';
         return `<li class="advisor-finding is-${escapeHtml(check.status)}">
           <span class="advisor-finding-icon" aria-hidden="true">${check.status === 'error' ? '!' : '△'}</span>
-          <span class="advisor-finding-text"><strong>${escapeHtml(plainTitle(check.id) || checkText(check, 'title') || check.id)}</strong>
-            ${plainTitle(check.id) ? `<small class="advisor-finding-term">${escapeHtml(checkText(check, 'title') || '')}</small>` : ''}
+          <span class="advisor-finding-text"><strong>${escapeHtml(checkText(check, 'title') || check.id)}</strong>
             <small>${escapeHtml(checkText(check, 'message') || '')}</small>
             ${detail ? `<em>${escapeHtml(detail)}</em>` : ''}${ground}${whole}${where}</span>
           ${actions.length ? `<span class="advisor-finding-actions">${actions.join('')}</span>` : ''}
@@ -374,7 +338,7 @@
     return Object.freeze({ init, open, close, toggle, load, render });
   }
 
-  const api = { create: createApi, verdictFor, groupChecks, plainTitle, CHAIN, SYSTEMS };
+  const api = { create: createApi, verdictFor, groupChecks, CHAIN, SYSTEMS };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
     api.instance = instance;

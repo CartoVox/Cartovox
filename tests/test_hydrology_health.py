@@ -105,7 +105,7 @@ def test_rivers_climbing_hills_are_a_scored_warning():
     report = _report(reaches, elevation, land, drainage)
     descend = _check(report, "hydrology.reach_monotonicity")
     assert descend["status"] == "warning"
-    assert descend["title"] == "Some river reaches flow uphill on the delivered terrain"
+    assert descend["title"] == "Some rivers run uphill"
     assert descend["evidence"]["uphill_count"] == 3
     assert descend["affected_share"] > 0.05
     assert descend["evidence"]["maximum_rise_m"] == 600.0
@@ -122,7 +122,7 @@ def test_a_network_outside_the_dendritic_band_is_a_scored_warning():
     # A binary tree: no side tributaries at all.
     assert abs(form["evidence"]["bifurcation_ratio_tokunaga"] - 2.0) < 1e-6
     assert abs(form["evidence"]["bifurcation_ratio_basin_median"] - 2.0) < 1e-6
-    assert "dendritic" in form["title"]
+    assert form["title"] == "Rivers branch unlike real river networks"
 
 
 def test_without_reaches_the_network_checks_are_skipped_not_guessed():

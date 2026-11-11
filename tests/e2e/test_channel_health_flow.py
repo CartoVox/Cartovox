@@ -30,7 +30,7 @@ def test_old_report_reveals_dry_channel_and_view_opens_its_location(atlas_page, 
     atlas_page.open_fixture_world()
     if not page.locator('#world-context-panel').is_visible():
         page.get_by_role('button', name='World overview', exact=True).click()
-    finding = page.locator('.health-check').filter(has_text='Dry river channels climb')
+    finding = page.locator('.health-check').filter(has_text='Some dry riverbeds climb uphill')
     finding.scroll_into_view_if_needed()
     expect(finding).to_be_visible()
     expect(finding).to_contain_text('1 dry river edges climb')
