@@ -1,5 +1,6 @@
 """Selective suggestion review and familiar units through the actual controls."""
 import pytest
+from playwright.sync_api import expect
 
 from e2e.test_create_expansion_flow import _describe
 
@@ -42,13 +43,19 @@ def test_selected_suggestions_keep_background_readings_and_only_apply_the_chosen
     atlas_page.reload();_describe(atlas_page)
     page.wait_for_function('Number(state.settingsValues.day_length_hours)===30')
     assert not page.locator('#header-city-maps').is_checked()
-    assert page.locator('[data-thesis-selected-count]').inner_text()=='0 selected'
+    # A selection is not carried over a reload.
+    assert page.locator('[data-thesis-select]:checked').count()==0
 
 
 def test_changed_suggestions_require_a_new_selection_and_mixed_unit_limits_are_measured(atlas_page):
     page=_describe(atlas_page)
     page.locator('#brief-thesis').fill('day length 1800 minutes, mountain height 26,000 ft')
     page.wait_for_function('state.briefReading?.cues.length===2')
+    # Two ideas each have their own Apply: choosing several waits behind
+    # one button, and stays open once asked for.
+    expect(page.locator('[data-thesis-select-all], [data-thesis-select]')).to_have_count(0)
+    page.locator('[data-thesis-choose-several]').click()
+    expect(page.locator('[data-thesis-select]').first).to_be_focused()
     page.locator('[data-thesis-select-all]').click()
     page.locator('#brief-thesis').fill('day length 40 hours, mountain height 26,000 ft')
     page.wait_for_function('state.briefReading?.cues.some(cue=>cue.value?.day_length_hours===40)')

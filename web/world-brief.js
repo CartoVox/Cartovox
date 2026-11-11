@@ -260,6 +260,8 @@
       const selectedCues = new Set();
       let reviewFilter=ReviewTools.filters();
       let applyingCues = false;
+      // Whether the reading shows its checkboxes (renderReading).
+      let choosingCues = false;
       let cueApplyStatus = '';
       const placeDrafts = new Map();
       const areaEffects = BriefAreaEffects.create({escapeHtml,catalog:()=>state.briefAreaEffects || [],
@@ -1300,7 +1302,7 @@
         }
         return `
           <li class="thesis-cue ${cue.agrees ? 'agrees' : 'differs'}${override ? ' overrides' : ''}">
-            ${cue.agrees ? '' : `<input type="checkbox" class="thesis-cue-select" data-thesis-select="${index}" data-thesis-select-key="${escapeHtml(cueKey(cue))}" ${selectedCues.has(cueKey(cue))?'checked':''} ${applyingCues?'disabled':''} aria-label="${escapeHtml(t('Select suggestion: {suggestion}', { suggestion: reading }))}">`}
+            ${cue.agrees || !choosingCues ? '' : `<input type="checkbox" class="thesis-cue-select" data-thesis-select="${index}" data-thesis-select-key="${escapeHtml(cueKey(cue))}" ${selectedCues.has(cueKey(cue))?'checked':''} ${applyingCues?'disabled':''} aria-label="${escapeHtml(t('Select suggestion: {suggestion}', { suggestion: reading }))}">`}
             <span>${said}${override}</span>
             ${cue.agrees
               ? `<em>${escapeHtml(t('set'))}</em>`
@@ -1399,6 +1401,11 @@
         const pending = (data.cues || []).filter(cue => !cue.agrees && !cue.dismissed);
         const keys = new Set(pending.map(cueKey));
         for (const key of selectedCues) if (!keys.has(key)) selectedCues.delete(key);
+        // A few ideas each carry their own Apply, so choosing several waits
+        // behind one quiet button; past VISIBLE_CUES, or once asked for, the
+        // checkboxes and their tools stand open.
+        choosingCues = pending.length > VISIBLE_CUES || foldState.get('selection') === true
+          || selectedCues.size > 0;
         /* Land coverage with no world ocean leaves out the land shape's
            checks that need one; the list says which, and why. */
         const left = plan.left_out;
@@ -1493,7 +1500,7 @@
           const limit=filtering?rows.length:VISIBLE_CUES;
           const rest = rows.slice(limit);
           return `<li class="thesis-cue-group"><strong data-i18n="${escapeHtml(group.title)}">${
-            escapeHtml(group.title)}</strong>${groupCount>1 && rows.some(cue=>!cue.agrees && !cue.dismissed && !cue.overrides)?`<button type="button" class="btn btn-ghost btn-sm thesis-select-group" data-thesis-select-group="${group.kind}" data-i18n="Select this group">Select this group</button>`:''}<ul class="thesis-cues">${
+            escapeHtml(group.title)}</strong>${choosingCues && groupCount>1 && rows.some(cue=>!cue.agrees && !cue.dismissed && !cue.overrides)?`<button type="button" class="btn btn-ghost btn-sm thesis-select-group" data-thesis-select-group="${group.kind}" data-i18n="Select this group">Select this group</button>`:''}<ul class="thesis-cues">${
             rows.slice(0, limit).map(renderCue).join('')}</ul>${
             rest.length ? `<details class="thesis-cue-more"${
               foldAttr(`more-${group.kind}`, false)}><summary>${
@@ -1517,7 +1524,10 @@
           ${/* A few ideas are read at a glance; the search and two menus
                over them were more to read than the ideas themselves. */
             filtering || all.length>VISIBLE_CUES?ReviewTools.filterMarkup(reviewFilter,filtered.length,all.length):''}
-          ${pending.length ? `<div class="thesis-selection-tools" role="group" aria-label="Choose suggestions to apply" data-i18n-attrs="aria-label">
+          ${pending.length > 1 && !choosingCues ? `<div class="thesis-selection-tools">
+            <button type="button" class="btn btn-ghost btn-sm" data-thesis-choose-several data-i18n="Choose several to apply">Choose several to apply</button>
+          </div>` : ''}
+          ${pending.length && choosingCues ? `<div class="thesis-selection-tools" role="group" aria-label="Choose suggestions to apply" data-i18n-attrs="aria-label">
             <button type="button" class="btn btn-ghost btn-sm" data-thesis-select-all data-i18n="Select all suggestions">Select all suggestions</button>
             <button type="button" class="btn btn-ghost btn-sm" data-thesis-clear-selection data-i18n="Clear selection">Clear selection</button>
             <span data-thesis-selected-count></span>
@@ -1626,6 +1636,16 @@
           if (selected) selectedCues.add(cueKey(cue));else selectedCues.delete(cueKey(cue));
         }
         cueApplyStatus='';syncCueSelection();
+      }
+
+      /* Choose several to apply: the checkboxes and their tools open for
+         this session, the first checkbox under the reader's hand. */
+      function chooseSeveral() {
+        const host = doc.getElementById?.('brief-thesis-reading');
+        foldState.set('selection', true);
+        if (!host || !lastReading) return;
+        renderReading(host, lastReading);
+        host.querySelector?.('[data-thesis-select]')?.focus?.({ preventScroll: true });
       }
 
       function onCueSelection(event) {
@@ -2211,6 +2231,7 @@
         const setup=target?.closest?.('[data-setup-review-setting]');
         if(setup){trackWork(()=>context.reviewSetting?.(setup.dataset.setupReviewSetting),{control:setup,notice:false});return;}
         if (target?.closest?.('[data-thesis-select-all]')) {selectCues();return;}
+        if (target?.closest?.('[data-thesis-choose-several]')) {chooseSeveral();return;}
         if (target?.closest?.('[data-thesis-disc]')) {beginDisc();return;}
         const dismiss=target?.closest?.('[data-thesis-dismiss]');
         if (dismiss) {setDismissed(lastReading?.cues?.[Number(dismiss.dataset.thesisDismiss)],true);return;}
