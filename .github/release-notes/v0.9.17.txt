@@ -539,6 +539,13 @@ This note grows as the work lands.
 - Opening a finished world from its "World ready" window now also puts away
   the build notice at the foot of the screen, so a second "Open the map" no
   longer sits over the map you just opened.
+- When you type a description before answering "What is this world for?", a
+  short note under the heading now says to answer that question first,
+  instead of Search candidates silently doing nothing.
+- The Search candidates button is now translated in every interface
+  language.
+- The note under a chosen candidate's preview says "Structural preview" once
+  instead of twice.
 
 ## Imported and drawn worlds
 
@@ -841,6 +848,13 @@ This note grows as the work lands.
 - A mountain's summit now keeps its name through a rebuild while its range
   is the same range. Before, an edit anywhere could rename summits on the
   other side of the world, on the map and in the Tongues page.
+- "Why here?" in the cell inspector labels its evidence with the same plain
+  names as Map layers ("Calculated from simulation", "Planning estimate")
+  instead of terms like "deterministic derivative".
+- Applied edits under Sculpt terrain no longer print each edit's long
+  internal code.
+- After a stroke is applied, the greyed Undo button's hint says how to take
+  it back: remove it under Edits, then re-simulate.
 
 ## Render Studio
 
@@ -1631,6 +1645,9 @@ This note grows as the work lands.
   and wash) now look like a printed globe: the map on grained paper, a fine
   ink graticule every 15 degrees, and a soft varnish shine. Analytic maps
   keep their plain, readable light.
+- The Atlas tab's list of sheets still to draw says once that they are
+  waiting to be drawn, instead of repeating the same sentence on every one
+  of twenty rows.
 
 ## Writing, lore and history
 
@@ -2172,6 +2189,11 @@ This note grows as the work lands.
 - Hover cards for realms, settlements, peoples and faiths show their arms
   and key facts the moment they appear, instead of after a second's wait the
   first time.
+- New book and New chapter start with a ready title ("Untitled book",
+  "Chapter 2"); pressing Create with an empty title used to close the dialog
+  and make nothing.
+- Before the first book, the Book list reads "No books yet" instead of
+  showing an empty dropdown.
 
 ## Campaigns and the tabletop
 
@@ -3120,6 +3142,14 @@ This note grows as the work lands.
   screen-reader names, status lines and notices are now translated, and so
   are the server's own error messages. Counts read properly for one and for
   many.
+- The welcome's last page shows "New here? Your first world in ten minutes"
+  under its buttons, instead of squeezed under the map picture at the card's
+  edge.
+- The welcome's dry-place example no longer names the biome twice ("Cold
+  desert · Cold desert"), and the shortlist page talks about candidate
+  worlds rather than seeds.
+- Help's manual shows its whole search field when it opens; it used to be
+  half hidden under the title.
 
 ## Known limits
 
