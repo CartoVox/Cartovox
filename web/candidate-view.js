@@ -137,7 +137,8 @@
 
       /* "8–63", "27–73%", "0.9–10 M km²": the unit once, at the end. */
       function formatRange(key, low, high) {
-        return low === high ? formatFigure(key, low)
+        // Ends that round to one figure ("30–30%") are one figure.
+        return formatFigure(key, low) === formatFigure(key, high) ? formatFigure(key, low)
           : `${formatFigure(key, low, false)}–${formatFigure(key, high)}`;
       }
 
