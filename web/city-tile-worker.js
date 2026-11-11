@@ -14,15 +14,17 @@
  * {action: 'pick', payload: {point, reach}}    → {id, district, cls, serial} or null
  * {action: 'legend', payload: {area, mpp, style}} → [legend key]
  * {action: 'places', payload: {area}}           → {places: [{n, id, kind, x, y, name}], inset}: the numbered places
+ * {action: 'key', payload: {area}}              → {grid, places, districts, streets}: the printed key's lists
  * {action: 'render', payload: {area, width, height, style, part, furniture}} → {pixels, ms},
  *   the RGBA bytes of one part of an export page, transferred
  * {action: 'svg', payload: {area, width, height, style, furniture, title}} → {svg}
- * {action: 'pdf', payload: {area, sheet, margin, cols, rows, style, furniture, title}} → {bytes}
+ * {action: 'pdf', payload: {area, sheet, margin, cols, rows, style, furniture, title, extraPages}} → {bytes}
  * {action: 'features', payload: {box, doors, classes}} → GeoJSON FeatureCollection
  * {action: 'oblique', payload: {area, width, height, style, part, labels}} → {pixels, ground, lift, kind},
  *   one part of the tilted view's sheet (cartovox-city-oblique.js sheetPart), transferred
  */
 import {placesWithInset} from './cartovox-city-places.js';
+import {cityKey} from './cartovox-city-key.js';
 import {loadDocView,renderTile,liveLabels,setNames,setLight,updateDistrict,renderPagePart,legendFor,areaSvg,areaPdf,areaFeatures} from './cartovox-city-tiles.js';
 import {pick} from './cartovox-city-index.js';
 import {featureId} from './cartovox-city-doc.js';
@@ -80,6 +82,10 @@ self.onmessage=async event=>{
   }
   if(action==='places'){
    self.postMessage({id,result:placesWithInset(view,{area:payload.area||null})});
+   return;
+  }
+  if(action==='key'){
+   self.postMessage({id,result:cityKey(view,payload.area||null)});
    return;
   }
   if(action==='legend'){

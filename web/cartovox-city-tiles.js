@@ -251,7 +251,7 @@ export function posterLayout(area,{sheet,margin=28,cols=1,rows=1}){
  * margin in points; the map keeps its proportions inside the sheets. furniture is laid
  * out on the whole poster, in points from the top left of its printed area.
  */
-export async function areaPdf(view,{area,sheet,margin=28,cols=1,rows=1,style='plan',furniture=[],avoid=[],title=''}){
+export async function areaPdf(view,{area,sheet,margin=28,cols=1,rows=1,style='plan',furniture=[],avoid=[],title='',extraPages=[]}){
  const {inner,k,map}=posterLayout(area,{sheet,margin,cols,rows}),[left,top]=map;
  const mpp=PX_PT/k,{ops}=opsForBox(view,area,mpp,style,{labelMpp:mpp,avoid});
  const pages=[];
@@ -261,6 +261,8 @@ export async function areaPdf(view,{area,sheet,margin=28,cols=1,rows=1,style='pl
   const box=[area[0]+(sx-left)/k,area[1]+(sy-top)/k,area[0]+(sx-left+inner[0])/k,area[1]+(sy-top+inner[1])/k];
   pages.push({size:sheet,map:[margin,margin,inner[0],inner[1]],box,ops,paper:styleFor(style).paper,pageOps:furniture,pageOffset:[sx-margin,sy-margin]});
  }
+ // Pages of text after the map (a city key, a street directory): furniture only, in points.
+ for(const page of extraPages)pages.push({size:page.size||sheet,map:[0,0,1,1],box:[0,0,1,1],ops:[],pageOps:page.ops||[]});
  return opsToPdf(pages,{style,title,sans:styleFor(style).type.pdf==='sans'});
 }
 

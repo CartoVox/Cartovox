@@ -140,14 +140,16 @@ class PdfDocument{
  }
 }
 
-/* Text items, centred on their point, in page points through `toPage`. */
+/* Text items, centred on their point (or starting at it, `align: 'left'`), in page points
+   through `toPage`. */
 function writeText(w,items,toPage,k,sans,alpha){
  for(const item of items){
   const size=item.size*k;
   if(size<3)continue;
   const [X,Y]=toPage(item.x,item.y),a=-(item.angle||0),c=Math.cos(a),s=Math.sin(a);
   const width=measureEm(item.text,{caps:false,tracking:item.tracking||0,italic:item.italic})*size;
-  const bx=X+c*(-width/2)-s*(-size*.34),by=Y+s*(-width/2)+c*(-size*.34);
+  const lead=item.align==='left'?0:-width/2;
+  const bx=X+c*lead-s*(-size*.34),by=Y+s*lead+c*(-size*.34);
   const font=fontId(item,sans),str=winAnsi(item.text),tc=(item.tracking||0)*size;
   const tm=`${f(c)} ${f(s)} ${f(-s)} ${f(c)} ${f(bx)} ${f(by)} Tm`;
   if(item.halo){
