@@ -53,13 +53,6 @@ This note grows as the work lands.
 - Sharpen as I zoom draws the world's great rivers as great rivers: a river
   flowing into the sharpened view from beyond it brings its water with it,
   so it no longer starts as a brook at the edge of the view or disappears.
-- GENERATOR_EPOCH change text (lake crossings change saved river geometry
-  metadata): "Rivers crossing a hidden lake follow the lake and its outlet
-  ground; river course geometry model 7."
-- Scaled render cache 34; downscale schema 20.
-- Left for an owner decision: the drawn meanders' shortest bend (0.8 cell)
-  reads as a fine squiggle at 4x and in the HD region; see the evidence
-  packet.
 
 ## Known limits
 
