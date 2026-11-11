@@ -1978,6 +1978,38 @@ This note grows as the work lands.
   campfire, brazier and fireplace in a scene that has none yet.
 - Exporting a Foundry module takes about half as long, with the same
   contents.
+- Scene lights stop at walls: a torch lights its own room and not the one
+  behind the wall, a closed door keeps its light in and an open one lets it
+  through, in Scene Studio, the rendered picture and every export.
+- Scene floors are textured: stone and wooden floors, a new cobbled ground,
+  grass, sand and shallow or deep water are drawn as flagstones, planks,
+  cobbles, grass tufts, rippled sand and water, each repeating on the scene
+  grid so floors drawn side by side meet without a seam. The Brush can paint
+  with any of these textures, and any texture on a shape can now repeat at a
+  size you choose instead of stretching once across it.
+- The Foundry export from Scene Studio comes as a ZIP holding the scene and
+  its picture: unpack it into Foundry's Data folder, import the scene, and
+  it opens with its map already set as the background.
+- Moving or deleting a door by hand redraws the room's walls: the old
+  doorway closes and a door set across another wall opens it, in one undo
+  step.
+- The help line under Scene Studio's toolbar, which says what the chosen
+  tool does, is now in German, French, Spanish, Portuguese and Polish too.
+- The Room tool can lay a whole dungeon from a sentence such as "a flooded
+  crypt of six rooms": it reads how many rooms, what they are for and
+  whether the place is flooded or ruined, then lays the rooms, corridors and
+  doors on the grid, furnishes each room, puts water in a flooded dungeon
+  and rubble in a ruined one. Press Generate again for another plan;
+  everything stays editable with the Room tool.
+- The tabletop can place an encounter from the linked world's bestiary:
+  choose a creature, how many and how they stand (a pack, a line, a ring
+  round the chosen token, or guards at the doors), and the tokens arrive
+  hidden from the players, sized and coloured by the creature's danger, and
+  rolling initiative together.
+- A scene with several floors can be exported for a virtual tabletop in one
+  go: "Universal VTT, every floor" downloads a ZIP with one map per floor
+  (cellar, ground, upper floors), each with its own picture, walls, doors
+  and lights.
 
 ## The living world
 
