@@ -763,6 +763,7 @@ aside.footnotes hr { border: 0; border-top: 1px solid #ccc; width: 30%; margin: 
 aside.footnotes li { margin-bottom: 0.5em; text-indent: 0; } a.fn-back { text-decoration: none; }
 .page-break { page-break-after: always; }
 p.scene-space { margin: 0.75em 0; }
+section.cover { margin: 0; text-align: center; } section.cover img { max-width: 100%; max-height: 100vh; }
 section.matter, nav.matter { margin-top: 4em; } section.matter p, nav.matter li { text-indent: 0; }
 section.matter-copyright p { font-size: 0.85em; margin-bottom: 0.6em; }
 section.matter-dedication p { text-align: center; font-style: italic; margin-top: 3em; }
@@ -833,6 +834,15 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
 
         epub_types = {"copyright": "copyright-page", "dedication": "dedication",
                       "acknowledgements": "acknowledgments", "about_author": "appendix"}
+        # The cover's picture is the book's cover image, the one an e-reader
+        # and a store show on the shelf, and the first page of the book.
+        cover_path = str(style.get("cover_image") or "") if style.get("cover_enabled", True) else ""
+        cover_source = figure_file(world_dir, cover_path) if cover_path else ""
+        if cover_source and os.path.isfile(cover_source):
+            archive.writestr("OEBPS/images/cover.png", png_bytes(cover_source), compress_type=zipfile.ZIP_DEFLATED)
+            items.append('<item id="cover-image" href="images/cover.png" media-type="image/png" properties="cover-image"/>')
+            xhtml("cover.xhtml", title, '<section epub:type="cover" class="cover">'
+                  f'<img src="images/cover.png" alt="{html.escape(manifest["title"], quote=True)}"/></section>')
         title_page = [f'<h1 class="book">{title}</h1>']
         if style.get("subtitle"):
             title_page.append(f'<p class="author">{html.escape(style["subtitle"], quote=False)}</p>')

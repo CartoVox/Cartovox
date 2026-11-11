@@ -202,6 +202,22 @@ def test_matter_pages_wrap_the_chapters_in_every_export(tmp_path):
         "title", "copyright", "dedication", "nav", "c1", "acknowledgements")])
 
 
+def test_an_epub_carries_the_cover_picture_as_its_cover(tmp_path):
+    from PIL import Image
+    from world.manuscript import set_book_style
+    world = _world(tmp_path)
+    Image.new("RGB", (40, 60), "teal").save(Path(world) / "01_relief.png")
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown="The road ran north.\n")
+    set_book_style(world, "Book", {"cover_image": "01_relief.png"})
+    with zipfile.ZipFile(export_book(world, "Book", "epub")["path"]) as bundle:
+        opf = bundle.read("OEBPS/content.opf").decode("utf-8")
+        assert bundle.read("OEBPS/images/cover.png").startswith(b"\x89PNG")
+    assert 'properties="cover-image"' in opf
+    spine = opf[opf.index("<spine>"):]
+    assert _in_order(spine, ['idref="cover"', 'idref="title"', 'idref="c1"'])
+
+
 def test_a_book_without_matter_prints_no_extra_pages(tmp_path):
     world = _world(tmp_path)
     create_book(world, "Book")
