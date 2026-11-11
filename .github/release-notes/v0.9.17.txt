@@ -31,6 +31,47 @@ This note grows as the work lands.
   know to ask again.
 - In the desktop app, a quarter's name that crosses the edge of a map tile is
   now drawn whole. In Delta V15 it could be cut off partway through a word.
+- A village or town planned whole no longer has lanes running on into the
+  fields and stopping there. Its back lanes now end a few metres past the
+  last house; in Delta V15 a coastal town could draw a row of parallel lanes
+  hundreds of metres out across its farmland.
+- A town wall that meets a river now stops on each bank at a broad tower,
+  with a chain hung across the water between them, in the plan, the tilted
+  view and every export; the map key calls them "Water gates and chains". In
+  Delta V15 a wall you drew across a river ran straight over the water. A
+  wall that only runs along a bank is drawn whole, as before.
+- The map can now number the city's sights. Choose Places over the map (or
+  tick "Numbered places" when you export) and the landmarks you placed, the
+  squares, the market place, the largest churches and temples, the gates,
+  harbours and bridges get a small numbered disc on the map, with a key down
+  the left side listing them by name, numbered from north to south so each
+  is easy to find. Delta V15 named only some churches and gates on the map,
+  and only when zoomed in close.
+- A city planned by districts now has its high roads run on past its gates
+  as country roads over the fields to the edge of the sheet, bending with
+  the land and stopping at water, and drawn so they read at any zoom. In
+  Delta V15 its high roads stopped at the last houses, so a city stood in
+  its fields with no road leading anywhere.
+- A village or town planned on blank ground now has roads leading out of it:
+  two from a village, three from a town and four from a larger one, each
+  over the fields to the edge of the sheet and never across its water, with
+  the fields laid along them. In Delta V15 such a town stood in its fields
+  with no road to it.
+- A small village or town whose plan could not hold its people now comes
+  much closer to the number you asked for, with gardens and orchards at its
+  edge. In Delta V15 a river village of 300 could be planned for as few as
+  160 people; across 120 villages and towns on every kind of water the worst
+  now holds 85 of every 100 asked for, against 53 before.
+- With Places on, the key is followed by an inset plan of the city's
+  greatest church or temple, drawn large in its own frame with its own scale
+  bar, on the map and in every export, where the page has room for it.
+- The fields round a city planned in a world are now farmed as its climate
+  farms them: vineyards and wide-spaced olive groves among the strips in a
+  warm land, rice paddies in their bunds and plantations in the tropics,
+  irrigated gardens and palm groves in a desert, open strips and grazing on
+  the steppe, and rough grazing round a few small fields in the cold. In
+  Delta V15 every city had the same temperate strips, hedged fields and
+  woods. A city on blank ground is farmed as before.
 
 ## Create
 
