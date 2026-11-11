@@ -429,7 +429,7 @@ class PresetChangeGuardTests(unittest.TestCase):
     def test_changing_shape_asks_before_discarding(self):
         block = _fn("confirmPresetChange", "\n}")
         self.assertIn("requestConfirmation", block)
-        self.assertIn("Discard ${count} changed setting", block)
+        self.assertIn("Discard {count} changed settings?", block)
         self.assertIn("Save as recipe", block)
 
     def test_it_stays_quiet_when_there_is_nothing_to_lose(self):

@@ -185,7 +185,7 @@ MECHANISMS = {
         "source": RECIPES,
         "evidence": (
             "confirmPresetChange",
-            "Discard ${count} changed setting",
+            "Discard {count} changed settings?",
             "overridesAreSaved",
         ),
         "reason": "a preset replaces every value on the settings sheet",
@@ -325,7 +325,7 @@ class SideEffectProtectionTests(unittest.TestCase):
         self.assertNotIn("regionalRouteDraft = []", tool)
         setup = function_block(REGIONAL, "setupRegionalProjects")
         self.assertIn("saveRegionalRouteDraft();", setup)
-        self.assertIn("Discarded the unsaved ${count}-point", setup)
+        self.assertIn("Discarded the unsaved {count}-point", setup)
         self.assertIn("clearRegionalRouteDraft();", setup)
 
     def test_campaign_and_regional_forms_write_on_input_and_clear_after_save(self):
