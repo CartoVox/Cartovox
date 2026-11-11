@@ -131,7 +131,9 @@ export function planSeed(archetype,radius,rng,context={}){
   // street, and a town of thousands comes out as a thread of houses several kilometres
   // long rather than a place.
   const tiers=Math.max(1,Math.min(9,Math.round(Math.sqrt((context.lots??60)/90))));
-  const L=radius*Math.max(.55,1.9-tiers*.16),depth=block*(.85+rng()*.4);
+  // A village's back lane stands a croft's length behind its street (context.depth),
+  // so its farmhouses' tofts run long and narrow back to it; a town's a house plot's.
+  const L=radius*Math.max(.55,1.9-tiers*.16),depth=(context.depth??block)*(.85+rng()*.4);
   // The spine bends once a block along its own length, eased like a district's main
   // street. Counted across the whole town's width and drawn raw, a short spine of a
   // large town kinked every dozen metres by up to a tenth of the town's radius.
@@ -148,7 +150,8 @@ export function planSeed(archetype,radius,rng,context={}){
     reach=reach.map((r,i)=>r+depth*(1+.12*Det.sin(i+tier)));
     const lane=spine.map(([x,y],i)=>[x*(.92-rng()*.04-tier*.03),y+side*reach[i]]);
     add2(lane,3,5,'back');
-    const steps=Math.max(2,Math.round(spine.length/2));
+    // A village's cross lanes are fewer, a croft's run apart or more.
+    const steps=Math.max(2,Math.round(spine.length/(context.depth?3:2)));
     for(let k=1;k<steps;k++){
      const i=Math.round(k*(spine.length-1)/steps);
      add2([inner[i],lane[i]],3,4.5,'cross');

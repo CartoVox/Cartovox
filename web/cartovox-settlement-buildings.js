@@ -210,7 +210,29 @@ function unionRanges(ranges,u,v){
  * church's length; it shrinks until the church stands clear of the block's edges.
  */
 export function churchFor(lot,length){
- const ring=lot.ring,c=centroid(ring);
+ const ring=lot.ring;
+ // Round the churchyard's middle; a churchyard bent round a corner has its middle off
+ // its own ground, and then the church stands on the ground deepest inside it.
+ return churchAt(lot,length,centroid(ring))||churchAt(lot,length,deepestPoint(ring));
+}
+
+/* The point deepest inside a ring, on a 2 m lattice (null for a ring too thin for one). */
+function deepestPoint(ring){
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(const p of ring){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
+ let best=null,depth=0;
+ for(let x=x0+1;x<x1;x+=2)for(let y=y0+1;y<y1;y+=2){
+  if(!pointInRing([x,y],ring))continue;
+  let d=Infinity;
+  for(let i=0;i<ring.length;i++)d=Math.min(d,distToSegment([x,y],ring[i],ring[(i+1)%ring.length]));
+  if(d>depth){depth=d;best=[x,y];}
+ }
+ return best;
+}
+
+function churchAt(lot,length,c){
+ if(!c)return null;
+ const ring=lot.ring;
  const fits=poly=>poly.every(p=>pointInRing(p,ring)&&ring.every((q,j)=>distToSegment(p,q,ring[(j+1)%ring.length])>=2.5));
  const axes=[[1,0],lot.church?.axis||orientedBox(ring).axis];
  for(let k=0;k<12;k++){
@@ -279,8 +301,15 @@ export function buildingsFor(lots,streams,options={}){
   // workshop and the garden lie behind it. Shrinking both sides to the ward's coverage
   // instead left narrow plots with narrower houses, a street of free-standing slivers.
   // Detached quarters keep a little side yard; the ward's coverage is met in depth.
-  const row=front&&ward.strategy==='comb'&&w<=18;
-  if(row){
+  const row=front&&ward.strategy==='comb'&&w<=18&&!ward.detached;
+  // A cottage or a farmhouse stands detached in its plot, broadside to the lane, a range
+  // of rooms deep, with its garden or its croft round it: shrunk evenly to the ward's
+  // coverage it was a narrow house running back from the lane down a long croft.
+  const detached=front&&ward.detached||ward.strategy==='strips';
+  if(detached){
+   const depth=Math.min(d,6.5+rng()*2.5),width=Math.min(w*.78,Math.max(depth*1.2,want/depth));
+   fit.lo+=(w-width)*(.5+(rng()-.5)*.5);fit.hi=fit.lo+width;w=width;d=depth;
+  }else if(row){
    const side=(ward.terrace||ward.align===false?0:Math.min(w*.14,1.4)*(.6+rng()*.8))*(1-core);
    const nw=Math.max(2.5,w-side*2),depth=Math.max(Math.min(d,7),Math.min(d,17+9*core,Math.max(7,want/nw)));
    fit.lo+=(w-nw)/2;fit.hi-=(w-nw)/2;w=nw;d=depth;

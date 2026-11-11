@@ -31,7 +31,8 @@ export const WARDS={
  // A poor quarter is small cottages close-packed along narrow lanes, not a scatter of
  // sheds turned every which way: its rows stay rows, only a little ragged.
  slum:      {lot:60,   sigma:.45, coverage:.72, setback:0,  strategy:'comb', forms:['rect'],             align:true,  jitter:.9},
- toft:      {lot:900,  sigma:.40, coverage:.07, setback:3,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:1},
+ // A farmhouse in its croft: a long strip from the street back to the back lane.
+ toft:      {lot:900,  sigma:.40, coverage:.07, setback:3,  strategy:'strips',forms:['rect','L'],        align:true,  jitter:1},
  residential:{lot:165, sigma:.35, coverage:.56, setback:1.5,strategy:'comb', forms:['rect','L'],         align:true,  jitter:.5},
  // The city builder's own quarters (cartovox-city-fill.js). The town planner above
  // never assigns them, so a town plans exactly as it did.
@@ -160,16 +161,25 @@ function townTrades(blocks,{population,median,flow,goods}){
  }
 }
 
+/* A village's own houses: cottages, each detached in a garden plot about 14 m wide and
+   32 m deep, set back from the lane on a loose line, not a town's row of houses wall to
+   wall. Its farmhouses' crofts are cut as strips from the street to the back lane. */
+const VILLAGE_WARDS={
+ residential:{lot:440,  sigma:.35, coverage:.18, setback:4,  strategy:'comb', forms:['rect','rect','L'],  align:true,  jitter:2.2, depth:32, detached:true},
+};
+
 /**
- * Apply the author's plan controls to the ward table.
+ * Apply the author's plan controls to the ward table; a village's (`village`) has its
+ * cottages in place of a town's houses.
  * Returns a fresh table so two settlements in one session cannot affect each other.
  */
-export function tunedWards(plan={}){
+export function tunedWards(plan={},{village=false}={}){
  const lot=Math.max(.25,Math.min(4,plan.lotScale??1));
  const cover=Math.max(.3,Math.min(1.8,plan.coverage??1));
  const rough=Math.max(0,Math.min(3,plan.irregularity??1));
  const out={};
- for(const [name,ward] of Object.entries(WARDS)){
+ for(const [name,own] of Object.entries(WARDS)){
+  const ward=village&&VILLAGE_WARDS[name]||own;
   out[name]={...ward,
    lot:ward.lot*lot,
    coverage:Math.min(.92,ward.coverage*cover),
@@ -314,7 +324,7 @@ export function buildBlocks(graph,faces,options={}){
  */
 export function assignWards(blocks,context={}){
  if(!blocks.length)return blocks;
- const {population=400,anchors=[],water=[],walls=null,village=population<=1000}=context;
+ const {population=400,anchors=[],water=[],walls=null,village=population<=1000,hamlet=false}=context;
  const areas=blocks.map(b=>b.area).sort((a,b)=>a-b);
  const median=areas[Math.floor(areas.length/2)]||1;
  const centre=anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0];
@@ -331,17 +341,21 @@ export function assignWards(blocks,context={}){
  const byCore=[...blocks].sort((p,q)=>p.dCore-q.dCore||p.id-q.id);
 
  // open ground at the centre: a market for a town, a green for a village
- const openCount=Math.max(1,Math.round(1+population/15000));
+ // A hamlet has none: it is its farmsteads, each in its close.
+ const openCount=hamlet?0:Math.max(1,Math.round(1+population/15000));
  let opened=0;
  for(const anchor of centres){
   const nearest=byCore.filter(b=>b.ward==='residential'&&b.area>=120).sort((a,b)=>dist(a.centroid,anchor.pt)-dist(b.centroid,anchor.pt)||a.id-b.id)[0];
   if(nearest){nearest.ward='market';opened++;}
  }
+ // A village's green is a block of a fair size by its middle, not a sliver at a
+ // junction: a small one in the middle left the big block beside it a churchyard.
  for(const b of byCore){
   if(opened>=openCount)break;
-  if(b.area<120)continue;
+  if(b.area<(village?median*.8:120))continue;
   b.ward=village?'green':'market';opened++;
  }
+ if(!opened&&openCount)for(const b of byCore)if(b.area>=120){b.ward=village?'green':'market';opened++;break;}
  // The principal church by the market; a large town's parish churches out among its
  // quarters, spread apart. Before, a capital's three temple blocks were the three blocks
  // next to the market, and its core was half churchyards.
@@ -375,7 +389,7 @@ export function assignWards(blocks,context={}){
   // plots running out to the fields, at its edge: no terraced rows of craftsmen, no
   // gentry's quarter. (Crofts only at the edge: a village of crofts throughout spread to
   // twice its ground, and its planner laid a town's worth of lanes across it.)
-  if(village){if(b.dCore>.7&&b.area>median*.8)b.ward='toft';continue;}
+  if(village){if(hamlet||b.dCore>.7&&b.area>median*.8)b.ward='toft';continue;}
   if(b.access>=CLASS.TOWN&&b.dCore<.45){b.ward='craft';continue;}
   if(b.dCore<.35&&b.area>median*1.6){b.ward='gentry';continue;}
   if(b.dCore<.55&&b.area<median*.9){b.ward='townhouse';continue;}

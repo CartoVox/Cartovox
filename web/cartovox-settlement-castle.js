@@ -38,6 +38,11 @@ export function plannerKind(recipe){
  return 'city';
 }
 export const villagePlan=recipe=>plannerKind(recipe)==='village';
+/** A hamlet: a village of fewer than a hundred people, a cluster of farmsteads with no
+    church or green of its own. */
+export const hamletPlan=recipe=>villagePlan(recipe)&&Number(recipe?.settlement?.population)<100;
+/** People to a hamlet's farmstead: a farming household with its servants and labourers. */
+export const FARMSTEAD_PEOPLE=7;
 
 /** The castle a recipe asks for, with its choices still 'auto' where it left them; null for none. */
 export function castleRequest(recipe){

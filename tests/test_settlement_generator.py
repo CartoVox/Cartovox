@@ -514,17 +514,18 @@ const a=small.source.geojson.metadata.agriculture,b=large.source.geojson.metadat
 assert.ok(Math.abs(b.required_hectares/a.required_hectares-48)<1e-10);
 // Fields radiate from the town along its roads rather than blanketing the sheet, so a
 // city drawn with the same two roads as the village draws several times its fields. The
-// village on two opposed roads is a street village, farmed down its length, so it draws
-// about a third of the city's fields rather than the seventh a crossroads hamlet drew.
-assert.ok(b.drawn_hectares>a.drawn_hectares*2.5,`${a.drawn_hectares} -> ${b.drawn_hectares}`);assert.ok(b.plots>100);
+// village on two opposed roads is a street village, farmed down its length; its cottages
+// stand in gardens and its crofts run a field deep (Delta V16), so it is spread wider and
+// draws more than half the city's fields, where a crossroads hamlet drew a seventh.
+assert.ok(b.drawn_hectares>a.drawn_hectares*1.4,`${a.drawn_hectares} -> ${b.drawn_hectares}`);assert.ok(b.plots>100);
 // Both are belt-limited now, so neither draws its whole catchment.
 assert.ok(a.drawn_hectares<a.required_hectares&&b.drawn_hectares<b.required_hectares);
 const area=large.semantic.features.filter(f=>f.properties.kind==='field').reduce((n,f)=>n+polygonArea(f.geometry.coordinates[0])/10000,0);
 assert.equal(b.drawn_hectares,area);assert.equal(b.regional_supply_people,Math.max(0,12000-b.estimated_supported_people));
 // A city built round its blocks is denser than it was, and the street village strung
-// along its road is wider than a crossroads hamlet, so the city's sheet is a little over
-// twice the village's across.
-assert.ok(large.semantic.bounds.width>small.semantic.bounds.width*2);
+// along its road, its cottages in their gardens and its crofts a field deep, is wider
+// than a crossroads hamlet, so the city's sheet is under twice the village's across.
+assert.ok(large.semantic.bounds.width>small.semantic.bounds.width*1.6);
 recipe.agriculture={hectaresPerPerson:.6,localShare:0};const imported=await generate();
 assert.equal(imported.source.geojson.metadata.agriculture.plots,0);assert.equal(imported.source.geojson.metadata.agriculture.regional_supply_people,12000);
 // The sheet is sized from the settlement, never from the annual land budget.

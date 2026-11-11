@@ -241,8 +241,13 @@ console.log(JSON.stringify(rows));
     for row in rows:
         # A continuous row of houses round every block: a real share of the core under
         # roofs, few buildings drawn as slivers, and hardly a block left empty.
-        # A village is a looser place than a town: crofts at its edge, a green in its middle.
-        assert row['coverage'] >= .1 and row['blocks'] >= .3, row
+        # A village is a looser place than a town: cottages detached in their gardens, crofts
+        # at its edge, a green in its middle (Delta V16), so a tenth of its ground or less
+        # is roofed, where a town's is a third or more.
+        if row['name'] == 'Mill village':
+            assert .03 <= row['coverage'] and .04 <= row['blocks'] <= .12, row
+        else:
+            assert row['coverage'] >= .1 and row['blocks'] >= .3, row
         assert row['slivers'] <= .08, row
         assert row['empty'] <= .1 and row['frontage'] >= .9, row
         assert row['buildings'] >= row['target'] * .8, row

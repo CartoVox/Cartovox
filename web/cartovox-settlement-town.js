@@ -8,7 +8,7 @@
  */
 import {constrainStreetPlan,avoidsLockedStreets,verifyLockedGraph,streetWidth} from './cartovox-settlement-locked-streets.js';
 import {streams} from './cartovox-settlement-rng.js';
-import {area, centroid, dist, bbox, pointInRing} from './cartovox-settlement-geom.js';
+import {area, centroid, dist, bbox, pointInRing, crossesProperly} from './cartovox-settlement-geom.js';
 import {planSeed, chooseArchetype, approachLines, ARCHETYPES} from './cartovox-settlement-plan.js';
 import {buildStreetGraph, pruneToCore, dropEnclosed, keepComponentNear, keepEdges} from './cartovox-settlement-graph.js';
 import {fitPlanToWater, isWetFace} from './cartovox-settlement-site.js';
@@ -17,7 +17,7 @@ import {densifyBlocks, buildBlocks, assignWards, tunedWards, WARDS} from './cart
 import {subdivideBlock} from './cartovox-settlement-lots.js';
 import {buildingsFor} from './cartovox-settlement-buildings.js';
 import {siteTerrain,conformStreets,markSteppedLanes,STEEP_GROUND} from './cartovox-settlement-terrain.js';
-import {villagePlan} from './cartovox-settlement-castle.js';
+import {villagePlan,hamletPlan,FARMSTEAD_PEOPLE} from './cartovox-settlement-castle.js';
 import * as Det from './cartovox-settlement-math.js';
 
 /* Plans with a main axis. On a regional slope of 1 in 20 or more that axis is laid
@@ -61,6 +61,30 @@ function throughAxis(bearings){
  return null;
 }
 
+/* Does the segment a-b pass into a ring: an end inside it, or across one of its sides? */
+function crossesRing(a,b,ring){
+ if(pointInRing(a,ring)||pointInRing(b,ring)||pointInRing([(a[0]+b[0])/2,(a[1]+b[1])/2],ring))return true;
+ return ring.some((p,i)=>crossesProperly(a,b,p,ring[(i+1)%ring.length]));
+}
+
+/* The buildings no street of the graph runs into. */
+function clearOfStreets(buildings,graph){
+ const cell=40,bins=new Map(),segments=[];
+ for(let e=0;e<graph.edgeCount;e++)segments.push([graph.point(graph.ea[e]),graph.point(graph.eb[e])]);
+ segments.forEach(([a,b],k)=>{
+  for(let x=Math.floor(Math.min(a[0],b[0])/cell);x<=Math.floor(Math.max(a[0],b[0])/cell);x++)
+   for(let y=Math.floor(Math.min(a[1],b[1])/cell);y<=Math.floor(Math.max(a[1],b[1])/cell);y++){const key=x+','+y;(bins.get(key)||bins.set(key,[]).get(key)).push(k);}
+ });
+ return buildings.filter(b=>{
+  const box=bbox(b.ring),seen=new Set();
+  for(let x=Math.floor(box.x0/cell);x<=Math.floor(box.x1/cell);x++)for(let y=Math.floor(box.y0/cell);y<=Math.floor(box.y1/cell);y++)for(const k of bins.get(x+','+y)||[]){
+   if(seen.has(k))continue;seen.add(k);
+   if(crossesRing(segments[k][0],segments[k][1],b.ring))return false;
+  }
+  return true;
+ });
+}
+
 /** One pass at a given radius. Deterministic in (seed, archetype, radius). */
 function attempt(archetype,radius,seed,context){
  const s=streams(seed);
@@ -74,7 +98,7 @@ function attempt(archetype,radius,seed,context){
  const through=archetype==='linear'&&!context.site?throughAxis(context.bearings):null;
  const laid=through??context.axis;
  const axisFor=ground?.uphill&&ground.tilt>=STEEP_GROUND&&AXIAL.has(archetype)&&Number.isFinite(laid)?contourAxis(laid,ground.uphill):laid;
- const {lines,anchors,axis}=planSeed(archetype,radius,s.stream('plan.seed'),{block,axis:axisFor,lots:context.lots,stretch:context.stretch?context.stretch(archetype):null});
+ const {lines,anchors,axis}=planSeed(archetype,radius,s.stream('plan.seed'),{block,depth:context.blockDepth,axis:axisFor,lots:context.lots,stretch:context.stretch?context.stretch(archetype):null});
  // An approach road comes in as far as the first street of the plan it meets, and the
  // plan's streets carry it on. Run on to the market it lay alongside a main street for
  // much of its length (a valley road beside a river town's main street); the two met at
@@ -125,17 +149,21 @@ function attempt(archetype,radius,seed,context){
   if(!run&&near.flow)run=near.flow;
  }
  const runLength=run?Det.hypot(run[0],run[1]):0;
- assignWards(blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts,temple:context.temple,goods:context.goods,
+ assignWards(blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts,temple:context.temple,goods:context.goods,hamlet:context.hamlet,
   flow:runLength>1?[run[0]/runLength,run[1]/runLength]:null});
  const wards=context.wards;
  // How built-up the middle of the town is: a village keeps its gardens, a town's core is
  // built up in continuous rows, a city's more so (cartovox-settlement-lots.js).
  const dense=context.population>=5000?1:context.population>=1500?.8:context.population>1000?.55:.25;
- const lots=blocks.flatMap(b=>subdivideBlock(b,s,{wards,dense}));
+ const lots=blocks.flatMap(b=>subdivideBlock(b,s,{wards,dense,village:context.village,hamlet:context.hamlet}));
  // A church's length from the place it serves: a chapel of twenty metres in a hamlet, a
  // parish church of forty in a market town, a great church of a hundred in a capital.
  let buildings=buildingsFor(lots,s,{wards,maxAspect:archetype==='boroughs'?3.1:undefined,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(context.population||400)))});
  if(context.lockedStreets.length)buildings=buildings.filter(b=>avoidsLockedStreets(b.ring,context.lockedStreets));
+ // A street the blocks were not cut round (a hill road's ramp laid over a block's
+ // corner) runs over its plots: a house it would run through is not built. (The dead
+ // ends the plan pruned are drawn only up to the blocks, so they keep their houses.)
+ buildings=clearOfStreets(buildings,graph);
  return {graph,blocks,lots,buildings,spurs:pruned.spurs,bridges,shore:fitted?.shore||[],site,anchors,axis,faces,diagnostics};
 }
 
@@ -176,17 +204,24 @@ function fieldShore(water,reach){
 
 export function planTown(recipe,options={}){
  const b=recipe.settlement||{};
- const village=villagePlan(recipe);
- const target=Math.max(1,Math.ceil(b.population/(b.urbanDensity||(village?4:8))));
+ const village=villagePlan(recipe),hamlet=hamletPlan(recipe);
+ // A hamlet's homes are farmsteads, each a household of its family and its hands.
+ const target=Math.max(1,Math.ceil(b.population/(b.urbanDensity||(hamlet?FARMSTEAD_PEOPLE:village?4:8))));
  const seed=recipe.seed>>>0;
  const s=streams(seed);
  let archetype=options.archetype||chooseArchetype(recipe,s.stream('plan.archetype'));
+ // A hamlet is its farmsteads strung along its road: a ring of lanes or a green round a
+ // handful of farms is a village's plan. (By the water or on its hill it keeps its site's.)
+ if(hamlet&&!options.archetype&&!['harbour','hilltop'].includes(archetype))archetype='linear';
  // Author plan controls. These are real parameters of the pipeline, not post-hoc
  // adjustments: block size changes where the lanes go, which changes everything after.
  const plan=recipe.townPlan||{};
  // Town blocks big enough to be built round: a ring of house plots about 20 m deep on
  // every street, with yards and gardens inside (cartovox-settlement-lots.js).
- const baseBlock=village?2200:2800;
+ // A village's blocks are a croft deep: the farmhouses' tofts run long and narrow from
+ // the street back to the back lane (blockDepth), about 90 m, and its blocks are not
+ // cut into a town's lanes until they pass about twice that.
+ const baseBlock=village?7000:2800;
  const density=Math.max(.3,Math.min(3,plan.blockScale??1));
  const hillFor=radius=>Math.max(60,radius*1.5);
  const context={
@@ -197,6 +232,7 @@ export function planTown(recipe,options={}){
   goods:Array.isArray(b.goods)?b.goods:null,
   bearings:Array.isArray(options.bearings)?options.bearings:Array.isArray(b.roadBearings)?b.roadBearings:[],
   blockSize:(village?40:46)*Math.sqrt(density),
+  blockDepth:village?92*Math.sqrt(density):undefined,
   targetBlockArea:baseBlock*density,
   axis:options.axis,
   site:options.site||null,
@@ -204,9 +240,12 @@ export function planTown(recipe,options={}){
   lockedStreets:options.lockedStreets||[],
   lots:target,
   stretch:options.stretch||null,
-  // A town asked for no temple has no churchyard block for one (a village always has its church).
-  temple:village||b.temple!==false,
-  wards:tunedWards(plan),
+  // A town asked for no temple has no churchyard block for one (a village always has its
+  // church; a hamlet goes to the next village's).
+  temple:!hamlet&&(village||b.temple!==false),
+  // A village's houses are cottages, each detached in its garden (tunedWards).
+  wards:tunedWards(plan,{village}),
+  village,hamlet,
   slumShare:plan.slumShare,
   districts:plan.districts||[],
   // The regional tilt and, under a hilltop town, its hill; the valley sides (at most
@@ -246,7 +285,7 @@ export function planTown(recipe,options={}){
  if(context.lockedStreets.length&&minimumRadius>6000)throw Error('Cannot re-plan with locked streets: the fixed street footprint exceeds the planner\'s 6,000 metre radius limit. Unlock or shorten the street first.');
  let radius=pinned??Math.max(70,minimumRadius,Math.sqrt(target)*(village?10:9));
  let n=measure(radius);
- if(pinned){best.radius=pinned;best.archetype=archetype;best.target=target;best.calibration=trace;best.village=village;best.plan=plan;
+ if(pinned){best.radius=pinned;best.archetype=archetype;best.target=target;best.calibration=trace;best.village=village;best.hamlet=hamlet;best.plan=plan;
   const pinnedLots=best.buildings.length;
   best.band=pinnedLots<=1200?'full':pinnedLots<=2500?'courses':pinnedLots<=9000?'plain':'massed';
   best.notes=[];best.hillRadius=hillFor(pinned);
@@ -323,7 +362,7 @@ export function planTown(recipe,options={}){
  best.archetype=archetype;
  best.target=target;
  best.calibration=trace;
- best.village=village;
+ best.village=village;best.hamlet=hamlet;
  best.plan=plan;
  const pts=best.buildings.flatMap(x=>x.ring).concat(best.blocks.flatMap(x=>x.ring),context.lockedStreets.flatMap(f=>f.geometry.coordinates));
  best.extent=pts.length?bbox(pts):{x0:-best.radius,y0:-best.radius,x1:best.radius,y1:best.radius,w:best.radius*2,h:best.radius*2};

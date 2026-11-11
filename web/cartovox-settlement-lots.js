@@ -137,14 +137,23 @@ function perimeterSubdivide(block,ward,params,rng){
  // The close-built quarters (town houses, a poor quarter's cottages, the shambles) are
  // built round the whole block, its corners and small closes too; a street of detached
  // houses keeps its yards.
- const rows=(PLOT_DEPTH[ward]||22)<=17;
- const ring=rows?straightened(block.ring):block.ring,n=ring.length;
+ const plotDepth=params.depth||PLOT_DEPTH[ward]||22,rows=plotDepth<=17;
+ // A village's cottages face its streets and its green, not the back lane behind their
+ // gardens where they have a street in front, nor the alleys between (params.village):
+ // built along every lane, a village was a town's grid of little rows. Their street's
+ // pieces are one frontage too: taken one by one, most were too short for a plot.
+ const choosy=params.village&&!rows;
+ const ring=rows||choosy?straightened(block.ring):block.ring,n=ring.length;
+ const best=Math.min(3,Math.max(0,...block.streets.map(s=>s?.cls||0)));
+ const ahead=block.streets.some(s=>s&&s.role!=='back'&&s.cls>=best);
+ const streetOf=k=>block.streets[block.ring.indexOf(ring[k])];
+ const front=k=>!choosy||(streetOf(k)?.cls||0)>=best&&!(ahead&&streetOf(k)?.role==='back');
  if(n<3||block.area<(rows?350:700))return null;
  // As deep as the ward's plots run, but never past four tenths of the block's short
  // side: a small block keeps a strip of backland rather than collapsing to nothing.
  // In the core the plots run deeper and the backland closes up.
  const core=block.core||0;
- const base=Math.min((PLOT_DEPTH[ward]||22)*(.9+rng()*.2)*(1+.35*core),(block.box?.short??orientedBox(ring).short)*(.42+.03*core));
+ const base=Math.min(plotDepth*(.9+rng()*.2)*(1+.35*core),(block.box?.short??orientedBox(ring).short)*(.42+.03*core));
  if(base<params.minWidth*1.6)return null;
  // Shallower bands where the full depth folds the block's inset: a narrow or pointed
  // block was otherwise cut from one street only and stood blank on its other sides.
@@ -160,6 +169,7 @@ function perimeterSubdivide(block,ward,params,rng){
   for(let j=0;j<m;j++){
    const k=source[j],a=ring[k],b=ring[(k+1)%n],c=inner[(j+1)%m],d=inner[j],edge=dist(a,b);
    if(edge<params.minWidth*1.1)continue;
+   if(!front(k))continue;
    // The band along this street must be a band: its inner corners about one plot depth
    // back and not run far past the street's ends (a hairpin corner's offsets meet far
    // off, and a plot to there would be a sliver seventy metres long).
@@ -215,6 +225,63 @@ function untangled(lots){
 }
 const distTo=(p,a,b)=>{const d=sub(b,a),l2=dot(d,d)||1e-12,t=Math.max(0,Math.min(1,dot(sub(p,a),d)/l2));return dist(p,[a[0]+d[0]*t,a[1]+d[1]*t]);};
 
+/**
+ * A village's crofts: the block cut into strips square to its best street, each running
+ * from that street right back to the lane behind, as tofts and crofts were laid out.
+ * The comb cut along every side of a deep block, so a croft block came out as one long
+ * plot and a scatter of little squares. The best street is the highest class the block
+ * fronts, a back lane only where it fronts nothing else; on equal class, the longest.
+ */
+function stripSubdivide(block,params,rng){
+ const ring=block.ring,n=ring.length;
+ let best=null;
+ for(let k=0;k<n;k++){
+  const street=block.streets[k];
+  if(!street||street.cls<=0)continue;
+  const score=(street.role==='back'?0:10000)+street.cls*1000+dist(ring[k],ring[(k+1)%n]);
+  if(!best||score>best.score)best={score,k};
+ }
+ if(!best)return null;
+ const a=ring[best.k],u=unit(sub(ring[(best.k+1)%n],a));
+ let lo=Infinity,hi=-Infinity;
+ for(const p of ring){const s=dot(sub(p,a),u);lo=Math.min(lo,s);hi=Math.max(hi,s);}
+ const span=hi-lo,plotWidth=Math.max(params.minWidth,Math.sqrt(params.lot)*.7);
+ if(span<params.minWidth*2)return null;
+ const widths=[];let used=0;
+ while(span-used>params.minWidth){let w=Math.max(params.minWidth,Math.min(params.maxWidth,vary(rng,plotWidth,params.sigma*.6)));if(span-used-w<params.minWidth)w=span-used;widths.push(w);used+=w;}
+ const total=widths.reduce((t,w)=>t+w,0)||1;
+ let piece=ring,s0=lo;const lots=[];
+ for(let i=0;i<widths.length-1&&piece;i++){
+  s0+=widths[i]/total*span;
+  const [rest,strip]=clipByLine(piece,{p:add(a,[u[0]*s0,u[1]*s0]),n:u});
+  if(strip&&area(strip)>=params.minArea)lots.push(strip);
+  piece=rest;
+ }
+ if(piece&&area(piece)>=params.minArea)lots.push(piece);
+ return lots.length?lots:null;
+}
+
+/* A village churchyard: the block cut along its best street about 45 m back, {front,
+   back}; null for a block too small to cut. */
+function churchyardOf(block){
+ if(block.area<3600)return null;
+ const ring=block.ring,n=ring.length;
+ let best=null;
+ for(let k=0;k<n;k++){
+  const street=block.streets[k];
+  if(!street||street.cls<=0)continue;
+  const score=(street.role==='back'?0:10000)+street.cls*1000+dist(ring[k],ring[(k+1)%n]);
+  if(!best||score>best.score)best={score,k};
+ }
+ if(!best)return null;
+ const a=ring[best.k],b=ring[(best.k+1)%n],u=unit(sub(b,a)),c=centroid(ring);
+ let v=[-u[1],u[0]];
+ if(dot(sub(c,a),v)<0)v=[-v[0],-v[1]];
+ const [back,front]=clipByLine(ring,{p:add(a,[v[0]*45,v[1]*45]),n:v});
+ if(!front||!back||area(front)<1500||area(back)<900)return null;
+ return {front,back};
+}
+
 /** Split across the oriented long axis. Used for planned wards and frontage-less pieces. */
 function obbSubdivide(poly,params,rng,depth=0){
  const a=area(poly);
@@ -269,12 +336,23 @@ export function subdivideBlock(block,streams,options={}){
  if(ward.open||!ward.lot)return [];
  // A church stands in its churchyard, which is the whole block (cartovox-settlement-
  // buildings.js raises the church in it). Cut into plots it was one small T among houses.
- if(block.ward==='temple'){const c=centroid(block.ring);return [{ring:block.ring,block:block.id,ward:'temple',id:lotId(block.id,c[0],c[1]),area:block.area,index:0,frontage:null,church:{principal:!!block.principal,axis:block.box?.axis||orientedBox(block.ring).axis}}];}
+ if(block.ward==='temple'){
+  // A village's churchyard is the front of a croft-deep block, on its street; behind it
+  // is the glebe, the parson's own croft with his house (churchyardOf). Whole, the block
+  // was a churchyard of a hectare round a chapel.
+  const yard=options.village?churchyardOf(block):null,ring=yard?yard.front:block.ring,c=centroid(ring);
+  const church={ring,block:block.id,ward:'temple',id:lotId(block.id,c[0],c[1]),area:area(ring),index:0,frontage:null,church:{principal:!!block.principal,axis:block.box?.axis||orientedBox(block.ring).axis}};
+  if(!yard)return [church];
+  const g=centroid(yard.back),glebe={ring:yard.back,block:block.id,ward:'toft',id:lotId(block.id,g[0],g[1]),area:area(yard.back),index:1,glebe:true};
+  glebe.frontage=designateFrontage(glebe.ring,block);
+  return [church,glebe];
+ }
  const params={
   lot:ward.lot,sigma:ward.sigma,
   minArea:Math.max(18,ward.lot*.3),
   minWidth:Math.max(3.5,Math.sqrt(ward.lot)*.42),
   maxWidth:Math.sqrt(ward.lot)*2.2,
+  depth:ward.depth,village:!!options.village,
  };
  const rng=streams.streamFor('lot.split',block.id);
  // How near the heart of the town the block stands (1 in the core, 0 from about seven
@@ -286,7 +364,11 @@ export function subdivideBlock(block,streams,options={}){
  // Town quarters are built round every street of the block; a toft keeps its long
  // crofts cut across the block from one lane.
  if(ward.strategy==='comb'&&PLOT_DEPTH[block.ward])rings=perimeterSubdivide(block,block.ward,params,streams.streamFor('lot.perimeter',block.id));
- if(!rings&&ward.strategy==='comb')rings=combSubdivide(block,params,rng);
+ // A hamlet's farmsteads stand each in a close of its own, cut every which way, not in
+ // a village's row of crofts.
+ if(options.hamlet&&block.ward==='toft')rings=obbSubdivide(block.ring,{...params,lot:2400,minArea:900},rng);
+ else if(ward.strategy==='strips')rings=stripSubdivide(block,params,rng);
+ if(!rings&&(ward.strategy==='comb'||ward.strategy==='strips'))rings=combSubdivide(block,params,rng);
  if(!rings)rings=obbSubdivide(block.ring,params,rng);
  let lots=rings.filter(r=>r&&r.length>=3&&area(r)>=params.minArea).map((ring,k)=>({
   ring,block:block.id,ward:block.ward,
@@ -295,7 +377,7 @@ export function subdivideBlock(block,streams,options={}){
  }));
  for(const lot of lots){lot.frontage=designateFrontage(lot.ring,block);lot.core=block.core;}
  const landlocked=lots.filter(l=>!l.frontage).length;
- if(lots.length&&landlocked/lots.length>.15&&ward.strategy!=='comb'){
+ if(lots.length&&landlocked/lots.length>.15&&ward.strategy==='obb'){
   const retry=combSubdivide(block,params,streams.streamFor('lot.split.retry',block.id));
   if(retry){
    const alt=retry.filter(r=>r&&r.length>=3&&area(r)>=params.minArea).map((ring,k)=>({
