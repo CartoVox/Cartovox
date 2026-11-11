@@ -5938,26 +5938,23 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
      is a heading line with its state, open it says "Mark your mountains" and
      shows the marks. */
   #brief-group-mountain-guide { margin: 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--line); }
+  /* The sheet's own chevron sits in the summary's left gutter, level with
+     the heading; the state reads on the line under it. (A "+" of its own
+     was masked into the chevron and, with no gutter, fell under the text.) */
   #brief-group-mountain-guide > summary {
     display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-2);
-    padding: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 0 0 0 var(--space-5);
     list-style: none;
     color: var(--ink-2);
     font: 600 var(--text-sm)/1.3 var(--sans);
     cursor: pointer;
   }
   #brief-group-mountain-guide > summary::-webkit-details-marker { display: none; }
-  #brief-group-mountain-guide > summary::before {
-    content: '+';
-    width: 1em;
-    color: var(--ink-3);
-    font-family: var(--mono);
-  }
-  #brief-group-mountain-guide[open] > summary::before { content: '−'; }
-  #brief-group-mountain-guide > summary .side-note { font-weight: 400; }
+  #brief-group-mountain-guide > summary::before { top: calc(var(--text-sm) * .65); }
+  #brief-group-mountain-guide > summary .side-note { margin: 0; font-weight: 400; text-align: left; }
   #brief-group-mountain-guide[open] > summary { margin-bottom: var(--space-2); }
   .mountain-sketch-fold {
     display: grid;
