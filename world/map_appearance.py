@@ -103,7 +103,9 @@ MAP_STYLES = {
     "natural": {
         "label": "Natural", "note": "Sage lowlands, sandstone ridges and deep teal seas.",
         "land": ["#7f9f80", "#a3b38c", "#c2c29b", "#d3c5a3", "#c4aa88", "#aa8d78", "#a39a91", "#c4c6bd", "#eceee5", "#fafbf7"],
-        "sea": ["#101f35", "#19374a", "#22546a", "#307387", "#508f9c", "#76acb4", "#a2c8c9", "#cee2dc"],
+        # The shallowest water a step deeper than the near-white it was, so
+        # a broad shelf reads as sea under the shelf glow, not as a blotch.
+        "sea": ["#101f35", "#19374a", "#22546a", "#307387", "#508f9c", "#76acb4", "#9cc4c6", "#b7d5d2"],
     },
     "verdant": {
         "label": "Verdant", "note": "Forest greens, golden uplands and luminous blue water.",
