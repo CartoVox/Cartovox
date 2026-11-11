@@ -140,7 +140,7 @@ window.AtlasSceneWorkspace = {init() {
     place: 'Click the canvas to place it.',
     structure: 'Click the canvas to place a copy.',
     light: 'Click empty map space to add a light.',
-    room: 'Drag to lay floor (Shift for a round room); Alt-drag clears it; click a wall to add or remove a door.',
+    room: 'Drag to lay floor (Shift for a round room); Alt-drag clears it; click a wall to add or remove a door; or describe a whole dungeon.',
     path: 'Enter or Finish drawing ends the path.',
     polygon: 'Finish drawing closes the area.',
     curve: 'Finish drawing ends the curve.',
@@ -295,6 +295,7 @@ window.AtlasSceneWorkspace = {init() {
     // What a drawn line or area is, on a scene (render-objects.js LINE_KINDS, AREA_KINDS).
     if (node('render-line-kind-row')) node('render-line-kind-row').hidden = !['path', 'curve'].includes(currentMode);
     if (node('render-room-use-row')) node('render-room-use-row').hidden = currentMode !== 'room';
+    if (node('render-dungeon-row')) node('render-dungeon-row').hidden = currentMode !== 'room';
     if (node('render-area-kind-row')) node('render-area-kind-row').hidden = !['polygon', 'curve-polygon'].includes(currentMode);
     const selectedText = node('render-object-count').textContent.match(/\d+ selected/)?.[0] || 'No objects selected';
     const selectedCount = Number(selectedText.match(/\d+/)?.[0] || 0);

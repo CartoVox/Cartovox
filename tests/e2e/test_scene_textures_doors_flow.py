@@ -95,3 +95,16 @@ def test_textured_area_walled_light_and_a_deleted_door(atlas_page):
     canvas.focus()
     page.keyboard.press('Delete')
     page.wait_for_function(f"{walls} === {closed}")
+
+    # A dungeon from a sentence, in place of the rooms; again, in place of that.
+    tool('r', 'room')
+    page.locator('#render-dungeon-brief').fill('a flooded crypt of four rooms')
+    page.locator('#btn-dungeon-generate').click()
+    page.wait_for_function("document.getElementById('render-recipe-status').textContent.startsWith('Laid 4 rooms: crypt')")
+    names = "[...document.getElementById('render-object-list').options].map(o => o.textContent)"
+    first = page.evaluate(names)
+    assert sum('Shallow water' in name for name in first) == 2
+    assert any('Sarcophagus' in name for name in first)
+    page.locator('#btn-dungeon-generate').click()
+    page.wait_for_function(f"{names}.length !== {len(first)} || {names}.join() !== {first!r}.join()")
+    assert sum('Shallow water' in name for name in page.evaluate(names)) == 2

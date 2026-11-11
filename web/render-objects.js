@@ -2496,7 +2496,11 @@
         return textureWith(item, kind);
       }
       const table = item.kind === 'polygon' ? AREA_KINDS : LINE_KINDS;
-      const kind = table[node(item.kind === 'polygon' ? 'render-area-kind' : 'render-line-kind')?.value];
+      return applyKind(item, table[node(item.kind === 'polygon' ? 'render-area-kind' : 'render-line-kind')?.value]);
+    }
+    /* A drawn line or area made one of LINE_KINDS or AREA_KINDS. Answers the
+       texture artwork the scene still needs, as textureWith. */
+    function applyKind(item, kind) {
       if (!kind) return null;
       const spec = sceneSpec(), cell = 1000 / spec.columns, unitFeet = {ft: 1, m: 3.2808, squares: 5, mi: 5280, km: 3280.8}[spec.unit] || 1;
       item.name = say(kind.name);
@@ -2795,6 +2799,9 @@
        door in it, or takes the door out. Each time the walls are drawn
        again around the floor of the active drawing layer. */
     const roomTools = sceneTools.rooms;
+    /* The room uses as the Room is list names them. */
+    const ROOM_USE_NAMES = {tavern: 'Tavern hall', bedroom: 'Bedroom', library: 'Library', storeroom: 'Storeroom', shrine: 'Shrine',
+      guardroom: 'Guard room', kitchen: 'Kitchen', throne: 'Throne room', crypt: 'Crypt'};
     const onActiveLayer = item => item.layer === activeLayer;
     function roomBox(value) {
       const cell = 1000 / sceneSpec().columns, height = canvasHeight();
@@ -2862,6 +2869,57 @@
       const made = roomTools.roomObjects(cells, sceneSpec(), canvasHeight(), {...studio.catalog.object_defaults, layer: activeLayer},
         doors, index => `${prefix}-${index}`, fills || roomTools.roomFills(items.filter(onActiveLayer)));
       return roomTools.replaceRooms(items, made, onActiveLayer);
+    }
+    /* A dungeon from the sentence in the room tool's row (render-scenes.js
+       dungeon): its rooms, corridors and doors as the room tool's own, each
+       room furnished for its use, water standing in a flooded one and rubble
+       in a ruined one. Pressed again straight away, it lays another plan in
+       place of the last rather than on top of it. */
+    let lastDungeon = null;
+    function generateDungeon() {
+      const text = node('render-dungeon-brief')?.value || '';
+      const spec = sceneSpec(), height = canvasHeight(), cell = 1000 / spec.columns;
+      const seed = Math.floor(Math.random() * 2147483647);
+      const plan = sceneTools.dungeon(text, spec, height, seed);
+      if (!plan.rooms.length) { message(say('The grid is too small for a dungeon; give the scene more grid columns.')); return; }
+      const again = lastDungeon && lastDungeon.after === objects();
+      const start = again ? lastDungeon.before : objects();
+      const kept = start.filter(item => !(onActiveLayer(item) && (roomTools.isFloor(item) || roomTools.isWall(item) || item.kind === 'door')));
+      const needed = [];
+      const applied = change(() => {
+        const doors = plan.doors.map(edge => ({...roomTools.doorOn(edge, spec, height, plan.cells, studio.catalog.object_defaults),
+          id: crypto.randomUUID(), layer: activeLayer}));
+        studio.appearance.objects = rebuildRooms(plan.cells, [...kept, ...doors], new Map());
+        const inset = cell * .2;
+        for (const box of plan.flooded) {
+          const w = box.right - box.left - 2 * inset, h = box.bottom - box.top - 2 * inset, scale = Math.max(w, h) / 2;
+          const water = newObject('polygon', {name: say('Shallow water'), x: (box.left + box.right) / 20, y: (box.top + box.bottom) / 2 / yScale(),
+            size: scale / 5, points: [[-w / 2 / scale, -h / 2 / scale], [w / 2 / scale, -h / 2 / scale], [w / 2 / scale, h / 2 / scale], [-w / 2 / scale, h / 2 / scale]]});
+          const texture = applyKind(water, AREA_KINDS.shallows);
+          if (texture && !needed.some(asset => asset.id === texture.id)) needed.push(texture);
+          objects().push(water);
+        }
+        plan.rooms.forEach((room, index) => {
+          const pieces = room.use ? sceneTools.furnish(room.use, room.box, cell, seed + index) : [];
+          if (plan.brief.ruined) {
+            pieces.push({kind: 'rubble', x: room.box.left + (room.box.right - room.box.left) * (.2 + Math.random() * .6),
+              y: room.box.top + (room.box.bottom - room.box.top) * (.2 + Math.random() * .6), cells: 1.2, angle: Math.round(Math.random() * 360) - 180});
+          }
+          for (const piece of pieces) {
+            objects().push(newObject(piece.kind, {...stampLook(piece.kind), name: say(studio.catalog.object_symbols[piece.kind].label),
+              x: Math.round(piece.x / 10 * 1e4) / 1e4, y: Math.round(piece.y / yScale() * 1e4) / 1e4, angle: piece.angle,
+              size: Math.round(clamp(piece.cells * 100 / spec.columns, .25, 100) * 1e4) / 1e4}));
+          }
+        });
+        if (needed.length) studio.appearance.assets = artTools.validate([...assets(), ...needed]);
+        selection.clear();
+        selected = '';
+      }, 'generate dungeon');
+      if (!applied) return;
+      lastDungeon = {before: start, after: objects()};
+      const uses = plan.rooms.map(room => say(ROOM_USE_NAMES[room.use] || 'Empty').toLowerCase());
+      message(say('Laid {rooms} rooms: {uses}. Generate again for another plan; Undo takes it away.',
+        {rooms: plan.rooms.length, uses: uses.join(', ')}));
     }
     function finishRoom(cancel) {
       const value = roomDrag;
@@ -4671,6 +4729,8 @@
       listen('render-object-across', 'input', () => sizeFromUnits('across'));
       listen('render-object-down', 'input', () => sizeFromUnits('down'));
       for (const id of ['render-object-size', 'render-object-aspect']) listen(id, 'input', showSceneSize);
+      listen('btn-dungeon-generate', 'click', generateDungeon);
+      listen('render-dungeon-brief', 'keydown', event => { if (event.key === 'Enter') { event.preventDefault(); generateDungeon(); } });
       listen('btn-object-delete', 'click', () => {
         if (!current() || blocked()) return;
         const count = chosen().length;

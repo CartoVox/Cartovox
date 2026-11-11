@@ -665,7 +665,117 @@
     return out.filter(p=>p.x>box.left&&p.x<box.right&&p.y>box.top&&p.y<box.bottom);
   }
 
-  return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,caveCells,CAVE_FLOOR,furnish,ROOM_USES,
+  /* ---- A dungeon from a sentence ("a flooded crypt of six rooms"): how
+     many rooms, what they are for, and whether it is flooded or ruined are
+     read from its words; the plan is laid on the grid as the room tool's
+     own rooms, joined by one-cell corridors with a door wherever a corridor
+     meets a room, so everything stays editable with the room tool. ---- */
+  const NUMBERS={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,
+    couple:2,few:3,several:5,many:8};
+  /* A word and the room use or theme it names. */
+  const DUNGEON_WORDS=[
+    [/\b(crypts?|tombs?|catacombs?|ossuar(y|ies)|graves?|mausoleums?|barrows?)\b/,'crypt'],
+    [/\b(shrines?|temples?|chapels?|altars?|sanctums?|sanctuar(y|ies)|monaster(y|ies))\b/,'shrine'],
+    [/\b(librar(y|ies)|archives?|studies|study|scriptorium|wizard'?s?|mage'?s?|towers?)\b/,'library'],
+    [/\b(barracks|guard ?rooms?|guards?|garrisons?|armou?r(y|ies)|forts?|fortress(es)?|outposts?)\b/,'guardroom'],
+    [/\b(thrones?|throne ?rooms?|courts?|palaces?|castles?|keeps?|lords?|kings?|queens?)\b/,'throne'],
+    [/\b(kitchens?|larders?|pantr(y|ies))\b/,'kitchen'],
+    [/\b(store ?rooms?|stores|cellars?|vaults?|warehouses?|smugglers?'?|treasur(y|ies)|hoards?)\b/,'storeroom'],
+    [/\b(taverns?|inns?|halls?|mead ?halls?)\b/,'tavern'],
+    [/\b(bed ?rooms?|dormitor(y|ies)|quarters|cells?|prisons?|dungeon cells?)\b/,'bedroom'],
+  ];
+  /* What else stands in a dungeon of each theme, in the order rooms take
+     them after the ones the sentence names. A crypt is mostly crypts. */
+  const DUNGEON_MIX={
+    crypt:['crypt','shrine','crypt','storeroom','crypt','guardroom','crypt','library'],
+    shrine:['library','bedroom','storeroom','kitchen','shrine','crypt'],
+    library:['bedroom','storeroom','library','shrine','kitchen'],
+    guardroom:['bedroom','storeroom','kitchen','guardroom','throne','crypt'],
+    throne:['guardroom','tavern','kitchen','bedroom','storeroom','shrine','library'],
+    kitchen:['storeroom','tavern','bedroom'],
+    storeroom:['guardroom','storeroom','crypt','kitchen'],
+    tavern:['kitchen','bedroom','bedroom','storeroom'],
+    bedroom:['bedroom','guardroom','storeroom','kitchen'],
+    dungeon:['guardroom','storeroom','crypt','shrine','library','throne','bedroom','kitchen'],
+  };
+  function readDungeon(text){
+    const words=String(text||'').toLowerCase();
+    let rooms=0;
+    const count=/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|couple|few|several|many)(?:[\s-]+\w+){0,2}?[\s-]+(rooms?|chambers?|halls?|cells?|vaults?|crypts?|tombs?)\b/.exec(words)
+      ||/\b(?:of|with)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|many|a few)\b/.exec(words);
+    if(count){const word=count[1].replace('a few','few');rooms=/^\d+$/.test(word)?Number(word):NUMBERS[word];}
+    if(!rooms)rooms=/\b(small|little|tiny)\b/.test(words)?3:/\b(large|big|huge|vast|sprawling|great)\b/.test(words)?9:5;
+    rooms=Math.max(1,Math.min(12,rooms));
+    // Each room the sentence names comes first; the theme's mix fills the rest.
+    const named=[];
+    for(const [pattern,use] of DUNGEON_WORDS){const at=words.search(pattern);if(at>=0)named.push([at,use]);}
+    named.sort((a,b)=>a[0]-b[0]);
+    const theme=named[0]?.[1]||'dungeon',mix=DUNGEON_MIX[theme],uses=[];
+    for(const [,use] of named)if(!uses.includes(use))uses.push(use);
+    for(let i=0;uses.length<rooms;i++)uses.push(mix[i%mix.length]);
+    return {rooms,theme,uses:uses.slice(0,rooms),
+      flooded:/\b(flooded|sunken|drowned|wet|waterlogged|submerged|underwater|sewers?|cistern)\b/.test(words),
+      ruined:/\b(ruined|ruins?|collapsed|crumbling|abandoned|derelict|ancient|old|broken)\b/.test(words)};
+  }
+  /* The plan for that sentence on this scene's grid. Rooms are boxes of
+     whole cells with at least a cell between them, joined nearest-first
+     (a spanning tree) and once more across, so the dungeon has a loop. */
+  function dungeon(text,spec,height,seed=1){
+    const brief=readDungeon(text),{cell,cols,rows}=gridSize(spec,height),rand=seeded(seed);
+    const span=(lo,hi)=>lo+Math.floor(rand()*(hi-lo+1));
+    const boxes=[],cells=new Map();
+    // Rooms shrink to fit a crowded brief on a small grid.
+    const room=Math.max(3,Math.min(7,Math.floor(Math.sqrt(cols*rows/(brief.rooms*3.2)))));
+    for(let tries=0;boxes.length<brief.rooms&&tries<brief.rooms*400;tries++){
+      const w=span(Math.max(2,room-2),room+1),h=span(Math.max(2,room-2),room);
+      if(w+2>cols||h+2>rows)continue;
+      const c0=span(1,cols-w-1),r0=span(1,rows-h-1);
+      if(boxes.some(b=>c0<=b.c1+2&&c0+w-1>=b.c0-2&&r0<=b.r1+2&&r0+h-1>=b.r0-2))continue;
+      boxes.push({c0,r0,c1:c0+w-1,r1:r0+h-1});
+    }
+    boxes.forEach((b,i)=>{for(let r=b.r0;r<=b.r1;r++)for(let c=b.c0;c<=b.c1;c++)cells.set(c+','+r,'d'+i);});
+    const middle=b=>[Math.floor((b.c0+b.c1)/2),Math.floor((b.r0+b.r1)/2)];
+    const links=[],joined=new Set([0]);
+    while(joined.size<boxes.length){
+      let best=null;
+      for(const a of joined)for(let b=0;b<boxes.length;b++){
+        if(joined.has(b))continue;
+        const [ac,ar]=middle(boxes[a]),[bc,br]=middle(boxes[b]),d=Math.abs(ac-bc)+Math.abs(ar-br);
+        if(!best||d<best.d)best={a,b,d};
+      }
+      links.push([best.a,best.b]);joined.add(best.b);
+    }
+    if(boxes.length>3){
+      // One more passage, between two rooms not yet joined, for a loop.
+      const a=span(0,boxes.length-1),b=(a+1+span(0,boxes.length-2))%boxes.length;
+      if(!links.some(([x,y])=>(x===a&&y===b)||(x===b&&y===a)))links.push([a,b]);
+    }
+    // Corridors: L-shaped, one cell wide, all one hall. A door stands on
+    // every side where the hall steps into a room.
+    const doors=new Map(),HALL='hall';
+    for(const [a,b] of links){
+      const [ac,ar]=middle(boxes[a]),[bc,br]=middle(boxes[b]),path=[];
+      const across=rand()<.5;
+      let c=ac,r=ar;
+      path.push([c,r]);
+      const stepTo=(tc,tr)=>{while(c!==tc||r!==tr){if(c!==tc)c+=Math.sign(tc-c);else r+=Math.sign(tr-r);path.push([c,r]);}};
+      if(across){stepTo(bc,ar);stepTo(bc,br);}else{stepTo(ac,br);stepTo(bc,br);}
+      for(const [pc,pr] of path)if(!cells.has(pc+','+pr))cells.set(pc+','+pr,HALL);
+      for(let i=1;i<path.length;i++){
+        const [c1,r1]=path[i-1],[c2,r2]=path[i],o1=cells.get(c1+','+r1),o2=cells.get(c2+','+r2);
+        if(o1===o2||(o1!==HALL&&o2!==HALL))continue;
+        const edge=c1!==c2?[Math.max(c1,c2)*cell,r1*cell,Math.max(c1,c2)*cell,(r1+1)*cell]
+          :[c1*cell,Math.max(r1,r2)*cell,(c1+1)*cell,Math.max(r1,r2)*cell];
+        doors.set(edge.map(v=>v.toFixed(3)).join(','),edge);
+      }
+    }
+    const rooms=boxes.map((b,i)=>({id:'d'+i,use:brief.uses[i]||'',box:{left:b.c0*cell,top:b.r0*cell,right:(b.c1+1)*cell,bottom:(b.r1+1)*cell}}));
+    // A flooded dungeon has water standing in about half its rooms.
+    const flooded=brief.flooded?rooms.filter((_,i)=>i%2===0).map(r=>r.box):[];
+    return {brief,cells,doors:[...doors.values()],rooms,flooded};
+  }
+
+  return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,caveCells,CAVE_FLOOR,furnish,ROOM_USES,readDungeon,dungeon,
     rooms:{ROOM_FLOOR,ROOM_WALL,isFloor,isWall,roomCells,layRoom,boxCells,floorRects,wallEdges,wallLines,roomObjects,
       replaceRooms,nearestEdge,doorAcross,doorOn,roomStyle,roomFills}};
 }));
