@@ -481,6 +481,8 @@
       // Every heading that names a renameable thing gets its rename chip.
       decorateRenames(elements.dossierContent);
       if (view !== 'raw_dossier') decorateEdits(elements.dossierContent, view);
+      // The Overview's front page: the map, a featured realm, recent changes.
+      context.decoratePage?.(elements.dossierContent, view);
     }
 
     function openCodexArticle(title) {

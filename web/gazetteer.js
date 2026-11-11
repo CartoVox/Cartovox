@@ -406,7 +406,7 @@
         `<button type="button" data-gazetteer-group="${esc(id)}" class="${id === active ? 'active' : ''}" aria-pressed="${id === active ? 'true' : 'false'}">${esc(t(label))}</button>`).join('');
     }
 
-    function headerHtml(dossier) {
+    function headerHtml(dossier, { arms: withArms = true } = {}) {
       dossier = sayAll(dossier);
       const say = dossier.pronunciation || {};
       const bits = [];
@@ -415,13 +415,168 @@
       const title = `<span class="manuscript-side-kind">${esc(dossier.kind_label || t('Entry'))}</span><h3>${esc(dossier.name)}</h3>${bits.length ? `<p class="manuscript-side-subtitle">${esc(bits.join(' · '))}</p>` : ''}`;
       /* A realm's arms stand beside its name, as a wiki's infobox shows a
          flag; the Figures section below keeps them to insert. */
-      const arms = (dossier.figures || []).find(row => row.kind === 'arms');
+      const arms = withArms ? (dossier.figures || []).find(row => row.kind === 'arms') : null;
       const src = arms ? figureSrc(arms.path) : null;
       if (!src) return title;
       return `<div class="ms-header-title"><div>${title}</div><img class="ms-header-arms" src="${esc(src)}" alt="${esc(arms.label)}"></div>`;
     }
 
-    return { dossierHtml, quickStartHtml, resultsHtml, groupsHtml, headerHtml, badgeHtml };
+    /* The facts a reader wants first, beside the text, as an encyclopedia's
+       infobox: the arms, where on the world it lies, and the dossier's
+       first section when that section is facts alone (the body then leaves
+       it out, so nothing is said twice). */
+    function infoboxHtml(dossier, { mapSrc = null } = {}) {
+      dossier = sayAll(dossier);
+      const statuses = dossier.statuses || {};
+      const first = infoboxSection(dossier);
+      const arms = (dossier.figures || []).find(row => row.kind === 'arms');
+      const armsSrc = arms ? figureSrc(arms.path) : null;
+      const place = dossier.location;
+      const parts = [`<p class="gazetteer-infobox-title">${esc(dossier.name)}</p>`];
+      if (armsSrc) {
+        parts.push(`<figure class="gazetteer-infobox-arms"><img src="${esc(armsSrc)}" alt="${esc(arms.label)}" loading="lazy"><figcaption>${esc(arms.label)}</figcaption></figure>`);
+      }
+      if (mapSrc && place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
+        const point = locatorPoint(place.lat, place.lon);
+        parts.push(`<figure class="gazetteer-locator"><div class="gazetteer-locator-frame"><img src="${esc(mapSrc)}" alt="${esc(t('Where {name} lies on the world', { name: dossier.name }))}" loading="lazy"><span class="gazetteer-locator-dot" style="--x:${point.x}%;--y:${point.y}%" aria-hidden="true"></span></div><figcaption>${esc(coordinates(place.lat, place.lon))}</figcaption></figure>`);
+      }
+      if (first) {
+        parts.push(`<p class="gazetteer-infobox-heading">${esc(first.title)}</p>${factsHtml(first.facts, statuses)}`);
+      }
+      return parts.length > 1
+        ? `<aside class="gazetteer-infobox" aria-label="${esc(t('At a glance'))}">${parts.join('')}</aside>` : '';
+    }
+
+    /* Where a reader came from and the shelf this page sits on: the
+       gazetteer, the group, then every entry of this kind. */
+    function crumbsHtml(dossier, kindInfo) {
+      const kind = kindInfo || {};
+      const steps = [`<button type="button" class="gazetteer-crumb" data-gazetteer-action="home">${esc(t('Gazetteer'))}</button>`];
+      if (kind.group && kind.group_label) {
+        steps.push(`<button type="button" class="gazetteer-crumb" data-gazetteer-group="${esc(kind.group)}">${esc(t(kind.group_label))}</button>`);
+      }
+      if (kind.id) {
+        steps.push(`<button type="button" class="gazetteer-crumb" data-gazetteer-kind="${esc(kind.id)}">${esc(t(kind.label || dossier.kind_label || ''))}</button>`);
+      }
+      steps.push(`<span class="gazetteer-crumb-here" aria-current="page">${esc(dossier.name)}</span>`);
+      return `<nav class="gazetteer-crumbs" aria-label="${esc(t('Where this page sits'))}">${steps.join('<span class="gazetteer-crumb-sep" aria-hidden="true">›</span>')}</nav>`;
+    }
+
+    /* The entries on either side of this one, in the A–Z order of its kind. */
+    function pagerHtml(around, kindLabel) {
+      if (!around || (!around.previous && !around.next)) return '';
+      const side = (row, rel, word) => row
+        ? `<button type="button" class="gazetteer-pager-link is-${rel}" data-gazetteer-open="${esc(row.id)}"><small>${esc(word)}</small><span>${esc(row.name)}</span></button>`
+        : '<span></span>';
+      return `<nav class="gazetteer-pager" aria-label="${esc(t('More of this kind: {kind}', { kind: kindLabel || '' }))}">${side(around.previous, 'previous', t('Previous'))}${side(around.next, 'next', t('Next'))}</nav>`;
+    }
+
+    /* Every kind of entry the world holds, by group, with how many. */
+    function kindsHtml(kinds) {
+      const groups = new Map();
+      for (const kind of kinds || []) {
+        if (!kind?.count || kind.id === 'world') continue;
+        const key = kind.group_label || '';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(kind);
+      }
+      if (!groups.size) return '';
+      return `<section class="gazetteer-kinds"><h4>${esc(t('Browse by kind'))}</h4>${[...groups].map(([label, rows]) =>
+        `<div class="gazetteer-kinds-group"><p>${esc(t(label))}</p><div class="gazetteer-kinds-list">${rows.map(kind =>
+          `<button type="button" class="gazetteer-kind" data-gazetteer-kind="${esc(kind.id)}">${esc(t(kind.label))}<small>${esc(String(kind.count))}</small></button>`).join('')}</div></div>`).join('')}</section>`;
+    }
+
+    /* One kind's entries A to Z, under their letters, with a row of the
+       letters to jump by. */
+    function alphabetHtml(kindInfo, entries) {
+      const letters = alphabetical(entries);
+      const label = t(kindInfo?.label || '');
+      const bar = letters.map(([letter]) =>
+        `<button type="button" class="gazetteer-letter" data-gazetteer-letter="${esc(letter)}">${esc(letter)}</button>`).join('');
+      const body = letters.map(([letter, rows]) => `<section class="gazetteer-az-letter" data-letter="${esc(letter)}"><h5>${esc(letter)}</h5><ul>${rows.map(row =>
+        `<li><button type="button" class="gazetteer-az-entry" data-gazetteer-id="${esc(row.id)}">${esc(row.name)}${row.subtitle ? `<small>${esc(row.subtitle)}</small>` : ''}</button></li>`).join('')}</ul></section>`).join('');
+      return `<section class="gazetteer-az" aria-label="${esc(t('{kind}, A to Z', { kind: label }))}">
+        <header class="gazetteer-az-head"><h4>${esc(t('{kind}, A to Z', { kind: label }))} <small>${esc(String(entries.length))}</small></h4>
+          <div class="gazetteer-az-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="print-list">${esc(t('Print this list'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="print-kind"${entries.length > PRINT_KIND_LIMIT ? ` disabled title="${esc(t('Print every page of a kind with at most {count} entries', { count: PRINT_KIND_LIMIT }))}"` : ''}>${esc(t('Print every page'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="home">${esc(t('All kinds'))}</button>
+          </div></header>
+        <nav class="gazetteer-az-letters" aria-label="${esc(t('Jump to a letter'))}">${bar}</nav>${body}</section>`;
+    }
+
+    /* The pages read lately in this world, newest first. */
+    function historyHtml(rows) {
+      if (!rows?.length) return '';
+      return `<section class="gazetteer-history"><h4>${esc(t('Recently read'))}</h4><div class="ms-chips">${rows.map(row =>
+        chipHtml(row, row.kind_label ? t(row.kind_label) : '')).join('')}</div></section>`;
+    }
+
+    return { dossierHtml, quickStartHtml, resultsHtml, groupsHtml, headerHtml, badgeHtml,
+             infoboxHtml, crumbsHtml, pagerHtml, kindsHtml, alphabetHtml, historyHtml };
+  }
+
+  /* A–Z pages above this many entries are a list, not a book: the print
+     of every page of a kind stops here. */
+  const PRINT_KIND_LIMIT = 80;
+
+  /* The first section, when it is facts alone, moves into the infobox. */
+  function infoboxSection(dossier) {
+    const first = (dossier?.sections || [])[0];
+    if (!first?.facts?.length || first.paragraphs?.length || first.items?.length) return null;
+    return first;
+  }
+
+  /* The name a list sorts by: no leading article, no accents, no case. */
+  function sortKey(name) {
+    return String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/^(the|a|an)\s+/i, '').replace(/^[^A-Za-z0-9]+/, '').toLowerCase();
+  }
+
+  /* Entries in letters: [[letter, rows]], A to Z, '#' for the rest. */
+  function alphabetical(entries) {
+    const sorted = [...(entries || [])].sort((a, b) =>
+      sortKey(a.name).localeCompare(sortKey(b.name)) || String(a.name).localeCompare(String(b.name)));
+    const letters = new Map();
+    for (const row of sorted) {
+      const first = sortKey(row.name).charAt(0).toUpperCase();
+      const letter = /^[A-Z]$/.test(first) ? first : '#';
+      if (!letters.has(letter)) letters.set(letter, []);
+      letters.get(letter).push(row);
+    }
+    return [...letters];
+  }
+
+  /* The entries of one kind either side of `id`, in A–Z order. */
+  function neighboursInKind(index, id) {
+    const entry = (index?.entries || []).find(row => row.id === id);
+    if (!entry) return null;
+    const rows = alphabetical((index.entries || []).filter(row => row.kind === entry.kind))
+      .flatMap(([, list]) => list);
+    const at = rows.findIndex(row => row.id === id);
+    if (rows.length < 2 || at < 0) return null;
+    return { kind: entry.kind, previous: rows[at - 1] || null, next: rows[at + 1] || null };
+  }
+
+  /* Latitude and longitude as a point on a whole-world equirectangular
+     sheet, in percent from its left and top edges. */
+  function locatorPoint(lat, lon) {
+    const x = ((Number(lon) + 180) % 360 + 360) % 360 / 3.6;
+    const y = (90 - Math.max(-90, Math.min(90, Number(lat)))) / 1.8;
+    return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
+  }
+
+  function coordinates(lat, lon) {
+    const ns = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}`;
+    const ew = `${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
+    return `${ns} ${ew}`;
+  }
+
+  /* The world's relief, without its caption, flat: what a locator and the
+     Compendium's home map are drawn on. */
+  function worldMapUrl(worldId) {
+    if (!worldId) return null;
+    return `/api/worlds/${encodeURIComponent(worldId)}/file/01_relief.png?projection=equirectangular&caption=0`;
   }
 
   /* Where a scroll box should scroll so `target` can be read, or null when
@@ -540,8 +695,15 @@
 
     const view = {
       worldId: null, index: null, indexWorld: null, query: '', group: '', sideQuery: '',
-      entryId: null, dossier: null, page: null, loading: false, error: '',
+      entryId: null, dossier: null, page: null, loading: false, error: '', kind: '', history: [],
     };
+    /* Pages read in this world, newest first; kept while the app is open. */
+    const HISTORY_LENGTH = 10;
+    /* A link's hover card: the entry it names, then its dossier's first
+       facts once read (dossiers are kept per world for the next hover). */
+    const preview = { timer: 0, node: null, card: null, id: '', dossiers: new Map() };
+    const PREVIEW_DELAY_MS = 450;
+    const PREVIEW_LINKS = '.ms-chip[data-gazetteer-id], [data-wikilink], [data-gazetteer-open], [data-compendium-open]';
 
     function listen(target, type, handler, options) {
       if (!target || typeof target.addEventListener !== 'function') return;
@@ -569,7 +731,8 @@
       const worldId = state.activeWorldId || null;
       if (view.worldId !== worldId) {
         Object.assign(view, { worldId, index: null, indexWorld: null, query: '', group: '', sideQuery: '',
-                              entryId: null, dossier: null, page: null, loading: false, error: '' });
+                              entryId: null, dossier: null, page: null, loading: false, error: '', kind: '', history: [] });
+        preview.dossiers.clear();
       }
       return worldId;
     }
@@ -659,6 +822,8 @@
         return null;
       }
       view.dossier = result.body;
+      preview.dossiers.set(String(entryId), result.body);
+      remember(result.body);
       render();
       reveal(dossierHeading(), { focus: true });
       const page = (view.dossier.pages || []).find(row => /^codex\//.test(String(row.path || '')));
@@ -755,7 +920,7 @@
       }
       // With a dossier open the index only returns when the author types.
       const query = view.query.trim();
-      target.innerHTML = (view.dossier || view.loading) && !query && !view.group
+      target.innerHTML = (view.dossier || view.loading || view.kind) && !query && !view.group
         ? '' : draw.resultsHtml(resultsRows(), { query });
       const groups = doc.getElementById?.('gazetteer-groups');
       if (groups) groups.innerHTML = draw.groupsHtml(view.group);
@@ -839,6 +1004,44 @@
       }
     }
 
+    /* The dossier's body beside its infobox. The infobox carries the first
+       section when that section is facts alone; the body then starts at the
+       second. Also used for every page of a printed kind. */
+    function articleBodyHtml(draw, dossier) {
+      const infobox = draw.infoboxHtml(dossier, { mapSrc: worldMapUrl(view.worldId) });
+      const moved = infobox && infoboxSection(dossier);
+      const shown = moved ? { ...dossier, sections: dossier.sections.slice(1) } : dossier;
+      return {
+        armsInInfobox: infobox.includes('gazetteer-infobox-arms'),
+        html: `<div class="gazetteer-article-body${infobox ? ' has-infobox' : ''}">${infobox}<div class="manuscript-dossier">${draw.dossierHtml(shown)}</div></div>`,
+      };
+    }
+
+    function remember(dossier) {
+      if (!dossier?.id) return;
+      const row = { id: dossier.id, name: dossier.name || dossier.id, kind_label: dossier.kind_label || '' };
+      view.history = [row, ...view.history.filter(item => item.id !== row.id)].slice(0, HISTORY_LENGTH);
+    }
+
+    function openRandom() {
+      const rows = (view.index?.entries || []).filter(row => row.id !== view.entryId);
+      if (!rows.length) return null;
+      view.query = '';
+      return open(rows[Math.floor(Math.random() * rows.length)].id);
+    }
+
+    function browseKind(kind) {
+      Object.assign(view, { kind: String(kind || ''), group: '', query: '', entryId: null, dossier: null, page: null, error: '' });
+      render();
+      reveal(host()?.querySelector?.('.gazetteer-az-head h4') || host()?.querySelector?.('.gazetteer-head'));
+    }
+
+    function goHome() {
+      Object.assign(view, { kind: '', group: '', query: '', entryId: null, dossier: null, page: null, error: '' });
+      render();
+      reveal(doc.getElementById?.('gazetteer-search'), { focus: true });
+    }
+
     function render() {
       if (!active()) return;
       const target = host();
@@ -863,7 +1066,12 @@
         <div class="gazetteer-head">
           <span class="eyebrow">Gazetteer${worldName ? ` · ${escapeHtml(worldName)}` : ''}</span>
           <input id="gazetteer-search" type="search" value="${escapeHtml(view.query)}" placeholder="Find a city, realm, river, range, sea, biome, tongue…" aria-label="Search the gazetteer" autocomplete="off" data-i18n-attrs="placeholder">
-          <div class="manuscript-side-groups" id="gazetteer-groups" role="group" aria-label="Narrow the search" data-i18n-attrs="aria-label">${draw.groupsHtml(view.group)}</div>
+          <div class="gazetteer-tools">
+            <div class="manuscript-side-groups" id="gazetteer-groups" role="group" aria-label="Narrow the search" data-i18n-attrs="aria-label">${draw.groupsHtml(view.group)}</div>
+            <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="random"${view.index?.entries?.length ? '' : ' disabled'}>${escapeHtml(t('Random page'))}</button>
+          </div>
+          ${!dossier && !view.loading && !view.error && !view.kind && !view.query.trim() && !view.group
+            ? `${draw.historyHtml(view.history)}${draw.kindsHtml(view.index?.kinds)}` : ''}
           <ul id="gazetteer-results" class="manuscript-side-results"></ul>
         </div>`];
       if (view.loading) {
@@ -871,14 +1079,18 @@
       } else if (view.error) {
         parts.push(`<p class="ms-note gazetteer-status" role="status">${escapeHtml(view.error)}</p>`);
       } else if (dossier) {
+        const kindInfo = (view.index?.kinds || []).find(row => row.id === dossier.kind);
+        const body = articleBodyHtml(draw, dossier);
         parts.push(`<article class="gazetteer-article">
+          ${draw.crumbsHtml(dossier, kindInfo)}
           <header>
-            ${draw.headerHtml(dossier)}
+            ${draw.headerHtml(dossier, { arms: !body.armsInInfobox })}
             <div class="manuscript-side-page-actions">
               ${typeof openInManuscript === 'function' ? '<button type="button" class="btn btn-primary btn-sm" data-gazetteer-action="manuscript" title="Open this dossier beside the chapter you are writing" data-i18n="Write with it" data-i18n-attrs="title">Write with it</button>' : ''}
               ${dossier.edit && typeof editEntry === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? 'Write lore that applies to the whole world' : dossier.edit.lore ? 'Change this entry’s category or what it applies to' : 'Change what the world wrote here, or write what it left blank; kept through regeneration')}">${dossier.edit.lore_new ? 'Write world lore' : 'Edit'}</button>` : ''}
               ${loreTarget(dossier) ? '<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="write-lore" title="Start a page in Your lore that applies to this entry" data-i18n="Write lore about it" data-i18n-attrs="title">Write lore about it</button>' : ''}
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="copy" title="Copy the summary as Markdown" data-i18n="Copy summary" data-i18n-attrs="title">Copy summary</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="print" title="${escapeHtml(t('Print this page, or save it as a PDF from the print dialog'))}">${escapeHtml(t('Print or PDF'))}</button>
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map" data-i18n="Show on map" data-i18n-attrs="title">Show on map</button>
               ${/^continents:L\d+$/.test(view.entryId || '') ? `<button type="button" class="btn btn-ghost btn-sm" data-open-continent-map="${escapeHtml(view.entryId.slice(12))}" title="This continent as its own detailed map (Tools › Continents)" data-i18n="Open continent map" data-i18n-attrs="title">Open continent map</button>` : ''}
               ${dossier.child_map && typeof openChildMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="child-map" title="A working map framed on ${escapeHtml(dossier.child_map.name)}, its borders drawn in">Open a working map of ${escapeHtml(dossier.child_map.name)}</button>` : ''}
@@ -890,14 +1102,25 @@
             ${view.worldId && ['cities', 'regionplaces'].includes(dossier.kind) ? placeRowHtml(dossier, view.worldId) : ''}
             ${view.worldId ? cityGroundHtml(dossier) : ''}
           </header>
-          <div class="manuscript-dossier">${draw.dossierHtml(dossier)}</div>
+          ${body.html}
           <div id="gazetteer-page"></div>
+          ${draw.pagerHtml(neighboursInKind(view.index, dossier.id), t(kindInfo?.label || dossier.kind_label || ''))}
         </article>`);
+      } else if (view.kind && !view.query.trim()) {
+        const kindInfo = (view.index?.kinds || []).find(row => row.id === view.kind);
+        const rows = (view.index?.entries || []).filter(row => row.kind === view.kind);
+        parts.push(rows.length ? draw.alphabetHtml(kindInfo || { label: view.kind }, rows)
+          : '<p class="ms-note gazetteer-status" role="status" data-i18n="Reading the world…">Reading the world…</p>');
       } else if (!view.query.trim() && !view.group) {
         parts.push(`<div class="gazetteer-start">${draw.quickStartHtml(view.index)}</div>`);
       }
       parts.push('</div>');
       target.innerHTML = parts.join('');
+      // A world without a relief sheet (an import still reading) shows its
+      // infobox without the locator rather than a broken picture.
+      target.querySelectorAll?.('.gazetteer-locator img')?.forEach?.(img => img.addEventListener('error', () => {
+        img.closest('.gazetteer-locator')?.remove();
+      }, { once: true }));
       renderResults();
       renderPage();
       if (indexStale(worldId)) loadIndex().then(() => { if (active() && state.activeWorldId === worldId) render(); });
@@ -905,7 +1128,35 @@
 
     function onClick(event) {
       const target = host();
+      hidePreview();
       if (jumpToSection(event, target)) return true;
+      // The Compendium's home and the pager open entries from any page.
+      const opener = event.target?.closest?.('[data-compendium-open], [data-gazetteer-open]');
+      if (opener && target?.contains?.(opener)) {
+        view.query = '';
+        show(opener.dataset.compendiumOpen || opener.dataset.gazetteerOpen);
+        return true;
+      }
+      const kindLink = event.target?.closest?.('[data-gazetteer-kind], [data-compendium-kind]');
+      if (kindLink && target?.contains?.(kindLink)) {
+        const kind = kindLink.dataset.gazetteerKind || kindLink.dataset.compendiumKind;
+        if (!active()) { switchTab('dossier'); selectView('gazetteer'); }
+        browseKind(kind);
+        if (indexStale(forWorld())) loadIndex().then(() => { if (active() && view.kind === kind) render(); });
+        return true;
+      }
+      if (event.target?.closest?.('[data-compendium-action="random"]') && target?.contains?.(event.target)) {
+        if (!active()) { switchTab('dossier'); selectView('gazetteer'); }
+        loadIndex().then(() => openRandom());
+        return true;
+      }
+      const letter = event.target?.closest?.('[data-gazetteer-letter]');
+      if (letter && target?.contains?.(letter)) {
+        const section = [...(target.querySelectorAll?.('.gazetteer-az-letter') || [])]
+          .find(node => node.dataset.letter === letter.dataset.gazetteerLetter);
+        reveal(section?.querySelector?.('button') || section, { focus: true });
+        return true;
+      }
       const entry = event.target?.closest?.('[data-gazetteer-id]');
       if (entry && target?.contains?.(entry)) {
         view.query = '';
@@ -915,7 +1166,8 @@
       const group = event.target?.closest?.('[data-gazetteer-group]');
       if (group && target?.contains?.(group)) {
         view.group = String(group.dataset.gazetteerGroup || '');
-        if (view.dossier) { view.dossier = null; view.entryId = null; view.page = null; render(); }
+        view.kind = '';
+        if (view.dossier || group.classList?.contains?.('gazetteer-crumb')) { view.dossier = null; view.entryId = null; view.page = null; render(); }
         else renderResults();
         return true;
       }
@@ -933,6 +1185,11 @@
       if (action && target?.contains?.(action)) {
         const kind = action.dataset.gazetteerAction;
         if (kind === 'copy') copyBrief();
+        else if (kind === 'print') printArticle();
+        else if (kind === 'print-list') printList();
+        else if (kind === 'print-kind') printKind(action);
+        else if (kind === 'random') openRandom();
+        else if (kind === 'home') goHome();
         else if (kind === 'map' && view.dossier?.region_map && globalThis.AtlasContinentMaps?.instance) {
           showOnRegion(view.dossier);
         } else if (kind === 'map' && view.dossier?.location && typeof focusMap === 'function') {
@@ -963,6 +1220,281 @@
         return true;
       }
       return false;
+    }
+
+    /* Printing: the page (or pages) alone on paper, through the print
+       dialog, which also saves a PDF. Controls go; chips become words;
+       folded sections open. The copy is removed once the dialog closes. */
+    async function printHtml(html, title = '') {
+      const win = context.window || globalThis;
+      doc.getElementById?.('compendium-print-root')?.remove?.();
+      const root = doc.createElement('div');
+      root.id = 'compendium-print-root';
+      root.className = 'dossier-content compendium-print';
+      root.innerHTML = `${title ? `<h1 class="compendium-print-title">${escapeHtml(title)}</h1>` : ''}${html}`;
+      root.querySelectorAll('details').forEach(node => { node.open = true; });
+      root.querySelectorAll('button.ms-chip, button.gazetteer-az-entry').forEach(node => {
+        const words = doc.createElement('span');
+        words.className = node.className;
+        words.append(...node.childNodes);
+        node.replaceWith(words);
+      });
+      root.querySelectorAll('button, a.btn, .manuscript-side-page-actions, .place-actions, .ms-jump, '
+        + '.gazetteer-pager, .gazetteer-crumbs, .gazetteer-az-letters, .gazetteer-az-actions, #gazetteer-page:empty')
+        .forEach(node => node.remove());
+      doc.body.appendChild(root);
+      doc.body.classList.add('compendium-printing');
+      const finish = () => {
+        root.remove();
+        doc.body.classList.remove('compendium-printing');
+        win.removeEventListener?.('afterprint', finish);
+      };
+      win.addEventListener?.('afterprint', finish);
+      await Promise.all([...root.querySelectorAll('img')].map(img => img.decode?.().catch(() => {})));
+      win.print?.();
+      return root;
+    }
+
+    function printArticle() {
+      const article = host()?.querySelector?.('.gazetteer-article');
+      if (!article) return null;
+      return printHtml(article.outerHTML);
+    }
+
+    function printList() {
+      const list = host()?.querySelector?.('.gazetteer-az');
+      if (!list) return null;
+      return printHtml(list.outerHTML, view.index?.world || '');
+    }
+
+    /* Every page of one kind, each on its own sheet. Read a few at a time;
+       the button counts them in. */
+    async function printKind(button) {
+      const worldId = forWorld();
+      const rows = alphabetical((view.index?.entries || []).filter(row => row.kind === view.kind))
+        .flatMap(([, list]) => list);
+      if (!worldId || !rows.length || rows.length > PRINT_KIND_LIMIT) return null;
+      const label = button?.textContent || '';
+      if (button) button.disabled = true;
+      const draw = paint();
+      const pages = new Array(rows.length);
+      let done = 0;
+      let next = 0;
+      const worker = async () => {
+        while (next < rows.length) {
+          const at = next++;
+          const id = rows[at].id;
+          let dossier = preview.dossiers.get(id);
+          if (!dossier) {
+            const result = await json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(id)}`)
+              .catch(() => ({ ok: false }));
+            dossier = result.ok && Array.isArray(result.body?.sections) ? result.body : null;
+            if (dossier) preview.dossiers.set(id, dossier);
+          }
+          if (dossier) {
+            pages[at] = `<article class="gazetteer-article compendium-print-page"><header>${draw.headerHtml(dossier, { arms: false })}</header>${articleBodyHtml(draw, dossier).html}</article>`;
+          }
+          done += 1;
+          if (button) button.textContent = t('Reading {done} of {count}…', { done, count: rows.length });
+        }
+      };
+      try {
+        await Promise.all([worker(), worker(), worker()]);
+        if (state.activeWorldId !== worldId) return null;
+        const kindInfo = (view.index?.kinds || []).find(row => row.id === view.kind);
+        return await printHtml(pages.filter(Boolean).join(''),
+          `${view.index?.world || ''} · ${t(kindInfo?.label || view.kind)}`);
+      } finally {
+        if (button) { button.disabled = false; button.textContent = label; }
+      }
+    }
+
+    /* Hover cards for links to entries ([[links]], chips, the pager and the
+       home map's realms): the entry's kind, name and line at once, its arms
+       and first facts when its dossier has been read. */
+    function previewIdOf(node) {
+      if (!node) return '';
+      const set = node.dataset || {};
+      if (set.gazetteerId || set.gazetteerOpen || set.compendiumOpen) {
+        return set.gazetteerId || set.gazetteerOpen || set.compendiumOpen;
+      }
+      return set.wikilink ? (resolveName(set.wikilink) || '') : '';
+    }
+
+    function previewCard() {
+      if (preview.card?.isConnected) return preview.card;
+      const card = doc.createElement('div');
+      card.id = 'gazetteer-preview';
+      card.className = 'gazetteer-preview';
+      card.setAttribute('role', 'tooltip');
+      card.hidden = true;
+      doc.body.appendChild(card);
+      preview.card = card;
+      return card;
+    }
+
+    function previewHtml(id) {
+      const entry = (view.index?.entries || []).find(row => row.id === id);
+      const dossier = preview.dossiers.get(id) || (view.dossier?.id === id ? view.dossier : null);
+      if (!entry && !dossier) return '';
+      const said = dossier ? sayAll(dossier) : null;
+      const name = said?.name || entry?.name || '';
+      const kind = said?.kind_label || entry?.kind_label || '';
+      const subtitle = said?.subtitle || entry?.subtitle || '';
+      const arms = (said?.figures || []).find(row => row.kind === 'arms');
+      const armsSrc = arms ? figureUrl(view.worldId, arms.path) : null;
+      const facts = (said ? (infoboxSection(said) || said.sections?.[0]) : null)?.facts || [];
+      return `${armsSrc ? `<img class="gazetteer-preview-arms" src="${escapeHtml(armsSrc)}" alt="">` : ''}
+        <p class="gazetteer-preview-kind">${escapeHtml(t(kind))}</p>
+        <p class="gazetteer-preview-name">${escapeHtml(name)}</p>
+        ${subtitle ? `<p class="gazetteer-preview-line">${escapeHtml(subtitle)}</p>` : ''}
+        ${facts.length ? `<dl>${facts.slice(0, 3).map(fact => `<div><dt>${escapeHtml(fact.label)}</dt><dd>${escapeHtml(fact.value)}</dd></div>`).join('')}</dl>` : ''}`;
+    }
+
+    function placePreview(card, node) {
+      const win = context.window || globalThis;
+      const box = node.getBoundingClientRect();
+      const width = card.offsetWidth || 320;
+      const height = card.offsetHeight || 160;
+      const room = win.innerHeight || 800;
+      const top = box.bottom + 8 + height < room ? box.bottom + 8 : Math.max(8, box.top - height - 8);
+      const left = Math.max(8, Math.min(box.left, (win.innerWidth || 1200) - width - 8));
+      card.style.setProperty('--preview-top', `${Math.round(top)}px`);
+      card.style.setProperty('--preview-left', `${Math.round(left)}px`);
+    }
+
+    function showPreview(node, id) {
+      const html = previewHtml(id);
+      if (!html || !node.isConnected) return;
+      const card = previewCard();
+      card.innerHTML = html;
+      card.hidden = false;
+      preview.id = id;
+      node.setAttribute('aria-describedby', card.id);
+      placePreview(card, node);
+      if (preview.dossiers.has(id) || !view.worldId || typeof request !== 'function') return;
+      const worldId = view.worldId;
+      json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(id)}`).then(result => {
+        if (!result.ok || !Array.isArray(result.body?.sections) || view.worldId !== worldId) return;
+        preview.dossiers.set(id, result.body);
+        if (preview.id === id && preview.node === node && !card.hidden) {
+          card.innerHTML = previewHtml(id);
+          placePreview(card, node);
+        }
+      }).catch(() => {});
+    }
+
+    function hidePreview() {
+      const win = context.window || globalThis;
+      if (preview.timer) win.clearTimeout(preview.timer);
+      preview.timer = 0;
+      preview.node?.removeAttribute?.('aria-describedby');
+      preview.node = null;
+      preview.id = '';
+      if (preview.card) preview.card.hidden = true;
+    }
+
+    function onPreviewOver(event) {
+      const node = event.target?.closest?.(PREVIEW_LINKS);
+      if (node === preview.node) return;
+      hidePreview();
+      if (!node || !host()?.contains?.(node)) return;
+      const id = previewIdOf(node);
+      if (!id) return;
+      const win = context.window || globalThis;
+      preview.node = node;
+      preview.timer = win.setTimeout(() => {
+        preview.timer = 0;
+        if (preview.node === node) showPreview(node, id);
+      }, PREVIEW_DELAY_MS);
+    }
+
+    function onPreviewOut(event) {
+      if (!preview.node) return;
+      const into = event.relatedTarget;
+      if (into && preview.node.contains?.(into)) return;
+      hidePreview();
+    }
+
+    function onPreviewKey(event) {
+      if (event.key === 'Escape' && preview.card && !preview.card.hidden) hidePreview();
+    }
+
+    /* The Compendium's front page: the world's map with its realms on it,
+       a realm to start with, what changed lately and the shelves to browse.
+       Set in above the Overview's own text after each render. */
+    function homeHtml() {
+      const draw = paint();
+      const entries = view.index?.entries || [];
+      const realms = entries.filter(row => row.kind === 'realms');
+      const mapSrc = worldMapUrl(view.worldId);
+      const worldName = view.index?.world || state.activeWorldData?.name || '';
+      const pins = realms.filter(row => Number.isFinite(row.lat) && Number.isFinite(row.lon)).map(row => {
+        const point = locatorPoint(row.lat, row.lon);
+        return `<button type="button" class="compendium-home-pin" data-compendium-open="${escapeHtml(row.id)}" style="--x:${point.x}%;--y:${point.y}%"><span>${escapeHtml(row.name)}</span></button>`;
+      }).join('');
+      const map = mapSrc ? `<figure class="compendium-home-map">
+          <div class="compendium-home-map-frame"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(t('Map of {name}', { name: worldName }))}">${pins}</div>
+          <figcaption>${escapeHtml(realms.length ? t('Choose a realm on the map to read its page.') : t('The world, as built.'))}</figcaption>
+        </figure>` : '';
+      const day = Math.floor(Date.now() / 86400000);
+      const featured = realms.length ? realms[day % realms.length] : null;
+      const featuredHtml = featured ? `<article class="compendium-home-featured" data-featured="${escapeHtml(featured.id)}">
+          <p class="eyebrow">${escapeHtml(t('Featured realm'))}</p>
+          <div class="compendium-home-featured-arms"></div>
+          <h3>${escapeHtml(featured.name)}</h3>
+          ${featured.subtitle ? `<p>${escapeHtml(featured.subtitle)}</p>` : ''}
+          <button type="button" class="btn btn-ghost btn-sm" data-compendium-open="${escapeHtml(featured.id)}">${escapeHtml(t('Read the page'))}</button>
+        </article>` : '';
+      const revisions = [...(state.activeWorldData?.manifest?.revisions || [])].reverse().slice(0, 5);
+      const recent = revisions.length ? `<section class="compendium-home-recent"><h3>${escapeHtml(t('Recent changes'))}</h3><ol>${revisions.map(row => {
+        const when = row.created_at ? new Date(row.created_at * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+        return `<li><span>${escapeHtml(t(row.label || row.kind || ''))}</span>${when ? `<small>${escapeHtml(when)}</small>` : ''}</li>`;
+      }).join('')}</ol></section>` : '';
+      const shelves = (view.index?.kinds || []).filter(kind => kind.count && kind.id !== 'world' && kind.group !== 'world')
+        .sort((a, b) => b.count - a.count).slice(0, 8);
+      const browse = `<section class="compendium-home-browse"><h3>${escapeHtml(t('Browse'))}</h3><div class="ms-chips">${shelves.map(kind =>
+        `<button type="button" class="ms-chip" data-compendium-kind="${escapeHtml(kind.id)}">${escapeHtml(t(kind.label))}<small>${escapeHtml(String(kind.count))}</small></button>`).join('')}
+        <button type="button" class="ms-chip" data-compendium-action="random">${escapeHtml(t('Random page'))}</button></div>${draw.historyHtml(view.history).replaceAll('data-gazetteer-id=', 'data-compendium-open=')}</section>`;
+      return `${map}<div class="compendium-home-side">${featuredHtml}${recent}${browse}</div>`;
+    }
+
+    function decoratePage(target, name) {
+      if (name !== 'overview' || state.codexSearchQuery || !target) return;
+      const worldId = forWorld();
+      if (!worldId) return;
+      target.querySelector?.('.compendium-home')?.remove?.();
+      if (indexStale(worldId)) {
+        loadIndex().then(() => {
+          if (state.activeCodexView === 'overview' && state.activeWorldId === worldId && target.isConnected) decoratePage(target, name);
+        });
+        if (!view.index) return;
+      }
+      const home = doc.createElement('section');
+      home.className = 'compendium-home';
+      home.setAttribute('aria-label', t('Start reading'));
+      home.innerHTML = homeHtml();
+      const anchor = target.querySelector?.('[data-codex-page-actions]') || target.querySelector?.('h1');
+      if (anchor) anchor.after(home); else target.prepend(home);
+      home.querySelector('.compendium-home-map img')?.addEventListener('error', () => {
+        home.querySelector('.compendium-home-map')?.remove();
+      }, { once: true });
+      // The featured realm's arms come with its dossier.
+      const featured = home.querySelector('[data-featured]');
+      const id = featured?.dataset?.featured;
+      if (!id) return;
+      const fill = dossier => {
+        const arms = (dossier?.figures || []).find(row => row.kind === 'arms');
+        const src = arms ? figureUrl(worldId, arms.path) : null;
+        const slot = featured.querySelector('.compendium-home-featured-arms');
+        if (src && slot) slot.innerHTML = `<img src="${escapeHtml(src)}" alt="${escapeHtml(sayAll(arms).label || '')}">`;
+      };
+      if (preview.dossiers.has(id)) { fill(preview.dossiers.get(id)); return; }
+      json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(id)}`).then(result => {
+        if (!result.ok || !Array.isArray(result.body?.sections) || state.activeWorldId !== worldId) return;
+        preview.dossiers.set(id, result.body);
+        if (featured.isConnected) fill(result.body);
+      }).catch(() => {});
     }
 
     /* A region world's place or division on its own region map: the
@@ -1032,6 +1564,12 @@
       initialized = true;
       listen(elements.dossierContent, 'click', onClick);
       listen(elements.dossierContent, 'input', onInput);
+      listen(elements.dossierContent, 'mouseover', onPreviewOver);
+      listen(elements.dossierContent, 'mouseout', onPreviewOut);
+      listen(elements.dossierContent, 'focusin', onPreviewOver);
+      listen(elements.dossierContent, 'focusout', onPreviewOut);
+      listen(elements.dossierContent, 'scroll', hidePreview);
+      listen(elements.dossierContent, 'keydown', onPreviewKey);
       return controller;
     }
 
@@ -1040,15 +1578,20 @@
         const listener = ownedListeners.pop();
         listener.target.removeEventListener?.(listener.type, listener.handler, listener.options);
       }
+      hidePreview();
+      preview.card?.remove?.();
+      preview.card = null;
       initialized = false;
     }
 
     const controller = Object.freeze({
       init, dispose, render, open, show, showName, resolveName, prime, loadIndex, back, copyBrief, view,
+      decoratePage, browseKind, openRandom, printArticle, printList, printKind,
     });
     return controller;
   }
 
   return { create, renderers, searchWorld, gazetteerIdFor, figureUrl, tongueFigureUrl, encodePath, revealScrollTop, scrollParent,
-           revealNode, jumpToSection, GROUPS, STATUS_BADGES };
+           revealNode, jumpToSection, GROUPS, STATUS_BADGES, alphabetical, sortKey, neighboursInKind, locatorPoint,
+           infoboxSection, worldMapUrl, PRINT_KIND_LIMIT };
 }));

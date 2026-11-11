@@ -228,7 +228,8 @@ def test_codex_view_searches_opens_navigates_and_hands_over_to_the_manuscript():
         return { beforeIndex, start: { chips: (start.match(/data-gazetteer-id=/g) || []).length, lead: start.includes('Gazetteer · Testland') },
                  results, listWhileOpen, article: { name: article.includes('<h3>Zhargundbar</h3>'), kind: article.includes('>Settlement<'),
                    subtitle: article.includes('said zhar-gund-BAR, “home of the molten flow”'), sections: (article.match(/<details class="ms-section"[^>]* open>/g) || []).length,
-                   write: article.includes('data-gazetteer-action="manuscript"') },
+                   write: article.includes('data-gazetteer-action="manuscript"'),
+                   infobox: article.includes('<p class="gazetteer-infobox-heading">The place</p>') },
                  pageBody, rendered, focused, handed, copied, announced, failed: failed.includes('No such thing'),
                  sideRows, resolved, worldChanged: controller.view.worldId, listeners,
                  calls: calls.filter(url => url.includes('/gazetteer/entry') || url.includes('/file/')), switched };
@@ -238,7 +239,9 @@ def test_codex_view_searches_opens_navigates_and_hands_over_to_the_manuscript():
     assert 'data-gazetteer-id="cities:C1"' in result["results"] and 'cities:t1' in result["results"]
     assert "realms:C1" not in result["results"]
     assert result["listWhileOpen"] == ""
-    assert result["article"] == {"name": True, "kind": True, "subtitle": True, "sections": 7, "write": True}
+    # The first section, facts alone, stands in the infobox beside the text.
+    assert result["article"] == {"name": True, "kind": True, "subtitle": True, "sections": 6, "write": True,
+                                 "infobox": True}
     assert result["pageBody"] == "rendered" and result["rendered"] == ["# Zhargundbar", "# Zhargundbar"]  # open, then show
     assert result["focused"] == [[20.1, -77.6]] and result["handed"] == ["cities:C1"]
     assert result["copied"] == ["## Zhargundbar"] and "Brief copied" in result["announced"]
@@ -247,10 +250,10 @@ def test_codex_view_searches_opens_navigates_and_hands_over_to_the_manuscript():
     assert result["resolved"] == ["cities:C1", None]
     assert result["switched"][-2:] == [["tab", "dossier"], ["view", "gazetteer"]]
     assert result["worldChanged"] == "w2"
-    assert result["listeners"] == [
-        ["add", "dossier-content", "click"], ["add", "dossier-content", "input"],
-        ["remove", "dossier-content", "input"], ["remove", "dossier-content", "click"],
-    ]
+    # Clicks and typing, then the hover cards' pointer, focus, scroll and Escape.
+    kinds = ["click", "input", "mouseover", "mouseout", "focusin", "focusout", "scroll", "keydown"]
+    assert result["listeners"] == ([["add", "dossier-content", kind] for kind in kinds]
+                                   + [["remove", "dossier-content", kind] for kind in reversed(kinds)])
     assert result["calls"] == [
         "/api/worlds/w1/gazetteer/entry?id=cities%3AC1", "/api/worlds/w1/file/codex/_generated/cities/Zhargundbar.md",
         "/api/worlds/w1/gazetteer/entry?id=cities%3At9",
@@ -363,3 +366,76 @@ def test_a_tongue_page_shows_its_script_and_tree_with_a_download():
     assert 'data-ms-section="tongue-script"><summary>A script for Low Varic' in html
     assert 'data-ms-section="tongue-tree" open>' in html and 'download="family-of-tongues.svg"' in html
     assert 'Not a figure' not in html and 'tongue-tree' not in result["none"]
+
+
+INDEX_ROWS = """
+    const index = { world: 'W', kinds: [
+        { id: 'realms', label: 'Realm', group: 'peoples', group_label: 'Peoples', count: 4 },
+        { id: 'world', label: 'World', group: 'world', group_label: 'World', count: 1 }],
+      entries: [
+        { id: 'realms:C3', kind: 'realms', name: 'The Ébon March' },
+        { id: 'realms:C1', kind: 'realms', name: 'Askorik' },
+        { id: 'realms:C2', kind: 'realms', name: 'Zharun' },
+        { id: 'realms:C4', kind: 'realms', name: '9th Hold' },
+        { id: 'world:world', kind: 'world', name: 'W' }] };
+"""
+
+
+def test_entries_sort_a_to_z_without_articles_or_accents():
+    result = _run(INDEX_ROWS + """
+        const letters = gazetteer.alphabetical(index.entries.filter(row => row.kind === 'realms'));
+        return letters.map(([letter, rows]) => [letter, rows.map(row => row.name)]);
+    """)
+    assert result == [["#", ["9th Hold"]], ["A", ["Askorik"]], ["E", ["The Ébon March"]], ["Z", ["Zharun"]]]
+
+
+def test_a_page_knows_its_neighbours_in_its_kind():
+    result = _run(INDEX_ROWS + """
+        const at = id => { const row = gazetteer.neighboursInKind(index, id);
+          return row && [row.previous?.name || null, row.next?.name || null]; };
+        return { first: at('realms:C4'), middle: at('realms:C3'), last: at('realms:C2'),
+                 alone: at('world:world'), missing: at('realms:C9') };
+    """)
+    assert result == {"first": [None, "Askorik"], "middle": ["Askorik", "Zharun"],
+                      "last": ["The Ébon March", None], "alone": None, "missing": None}
+
+
+def test_the_infobox_carries_arms_locator_and_a_facts_only_first_section():
+    result = _run(DOSSIER + """
+        const draw = gazetteer.renderers({ figureSrc: path => gazetteer.figureUrl('w1', path) });
+        dossier.figures = [{ path: 'arms/realm_0.svg', label: 'Arms of Old Kingdom', kind: 'arms' }];
+        const html = draw.infoboxHtml(dossier, { mapSrc: gazetteer.worldMapUrl('w1') });
+        const moved = gazetteer.infoboxSection(dossier)?.id;
+        const prose = gazetteer.infoboxSection({ sections: [{ id: 'a', facts: [{}], paragraphs: ['Words.'] }] });
+        return { html, moved, prose, point: gazetteer.locatorPoint(20.1, -77.6), wrapped: gazetteer.locatorPoint(-90, 180) };
+    """)
+    html = result["html"]
+    assert 'class="gazetteer-infobox"' in html and 'arms/realm_0.svg' in html
+    assert '01_relief.png?projection=equirectangular&amp;caption=0' in html
+    assert '--x:28.44%;--y:38.83%' in html and '20.1°N 77.6°W' in html
+    assert '<p class="gazetteer-infobox-heading">The place</p>' in html and '<dt>Where</dt>' in html
+    assert result["moved"] == "place" and result["prose"] is None
+    assert result["point"] == {"x": 28.44, "y": 38.83} and result["wrapped"] == {"x": 0, "y": 100}
+
+
+def test_crumbs_pager_kinds_and_a_to_z_render_their_links():
+    result = _run(INDEX_ROWS + """
+        const draw = gazetteer.renderers({});
+        return {
+          crumbs: draw.crumbsHtml({ name: 'Askorik' }, index.kinds[0]),
+          pager: draw.pagerHtml(gazetteer.neighboursInKind(index, 'realms:C3'), 'Realm'),
+          none: draw.pagerHtml(null),
+          kinds: draw.kindsHtml(index.kinds),
+          az: draw.alphabetHtml(index.kinds[0], index.entries.filter(row => row.kind === 'realms')),
+          history: draw.historyHtml([{ id: 'realms:C1', name: 'Askorik', kind_label: 'Realm' }]),
+        };
+    """)
+    assert 'data-gazetteer-group="peoples">Peoples' in result["crumbs"]
+    assert 'data-gazetteer-kind="realms">Realm' in result["crumbs"]
+    assert '<span class="gazetteer-crumb-here" aria-current="page">Askorik</span>' in result["crumbs"]
+    assert 'data-gazetteer-open="realms:C1"' in result["pager"] and 'data-gazetteer-open="realms:C2"' in result["pager"]
+    assert result["none"] == ""
+    assert 'data-gazetteer-kind="realms">Realm<small>4</small>' in result["kinds"]
+    assert 'data-gazetteer-kind="world"' not in result["kinds"]
+    assert result["az"].count('data-gazetteer-letter=') == 4 and 'Realm, A to Z' in result["az"]
+    assert 'data-gazetteer-id="realms:C1"' in result["history"]
