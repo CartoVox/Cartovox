@@ -547,8 +547,19 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                                          table=lambda *size: tabletop.foundry_pieces(folder.name, *size))
                 if image:
                     # The scene's picture goes with it, as its background,
-                    # in a one-scene module the game master unzips into modules.
-                    document = foundry_bundle(document, image, name, folder.name)
+                    # in a one-scene module the game master unzips into modules;
+                    # an animated battle map, when one is sent, plays instead.
+                    video = None
+                    moving = str(body.get("video_data_url") or "")
+                    if moving:
+                        header, _, encoded = moving.partition(",")
+                        if header not in ("data:video/webm;base64",):
+                            return JsonResponse(error_body(Text("Supply the animated map as a WebM data URL")), 400)
+                        try:
+                            video = base64.b64decode(encoded, validate=True)
+                        except binascii.Error:
+                            return JsonResponse(error_body(Text("The animated map is not valid base64")), 400)
+                    document = foundry_bundle(document, image, name, folder.name, video=video)
                     kind = "foundry_zip"
             mime = "application/json"
         elif kind == "plan":

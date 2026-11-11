@@ -729,6 +729,40 @@ let renderStudioDomain;
       const blob = await (await fetch(url)).blob();
       return await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsDataURL(blob); });
     }
+    function blobDataUrl(blob) {
+      return new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsDataURL(blob); });
+    }
+    /* An animated battle map (scene-animate.js): the scene's picture with
+       its fires flickering and its water shimmering, filmed as one loop.
+       The last one filmed of this scene goes with its Foundry module. */
+    let lastAnimation = null;
+    async function exportAnimation() {
+      const identifier = state.activeWorldId, control = node('scene-vtt-animate');
+      control.disabled = true;
+      vttStatus('Filming the animated battle map…');
+      try {
+        const {blob, type} = await trackWork(async () => {
+          if (!await renderStudioDomain.flush()) throw Error(t('Save the scene before exporting it for a tabletop.'));
+          const plan = await json('/api/vtt-export', {format: 'plan', scene_id: identifier});
+          const url = await previewDataUrl();
+          if (!url) throw Error(t('The scene has no picture yet. Open its preview, then try again.'));
+          const base = new Image();
+          await new Promise((resolve, reject) => { base.onload = resolve; base.onerror = reject; base.src = url; });
+          const motion = window.AtlasSceneAnimate.validate(plan.animate);
+          return window.AtlasSceneAnimate.record({doc: document, win: window, base, plan: motion,
+            options: {mist: node('scene-vtt-mist').checked}});
+        }, {control, working: t('Filming…')});
+        if (identifier !== state.activeWorldId) return;
+        lastAnimation = {scene: identifier, blob, type};
+        const title = (node('scene-title').textContent || 'scene').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'scene';
+        download(blob, `${title}.${type === 'video/mp4' ? 'mp4' : 'webm'}`);
+        vttStatus(type === 'video/webm'
+          ? 'Animated battle map downloaded. Export the Foundry module now and it plays as the scene\'s background.'
+          : 'Animated battle map downloaded as MP4, which is what this window can film. Foundry wants WebM, so its module keeps the still picture.');
+      } catch (e) { vttStatus(e.message); }
+      finally { control.disabled = false; }
+    }
+    node('scene-vtt-animate').addEventListener('click', exportAnimation);
     async function exportTabletop(format) {
       const identifier = state.activeWorldId;
       const buttons = ['scene-vtt-dd2vtt', 'scene-vtt-floors', 'scene-vtt-foundry', 'scene-vtt-atlas'];
@@ -742,6 +776,10 @@ let renderStudioDomain;
           if (format === 'floors') body.every_floor = true;
           // Every other format carries the scene's picture; Foundry's becomes its background.
           else { const image = await previewDataUrl(); if (image) body.image_data_url = image; }
+          // An animated battle map filmed of this scene plays as its Foundry background.
+          if (format === 'foundry' && body.image_data_url && lastAnimation?.scene === identifier && lastAnimation.type === 'video/webm') {
+            body.video_data_url = await blobDataUrl(lastAnimation.blob);
+          }
           return json('/api/vtt-export', body);
         }, {control: node('scene-vtt-' + format), working: t('Preparing…'),
           notice: {title: t('Still preparing the tabletop map'), detail: t('The scene is drawn and its walls are read from the saved shapes. The tabletop file is still being made.')}});

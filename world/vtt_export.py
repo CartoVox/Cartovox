@@ -666,6 +666,36 @@ def for_foundry_v12(document: Dict[str, Any]) -> Dict[str, Any]:
     return {**document, "regions": regions}
 
 
+#: Stamps that are a fire, and flicker in an animated battle map.
+FLAME_STAMPS = {"brazier": "#ffb060", "campfire": "#ff9a40", "fireplace": "#ffa850"}
+
+
+def scene_motion(appearance: Dict[str, Any], regions=None) -> Dict[str, Any]:
+    """What moves in an animated battle map (web/scene-animate.js), in
+    percent of the sheet: each lamp of the scene's lighting when it is on and
+    each fire stamp (``flames``, with a radius in percent of the width), and
+    the outline of each water area (``water``)."""
+    from .map_objects import effective
+
+    _width, _height, width_m, height_m = _sheet(appearance)
+    flames = []
+    lighting = appearance.get("lighting") or {}
+    if lighting.get("enabled"):
+        for light in lighting.get("lights") or []:
+            flames.append({"x": round(float(light["x"]), 3), "y": round(float(light["y"]), 3),
+                           "radius": round(float(light["radius"]), 3), "color": light["color"],
+                           "intensity": float(light.get("intensity", 1.0))})
+    cell = 100.0 / float(appearance["scene"]["columns"])
+    for raw in appearance.get("objects") or []:
+        item = effective(raw, appearance)
+        if item["visible"] and item["kind"] in FLAME_STAMPS:
+            flames.append({"x": round(float(item["x"]), 3), "y": round(float(item["y"]), 3),
+                           "radius": round(cell * 2.5, 3), "color": FLAME_STAMPS[item["kind"]], "intensity": 0.8})
+    water = [[[round(x / width_m * 100, 3), round(y / height_m * 100, 3)] for x, y in row["points"]]
+             for row in (scene_regions(appearance) if regions is None else regions) if row["terrain"] == "water"]
+    return {"flames": flames[:200], "water": water[:200]}
+
+
 def scene_plan(appearance: Dict[str, Any]) -> Dict[str, Any]:
     """What a tabletop would receive from a scene, counted before it is written."""
     geojson, extent, square_m, lights = scene_features(appearance)
@@ -681,6 +711,7 @@ def scene_plan(appearance: Dict[str, Any]) -> Dict[str, Any]:
                    "doors": kinds.count("door"), "lights": len(lights),
                    "difficult": sum(row["cost"] > 1 for row in regions),
                    "areas": sum(row["cost"] == 1 for row in regions)},
+        "animate": scene_motion(appearance, regions),
         "note": ("Shapes with a height of at least 1.5 m block sight; lower ones block movement "
                  "only; flat shapes are floor. Give a shape a height in the scene editor to make "
                  "it a wall. Place a Door across each opening you leave in a wall; it is "
@@ -735,7 +766,7 @@ def every_floor(appearance: Dict[str, Any], picture, name: str = "",
 
 
 def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
-                   identity: str = "") -> bytes:
+                   identity: str = "", video: bytes | None = None) -> bytes:
     """A Foundry module holding one scene and its picture, in one ZIP.
 
     The ZIP's one folder is the module: unzipped into Foundry's
@@ -748,6 +779,8 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
     edits. Each hotspot's note opens a journal saying where it leads.
     ``identity`` (the scene's library id) keeps the module's id stable across
     exports of one scene, so a re-export updates the same module folder.
+    ``video`` is an animated battle map (WebM, web/scene-animate.js): it
+    becomes the scene's background, and the picture stays as its thumbnail.
     """
     import hashlib
     import io
@@ -760,10 +793,13 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
     title = str(document.get("name") or "CartoVox scene")
     module_id = "cartovox-scene-" + hashlib.sha256((identity or slug).encode()).hexdigest()[:16]
     picture = f"maps/{slug}-{hashlib.sha256(image_png).hexdigest()[:8]}.png"
+    movie = f"maps/{slug}-{hashlib.sha256(video).hexdigest()[:8]}.webm" if video else ""
     scene = {key: value for key, value in document.items() if key != "notes"}
     scene.update(_id=hashlib.sha256((module_id + ":scene").encode()).hexdigest()[:16],
-                 background={"src": f"modules/{module_id}/{picture}"},
+                 background={"src": f"modules/{module_id}/{movie or picture}"},
                  active=False, navigation=False, ownership={"default": 0})
+    if movie:
+        scene["thumb"] = f"modules/{module_id}/{picture}"
     journals = [_journal("scene", title, "<p>Encounter map from CartoVox.</p>")]
     notes = []
     for index, note in enumerate(document.get("notes") or []):
@@ -824,6 +860,7 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
             "content.json": json.dumps(content, ensure_ascii=False, allow_nan=False).encode(),
             "importer.js": importer,
             picture: image_png,
+            **({movie: video} if movie else {}),
             "scene.json": json.dumps(standalone, ensure_ascii=False, allow_nan=False, indent=1).encode(),
             "scene-v12.json": json.dumps(older, ensure_ascii=False, allow_nan=False, indent=1).encode(),
             "README.txt": readme.encode(),
