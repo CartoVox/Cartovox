@@ -597,13 +597,15 @@ def own_streams(window: TileWindow, crop: LevelCrop, z: np.ndarray, flowing: np.
                 waters: Optional[np.ndarray] = None):
     """A procedural tile's own streams, on its fine ground: its water routed
     (every flowing cell, into the sea, a lake it may enter, the window's
-    edge or one of the carried ``rivers``), its filled hollows and level
-    ground crossed down their own floors (``continent_hydrology
+    edge or one of the carried ``rivers``), its even slopes swung and
+    scattered (``continent_hydrology.swing_on_plane``), its filled hollows
+    and level ground crossed down their own floors (``continent_hydrology
     .hollow_courses``), and a stream wherever a cell gathers
     ``threshold_km2`` of its own ground, on down to the river, lake or sea
     it joins. Returns ``(streams, receiver, drainage_km2)``."""
     from .continent_hydrology import (OFFSETS, _breach, _continue_downstream, _receivers,
-                                      accumulate_many, hollow_courses, wander_fields)
+                                      accumulate_many, even_scatter, hollow_courses,
+                                      swing_on_plane, wander_fields)
     from .regional_refinement_hydrology import _downstream_order, priority_flood, prune_stubs
     from .regional_refinement_settings import MIN_HEAD_CELLS
     shape = window.shape
@@ -619,6 +621,13 @@ def own_streams(window: TileWindow, crop: LevelCrop, z: np.ndarray, flowing: np.
     receiver = _receivers(routing, flowing, flood_parent, ends, steps, surface, drainable)
     receiver = np.where(rivers, -1, receiver)
     wander = wander_fields(window, float(crop.radius_km), seed)
+    # Even slopes wander and gather as a simulated step's do; water still
+    # enters the sea or a lake only where steepest descent sent it.
+    swung = swing_on_plane(np.where(flowing, routing, np.minimum(routing, surface)), receiver,
+                           flowing, ends | ~flowing, wander, cell_km,
+                           scatter=even_scatter(window, float(crop.radius_km), seed))
+    receiver = np.where((swung >= 0) & ~flowing.ravel()[np.maximum(swung, 0)].reshape(shape),
+                        receiver, swung)
     receiver, order = hollow_courses(window, float(crop.radius_km), seed, receiver, flowing,
                                      filled - z, routing, ends, wander, waters=waters)
     if order is None:

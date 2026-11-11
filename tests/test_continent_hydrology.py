@@ -393,3 +393,46 @@ def test_water_crosses_a_filled_lowland_down_its_floor_not_in_ruled_lines():
     from world.continent_hydrology import accumulate_many
     (drainage,) = accumulate_many([land.astype(float)], moved, order, clamp=[False])
     assert drainage[45, 1] >= (land & (z < 3.0)).sum() - 1
+
+
+def _plane_receivers(shape, rows):
+    """Steepest descent down a plane falling to the south: every cell's
+    water straight down its own column."""
+    return np.where(rows < shape[0] - 1, (rows + 1) * shape[1] + np.indices(shape)[1], -1)
+
+
+def test_water_on_an_even_slope_wanders_and_joins_rather_than_running_down_its_column():
+    # Steepest descent sends every cell of a plane's water down its own
+    # column, a comb of parallel runs. Scattered and turned cell by cell
+    # (continent_hydrology.even_scatter), the courses leave the grid's
+    # directions, still only fall, and gather: far fewer columns reach the
+    # foot carrying water.
+    from types import SimpleNamespace
+
+    from world.channel_wander import upstream_first
+    from world.continent_hydrology import accumulate_many, even_scatter, swing_on_plane
+    shape = (80, 80)
+    rows, cols = np.indices(shape)
+    routing = 200.0 - rows * 1.0
+    receiver = _plane_receivers(shape, rows)
+    land = np.ones(shape, dtype=bool)
+    fixed = rows == shape[0] - 1
+    window = SimpleNamespace(lat=10.0 - rows * 0.01, lon=20.0 + cols * 0.01, cell_km=1.0,
+                             row0=0, col0=0, shape=shape)
+    fields = (np.zeros(shape), np.zeros(shape))
+    swung = swing_on_plane(routing, receiver, land, fixed, fields, 1.0,
+                           scatter=even_scatter(window, 6100.0, 7))
+    flat = swung.ravel()
+    going = flat >= 0
+    # Every edge still falls, so no cycle forms.
+    assert np.all(routing.ravel()[flat[going]] < routing.ravel()[going])
+    moved = (swung != receiver) & land & ~fixed
+    assert 0.3 < moved.mean() < 0.8
+    order = upstream_first(swung)[::-1]
+    (drainage,) = accumulate_many([np.ones(shape)], swung, order, clamp=[False])
+    foot = drainage[-1]
+    assert foot.sum() == land.sum()
+    # Down its own column each foot cell gathers its column; joined, a few
+    # gather most of the plane.
+    assert (foot >= 0.5 * shape[0]).sum() < 0.6 * shape[1]
+    assert foot.max() >= 4 * shape[0]

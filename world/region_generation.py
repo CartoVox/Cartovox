@@ -120,7 +120,9 @@ from .windows_safe import rename_path
 #: from a catchment as many of its cells as the step above's rivers start on.
 #: region-tiles-23: a procedural step's flats along a shore gather their
 #: streams to natural outlets (the continent-water-4 rule).
-TILE_ALGORITHM = "region-tiles-23"
+#: region-tiles-24: water on even slopes is scattered and turned by a grain of
+#: the step's own size (the continent-water-5 rule), on every step.
+TILE_ALGORITHM = "region-tiles-24"
 BUILD_NAME = "build.json"
 
 

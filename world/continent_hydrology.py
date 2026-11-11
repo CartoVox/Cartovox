@@ -17,7 +17,12 @@ way a child map does (world/regional_refinement_hydrology.py):
 * **Rivers swing.** On even ground a channel leaves its cell on a heading
   turned by the world's own wander fields (world/channel_wander.py), read at
   each fine cell's place on the sphere, so tiles agree and rivers do not run
-  ruled along the grid.
+  ruled along the grid. Those fields bend a river at valley scale, 55 km and
+  more, constant across a fine step's few kilometres; there the heading is
+  also turned by a grain of the step's own size and scattered cell by cell
+  (:func:`even_scatter`), so water on an even slope wanders and its courses
+  join as a dendritic network's do, not running straight down the grid to
+  the sea side by side.
 * **The world's discharge, shared out.** What each world cell adds to its
   river (its discharge less what its upstream cells bring) is spread over
   its fine cells by their own runoff, gains where the runoff falls and losses
@@ -62,7 +67,10 @@ SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 #: floor (:func:`hollow_courses`), not along the flood's ruled rays.
 #: continent-water-4: a flat draining along a shore gathers its water to a
 #: few natural outlets on it, not one course for every shore cell.
-WATER_ALGORITHM = "continent-water-4"
+#: continent-water-5: water on an even slope is turned by a grain of the
+#: tile's own size and scattered cell by cell (:func:`even_scatter`), so its
+#: courses wander and join rather than run straight down the grid.
+WATER_ALGORITHM = "continent-water-5"
 
 #: The world's fields the water reads, cell by cell.
 FIELDS = ("elevation", "land", "is_river", "lake", "lake_outlet", "lake_id", "lake_depth_m",
@@ -273,8 +281,46 @@ def wander_fields(window: TileWindow, radius_km: float, seed: int):
     return swing.reshape(window.shape), choice.reshape(window.shape)
 
 
+#: How far each cell of an even slope scatters the heading its water leaves
+#: on, in eighths of a circle either way, evenly (:func:`even_scatter`): on
+#: a slope due south a quarter of the cells drain south-west, half south and
+#: a quarter south-east. Water routed so on an even slope gathers into a
+#: dendritic network whose basins lengthen as Hack's law has them
+#: (Scheidegger 1967, *Bulletin of the International Association of
+#: Scientific Hydrology* 12(1), 15-20); steepest descent alone sends every
+#: cell's water straight down its own row or diagonal, and a low coast drew
+#: a comb of short parallel streams, one to each run of shore cells.
+EVEN_SCATTER_SECTORS = 1.0
+#: How far a grain of the step's own size (``channel_wander.flat_grain``)
+#: turns that heading, in eighths of a circle: the world's wander fields
+#: bend rivers at 55 km and more and are the same across a fine step's few
+#: kilometres, so without it a stream there wandered only cell by cell.
+EVEN_GRAIN_SECTORS = 0.75
+
+
+def even_scatter(window: TileWindow, radius_km: float, seed: int):
+    """What turns and scatters the heading of water on an even slope at
+    the window's fine cells (:func:`swing_on_plane`): a grain in (-1, 1)
+    read off the sphere at the window's cell size, and two even spreads in
+    [0, 1) by each cell's row and column on the frame, so neighbouring
+    tiles agree."""
+    from .channel_wander import cell_dither, flat_grain
+    lat = np.deg2rad(window.lat)
+    lon = np.deg2rad(window.lon)
+    cos = np.cos(lat)
+    points = np.stack([cos * np.cos(lon), cos * np.sin(lon), np.sin(lat)], axis=-1) * radius_km
+    # Another seed than the grain a filled hollow is crossed by
+    # (:func:`hollow_courses`), so the two do not line up.
+    grain = flat_grain(points.reshape(-1, 3), window.cell_km, int(seed) + 1).reshape(window.shape)
+    rows, cols = np.indices(window.shape)
+    rows, cols = rows + window.row0, cols + window.col0
+    pick = cell_dither(rows, cols, int(seed) + 1)
+    between = cell_dither(rows, cols, int(seed) + 2)
+    return grain, pick, between
+
+
 def swing_on_plane(routing: np.ndarray, receiver: np.ndarray, land: np.ndarray,
-                   fixed: np.ndarray, fields, cell_km: float) -> np.ndarray:
+                   fixed: np.ndarray, fields, cell_km: float, scatter=None) -> np.ndarray:
     """``receiver`` with channels on even ground swung, as
     ``channel_wander.swing_channels`` swings the world's, on the plane.
 
@@ -286,6 +332,14 @@ def swing_on_plane(routing: np.ndarray, receiver: np.ndarray, land: np.ndarray,
     through the cell: in a valley the ground beside the channel stands above
     it, and the river keeps to its floor. Every edge still falls, so no
     cycle forms.
+
+    Given ``scatter`` (:func:`even_scatter`), the heading is also turned by
+    up to ``EVEN_GRAIN_SECTORS`` by its grain and scattered by up to
+    ``EVEN_SCATTER_SECTORS`` by its first spread, and its second spread
+    picks between the two bracketing neighbours in proportion to how near
+    the heading lies to each (random eight-direction routing, Fairfield and
+    Leymarie 1991): on an even slope the courses follow the slope's own
+    heading rather than the nearest grid direction, wander and join.
     """
     from .channel_wander import SWING_RISE, SWING_SECTORS
     if fields is None:
@@ -299,6 +353,10 @@ def swing_on_plane(routing: np.ndarray, receiver: np.ndarray, land: np.ndarray,
     de = grad_cols
     sector = np.mod(np.arctan2(-de, -dn), 2 * np.pi) / (np.pi / 4)
     heading = sector + SWING_SECTORS * swing_field
+    if scatter is not None:
+        grain, pick, between = scatter
+        heading = (heading + EVEN_GRAIN_SECTORS * grain
+                   + EVEN_SCATTER_SECTORS * (2.0 * pick - 1.0))
     base = np.floor(heading).astype(np.int64)
     share = heading - base
     rows, cols = np.indices(routing.shape)
@@ -314,7 +372,10 @@ def swing_on_plane(routing: np.ndarray, receiver: np.ndarray, land: np.ndarray,
 
     r1, c1, h1, dy1, dx1 = neighbour(base)
     r2, c2, h2, dy2, dx2 = neighbour(base + 1)
-    take_second = (2.0 * share - 1.0) + choice_field > 0.0
+    if scatter is not None:
+        take_second = between < share
+    else:
+        take_second = (2.0 * share - 1.0) + choice_field > 0.0
     r_t = np.where(take_second, r2, r1)
     c_t = np.where(take_second, c2, c1)
     h_t = np.where(take_second, h2, h1)
@@ -1073,7 +1134,8 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     # Open water stands at its surface for the swing too.
     wander = wander_fields(window, float(crop.radius_km), seed)
     swung = swing_on_plane(np.where(flowing, routing, np.minimum(routing, surface)), receiver,
-                           flowing, exits | ~flowing, wander, cell_km)
+                           flowing, exits | ~flowing, wander, cell_km,
+                           scatter=even_scatter(window, float(crop.radius_km), seed))
     into = lake_ids.ravel()[np.maximum(swung, 0)].reshape(shape)
     receiver = np.where((swung >= 0) & (into >= 0) & (into != may_enter), receiver, swung)
     # Across the hollows the flood filled, down their own floors.
