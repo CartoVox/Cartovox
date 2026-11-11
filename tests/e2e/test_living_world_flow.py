@@ -58,3 +58,9 @@ def test_the_world_moves_with_the_clock(atlas_page):
     status(page, '14 days passed in the world since the last session.')
     expect(page.locator('#campaign-living .living-world-digest')).to_have_attribute('open', '')
     expect(page.locator('#campaign-living .living-world-digest')).to_contain_text('14 days passed')
+
+    # The campaign writes its play into the Chronicle as an era of its own.
+    page.locator('#campaign-living [data-living-chronicle]').click()
+    page.locator('#campaign-table-status').filter(has_text='Chronicle').wait_for(state='visible')
+    history = json.loads((atlas_page.world_dir_now() / 'historical_map.json').read_text())
+    assert any(row['id'] == f"era_play_{active(atlas_page)['id']}" for row in history['eras'])
