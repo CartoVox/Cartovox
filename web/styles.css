@@ -9716,6 +9716,13 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .director-world-facts { display: grid; gap: var(--space-1); }
 .director-world-facts > div { display: flex; justify-content: space-between; gap: var(--space-3); }
 .director-world-facts dd { margin: 0; }
+/* What each kind of plate boundary builds, with an Earth example. */
+.director-world-tectonics .director-boundaries { list-style: none; padding-left: 0; }
+.director-boundary-type { color: var(--ink-3); font-size: var(--text-sm); }
+.director-boundary-facts, .director-boundary-builds { display: block; font-size: var(--text-sm); }
+.director-boundary-builds { color: var(--ink-3); }
+.director-boundary-lead { color: var(--ink-3); font-size: var(--text-sm); }
+.director-model-details p { font-size: var(--text-sm); color: var(--ink-3); }
 
 /* ---- Erosion Lab ---------------------------------------------------------
    The last section is "What this is not" on purpose: the item asks the lab to

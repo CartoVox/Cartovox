@@ -1653,6 +1653,71 @@
         }
       }
 
+      /* What each kind of plate boundary does to the ground, in plain words
+         with an Earth example (Worldbuilding Pasta's tectonics primer
+         teaches the boundary families this way). Keyed by the saved
+         boundary type (world/tectonics.BOUNDARY_NAMES). */
+      const BOUNDARY_GUIDE = Object.freeze({
+        'continental collision': {
+          name: 'Continents colliding',
+          builds: 'Two continents crush together and pile up the highest, widest ranges, with few volcanoes.',
+          earth: 'the Himalaya, the Alps',
+        },
+        'oceanic subduction': {
+          name: 'Ocean sinking under a continent',
+          builds: 'Sea floor dives under the land: a deep trench offshore, then a line of volcanoes and a coastal range.',
+          earth: 'the Andes, the Cascades',
+        },
+        'intra-oceanic arc': {
+          name: 'Ocean sinking under ocean',
+          builds: 'One sea floor dives under another: a trench and a curving chain of volcanic islands that can grow into land.',
+          earth: 'Japan, the Aleutians, the Mariana Islands',
+        },
+        'continental rift': {
+          name: 'A continent pulling apart',
+          builds: 'The land stretches and sinks into a long valley with lakes and scattered volcanoes; in time the sea may flood in.',
+          earth: 'the East African Rift, the Red Sea',
+        },
+        'spreading ridge': {
+          name: 'Sea floor spreading',
+          builds: 'New sea floor wells up along an undersea mountain chain; it rarely reaches the surface.',
+          earth: 'the Mid-Atlantic Ridge, Iceland',
+        },
+        'transform fault': {
+          name: 'Plates sliding past',
+          builds: 'Plates grind sideways: earthquakes, long straight valleys and offset rivers, but little height.',
+          earth: 'the San Andreas Fault, the Alpine Fault',
+        },
+      });
+
+      /* How the plates were made, in a sentence an author can read; the
+         model's own terms stay one click away under "Model details". */
+      function plainScope(scope) {
+        if (String(scope.kind || '').includes('deep-time')) {
+          return t('These plates come from the Deep Time history you chose: the continents drifted, collided and split over hundreds of millions of years, and the era you picked was refined into this world.');
+        }
+        if (String(scope.boundary_basis || '').startsWith('Author-supplied')) {
+          return t('These plates are the ones you drew or imported. CartoVox moves each about its own pole, finds where neighbours meet, pull apart or slide past, and shapes the ground along each line.');
+        }
+        return t('These plates are caught in one moment, moving as Earth’s do today: CartoVox turns each about its own pole, finds where neighbours meet, pull apart or slide past, and raises or lowers the ground along each line. It does not replay their history.');
+      }
+
+      function boundaryRow(row, number) {
+        const guide = BOUNDARY_GUIDE[row.type];
+        const speed = Number(row.median_relative_speed_cm_per_year);
+        const facts = [
+          finite(row.approx_length_km) ? t('about {length} km', { length: number(row.approx_length_km) }) : '',
+          finite(row.median_relative_speed_cm_per_year)
+            ? t('moving about {speed} cm a year', {
+              speed: speed.toLocaleString(undefined, { maximumFractionDigits: 1 }) }) : '',
+        ].filter(Boolean).join(' · ');
+        return `<li class="director-boundary"><strong>${escapeHtml(guide ? t(guide.name) : row.type)}</strong>${
+          guide ? ` <span class="director-boundary-type">(${escapeHtml(t(row.type))})</span>` : ''}${
+          facts ? `<span class="director-boundary-facts">${escapeHtml(facts)}</span>` : ''}${
+          guide ? `<span class="director-boundary-builds">${escapeHtml(t(guide.builds))} ${escapeHtml(
+            t('On Earth: {places}.', { places: t(guide.earth) }))}</span>` : ''}</li>`;
+      }
+
       function renderSavedTectonics(saved, worldId) {
         const host = doc.getElementById?.('director-world-tectonics');
         if (!host || !saved) return;
@@ -1683,22 +1748,24 @@
             'Plate sizes and crust are read inside the rim on the disc’s own map, at {distance} per cell; {count} more plates of the hidden globe lie wholly past the rim.',
             { distance: `${number(saved.disc_map.km_per_cell)} km`,
               count: number(saved.disc_map.plates_past_rim) }))}</p>` : ''}
-          ${scope.kind ? `<h4>${escapeHtml(scope.kind)}</h4>` : ''}
-          ${scope.boundary_basis ? `<p>${escapeHtml(scope.boundary_basis)}</p>` : ''}
-          ${scope.relief_basis ? `<p>${escapeHtml(scope.relief_basis)}</p>` : ''}
+          ${scope.kind ? `<h4>${escapeHtml(t('How these plates were made'))}</h4>
+            <p>${escapeHtml(plainScope(scope))}</p>
+            <details class="director-model-details"><summary>${escapeHtml(t('Model details'))}</summary>
+              <p>${escapeHtml(scope.kind)}</p>
+              ${scope.boundary_basis ? `<p>${escapeHtml(scope.boundary_basis)}</p>` : ''}
+              ${scope.relief_basis ? `<p>${escapeHtml(scope.relief_basis)}</p>` : ''}
+            </details>` : ''}
           <dl class="director-world-facts">
-            ${plates.length ? `<div><dt>Recorded plates</dt><dd>${plates.length}</dd></div>` : ''}
-            ${[['seed', 'Seed'], ['n_plates', 'Requested plates'],
-              ['n_cratons', 'Requested cratons'], ['n_hotspots', 'Requested hotspots']]
+            ${plates.length ? `<div><dt>${escapeHtml(t('Plates'))}</dt><dd>${plates.length}</dd></div>` : ''}
+            ${[['seed', 'Seed'], ['n_plates', 'Plates asked for'],
+              ['n_cratons', 'Old continental cores asked for'], ['n_hotspots', 'Hotspots asked for']]
               .filter(([key]) => finite(settings[key])).map(([key, label]) =>
-                `<div><dt>${label}</dt><dd>${number(settings[key])}</dd></div>`).join('')}
+                `<div><dt>${escapeHtml(t(label))}</dt><dd>${number(settings[key])}</dd></div>`).join('')}
           </dl>
-          ${boundaries.length ? `<h4>Generated boundaries</h4><ul>${boundaries.map(row =>
-            `<li><strong>${escapeHtml(row.type)}</strong> · ${number(row.cells)} cells${
-              finite(row.approx_length_km) ? ` · about ${number(row.approx_length_km)} km` : ''}${
-              finite(row.median_relative_speed_cm_per_year)
-                ? ` · ${number(row.median_relative_speed_cm_per_year)} cm/year median relative speed` : ''}</li>`).join('')}</ul>` : ''}
-          ${plates.length ? `<details><summary>Plate motions and crust (${plates.length})</summary>
+          ${boundaries.length ? `<h4>${escapeHtml(t('Where the plates meet'))}</h4>
+            <p class="director-boundary-lead">${escapeHtml(t('Each kind of meeting shapes the ground its own way. Earth’s plates move 2 to 10 centimetres a year, about as fast as fingernails grow.'))}</p>
+            <ul class="director-boundaries">${boundaries.map(row => boundaryRow(row, number)).join('')}</ul>` : ''}
+          ${plates.length ? `<details class="director-plate-motions"><summary>${escapeHtml(t('Plate motions and crust ({count})', { count: plates.length }))}</summary>
             <ul>${plates.map(plate => `<li><strong>Plate ${escapeHtml(plate.id)}</strong>${
               finite(plate.area_mkm2) ? ` · ${number(plate.area_mkm2)} million km²` : ''}${
               finite(plate.continental_crust_share)

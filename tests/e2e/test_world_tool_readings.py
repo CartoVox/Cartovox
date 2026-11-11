@@ -28,8 +28,10 @@ def test_generated_tectonics_and_weather_icon(atlas_page):
     assert weather.evaluate("el => getComputedStyle(el, '::before').maskImage") != "none"
     atlas_page.open_world_tool('#btn-director-audit')
     overview = page.locator("#director-world-tectonics")
-    # The saved model's own scope is the reading; no provenance sentence.
-    overview.get_by_text("single kinematic snapshot", exact=True).wait_for()
+    # The saved model's scope reads in plain words, its own terms one
+    # click away; no provenance sentence.
+    overview.get_by_text("How these plates were made", exact=True).wait_for()
+    assert "caught in one moment" in overview.inner_text()
     assert "Recorded when this world was generated." not in overview.inner_text()
     assert "ridge" in overview.inner_text()
     assert "850 km" in overview.inner_text()
@@ -37,7 +39,9 @@ def test_generated_tectonics_and_weather_icon(atlas_page):
       const image = document.querySelector('.director-world-map');
       return image?.complete && image.naturalWidth > 0;
     }""")
-    overview.locator("summary").click()
+    overview.locator(".director-model-details summary").click()
+    overview.get_by_text("single kinematic snapshot", exact=True).wait_for()
+    overview.locator(".director-plate-motions summary").click()
     assert "0.25°/Myr" in overview.inner_text()
     assert overview.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
     overview.get_by_role("button", name="Show tectonic plates on map").click()
