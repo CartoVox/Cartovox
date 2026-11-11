@@ -176,3 +176,18 @@ def test_slash_goes_to_the_library_search(palette):
     palette.keyboard.press('/')
     assert palette.evaluate('document.activeElement.id') == 'library-search'
     assert palette.input_value('#library-search') == 'old words'
+
+
+def test_ctrl_and_a_digit_switch_workspace(palette):
+    palette.keyboard.press('Escape')
+    palette.evaluate("""() => {
+      const nav = document.createElement('nav');
+      nav.className = 'workspace-nav';
+      nav.innerHTML = ['create', 'world', 'write', 'home', 'make'].map(id =>
+        `<button class="workspace-btn" data-workspace="${id}" onclick="window.__went=this.dataset.workspace">${id}</button>`).join('');
+      document.body.appendChild(nav);
+    }""")
+    palette.keyboard.press('Control+4')
+    assert palette.evaluate('window.__went') == 'home'
+    palette.keyboard.press('Control+2')
+    assert palette.evaluate('window.__went') == 'world'

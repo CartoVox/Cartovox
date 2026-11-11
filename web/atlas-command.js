@@ -1005,6 +1005,10 @@
     }
 
     /* --- keys -------------------------------------------------------------- */
+    function workspaceButtons() {
+      return Array.from(doc.querySelectorAll('.workspace-nav .workspace-btn[data-workspace]'))
+        .filter(button => !button.disabled && !button.hidden);
+    }
     function typingContext(target) {
       if (!target || target.nodeType !== 1) return false;
       return target.matches('input, textarea, select, [contenteditable="true"]') || target.isContentEditable;
@@ -1020,6 +1024,18 @@
         event.preventDefault();
         togglePalette();
         return;
+      }
+      // Ctrl/⌘ 1-5: the workspaces in the rail's order, as a creative
+      // app's numbered workspaces. Read by position on the keyboard, so a
+      // layout whose digits need Shift still has them.
+      const digit = /^Digit([1-9])$/.exec(event.code || '');
+      if (meta && digit && !event.shiftKey && !event.altKey && !dialogOpen()) {
+        const button = workspaceButtons()[Number(digit[1]) - 1];
+        if (button) {
+          event.preventDefault();
+          button.click();
+          return;
+        }
       }
       if (event.key === 'Escape') {
         if (cheat?.isOpen()) { showCheat(false); return; }
@@ -1076,6 +1092,8 @@
       return [
         ['Anywhere', [
           [mod('K'), 'Command palette'],
+          [mod('1–5'), workspaceButtons().map(button => uiText(WORKSPACES[button.dataset.workspace]
+            || button.textContent.trim())).join(' · ') || 'Workspaces'],
           [mod(','), 'App settings'],
           ['?', 'Keyboard shortcuts'],
           ['Esc', 'Close panels and tips'],
