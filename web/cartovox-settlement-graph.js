@@ -245,17 +245,17 @@ export function buildStreetGraph(polylines,options={}){
  const mean=segments.reduce((n,s)=>n+dist(s.a,s.b),0)/segments.length;
  const eps=options.eps??Math.max(2,.02*mean);
  // A street's end is free unless another street ends there too (a quay that carries on
- // from where a lane was trimmed at the shore).
+ // from where a lane was trimmed at the shore), or its own other end (a closed ring).
  const ends=new Map(),cell=p=>Math.floor(p[0]/eps)+','+Math.floor(p[1]/eps);
- for(const line of polylines)for(const p of [line.pts[0],line.pts.at(-1)])if(p){const k=cell(p);if(ends.has(k))ends.get(k).push([p,line]);else ends.set(k,[[p,line]]);}
- const shared=(p,line)=>{
+ for(const line of polylines)for(const [p,head] of [[line.pts[0],true],[line.pts.at(-1),false]])if(p){const k=cell(p);if(ends.has(k))ends.get(k).push([p,line,head]);else ends.set(k,[[p,line,head]]);}
+ const shared=(p,line,head)=>{
   const ix=Math.floor(p[0]/eps),iy=Math.floor(p[1]/eps);
-  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const [q,other] of ends.get((ix+dx)+','+(iy+dy))||[])if(other!==line&&dist(p,q)<eps)return true;
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const [q,other,end] of ends.get((ix+dx)+','+(iy+dy))||[])if((other!==line||end!==head)&&dist(p,q)<eps)return true;
   return false;
  };
  for(const s of segments){
-  if(s.first&&shared(s.a,s.props))s.first=false;
-  if(s.last&&shared(s.b,s.props))s.last=false;
+  if(s.first&&shared(s.a,s.props,true))s.first=false;
+  if(s.last&&shared(s.b,s.props,false))s.last=false;
  }
 
  // planarise and snap can each reintroduce work for the other: a snapped node may
