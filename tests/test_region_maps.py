@@ -343,9 +343,13 @@ EXTENT = {"kind": "centre", "lat": 2.0, "lon": 179.0, "width": 140, "height": 12
 
 
 def _hashes(world):
+    """Every saved file outside the regions, which a region build must leave
+    alone. The world's caches are not saved data: the river courses a region
+    reads are kept in the world's render cache like its pictures."""
+    from world.storage import CACHE_DIRS
     out = {}
     for base, _dirs, files in os.walk(world):
-        if os.path.relpath(base, world).split(os.sep)[0] == rm.CACHE_DIR:
+        if os.path.relpath(base, world).split(os.sep)[0] in CACHE_DIRS | {rm.CACHE_DIR}:
             continue
         for name in files:
             path = os.path.join(base, name)
