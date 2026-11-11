@@ -50,6 +50,17 @@ function clipApproaches(approaches,lines){
  });
 }
 
+/* The line of a road through a town, in frame radians (x east, y south): two of its
+   roads that leave on opposite bearings, within 35 degrees; else null. */
+function throughAxis(bearings){
+ const list=(bearings||[]).map(r=>typeof r==='number'?{bearing_deg:r}:r)
+  .filter(r=>r&&r.kind!=='sea'&&r.route_type!=='railway'&&!['mainline','branch'].includes(r.kind)&&Number.isFinite(r.bearing_deg)).map(r=>r.bearing_deg);
+ for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
+  if(Math.abs(((list[i]-list[j])%360+540)%360-180)>145)return (list[i]-90)*Math.PI/180;
+ }
+ return null;
+}
+
 /** One pass at a given radius. Deterministic in (seed, archetype, radius). */
 function attempt(archetype,radius,seed,context){
  const s=streams(seed);
@@ -57,7 +68,12 @@ function attempt(archetype,radius,seed,context){
  // The ground this plan stands on (cartovox-settlement-terrain.js). On level ground
  // or a gentle slope nothing below changes.
  const ground=context.ground?context.ground(radius,archetype):null;
- const axisFor=ground?.uphill&&ground.tilt>=STEEP_GROUND&&AXIAL.has(archetype)&&Number.isFinite(context.axis)?contourAxis(context.axis,ground.uphill):context.axis;
+ // A street village lies along the road through it, its street that road: drawn across
+ // it, the village stood broadside to its own road, which met it in the middle of a
+ // back lane. A village by water keeps the water's line.
+ const through=archetype==='linear'&&!context.site?throughAxis(context.bearings):null;
+ const laid=through??context.axis;
+ const axisFor=ground?.uphill&&ground.tilt>=STEEP_GROUND&&AXIAL.has(archetype)&&Number.isFinite(laid)?contourAxis(laid,ground.uphill):laid;
  const {lines,anchors,axis}=planSeed(archetype,radius,s.stream('plan.seed'),{block,axis:axisFor,lots:context.lots,stretch:context.stretch?context.stretch(archetype):null});
  // An approach road comes in as far as the first street of the plan it meets, and the
  // plan's streets carry it on. Run on to the market it lay alongside a main street for

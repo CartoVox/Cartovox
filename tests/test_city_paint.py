@@ -583,8 +583,9 @@ out({n,grid,overlaps,alongRoads:top(near),offRoads:top(off)});
     longest = np.hypot(*np.diff(np.vstack([sides, sides[:1]]), axis=0).T).max()
     # No straight side: the longest run of the outline that stays within 15 m of a straight
     # line, against the farmland's own scale, is near a round outline's 0.25, not a
-    # square's 1 (it was 0.56 and 0.65 before).
-    assert longest / math.sqrt(area) < .4, longest / math.sqrt(area)
+    # square's 1 (it was 0.56 and 0.65 before). A street village lies along its road since
+    # V16, so its own long street front runs straight a little further (0.41 on seed 42).
+    assert longest / math.sqrt(area) < .42, longest / math.sqrt(area)
     # The farmland ends inside its sheet, with room to spare.
     assert not farm[:6].any() and not farm[-6:].any() and not farm[:, :6].any() and not farm[:, -6:].any()
     # Farms string out along the roads in (both of them: the village's roads east and west

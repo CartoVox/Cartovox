@@ -369,12 +369,16 @@ export function assignWards(blocks,context={}){
  for(const b of blocks){
   if(b.ward!=='residential')continue;
   // Warehouses and wharves front the quay itself, not every block within sight of water.
-  if(b.streets.some(s=>s.role==='quay')){b.ward='docks';continue;}
+  // A village's quay is its landing, with cottages along it, not a row of warehouses.
+  if(b.streets.some(s=>s.role==='quay')){if(!village)b.ward='docks';continue;}
+  // A village is cottages round its green and farmhouses in their crofts, the long back
+  // plots running out to the fields, at its edge: no terraced rows of craftsmen, no
+  // gentry's quarter. (Crofts only at the edge: a village of crofts throughout spread to
+  // twice its ground, and its planner laid a town's worth of lanes across it.)
+  if(village){if(b.dCore>.7&&b.area>median*.8)b.ward='toft';continue;}
   if(b.access>=CLASS.TOWN&&b.dCore<.45){b.ward='craft';continue;}
   if(b.dCore<.35&&b.area>median*1.6){b.ward='gentry';continue;}
-  if(!village&&b.dCore<.55&&b.area<median*.9){b.ward='townhouse';continue;}
-  // Crofts with a farmhouse each are the edge of a village; a town is built up to its edge.
-  if(village&&b.dCore>.8&&b.area>median){b.ward='toft';continue;}
+  if(b.dCore<.55&&b.area<median*.9){b.ward='townhouse';continue;}
  }
  // Poor quarters are capped because unlimited unaligned building is the confetti look
  // the rewrite exists to remove. The author can raise the cap, but not past half a town.

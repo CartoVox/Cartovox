@@ -1081,10 +1081,13 @@ export function generate(input,options={}){
  const props=['cart','barrels','crates','bench','haystack','rock','garden','shrub',
   'woodpile','fence','pen','beehives','signpost','shrine','grindstone','midden','stocks'];
  const homes=objects.filter(f=>['house','shanty'].includes(f.properties.kind)),farms=objects.filter(f=>f.properties.kind==='field'),civic=objects.filter(f=>['market','hall','temple'].includes(f.properties.kind));
- const propTarget=village?36:Math.min(360,60+Math.round(Math.sqrt(b.population)*.9));let scenery=0;
- for(let i=0;i<propTarget*24&&scenery<propTarget;i++){
+ const propTarget=village?36:Math.min(360,60+Math.round(Math.sqrt(b.population)*.9));let scenery=0,misses=0;
+ for(let i=0;i<propTarget*24&&scenery<propTarget;i++,misses++){
   const kind=props[scenery%props.length],pool=kind==='haystack'?farms:kind==='bench'?civic:homes;
-  if(!pool.length){scenery++;continue;}
+  // A kind with no room anywhere near its hosts is passed over, so the rest are laid:
+  // a street village squeezed by its shore had no room for a bench by its church, and
+  // every later kind (hay, gardens, woodpiles) waited on it.
+  if(!pool.length||misses>80){scenery++;misses=-1;continue;}
   const anchor=choose(pool),pts=anchor.geometry.coordinates[0].slice(0,-1),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
   const size=kind==='garden'?8:kind==='shrub'||kind==='rock'?5:3;
   const a=Number.isFinite(anchor.properties.angle)?anchor.properties.angle:0,side=decor()<.5?-1:1;
@@ -1093,7 +1096,7 @@ export function generate(input,options={}){
   const local=pts.map(([x,y])=>[(x-cx)*Det.cos(a)+(y-cy)*Det.sin(a),-(x-cx)*Det.sin(a)+(y-cy)*Det.cos(a)]);
   const w=Math.max(...local.map(p=>p[0]))-Math.min(...local.map(p=>p[0])),h=Math.max(...local.map(p=>p[1]))-Math.min(...local.map(p=>p[1]));
   const u=side*(w/2+size/2+3+decor()*4),v=(decor()-.5)*h,x=cx+u*Det.cos(a)-v*Det.sin(a),y=cy+u*Det.sin(a)+v*Det.cos(a);
-  if(decorate(kind,ring(x,y,size,size,a),{asset:kind,angle:a,near:anchor.id,variant:Math.floor(decor()*3)}))scenery++;
+  if(decorate(kind,ring(x,y,size,size,a),{asset:kind,angle:a,near:anchor.id,variant:Math.floor(decor()*3)})){scenery++;misses=-1;}
  }
 
  if(townWalls){

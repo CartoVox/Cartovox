@@ -550,7 +550,11 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   // A city that fills its sheet: towards the sheet's edge its farmland gives out too, by
   // how far a point is from the town against how far from the sheet's edge.
   const sheet=roomy<1&&d>=300?(1-roomy)*d/(d+edgeOf(x,y)+1)/(.82*fray(y,x)):0;
-  found={d,t:Math.max(d/(reach*along*fray(x,y)),sheet)+steep};
+  // A town with room round it has its farmland end short of the sheet, even out along a
+  // high road: a street village lies along its road, and its fields strung out along it
+  // ran off both ends of the sheet.
+  const short=roomy>=1&&edgeOf(x,y)<80?1:0;
+  found={d,t:Math.max(d/(reach*along*fray(x,y)),sheet,short)+steep};
   memo.set(k,found);
   return found;
  };
