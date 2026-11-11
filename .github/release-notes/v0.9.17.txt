@@ -806,6 +806,12 @@ This note grows as the work lands.
   a stroke started straight after lands where you aimed.
 - The Sculptor's header has one pair of controls, Hide controls and close,
   in place of four.
+- Picking up a landmass that reaches all the way round the world now says
+  plainly that it moves north, south, east or west and cannot be turned,
+  instead of just leaving its turning handle off.
+- A mountain's summit now keeps its name through a rebuild while its range
+  is the same range. Before, an edit anywhere could rename summits on the
+  other side of the world, on the map and in the Tongues page.
 
 ## Render Studio
 
