@@ -1063,16 +1063,18 @@ def sheet_facts(plan: dict) -> List[str]:
 
 
 def _paper_texture(tooth: np.ndarray) -> Image.Image:
-    """The identical paper pixels, without full-size floating RGB copies."""
-    height, width = tooth.shape
-    pixels = np.empty((height, width, 3), np.uint8)
+    """The identical paper pixels, without full-size floating RGB copies.
+
+    ``tooth`` is the resized 8-bit tooth image, so it holds 256 values at
+    most: each one's pixel is worked out once, by the float32 arithmetic the
+    sheet always used, and the sheet is a lookup of that table.
+    """
+    levels = np.arange(256, dtype=np.float32)
     paper = np.array(PAPER, dtype=np.float32)
-    for start in range(0, height, 128):
-        rows = slice(start, start + 128)
-        factor = 1.0 + (tooth[rows] - 128.0) / 900.0
-        band = paper * factor[..., None]
-        pixels[rows] = np.clip(band, 0, 255, out=band).astype(np.uint8)
-    return Image.fromarray(pixels)
+    factor = 1.0 + (levels - 128.0) / 900.0
+    band = paper * factor[..., None]
+    table = np.clip(band, 0, 255, out=band).astype(np.uint8)
+    return Image.fromarray(table[np.asarray(tooth, dtype=np.uint8)])
 
 
 def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX,
@@ -1116,7 +1118,7 @@ def draw_city_plan(plan: dict, width_px: int = DEFAULT_WIDTH_PX, seed: int = 0):
     # Paper tooth.
     tooth = rng.normal(0.0, 1.0, (Hp // 8, Wp // 8))
     tooth = np.asarray(Image.fromarray(np.clip(128 + tooth * 6, 0, 255).astype(np.uint8))
-                       .resize((Wp, Hp), Image.BILINEAR), dtype=np.float32)
+                       .resize((Wp, Hp), Image.BILINEAR))
     sheet = _paper_texture(tooth)
     d = ImageDraw.Draw(img, "RGBA")
 
