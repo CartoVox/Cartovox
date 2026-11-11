@@ -270,6 +270,14 @@
                <span class="figure-label" data-i18n="More records">More records</span>
                <span class="figure-value" data-i18n="World facts">World facts</span>
                <span class="figure-action" data-i18n="Open the tables">Open the tables</span>
+             </button>`
+          /* The world beside Earth, figure by figure, in Sky & planet
+             (sky-observatory.js). */
+          + `<button type="button" class="stat-cell stat-cell-locate" data-open-planet-earth
+                     title="This world's size, day, year, climate and moon beside Earth's" data-i18n-attrs="title">
+               <span class="figure-label" data-i18n="Against Earth">Against Earth</span>
+               <span class="figure-value" data-i18n="Compare">Compare</span>
+               <span class="figure-action" data-i18n="Side by side">Side by side</span>
              </button>`;
       }
 

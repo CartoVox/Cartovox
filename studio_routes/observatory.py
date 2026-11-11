@@ -30,6 +30,18 @@ def get_impact_history(_world_id: str, world_dir: str, _query: QueryParams,
         return JsonResponse({'error': str(exc)}, 400)
 
 
+def get_planet_comparison(_world_id: str, world_dir: str, _query: QueryParams,
+                          _params: Mapping[str, str]) -> JsonResponse:
+    """The world beside Earth, figure by figure (world/planet_comparison.py)."""
+    from world.planet_comparison import compare
+    try:
+        return JsonResponse(compare(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({'error': str(exc)}, 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
 def get_star_chart(_world_id: str, world_dir: str, query: QueryParams,
                    _params: Mapping[str, str]) -> RouteResponse:
     """A printable star chart: a hemisphere, both, or tonight's sky over a place."""

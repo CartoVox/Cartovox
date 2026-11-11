@@ -1362,6 +1362,13 @@
         // Day and night has its own Tools button: people looked for it there,
         // not behind the Weather drawer.
         listen(node('btn-day-night'), 'click', () => {pause();stopAnimation();observatory?.open({layer: 'daylight'});});
+        // The Planet card's last figure opens the sky on this world beside Earth.
+        listen(doc, 'click', event => {
+          if (!event.target?.closest?.('[data-open-planet-earth]')) return;
+          pause();
+          stopAnimation();
+          observatory?.open({section: 'earth'});
+        });
         listen(toggle, 'click', () => {
           if (panel.classList.contains('hidden')) open(); else close();
         });

@@ -25,13 +25,54 @@
   stars:[['dot','rgb(227,234,250)','Star'],['line','rgb(84,134,148)','Constellation'],['dot','rgb(240,217,161)','Moon']],
   impacts:[['swatch','rgb(236,153,70)','Impact zone'],['cross','rgb(255,228,172)','Impact centre'],['ring','','Observer']],
   craters:[['crater','rgb(255,179,92)','Fresh crater'],['crater','rgb(217,192,138)','Worn crater'],['crater','rgb(143,154,166)','Eroded crater'],['ring','','Observer']]};
+ /* The world beside Earth (world/planet_comparison.py): each row's label,
+    with its unit, and its decimals. A row whose change is a difference
+    (degrees) says "+2.4", the rest say how many times Earth's. */
+ const EARTH_ROWS={radius_km:['Radius (km)',0],surface_area_mkm2:['Surface area (million km²)',1],gravity_ms2:['Surface gravity (m/s²)',2],
+  day_hours:['Day (hours)',1],year_local_days:['Year (its own days)',1],year_earth_days:['Year (Earth days)',1],axial_tilt_deg:['Axial tilt (°)',1],
+  eccentricity:['Orbital eccentricity',3],starlight_wm2:['Starlight (W/m²)',0],surface_pressure_bar:['Surface pressure (bar)',2],
+  mean_temperature_c:['Mean temperature (°C)',1],mean_rain_mm:['Rain a year, world mean (mm)',0],land_pct:['Land (% of the surface)',1],
+  ice_sheet_mkm2:['Ice sheets (million km²)',2],mean_land_height_m:['Mean land height (m)',0],highest_m:['Highest point (m)',0],
+  deepest_m:['Deepest point (m)',0],moon_mass:['Moon mass (Moons)',2],moon_distance_km:['Moon distance (km)',0],
+  month_local_days:['Month (its own days)',2],longest_river_km:['Longest river (km)',0]};
+ const formatNumber=(value,digits)=>Number(value).toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits});
+ /* How a row differs from Earth's, in a few characters. Exported for tests. */
+ function earthChange(row){
+  if(row.world===null||row.world===undefined)return row.moonless?t('No moon'):'—';
+  const digits=EARTH_ROWS[row.id]?.[1]??1;
+  if(row.ratio===null||row.ratio===undefined){
+   const step=10**-digits;if(Math.abs(row.difference)<step/2)return t('As Earth');
+   return `${row.difference>0?'+':'−'}${formatNumber(Math.abs(row.difference),digits)}`;
+  }
+  if(Math.abs(row.ratio-1)<.005)return t('As Earth');
+  return `×${formatNumber(row.ratio,2)}`;
+ }
+ /* Both planets to scale, side by side, the larger at 46 units. */
+ function earthDiscs(radius){
+  const big=Math.max(radius,6371),r=value=>Math.max(2,46*value/big);
+  const world=r(radius),earth=r(6371),gap=12,width=world*2+earth*2+gap+8;
+  return `<svg class="sky-earth-discs" viewBox="0 0 ${width.toFixed(1)} 112" role="img" aria-label="${escape(t('This world and Earth to scale'))}">
+   <circle class="sky-earth-world" cx="${(4+world).toFixed(1)}" cy="${(50).toFixed(1)}" r="${world.toFixed(1)}"></circle>
+   <circle class="sky-earth-earth" cx="${(4+world*2+gap+earth).toFixed(1)}" cy="50" r="${earth.toFixed(1)}"></circle>
+   <text font-size="10" x="${(4+world).toFixed(1)}" y="108" text-anchor="middle">${escape(t('This world'))}</text>
+   <text font-size="10" x="${(4+world*2+gap+earth).toFixed(1)}" y="108" text-anchor="middle">${escape(t('Earth'))}</text></svg>`;
+ }
+ function earthTable(body){
+  const radius=body.rows.find(row=>row.id==='radius_km')?.world||6371;
+  const rows=body.rows.filter(row=>EARTH_ROWS[row.id]).map(row=>{const[label,digits]=EARTH_ROWS[row.id];
+   const world=row.world===null||row.world===undefined?'—':formatNumber(row.world,digits);
+   return `<tr data-earth-row="${escape(row.id)}"><th scope="row">${escape(t(label))}</th><td>${escape(world)}</td><td>${escape(formatNumber(row.earth,digits))}</td><td>${escape(earthChange(row))}</td></tr>`;}).join('');
+  return `${earthDiscs(radius)}<table class="sky-earth-table"><thead><tr><th scope="col">${escape(t('Figure'))}</th><th scope="col">${escape(t('This world'))}</th><th scope="col">${escape(t('Earth'))}</th><th scope="col">${escape(t('Change'))}</th></tr></thead><tbody>${rows}</tbody></table>`
+   +(body.rotation==='retrograde'?`<p class="side-note">${escape(t('This world turns backwards: its sun rises in the west.'))}</p>`:'')
+   +`<p class="side-note">${escape(t('Earth’s figures: NASA’s Earth fact sheet and commonly cited means. This world’s are its settings and its saved climate.'))}</p>`;
+ }
  const SEASONS={spring:'Northern spring',summer:'Northern summer',autumn:'Northern autumn',winter:'Northern winter'};
  // A disc has no north: its year is the hub's, and a sun standing over the
  // hub brings no seasons at all.
  const DISC_SEASONS={spring:'Spring at the hub',summer:'Summer at the hub',autumn:'Autumn at the hub',winter:'Winter at the hub'};
  function create(context={}){
   const doc=context.document,request=context.fetch,state=context.state||{},win=context.window||doc?.defaultView;
-  let host,initialized=false,version=0,worldId=null,revision=null,draft=null,data=null,timer=null,returnFocus=null,playing=false,playEpoch=0,draftEpoch=0,saveVersion=0,stageObserver=null,calendar=null,calendarWorld=null,settle=null;
+  let host,initialized=false,version=0,worldId=null,revision=null,draft=null,data=null,timer=null,returnFocus=null,playing=false,playEpoch=0,draftEpoch=0,saveVersion=0,stageObserver=null,calendar=null,calendarWorld=null,settle=null,earth=null,earthWorld=null;
   const listeners=[];const node=id=>doc?.getElementById(id);
   function listen(el,type,fn){if(el?.addEventListener){el.addEventListener(type,fn);listeners.push([el,type,fn]);}}
   function status(text){const el=node('sky-status');if(el)el.textContent=text;}
@@ -109,7 +150,7 @@
   }
   function translate(){if(!host)return;
    for(const[selector,label]of [['#sky-title','Sky & planet'],['#sky-eyebrow','Weather'],['#sky-save','Save sky setup'],['#sky-refresh','Try again'],['#sky-export','Export'],
-    ['#sky-setup-section > summary','Sky setup'],['#sky-assumptions > summary','Model assumptions'],['#sky-position > summary','Exact position'],
+    ['#sky-setup-section > summary','Sky setup'],['#sky-assumptions > summary','Model assumptions'],['#sky-position > summary','Exact position'],['#sky-earth > summary','Compared with Earth'],
     ['#sky-layer-caption','Layer'],['#sky-day-caption','Date'],['#sky-observer-caption','Observer'],['#sky-lat-caption','Latitude'],['#sky-lon-caption','Longitude'],
     ['#sky-assumptions .side-note','Local solar time: midnight is 0; noon is half the day length.']])host.querySelector(selector).textContent=t(label);
    host.setAttribute('aria-label',t('Sky & planet'));
@@ -221,6 +262,16 @@
     const body=await response.json();if(calendarWorld===id&&state.activeWorldId===id){calendar=body;if(host?.open)readouts();}
    }catch(_error){/* The date reads as a day of the year without it. */}
   }
+  /* The world beside Earth, read once per world when its section opens. */
+  async function loadEarth(){
+   const id=state.activeWorldId,holder=node('sky-earth-body');if(!id||!holder)return;
+   if(earthWorld===id&&earth){holder.innerHTML=earthTable(earth);return;}
+   earthWorld=id;earth=null;holder.textContent=t('Loading…');
+   try{const response=await request(`/api/worlds/${encodeURIComponent(id)}/planet-comparison`);const body=await response.json();
+    if(earthWorld!==id||state.activeWorldId!==id)return;if(!response.ok)throw Error(body.error||t('Could not compare with Earth'));
+    earth=body;holder.innerHTML=earthTable(body);
+   }catch(error){if(earthWorld===id){earthWorld=null;holder.textContent=error.message;}}
+  }
   async function refresh(first=false){if(!initialized||!host?.open)return;const id=state.activeWorldId;if(!id)return;
    if(settle!==null){win?.clearTimeout(settle);settle=null;}
    const token=++version;worldId=id;status(t('Loading…'));node('sky-refresh').hidden=true;node('sky-export').disabled=true;node('sky-stage').setAttribute('aria-busy','true');
@@ -262,6 +313,8 @@
      daylight layer, as the Weather drawer's Sky & planet keeps the last. */
   function open(options={}){if(!initialized||!state.activeWorldId)return;
    if(options.layer&&LAYERS.some(([k])=>k===options.layer)){node('sky-layer').value=options.layer;key();}
+   // The Planet card's Compared with Earth opens on that section.
+   const earthSection=node('sky-earth');if(earthSection){earthSection.open=options.section==='earth';if(earthSection.open){loadEarth();win?.requestAnimationFrame?.(()=>earthSection.scrollIntoView?.({block:'nearest'}));}}
   for(const key of ['sky-save','sky-play','sky-export'])node(key).disabled=true;returnFocus=doc.activeElement;host.showModal();
    node('sky-map').removeAttribute('src');node('sky-stars').getContext?.('2d')?.clearRect(0,0,720,400);
    // The year's length arrives with the first view; until then the slider
@@ -317,6 +370,7 @@
       <div class="sky-observer"><span class="sky-caption" id="sky-observer-caption">${escape(t('Observer'))}</span><strong id="sky-observer-readout"></strong><p id="sky-observer-hint" class="sky-hint"></p>
        <details id="sky-position"><summary>${escape(t('Exact position'))}</summary><div class="sky-fields"><label for="sky-lat"><span id="sky-lat-caption">${escape(t('Latitude'))}</span><input id="sky-lat" type="number" step="any" min="-90" max="90" value="0"></label><label for="sky-lon"><span id="sky-lon-caption">${escape(t('Longitude'))}</span><input id="sky-lon" type="number" step="any" min="-180" max="180" value="0"></label></div></details></div>
       <div id="sky-report"></div><p id="sky-warnings" class="side-note"></p>
+      <details id="sky-earth"><summary>${escape(t('Compared with Earth'))}</summary><div id="sky-earth-body" class="sky-earth"></div></details>
       <details id="sky-setup-section"><summary>${escape(t('Sky setup'))}</summary><div id="sky-setup"></div><button id="sky-save" type="button" class="btn btn-primary">${escape(t('Save sky setup'))}</button></details>
       <details id="sky-assumptions"><summary>${escape(t('Model assumptions'))}</summary><p class="side-note" data-i18n="Local solar time: midnight is 0; noon is half the day length.">${escape(t('Local solar time: midnight is 0; noon is half the day length.'))}</p><p id="sky-limits" class="side-note"></p></details>
      </div>
@@ -330,6 +384,7 @@
    for(const id of ['sky-day','sky-hour']){listen(node(id),'input',()=>{pause();refreshSoon();});listen(node(id),'change',()=>{pause();readouts();refresh();});}
    listen(node('sky-stage'),'click',placeObserver);
    if(win.ResizeObserver){stageObserver=new win.ResizeObserver(()=>{if(host.open&&node('sky-layer').value==='stars')drawStars();});stageObserver.observe(node('sky-stage'));}
+   listen(node('sky-earth'),'toggle',()=>{if(node('sky-earth').open)loadEarth();});
    listen(node('sky-play'),'click',togglePlay);listen(node('sky-refresh'),'click',()=>{pause();refresh();});listen(node('sky-layer'),'change',()=>{pause();key();refresh();});listen(node('sky-save'),'click',save);
    listen(node('sky-setup'),'input',event=>{if(!draft)return;draftEpoch++;const e=event.target;
     if(e.id==='sky-constellation-names'){draft.constellation_names=e.value.split('\n').slice(0,12);return;}
@@ -343,12 +398,12 @@
    listen(node('sky-export'),'click',()=>{const what=node('sky-export-what')?.value||'catalogue';
     if(what!=='catalogue'){exportChart(what);return;}
     if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=doc.createElement('a');a.href=url;a.download='sky-catalogue.json';a.click();win.setTimeout(()=>URL.revokeObjectURL(url),1000);});
-   listen(win,'atlas:interface-language-changed',()=>{translate();if(data)render();});
+   listen(win,'atlas:interface-language-changed',()=>{translate();if(data)render();if(earth&&node('sky-earth')?.open)node('sky-earth-body').innerHTML=earthTable(earth);});
    translate();
    return controller;
   }
-  function dispose(){close();stageObserver?.disconnect();stageObserver=null;initialized=false;while(listeners.length){const[e,k,f]=listeners.pop();e.removeEventListener(k,f);}data=draft=calendar=null;calendarWorld=null;}
+  function dispose(){close();stageObserver?.disconnect();stageObserver=null;initialized=false;while(listeners.length){const[e,k,f]=listeners.pop();e.removeEventListener(k,f);}data=draft=calendar=earth=null;calendarWorld=earthWorld=null;}
   const controller=Object.freeze({init,dispose,open,close,invalidate:close});return controller;
  }
- return{create};
+ return{create,earthChange};
 }));
