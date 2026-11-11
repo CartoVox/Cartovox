@@ -300,6 +300,15 @@ MODULE_SYSTEM: Dict[str, str] = {
     "sky_observatory": "climate_lab",
     # A place's almanac: the saved sun, moon and tides for one place's year.
     "place_almanac": "climate_lab",
+    # The planet card's own sentences about the spin and the sky; they ask
+    # rotation_sign which way the planet turns (HELPER_READS).
+    "celestial": "climate_lab",
+    # The description reader asks which way the planet turns to say a
+    # retrograde cue is already applied.
+    "brief": "preview",
+    # A place's dossier and the hover reading say where the sun rises.
+    "gazetteer": "lore",
+    "hover_reading": "render",
     "calendar_designer": "climate_lab",
     "calendar_export": "climate_lab",
     # The sky tool's catalogue drawn as printable star charts.
@@ -448,6 +457,17 @@ _ATTR_READ = re.compile(
 _GETATTR_READ = re.compile(
     r"getattr\(\s*[A-Za-z_][\w.\[\]\"']*\s*,\s*[\"']([a-z_][a-z0-9_]*)[\"']")
 
+#: Helpers in config.py that read settings on their caller's behalf. config.py
+#: is not scanned (it *is* the settings), so a module that asks
+#: ``rotation_sign(cfg)`` for the spin reads the spin direction without ever
+#: naming it, and Spin direction used to be labelled "Inspection only" while
+#: it mirrored every wind belt on the planet.
+HELPER_READS: Dict[str, Tuple[str, ...]] = {
+    "rotation_sign": ("rotation_direction", "axial_tilt_deg"),
+    "spin_direction": ("rotation_direction", "axial_tilt_deg"),
+}
+_HELPER_CALL = re.compile(r"\b(" + "|".join(HELPER_READS) + r")\(")
+
 _reach_cache: Optional[Dict[str, Dict[str, Tuple[str, ...]]]] = None
 
 
@@ -508,6 +528,8 @@ def measure_reads(force: bool = False) -> Dict[str, Dict[str, Tuple[str, ...]]]:
         for match in _GETATTR_READ.finditer(src):
             if match.group(1) in known:
                 found.add(match.group(1))
+        for match in _HELPER_CALL.finditer(src):
+            found.update(HELPER_READS[match.group(1)])
         bucket = drivers if module in DRIVERS else modules
         for name in found:
             bucket.setdefault(name, set()).add(module)
