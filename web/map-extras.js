@@ -2460,8 +2460,18 @@
         const lane = time.lanes[time.lane];
         if (lane?.kind === 'frames') fitToPlate(time.frame); else fitToPlate(time.overlay);
       }
-      syncCardClearance();
+      // The stage's style changes on every frame of a pan or zoom. Measuring
+      // the cards here forced the page's layout in the middle of the frame,
+      // once per change; at the frame it is measured once, with the layout
+      // the frame computes anyway.
+      if (!clearanceFrame) {
+        clearanceFrame = (win.requestAnimationFrame || (fn => win.setTimeout(fn, 16)))(() => {
+          clearanceFrame = 0;
+          syncCardClearance();
+        });
+      }
     }
+    let clearanceFrame = 0;
 
     /* A turned sheet, or one drawn in another projection, puts every
        meridian somewhere else. */
