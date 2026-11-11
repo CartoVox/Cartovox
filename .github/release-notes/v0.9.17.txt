@@ -72,6 +72,30 @@ This note grows as the work lands.
   the steppe, and rough grazing round a few small fields in the cold. In
   Delta V15 every city had the same temperate strips, hedged fields and
   woods. A city on blank ground is farmed as before.
+- A village or town planned on open ground in Settlement Studio now has
+  roads out over its fields, the same two, three or four roads the city
+  builder gives it; before, a village had none and a town two at random.
+- While you edit a city, a wall you drew across a river shows its gap there,
+  with a tower on each bank and the chain between, as the map draws it;
+  before, the wall's outline ran straight over the water and hid the gap.
+- A city on blank ground has a Farming choice: temperate fields and pasture,
+  vineyards and olive groves, rice paddies, palm groves and watered gardens,
+  open steppe grazing, or the rough grazing of a cold land. Vineyards show
+  their rows, date palms stand in staggered rows, the steppe's fields are
+  unhedged, and the open country takes the climate's colour; a world's city
+  is farmed as its own climate farms it.
+- A city's trades keep their own quarters, as they did in real towns:
+  tanners and dyers on the river bank downstream of the town, smiths and
+  wheelwrights just inside the gates and where the high roads come in, the
+  butchers' shambles a few streets away from the market square, and the
+  guild halls round it. Each has its own colour, its own kind of plots and
+  buildings, and its line in the map key.
+- A city's old town is now built in terraced rows of town houses, wall to
+  wall, rather than the detached cottages of a market town, so the heart of
+  a large city reads as its densest ground.
+- A port planned on blank ground now has a harbour with its moles, docks
+  along the shore and a warehouse quarter behind them; before, a blank coast
+  read as marsh and a coastal city had no port at all.
 
 ## Create
 
