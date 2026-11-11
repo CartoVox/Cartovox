@@ -108,6 +108,7 @@
     "data:button:data-measure-instrument=hide": "button",
     "data:button:data-measure-instrument=profile": "button",
     "data:button:data-measure-instrument=sight": "button",
+    "data:button:data-measure-instrument=sight-here": "button",
     "data:button:data-mountain-guide-strength=high": "button",
     "data:button:data-mountain-guide-strength=hills": "button",
     "data:button:data-mountain-guide-strength=mountains": "button",

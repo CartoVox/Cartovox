@@ -4,8 +4,9 @@
 
    - Profile: the height, rock, rivers and water under the line, as a
      cross-section chart in a dialog, downloadable as SVG, PNG or PDF.
-   - Sight: what a tower on the measurement's first point sees over the
-     planet's curve, drawn on the map as the ground in view.
+   - Sight: what a tower on the measurement's first point, or on any
+     point clicked after Viewshed at a click, sees over the planet's curve,
+     drawn on the map as the ground in view.
    - Beacons: whether a tower on each point sees the next, drawn as green
      and red links, with a relay site offered where a link is blocked.
 
@@ -45,6 +46,8 @@
     let beacons = null;      // the beacon chain read for it
     let forId = null;
     let busy = 0;
+    // A viewshed read at a clicked point belongs to no measurement.
+    const AT_POINT = 'clicked point';
 
     const url = (path, query) => `/api/worlds/${encodeURIComponent(worldId())}/${path}?${query}`;
 
@@ -78,7 +81,8 @@
        readings belonged to the measurement they were read for. */
     function select(item) {
       const id = item?.id || null;
-      if (id === forId) return;
+      // A clicked point's viewshed stays until a measurement is chosen.
+      if (id === forId || (!id && forId === AT_POINT)) return;
       forId = id;
       if (sight || beacons) { sight = null; beacons = null; redraw(); }
       status('');
@@ -125,6 +129,31 @@
         if (ticket === busy) status(error.message);
       }
     }
+
+    /* What a tower at any point of the map sees: the Viewshed at a click
+       button arms the next click on the map (map-measurement.js). */
+    async function sightAt(point) {
+      if (!point || !worldId()) return;
+      forId = AT_POINT;
+      beacons = null;
+      const ticket = ++busy;
+      status(t('Reading the ground…'));
+      try {
+        const refract = refraction() ? '&refraction=1' : '';
+        const found = await read('viewshed', `lat=${Number(point.lat).toFixed(5)}&lon=${
+          Number(point.lon).toFixed(5)}&height_m=${towerHeight()}${refract}`);
+        if (ticket !== busy) return;
+        sight = found;
+        status(t('A {height} tower here sees {area} of ground, the farthest {distance} away.', {
+          height: formatHeight(found.tower_m), area: formatArea(found.area_km2),
+          distance: formatDistance(found.farthest_seen_km)}));
+        redraw();
+      } catch (error) {
+        if (ticket === busy) status(error.message);
+      }
+    }
+
+    function prompt(text) { status(text ? t(text) : ''); }
 
     function hideReadings() {
       sight = null;
@@ -310,7 +339,7 @@
     }
 
     return Object.freeze({
-      run, select, clear, hideReadings, overlayMarkup,
+      run, select, clear, hideReadings, overlayMarkup, sightAt, prompt,
       hasReadings: () => Boolean(sight || beacons),
     });
   }

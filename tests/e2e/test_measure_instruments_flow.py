@@ -1,5 +1,5 @@
 """A finished measurement's instruments: its profile, a tower's viewshed and a
-beacon chain along it."""
+beacon chain along it; and a viewshed at any clicked point."""
 import pytest
 from playwright.sync_api import expect
 
@@ -18,9 +18,31 @@ def test_profile_viewshed_and_beacons_of_a_measurement(atlas_page):
     atlas_page.open_fixture_world()
     atlas_page.open_world_tool('#btn-map-measure')
     instruments = page.locator('#map-measure-instruments')
-    expect(instruments).to_be_hidden()
-    page.locator('#map-measure-list [data-measure-action="select"]').first.click()
+    # Without a selection only the viewshed at a click is offered.
     expect(instruments).to_be_visible()
+    expect(instruments.locator('[data-measure-instrument="profile"]')).to_be_disabled()
+    here = instruments.locator('[data-measure-instrument="sight-here"]')
+    here.click()
+    expect(here).to_have_attribute('aria-pressed', 'true')
+    page.wait_for_function("() => document.getElementById('active-map-img')?.naturalWidth > 0")
+    spot = page.evaluate("""() => {
+      const box = window.AtlasMapGeometry.geoRectForImage(
+        document.getElementById('active-map-img'), window.AtlasEditorBridge.currentGeoFrame());
+      for (const fy of [0.4, 0.5, 0.3, 0.6]) for (const fx of [0.5, 0.4, 0.6]) {
+        const x = box.left + box.width * fx, y = box.top + box.height * fy;
+        if (document.elementFromPoint(x, y)?.id === 'active-map-img') return [x, y];
+      }
+      return null;
+    }""")
+    assert spot, 'no free spot on the map'
+    page.mouse.click(*spot)
+    expect(page.locator('#map-measure-instrument-status')).to_contain_text('tower here sees')
+    expect(page.locator('#measure-map-overlay .instrument-tower')).to_have_count(1)
+    expect(here).to_have_attribute('aria-pressed', 'false')
+    # The click read a viewshed; it started no measurement.
+    expect(page.locator('#map-measure-list .map-measure-item')).to_have_count(1)
+    page.locator('#map-measure-list [data-measure-action="select"]').first.click()
+    expect(instruments.locator('[data-measure-instrument="profile"]')).to_be_enabled()
 
     instruments.locator('[data-measure-instrument="profile"]').click()
     dialog = page.locator('#terrain-profile')

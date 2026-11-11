@@ -763,7 +763,17 @@
         }
         renderList(radius);
         const instruments = doc.getElementById?.('map-measure-instruments');
-        if (instruments) instruments.hidden = !selected;
+        // The panel stands without a selection too: a viewshed can be read
+        // at any clicked point. What reads a measurement waits for one.
+        if (instruments) instruments.hidden = false;
+        doc.querySelectorAll?.('[data-measure-instrument]')?.forEach?.(button => {
+          const kind = button.dataset.measureInstrument;
+          if (kind === 'sight-here') {
+            button.setAttribute?.('aria-pressed', state.mapMeasureSightArmed ? 'true' : 'false');
+          } else if (kind !== 'hide') {
+            button.disabled = !selected;
+          }
+        });
         measureTools()?.select(selected);
         const status = projectStore?.status();
         const recovery = doc.getElementById?.('map-measure-recovery');
@@ -886,6 +896,7 @@
           resetDraft();
           state.mapMeasureSelectedId = null;
           state.mapMeasureReopenable = null;
+          state.mapMeasureSightArmed = false;
           notice = '';
         }
         state.mapMeasureEnabled = next;
@@ -939,6 +950,15 @@
       function addPoint(point) {
         if (!state.mapMeasureEnabled || !point) return;
         ensureWorld();
+        // Armed by Viewshed at a click: this click is where the tower
+        // stands, not a point of a measurement.
+        if (state.mapMeasureSightArmed) {
+          state.mapMeasureSightArmed = false;
+          state.mapMeasureSelectedId = null;
+          measureTools()?.sightAt({ lat: point.lat, lon: point.lon });
+          render();
+          return;
+        }
         // A click on the map is about the draft again, not the selection.
         state.mapMeasureSelectedId = null;
         if (!(state.mapMeasurePoints || []).length) state.mapMeasureReopenable = null;
@@ -985,7 +1005,12 @@
         else if (button.dataset?.measureInstrument) {
           const item = selectedMeasurement();
           const kind = button.dataset.measureInstrument;
-          if (kind === 'hide') measureTools()?.hideReadings();
+          if (kind === 'sight-here') {
+            state.mapMeasureSightArmed = !state.mapMeasureSightArmed;
+            measureTools()?.prompt(state.mapMeasureSightArmed
+              ? 'Click the map where the tower stands.' : '');
+            render();
+          } else if (kind === 'hide') measureTools()?.hideReadings();
           else if (item) {
             measureTools()?.run(kind, { ...item, name: measurementName(item) });
           }
