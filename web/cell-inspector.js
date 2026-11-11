@@ -305,6 +305,14 @@
         ].filter(([, value]) => value).map(([label, value]) => [label, cellValue(value)]);
       }
 
+      /* The place's year: its climate chart and its almanac
+         (web/place-climate.js), drawn on request. */
+      function placeClimateButtons() {
+        if (!globalThis.AtlasPlaceClimate) return '';
+        return `<div class="cell-place-year">${[['chart', 'Climate chart'], ['almanac', 'Almanac']].map(([view, label]) =>
+          `<button type="button" class="btn btn-ghost btn-sm" data-place-climate="${view}" data-i18n="${label}">${escapeHtml(t(label))}</button>`).join('')}</div>`;
+      }
+
       function cellRows(rows) {
         return rows.map(([label, value, help]) =>
           `<div class="cell-reading"><span${help ? ` title="${escapeHtml(t(help))}"` : ''}>${escapeHtml(t(label))}</span><strong>${t(String(value))}</strong></div>`
@@ -328,6 +336,16 @@
         if (canonLink && activeCoordinates?.worldId === state.activeWorldId) {
           const target = whyHereTarget(canonLink.dataset.whyOpenCanon);
           if (target) context.openCanon?.({ ...activeCoordinates, subject: target.subject });
+          return;
+        }
+        const placeYear = event.target?.closest?.('#cell-inspector [data-place-climate]');
+        if (placeYear && activeCoordinates?.worldId === state.activeWorldId) {
+          globalThis.AtlasPlaceClimate?.open({
+            document: doc, fetch: fetchRequest, worldId: activeCoordinates.worldId,
+            lat: activeCoordinates.latitude, lon: activeCoordinates.longitude,
+            name: activeCoordinates.name || '', units: currentUnits(),
+            view: placeYear.dataset.placeClimate,
+          });
           return;
         }
         const deposit = event.target?.closest?.('[data-cell-deposit]');
@@ -724,6 +742,7 @@
         const e = data.ecology || {};
         const hazards = hazardRows(data.hazards || {});
         const civ = data.civilization || {};
+        if (activeCoordinates) activeCoordinates.name = civ.settlement?.name || '';
         const d = data.domestication || null;
         const f = data.fantasy || {};
         const isWater = s.kind === 'water';
@@ -888,7 +907,7 @@
             ...(c.fixed_light ? fixedLightRows(c.fixed_light, !isWater && Boolean(c.ground)) : []),
             ...(!isWater && c.ground ? groundRows(c.ground) : []),
             ...(!isWater && c.ground_status?.status === 'unavailable' ? [['Ground underfoot', cellValue(c.ground_status.note)]] : []),
-          ])}${isWater ? '<p class="cell-grid-note" data-i18n="This is a water surface. Land climate classes and forest canopy do not apply.">This is a water surface. Land climate classes and forest canopy do not apply.</p>' : ''}${!isWater && c.ground?.note ? `<p class="cell-grid-note">${escapeHtml(c.ground.note)}</p>` : ''}</section>
+          ])}${isWater ? '<p class="cell-grid-note" data-i18n="This is a water surface. Land climate classes and forest canopy do not apply.">This is a water surface. Land climate classes and forest canopy do not apply.</p>' : ''}${!isWater && c.ground?.note ? `<p class="cell-grid-note">${escapeHtml(c.ground.note)}</p>` : ''}${placeClimateButtons()}</section>
           ${hazards.length ? `<section id="cell-section-hazards" tabindex="-1"><h4 data-i18n="Hazards &amp; weather">Hazards &amp; weather</h4>${cellRows(hazards)}</section>` : ''}`, groups)}
           ${cellGroup('water', 'Water', 'Rivers, lakes, groundwater and runoff', `
           <section id="cell-section-water" tabindex="-1"><h4 data-i18n="Water">Water</h4>${cellRows([

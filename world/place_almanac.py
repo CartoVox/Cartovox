@@ -1,0 +1,423 @@
+"""A place's almanac: its sun, its moon, its eclipses and its tides for a year.
+
+A scene card gives one day's sunrise; this gives a place its whole year from
+the world's own sky, as an almanac would:
+
+* **The sun.** Sunrise, sunset, the hours of daylight and the noon sun's
+  height, month by month or week by week, on the world's own clock (a day of
+  ``day_length_hours``, local solar time) and from the same declination the
+  scene cards read (world/manuscript/scene_context.py ``daylight_hours``), so
+  the almanac and a scene never disagree. The equinoxes and solstices fall
+  on the calendar's own days (world/calendar.py).
+* **The moon.** New, first quarter, full and last quarter through the year,
+  from the calendar's month, the one the scene cards, the journeys and the
+  weather year count by.
+* **Eclipses.** The observatory's own geometry (world/sky_observatory.py):
+  each new moon is followed through the hours around it, and the sun's
+  eclipse is kept where it reaches this place; each full moon is tested
+  against the planet's shadow, and kept when the moon stands above this
+  place's horizon.
+* **Tides.** Spring tides follow new and full moon and neaps the quarters;
+  the range is the typical coastal range the tide model saved (its spring
+  range, the neap a ratio smaller), and the high water comes round every
+  semidiurnal period (world/tides.py). It is not a tide table: the hour of
+  high water at a harbour depends on its coast, which is not modelled.
+
+Nothing here writes the world.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import math
+import os
+from typing import Any, Dict, List, Mapping, Optional
+
+import numpy as np
+
+from .ui_text import Joined, Text, messages, say
+
+SCHEMA_VERSION = 1
+STEPS = ("month", "week")
+#: Minutes between looks while following an eclipse through its hours.
+ECLIPSE_STEP_MINUTES = 4.0
+#: Hours either side of a new moon an eclipse is looked for.
+ECLIPSE_WINDOW_HOURS = 14.0
+#: Tide quarters whose names the almanac uses for the moon's phases.
+PHASES = ((0.0, "new"), (0.25, "first_quarter"), (0.5, "full"), (0.75, "last_quarter"))
+PHASE_WORDS = {"new": Text("New moon"), "first_quarter": Text("First quarter"),
+               "full": Text("Full moon"), "last_quarter": Text("Last quarter")}
+MARK_WORDS = {"spring_equinox": Text("Spring equinox"), "summer_solstice": Text("Summer solstice"),
+              "autumn_equinox": Text("Autumn equinox"), "winter_solstice": Text("Winter solstice")}
+#: The southern hemisphere's names for the same four days.
+SOUTHERN_MARKS = {"spring_equinox": "autumn_equinox", "summer_solstice": "winter_solstice",
+                  "autumn_equinox": "spring_equinox", "winter_solstice": "summer_solstice"}
+ECLIPSE_WORDS = {"partial": Text("Partial eclipse of the sun"),
+                 "annular": Text("Annular eclipse of the sun"),
+                 "total": Text("Total eclipse of the sun"),
+                 "lunar_partial": Text("Partial eclipse of the moon"),
+                 "lunar_total": Text("Total eclipse of the moon")}
+#: How far a tide lags the moon's phase before it is at its greatest.
+TIDE_LAG_DAYS = 1.5
+#: Cells searched around a place for the coast whose tide it reads.
+COAST_SEARCH_CELLS = 3
+FORMATS = {"csv": "text/csv; charset=utf-8", "svg": "image/svg+xml", "png": "image/png",
+           "pdf": "application/pdf"}
+
+
+def clock(hours: Optional[float]) -> Optional[str]:
+    """``h:mm`` on the world's own clock."""
+    if hours is None:
+        return None
+    total = int(round(hours * 60))
+    return f"{total // 60}:{total % 60:02d}"
+
+
+def _declination(calendar: Mapping[str, Any], year_days: float, tilt: float, day_number: float) -> float:
+    """The sun's declination in degrees on a 1-based day, as the scene cards read it."""
+    from .gazetteer import _num
+    from .orbit import effective_obliquity
+    spring = next((_num(row.get("starts_on_day")) for row in (calendar.get("seasons") or [])
+                   if row.get("id") == "spring"), None)
+    if spring is None:
+        spring = year_days * 0.25
+    return effective_obliquity(tilt) * math.sin(2.0 * math.pi * (day_number - 1 - spring) / year_days)
+
+
+def sun_on(calendar: Mapping[str, Any], year_days: float, tilt: float, day_hours: float,
+           lat: float, day_number: float) -> Dict[str, Any]:
+    """Sunrise, sunset, daylight and the noon sun on one 1-based day."""
+    from .gazetteer import _daylight_hours
+    declination = _declination(calendar, year_days, tilt, day_number)
+    hours = _daylight_hours(lat, declination, day_hours)
+    noon = day_hours / 2.0
+    up = 0.05 < hours < day_hours - 0.05
+    return {
+        "day": round(day_number, 1),
+        "daylight_hours": round(hours, 2),
+        "sunrise": clock(noon - hours / 2.0) if up else None,
+        "sunset": clock(noon + hours / 2.0) if up else None,
+        "noon_altitude_deg": round(90.0 - abs(lat - declination), 1),
+        "declination_deg": round(declination, 2),
+        "polar": None if up else ("day" if hours >= day_hours - 0.05 else "night"),
+    }
+
+
+def _moon_dates(calendar: Mapping[str, Any], year_days: float) -> List[Dict[str, Any]]:
+    """Every quarter of the calendar's moon inside the year."""
+    month = calendar.get("month")
+    if not month:
+        return []
+    synodic = float(month["synodic_days"])
+    out = []
+    cycle = 0
+    while cycle * synodic < year_days:
+        for share, key in PHASES:
+            day = (cycle + share) * synodic
+            if day < year_days:
+                out.append({"day": round(day + 1, 2), "phase": key, "label": PHASE_WORDS[key]})
+        cycle += 1
+    return out
+
+
+def _coast_tide(world_dir: str, lat: float, lon: float) -> Optional[float]:
+    """The saved spring tidal range at the coast nearest the place, in m, or None inland."""
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        if "coastal_tidal_range_m" not in data.files:
+            return None
+        field = np.asarray(data["coastal_tidal_range_m"], dtype=np.float32)
+    height, width = field.shape
+    row = min(height - 1, max(0, int((90.0 - lat) / 180.0 * height)))
+    col = int((lon + 180.0) / 360.0 * width) % width
+    best, best_distance = None, None
+    for dr in range(-COAST_SEARCH_CELLS, COAST_SEARCH_CELLS + 1):
+        for dc in range(-COAST_SEARCH_CELLS, COAST_SEARCH_CELLS + 1):
+            r, c = row + dr, (col + dc) % width
+            if not 0 <= r < height:
+                continue
+            value = float(field[r, c])
+            if not (math.isfinite(value) and value > 0.0):
+                continue
+            distance = dr * dr + dc * dc
+            if best_distance is None or distance < best_distance:
+                best, best_distance = value, distance
+    return best
+
+
+def _tides(world_dir: str, cfg: Any, lat: float, lon: float, moons: List[Dict[str, Any]]
+           ) -> Dict[str, Any]:
+    """Spring and neap days, the range at the nearest coast, and the tide's rhythm."""
+    from .tides import semidiurnal_period_hours
+    from .weather_year import _spring_to_neap
+    period = semidiurnal_period_hours(float(cfg.day_length_hours), float(cfg.moon_orbital_period_days),
+                                      float(cfg.moon_mass_lunar), cfg)
+    spring_range = _coast_tide(world_dir, lat, lon)
+    ratio = _spring_to_neap(world_dir) or None
+    rows = []
+    for moon in moons:
+        kind = "spring" if moon["phase"] in ("new", "full") else "neap"
+        rows.append({"day": round(moon["day"] + TIDE_LAG_DAYS, 1), "kind": kind,
+                     "label": Text("Spring tides") if kind == "spring" else Text("Neap tides")})
+    out: Dict[str, Any] = {
+        "high_water_every_hours": round(period, 2) if math.isfinite(period) else None,
+        "later_each_day_minutes": (round((2.0 * period - float(cfg.day_length_hours)) * 60.0)
+                                   if math.isfinite(period) else None),
+        "spring_range_m": round(spring_range, 2) if spring_range is not None else None,
+        "neap_range_m": (round(spring_range / ratio, 2)
+                         if spring_range is not None and ratio else None),
+        "dates": rows,
+    }
+    if spring_range is None:
+        out["note"] = Text("No coast within reach of this place has a saved tide; the dates hold "
+                           "for the nearest shore.")
+    else:
+        out["note"] = Text("A typical range from the tide model, not a tide table: the hour of "
+                           "high water at a harbour depends on a coast that is not modelled.")
+    return out
+
+
+def _eclipses(world_dir: str, lat: float, lon: float) -> Dict[str, Any]:
+    """Eclipses of the sun seen here and of the moon with the moon up here, in a year."""
+    from .config import rotation_sign
+    from .sky_observatory import (SUN_RADIUS_KM, _saved_sky, _star_direction, bodies,
+                                  eclipse_class, unit)
+    cfg, setup = _saved_sky(world_dir)
+    if cfg.illumination_mode == "fixed":
+        return {"available": False, "events": [],
+                "note": Text("The star never moves over this world, so eclipses are not followed "
+                             "here; the Sky observatory shows them.")}
+    if not cfg.moon_mass_lunar or cfg.moon_mass_lunar <= 0:
+        return {"available": True, "events": [], "note": Text("This world has no moon to eclipse its sun.")}
+    year = float(cfg.year_length_days)
+    star_radius = float(setup["star_radius_solar"]) * SUN_RADIUS_KM
+    moon_radius = float(setup["primary_radius_km"])
+    observer = unit(lat, lon) * float(cfg.radius_km)
+    up = observer / float(cfg.radius_km)
+    sign = rotation_sign(cfg)
+
+    def elongation(day: float) -> float:
+        sun, _dist, moons, *_rest = bodies(cfg, setup, day)
+        moon = moons[0]["position"]
+        moon = moon / np.linalg.norm(moon)
+        return math.degrees(math.acos(float(np.clip(np.dot(sun, moon), -1.0, 1.0))))
+
+    def local_hour(day: float) -> float:
+        return ((day % 1.0) + sign * lon / 360.0) % 1.0 * float(cfg.day_length_hours)
+
+    # Conjunctions and oppositions: the moon's elongation at its least and
+    # greatest, found on a coarse walk and refined.
+    step = 0.1
+    samples = np.arange(0.0, year + step, step)
+    values = np.array([elongation(day) for day in samples])
+    events = []
+    for index in range(1, len(samples) - 1):
+        low = values[index] <= values[index - 1] and values[index] < values[index + 1]
+        high = values[index] >= values[index - 1] and values[index] > values[index + 1]
+        if not (low or high):
+            continue
+        a, b = samples[index - 1], samples[index + 1]
+        for _ in range(30):
+            m1, m2 = a + (b - a) / 3.0, b - (b - a) / 3.0
+            worse = (elongation(m1) > elongation(m2)) if low else (elongation(m1) < elongation(m2))
+            if worse:
+                a = m1
+            else:
+                b = m2
+        moment = (a + b) / 2.0
+        if moment >= year:
+            continue
+        if low:
+            found = _solar_eclipse(cfg, setup, moment, observer, star_radius, moon_radius,
+                                   bodies, _star_direction, eclipse_class)
+            if found:
+                kind, at = found
+                events.append({"day": round(float(at) + 1, 2), "kind": kind, "label": ECLIPSE_WORDS[kind],
+                               "local_time": clock(local_hour(at))})
+        else:
+            sun, dist, moons, *_rest = bodies(cfg, setup, moment)
+            pos = moons[0]["position"]
+            shadow = np.linalg.norm(pos - np.dot(pos, sun) * sun)
+            umbra = max(0.0, float(cfg.radius_km) - np.linalg.norm(pos) * (star_radius - float(cfg.radius_km)) / dist)
+            if np.dot(pos, sun) >= 0 or shadow >= umbra + moon_radius:
+                continue
+            theta, _sun_geo = _star_direction(cfg, sun, moment % 1.0)
+            from .sky_observatory import rz
+            local = rz(pos, -theta) - observer
+            if float(np.dot(local, up)) <= 0:
+                continue
+            kind = "lunar_total" if shadow + moon_radius < umbra else "lunar_partial"
+            events.append({"day": round(float(moment) + 1, 2), "kind": kind, "label": ECLIPSE_WORDS[kind],
+                           "local_time": clock(local_hour(moment))})
+    note = Text("From the Sky observatory's circular, geometric orbits: no refraction, and the "
+                "moon's nodes do not move.")
+    return {"available": True, "events": events, "note": note}
+
+
+def _solar_eclipse(cfg, setup, moment, observer, star_radius, moon_radius, bodies,
+                   star_direction, eclipse_class):
+    """The greatest eclipse of the sun this place sees near a new moon, or None."""
+    from .sky_observatory import rz
+    steps = int(2 * ECLIPSE_WINDOW_HOURS * 60 / ECLIPSE_STEP_MINUTES) + 1
+    span = ECLIPSE_WINDOW_HOURS / float(cfg.day_length_hours)
+    best, best_at = 0, None
+    for offset in np.linspace(-span, span, steps):
+        day = moment + float(offset)
+        sun, dist, moons, *_rest = bodies(cfg, setup, day)
+        theta, sun_geo = star_direction(cfg, sun, day % 1.0)
+        pos = rz(moons[0]["position"], -theta)
+        code = int(eclipse_class(observer, sun_geo * dist, star_radius, pos, moon_radius))
+        if code > best:
+            best, best_at = code, day
+    if not best:
+        return None
+    return ("partial", "annular", "total")[best - 1], best_at
+
+
+def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
+            name: Optional[str] = None) -> Dict[str, Any]:
+    """A place's year of sun, moon, eclipses and tides."""
+    from .climograph import month_spans, _place_name
+    from .config import load_saved_config
+    from .gazetteer import _World, season_tilt
+    from .manifest import read_json
+
+    lat, lon = float(lat), float(lon)
+    if not (math.isfinite(lat) and math.isfinite(lon)) or abs(lat) > 90:
+        raise ValueError("A place needs a latitude from -90 to 90 and a finite longitude")
+    lon = ((lon + 180.0) % 360.0) - 180.0
+    if step not in STEPS:
+        raise ValueError("An almanac goes month by month or week by week")
+    world = _World(world_dir)
+    calendar = world.calendar or {}
+    if not calendar:
+        raise LookupError("This world has no saved orbit to keep an almanac by")
+    cfg, _report = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
+    year_days = float(calendar["year"]["days"])
+    day_hours = float(calendar["day"]["hours"])
+    tilt = season_tilt(world.summary.get("planet") or {}, world.config)
+    from .manuscript.scene_context import illumination_for_world
+    fixed = illumination_for_world(world).get("illumination_mode") == "fixed"
+
+    if step == "month":
+        spans = month_spans(year_days, calendar)
+        length = spans["days"]
+    else:
+        week = calendar.get("week") or {}
+        length = float(week.get("whole_days") or 7)
+    rows = []
+    start = 0.0
+    while start < year_days - 1e-6:
+        middle = min(start + length / 2.0, year_days)
+        row = sun_on(calendar, year_days, tilt, day_hours, lat, middle + 1)
+        row["first_day"] = round(start + 1, 1)
+        row["index"] = len(rows)
+        row["label"] = str(len(rows) + 1)
+        rows.append(row)
+        start += length
+    if fixed:
+        for row in rows:
+            row.update(sunrise=None, sunset=None, polar=None)
+
+    southern = lat < 0
+    marks = []
+    for mark in calendar.get("marks") or []:
+        key = SOUTHERN_MARKS[mark["id"]] if southern and mark["id"] in SOUTHERN_MARKS else mark["id"]
+        sun = sun_on(calendar, year_days, tilt, day_hours, lat, float(mark["day_of_year"]) + 1)
+        marks.append({"day": round(float(mark["day_of_year"]) + 1, 1), "id": key,
+                      "label": MARK_WORDS.get(key, mark.get("label")),
+                      "daylight_hours": sun["daylight_hours"]})
+    moons = _moon_dates(calendar, year_days)
+    lengths = [row["daylight_hours"] for row in rows]
+    out: Dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION, "available": True,
+        "place": {"name": _place_name(world_dir, lat, lon, name), "lat": round(lat, 4),
+                  "lon": round(lon, 4)},
+        "step": step, "year_days": round(year_days, 2), "day_hours": round(day_hours, 3),
+        "fixed_light": fixed,
+        "rows": rows, "seasons": marks, "moon": moons,
+        "daylight": {"longest_hours": max(lengths), "shortest_hours": min(lengths)},
+        "eclipses": _eclipses(world_dir, lat, lon),
+        "tides": _tides(world_dir, cfg, lat, lon, moons) if moons else None,
+    }
+    notes = [Text("Times are local solar time on this world's {hours}-hour clock; noon is "
+                  "{noon}.", hours=f"{day_hours:g}", noon=clock(day_hours / 2.0))]
+    if fixed:
+        notes.append(Text("The star never moves over this world: there is no sunrise or sunset "
+                          "anywhere, and daylight here is the same every day."))
+    if not moons:
+        notes.append(Text("This world has no moon's phases to keep, so no spring or neap tides."))
+    out["note"] = Joined(notes, " ")
+    out["i18n"] = messages(out, ("note",))
+    return out
+
+
+def table_csv(book: Mapping[str, Any], language: str = "en") -> bytes:
+    """The almanac as CSV: the sun's rows, then the year's dated events."""
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["row", "first day", "daylight hours", "sunrise", "sunset",
+                     "noon sun altitude", "polar"])
+    for row in book["rows"]:
+        writer.writerow([row["label"], row["first_day"], row["daylight_hours"],
+                         row["sunrise"] or "", row["sunset"] or "", row["noon_altitude_deg"],
+                         row["polar"] or ""])
+    writer.writerow([])
+    writer.writerow(["day", "event", "local time"])
+    events = [(m["day"], say(m["label"], language), "") for m in book["seasons"]]
+    events += [(m["day"], say(m["label"], language), "") for m in book["moon"]]
+    events += [(e["day"], say(e["label"], language), e.get("local_time") or "")
+               for e in (book.get("eclipses") or {}).get("events") or []]
+    if book.get("tides"):
+        events += [(t["day"], say(t["label"], language), "") for t in book["tides"]["dates"]]
+    for day, label, when in sorted(events, key=lambda row: row[0]):
+        writer.writerow([day, label, when])
+    return buffer.getvalue().encode("utf-8")
+
+
+def draw(book: Mapping[str, Any], fmt: str = "svg", *, language: str = "en",
+         dpi: float = 200.0) -> bytes:
+    """The year's daylight as a printable chart: sunrise and sunset through
+    the year, the night shaded, the moon's quarters and the eclipses marked."""
+    from .climograph import INK, figure_bytes, new_figure, plain
+
+    rows = book["rows"]
+    day_hours = float(book["day_hours"])
+    figure = new_figure(6.4, 4.2)
+    axes = figure.add_axes((0.1, 0.16, 0.86, 0.66))
+    days = [row["day"] for row in rows]
+    noon = day_hours / 2.0
+    rise = [noon - row["daylight_hours"] / 2.0 for row in rows]
+    set_ = [noon + row["daylight_hours"] / 2.0 for row in rows]
+    axes.set_facecolor("#1f2a44")
+    axes.fill_between(days, rise, set_, color="#f6e7b0", linewidth=0, zorder=1)
+    axes.plot(days, rise, color="#c98a1b", linewidth=1.2, zorder=2)
+    axes.plot(days, set_, color="#c98a1b", linewidth=1.2, zorder=2)
+    for mark in book["seasons"]:
+        axes.axvline(mark["day"], color="#8a8a8a", linewidth=0.6, linestyle=(0, (3, 3)), zorder=2)
+    for moon in book["moon"]:
+        if moon["phase"] in ("new", "full"):
+            axes.scatter([moon["day"]], [day_hours * 0.97], s=14, zorder=3,
+                         color="#f4f4f4" if moon["phase"] == "full" else "#1f2a44",
+                         edgecolors="#f4f4f4", linewidths=0.6)
+    for event in (book.get("eclipses") or {}).get("events") or []:
+        axes.scatter([event["day"]], [day_hours * 0.03], s=26, marker="*", color="#e0503a", zorder=3)
+    axes.set_xlim(1, book["year_days"] + 1)
+    axes.set_ylim(0, day_hours)
+    ticks = [0, day_hours / 4, day_hours / 2, 3 * day_hours / 4, day_hours]
+    axes.set_yticks(ticks)
+    axes.set_yticklabels([clock(t) for t in ticks], fontsize=7.5, color=INK)
+    axes.tick_params(axis="x", labelsize=7.5, colors=INK)
+    axes.set_xlabel(say(Text("Day of the year"), language), fontsize=8, color=INK)
+    place = book["place"]
+    figure.text(0.1, 0.92, plain(say(Text("Almanac of {place}", place=place["name"]), language)),
+                fontsize=11, color=INK, weight="bold")
+    light = book["daylight"]
+    figure.text(0.1, 0.865, say(Text("Daylight from {short} to {long} hours · dashed lines are "
+                                     "the equinoxes and solstices",
+                                     short=f"{light['shortest_hours']:.1f}",
+                                     long=f"{light['longest_hours']:.1f}"), language),
+                fontsize=8, color="#555555")
+    figure.text(0.1, 0.04, say(Text("Pale: the sun is up. Dots at the top: new and full moons. "
+                                    "Stars at the foot: eclipses seen from here."), language),
+                fontsize=6.5, color="#666666")
+    return figure_bytes(figure, fmt, dpi)

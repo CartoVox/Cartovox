@@ -36,6 +36,9 @@ from studio_routes.continent_reads import (
 from studio_routes.map_symbols import get_map_symbols
 from studio_routes.large_maps import get_large_map_download, get_large_map_plan
 from studio_routes.observatory import get_impact_history, get_observatory
+from studio_routes.almanac import (
+    get_almanac, get_almanac_file, get_climograph, get_climograph_file,
+)
 from studio_routes.map_measurements import get_map_measurements
 from studio_routes.mountain_guide_reads import get_mountain_guide
 from studio_routes.plate_motion_reads import get_plate_motions
@@ -387,6 +390,10 @@ WORLD_READ_ROUTES = (
                  "weather-year", get_weather_year),
     _world_route("/api/worlds/{world_id}/observatory", "observatory", get_observatory),
     _world_route("/api/worlds/{world_id}/impact-history", "impact-history", get_impact_history),
+    _world_route("/api/worlds/{world_id}/climograph/file", "climograph/file", get_climograph_file),
+    _world_route("/api/worlds/{world_id}/climograph", "climograph", get_climograph),
+    _world_route("/api/worlds/{world_id}/almanac/file", "almanac/file", get_almanac_file),
+    _world_route("/api/worlds/{world_id}/almanac", "almanac", get_almanac),
     _world_route("/api/worlds/{world_id}/weather-year/frame",
                  "weather-year/frame", get_weather_year_frame),
     _world_route("/api/worlds/{world_id}/weather-year/vectors",

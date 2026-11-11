@@ -815,6 +815,8 @@
               ${/^continents:L\d+$/.test(view.entryId || '') ? `<button type="button" class="btn btn-ghost btn-sm" data-open-continent-map="${escapeHtml(view.entryId.slice(12))}" title="This continent as its own detailed map (Tools › Continents)" data-i18n="Open continent map" data-i18n-attrs="title">Open continent map</button>` : ''}
               ${dossier.child_map && typeof openChildMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="child-map" title="A regional child map framed on ${escapeHtml(dossier.child_map.name)}, its borders drawn in">Open a child map of ${escapeHtml(dossier.child_map.name)}</button>` : ''}
               ${view.worldId ? `<a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scene maps whose link names this article" data-i18n="Linked scene maps" data-i18n-attrs="title">Linked scene maps</a>` : ''}
+              ${dossier.location && !dossier.region_map && view.worldId && globalThis.AtlasPlaceClimate ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="climate-chart" title="${escapeHtml(t('This place’s months: temperature, rain, the dry season and its climate class'))}">${escapeHtml(t('Climate chart'))}</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="almanac" title="${escapeHtml(t('This place’s year of sunrise and sunset, moons, eclipses and tides'))}">${escapeHtml(t('Almanac'))}</button>` : ''}
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="back" data-i18n="Back to the index">Back to the index</button>
             </div>
             ${view.worldId && ['cities', 'regionplaces'].includes(dossier.kind) ? placeRowHtml(dossier, view.worldId) : ''}
@@ -877,6 +879,13 @@
           editEntry(view.dossier.edit, view.dossier);
         } else if (kind === 'manuscript' && view.dossier && typeof openInManuscript === 'function') {
           openInManuscript(view.dossier.id);
+        } else if ((kind === 'climate-chart' || kind === 'almanac') && view.dossier?.location) {
+          globalThis.AtlasPlaceClimate?.open({
+            document: doc, fetch: request, worldId: view.worldId,
+            lat: view.dossier.location.lat, lon: view.dossier.location.lon,
+            name: view.dossier.name || '', units: globalThis.AtlasUnits?.current?.() || 'metric',
+            view: kind === 'almanac' ? 'almanac' : 'chart',
+          });
         } else if (kind === 'city-ground') {
           refreshCityGround(action);
         } else if (kind === 'back') back();
