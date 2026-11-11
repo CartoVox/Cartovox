@@ -44,7 +44,8 @@ import numpy as np
 #: 3: every catalogue view and style (world/continent_catalog.py); inputs
 #: the tiles do not keep are read at world detail. 4: temperature over the
 #: map's own range (STRETCHED), a region's settlements from its own places.
-VERSION = 4
+#: 5: lakes traced from their water's level (:func:`lake_sign`).
+VERSION = 5
 TILE_SIZE = 512
 #: The deepest level shows a fine cell this many pixels across.
 MAX_PIXELS_PER_CELL = 16.0
@@ -242,13 +243,18 @@ def _frame(world_dir: str, number: int):
 
 def _derive(world_dir: str, number: int, rev: str, name: str) -> np.ndarray:
     """Fields drawn from the stored ones: the coast's signed height, the
-    hill shading and the Köppen classes."""
+    hill shading, the lakes' shores (:func:`lake_sign`) and the Köppen
+    classes."""
     if name == "_signed":
         base = arrays(world_dir, number, ("elevation", "land"), rev)
         return signed_height(base["elevation"], base["land"])
     if name == "_shade":
         signed = arrays(world_dir, number, ("_signed",), rev)["_signed"]
         return hill_shade(signed, _frame(world_dir, number).cell_km)
+    if name == "_lake_sign":
+        fields = arrays(world_dir, number, LAKE_FIELDS, rev)
+        return lake_sign(fields["elevation"], fields["lake"], fields.get("lake_depth_m"),
+                         fields.get("lake_id"))
     if name == "_koppen":
         return koppen_classes(arrays(world_dir, number, VIEWS["koppen"]["fields"], rev),
                               _season_weights(world_dir))
@@ -426,6 +432,113 @@ def sample(field: np.ndarray, rows: np.ndarray, cols: np.ndarray, *,
 #: Tile pixels per fine cell from which class edges are drawn smooth.
 SMOOTH_CLASSES_FROM = 3.0
 
+#: Points a side of a cell :func:`lake_sign` measures a lake's drawn area
+#: by, as the relief sheet's 4x drawing measures it (world/upsample.py
+#: ``upsample_water``).
+LAKE_AREA_SAMPLES = 4
+#: Fields a lake is traced from (:func:`lake_sign`).
+LAKE_FIELDS = ("elevation", "lake", "lake_depth_m", "lake_id")
+
+
+def lake_sign(elevation: np.ndarray, lake: np.ndarray, depth: Optional[np.ndarray] = None,
+              lake_id: Optional[np.ndarray] = None) -> np.ndarray:
+    """A sign on the cells whose zero, sampled between cell centres, is
+    each lake's shore traced from the level its water stands at, as the
+    World map's relief sheets trace it (world/upsample.py
+    ``upsample_water``): positive on the water, negative on the ground.
+
+    Sampled as a class, a lake was its cells: a one-cell lake a diamond, a
+    large one a staircase along its cells' edges. The sign is each cell's
+    depth, or its height above the water beside it (``level_sign``),
+    smoothed as the sheets' shores are; each body of water (``lake_id``; a
+    cell without one on its own) is then moved all round to the line that
+    draws it within ``SHORE_AREA_RANGE`` of its cells' area, measured at
+    :data:`LAKE_AREA_SAMPLES` points a side, so a one-cell lake is a
+    rounded pool about as large as its cell. Every cell keeps its own side
+    at its centre. A body touching the frame's edge is not resized: the
+    frame holds only part of it."""
+    import cv2
+    from .upsample import (SHORE_AREA_RANGE, SHORE_AREA_SHIFT, SHORE_LEVEL_SPAN_M,
+                           SHORE_SIGN_MARGIN, SHORE_SMOOTHING_CELLS, level_sign)
+    wet = np.asarray(lake, dtype=bool)
+    if not wet.any():
+        return np.full(wet.shape, -1.0, dtype=np.float32)
+    z = np.asarray(elevation, dtype=float)
+    stands = (np.zeros(z.shape) if depth is None
+              else np.maximum(np.asarray(depth, dtype=float), 0.0))
+    level = np.where(wet, z + stands, np.nan)
+    # The level of the water beside each dry cell: the highest of its
+    # neighbours', so a bank between two lakes reads the nearer surface.
+    padded = np.pad(level, 1, constant_values=np.nan)
+    beside = np.full(z.shape, np.nan)
+    rows, cols = z.shape
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            beside = np.fmax(beside, padded[dy:dy + rows, dx:dx + cols])
+    height = np.where(wet, z - level, z - beside)
+    height = np.where(np.isnan(height), SHORE_LEVEL_SPAN_M, height)
+    sign = cv2.GaussianBlur(level_sign(height, wet).astype(np.float32), (0, 0),
+                            SHORE_SMOOTHING_CELLS, borderType=cv2.BORDER_REPLICATE)
+    sign = sign.astype(float)
+    # Each body's cells and the dry cells beside it, keyed by the body of
+    # the water cell nearest each.
+    if lake_id is None:
+        lake_id = np.full(z.shape, -1)
+    ids = np.asarray(lake_id, dtype=np.int64)
+    alone = int(max(ids.max(), 0)) + 1 + np.arange(z.size).reshape(z.shape)
+    keys = np.where(wet, np.where(ids >= 0, ids, alone), -1)
+    _distance, nearest = cv2.distanceTransformWithLabels(
+        (~wet).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    wet_cells = np.flatnonzero(wet)
+    # Labels number the water cells in row order (one label a zero pixel).
+    label_key = np.concatenate(([-1], keys.ravel()[wet_cells]))
+    zone = cv2.dilate(wet.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    zone_key = np.where(zone, label_key[nearest], -1)
+    edge = np.zeros(z.shape, dtype=bool)
+    edge[[0, -1], :] = True
+    edge[:, [0, -1]] = True
+    partial = np.unique(zone_key[edge & (zone_key >= 0)])
+    # The sign at LAKE_AREA_SAMPLES points a side of every cell in the zone.
+    zr, zc = np.nonzero(zone & ~np.isin(zone_key, partial))
+    if zr.size:
+        n = LAKE_AREA_SAMPLES
+        offsets = (np.arange(n) + 0.5) / n - 0.5
+        oy, ox = np.meshgrid(offsets, offsets, indexing="ij")
+        py = np.clip(zr[:, None] + oy.ravel()[None, :], 0, rows - 1)
+        px = np.clip(zc[:, None] + ox.ravel()[None, :], 0, cols - 1)
+        r0 = np.minimum(np.floor(py).astype(np.int64), max(rows - 2, 0))
+        c0 = np.minimum(np.floor(px).astype(np.int64), max(cols - 2, 0))
+        r1, c1 = np.minimum(r0 + 1, rows - 1), np.minimum(c0 + 1, cols - 1)
+        fy, fx = py - r0, px - c0
+        values = ((sign[r0, c0] * (1 - fx) + sign[r0, c1] * fx) * (1 - fy)
+                  + (sign[r1, c0] * (1 - fx) + sign[r1, c1] * fx) * fy).ravel()
+        sample_keys = np.repeat(zone_key[zr, zc], n * n)
+        order = np.lexsort((-values, sample_keys))
+        ranked, sorted_keys = values[order], sample_keys[order]
+        bodies, first, available = np.unique(sorted_keys, return_index=True,
+                                             return_counts=True)
+        counted, cells = np.unique(keys[wet & ~np.isin(keys, partial)], return_counts=True)
+        wanted = np.zeros(bodies.size, dtype=np.int64)
+        wanted[np.searchsorted(bodies, counted)] = cells * n * n
+
+        def drawing(count):
+            # The threshold drawing ``count`` of a body's points: half way
+            # between the last kept and the first left out.
+            rank = np.clip(count - 1, 0, available - 1)
+            last = ranked[first + rank]
+            after = ranked[np.minimum(first + rank + 1, first + available - 1)]
+            after = np.where(rank + 1 < available, after, last - 1.0)
+            return np.where(count > 0, 0.5 * (last + after), ranked[first] + 1.0)
+
+        low, high = SHORE_AREA_RANGE
+        at_least = drawing(np.ceil(low * wanted).astype(np.int64))
+        at_most = drawing(np.floor(high * wanted).astype(np.int64))
+        threshold = np.clip(np.minimum(np.maximum(0.0, at_most), at_least),
+                            -SHORE_AREA_SHIFT, SHORE_AREA_SHIFT)
+        sign[zr, zc] -= threshold[np.searchsorted(bodies, zone_key[zr, zc])]
+    sign = np.where(wet, np.maximum(sign, SHORE_SIGN_MARGIN), np.minimum(sign, -SHORE_SIGN_MARGIN))
+    return sign.astype(np.float32)
+
 
 def sample_classes(field: np.ndarray, rows: np.ndarray, cols: np.ndarray,
                    scale: float) -> np.ndarray:
@@ -595,15 +708,17 @@ def finer_point(world_dir: str, number: int, fx: float, fy: float,
 def finer_ground(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
                  rows: np.ndarray, cols: np.ndarray, scale: float) -> Dict[str, np.ndarray]:
     """The map's own ground at pixels from a built finer level: heights,
-    the signed coast, light and lakes, as the catalogue views lay theirs."""
+    the signed coast, light and lakes (traced, :func:`lake_sign`), as the
+    catalogue views lay theirs."""
     fields, wr, wc, per = _finer_window(world_dir, number, rev, row, rows, cols,
-                                        ("elevation", "land", "lake"))
+                                        ("land", *LAKE_FIELDS))
     signed = signed_height(fields["elevation"], fields["land"])
     shade = hill_shade(signed, row["step"].frame.cell_km)
     at = sample(signed, wr, wc)
+    shores = lake_sign(fields["elevation"], fields["lake"], fields.get("lake_depth_m"),
+                       fields.get("lake_id"))
     return {"elevation": sample(fields["elevation"], wr, wc), "signed": at, "land": at > 0,
-            "shade": sample(shade, wr, wc),
-            "lake": sample_classes(np.asarray(fields["lake"]), wr, wc, scale / per).astype(bool)}
+            "shade": sample(shade, wr, wc), "lake": sample(shores, wr, wc) > 0.0}
 
 
 # ---------------------------------------------------------------------------
@@ -748,7 +863,8 @@ def satellite_colour(values: Mapping[str, np.ndarray], land: np.ndarray) -> np.n
     rgb = np.where(land[..., None], values["_satellite"], sea)
     contrast = np.clip(shade - math.sin(math.radians(42.0)), -0.7, 0.4)
     rgb = rgb * (1.0 + np.where(land, LAND_RELIEF, SEA_RELIEF) * contrast)[..., None]
-    lake = (np.asarray(values["lake"]) > 0) & land
+    lake = ((np.asarray(values["_lake_sign"]) > 0.0) if "_lake_sign" in values
+            else (np.asarray(values["lake"]) > 0)) & land
     rgb = np.where(lake[..., None], np.asarray(LAKE, dtype=np.float32)
                    * (0.92 + 0.12 * shade)[..., None], rgb)
     return rgb * (1.0 - HAZE) + np.asarray(HAZE_COLOUR, dtype=np.float32) * HAZE
@@ -853,7 +969,7 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
     if view == "koppen":
         names = ["_koppen", "_signed", "_shade"]
     if satellite:
-        names += ["_satellite", "lake", "temp_annual"]
+        names += ["_satellite", "lake", "temp_annual", "_lake_sign"]
     rows, cols = _pixel_cells(window)
     finer = _finer_at(detail, window["scale"], rows, cols)
     if finer is not None:

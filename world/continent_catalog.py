@@ -320,11 +320,13 @@ def continent_target(world_dir: str, number: int, rev: Optional[str] = None) -> 
         finer = cv._finer_at(cv._detail(world_dir, number), scale, rows, cols)
         if finer is not None:
             return cv.finer_ground(world_dir, number, rev, finer, rows, cols, scale)
-        fields = cv.arrays(world_dir, number, ("_signed", "_shade", "lake", "elevation"), rev)
+        fields = cv.arrays(world_dir, number, ("_signed", "_shade", "_lake_sign", "elevation"),
+                           rev)
         signed = cv.sample(fields["_signed"], rows, cols)
+        # The lakes traced from their water's level (continent_views.lake_sign).
         return {"elevation": cv.sample(fields["elevation"], rows, cols), "signed": signed,
                 "land": signed > 0, "shade": cv.sample(fields["_shade"], rows, cols),
-                "lake": cv.sample_classes(fields["lake"], rows, cols, scale).astype(bool)}
+                "lake": cv.sample(fields["_lake_sign"], rows, cols) > 0.0}
 
     style = load_presentation(world_dir).get("map_style") or "natural"
 

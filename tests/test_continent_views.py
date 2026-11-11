@@ -255,3 +255,41 @@ def test_a_continents_own_streams_are_eased_not_drawn_as_stairs_of_cells():
     rise = np.diff(eased[2:10, 1])
     assert rise.max() - rise.min() < 0.3 * (np.diff(stair[2:10, 1]).max())
     assert np.allclose(eased[13:16, 0], 11.0)
+
+
+def test_the_viewers_trace_lakes_from_their_water_s_level_not_cell_by_cell():
+    # Sampled as a class, a lake was its cells: its shore ran along their
+    # edges, a staircase. Traced from the level its water stands at
+    # (continent_views.lake_sign), the shore leaves the cell edges, a lake is
+    # drawn about as large as its cells, and every cell keeps its side at
+    # its centre.
+    from world.continent_views import lake_sign, sample, sample_classes
+    n = 40
+    rows, cols = np.indices((n, n))
+    # A lake stepping two cells along for each cell across, and a one-cell pool.
+    lake = (rows > 8) & (rows < 30) & (cols > 6) & (2 * (cols - 6) < 3 * (rows - 6) + 20)
+    lake[34, 34] = True
+    ids = np.where(lake, 0, -1)
+    ids[34, 34] = 1
+    z = np.where(lake, 100.0, 104.0 + 0.1 * (rows + cols))
+    depth = np.where(lake, 3.0, 0.0)
+    sign = lake_sign(z, lake, depth, ids)
+    assert np.all((sign > 0) == lake)
+    px = 8.0
+    at = (np.arange(int(n * px)) + 0.5) / px - 0.5
+    traced = sample(sign, at, at) > 0.0
+    blocks = sample_classes(lake.astype(np.int8), at, at, px).astype(bool)
+
+    def on_cell_edges(mask):
+        across = mask[:, 1:] != mask[:, :-1]
+        edge = np.floor(at[1:] + 0.5) != np.floor(at[:-1] + 0.5)
+        return across[:, edge].sum() / max(across.sum(), 1)
+
+    assert on_cell_edges(traced) < 0.6 * on_cell_edges(blocks)
+    # About as large as their cells: the big lake and the one-cell pool.
+    big = traced[:int(32 * px), :int(32 * px)].sum() / px ** 2
+    pool = traced[int(32 * px):, int(32 * px):].sum() / px ** 2
+    assert 0.75 * lake[:32, :32].sum() <= big <= 1.25 * lake[:32, :32].sum()
+    assert 0.6 <= pool <= 1.3
+    # No lake, no water.
+    assert np.all(lake_sign(z, np.zeros_like(lake)) < 0)

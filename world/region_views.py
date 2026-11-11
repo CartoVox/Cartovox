@@ -47,8 +47,9 @@ import numpy as np
 from . import continent_views as cv
 from . import region_maps as rm
 
-#: Bumped when a region view's drawing changes.
-VERSION = 2
+#: Bumped when a region view's drawing changes. 3: lakes traced from their
+#: water's level (continent_views.lake_sign).
+VERSION = 3
 TILE_SIZE = cv.TILE_SIZE
 #: The deepest level shows a finest cell this many pixels across; below the
 #: finest cell, the coast's vectors keep the edge crisp.
@@ -176,6 +177,13 @@ def _derived(fields: Dict[str, np.ndarray], names: Sequence[str], cell_km: float
         fields["_signed"] = cv.signed_height(fields["elevation"], fields["land"])
     if "_shade" in names:
         fields["_shade"] = cv.hill_shade(fields["_signed"], cell_km)
+    if "_lake_sign" in names:
+        # The lakes traced from their water's level (continent_views.lake_sign).
+        if "lake" in fields:
+            fields["_lake_sign"] = cv.lake_sign(fields["elevation"], fields["lake"],
+                                                fields.get("lake_depth_m"), fields.get("lake_id"))
+        else:
+            fields["_lake_sign"] = np.full(np.shape(fields["elevation"]), -1.0, dtype=np.float32)
     if "_koppen" in names:
         fields["_koppen"] = cv.koppen_classes(fields, cv._season_weights(world_dir))
     if "_natural" in names:
@@ -195,7 +203,7 @@ def _derived(fields: Dict[str, np.ndarray], names: Sequence[str], cell_km: float
 
 #: What each drawn field is drawn from.
 _INPUTS = {"_natural": cv.NATURAL_FIELDS, "_satellite": cv.NATURAL_FIELDS,
-           "_vegetation": cv.VEGETATION_FIELDS}
+           "_vegetation": cv.VEGETATION_FIELDS, "_lake_sign": cv.LAKE_FIELDS}
 #: Measured on the first step's whole frame (``_hazards``).
 _HAZARDS = ("_seismic", "_tsunami")
 
@@ -203,7 +211,7 @@ _HAZARDS = ("_seismic", "_tsunami")
 def _view_names(view: str, season: Optional[str], satellite: bool = False) -> list:
     names = list(cv._field_names(view, season))
     if satellite:
-        names += ["_satellite", "lake", "temp_annual"]
+        names += ["_satellite", "lake", "temp_annual", "_lake_sign"]
     for name in list(names):
         names += list(_INPUTS.get(name, ()))
     if "elevation" not in names:
@@ -280,14 +288,13 @@ def catalogue_target(world_dir: str, rid: str, level: str, rev: Optional[str] = 
         sf = step_for(steps, scale)
         srows, scols = _on_step(finest, sf, rows, cols)
         fields, wr, wc = _read(world_dir, rid, level, plan, sf, srows, scols,
-                               ("elevation", "land", "lake"))
-        _derived(fields, ("_signed", "_shade"), sf.frame.cell_km, world_dir, sf.frame.radius_km)
+                               ("land", *cv.LAKE_FIELDS))
+        _derived(fields, ("_signed", "_shade", "_lake_sign"), sf.frame.cell_km, world_dir,
+                 sf.frame.radius_km)
         signed = cv.sample(fields["_signed"], wr, wc)
-        lake = fields.get("lake")
         return {"elevation": cv.sample(fields["elevation"], wr, wc), "signed": signed,
                 "land": signed > 0, "shade": cv.sample(fields["_shade"], wr, wc),
-                "lake": (cv.sample_classes(np.asarray(lake), wr, wc, scale * sf.units).astype(bool)
-                         if lake is not None else np.zeros(signed.shape, dtype=bool))}
+                "lake": cv.sample(fields["_lake_sign"], wr, wc) > 0.0}
 
     def on_compute(rows, cols, scale):
         crows, ccols = _on_step(finest, first, rows, cols)
