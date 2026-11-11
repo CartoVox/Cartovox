@@ -98,3 +98,42 @@ def test_browser_canvas_and_mask_geometry_match_output_contract():
       assert.equal(scenes.validate({},defaults).canvas,'wide');
     '''
     subprocess.run([node,'-e',script,str(web),json.dumps(map_scene.DEFAULT)],check=True,capture_output=True,text=True)
+
+
+def test_a_local_scene_carries_map_furniture_measured_in_its_own_grid(world, tmp_path):
+    from world import map_furniture as mf
+    furniture = ['compass', 'scale_bar', 'cartouche', 'border']
+    appearance = {'scene': {'space': 'local', 'canvas': 'square', 'columns': 20, 'cell_size': 5, 'unit': 'ft'},
+                  'layer_styles': {'scale_bar': {'design': 'dual'}, 'border': {'design': 'atlas'},
+                                   'cartouche': {'title': 'The Drowned Crypt'}}}
+    plan = rs.plan(world, resolution=1000, layers=['scene', 'scene_grid', *furniture], appearance=appearance)
+    assert plan['coordinates']['space'] == 'local'
+    assert set(plan['furniture_extents']) == {'compass', 'scale_bar', 'cartouche'}
+    cache = {}
+    # The bar measures the scene's 100 ft across 1000 px, in feet and metres,
+    # and says nothing of latitude.
+    words = [op['text'] for op in mf.operations(plan, None, 'scale_bar', cache) if op['kind'] == 'text']
+    assert 'ft' in words and 'm' in words
+    assert not any('Scale true' in word for word in words)
+    bar = [op for op in mf.operations(plan, None, 'scale_bar', {}) if op['kind'] == 'line']
+    assert bar
+    # The atlas border counts cells: a chequered band and no degree figures.
+    border = mf.operations(plan, None, 'border', {})
+    assert not any(op['kind'] == 'text' for op in border)
+    title = [op['text'] for op in mf.operations(plan, None, 'cartouche', {}) if op['kind'] == 'text']
+    assert 'The Drowned Crypt' in title
+    manifest = rs.render(world, str(tmp_path / 'scene'), resolution=512, layers=['scene', *furniture],
+                         appearance=appearance)
+    assert manifest['coordinates']['space'] == 'local'
+    assert (tmp_path / 'scene' / 'furniture.svg').is_file()
+    for layer in manifest['layers']:
+        pixels = np.asarray(Image.open(tmp_path / 'scene' / layer['file']))
+        assert pixels[..., 3].any(), layer['id']
+    assert {layer['id'] for layer in manifest['layers']} == {'scene', *furniture}
+    # Game squares have no second unit: the dual bar draws as a plain one.
+    squares = rs.plan(world, resolution=1000, layers=['scene', 'scale_bar'],
+                      appearance={**appearance, 'scene': {**appearance['scene'], 'unit': 'squares'}})
+    words = [op['text'] for op in mf.operations(squares, None, 'scale_bar', {}) if op['kind'] == 'text']
+    assert 'squares' in words
+    with pytest.raises(ValueError, match='geographic layers'):
+        rs.plan(world, layers=['scene', 'legend'], appearance=appearance)

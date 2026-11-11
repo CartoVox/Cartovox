@@ -207,7 +207,10 @@ LAYER_IDS = tuple(entry["id"] for entry in LAYERS)
 #: What an author scene is allowed to be made of. Everything else needs saved
 #: geography underneath it.
 LOCAL_SCENE_LAYERS = frozenset(
-    {"scene", "scene_grid", "objects", "scene_relief", "lighting", "captions", "paper"})
+    {"scene", "scene_grid", "objects", "scene_relief", "lighting", "captions", "paper",
+     # Map furniture a flat scene can carry: its scale bar reads the scene's
+     # own grid, its border counts cells instead of degrees.
+     "compass", "scale_bar", "cartouche", "border"})
 
 #: Layers whose colour a texture may replace.
 TEXTURE_SLOTS = ("land", "ocean", "biomes")
@@ -841,7 +844,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     if scene_canvas:
         width, height = map_scene.dimensions(appearance['scene'], width)
         if (appearance['scene']['space'] == 'local' or appearance['scene']['canvas'] != 'wide') and set(chosen) - LOCAL_SCENE_LAYERS:
-            raise ValueError('Local scenes support scene paper, grid, objects, height shadows, lighting and captions. Remove geographic layers or apply a world-map recipe.')
+            raise ValueError('Local scenes support scene paper, grid, objects, height shadows, lighting, captions, the compass, scale bar, cartouche and border. Remove geographic layers or apply a world-map recipe.')
     detail = max(min(float(detail or 0.0), 1.0), 0.0)
     resolved_textures = _clean_textures(textures, texture_root, world_dir=world_dir)
 
@@ -1027,8 +1030,8 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     # points -- in this interface language; English when none is named.
     from .ui_text import language as interface_language
     planned["language"] = interface_language(language)
-    planned["furniture_extents"] = (
-        map_furniture.extents(planned, source, chosen) if source is not None else {})
+    # A local scene's furniture is placed with no world underneath it.
+    planned["furniture_extents"] = map_furniture.extents(planned, source, chosen)
     return planned
 
 
@@ -2626,7 +2629,7 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         with open(os.path.join(out_dir, "lighting.svg"), "w", encoding="utf-8") as handle:
             handle.write(map_lighting.svg_document(manifest["appearance"]["lighting"], width, height))
         manifest["lighting_svg"] = "lighting.svg"
-    if source is not None and any(layer in map_furniture.DESIGNS for layer in layer_ids):
+    if any(layer in map_furniture.DESIGNS for layer in layer_ids):
         drawn = map_furniture.svg_document(plan_data, source, layer_ids, cache)
         if drawn is not None:
             with open(os.path.join(out_dir, "furniture.svg"), "w", encoding="utf-8") as handle:

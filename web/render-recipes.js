@@ -253,7 +253,9 @@
                    Blob: BlobType, request, requestConfirmation, settings, history,
                    previewSettings, previewBlob, renderSettings, refreshPlan, redrawPreview,
                    durable = false, sceneOnly = false}) {
-    const localLayer = id => ['scene', 'objects', 'lighting', 'scene_grid', 'captions', 'paper'].includes(id);
+    // What a local scene may hold (world/render_studio.py LOCAL_SCENE_LAYERS).
+    const localLayer = id => ['scene', 'objects', 'lighting', 'scene_grid', 'captions', 'paper',
+      'compass', 'scale_bar', 'cartouche', 'border'].includes(id);
     // "Only layers in use" lists the checked layers alone: a sheet uses a
     // dozen of the thirty, and the rest are a long scroll between them.
     const inUseOnly = () => Boolean(doc.getElementById?.('render-layers-in-use')?.checked);

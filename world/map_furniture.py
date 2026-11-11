@@ -748,17 +748,45 @@ def scale_length(plan: Mapping[str, Any], radius_km: float, unit: str, target_px
     return distance, distance / per_px
 
 
+#: A local scene's second unit on a dual scale bar.
+SCENE_OTHER_UNIT = {"ft": "m", "m": "ft", "mi": "km", "km": "mi"}
+
+
+def scene_scale(plan: Mapping[str, Any]) -> Optional[Tuple[str, float]]:
+    """A local scene's unit and how much of it one sheet pixel spans, or
+    None for a sheet of the world (world/map_scene.py coordinates)."""
+    coordinates = plan.get("coordinates") or {}
+    if coordinates.get("space") != "local":
+        return None
+    width = max(int(plan["resolution"]["width"]), 1)
+    return str(coordinates.get("unit") or "ft"), float(coordinates.get("width") or width) / width
+
+
 def scale_bar(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str, Any]
               ) -> List[Dict[str, Any]]:
-    unit = plan["appearance"]["scale_unit"]
-    radius = float(source.radius_km)
+    scene = scene_scale(plan)
+    if scene:
+        unit = scene[0]
+    else:
+        unit = plan["appearance"]["scale_unit"]
+        radius = float(source.radius_km)
     weight = max(1.5, look.base / 700 * look.scale)
     size = max(9.0, look.base / 100 * look.scale)
     small = size * .78
     face = look.spec.get("font") or "serif"
     ink, paper = look.ink, look.paper
     target = look.base * .16 * look.scale
-    distance, length = scale_length(plan, radius, unit, target)
+
+    def measure(name: str) -> Tuple[float, float]:
+        if not scene:
+            return scale_length(plan, radius, name, target)
+        # A scene's ground is its own grid's (feet, metres, miles or squares).
+        from .scene_height import UNIT_METRES
+        per_px = scene[1] * UNIT_METRES[scene[0]] / UNIT_METRES[name]
+        value = _nice(target * per_px)
+        return value, value / per_px
+
+    distance, length = measure(unit)
     lead = length / 4 + size * 1.5 if look.design == "blocks" else size * 1.5
     look.settle(-lead, -size * 2.2, length * 1.25 + size * 3.5, size * 3.2)
     x, y = look.x, look.y
@@ -775,6 +803,8 @@ def scale_bar(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str,
         ops.append(text(at + clear + size * .35, y + dy, words, size, face, ink, "lm", paper, halo))
 
     design = look.design
+    if scene and design == "dual" and unit not in SCENE_OTHER_UNIT:
+        design = "line"  # game squares have no second unit
     note_y = y + weight * 3 + size * .2
     end = x + length
     if design == "line":
@@ -811,8 +841,8 @@ def scale_bar(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str,
             label(x + length * part / 4, distance * part / 4, lift=6.0)
         unit_word(end, unit)
     else:  # dual: the chosen unit above, another below
-        other = "mi" if unit == "km" else "km"
-        second, second_length = scale_length(plan, radius, other, target)
+        other = SCENE_OTHER_UNIT[unit] if scene else "mi" if unit == "km" else "km"
+        second, second_length = measure(other)
         reach = max(end, x + second_length)
         ops.append(line([(x, y), (reach, y)], ink, weight))
         for part in range(5):
@@ -827,6 +857,9 @@ def scale_bar(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str,
         unit_word(reach, unit, -size * .7)
         unit_word(reach, other, size * .7, second)
         note_y = y + weight * 3 + size * 1.5
+    if scene:
+        # A scene is flat: the bar holds everywhere on it.
+        return ops
     latitude = centre_latitude(plan)
     ops.append(text((x + end) / 2, note_y,
                     look.words(Text("Scale true at {latitude}", latitude=latitude_words(latitude))), small,
@@ -1242,11 +1275,20 @@ def border(look: Look, plan: Mapping[str, Any], cache: Dict[str, Any]) -> List[D
         ops.append(frame(band * .55, weight * .8))
     elif design == "atlas":
         ops += band_paper(band)
-        degrees = window_degrees(plan)
+        scene = scene_scale(plan)
+        if scene:
+            # A scene has no degrees: the band counts its grid's cells, a
+            # block for every few, and carries no figures.
+            cells = float(((plan.get("appearance") or {}).get("scene") or {}).get("columns") or 40)
+            degrees = {"west": 0.0, "east": cells, "south": 0.0, "north": cells * height / max(width, 1)}
+            step = max(1.0, round(cells / 16))
+            label = 0.0
+        else:
+            degrees = window_degrees(plan)
+            step = _degree_step(degrees["east"] - degrees["west"], width, look.unit)
+            label = max(8.0, min(look.u * .9, inset * .55)) if inset > 0 else 0.0
         span_x = degrees["east"] - degrees["west"]
         span_y = degrees["north"] - degrees["south"]
-        step = _degree_step(span_x, width, look.unit)
-        label = max(8.0, min(look.u * .9, inset * .55)) if inset > 0 else 0.0
 
         def x_of(lon: float) -> float:
             return (lon - degrees["west"]) / span_x * width
@@ -1499,6 +1541,11 @@ def operations(plan: Mapping[str, Any], source: Any, layer: str,
     if key in cache:
         return cache[key]
     look = Look(plan, layer)
+    if source is None:
+        # A local scene draws without the world's geography; its cartouche
+        # still takes the world's name from the folder.
+        from types import SimpleNamespace
+        source = SimpleNamespace(summary=None, world_dir=plan.get("world_dir"))
     if layer == "compass":
         ops = compass(look, cache)
     elif layer == "scale_bar":
