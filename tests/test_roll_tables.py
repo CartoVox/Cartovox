@@ -271,3 +271,35 @@ def test_foraging_restocks_a_campaign_tokens_supplies_from_the_ground_it_stands_
     with pytest.raises(ValueError, match='Days of supplies'):
         tables.update(saved, dict(action='save', revision=1, id=table['id'], title='T',
                                   entries=[dict(text='Too much', weight=1, days=31)]))
+
+
+@pytest.mark.parametrize('kind', ['rumours', 'loot', 'travel'])
+def test_world_read_kinds_make_editable_tables_from_the_saved_world(saved, kind):
+    table = generate(saved, kind=kind)['tables'][0]
+    assert table['kind'] == kind and table['title'].endswith(tables.KINDS[kind])
+    assert 2 <= len(table['entries']) <= tables.MAX_ROWS
+    assert all(1 <= row['weight'] <= 100 and row['text'] for row in table['entries'])
+    assert '[[' not in ' '.join(row['text'] for row in table['entries'])
+    assert tables.foundry(table)['results']  # exportable as every table is
+
+
+def test_a_weather_table_tallies_the_seasons_days_where_the_scope_lies(saved, monkeypatch):
+    from world.manuscript import scene_context
+    seen = []
+
+    def weather(world_dir, lat, lon, day, *args, **kwargs):
+        seen.append(day)
+        wet = len(seen) % 4 == 0
+        return {'sky': 'overcast' if wet else 'clear', 'water': 'rain' if wet else 'dry', 'wind': 'a light breeze',
+                'wind_from': 'W', 'temperature_c': 10.0 + len(seen) % 3, 'storms': []}
+    monkeypatch.setattr(scene_context, '_weather', weather)
+    table = generate(saved, kind='weather')['tables'][0]
+    clear, wet = table['entries']
+    assert clear['text'].startswith('Clear, no rain') and clear['weight'] == 3 * wet['weight']
+    whole_year = max(seen) - min(seen)
+    with pytest.raises(ValueError, match='season'):
+        tables.update(saved, dict(action='generate', revision=1, scope='realm:0', kind='loot', season='winter'))
+    seen.clear()
+    tables.update(saved, dict(action='generate', revision=1, scope='realm:0', kind='weather', season='summer'))
+    # A season reads its own quarter of the year.
+    assert len(seen) == 40 and max(seen) - min(seen) < whole_year / 3

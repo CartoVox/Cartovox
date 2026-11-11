@@ -54,9 +54,10 @@
       panel = doc.createElement('details');
       panel.id = 'campaign-roll-tables'; panel.className = 'campaign-disclosure';
       panel.innerHTML = `<summary>Roll tables</summary>
-        <p class="side-note" data-keep-note>Encounters, foraging and hazards for the GM. Story suggestions, not simulated events. Review and edit for your campaign.</p>
+        <p class="side-note" data-keep-note data-i18n="Encounters, foraging, hazards, weather, rumours, loot and travel events for the GM, read from your world. Story suggestions, not simulated events. Review and edit for your campaign.">Encounters, foraging, hazards, weather, rumours, loot and travel events for the GM, read from your world. Story suggestions, not simulated events. Review and edit for your campaign.</p>
         <label>Biome or region <select id="roll-table-scope" aria-label="Roll table biome or region"></select></label>
-        <label>Kind <select id="roll-table-kind" aria-label="Roll table kind"><option value="encounters" data-i18n="Encounters">Encounters</option><option value="foraging" data-i18n="Foraging">Foraging</option><option value="hazards" data-i18n="Hazards">Hazards</option></select></label>
+        <label>Kind <select id="roll-table-kind" aria-label="Roll table kind"><option value="encounters" data-i18n="Encounters">Encounters</option><option value="foraging" data-i18n="Foraging">Foraging</option><option value="hazards" data-i18n="Hazards">Hazards</option><option value="weather" data-i18n="Weather">Weather</option><option value="rumours" data-i18n="Rumours">Rumours</option><option value="loot" data-i18n="Loot">Loot</option><option value="travel" data-i18n="Travel events">Travel events</option></select></label>
+        <label id="roll-table-season-row" hidden><span data-i18n="Season">Season</span> <select id="roll-table-season" aria-label="Season of the weather table" data-i18n-attrs="aria-label"><option value="" data-i18n="The whole year">The whole year</option><option value="spring" data-i18n="Spring">Spring</option><option value="summer" data-i18n="Summer">Summer</option><option value="autumn" data-i18n="Autumn">Autumn</option><option value="winter" data-i18n="Winter">Winter</option></select></label>
         <div class="btn-row"><button type="button" id="roll-table-generate" class="btn btn-ghost btn-sm">Create suggested table</button>
           <button type="button" id="roll-table-reload" class="btn btn-ghost btn-sm">Reload tables</button></div>
         <label>Saved table <select id="roll-table-select" aria-label="Saved roll table"></select></label>
@@ -69,10 +70,12 @@
         if (event.target.closest('#roll-table-editor')) { capture(); message('Draft changed. Save to keep it with the world.'); }
       });
       node('select').addEventListener('change', () => { capture(); selected = node('select').value; renderEditor(); });
+      node('kind').addEventListener('change', () => { node('season-row').hidden = node('kind').value !== 'weather'; });
       panel.addEventListener('click', event => {
         const button = event.target.closest('button');
         if (!button || busy || state.campaignPlayerMode) return;
-        if (button.id === 'roll-table-generate') mutate({action:'generate', scope:node('scope').value, kind:node('kind').value});
+        if (button.id === 'roll-table-generate') mutate({action:'generate', scope:node('scope').value, kind:node('kind').value,
+          ...(node('kind').value === 'weather' && node('season').value ? {season:node('season').value} : {})});
         else if (button.id === 'roll-table-reload') load();
         else if (button.id === 'roll-table-save') save();
         else if (button.id === 'roll-table-roll') roll();

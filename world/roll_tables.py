@@ -11,7 +11,7 @@ import threading
 
 from .biomes import BIOMES
 from .manifest import atomic_write_json, read_json
-from .roll_table_templates import KINDS, prompts
+from .roll_table_templates import KINDS, SEASONS, WORLD_KINDS, prompts, world_prompts
 
 FILE = 'roll_tables.json'
 MAX_BYTES = 8 * 1024 * 1024
@@ -115,8 +115,13 @@ def read(world_dir):
     return value
 
 
-def catalog(world_dir):
-    """Area-weighted context from the saved grid, including date-line regions."""
+def catalog(world_dir, masks=False):
+    """Area-weighted context from the saved grid, including date-line regions.
+
+    With ``masks`` each scope also carries its cells (``_mask``) and the
+    realms they hold (``_realms``), with the grid's latitudes, longitudes and
+    cell areas (``_grid``), for the kinds that read the world under it.
+    """
     import numpy as np
     from .gazetteer import build_gazetteer_index
     from .regional_projects import load_regional_projects
@@ -151,6 +156,10 @@ def catalog(world_dir):
             if mask[rr, cc]:
                 local.append(row['name'])
         result.append({'id': key, 'name': str(name), 'biomes': types, 'places': local[:8], 'cells': int(valid.sum())})
+        if masks:
+            held = np.unique(realm[mask & (realm >= 0)]) if realm is not None else []
+            result[-1].update(_mask=mask, _grid=(lats, lons, area),
+                              _realms={int(n): names.get('realms:C' + str(int(n) + 1), 'Realm ' + str(int(n) + 1)) for n in held})
 
     for i, (identifier, name, _) in enumerate(BIOMES):
         if (biome == i).any():
@@ -196,12 +205,20 @@ def update(world_dir, command):
                 raise ValueError('A world supports up to 100 roll tables')
             kind = command.get('kind')
             if kind not in KINDS:
-                raise ValueError('Choose encounters, foraging or hazards')
-            selected = next((row for row in catalog(world_dir) if row['id'] == command.get('scope')), None)
+                raise ValueError('Choose encounters, foraging, hazards, weather, rumours, loot or travel events')
+            season = command.get('season') or None
+            if season is not None and (kind != 'weather' or season not in SEASONS):
+                raise ValueError('A season is chosen for a weather table: spring, summer, autumn or winter')
+            selected = next((row for row in catalog(world_dir, masks=kind in WORLD_KINDS)
+                             if row['id'] == command.get('scope')), None)
             if not selected:
                 raise ValueError('That scope has no saved grid cells; reload and choose an available biome or region')
-            table = {'id': secrets.token_hex(8), 'kind': kind, 'title': selected['name'] + ' — ' + KINDS[kind],
-                     'scope': selected, 'notes': '', 'entries': prompts(kind, selected),
+            mask, grid, realms = selected.pop('_mask', None), selected.pop('_grid', None), selected.pop('_realms', None)
+            rows = world_prompts(world_dir, kind, selected, mask, *grid, season=season, realms=realms) \
+                if kind in WORLD_KINDS else prompts(kind, selected)
+            title = selected['name'] + ' — ' + KINDS[kind] + (f' ({season})' if season else '')
+            table = {'id': secrets.token_hex(8), 'kind': kind, 'title': title,
+                     'scope': selected, 'notes': '', 'entries': entries(rows),
                      'source_revision': (read_json(str(Path(world_dir) / 'world.json'), {}) or {}).get('active_revision')}
             value['tables'].append(table)
         elif action in ('save', 'delete'):
