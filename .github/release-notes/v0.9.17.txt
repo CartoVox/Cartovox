@@ -2756,8 +2756,6 @@ This note grows as the work lands.
   a strait, or reshaping ice-worn ground near a fjord still rebuilds the
   whole world, and an edit on the World map near a small region rebuilds
   that whole region.
-- A province whose seat town moves in a local rebuild is divided again,
-  with every county and barony under it.
 - A landmass that circles the world moves only north, south, east or west,
   and cannot be turned.
 - Extra moons' tides are counted as if they all came into step at springs;

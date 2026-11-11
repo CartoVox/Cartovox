@@ -546,12 +546,26 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
     return _geometry(size, (h, w), rows, borders(raster, rows), held), raster
 
 
-def saved_seats(geometry: Optional[Mapping[str, Any]]) -> Dict[str, List[str]]:
-    """Each divided realm's seats in a saved division, in its order."""
+def saved_seats(geometry: Optional[Mapping[str, Any]],
+                renamed: Optional[Mapping[str, str]] = None) -> Dict[str, List[str]]:
+    """Each divided realm's seats in a saved division, in its order.
+
+    ``renamed`` (previous town id -> its id now, a rebuild's continuity
+    pairs) follows a seat the rebuild moved or renumbered to the town it is
+    now, and its realm with it; a seat the rebuild did not find is left out
+    rather than read as whichever town now has its old number. A realm is
+    keyed by its first capital (C1); one the pairs do not name keeps its
+    key."""
+    def now(ident: str) -> Optional[str]:
+        return ident if renamed is None else renamed.get(ident)
+
     out: Dict[str, List[str]] = {}
     for row in (geometry or {}).get("provinces") or []:
         if row.get("realm_key") and row.get("seat_id") and not row.get("imported_name"):
-            out.setdefault(str(row["realm_key"]), []).append(str(row["seat_id"]))
+            realm = now(str(row["realm_key"])) or str(row["realm_key"])
+            seat = now(str(row["seat_id"]))
+            if realm and seat:
+                out.setdefault(realm, []).append(seat)
     return out
 
 

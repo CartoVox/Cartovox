@@ -3227,9 +3227,13 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     from .names import installed_specs
     author_lore = get_lore_overrides(out_dir)
     # A local rebuild seats each realm among the towns it was seated among
-    # while they stand on its ground, so its borders hold away from the edit.
+    # while they stand on its ground, so its borders hold away from the edit;
+    # a seat the rebuild moved or renumbered is followed to the town it is
+    # now, as the author's names and arms for it are.
     saved_division = (provinces.read(out_dir) if getattr(ctx, "held_peoples", None) is not None
                       else None)
+    seat_now = ({old: new for new, old in (follow_pairs.get("cities") or {}).items()}
+                if follow_pairs is not None else None)
     province_geometry, province_raster = provinces.divide(
         getattr(settle, "realm", None) if getattr(settle, "realm", None) is not None
         else np.full(land.shape, -1, np.int16),
@@ -3237,7 +3241,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         seed=int(cfg.seed), size=provinces.clean_overrides(author_lore.get("provinces"))["size"],
         names=named, specs=installed_specs(),
         imported=imported_structure.provinces(out_dir),
-        seats_of=provinces.saved_seats(saved_division))
+        seats_of=provinces.saved_seats(saved_division, seat_now))
     lore_data["provinces"] = json.loads(json.dumps(province_geometry["provinces"]))
     from .regiments import stations as regiment_stations
     from .population import simulation_reference
@@ -3526,6 +3530,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     from . import divisions
     political_settings = author_lore.get("provinces") or {}
     if divisions.deepest(political_settings) > 1 and province_geometry["provinces"]:
+        saved_divisions = divisions.read(out_dir) if continuing else None
         division_geometry, division_rasters = divisions.divide(
             province_raster, province_geometry["provinces"], elev, hyd.drainage_km2, stats,
             radius_km=float(cfg.radius_km), seed=int(cfg.seed),
@@ -3535,7 +3540,12 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             realm_depths=divisions.realm_depths_of(political_settings),
             # Manors that still seat their divisions keep their names, as
             # towns keep theirs (world/divisions.divide).
-            saved=divisions.read(out_dir) if continuing else None)
+            saved=saved_divisions,
+            # A local rebuild offers each province and division the seats
+            # its parts had, a moved seat followed to its town, so a
+            # province whose seat moved keeps its counties and baronies.
+            seats_of=(divisions.saved_seats(saved_divisions, seat_now)
+                      if saved_division is not None else None))
         divisions.write(out_dir, division_geometry, division_rasters)
     else:
         divisions.remove(out_dir)

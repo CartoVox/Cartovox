@@ -537,3 +537,74 @@ def test_a_manor_that_still_seats_its_division_keeps_its_name():
                if row["seat_id"] not in moved)
     assert len({again[row["id"]]["seat"] for row in manors}) == len(
         {row["seat_id"] for row in manors})
+
+
+def test_saved_seats_follow_a_renumbered_town_and_leave_out_one_not_found():
+    geometry = {"levels": [{"level": 2, "divisions": [
+        {"id": "d2_t8", "parent_id": "province_t8", "seat_id": "t8"},
+        {"id": "d2_x50_109", "parent_id": "province_t8", "seat_id": "x50_109", "manor": True},
+        {"id": "d2_t3", "parent_id": "province_t8", "seat_id": "t3"}]},
+        {"level": 3, "divisions": [
+            {"id": "d3_t8", "parent_id": "d2_t8", "seat_id": "t8"},
+            {"id": "d3_x51_100", "parent_id": "d2_x50_109", "seat_id": "x51_100"}]}]}
+    renamed = {"t8": "t14", "t1": "t1"}
+    assert divisions.saved_seats(geometry, renamed) == {
+        "province_t14": ["t14", "x50_109"], "d2_t14": ["t14"], "d2_x50_109": ["x51_100"]}
+    assert divisions.saved_seats(geometry)["province_t8"] == ["t8", "x50_109", "t3"]
+    assert provinces.saved_seats({"provinces": [
+        {"realm_key": "C1", "seat_id": "C1"}, {"realm_key": "C1", "seat_id": "t8"},
+        {"realm_key": "C1", "seat_id": "t3"}]}, {"C1": "C1", "t8": "t14"}) == {"C1": ["C1", "t14"]}
+
+
+def test_a_provinces_counties_follow_its_seat_when_a_rebuild_moves_it():
+    """A local rebuild moves a province's seat a cell and renumbers it (t8
+    becomes t14). Followed through the rebuild's pairs, the province keeps
+    its seat and every division keeps its seat while it stands on its
+    parent's ground; divided afresh, divisions far from the move were
+    seated again too."""
+    import copy
+
+    def divide(summary, renamed=None, before=None):
+        realm, elevation, _summary, lore = world()
+        seats = provinces.saved_seats(before[0], renamed) if before else None
+        geometry, raster = provinces.divide(realm, elevation, None, summary, lore, radius_km=6100.0,
+                                            seed=7, size="more", seats_of=seats)
+        deeper, rasters = divisions.divide(
+            raster, geometry["provinces"], elevation, None, summary, radius_km=6100.0, seed=7,
+            depth=3, saved=before[2] if before else None,
+            seats_of=divisions.saved_seats(before[2], renamed) if before else None)
+        return geometry, raster, deeper, rasters
+
+    _realm, _elevation, summary, _lore = world()
+    before = divide(summary)
+    moved = copy.deepcopy(summary)
+    town = moved["towns"].pop(7)                    # t8, a province's seat
+    town.update(row=town["row"] + 1, col=town["col"] + 1, lat=lat(town["row"] + 1), lon=lon(town["col"] + 1))
+    moved["towns"].append(town)
+    old_ids = [f"t{i}" for i in range(1, 15) if i != 8] + ["t8"]
+    renamed = {"C1": "C1", "s1": "s1", **{old: f"t{new}" for new, old in enumerate(old_ids, 1)}}
+    moved["names"] = {**moved["names"], "cities": {
+        "C1": "Aldhaven", "s1": "Seamark",
+        **{renamed[old]: summary["names"]["cities"][old] for old in old_ids}}}
+    assert "province_t8" in {row["id"] for row in before[0]["provinces"]}
+    followed = divide(moved, renamed, before)
+    afresh = divide(moved)
+    assert "province_t14" in {row["id"] for row in followed[0]["provinces"]}
+
+    def seats(result):
+        return {row["seat"] for row in divisions.rows_of(result[2])}
+
+    kept, fresh = seats(before) & seats(followed), seats(before) & seats(afresh)
+    assert len(kept) > len(fresh)
+    # Every seat lost was a manor under the moved province, whose flood from
+    # its moved seat gave some of its edge to a neighbour.
+    rows = {row["id"]: row for row in divisions.rows_of(before[2])}
+    for row in rows.values():
+        if row["seat"] in kept:
+            continue
+        assert row.get("manor"), row["id"]
+        county = row if row["level"] == 2 else rows[row["parent_id"]]
+        assert county["parent_id"] == "province_t8", row["id"]
+    # The moved seat's own county and barony carry its new number.
+    ids = {row["id"] for row in divisions.rows_of(followed[2])}
+    assert {"d2_t14", "d3_t14"} <= ids

@@ -46,6 +46,7 @@ import heapq
 import json
 import math
 import os
+import re
 import zlib
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -417,7 +418,8 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
            names: Optional[Mapping[str, Any]] = None,
            specs: Optional[Mapping[str, Mapping[str, Any]]] = None,
            realm_depths: Optional[Mapping[str, int]] = None,
-           saved: Optional[Mapping[str, Any]] = None
+           saved: Optional[Mapping[str, Any]] = None,
+           seats_of: Optional[Mapping[str, Sequence[str]]] = None
            ) -> Tuple[Dict[str, Any], Dict[str, np.ndarray]]:
     """Divide every province ``depth - 1`` levels further; returns (geometry, rasters).
 
@@ -436,6 +438,12 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
     became Knarreford, the name of a town placed again near the edit). The
     name is drawn from the seat alone, so a seat that stands is the test; a
     held name a town now bears is drawn again.
+
+    ``seats_of`` (parent id -> its parts' seats, :func:`saved_seats`, a
+    local rebuild's saved divisions followed through the towns it moved or
+    renumbered) offers each province or division the seats its parts had
+    first, so a province whose seat moved keeps its counties and baronies
+    where their seats still stand on its ground.
     """
     province_raster = np.asarray(province_raster)
     h, w = province_raster.shape
@@ -528,6 +536,21 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
                     cands.insert(0, {"id": seat_id, "tier": 2, "name": parent.get("seat") or "",
                                      "row": parent["seat_cell"]["row"], "col": parent["seat_cell"]["col"],
                                      "wr": wr, "wc": wc, "manor": True})
+            kept_seats = list((seats_of or {}).get(str(parent["id"])) or ())
+            if kept_seats:
+                # A rebuild offers a division the seats its parts had first,
+                # in their order, so its borders hold where the edit did not
+                # reach; a manor that seated one is offered at its cell.
+                for ident in kept_seats:
+                    cell = _manor_cell(ident)
+                    if cell is None or ident in held or ident == seat_id:
+                        continue
+                    wr, wc = local({"row": cell[0], "col": cell[1]})
+                    if 0 <= wr < sub.shape[0] and wc < width and sub[wr, wc]:
+                        cands.append({"id": ident, "tier": 2, "name": "", "row": cell[0],
+                                      "col": cell[1], "wr": wr, "wc": wc, "manor": True})
+                order = {ident: index for index, ident in enumerate(kept_seats)}
+                cands = cands[:1] + sorted(cands[1:], key=lambda row: order.get(row["id"], len(order)))
             area = float((sub.sum(axis=1) * cell_km2[r0:r1]).sum())
             seats = _seats(sub, elev, lat, cands, want, radius_km=radius_km, grid_w=w, grid_h=h)
             for seat in seats:
@@ -588,6 +611,41 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
             break
         parents, parent_raster = rows, raster
     return geometry, rasters
+
+
+def _manor_cell(ident: str) -> Optional[Tuple[int, int]]:
+    """A manor seat's cell from its id (``x40_512``: row 40, column 512)."""
+    match = re.fullmatch(r"x(\d+)_(\d+)", str(ident))
+    return (int(match.group(1)), int(match.group(2))) if match else None
+
+
+def saved_seats(geometry: Optional[Mapping[str, Any]],
+                renamed: Optional[Mapping[str, str]] = None) -> Dict[str, List[str]]:
+    """Each divided province's or division's parts' seats in saved
+    divisions, by the parent's id, in their order.
+
+    ``renamed`` (previous town id -> its id now, a rebuild's continuity
+    pairs) follows a town seat, and a parent named for one (``province_t4``,
+    ``d2_t4``), to the town it is now; a town seat the rebuild did not find
+    is left out. A manor's seat is its cell and keeps its id."""
+    def now(ident: str) -> Optional[str]:
+        if renamed is None or _manor_cell(ident) is not None:
+            return ident
+        return renamed.get(ident)
+
+    def parent_now(ident: str) -> Optional[str]:
+        match = re.fullmatch(r"(province_|d\d+_)(.+)", ident)
+        if not match:
+            return ident
+        seat = now(match.group(2))
+        return match.group(1) + seat if seat else None
+
+    out: Dict[str, List[str]] = {}
+    for row in rows_of(geometry):
+        parent, seat = parent_now(str(row.get("parent_id") or "")), now(str(row.get("seat_id") or ""))
+        if parent and seat:
+            out.setdefault(parent, []).append(seat)
+    return out
 
 
 def rows_of(geometry: Optional[Mapping[str, Any]]) -> List[Dict[str, Any]]:
