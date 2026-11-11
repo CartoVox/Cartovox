@@ -1414,6 +1414,29 @@ This note grows as the work lands.
   fog reveals, without hazards. It downloads as a PDF, SVG or PNG sheet, a
   Markdown key, JSON, or a Foundry VTT scene with the sheet as its
   background, every point a map note and every link a labelled drawing.
+- The illustrated hex map, its poster and the Universal VTT, Foundry and
+  Atlas VTT bundles are now laid in the hexcrawl's own grid: pointy-top
+  hexes, flat-top hexes or squares, numbered column then row or by column
+  letter and row. Foundry scenes get the matching native grid, and the
+  setup's grid and numbering choices apply to every download, not only the
+  sheet.
+- The hex key booklet now comes as a printable PDF as well as Markdown: the
+  sheet download carries the GM's and the players' booklets as PDFs, and the
+  hex key section can print either one on its own.
+- City plans and atlas plates can be printed as posters: the Atlas tab's
+  viewer offers a Poster PDF of the sheet on A4 or Letter pages, 2 × 2 up to
+  4 × 4, with the same overlapping pages, trim marks and index page as the
+  large-map poster.
+- A battle map laid out from the linked place reads the finer ground of any
+  region map built in the world that covers the place, the finest one first,
+  not only a region world's home region.
+- A session sheet for the game master: Print the session sheet, under At the
+  table, makes one printable page with the campaign's date and the weather
+  where the party stands, the next days' outlook, each token's supplies (the
+  low ones marked), the board's open clocks, the session's strong start and
+  the secrets not yet found with boxes to tick, and three rumours and three
+  encounters rolled from the tables made for where the party stands. Each
+  print rolls them afresh.
 
 ## The living world
 
