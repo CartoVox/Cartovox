@@ -101,6 +101,14 @@ MAX_PLACES = 2000
 #: bound above that spread, keep all but those few.
 HOLD_MARGIN = 0.10
 HOLD_HEIGHT_M = 100.0
+#: An edit's reach, as the World map's local rebuild keeps its towns
+#: (world/local_peoples.py): when the only change since the last settling is
+#: height edits with a place of their own (a stroke's path, a brush's centre
+#: and radius), a place farther than this past every changed edit's radius
+#: stands where it stood whatever its ground now scores. The region's finer
+#: steps are eroded and routed again whole after an edit, and a fine river
+#: that moved 20 km from a stroke used to rename the village it ran past.
+REACH_MARGIN_KM = 5.0
 #: Earlier records kept by their inputs, so an undo settles the region as
 #: it was.
 HISTORY_DIR = "peoples-history"
@@ -848,13 +856,152 @@ def place_settlements(ground: Ground, suit: Mapping[str, np.ndarray], seed: int,
     return {"places": places, "spacing": spacing, "good": good, "relative": relative}
 
 
+def _world_edits(world_dir: str) -> Dict[str, Any]:
+    """What the world was last rebuilt with, for telling which edits changed
+    since a settling (:func:`edit_reach`): each height edit by its id, the
+    rest of the edits and the settings as digests."""
+    from .manifest import read_json
+    overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    nudges = {}
+    for number, op in enumerate(overrides.get("elevation_nudges") or []):
+        if isinstance(op, Mapping):
+            nudges[str(op.get("id") or f"#{number}")] = _key(op)
+    # Story pins settle nothing on a region map.
+    rest = {k: v for k, v in overrides.items() if k not in ("elevation_nudges", "custom_pois")}
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    settings = {k: v for k, v in config.items() if k != "made_with"
+                and not (isinstance(v, str) and os.path.isabs(v))}
+    return {"nudges": nudges, "rest": _key(rest), "settings": _key(settings)}
+
+
+def _edit_discs(op: Mapping[str, Any], coarse_km: float = 0.0
+                ) -> Optional[List[Tuple[float, float, float]]]:
+    """Discs (lat, lon, radius km) an edit's height change lies within, or
+    None when it has no place of its own. A stroke's path is filled in
+    between its points; a filled shape is held to a disc round its points.
+    An edit painted on the World map moves whole world cells, which a region
+    reads smoothly across: its discs grow by ``coarse_km``, one world cell. A
+    stroke painted on a finer map (a ``fold``) keeps its shape there."""
+    try:
+        brush = float(op["radius_km"])
+        if not op.get("path"):
+            # A brush: its long axis when it is drawn out.
+            brush *= max(1.0, float(op.get("aspect") or 1.0))
+        radius = brush + (0.0 if str(op.get("mode") or "") == "fold" else float(coarse_km))
+        if op.get("path"):
+            path = [(float(p["lat"]), float(p["lon"])) for p in op.get("path") or []]
+            if not path:
+                return None
+            if str(op.get("fill") or "line") == "polygon":
+                lat0 = sum(p[0] for p in path) / len(path)
+                lon0 = path[0][1] + sum(((p[1] - path[0][1] + 180.0) % 360.0) - 180.0
+                                        for p in path) / len(path)
+                span = max(_km((lat0, lon0), p) for p in path)
+                return [(lat0, lon0, span + radius)]
+            discs = [(path[0][0], path[0][1], radius)]
+            for (lat_a, lon_a), (lat_b, lon_b) in zip(path, path[1:]):
+                steps = min(200, max(1, int(math.ceil(_km((lat_a, lon_a), (lat_b, lon_b))
+                                                      / max(radius * 0.5, 0.5)))))
+                dlon = ((lon_b - lon_a + 180.0) % 360.0) - 180.0
+                for k in range(1, steps + 1):
+                    t = k / steps
+                    discs.append((lat_a + t * (lat_b - lat_a), lon_a + t * dlon, radius))
+            return discs
+        return [(float(op["lat"]), float(op["lon"]), radius)]
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _km(a: Tuple[float, float], b: Tuple[float, float], radius_km: float = 6371.0) -> float:
+    lat_a, lon_a, lat_b, lon_b = (math.radians(v) for v in (*a, *b))
+    h = (math.sin((lat_b - lat_a) / 2) ** 2
+         + math.cos(lat_a) * math.cos(lat_b) * math.sin((lon_b - lon_a) / 2) ** 2)
+    return 2.0 * radius_km * math.asin(min(1.0, math.sqrt(h)))
+
+
+def edit_reach(world_dir: str, previous: Optional[Mapping[str, Any]], radius_km: float,
+               coarse_km: float = 0.0
+               ) -> Optional[Callable[[np.ndarray, np.ndarray], np.ndarray]]:
+    """Which places an edit since the last settling reaches, as a test of
+    latitudes and longitudes; None when that cannot be told.
+
+    It can be told when the settings and every edit but the height edits are
+    as they were, at least one height edit was added or changed, none taken
+    back, and each has a place of its own (:func:`_edit_discs`; ``coarse_km``
+    is one world cell). A place reached lies within :data:`REACH_MARGIN_KM`
+    past one's radius.
+    """
+    seen = (previous or {}).get("world_edits") if isinstance(previous, Mapping) else None
+    if not isinstance(seen, Mapping):
+        return None
+    now = _world_edits(world_dir)
+    if seen.get("rest") != now["rest"] or seen.get("settings") != now["settings"]:
+        return None
+    before, after = dict(seen.get("nudges") or {}), now["nudges"]
+    changed = {k for k in set(before) | set(after) if before.get(k) != after.get(k)}
+    if not changed:
+        return None
+    from .manifest import read_json
+    ops = {str(op.get("id") or f"#{n}"): op for n, op in enumerate(
+        (read_json(os.path.join(world_dir, "overrides.json"), {}) or {}).get("elevation_nudges")
+        or []) if isinstance(op, Mapping)}
+    discs: List[Tuple[float, float, float]] = []
+    for k in changed:
+        # An edit taken back is not here to say where it was (taken back
+        # whole, the region is settled as it was: ``_remember``).
+        found = _edit_discs(ops[k], coarse_km) if k in ops else None
+        if found is None:
+            return None
+        discs.extend(found)
+
+    def reached(lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
+        lat = np.radians(np.asarray(lat, dtype=np.float64))
+        lon = np.radians(np.asarray(lon, dtype=np.float64))
+        out = np.zeros(lat.shape, dtype=bool)
+        for d_lat, d_lon, d_radius in discs:
+            a, b = math.radians(d_lat), math.radians(d_lon)
+            h = (np.sin((lat - a) / 2) ** 2
+                 + np.cos(lat) * math.cos(a) * np.sin((lon - b) / 2) ** 2)
+            km = 2.0 * float(radius_km) * np.arcsin(np.minimum(1.0, np.sqrt(h)))
+            out |= km <= d_radius + REACH_MARGIN_KM
+        return out
+
+    return reached
+
+
+#: How many working cells a place out of an edit's reach may step to dry
+#: ground when its own cell went under a lake or the sea.
+DRY_STEP_CELLS = 3
+
+
+def _dry_beside(usable: np.ndarray, r: int, c: int, taken: set) -> Optional[Tuple[int, int]]:
+    """The nearest usable cell within :data:`DRY_STEP_CELLS` of (r, c) no
+    place holds, nearest first and then by row and column; None if none."""
+    h, w = usable.shape
+    best = None
+    for dr in range(-DRY_STEP_CELLS, DRY_STEP_CELLS + 1):
+        for dc in range(-DRY_STEP_CELLS, DRY_STEP_CELLS + 1):
+            rr, cc = r + dr, c + dc
+            if not (0 <= rr < h and 0 <= cc < w) or not usable[rr, cc] or (rr, cc) in taken:
+                continue
+            key = (dr * dr + dc * dc, rr, cc)
+            if best is None or key < best:
+                best = key
+    return None if best is None else (best[1], best[2])
+
+
 def hold_places(previous: Optional[Mapping[str, Any]], ground: Ground,
-                suit: Mapping[str, np.ndarray]) -> List[Dict[str, Any]]:
+                suit: Mapping[str, np.ndarray],
+                reach: Optional[Callable[[np.ndarray, np.ndarray], np.ndarray]] = None
+                ) -> List[Dict[str, Any]]:
     """The places of the last settling that stand where they stood: on the
     same working ground, still dry and inside the region and above their
     tier's floor, their suitability fallen by less than :data:`HOLD_MARGIN`
     and their height within :data:`HOLD_HEIGHT_M` of what they were settled
-    on. Each keeps its id, its name and how it was named."""
+    on. ``reach`` (:func:`edit_reach`) says which places the edits since
+    reach; one it does not reach stands on any dry ground inside the region,
+    stepping up to :data:`DRY_STEP_CELLS` to it when a lake or the sea took its cell.
+    Each keeps its id, its name and how it was named."""
     if not isinstance(previous, Mapping) or previous.get("algorithm") != PEOPLES_ALGORITHM:
         return []
     work = previous.get("work") or {}
@@ -869,23 +1016,42 @@ def hold_places(previous: Optional[Mapping[str, Any]], ground: Ground,
         relative = np.clip(s / max(good, 1e-6), 0.0, 1.0)
     except (KeyError, TypeError, ValueError):
         relative = None
+    rows = list(previous.get("places") or [])
+    reached = np.ones(len(rows), dtype=bool)
+    if reach is not None and rows:
+        try:
+            reached = reach(np.array([float(row["lat"]) for row in rows]),
+                            np.array([float(row["lon"]) for row in rows]))
+        except (KeyError, TypeError, ValueError):
+            reached = np.ones(len(rows), dtype=bool)
     out = []
-    for row in previous.get("places") or []:
+    # Where the last settling's places stood: a place stepping to dry ground
+    # never steps onto another's cell.
+    taken = {tuple(row["work_cell"]) for row in rows if isinstance(row.get("work_cell"), list)}
+    for row, in_reach in zip(rows, reached.tolist()):
         try:
             r, c = (int(v) for v in row["work_cell"])
             was = float(row["suitability"])
             height = float(row["height_m"])
         except (KeyError, TypeError, ValueError):
             continue
-        if not (0 <= r < ground.h and 0 <= c < ground.w and usable[r, c]):
+        if not (0 <= r < ground.h and 0 <= c < ground.w):
             continue
+        if not usable[r, c]:
+            # Out of reach, a place whose cell a moved lake or shore took
+            # steps onto the nearest dry ground beside it.
+            near = None if in_reach else _dry_beside(usable, r, c, taken)
+            if near is None:
+                continue
+            r, c = near
         # A crowned capital was settled as a town and is ranked up again.
         tier = "town" if row.get("from_world") or row.get("crowned") else str(row.get("class"))
-        if tier in TIER_FLOOR and relative is not None and relative[r, c] < TIER_FLOOR[tier]:
+        if in_reach and tier in TIER_FLOOR and relative is not None \
+                and relative[r, c] < TIER_FLOOR[tier]:
             continue
-        if was - float(s[r, c]) > HOLD_MARGIN * max(was, 0.05) + 0.0015:
+        if in_reach and was - float(s[r, c]) > HOLD_MARGIN * max(was, 0.05) + 0.0015:
             continue
-        if abs(float(ground.elevation[r, c]) - height) > HOLD_HEIGHT_M:
+        if in_reach and abs(float(ground.elevation[r, c]) - height) > HOLD_HEIGHT_M:
             continue
         from_world = bool(row.get("from_world"))
         place = {"id": str(row["id"]), "cell": (r, c), "from_world": from_world,
@@ -897,6 +1063,7 @@ def hold_places(previous: Optional[Mapping[str, Any]], ground: Ground,
             place["world_name"] = str(row["name"])
             place["drawn"] = bool(row.get("drawn"))
             place["moved_km"] = row.get("moved_km", 0.0)
+        taken.add((r, c))
         out.append(place)
     return out
 
@@ -1994,7 +2161,9 @@ def build(world_dir: str, rid: str, level: str, *,
     polity = _polity_choice(world_dir)
     # Create's None/wild: a wild land, whatever its planet holds here.
     wild = polity == WILD and wanted(world_dir, rid)
-    held = hold_places(previous, ground, suit)
+    held = hold_places(previous, ground, suit,
+                       edit_reach(world_dir, previous, ground.finest.frame.radius_km,
+                                  ground.world_cell_km))
     if wild:
         held = [p for p in held if p["tier"] == "hamlet"]
     held_ids = {p["id"] for p in held}
@@ -2231,6 +2400,8 @@ def build(world_dir: str, rid: str, level: str, *,
                    "held": len(held)},
         "places": out_places, "roads": network["roads"], "crossings": network["crossings"],
         "harbours": network["harbours"], "divisions": divisions, "measured": measured,
+        # The world's edits it was settled against (:func:`edit_reach`).
+        "world_edits": _world_edits(world_dir),
         "timings": timings,
     }
     if wild:

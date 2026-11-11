@@ -374,3 +374,36 @@ def test_a_wild_region_is_wild_land_though_a_realm_of_its_planet_covers_it(  # n
     assert "wild" not in again and again["realms"] and again["divisions"]
     assert again["measured"]["places_by_class"].get("town", 0) >= 10
     assert any(p["from_world"] for p in again["places"])
+
+
+def test_an_edits_reach_is_told_only_when_its_height_edits_alone_changed(tmp_path):
+    """region_peoples.edit_reach: a stroke reaches its brush and a margin; a
+    brush painted on the World map one world cell more; anything else that
+    changed since the settling means the reach cannot be told."""
+    world = tmp_path
+    (world / "world_config.json").write_text(json.dumps({"seed": 3}))
+    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": []}))
+    previous = {"world_edits": rp._world_edits(str(world))}
+    stroke = {"id": "edit_region_a", "mode": "fold", "radius_km": 4.0,
+              "path": [{"lat": 0.0, "lon": 0.0}, {"lat": 0.0, "lon": 0.5}]}
+    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": [stroke]}))
+    reach = rp.edit_reach(str(world), previous, 6371.0, coarse_km=50.0)
+    km = 6371.0 * np.pi / 180.0
+    lat = np.array([0.0, 4.0 / km + 0.01, 0.0, 20.0 / km])
+    lon = np.array([0.25, 0.25, 0.5 + 8.0 / km, 0.25])
+    assert reach(lat, lon).tolist() == [True, True, True, False]
+    brush = {"id": "edit_world_b", "mode": "delta", "lat": 0.0, "lon": 0.0, "radius_km": 10.0}
+    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": [brush]}))
+    reach = rp.edit_reach(str(world), previous, 6371.0, coarse_km=50.0)
+    assert reach(np.array([0.0, 0.0]), np.array([60.0 / km, 70.0 / km])).tolist() == [True, False]
+    # Another kind of edit, an edit taken back, a setting: not told.
+    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": [brush],
+                                                      "feature_removals": [{"id": "x"}]}))
+    assert rp.edit_reach(str(world), previous, 6371.0) is None
+    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": [stroke, brush]}))
+    taken_back = {"world_edits": rp._world_edits(str(world))}
+    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": [brush]}))
+    assert rp.edit_reach(str(world), taken_back, 6371.0) is None
+    (world / "world_config.json").write_text(json.dumps({"seed": 4}))
+    assert rp.edit_reach(str(world), previous, 6371.0) is None
+    assert rp.edit_reach(str(world), {}, 6371.0) is None
