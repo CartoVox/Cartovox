@@ -11,6 +11,8 @@
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     const Ledger = typeof module !== 'undefined' && module.exports
       ? require('./brief-ledger.js') : globalThis.AtlasBriefLedger;
+    const Formatting = typeof module !== 'undefined' && module.exports
+      ? require('./formatting.js') : globalThis.AtlasFormatting;
 
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -463,8 +465,16 @@
               + 'Naming Studio.',
           });
         }
+        // The version open now, said as a day rather than its revision id;
+        // the id stays on the eyebrow for whatever needs to wait on it.
+        const activeRevision = (manifest.revisions || [])
+          .find(revision => revision.id === world.active_revision);
+        const savedOn = Formatting?.dateText?.(activeRevision?.created_at,
+          { day: 'numeric', month: 'short' }) || '';
+        const versionLabel = !world.active_revision ? t('Active world')
+          : savedOn ? t('Current version, saved {date}', { date: savedOn }) : t('Current version');
         panel.innerHTML = `
-          <span class="eyebrow">${world.active_revision ? `Active ${escapeHtml(world.active_revision)}` : 'Active world'}</span>
+          <span class="eyebrow" data-active-revision="${escapeHtml(world.active_revision || '')}">${escapeHtml(versionLabel)}</span>
           <div class="dashboard-title-row">
             <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
             ${state.activeWorldId ? `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="rename-world" data-world-id="${escapeHtml(state.activeWorldId)}">${escapeHtml(t('Rename'))}</button>` : ''}

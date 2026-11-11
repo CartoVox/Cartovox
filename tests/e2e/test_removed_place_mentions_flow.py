@@ -98,7 +98,7 @@ def test_accepted_natural_region_report_journey(atlas_page, tmp_path, monkeypatc
     page.locator('#archive-grid .card-media-open[data-world-id="world_professionalization"]').click()
     page.locator('#tab-studio.active').wait_for(state='visible')
     revision = load_manifest(str(root))['active_revision']
-    page.locator('#world-dashboard .eyebrow').filter(has_text=f'Active {revision}').wait_for(state='attached')
+    page.locator(f'#world-dashboard .eyebrow[data-active-revision="{revision}"]').wait_for(state='attached')
     atlas_page.wait_for_map_ready()
     atlas_page.open_workspace('write', 'manuscript')
     page.locator('#manuscript-book-select').select_option(book)

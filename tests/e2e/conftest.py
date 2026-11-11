@@ -142,8 +142,8 @@ class AtlasBrowserPage:
         self.page.wait_for_function(
             "id => state.activeWorldId === id", arg=FIXTURE_ID)
         self.page.locator("#active-world-badge").wait_for(state="hidden")
-        self.page.locator("#world-dashboard .eyebrow").filter(
-            has_text="r0001").wait_for(state="attached")
+        self.page.locator("#world-dashboard .eyebrow[data-active-revision='r0001']").wait_for(
+            state="attached")
         # Opening is complete only once the initial raster and viewport tiles
         # finish. Tests can then author or change workspaces without racing old
         # canonical reads. Strict error collectors remain active throughout.

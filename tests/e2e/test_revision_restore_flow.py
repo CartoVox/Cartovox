@@ -43,8 +43,7 @@ def test_an_earlier_revision_written_before_the_store_restores(recovery_page, mo
     monkeypatch.setattr(override, "resimulate_with_overrides", lambda *a, **k: None)
     recovery_page.reload()
     page.get_by_role("button", name="Open Recovery Test World", exact=True).click()
-    page.locator("#world-dashboard .eyebrow").filter(
-        has_text="Active r0002").wait_for(state="attached")
+    page.locator("#world-dashboard .eyebrow[data-active-revision='r0002']").wait_for(state="attached")
     dashboard = recovery_page.open_world_panel()
     dashboard.locator("details.revision-picker summary").click()
     dashboard.locator('[data-ui-action="restore-revision"][data-revision-id="r0001"]').click()

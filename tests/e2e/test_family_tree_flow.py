@@ -22,7 +22,7 @@ def test_a_dynasty_is_read_as_a_tree(province_page, tmp_path):
     page.wait_for_function("""() => document.getElementById('active-world-title')?.textContent
       ?.includes('Province Test World')""")
     page.locator("#active-world-badge").wait_for(state="hidden")
-    page.locator("#world-dashboard .eyebrow").filter(has_text="Active r0001").wait_for(state="attached")
+    page.locator("#world-dashboard .eyebrow[data-active-revision='r0001']").wait_for(state="attached")
     province_page.open_workspace("write", "dossier")
     open_compendium_section(page, "gazetteer")
     page.locator("#gazetteer-search").fill("Mara Venn")

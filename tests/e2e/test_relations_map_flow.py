@@ -25,7 +25,7 @@ def test_a_war_shows_on_the_map(province_page, tmp_path):
     page.wait_for_function("""() => document.getElementById('active-world-title')?.textContent
       ?.includes('Province Test World')""")
     page.locator("#active-world-badge").wait_for(state="hidden")
-    page.locator("#world-dashboard .eyebrow").filter(has_text="Active r0001").wait_for(state="attached")
+    page.locator("#world-dashboard .eyebrow[data-active-revision='r0001']").wait_for(state="attached")
     province_page.open_world_tool("#btn-lore-overlay")
     choice = page.locator("#lore-overlay-relations")
     choice.wait_for(state="visible")

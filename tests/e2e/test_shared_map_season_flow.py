@@ -57,7 +57,7 @@ def test_named_wind_sheet_and_world_switch_season_preference(recovery_page):
         page.wait_for_function("state.activeWorldId === 'world_recovery_fixture'")
         page.locator("#tab-studio.active").wait_for(state="visible")
         page.locator('#active-world-badge').wait_for(state='hidden')
-        page.locator('#world-dashboard .eyebrow').filter(has_text='r0001').wait_for(state='attached')
+        page.locator('#world-dashboard .eyebrow[data-active-revision="r0001"]').wait_for(state='attached')
         browser.wait_for_map_ready()
         _open(browser, 'natural_colour', 'terrain')
         _shows(page, 'natural_colour', season='annual')

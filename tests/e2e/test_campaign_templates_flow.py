@@ -21,7 +21,7 @@ def test_a_setup_is_kept_and_started_again(province_page):
     page.wait_for_function("""() => document.getElementById('active-world-title')?.textContent
       ?.includes('Province Test World')""")
     page.locator("#active-world-badge").wait_for(state="hidden")
-    page.locator("#world-dashboard .eyebrow").filter(has_text="Active r0001").wait_for(state="attached")
+    page.locator("#world-dashboard .eyebrow[data-active-revision='r0001']").wait_for(state="attached")
     province_page.open_tab("campaign")
     page.locator("#campaign-templates-panel > summary").click()
     page.locator("#campaign-template-save").click()

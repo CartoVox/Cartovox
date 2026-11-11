@@ -61,7 +61,7 @@ def _open_chronicle(history_page, *, has_run=False):
       ?.includes('Living History World')""")
     page.locator("#active-world-badge").wait_for(state="hidden")
     # The world has finished opening (it lands on its map) before the Chronicle is asked for.
-    page.locator("#world-dashboard .eyebrow").filter(has_text="Active r").wait_for(state="attached")
+    page.locator("#world-dashboard .eyebrow[data-active-revision^='r']").wait_for(state="attached")
     history_page.open_workspace("write", "dossier")
     history_page.open_tab("chronicle")
     # The Chronicle opens on Read; the run is reached from its own entry.

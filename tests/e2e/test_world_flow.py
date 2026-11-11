@@ -19,11 +19,12 @@ def test_library_world_and_primary_workspace_routing(atlas_page):
     atlas_page.open_fixture_world()
     assert page.locator("#active-world-title").inner_text() == "Meridian Test World"
     assert page.locator("#active-world-badge").is_hidden()
-    assert page.locator("#world-dashboard .eyebrow").text_content().strip() == (
-        "Active r0001")
-    assert "r0001" not in page.locator(
-        ".world-chip-button").inner_text().casefold()
-    assert page.locator("body").text_content().casefold().count("r0001") == 1
+    # The version open now is said as a day; its revision id is the
+    # eyebrow's data, never words on the page.
+    eyebrow = page.locator("#world-dashboard .eyebrow")
+    assert eyebrow.get_attribute("data-active-revision") == "r0001"
+    assert eyebrow.text_content().strip().startswith("Current version")
+    assert "r0001" not in page.locator("body").text_content().casefold()
     page.locator("#active-map-img").wait_for(state="visible")
     page.wait_for_function(
         "document.querySelector('#active-map-img').naturalWidth > 0")

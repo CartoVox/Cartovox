@@ -4,6 +4,7 @@ from app_composition_probe import run_app_section
 
 
 import json
+import re
 import shutil
 import subprocess
 import textwrap
@@ -121,10 +122,14 @@ def test_raw_revision_is_presented_only_once_in_world_panel_content():
         escapeHtml,value:value=>String(value??'—')});
       controller.init();controller.render({name:'One place',active_revision:'r0001',
         revision_count:1,seed:7,brief:{},summary:{},preview:{},stats:{},manifest:{
-          revisions:[{id:'r0001',kind:'generation',label:'Initial generation'}]}});
+          revisions:[{id:'r0001',kind:'generation',label:'Initial generation',created_at:1762819200}]}});
       process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
     """)
-    assert "Active r0001" in result["html"]
+    # Said as the day it was saved; the id is data for what waits on it.
+    # (The day is written as the device's clock and language write it.)
+    assert re.search(r'data-active-revision="r0001">Current version, saved [^<]*1[01][^<]*</span>',
+                     result["html"])
+    assert "Active r0001" not in result["html"]
     assert "<strong>r0001</strong>" not in result["html"]
     assert "1 revision" not in result["html"]
     assert "Initial generation" in result["html"]

@@ -79,7 +79,7 @@ def test_accepted_geography_mentions_are_reachable_and_advisory(atlas_page, monk
         assert 'Settlement comparison coverage is unavailable' in coverage['reason']
     page.locator('#archive-grid .card-media-open[data-world-id="world_professionalization"]').click()
     page.locator('#tab-studio.active').wait_for(state='visible')
-    expect(page.locator('#world-dashboard .eyebrow').filter(has_text='Active r0002')).to_be_attached()
+    expect(page.locator('#world-dashboard .eyebrow[data-active-revision="r0002"]')).to_be_attached()
     atlas_page.open_workspace('write', 'manuscript')
     page.locator('#manuscript-book-select').select_option(book)
     editor = page.locator('#manuscript-editor-pane .manuscript-prose')

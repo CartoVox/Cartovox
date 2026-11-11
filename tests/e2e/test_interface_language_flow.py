@@ -44,7 +44,7 @@ def test_five_languages_persist_switch_and_leave_authored_data(atlas_page,tmp_pa
     atlas_page.reload();expect(page.locator('html')).to_have_attribute('lang','pl')
     # Reload restores the saved world asynchronously. Finish that real load
     # before leaving the app for the separate page.
-    page.locator('#world-dashboard .eyebrow').filter(has_text='Active r0001').wait_for(state='attached',timeout=45000)
+    page.locator('#world-dashboard .eyebrow[data-active-revision="r0001"]').wait_for(state='attached',timeout=45000)
     page.locator('[data-app-settings-launcher]:visible').click()
     expect(selector).to_have_value('pl')
     selector.select_option('en');expect(page.locator('#settings-heading-appearance')).to_have_text('Appearance')
