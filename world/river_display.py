@@ -269,11 +269,14 @@ def through_hidden_lakes(reaches: Iterable[Dict[str, Any]], *, cell: float,
     at its outlet; a map that does not paint a small lake (world/lake_display)
     showed a river ending on open ground and another beginning a few cells
     on. Each reach whose water runs on through such a lake
-    (``lake_outlet_reach``) to a reach that is drawn is joined to it by a
-    curve leaving along its own last leg and arriving along the outlet
-    reach's first, as a printed map draws a river through a lake too small
-    to show. A gap longer than ``BRIDGE_MAX_CELLS``, or a join that would
-    cross a lake the drawing shows or the sea, is left as it is.
+    (``lake_outlet_reach``) to a reach that is drawn is joined to it, as a
+    printed map draws a river through a lake too small to show. The join is
+    the reach's own ``lake_crossing_xy`` where its course carries one
+    (world/river_course.py ``lake_crossing``: across the lake's cells and
+    down the ground below its outlet, never over a ridge); a reach that
+    carries none is joined by a curve leaving along its own last leg and
+    arriving along the outlet reach's first, up to ``BRIDGE_MAX_CELLS``. A
+    join that would cross a lake the drawing shows or the sea is left out.
 
     ``reaches`` are the reaches drawn, with ``geometry_xy`` in drawing
     units; ``cell`` is the drawing units of one simulation cell; the two
@@ -288,8 +291,13 @@ def through_hidden_lakes(reaches: Iterable[Dict[str, Any]], *, cell: float,
         target = by_id.get(int(reach.get("lake_outlet_reach", -1)))
         bridge = None
         if target is not None and target is not reach:
-            bridge = _lake_bridge(reach.get("geometry_xy"), target.get("geometry_xy"),
-                                  cell, shown_water, is_sea, width)
+            if "lake_crossing_xy" in reach:
+                bridge = _crossing_bridge(reach.get("geometry_xy"), target.get("geometry_xy"),
+                                          reach["lake_crossing_xy"], cell, shown_water,
+                                          is_sea, width)
+            else:
+                bridge = _lake_bridge(reach.get("geometry_xy"), target.get("geometry_xy"),
+                                      cell, shown_water, is_sea, width)
         if bridge is None:
             out.append(reach)
             continue
@@ -332,6 +340,43 @@ def _lake_bridge(own, onward, cell, shown_water, is_sea, width):
     count = max(4, int(math.ceil(6.0 * span / cell)))
     bridge = _hermite(start, leaving / leaving_norm * span, end,
                       arriving / arriving_norm * span, count)
+    probe = bridge.copy()
+    if width:
+        probe[:, 0] = np.mod(probe[:, 0], width)
+    if np.asarray(shown_water(probe)).any():
+        return None
+    if is_sea is not None and np.asarray(is_sea(probe)).any():
+        return None
+    return probe if width else bridge
+
+
+def _crossing_bridge(own, onward, crossing, cell, shown_water, is_sea, width):
+    """A reach's saved crossing (``lake_crossing_xy``) as the points joining
+    the end of ``own`` to the start of ``onward``, the end excluded and the
+    start included, or None. The crossing was drawn between the two courses
+    whole; where the drawing cut the leaving reach's upper course, the join
+    runs on to where its drawn course now starts."""
+    if own is None or onward is None or crossing is None or cell <= 0.0:
+        return None
+    own = np.asarray(own, dtype=float)
+    onward = np.asarray(onward, dtype=float)
+    path = np.asarray(crossing, dtype=float)
+    if len(own) < 1 or len(onward) < 1 or len(path) < 2:
+        return None
+    path = path.copy()
+    if width:
+        path[:, 0] += width * round((own[-1, 0] - path[0, 0]) / width)
+    if float(np.linalg.norm(path[0] - own[-1])) > 0.5 * cell:
+        return None
+    end = onward[0].copy()
+    if width:
+        end[0] += width * round((path[-1, 0] - end[0]) / width)
+    bridge = path[1:]
+    gap = float(np.linalg.norm(bridge[-1] - end))
+    if gap > 1.5 * cell:
+        return None
+    if gap > 1e-6:
+        bridge = np.vstack([bridge, end])
     probe = bridge.copy()
     if width:
         probe[:, 0] = np.mod(probe[:, 0], width)

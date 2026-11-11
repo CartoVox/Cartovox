@@ -313,3 +313,66 @@ def test_a_join_across_a_hidden_lake_follows_the_seam():
     # Short steps across the seam, not a line back across the map.
     steps = np.abs(np.diff(bridge[:, 0]))
     assert np.all(np.minimum(steps, 40.0 - steps) < 1.0)
+
+
+def _bent_lake():
+    """A long lake bent round a ridge: in along row 4 from the west, east
+    to column 20, south down it to row 14, out to the east. The ridge fills
+    the bend; the ground falls gently eastward."""
+    height, width = 20, 40
+    land = np.ones((height, width), dtype=bool)
+    lake = np.zeros((height, width), dtype=bool)
+    lake[4, 10:21] = True
+    lake[4:15, 20] = True
+    elevation = np.tile(1000.0 - 10.0 * np.arange(width), (height, 1))
+    elevation[5:14, 10:20] = 3000.0
+    elevation[lake] = 200.0
+    inflow = {"id": 0, "path": np.asarray([4 * width + c for c in range(2, 10)]),
+              "lake_outlet_reach": 1, "downstream_reach": -1, "upstream_reaches": []}
+    outflow = {"id": 1, "path": np.asarray([14 * width + c for c in range(21, 31)]),
+               "downstream_reach": -1, "upstream_reaches": []}
+    return land, lake, elevation, inflow, outflow
+
+
+def test_a_river_crosses_a_hidden_lake_along_it_not_over_the_ridge_beside_it():
+    land, lake, elevation, inflow, outflow = _bent_lake()
+    height, width = lake.shape
+    rc.courses_for_reaches([inflow, outflow], width, height, land=land, water=lake,
+                           lake=lake, elevation=elevation)
+    crossing = np.asarray(inflow["lake_crossing_xy"])
+    # From the river's last drawn point to the outflow's first, along the lake.
+    assert np.allclose(crossing[0], inflow["geometry_xy"][-1])
+    assert np.allclose(crossing[-1], outflow["geometry_xy"][0])
+    rows = np.clip(np.floor(crossing[:, 1]).astype(int), 0, height - 1)
+    cols = np.floor(crossing[:, 0]).astype(int) % width
+    assert elevation[rows, cols].max() < 3000.0
+    assert "lake_crossing_xy" not in outflow
+    # A map that hides the lake draws the river along it, though the join is
+    # longer than a straight bridge may be; one that paints it does not.
+    hidden = rd.mask_sea(np.ones(lake.shape, dtype=bool))
+    sea = rd.mask_sea(land)
+    joined = rd.through_hidden_lakes([inflow, outflow], cell=1.0, shown_water=hidden,
+                                     is_sea=sea, width=width)
+    assert joined[0]["through_hidden_lake"]
+    line = np.asarray(joined[0]["geometry_xy"])
+    bridge = line[len(inflow["geometry_xy"]):]
+    assert np.hypot(*(bridge[-1] - inflow["geometry_xy"][-1])) > rd.BRIDGE_MAX_CELLS
+    rows = np.clip(np.floor(bridge[:, 1]).astype(int), 0, height - 1)
+    assert elevation[rows, np.floor(bridge[:, 0]).astype(int) % width].max() < 3000.0
+    assert np.all(np.linalg.norm(np.diff(line, axis=0), axis=1) < 1.0)
+    painted = rd.through_hidden_lakes([inflow, outflow], cell=1.0,
+                                      shown_water=rd.mask_sea(~lake), is_sea=sea, width=width)
+    assert "through_hidden_lake" not in painted[0]
+
+
+def test_no_lake_crossing_runs_through_the_sea():
+    land, lake, elevation, inflow, outflow = _bent_lake()
+    height, width = lake.shape
+    start, goal = int(inflow["path"][-1]), int(outflow["path"][0])
+    assert rc.lake_crossing(start, goal, width, height, ground=land, lake=lake,
+                            elevation=elevation) is not None
+    # A strait of sea across the whole map between the two: no crossing.
+    walled = land.copy()
+    walled[:, 15] = False
+    assert rc.lake_crossing(start, goal, width, height, ground=walled, lake=lake & walled,
+                            elevation=elevation) is None

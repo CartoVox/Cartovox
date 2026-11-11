@@ -44,7 +44,22 @@ SAMPLES_PER_CELL = 6
 # river, past its cells where the ground beside them lets it
 # (``_river_lines``), and a reach meanders as its sinuosity sets
 # (``meander_form``, ``_meandered``).
-GEOMETRY_MODEL_VERSION = 6
+# 7: a river entering a lake carries a course across it to the reach that
+# leaves it, along the lake's cells and the ground its water runs down
+# (``lake_crossing``), for drawings that hide the lake.
+GEOMETRY_MODEL_VERSION = 7
+
+#: The longest course across a lake and down to the reach leaving it, in
+#: routed cells. Longer crossings are left undrawn.
+LAKE_CROSSING_MAX_CELLS = 40
+#: How far beyond the two ends a crossing may search, in cells.
+LAKE_CROSSING_MARGIN_CELLS = 4
+#: What a crossing pays per metre it climbs between two dry cells, in
+#: cells of length: 10 m costs one cell. Water leaving a lake runs down.
+LAKE_CROSSING_CLIMB_M = 10.0
+#: What a step onto standing water costs against one on dry ground: a
+#: crossing keeps to the lake while it can.
+LAKE_CROSSING_WATER_COST = 0.5
 
 #: The most the wander's waves together may turn a course, in radians a
 #: cell (about 17 degrees; ``_wander``).
@@ -1234,7 +1249,180 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
         reach["geometry_terrain_fallback"] = diagnostics["terrain_fallback"]
         reach["geometry_terrain_fallback_legs"] = diagnostics["terrain_fallback_legs"]
         count += 1
+    if lake is not None and elevation is not None:
+        _lake_crossings(rows, by_id, width, height, land=land, lake=lake,
+                        elevation=elevation, scale=scale, samples_per_cell=samples_per_cell)
     return count
+
+
+def _lake_crossings(rows, by_id, width, height, *, land, lake, elevation, scale,
+                    samples_per_cell):
+    """``lake_crossing_xy`` on every reach whose water runs on through a lake
+    to a reach with a course (``lake_outlet_reach``): the drawn course from
+    its last point across the lake and down the ground below its outlet to
+    the leaving reach's first point (``lake_crossing``), in the units of
+    ``geometry_xy``, or None where no crossing is found. A drawing that hides
+    the lake draws the river along it (world/river_display.py)."""
+    lake = np.asarray(lake, dtype=bool)
+    ground = np.asarray(land, dtype=bool) if land is not None else np.ones_like(lake)
+    elevation = np.asarray(elevation, dtype=float)
+    if lake.shape != (height, width) or elevation.shape != (height, width) \
+            or ground.shape != (height, width):
+        return
+    for reach in rows:
+        target = by_id.get(int(reach.get("lake_outlet_reach", -1)))
+        if target is None or target is reach:
+            continue
+        own, onward = reach.get("geometry_xy"), target.get("geometry_xy")
+        path, after = reach.get("path"), target.get("path")
+        if own is None or onward is None or path is None or after is None:
+            continue
+        if len(own) < 2 or len(onward) < 2 or len(path) < 1 or len(after) < 1:
+            continue
+        cells = lake_crossing(int(np.asarray(path).reshape(-1)[-1]),
+                              int(np.asarray(after).reshape(-1)[0]),
+                              width, height, ground=ground, lake=lake, elevation=elevation)
+        reach["lake_crossing_xy"] = None
+        if cells is None:
+            continue
+        reach["lake_crossing_xy"] = _crossing_course(
+            cells, np.asarray(own, dtype=float) / scale, np.asarray(onward, dtype=float) / scale,
+            width, samples_per_cell) * scale
+
+
+def lake_crossing(start: int, goal: int, width: int, height: int, *, ground: np.ndarray,
+                  lake: np.ndarray, elevation: np.ndarray) -> Optional[List[int]]:
+    """The cells from a river's last cell before a lake to the first cell of
+    the reach its water leaves by, or None.
+
+    A river stops at a lake's shore and the reach leaving the lake starts
+    where its outflow, run down from the outlet, next gathers a channel:
+    across the lake, out at its outlet, and down the ground below. The
+    cheapest walk between the two, cell to neighbouring cell, keeps to the
+    lake's water (``LAKE_CROSSING_WATER_COST``), pays for every metre it
+    climbs from one dry cell to the next (``LAKE_CROSSING_CLIMB_M``), never
+    enters the sea, and searches only near the two ends. A walk longer than
+    ``LAKE_CROSSING_MAX_CELLS`` is not drawn.
+    """
+    import heapq
+
+    start_row, start_col = divmod(int(start), int(width))
+    goal_row, goal_col = divmod(int(goal), int(width))
+    # Columns as an unwrapped run from the start, so the box may cross the seam.
+    delta = (goal_col - start_col + width // 2) % width - width // 2
+    margin = LAKE_CROSSING_MARGIN_CELLS
+    row0 = max(0, min(start_row, goal_row) - margin)
+    row1 = min(height - 1, max(start_row, goal_row) + margin)
+    col0 = min(0, delta) - margin
+    col1 = max(0, delta) + margin
+    if (col1 - col0 + 1) >= width or max(row1 - row0, abs(delta)) > LAKE_CROSSING_MAX_CELLS:
+        return None
+    box_w = col1 - col0 + 1
+    rows = np.arange(row0, row1 + 1)
+    columns = np.mod(start_col + np.arange(col0, col1 + 1), width)
+    wet = np.asarray(lake, dtype=bool)[np.ix_(rows, columns)]
+    dry = np.asarray(ground, dtype=bool)[np.ix_(rows, columns)] & ~wet
+    height_m = np.asarray(elevation, dtype=float)[np.ix_(rows, columns)]
+    passable = wet | dry
+    source = (start_row - row0, -col0)
+    target = (goal_row - row0, delta - col0)
+    cost = np.full(passable.shape, np.inf)
+    steps = np.zeros(passable.shape, dtype=np.int64)
+    parent = np.full(passable.shape, -1, dtype=np.int64)
+    cost[source] = 0.0
+    queue = [(0.0, source[0], source[1])]
+    while queue:
+        value, r, c = heapq.heappop(queue)
+        if value > cost[r, c]:
+            continue
+        if (r, c) == target:
+            break
+        for dr in (-1, 0, 1):
+            for dc in (-1, 0, 1):
+                if not dr and not dc:
+                    continue
+                nr, nc = r + dr, c + dc
+                if not (0 <= nr < passable.shape[0] and 0 <= nc < box_w):
+                    continue
+                if not passable[nr, nc] and (nr, nc) != target:
+                    continue
+                step = math.sqrt(2.0) if dr and dc else 1.0
+                if wet[nr, nc]:
+                    step *= LAKE_CROSSING_WATER_COST
+                else:
+                    # Up from dry ground, or out of the water above where
+                    # the river came in: no lake stands higher than that.
+                    below = height_m[r, c] if dry[r, c] else height_m[source]
+                    step += max(0.0, height_m[nr, nc] - below) / LAKE_CROSSING_CLIMB_M
+                trial = value + step
+                if trial < cost[nr, nc]:
+                    cost[nr, nc] = trial
+                    steps[nr, nc] = steps[r, c] + 1
+                    parent[nr, nc] = r * box_w + c
+                    heapq.heappush(queue, (trial, nr, nc))
+    if not np.isfinite(cost[target]) or steps[target] > LAKE_CROSSING_MAX_CELLS:
+        return None
+    walk = []
+    cursor = target[0] * box_w + target[1]
+    while cursor >= 0:
+        r, c = divmod(int(cursor), box_w)
+        walk.append(int(rows[r]) * width + int(columns[c]))
+        cursor = int(parent[r, c])
+    walk.reverse()
+    return walk
+
+
+def _crossing_course(cells: Sequence[int], own: np.ndarray, onward: np.ndarray,
+                     width: int, samples_per_cell: int) -> np.ndarray:
+    """A crossing's cells drawn as a course: from the river's last drawn
+    point to the leaving reach's first, through the cells' centres eased
+    toward their neighbours, leaving and arriving along the two courses."""
+    rows, columns = np.divmod(np.asarray(cells, dtype=np.int64), int(width))
+    points = np.column_stack((_unwrap(columns, int(width)), rows + 0.5))
+    # On the river's own drawn ends, the crossing's columns run on from them.
+    points[:, 0] += width * round((own[-1, 0] - points[0, 0]) / width)
+    end = onward[0].copy()
+    end[0] += width * round((points[-1, 0] - end[0]) / width)
+    points[0] = own[-1]
+    points[-1] = end
+    legs = np.array([own[-1] - own[-2], onward[1] - onward[0]])
+    legs[:, 0] -= width * np.round(legs[:, 0] / width)
+    leaving, arriving = _unit(legs[0]), _unit(legs[1])
+    # Eased through the cells; where easing cuts a corner into a cell the
+    # walk does not visit (the bank of a narrow lake, a ridge in a bend), the
+    # spline through their centres, and failing that the walk itself.
+    walked = {(int(r), int(c)) for r, c in zip(rows, columns)}
+
+    def within(course):
+        # A diagonal step passes its two cells' shared corner: a point is
+        # within the walk if it is a hair from one of the walk's cells.
+        inside = np.zeros(len(course), dtype=bool)
+        for dy in (-1e-6, 1e-6):
+            for dx in (-1e-6, 1e-6):
+                under = zip(np.floor(course[:, 1] + dy).astype(np.int64),
+                            np.mod(np.floor(course[:, 0] + dx).astype(np.int64), int(width)))
+                inside |= np.fromiter((cell in walked for cell in under), dtype=bool,
+                                      count=len(course))
+        return bool(inside.all())
+
+    if len(points) == 2:
+        span = float(np.linalg.norm(points[1] - points[0]))
+        count = max(2, int(math.ceil(samples_per_cell * span)))
+        course = np.vstack([points[:1], _hermite(
+            points[0], (leaving if leaving is not None else 0.0) * span,
+            points[1], (arriving if arriving is not None else 0.0) * span, count)])
+        if within(course):
+            return course
+    else:
+        eased = points.copy()
+        for _ in range(EASING_PASSES):
+            eased[1:-1] = 0.25 * eased[:-2] + 0.5 * eased[1:-1] + 0.25 * eased[2:]
+        for anchors in (eased, points):
+            course = _catmull_rom(anchors, samples_per_cell, entry=leaving, exit_=arriving)
+            if within(course):
+                return course
+    t = np.linspace(0.0, 1.0, samples_per_cell + 1)[1:, None]
+    return np.vstack([points[:1]] + [a + (b - a) * t for a, b in zip(points[:-1], points[1:])])
 
 
 def _river_lines(rows, main_feeder, width, height, meander_scale, *, terrain=None,

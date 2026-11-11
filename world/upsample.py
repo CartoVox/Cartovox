@@ -52,7 +52,9 @@ SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
 #: and bend through their diagonal steps (world/river_display.py).
 #: 32: a river system is drawn only if its whole basin suits the scale.
 #: 33: never fewer than the six largest river systems.
-SCALED_RENDER_VERSION = 33
+#: 34: a river is drawn across a lake the sheet hides along the lake and the
+#: ground below its outlet, not over the hills beside it.
+SCALED_RENDER_VERSION = 34
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -2504,14 +2506,20 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
     for reach, course in zip(rebuilt, drawn):
         if course is None:
             continue
-        geometry, fallback, fallback_legs = course
+        geometry, fallback, fallback_legs, crossing = course
         # As courses_for_reaches scales a course drawn for a larger sheet.
         reach["geometry_xy"] = geometry * float(scale) if scale != 1 else geometry
+        if crossing is not False:
+            reach["lake_crossing_xy"] = (crossing * float(scale)
+                                         if crossing is not None and scale != 1 else crossing)
         reach["geometry_terrain_fallback"] = fallback
         reach["geometry_terrain_fallback_legs"] = fallback_legs
     for reach in rebuilt:
         if as_lists:
             reach["geometry_xy"] = [[float(x), float(y)] for x, y in reach["geometry_xy"]]
+            if reach.get("lake_crossing_xy") is not None:
+                reach["lake_crossing_xy"] = [[float(x), float(y)]
+                                             for x, y in reach["lake_crossing_xy"]]
         else:
             reach["geometry_xy"] = np.asarray(reach["geometry_xy"], dtype=float)
             reach["geometry_xy"].setflags(write=False)
@@ -2562,7 +2570,7 @@ def _held_courses(key: str):
 
 
 def _hold_courses(key: str, rows: list) -> list:
-    """Each reach's (course, fallback, fallback legs), or None for a reach
+    """Each reach's (course, fallback, fallback legs, lake crossing), or None for a reach
     given no course, kept read-only for the next call with the same key."""
     drawn = []
     size = 0
@@ -2573,8 +2581,15 @@ def _hold_courses(key: str, rows: list) -> list:
         geometry = np.asarray(row["geometry_xy"])
         geometry.setflags(write=False)
         size += geometry.nbytes
+        # A reach's crossing of the lake it enters, None where none was
+        # found, False for a reach that enters none (world/river_course.py).
+        crossing = row.get("lake_crossing_xy", False)
+        if crossing is not None and crossing is not False:
+            crossing = np.asarray(crossing)
+            crossing.setflags(write=False)
+            size += crossing.nbytes
         drawn.append((geometry, row["geometry_terrain_fallback"],
-                      row["geometry_terrain_fallback_legs"]))
+                      row["geometry_terrain_fallback_legs"], crossing))
     with _COURSES_LOCK:
         _COURSES.clear()
         if size <= COURSES_HELD_BYTES:

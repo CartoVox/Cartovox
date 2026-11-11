@@ -103,7 +103,11 @@ def write_atlas_source(world_dir: str, hydrology: Any, civilization: Any,
     payload = {
         "schema_version": 2,
         "hydrology": {
-            "river_reaches": _plain(getattr(hydrology, "river_reaches", []) or []),
+            # A reach's lake crossing is drawn again with its course when
+            # the source is read (``_recourse_reaches``).
+            "river_reaches": _plain([
+                {key: item for key, item in reach.items() if key != "lake_crossing_xy"}
+                for reach in getattr(hydrology, "river_reaches", []) or []]),
             "deltas": _plain(getattr(hydrology, "deltas", []) or []),
             "lake_nodes": lake_nodes,
         },
