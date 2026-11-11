@@ -237,6 +237,19 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
     sites.push({at:c.at,poly,angle:c.angle,name:'a street corner'});break;
    }
   }
+  // A town built up to most of its corners may leave none free near a target: the
+  // rest go to the free corners nearest its middle, a little closer together.
+  // (A river town of 4,000 whose deep blocks are built round their back streets sited
+  // four of its five outlets.)
+  const rest=corners.map((c,k)=>[k,Det.hypot(c.at[0]-centre[0],c.at[1]-centre[1])]).sort((x,y)=>x[1]-y[1]||x[0]-y[0]);
+  for(const [k] of rest){
+   if(sites.length>=want.outlets)break;
+   if(used.has(k))continue;const c=corners[k];
+   if(sites.some(s=>Det.hypot(s.at[0]-c.at[0],s.at[1]-c.at[1])<spacing*.6))continue;
+   const poly=emit.ring(c.at[0],c.at[1],c.junction?5:6,c.junction?5:6,c.angle);used.add(k);
+   if(!inTown(c.at)||!(c.junction?clearSite(poly):fits(poly)))continue;
+   sites.push({at:c.at,poly,angle:c.angle,name:'a street corner'});
+  }
  }
 
  // Serve each site from the source that reaches it by the shortest pipe.
