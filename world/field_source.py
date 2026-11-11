@@ -26,7 +26,8 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from typing import Any, Callable, Dict, Iterable, Iterator, Optional
+from functools import cached_property
+from typing import Any, Callable, Dict, Iterable, Iterator, Optional, Sequence
 
 import numpy as np
 
@@ -408,6 +409,74 @@ class ContinentFieldSource(FieldSource):
                                 [name for name in names if name not in kept
                                  and name not in settled]))
         out.update({name: settled[name] for name in names if name in settled})
+        return out
+
+
+class ContinentDetailFieldSource(ContinentFieldSource):
+    """A window of a continent's built finer level (world/continent_detail.py):
+    ``row`` a level as ``continent_detail.state`` lists it, ``bounds`` the
+    window's rows and columns of that level's frame ``[r0, r1, c0, c1]``.
+
+    * ``frame`` is the window as an LAEA frame of its own, at the level's
+      cell.
+    * Stored fields are read from the level's tiles; a cell no finer tile
+      stores reads Standard's (between its cells for measures, the nearest
+      for classes), as the viewer draws it (continent_views
+      ``_finer_window``). The settled divisions are Standard's, nearest.
+    * What the tiles do not keep comes from the world, as a continent's.
+    """
+
+    def __init__(self, world: WorldFieldSource, number: int, row: Mapping[str, Any],
+                 bounds: Sequence[int]):
+        super().__init__(world, number)
+        self.row = row
+        self.bounds = tuple(int(v) for v in bounds)
+
+    def __repr__(self) -> str:
+        return (f"ContinentDetailFieldSource({self.world_dir!r}, {self.number}, "
+                f"{self.row['level']!r}, {self.bounds})")
+
+    @cached_property
+    def frame(self) -> Frame:
+        from .frames import LAEAFrame
+        level = self.row["step"].frame
+        r0, r1, c0, c1 = self.bounds
+        return LAEAFrame(level.lat0, level.lon0, level.cell_km, c1 - c0, r1 - r0,
+                         level.radius_km, x_min_km=level.x_min_km + c0 * level.cell_km,
+                         y_max_km=level.y_max_km - r0 * level.cell_km)
+
+    def _load(self, names: Iterable[str]) -> Dict[str, np.ndarray]:
+        from . import continent_views as cv
+        from .continent_detail import read
+        from .continent_generation import stored_fields
+        names = list(names)
+        kept = set(stored_fields())
+        settled = self._settled()
+        stored = [name for name in names if name in kept]
+        per = int(self.row["per"])
+        r0, r1, c0, c1 = self.bounds
+        # The window's cell centres on the Standard frame.
+        srows = (np.arange(r0, r1) + 0.5) / per - 0.5
+        scols = (np.arange(c0, c1) + 0.5) / per - 0.5
+        out: Dict[str, np.ndarray] = {}
+        if stored:
+            fine, known = read(self.row, self.bounds, stored)
+            standard = cv.arrays(self.world_dir, self.number, stored)
+            for name in stored:
+                if name not in standard:
+                    continue
+                coarse = standard[name]
+                classed = name in cv._CLASS_FIELDS or not np.issubdtype(coarse.dtype,
+                                                                        np.floating)
+                filler = cv.sample(coarse, srows, scols, nearest=classed)
+                value = np.where(known, fine[name], filler) if name in fine else filler
+                out[name] = value.astype(coarse.dtype)
+        for name in names:
+            if name in settled:
+                out[name] = cv.sample(settled[name], srows, scols, nearest=True)
+        out.update(world_detail(self.world, self.frame,
+                                [name for name in names if name not in kept
+                                 and name not in settled]))
         return out
 
 

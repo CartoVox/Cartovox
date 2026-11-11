@@ -392,6 +392,41 @@ class ContinentSubject(Subject):
         fields = cv.arrays(self.world_dir, self.number, names, self.rev)
         return {name: value[r0:r1, c0:c1] for name, value in fields.items()}
 
+    def _on_whole(self, rows, cols):
+        """Positions on this subject's frame as positions on the continent's."""
+        return rows, cols
+
+    def _finer(self, rows, cols, scale):
+        """The continent's built finer level a block of pixels is drawn from
+        (``continent_views._finer_at``) and the pixels' places on the whole
+        frame, or None."""
+        rows, cols = self._on_whole(np.asarray(rows, dtype=float), np.asarray(cols, dtype=float))
+        finer = cv._finer_at(cv._detail(self.world_dir, self.number), scale, rows, cols)
+        return None if finer is None else (finer, rows, cols)
+
+    def finer_pixels(self, view: str, season: Optional[str], names, rows, cols, scale: float):
+        """The view's fields ``names`` at pixels (positions ``rows`` by
+        ``cols``, ``scale`` pixels a cell) from the finest built level finer
+        than its cells there (world/continent_detail.py), Standard standing
+        in where no finer tile is; None where none lies under them."""
+        found = self._finer(rows, cols, scale)
+        if found is None:
+            return None
+        finer, rows, cols = found
+        satellite = view == "relief" and self.map_style == "satellite"
+        return cv.finer_sampled(self.world_dir, self.number, self.rev, finer, view, season,
+                                satellite, names, rows, cols, scale)
+
+    def finer_signed(self, rows, cols, scale: float) -> Optional[np.ndarray]:
+        """The signed height at points from the finest built level there
+        (the coast's), or None."""
+        found = self._finer(rows, cols, scale)
+        if found is None:
+            return None
+        finer, rows, cols = found
+        return cv.finer_ground(self.world_dir, self.number, self.rev, finer, rows, cols,
+                               scale)["signed"]
+
     def rivers(self, km_per_px=0.0):
         from .continent_features import hydrology_stored
         if hydrology_stored():
@@ -715,6 +750,13 @@ def paint_tile(fields: Mapping[str, np.ndarray], window: Tuple[int, int, int, in
                                       for k in range(value.shape[2])], axis=-1)
         else:
             sampled[name] = cv.sample(value, lr, lc)
+    return paint_sampled(sampled, view, season, style, world_dir=world_dir, include=include)
+
+
+def paint_sampled(sampled: Dict[str, np.ndarray], view: str, season: Optional[str], style: str,
+                  *, world_dir: Optional[str] = None, include=None) -> np.ndarray:
+    """A block of pixels of a view, RGB uint8, from its fields sampled at
+    the pixels (``paint_tile``'s, or a finer level's)."""
     land = sampled["_signed"] > 0
     if "elevation" not in sampled:
         sampled["elevation"] = sampled["_signed"]
@@ -791,12 +833,31 @@ def _raster_tiles(subject: Subject, layout: Layout, view: str, season: Optional[
         chunk = min(CHUNK_PX, layout.width - x0)
         cols = _pixel_cells(x0, chunk, layout.scale)
         window = _window(rows, cols, layout.frame)
-        fields = subject.cells(names, window)
+        fields = None
         for tx in range(x0, x0 + chunk, TILE_PX):
             width = min(TILE_PX, x0 + chunk - tx)
             tile_cols = cols[tx - x0:tx - x0 + width]
-            yield tx, paint_tile(fields, window, rows, tile_cols, layout, view, season, style,
+            rgb = _finer_tile(subject, layout, view, season, names, rows, tile_cols)
+            if rgb is None:
+                # Read once a chunk, and only where Standard draws it.
+                fields = subject.cells(names, window) if fields is None else fields
+                rgb = paint_tile(fields, window, rows, tile_cols, layout, view, season, style,
                                  world_dir=subject.world_dir, include=include)
+            yield tx, rgb
+
+
+def _finer_tile(subject: Subject, layout: Layout, view: str, season: Optional[str], names,
+                rows: np.ndarray, cols: np.ndarray) -> Optional[np.ndarray]:
+    """A block of pixels drawn from a continent's finer detail where it is
+    built under them and finer than their cells; None elsewhere."""
+    finer = getattr(subject, "finer_pixels", None)
+    if finer is None or len(rows) < 2 or len(cols) < 2:
+        return None
+    sampled = finer(view, season, names, rows, cols, layout.scale)
+    if sampled is None:
+        return None
+    return paint_sampled(sampled, view, season, subject.map_style, world_dir=subject.world_dir,
+                         include=getattr(subject.choices, "include", None))
 
 
 def raster_block(subject: Subject, layout: Layout, view: str, season: Optional[str],
@@ -811,11 +872,14 @@ def raster_block(subject: Subject, layout: Layout, view: str, season: Optional[s
     if names == CATALOGUE:
         return _with_edge(subject, layout, rows, x0, _catalogue_pixels(
             subject.catalogue_target(), view, season, rows, cols, layout.scale, subject))
-    window = _window(rows, cols, layout.frame)
-    fields = subject.cells(names, window)
-    return _with_edge(subject, layout, rows, x0, paint_tile(
-        fields, window, rows, cols, layout, view, season, subject.map_style,
-        world_dir=subject.world_dir, include=getattr(subject.choices, "include", None)))
+    rgb = _finer_tile(subject, layout, view, season, names, rows, cols)
+    if rgb is None:
+        window = _window(rows, cols, layout.frame)
+        fields = subject.cells(names, window)
+        rgb = paint_tile(fields, window, rows, cols, layout, view, season, subject.map_style,
+                         world_dir=subject.world_dir,
+                         include=getattr(subject.choices, "include", None))
+    return _with_edge(subject, layout, rows, x0, rgb)
 
 
 # ---------------------------------------------------------------------------
@@ -866,9 +930,12 @@ def coast_lines(subject: Subject, layout: Layout, stop: Callable[[], bool]) -> L
         ys = np.arange(y0, y0 + rows_px + step, step, dtype=float)
         ys = ys[ys <= layout.height + step]
         rows = (ys + 0.5) / layout.scale - 0.5
-        window = _window(rows, cols, layout.frame)
-        signed = subject.cells(["_signed"], window)["_signed"]
-        z = cv.sample(signed, rows - window[0], cols - window[2])
+        finer = getattr(subject, "finer_signed", None)
+        z = finer(rows, cols, layout.scale / step) if finer is not None else None
+        if z is None:
+            window = _window(rows, cols, layout.frame)
+            signed = subject.cells(["_signed"], window)["_signed"]
+            z = cv.sample(signed, rows - window[0], cols - window[2])
         if not (z.min() < 0 < z.max()):
             continue
         for line in contourpy.contour_generator(z=z).lines(0.0):
@@ -1652,7 +1719,17 @@ def detail(world_dir: str, subject: Subject, long_px: int) -> Dict[str, Any]:
     native = int(max(frame.w, frame.h))
     out = {"native_px": native, "cell_km": round(float(frame.cell_km), 6),
            "enlarged": int(long_px) > native, "times": round(int(long_px) / max(native, 1), 2),
-           "fills": None}
+           "fills": None, "finer": None}
+    if isinstance(subject, ContinentSubject):
+        # A continent's finer detail is drawn where it is built: its finest
+        # level's cells along the same side.
+        state = cv._detail(subject.world_dir, subject.number)
+        if state:
+            row = state["levels"][-1]
+            finer = int(native * row["per"])
+            out["finer"] = {"level": row["level"], "native_px": finer,
+                            "cell_km": round(float(row["step"].frame.cell_km), 6),
+                            "enlarged": int(long_px) > finer}
     if out["enlarged"] and isinstance(subject, RegionSubject):
         from . import region_maps as rm
         for level in rm.LEVEL_ORDER[rm.LEVEL_ORDER.index(subject.level) + 1:]:

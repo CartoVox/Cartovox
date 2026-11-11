@@ -216,7 +216,7 @@ def _build(world_dir: str, number: int, level: str) -> Dict[str, Any]:
     anchors = np.array([f["anchor"][0] * width + f["anchor"][1] for f in features], dtype=np.int64)
     cat = {"sheet": sheet, "features": features, "by_id": by_id, "anchors": anchors,
            "realm_names": realm_names, "summary": summary, "number": int(number),
-           "level": level, "shape": shape}
+           "level": level, "shape": shape, "world_dir": os.path.realpath(world_dir)}
     _settle_places(world_dir, cat, overlay)
     return cat
 
@@ -321,12 +321,23 @@ def _place_dossier(cat, place) -> Dict[str, Any]:
     neighbours = [n for n in nearest(cat["places"], place["lat"], place["lon"], radius, count=4)
                   if n["id"] != place["id"]][:3]
     fields = cat["sheet"]["fields"]
+    values = {name: np.asarray(fields[name])[r, c]
+              for name in ("elevation", "temp_annual", "precip_annual") if name in fields}
+    if cat.get("level", "standard") == "standard" and cat.get("world_dir"):
+        # The finest level built under the place, where there is one
+        # (world/continent_detail.py); its mark stays where it is.
+        from .continent_views import finer_point
+        shape = cat["shape"]
+        fine = finer_point(cat["world_dir"], cat["number"], (c + 0.5) / shape[1],
+                           (r + 0.5) / shape[0], list(values))
+        if fine is not None:
+            values.update(fine["values"])
     climate = {}
     for key, name, digits in (("temp_annual_c", "temp_annual", 1), ("precip_mm", "precip_annual", 0)):
-        if name in fields:
-            climate[key] = round(float(np.asarray(fields[name])[r, c]), digits)
+        if name in values:
+            climate[key] = round(float(values[name]), digits)
     return {"continent": cat["number"], "type": "place", "place": place,
-            "height_m": round(float(np.asarray(fields["elevation"])[r, c]), 0),
+            "height_m": round(float(values["elevation"]), 0),
             "climate": climate, "in": held, "nearest_places": neighbours}
 
 

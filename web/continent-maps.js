@@ -995,7 +995,7 @@
     function sheet() {
       // The grid's spacing and marked lines are drawn into the sheet.
       const lines = grid()?.sheetQuery() || '';
-      const key = `${open.view}|${open.season || ''}|${open.projection}|${choicesQuery()}|${open.overlays.labels}|${lines}`;
+      const key = `${open.view}|${open.season || ''}|${open.projection}|${choicesQuery()}|${open.overlays.labels}|${lines}|${detailQuery()}`;
       if (open.sheet?.key === key) return open.sheet;
       const picture = new win.Image();
       const entry = { key, picture, ready: false, failed: false };
@@ -1008,7 +1008,7 @@
         draw();
       };
       picture.src = `${subjectRoute(open, 'tile')}&kind=projection&projection=${encodeURIComponent(open.projection)}`
-        + `&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}&px=1600&rev=${open.info.revision}${choicesQuery()}`
+        + `&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}&px=1600&rev=${open.info.revision}${detailQuery()}${choicesQuery()}`
         + `&labels=${open.overlays.labels ? 1 : 0}&lang=${encodeURIComponent(win.__atlasInterfaceLanguage?.language?.() || 'en')}${lines}`;
       open.sheet = entry;
       return entry;
@@ -1395,13 +1395,18 @@
       draw();
     }
 
+    /* A continent's finer detail is drawn into its tiles and sheets where
+       it is built: their addresses name its revision. */
+    function detailQuery() {
+      const info = open.info;
+      return !open.region && info.detail?.status === 'current'
+        ? `&detail=${encodeURIComponent(info.detail.revision)}` : '';
+    }
+
     function tileUrl(tile, kind) {
       const info = open.info;
-      // A continent's finer detail is drawn into its tiles where it is built.
-      const finer = !open.region && info.detail?.status === 'current'
-        ? `&detail=${encodeURIComponent(info.detail.revision)}` : '';
       const base = subjectRoute(open, 'tile')
-        + `&${open.region ? 'z' : 'level'}=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${info.revision}${finer}`;
+        + `&${open.region ? 'z' : 'level'}=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${info.revision}${detailQuery()}`;
       if (kind === 'geography') return `${base}&kind=geography`;
       return `${base}&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}${choicesQuery()}${appearanceQuery()}`;
     }
@@ -2100,6 +2105,11 @@
         [t('Rain'), `${grouped(cell.precipitation_mm)} mm`],
       ];
       if (cell.koppen) rows.push([t('Köppen'), `${cell.koppen.code} · ${cell.koppen.name}`]);
+      // A continent's reading is of the finest level built where it lies.
+      if (!cell.region && cell.level) {
+        rows.push([t('Detail'), cell.level === 'finest' ? t('Finest')
+          : cell.level === 'fine' ? t('Fine') : t('Standard')]);
+      }
       if (cell.detail) {
         rows.push([t('Detail'), cell.detail === 'procedural'
           ? t('Drawn to match its {cell} km climate cell', { cell: grouped(cell.climate_cell_km, 2) })

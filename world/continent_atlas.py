@@ -127,6 +127,10 @@ class ContinentWindow(lm.ContinentSubject):
         dr, dc = self.offset
         return super().cells(names, (r0 + dr, r1 + dr, c0 + dc, c1 + dc))
 
+    def _on_whole(self, rows, cols):
+        dr, dc = self.offset
+        return rows + dr, cols + dc
+
     def _plane_of(self, points) -> np.ndarray:
         """Fractions of the whole continent's frame as plane km."""
         f = self.whole
@@ -199,8 +203,12 @@ def atlas_dir(world_dir: str, number: int, code: str = "en") -> str:
 
 
 def _key(world_dir: str, number: int, plate: Mapping[str, Any], code: str = "en") -> str:
-    from .continent_views import revision
-    parts = [ALGORITHM, revision(world_dir, number), lm._map_style(world_dir),
+    from .continent_views import _detail, revision
+    # A plate is drawn from the finer detail built under it: drawn again
+    # once more is built, or freed.
+    detail = _detail(world_dir, number)
+    parts = [ALGORITHM, revision(world_dir, number), detail and detail["revision"],
+             lm._map_style(world_dir),
              lm._world_name(world_dir), PLATE_PX, TEXT_SCALE, plate]
     code = interface_language(code)
     if code != "en":

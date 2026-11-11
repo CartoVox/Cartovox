@@ -529,7 +529,9 @@ def finer_sampled(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
     with them, as a region's finer steps are drawn); the hazards' belts
     from Standard's whole frame."""
     from . import region_views as rv
-    names = rv._view_names(view, season, satellite)
+    # The view's fields, and any other stored field drawn over it (the lakes).
+    names = list(dict.fromkeys(rv._view_names(view, season, satellite)
+                               + [name for name in drawn if not name.startswith("_")]))
     fields, wr, wc, per = _finer_window(world_dir, number, rev, row, rows, cols, names)
     rv._derived(fields, names, row["step"].frame.cell_km, world_dir,
                 row["step"].frame.radius_km)
@@ -551,6 +553,43 @@ def finer_sampled(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
         else:
             out[name] = sample(value, wr, wc)
     return out
+
+
+#: What a Köppen class is worked out from (``koppen_classes``).
+KOPPEN_INPUTS = ("land", "precip_annual", "temp_annual", "temp_warmest", "temp_coldest",
+                 "aridity", *(f"season_{s}_temperature" for s in SEASONS),
+                 *(f"season_{s}_precip_mm" for s in SEASONS))
+
+
+def finer_point(world_dir: str, number: int, fx: float, fy: float,
+                names: Iterable[str]) -> Optional[Dict[str, Any]]:
+    """The cell of the finest built level at fractions (fx, fy) of the
+    frame: its level, row and column, frame, and the values of ``names``
+    there (``_koppen`` worked out on its own climate); None where no finer
+    tile stores it."""
+    from .continent_detail import covers, read
+    detail = _detail(world_dir, number)
+    if not detail:
+        return None
+    names = list(dict.fromkeys(names))
+    stored = [name for name in names if not name.startswith("_")]
+    if "_koppen" in names:
+        stored = list(dict.fromkeys(stored + list(KOPPEN_INPUTS)))
+    for row in reversed(detail["levels"]):
+        f = row["step"].frame
+        r = min(f.h - 1, int(fy * f.h))
+        c = min(f.w - 1, int(fx * f.w))
+        if not covers(row, r / row["per"], (r + 1) / row["per"], c / row["per"],
+                      (c + 1) / row["per"]):
+            continue
+        fields, known = read(row, (r, r + 1, c, c + 1), stored)
+        if not bool(known[0, 0]):
+            continue
+        if "_koppen" in names:
+            fields["_koppen"] = koppen_classes(fields, _season_weights(world_dir))
+        return {"level": row["level"], "row": r, "col": c, "frame": f,
+                "values": {name: fields[name][0, 0] for name in names if name in fields}}
+    return None
 
 
 def finer_ground(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
@@ -1191,8 +1230,9 @@ def _names(rows, value) -> Optional[str]:
 
 
 def read_cell(world_dir: str, number: int, fx: float, fy: float) -> Dict[str, Any]:
-    """The fine cell at fractions (fx, fy) of the frame, and the world cell
-    it lies in."""
+    """The fine cell at fractions (fx, fy) of the frame (of the finest level
+    built there: ``level``, its row and column), and the world cell it lies
+    in."""
     from .koppen import KOPPEN_CLASSES
     from .lithology import ROCKS
     from .surface import BEDROCK_NAMES
@@ -1208,16 +1248,27 @@ def read_cell(world_dir: str, number: int, fx: float, fy: float) -> Dict[str, An
     from .continent_generation import stored_fields
     surface = tuple(name for name in SURFACE_READINGS if name in stored_fields())
     names = names + surface
-    fields = arrays(world_dir, number, names, rev)
-    value = {name: fields[name][row, col] for name in names if name in fields}
-    lat = float(frame.lat_deg[row, col])
-    lon = float(frame.lon_deg[row, col])
+    # The finest level built there, else Standard.
+    fine = finer_point(world_dir, number, fx, fy, names)
+    level = "standard"
+    if fine is not None:
+        value, level, at = fine["values"], fine["level"], fine["frame"]
+        row, col = fine["row"], fine["col"]
+        lat, lon = (float(v) for v in at.inverse_km(at.x_min_km + (col + 0.5) * at.cell_km,
+                                                    at.y_max_km - (row + 0.5) * at.cell_km))
+        cell_km = at.cell_km
+    else:
+        fields = arrays(world_dir, number, names, rev)
+        value = {name: fields[name][row, col] for name in names if name in fields}
+        lat = float(frame.lat_deg[row, col])
+        lon = float(frame.lon_deg[row, col])
+        cell_km = frame.cell_km
     land = bool(value.get("land"))
     koppen = int(value["_koppen"]) if "_koppen" in value else -1
     out: Dict[str, Any] = {
-        "number": int(number), "row": row, "col": col,
+        "number": int(number), "row": row, "col": col, "level": level,
         "latitude": round(lat, 4), "longitude": round(lon, 4),
-        "cell_km": round(frame.cell_km, 3), "land": land,
+        "cell_km": round(cell_km, 3), "land": land,
         "elevation_m": round(float(value["elevation"]), 1),
         "temperature_c": round(float(value["temp_annual"]), 2),
         "warmest_c": round(float(value["temp_warmest"]), 2),

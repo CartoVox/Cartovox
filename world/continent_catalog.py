@@ -287,7 +287,8 @@ class Target:
     """
 
     def __init__(self, *, world_dir: str, key: tuple, rev: str, source, display,
-                 ground: Callable, on_compute: Callable, style: str):
+                 ground: Callable, on_compute: Callable, style: str,
+                 finer: Optional[Callable] = None):
         self.world_dir = os.path.realpath(world_dir)
         self.key = key
         self.rev = rev
@@ -296,6 +297,9 @@ class Target:
         self.ground = ground
         self.on_compute = on_compute
         self.style = style
+        #: ``finer(rows, cols, scale)``: the parts of a block of pixels a
+        #: continent's built finer level draws (:func:`finer_parts`), or None.
+        self.finer = finer
 
     @property
     def compute(self):
@@ -322,11 +326,77 @@ def continent_target(world_dir: str, number: int, rev: Optional[str] = None) -> 
                 "land": signed > 0, "shade": cv.sample(fields["_shade"], rows, cols),
                 "lake": cv.sample_classes(fields["lake"], rows, cols, scale).astype(bool)}
 
+    style = load_presentation(world_dir).get("map_style") or "natural"
+
+    def finer(rows, cols, scale):
+        return finer_parts(world_dir, number, rev, frame, ground, style, rows, cols, scale)
+
     return Target(world_dir=world_dir, key=("continent", world_dir, int(number)), rev=rev,
                   source=ContinentFieldSource(WorldFieldSource(world_dir), number),
                   display=frame, ground=ground,
                   on_compute=lambda rows, cols, scale: (rows, cols, scale),
-                  style=load_presentation(world_dir).get("map_style") or "natural")
+                  style=style, finer=finer)
+
+
+#: Finer cells read round a finer tile for its views' fields, so the
+#: neighbourhoods at its edge see the ground beyond it.
+FINER_HALO_CELLS = 32
+
+
+def finer_parts(world_dir: str, number: int, rev: str, display, ground: Callable, style: str,
+                rows: np.ndarray, cols: np.ndarray, scale: float) -> List[tuple]:
+    """The parts of a block of pixels (Standard positions ``rows`` by
+    ``cols``, ``scale`` pixels a Standard cell) that a built finer level
+    draws (world/continent_detail.py): for each of its tiles under them, the
+    rows and columns of the block it holds and the target that tile's views
+    are computed on (its cells and a halo round them). Empty where
+    Standard's cells are no larger than the pixels, or no finer tile lies
+    under them."""
+    from . import continent_views as cv
+    from .field_source import ContinentDetailFieldSource, WorldFieldSource
+    detail = cv._detail(world_dir, number)
+    row = cv._finer_at(detail, scale, rows, cols)
+    if row is None:
+        return []
+    per = int(row["per"])
+    f = row["step"].frame
+    lrows = (np.asarray(rows, dtype=float) + 0.5) * per - 0.5
+    lcols = (np.asarray(cols, dtype=float) + 0.5) * per - 0.5
+    parts = []
+    for tile in row["tiles"]:
+        r0, r1, c0, c1 = tile["core"]
+        inr = np.flatnonzero((lrows >= r0 - 0.5) & (lrows < r1 - 0.5))
+        inc = np.flatnonzero((lcols >= c0 - 0.5) & (lcols < c1 - 0.5))
+        if inr.size < 2 or inc.size < 2:
+            continue
+        h = FINER_HALO_CELLS
+        bounds = (max(r0 - h, 0), min(r1 + h, f.h), max(c0 - h, 0), min(c1 + h, f.w))
+        source = ContinentDetailFieldSource(WorldFieldSource(world_dir), number, row, bounds)
+
+        def on_compute(prows, pcols, pscale, bounds=bounds, per=per):
+            return ((np.asarray(prows, dtype=float) + 0.5) * per - 0.5 - bounds[0],
+                    (np.asarray(pcols, dtype=float) + 0.5) * per - 0.5 - bounds[2],
+                    pscale / per)
+
+        target = Target(world_dir=world_dir,
+                        key=("continent-detail", os.path.realpath(world_dir), int(number),
+                             row["level"], tile["id"]),
+                        rev=f"{rev}|{detail['revision']}", source=source, display=display,
+                        ground=ground, on_compute=on_compute, style=style)
+        parts.append((slice(int(inr[0]), int(inr[-1]) + 1),
+                      slice(int(inc[0]), int(inc[-1]) + 1), target))
+    return parts
+
+
+def _finer_view(view: str) -> bool:
+    """Whether a finer tile computes the view on its own ground: the views
+    the map works out on its fields, but not those that read the whole
+    continent (its own basins' classes, the sites placed on its ground, the
+    settlements and border crossings it lays) or a figure of it."""
+    if view.startswith("style_"):
+        return True
+    return (DETAIL.get(view) == FINE and view not in OWN_CLASSES and view not in SITE_VIEWS
+            and view not in FIGURES and view not in ("border_trade", "settlement_distribution"))
 
 
 # ---------------------------------------------------------------------------
@@ -1139,9 +1209,32 @@ def paint_block(target: Target, view: str, rows: np.ndarray, cols: np.ndarray, s
     """RGB (float, 0..255) of a block of pixels at display positions
     ``rows`` by ``cols`` (``scale`` pixels a display cell), with the
     World map's ``choices`` for the view (its defaults when None)."""
-    from . import continent_views as cv
     choices = choices or DEFAULT_CHOICES
     made = bundle(target, view, variant=variant, season=season, parameters=choices.fields_key())
+    rgb = _paint_block(target, view, made, rows, cols, scale, variant, choices)
+    if target.finer is None or made.get("detail") != FINE or not _finer_view(view):
+        return rgb
+    rows, cols = np.asarray(rows, dtype=float), np.asarray(cols, dtype=float)
+    for prow, pcol, part in target.finer(rows, cols, scale):
+        # A finer tile's own fields, drawn on the whole map's key (its
+        # classes and its range), so the parts and Standard meet.
+        try:
+            own = bundle(part, view, variant=variant, season=season,
+                         parameters=choices.fields_key())
+        except (KeyError, ValueError):
+            continue
+        if own.get("detail") != FINE:
+            continue
+        merged = {**made, "fields": own["fields"]}
+        rgb[prow, pcol] = _paint_block(part, view, merged, rows[prow], cols[pcol], scale,
+                                       variant, choices)
+    return rgb
+
+
+def _paint_block(target: Target, view: str, made: Mapping[str, Any], rows: np.ndarray,
+                 cols: np.ndarray, scale: float, variant: Optional[str],
+                 choices: Choices) -> np.ndarray:
+    from . import continent_views as cv
     n = HALO_PX
     hrows, hcols = _halo(np.asarray(rows, dtype=float), n), _halo(np.asarray(cols, dtype=float), n)
     ground = target.ground(hrows, hcols, scale)

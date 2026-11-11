@@ -87,6 +87,11 @@
     if (!detail?.enlarged) return '';
     const said = t('Drawn from {cell} detail; sizes above {px} px are enlarged.', {
       cell: cellText(detail.cell_km), px: Number(detail.native_px).toLocaleString() });
+    // A continent's finer detail is drawn where it is built.
+    if (detail.finer) {
+      return `${said} ${t('Where finer detail is built it is drawn from {cell} cells, up to {px} px.', {
+        cell: cellText(detail.finer.cell_km), px: Number(detail.finer.native_px).toLocaleString() })}`;
+    }
     return detail.fills
       ? `${said} ${t('{level} detail would fill it.', { level: t(LEVEL_NAMES[detail.fills.level] || detail.fills.level) })}`
       : said;

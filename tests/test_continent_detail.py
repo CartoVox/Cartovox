@@ -168,6 +168,55 @@ def test_the_viewer_draws_the_finer_level_where_it_is_built(world):
     assert cv.render_tile(str(world), 1, "relief", info["max_level"], x * 4, y * 4)
 
 
+def test_readings_exports_plates_and_catalogue_views_read_the_finer_level(world):
+    """A clicked cell, a large map, a plate and a catalogue view read the
+    finest level built where they look, and Standard elsewhere."""
+    from world import continent_atlas as ca
+    from world import continent_catalog as cc
+    from world import large_maps as lm
+    before = cv.read_cell(str(world), 1, 0.5, 0.5)
+    assert before["level"] == "standard"
+    subject = lm.ContinentSubject(str(world), 1)
+    layout = lm.Layout(subject.frame, 4 * max(subject.frame.w, subject.frame.h), 1.0)
+    x0, y0 = layout.width // 2 - 64, layout.height // 2 - 64
+    plain = lm.raster_block(subject, layout, "relief", None, x0, y0, 128, 128)
+    plate = {"id": "p", "window": [0, subject.frame.h, 0, subject.frame.w]}
+    key = ca._key(str(world), 1, plate)
+    cd.generate(str(world), 1, "fine", _window(world), workers=1)
+    cv._TILES.clear()
+
+    # The cell reading is the Fine cell's, from its own archive.
+    cell = cv.read_cell(str(world), 1, 0.5, 0.5)
+    assert cell["level"] == "fine" and cell["cell_km"] < before["cell_km"]
+    row = cd.state(str(world), 1)["levels"][0]
+    fields, known = cd.read(row, (cell["row"], cell["row"] + 1, cell["col"], cell["col"] + 1),
+                            ("elevation",))
+    assert known[0, 0] and cell["elevation_m"] == round(float(fields["elevation"][0, 0]), 1)
+    # Far from any Fine tile it is Standard's.
+    assert cv.read_cell(str(world), 1, 0.01, 0.01)["level"] == "standard"
+
+    # A large map drawn finer than Standard's cells reads the Fine ground.
+    subject = lm.ContinentSubject(str(world), 1)
+    finer = lm.raster_block(subject, layout, "relief", None, x0, y0, 128, 128)
+    assert finer.shape == plain.shape and not np.array_equal(finer, plain)
+    # So does a plate, drawn again once finer detail is built.
+    assert ca._key(str(world), 1, plate) != key
+    window = ca.ContinentWindow(str(world), 1, [subject.frame.h // 4, subject.frame.h,
+                                                subject.frame.w // 4, subject.frame.w])
+    assert window._finer(np.array([subject.frame.h / 4]), np.array([subject.frame.w / 4]),
+                         4.0) is not None
+
+    # A catalogue view's own fields come from the Fine tile under the pixels.
+    target = cc.continent_target(str(world), 1)
+    rows = subject.frame.h / 2 + (np.arange(64) + 0.5) / 4.0
+    cols = subject.frame.w / 2 + (np.arange(64) + 0.5) / 4.0
+    parts = target.finer(rows, cols, 4.0)
+    assert parts and parts[0][2].source.frame.cell_km < subject.frame.cell_km
+    fine = cc.paint_block(target, "rugosity", rows, cols, 4.0)
+    target.finer = None
+    assert not np.array_equal(fine, cc.paint_block(target, "rugosity", rows, cols, 4.0))
+
+
 def test_the_disk_budget_leaves_tiles_out(world):
     window = _window(world)
     planned = cd.plan(str(world), 1, "fine", window, budget_bytes=1)
