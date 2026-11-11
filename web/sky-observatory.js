@@ -18,7 +18,7 @@
  /* The key for each picture, in the colours world/sky_observatory.py paints
     with: a swatch, a line or the observer's ring. */
  const KEYS={
-  daylight:[['swatch','rgb(12,22,40)','Night'],['swatch','rgb(87,105,110)','Twilight'],['swatch','rgb(162,187,180)','Daylight'],['ring','','Observer']],
+  daylight:[['swatch','rgb(12,22,40)','Night'],['swatch','rgb(62,82,74)','Twilight'],['swatch','rgb(118,138,92)','Daylight'],['ring','','Observer']],
   polar:[['swatch','rgb(7,12,32)','Polar night'],['swatch','rgb(255,231,139)','Polar day'],['swatch','rgb(95,105,120)','Day and night'],['ring','','Observer']],
   aurora:[['swatch','rgb(77,242,210)','Auroral oval'],['swatch','rgb(12,22,40)','Night'],['ring','','Observer']],
   eclipse:[['swatch','rgb(144,123,213)','Partial eclipse'],['swatch','rgb(241,168,64)','Annular eclipse'],['swatch','rgb(249,239,168)','Total eclipse'],['line','rgb(250,240,174)','Eclipse track'],['line','rgb(201,163,90)','This year’s eclipse paths'],['ring','','Observer']],

@@ -243,3 +243,21 @@ def test_subpixel_impact_centres_remain_visible_and_impossible_stars_warn(world)
     np.testing.assert_array_equal(image[80,200],[255,228,172])
     assert any('Star intersects' in text for text in result['screen']['warnings'])
     json.dumps(result,allow_nan=False)
+
+
+def test_day_and_night_lights_the_worlds_own_ground(world):
+    """The lit side shows the Satellite look's land and sea, falling through
+    twilight to the overview's night."""
+    from world import sky_observatory as sky
+    assert sky.daylight_share(-12.0) == 0 and sky.daylight_share(24.0) == 1
+    with np.load(world / 'world_data.npz') as saved:
+        land = saved['land']
+    shape = (land.shape[0] // 2, land.shape[1] // 2)
+    noon = sky._lit_ground(str(world), np.full(shape, 60.0), shape)
+    night = sky._lit_ground(str(world), np.full(shape, -40.0), shape)
+    assert np.allclose(night, sky.NIGHT_RGB)
+    from world.grid_sampling import box_grid
+    share = box_grid(land.astype(float), shape)
+    if (share > .99).any() and (share < .01).any():
+        # Land and sea are told apart by colour, not only by brightness.
+        assert np.abs(noon[share > .99].mean(0) - noon[share < .01].mean(0)).max() > 20

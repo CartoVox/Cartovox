@@ -372,9 +372,9 @@ def _surface(cfg, setup, layer, sun_geo, fixed, la=None, lo=None):
     if fixed:
         daylight = np.where(elevation > 0, cfg.day_length_hours, 0.)
     rgb = np.zeros((h, w, 3), dtype=float)
-    rgb[:] = (12, 22, 40)
+    rgb[:] = NIGHT_RGB
     if layer == 'daylight':
-        rgb += np.clip((seen + 12) / 60, 0, 1)[..., None] * np.array([150, 165, 140])
+        rgb += daylight_share(seen)[..., None] * np.array([150, 165, 140])
     if layer == 'polar':
         rgb[:] = (95, 105, 120)
         rgb[np.broadcast_to(daylight <= 1e-7, (h, w))] = (7, 12, 32)
@@ -392,7 +392,39 @@ def _surface(cfg, setup, layer, sun_geo, fixed, la=None, lo=None):
             distance = np.arccos(np.clip(np.sum(xyz * unit(impact['lat'], impact['lon']), axis=-1),
                                          -1, 1)) * cfg.radius_km
             rgb[distance <= impact['radius_km']] = (236, 153, 70)
-    return rgb, xyz * cfg.radius_km, elevation, dec
+    return rgb, xyz * cfg.radius_km, elevation, dec, seen
+
+
+#: The overview's night, under every layer that paints the dark.
+NIGHT_RGB = (12, 22, 40)
+
+
+def daylight_share(elevation_deg):
+    """How lit the ground is (0-1) with the sun ``elevation_deg`` above
+    its horizon: nothing at the end of nautical twilight (12° below), full
+    once the sun is two dozen degrees up."""
+    return np.clip((np.asarray(elevation_deg, dtype=float) + 12.0) / 36.0, 0.0, 1.0)
+
+
+def _lit_ground(world_dir, seen, shape):
+    """Day & night over the world's own ground: the Satellite look's
+    colours (world/satellite.py) of land and sea, lit as the sun stands,
+    falling through twilight to the overview's night. Before, the lit
+    side was one pale grey-green and the land only a lighter shade of
+    it."""
+    from .grid_sampling import box_grid
+    from .satellite import native_inputs, sea_colour
+    native = native_inputs(world_dir)
+    with np.load(Path(world_dir) / 'world_data.npz', allow_pickle=False) as data:
+        land = box_grid(np.asarray(data['land'], dtype=float), shape)
+    ground = np.stack([box_grid(np.asarray(native['albedo'][..., c], dtype=float), shape)
+                       for c in range(3)], axis=-1)
+    sea = sea_colour(box_grid(np.asarray(native['sea_floor'], dtype=float), shape),
+                     box_grid(np.asarray(native['warmth'], dtype=float), shape))
+    colour = ground * land[..., None] + sea * (1.0 - land[..., None])
+    light = daylight_share(seen)[..., None]
+    night = np.array(NIGHT_RGB, dtype=float)
+    return night + (colour * 1.08 - night) * light
 
 
 def _moon_report(cfg, moon, pos, sun_geo, sun_position, dist, star_radius, local_observer,
@@ -870,8 +902,13 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
     from .disc_worlds import disc_of
     disc = disc_of(str(world_dir))
     grid = _disc_grid(disc) if disc is not None else None
-    rgb, observer, elevation, dec = _surface(cfg, setup, layer, sun_geo, fixed,
-                                             *(grid[:2] if grid else ()))
+    rgb, observer, elevation, dec, seen = _surface(cfg, setup, layer, sun_geo, fixed,
+                                                   *(grid[:2] if grid else ()))
+    if layer == 'daylight' and disc is None:
+        try:
+            rgb = _lit_ground(world_dir, seen, rgb.shape[:2])
+        except (OSError, KeyError, ValueError):
+            pass                       # without the ground, the plain light
     sun_position = sun_geo * dist
     star_radius = setup['star_radius_solar'] * SUN_RADIUS_KM
     host = _host_body(cfg, theta)
