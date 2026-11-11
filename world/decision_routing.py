@@ -76,11 +76,14 @@ def marine_access(land, lake, ports, radius_km, reach_km):
 
 
 def sailing_cost_surface(passable, cell_cost, wind_u, wind_v, current_u,
-                         current_v, start, direction, radius_km):
+                         current_v, start, direction, radius_km, *, with_km=False):
     """Directional proxy cost and assistance on a native, corner-safe tree.
 
     Multiple origins represent the nearest reachable quay in each marine
     basin accessible from the named settlement. Land approaches are excluded.
+    ``with_km`` adds a fourth plane: the ground km along each cell's
+    cheapest way (the reach map, world/travel_reach.py, runs this search
+    over any mode's ground).
     """
     router = NativeRouter(passable, radius_km)
     height, width = passable.shape
@@ -140,7 +143,8 @@ def sailing_cost_surface(passable, cell_cost, wind_u, wind_v, current_u,
     known = np.isfinite(physical) & (physical > 0)
     wind_mean = np.divide(wind_total,physical,out=np.zeros_like(physical),where=known)
     current_mean = np.divide(current_total,physical,out=np.zeros_like(physical),where=known)
-    return tuple(values.reshape(passable.shape) for values in (distance,wind_mean,current_mean))
+    planes = (distance, wind_mean, current_mean) + ((physical,) if with_km else ())
+    return tuple(values.reshape(passable.shape) for values in planes)
 
 
 def land_access_days(passable, cell_cost, seeds, radius_km):

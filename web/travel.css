@@ -135,3 +135,27 @@
   #app .travel-summary-metrics article { padding: var(--space-3); }
 }
 }
+
+@layer workspaces {
+/* The From-town sheets (travel-reach.js): buttons under the journey's
+   own, the panel beside the map, and the reach bands laid on the map. */
+#app .travel-sheets { display: grid; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--rule); }
+#app .travel-sheets > button { height: auto; min-height: var(--control-h); white-space: normal; text-align: left; }
+#app .travel-map-stage > img.travel-reach-layer { opacity: .62; pointer-events: none; image-rendering: pixelated; }
+#app .travel-map-stage > img.travel-reach-layer[hidden] { display: none; }
+.society-dialog.travel-sheet-panel {
+  position: fixed; inset: auto var(--space-4) var(--space-4) auto; margin: 0;
+  width: min(460px, calc(100vw - 32px)); max-height: min(72dvh, calc(100dvh - 96px));
+  box-shadow: var(--shadow-3); z-index: 40;
+}
+.travel-sheet-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 0 var(--space-4); }
+.travel-sheet-tabs > button {
+  min-height: var(--control-h); padding: var(--space-1) var(--space-3); border: 1px solid var(--line);
+  background: transparent; color: var(--ink-2); white-space: normal;
+}
+.travel-sheet-tabs > button[aria-selected="true"] { background: var(--accent-dim); color: var(--accent-hi); border-color: var(--accent); }
+.travel-sheet-panel [hidden] { display: none; }
+.travel-reach-bands { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+.travel-reach-bands li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.travel-reach-swatch { width: var(--space-4); height: var(--space-3); border: 1px solid var(--line-strong); flex: none; }
+}

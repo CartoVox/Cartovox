@@ -2100,6 +2100,8 @@
     "id:travel-mode": "select",
     "id:travel-open-journal": "button",
     "id:travel-open-logistics": "button",
+    "id:travel-open-news": "button",
+    "id:travel-open-reach": "button",
     "id:travel-open-route": "button",
     "id:travel-open-weather": "button",
     "id:travel-party-size": "input",

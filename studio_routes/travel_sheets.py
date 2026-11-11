@@ -1,0 +1,92 @@
+"""Travel sheets for a saved world: the reach map and the news table.
+
+The reach map (world/travel_reach.py) answers JSON for the Journey Lab's
+panel, a clear PNG layer for its map, a PNG picture and a CSV. Every route
+here reads the world and writes nothing.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
+from studio_routes.world_read_common import Query
+
+
+def _error(exc: BaseException) -> JsonResponse:
+    if isinstance(exc, FileNotFoundError):
+        return JsonResponse({"error": str(exc)}, 404)
+    if isinstance(exc, LookupError):
+        return JsonResponse({"error": str(exc)}, 409)
+    return JsonResponse({"error": str(exc)}, 400)
+
+
+def _int(query: Query, name: str, default: int) -> int:
+    value = query_value(query, name, "")
+    if value in (None, ""):
+        return default
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a whole number") from exc
+
+
+def _reach_args(query: Query):
+    origin = (query_value(query, "origin", "") or "").strip()
+    if not origin:
+        raise ValueError("Choose a town to set out from")
+    return (origin, (query_value(query, "mode", "foot") or "foot"),
+            (query_value(query, "season", "annual") or "annual"), _int(query, "days", 30))
+
+
+def get_travel_reach(_world_id: str, world_dir: str, query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    """How far one town's travellers get in so many days, and the towns within."""
+    from world.travel_reach import reach
+    try:
+        origin, mode, season, days = _reach_args(query)
+        return JsonResponse(reach(world_dir, origin, mode, season, days))
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+def get_travel_reach_file(_world_id: str, world_dir: str, query: Query,
+                          _params: Mapping[str, str]) -> RouteResponse:
+    """The reach as the map's clear layer, a PNG picture or a CSV of towns."""
+    from world import travel_reach
+    try:
+        origin, mode, season, days = _reach_args(query)
+        fmt = (query_value(query, "format", "png") or "png").lower()
+        if fmt == "layer":
+            body = travel_reach.overlay_png(world_dir, origin, mode, season, days)
+            return BinaryResponse(body, "image/png", cache_control="no-store")
+        if fmt == "png":
+            body = travel_reach.draw_png(world_dir, origin, mode, season, days)
+            return BinaryResponse(body, "image/png", cache_control="no-store")
+        if fmt == "csv":
+            body = travel_reach.reach_csv(travel_reach.reach(world_dir, origin, mode, season, days))
+            return BinaryResponse(body.encode("utf-8"), "text/csv; charset=utf-8", cache_control="no-store")
+        raise ValueError("The reach downloads as a PNG map or a CSV of towns")
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+def _news_args(query: Query):
+    origin = (query_value(query, "origin", "") or "").strip()
+    if not origin:
+        raise ValueError("Choose the town the news starts from")
+    return origin, _int(query, "start_day", 0), (query_value(query, "season", "annual") or "annual")
+
+
+def get_travel_news(_world_id: str, world_dir: str, query: Query,
+                    _params: Mapping[str, str]) -> RouteResponse:
+    """The day word, an army and a plague reach every town; CSV with format=csv."""
+    from world import travel_reach
+    try:
+        origin, start_day, season = _news_args(query)
+        result = travel_reach.news_spread(world_dir, origin, start_day, season)
+        if (query_value(query, "format", "") or "").lower() == "csv":
+            return BinaryResponse(travel_reach.news_csv(result).encode("utf-8"), "text/csv; charset=utf-8",
+                                  cache_control="no-store")
+        return JsonResponse(result)
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)

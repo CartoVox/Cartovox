@@ -6204,6 +6204,15 @@
             <div class="travel-actions" role="group" aria-label="Journey actions" data-i18n-attrs="aria-label">
             <button type="button" id="travel-solve" class="btn btn-primary btn-block" disabled data-i18n="Calculate journey">Calculate journey</button>
             </div>
+            <!-- Sheets from the From town (travel-reach.js): how far in so
+                 many days, and when news reaches every other town. -->
+            <div id="travel-sheets" class="travel-sheets" role="group" aria-label="From this town" data-i18n-attrs="aria-label">
+              <span class="eyebrow" data-i18n="From this town">From this town</span>
+              <button type="button" id="travel-open-reach" class="btn btn-ghost btn-sm" data-travel-sheet="reach"
+                      title="How far a traveller gets from the From town in so many days, by any mode and season, drawn on the map" data-i18n="How far in so many days" data-i18n-attrs="title">How far in so many days</button>
+              <button type="button" id="travel-open-news" class="btn btn-ghost btn-sm" data-travel-sheet="news"
+                      title="The day word, an army and a plague reach every town from the From town" data-i18n="When the news arrives" data-i18n-attrs="title">When the news arrives</button>
+            </div>
             <p id="travel-note" class="travel-status" role="status" data-i18n="Commit or open a generated world to begin.">Commit or open a generated world to begin.</p>
           </aside>
           <div class="travel-stage">
@@ -10203,6 +10212,7 @@
   <script src="name-forge.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="town-services.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="trade-flows.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="travel-reach.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="calendar-designer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="prose-analysis.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-text.js" defer></script>

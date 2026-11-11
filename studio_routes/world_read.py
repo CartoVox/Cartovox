@@ -51,6 +51,7 @@ from studio_routes.calendars import (
     get_calendar_foundry, get_calendar_sheet, get_calendars, get_campaign_today,
 )
 from studio_routes.map_measurements import get_map_measurements
+from studio_routes.travel_sheets import get_travel_news, get_travel_reach, get_travel_reach_file
 from studio_routes.mountain_guide_reads import get_mountain_guide
 from studio_routes.plate_motion_reads import get_plate_motions
 from studio_routes.place_finder import get_place_finder, get_place_shortlists
@@ -431,6 +432,9 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/coinage", "coinage", get_coinage),
     _world_route("/api/worlds/{world_id}/relations-graph/file", "relations-graph/file", get_relations_graph_file),
     _world_route("/api/worlds/{world_id}/family-tree/gedcom", "family-tree/gedcom", get_family_gedcom),
+    _world_route("/api/worlds/{world_id}/travel/reach/file", "travel/reach/file", get_travel_reach_file),
+    _world_route("/api/worlds/{world_id}/travel/reach", "travel/reach", get_travel_reach),
+    _world_route("/api/worlds/{world_id}/travel/news", "travel/news", get_travel_news),
     _world_route("/api/worlds/{world_id}/trade-flows/file", "trade-flows/file", get_trade_flows_file),
     _world_route("/api/worlds/{world_id}/trade-flows", "trade-flows", get_trade_flows),
     _world_route("/api/worlds/{world_id}/arms/more/file", "arms/more/file", get_more_arms_file),
