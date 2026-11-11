@@ -2258,6 +2258,44 @@ def place_labels_svg(plan_data: Dict[str, Any], placed: Sequence[Dict[str, Any]]
     return ET.tostring(root, encoding="unicode")
 
 
+#: The placed names of a bundle, as data. Written beside labels.svg so that
+#: anything lettering the sheet again -- the oblique camera standing names
+#: upright -- uses the placement this render chose rather than solving it
+#: again against a world that may have moved on since.
+LABEL_RECORDS_FILENAME = "labels.json"
+
+
+def label_records_document(plan_data: Dict[str, Any],
+                           placed: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """The placed labels with the ink, halo and marker `_layer_labels` drew."""
+    width = plan_data["resolution"]["width"]
+    spec = cartography.style(plan_data, "labels")
+    base_size = max(9.0, width / 150.0) * spec.get("size", 1)
+    halo = cartography.halo_color(plan_data, "labels")
+    marked = "settlements" not in plan_data["layer_ids"]
+    labels = []
+    for record in placed:
+        ink = cartography.color(plan_data, "labels",
+                                (36, 62, 96, 255) if record.get("water") else INK + (255,))
+        labels.append({
+            "id": str(record["id"]), "name": str(record["name"]),
+            "x": float(record["x"]), "y": float(record["y"]),
+            "text_x": float(record["text_x"]), "text_y": float(record["text_y"]),
+            "size": int(record["size"]), "font": record["font"],
+            "hierarchy": record["hierarchy"], "water": bool(record.get("water")),
+            "ink": list(ink), "halo": list(halo),
+            "halo_width": round(max(1, record["size"] / 9) * spec.get("halo_width", 1)),
+            # The dot `_layer_labels` puts on a place when no settlement
+            # symbol marks it; None where the sheet drew none.
+            "marker_radius": (max(1.5, base_size * .14)
+                              if marked and not record.get("water") else None),
+        })
+    return {"format": "atlas-render-labels", "version": 1,
+            "resolution": {"width": width,
+                           "height": plan_data["resolution"]["height"]},
+            "opacity": float(spec.get("opacity", 1)), "labels": labels}
+
+
 _SIMPLE_LAYERS: Dict[str, Callable[[_Window], np.ndarray]] = {
     "scene": map_scene.render,
     "scene_grid": map_scene.render_grid,
@@ -2502,6 +2540,10 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         with open(os.path.join(out_dir, "labels.svg"), "w", encoding="utf-8") as handle:
             handle.write(place_labels_svg(plan_data, placed, cache))
         manifest["label_svg"] = "labels.svg"
+        from .manifest import atomic_write_json
+        atomic_write_json(os.path.join(out_dir, LABEL_RECORDS_FILENAME),
+                          label_records_document(plan_data, placed))
+        manifest["label_records"] = LABEL_RECORDS_FILENAME
     if "lighting" in layer_ids:
         with open(os.path.join(out_dir, "lighting.svg"), "w", encoding="utf-8") as handle:
             handle.write(map_lighting.svg_document(manifest["appearance"]["lighting"], width, height))
@@ -2543,7 +2585,8 @@ def readme(manifest: Dict[str, Any]) -> str:
         "The manifest stores the complete appearance recipe and layer order.",
         "When included, objects.svg is the editable Stamps and shapes layer only.",
         "When included, lighting.svg is the editable lighting overlay only.",
-        "When included, labels.svg contains editable geographic place names at their resolved positions.",
+        "When included, labels.svg contains editable geographic place names at their resolved positions,",
+        "and labels.json the same names as data: anchor, text position, size, ink and halo.",
         "When included, geography.svg holds the coastline, lakes, rivers, realm borders, contours and graticule",
         "the sheet shows as editable vector lines in its pixel space, one group per layer, to lay over the PNGs.",
         "captions.svg contains editable caption text. Install the referenced fonts to preserve lettering; the PNG captures its exact rendered appearance.",
@@ -2782,7 +2825,8 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
                  relief_share: float = oblique.DEFAULT_RELIEF_SHARE,
                  face_shade: float = oblique.DEFAULT_FACE_SHADE,
                  supersample: int = oblique.DEFAULT_SUPERSAMPLE,
-                 max_width: int = MAX_OBLIQUE_WIDTH) -> Dict[str, Any]:
+                 max_width: int = MAX_OBLIQUE_WIDTH,
+                 upright_labels: bool = False) -> Dict[str, Any]:
     """Tilt a finished bundle's composited sheet and write it beside it.
 
     A derived picture, like `ensure_composite` and for the same reason: the
@@ -2790,6 +2834,11 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
     than the composite is -- its vertical scale is invented and its terrain has
     sides no plan view drew -- so it is written to its own file, carries its own
     statement, and never touches the manifest.
+
+    ``upright_labels`` leaves the names out of the tilt and letters them in the
+    oblique frame instead, standing on the ground they name
+    (`_stand_labels_upright`). Off, the names lie on the ground like
+    everything else and the picture is the one this always drew.
     """
     root = os.path.realpath(bundle_dir)
     with open(os.path.join(root, "render_manifest.json"), encoding="utf-8") as h:
@@ -2813,6 +2862,15 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
         raise ValueError(
             "This render is all paper furniture -- a scale bar, a compass, a "
             "title -- and none of it stands on the ground.")
+    labels_document = None
+    if upright_labels:
+        labels_document = _bundle_label_records(root, manifest)
+        if labels_document is not None:
+            carried = [layer for layer in carried if layer["id"] != "labels"]
+            if not carried:
+                raise ValueError(
+                    "This render draws only names, and upright names need "
+                    "ground to stand on. Add a ground layer and draw it again.")
     dropped = [entry["label"] for entry in LAYERS
                if entry["id"] in {layer["id"] for layer in drawn}
                and entry["id"] in FLAT_FURNITURE]
@@ -2867,6 +2925,17 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
         # seascape with hills in it, and the saved bathymetry is real enough
         # that it would be a convincing one.
         sea_level=0.0)
+    standing = None
+    if upright_labels:
+        if labels_document is None:
+            notes.append(
+                "This render has no place names to stand upright; draw it "
+                "with the Labels layer to letter the tilted view.")
+        else:
+            standing = _stand_labels_upright(
+                view, labels_document, np.maximum(elevation, 0.0),
+                scale=wanted[0] / float(width), metres_per_pixel=metres)
+            notes.append(standing["note"])
 
     target = os.path.join(root, OBLIQUE_FILENAME)
     # Both statements, in one Description. Someone who opens this file away
@@ -2878,13 +2947,16 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
     honesty.setdefault("render", None)
     honesty["statement"] = " ".join(
         part for part in (honesty.get("statement"), view["statement"]) if part)
+    camera = {key: view[key] for key in (
+        "pitch_deg", "exaggeration", "metres_per_pixel",
+        "face_shade", "supersample")} | {"relief_share": relief_share}
+    if standing is not None:
+        # Only when asked, so a sheet with its names on the ground carries
+        # exactly the description it always did.
+        camera["upright_labels"] = True
     metadata = honesty_png_metadata(
         honesty, "Render Studio oblique view",
-        extra={"render_bundle": os.path.basename(root),
-               "oblique": {key: view[key] for key in (
-                   "pitch_deg", "exaggeration", "metres_per_pixel",
-                   "face_shade", "supersample")}
-                   | {"relief_share": relief_share}})
+        extra={"render_bundle": os.path.basename(root), "oblique": camera})
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(prefix=".oblique-", suffix=".png",
@@ -2907,7 +2979,7 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
         handle.write("\n\n".join(
             ["CartoVox oblique view", "=" * 21, view["statement"], *notes]) + "\n")
 
-    return {
+    report = {
         "file": target,
         "size": {"width": view["size"][0], "height": view["size"][1]},
         "pitch_deg": view["pitch_deg"],
@@ -2920,6 +2992,149 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
         "statement": view["statement"],
         "notes": notes,
     }
+    if standing is not None:
+        report["upright_labels"] = {key: standing[key] for key in (
+            "standing", "hidden", "crowded", "off_frame")}
+    return report
+
+
+def _bundle_label_records(root: str, manifest: Mapping[str, Any]
+                          ) -> Optional[Dict[str, Any]]:
+    """A bundle's placed names, or None when its sheet letters none."""
+    if not any(layer["id"] == "labels" for layer in manifest.get("layers", [])):
+        return None
+    path = os.path.join(root, manifest.get("label_records") or LABEL_RECORDS_FILENAME)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except FileNotFoundError:
+        raise ValueError(
+            "This render was drawn before names could stand upright. Draw it "
+            "again in Render Studio to stand its names up.") from None
+    except (OSError, ValueError) as exc:
+        raise ValueError("This render's place names are unreadable") from exc
+
+
+def _stand_labels_upright(view: Dict[str, Any], document: Mapping[str, Any],
+                          ground: np.ndarray, *, scale: float,
+                          metres_per_pixel: float) -> Dict[str, Any]:
+    """Letter a tilted sheet with its names standing upright, in place.
+
+    Each name keeps the place the plan sheet chose for it -- its anchor, the
+    point it names -- and that point goes through `oblique.project_points`
+    with the very frame `project_sheet` reported, so a name stands where the
+    camera put its ground rather than somewhere near it. The name stands on a
+    short tick rising from that point; a water name is centred on it, as on
+    the plan sheet.
+
+    Three kinds of name are left off, each counted: one whose point is hidden
+    behind nearer terrain (a name standing on a mountainside would name the
+    mountain), one whose point or lettering falls outside the frame, and one
+    that would overprint a more important name -- the tilt squeezes rows
+    together, so names the plan sheet set clear of each other can now meet.
+    ``ground`` is the elevation the camera lifted, sea held flat, at the size
+    of the tilted sheet; ``scale`` takes plan-sheet pixels to its pixels.
+    """
+    image = view["image"]
+    out_rows, columns = image.shape[:2]
+    rows = ground.shape[0]
+    records = list(document.get("labels") or [])
+    anchors = [(float(record["x"]) * scale, float(record["y"]) * scale)
+               for record in records]
+
+    def cell(column: float, row: float) -> Tuple[int, int]:
+        return (int(min(max(math.floor(row), 0), rows - 1)),
+                int(min(max(math.floor(column), 0), columns - 1)))
+
+    heights = [float(ground[cell(column, row)]) for column, row in anchors]
+    projected = (oblique.project_points(
+        anchors, rows=rows, pitch_deg=view["pitch_deg"], elevations=heights,
+        metres_per_pixel=metres_per_pixel, exaggeration=view["exaggeration"],
+        top=view["top"]) if anchors else [])
+    lift = ground * (view["exaggeration"] / max(float(metres_per_pixel), 1e-6))
+
+    layer = Image.new("RGBA", (columns, out_rows), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer, "RGBA")
+    cache: Dict[str, Any] = {}
+    boxes: List[Tuple[float, float, float, float]] = []
+    counts = {"standing": 0, "hidden": 0, "crowded": 0, "off_frame": 0}
+    chosen = []
+    # The plan sheet placed these most important first; keep that order, so a
+    # clash costs the lesser name.
+    for record, (column, row), (px, py) in zip(records, anchors, projected):
+        if not (0.0 <= column < columns and 0.0 <= py < out_rows):
+            counts["off_frame"] += 1
+            continue
+        index_row, index_column = cell(column, row)
+        nearer = np.arange(index_row + 1, rows)
+        if nearer.size:
+            # Nearer ground in this column standing above the point hides it:
+            # the ridge in front of the valley.
+            screen = (nearer * view["cos_pitch"] - lift[nearer, index_column]
+                      - view["top"])
+            if float(screen.min()) < py - 2.0:
+                counts["hidden"] += 1
+                continue
+        size = max(8, round(int(record["size"]) * scale))
+        font = _font_for(cache, size, record.get("font", "serif"))
+        halo_width = max(1, round(int(record.get("halo_width", 1)) * scale))
+        water = bool(record.get("water"))
+        tick = 0.0 if water else max(2.0, size * 0.35)
+        anchor = "mm" if water else "md"
+        text_at = (px, py - tick)
+        left, top, right, bottom = draw.textbbox(
+            text_at, str(record["name"]), font=font, anchor=anchor,
+            stroke_width=halo_width)
+        if left < 0 or right > columns or top < 0 or bottom > out_rows:
+            counts["off_frame"] += 1
+            continue
+        pad = max(1.0, size * 0.12)
+        box = (left - pad, top - pad, right + pad, bottom + pad)
+        if any(box[0] < other[2] and box[2] > other[0]
+               and box[1] < other[3] and box[3] > other[1] for other in boxes):
+            counts["crowded"] += 1
+            continue
+        boxes.append(box)
+        counts["standing"] += 1
+        chosen.append((record, px, py, text_at, anchor, font, halo_width,
+                       tick, size))
+
+    # Far names first, so a nearer name is drawn over a farther one, as the
+    # nearer ground is.
+    for record, px, py, text_at, anchor, font, halo_width, tick, size in sorted(
+            chosen, key=lambda item: item[2]):
+        ink = tuple(int(value) for value in record["ink"])
+        halo = tuple(int(value) for value in record["halo"])
+        if tick:
+            stroke = max(1, round(size / 12))
+            draw.line((px, py, px, py - tick), fill=halo, width=stroke + 2)
+            draw.line((px, py, px, py - tick), fill=ink[:3] + (200,),
+                      width=stroke)
+        if record.get("marker_radius"):
+            radius = max(1.5, float(record["marker_radius"]) * scale)
+            draw.ellipse([px - radius, py - radius, px + radius, py + radius],
+                         fill=INK + (255,), outline=(255, 255, 255, 210),
+                         width=1)
+        draw.text(text_at, str(record["name"]), font=font, fill=ink,
+                  anchor=anchor, stroke_width=halo_width, stroke_fill=halo)
+
+    lettering = np.array(layer)
+    opacity = float(document.get("opacity", 1))
+    if opacity < 1.0:
+        lettering[..., 3] = np.rint(lettering[..., 3] * opacity).astype(np.uint8)
+    view["image"] = np.array(Image.alpha_composite(
+        Image.fromarray(image, "RGBA"), Image.fromarray(lettering, "RGBA")))
+
+    left_off = [f"{counts[key]:,} {words}" for key, words in (
+        ("hidden", "hidden behind nearer ground"),
+        ("crowded", "crowded out by more important names"),
+        ("off_frame", "outside the picture")) if counts[key]]
+    note = (f"Names stand upright on the ground they name: "
+            f"{counts['standing']:,} drawn where the camera moved their "
+            "places to.")
+    if left_off:
+        note += " Left off: " + ", ".join(left_off) + "."
+    return {**counts, "note": note}
 
 
 def preview(world_dir: str, out_path: str, *, width: int = 1024,

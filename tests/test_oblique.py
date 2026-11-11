@@ -543,3 +543,161 @@ def test_camera_controls_change_saved_output_and_leave_artwork_and_terrain_intac
     assert second.body['relief_share'] == .44
     assert Path(bundle, 'oblique.png').read_bytes() != first_pixels
     assert {p: p.read_bytes() for p in before} == before
+
+
+# --- names standing upright -------------------------------------------------
+
+NAMED = ["ocean", "land", "labels"]
+
+
+def _tilt_pixels(report) -> np.ndarray:
+    with Image.open(report["file"]) as handle:
+        return np.asarray(handle.convert("RGBA")).copy()
+
+
+def _labels(bundle) -> dict:
+    return json.loads((Path(bundle) / rs.LABEL_RECORDS_FILENAME).read_text(
+        encoding="utf-8"))
+
+
+def test_a_bundle_keeps_its_placed_names_as_data(world, tmp_path):
+    """The camera letters the sheet from the placement the render chose, so
+    the render has to keep it: the same names, at the same anchors."""
+    bundle = str(tmp_path / "bundle")
+    manifest = rs.render(world, bundle, resolution=512, layers=NAMED)
+    assert manifest["label_records"] == rs.LABEL_RECORDS_FILENAME
+    document = _labels(bundle)
+    assert document["resolution"] == manifest["resolution"]
+    names = {record["name"] for record in document["labels"]}
+    assert {"Harrowmoot", "The Still Water"} <= names
+    svg = (Path(bundle) / "labels.svg").read_text(encoding="utf-8")
+    for record in document["labels"]:
+        assert f">{record['name']}<" in svg
+        assert len(record["ink"]) == len(record["halo"]) == 4
+
+
+def test_without_the_option_names_lie_on_the_ground_as_before(world, tmp_path):
+    """Off is the picture this always drew: the labels layer tilted with the
+    ground, and nothing in the description about upright names."""
+    bundle = str(tmp_path / "bundle")
+    rs.render(world, bundle, resolution=256, layers=NAMED)
+    plain = rs.oblique_view(world, bundle, pitch_deg=50.0)
+    first = Path(plain["file"]).read_bytes()
+    assert "upright_labels" not in plain
+    assert not any("upright" in note for note in plain["notes"])
+    again = rs.oblique_view(world, bundle, pitch_deg=50.0, upright_labels=False)
+    assert Path(again["file"]).read_bytes() == first
+    with Image.open(again["file"]) as handle:
+        assert "upright_labels" not in handle.info.get("render_bundle", "")
+        assert "upright_labels" not in json.dumps(handle.info)
+
+
+def test_upright_names_leave_the_flat_lettering_out_of_the_tilt(world, tmp_path):
+    """With no names to stand, the upright view is the ground alone: the
+    lettering the plan sheet laid on the ground is not tilted with it."""
+    named = str(tmp_path / "named")
+    rs.render(world, named, resolution=256, layers=NAMED)
+    document = _labels(named)
+    document["labels"] = []
+    (Path(named) / rs.LABEL_RECORDS_FILENAME).write_text(
+        json.dumps(document), encoding="utf-8")
+    bare = str(tmp_path / "bare")
+    rs.render(world, bare, resolution=256, layers=["ocean", "land"])
+
+    upright = rs.oblique_view(world, named, pitch_deg=50.0, upright_labels=True)
+    ground = rs.oblique_view(world, bare, pitch_deg=50.0)
+    assert np.array_equal(_tilt_pixels(upright), _tilt_pixels(ground))
+    assert upright["upright_labels"]["standing"] == 0
+
+
+def test_an_upright_name_stands_on_its_projected_anchor(world, tmp_path):
+    """One name, at a known place: everything the lettering added to the
+    tilted ground sits above the point `project_points` moves that place to,
+    centred on it, with its foot on it."""
+    named = str(tmp_path / "named")
+    rs.render(world, named, resolution=256, layers=NAMED)
+    document = _labels(named)
+    record = next(item for item in document["labels"] if not item["water"])
+    record.update(x=96.0, y=80.0, marker_radius=None)
+    document["labels"] = [record]
+    (Path(named) / rs.LABEL_RECORDS_FILENAME).write_text(
+        json.dumps(document), encoding="utf-8")
+    bare = str(tmp_path / "bare")
+    rs.render(world, bare, resolution=256, layers=["ocean", "land"])
+
+    upright = rs.oblique_view(world, named, pitch_deg=50.0, upright_labels=True)
+    ground = rs.oblique_view(world, bare, pitch_deg=50.0)
+    assert upright["upright_labels"] == {
+        "standing": 1, "hidden": 0, "crowded": 0, "off_frame": 0}
+    changed = np.argwhere(np.any(
+        _tilt_pixels(upright) != _tilt_pixels(ground), axis=-1))
+    assert changed.size
+
+    source = rs.Source(world)
+    elevation, metres = rs.sheet_elevation(
+        source, json.loads((Path(named) / "render_manifest.json").read_text()))
+    (px, py), = oblique.project_points(
+        [(96.0, 80.0)], rows=elevation.shape[0], pitch_deg=50.0,
+        elevations=[max(float(elevation[80, 96]), 0.0)],
+        metres_per_pixel=metres, exaggeration=upright["exaggeration"],
+        top=_tilt_top(world, bare))
+    rows, columns = changed[:, 0], changed[:, 1]
+    # Its foot is the anchor (the tick's halo reaches a pixel or two past it)
+    # and the whole name rises above it, upright: taller than the plan sheet's
+    # foreshortened lettering would be, and centred on the anchor's column.
+    assert abs(rows.max() - py) <= 3
+    assert rows.min() < py - record["size"]
+    assert abs((columns.min() + columns.max()) / 2 - px) <= 3
+
+
+def _tilt_top(world, bundle) -> float:
+    """The frame origin the camera used for this bundle's ground."""
+    manifest = json.loads((Path(bundle) / "render_manifest.json").read_text())
+    elevation, metres = rs.sheet_elevation(rs.Source(world), manifest)
+    sheet = np.zeros(elevation.shape + (4,), dtype=np.uint8)
+    return oblique.project_sheet(
+        sheet, elevation, pitch_deg=50.0, metres_per_pixel=metres,
+        sea_level=0.0)["top"]
+
+
+def test_names_off_the_frame_are_counted_not_drawn(world, tmp_path):
+    named = str(tmp_path / "named")
+    rs.render(world, named, resolution=256, layers=NAMED)
+    document = _labels(named)
+    record = dict(document["labels"][0], x=900.0)
+    document["labels"] = [record]
+    (Path(named) / rs.LABEL_RECORDS_FILENAME).write_text(
+        json.dumps(document), encoding="utf-8")
+    report = rs.oblique_view(world, named, upright_labels=True)
+    assert report["upright_labels"]["off_frame"] == 1
+    assert any("outside the picture" in note for note in report["notes"])
+
+
+def test_a_render_without_names_says_there_is_nothing_to_stand(world, tmp_path):
+    bundle = str(tmp_path / "bundle")
+    rs.render(world, bundle, resolution=256, layers=["ocean", "land"])
+    report = rs.oblique_view(world, bundle, upright_labels=True)
+    assert "upright_labels" not in report
+    assert any("no place names" in note for note in report["notes"])
+
+
+def test_a_render_drawn_before_names_were_kept_asks_to_be_drawn_again(
+        world, tmp_path):
+    bundle = str(tmp_path / "bundle")
+    rs.render(world, bundle, resolution=256, layers=NAMED)
+    (Path(bundle) / rs.LABEL_RECORDS_FILENAME).unlink()
+    with pytest.raises(ValueError, match="Draw it again"):
+        rs.oblique_view(world, bundle, upright_labels=True)
+
+
+def test_the_route_stands_names_up_only_when_asked(world, tmp_path):
+    from studio_routes.world_actions import post_render_studio_oblique
+    bundle = os.path.join(rs.renders_dir(world), 'upright-names')
+    rs.render(world, bundle, resolution=256, layers=NAMED)
+    lying = post_render_studio_oblique('world', world, {
+        'name': 'upright-names', 'upright_labels': 'yes'}, {})
+    standing = post_render_studio_oblique('world', world, {
+        'name': 'upright-names', 'upright_labels': True}, {})
+    assert lying.status == standing.status == 200
+    assert 'upright_labels' not in lying.body
+    assert standing.body['upright_labels']['standing'] >= 1
