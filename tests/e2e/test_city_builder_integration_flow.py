@@ -208,7 +208,7 @@ def test_the_make_menu_opens_the_city_builder_for_a_blank_city(atlas_page):
 
 
 # Every label the city places at some scales, and every name it may rightly show: its
-# own, its world's water names and the names the world gave its features.
+# own, its world's water names, the names the world gave its features and its citadel's.
 LABELS = """async (mpps) => {
   const doc = window.CartoVoxCityBuilder.editor.doc;
   const tiles = await import('./cartovox-city-tiles.js'), labels = await import('./cartovox-city-labels.js');
@@ -216,8 +216,9 @@ LABELS = """async (mpps) => {
   const view = tiles.loadDocView(doc.header, {terrain: {height: doc.terrainFiles.height, water: doc.terrainFiles.water},
     chunks: Object.fromEntries(doc.chunks), names: doc.names});
   const bodies = doc.terrainFiles.water.bodies;
-  const given = new Set([doc.header.name, ...Object.values(doc.names.names), ...bodies.map(b => b.name).filter(Boolean)]
-    .map(n => n.toUpperCase()));
+  // A capital's citadel is named for its city (89c9f5322): "<city> Castle".
+  const given = new Set([doc.header.name, ...Object.values(doc.names.names), ...bodies.map(b => b.name).filter(Boolean),
+    doc.header.plan?.citadel?.name].filter(Boolean).map(n => n.toUpperCase()));
   const shown = mpps.flatMap(mpp => labels.placeLabels(view, mpp, 'plan')).map(l => ({kind: l.kind, text: l.text}));
   return {shown, strays: shown.filter(l => !given.has(l.text.toUpperCase())), water: bodies.length,
           nameless: bodies.filter(b => !b.name && !doc.names.names[b.id]).map(b => b.id),
