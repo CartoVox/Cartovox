@@ -104,6 +104,7 @@ STATE_OWNERSHIP = {
         "which version's welcome tour has been dismissed. A preference reset "
         "is a request to be shown the introduction again"),
     "cartovox.commandRecent.v1": ("atlas-command.js", CLEAR, ""),
+    "cartovox.libraryView.v1": ("library.js", CLEAR, ""),
     "cartovox.manuscriptSide.v1": ("manuscript-store.js", CLEAR, ""),
     "cartovox.manuscriptZoom.v1": ("manuscript-store.js", CLEAR, ""),
     "cartovox.manuscriptScreenFont.v1": ("manuscript-store.js", CLEAR, ""),

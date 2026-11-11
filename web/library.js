@@ -49,6 +49,23 @@
     });
   }
 
+  /* When a world was last touched, as a shelf heading: the bands a file
+     browser sorts its recent files under. `now` is passed in so the bands
+     can be tested on any day. */
+  const WHEN_BANDS = Object.freeze(['Today', 'Yesterday', 'This week', 'This month', 'Earlier']);
+  function whenBand(seconds, now = Date.now()) {
+    const stamp = Number(seconds) * 1000;
+    if (!stamp) return 'Earlier';
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    const day = 24 * 3600 * 1000;
+    if (stamp >= today.getTime()) return 'Today';
+    if (stamp >= today.getTime() - day) return 'Yesterday';
+    if (stamp >= today.getTime() - 6 * day) return 'This week';
+    if (stamp >= today.getTime() - 30 * day) return 'This month';
+    return 'Earlier';
+  }
+
   // A server's sentence from the message it sent beside its English
   // (world/ui_text.py), or that English.
   const say = (message, english) => globalThis.AtlasInterfaceLanguage?.say(message, english) ?? english;
@@ -175,7 +192,38 @@
     const elements = context.elements || {};
     const request = context.fetch;
     let initialized = false;
-    const shelfView = { query: '', filter: 'all', order: 'recent' };
+    /* How the shelf is sorted and laid out is remembered on this computer;
+       what it is searched for and filtered by is not, so a returning author
+       never opens the Library to a shelf that seems to have lost worlds. */
+    const VIEW_KEY = 'cartovox.libraryView.v1';
+    const ORDERS = ['recent', 'created', 'name'];
+    const LAYOUTS = ['cards', 'list'];
+    function readView() {
+      try {
+        const store = globalThis.localStorage;
+        const saved = JSON.parse(store?.getItem(VIEW_KEY) || '{}') || {};
+        return {
+          order: ORDERS.includes(saved.order) ? saved.order : 'recent',
+          layout: LAYOUTS.includes(saved.layout) ? saved.layout : 'cards',
+        };
+      } catch (_error) {
+        return { order: 'recent', layout: 'cards' };
+      }
+    }
+    function saveView() {
+      try {
+        const store = globalThis.localStorage;
+        store?.setItem(VIEW_KEY, JSON.stringify({ order: shelfView.order, layout: shelfView.layout }));
+      } catch (_error) { /* private mode: the view lasts this session */ }
+    }
+    const shelfView = Object.assign({ query: '', filter: 'all' }, readView());
+    function syncShelfControls() {
+      const sort = doc?.getElementById?.('library-sort');
+      if (sort && sort.value !== shelfView.order) sort.value = shelfView.order;
+      doc?.querySelectorAll?.('[data-library-layout]')?.forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.libraryLayout === shelfView.layout));
+      });
+    }
 
     /* Every Library action that waits on the server says so on the control
        that started it. Node tests run this module with no window, so the
@@ -582,6 +630,16 @@
         return;
       }
 
+      elements.archiveGrid.classList?.toggle?.('is-list', shelfView.layout === 'list');
+      // Headings by when, in the list while it is in time order and spans
+      // more than one band; a shelf all saved today needs no "Today" over
+      // it. Cards go without: a heading over one card left the rest of its
+      // row empty.
+      const stampOf = shelfView.order === 'created' ? w => Number(w.created_at) || 0 : lastActivity;
+      const now = Date.now();
+      const bands = shelfView.order === 'name' || shelfView.layout !== 'list' ? []
+        : worlds.map(w => whenBand(stampOf(w), now));
+      const banded = new Set(bands).size > 1;
       // The newest generation wears a stamp.
       const newestCreated = Math.max(0, ...allWorlds
         .filter(w => !isPending(w))
@@ -636,7 +694,9 @@
         const recovery = w.rebuild_recovery;
         const unfinishedMessage = recovery?.reason || (w.project_status === 'failed' && w.last_failure?.error
           ? failureSentence(w.last_failure) : t('The saved outputs could not be verified as a finished world.'));
-        return `
+        const heading = banded && (index === 0 || bands[index - 1] !== bands[index])
+          ? `<h3 class="library-when">${escapeHtml(t(bands[index]))}</h3>` : '';
+        return `${heading}
           <article class="world-card${pending ? ' world-card-pending' : ''}">
             <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}">
               ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? '' : w.project_status === 'editing' ? escapeHtml(t('Its maps update when the rebuild finishes.')) : escapeHtml(unfinishedMessage)}</span></div>`
@@ -1307,10 +1367,20 @@
         const key = { 'library-search': 'query', 'library-filter': 'filter', 'library-sort': 'order' }[event.target.id];
         if (!key) return;
         shelfView[key] = event.target.value;
+        if (key === 'order') saveView();
+        renderArchiveGrid(state.savedWorlds);
+      },
+      layout: event => {
+        const button = event.target?.closest?.('[data-library-layout]');
+        if (!button || button.dataset.libraryLayout === shelfView.layout) return;
+        shelfView.layout = button.dataset.libraryLayout;
+        saveView();
+        syncShelfControls();
         renderArchiveGrid(state.savedWorlds);
       },
       resetShelf: () => {
         Object.assign(shelfView, { query: '', filter: 'all', order: 'recent' });
+        saveView();
         for (const [id, key] of [['library-search', 'query'], ['library-filter', 'filter'], ['library-sort', 'order']]) {
           const control = doc?.getElementById?.(id);
           if (control) control.value = shelfView[key];
@@ -1346,6 +1416,8 @@
       elements.archiveGrid?.addEventListener('keydown', onCardMenuKey);
       doc?.addEventListener?.('click', onOutsideCardMenu);
       doc?.getElementById?.('library-shelf-tools')?.addEventListener('input', handlers.shelf);
+      doc?.getElementById?.('library-shelf-tools')?.addEventListener('click', handlers.layout);
+      syncShelfControls();
       doc?.getElementById?.('btn-library-reset-view')?.addEventListener('click', handlers.resetShelf);
       doc?.getElementById?.('btn-open-project-trash')?.addEventListener('click', handlers.showTrash);
       doc?.addEventListener?.('atlas:manuscript-cover-changed', loadArchive);
@@ -1366,6 +1438,7 @@
       elements.archiveGrid?.removeEventListener('keydown', onCardMenuKey);
       doc?.removeEventListener?.('click', onOutsideCardMenu);
       doc?.getElementById?.('library-shelf-tools')?.removeEventListener('input', handlers.shelf);
+      doc?.getElementById?.('library-shelf-tools')?.removeEventListener('click', handlers.layout);
       doc?.getElementById?.('btn-library-reset-view')?.removeEventListener('click', handlers.resetShelf);
       doc?.getElementById?.('btn-open-project-trash')?.removeEventListener('click', handlers.showTrash);
       doc?.removeEventListener?.('atlas:manuscript-cover-changed', loadArchive);
@@ -1949,5 +2022,5 @@
     return controller;
   }
 
-  return { create, versionUpdateText, versionUpdateContent, versionUpdateDialog, selectWorlds };
+  return { create, versionUpdateText, versionUpdateContent, versionUpdateDialog, selectWorlds, whenBand, WHEN_BANDS };
 }));

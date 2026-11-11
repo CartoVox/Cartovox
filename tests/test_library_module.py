@@ -73,12 +73,14 @@ def test_library_lifecycle_is_idempotent_and_disposable():
             ["add", "empty", "click"],
             ["add", "list", "click"],
             ["add", "browse", "input"],
+            ["add", "browse", "click"],
             ["add", "reset-view", "click"],
             ["add", "recovery", "click"],
             ["remove", "refresh", "click"],
             ["remove", "empty", "click"],
             ["remove", "list", "click"],
             ["remove", "browse", "input"],
+            ["remove", "browse", "click"],
             ["remove", "reset-view", "click"],
             ["remove", "recovery", "click"],
         ],
@@ -817,3 +819,13 @@ def test_a_world_is_renamed_from_its_card_as_canon(active):
         body = json.loads(patches[0]["body"])
         assert body["revision"] == "r1"
         assert body["overrides"]["renames"] == {"cities": {"C1": "Ankh"}, "world": "Elaris prototype"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_shelf_heading_says_when_a_world_was_last_touched():
+    result = _run_library("""
+        const noon = new Date(2026, 10, 11, 12, 0, 0).getTime();
+        const ago = days => (noon - days * 86400000) / 1000;
+        return [0.1, 1, 3, 20, 90, 0].map(days => library.whenBand(days ? ago(days) : 0, noon));
+    """)
+    assert result == ["Today", "Yesterday", "This week", "This month", "Earlier", "Earlier"]

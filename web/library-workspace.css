@@ -513,8 +513,51 @@
 #app .library-shelf-tools .library-search { flex: 1 1 220px; }
 #app .library-shelf-tools :is(input, select) { width: 100%; min-width: 0; min-height: var(--control-h); }
 #app .library-shelf-tools > .text-btn { min-height: var(--control-h); }
-#app .library-shelf-status { align-self: center; color: var(--ink-3); font-size: var(--text-xs); }
+/* The count sits on the controls' line, not level with their labels. */
+#app .library-shelf-status { display: inline-flex; align-items: center; align-self: flex-end; min-height: var(--control-h); color: var(--ink-3); font-size: var(--text-xs); }
 #app #archive-grid > .empty-state { grid-column: 1 / -1; }
+
+/* Cards or list: two pressed-state buttons on the controls' line. */
+#app .library-layout { display: inline-flex; align-self: flex-end; border: 1px solid var(--rule); }
+#app .library-layout .icon-btn { width: var(--control-h); height: var(--control-h); border: 0; border-radius: 0; color: var(--ink-3); }
+#app .library-layout .icon-btn + .icon-btn { border-left: 1px solid var(--rule); }
+#app .library-layout .icon-btn[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent-hi); }
+
+/* When a world was last touched, over the shelf while it is in time order. */
+#app #archive-grid > .library-when {
+  grid-column: 1 / -1;
+  margin: var(--space-2) 0 0;
+  color: var(--ink-3);
+  font: 650 var(--text-2xs)/1.4 var(--sans);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+#app #archive-grid > .library-when:first-child { margin-top: 0; }
+
+/* The list: one row a world, its picture small at the left and its
+   actions at the right, so a long shelf reads at a glance. */
+#app #archive-grid.is-list { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+#app #archive-grid.is-list .world-card { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: stretch; }
+#app #archive-grid.is-list .world-card:hover { transform: none; }
+#app #archive-grid.is-list .card-media { aspect-ratio: auto; min-height: 80px; }
+#app #archive-grid.is-list .card-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+}
+#app #archive-grid.is-list .card-body > * { grid-column: 1; margin: 0; }
+#app #archive-grid.is-list .card-body > .card-actions { grid-column: 2; grid-row: 1 / span 4; flex-wrap: nowrap; }
+#app #archive-grid.is-list .card-title { font-size: var(--text-lg); }
+}
+
+@media (max-width: 760px) {
+@layer workspaces {
+  #app #archive-grid.is-list .world-card { grid-template-columns: 96px minmax(0, 1fr); }
+  #app #archive-grid.is-list .card-body { grid-template-columns: minmax(0, 1fr); }
+  #app #archive-grid.is-list .card-body > .card-actions { grid-column: 1; grid-row: auto; flex-wrap: wrap; }
+}
 }
 
 @media (min-width: 1401px) {
