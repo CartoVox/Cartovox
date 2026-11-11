@@ -106,4 +106,8 @@ body[data-manuscript-dim] .ProseMirror > :not(.ms-dim) { opacity: 1; }
 .ms-draft-actions { display: flex; gap: var(--space-1); flex-wrap: wrap; }
 .ms-placeholder button { display: block; width: 100%; padding: 6px 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .ms-placeholder-badge { font-size: 10px; color: var(--accent); }
+/* Ideas: a field to jot one down, then each idea as an editable card. */
+.ms-idea-new { display: grid; gap: var(--space-1); justify-items: start; margin-top: var(--space-2); }
+.ms-idea-new textarea, .ms-idea textarea { width: 100%; resize: vertical; font: inherit; font-size: var(--text-sm); line-height: 1.45; }
+.ms-idea textarea { margin: 0 0 var(--space-1); }
 }

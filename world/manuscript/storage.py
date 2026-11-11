@@ -320,6 +320,31 @@ def normalise_goals(value: Any) -> dict[str, Any]:
     return goals
 
 
+MAX_IDEAS = 200
+MAX_IDEA_CHARS = 4_000
+_IDEA_ID_RE = re.compile(r"^i[0-9]{1,6}$")
+
+
+def normalise_ideas(value: Any) -> list[dict[str, Any]]:
+    """The book's loose ideas: short texts that belong to no chapter yet."""
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in value if isinstance(value, list) else []:
+        if not isinstance(row, Mapping):
+            continue
+        ident = str(row.get("id") or "")
+        if not _IDEA_ID_RE.match(ident) or ident in seen:
+            continue
+        seen.add(ident)
+        text = str(row.get("text") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+        try:
+            created = int(row.get("created_at") or 0)
+        except (TypeError, ValueError):
+            created = 0
+        rows.append({"id": ident, "text": text[:MAX_IDEA_CHARS], "created_at": created})
+    return rows[:MAX_IDEAS]
+
+
 def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """The author's typesetting choices, each held to its allowed values."""
     style = dict(STYLE_DEFAULTS)
@@ -432,6 +457,7 @@ def _load_manifest(book_dir: str, *, include_missing: bool = False) -> dict[str,
         "updated_at": int(data.get("updated_at") or 0),
         "style": style,
         "goals": normalise_goals(data.get("goals")),
+        "ideas": normalise_ideas(data.get("ideas")),
         "chapters": chapters,
     }
 
@@ -519,6 +545,7 @@ def _book_summary(book_dir: str) -> dict[str, Any]:
         "updated_at": manifest["updated_at"],
         "style": manifest["style"],
         "goals": normalise_goals(manifest.get("goals")),
+        "ideas": manifest.get("ideas") or [],
         "darlings": list_darlings(book_dir),
         "chapters": chapters,
         "words": sum(row["words"] for row in chapters),

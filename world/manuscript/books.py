@@ -798,6 +798,42 @@ def set_goal(world_dir: str, book: Any, daily_words: Any = None, *,
 
 
 @locked_write
+def change_idea(world_dir: str, book: Any, action: str, idea: Any = None,
+                text: Any = None) -> dict[str, Any]:
+    """Add, rewrite or remove one of the book's loose ideas.
+
+    Ideas are the Draft tab's inbox: a line of dialogue, a scene to write
+    one day, a name to use. They live in the manifest, never in a chapter,
+    so no export prints them.
+    """
+    from .storage import MAX_IDEA_CHARS, MAX_IDEAS, normalise_ideas
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    ideas = list(manifest.get("ideas") or [])
+    words = str(text or "").strip()
+    if len(words) > MAX_IDEA_CHARS:
+        raise ManuscriptError(f"An idea holds at most {MAX_IDEA_CHARS:,} characters")
+    if action == "add_idea":
+        if not words:
+            raise ManuscriptError("Write the idea first")
+        if len(ideas) >= MAX_IDEAS:
+            raise ManuscriptError(f"A book keeps at most {MAX_IDEAS} ideas; remove one first")
+        number = max([int(row["id"][1:]) for row in ideas] + [0]) + 1
+        ideas.insert(0, {"id": f"i{number}", "text": words, "created_at": int(time.time())})
+    else:
+        row = next((row for row in ideas if row["id"] == str(idea or "")), None)
+        if row is None:
+            raise ManuscriptNotFound("That idea is no longer in the book")
+        if action == "delete_idea":
+            ideas.remove(row)
+        else:
+            row["text"] = words
+    manifest["ideas"] = normalise_ideas(ideas)
+    _save_manifest(book_dir, manifest)
+    return _book_summary(book_dir)
+
+
+@locked_write
 def log_words(world_dir: str, book: Any, date: Any, words: Any) -> dict[str, Any]:
     """Record the words written on one calendar day (the client's local date)."""
     from .storage import normalise_goals
@@ -1081,6 +1117,8 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         result = {"book": set_goal(
             world_dir, book, command.get("daily_words"),
             book_words=command.get("book_words"), deadline=command.get("deadline"))}
+    elif action in ("add_idea", "set_idea", "delete_idea"):
+        result = {"book": change_idea(world_dir, book, action, command.get("idea"), command.get("text"))}
     elif action == "log_words":
         result = log_words(world_dir, book, command.get("date"), command.get("words"))
     elif action == "create_character":

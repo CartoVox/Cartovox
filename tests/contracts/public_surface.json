@@ -1433,6 +1433,8 @@
     "id:manuscript-focus-toggle": "button",
     "id:manuscript-goal-words": "input",
     "id:manuscript-history": "select",
+    "id:manuscript-idea-add": "button",
+    "id:manuscript-idea-text": "textarea",
     "id:manuscript-import-book": "button",
     "id:manuscript-import-file": "input",
     "id:manuscript-import-folder": "input",

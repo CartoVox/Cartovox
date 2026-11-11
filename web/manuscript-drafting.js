@@ -40,6 +40,20 @@
         const control = el(id);
         if (control) control.disabled = !view.chapter || busy || Boolean(view.conflict);
       }
+      const ideaAdd = el(ids.ideaAdd);
+      if (ideaAdd) ideaAdd.disabled = !book;
+      const ideas = book?.ideas || [];
+      const list = el(ids.ideasList);
+      // A field being typed in keeps its words until it is left.
+      const focused = deps.document?.activeElement;
+      const typing = focused?.tagName === 'TEXTAREA' && list?.contains?.(focused);
+      if (list && !typing) setHtml(list, ideas.length ? ideas.map(row => `<li class="ms-idea">
+        <textarea rows="2" maxlength="4000" data-idea-text="${escapeHtml(row.id)}" aria-label="Idea" data-i18n-attrs="aria-label">${escapeHtml(row.text)}</textarea>
+        <div class="ms-draft-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-idea-insert="${escapeHtml(row.id)}" ${!view.chapter || view.conflict ? 'disabled' : ''} data-i18n="Insert at cursor">Insert at cursor</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-idea-chapter="${escapeHtml(row.id)}" data-i18n="Make a chapter">Make a chapter</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-idea-delete="${escapeHtml(row.id)}" data-i18n="Remove">Remove</button>
+        </div></li>`).join('') : '<li class="manuscript-scene-empty" data-i18n="No ideas yet. Write one above and keep drafting.">No ideas yet. Write one above and keep drafting.</li>');
       const darlings = book?.darlings || [];
       setHtml(el(ids.darlingsList), darlings.length ? darlings.map(row => `<li class="ms-darling">
         <span class="ms-draft-source">${escapeHtml(row.chapter)}</span>
@@ -187,7 +201,86 @@
       return hit;
     }
 
+    // ------------------------------------------------------------------
+    // Ideas: the book's inbox, kept in its manifest
+    // ------------------------------------------------------------------
+
+    function ideaText(id) {
+      return (hub.currentBook()?.ideas || []).find(row => row.id === id)?.text || '';
+    }
+
+    async function addIdea() {
+      const field = el(ids.ideaText);
+      const text = String(field?.value || '').trim();
+      const book = hub.currentBook();
+      if (!text || !book) { field?.focus?.(); return null; }
+      const result = await hub.runCommand({ action: 'add_idea', book: book.id, text });
+      if (result && field) field.value = '';
+      renderDrafting();
+      return result;
+    }
+
+    async function saveIdea(field) {
+      const book = hub.currentBook();
+      const id = field?.dataset?.ideaText;
+      const text = String(field?.value || '').trim();
+      if (!book || !id || text === ideaText(id)) return null;
+      if (!text) return removeIdea(id);
+      return hub.runCommand({ action: 'set_idea', book: book.id, idea: id, text });
+    }
+
+    async function removeIdea(id) {
+      const book = hub.currentBook();
+      if (!book) return null;
+      const result = await hub.runCommand({ action: 'delete_idea', book: book.id, idea: id });
+      renderDrafting();
+      return result;
+    }
+
+    /* The idea joins the prose at the caret as one run of text; it stays
+       in the list until it is removed. */
+    function insertIdea(id) {
+      const text = ideaText(id).replace(/\s*\n\s*/g, ' ');
+      if (!text || !view.chapter || view.conflict) return false;
+      editor.surface?.insertText?.(text);
+      return true;
+    }
+
+    /* A new chapter after the open one (or at the end), its title the
+       idea's first line and its text the whole idea; the idea leaves the
+       inbox once the chapter exists. */
+    async function ideaToChapter(id) {
+      const book = hub.currentBook();
+      const text = ideaText(id);
+      if (!book || !text || !await hub.flush()) return null;
+      const title = text.split('\n')[0].replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'New chapter';
+      const before = new Set(book.chapters.map(row => row.file));
+      const made = await hub.runCommand({ action: 'create_chapter', book: book.id, title,
+        markdown: text + '\n', after: view.chapter?.chapter || null });
+      if (!made) return null;
+      await hub.runCommand({ action: 'delete_idea', book: book.id, idea: id }, { announceError: false });
+      const row = (made.book?.chapters || []).find(chapter => !before.has(chapter.file));
+      if (row) await hub.openChapter?.(book.id, row.file);
+      renderDrafting();
+      return row || null;
+    }
+
     function bindDrafting() {
+      listen(el(ids.ideaAdd), 'click', () => { addIdea(); });
+      listen(el(ids.ideaText), 'keydown', event => {
+        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); addIdea(); }
+      });
+      listen(el(ids.ideasList), 'focusout', event => {
+        if (event.target?.dataset?.ideaText) saveIdea(event.target);
+      });
+      listen(el(ids.ideasList), 'click', event => {
+        const insert = event.target?.closest?.('[data-idea-insert]');
+        const chapter = event.target?.closest?.('[data-idea-chapter]');
+        const remove = event.target?.closest?.('[data-idea-delete]');
+        if (insert) insertIdea(insert.dataset.ideaInsert);
+        else if (chapter) ideaToChapter(chapter.dataset.ideaChapter);
+        else if (remove) removeIdea(remove.dataset.ideaDelete);
+      });
       for (const id of [ids.darlingKeep, ids.darlingKeepToolbar]) listen(el(id), 'click', keepPassage);
       for (const id of [ids.placeholderAdd, ids.placeholderToolbar]) listen(el(id), 'click', addPlaceholder);
       listen(el(ids.darlingsList), 'click', event => {
@@ -210,6 +303,7 @@
     }
 
     const drafting = { renderDrafting, chapterPlaceholders, placeholderRows: placeholders, keepPassage, restorePassage, addPlaceholder, goPlaceholder,
+      addIdea, saveIdea, removeIdea, insertIdea, ideaToChapter,
       bindDrafting, waitDraftWork: async () => { if (draftWork) await draftWork; } };
     Object.assign(hub, drafting);
     return drafting;

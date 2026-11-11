@@ -7217,6 +7217,15 @@
                     <button type="button" role="tab" id="manuscript-trash-open" data-side-tab="trash" aria-selected="false"><span data-i18n="Trash">Trash</span> <span id="manuscript-trash-count"></span></button>
                   </div>
                   <div id="manuscript-side-draft" class="hidden ms-drafting">
+                    <section aria-labelledby="manuscript-ideas-title">
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-ideas-title" data-i18n="Ideas">Ideas</h3></div>
+                      <p class="manuscript-side-lead" data-i18n="Lines, scenes and names to use one day. Ideas belong to no chapter and never appear in exports.">Lines, scenes and names to use one day. Ideas belong to no chapter and never appear in exports.</p>
+                      <div class="ms-idea-new">
+                        <textarea id="manuscript-idea-text" rows="2" maxlength="4000" aria-label="New idea" placeholder="A line, a scene to write, a name to use…" data-i18n-attrs="aria-label placeholder"></textarea>
+                        <button type="button" id="manuscript-idea-add" class="btn btn-ghost btn-sm" data-i18n="＋ Idea">＋ Idea</button>
+                      </div>
+                      <ol id="manuscript-ideas-list" class="ms-draft-list"></ol>
+                    </section>
                     <section aria-labelledby="manuscript-darlings-title">
                       <div class="manuscript-scenes-head"><h3 id="manuscript-darlings-title" data-i18n="Saved passages">Saved passages</h3><button type="button" id="manuscript-darling-keep" class="btn btn-ghost btn-sm" data-i18n="Keep passage">Keep passage</button></div>
                       <p class="manuscript-side-lead" data-i18n="Keep selected prose out of the draft without losing it. Restore to its original place, or insert at the cursor. Saved passages stay with the book and its backups.">Keep selected prose out of the draft without losing it. Restore to its original place, or insert at the cursor. Saved passages stay with the book and its backups.</p>

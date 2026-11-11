@@ -218,6 +218,31 @@ def test_an_epub_carries_the_cover_picture_as_its_cover(tmp_path):
     assert _in_order(spine, ['idref="cover"', 'idref="title"', 'idref="c1"'])
 
 
+def test_ideas_are_kept_with_the_book_and_never_exported(tmp_path):
+    from world.manuscript import update_manuscript
+    from world.manuscript.base import ManuscriptError, ManuscriptNotFound
+    world = _world(tmp_path)
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown="The road ran north.\n")
+
+    def ideas(command):
+        return update_manuscript(world, {"book": "Book", **command})["book"]["ideas"]
+
+    ideas({"action": "add_idea", "text": "The ferryman lied."})
+    rows = ideas({"action": "add_idea", "text": "  A storm at Brimwic \n"})
+    assert [(row["id"], row["text"]) for row in rows] == [
+        ("i2", "A storm at Brimwic"), ("i1", "The ferryman lied.")]
+    rows = ideas({"action": "set_idea", "idea": "i1", "text": "The ferryman knew."})
+    assert rows[1]["text"] == "The ferryman knew."
+    assert [row["id"] for row in ideas({"action": "delete_idea", "idea": "i2"})] == ["i1"]
+    with pytest.raises(ManuscriptError):
+        ideas({"action": "add_idea", "text": "   "})
+    with pytest.raises(ManuscriptNotFound):
+        ideas({"action": "set_idea", "idea": "i9", "text": "Gone"})
+    markdown = Path(export_book(world, "Book", "markdown")["path"]).read_text(encoding="utf-8")
+    assert "ferryman" not in markdown
+
+
 def test_a_book_without_matter_prints_no_extra_pages(tmp_path):
     world = _world(tmp_path)
     create_book(world, "Book")
