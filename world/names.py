@@ -671,7 +671,7 @@ def _title(raw):
 # is crude by linguistics standards and exactly good enough for a reader who
 # wants to know where the stress falls.
 
-_DIGRAPHS = ("th", "kh", "gh", "zh", "sh", "ch", "ph", "ng", "qu", "dh", "rh")
+_DIGRAPHS = ("th", "kh", "gh", "zh", "sh", "ch", "ph", "ng", "qu", "dh", "rh", "wh")
 
 _READABLE = {
     "aa": "ah", "ae": "ay", "ai": "y", "ao": "ow", "au": "ow", "ea": "ee",
@@ -679,7 +679,7 @@ _READABLE = {
     "oa": "oh", "oe": "oh", "oi": "oy", "oo": "oo", "ou": "oo", "ua": "wa",
     "ue": "weh", "ui": "wee",
     "th": "th", "kh": "kh", "gh": "gh", "zh": "zh", "sh": "sh", "ch": "ch",
-    "ph": "f", "ng": "ng", "qu": "kw", "dh": "dh", "rh": "r",
+    "ph": "f", "ng": "ng", "qu": "kw", "dh": "dh", "rh": "r", "wh": "f",
 }
 
 _IPA = [
@@ -689,7 +689,7 @@ _IPA = [
     ("oo", "uː"), ("ou", "uː"), ("ua", "uə"), ("ue", "ue"), ("ui", "ui"),
     ("th", "θ"), ("kh", "x"), ("gh", "ɣ"), ("zh", "ʒ"), ("sh", "ʃ"),
     ("ch", "tʃ"), ("ph", "f"), ("ng", "ŋ"), ("qu", "kw"), ("dh", "ð"),
-    ("rh", "r"), ("oy", "ɔɪ"), ("ay", "eɪ"), ("q", "ʔ"), ("x", "ks"), ("c", "k"), ("j", "j"),
+    ("rh", "r"), ("wh", "f"), ("oy", "ɔɪ"), ("ay", "eɪ"), ("q", "ʔ"), ("x", "ks"), ("c", "k"), ("j", "j"),
     ("a", "ɑ"), ("e", "ɛ"), ("i", "ɪ"), ("o", "ɔ"), ("u", "ʊ"), ("y", "i"),
 ]
 
@@ -708,10 +708,13 @@ def _unaccent(text):
     return unicodedata.normalize("NFC", decomposed)
 
 
-def _is_vowel_char(ch, prev):
+def _is_vowel_char(ch, prev, nxt=""):
     if ch in "aeiou":
         return True
     if ch == "y":
+        # A y leading into a vowel is the glide of yes: Ya-ma, Ryu, Mi-ya.
+        if nxt and nxt in "aeiou":
+            return False
         return not prev or prev not in "aeiou"
     return False
 
@@ -753,7 +756,8 @@ def _syllables(name):
                     toks.append((two, "c"))
                     i += 2
                     continue
-                toks.append((s[i], "v" if _is_vowel_char(s[i], s[i - 1] if i else "") else "c"))
+                toks.append((s[i], "v" if _is_vowel_char(s[i], s[i - 1] if i else "",
+                                                     s[i + 1:i + 2]) else "c"))
                 i += 1
             cur, had_v, diph = "", False, False
             for i, (raw, kind) in enumerate(toks):
@@ -823,7 +827,12 @@ def _to_ipa(syl):
             i += 2
             continue
         ch = s[i]
-        out += _IPA_ONE.get(ch, ch)
+        if ch == "y" and s[i + 1:i + 2] in tuple("aeiou"):
+            out += "j"
+        elif ch == s[i - 1:i] and ch not in "aeiouy" and out:
+            pass                    # a doubled letter is one sound: Brokk
+        else:
+            out += _IPA_ONE.get(ch, ch)
         i += 1
     return out
 

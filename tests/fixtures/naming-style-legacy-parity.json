@@ -4,7 +4,7 @@
     {
       "seed": 7,
       "custom": false,
-      "sha256": "675d98f2791f80f7ab96833a8c14dfa1aa6297d0da90cd434e1bdfd56d517aeb",
+      "sha256": "ce5dca5ce60d650dea03ff4e21f541d910f9f5e901d3ea9d84ca8d784a24cbaa",
       "families": [
         "shen",
         "vahlen",
@@ -17,10 +17,10 @@
     {
       "seed": 7,
       "custom": true,
-      "sha256": "ebe4458c4c87186a8c18bbdd25b868ad04919d4222ef7788f0f808cc18b7112d",
+      "sha256": "fd9f47af0b2f5c0b54f9a2db8b7909dca09576b25852d26b7ec190c04c1f2a61",
       "families": [
-        "vahlen",
         "tongue:legacy-custom",
+        "vahlen",
         "shen",
         "khorash",
         "aeloria",
@@ -43,7 +43,7 @@
     {
       "seed": 13,
       "custom": true,
-      "sha256": "fe6d0941823e874edbb0fb62fbc59c509461f41ccf7eaa54e35367d783523796",
+      "sha256": "82b5922dfe0da1209ec2d51769ca5436dfbff6e3d26d6f0dec19800f79480866",
       "families": [
         "tongue:legacy-custom",
         "qadir",
@@ -69,20 +69,20 @@
     {
       "seed": 1741,
       "custom": true,
-      "sha256": "2f795ec704bd0543387b5422f0ab30aeeda920fa23db3df7febb1f2a70e8f90d",
+      "sha256": "8efd26d273c9acd50025141dceb752ce85b955c773eecc639ec4ca81dc145ff9",
       "families": [
+        "tongue:legacy-custom",
         "motu",
         "qadir",
         "vahlen",
         "khorash",
-        "shen",
-        "aeloria"
+        "shen"
       ]
     },
     {
       "seed": 60613,
       "custom": false,
-      "sha256": "9d7e338c93eea3566477224031601936a79e64471d43c6ff1dc88a4e4f592436",
+      "sha256": "ba1c5a86ec25bd68994698e5b90e507e9f9511514a8c4497f43ebafacf24092a",
       "families": [
         "vahlen",
         "khorash",
@@ -95,11 +95,11 @@
     {
       "seed": 60613,
       "custom": true,
-      "sha256": "66683677fbe674e6b2b7069814b148613f0049ed9352df3e5f5fa6dfa0bca3ac",
+      "sha256": "a4996b7f737ef142dcedd6fb1285568d876419204e5f9684b904c0e975f95a61",
       "families": [
+        "tongue:legacy-custom",
         "vahlen",
         "khorash",
-        "tongue:legacy-custom",
         "shen",
         "aeloria",
         "qadir"
