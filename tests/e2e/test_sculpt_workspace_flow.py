@@ -314,6 +314,10 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
     assert page.locator('#editor-toolbar').evaluate('el => el.open')
     assert picker.evaluate('el => el === document.activeElement')
 
+    # Nothing pending is nothing to compare: the Compare bar steps aside.
+    assert page.locator('#sculpt-open-compare').is_hidden()
+    picker.select_option('raise')
+    place(page)
     for task in ['Preview','Edits','Compare','Help','Shape']:
         if task in ['Compare', 'Help']:
             if task == 'Compare':
@@ -413,6 +417,9 @@ def test_task_tabs_preserve_settings_and_all_original_controls(atlas_page):
     assert page.locator('#btn-sculpt-quick-look').is_visible()
     page.locator('#sculpt-open-edits').click()
     assert page.locator('#sculpt-task-preview').is_hidden()
+    assert page.locator('#sculpt-open-compare').is_hidden()
+    assert page.locator('#rebuild-drafts-panel').is_hidden()
+    place(page)
     page.locator('#sculpt-open-compare').click()
     assert page.locator('#rebuild-drafts-panel').evaluate('el => el.open')
     page.locator('#sculpt-open-help').click()

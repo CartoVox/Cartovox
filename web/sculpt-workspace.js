@@ -151,6 +151,15 @@ window.AtlasSculptWorkspace = {mount() {
   }
   listen(help, 'click', () => reveal(node('sculpt-shortcuts'), 'settings'));
   listen(compare, 'click', () => reveal(node('rebuild-drafts-panel'), 'edits'));
+  /* With no edit there is nothing to compare: the Compare bar and the
+     draft builder step aside, unless a draft is already listed or open. */
+  function syncCompare(count) {
+    const drafts = node('rebuild-drafts-panel');
+    const listed = Boolean(drafts?.open || drafts?.querySelector('.rebuild-draft-card'));
+    compare.hidden = !count;
+    if (drafts) drafts.hidden = !count && !listed;
+  }
+  syncCompare(0);
   listen(node('sculpt-open-preview'), 'click', () => { node('sculpt-quick-look').open = true; });
   // Rebuild review populates this plan in place, so returning from its modal
   // must leave the measured boundary and recovery controls in the active pane.
@@ -268,6 +277,7 @@ window.AtlasSculptWorkspace = {mount() {
     if (disposed) return;
     tabCount.textContent = Number(count).toLocaleString();
     tabCount.hidden = !count;
+    syncCompare(count);
   }, focusMap() {
     if (disposed) return;
     const map = node('map-container');
