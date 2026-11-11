@@ -128,7 +128,7 @@ docker run --rm --platform linux/amd64 \
     # PyInstaller hook selection even after pip installs the current pins.
     "$PYTHON" -m venv --clear "$VENV"
     "$VENV/bin/python" -m pip install --disable-pip-version-check \
-      -r desktop/build/requirements.txt
+      --require-hashes -r desktop/build/requirements.txt
     "$VENV/bin/python" desktop/build/build.py
     INTERNAL="desktop/dist/app/CartoVox/_internal"
     # The Qt XCB plugin needs these and many desktops do not install them, so
@@ -197,11 +197,12 @@ docker run --rm --platform linux/amd64 \
     # The verification drives the application from outside it, but the world
     # it opens has to be written first, and writing one needs the same
     # numerical stack the application ships. A bare `python3` cannot import
-    # numpy, so the checks would stop before they started.
+    # numpy, so the checks would stop before they started. The stack is the
+    # release lock, every archive checked against its hash.
     VENV=/tmp/atlas-verify-venv
     python3 -m venv "$VENV"
     "$VENV/bin/python" -m pip install --disable-pip-version-check --quiet \
-      packaging -r requirements.txt
+      --require-hashes -r desktop/build/requirements.txt
 
     # Qt WebEngine is Chromium, and Chromium refuses to start as root unless
     # its sandbox is disabled. The hosted runner was never root, so this

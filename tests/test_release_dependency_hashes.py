@@ -59,6 +59,29 @@ def test_release_entrypoint_enforces_hashes_and_resolver_keeps_reviewed_inputs()
     assert '--generate-hashes' in script and 'requirements.in' in script
 
 
+def test_every_release_script_installs_the_hashed_lock_with_require_hashes():
+    """Each pip install a build runs downloads only archives the lock hashes."""
+    import re
+    scripts = ['scripts/build_linux_deb.sh', 'scripts/build_linux_portable.sh',
+               'docs/python-upgrade-2026-10-15.md']
+    for name in scripts:
+        text = (ROOT/name).read_text().replace('\\\n', ' ')
+        if name.endswith('.md'):
+            # Only the current (3.14) Windows steps; the 3.13 section is history.
+            text = text[text.index('release-venv-py314'):]
+        installs = [line for line in text.splitlines()
+                    if re.search(r'-m pip install', line) and 'requirements-test.txt' not in line]
+        assert installs, name
+        if name.endswith('.sh'):
+            # The container steps sit inside one single-quoted string, where a
+            # stray apostrophe in a comment ends the script early.
+            checked = subprocess.run(['bash', '-n', str(ROOT/name)], capture_output=True, text=True)
+            assert checked.returncode == 0, checked.stderr
+        for line in installs:
+            assert '--require-hashes' in line, (name, line)
+            assert re.search(r'desktop[/\\]build[/\\]requirements\.txt', line), (name, line)
+
+
 def test_real_pip_accepts_expected_local_wheel_and_rejects_tampering(tmp_path):
     if subprocess.run([sys.executable, '-m', 'pip', '--version'], capture_output=True).returncode:
         pytest.skip('pip is required for the offline archive check')

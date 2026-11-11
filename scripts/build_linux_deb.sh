@@ -112,14 +112,13 @@ docker run --rm --platform linux/amd64 \
 
     # The verification drives the application from outside it, but the world
     # it opens has to be written first, and writing one needs the same
-    # numerical stack the application ships. PyInstaller is deliberately not
-    # installed: nothing here freezes anything.
+    # numerical stack the application ships: the release lock, every archive
+    # checked against its hash. Nothing here freezes anything, but the lock is
+    # one set and hash mode in pip is all-or-nothing, so PyInstaller comes too.
     VENV=/tmp/atlas-deb-venv
     python3.14 -m venv "$VENV"
     "$VENV/bin/python" -m pip install --disable-pip-version-check --quiet \
-      --upgrade pip
-    "$VENV/bin/python" -m pip install --disable-pip-version-check --quiet \
-      packaging -r requirements.txt
+      --require-hashes -r desktop/build/requirements.txt
 
     # Qt WebEngine is Chromium, and Chromium refuses to start as root unless
     # its sandbox is disabled -- which would verify a configuration no user

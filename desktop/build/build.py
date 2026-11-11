@@ -825,7 +825,9 @@ def freeze() -> Path:
     prepare_windows_build_output()
     transport_kernel = build_transport_kernel(TRANSPORT_BUILD_DIR)
     if sys.platform.startswith("win"):
-        # Local builds must include the same accelerator as CI builds.
+        # Local builds must include the same accelerator as CI builds. It is
+        # this checkout's own source, so there is no archive to check against
+        # the lock's hashes; --no-deps keeps pip from fetching anything else.
         run([sys.executable, "-m", "pip", "install", "--no-deps",
              "--no-build-isolation", str(ROOT / "native" / "atlas_alloc")])
     # Keep release-tag validation dependency-free in the publishing job.
