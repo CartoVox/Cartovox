@@ -1889,6 +1889,114 @@ CVX_EXPORT int cvx_priority_flood(const int64_t *adjacent, int64_t degree,
     return 0;
 }
 
+/* regional_refinement_hydrology.priority_flood's flood of a bounded patch.
+ * Its heap orders (level, counter, cell) tuples: equal levels leave in the
+ * order they entered, so here an entry carries the count it entered at. */
+typedef struct {
+    double level;
+    int64_t counter;
+    int64_t cell;
+} cvx_patch_entry;
+
+static int cvx_patch_before(const cvx_patch_entry *a, const cvx_patch_entry *b) {
+    if (a->level < b->level) return 1;
+    if (a->level == b->level) return a->counter < b->counter;
+    return 0;
+}
+
+static void cvx_patch_push(cvx_patch_entry *heap, int64_t *size, cvx_patch_entry item) {
+    int64_t at = (*size)++;
+    while (at > 0) {
+        int64_t parent = (at - 1) / 2;
+        if (!cvx_patch_before(&item, &heap[parent])) break;
+        heap[at] = heap[parent];
+        at = parent;
+    }
+    heap[at] = item;
+}
+
+static cvx_patch_entry cvx_patch_pop(cvx_patch_entry *heap, int64_t *size) {
+    cvx_patch_entry top = heap[0];
+    cvx_patch_entry last = heap[--(*size)];
+    int64_t at = 0, n = *size;
+    for (;;) {
+        int64_t child = 2 * at + 1;
+        if (child >= n) break;
+        if (child + 1 < n && cvx_patch_before(&heap[child + 1], &heap[child])) child += 1;
+        if (!cvx_patch_before(&heap[child], &last)) break;
+        heap[at] = heap[child];
+        at = child;
+    }
+    if (n > 0) heap[at] = last;
+    return top;
+}
+
+/* The patch's padded cells (a ring of closed cells round it): `level` the
+ * heights, `closed` one byte a cell (set for every cell not land), `filled`
+ * the heights on entry and the filled levels on return, `parent` -1 on
+ * entry and each cell's flood parent on return, `order` the cells in the
+ * order they left the heap (`*taken` of them). `offsets` are the `degree`
+ * moves to a neighbour; `seeds` the land cells that drain out, in the order
+ * they enter. Land no seed reaches drains to its own lowest cell (the first
+ * lowest, in cell order), as the Python's argmin takes it. Returns 0, or 1
+ * when it cannot allocate its heap (nothing is written then). */
+CVX_EXPORT int cvx_patch_flood(const double *level, int64_t count, uint8_t *closed,
+                               double *filled, int64_t *parent, int64_t *order,
+                               int64_t *taken, const int64_t *offsets, int64_t degree,
+                               const int64_t *seeds, int64_t seed_count) {
+    cvx_patch_entry *heap;
+    int64_t size = 0, counter = 0, done = 0, i, k, scan = 0;
+    heap = (cvx_patch_entry *)malloc((size_t)(count + 1) * sizeof(cvx_patch_entry));
+    if (!heap) return 1;
+    for (i = 0; i < seed_count; ++i) {
+        cvx_patch_entry item;
+        closed[seeds[i]] = 1;
+        item.level = level[seeds[i]];
+        item.counter = counter++;
+        item.cell = seeds[i];
+        cvx_patch_push(heap, &size, item);
+    }
+    for (;;) {
+        int64_t best = -1;
+        while (size > 0) {
+            cvx_patch_entry here = cvx_patch_pop(heap, &size);
+            order[done++] = here.cell;
+            for (k = 0; k < degree; ++k) {
+                int64_t other = here.cell + offsets[k];
+                cvx_patch_entry item;
+                double value;
+                if (closed[other]) continue;
+                closed[other] = 1;
+                value = level[other];
+                if (value < here.level) value = here.level;
+                filled[other] = value;
+                parent[other] = here.cell;
+                item.level = value;
+                item.counter = counter++;
+                item.cell = other;
+                cvx_patch_push(heap, &size, item);
+            }
+        }
+        /* Every cell before `scan` is closed: a closed cell never opens. */
+        while (scan < count && closed[scan]) ++scan;
+        for (i = scan; i < count; ++i) {
+            if (!closed[i] && (best < 0 || level[i] < level[best])) best = i;
+        }
+        if (best < 0) break;
+        {
+            cvx_patch_entry item;
+            closed[best] = 1;
+            item.level = level[best];
+            item.counter = counter++;
+            item.cell = best;
+            cvx_patch_push(heap, &size, item);
+        }
+    }
+    *taken = done;
+    free(heap);
+    return 0;
+}
+
 /* depression_hierarchy.build_hierarchy's sweep: land enters in increasing
  * height, plateau by plateau; union-find tracks the flooded components and
  * a merge forest keeps each one's identity before it joins another. The

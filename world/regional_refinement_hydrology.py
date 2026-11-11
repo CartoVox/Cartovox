@@ -87,11 +87,43 @@ def priority_flood(z: np.ndarray, land: np.ndarray, seeds: np.ndarray
     padded[1:-1, 1:-1] = z
     padded_land = np.zeros((height + 2, width + 2), dtype=bool)
     padded_land[1:-1, 1:-1] = land
+    offsets = tuple(dy * stride + dx for dy, dx in _OFFSETS)
+    starts = np.flatnonzero(seeds.ravel() & land.ravel())
+    from . import flood_kernel
+    # The compiled flood (world/flood_kernel.py) is the loop below, cell for
+    # cell; without the library the loop runs.
+    swept = flood_kernel.patch_flood(padded.ravel(), (~padded_land).ravel(), offsets,
+                                     (starts // width + 1) * stride + starts % width + 1)
+    if swept is not None:
+        filled, parent, order = swept
+    else:
+        filled, parent, order = _flood_loop(padded, padded_land, offsets, starts, width)
+
+    def unpad(values):
+        grid = np.asarray(values).reshape(height + 2, width + 2)[1:-1, 1:-1]
+        return grid
+
+    filled_grid = np.where(land, unpad(filled), z)
+    padded_parent = np.asarray(parent, dtype=np.int64)
+    parent_row, parent_col = np.divmod(np.maximum(padded_parent, 0), stride)
+    parent_flat = np.where(padded_parent >= 0,
+                           (parent_row - 1) * width + (parent_col - 1), -1)
+    order_array = np.asarray(order, dtype=np.int64)
+    order_row, order_col = np.divmod(order_array, stride)
+    return (filled_grid, unpad(parent_flat).astype(np.int64),
+            (order_row - 1) * width + (order_col - 1))
+
+
+def _flood_loop(padded: np.ndarray, padded_land: np.ndarray, offsets, starts: np.ndarray,
+                width: int):
+    """:func:`priority_flood`'s flood in Python, on the padded patch: the
+    filled levels, the flood parents and the order cells were taken in, all
+    as padded cells."""
+    stride = width + 2
     level = padded.ravel().tolist()
     closed = bytearray((~padded_land).ravel().astype(np.uint8).tobytes())
     parent = [-1] * len(level)
     filled = list(level)
-    offsets = tuple(dy * stride + dx for dy, dx in _OFFSETS)
     order = []
     counter = 0
     heap: list = []
@@ -100,7 +132,7 @@ def priority_flood(z: np.ndarray, land: np.ndarray, seeds: np.ndarray
         row, col = divmod(int(index), width)
         return (row + 1) * stride + col + 1
 
-    for index in np.flatnonzero(seeds.ravel() & land.ravel()):
+    for index in starts:
         cell = to_padded(index)
         closed[cell] = 1
         heap.append((level[cell], counter, cell))
@@ -133,19 +165,7 @@ def priority_flood(z: np.ndarray, land: np.ndarray, seeds: np.ndarray
         heap.append((level[cell], counter, cell))
         counter += 1
 
-    def unpad(values):
-        grid = np.asarray(values).reshape(height + 2, width + 2)[1:-1, 1:-1]
-        return grid
-
-    filled_grid = np.where(land, unpad(filled), z)
-    padded_parent = np.asarray(parent, dtype=np.int64)
-    parent_row, parent_col = np.divmod(np.maximum(padded_parent, 0), stride)
-    parent_flat = np.where(padded_parent >= 0,
-                           (parent_row - 1) * width + (parent_col - 1), -1)
-    order_array = np.asarray(order, dtype=np.int64)
-    order_row, order_col = np.divmod(order_array, stride)
-    return (filled_grid, unpad(parent_flat).astype(np.int64),
-            (order_row - 1) * width + (order_col - 1))
+    return filled, parent, order
 
 
 def _steps_km(shape, dy_km: float, dx_km: np.ndarray) -> list:

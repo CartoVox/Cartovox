@@ -162,6 +162,64 @@ def priority_flood(neighbours, heights, blocked, parent, flat_distance, seeds):
     return raised, parents, distance
 
 
+_patch_looked = False
+_patch_flood: Any = None
+
+
+def _patch_function() -> Any:
+    """The library's patch flood, or None: a library built before it lacks
+    it, and keeps every other sweep."""
+    global _patch_looked, _patch_flood
+    library = _load()
+    if library is None:
+        return None
+    if _patch_looked:
+        return _patch_flood
+    with _lock:
+        if not _patch_looked:
+            try:
+                function = library.cvx_patch_flood
+                pointer, size = ctypes.c_void_p, ctypes.c_int64
+                function.restype = ctypes.c_int
+                function.argtypes = [pointer, size, pointer, pointer, pointer, pointer,
+                                     pointer, pointer, size, pointer, size]
+                _patch_flood = function
+            except AttributeError:
+                _patch_flood = None
+            _patch_looked = True
+    return _patch_flood
+
+
+def patch_flood(level, closed, offsets, seeds):
+    """``regional_refinement_hydrology.priority_flood``'s flood of a padded
+    patch: ``level`` the padded heights (float64, finite on every open
+    cell), ``closed`` a byte per cell (set where nothing floods), the
+    neighbours' ``offsets`` and the ``seeds`` in the order they enter.
+    Returns (filled, parent, order) as new arrays, or None when the kernel
+    does not take the call."""
+    function = _patch_function()
+    if function is None:
+        return None
+    level = np.ascontiguousarray(level, dtype=np.float64)
+    count = level.size
+    flags = np.ascontiguousarray(closed, dtype=np.uint8).copy()
+    if level.ndim != 1 or flags.size != count or not np.isfinite(level[flags == 0]).all():
+        return None
+    seeds = np.ascontiguousarray(seeds, dtype=np.int64)
+    if seeds.size and (seeds.min() < 0 or seeds.max() >= count):
+        return None
+    offsets = np.ascontiguousarray(offsets, dtype=np.int64)
+    filled = level.copy()
+    parent = np.full(count, -1, dtype=np.int64)
+    order = np.empty(count, dtype=np.int64)
+    taken = ctypes.c_int64(0)
+    if function(level.ctypes.data, count, flags.ctypes.data, filled.ctypes.data,
+                parent.ctypes.data, order.ctypes.data, ctypes.addressof(taken),
+                offsets.ctypes.data, offsets.size, seeds.ctypes.data, seeds.size):
+        return None
+    return filled, parent, order[:taken.value].copy()
+
+
 def native_flats(neighbours, height, land, flat_land, receiver, flat_distance):
     """``depression_hierarchy.native_drainage``'s walk across the flats.
 
@@ -307,4 +365,12 @@ def self_check() -> Optional[str]:
             return "its priority flood does not reproduce the Python one"
         if not np.array_equal(np.signbit(kernel[0]), np.signbit(python[0])):
             return "its priority flood does not reproduce the Python one"
+        from .regional_refinement_hydrology import priority_flood as patch
+        rim = np.zeros(z.shape, dtype=bool)
+        rim[0, :] = rim[:, 0] = True
+        kernel = patch(z, land, rim)
+        with python_only():
+            python = patch(z, land, rim)
+        if not all(np.array_equal(a, b) and a.dtype == b.dtype for a, b in zip(kernel, python)):
+            return "its patch flood does not reproduce the Python one"
     return None

@@ -48,6 +48,35 @@ def test_the_priority_flood_runs_compiled():
     assert swept is not None
 
 
+
+@pytest.mark.parametrize("seed,w,h", [(21, 64, 32), (22, 63, 31), (23, 40, 1), (24, 96, 48)])
+def test_the_patch_flood_is_the_python_one(seed, w, h):
+    """A region or continent tile's flood (regional_refinement_hydrology):
+    seeds on the rim and the coast, closed hollows no seed reaches, flats
+    taken in the order they were reached and a signed zero."""
+    from world.regional_refinement_hydrology import priority_flood
+    _grid, z = _terrain(seed, w, h)
+    rim = np.zeros(z.shape, dtype=bool)
+    rim[0, :] = rim[-1, :] = True
+    rim[:, 0] = True
+    for land, seeds in ((z > 0.0, rim), (z > -300.0, rim & (z > 400.0)),
+                        (np.ones(z.shape, dtype=bool), np.zeros(z.shape, dtype=bool))):
+        compiled = priority_flood(z, land, seeds)
+        with flood_kernel.python_only():
+            python = priority_flood(z, land, seeds)
+        assert all(_same(np.asarray(a), np.asarray(b)) for a, b in zip(compiled, python))
+        assert np.array_equal(np.signbit(compiled[0]), np.signbit(python[0]))
+
+
+def test_the_patch_flood_runs_compiled():
+    _grid, z = _terrain(25)
+    padded = np.pad(z, 1, constant_values=np.inf).ravel()
+    closed = np.pad(z > 0.0, 1, constant_values=False).ravel() == 0
+    stride = z.shape[1] + 2
+    offsets = [dy * stride + dx for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
+    assert flood_kernel.patch_flood(padded, closed, offsets,
+                                    np.flatnonzero(~closed)[:1]) is not None
+
 def _hierarchy_state(result):
     rows = [(node.id, node.children, node.parent, node.pit, node.birth_m, node.spill_m,
              node.spill_from, node.spill_to, node.area_m2, node.capacity_m3, node.junction)

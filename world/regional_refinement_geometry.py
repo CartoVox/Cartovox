@@ -351,17 +351,17 @@ def release_pinned(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np.n
     return (fixed & ~let_go).reshape(shape)
 
 
-def _room_after(room, t, scale):
+def _room_after(room, t, scale, with_rate=True):
     """A cell's room after a correction ``t`` away from its bound (negative:
-    toward it), and its rate of change: ``room * exp(t / scale)`` toward the
-    bound, where ``scale`` is its block's typical room, so the block's cells
-    shrink toward the bound together, keeping their pattern, and none
-    reaches it; ``room + t`` away from it, as ``conserve`` moves every
-    cell."""
+    toward it), and its rate of change (None without ``with_rate``):
+    ``room * exp(t / scale)`` toward the bound, where ``scale`` is its
+    block's typical room, so the block's cells shrink toward the bound
+    together, keeping their pattern, and none reaches it; ``room + t`` away
+    from it, as ``conserve`` moves every cell."""
     toward = t < 0.0
     shrink = np.exp(np.minimum(t, 0.0) / scale)
     return (np.where(toward, room * shrink, room + t),
-            np.where(toward, room / scale * shrink, 1.0))
+            np.where(toward, room / scale * shrink, 1.0) if with_rate else None)
 
 
 def _above_floor(height):
@@ -462,25 +462,38 @@ def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np
                         0.0)
         floor = floor - np.r_[drop, 0.0][block]
 
-    def moved_by(t, at):
-        moved, gain = _room_after(room[at], side[at] * t, scale[at])
-        out = np.where(plain[at], start[at] + t, bound[at] + side[at] * moved)
-        gain = np.where(plain[at], 1.0, np.where(side[at] != 0.0, gain, 0.0))
-        if floored is not None:
+    def cells_of(at):
+        # What a correction reads of the cells ``at``, taken out once: the
+        # exact step reads the same cells sixty times.
+        return {"room": room[at], "side": side[at], "scale": scale[at], "plain": plain[at],
+                "start": start[at], "bound": bound[at], "free": free[at], "block": block[at],
+                "floored": None if floored is None else floored[at],
+                "floor": None if floored is None else floor[at]}
+
+    every = cells_of(slice(None))
+
+    def moved_by(t, c, with_gain=True):
+        # A value alone does not need the rate.
+        moved, gain = _room_after(c["room"], c["side"] * t, c["scale"], with_gain)
+        out = np.where(c["plain"], c["start"] + t, c["bound"] + c["side"] * moved)
+        if with_gain:
+            gain = np.where(c["plain"], 1.0, np.where(c["side"] != 0.0, gain, 0.0))
+        if c["floored"] is not None:
             # The sea eased toward its floor, never past it.
-            over, ease = _above_floor(out - floor[at])
-            out = np.where(floored[at], floor[at] + over, out)
-            gain = np.where(floored[at], gain * ease, gain)
+            over, ease = _above_floor(out - c["floor"])
+            out = np.where(c["floored"], c["floor"] + over, out)
+            if with_gain:
+                gain = np.where(c["floored"], gain * ease, gain)
         return out, gain
 
-    def value(t, at=slice(None)):
-        return np.where(free[at], moved_by(t, at)[0], start[at])
+    def value(t, c=every):
+        return np.where(c["free"], moved_by(t, c, with_gain=False)[0], c["start"])
 
-    def rate(t, at=slice(None)):
-        return np.where(free[at], moved_by(t, at)[1], 0.0)
+    def rate(t, c=every):
+        return np.where(c["free"], moved_by(t, c)[1], 0.0)
 
-    def mean(values, at=slice(None)):
-        return np.bincount(block[at], weights=values, minlength=count + 1)[:count] \
+    def mean(values, c=every):
+        return np.bincount(c["block"], weights=values, minlength=count + 1)[:count] \
             / np.maximum(cells, 1.0)
 
     # The smooth passes spread each block's residual as ``conserve`` does;
@@ -502,25 +515,27 @@ def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np
     at = np.flatnonzero(np.r_[off, False][block])
     if at.size:
         t_at = t[at]
-        slope = mean(rate(t_at, at), at)
+        some = cells_of(at)
+        slope = mean(rate(t_at, some), some)
         widest = np.zeros(count + 1)
-        np.maximum.at(widest, block[at], np.where(free[at], room[at] + np.abs(t_at), 0.0))
-        np.maximum.at(widest, block[at], np.where(free[at], scale[at], 0.0))
+        np.maximum.at(widest, some["block"],
+                      np.where(some["free"], some["room"] + np.abs(t_at), 0.0))
+        np.maximum.at(widest, some["block"], np.where(some["free"], some["scale"], 0.0))
         span = np.minimum(4.0 * np.abs(residual) / np.maximum(slope, 1e-6)
                           + 60.0 * widest[:count] + 1.0, 1e12)
         lower, upper = -span, span
-        owner = block[at]
+        owner = some["block"]
         for _ in range(60):
             middle = 0.5 * (lower + upper)
-            short = mean(value(t_at + middle[owner], at), at) < goal
+            short = mean(value(t_at + middle[owner], some), some) < goal
             lower = np.where(short, middle, lower)
             upper = np.where(short, upper, middle)
-        result[at] = value(t_at + (0.5 * (lower + upper))[owner], at)
+        result[at] = value(t_at + (0.5 * (lower + upper))[owner], some)
         # What no correction could reach goes on the free cells regardless.
-        left = np.where(off, goal - mean(result[at], at), 0.0)
-        share = mean(free[at].astype(float), at)
+        left = np.where(off, goal - mean(result[at], some), 0.0)
+        share = mean(some["free"].astype(float), some)
         extra = np.where(share > 0.0, left / np.maximum(share, 1e-9), 0.0)
-        result[at] = result[at] + np.where(free[at], extra[owner], 0.0)
+        result[at] = result[at] + np.where(some["free"], extra[owner], 0.0)
     both = below & np.isfinite(hi)
     result = np.where(both, np.minimum(result, hi), result)
     return result.reshape(shape)

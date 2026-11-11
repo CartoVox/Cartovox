@@ -207,6 +207,14 @@ class WorldCrop:
         wrap on a full crop."""
         field = np.asarray(field, dtype=float)
         height, width = field.shape
+        fy, fx = np.asarray(fy), np.asarray(fx)
+        apart = (fy.ndim == 2 and fx.shape == fy.shape and fy.strides[1] == 0
+                 and fx.strides[0] == 0)
+        if apart:
+            # Rows that hold one coordinate a row and columns one a column
+            # (a finer step's cells, region_steps.LevelCrop): the same
+            # corners and weights, worked out once a row and once a column.
+            fy, fx = fy[:, 0], fx[0, :]
         y0 = np.floor(fy).astype(np.int64)
         x0 = np.floor(fx).astype(np.int64)
         ty = np.clip(fy - y0, 0.0, 1.0)
@@ -221,6 +229,12 @@ class WorldCrop:
             x1 = np.clip(x0 + 1, 0, width - 1)
             x0 = np.clip(x0, 0, width - 1)
             tx = np.where(x0 == x1, 0.0, tx)
+        if apart:
+            top = (field[np.ix_(y0, x0)] * (1 - tx)[None, :]
+                   + field[np.ix_(y0, x1)] * tx[None, :])
+            bottom = (field[np.ix_(y1, x0)] * (1 - tx)[None, :]
+                      + field[np.ix_(y1, x1)] * tx[None, :])
+            return top * (1 - ty)[:, None] + bottom * ty[:, None]
         top = field[y0, x0] * (1 - tx) + field[y0, x1] * tx
         bottom = field[y1, x0] * (1 - tx) + field[y1, x1] * tx
         return top * (1 - ty) + bottom * ty
