@@ -96,6 +96,34 @@ This note grows as the work lands.
 - A port planned on blank ground now has a harbour with its moles, docks
   along the shore and a warehouse quarter behind them; before, a blank coast
   read as marsh and a coastal city had no port at all.
+- A town walled on one bank of its river, whose roads come in over the
+  bridge, now has a gate tower on the town end of that bridge; before, the
+  road from the far bank entered the town with no gate at all.
+- Close up, a city's old town is built in continuous terraces: each town
+  house runs wall to wall across its plot, the corners of the blocks are
+  built, and every street of a block has its row of houses; before, houses
+  stood as separate boxes with open ground between them and whole sides of
+  some blocks stood empty.
+- A city's high roads are now a medieval high street's twelve metres wide,
+  and the way along a town wall is a street's width beside it; before, the
+  roads through an old town were sixteen metres across and read as
+  boulevards.
+- An old town opens an irregular market square where its streets meet, with
+  a fountain or a market cross in the middle, and the squares you add take
+  the same irregular outline; before, a city's market was a ruled rectangle
+  of bare paving.
+- A city's harbour has boats: fishing boats tied up at its jetties, boats
+  and masted ships moored along its quays, and ships riding at anchor in the
+  harbour basin, more of them in a larger port, in every style; before, the
+  water held one plain hull beside every other jetty.
+- A city's roofs lie in runs, a block mostly of tile or mostly of slate with
+  the odd exception, and each material in three weathered tones; before,
+  tile and slate alternated house by house in a checkerboard and every tiled
+  roof was one flat colour.
+- The city's title cartouche has an engraver's frame, its corners cut and
+  set with small lozenges over a faint shadow, and it now sits below the
+  view's tools when they would cover it; before, a narrower window hid half
+  the city's name behind them.
 
 ## Create
 
