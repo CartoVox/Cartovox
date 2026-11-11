@@ -134,3 +134,38 @@ def test_saved_courses_are_drawn_once_for_the_same_graph_and_fields(tmp_path, mo
     calls.clear()
     upsample.saved_river_reaches(world, grid)
     assert len(calls) == 1
+
+
+def test_saved_courses_outlive_the_process_in_the_worlds_render_cache(tmp_path, monkeypatch):
+    from world import render_cache
+    world = str(_graph_world(tmp_path / "world"))
+    grid = Grid(64, 32, 6100.0)
+    import world.river_course as river_course
+    calls = []
+    original = river_course.courses_for_reaches
+    monkeypatch.setattr(river_course, "courses_for_reaches",
+                        lambda *a, **k: calls.append(1) or original(*a, **k))
+    monkeypatch.setattr(upsample, "_COURSES", {})
+    drawn = upsample.saved_river_reaches(world, grid, as_lists=False)
+    assert len(calls) == 1 and list(Path(world, render_cache.DIRNAME).iterdir())
+    # As a new process finds it: nothing in memory, the file on disk.
+    monkeypatch.setattr(upsample, "_COURSES", {})
+    render_cache.MEMORY.clear()
+    kept = upsample.saved_river_reaches(world, grid, as_lists=False)
+    assert len(calls) == 1
+    assert len(kept) == len(drawn)
+    for got, want in zip(kept, drawn):
+        assert got.keys() == want.keys()
+        for key in want:
+            if isinstance(want[key], np.ndarray):
+                assert got[key].dtype == want[key].dtype
+                assert got[key].tobytes() == want[key].tobytes(), key
+            else:
+                assert got[key] == want[key], key
+    # A damaged file is drawn again, never trusted.
+    for path in Path(world, render_cache.DIRNAME).iterdir():
+        path.write_bytes(b"not an archive")
+    monkeypatch.setattr(upsample, "_COURSES", {})
+    render_cache.MEMORY.clear()
+    again = upsample.saved_river_reaches(world, grid, as_lists=False)
+    assert len(calls) == 2 and _plain(again) == _plain(drawn)

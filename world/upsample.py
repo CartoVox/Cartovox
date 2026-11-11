@@ -2503,8 +2503,11 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
     key = _course_key(rebuilt, width, height, settings)
     drawn = _held_courses(key)
     if drawn is None:
+        drawn = _kept_courses(world_dir, key, len(rebuilt))
+    if drawn is None:
         courses_for_reaches(rebuilt, width, height, **settings)
         drawn = _hold_courses(key, rebuilt)
+        _keep_courses(world_dir, key, drawn)
     del fields, settings
     for reach, course in zip(rebuilt, drawn):
         if course is None:
@@ -2596,6 +2599,88 @@ def _hold_courses(key: str, rows: list) -> list:
     with _COURSES_LOCK:
         _COURSES.clear()
         if size <= COURSES_HELD_BYTES:
+            _COURSES[key] = drawn
+    return drawn
+
+
+def _courses_cache_key(key: str) -> str:
+    from . import render_cache
+    # The app's renderer revision is in it: other code, another drawing.
+    return render_cache.key("river-courses", COURSES_FILE_VERSION, key)
+
+
+#: The layout of the courses kept in a world's render cache.
+COURSES_FILE_VERSION = 1
+
+
+def _keep_courses(world_dir: str, key: str, drawn: list) -> None:
+    """Keep ``drawn`` (:func:`_hold_courses`) in the world's render cache, so
+    a world opened again after the app restarts does not draw every river
+    again: the World map's first sheet waited seconds on its courses.
+
+    One uncompressed archive of plain arrays, never a pickle: every course's
+    points end to end with their offsets, each reach's fallback, fallback
+    legs and lake crossing (none, or one that enters no lake, by code)."""
+    from . import render_cache
+    import io
+    shapes = [None if row is None else row[0] for row in drawn]
+    present = np.array([row is not None for row in drawn], dtype=bool)
+    points = [shape for shape in shapes if shape is not None]
+    crossings = [row[3] if row is not None and row[3] is not None and row[3] is not False
+                 else None for row in drawn]
+    crossing_state = np.array([2 if row is None or row[3] is False else
+                               (1 if row[3] is None else 0) for row in drawn], dtype=np.int8)
+    joined = [value for value in crossings if value is not None]
+    buffer = io.BytesIO()
+    np.savez(buffer,
+             present=present,
+             ends=np.cumsum([len(value) for value in points], dtype=np.int64),
+             points=(np.concatenate(points) if points else np.zeros((0, 2))).astype(np.float64),
+             fallback=np.array([bool(row[1]) if row is not None else False for row in drawn]),
+             fallback_legs=np.array([int(row[2]) if row is not None else 0 for row in drawn],
+                                    dtype=np.int64),
+             crossing_state=crossing_state,
+             crossing_ends=np.cumsum([len(value) for value in joined], dtype=np.int64),
+             crossing_points=(np.concatenate(joined) if joined else np.zeros((0, 2))).astype(np.float64))
+    render_cache.store(world_dir, _courses_cache_key(key), buffer.getvalue())
+
+
+def _kept_courses(world_dir: str, key: str, count: int):
+    """The courses :func:`_keep_courses` kept for ``key``, held as
+    :func:`_hold_courses` holds them, or None."""
+    from . import render_cache
+    import io
+    body = render_cache.lookup(world_dir, _courses_cache_key(key))
+    if body is None:
+        return None
+    try:
+        with np.load(io.BytesIO(body), allow_pickle=False) as data:
+            present, ends, points = data["present"], data["ends"], data["points"]
+            fallback, legs = data["fallback"], data["fallback_legs"]
+            state, crossing_ends = data["crossing_state"], data["crossing_ends"]
+            crossing_points = data["crossing_points"]
+    except (OSError, ValueError, KeyError, EOFError):
+        return None
+    if len(present) != count or int(present.sum()) != len(ends):
+        return None
+    drawn, course, crossed = [], 0, 0
+    for index in range(count):
+        if not present[index]:
+            drawn.append(None)
+            continue
+        geometry = points[(ends[course - 1] if course else 0):ends[course]]
+        geometry.setflags(write=False)
+        course += 1
+        crossing = False if state[index] == 2 else None
+        if state[index] == 0:
+            crossing = crossing_points[(crossing_ends[crossed - 1] if crossed else 0):
+                                       crossing_ends[crossed]]
+            crossing.setflags(write=False)
+            crossed += 1
+        drawn.append((geometry, bool(fallback[index]), int(legs[index]), crossing))
+    with _COURSES_LOCK:
+        _COURSES.clear()
+        if points.nbytes + crossing_points.nbytes <= COURSES_HELD_BYTES:
             _COURSES[key] = drawn
     return drawn
 
