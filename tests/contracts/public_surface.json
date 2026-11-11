@@ -843,6 +843,7 @@
     "id:btn-roll-batch": "button",
     "id:btn-roll-similar": "button",
     "id:btn-rules-delete": "button",
+    "id:btn-rules-earth": "button",
     "id:btn-rules-export": "button",
     "id:btn-rules-import": "button",
     "id:btn-rules-load": "button",

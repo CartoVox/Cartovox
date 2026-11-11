@@ -139,6 +139,7 @@
       "btn-roll-batch": "MODE:candidates",
       "btn-roll-similar": "MODE:candidates",
       "btn-rules-delete": "NESTED:brief-tab-advanced",
+      "btn-rules-earth": "NESTED:brief-tab-advanced",
       "btn-rules-export": "NESTED:brief-tab-advanced",
       "btn-rules-import": "NESTED:brief-tab-advanced",
       "btn-rules-load": "NESTED:brief-tab-advanced",

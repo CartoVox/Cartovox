@@ -327,6 +327,33 @@ def test_the_rules_of_the_world_save_load_export_and_import_as_a_set():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_rules_say_how_far_they_are_from_earths_and_go_back_in_one_step():
+    result = _run("""
+      const note=node('rules-earth-note');nodes.set(note.id,note);
+      const schema={groups:[
+        {id:'RULES OF THE WORLD',name:'RULES OF THE WORLD',fields:[
+          {name:'wind_strength',type:'float',value:1,min:0.4,max:2.5,note:''},
+          {name:'dry_line_scale',type:'float',value:1,min:0.5,max:2,note:''}]},
+        {id:'THE PLANET',name:'THE PLANET',fields:[
+          {name:'radius_km',type:'float',value:6000,min:1000,max:20000,note:''}]}]};
+      const controller=settingsModule.create({...base,
+        fetch:async url=>url.startsWith('/api/config')
+          ? {ok:true,json:async()=>schema}:{ok:false,json:async()=>({})}});
+      await controller.loadSettingsSchema({});
+      const out={};
+      state.settingsValues.wind_strength=2; state.settingsValues.radius_km=7000;
+      out.off=controller.rulesOffEarth();
+      out.applied=controller.useEarthRules();
+      out.after=[state.settingsValues.wind_strength,state.settingsValues.radius_km,
+        controller.historyState().undo.slice(-1)[0],note.textContent];
+      process.stdout.write(JSON.stringify(out));
+    """)
+    assert result["off"] == ["wind_strength"]
+    # Only the rules go back to Earth's, as one step of Undo.
+    assert result["after"] == [1, 7000, "using Earth’s rules", "These are Earth’s rules."]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_drawn_sheet_out_of_sight_is_redrawn_when_advanced_opens():
     result = _run("""
       const create={id:'tab-explorer',dataset:{}};nodes.set(create.id,create);

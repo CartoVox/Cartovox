@@ -668,7 +668,53 @@
         if (status) status.textContent = message;
       }
 
+      /* Earth's rules: every rule's own default, which is Earth's (its
+         multipliers are Earth's 1, its lines Earth's own; world/config.py). */
+      function earthRules() {
+        const rules = {};
+        rulesFields().forEach((field) => {
+          const value = field.type === 'int' ? parseInt(field.value, 10)
+            : field.type === 'float' ? parseFloat(field.value) : field.value;
+          if (value !== undefined && !Number.isNaN(value)) rules[field.name] = value;
+        });
+        return rules;
+      }
+
+      /* Which rules on the sheet differ from Earth's, by name. */
+      function rulesOffEarth() {
+        const earth = earthRules();
+        return Object.entries(currentRules())
+          .filter(([name, value]) => name in earth && String(value) !== String(earth[name]))
+          .map(([name]) => name);
+      }
+
+      /* A line under the rules saying how far the sheet is from Earth's,
+         and the button back to them only when there is somewhere to go. */
+      function renderEarthNote() {
+        const note = doc.getElementById?.('rules-earth-note');
+        const button = doc.getElementById?.('btn-rules-earth');
+        if (!rulesFields().length) return;
+        const off = rulesOffEarth();
+        if (button) button.disabled = !off.length;
+        if (!note) return;
+        note.textContent = !off.length
+          ? t('These are Earth’s rules.')
+          : off.length === 1
+            ? t('One rule differs from Earth’s: {names}.', { names: settingLabel(off[0]) })
+            : t('{count} rules differ from Earth’s: {names}.', {
+              count: off.length, names: off.map(settingLabel).join(', ') });
+      }
+
+      /* Put Earth's rules back on the sheet: one step of Undo. */
+      function useEarthRules() {
+        const applied = applyValues(earthRules(), 'using Earth’s rules');
+        setRulesStatus(applied.length ? t('Using Earth’s rules.') : t('These are Earth’s rules.'));
+        renderEarthNote();
+        return applied;
+      }
+
       function renderRuleSets(selected = '') {
+        renderEarthNote();
         const select = doc.getElementById?.('rules-preset-select');
         if (!select) return;
         const sets = ruleSets();
@@ -715,6 +761,7 @@
         setRulesStatus(applied.length
           ? `${t('Using the rules “{name}”: {count} changed.', { name: read.name, count: applied.length })}${skipped}`
           : `${t('The rules “{name}” are already on the sheet.', { name: read.name })}${skipped}`);
+        renderEarthNote();
         return { ...read, applied };
       }
 
@@ -781,6 +828,11 @@
         };
         const nameInput = () => doc.getElementById?.('rules-preset-name');
         on('btn-rules-save', 'click', () => saveRules(nameInput()?.value));
+        on('btn-rules-earth', 'click', useEarthRules);
+        // A rule moved on the sheet changes how far it is from Earth's.
+        on('settings-body', 'input', (event) => {
+          if (event.target?.dataset?.setting in earthRules()) renderEarthNote();
+        });
         on('btn-rules-load', 'click', () => {
           const set = selectedRuleSet();
           if (set) useRules(set);
@@ -1503,6 +1555,8 @@
         ruleSets,
         saveRules,
         useRules,
+        useEarthRules,
+        rulesOffEarth,
         deleteRules,
         exportRules,
         importRules,
