@@ -185,6 +185,10 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     current_names = {str(entry.get("name") or "").casefold() for entry in entries}
     reference_names = current_names | {
         str(alias).casefold() for entry in entries for alias in entry.get("aliases", ())}
+    # Setup and payoff threads read across the whole book (threads.py).
+    from .threads import book_threads, thread_issues
+    threads, threads_error = _read(lambda: book_threads(book_dir, manifest, texts), [])
+    thread_found = thread_issues(threads, len(manifest["chapters"])) if not threads_error else {}
     chapters, misfits = [], set()
     totals = {"unresolved_links": 0, "below_target": 0, "scene_issues": 0,
               "low_confidence": 0, "settled": 0, "accepted": 0}
@@ -293,6 +297,9 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
                     or shared_error or targets_error, default=[])
         if not released_error:
             coverage.rows[-1]["reason"] = (coverage.rows[-1]["reason"] + ' ' + removed_scope).strip()
+        marked = sum(bool(note.get("thread")) for note in row.get("annotations") or [])
+        issues += coverage.run("threads", 1 if text_error else marked,
+            lambda: thread_found.get(row["file"], []), blocked=text_error or threads_error, default=[])
         issues += coverage.run("facts", 1 if text_error else passages if has_facts else 0,
             lambda: fact_issues(manifest, row["file"], segments, labels, series),
             blocked=text_error or series_error, default=[])

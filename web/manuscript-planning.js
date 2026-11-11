@@ -94,6 +94,29 @@
     return [...cast.values()].map(entry => `**${entry.name}**\n${entry.facts.join(' · ')}`).join('\n\n');
   }
 
+  /* Setup and payoff threads (world/manuscript/threads.py): every comment
+     marked as one end of a named thread, by thread, in chapter order. The
+     open chapter's own marks are its live comments. */
+  function threadLanes(book, live = null) {
+    const lanes = new Map();
+    (book?.chapters || []).forEach((chapter, index) => {
+      const notes = live && live.chapter === chapter.file ? live.annotations : chapter.annotations;
+      for (const note of notes || []) {
+        if (!String(note.thread || '').trim() || !['setup', 'payoff'].includes(note.role)) continue;
+        const key = fold(note.thread);
+        if (!lanes.has(key)) lanes.set(key, { name: note.thread, marks: [] });
+        lanes.get(key).marks.push({ chapter: chapter.file, title: chapter.title || chapter.file, index, note: note.id, role: note.role });
+      }
+    });
+    return [...lanes.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)))
+      .map(lane => {
+        const setups = lane.marks.filter(mark => mark.role === 'setup').map(mark => mark.index);
+        const payoffs = lane.marks.filter(mark => mark.role === 'payoff').map(mark => mark.index);
+        const state = !payoffs.length ? 'open' : !setups.length || Math.min(...payoffs) < Math.min(...setups) ? 'early' : 'kept';
+        return { ...lane, state };
+      });
+  }
+
   function create(ctx) {
     const { view, ids, hub, deps, el, listen, setHtml } = ctx;
     const { escapeHtml, announceInteraction } = deps;
@@ -497,7 +520,44 @@
       });
     }
 
+    /* The Threads mode of the Outline: a lane per thread across the
+       chapters, a dot at each setup and payoff (each opens its words), and
+       a line from the first setup to the last payoff. */
+    function renderThreads() {
+      const body = el(ids.outlineBody);
+      const info = el(ids.outlineInfo);
+      const book = currentBook();
+      if (!body) return;
+      if (!book) { setHtml(body, '<p class="ms-outline-empty" data-i18n="Open a book to outline it.">Open a book to outline it.</p>'); return; }
+      const lanes = threadLanes(book, view.chapter ? { chapter: view.chapter.chapter, annotations: view.chapter.annotations } : null);
+      const count = Math.max(1, book.chapters.length);
+      if (info) info.textContent = `${book.title} · ${t('{count} threads', { count: lanes.length })}`;
+      if (!lanes.length) {
+        setHtml(body, '<p class="ms-outline-empty" data-i18n="No threads yet. Select the words that make a promise, add a comment, and mark it as the setup of a thread; mark the words that keep it as its payoff.">No threads yet. Select the words that make a promise, add a comment, and mark it as the setup of a thread; mark the words that keep it as its payoff.</p>');
+        return;
+      }
+      const at = index => ((index + 0.5) / count) * 100;
+      const states = { open: t('Never paid off'), early: t('Paid off before its setup'), kept: t('Set up and paid off') };
+      const rows = lanes.map(lane => {
+        const indexes = lane.marks.map(mark => mark.index);
+        const from = at(Math.min(...indexes)), to = at(Math.max(...indexes));
+        const dots = lane.marks.map(mark => {
+          const label = mark.role === 'setup' ? t('Setup in {chapter}', { chapter: mark.title }) : t('Payoff in {chapter}', { chapter: mark.title });
+          return `<button type="button" class="ms-thread-mark ms-thread-${mark.role}" style="left:${at(mark.index)}%" data-outline-chapter="${escapeHtml(mark.chapter)}" data-thread-note="${escapeHtml(mark.note)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"></button>`;
+        }).join('');
+        return `<li class="ms-thread-lane" data-thread-state="${lane.state}">
+          <div class="ms-thread-name"><strong>${escapeHtml(lane.name)}</strong><small>${escapeHtml(states[lane.state])}</small></div>
+          <div class="ms-thread-track"><i class="ms-thread-span" style="left:${from}%;width:${Math.max(0, to - from)}%"></i>${dots}</div>
+        </li>`;
+      }).join('');
+      const ruler = book.chapters.map((chapter, index) => `<span style="left:${at(index)}%" title="${escapeHtml(chapter.title || chapter.file)}">${index + 1}</span>`).join('');
+      setHtml(body, `<p class="ms-timeline-lead" data-i18n="Each lane is a thread: filled dots are its setups, rings its payoffs. Checks report a setup never paid off, a payoff before its setup, and a long wait between them.">Each lane is a thread: filled dots are its setups, rings its payoffs. Checks report a setup never paid off, a payoff before its setup, and a long wait between them.</p>
+        <div class="ms-thread-ruler" aria-hidden="true"><span class="ms-thread-ruler-label" data-i18n="Chapter">Chapter</span><div>${ruler}</div></div>
+        <ol class="ms-thread-lanes">${rows}</ol>`);
+    }
+
     const planning = {
+      renderThreads,
       colourOf, labelName, renderScenePlanning, renderPlanningEditor, renderOutlineFilters, outlineMatches,
       outlineFiltering, sceneFieldChips, renderCharacterFacts, savePlanning, setChapterColour, setSceneDetails,
       setSeriesFollows, dramatisText: () => dramatisText(currentBook()), bindPlanning: bind,
@@ -506,5 +566,5 @@
     return planning;
   }
 
-  return Object.freeze({ create, matches, filtering, factsAt, dramatisText, LABEL_COLOURS });
+  return Object.freeze({ create, matches, filtering, factsAt, dramatisText, threadLanes, LABEL_COLOURS });
 }));

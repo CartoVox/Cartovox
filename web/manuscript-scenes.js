@@ -707,7 +707,7 @@
       const toggle = el(ids.outlineToggle);
       if (box) box.classList?.toggle?.('hidden', !view.outlineOpen);
       if (box?.dataset) box.dataset.outlineMode = view.outlineMode;
-      for (const mode of ['chapters', 'plotlines', 'timeline', 'corkboard']) {
+      for (const mode of ['chapters', 'plotlines', 'timeline', 'corkboard', 'threads']) {
         el(ids[`outline${mode[0].toUpperCase()}${mode.slice(1)}`])?.setAttribute?.('aria-pressed', String(view.outlineMode === mode));
       }
       const filters = el(ids.plotlineFilters);
@@ -726,6 +726,7 @@
       if (view.outlineMode === 'plotlines') { hub.renderPlotlines?.(); return; }
       if (view.outlineMode === 'timeline') { hub.renderTimeline?.(); return; }
       if (view.outlineMode === 'corkboard') { hub.renderCorkboard?.(); return; }
+      if (view.outlineMode === 'threads') { hub.renderThreads?.(); return; }
       const body = el(ids.outlineBody);
       const info = el(ids.outlineInfo);
       const book = currentBook();
@@ -795,7 +796,7 @@
     }
 
     async function setOutlineMode(mode) {
-      if (!['chapters', 'plotlines', 'timeline', 'corkboard'].includes(mode) || !await flush()) return false;
+      if (!['chapters', 'plotlines', 'timeline', 'corkboard', 'threads'].includes(mode) || !await flush()) return false;
       view.outlineMode = mode;
       return setOutlineOpen(true);
     }
@@ -1023,7 +1024,7 @@
       return placed;
     }
 
-    async function openOutlineTarget(file, sceneIndex) {
+    async function openOutlineTarget(file, sceneIndex, noteId = '') {
       const bookId = view.bookId;
       if (!bookId || !file) return;
       await setOutlineOpen(false);
@@ -1032,6 +1033,8 @@
         if (!opened) return;
       }
       if (sceneIndex !== undefined && sceneIndex !== null && sceneIndex !== '') jumpToScene(Number(sceneIndex));
+      // A thread's mark (the Threads lane) selects its words.
+      if (noteId) editor.surface?.selectNote?.(noteId);
     }
 
     // ------------------------------------------------------------------
@@ -1105,6 +1108,7 @@
       listen(el(ids.outlinePlotlines), 'click', () => { setOutlineMode('plotlines'); });
       listen(el(ids.outlineTimeline), 'click', () => { setOutlineMode('timeline'); });
       listen(el(ids.outlineCorkboard), 'click', () => { setOutlineMode('corkboard'); });
+      listen(el(ids.outlineThreads), 'click', () => { setOutlineMode('threads'); });
       listen(el('manuscript-structure-menu'), 'click', event => {
         const choice = event?.target?.closest?.('[data-structure]');
         if (choice) addStructure(choice.dataset.structure);
@@ -1124,6 +1128,8 @@
       listen(el(ids.outlineBody), 'dragend', () => { clearOutlineDrop(); carried = null; });
       listen(el(ids.outlineBody), 'keydown', event => { onOutlineKey(event); });
       listen(el(ids.outlineBody), 'click', event => {
+        const mark = event?.target?.closest?.('[data-thread-note]');
+        if (mark) { openOutlineTarget(mark.dataset.outlineChapter, null, mark.dataset.threadNote); return; }
         const scene = event?.target?.closest?.('[data-outline-scene]');
         if (scene) { openOutlineTarget(scene.dataset.outlineChapter, scene.dataset.outlineScene); return; }
         const chapter = event?.target?.closest?.('[data-outline-chapter]');

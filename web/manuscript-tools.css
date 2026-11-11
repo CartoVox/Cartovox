@@ -25,6 +25,9 @@
 .ms-note-reply .ms-note-reply-remove { grid-column: 2; grid-row: 1 / span 2; }
 .ms-note-reply-box { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1); align-items: start; }
 .ms-note-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
+/* A comment marked as one end of a thread: its role and the thread's name. */
+.ms-note-thread { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.ms-note-thread select, .ms-note-thread input { flex: 1 1 8rem; min-width: 0; }
 .ms-note.resolved summary { color: var(--ink-3); font-size: var(--text-sm); cursor: pointer; overflow-wrap: anywhere; }
 .ms-note.resolved details { display: grid; gap: var(--space-1); }
 .ms-note-state { color: var(--ok); font-weight: 600; }

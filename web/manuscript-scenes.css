@@ -238,6 +238,21 @@
 .ms-timeline-year.undated > h3::before { background: var(--ink-3); }
 .ms-timeline-scenes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-2); }
 .ms-timeline-card { height: 100%; margin: 0; }
+/* Threads: a lane per setup-and-payoff thread across the chapters
+   (web/manuscript-planning.js renderThreads). */
+.ms-thread-ruler, .ms-thread-lane { display: grid; grid-template-columns: minmax(140px, 22%) 1fr; gap: var(--space-3); align-items: center; }
+.ms-thread-ruler { margin-bottom: var(--space-2); color: var(--ink-3); font-size: var(--text-xs); }
+.ms-thread-ruler > div { position: relative; height: 1.4em; }
+.ms-thread-ruler > div span { position: absolute; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.ms-thread-lanes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.ms-thread-name strong, .ms-thread-name small { display: block; overflow-wrap: anywhere; }
+.ms-thread-name small { color: var(--ink-3); font-size: var(--text-xs); }
+.ms-thread-lane[data-thread-state="open"] .ms-thread-name small, .ms-thread-lane[data-thread-state="early"] .ms-thread-name small { color: var(--warning); }
+.ms-thread-track { position: relative; height: 28px; border: 1px solid var(--line); background: var(--bg-raised); }
+.ms-thread-span { position: absolute; top: 13px; height: 2px; background: var(--accent); }
+.ms-thread-mark { position: absolute; top: 7px; width: 14px; height: 14px; min-height: 0; padding: 0; transform: translateX(-50%); border-radius: 50%; border: 2px solid var(--accent); background: var(--bg-raised); cursor: pointer; }
+.ms-thread-setup { background: var(--accent); }
+.ms-thread-mark:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .ms-timeline-when { color: var(--accent); font-size: var(--text-xs); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; text-transform: uppercase; }
 .ms-timeline-flag { display: inline-block; margin: 0 var(--space-2) var(--space-2); padding: 0 var(--space-1); border: 1px solid var(--line-strong); border-radius: var(--r-sm); color: var(--ink-2); font-size: var(--text-xs); }
 .ms-plotline-pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); color: var(--ink-2); font-size: var(--text-sm); }

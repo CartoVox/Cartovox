@@ -1606,6 +1606,7 @@
     "id:manuscript-outline-filter-text": "input",
     "id:manuscript-outline-filter-value": "input",
     "id:manuscript-outline-plotlines": "button",
+    "id:manuscript-outline-threads": "button",
     "id:manuscript-outline-timeline": "button",
     "id:manuscript-outline-toggle": "button",
     "id:manuscript-placeholder-add": "button",

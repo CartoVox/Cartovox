@@ -466,7 +466,8 @@
       });
       if (!confirmed || !view.chapter) return null;
       editor.surface?.removeNote?.(id);
-      const result = await saveNote(id, '');
+      // A thread mark goes with its comment.
+      const result = await noteCommand({ action: 'set_note', note: id, text: '', thread: '', role: '' });
       renderNotes();
       return result;
     }
@@ -497,6 +498,40 @@
       if (sheet.textContent !== rule) sheet.textContent = rule;
     }
 
+    /* A comment may mark its words as the setup or the payoff of a named
+       thread (world/manuscript/threads.py); the Outline's Threads lane
+       and the Checks read the marks. */
+    function threadHtml(row) {
+      const id = escapeHtml(row.id);
+      const role = row.role || '';
+      const options = [['', t('Not a thread')], ['setup', t('Setup of a thread')], ['payoff', t('Payoff of a thread')]]
+        .map(([value, label]) => `<option value="${value}"${value === role ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+      const names = [...new Set((currentBook()?.chapters || []).flatMap(chapter => (chapter.annotations || []).map(note => note.thread))
+        .concat(noteBodies().map(note => note.thread)).filter(Boolean))];
+      return `<div class="ms-note-thread">
+          <select data-note-role="${id}" aria-label="${escapeHtml(t('Thread mark'))}">${options}</select>
+          <input type="text" data-note-thread="${id}" maxlength="80" list="ms-thread-names-${id}" value="${escapeHtml(row.thread || '')}" placeholder="${escapeHtml(t('Thread name'))}" aria-label="${escapeHtml(t('Thread name'))}"${role ? '' : ' hidden'}>
+          <datalist id="ms-thread-names-${id}">${names.map(name => `<option value="${escapeHtml(name)}"></option>`).join('')}</datalist>
+        </div>`;
+    }
+
+    /* The thread mark saved with the comment's words as they stand; no
+       role or no name unmarks it. */
+    async function saveThread(id) {
+      const list = el(ids.notesList);
+      const role = list?.querySelector?.(`[data-note-role="${id}"]`)?.value || '';
+      const field = list?.querySelector?.(`[data-note-thread="${id}"]`);
+      if (field) field.hidden = !role;
+      const name = role ? String(field?.value || '').trim() : '';
+      if (role && !name) { field?.focus?.(); return null; }
+      const box = list?.querySelector?.(`[data-note-text="${id}"]`);
+      const body = noteBodies().find(row => row.id === id);
+      if (noteTimers.has(id)) { cancel(noteTimers.get(id)); noteTimers.delete(id); }
+      const result = await noteCommand({ action: 'set_note', note: id, text: box ? box.value : (body?.text || ''), thread: name, role });
+      renderNotes();
+      return result;
+    }
+
     function noteHtml(row) {
       const id = escapeHtml(row.id);
       const quoted = row.orphan ? t('The commented words were removed') : (row.text.slice(0, 90) + (row.text.length > 90 ? '…' : ''));
@@ -512,7 +547,7 @@
       if (row.resolved) {
         return `<li class="ms-note resolved${row.orphan ? ' orphan' : ''}" data-note="${id}">
           <details>
-            <summary><span class="ms-note-state">${escapeHtml(t('Resolved'))}</span> ${escapeHtml(quoted)}</summary>
+            <summary><span class="ms-note-state">${escapeHtml(t('Resolved'))}</span> ${escapeHtml(quoted)}${row.thread ? ` <span class="ms-note-state">${escapeHtml(row.role === 'payoff' ? t('Payoff: {thread}', { thread: row.thread }) : t('Setup: {thread}', { thread: row.thread }))}</span>` : ''}</summary>
             ${bylineHtml}
             <p class="ms-note-body">${escapeHtml(row.body)}</p>
             ${thread}
@@ -529,6 +564,7 @@
           <button type="button" class="ms-note-anchor" data-note-go="${id}" title="${escapeHtml(t('Go to the commented words'))}">${escapeHtml(quoted)}</button>
           ${bylineHtml}
           <textarea data-note-text="${id}" rows="2" maxlength="2000" placeholder="${escapeHtml(t('Why this matters, what to fix…'))}" aria-label="${escapeHtml(t('Comment'))}">${escapeHtml(row.body)}</textarea>
+          ${threadHtml(row)}
           ${thread}
           ${saved ? `<div class="ms-note-reply-box">
             <textarea data-note-reply-text="${id}" rows="1" maxlength="2000" placeholder="${escapeHtml(t('Reply…'))}" aria-label="${escapeHtml(t('Reply'))}"></textarea>
@@ -1214,6 +1250,11 @@
       listen(el(ids.notesList), 'input', event => {
         const box = event?.target;
         if (box?.dataset?.noteText) scheduleNoteSave(box.dataset.noteText, box.value);
+      });
+      listen(el(ids.notesList), 'change', event => {
+        const target = event?.target;
+        const id = target?.dataset?.noteRole || target?.dataset?.noteThread;
+        if (id) saveThread(id);
       });
       listen(el(ids.notesList), 'click', event => {
         const go = event?.target?.closest?.('[data-note-go]');

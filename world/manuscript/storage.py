@@ -277,6 +277,10 @@ MAX_REPLIES = 100
 MAX_COMMENT_NAME_CHARS = 60
 _STAMP_RE = re.compile(r"^[0-9]{8}T[0-9]{6}(?:\.[0-9]+)?(?:-[0-9]+)?$")
 _NOTE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+#: A comment may mark its words as the setup or the payoff of a named
+#: thread (world/manuscript/threads.py); the name is the thread's.
+THREAD_ROLES = ("setup", "payoff")
+MAX_THREAD_CHARS = 80
 
 
 def _normalise_snapshots(value: Any) -> dict[str, str]:
@@ -320,8 +324,9 @@ def _normalise_replies(value: Any) -> list[dict[str, Any]]:
 
 def _normalise_annotations(value: Any) -> list[dict[str, Any]]:
     """Comments anchored in the prose by `<!-- atlas:note id=… -->`: the
-    words, who wrote them, replies, and whether the thread is resolved.
-    Who, replies and resolved are kept only when there is something to keep."""
+    words, who wrote them, replies, and whether the thread is resolved, and
+    the setup or payoff of a named thread the words are. Who, replies,
+    resolved and the thread are kept only when there is something to keep."""
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     for row in value or []:
@@ -342,6 +347,9 @@ def _normalise_annotations(value: Any) -> list[dict[str, Any]]:
         if row.get("resolved") is True:
             clean["resolved"] = True
             clean["resolved_at"] = _seconds(row.get("resolved_at"))
+        thread = _clean_detail(row.get("thread"), limit=MAX_THREAD_CHARS)
+        if thread and row.get("role") in THREAD_ROLES:
+            clean["thread"], clean["role"] = thread, row["role"]
         rows.append(clean)
         if len(rows) >= MAX_ANNOTATIONS:
             break

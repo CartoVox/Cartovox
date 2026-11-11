@@ -780,11 +780,15 @@ def name_snapshot(world_dir: str, book: Any, chapter: Any, stamp: Any, name: Any
 
 @locked_write
 def set_annotation(world_dir: str, book: Any, chapter: Any, note_id: Any, text: Any, *,
-                   by: Any = None, resolved: Any = None) -> dict[str, Any]:
-    """The body of one comment; an empty body removes it, replies and all.
-    `by` names who wrote it the first time it is saved; `resolved` (True or
-    False) resolves or reopens the thread, leaving the words as they are."""
-    from .storage import _normalise_annotations
+                   by: Any = None, resolved: Any = None, thread: Any = None,
+                   role: Any = None) -> dict[str, Any]:
+    """The body of one comment; an empty body removes it, replies and all,
+    unless it marks a thread. `by` names who wrote it the first time it is
+    saved; `resolved` (True or False) resolves or reopens the thread,
+    leaving the words as they are. `thread` and `role` ("setup" or
+    "payoff") mark the words as one end of a named thread
+    (world/manuscript/threads.py); an empty `thread` unmarks them."""
+    from .storage import THREAD_ROLES, _normalise_annotations
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
     row = _find_chapter(manifest, chapter)
@@ -792,9 +796,12 @@ def set_annotation(world_dir: str, book: Any, chapter: Any, note_id: Any, text: 
     rows = [dict(item) for item in (row.get("annotations") or []) if item["id"] != note_id]
     current = next((item for item in (row.get("annotations") or []) if item["id"] == note_id), None)
     body = str(text or "")
-    if body.strip():
-        kept = {**(current or {}), "id": note_id, "text": body,
-                "created_at": (current or {}).get("created_at") or int(time.time())}
+    kept = {**(current or {}), "id": note_id, "text": body,
+            "created_at": (current or {}).get("created_at") or int(time.time())}
+    if thread is not None:
+        kept["thread"], kept["role"] = str(thread or "").strip(), str(role or "")
+    marked = bool(str(kept.get("thread") or "").strip()) and kept.get("role") in THREAD_ROLES
+    if body.strip() or marked:
         if not kept.get("by") and by:
             kept["by"] = by
         if isinstance(resolved, bool):
@@ -802,7 +809,7 @@ def set_annotation(world_dir: str, book: Any, chapter: Any, note_id: Any, text: 
             kept["resolved_at"] = int(time.time()) if resolved else 0
         rows.append(kept)
     normalised = _normalise_annotations(rows)
-    if body.strip() and not any(item["id"] == note_id for item in normalised):
+    if (body.strip() or marked) and not any(item["id"] == note_id for item in normalised):
         raise ManuscriptError("Note id must be letters, digits, - or _")
     row["annotations"] = normalised
     _save_manifest(book_dir, manifest)
@@ -1304,7 +1311,8 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         result = {"snapshot": name_snapshot(world_dir, book, chapter, command.get("stamp"), command.get("name"))}
     elif action == "set_note":
         result = {"notes": set_annotation(world_dir, book, chapter, command.get("note"), command.get("text"),
-                                          by=command.get("by"), resolved=command.get("resolved"))}
+                                          by=command.get("by"), resolved=command.get("resolved"),
+                                          thread=command.get("thread"), role=command.get("role"))}
     elif action == "reply_note":
         result = {"notes": reply_to_annotation(world_dir, book, chapter, command.get("note"), command.get("text"),
                                                by=command.get("by"), remove=command.get("remove"))}

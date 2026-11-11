@@ -364,6 +364,7 @@
       outlinePlotlines: 'manuscript-outline-plotlines',
       outlineTimeline: 'manuscript-outline-timeline',
       outlineCorkboard: 'manuscript-outline-corkboard',
+      outlineThreads: 'manuscript-outline-threads',
       plotlineFilters: 'manuscript-plotline-filters',
       plotlineCharacter: 'manuscript-plotline-character',
       plotlinePlace: 'manuscript-plotline-place',
