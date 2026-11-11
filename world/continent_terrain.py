@@ -1037,17 +1037,29 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                                coarse_land=coarse_land, margin=SHORE_MARGIN_M,
                                conserve=conserve_within_room,
                                floor=tile_floor(window, crop, stroke_cut))
+    # A late stroke that leaves every cell on its side of the sea is laid on
+    # the finished ground, after the world's means are put back (``after``):
+    # the means are then kept on ground built as it was without it, and the
+    # stroke's mean added to them, so the cells away from it are those a
+    # build without it gives. Laid before the means, its height moved the
+    # room every cell of the world cell takes the correction in by, and the
+    # whole of a small region's first step by tens of centimetres.
+    late_after = False
     if late:
         late_down = np.zeros(shape, dtype=bool)
         laid = {}
         before = z
         z = lay_on(z, window, crop, late, crop.radius_km, set_down=late_down,
                    sea_level=sea_level, laid=laid, gravity_ms2=cfg.gravity)
-        stroke_cut = z - before if stroke_cut is None else stroke_cut + (z - before)
-        if laid.get("change") is not None:
-            whole = laid["change"] if whole is None else whole + laid["change"]
-        if late_down.any():
-            set_down = late_down if set_down is None else set_down | late_down
+        late_after = not late_down.any() and np.array_equal(land_of(z), land_of(before))
+        if late_after:
+            z = before
+        else:
+            stroke_cut = z - before if stroke_cut is None else stroke_cut + (z - before)
+            if laid.get("change") is not None:
+                whole = laid["change"] if whole is None else whole + laid["change"]
+            if late_down.any():
+                set_down = late_down if set_down is None else set_down | late_down
     fine_built = np.zeros(shape, dtype=bool)
     if platform is not None:
         z, fine_built = built_islands.stand_platform(z, platform_z, platform, factor)
@@ -1097,6 +1109,15 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     # slivers their cells are (disc_shape.round_hub_water).
     z = round_lake_ground(z, window.lat, window.lon, (row, col), crop.fields, crop.radius_km,
                           sea_level)
+    if late_after:
+        before = z
+        z = lay_on(z, window, crop, late, crop.radius_km, sea_level=sea_level,
+                   gravity_ms2=cfg.gravity)
+        if not np.array_equal(land_of(z), land_of(before)):
+            # It reached the other side of the sea on the finished ground:
+            # its cells keep their side, at the shore.
+            z = np.where(land_of(before), np.maximum(z, sea_level + SHORE_MARGIN_M),
+                         np.minimum(z, sea_level - SHORE_MARGIN_M))
     land = land_of(z)
     lap("world_means")
     coast_kind = (np.zeros(shape, dtype=np.int8) if shaped is None

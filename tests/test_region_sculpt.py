@@ -478,25 +478,23 @@ def test_a_near_edit_rebuilds_the_tiles_it_reaches_and_matches_a_fresh_build(
     unchanged = {t[0] for t, b in zip(after[-1], before[-1]) if t == b}
     assert unchanged and len(unchanged) <= done["kept"]
 
-    # Built again from nothing on the same world and edit list: the steps
-    # above are the same bytes, and so is every tile built again, as it was
-    # built (before its rivers are joined across the seams). The tiles kept
-    # read ground above that moved less than the tolerance, and differ from
-    # the fresh build by less than it.
+    # Built again from nothing on the same world and edit list. The simulated
+    # steps keep the stroke's change to a window round it and are the bytes
+    # they were built from past it (world/region_confine.py); inside it they
+    # are the solve, which a fresh build matches but for the spread of each
+    # cell's mean the windows above left out.
     fresh = tmp_path / "fresh"
     shutil.copytree(world, fresh)
     shutil.rmtree(fresh / "regions" / rid / "standard")
     rg.generate(str(fresh), rid, "standard", workers=1, room=_room())
-    assert _digests(fresh, rid)[:-1] == after[:-1]
-    ours = json.loads((world / "regions" / rid / "standard" / "build.json").read_text())
-    theirs = json.loads((fresh / "regions" / rid / "standard" / "build.json").read_text())
-    for mine, other in zip(ours["steps"][-1]["tiles"], theirs["steps"][-1]["tiles"]):
-        if mine["id"] not in unchanged:
-            assert mine["unjoined_digest"] == other["unjoined_digest"], mine["id"]
-    z, known = _ground(world, rid, finest)
-    z_fresh, known_fresh = _ground(fresh, rid, finest)
-    assert (known == known_fresh).all()
-    assert np.abs(z - z_fresh)[known].max() < rg.HEIGHT_TOLERANCE_M
+    for sf in steps:
+        z, known = _ground(world, rid, sf)
+        z_fresh, known_fresh = _ground(fresh, rid, sf)
+        assert (known == known_fresh).all()
+        gap = np.abs(z - z_fresh)[known]
+        if sf.kind == "simulated":
+            assert gap.max() < 0.05 * corner["delta_m"], sf.step
+        assert np.percentile(gap, 99) < 0.1, sf.step
 
 
 def test_a_stroke_is_laid_where_it_was_painted_and_the_ground_away_from_it_stays(
@@ -562,3 +560,54 @@ def test_a_yardstick_moved_a_step_by_an_edit_beside_the_tiles_builds_none_of_the
     record = rg.generate(str(world), rid, "standard", workers=1, room=_room())
     assert all(row["built"] == 0 for row in record["measured"]["by_step"])
     assert _level_bytes(world, rid) == held
+
+
+def test_a_stroke_keeps_each_simulated_steps_change_to_a_window_round_it(
+        tmp_path, small_levels):  # noqa: F811
+    """A stroke inside a small region: each simulated tile is solved again
+    whole and keeps only its change round the stroke; past the window's
+    border every stored field is the tile as it was built, to the byte, and
+    a second update builds nothing (world/region_confine.py)."""
+    import os
+    from world import continent_generation as cg
+    from world import region_confine as rcf
+    world, rid = _built(tmp_path)
+    steps = _steps(world, rid)
+    simulated = [sf for sf in steps if sf.kind == "simulated"]
+
+    def archives():
+        out = {}
+        for sf in simulated:
+            here = rg.step_dir(str(world), rid, "standard", sf.step)
+            for tile in sf.tiles:
+                for kind, sub in (("ground", ""), ("water", "water"), ("surface", "surface")):
+                    path = os.path.join(here, sub, f"{tile['id']}{cg.TILE_SUFFIX}")
+                    out[(sf.step, tile["id"], kind)] = cg.read_tile(path)
+        return out
+
+    before = archives()
+    corner = _stroke(path=[{"lat": 2.42, "lon": 178.42}, {"lat": 2.40, "lon": 178.46}],
+                     radius_km=1.5, delta_m=60.0)
+    record = rsc.fold(str(world), rid, "standard", corner)["record"]
+    _apply_to_world(world, [record])
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    after = archives()
+    windows = 0
+    for (step, tile_id, kind), now in after.items():
+        here = rg.step_dir(str(world), rid, "standard", step)
+        w = rcf.window_weights(here, tile_id, rcf.PASSES[:rcf.PASSES.index(kind) + 1])
+        if w is None:
+            continue
+        windows += 1
+        outside = (w == 0.0) & now["owned"]
+        assert outside.any() and (w > 0.0).any()
+        for name, value in now.items():
+            if np.shape(value) != outside.shape:
+                continue
+            assert np.array_equal(value[outside], before[(step, tile_id, kind)][name][outside]), \
+                (step, tile_id, kind, name)
+    assert windows >= 3, "the first step's ground, water and surface are kept to a window"
+    held = _digests(world, rid)
+    again = rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    assert _digests(world, rid) == held
+    assert again["status"] == "generated"

@@ -36,10 +36,14 @@ frames them) and keeps each step's tiles under
   made by other rules is built again from scratch.
 * **Sculpted strokes** (world/region_sculpt.py): every step reads the world
   or the step above with the strokes' folds taken out, and lays each stroke
-  whole on the tiles it reaches, where it was painted (after the erosion, as
-  its mean, on a step coarser than the one it was painted on); each cell
-  above is kept to its own height, the stroke's mean included. A moved
-  island is laid less its mean over each cell of the step above.
+  whole on the tiles it reaches, where it was painted (after the erosion and
+  the means, as its mean, on a step coarser than the one it was painted
+  on); each cell above is kept to its own height, the stroke's mean
+  included. A moved island is laid less its mean over each cell of the step
+  above. A simulated tile built again for strokes keeps its change to a
+  window round them, past which it is the archive it was last built whole
+  from (world/region_confine.py), so the finer tiles away from a stroke are
+  kept.
 * **Deleting** a region moves its folder to the regions' own Trash
   (``regions/.trash``), kept a week.
 
@@ -60,6 +64,7 @@ import numpy as np
 
 from . import continent_generation as cg
 from . import continent_terrain as ct
+from . import region_confine as rcf
 from . import region_maps as rm
 from . import region_steps as rs
 from .continent_hydrology import WATER_ALGORITHM
@@ -107,7 +112,10 @@ from .windows_safe import rename_path
 #: lagoons and inlets keep their own heights while the means are put back.
 #: region-tiles-19: the first step holds the World map's drawn river courses, not the
 #: links between its cells' centres: a region's rivers lie where the World map's do.
-TILE_ALGORITHM = "region-tiles-19"
+#: region-tiles-20: a simulated tile built again for strokes keeps its change
+#: to a window round them and is its anchor past a blended border
+#: (world/region_confine.py), and the continent-tiles-17 late strokes.
+TILE_ALGORITHM = "region-tiles-20"
 BUILD_NAME = "build.json"
 
 
@@ -477,10 +485,11 @@ def _scale_land(grid, sf: rm.StepFrame, land: np.ndarray) -> np.ndarray:
     return np.asarray(land, dtype=bool) & inside
 
 
-def _read_world(world_dir: str, grid, first: rm.StepFrame) -> Dict[str, Any]:
+def _read_world(world_dir: str, grid, first: rm.StepFrame,
+                edits: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         land = np.asarray(data["land"], dtype=bool)
-    inputs = cg.world_inputs(world_dir, grid, _scale_land(grid, first, land))
+    inputs = cg.world_inputs(world_dir, grid, _scale_land(grid, first, land), edits)
     # A disc's hub is its globe's pole: its climate and ground read
     # smoothed round it.
     from .config import load_saved_config
@@ -729,45 +738,63 @@ def reads_hold(path: str, reads: Mapping[str, Any], same_key: bool = True) -> bo
     of the one it read then, and every class but a few cells
     (:data:`CLASS_SHARE`) the same. A reference that is not there holds
     nothing."""
-    if not os.path.isfile(path):
+    moved = reads_moved(path, reads, same_key=same_key)
+    if moved is None:
         return False
+    for name, cells in moved.items():
+        if np.asarray(reads["arrays"][name]).dtype.kind not in "fc" \
+                and np.count_nonzero(cells) <= CLASS_SHARE * cells.size:
+            continue
+        if cells.any():
+            return False
+    return True
+
+
+def reads_moved(path: str, reads: Mapping[str, Any], same_key: bool = True
+                ) -> Optional[Dict[str, np.ndarray]]:
+    """Where each of a tile's reads moved from the reference at ``path``
+    (:func:`write_reads`): per read, the cells past its tolerance (a class:
+    the cells that changed it). None when the reference is not there or
+    cannot stand for these reads at all: another key (unless not
+    ``same_key``), other statistics or statistics past their tolerance,
+    other reads, shapes or types."""
+    if not os.path.isfile(path):
+        return None
     try:
         with np.load(path, allow_pickle=False) as data:
             held = {name: np.asarray(data[name]) for name in data.files}
     except (OSError, ValueError, zipfile.BadZipFile):
-        return False
+        return None
     meta = json.loads(bytes(held.pop("_reads", np.zeros(0, np.uint8))).decode("utf-8") or "{}")
     if (same_key and meta.get("key") != reads["key"]) or set(meta.get("statistics") or {}) \
             != set(reads["statistics"]) or set(held) != set(reads["arrays"]):
-        return False
+        return None
     for name, then in (meta.get("statistics") or {}).items():
         now = reads["statistics"][name]
         if abs(now - then) > STATISTICS_TOLERANCE * max(abs(now), abs(then)):
-            return False
+            return None
     step = f"above/{rs.HEIGHT_STEP_FIELD}"
+    out: Dict[str, np.ndarray] = {}
     for name, now in reads["arrays"].items():
         then = held[name]
         if then.shape != np.shape(now) or then.dtype != np.asarray(now).dtype:
-            return False
+            return None
         if name == step:
             # How finely the heights above are kept, not what they are.
             continue
         if then.dtype.kind not in "fc":
-            if np.count_nonzero(then != now) > CLASS_SHARE * then.size:
-                return False
+            out[name] = then != now
             continue
         now = np.asarray(now, dtype=np.float64)
         then64 = then.astype(np.float64)
-        if not np.array_equal(np.isfinite(now), np.isfinite(then64)):
-            return False
-        moved = np.abs(np.where(np.isfinite(now), now - then64, 0.0))
+        finite = np.isfinite(now)
+        moved = finite != np.isfinite(then64)
         tolerance = _tolerance(name, then)
         if name == "above/elevation" and step in held:
             tolerance = np.maximum(tolerance, 2.0 * np.maximum(
                 held[step], np.asarray(reads["arrays"][step])))
-        if (moved > tolerance).any():
-            return False
-    return True
+        out[name] = moved | (np.abs(np.where(finite, now - then64, 0.0)) > tolerance)
+    return out
 
 
 def write_reads(path: str, reads: Mapping[str, Any]) -> None:
@@ -818,6 +845,54 @@ def _all_held(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepFrame
     return True
 
 
+def _changes_kept_local(here: str, sf: rm.StepFrame, tasks: Sequence[Mapping[str, Any]],
+                        built: Mapping[str, Mapping[str, Any]], planet_radius_km: float) -> bool:
+    """Whether every tile of a simulated step (its folder ``here``) that
+    ``tasks`` would build again (its key or reads moved from those of its
+    ``built`` record) keeps its change to a window round strokes
+    (world/region_confine.py), and one does."""
+    local = False
+    for task in tasks:
+        tile_id = task["tile"]["id"]
+        reads = task_reads(task)
+        record = built.get(tile_id) or {}
+        reference = os.path.join(here, INPUTS_DIR, "build", f"{tile_id}{cg.TILE_SUFFIX}")
+        if record.get("key") == reads["key"] and reads_hold(reference, reads):
+            continue
+        if rcf.seeds(here, sf, task, reads, task_reads({**task, "edits": []})["key"],
+                     planet_radius_km) is None:
+            return False
+        local = True
+    return local
+
+
+def _blocks_of(sf: rm.StepFrame, path: str, grid) -> np.ndarray:
+    """The blocks an archive's cells keep their mean over (region_confine.mean_blocks)."""
+    return rcf.mean_blocks(sf, cg.read_tile(path, ["window"])["window"], grid)
+
+
+def _confine_pass(world_dir: str, rid: str, level: str, sf: rm.StepFrame, tile_id: str,
+                  kind: str, tile: Dict[str, Any], grid) -> None:
+    """A simulated tile's water or surface (``kind``), just made again whole,
+    kept to the window its ground (and water) is kept to, grown where it
+    turned a river or a lake, when there is one (world/region_confine.py);
+    else taken whole as its anchor. ``tile`` is its build record, updated."""
+    from .region_surface import surface_path
+    here = step_dir(world_dir, rid, level, sf.step)
+    path = (water_path if kind == "water" else surface_path)(world_dir, rid, level, sf.step,
+                                                             tile_id)
+    field = f"{kind}_digest"
+    kept_to = None
+    if rcf.anchored(here, tile_id, kind):
+        kept_to = rcf.confine(here, tile_id, kind, path, None, sf.frame.cell_km,
+                              _blocks_of(sf, path, grid))
+    if kept_to is not None:
+        tile[field] = kept_to["digest"]
+        tile[f"{kind}_bytes"] = kept_to["bytes"]
+    else:
+        rcf.adopt(here, tile_id, kind, path, tile.get(field))
+
+
 def generate(world_dir: str, rid: str, level: str, *,
              progress: Optional[Callable[[float, str], None]] = None,
              stop: Optional[Callable[[], bool]] = None, log: Optional[Callable[[str], None]] = None,
@@ -833,11 +908,11 @@ def generate(world_dir: str, rid: str, level: str, *,
     tolerance of what it read when built), step by step down to the finest;
     a step's water is routed again where the ground it reads was built
     again. A stroke on a small region reaches every tile of its simulated
-    steps, which are then built again whole; the finer tiles whose ground
-    above moved by less than the tolerance are kept
-    (docs/scientific-evidence/region-local-2026-10-30): the stroke is laid
-    where it was painted, so away from it the ground above is built from
-    what it was (docs/scientific-evidence/stroke-footprint-2026-10-30)."""
+    steps; each is solved again whole and keeps its change to a window round
+    the stroke (world/region_confine.py), its yardsticks held while every
+    tile built again does, so the finer tiles away from it read the ground
+    they were built from and are kept
+    (docs/scientific-evidence/region-stroke-window-2026-11-10)."""
     from . import region_surface as rsf
     from .continent_sculpt import digest as edits_digest
     from .continent_sculpt import fold_records
@@ -894,6 +969,10 @@ def generate(world_dir: str, rid: str, level: str, *,
                      *([DRAWING_ALGORITHM, drawing["digest"]] if drawing else []))
     built_all: List[Dict[str, Any]] = []
     counts_by_step: List[Dict[str, int]] = []
+    # Whether this update kept every simulated tile it built again to a
+    # window round its strokes (world/region_confine.py): the finer steps'
+    # changes then lie under those windows, and their yardsticks hold.
+    windows = {"kept": False, "whole": False}
     for k, sf in enumerate(steps):
         before = sum(weights[:k]) / total_weight
         share = weights[k] / total_weight
@@ -927,11 +1006,11 @@ def generate(world_dir: str, rid: str, level: str, *,
 
         if inputs is None:
             progress(before + 0.01 * share, "Reading the world for the region map…")
-            inputs = _read_world(world_dir, plan["grid"], steps[0])
-            inputs["seed"] = step_seed(seed, 0)
             # The strokes' folds are taken out of the world's heights the
             # tiles read, and laid whole where they were painted.
-            edits = cg.hold_folds(inputs, edits)
+            inputs = _read_world(world_dir, plan["grid"], steps[0], edits)
+            inputs["seed"] = step_seed(seed, 0)
+            edits = inputs["edits"]
             record["timings"]["read_seconds"] = round(time.perf_counter() - started, 3)
         seed_k = step_seed(seed, sf.step)
 
@@ -993,7 +1072,11 @@ def generate(world_dir: str, rid: str, level: str, *,
             tile_id = task["tile"]["id"]
             survey_keys[tile_id] = key_of("survey", task)
             held = surveys.get(tile_id)
-            if held and held.get("key") == survey_keys[tile_id] and holds("survey", tile_id):
+            if held and ((held.get("key") == survey_keys[tile_id] and holds("survey", tile_id))
+                         or (procedural and windows["kept"] and not windows["whole"])):
+                # A procedural step under the windows of a stroke keeps the
+                # surveys its yardsticks were taken from, as the simulated
+                # steps keep theirs (_changes_kept_local).
                 tiles_by_id[tile_id]["survey"] = held
                 held_reads.pop(("survey", tile_id))
             else:
@@ -1028,6 +1111,21 @@ def generate(world_dir: str, rid: str, level: str, *,
         scales = {"relief_m": relief,
                   "power": held_yardstick(cg.yardstick(cg._percentile(counts, below, 99.0)),
                                           built_with.get("power"))}
+        here = step_dir(world_dir, rid, level, sf.step)
+        if routed and same and scales != {name: built_with.get(name) for name in scales}:
+            # A step whose every tile built again is a stroke's change kept to
+            # a window round it (world/region_confine.py) keeps the
+            # yardsticks it was built with: the rest of its ground was worn
+            # by them, and a river a stroke turns on the step above moved a
+            # one-tile step's stream power by more than a step.
+            try:
+                then = {name: float(built_with[name]) for name in scales}
+            except (KeyError, TypeError, ValueError):
+                then = None
+            if then is not None and _changes_kept_local(
+                    here, sf, tasks_for("build", sf.tiles, then), candidates,
+                    float(plan["grid"].radius_km)):
+                scales = then
         entry["scales"] = scales
         entry["survey_seconds"] = round(time.perf_counter() - clock, 3)
         entry["tiles_surveyed"] = len(unsurveyed)
@@ -1091,12 +1189,48 @@ def generate(world_dir: str, rid: str, level: str, *,
                      f"Building step {sf.step + 1} of {len(steps)}: tile {done} of "
                      f"{len(sf.tiles)}")
 
+        # A simulated tile built again for strokes keeps its change to a
+        # window round them (world/region_confine.py): where it must
+        # change, worked out before its reads are kept.
+        base_keys: Dict[str, str] = {}
+        confine_seeds: Dict[str, np.ndarray] = {}
+        if routed:
+            for task in todo:
+                tile_id = task["tile"]["id"]
+                base_keys[tile_id] = task_reads({**task, "edits": []})["key"]
+                seed_cells = rcf.seeds(here, sf, task, held_reads[("build", tile_id)],
+                                       base_keys[tile_id], float(plan["grid"].radius_km))
+                if seed_cells is not None:
+                    confine_seeds[tile_id] = seed_cells
         count = pool(len(todo))
         try:
             cg._run_all(todo, count, built_one, stop, log, runner=runner)
         finally:
             entry["build_seconds"] = round(time.perf_counter() - clock, 3)
             entry["workers"] = int(count)
+            publish()
+        if routed:
+            for result in built:
+                tile_id = result["id"]
+                path = tile_path(world_dir, rid, level, sf.step, tile_id)
+                kept_to = None
+                if tile_id in confine_seeds:
+                    kept_to = rcf.confine(here, tile_id, "ground", path,
+                                          confine_seeds[tile_id], sf.frame.cell_km,
+                                          _blocks_of(sf, path, plan["grid"]))
+                if kept_to is not None:
+                    windows["kept"] = True
+                    tiles_by_id[tile_id].update(digest=kept_to["digest"],
+                                                bytes=kept_to["bytes"],
+                                                window_cells=kept_to["window_cells"])
+                else:
+                    windows["whole"] = True
+                    tiles_by_id[tile_id].pop("window_cells", None)
+                    rcf.adopt(here, tile_id, "ground", path, tiles_by_id[tile_id]["digest"],
+                              edits=build_tasks[tile_id].get("edits") or [],
+                              base_key=base_keys[tile_id],
+                              reads=inputs_path(world_dir, rid, level, sf.step, "build",
+                                                tile_id))
             publish()
         built_all.extend(built)
         done_here = {"built": len(built), "kept": len(kept), "water": 0, "surface": 0}
@@ -1145,6 +1279,10 @@ def generate(world_dir: str, rid: str, level: str, *,
             finally:
                 entry["water_seconds"] = round(time.perf_counter() - clock, 3)
                 publish()
+            for result in routed_now:
+                _confine_pass(world_dir, rid, level, sf, result["id"], "water",
+                              tiles_by_id[result["id"]], plan["grid"])
+            publish()
             built_all.extend(routed_now)
             done_here["water"] = len(routed_now)
 
@@ -1194,6 +1332,10 @@ def generate(world_dir: str, rid: str, level: str, *,
             finally:
                 entry["surface_seconds"] = round(time.perf_counter() - clock, 3)
                 publish()
+            for result in classified:
+                _confine_pass(world_dir, rid, level, sf, result["id"], "surface",
+                              tiles_by_id[result["id"]], plan["grid"])
+            publish()
             built_all.extend(classified)
             done_here["surface"] = len(classified)
 

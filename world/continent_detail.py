@@ -409,8 +409,8 @@ def generate(world_dir: str, number: int, level: Optional[str] = "fine",
     continent = cn._find(analysis, number)
     progress(0.01, "Reading the world for the finer detail…")
     inputs = cg.world_inputs(world_dir, analysis["grid"],
-                             analysis["labels"] == continent["label"])
-    edits = cg.hold_folds(inputs, fold_records(world_dir))
+                             analysis["labels"] == continent["label"], fold_records(world_dir))
+    edits = inputs["edits"]
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     seed = cg.continent_seed(int(config.get("seed") or 0), number)
     record["stamp"] = stamp

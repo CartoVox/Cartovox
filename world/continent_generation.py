@@ -99,7 +99,11 @@ from .windows_safe import rename_path, replace_file
 #: continent-tiles-16: what the sea built (barriers, spits, cays at their
 #: crests, lagoons and inlets at their depths) is never let go to share a
 #: world cell's mean (release_pinned ``keep``): a barrier stays 1-3 m high.
-TERRAIN_ALGORITHM = "continent-tiles-16"
+#: continent-tiles-17: a stroke laid on a map coarser than the one it was
+#: painted on, which leaves every cell on its side of the sea, is laid after
+#: the world's means are put back, and the ridges and sea floor the tiles
+#: read are measured on the world without the strokes' folds.
+TERRAIN_ALGORITHM = "continent-tiles-17"
 #: Steps per doubling the continent's yardsticks are taken to: about 4%
 #: apart, so an edit that moves the land's relief or the busiest channels'
 #: stream power by a fraction of that leaves every tile it does not reach
@@ -237,15 +241,25 @@ def read_tile(path: str, names: Optional[Iterable[str]] = None) -> Dict[str, np.
 # Reading the world once
 # ---------------------------------------------------------------------------
 
-def _world_inputs(world_dir: str, analysis, continent) -> Dict[str, Any]:
-    return world_inputs(world_dir, analysis["grid"], analysis["labels"] == continent["label"])
+def _world_inputs(world_dir: str, analysis, continent,
+                  edits: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
+    return world_inputs(world_dir, analysis["grid"], analysis["labels"] == continent["label"],
+                        edits)
 
 
-def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]:
+def world_inputs(world_dir: str, grid, scale_land: np.ndarray,
+                 edits: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
     """The world as every tile of a frame reads it: its arrays, its
     configuration and what the tiles measure off its whole grid. The
     erosion's relief is measured on the world's cells ``scale_land``
-    (a continent's land; a region's)."""
+    (a continent's land; a region's).
+
+    ``edits`` are the strokes painted on continent and region maps
+    (``continent_sculpt.fold_records``). Their folds are taken out of the
+    world's heights before anything is measured off them (:func:`hold_folds`),
+    so the ridges and sea floor the tiles read are the world's without them;
+    ``inputs["edits"]`` are the records marked to be laid where they were
+    painted."""
     from .continent_climate import FIELDS as CLIMATE_FIELDS
     from .continent_climate import SEASONS, season_inputs
     from .continent_climate import world_aids as climate_aids
@@ -268,6 +282,7 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         fields = {name: np.asarray(data[name]) for name in names if name in data.files}
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    marked = hold_folds({"fields": fields, "grid": grid, "config": config}, edits)
     ridge = read_json(os.path.join(world_dir, "ridge_skeleton.json"), {}) or {}
     physiography = read_json(os.path.join(world_dir, "physiography.json"), {}) or {}
     thresholds = dict(physiography.get("landform_thresholds") or {})
@@ -297,7 +312,7 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]
     fields[SEA_FLOOR_BOUND_FIELD] = sea_floor_bound(fields["elevation"], sea_level)
     scales = continent_scales(fields, np.asarray(scale_land, dtype=bool))
     from .crisp_coasts import task_edges
-    return {"grid": grid, "fields": fields, "config": config, "water": water,
+    return {"grid": grid, "fields": fields, "config": config, "water": water, "edits": marked,
             "crisp_edges": task_edges(world_dir, fields["land"]),
             "ridge": {"scales": ridge.get("scales") or {},
                       "evidence_threshold": ridge.get("evidence_threshold"),
@@ -807,9 +822,9 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         progress(1.0, "The continent map is ready")
         return record
     progress(0.01, "Reading the world for the continent map…")
-    inputs = _world_inputs(world_dir, analysis, continent)
+    inputs = _world_inputs(world_dir, analysis, continent, edits)
     inputs["seed"] = seed
-    edits = hold_folds(inputs, edits)
+    edits = inputs["edits"]
     read_seconds = round(time.perf_counter() - started, 3)
     record = dict(fresh)
     record["status"] = "partial"
