@@ -276,6 +276,37 @@ This note grows as the work lands.
   the world's history says was besieged, sacked, raided or fought over.
   Before, every regional centre was walled and a large town that was not a
   regional centre never was.
+- A town of up to about 5,000 people on a hill now winds up it in one main
+  street, from where the road arrives round the hill to its market place on
+  the top with the church beside it, with back streets along the hillside
+  between the turns and stepped lanes straight up the slope. Its street
+  climbs no steeper than about 1 in 25, turning more times on a steeper
+  hill. Before, a hill town was rings round the hill with its road
+  zigzagging up across them through the houses at up to 1 in 4.
+- A ring-plan town now has a proper market place in its middle: one open
+  square of a market town's size inside its own street, with a row of houses
+  round it facing onto it, and only the main streets running in to it.
+  Before, the spokes ran on to the middle and cut it into wedges, and the
+  market was one wedge, sometimes too small for its market house.
+- Every road into a town now runs on over the fields to the sheet's edge,
+  including a road that comes over the river by the bridge and one that
+  comes in along the bank, and a town whose plan kept none of its roads now
+  has them on the bearings it was given rather than on random ones.
+- A town's sheet is now laid round the town itself, so a long port town
+  along its shore is no longer a small patch of fields in one corner of a
+  sheet of bare ground.
+- A walled town now has its town wall, with towers and gatehouses where the
+  roads pass through it, standing off the edge of its houses and stopping at
+  the water. Before, only its castle's walls were drawn.
+- A desert town's farmland is now a belt of gardens and palm groves round it
+  with open desert beyond, instead of fields out to the sheet's edges.
+- A town in the forest now stands in its clearing, its fields ringed by
+  woods running to the sheet's edge with a few fields cut out among them, as
+  a forest village already did.
+- A village or town by a river no longer comes out with far fewer people
+  than asked for: a short last stretch of lane where it met another street
+  at the water's edge could be lost, cutting off a whole quarter of the
+  plan.
 
 ## Create
 
