@@ -80,3 +80,18 @@ out(out_);
     # it had only the one from the north (Delta V16).
     for bearing in (20, 200, 110):
         assert any(abs((b - bearing + 180) % 360 - 180) < 35 for b in result), result
+
+
+def test_a_ports_sheet_is_laid_round_the_town_not_round_the_planners_roads_in():
+    result = run("""
+const recipe=recipeFor(6000,{seed:71,waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:110}});
+Object.assign(recipe.settlement,{port:true,roadBearings:[200,290,340]});
+const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+for(let i=0;i<chunk.blocks.count;i++)for(const [x,y] of doc.ringOf(chunk,'blocks',i)){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+out({sheet:g.header.frame.extent,town:[x1-x0,y1-y0]});
+""", timeout=300)
+    # A port drawn out along its shore is 400 m wide; its sheet was 1.6 km wide, laid
+    # round the planner's roads in, with its fields a patch in one corner (Delta V16).
+    pad = max(200, .15 * max(result['town']))
+    assert result['sheet'][2] <= result['town'][0] + 2 * pad + 200, result

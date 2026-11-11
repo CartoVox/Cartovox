@@ -273,6 +273,25 @@ function lostRoads(recipe,streets,core){
  return out;
 }
 
+/* A road's way from its end nearer the town's middle out to where it first leaves the
+   sheet ([x, y, w, h]), cut there; [] when that end is off the sheet. */
+function withinSheet(points,[x,y,w,h],core){
+ const [cx,cy]=[(core[0]+core[2])/2,(core[1]+core[3])/2],inside=p=>p[0]>=x&&p[1]>=y&&p[0]<=x+w&&p[1]<=y+h;
+ const pts=Det.hypot(points[0][0]-cx,points[0][1]-cy)<=Det.hypot(points.at(-1)[0]-cx,points.at(-1)[1]-cy)?points:[...points].reverse();
+ if(!inside(pts[0]))return [];
+ const out=[pts[0]];
+ for(let i=1;i<pts.length;i++){
+  const a=pts[i-1],b=pts[i];
+  if(inside(b)){out.push(b);continue;}
+  // Where the leg leaves the sheet: the nearest of its crossings of the four edges.
+  let t=1;
+  for(const [k,edge] of [[0,x],[0,x+w],[1,y],[1,y+h]]){const d=b[k]-a[k];if(Math.abs(d)>1e-12){const u=(edge-a[k])/d;if(u>=0&&u<t)t=u;}}
+  out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
+  break;
+ }
+ return points===pts?out:out.reverse();
+}
+
 /* How far a quay's middle stands back from a stream: half its width and its kerb. */
 const QUAY_SET_BACK_M=5;
 
@@ -764,8 +783,13 @@ export function fillDistrict(spec){
  keepLocked({streets,buildings:town.buildings},spec.locked);
  // The roads out of a town on open ground, first as the town alone would lay them.
  const roadsOut=!options.field&&!streets.some(s=>s.role==='approach');
- let fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...streets.map(s=>s.points)];
- // The town itself, before any road out over the fields: the sheet is laid round it.
+ // The town itself, before any road out over the fields: the sheet is laid round it. On
+ // open ground that is without the planner's roads in, which start half as far again out
+ // as its plan's radius: a port of 6,000 drawn out along its shore had a sheet 1.8 km
+ // across for a town 400 m wide, its fields a patch in one corner of it.
+ // (A village's sheet keeps them: its woods and assarts beyond the clearing need the room.)
+ const own=s=>options.field||village||s.role!=='approach';
+ let fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...streets.filter(own).map(s=>s.points)];
  let core=boxOf(fabric);
  let out=roadsOut?blankRoads(town,streets,core,recipe):[];
  // The roads in run on over the fields to the sheet's edge: the planner stops them a
@@ -788,7 +812,7 @@ export function fillDistrict(spec){
    castle=carveCitadel(site,{owner:true,streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings});
    const {plan,walls}=citadelPlan(site);
    citadel={plan:{...plan,district:spec.district},walls};
-   fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...castle.map(b=>b.ring),...streets.map(s=>s.points)];
+   fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...castle.map(b=>b.ring),...streets.filter(own).map(s=>s.points)];
    core=boxOf(fabric);
    if(roadsOut)out=blankRoads(town,streets.filter(s=>!s.castle),core,recipe,plan.footprint);
   }
@@ -819,6 +843,9 @@ export function fillDistrict(spec){
  if(!options.field&&!roadsOut){
   const lost=lostRoads(recipe,streets,core);
   if(lost.length)out.push(...blankRoads(town,streets.filter(s=>!s.castle),core,recipe,citadel?.plan?.footprint||null,lost));
+  // The planner's roads in stop at the sheet's edge.
+  const sheet=townSheet(core);
+  streets=streets.map(s=>s.role==='approach'?{...s,points:withinSheet(s.points,sheet,core)}:s).filter(s=>s.points.length>=2);
  }
  streets.push(...out);
  const bbox=boxOf([...fabric,...streets.map(s=>s.points)]);
