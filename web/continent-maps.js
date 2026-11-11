@@ -719,6 +719,8 @@
               <button type="button" role="menuitem" data-continent-export="plates">${escapeHtml(t('Atlas plates'))}</button>
               <button type="button" role="menuitem" data-continent-export="heightmap"
                       id="continent-export-heightmap">${escapeHtml(t('Heightmap, 16-bit greyscale PNG'))}</button>
+              <button type="button" role="menuitem" data-continent-export="engine-pack"
+                      id="continent-export-engine-pack">${escapeHtml(t('Game engine pack'))}</button>
               <button type="button" role="menuitem" data-continent-export="world">${escapeHtml(t('Exports of the whole world'))}</button>
             </div>
           </div>
@@ -3339,6 +3341,19 @@
       link.remove();
     }
 
+    /* The region's or continent's ground for a game engine: a RAW
+       heightmap at an engine's size, splatmaps, rivers and settlements
+       (web/engine-pack.js, world/engine_pack.py). */
+    function openEnginePack() {
+      closeExportMenu();
+      if (!open) return;
+      win.AtlasEnginePack?.open({
+        document: doc, worldId: open.worldId, name: open.info.name || '',
+        ...(open.region ? {scope: 'region', region: open.region, level: open.level || 'standard'}
+          : {scope: 'continent', number: open.number}),
+      });
+    }
+
     function onStageClick(event) {
       const target = event.target;
       if (target.closest?.('#continent-export-button')) { toggleExportMenu(); return; }
@@ -3347,6 +3362,7 @@
         const kind = exportItem.dataset.continentExport;
         if (kind === 'plates') openPlates();
         else if (kind === 'heightmap') downloadHeightmap();
+        else if (kind === 'engine-pack') openEnginePack();
         else if (kind === 'world') worldExports();
         else openLargeMap();
         return;

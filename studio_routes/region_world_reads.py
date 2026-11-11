@@ -10,6 +10,9 @@ world/region_views.py).
 * ``GET …/region-heightmap?region=R&level=L[&bits=8]``: the region's ground
   as a 16-bit (or 8-bit) greyscale PNG on its own plane
   (world/region_views.py ``region_heightmap``).
+* ``GET …/region-engine-pack?region=R&level=L&engine=E&size=S[&tiles=T]``:
+  the region's ground as a game-engine terrain pack, a zip
+  (world/engine_pack.py).
 * ``GET …/region-view?region=R&level=L``: a built region map's frame, tile
   pyramid, steps and views.
 * ``GET …/region-tile?region=R&level=L&view=V&z=Z&x=X&y=Y[&season=S]``: one
@@ -34,7 +37,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 import zipfile
 
-from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
+from studio_routes.parsers import BinaryResponse, FileResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query, _finite_query, _integer_query
 from studio_routes.continent_reads import _choices, sheet_fractions
 from world.ui_text import error_body, language as interface_language, Text
@@ -108,6 +111,20 @@ def get_region_heightmap(_world_id: str, world_dir: str, query: Query) -> RouteR
         raise ValueError("A heightmap is 16-bit or 8-bit.")
     body, _scale = region_heightmap(world_dir, rid, level, int(bits))
     return BinaryResponse(body, "image/png", cache_control="private, no-cache")
+
+
+@_guarded
+def get_region_engine_pack(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
+    """The region's ground for Unity, Unreal Engine or Godot, as a zip."""
+    import os
+    from world.engine_pack import region_ground, write_pack
+    rid, level = _region(query)
+    ground = region_ground(world_dir, rid, level)
+    result = write_pack(ground, os.path.join(world_dir, "exports"),
+                        query_value(query, "engine", "unity"), query_value(query, "size"),
+                        query_value(query, "tiles", "1"))
+    return FileResponse(result["path"], download_name=result["download_name"],
+                        content_type="application/zip", remove_after=True)
 
 
 @_guarded

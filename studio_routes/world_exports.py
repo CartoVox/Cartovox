@@ -205,6 +205,23 @@ def get_heightmap(world_id: str, world_dir: str, query: Query,
                         content_type="image/png")
 
 
+def get_engine_pack(world_id: str, world_dir: str, query: Query,
+                    _params: Mapping[str, str]) -> RouteResponse:
+    """The World map's ground for Unity, Unreal Engine or Godot, as a zip
+    (world/engine_pack.py): RAW heightmap, splatmaps, rivers, settlements."""
+    try:
+        from world.engine_pack import world_ground, write_pack
+        result = write_pack(world_ground(world_dir), os.path.join(world_dir, "exports"),
+                            _query_value(query, "engine", "unity"), _query_value(query, "size"),
+                            _query_value(query, "tiles", "1"))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    return FileResponse(result["path"], download_name=result["download_name"],
+                        content_type="application/zip", remove_after=True)
+
+
 def get_svg(world_id: str, world_dir: str, _query: Query,
             _params: Mapping[str, str]) -> RouteResponse:
     """The world's vector map, redrawn from saved fields when it predates tracing.
@@ -1276,6 +1293,8 @@ WORLD_EXPORT_ROUTES = (
                  "export/polyhedral", get_polyhedral_map),
     _world_route("/api/worlds/{world_id}/export/heightmap",
                  "export/heightmap", get_heightmap),
+    _world_route("/api/worlds/{world_id}/export/engine-pack",
+                 "export/engine-pack", get_engine_pack),
     _world_route("/api/worlds/{world_id}/export/geojson", "export/geojson",
                  get_geojson),
     _world_route("/api/worlds/{world_id}/export/kml", "export/kml", get_kml),

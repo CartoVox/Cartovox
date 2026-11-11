@@ -1,0 +1,792 @@
+"""A game-engine terrain pack: a saved world's, a continent's or a region's
+ground in the files Unity, Unreal Engine and Godot import.
+
+The pack is one zip:
+
+* ``heightmap.r16``: the heights as raw 16-bit little-endian samples on a
+  square grid of an engine's own size (Unity 513 to 4097, Unreal 505 to
+  4033, Godot 1024 to 4096), resampled bilinearly from the open map's own
+  grid, lowest black and highest white, with ``heightmap_16bit.png`` beside
+  it (the same samples as a PNG, north up). Unreal can take it as tiles with
+  shared edges, ``heightmap_x0_y0.r16`` and on (``tiles``).
+* ``splatmap.png``: four ground layers as RGBA (rock, grass, sand, snow),
+  their weights summing to 255 in every pixel, from the ground's slope, its
+  biomes, canopy, snow, ice and coast; and each layer alone as a greyscale
+  weightmap (``weight_rock.png`` …) for Unreal's paint layers.
+* ``water_mask.png`` (sea, lakes and river channels white) and
+  ``tree_density.png`` (canopy, 0 to 255).
+* ``rivers.json``: each river as a spline of points in the heightmap's own
+  pixels, source first, with its width in metres and pixels at each point.
+* ``settlements.csv``: the towns and cities in the same pixels.
+* ``terrain.json`` and ``README.md``: the scale (metres a pixel, the heights
+  black and white stand for), the import steps for the engine, and what the
+  detail is: everything finer than the step the map was simulated at is
+  drawn or interpolated, not simulated.
+
+Every file reads from what the map already saved: nothing is generated.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import json
+import math
+import os
+import zipfile
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Mapping, Optional, Sequence
+
+import numpy as np
+from PIL import Image
+
+#: Each engine's square heightmap sizes (samples a side), smallest first,
+#: and the size offered first.
+ENGINES: Dict[str, Dict[str, Any]] = {
+    "unity": {"label": "Unity", "sizes": (513, 1025, 2049, 4097), "default": 2049},
+    "unreal": {"label": "Unreal Engine", "sizes": (505, 1009, 2017, 4033), "default": 2017},
+    "godot": {"label": "Godot (Terrain3D)", "sizes": (1024, 2048, 4096), "default": 2048},
+}
+DEFAULT_ENGINE = "unity"
+#: Tiles a side an Unreal heightmap may be cut into, sharing their edges.
+TILE_CHOICES = (1, 2, 4)
+#: The splatmap's layers, in its R, G, B and A channels.
+LAYERS = ("rock", "grass", "sand", "snow")
+
+#: Slope (rise over run) where bare rock starts to show, and where it is all
+#: rock: about 24 and 42 degrees.
+ROCK_FROM_SLOPE = 0.45
+ROCK_FULL_SLOPE = 0.9
+#: Snow lying this deep (water equivalent, mm) covers the ground whole.
+SNOW_FULL_MM = 150.0
+#: Land this low beside the sea is beach sand.
+BEACH_HEIGHT_M = 4.0
+#: Pixels round the sea a beach reaches.
+BEACH_PIXELS = 2
+#: Biome ids by name are read from world/biomes.py; each of these is
+#: a share of a layer.
+BIOME_LAYERS = {
+    "ice_cap": ("snow", 1.0), "polar_desert": ("rock", 0.5), "alpine": ("rock", 0.45),
+    "hot_desert": ("sand", 1.0), "cold_desert": ("sand", 0.8), "sand_dunes": ("sand", 1.0),
+    "salt_pan": ("sand", 1.0), "semi_arid": ("sand", 0.4), "built_ground": ("rock", 1.0),
+}
+#: The rivers kept in rivers.json, largest first: a continent's or region's
+#: reach graph holds every stream.
+MAX_RIVERS = 4000
+#: Reaches carrying less than this (m3/s) are left out of a continent's or
+#: region's splines.
+MIN_REACH_DISCHARGE_M3S = 0.5
+#: Settlement classes written to settlements.csv.
+SETTLEMENT_CLASSES = ("capital", "city", "town", "village", "hamlet")
+
+
+@dataclass
+class Ground:
+    """The open map's ground on its own grid: what a pack is made from.
+
+    Rivers' and places' ``col``/``row`` are positions on that grid, a cell's
+    centre at whole numbers (column 0 is the west edge's centre)."""
+    name: str
+    scope: str
+    elevation: np.ndarray
+    land: np.ndarray
+    cell_m: float
+    biome_id: Optional[np.ndarray] = None
+    canopy: Optional[np.ndarray] = None
+    snow_mm: Optional[np.ndarray] = None
+    ice: Optional[np.ndarray] = None
+    water: Optional[np.ndarray] = None
+    #: The latitude of each row (the World map's sheet, whose cells narrow
+    #: toward the poles), or None on an equal-area plane.
+    row_lat: Optional[np.ndarray] = None
+    rivers: List[Dict[str, Any]] = field(default_factory=list)
+    places: List[Dict[str, Any]] = field(default_factory=list)
+    #: What the detail is: the simulated cell (m) and plain sentences.
+    simulated_m: Optional[float] = None
+    detail_notes: List[str] = field(default_factory=list)
+    frame: Dict[str, Any] = field(default_factory=dict)
+
+
+# ---------------------------------------------------------------------------
+# Where each output pixel reads the ground
+# ---------------------------------------------------------------------------
+
+class Placement:
+    """The source grid laid on a square of ``size`` samples, its longer side
+    corner to corner, centred, at one scale both ways: sample ``(x, y)``
+    reads the source at column ``x * step - ox`` and row ``y * step - oy``."""
+
+    def __init__(self, width: int, height: int, size: int):
+        self.width, self.height, self.size = int(width), int(height), int(size)
+        self.step = max(self.width - 1, self.height - 1, 1) / (self.size - 1)
+        self.ox = ((self.size - 1) * self.step - (self.width - 1)) / 2.0
+        self.oy = ((self.size - 1) * self.step - (self.height - 1)) / 2.0
+
+    def to_pixels(self, col, row):
+        """Source column and row as the square's pixels (x right, y down)."""
+        return ((np.asarray(col, dtype=float) + self.ox) / self.step,
+                (np.asarray(row, dtype=float) + self.oy) / self.step)
+
+    def occupied(self) -> Dict[str, float]:
+        """The rectangle of the square the map covers, in pixels."""
+        x0, y0 = self.to_pixels(0.0, 0.0)
+        x1, y1 = self.to_pixels(self.width - 1.0, self.height - 1.0)
+        return {"x0": round(float(x0), 3), "y0": round(float(y0), 3),
+                "x1": round(float(x1), 3), "y1": round(float(y1), 3)}
+
+    def _axis(self, n_src: int, offset: float):
+        pos = np.arange(self.size) * self.step - offset
+        inside = (pos >= -1e-6) & (pos <= n_src - 1 + 1e-6)
+        clipped = np.clip(pos, 0.0, n_src - 1.0)
+        low = np.minimum(np.floor(clipped).astype(np.intp), max(n_src - 2, 0))
+        t = (clipped - low).astype(np.float32) if n_src > 1 else np.zeros(self.size, np.float32)
+        high = np.minimum(low + 1, n_src - 1)
+        nearest = np.rint(clipped).astype(np.intp)
+        return low, high, t, nearest, inside
+
+    def axes(self):
+        if not hasattr(self, "_axes"):
+            self._axes = (self._axis(self.height, self.oy), self._axis(self.width, self.ox))
+        return self._axes
+
+    def inside(self) -> np.ndarray:
+        (_r0, _r1, _tr, _rn, rows), (_c0, _c1, _tc, _cn, cols) = self.axes()
+        return rows[:, None] & cols[None, :]
+
+    def bilinear(self, values: np.ndarray) -> np.ndarray:
+        """``values`` read between the source cells' centres (float32)."""
+        (r0, r1, tr, _rn, _ri), (c0, c1, tc, _cn, _ci) = self.axes()
+        source = np.asarray(values, dtype=np.float32)
+        top = source[np.ix_(r0, c0)] * (1.0 - tc) + source[np.ix_(r0, c1)] * tc
+        bottom = source[np.ix_(r1, c0)] * (1.0 - tc) + source[np.ix_(r1, c1)] * tc
+        return top * (1.0 - tr)[:, None] + bottom * tr[:, None]
+
+    def nearest(self, values: np.ndarray) -> np.ndarray:
+        """``values`` of the nearest source cell (classes and masks)."""
+        (_r0, _r1, _tr, rn, _ri), (_c0, _c1, _tc, cn, _ci) = self.axes()
+        return np.asarray(values)[np.ix_(rn, cn)]
+
+
+# ---------------------------------------------------------------------------
+# The pictures
+# ---------------------------------------------------------------------------
+
+def heights(ground: Ground, placement: Placement):
+    """The heights on the square, the outside at the lowest point, and the
+    16-bit levels with their scale (world/heightmap.py ``heightmap_levels``)."""
+    from .heightmap import heightmap_levels
+    elevation = np.asarray(ground.elevation, dtype=np.float32)
+    finite = np.isfinite(elevation)
+    low = float(elevation[finite].min()) if finite.any() else 0.0
+    out = placement.bilinear(np.where(finite, elevation, low))
+    out = np.where(placement.inside(), out, low).astype(np.float32)
+    levels, scale = heightmap_levels(out, 16)
+    return out, levels.astype(np.uint16), scale
+
+
+def raw16(levels: np.ndarray, *, south_first: bool = False) -> bytes:
+    """16-bit little-endian samples row by row, north row first (or south
+    first, as Unity's importer lays them)."""
+    rows = levels[::-1] if south_first else levels
+    return np.ascontiguousarray(rows, dtype="<u2").tobytes()
+
+
+def _png(array: np.ndarray, mode: Optional[str] = None) -> bytes:
+    buffer = io.BytesIO()
+    Image.fromarray(np.ascontiguousarray(array), mode).save(buffer, format="PNG", optimize=False)
+    return buffer.getvalue()
+
+
+def png16(levels: np.ndarray) -> bytes:
+    buffer = io.BytesIO()
+    Image.fromarray(np.ascontiguousarray(levels, dtype=np.uint16)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _smoothstep(low: float, high: float, values: np.ndarray) -> np.ndarray:
+    t = np.clip((values - low) / (high - low), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def slope(height: np.ndarray, metres_per_px: float,
+          row_lat: Optional[np.ndarray] = None) -> np.ndarray:
+    """Rise over run on the square, the World map's columns narrowed by the
+    cosine of their latitude."""
+    dy, dx = np.gradient(height.astype(np.float32))
+    dy = dy / metres_per_px
+    if row_lat is None:
+        dx = dx / metres_per_px
+    else:
+        squeeze = np.maximum(np.cos(np.radians(row_lat)), 0.05).astype(np.float32)
+        dx = dx / (metres_per_px * squeeze[:, None])
+    return np.hypot(dx, dy)
+
+
+def _near(mask: np.ndarray, pixels: int) -> np.ndarray:
+    """Pixels within ``pixels`` (eight ways) of the mask."""
+    out = mask.copy()
+    for _ in range(pixels):
+        grown = out.copy()
+        grown[1:, :] |= out[:-1, :]
+        grown[:-1, :] |= out[1:, :]
+        grown[:, 1:] |= out[:, :-1]
+        grown[:, :-1] |= out[:, 1:]
+        out = grown
+    return out
+
+
+def layer_shares(ground: Ground, placement: Placement, height: np.ndarray,
+                 metres_per_px: float, row_lat: Optional[np.ndarray] = None) -> np.ndarray:
+    """Each pixel's share of rock, grass, sand and snow (summing to one), as
+    ``(4, size, size)`` float32."""
+    from .biomes import BIOME_INDEX
+    inside = placement.inside()
+    land = placement.nearest(ground.land).astype(bool) & inside
+    size = placement.size
+    snow = np.zeros((size, size), np.float32)
+    rock = _smoothstep(ROCK_FROM_SLOPE, ROCK_FULL_SLOPE, slope(height, metres_per_px, row_lat))
+    sand = np.zeros((size, size), np.float32)
+    if ground.snow_mm is not None:
+        snow = np.clip(placement.bilinear(np.nan_to_num(ground.snow_mm)) / SNOW_FULL_MM, 0.0, 1.0)
+    if ground.ice is not None:
+        snow = np.maximum(snow, placement.nearest(ground.ice).astype(np.float32))
+    if ground.biome_id is not None:
+        biome = placement.nearest(ground.biome_id)
+        for name, (layer, share) in BIOME_LAYERS.items():
+            where = biome == BIOME_INDEX.get(name, -999)
+            if not where.any():
+                continue
+            target = {"snow": snow, "rock": rock, "sand": sand}[layer]
+            target[where] = np.maximum(target[where], share)
+    sea = ~land
+    beach = land & (height < BEACH_HEIGHT_M) & _near(sea, BEACH_PIXELS)
+    sand = np.where(beach, 1.0, sand)
+    snow = np.where(land, snow, 0.0)
+    rock = np.where(land, rock, 0.0)
+    # Under water and outside the map: sea-floor sand.
+    sand = np.where(land, sand, 1.0)
+    w_snow = snow
+    w_rock = (1.0 - w_snow) * rock
+    w_sand = (1.0 - w_snow - w_rock) * sand
+    w_grass = np.clip(1.0 - w_snow - w_rock - w_sand, 0.0, 1.0)
+    return np.stack([w_rock, w_grass, w_sand, w_snow]).astype(np.float32)
+
+
+def quantise(shares: np.ndarray) -> np.ndarray:
+    """Shares summing to one as uint8 weights summing to exactly 255: each
+    floored, and the few left over given to the largest remainders."""
+    scaled = np.clip(shares, 0.0, None) * 255.0
+    total = scaled.sum(axis=0, keepdims=True)
+    scaled = np.where(total > 0, scaled * (255.0 / np.maximum(total, 1e-9)), 0.0)
+    scaled[1] = np.where(total[0] > 0, scaled[1], 255.0)
+    floor = np.floor(scaled)
+    left = (255 - floor.sum(axis=0)).astype(np.int16)
+    order = np.argsort(-(scaled - floor), axis=0, kind="stable")
+    rank = np.empty_like(order)
+    np.put_along_axis(rank, order, np.arange(shares.shape[0])[:, None, None]
+                      * np.ones_like(order), axis=0)
+    floor += (rank < left[None]).astype(floor.dtype)
+    return floor.astype(np.uint8)
+
+
+# ---------------------------------------------------------------------------
+# Rivers and places
+# ---------------------------------------------------------------------------
+
+def river_splines(ground: Ground, placement: Placement, metres_per_px: float) -> List[Dict[str, Any]]:
+    """Each river's points in the square's pixels, source first, with its
+    width at each point (world/city_site.py ``river_width_m``)."""
+    from .city_site import river_width_m
+    out = []
+    rivers = sorted(ground.rivers, key=lambda r: -float(r.get("discharge_m3s") or 0.0))
+    for river in rivers[:MAX_RIVERS]:
+        cols = np.asarray(river["cols"], dtype=float)
+        rows = np.asarray(river["rows"], dtype=float)
+        if cols.size < 2:
+            continue
+        x, y = placement.to_pixels(cols, rows)
+        flows = np.asarray(river.get("discharge") if river.get("discharge") is not None
+                           else np.full(cols.size, float(river.get("discharge_m3s") or 0.0)),
+                           dtype=float)
+        widths = [river_width_m(q) for q in flows.tolist()]
+        out.append({
+            "id": river["id"], "name": river.get("name"),
+            "discharge_m3s": round(float(river.get("discharge_m3s") or flows.max()), 2),
+            "points": [[round(a, 2), round(b, 2)] for a, b in zip(x.tolist(), y.tolist())],
+            "width_m": [round(w, 1) for w in widths],
+            "width_px": [round(w / metres_per_px, 3) for w in widths],
+        })
+    return out
+
+
+def settlement_rows(ground: Ground, placement: Placement, height: np.ndarray) -> List[Dict[str, Any]]:
+    rows = []
+    size = placement.size
+    for place in ground.places:
+        if place.get("class") not in SETTLEMENT_CLASSES:
+            continue
+        x, y = placement.to_pixels(place["col"], place["row"])
+        x, y = float(x), float(y)
+        if not (0.0 <= x <= size - 1 and 0.0 <= y <= size - 1):
+            continue
+        rows.append({
+            "id": place["id"], "name": place["name"], "class": place["class"],
+            "x_px": round(x, 2), "y_px": round(y, 2),
+            "height_m": round(float(height[int(round(y)), int(round(x))]), 1),
+            "population": place.get("population") if place.get("population") is not None else "",
+        })
+    return rows
+
+
+def _csv(rows: Sequence[Mapping[str, Any]]) -> bytes:
+    buffer = io.StringIO()
+    names = ("id", "name", "class", "x_px", "y_px", "height_m", "population")
+    writer = csv.DictWriter(buffer, fieldnames=names, lineterminator="\n")
+    writer.writeheader()
+    for row in rows:
+        writer.writerow({key: row.get(key, "") for key in names})
+    return buffer.getvalue().encode("utf-8")
+
+
+# ---------------------------------------------------------------------------
+# The pack
+# ---------------------------------------------------------------------------
+
+def choose(engine: Any, size: Any, tiles: Any = 1) -> tuple:
+    """The engine, size and tiles asked for, checked."""
+    from .ui_text import Text
+    engine = str(engine or DEFAULT_ENGINE).lower()
+    if engine not in ENGINES:
+        raise ValueError(Text("A game engine pack is for Unity, Unreal Engine or Godot."))
+    sizes = ENGINES[engine]["sizes"]
+    try:
+        size = int(size or ENGINES[engine]["default"])
+        tiles = int(tiles or 1)
+    except (TypeError, ValueError):
+        raise ValueError(Text("That heightmap size is not one this engine imports.")) from None
+    if size not in sizes:
+        raise ValueError(Text("That heightmap size is not one this engine imports."))
+    if tiles not in TILE_CHOICES or (tiles > 1 and engine != "unreal"):
+        raise ValueError(Text("Only an Unreal Engine heightmap is cut into tiles."))
+    return engine, size, tiles
+
+
+def tile_windows(size: int, tiles: int) -> List[tuple]:
+    """``(x, y, r0, r1, c0, c1)`` of each tile, neighbours sharing an edge
+    row or column, as Unreal's tiled import reads them."""
+    side = (size - 1) // tiles
+    return [(x, y, y * side, y * side + side + 1, x * side, x * side + side + 1)
+            for y in range(tiles) for x in range(tiles)]
+
+
+def build(ground: Ground, engine: Any = DEFAULT_ENGINE, size: Any = None,
+          tiles: Any = 1) -> Dict[str, Any]:
+    """The pack's files (name to bytes) and its ``terrain.json`` facts."""
+    engine, size, tiles = choose(engine, size, tiles)
+    h, w = ground.elevation.shape
+    placement = Placement(w, h, size)
+    height, levels, scale = heights(ground, placement)
+    metres_per_px = float(ground.cell_m) * placement.step
+    row_lat = None
+    if ground.row_lat is not None:
+        rows = np.clip(np.arange(size) * placement.step - placement.oy, 0, h - 1)
+        row_lat = np.interp(rows, np.arange(h), np.asarray(ground.row_lat, dtype=float))
+    files: Dict[str, bytes] = {}
+    files["heightmap.r16"] = raw16(levels, south_first=engine == "unity")
+    files["heightmap_16bit.png"] = png16(levels)
+    if tiles > 1:
+        for x, y, r0, r1, c0, c1 in tile_windows(size, tiles):
+            files[f"tiles/heightmap_x{x}_y{y}.r16"] = raw16(levels[r0:r1, c0:c1])
+            files[f"tiles/heightmap_x{x}_y{y}.png"] = png16(levels[r0:r1, c0:c1])
+    weights = quantise(layer_shares(ground, placement, height, metres_per_px, row_lat))
+    files["splatmap.png"] = _png(np.moveaxis(weights, 0, -1), "RGBA")
+    for index, name in enumerate(LAYERS):
+        files[f"weight_{name}.png"] = _png(weights[index], "L")
+    inside = placement.inside()
+    land = placement.nearest(ground.land).astype(bool) & inside
+    water = ~land
+    if ground.water is not None:
+        water |= placement.nearest(ground.water).astype(bool)
+    files["water_mask.png"] = _png(np.where(water, 255, 0).astype(np.uint8), "L")
+    canopy = (np.clip(placement.bilinear(np.nan_to_num(ground.canopy)), 0.0, 1.0)
+              if ground.canopy is not None else np.zeros((size, size), np.float32))
+    files["tree_density.png"] = _png(np.where(land, np.rint(canopy * 255.0), 0).astype(np.uint8), "L")
+    rivers = river_splines(ground, placement, metres_per_px)
+    places = settlement_rows(ground, placement, height)
+    facts = {
+        "name": ground.name, "scope": ground.scope, "engine": engine,
+        "engine_label": ENGINES[engine]["label"], "size": size, "tiles": tiles,
+        "metres_per_pixel": round(metres_per_px, 4),
+        "extent_m": round(metres_per_px * (size - 1), 1),
+        "low_m": round(scale["low_m"], 2), "high_m": round(scale["high_m"], 2),
+        "metres_per_step": scale["metres_per_step"], "sea_level_grey": scale["sea_level_grey"],
+        "source_cells": [int(w), int(h)], "source_cell_m": round(float(ground.cell_m), 3),
+        "simulated_cell_m": (round(float(ground.simulated_m), 3)
+                             if ground.simulated_m is not None else None),
+        "occupied_px": placement.occupied(),
+        "raw": {"bits": 16, "byte_order": "little-endian",
+                "first_row": "south" if engine == "unity" else "north"},
+        "layers": {"R": "rock", "G": "grass", "B": "sand", "A": "snow"},
+        "frame": ground.frame, "rivers": len(rivers), "settlements": len(places),
+        "detail": ground.detail_notes,
+    }
+    files["rivers.json"] = json.dumps({"pixel_space": "heightmap_16bit.png: x right from the west "
+                                       "edge, y down from the north edge, a sample at each whole "
+                                       "number", "size": size, "rivers": rivers},
+                                      ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    files["settlements.csv"] = _csv(places)
+    files["terrain.json"] = json.dumps(facts, indent=2, ensure_ascii=False).encode("utf-8")
+    files["README.md"] = readme(facts).encode("utf-8")
+    return {"files": files, "facts": facts}
+
+
+def zip_bytes(pack: Mapping[str, Any]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, body in pack["files"].items():
+            archive.writestr(name, body)
+    return buffer.getvalue()
+
+
+def _km(metres: float) -> str:
+    return f"{metres / 1000.0:,.3g} km" if metres >= 1000.0 else f"{metres:,.3g} m"
+
+
+def readme(facts: Mapping[str, Any]) -> str:
+    """The pack's README: scale, import steps for its engine, and what its
+    detail is."""
+    size, mpp = facts["size"], facts["metres_per_pixel"]
+    low, high = facts["low_m"], facts["high_m"]
+    span = high - low
+    scope = {"world": "the World map", "continent": "a continent map",
+             "region": "a region map"}[facts["scope"]]
+    lines = [
+        f"# {facts['name'] or 'CartoVox'}: game engine terrain pack ({facts['engine_label']})",
+        "",
+        f"Exported by CartoVox from {scope}. The heightmap is {size} x {size} samples,",
+        f"{mpp:,.4g} m apart ({_km(facts['extent_m'])} a side). Black is {low:,.1f} m and white",
+        f"{high:,.1f} m, so the height range is {span:,.1f} m and each of the 65,536 grey",
+        f"steps is {facts['metres_per_step']:.4g} m; sea level is grey {facts['sea_level_grey']}.",
+        "",
+        "The map fills the square from pixel "
+        f"({facts['occupied_px']['x0']:g}, {facts['occupied_px']['y0']:g}) to "
+        f"({facts['occupied_px']['x1']:g}, {facts['occupied_px']['y1']:g}); "
+        "any border beyond it is the lowest ground.",
+        "",
+        "## Files",
+        "",
+        "- `heightmap.r16`: 16-bit little-endian RAW, "
+        + ("south row first (as Unity lays it)." if facts["raw"]["first_row"] == "south"
+           else "north row first."),
+        "- `heightmap_16bit.png`: the same heights as a 16-bit PNG, north up.",
+        "- `splatmap.png`: RGBA layer weights, R rock, G grass and forest floor, B sand, A snow;",
+        "  the four add up to 255 in every pixel. `weight_<layer>.png` holds each alone.",
+        "- `water_mask.png`: sea, lakes and river channels white.",
+        "- `tree_density.png`: forest canopy, 0 (none) to 255 (closed).",
+        "- `rivers.json`: each river as a spline, source first, in the heightmap's pixels",
+        "  (x right from the west edge, y down from the north edge), with its width at each",
+        "  point in metres and in pixels.",
+        "- `settlements.csv`: towns and cities in the same pixels, with their height.",
+        "- `terrain.json`: every number in this file, for scripts.",
+    ]
+    if facts["tiles"] > 1:
+        lines.append(f"- `tiles/heightmap_x<col>_y<row>`: the heightmap cut into "
+                     f"{facts['tiles']} x {facts['tiles']} tiles sharing their edges.")
+    lines += ["", "## Importing", ""]
+    if facts["engine"] == "unity":
+        lines += [
+            "1. Create a Terrain and open its Terrain Settings.",
+            f"2. Set Heightmap Resolution to {size}, then Import Raw: Depth 16 bit,",
+            f"   Byte Order Windows, Resolution {size} x {size}. Leave Flip Vertically off",
+            "   (the file is written south row first, so north lands at +Z); if north and",
+            "   south come out swapped, tick it.",
+            f"3. Terrain Size: width and length {facts['extent_m']:,.1f}, height {span:,.1f}.",
+            f"   Move the terrain to Y = {low:,.1f} so sea level sits at Y = 0.",
+            "4. Paint layers from `splatmap.png` with a script or the Terrain Tools package",
+            "   (its image's bottom row is the terrain's south edge, as Unity reads textures).",
+            "",
+            "A river point (x, y) lies at X = x * "
+            f"{mpp:,.4g}, Z = ({size - 1} - y) * {mpp:,.4g} on the terrain.",
+        ]
+    elif facts["engine"] == "unreal":
+        zscale = span / 512.0 * 100.0
+        lines += [
+            "1. Landscape mode, Manage > Import from File: choose `heightmap.r16` (or "
+            "`heightmap_16bit.png`).",
+            f"2. Scale X and Y: {mpp * 100.0:,.4g} (centimetres a sample). Scale Z: {zscale:,.4g}",
+            f"   (the {span:,.1f} m range over Unreal's 512 m at Z scale 100).",
+            f"3. Location Z: {(low + high) / 2.0 * 100.0:,.1f} cm, so sea level sits at Z = 0.",
+            "4. Add paint layers rock, grass, sand and snow and import each from its",
+            "   `weight_<layer>.png`.",
+        ]
+        if facts["tiles"] > 1:
+            lines += ["5. For World Partition, import the tiles folder as a tiled heightmap: the "
+                      "`_x0_y0` names are Unreal's."]
+        lines += ["", f"A river point (x, y) lies at X = x * {mpp * 100.0:,.4g} cm, "
+                      f"Y = y * {mpp * 100.0:,.4g} cm from the landscape's corner."]
+    else:
+        lines += [
+            "1. With Terrain3D, open the Importer and choose `heightmap.r16`.",
+            f"2. R16 size {size} x {size}, R16 range {low:,.1f} to {high:,.1f} (metres).",
+            f"3. Vertex spacing {mpp:,.4g} (metres a sample).",
+            "4. Use `splatmap.png` or the weightmaps for the texture layers.",
+            "",
+            f"A river point (x, y) lies at X = x * {mpp:,.4g}, Z = y * {mpp:,.4g}.",
+        ]
+    lines += ["", "## What the detail is", ""]
+    lines += [f"- {note}" for note in facts["detail"]]
+    lines += [
+        "- Samples finer than the map's own grid "
+        f"({_km(facts['source_cell_m'])} a cell, {facts['source_cells'][0]} x "
+        f"{facts['source_cells'][1]}) are read between its cells; they add no relief.",
+        "  For erosion and detail at game scale, run the heightmap through an erosion tool.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# The three maps' ground
+# ---------------------------------------------------------------------------
+
+def _summary(world_dir: str) -> Dict[str, Any]:
+    from .manifest import read_json
+    return read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+
+
+def _world_places(summary: Mapping[str, Any], to_cell) -> List[Dict[str, Any]]:
+    """The world's cradles, centres and towns, each at ``to_cell(row)``."""
+    from .continent_places import SETTLEMENT_GROUPS
+    names = (summary.get("names") or {}).get("cities") or {}
+    out = []
+    for group, prefix, kind in SETTLEMENT_GROUPS:
+        for index, row in enumerate(summary.get(group) or [], 1):
+            if not isinstance(row, Mapping) or row.get("row") is None:
+                continue
+            place_id = f"{prefix}{index}"
+            name = names.get(place_id) or row.get("name")
+            at = to_cell(row)
+            if not name or at is None:
+                continue
+            out.append({"id": place_id, "name": str(name), "class": kind,
+                        "col": at[0], "row": at[1], "population": row.get("population")})
+    return out
+
+
+def world_ground(world_dir: str) -> Ground:
+    """The World map's ground: its saved grid, equirectangular."""
+    from .hydrology_export import saved_river_records
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        from .ui_text import Text
+        raise FileNotFoundError(Text("This world has no saved terrain to export"))
+    names = ("elevation", "land", "biome_id", "canopy", "snowpack_mm", "ice_thickness_m",
+             "lake", "is_river", "discharge_mean_m3s")
+    with np.load(data_path, allow_pickle=False) as data:
+        fields = {name: np.asarray(data[name]) for name in names if name in data.files}
+    elevation = np.asarray(fields["elevation"], dtype=np.float32)
+    land = np.asarray(fields.get("land", elevation > 0), dtype=bool)
+    thickness = fields.get("ice_thickness_m")
+    ice = None
+    if thickness is not None and np.any(thickness > 0.0):
+        from .ice_sheets import ice_surface
+        elevation = np.asarray(ice_surface(elevation, land, thickness), dtype=np.float32)
+        ice = land & (np.asarray(thickness) > 0.0)
+    h, w = elevation.shape
+    summary = _summary(world_dir)
+    radius = float((summary.get("planet") or {}).get("radius_km") or 6371.0)
+    cell_m = 2.0 * math.pi * radius * 1000.0 / w
+    water = None
+    if "lake" in fields or "is_river" in fields:
+        water = np.zeros_like(land)
+        for name in ("lake", "is_river"):
+            if name in fields:
+                water |= np.asarray(fields[name], dtype=bool)
+    discharge = fields.get("discharge_mean_m3s")
+    rivers = []
+    from .manifest import read_json
+    records = saved_river_records(read_json(os.path.join(world_dir, "hydrology_graph.json"), {}))
+    river_names = (summary.get("names") or {}).get("rivers") or {}
+    for index, river in enumerate((records or ([], []))[0], 1):
+        path = np.asarray(river["path"], dtype=np.int64)
+        path = path[(path >= 0) & (path < h * w)]
+        if path.size < 2:
+            continue
+        rows, cols = np.divmod(path, w)
+        flow = (np.asarray(discharge, dtype=float).reshape(-1)[path]
+                if discharge is not None else np.zeros(path.size))
+        rivers.append({"id": f"R{index}", "name": river_names.get(f"R{index}"),
+                       "cols": cols.tolist(), "rows": rows.tolist(),
+                       "discharge": flow.tolist(), "discharge_m3s": float(flow.max())})
+
+    def at(row):
+        return (float(row.get("site_col", row["col"])), float(row.get("site_row", row["row"])))
+
+    return Ground(
+        name=str((summary.get("names") or {}).get("world") or ""), scope="world",
+        elevation=elevation, land=land, cell_m=cell_m,
+        biome_id=fields.get("biome_id"), canopy=fields.get("canopy"),
+        snow_mm=fields.get("snowpack_mm"), ice=ice, water=water,
+        row_lat=90.0 - (np.arange(h) + 0.5) * 180.0 / h,
+        rivers=rivers, places=_world_places(summary, at), simulated_m=cell_m,
+        detail_notes=[
+            f"The world is simulated on cells {_km(cell_m)} wide at the equator, "
+            "equirectangular: east-west distances shrink toward the poles, so the sheet is "
+            "stretched there. A continent or region map gives a true-scale, finer pack."],
+        frame={"projection": "equirectangular", "radius_km": radius})
+
+
+def _reach_rivers(path: str, frame, discharge_floor: float = MIN_REACH_DISCHARGE_M3S
+                  ) -> List[Dict[str, Any]]:
+    """A continent's or region's reach graph (world/continent_hydrology
+    ``reach_graph``) as rivers on ``frame``'s cells, each reach eased as the
+    map draws it (world/continent_views.py ``_eased``)."""
+    from .continent_views import _eased
+    if not path or not os.path.isfile(path):
+        return []
+    names = ("points_km", "reach_start", "reach_count", "reach_discharge_m3s")
+    with np.load(path, allow_pickle=False) as data:
+        if not all(name in data.files for name in names):
+            return []
+        arrays = {name: np.asarray(data[name]) for name in names}
+    points = _eased(arrays["points_km"].astype(float), arrays["reach_start"], arrays["reach_count"])
+    cols = (points[:, 0] - frame.x_min_km) / frame.cell_km - 0.5
+    rows = (frame.y_max_km - points[:, 1]) / frame.cell_km - 0.5
+    out = []
+    for index, (start, count, flow) in enumerate(zip(
+            arrays["reach_start"].tolist(), arrays["reach_count"].tolist(),
+            arrays["reach_discharge_m3s"].tolist())):
+        if count < 2 or float(flow) < discharge_floor:
+            continue
+        span = slice(start, start + count)
+        out.append({"id": f"reach-{index}", "cols": cols[span].tolist(),
+                    "rows": rows[span].tolist(), "discharge_m3s": float(flow)})
+    return out
+
+
+def _frame_facts(frame) -> Dict[str, Any]:
+    return {"projection": "Lambert azimuthal equal-area", "lat0": round(float(frame.lat0), 6),
+            "lon0": round(float(frame.lon0), 6), "radius_km": float(frame.radius_km)}
+
+
+def _water(fields: Mapping[str, np.ndarray]) -> Optional[np.ndarray]:
+    present = [np.asarray(fields[name], dtype=bool) for name in ("lake", "is_river") if name in fields]
+    return np.logical_or.reduce(present) if present else None
+
+
+SURFACE_NAMES = ("elevation", "land", "biome_id", "canopy", "snowpack_mm", "land_ice",
+                 "lake", "is_river")
+
+
+def continent_ground(world_dir: str, number: int) -> Ground:
+    """A continent map's ground: its Standard cells on its own plane, as its
+    heightmap (world/continent_views.py ``continent_heightmap``)."""
+    from .continent_generation import reaches_path
+    from .continent_gazetteer import catalogue
+    from .continent_views import arrays, revision, _record
+    from .continents import _find, analyse, world_cell_km
+    record = _record(world_dir, number)
+    analysis = analyse(world_dir)
+    continent = _find(analysis, number)
+    frame = continent["frames"]["standard"].frame
+    fields = arrays(world_dir, number, SURFACE_NAMES, revision(world_dir, number, record))
+    places = []
+    try:
+        cat = catalogue(world_dir, number)
+    except (LookupError, ValueError, OSError):
+        cat = {"places": []}
+    for place in cat.get("places") or []:
+        col, row = place["at"][0] * frame.w - 0.5, place["at"][1] * frame.h - 0.5
+        places.append({"id": place["id"], "name": place["name"], "class": place["class"],
+                       "col": col, "row": row,
+                       "population": (place.get("city") or {}).get("people")})
+    world_m = float(world_cell_km(analysis["grid"])) * 1000.0
+    cell_m = float(frame.cell_km) * 1000.0
+    return Ground(
+        name=str(continent.get("name") or ""), scope="continent",
+        elevation=np.asarray(fields["elevation"], dtype=np.float32),
+        land=np.asarray(fields["land"], dtype=bool), cell_m=cell_m,
+        biome_id=fields.get("biome_id"), canopy=fields.get("canopy"),
+        snow_mm=fields.get("snowpack_mm"), ice=fields.get("land_ice"), water=_water(fields),
+        rivers=_reach_rivers(reaches_path(world_dir, number), frame),
+        places=places, simulated_m=world_m,
+        detail_notes=[
+            f"The world is simulated on cells about {_km(world_m)} wide. This continent's "
+            f"ground is drawn finer, {_km(cell_m)} a cell, shaped to match the world's cells; "
+            "its rivers are routed and its climate measured on that ground. Relief finer than "
+            "the world's cells is drawn, not simulated."],
+        frame=_frame_facts(frame))
+
+
+def region_ground(world_dir: str, rid: str, level: str) -> Ground:
+    """A region map's ground: the finest step its heightmap is drawn from
+    (world/region_views.py ``region_heightmap``)."""
+    from .region_generation import level_fields, reaches_path
+    from .region_views import HEIGHTMAP_MAX_CELLS, _plan
+    plan, _record = _plan(world_dir, rid, level)
+    steps = plan["steps"]
+    sf = next((s for s in reversed(steps) if max(s.frame.w, s.frame.h) <= HEIGHTMAP_MAX_CELLS),
+              steps[0])
+    frame = sf.frame
+    fields = level_fields(world_dir, rid, level, SURFACE_NAMES, step=sf.step, plan=plan)
+    rivers = []
+    for step in range(len(steps) - 1, -1, -1):
+        path = reaches_path(world_dir, rid, level, step)
+        if os.path.isfile(path):
+            rivers = _reach_rivers(path, frame)
+            break
+    places = []
+    try:
+        from .region_peoples import read as read_peoples
+        rows = read_peoples(world_dir, rid, level).get("places") or []
+    except (LookupError, ValueError, OSError):
+        rows = []
+    for place in rows:
+        x, y = frame.forward_km(np.array([place["lat"]]), np.array([place["lon"]]))
+        places.append({"id": place["id"], "name": place["name"], "class": place["class"],
+                       "col": float((x[0] - frame.x_min_km) / frame.cell_km - 0.5),
+                       "row": float((frame.y_max_km - y[0]) / frame.cell_km - 0.5),
+                       "population": place.get("population")})
+    simulated = [s for s in steps if s.kind == "simulated"]
+    simulated_m = (float(simulated[-1].frame.cell_km) * 1000.0 if simulated else None)
+    cell_m = float(frame.cell_km) * 1000.0
+    notes = []
+    if simulated_m is not None and cell_m < simulated_m * 0.999:
+        notes.append(
+            f"Region detail finer than the simulated step is drawn, not simulated: the "
+            f"climate and water are simulated on cells of {_km(simulated_m)}, and this "
+            f"heightmap's {_km(cell_m)} cells are relief drawn to match them, with rivers "
+            "and lakes carried down onto it. Nothing was eroded at that scale.")
+    elif simulated_m is not None:
+        notes.append(f"The region's ground, climate and water are simulated on cells of "
+                     f"{_km(simulated_m)}, the cells this heightmap is drawn from.")
+    return Ground(
+        name=str(plan["spec"].get("name") or ""), scope="region",
+        elevation=np.asarray(fields["elevation"], dtype=np.float32),
+        land=np.asarray(fields["land"], dtype=bool), cell_m=cell_m,
+        biome_id=fields.get("biome_id"), canopy=fields.get("canopy"),
+        snow_mm=fields.get("snowpack_mm"), ice=fields.get("land_ice"), water=_water(fields),
+        rivers=rivers, places=places, simulated_m=simulated_m, detail_notes=notes,
+        frame={**_frame_facts(frame), "detail": level})
+
+
+def file_stem(name: str, fallback: str) -> str:
+    import re
+    import unicodedata
+    plain = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-") or fallback
+
+
+def write_pack(ground: Ground, directory: str, engine: Any = DEFAULT_ENGINE,
+               size: Any = None, tiles: Any = 1) -> Dict[str, Any]:
+    """The pack as a zip file in ``directory`` (removed by the caller once
+    sent), with its download name."""
+    import tempfile
+    pack = build(ground, engine, size, tiles)
+    os.makedirs(directory, exist_ok=True)
+    handle, path = tempfile.mkstemp(prefix=".engine-pack-", suffix=".zip", dir=directory)
+    with os.fdopen(handle, "wb") as stream:
+        stream.write(zip_bytes(pack))
+    facts = pack["facts"]
+    stem = file_stem(ground.name, ground.scope)
+    return {"path": path, "facts": facts,
+            "download_name": f"{stem}_{facts['engine']}_terrain_{facts['size']}.zip"}

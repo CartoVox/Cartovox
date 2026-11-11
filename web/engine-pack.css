@@ -1,0 +1,26 @@
+/* The game engine terrain pack (web/engine-pack.js): a small dialog of
+   three choices over its download. Labels wrap rather than clip. */
+@layer workspaces {
+
+.engine-pack {
+  width: min(520px, calc(100vw - 48px)); max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0; box-sizing: border-box; overflow: hidden;
+  color: var(--ink); background: var(--bg-raised);
+  border: 1px solid var(--line-strong); border-radius: 0;
+  box-shadow: 0 0 0 100vmax var(--overlay-scrim), var(--shadow-3);
+}
+.engine-pack[open] { display: flex; flex-direction: column; }
+.engine-pack::backdrop { background: transparent; }
+.engine-pack .modal-head h2 { margin: 0; }
+.engine-pack-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; align-content: start; gap: var(--space-3);
+}
+.engine-pack-body label { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
+.engine-pack-body label[hidden] { display: none; }
+.engine-pack-body p { margin: 0; }
+.engine-pack-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.engine-pack-foot p { margin: 0; font-size: var(--text-sm); color: var(--ink-2); }
+
+}

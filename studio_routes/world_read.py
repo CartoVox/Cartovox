@@ -17,6 +17,7 @@ from studio_routes.region_world_reads import (
     get_region_feature,
     get_region_features,
     get_region_focus,
+    get_region_engine_pack,
     get_region_heightmap,
     get_region_labels,
     get_region_overlays,
@@ -32,7 +33,8 @@ from studio_routes.region_world_reads import (
 )
 from studio_routes.continent_reads import (
     get_continent_atlas, get_continent_atlas_plate,
-    get_continent_cell, get_continent_heightmap, get_continent_map, get_continent_overlays,
+    get_continent_cell, get_continent_engine_pack, get_continent_heightmap, get_continent_map,
+    get_continent_overlays,
     get_continent_tile, get_continent_weather,
 )
 from studio_routes.map_symbols import get_map_names, get_map_symbols
@@ -356,6 +358,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/continent-cell", "continent-cell", get_continent_cell),
     _world_route("/api/worlds/{world_id}/continent-heightmap", "continent-heightmap",
                  get_continent_heightmap),
+    _world_route("/api/worlds/{world_id}/continent-engine-pack", "continent-engine-pack",
+                 get_continent_engine_pack),
     _world_route("/api/worlds/{world_id}/continent-overlays", "continent-overlays",
                  get_continent_overlays),
     _world_route("/api/worlds/{world_id}/continent-weather", "continent-weather",
@@ -405,6 +409,8 @@ WORLD_READ_ROUTES = (
                  get_region_world_sheet_info),
     _world_route("/api/worlds/{world_id}/region-heightmap", "region-heightmap",
                  get_region_heightmap),
+    _world_route("/api/worlds/{world_id}/region-engine-pack", "region-engine-pack",
+                 get_region_engine_pack),
     _world_route("/api/worlds/{world_id}/region-view", "region-view", get_region_view),
     _world_route("/api/worlds/{world_id}/region-tile", "region-tile", get_region_tile),
     _world_route("/api/worlds/{world_id}/region-cell", "region-cell", get_region_cell),

@@ -102,6 +102,7 @@
     "btn-dl-atlas-pdf": "MODE:export",
     "btn-dl-atlas-pdf-quick": "MODE:export",
     "btn-dl-cahill": "MODE:export",
+    "btn-dl-engine-pack": "MODE:export",
     "btn-dl-equal-earth": "MODE:export",
     "btn-dl-foundry-module": "MODE:export",
     "btn-dl-geojson": "MODE:export",

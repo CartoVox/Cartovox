@@ -10,6 +10,9 @@
 * ``GET …/continent-heightmap?number=N[&bits=8]``: the continent's ground
   as a 16-bit (or 8-bit) greyscale PNG on its own plane
   (world/continent_views.py ``continent_heightmap``).
+* ``GET …/continent-engine-pack?number=N&engine=E&size=S[&tiles=T]``: the
+  continent's ground as a game-engine terrain pack, a zip
+  (world/engine_pack.py).
 * ``GET …/continent-cell?number=N&fx=F&fy=F``: one fine cell's reading
   (``projection=P&sx=&sy=``: the cell under a point of a sheet).
 * ``GET …/continent-atlas?number=N`` and ``…/continent-atlas/plate``: the
@@ -31,7 +34,7 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, Tuple
 import zipfile
 
-from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
+from studio_routes.parsers import BinaryResponse, FileResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query, _finite_query, _integer_query
 from world.ui_text import error_body, language as interface_language
 
@@ -92,6 +95,19 @@ def get_continent_heightmap(world_dir: str, query: Query) -> RouteResponse:
         raise ValueError("A heightmap is 16-bit or 8-bit.")
     body, _scale = continent_heightmap(world_dir, number, int(bits))
     return BinaryResponse(body, "image/png", cache_control="private, no-cache")
+
+
+@_guarded
+def get_continent_engine_pack(world_dir: str, query: Query) -> RouteResponse:
+    """The continent's ground for Unity, Unreal Engine or Godot, as a zip."""
+    import os
+    from world.engine_pack import continent_ground, write_pack
+    ground = continent_ground(world_dir, _number(query))
+    result = write_pack(ground, os.path.join(world_dir, "exports"),
+                        query_value(query, "engine", "unity"), query_value(query, "size"),
+                        query_value(query, "tiles", "1"))
+    return FileResponse(result["path"], download_name=result["download_name"],
+                        content_type="application/zip", remove_after=True)
 
 
 @_guarded
