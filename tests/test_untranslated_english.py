@@ -77,3 +77,37 @@ def test_no_script_gains_english_outside_the_catalogue():
     assert not fixed, ('These are translated now: run python3 tools/untranslated_english.py '
                        '--prune-baseline to drop them from the baseline:\n'
                        + '\n'.join('\t'.join(row) for row in fixed[:60]))
+
+
+def test_the_scan_follows_local_helpers_and_errors():
+    assert found("""
+      function tile(label, value, detail = '') {
+        return `<div><b>${escapeHtml(value)}</b><span>${escapeHtml(label)}</span></div>`;
+      }
+      const element = (tag, className, text) => {
+        const node = doc.createElement(tag);
+        if (text) node.textContent = text;
+        return node;
+      };
+      function svg(tag, attrs, parent) {
+        const node = doc.createElementNS(NS, tag);
+        parent?.append(node);
+        return node;
+      }
+      function choose(rows) {
+        return rows.map(row => `<option>${escapeHtml(row.title)}</option>`).join('');
+      }
+      function hide(state, reason = '') { setStatus(state, reason); }
+      function fail(message) { throw new Error(message); }
+      const parts = [tile('words', num(o.words)), tile(t('pages'), num(o.pages))];
+      host.append(element('p', 'note', 'Nothing yet.'), element('p', 'note', t('Saved.')));
+      svg('rect', {x: 1}, host);
+      host.innerHTML = choose([{id: 'steam', title: 'Steam railway'}, {id: 'road', title: t('Road')}]);
+      hide('off');
+      hide('failed', 'The map could not load.');
+      if (!ok) fail('Open a saved world first.');
+      throw new Error(`Use at most ${limit} districts.`);
+      throw Error(t('Use recipe version 1.'));
+    """) == [('tile()', 'words'), ('element()', 'Nothing yet.'), ('option title', 'Steam railway'),
+             ('hide()', 'The map could not load.'), ('fail()', 'Open a saved world first.'),
+             ('Error', 'Use at most districts.')]

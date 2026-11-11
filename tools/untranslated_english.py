@@ -13,8 +13,15 @@ do neither, where they land somewhere a reader sees or hears them:
 * text: what is assigned to textContent, innerText, title, placeholder or
   ariaLabel (or given as such in an options object), set with
   setAttribute('title' | 'aria-label' | 'placeholder', …), passed to
-  alert / confirm / prompt / createTextNode / new Option, or handed to a
-  status helper (status(…), setStatus(…), message(…), toast(…) …).
+  alert / confirm / prompt / createTextNode / new Option, appended to a
+  node (append / prepend / replaceChildren), or handed to a status helper
+  (status(…), setStatus(…), message(…), toast(…) …);
+* errors: what new Error(…) says, since it reaches the reader wherever the
+  error is caught and shown;
+* a script's own helpers: a local function whose argument ends up in any
+  of the above -- element(tag, cls, text), tile(label, value), fail(message)
+  -- is read at each call for the arguments it shows (only the keys it
+  shows, for an options object).
 
 Words passed into another call (t(…), formatters, lookups) are that call's
 business and are not read, nor are literals being compared. What must stay
@@ -43,6 +50,12 @@ ASSIGN_SINKS = {'textContent', 'innerText', 'title', 'placeholder', 'ariaLabel'}
 HTML_SINKS = {'innerHTML', 'outerHTML'}
 ATTRIBUTE_SINKS = {'title', 'aria-label', 'placeholder', 'aria-description', 'alt'}
 CALL_SINKS = {'alert', 'confirm', 'prompt', 'createTextNode'}
+ERRORS = {'Error', 'TypeError', 'RangeError'}
+# A node's own methods that write their string arguments as text.
+APPEND_SINKS = {'append', 'prepend', 'replaceChildren'}
+# Calls that only make their argument safe to write, so what they are
+# handed is what the reader sees.
+TRANSPARENT = {'escapeHtml', 'escapeHTML', 'escape', 'esc', 'escapeAttr', 'escapeAttribute', 'String'}
 OPTION_KEYS = {'textContent', 'innerText', 'title', 'placeholder', 'ariaLabel', 'aria-label'}
 STATUS_CALL = re.compile(r'^(?:set[A-Z]\w*Status|setStatus\w*|status|message|toast|showToast|notice|announce|setMessage|showMessage)$')
 SPOKEN = ('title', 'aria-label', 'placeholder', 'alt')
@@ -303,16 +316,20 @@ def _is_markup(text):
 
 
 class Scan:
-    def __init__(self, path, keys=(), saying=()):
+    def __init__(self, path, keys=(), saying=(), helpers=None):
         self.path = path
         self.keys = keys
         self.saying = saying
+        # Local functions that write some of their arguments where a reader
+        # sees them: {name: {argument index, or 'N+' for a rest parameter: keys or None}}.
+        self.helpers = helpers or {}
+        self.code_words = False
         self.found = []
         self.seen = set()
 
     def add(self, kind, line, text):
-        text = ' '.join(text.split())[:160]
-        self.found.append((self.path, kind, text, line))
+        text = ' '.join(text.split())
+        self.found.append((self.path, kind, text if _MARK.search(text) else text[:160], line))
 
     def markup(self, token, force=False):
         """Check a literal that writes HTML (or is assigned to innerHTML)."""
@@ -351,7 +368,8 @@ class Scan:
             after = tokens[i + 1] if i + 1 < n else None
             if token.kind == 'p' and token.value in '([' and before is not None and (
                     before.kind in ('id', 'str', 'tpl', 'regex') and not (before.kind == 'id' and before.value in REGEX_BEFORE)
-                    or before.kind == 'p' and before.value in (')', ']', '?.')):
+                    or before.kind == 'p' and before.value in (')', ']', '?.')) \
+                    and not (token.value == '(' and before.kind == 'id' and before.value in TRANSPARENT):
                 # A call's arguments or an index: that call's business.
                 i = _close(tokens, i) + 1
                 continue
@@ -366,8 +384,9 @@ class Scan:
                 return
             if token.kind in ('str', 'tpl'):
                 # A literal after ?? is the English a missing catalogue falls back to.
+                # A literal tested (label ? … : …, label && …) is a condition.
                 compared = (before is not None and before.value in COMPARE | {'??'} and before.kind != 'tpl') or (
-                    after is not None and after.kind in ('p', 'id') and after.value in COMPARE)
+                    after is not None and after.kind in ('p', 'id') and after.value in COMPARE | {'?', '&&'})
                 keyed = after is not None and after.kind == 'p' and after.value == ':' and before is not None \
                     and before.kind == 'p' and before.value in ('{', ',')
                 tagged = before is not None and before.kind == 'id' and token.kind == 'tpl' \
@@ -385,7 +404,7 @@ class Scan:
         if kind == 'html-text' and (re.match(r'^\s*[a-z][\w-]*\s*$', text) or re.search(r'[\w-]="', text)):
             # Written into markup: an attribute ('disabled', ' class="…"') or an id.
             words = ''
-        if (STATUS_CALL.match(kind) or kind in SAYING_CALLS) and re.match(r'^[a-z][\w-]*$', text):
+        if (STATUS_CALL.match(kind) or kind in SAYING_CALLS or self.code_words) and re.match(r'^[a-z][\w-]*$', text):
             # A status helper's state or tone ('saved', 'error'), not its words.
             words = ''
         # A dialog says the catalogue's words it is handed (web/dialogs.js).
@@ -425,11 +444,27 @@ class Scan:
                     self.value(args[1], name, html_sink=True)
                 elif name in ('insertAdjacentText',) and member and len(args) >= 2:
                     self.value(args[1], name)
+                elif name in ERRORS and not member and args:
+                    # What an error says reaches the reader wherever it is
+                    # caught and shown (a status line, a notice, a dialog).
+                    self.value(args[0], 'Error')
+                elif name in APPEND_SINKS and member:
+                    for arg in args:
+                        self.value(arg, name)
+                elif name in self.helpers and not member and not (before is not None and before.value == 'function'):
+                    self.helper_call(name, args)
                 elif args and (name in CALL_SINKS or (name == 'Option' and before is not None and before.value == 'new')
                                or (STATUS_CALL.match(name) and not (before is not None and before.value == 'function'))):
                     first = args[0][0] if len(args[0]) == 1 else None
-                    if first is not None and first.kind == 'str' and re.match(r'^[a-z][\w-]*$', first.value) \
+                    code = first is not None and first.kind == 'str' and re.match(r'^[a-z][\w-]*$', first.value)
+                    if first is not None and first.kind == 'str' and _MARK.fullmatch(first.value) and len(args) > 1 \
                             and STATUS_CALL.match(name):
+                        # A helper's own argument first, words after it: a code
+                        # (hide(state, reason)) or the words (mark(label, tone)).
+                        self.value(args[0], name + '#code')
+                        for arg in args[1:]:
+                            self.value(arg, name)
+                    elif code and STATUS_CALL.match(name):
                         # A state's code first (announce('failed', title, detail)):
                         # the words are what follow it.
                         for arg in args[1:]:
@@ -439,6 +474,246 @@ class Scan:
             elif after is not None and after.kind == 'p' and after.value == ':' and name in OPTION_KEYS \
                     and before is not None and before.kind == 'p' and before.value in ('{', ','):
                 self.value(_expression(tokens, i + 2), 'option ' + name)
+
+
+    def helper_call(self, name, args):
+        """Check the arguments a local helper writes where they are seen."""
+        for index, keys in self.helpers[name].items():
+            chosen = args[int(index[:-1]):] if isinstance(index, str) else args[index:index + 1]
+            for arg in chosen:
+                objects = [j for j, token in enumerate(arg) if token.kind == 'p' and token.value == '{']
+                if keys and '#code' in keys:
+                    # Said as a status's state or its words: a lone code word is a state.
+                    self.code_words = True
+                    self.value(arg, name + '()')
+                    self.code_words = False
+                elif keys and objects:
+                    # Options objects (or a list of them): only the keys the
+                    # helper shows, {id: 'steam', title: t('Steam railway')}.
+                    for start in objects:
+                        for key, expression in _pairs(arg[start:_close(arg, start) + 1]):
+                            if key in keys and key not in OPTION_KEYS:  # those are read already
+                                self.value(expression, name + '()')
+                else:
+                    self.value(arg, name + '()')
+
+
+# A helper's argument, standing in for it while its body is read:
+# 'Qz<index>_<key> Qzmark', the key '-' for the argument itself.
+_MARK = re.compile(r'Qz(\d+\+?)_([\w$-]+) Qzmark')
+# Helpers are short; a module's whole factory is not one.
+HELPER_TOKENS = 1500
+NOT_HELPERS = CALL_SINKS | SAYING_CALLS | ERRORS | {'t', 'uiText', 'editorText', 'say', 'Option'}
+
+
+def _pairs(tokens):
+    """An object literal's (key, value tokens), for plain ``key: value`` entries."""
+    pairs = []
+    for entry in _arguments(tokens, 0):
+        if len(entry) >= 3 and entry[0].kind in ('id', 'str') and entry[1].kind == 'p' and entry[1].value == ':':
+            pairs.append((entry[0].value, entry[2:]))
+    return pairs
+
+
+def _functions(tokens):
+    """(name, parameter token lists, body tokens) of each named function."""
+    n = len(tokens)
+    for i, token in enumerate(tokens):
+        if token.kind != 'id':
+            continue
+        name, paren = None, None
+        nxt = tokens[i + 1] if i + 1 < n else None
+        if token.value == 'function' and nxt is not None and nxt.kind == 'id' and i + 2 < n and tokens[i + 2].value == '(':
+            name, paren = nxt.value, i + 2
+        elif token.value in ('const', 'let', 'var') and nxt is not None and nxt.kind == 'id' \
+                and i + 3 < n and tokens[i + 2].value == '=':
+            j = i + 3
+            if tokens[j].kind == 'id' and tokens[j].value == 'async':
+                j += 1
+            if j < n and tokens[j].kind == 'id' and tokens[j].value == 'function':
+                j += 1
+                if j < n and tokens[j].kind == 'id':
+                    j += 1
+            if j < n and tokens[j].value == '(':
+                name, paren = nxt.value, j
+            elif j + 1 < n and tokens[j].kind == 'id' and tokens[j + 1].value == '=>':
+                if nxt.value not in NOT_HELPERS:
+                    yield nxt.value, [[tokens[j]]], _body(tokens, j + 2)
+                continue
+        if name is None or name in NOT_HELPERS:
+            continue
+        start = _close(tokens, paren) + 1
+        if start < n and tokens[start].value == '=>':
+            start += 1
+        elif not (start < n and tokens[start].value == '{'):
+            continue
+        yield name, _arguments(tokens, paren), _body(tokens, start)
+
+
+def _body(tokens, start):
+    if start < len(tokens) and tokens[start].kind == 'p' and tokens[start].value == '{':
+        return tokens[start:_close(tokens, start) + 1]
+    return _expression(tokens, start)
+
+
+def _parameters(params):
+    """{local name: (argument index, key or None)} for a function's parameters."""
+    names = {}
+    for index, param in enumerate(params):
+        if not param:
+            continue
+        if param[0].value == '...' and len(param) > 1 and param[1].kind == 'id':
+            names[param[1].value] = (f'{index}+', None)
+        elif param[0].kind == 'id' and (len(param) == 1 or param[1].value == '='):
+            names[param[0].value] = (index, None)
+        elif param[0].value == '{':
+            inner = param[:_close(param, 0) + 1]
+            for entry in _arguments(inner, 0):
+                if entry and entry[0].kind == 'id':
+                    renamed = len(entry) > 2 and entry[1].value == ':' and entry[2].kind == 'id'
+                    names[entry[2].value if renamed else entry[0].value] = (index, entry[0].value)
+    return names
+
+
+def _carried(expression, j, local):
+    """Whether the value at ``expression[j]`` is what the expression gives:
+    it stands outside every call, or inside only calls that hand it back
+    (escapeHtml(…), a local helper), not a DOM method's or a formatter's."""
+    depth = 0
+    for k in range(j - 1, -1, -1):
+        token = expression[k]
+        if token.kind != 'p':
+            continue
+        if token.value in ')]}':
+            depth += 1
+        elif token.value in '([{':
+            if depth:
+                depth -= 1
+                continue
+            callee = expression[k - 1] if k else None
+            if token.value == '(' and callee is not None and callee.kind == 'id' and callee.value not in REGEX_BEFORE:
+                member = k > 1 and expression[k - 2].value in ('.', '?.')
+                if member or not (callee.value in TRANSPARENT or callee.value in local):
+                    return False
+    return True
+
+
+def _aliases(body, names, local=frozenset()):
+    """``names`` with the locals that carry one of them: ``const text =
+    label || ''``, ``const value = cellValue(cell)``, and the items of a list
+    one is (``cells.map(cell => …)``, ``for (const cell of cells)``)."""
+    names = dict(names)
+    n = len(body)
+    for _ in range(3):
+        before = len(names)
+        for i, token in enumerate(body):
+            if token.kind != 'id':
+                continue
+            if token.value in ('const', 'let', 'var') and i + 2 < n and body[i + 1].kind == 'id' \
+                    and body[i + 2].value == '=' and body[i + 1].value not in names:
+                expression = _expression(body, i + 3)
+                for j, item in enumerate(expression):
+                    measured = j + 2 < len(expression) and expression[j + 1].value in ('.', '?.') \
+                        and expression[j + 2].value in ('length', 'size', 'id', 'key', 'kind', 'type')
+                    if item.kind == 'id' and item.value in names and not measured \
+                            and not (j and expression[j - 1].value in ('.', '?.')) and _carried(expression, j, local):
+                        names[body[i + 1].value] = names[item.value]
+                        break
+            elif token.value in names and i + 4 < n and body[i + 1].value in ('.', '?.') \
+                    and body[i + 2].value in ('map', 'forEach', 'flatMap') and body[i + 3].value == '(':
+                j = i + 5 if body[i + 4].value == '(' else i + 4
+                if j < n and body[j].kind == 'id' and body[j].value not in names:
+                    names[body[j].value] = names[token.value]
+            elif token.value in ('const', 'let') and i + 3 < n and body[i + 1].kind == 'id' \
+                    and body[i + 2].value == 'of' and body[i + 3].kind == 'id' and body[i + 3].value in names:
+                names.setdefault(body[i + 1].value, names[body[i + 3].value])
+        if len(names) == before:
+            break
+    return names
+
+
+def _stand_in(tokens, names):
+    """``tokens`` with each use of a name in ``names`` replaced by its mark."""
+    out, i, n = [], 0, len(tokens)
+    while i < n:
+        token = tokens[i]
+        if token.kind == 'tpl':
+            copy = Tok('tpl', None, token.line, [part if index % 2 == 0 else _stand_in(part, names)
+                                                 for index, part in enumerate(token.parts)])
+            copy.newline = token.newline
+            out.append(copy)
+            i += 1
+            continue
+        before = tokens[i - 1] if i else None
+        after = tokens[i + 1] if i + 1 < n else None
+        declared = before is not None and before.value in ('.', '?.', 'const', 'let', 'var')
+        key_of_object = after is not None and after.value == ':' and before is not None and before.value in ('{', ',')
+        if token.kind == 'id' and token.value in names and not declared and not key_of_object:
+            index, key = names[token.value]
+            step = 1
+            # An option it reads (options.text), not a method it calls (rows.map(…)).
+            if key is None and after is not None and after.value in ('.', '?.') and i + 2 < n and tokens[i + 2].kind == 'id' \
+                    and not (i + 3 < n and tokens[i + 3].value in ('(', '?.')):
+                key, step = tokens[i + 2].value, 3
+            mark = Tok('str', f'Qz{index}_{key or "-"} Qzmark', token.line)
+            mark.newline = token.newline
+            out.append(mark)
+            i += step
+            continue
+        out.append(token)
+        i += 1
+    return out
+
+
+def _codes(body, names):
+    """The arguments a helper also reads as a code: looked up (LABELS[kind])
+    or compared (kind === 'region'), so a lone code word handed to it is a
+    code, though it may show the argument when the lookup fails."""
+    codes = set()
+    for i, token in enumerate(body):
+        if token.kind != 'id' or token.value not in names or names[token.value][1] is not None:
+            continue
+        before = body[i - 1] if i else None
+        after = body[i + 1] if i + 1 < len(body) else None
+        looked_up = before is not None and before.value == '[' and after is not None and after.value == ']' \
+            and i > 1 and (body[i - 2].kind == 'id' or body[i - 2].value in (')', ']', '}'))
+        compared = (before is not None and before.value in ('===', '!==')) or (after is not None and after.value in ('===', '!=='))
+        if looked_up or compared:
+            codes.add(names[token.value][0])
+    return codes
+
+
+def find_helpers(tokens, saying=()):
+    """The local functions of a script that write an argument where a reader
+    sees it -- as text, a spoken attribute, a status line or markup's
+    words, directly or through another such helper -- as Scan.helpers."""
+    functions = [(name, params, body) for name, params, body in _functions(tokens)
+                 if len(body) <= HELPER_TOKENS and not STATUS_CALL.match(name)]
+    local = {name for name, _params, _body in functions}
+    helpers = {}
+    for _ in range(6):
+        found = {}
+        for name, params, body in functions:
+            names = _aliases(body, _parameters(params), local)
+            if not names:
+                continue
+            scan = Scan('', saying=saying, helpers=helpers)
+            scan.walk(_stand_in(body, names))
+            codes = _codes(body, names)
+            for _path, kind, text, _line in scan.found:
+                for index, key in _MARK.findall(text):
+                    index = index if index.endswith('+') else int(index)
+                    if (kind.endswith('#code') or index in codes) and key == '-':
+                        key = '#code'
+                    shown = found.setdefault(name, {})
+                    if key == '-':
+                        shown[index] = None
+                    elif shown.get(index, set()) is not None:
+                        shown.setdefault(index, set()).add(key)
+        if found == helpers:
+            break
+        helpers = found
+    return helpers
 
 
 def _joined(tokens):
@@ -531,10 +806,11 @@ def catalogue_keys(root=ROOT):
 
 def scan_source(source, path='<source>', keys=frozenset()):
     """Every (path, kind, text, line) of visible English in one script."""
-    scan = Scan(path, keys, saying_helpers(source))
+    saying = saying_helpers(source)
     tokens, _ = tokenize(source)
+    scan = Scan(path, keys, saying, find_helpers(tokens, saying))
     scan.walk(tokens)
-    return scan.found
+    return [row for row in scan.found if not _MARK.search(row[2])]
 
 
 def scan_web(root=ROOT):
