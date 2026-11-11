@@ -642,6 +642,42 @@ def analyse(world_dir: str) -> Dict[str, Any]:
     return result
 
 
+def continent_at(world_dir: str, lat: float, lon: float, reach_km: float = 0.0
+                 ) -> Optional[Dict[str, Any]]:
+    """The continent a place lies on, for a map's breadcrumb: the continent
+    whose land (or member island) holds most of the world cells within
+    ``reach_km`` of it (the nearest cell's when none is land), as
+    ``{"number", "name", "status"}``; None on the open sea, off any
+    continent, or in a world made before continent maps."""
+    try:
+        analysis = analyse(world_dir)
+    except ContinentsUnavailable:
+        return None
+    grid, labels = analysis["grid"], np.asarray(analysis["labels"])
+    point = _unit_vectors(float(lat), float(lon))
+    near = np.asarray(grid.xyz, dtype=float) @ point
+    radius = max(float(getattr(grid, "radius_km", 6371.0)), 1.0)
+    within = near >= math.cos(min(max(float(reach_km), 0.0) / radius, math.pi))
+    if not within.any():
+        within = near >= near.max()
+    numbers = {int(row["label"]): int(row["number"]) for row in analysis["continents"]}
+    for label, entry in analysis["membership"].items():
+        if entry["member"]:
+            numbers[int(label)] = int(entry["nearest"])
+    held = labels[within].astype(np.int64)
+    counts: Dict[int, int] = {}
+    for value, count in zip(*np.unique(held[held > 0], return_counts=True)):
+        number = numbers.get(int(value))
+        if number is not None:
+            counts[number] = counts.get(number, 0) + int(count)
+    if not counts:
+        return None
+    number = max(counts, key=lambda key: (counts[key], -key))
+    continent = _find(analysis, number)
+    stored = continent_record(world_dir, number)
+    return {"number": number, "name": continent["name"], "status": stored.get("status")}
+
+
 def _landmass_entry(analysis, label: int) -> Dict[str, Any]:
     grid, labels = analysis["grid"], analysis["labels"]
     rows, cols = np.nonzero(labels == label)

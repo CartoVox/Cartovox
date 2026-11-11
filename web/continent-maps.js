@@ -631,7 +631,9 @@
           <div class="continent-scope" role="group" aria-label="${escapeHtml(t('Map scope'))}">
             <button type="button" class="continent-scope-world" id="continent-scope-world"
                     title="${escapeHtml(t('Back to the world (Esc)'))}">${escapeHtml(t('World'))}</button>
-            <span class="continent-scope-dot" aria-hidden="true">·</span>
+            <span class="continent-scope-dot" aria-hidden="true">›</span>
+            <button type="button" class="continent-scope-continent" id="continent-scope-continent" hidden></button>
+            <span class="continent-scope-dot continent-scope-dot-continent" aria-hidden="true" hidden>›</span>
             <button type="button" class="continent-scope-here" id="continent-scope-here" aria-current="page"></button>
           </div>
           <div class="continent-find" role="search">
@@ -990,6 +992,20 @@
       stage?.querySelector('.continent-scope-dot')?.toggleAttribute('hidden', disc);
       back.textContent = open.home ? t('Show the planet') : t('World');
       back.title = open.home ? t('Show the planet this region lies on (Esc)') : t('Back to the world (Esc)');
+      // World › continent › region: the continent a region lies on, a step
+      // up from it (its map, or the Continents panel where it is not built).
+      const crumb = el('continent-scope-continent');
+      const continent = open.region && !open.home ? open.info.continent : null;
+      crumb.hidden = !continent;
+      stage?.querySelector('.continent-scope-dot-continent')?.toggleAttribute('hidden', !continent);
+      if (continent) {
+        const name = continent.name || t('Continent {number}', { number: continent.number });
+        crumb.textContent = name;
+        crumb.dataset.number = String(continent.number);
+        crumb.title = continent.status === 'generated' || continent.status === 'partial'
+          ? t('Open the continent map of {name}', { name })
+          : t('{name} has no continent map yet: build it in the Continents panel', { name });
+      }
       el('continent-view-select').innerHTML = viewOptions(open.info, open.view);
       const current = open.info.views.find(view => view.id === open.view);
       const seasonal = current?.seasonal;
@@ -1081,6 +1097,23 @@
 
     async function openContinent(number) {
       return openSubject({ number }, `continent-map?number=${number}`);
+    }
+
+    /* The breadcrumb's continent, from a region map: its map where it is
+       built, else the Continents panel to build it. */
+    function openParent() {
+      const continent = open?.region ? open.info.continent : null;
+      if (!continent) return;
+      if (continent.status !== 'generated' && continent.status !== 'partial') {
+        showPanel();
+        announce(t('{name} has no continent map yet: build it in the Continents panel', {
+          name: continent.name || t('Continent {number}', { number: continent.number }) }));
+        return;
+      }
+      closeCard();
+      closeFind();
+      if (open.focus) leaveFocus();
+      openContinent(continent.number);
     }
 
     /* A built region map in the viewer; `home` for a region world's own. */
@@ -2053,6 +2086,29 @@
       const top = ['map-dock', 'map-dock-grip'].map(el).filter(node => node?.offsetParent)
         .reduce((least, node) => Math.min(least, node.getBoundingClientRect().top), box.bottom);
       line.style.bottom = `${Math.max(8, Math.round(box.bottom - top + 8))}px`;
+      line.style.left = '';
+      line.style.maxWidth = '';
+      if (!line.textContent) return;
+      // The key and scale hold the bottom-left corner and the zoom buttons
+      // the right: the line keeps to the room between them in its row
+      // (wrapping if it must), where it was cut off under the key.
+      const own = line.getBoundingClientRect();
+      const beside = node => {
+        const rect = node?.offsetParent ? node.getBoundingClientRect() : null;
+        return rect && rect.width && rect.top < own.bottom && rect.bottom > own.top ? rect : null;
+      };
+      const key = beside(el('map-dock-readout'));
+      const zoom = beside(doc.querySelector('#map-viewport .zoom-controls'));
+      const from = Math.max(box.left + 8, key ? key.right + 8 : 0);
+      const to = Math.min(box.right - 8, zoom && zoom.left > from ? zoom.left - 8 : box.right - 8);
+      if (to - from < 160) {
+        // No room in the row: above the key instead.
+        if (key) line.style.bottom = `${Math.max(8, Math.round(box.bottom - key.top + 8))}px`;
+        return;
+      }
+      if (own.left >= from && own.right <= to) return;
+      line.style.left = `${Math.round((from + to) / 2 - box.left)}px`;
+      line.style.maxWidth = `${Math.round(to - from)}px`;
     }
 
     function polyline(ctx, points, toScreen) {
@@ -2769,6 +2825,7 @@
         event.preventDefault();
       });
       stage.querySelector('#continent-scope-world').addEventListener('click', close);
+      stage.querySelector('#continent-scope-continent').addEventListener('click', openParent);
       stage.querySelector('#continent-sculpt-toggle').addEventListener('click', () => sculpt()?.toggle());
       stage.querySelector('#continent-finer').addEventListener('click', () => addDetail());
       stage.querySelector('#continent-view-select').addEventListener('change', event => setView(event.target.value, null));

@@ -15686,3 +15686,5 @@ US Letter, 11 in	US-Letter, 11 Zoll	Lettre US, 11 po	Carta EE. UU., 11 pulg.	Car
 US Tabloid, 17 in	US-Tabloid, 17 Zoll	Tabloïd US, 17 po	Tabloide EE. UU., 17 pulg.	Tabloide EUA, 17 pol.	US Tabloid, 17 cali
 Poster, 24 in	Poster, 24 Zoll	Affiche, 24 po	Póster, 24 pulg.	Cartaz, 24 pol.	Plakat, 24 cale
 Poster, 36 in	Poster, 36 Zoll	Affiche, 36 po	Póster, 36 pulg.	Cartaz, 36 pol.	Plakat, 36 cali
+Open the continent map of {name}	Die Kontinentkarte von {name} öffnen	Ouvrir la carte continentale de {name}	Abrir el mapa continental de {name}	Abrir o mapa continental de {name}	Otwórz mapę kontynentu {name}
+{name} has no continent map yet: build it in the Continents panel	{name} hat noch keine Kontinentkarte: Erstelle sie im Kontinente-Bereich	{name} n’a pas encore de carte continentale : créez-la dans le panneau Continents	{name} aún no tiene mapa continental: créalo en el panel Continentes	{name} ainda não tem mapa continental: crie-o no painel Continentes	{name} nie ma jeszcze mapy kontynentu: utwórz ją w panelu Kontynenty

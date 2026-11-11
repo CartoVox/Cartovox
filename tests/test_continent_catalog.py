@@ -648,3 +648,23 @@ def test_a_region_view_is_worked_out_on_a_finer_simulated_step_once_zoomed_in(bu
     target.finer = None
     coarse = cc.paint_block(target, "rugosity", rows, cols, deep)
     assert np.abs(finer - coarse).mean() > 0.5
+
+
+def test_a_region_says_which_continent_it_lies_on(built):
+    """The region map's breadcrumb (World › continent › region) reads the
+    continent the region was drawn on."""
+    from world import continents as cn
+    from world import region_views as rv
+    world, number, rid = built["world"], built["number"], built["rid"]
+    continent = rv.describe(world, rid, "standard")["continent"]
+    assert continent["number"] == number
+    assert continent["status"] == "generated"
+    # Every land cell of the continent reads it, with no reach.
+    analysis = cn.analyse(world)
+    label = next(row["label"] for row in analysis["continents"] if row["number"] == number)
+    rows, cols = np.nonzero(np.asarray(analysis["labels"]) == label)
+    grid = analysis["grid"]
+    middle = len(rows) // 2
+    found = cn.continent_at(world, float(grid.lat_deg[rows[middle]]),
+                            float(grid.lon_deg[cols[middle]]))
+    assert found["number"] == number

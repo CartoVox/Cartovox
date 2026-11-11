@@ -990,7 +990,21 @@ def describe(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
         **viewer(world_dir, cv.VIEWS, cv.CATALOG_VIEWS, region=True),
         # A disc world's region: drawn as the disc, read from its hub.
         "disc": _disc_info(world_dir, rid),
+        # The continent it lies on, for the map's breadcrumb.
+        "continent": _continent_of(world_dir, finest.frame, x1 - x0, y1 - y0),
     }
+
+
+def _continent_of(world_dir: str, frame, width_km: float, height_km: float
+                  ) -> Optional[Dict[str, Any]]:
+    """The continent most of the region's land lies on (continents.continent_at),
+    or None."""
+    from .continents import continent_at
+    try:
+        return continent_at(world_dir, frame.lat0, frame.lon0,
+                            reach_km=0.5 * math.hypot(width_km, height_km))
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def detail_summary(world_dir: str, rid: str, level: str, spec: Mapping[str, Any],
