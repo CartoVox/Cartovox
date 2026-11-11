@@ -136,6 +136,48 @@ This note grows as the work lands.
   now fills the name and population from the settlement it offers (for
   example Kawakura, 91,000 people) instead of a 200,000-person Westmarch, so
   Generate plans the town you chose at its own size.
+- A town opened in the city builder from the World map now has a road out
+  wherever the World map's roads arrive: each world road leaves the town on
+  its own bearing, crossing a river on a bridge where one stands in its way,
+  and a town whose roads come in from opposite sides keeps both. Before, a
+  capital hemmed in by its river on one side lost the roads that came from
+  that side, and some towns kept only one of two roads through them.
+- A town's trades follow the goods its market sells: tanyards only where
+  hides, furs or dyes come to market, more smithies where metal is worked,
+  shambles where cattle are sold and more guild halls for its crafts.
+  Before, every town of a size had the same trades whatever it made.
+- A city opened from the World map has a history: where the world's
+  Chronicle or Living History says when the place was founded, How the city
+  grew dates each of its eras from that year to the present, says that the
+  old town stands where the place was first settled, and lists the events of
+  the Chronicle that happened there in each era (a siege, a great fire, a
+  charter). Before, the eras had names but no years.
+- The city view has a Sun setting beside its style: light the city from any
+  of eight sides, or draw it with no shadows. The roofs, the shadows of
+  houses and trees and the hill shading all follow it, in the exports and
+  the tilted view too. Before, every city was lit from the north-west.
+- Trees stand in the yards behind many of a city's houses (most of a manor's
+  or a gentleman's garden, few of the old town's crowded rows) and in rows
+  down both sides of its avenues, the ring roads where a wall was taken down
+  and its high roads out through the newer town. Before, the only trees in
+  town were in its parks, churchyards and orchards.
+- A castle's keep is a great square tower with a turret at each corner, or a
+  round great tower in a concentric castle; its wall towers are D-shaped,
+  standing out from the curtain; its gatehouse stands between two drum
+  towers; and close up their roofs are drawn behind battlements. Before,
+  keeps were plain boxes and towers plain circles on the wall line.
+- The Night style draws a city by lamplight: dark roofs under a moonlit sky,
+  about two windows in five lit along each house, a lamp in a pool of light
+  every few doors down the main streets, and from afar the town as its
+  lights. Before, Night was a dark palette with nothing lit.
+- The Old map style draws a city in sepia ink and washes on aged paper,
+  letters its names by hand and frames the sheet in a decorative border with
+  corner brackets and lozenges, in the view and in every export.
+- A coast or lake town whose market sells hides or dyes keeps its tanners
+  and dyers at the water's edge, and a town planned whole on its world's own
+  ground now places its waterside quarters by the sea or river beside it.
+  Before, only a town on a river had tanneries, and a small world town never
+  saw its own shore.
 
 ## Create
 
