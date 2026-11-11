@@ -892,7 +892,7 @@
         for (const pin of doc.querySelectorAll?.('.world-tool-pin') || []) {
           const on = pin.dataset.pinPanel === pinned;
           pin.setAttribute('aria-pressed', String(on));
-          pin.textContent = on ? t('Pinned') : t('Pin');
+          pin.textContent = on ? t('Kept open') : t('Keep open');
           pin.title = on
             ? t('Unpin: the next tool you open replaces this one')
             : t('Keep this panel open beside the next tool, to compare them');
@@ -929,7 +929,7 @@
           ledge.appendChild(reading);
           ledge.querySelector('.world-tool-state').setAttribute('role', 'status');
           if (pinnable(panelId)) {
-            const pin = element('button', 'world-tool-pin', t('Pin'));
+            const pin = element('button', 'world-tool-pin', t('Keep open'));
             pin.type = 'button';
             pin.dataset.pinPanel = panelId;
             pin.setAttribute('aria-pressed', 'false');
