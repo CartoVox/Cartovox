@@ -332,14 +332,6 @@ def placed_names(world_dir: str, heights: Optional[str] = None) -> Dict[str, Any
     features, land = world_features(world_dir, heights)
     shape = land.shape
     candidates = continent_labels.candidates(features, [], shape)
-    # A summit is pinned to its peak, and a range's name along the crest
-    # beside it can slide along its line: the summits are placed just
-    # before the ranges, so a range's name makes way for its peak rather
-    # than covering it (a peak on the crest was otherwise never named).
-    before_ranges = continent_labels.STYLES["range"][6] + 10.5
-    for candidate in candidates:
-        if candidate["kind"] == "peak":
-            candidate["priority"] = round(before_ranges + candidate["priority"] / 100.0, 3)
     _rank_sizes(candidates)
     candidates.sort(key=lambda c: (-c["priority"], c["id"]))
     # The world is round: names either side of the date line are placed
