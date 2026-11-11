@@ -472,6 +472,8 @@ advancedPreviewDomain = window.AtlasAdvancedPreview.create({
 
 document.getElementById('tab-explorer')?.addEventListener('cartovox:advanced', event => {
   const open = Boolean(event.detail?.open);
+  // A redraw kept back while the sheet was out of sight happens now.
+  if (open) advancedSettingsDomain.flushSettings();
   if (open && !state.settingsSchema?.length) loadSettingsSchema();
   advancedPreviewDomain.setActive(open);
 });

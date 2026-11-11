@@ -413,13 +413,45 @@
         return changed ? `${changed} changed` : String(group.fields.length);
       }
 
+      /* The sheet is a third of the page's elements. Opening a world resets
+         it to the world's preset and draws it twice -- the schema, then its
+         explanations -- while it sits out of sight in Create, the longest
+         two tasks of the whole open. A sheet already drawn and out of sight
+         is drawn again when Advanced next opens (or something reads it),
+         from the state as it is then; values, counts and the history are
+         kept current meanwhile, as they always were. */
+      let drawPending = false;
+      function sheetOutOfSight(body) {
+        // The Create workspace says when Advanced is on screen
+        // (create-workspace.js syncAdvanced); without it, always draw.
+        const create = doc.getElementById?.('tab-explorer');
+        return Boolean(create?.dataset && body.children?.length
+          && doc.body?.classList?.contains('create-workspace-ready'))
+          && create.dataset.advancedOpen !== 'true';
+      }
+
+      function flushSettings() {
+        if (drawPending) drawSettings();
+      }
+
+      function renderSettings() {
+        const body = doc.getElementById?.('settings-body');
+        if (body && sheetOutOfSight(body)) {
+          drawPending = true;
+          updateOverrideCount();
+          return;
+        }
+        drawSettings();
+      }
+
       /* The sheet: the list of groups beside one group's settings. Every
          group is rendered and one is shown; a search shows every match. */
-      function renderSettings() {
+      function drawSettings() {
         const body = doc.getElementById?.('settings-body');
         const nav = doc.getElementById?.('settings-group-nav');
         const select = doc.getElementById?.('settings-group-select');
         if (!body) return;
+        drawPending = false;
         const groups = state.settingsSchema || [];
         const navItem = (id, title, count) => `<button type="button" class="settings-nav-link"
             data-settings-group-link="${escapeHtml(id)}" tabindex="-1"><span class="settings-nav-name">${
@@ -530,6 +562,7 @@
          its top unless the same group is only being redrawn. While a search
          runs every group with a match stays shown and none is marked. */
       function showGroup(id, options = {}) {
+        flushSettings();
         const groups = state.settingsSchema || [];
         const target = id === RECIPES || groups.some(group => group.id === id)
           ? id : currentGroup();
@@ -804,6 +837,7 @@
       /* Show a setting's group, open its explanation, and mark it for a
          moment: where a "Works with" chip or a search result leads. */
       function revealSetting(name, options = {}) {
+        flushSettings();
         const row = doc.querySelector?.(
           `[data-setting-row="${cssApi.escape(name)}"]`);
         if (!row) return false;
@@ -1248,6 +1282,8 @@
         }
         if (!['orbital_distance_au', 'star_mass_solar', 'day_length_hours']
           .includes(name) || !yearLinked()) return;
+        // The year control's limits are read from the sheet.
+        flushSettings();
         const days = keplerLocalDays(state.settingsValues);
         if (days === null || state.settingsValues.year_length_days === undefined) return;
         const control = doc.querySelector?.('[data-setting="year_length_days"]');
@@ -1438,6 +1474,7 @@
         rebase,
         loadSettingsHelp,
         renderSettings,
+        flushSettings,
         cssId,
         renderSettingChoiceOptions,
         fallbackSettingLabel,

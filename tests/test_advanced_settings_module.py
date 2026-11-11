@@ -324,3 +324,37 @@ def test_the_rules_of_the_world_save_load_export_and_import_as_a_set():
     assert result["notRules"] is None
     assert result["notRulesStatus"] == "That file is not a CartoVox rules file."
     assert result["deleted"] == [True, ["Windy world"]]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_drawn_sheet_out_of_sight_is_redrawn_when_advanced_opens():
+    result = _run("""
+      const create={id:'tab-explorer',dataset:{}};nodes.set(create.id,create);
+      document.body={classList:{contains:name=>name==='create-workspace-ready'}};
+      const field=value=>({groups:[{id:'shape',name:'Shape',fields:[
+        {name:'count',type:'int',value,min:1,max:9,note:'How many'}]}]});
+      let schema=field(4);
+      const controller=settingsModule.create({...base,
+        fetch:async url=>url.startsWith('/api/config')
+          ? {ok:true,json:async()=>schema}:{ok:false,json:async()=>({})}});
+      // The first drawing always happens, out of sight or not.
+      body.children=[];
+      await controller.loadSettingsSchema();
+      const first=body.innerHTML;body.children=[{}];
+      // Out of sight, a new schema updates the state but not the sheet.
+      schema=field(6);
+      await controller.loadSettingsSchema({reset:true});
+      const held=body.innerHTML===first;
+      const value=state.settingsValues.count;
+      // Advanced opens: the sheet is drawn from the state as it is now.
+      create.dataset.advancedOpen='true';
+      controller.flushSettings();
+      const drawn=body.innerHTML;
+      // On screen, a redraw happens at once.
+      schema=field(8);
+      await controller.loadSettingsSchema({reset:true});
+      process.stdout.write(JSON.stringify({held,value,
+        first:first.includes('value="4"'),drawn:drawn.includes('value="6"'),
+        now:body.innerHTML.includes('value="8"')}));
+    """)
+    assert result == {"held": True, "value": 6, "first": True, "drawn": True, "now": True}
