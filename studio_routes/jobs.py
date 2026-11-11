@@ -144,18 +144,22 @@ def _held_world_refusal(world_dir: str) -> JsonResponse | None:
 
 def post_pdf_atlas(world_id: str, world_dir: str, body: Body,
                    context: Context) -> JsonResponse:
-    from world.pdf_atlas import atlas_plan, DEFAULT_PAGE, DEFAULT_EDGES
+    from world.pdf_atlas import atlas_plan, DEFAULT_COLOUR, DEFAULT_PAGE, DEFAULT_EDGES
     from world.atlas_freshness import AtlasNeedsReview
     try:
         page = str(body.get("page") or DEFAULT_PAGE)
         edges = str(body.get("edges") or DEFAULT_EDGES)
+        colour = str(body.get("colour") or DEFAULT_COLOUR)
         labelled = body.get("labels", "named") != "unlabelled"
         refresh, older = bool(body.get("refresh")), bool(body.get("allow_older"))
         if refresh and older:
             raise ValueError("Choose refresh or saved sheets, not both.")
         plan = atlas_plan(
-            world_dir, page=page, labelled=labelled, edges=edges,
+            world_dir, page=page, labelled=labelled, edges=edges, colour=colour,
             allow_older=older)
+        if colour == "cmyk" and not plan["cmyk_available"]:
+            from world.pdf_cmyk import UNAVAILABLE
+            return JsonResponse({"error": UNAVAILABLE, "reason": "cmyk_unavailable"}, 409)
         if not plan["ready"] and not refresh:
             raise AtlasNeedsReview(plan["freshness"]["message"])
         if refresh and not os.path.isfile(os.path.join(world_dir, "atlas_source.json")):
@@ -171,7 +175,7 @@ def post_pdf_atlas(world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
     manifest = load_manifest(world_dir) or {}
     spec = atlas_job_runners.PdfAtlasSpec(
-        world_dir, page, labelled, edges, refresh, older, fingerprint)
+        world_dir, page, labelled, edges, refresh, older, fingerprint, colour)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=manifest.get("seed"),
         preset=str(manifest.get("preset") or "balanced"),

@@ -15,6 +15,18 @@ https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.
 The adjacent JSON records the exact sampling request, orientation, checksum
 and limitations. `tools/build_earth_example.py` reproduces the packaged sample.
 
+## Print colour profile
+
+`assets/icc/FOGRA39L_coated.icc` (`_internal/assets/icc/` in an installed copy)
+is the ISO Coated v2 (FOGRA39L) CMYK output profile from the OpenICC profile
+set, as packaged in CTAN's `colorprofiles` bundle (version 20181105), copyright
+Kai-Uwe Behrmann, Marti Maria, Photogamut, Graeme Gill and ColorSolutions
+(basICColor). It is redistributed unmodified under the zlib/libpng licence,
+whose full text ships beside it as `LICENSE-FOGRA39L.txt`, and the profile
+itself states that it "is free of known copyright restrictions". A
+"Print (CMYK)" atlas PDF is separated through it and embeds it as the file's
+output intent; the licence covers the profile, not the PDFs you make with it.
+
 CartoVox includes the third-party components listed below. Each is licensed to you
 under its own terms, which apply to that component. Where a component's terms conflict
 with the CartoVox End User License Agreement (`EULA.md`), that component's terms
@@ -378,6 +390,7 @@ is a permissive, non-copyleft licence except where noted in section 3.
 | Apache-2.0 | OpenCV, ColorBrewer schemes | `_internal/cv2/LICENSE.txt` |
 | PSF-2.0 | CPython | `_internal/` Python licence |
 | SIL OFL 1.1 | Archivo, DM Mono, Newsreader, Cinzel, STIX, Computer Modern | `web/vendor/fonts/OFL-*.txt` |
+| zlib/libpng | FOGRA39L coated CMYK profile (OpenICC) | `_internal/assets/icc/LICENSE-FOGRA39L.txt` |
 | Qhull | Matplotlib | `_internal/matplotlib/LICENSE/LICENSE_QHULL` |
 | CC0-1.0 | ResizeObserver polyfill | `_internal/matplotlib/LICENSE/` |
 | Bitstream Vera and Arev font licences | DejaVu fonts | `_internal/matplotlib/mpl-data/fonts/ttf/LICENSE_DEJAVU` |

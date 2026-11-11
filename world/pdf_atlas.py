@@ -34,9 +34,11 @@ text keep exactly the margins layout inside the trim, because a plate pushed to
 the edge would lose a third of a 2:1 world on A4 and cut its own frame line
 wherever the knife wandered.
 
-Neither is a claim of CMYK separation or ICC colour management: CartoVox works
-in sRGB throughout and says so in the colophon rather than implying a
-press-ready file it has not produced.
+Two kinds of colour. **Screen** (the default) is sRGB throughout, which is
+what CartoVox draws in. **Print (CMYK)** separates the bound file for offset
+printing on coated paper and embeds that profile as its output intent
+(world/pdf_cmyk.py); it is not a certified PDF/X file, and the colophon says
+so rather than implying a preflighted one.
 
 Plate numerals, running heads and the legend
 --------------------------------------------
@@ -111,6 +113,9 @@ MM_PER_INCH = 25.4
 #: How a page ends. See the module docstring.
 EDGES = ("margins", "bleed")
 DEFAULT_EDGES = "margins"
+#: The file's colour: screen sRGB, or CMYK for coated paper (world/pdf_cmyk.py).
+COLOURS = ("srgb", "cmyk")
+DEFAULT_COLOUR = "srgb"
 
 #: The running head's baseline, below the top of the trim: where the
 #: gazetteer's has always stood, so every headed page in the book agrees.
@@ -276,9 +281,16 @@ def _check_edges(edges: str) -> str:
     return edges
 
 
+def _check_colour(colour: str) -> str:
+    if colour not in COLOURS:
+        raise ValueError("Choose screen colour (sRGB) or print colour (CMYK)")
+    return colour
+
+
 def atlas_plan(world_dir: str, *, page: str = DEFAULT_PAGE,
                labelled: bool = True,
                edges: str = DEFAULT_EDGES,
+               colour: str = DEFAULT_COLOUR,
                plates_dir: Optional[str] = None,
                facts: Optional[Dict[str, Any]] = None,
                places: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -294,7 +306,7 @@ def atlas_plan(world_dir: str, *, page: str = DEFAULT_PAGE,
     book without one. ``legend`` replaces what the legend measures (see
     `_legend`).
     """
-    return _plan(world_dir, page=page, labelled=labelled, edges=edges,
+    return _plan(world_dir, page=page, labelled=labelled, edges=edges, colour=colour,
                  plates_dir=plates_dir, facts=facts, places=places,
                  plate_regions=plate_regions, legend=legend, allow_older=allow_older)[0]
 
@@ -305,6 +317,7 @@ FRONT_PAGES = 2
 
 def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
           plates_dir: Optional[str], facts: Optional[Dict[str, Any]],
+          colour: str = DEFAULT_COLOUR,
           places: Optional[Sequence[Mapping[str, Any]]],
           plate_regions: Optional[Mapping[str, Sequence[float]]],
           legend: Optional[Mapping[str, Any]] = None,
@@ -320,6 +333,8 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
         raise ValueError(
             f"Choose a page size of {', '.join(sorted(PAGE_SIZES_MM))}")
     _check_edges(edges)
+    _check_colour(colour)
+    from . import pdf_cmyk
     plates = plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir)
     from .atlas_freshness import freshness, binding_fingerprint, older_facts, saved_editions
     fresh = freshness(world_dir, plates, labelled=labelled) if plates_dir is None else {
@@ -369,11 +384,15 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
     pages = (first_plate - 1 + len(plates) + len(gazetteer["pages"]) + 1
              if plates else 0)
     bleed = edges == "bleed"
+    cmyk = colour == "cmyk"
     short_mm, long_mm = PAGE_SIZES_MM[page]
     plan = {
         "page": page,
         "page_mm": list(PAGE_SIZES_MM[page]),
         "edges": edges,
+        "colour": colour,
+        # Whether this copy carries the coated-paper profile Print (CMYK) needs.
+        "cmyk_available": pdf_cmyk.available(),
         # The finished page; with bleed the file is larger than this.
         "trim_mm": [short_mm, long_mm],
         "bleed_mm": BLEED_MM if bleed else 0.0,
@@ -400,10 +419,11 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
         },
         "limitations": [
             "Plates keep their saved pixels up to the PDF's 600 DPI page ceiling.",
-            ("Every page is trimmed with 3 mm of parchment bleed and crop marks; "
-             "colour stays sRGB, with no CMYK separation or ICC profile.")
-            if bleed else
-            "The document is sRGB and does not add CMYK separation, bleed, or crop marks.",
+            ("Every page is trimmed with 3 mm of parchment bleed and crop marks."
+             if bleed else "The pages have margins, with no bleed or crop marks."),
+            ("Colour is separated to CMYK for coated paper (FOGRA39), with that profile "
+             "embedded as the output intent; it is not a certified PDF/X file."
+             if cmyk else "Colour is sRGB, with no CMYK separation or ICC profile."),
         ],
         "plate_numerals": [{"file": plate["file"], "numeral": plate["numeral"],
                             "page": plate["page"], "title": plate["title"]}
@@ -643,7 +663,7 @@ def _text_page(pdf, page: str, draw, edges: str = DEFAULT_EDGES,
 
 def build_pdf_atlas(world_dir: str, out_path: str, *,
                     page: str = DEFAULT_PAGE, labelled: bool = True,
-                    edges: str = DEFAULT_EDGES,
+                    edges: str = DEFAULT_EDGES, colour: str = DEFAULT_COLOUR,
                     progress=None, plates_dir: Optional[str] = None,
                     facts: Optional[Dict[str, Any]] = None,
                     places: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -673,7 +693,7 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
 
     guard()
     plan, typeset = _plan(world_dir, page=page, labelled=labelled,
-                          edges=edges, plates_dir=plates_dir, facts=facts,
+                          edges=edges, colour=colour, plates_dir=plates_dir, facts=facts,
                           places=places, plate_regions=plate_regions,
                           legend=legend, allow_older=allow_older,
                           source_fingerprint=proof.fingerprint)
@@ -684,6 +704,9 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
             "first, then export the book.")
     if not plan['ready']:
         raise AtlasNeedsReview(plan['freshness']['message'] + " Review freshness before exporting.")
+    if colour == "cmyk" and not plan["cmyk_available"]:
+        from .pdf_cmyk import UNAVAILABLE
+        raise FileNotFoundError(UNAVAILABLE)
     guard()
 
     plates = typeset["plates"]
@@ -732,6 +755,11 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
     guard()
     if edges == "bleed":
         _print_boxes(out_path, sheets)
+    if colour == "cmyk":
+        if progress is not None:
+            progress(1.0, "Separating the colour for print")
+        from .pdf_cmyk import convert_pdf
+        convert_pdf(out_path)
 
     result = dict(plan)
     result.update({
@@ -1071,13 +1099,17 @@ def colophon_lines(facts: Mapping[str, Any], plan: Mapping[str, Any],
         "",
         (f"Each page is trimmed to {width:.0f} x {height:.0f} mm with "
          f"{BLEED_MM:.0f} mm of bleed on every side and crop marks outside it; "
-         "the file's TrimBox and BleedBox say the same. Colour is sRGB "
-         "throughout: there is no CMYK separation and no ICC profile, so a "
-         "press will convert it or ask for one.")
+         "the file's TrimBox and BleedBox say the same.")
         if edges == "bleed" else
-        "Colour is sRGB throughout. This file carries no CMYK separation, "
-        "no ICC profile, no crop marks and no bleed; a press will ask for "
-        "those and CartoVox has not produced them.",
+        "The pages have margins and no bleed or crop marks; a press that "
+        "prints to the edge will ask for those.",
+        ("Colour is separated to CMYK for offset printing on coated paper "
+         "(ISO Coated v2, FOGRA39), and that profile is embedded as the file's "
+         "output intent. It is not a certified PDF/X file: transparency is "
+         "left live and no preflight was run.")
+        if plan.get("colour") == "cmyk" else
+        ("Colour is sRGB throughout, with no CMYK separation and no ICC "
+         "profile, so a press will convert it or ask for one."),
         "",
         "Every coastline, river, desert and settlement here is a consequence "
         "of the simulation, not a decoration placed by hand.",
@@ -1692,29 +1724,33 @@ def _gazetteer_pages(pdf, page: str, faces: Mapping[str, Any],
         _text_page(pdf, page, draw, edges, sheets)
 
 
-def atlas_file_suffix(labelled: bool, edges: str = DEFAULT_EDGES) -> str:
+def atlas_file_suffix(labelled: bool, edges: str = DEFAULT_EDGES,
+                      colour: str = DEFAULT_COLOUR) -> str:
     """What tells two bindings of the same paper apart in a file name."""
-    return ("" if labelled else "-unlabelled") + ("-print" if edges == "bleed" else "")
+    return (("" if labelled else "-unlabelled") + ("-print" if edges == "bleed" else "")
+            + ("-cmyk" if colour == "cmyk" else ""))
 
 
 def export_pdf_atlas(world_dir: str, *, page: str = DEFAULT_PAGE,
                      labelled: bool = True, edges: str = DEFAULT_EDGES,
+                     colour: str = DEFAULT_COLOUR,
                      progress=None, allow_older: bool = False, stop=None) -> Dict[str, Any]:
     """Bind into the world's own ``exports`` folder and return the record."""
     import tempfile
 
     _check_edges(edges)
+    _check_colour(colour)
     from .atlas_freshness import BindingProof, AtlasSourceChanged, file_hash
     proof = BindingProof(world_dir, plate_sequence(world_dir, labelled=labelled))
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)
     target = os.path.join(directory,
-                          f"atlas-{page}{atlas_file_suffix(labelled, edges)}.pdf")
+                          f"atlas-{page}{atlas_file_suffix(labelled, edges, colour)}.pdf")
     handle, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
     os.close(handle)
     try:
         result = build_pdf_atlas(world_dir, temporary, page=page,
-                                 labelled=labelled, edges=edges,
+                                 labelled=labelled, edges=edges, colour=colour,
                                  progress=progress, allow_older=allow_older, stop=stop,
                                  _proof=proof)
         if stop is not None:

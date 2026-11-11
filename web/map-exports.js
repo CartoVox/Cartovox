@@ -417,6 +417,7 @@
         listen(node('atlas-pdf-page'), 'change', loadPdfPlan);
         listen(node('atlas-pdf-labels'), 'change', loadPdfPlan);
         listen(node('atlas-pdf-edges'), 'change', loadPdfPlan);
+        listen(node('atlas-pdf-colour'), 'change', loadPdfPlan);
         listen(node('atlas-pdf-older'), 'change', loadPdfPlan);
         listen(node('btn-atlas-pdf-review'), 'click', loadPdfPlan);
         listen(node('btn-atlas-pdf-refresh'), 'click', () => startConfiguredPdf(null, true));
@@ -1758,13 +1759,15 @@
           page: node('atlas-pdf-page')?.value || 'a4',
           labelled: node('atlas-pdf-labels')?.value !== 'unlabelled',
           edges: node('atlas-pdf-edges')?.value === 'bleed' ? 'bleed' : 'margins',
+          colour: node('atlas-pdf-colour')?.value === 'cmyk' ? 'cmyk' : 'srgb',
           allowOlder: Boolean(node('atlas-pdf-older')?.checked),
         };
       }
 
       /* What tells two bindings of one paper apart, as the server names them. */
       function pdfSuffix(options) {
-        return `${options.labelled ? '' : '-unlabelled'}${options.edges === 'bleed' ? '-print' : ''}`;
+        return `${options.labelled ? '' : '-unlabelled'}${options.edges === 'bleed' ? '-print' : ''}`
+          + `${options.colour === 'cmyk' ? '-cmyk' : ''}`;
       }
 
       function showPdfSetup(worldId) {
@@ -1845,8 +1848,15 @@
         }
         const limitations = node('atlas-pdf-limitations');
         if (limitations) limitations.textContent = (plan.limitations || []).join(' ');
+        /* A copy without the coated-paper profile cannot separate for print,
+           and says so beside the choice rather than at the end of a wait. */
+        const colour = node('atlas-pdf-colour');
+        const cmyk = colour?.querySelector?.('option[value="cmyk"]');
+        if (cmyk) cmyk.disabled = plan.cmyk_available === false;
+        const unavailable = plan.colour === 'cmyk' && plan.cmyk_available === false;
+        if (unavailable) setPdfStatus(t('Print (CMYK) needs the coated-paper colour profile, which is not installed with this copy of CartoVox. Export in screen colour (sRGB) instead.'), true);
         const button = node('btn-atlas-pdf-export');
-        if (button) button.disabled = !plan.ready;
+        if (button) button.disabled = !plan.ready || unavailable;
       }
 
       async function loadPdfPlan() {
@@ -1855,7 +1865,7 @@
         const worldId = modal?.dataset?.worldId || state.activeWorldId;
         if (!worldId) return null;
         const version = ++pdfPlanVersion;
-        const { page, labelled, edges, allowOlder } = pdfOptions();
+        const { page, labelled, edges, colour, allowOlder } = pdfOptions();
         if (modal) modal.dataset.interactionState = 'loading';
         const button = node('btn-atlas-pdf-export');
         if (button) button.disabled = true;
@@ -1863,7 +1873,7 @@
         try {
           const response = await request(
             `/api/worlds/${worldId}/export/atlas_pdf/plan?page=${encodeURIComponent(page)}`
-              + `&labels=${labelled ? 'named' : 'unlabelled'}&edges=${edges}${allowOlder ? '&allow_older=1' : ''}`);
+              + `&labels=${labelled ? 'named' : 'unlabelled'}&edges=${edges}&colour=${colour}${allowOlder ? '&allow_older=1' : ''}`);
           const plan = await response.json();
           if (!initialized || version !== pdfPlanVersion) return null;
           if (!response.ok) throw new Error(plan.error || 'The PDF plan could not be read');
@@ -1904,11 +1914,12 @@
         if (page) page.value = 'a4';
         if (labels) labels.value = 'named';
         if (edges) edges.value = 'margins';
+        if (node('atlas-pdf-colour')) node('atlas-pdf-colour').value = 'srgb';
         if (node('atlas-pdf-older')) node('atlas-pdf-older').checked = false;
         showPdfSetup(worldId);
         const plan = await loadPdfPlan();
         if (!plan?.ready) return false;
-        return startPdfDownload(worldId, { page: 'a4', labelled: true, edges: 'margins' });
+        return startPdfDownload(worldId, { page: 'a4', labelled: true, edges: 'margins', colour: 'srgb' });
       }
 
       async function startConfiguredPdf(event, refresh = false) {
@@ -1933,7 +1944,7 @@
         const response = await request(`/api/worlds/${worldId}/export/atlas_pdf`, {
           method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
             page:options.page, labels:options.labelled ? 'named' : 'unlabelled', edges:options.edges,
-            refresh:Boolean(options.refresh), allow_older:Boolean(options.allowOlder),
+            colour:options.colour === 'cmyk' ? 'cmyk' : 'srgb', refresh:Boolean(options.refresh), allow_older:Boolean(options.allowOlder),
             source_fingerprint:pdfPlan.source_fingerprint,
           })});
         const started = await response.json();
@@ -1963,8 +1974,10 @@
         const page = String(options.page || 'a4');
         const labels = options.labelled ? 'named' : 'unlabelled';
         const edges = options.edges === 'bleed' ? 'bleed' : 'margins';
+        const colour = options.colour === 'cmyk' ? 'cmyk' : 'srgb';
         const edition = `${options.labelled ? 'named plates' : 'plates without labels'}`
-          + (edges === 'bleed' ? ' · full bleed and crop marks' : '');
+          + (edges === 'bleed' ? ' · full bleed and crop marks' : '')
+          + (colour === 'cmyk' ? ' · print colour (CMYK)' : '');
         if (modal) modal.dataset.interactionState = 'loading';
         if (button) {
           button.disabled = true;
@@ -1978,17 +1991,17 @@
         clearPdfTimer();
         updateElapsed();
         if (!pdfPlan?.source_fingerprint) pdfTimer = setIntervalFn(updateElapsed, 1000);
-        for (const id of ['atlas-pdf-page','atlas-pdf-labels','atlas-pdf-edges','atlas-pdf-older','btn-atlas-pdf-refresh','btn-atlas-pdf-review']) {
+        for (const id of ['atlas-pdf-page','atlas-pdf-labels','atlas-pdf-edges','atlas-pdf-colour','atlas-pdf-older','btn-atlas-pdf-refresh','btn-atlas-pdf-review']) {
           if (node(id)) node(id).disabled = true;
         }
         announce('progress', 'Binding the atlas',
           `${page.toUpperCase()} · ${edition}`,
           'The download starts when the PDF is complete.');
         try {
-          const completed = pdfPlan?.source_fingerprint ? await bindPdfJob(worldId, {...options, page, edges}, version) : null;
+          const completed = pdfPlan?.source_fingerprint ? await bindPdfJob(worldId, {...options, page, edges, colour}, version) : null;
           const response = await request(
             `/api/worlds/${worldId}/export/atlas_pdf?page=${encodeURIComponent(page)}`
-              + `&labels=${labels}&edges=${edges}${completed ? `&saved=1&source_fingerprint=${encodeURIComponent(completed.source_fingerprint)}` : ''}${options.allowOlder ? '&allow_older=1' : ''}`);
+              + `&labels=${labels}&edges=${edges}&colour=${colour}${completed ? `&saved=1&source_fingerprint=${encodeURIComponent(completed.source_fingerprint)}` : ''}${options.allowOlder ? '&allow_older=1' : ''}`);
           if (!response.ok) {
             let message = 'The PDF could not be created';
             try { message = (await response.json()).error || message; } catch (_) {}
@@ -2000,7 +2013,7 @@
           const link = doc.createElement?.('a');
           if (!link) throw new Error('The browser could not create the download');
           link.href = href;
-          link.download = `${worldId}_atlas_${page}${pdfSuffix({ ...options, edges })}.pdf`;
+          link.download = `${worldId}_atlas_${page}${pdfSuffix({ ...options, edges, colour })}.pdf`;
           link.click?.();
           urlApi.revokeObjectURL?.(href);
           if (modal) modal.dataset.interactionState = 'completed';
@@ -2020,7 +2033,7 @@
           if (version === pdfExportVersion) {
             pdfJobWorld = null;
             node('btn-atlas-pdf-stop')?.classList?.add('hidden');
-            for (const id of ['atlas-pdf-page','atlas-pdf-labels','atlas-pdf-edges','atlas-pdf-older','btn-atlas-pdf-refresh','btn-atlas-pdf-review']) {
+            for (const id of ['atlas-pdf-page','atlas-pdf-labels','atlas-pdf-edges','atlas-pdf-colour','atlas-pdf-older','btn-atlas-pdf-refresh','btn-atlas-pdf-review']) {
               if (node(id)) node(id).disabled = false;
             }
             clearPdfTimer();

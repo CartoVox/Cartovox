@@ -75,6 +75,27 @@ def test_a_print_shop_binding_is_chosen_in_the_same_setup(atlas_page, tmp_path):
     assert float(first.bleedbox.width) > float(first.trimbox.width)
     expect(page.locator('#atlas-pdf-status')).to_contain_text('-print.pdf')
 
+    # Print colour is one more choice: the file a press receives is CMYK for
+    # coated paper and names the profile it was separated for.
+    page.locator('#atlas-pdf-colour').select_option('cmyk')
+    expect(page.locator('#atlas-pdf-limitations')).to_contain_text('FOGRA39')
+    expect(page.locator('#btn-atlas-pdf-export')).to_be_enabled()
+    with page.expect_download(timeout=60_000) as download:
+        page.locator('#btn-atlas-pdf-export').click()
+    target = Path(tmp_path) / download.value.suggested_filename
+    download.value.save_as(target)
+    assert target.name.endswith('_atlas_a4-print-cmyk.pdf')
+    reader = PdfReader(str(target))
+    (intent,) = reader.trailer['/Root']['/OutputIntents']
+    assert intent.get_object()['/OutputConditionIdentifier'] == 'FOGRA39'
+    images = [reference.get_object() for page_ in reader.pages
+              for reference in (page_['/Resources'].get('/XObject') or {}).values()
+              if reference.get_object().get('/Subtype') == '/Image']
+    # Matplotlib writes a few-colour plate as an indexed image: its palette is CMYK.
+    spaces = {str(space if isinstance(space, str) else space[1])
+              for space in (image['/ColorSpace'] for image in images)}
+    assert images and spaces == {'/DeviceCMYK'}
+
 
 def test_rename_requires_review_for_quick_export_and_refresh_binds_current_names(atlas_page, tmp_path):
     """Both export entrances guard old labels; the author can bind or refresh explicitly."""

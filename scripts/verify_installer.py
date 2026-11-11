@@ -112,6 +112,9 @@ DEFAULT_SCRATCH = BUILD_ROOT / "verification"
 #: The typefaces the dashboard loads and the licences they ship under. An
 #: artifact that drops one renders in a substitute font on a machine with no
 #: network to fetch the real one, which is every machine CartoVox runs on.
+#: The CMYK output profile a Print (CMYK) atlas needs, and its licence.
+BUNDLED_PROFILES = ("FOGRA39L_coated.icc", "LICENSE-FOGRA39L.txt")
+
 BUNDLED_FONTS = (
     "NotoSansArabic-Variable.ttf",
     "OFL-NotoSansArabic.txt",
@@ -511,6 +514,14 @@ def verify_payload(report: Report, output: Path) -> Path:
             "The installed tree is missing bundled fonts: " + ", ".join(missing)
         )
     report.passed(f"all {len(BUNDLED_FONTS)} bundled font assets are installed")
+
+    profiles = internal / "assets" / "icc"
+    missing = [name for name in BUNDLED_PROFILES if not (profiles / name).is_file()]
+    if missing:
+        raise VerificationError(
+            "The installed tree is missing the print colour profile: " + ", ".join(missing)
+        )
+    report.passed("the print colour profile and its licence are installed")
 
     missing = [
         relative

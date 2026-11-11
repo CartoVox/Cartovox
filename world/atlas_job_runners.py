@@ -89,6 +89,7 @@ class PdfAtlasSpec:
     refresh: bool = False
     allow_older: bool = False
     expected_fingerprint: str = ""
+    colour: str = "srgb"
 
 
 def run_pdf_atlas(handle: JobHandle, spec: PdfAtlasSpec) -> None:
@@ -100,7 +101,7 @@ def run_pdf_atlas(handle: JobHandle, spec: PdfAtlasSpec) -> None:
     try:
         plan = atlas_plan(
             spec.world_dir, page=spec.page, labelled=spec.labelled,
-            edges=spec.edges, allow_older=spec.allow_older)
+            edges=spec.edges, colour=spec.colour, allow_older=spec.allow_older)
         if (spec.expected_fingerprint
                 and plan["source_fingerprint"] != spec.expected_fingerprint):
             raise AtlasSourceChanged(
@@ -153,7 +154,7 @@ def run_pdf_atlas(handle: JobHandle, spec: PdfAtlasSpec) -> None:
             0.75 if spec.refresh else 0, "Binding the reviewed atlas…")
         result = export_pdf_atlas(
             spec.world_dir, page=spec.page, labelled=spec.labelled, edges=spec.edges,
-            allow_older=spec.allow_older, stop=handle.cancel,
+            colour=spec.colour, allow_older=spec.allow_older, stop=handle.cancel,
             progress=lambda fraction, message: handle.progress(
                 (0.75 + 0.25 * fraction) if spec.refresh else fraction, message))
         handle.complete("Atlas PDF ready to download", outputs={

@@ -99,6 +99,9 @@ analysis = Analysis(
         (str(ROOT / "web" / "vendor"), "web/vendor"),
         (str(ROOT / "assets" / "low-memory"), "assets/low-memory"),
         (str(ROOT / "assets" / "foundry"), "assets/foundry"),
+        # The coated-paper CMYK profile Print (CMYK) atlases separate to and
+        # embed, with its zlib licence (world/pdf_cmyk.py).
+        (str(ROOT / "assets" / "icc"), "assets/icc"),
         (str(ROOT / ".github" / "release-notes" / "*.txt"), ".github/release-notes"),
         # The licence terms a tester accepts, and the third-party inventory
         # incorporated into them by reference.  `GET /api/legal` serves both,

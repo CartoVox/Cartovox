@@ -846,19 +846,21 @@ def get_pdf_atlas(world_id: str, world_dir: str, query: Query,
     measured 7.3 seconds. The plates themselves are the expensive part and they
     already exist by the time anyone can ask for this.
     """
-    from world.pdf_atlas import (DEFAULT_EDGES, DEFAULT_PAGE, atlas_file_suffix,
-                                 export_pdf_atlas)
+    from world.pdf_atlas import (DEFAULT_COLOUR, DEFAULT_EDGES, DEFAULT_PAGE,
+                                 atlas_file_suffix, export_pdf_atlas)
     from world.atlas_freshness import AtlasNeedsReview, AtlasSourceChanged, file_hash
 
     page = _query_value(query, "page", DEFAULT_PAGE)
     labelled = _query_value(query, "labels", "named") != "unlabelled"
     edges = _query_value(query, "edges", DEFAULT_EDGES)
+    colour = _query_value(query, "colour", DEFAULT_COLOUR)
     try:
         if query_flag(query, 'saved', False):
-            from world.pdf_atlas import PAGE_SIZES_MM, EDGES
-            if page not in PAGE_SIZES_MM or edges not in EDGES:
-                raise ValueError('Choose a supported paper and page edge.')
-            path = os.path.join(world_dir, 'exports', f'atlas-{page}{atlas_file_suffix(labelled, edges)}.pdf')
+            from world.pdf_atlas import PAGE_SIZES_MM, COLOURS, EDGES
+            if page not in PAGE_SIZES_MM or edges not in EDGES or colour not in COLOURS:
+                raise ValueError('Choose a supported paper, page edge and colour.')
+            path = os.path.join(world_dir, 'exports',
+                                f'atlas-{page}{atlas_file_suffix(labelled, edges, colour)}.pdf')
             from world.manifest import read_json
             record = read_json(path + '.json', {}) or {}
             if (not record or record.get('pdf_hash') != file_hash(path)
@@ -866,7 +868,8 @@ def get_pdf_atlas(world_id: str, world_dir: str, query: Query,
                 return JsonResponse({'error': 'The requested edition is unavailable or was replaced. Read the export plan again.'}, 409)
             return FileResponse(path, download_name=os.path.basename(path), content_type='application/pdf')
         result = export_pdf_atlas(world_dir, page=page, labelled=labelled,
-                                  edges=edges, allow_older=query_flag(query, 'allow_older', False))
+                                  edges=edges, colour=colour,
+                                  allow_older=query_flag(query, 'allow_older', False))
     except (AtlasNeedsReview, AtlasSourceChanged) as exc:
         return JsonResponse({'error': str(exc), 'reason': 'atlas_needs_review'}, 409)
     except FileNotFoundError as exc:
@@ -875,14 +878,14 @@ def get_pdf_atlas(world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(
         result["path"],
-        download_name=f"{_stem(world_dir)}_atlas_{page}{atlas_file_suffix(labelled, edges)}.pdf",
+        download_name=f"{_stem(world_dir)}_atlas_{page}{atlas_file_suffix(labelled, edges, colour)}.pdf",
         content_type="application/pdf")
 
 
 def get_pdf_atlas_plan(_world_id: str, world_dir: str, query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
     """What binding would produce, so the size is known before the wait."""
-    from world.pdf_atlas import DEFAULT_EDGES, DEFAULT_PAGE, atlas_plan
+    from world.pdf_atlas import DEFAULT_COLOUR, DEFAULT_EDGES, DEFAULT_PAGE, atlas_plan
 
     try:
         return JsonResponse(atlas_plan(
@@ -890,6 +893,7 @@ def get_pdf_atlas_plan(_world_id: str, world_dir: str, query: Query,
             page=_query_value(query, "page", DEFAULT_PAGE),
             labelled=_query_value(query, "labels", "named") != "unlabelled",
             edges=_query_value(query, "edges", DEFAULT_EDGES),
+            colour=_query_value(query, "colour", DEFAULT_COLOUR),
             allow_older=query_flag(query, 'allow_older', False)))
     except (OSError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)

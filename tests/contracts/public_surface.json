@@ -301,6 +301,7 @@
     "id:atlas-generate-world": "input",
     "id:atlas-generate-world-format": "select",
     "id:atlas-open-full": "a",
+    "id:atlas-pdf-colour": "select",
     "id:atlas-pdf-edges": "select",
     "id:atlas-pdf-labels": "select",
     "id:atlas-pdf-older": "input",

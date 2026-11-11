@@ -58,6 +58,7 @@ def bundled_payload(internal: Path, *, linux_qt: bool = False) -> Path:
     from desktop.build.web_pack import build_pack
     build_pack(ROOT / "web", internal / "web.pack")
     shutil.copytree(ROOT / "web" / "vendor", internal / "web" / "vendor", dirs_exist_ok=True)
+    shutil.copytree(ROOT / "assets" / "icc", internal / "assets" / "icc", dirs_exist_ok=True)
     for name in ("EULA.md", "THIRD-PARTY-NOTICES.md"):
         shutil.copy2(ROOT / name, internal / name)
     if linux_qt:

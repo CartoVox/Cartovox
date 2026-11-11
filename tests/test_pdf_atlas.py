@@ -625,3 +625,116 @@ def test_the_cover_picks_the_world_plate_and_fits_any_name():
     lines = _wrap_words("word " * 400, "italic", 11.0, room, measure, 4)
     assert len(lines) == 4 and lines[-1].endswith("…")
     assert all(measure(line, "italic", 11.0) <= room for line in lines)
+
+
+# --- print colour (CMYK) ------------------------------------------------------
+
+def _colour_operators(reader):
+    from pypdf.generic import ContentStream
+    found = set()
+    for page in reader.pages:
+        contents = page.get_contents()
+        if contents is not None:
+            found |= {operator for _operands, operator in ContentStream(contents, reader).operations}
+    return found
+
+
+def _images(reader):
+    rows = []
+    for page in reader.pages:
+        for _name, reference in (page["/Resources"].get("/XObject") or {}).items():
+            image = reference.get_object()
+            if image.get("/Subtype") == "/Image":
+                rows.append(image)
+    return rows
+
+
+def test_a_print_colour_atlas_is_cmyk_with_its_output_intent(tmp_path):
+    """E-1: every image and every fill or stroke separated for coated paper,
+    and the profile it was separated for embedded as the output intent."""
+    from world import pdf_cmyk
+    assert pdf_cmyk.available()
+    world = _world(tmp_path)
+    out = tmp_path / "cmyk.pdf"
+    result = build_pdf_atlas(world, str(out), page="a4", colour="cmyk")
+    assert result["colour"] == "cmyk" and result["bytes"] == os.path.getsize(out)
+    reader = pypdf.PdfReader(str(out))
+    images = _images(reader)
+    assert images and {image["/ColorSpace"] for image in images} == {"/DeviceCMYK"}
+    for image in images:
+        pixels = int(image["/Width"]) * int(image["/Height"]) * 4
+        assert len(image.get_data()) == pixels and len(image._data) < pixels
+    operators = _colour_operators(reader)
+    assert not operators & {b"rg", b"RG", b"g", b"G"} and operators & {b"k", b"K"}
+    (intent,) = reader.trailer["/Root"]["/OutputIntents"]
+    intent = intent.get_object()
+    assert (intent["/S"], intent["/OutputConditionIdentifier"]) == ("/GTS_PDFX", "FOGRA39")
+    profile = intent["/DestOutputProfile"].get_object()
+    assert profile["/N"] == 4 and profile.get_data() == pdf_cmyk.profile_path().read_bytes()
+    colophon = " ".join(reader.pages[-1].extract_text().split())
+    assert "CMYK for offset printing on coated paper" in colophon
+    assert "not a certified PDF/X file" in colophon
+    # The screen edition is untouched sRGB.
+    screen = tmp_path / "screen.pdf"
+    build_pdf_atlas(world, str(screen), page="a4")
+    reader = pypdf.PdfReader(str(screen))
+    assert {image["/ColorSpace"] for image in _images(reader)} == {"/DeviceRGB"}
+    assert "/OutputIntents" not in reader.trailer["/Root"]
+
+
+def test_print_colour_is_its_own_file_and_a_copy_without_the_profile_refuses_it(tmp_path, monkeypatch):
+    from world import pdf_cmyk
+    from world.pdf_atlas import atlas_file_suffix
+    world = _world(tmp_path)
+    assert atlas_file_suffix(True, "bleed", "cmyk") == "-print-cmyk"
+    printed = export_pdf_atlas(world, page="a4", colour="cmyk")
+    assert os.path.basename(printed["path"]) == "atlas-a4-cmyk.pdf"
+    with pytest.raises(ValueError, match="screen colour"):
+        atlas_plan(world, colour="rgb")
+    plan = atlas_plan(world, colour="cmyk")
+    assert plan["cmyk_available"] and "FOGRA39" in " ".join(plan["limitations"])
+    monkeypatch.setattr(pdf_cmyk, "profile_path", lambda: tmp_path / "missing.icc")
+    pdf_cmyk._transform.cache_clear()
+    try:
+        assert not pdf_cmyk.available()
+        assert atlas_plan(world, colour="cmyk")["cmyk_available"] is False
+        with pytest.raises(FileNotFoundError, match="not installed"):
+            build_pdf_atlas(world, str(tmp_path / "refused.pdf"), page="a4", colour="cmyk")
+        assert not (tmp_path / "refused.pdf").exists()
+    finally:
+        pdf_cmyk._transform.cache_clear()
+
+
+def test_a_few_colour_image_keeps_its_indices_and_takes_a_cmyk_palette(tmp_path):
+    """Matplotlib writes an image of few colours as an indexed one over RGB."""
+    import matplotlib
+    matplotlib.use("Agg", force=False)
+    import matplotlib.pyplot as plt
+    from pypdf.generic import ArrayObject
+    from world.pdf_cmyk import convert_pdf
+    path = tmp_path / "indexed.pdf"
+    figure = plt.figure(figsize=(2, 1))
+    figure.figimage(np.array([[[200, 30, 40], [40, 120, 200]]] * 8, dtype=np.uint8))
+    figure.savefig(path)
+    plt.close(figure)
+    (before,) = _images(pypdf.PdfReader(str(path)))
+    assert isinstance(before["/ColorSpace"], ArrayObject) and before["/ColorSpace"][1] == "/DeviceRGB"
+    indices = before.get_data()
+    convert_pdf(str(path))
+    (after,) = _images(pypdf.PdfReader(str(path)))
+    space = after["/ColorSpace"]
+    assert (space[0], space[1]) == ("/Indexed", "/DeviceCMYK")
+    palette = space[3]
+    assert len(getattr(palette, "original_bytes", None) or bytes(palette)) == 4 * (int(space[2]) + 1)
+    assert after.get_data() == indices
+
+
+def test_the_print_colour_profile_ships_with_its_licence_in_every_build():
+    from pathlib import Path
+    from scripts.verify_installer import BUNDLED_PROFILES
+    root = Path(__file__).resolve().parents[1]
+    assert {path.name for path in (root / "assets" / "icc").iterdir()} == set(BUNDLED_PROFILES)
+    assert "zlib/libpng" in (root / "assets" / "icc" / "LICENSE-FOGRA39L.txt").read_text()
+    spec = (root / "desktop" / "build" / "cartovox.spec").read_text()
+    assert '(str(ROOT / "assets" / "icc"), "assets/icc")' in spec
+    assert "FOGRA39L_coated.icc" in (root / "THIRD-PARTY-NOTICES.md").read_text()

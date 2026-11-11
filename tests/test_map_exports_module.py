@@ -447,8 +447,8 @@ def test_pdf_setup_uses_the_plan_then_downloads_the_reviewed_options():
         calls}));
     """)
     assert result["requests"] == [
-        "/api/worlds/world-a/export/atlas_pdf/plan?page=a3&labels=unlabelled&edges=margins",
-        "/api/worlds/world-a/export/atlas_pdf?page=a3&labels=unlabelled&edges=margins",
+        "/api/worlds/world-a/export/atlas_pdf/plan?page=a3&labels=unlabelled&edges=margins&colour=srgb",
+        "/api/worlds/world-a/export/atlas_pdf?page=a3&labels=unlabelled&edges=margins&colour=srgb",
     ]
     assert result["planned"]["modal"] is False
     assert "Hanahara · A3" in result["planned"]["title"]
@@ -484,8 +484,8 @@ def test_quick_pdf_is_one_click_but_still_shows_plan_and_progress():
     assert result == {
         "value": True,
         "requests": [
-            "/api/worlds/world-a/export/atlas_pdf/plan?page=a4&labels=named&edges=margins",
-            "/api/worlds/world-a/export/atlas_pdf?page=a4&labels=named&edges=margins",
+            "/api/worlds/world-a/export/atlas_pdf/plan?page=a4&labels=named&edges=margins&colour=srgb",
+            "/api/worlds/world-a/export/atlas_pdf?page=a4&labels=named&edges=margins&colour=srgb",
         ],
         "download": "world-a_atlas_a4.pdf",
         "modal": False,
@@ -513,8 +513,8 @@ def test_a_print_shop_binding_asks_for_bleed_and_names_its_file():
         progress:calls.find(call=>call[0]==='announce'&&call[1]==='progress')}));
     """)
     assert result["requests"] == [
-        "/api/worlds/world-a/export/atlas_pdf/plan?page=a4&labels=named&edges=bleed",
-        "/api/worlds/world-a/export/atlas_pdf?page=a4&labels=named&edges=bleed",
+        "/api/worlds/world-a/export/atlas_pdf/plan?page=a4&labels=named&edges=bleed&colour=srgb",
+        "/api/worlds/world-a/export/atlas_pdf?page=a4&labels=named&edges=bleed&colour=srgb",
     ]
     assert "210 × 297 mm trim, 3 mm bleed and crop marks" in result["title"]
     assert result["download"] == "world-a_atlas_a4-print.pdf"
