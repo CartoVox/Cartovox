@@ -208,6 +208,46 @@ export function countryWay(end,bearing,field,onSheet,step){
  return out;
 }
 
+/** The sheet round a town planned whole on open ground: its fabric's box with a margin
+    of countryside (cartovox-city.js assembleCity lays the same). [x, y, w, h]. */
+export function townSheet(fabric){
+ const pad=Math.max(200,.15*Math.max(fabric[2]-fabric[0],fabric[3]-fabric[1]));
+ return [Math.floor(fabric[0]-pad),Math.floor(fabric[1]-pad),Math.ceil(fabric[2]-fabric[0]+2*pad),Math.ceil(fabric[3]-fabric[1]+2*pad)];
+}
+
+/* The roads out of a town planned on open ground. With no world to say where its roads
+   go, the planner lays none, and a village stood in its fields with no way to it. Two
+   roads leave a village, three a town and four a larger one, on bearings fixed by the
+   seed: each from the street end that stands furthest out that way, on over the fields
+   to the sheet's edge (countryWay), never over the site's water. */
+function blankRoads(town,streets,core,recipe){
+ const sheet=townSheet(core),[sx,sy,sw,sh]=sheet,step=8;
+ const bodies=(town.site?.bodies||[]).map(b=>b.ring).filter(r=>r&&r.length>=3);
+ const field={extent:sheet,heightAt:()=>0,isWet:p=>bodies.some(ring=>pointInRing(p,ring))};
+ const onSheet=p=>p[0]>sx+step&&p[1]>sy+step&&p[0]<sx+sw-step&&p[1]<sy+sh-step;
+ const population=recipe.settlement.population;
+ const count=population<600?2:population<5000?3:4;
+ const phase=rngHash((recipe.seed>>>0)^0x5bd1e995)%360*Math.PI/180;
+ const ends=streets.filter(s=>s.role!=='bridge'&&s.role!=='quay').flatMap(s=>[s.points[0],s.points.at(-1)]);
+ const [cx,cy]=[(core[0]+core[2])/2,(core[1]+core[3])/2],out=[];
+ for(let k=0;k<count;k++){
+  const bearing=phase+k*2*Math.PI/count,u=[Det.cos(bearing),Det.sin(bearing)];
+  // The street end furthest out along the bearing, within 30 degrees of it.
+  let best=null,far=-Infinity;
+  for(const p of ends){
+   const dx=p[0]-cx,dy=p[1]-cy,r=Det.hypot(dx,dy);
+   if(r<1||(dx*u[0]+dy*u[1])/r<.866)continue;
+   const along=dx*u[0]+dy*u[1];
+   if(along>far){far=along;best=p;}
+  }
+  if(!best||field.isWet(best))continue;
+  const way=countryWay(best,bearing,field,onSheet,step);
+  if(way.length<2||pathLength([best,...way])<40)continue;
+  out.push({points:[best,...way],cls:'main',role:'approach',width:5,flags:STREET_FLAGS.approachSpur});
+ }
+ return out;
+}
+
 /* How far a quay's middle stands back from a stream: half its width and its kerb. */
 const QUAY_SET_BACK_M=5;
 
@@ -462,7 +502,10 @@ export function fillDistrict(spec){
  if(options.field)streets=extendApproaches(streets,options.field,town.builtRadius);
  keepLocked({streets,buildings:town.buildings},spec.locked);
  const fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...streets.map(s=>s.points)];
- const bbox=boxOf(fabric);
+ // The town itself, before any road out over the fields: the sheet is laid round it.
+ const core=boxOf(fabric);
+ if(!options.field&&!streets.some(s=>s.role==='approach'))streets.push(...blankRoads(town,streets,core,recipe));
+ const bbox=boxOf([...fabric,...streets.map(s=>s.points)]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
  const chunk=chunkFrom(spec.district,origin,{streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings},
   {kind:b=>b.church?'church':b.ward==='market'?'stall':'house',storeys:b=>b.church?1:STOREYS[b.ward]||1});
@@ -480,7 +523,7 @@ export function fillDistrict(spec){
  const footprint=outline[0]||[];
  const density=recipe.settlement.urbanDensity||(village?4:8);
  return {
-  chunk,water,bridges,footprint,outline,bbox,
+  chunk,water,bridges,footprint,outline,bbox,core,
   people:Math.min(recipe.settlement.population,Math.round(town.buildings.length*density)),
   report:{archetype:town.archetype,detail_band:town.band,plan_radius_m:town.radius,built_radius_m:Math.round(town.builtRadius),
    calibration:town.calibration,notes:town.notes||[],gardened_blocks:town.gardened||0},

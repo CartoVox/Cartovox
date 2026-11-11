@@ -117,3 +117,24 @@ out({count:roads.length,ends:roads.map(r=>Math.round(edge(r.points.at(-1)))),wet
     assert all(e <= 30 for e in result['ends'])
     assert result['wet'] == 0
     assert result['tracks'] == result['count']
+
+
+def test_a_town_on_open_ground_has_roads_out_to_the_edge_of_its_sheet():
+    """With no world to say where its roads go, a town planned whole on blank ground still
+    has country roads out over its fields to the sheet's edge, none over its water, and
+    its sheet is laid round the town, not round the roads (Delta V16)."""
+    result = run("""
+const rows=[];
+for(const [population,surface,seed] of [[4000,'coast',11],[800,null,5],[300,'river',7]]){
+ const recipe=recipeFor(population,{seed,...(surface?{waterSystem:{version:1,basis:'authored',surface,bearingDeg:30}}:{})});
+ const made=await city.generateCity({version:1,recipe});
+ const [x,y,w,h]=made.header.frame.extent,c=doc.decodeChunk([...made.chunks.values()][0]);
+ const approach=c.enums['streets.role'].indexOf('approach'),edges=[];
+ for(let i=0;i<c.streets.count;i++)if(c.streets.role[i]===approach){const r=doc.ringOf(c,'streets',i),p=r.at(-1);edges.push(Math.round(Math.min(p[0]-x,p[1]-y,x+w-p[0],y+h-p[1])));}
+ rows.push({population,roads:edges.length,edges});
+}
+out(rows);
+""")
+    for row in result:
+        assert row['roads'] >= 1, row
+        assert all(e <= 30 for e in row['edges']), row

@@ -65,8 +65,9 @@ export async function generateCity(input,{onProgress=()=>{},runner=inlineRunner}
 export function assembleCity(plan,fills){
  if(plan.layout)return assembleDistricts(plan,fills);
  const {input,intent}=plan,recipe=input.recipe,population=recipe.settlement.population;
- const fabric=union(fills.map(f=>f.bbox));
- // The sheet: the built fabric with a margin of countryside round it.
+ // The sheet: the built fabric with a margin of countryside round it (the town itself,
+ // not the roads that run out over the fields to the sheet's edge).
+ const fabric=union(fills.map(f=>f.core||f.bbox));
  const pad=Math.max(200,.15*Math.max(fabric[2]-fabric[0],fabric[3]-fabric[1]));
  let extent=[Math.floor(fabric[0]-pad),Math.floor(fabric[1]-pad),Math.ceil(fabric[2]-fabric[0]+2*pad),Math.ceil(fabric[3]-fabric[1]+2*pad)];
  const ground=plan.terrain||input.terrain;
