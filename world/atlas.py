@@ -25,6 +25,7 @@ from PIL import Image, ImageDraw
 from .biomes import BIOME_NAMES
 from .brushes import BrushLibrary
 from .plates import WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME
+from .settlement_site import site_cell
 from .sheet_files import save_sheet
 
 _LIB_CACHE = {}
@@ -1741,6 +1742,15 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             return projected_xy(row, col)
         return ((window.col(col) - c0 + 0.5) * ppc, (row - r0 + 0.5) * ppc)
 
+    def site_xy(place):
+        """A place where it stands in its cell (world/settlement_site.py),
+        counted on past the date line with its cell."""
+        row, col = site_cell(place)
+        if projected_xy is not None:
+            return projected_xy(row, col)
+        return ((window.col(place["col"]) + col - place["col"] - c0 + 0.5) * ppc,
+                (row - r0 + 0.5) * ppc)
+
     def inside(row, col):
         return window.contains(row, col)
 
@@ -2105,7 +2115,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             key = "capital " + str(name)
             set_label("capital", key,
                       lambda c=c, name=name, key=key: lp.point(
-                          xy(c["row"], c["col"]), name, F_CITY,
+                          site_xy(c), name, F_CITY,
                           fill=(32, 24, 16), halo=(250, 245, 230),
                           radius=rad, halo_w=2, leader=(70, 56, 40, 200), key=key))
         for i, c in enumerate(civ.secondary, 1):
@@ -2117,7 +2127,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             key = "city " + str(name)
             set_label("city", key,
                       lambda c=c, name=name, key=key: lp.point(
-                          xy(c["row"], c["col"]), name, F_TOWN,
+                          site_xy(c), name, F_TOWN,
                           fill=INK_LAND, halo=(250, 245, 230),
                           radius=rad * 0.75, halo_w=2, leader=(92, 76, 58, 170),
                           key=key))
@@ -2142,7 +2152,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 key = "village " + str(name)
                 set_label("village", key,
                           lambda c=c, name=name, key=key: lp.point(
-                              xy(c["row"], c["col"]), name, F_VILLAGE,
+                              site_xy(c), name, F_VILLAGE,
                               fill=(70, 58, 44), halo=(250, 245, 230),
                               radius=rad * 0.6, halo_w=2, leader=(110, 92, 70, 150),
                               key=key))

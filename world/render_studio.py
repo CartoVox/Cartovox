@@ -56,6 +56,7 @@ from PIL import Image, ImageDraw
 
 from .paths import data_root
 from .sea_basins import land_heights, land_signed_elevation
+from .settlement_site import site_cell
 from . import cartography, map_illustration, map_objects, map_scene, map_lettering, map_lighting
 from . import map_painting, map_reference, oblique, scene_height
 from .windows_safe import replace_file
@@ -1953,9 +1954,11 @@ def _label_records(source: Source, town_limit: Optional[int] = None
             name = cities.get(feature_id) or entry.get("name")
             if not name:
                 continue
+            # Where the place stands in its cell: on its river's bank or its shore.
+            row, column = site_cell(entry)
             records.append({
-                "id": feature_id, "name": str(name), "row": float(entry["row"]),
-                "column": float(entry["col"]), "rank": rank,
+                "id": feature_id, "name": str(name), "row": row,
+                "column": column, "rank": rank,
                 "port": bool(entry.get("port")),
                 "suitability": float(entry.get("suitability") or 0),
             })

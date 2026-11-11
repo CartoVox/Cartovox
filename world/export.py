@@ -11,6 +11,7 @@ import zipfile
 from typing import Dict, Any, List
 import numpy as np
 
+from .settlement_site import site_cell, site_lonlat
 from .sphere import Grid
 
 
@@ -91,9 +92,8 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
         if found is not None:
             capitals.append((found[0], found[1], f"C{owner}", found[0]))
     for cid, c, realm_key, fallback in capitals:
-        r, col = c["row"], c["col"]
-        lat = float(grid.lat_deg[r])
-        lon = float(grid.lon_deg[col])
+        # Where it stands in its cell: on its river's bank or its shore.
+        lon, lat = site_lonlat(*site_cell(c), grid.w, grid.h)
         city_name = named_cities.get(cid, fallback) if isinstance(named_cities, dict) else fallback
         realm_name = (named_realms.get(realm_key, f"Realm {realm_key[1:]}") if isinstance(named_realms, dict)
                       else f"Realm {realm_key[1:]}")
@@ -122,8 +122,8 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
             "type": "Feature",
             "geometry": {
                 "type": "Point",
-                "coordinates": [round(float(grid.lon_deg[c["col"]]), 4),
-                                round(float(grid.lat_deg[c["row"]]), 4)]
+                "coordinates": [round(value, 4) for value in
+                                site_lonlat(*site_cell(c), grid.w, grid.h)]
             },
             "properties": {
                 "id": f"s{i}",
@@ -726,16 +726,14 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
 
     for i, c in enumerate(cradles, 1):
         cid = f"C{i}"
-        cx = c["col"] * sx
-        cy = c["row"] * sy
+        cy, cx = (value * scale for value, scale in zip(site_cell(c), (sy, sx)))
         city_name = named_cities.get(cid, f"City {i}") if isinstance(named_cities, dict) else f"City {i}"
         svg.append(f'    <circle cx="{cx:.1f}" cy="{cy:.1f}" r="6" class="city-dot"/>')
         svg.append(f'    <text x="{cx + 10:.1f}" y="{cy + 4:.1f}" class="city-label">{_svg_escape(city_name)}</text>')
     # No capitals (realms left to the author): draw the regional centres, as
     # the GeoJSON lists them, so the sheet is not a map without a town.
     for i, c in enumerate(_uncapitalled_centres(civ), 1):
-        cx = c["col"] * sx
-        cy = c["row"] * sy
+        cy, cx = (value * scale for value, scale in zip(site_cell(c), (sy, sx)))
         city_name = _centre_name(named_cities, i)
         svg.append(f'    <circle cx="{cx:.1f}" cy="{cy:.1f}" r="4" class="city-dot"/>')
         svg.append(f'    <text x="{cx + 8:.1f}" y="{cy + 4:.1f}" class="city-label">{_svg_escape(city_name)}</text>')

@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .settlement_site import site_lonlat
 from .sphere import jump_flood_distance, smoothstep
 from .biomes import BIOME_INDEX, BIOME_NAMES, POLAR_CLASSES, POLAR_WARMEST_C
 
@@ -1279,8 +1280,13 @@ class Civilization:
         g = self.g
         h, w = g.h, g.w
         j, i = divmod(idx, w)
-        lat = float(g.lat2d_deg[j, i])
-        lon = float(g.lon2d_deg[j, i])
+        # Where the place stands in its cell: on its river's bank or its shore
+        # as the map draws them (world/settlement_site.py), not the cell's centre.
+        if getattr(self, "_sites", None) is None:
+            from .settlement_site import for_world
+            self._sites = for_world(g, self.hydro, self.elev, self.land)
+        site_row, site_col, site_on = self._sites.site(j, i)
+        lon, lat = site_lonlat(site_row, site_col, w, h)
 
         arid = float(self.aridity[j, i])
         river = float(self.hydro.discharge_m3yr[j, i])
@@ -1305,6 +1311,9 @@ class Civilization:
             "col": int(i),
             "port": is_port,
             "harbour": harbour,
+            "site_row": site_row,
+            "site_col": site_col,
+            **({"site_on": site_on} if site_on else {}),
             "lat": lat,
             "lon": lon,
             "primary": bool(primary),

@@ -1437,10 +1437,12 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
         if stamped:
             rows += [(c, 1) for c in getattr(civ, "towns", [])]
         for rec, tier in rows:
-            ry, rx = rec["row"], rec["col"]
-            if not window.contains(ry, rx):
+            if not window.contains(rec["row"], rec["col"]):
                 continue
-            X = (window.col(rx) - c0 + 0.5) * px_per_cell
+            # On its river's bank or its shore inside the cell (world/settlement_site.py).
+            from .settlement_site import site_cell
+            ry, rx = site_cell(rec)
+            X = (window.col(rec["col"]) + rx - rec["col"] - c0 + 0.5) * px_per_cell
             Y = (ry - r0 + 0.5) * px_per_cell
             town_marks.append((X, Y, tier, rec))
             if stamped:

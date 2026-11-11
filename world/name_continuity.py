@@ -406,8 +406,10 @@ def _settlement_points(grid: Any, civ: Any) -> Dict[str, List[float]]:
     for prefix, attribute in SETTLEMENT_LISTS:
         for index, site in enumerate(getattr(civ, attribute, None) or [], 1):
             if isinstance(site, Mapping):
-                point = (_pair(site.get("lat"), site.get("lon"))
-                         or _cell(grid, site.get("row"), site.get("col")))
+                # By its cell, as the realm seats are: a place stands on its
+                # river's bank or shore inside it (world/settlement_site.py).
+                point = (_cell(grid, site.get("row"), site.get("col"))
+                         or _pair(site.get("lat"), site.get("lon")))
                 if point:
                     points[f"{prefix}{index}"] = point
     return points

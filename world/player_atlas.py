@@ -144,7 +144,8 @@ def player_inputs(inputs: Mapping[str, Any], campaign: Mapping[str, Any],
             if is_shown:
                 rows.append(record)
                 continue
-            rows.append({**record, "row": OFF_THE_MAP, "col": OFF_THE_MAP})
+            rows.append({**record, "row": OFF_THE_MAP, "col": OFF_THE_MAP,
+                         "site_row": OFF_THE_MAP, "site_col": OFF_THE_MAP})
             cities.pop(key, None)
             if name:
                 hidden_names.add(name)
