@@ -1986,6 +1986,507 @@ DEFINITIONS: Dict[str, str] = {
                              "rather than wide lowlands.",
     "hotspot_chain_length": "How many islands a mature hotspot chain holds, "
                             "like the Hawaiian islands.",
+    # --- plain words for tectonics, hydrology and other internals ---------
+    # These showed only their code note from config.py until Delta V16.
+    "solar_constant": "How much sunlight reaches the top of the air at 1 AU "
+                      "from a Sun-like star, in watts per square metre. It is "
+                      "multiplied by the star's brightness and weakened by "
+                      "distance, so raising it warms the whole planet.",
+    "star_mass_solar": "The star's mass, where 1 is our Sun. In the build it "
+                       "sets the star's share of the tides; the planet sheet "
+                       "also uses it to check that the year and brightness "
+                       "you chose fit a real star.",
+    "periapsis_phase_deg": "When in the year the planet passes closest to its "
+                           "star, in degrees around the orbit from northern "
+                           "midwinter: 0 puts it at northern midwinter, 180 "
+                           "at northern midsummer. It matters only on an "
+                           "eccentric orbit, where it makes one hemisphere's "
+                           "seasons harsher.",
+    "precession_period_years": "How many years the closest approach takes to "
+                               "walk once around the seasons as the spin axis "
+                               "slowly turns. 0 means no precession; it only "
+                               "matters together with the precession year "
+                               "below.",
+    "precession_year": "Which year of that precession cycle the world is "
+                       "built at. 0 keeps the closest approach where it is "
+                       "set; half a cycle later it falls in the opposite "
+                       "season.",
+    "terrain_image_mode": "How an imported picture is read: greys as heights, "
+                          "a plain land and water mask, a colour map of "
+                          "classes, a transparent silhouette, a coloured "
+                          "relief map whose tints are heights, or a contour "
+                          "map's coastline. Auto detect chooses from the "
+                          "picture itself.",
+    "terrain_sea_level_fraction": "Where the water line falls on an imported "
+                                  "picture's tones, from 0 (darkest) to 1 "
+                                  "(brightest): tones below it become sea. "
+                                  "When the water line is read from the "
+                                  "picture, this is only a hint for that "
+                                  "reading.",
+    "terrain_land_max_m": "How high the highest summit of an imported map "
+                          "stands, in metres. The brightest land is placed at "
+                          "this height and the rest is spread below it along "
+                          "an Earth-like curve, so most land stays low.",
+    "terrain_ocean_depth_m": "How deep the deepest sea of an imported map "
+                             "goes, in metres; the darkest water is placed at "
+                             "this depth.",
+    "terrain_height_gamma": "Bends how an imported picture's tones become "
+                            "heights, on land and under the sea. Above 1 "
+                            "keeps more ground low and saves height for the "
+                            "brightest tones; below 1 lifts the middle tones "
+                            "into broad highlands. 1 keeps the Earth-like "
+                            "curve.",
+    "plate_boundary_warp": "How ragged the borders between plates are. At 0 "
+                           "each plate is a clean shape around its centre; "
+                           "higher values bend the borders, and the coasts "
+                           "and ranges along them, into wandering lines.",
+    "plate_junction_repair_passes": "How many clean-up rounds tidy the points "
+                                    "where plates meet. A grid can leave "
+                                    "four plates touching at one corner, "
+                                    "which real plates do not; each round "
+                                    "hands corner cells to a neighbour until "
+                                    "only three-way junctions remain.",
+    "primary_ridge_count": "How many main spreading systems, mid-ocean ridges "
+                           "fed by rising mantle, organise the plates' "
+                           "motion. Each sits on a long, mostly oceanic plate "
+                           "boundary, and nearby plates move away from it. "
+                           "Fewer gives broad, ordered drift; more a busier "
+                           "pattern.",
+    "plate_motion_coherence": "How strictly plates follow the spreading "
+                              "systems. At 1 every plate moves straight away "
+                              "from its nearest one, so the motion reads as "
+                              "one planet-wide pattern; at 0 each plate keeps "
+                              "its own random heading.",
+    "plate_motion_twist": "How much each plate also swings around its "
+                          "spreading system instead of moving straight away "
+                          "from it. 0 is pure spreading; higher adds "
+                          "rotation, which turns some head-on collisions into "
+                          "sliding boundaries.",
+    "ridge_anchor_separation_deg": "The smallest angle across the globe "
+                                   "between two main spreading systems, so "
+                                   "they stay planet-sized and do not "
+                                   "cluster; 42° is about 4,700 km on an "
+                                   "Earth-sized world. When there are too few "
+                                   "boundaries to keep that gap, it is "
+                                   "relaxed.",
+    "lone_craton_chance": "The chance that each continental core, after the "
+                          "first of its group, drifts far away (about 1,900 "
+                          "to 3,900 km on an Earth-sized world) instead of "
+                          "welding into the group. Higher gives more "
+                          "separate, smaller continents and large islands.",
+    "craton_warp": "How much fine noise, with features of roughly 700 km, "
+                   "crinkles the outline of continental crust. Higher gives "
+                   "ragged coasts rich in peninsulas; lower gives smooth, "
+                   "rounded continents.",
+    "craton_lobe_reach": "How far each continental core's arms walk out from "
+                         "its centre, in multiples of the core's radius. "
+                         "Higher stretches continents into long, branching "
+                         "shapes; lower keeps them compact.",
+    "craton_lobe_taper": "How large each arm of a continent is compared with "
+                         "its core. Near 1 the arms stay as wide as the core; "
+                         "lower thins them into narrow peninsulas.",
+    "craton_gulf_warp": "How strongly a second, broader distortion moves "
+                        "whole stretches of the continental outline, carving "
+                        "large gulfs and capes like Hudson Bay or the Bay of "
+                        "Biscay. Its effect grows on worlds whose continents "
+                        "are more lobed.",
+    "craton_gulf_scale": "The size of those gulfs and capes: lower makes "
+                         "fewer, broader bays; higher makes smaller, more "
+                         "frequent ones.",
+    "summit_soft_ceiling_m": "The height above which mountains are squeezed "
+                             "rather than cut off: past it, extra uplift adds "
+                             "only a little height, so stacked ranges, "
+                             "volcanoes and noise cannot build impossible "
+                             "peaks, yet summits stay distinct. It grows with "
+                             "the relief scale.",
+    "ridge_height_m": "How high mid-ocean ridges rise above the deep sea "
+                      "floor before the narrow rift valley along their crest "
+                      "is cut. The swell fades away from the ridge over the "
+                      "ridge reach.",
+    "arc_continent_reach_km": "How near continental crust must be to a "
+                              "colliding plate edge for the collision to "
+                              "count as one against a continent: a coastal "
+                              "range like the Andes instead of an island arc "
+                              "out at sea. It also bounds how far a coast "
+                              "counts as an active, steep margin.",
+    "arc_probe_km": "How far to each side of a colliding boundary CartoVox "
+                    "looks for continental crust when choosing between an "
+                    "island arc and a coastal range. Neighbouring cells "
+                    "always agree, so the look has to reach a few hundred "
+                    "kilometres.",
+    "rift_floor_m": "How far the floor of a stalled rift, where a continent "
+                    "began to split and stopped, drops below the ground "
+                    "around it. On land the rift becomes a chain of "
+                    "fault-bounded basins; negative is down.",
+    "rift_shoulder_m": "How high the land is pushed up along both sides of a "
+                       "stalled rift, like the raised edges of East Africa's "
+                       "rift valleys. A stretch of rift that foundered and "
+                       "flooded keeps little of it.",
+    "rift_segment_share": "How much of a stalled rift's length is sunken "
+                          "basin rather than the raised ground between "
+                          "basins. Lower breaks a rift into separate lakes "
+                          "like Tanganyika and Malawi; 1 makes one continuous "
+                          "trough.",
+    "rift_segment_scale": "How long each rift basin is: higher makes shorter "
+                          "basins (about 318 km at 44), lower longer ones.",
+    "rift_sill_floor": "How much of the rift's depth is left on the high "
+                       "ground between two basins. 0 closes the trough there "
+                       "completely; higher lets it carry on, shallower, so "
+                       "the basins join.",
+    "rift_sill_uplift_m": "How high the ground between two rift basins is "
+                          "raised, so neighbouring basins stay separate lakes "
+                          "instead of flooding into one channel.",
+    "land_break_m": "How much fine relief is added to land that is both "
+                    "narrow and low, so a thin ridge just above the sea "
+                    "breaks into a chain of islands and drowned valleys, like "
+                    "the Aleutians, instead of one unbroken blade. 0 turns "
+                    "it off; wide land is never touched.",
+    "land_break_scale": "The size of that added detail: higher gives finer, "
+                        "more closely spaced breaks.",
+    "land_break_reach_km": "How near the sea land must be, measured inland "
+                           "from the shore, to count as narrow and receive "
+                           "that detail. Land further inland is left alone.",
+    "land_break_relief_m": "How far above the waterline land can stand and "
+                           "still receive that detail; higher ground fades "
+                           "out of it.",
+    "land_break_polar_cap": "The most that detail is strengthened toward the "
+                            "poles, where the flat map stretches land east to "
+                            "west. 1 keeps it the same at every latitude.",
+    "rift_flood_share": "What share of a rift's length is a foundered stretch "
+                        "that drops deeper and floods into an arm of the sea "
+                        "or a long lake.",
+    "rift_flood_gain": "How much deeper a foundered stretch drops than the "
+                       "ordinary rift floor: at 1.9 it is nearly three times "
+                       "as deep.",
+    "interior_basin_km": "The typical radius of an interior basin, a broad "
+                         "sag inside a continent where lowlands, lakes or an "
+                         "inland sea collect. Each basin varies around it.",
+    "interior_basin_depth_m": "How far a typical interior basin sinks at its "
+                              "centre. Deep enough, and its floor falls below "
+                              "sea level and floods.",
+    "interior_basin_depth_spread": "How much basin depths vary around that "
+                                   "typical depth: higher makes most basins "
+                                   "shallow and a few very deep.",
+    "interior_basin_flood_chance": "The chance that each interior basin is "
+                                   "drawn deep and wide enough to drown as an "
+                                   "inland sea, like the Caspian or Hudson "
+                                   "Bay.",
+    "interior_basin_wobble": "How irregular a basin's edges are; 0 gives "
+                             "smooth oval dishes.",
+    "interior_basin_aspect_min": "The least a basin system is stretched along "
+                                 "its long axis. Each basin picks a stretch "
+                                 "between this and the most, so basins follow "
+                                 "old fault lines instead of making round "
+                                 "seas.",
+    "interior_basin_aspect_max": "The most a basin system is stretched along "
+                                 "its long axis; see the least stretch above.",
+    "interior_basin_lobes": "How many overlapping sub-basins make up each "
+                            "basin system, laid out along its long axis.",
+    "igneous_province_km": "The typical radius of a large igneous province, a "
+                           "plateau of stacked lava flows like the Deccan "
+                           "Traps, left where a mantle plume first reached "
+                           "the surface. Each one is drawn somewhat smaller "
+                           "or larger.",
+    "igneous_province_height_m": "The typical thickness of the stacked lava "
+                                 "in a large igneous province, before the "
+                                 "world's volcanism and later erosion scale "
+                                 "it.",
+    "hotspot_island_km": "The radius of one volcano in a hotspot chain like "
+                         "Hawaii; older volcanoes down the chain are wider "
+                         "and lower. Keep it well under the chain's spacing "
+                         "of about 225 km so it stays a string of islands.",
+    "hotspot_swell_m": "How high the broad rise under a hotspot chain stands: "
+                       "the swell of sea floor its volcanoes sit on.",
+    "coastal_transition_km": "How far inland a quiet, passive coast rises "
+                             "gradually from the sea. Within this band the "
+                             "land is held to a gentle climb up from a "
+                             "coastal plain, so the shore does not step "
+                             "straight from sea to highland.",
+    "active_margin_transition_km": "The same band on an active coast beside a "
+                                   "colliding plate edge, like the Andes: "
+                                   "narrower, so the land climbs more steeply "
+                                   "from the sea.",
+    "active_margin_rise_m_per_km": "How fast the land may climb inland on an "
+                                   "active coast, in metres per kilometre.",
+    "nearshore_depth_m_per_km": "How quickly the sea floor deepens moving "
+                                "away from a quiet coast, in metres per "
+                                "kilometre, across the near-shore band.",
+    "continental_relief_m": "How rough the land is: the height of the random "
+                            "hills and hollows laid over continents beneath "
+                            "mountains and basins, rougher near active plate "
+                            "edges.",
+    "oceanic_relief_m": "The same random roughness on the sea floor.",
+    "seam_window_km": "How wide a stretch of open ocean CartoVox looks for "
+                      "when choosing where to cut the flat map's left and "
+                      "right edges, so no continent is split in two. A wider "
+                      "window seeks the broadest sea; a narrower one can fit "
+                      "the cut through a strait.",
+    "ice_albedo_cooling_c": "How much colder ice-covered ground and sea are "
+                            "in the yearly mean, because ice reflects "
+                            "sunlight back to space. It scales with how much "
+                            "of each place is ice; 0 turns the feedback off.",
+    "ice_sheet_hold_c": "How much warmer a summer the ice sheets of an ice "
+                        "age can survive, in degrees: built ice stands high "
+                        "and stays white, so it keeps its own summers cold. 0 "
+                        "keeps ice only where bare ground's summers stay "
+                        "near freezing; higher keeps bigger sheets.",
+    "ocean_thermal_damping": "How much of the sun's seasonal swing in "
+                             "temperature the sea keeps. Water stores heat, "
+                             "so a low value gives mild, even seasons over "
+                             "the ocean. A year longer than the default lets "
+                             "more of the swing through.",
+    "land_thermal_damping": "How much of the seasonal swing land keeps, "
+                            "before distance from the sea raises it further. "
+                            "Higher gives hotter summers and colder winters "
+                            "inland.",
+    "heat_transport_passes": "How strongly air and sea carry heat from the "
+                             "equator toward the poles. More passes even out "
+                             "temperatures between latitudes, warming the "
+                             "poles and cooling the tropics; 0 leaves each "
+                             "latitude at what its own sunlight gives.",
+    "max_seasonal_swing_c": "A safety rail on how far any season can stray "
+                            "from the yearly mean temperature, in degrees. It "
+                            "only binds on extreme planets, such as a steep "
+                            "tilt, where a sunless season would otherwise "
+                            "read hundreds of degrees below zero.",
+    "ferrel_edge_deg": "The latitude of the subpolar low, the poleward edge "
+                       "of the mid-latitude westerlies where travelling "
+                       "storms gather (about 60° north and 65° south on "
+                       "Earth). Moving it shifts the stormy belt and the "
+                       "polar easterlies beyond it.",
+    "itcz_land_boost": "How much further the tropical rain belt follows the "
+                       "sun over land than over sea in summer, beyond the "
+                       "pull of the land's own heat lows. Higher carries "
+                       "monsoon rain deeper into continents.",
+    "pressure_smoothing_km": "The size below which temperature contrasts do "
+                             "not shape the air pressure map: land and sea "
+                             "differences are blurred to this scale before "
+                             "they make highs and lows. Larger gives broad, "
+                             "smooth pressure systems.",
+    "divergence_smoothing_km": "The scale over which rising and sinking air "
+                               "is averaged before it decides where rain is "
+                               "helped or held back. Smaller keeps finer "
+                               "detail but lets numerical ripple band the "
+                               "rainfall.",
+    "rainout_base": "The baseline rate at which air rains out its moisture "
+                    "even without being lifted. It is kept small, because "
+                    "rain needs air to rise over mountains or in storms; "
+                    "higher drops more rain close to where moist air comes "
+                    "ashore.",
+    "subsidence_suppression": "How strongly sinking air stops rain, which is "
+                              "what makes the subtropical deserts. Near 1 it "
+                              "all but shuts off rain where air sinks "
+                              "hardest; lower lets moist air rain under the "
+                              "subtropical highs anyway.",
+    "eddy_mixing": "How much moisture travelling storms spread around, on top "
+                   "of what the steady winds carry. Higher evens out "
+                   "rainfall and carries moisture further inland; lower "
+                   "leaves sharper contrasts between wet and dry.",
+    "current_sst_gain": "The most, in degrees, that ocean currents can warm "
+                        "or cool the sea surface compared with the average at "
+                        "its latitude, as warm currents like the Gulf Stream "
+                        "and cold ones off western coasts do.",
+    "hydro_depression_epsilon_m": "The least depth a hollow in the ground "
+                                  "must have to count as a closed basin that "
+                                  "could hold a lake, rather than as flat "
+                                  "ground water runs across.",
+    "hydro_micro_depression_area_km2": "Hollows smaller than this area, and "
+                                       "shallower than the depth below, are "
+                                       "treated as quirks of the grid and "
+                                       "filled, so rivers run through them "
+                                       "instead of stopping in tiny ponds.",
+    "hydro_micro_depression_depth_m": "The depth that goes with that area: "
+                                      "hollows shallower than this and "
+                                      "smaller than that area are filled; "
+                                      "deeper ones are kept as possible "
+                                      "lakes.",
+    "hydro_breach_max_depth_m": "The deepest obstruction a river may cut "
+                                "through to drain a hollow too big to fill. "
+                                "Deeper rims are kept, and the hollow holds a "
+                                "lake or a closed basin.",
+    "hydro_breach_max_length_cells": "The longest channel, in grid cells, "
+                                     "that may be cut to drain a hollow. A "
+                                     "hollow that would need a longer cut "
+                                     "keeps its lake.",
+    "runoff_infiltration_scale": "How readily rain soaks into soil and rock "
+                                 "across the whole planet, multiplying each "
+                                 "ground's own permeability. Higher sends "
+                                 "more water underground and less straight "
+                                 "off the surface, for steadier rivers.",
+    "groundwater_baseflow_fraction": "The share of water draining through the "
+                                     "soil of permeable ground that "
+                                     "recharges the groundwater, which "
+                                     "returns it to rivers slowly as "
+                                     "baseflow. Tighter ground recharges "
+                                     "less, and the rest reaches the rivers "
+                                     "sooner.",
+    "groundwater_recession_per_year": "How fast aquifers drain into the "
+                                      "rivers, per year. Low keeps water "
+                                      "underground for longer, so rivers keep "
+                                      "flowing through the dry season; high "
+                                      "empties it quickly.",
+    "vegetation_interception_max": "The largest share of rainfall a full "
+                                   "forest canopy catches and returns to the "
+                                   "air before it reaches the ground. Thinner "
+                                   "vegetation catches proportionally less.",
+    "snowmelt_factor_mm_c_day": "How many millimetres of snow melt per day "
+                                "for each degree above the melting "
+                                "temperature. Higher melts snow earlier and "
+                                "brings the spring floods sooner.",
+    "snowmelt_base_temperature_c": "The temperature above which snow on the "
+                                   "ground starts to melt.",
+    "glacier_melt_mm_yr": "Background meltwater, in millimetres a year, that "
+                          "ground still holding ice from past glaciation "
+                          "feeds into rivers, scaled by how glaciated it is "
+                          "and how warm the season is.",
+    "river_min_mean_discharge_m3s": "The average flow, in cubic metres per "
+                                    "second, at which a channel is drawn as a "
+                                    "seasonal river. Lower draws more, "
+                                    "smaller rivers; higher keeps only big "
+                                    "ones.",
+    "river_min_peak_discharge_m3s": "The flood-season peak flow at which a "
+                                    "channel that is dry most of the year is "
+                                    "still drawn, as a flash or ephemeral "
+                                    "river like a wadi. Lower draws more "
+                                    "dry-land channels.",
+    "river_perennial_min_discharge_m3s": "The least low-season flow, in cubic "
+                                         "metres per second, a river needs "
+                                         "to count as perennial, flowing all "
+                                         "year.",
+    "river_perennial_min_fraction": "The least share of its average flow a "
+                                    "river's driest season must keep for the "
+                                    "river to count as perennial. With the "
+                                    "flow above, it separates year-round "
+                                    "rivers from seasonal ones.",
+    "landscape_erosional_age_myr": "How long, in millions of years, rivers "
+                                   "have had to work the land. Older "
+                                   "landscapes have more mature channels with "
+                                   "wider meanders on gentle ground; it "
+                                   "changes how rivers look, not where they "
+                                   "run.",
+    "sediment_supply_scale": "How much sediment the land sheds into rivers, "
+                             "as a multiplier. More gives braided and "
+                             "wandering channels and bigger deltas; less "
+                             "favours single, stable channels.",
+    "bank_cohesion_scale": "How firmly river banks hold together, from "
+                           "vegetation and tight ground, as a multiplier. "
+                           "Firmer banks resist wandering and favour narrow, "
+                           "many-branched channels on flat ground.",
+    "floodplain_development": "How wide the floodplains beside rivers are, as "
+                              "a multiplier on the width estimated from each "
+                              "river's size and how hemmed in its valley is.",
+    "channel_meander_scale": "How strongly river courses curve, as a "
+                             "multiplier on the curvature the simulation "
+                             "allows each stretch from its slope, flow and "
+                             "valley. Lower draws straighter courses; steep "
+                             "or hemmed-in stretches stay straight whatever "
+                             "it is.",
+    "channel_braiding_threshold": "How much sediment a river must carry per "
+                                  "cubic metre of flow before it splits into "
+                                  "braided threads. At 0.62 that is about 1 "
+                                  "kg per cubic metre, like the Brahmaputra; "
+                                  "each third of the range lower makes "
+                                  "braiding ten times easier.",
+    "lake_evaporation_scale": "How much water lakes lose to evaporation, as a "
+                              "multiplier. Higher shrinks lakes in warm, dry "
+                              "places and leaves more basins without an "
+                              "outlet.",
+    "lake_seepage_mm_yr": "How much water, in millimetres a year, leaks out "
+                          "of lakes through their beds into the ground.",
+    "lake_closed_salinity_aridity": "How dry a climate must be, from 0 to 1, "
+                                    "for a lake with no outlet to turn salt, "
+                                    "like the Dead Sea or the Great Salt "
+                                    "Lake. Lower makes more salt lakes.",
+    "delta_max_slope": "The steepest a river's last stretch to the sea may "
+                       "be, as a gradient, for the river to build a delta. "
+                       "Steeper rivers carry their load straight out to sea.",
+    "delta_max_depth_m": "How deep the sea at a river's mouth may be, as a "
+                         "negative height, for a delta to build there. A "
+                         "river that drops into deeper water builds none.",
+    "soil_profile_depth_m": "How deep a mature soil grows on ordinary, "
+                            "workable ground. Weathering, deposits and "
+                            "volcanic ash deepen it; erosion, ice scour and "
+                            "old shield interiors thin it.",
+    "glacial_max_cooling_c": "How much colder the coldest phase of the "
+                             "world's ice ages was than today, in degrees. "
+                             "That cold phase decides how far the old ice "
+                             "sheets spread and how much ground they carved.",
+    "glacial_sheet_reach_km": "How far past ice sheets spread out from where "
+                              "ice could first settle, on cold high latitudes "
+                              "and high mountains, scaled by the strength of "
+                              "the glacial history.",
+    "glacial_max_erosion_m": "The most ground past ice sheets scraped away on "
+                             "ordinary terrain, in metres; deep troughs and "
+                             "overdeepened basins can go about a third "
+                             "deeper.",
+    "glacial_max_deposition_m": "The most till and moraine retreating ice "
+                                "left behind, in metres, on gentle ground "
+                                "near its old margins.",
+    "glacial_lake_density": "How thickly a scoured, once-glaciated landscape "
+                            "is dotted with small lakes, tarns and kettle "
+                            "ponds, as in Finland or the Canadian Shield, as "
+                            "a multiplier.",
+    "glacial_fjord_depth_m": "How far below sea level the ice's outlet "
+                             "valleys were cut where they reached the coast, "
+                             "making fjords. 0 cuts none.",
+    "resource_mountain_bias": "How strongly metal deposits are favoured in "
+                              "mountain belts near colliding plate edges, as "
+                              "copper is in the Andes. 0 leaves them where "
+                              "the rock alone puts them.",
+    "resource_min_prospectivity": "How promising the ground must be, from 0 "
+                                  "to 1, before its best deposit type is "
+                                  "mapped as a mineral province. Higher maps "
+                                  "fewer, richer provinces.",
+    "koppen_offset_summer_mm": "Part of Köppen's rule for where deserts and "
+                               "steppes begin: the extra rain, in millimetres "
+                               "a year, that a place whose rain falls mostly "
+                               "in summer needs to escape the dry climates, "
+                               "on top of 20 times its mean temperature. "
+                               "Summer rain evaporates faster.",
+    "plate_max_dimension": "The longest edge, in pixels, any atlas plate may "
+                           "be drawn at, whatever width is asked for. With "
+                           "the memory guard on, this machine's free memory "
+                           "may lower it further.",
+    "atlas_memory_guard": "Sizes each atlas plate to fit the memory this "
+                          "machine has free, so a big atlas cannot run out of "
+                          "memory halfway. Off draws every plate at the size "
+                          "asked for.",
+    "atlas_memory_headroom": "The share of free memory one atlas plate may "
+                             "use when the memory guard is on. Lower is safer "
+                             "while other programs run; higher allows larger "
+                             "plates.",
+    "atlas_coast_weight_px": "How heavy the inked shoreline is on atlas "
+                             "plates; the offshore strokes beside it are "
+                             "spaced and sized from it too.",
+    "atlas_coast_hachures": "How many concentric strokes, fading outward, "
+                            "follow the coast offshore on atlas plates, the "
+                            "engraver's way of making water read as water. 0 "
+                            "draws none.",
+    "atlas_shelf_stroke": "Draws one firmer line on atlas plates where the "
+                          "continental shelf drops away into deep water.",
+    "atlas_depth_contours": "Draws engraved depth lines, at 2,200 and 4,400 "
+                            "m, across the open sea on atlas plates.",
+    "atlas_sea_rhumbs": "Draws a faint compass web of rhumb lines over the "
+                        "open sea, as on an old portolan chart, centred on "
+                        "the deepest water in the frame. Never on regional "
+                        "plates.",
+    "data_map_coast_detail": "Adds a fine crinkle, smaller than one "
+                             "simulation cell, to the coastline drawn on data "
+                             "maps such as biomes and climate, from 0 (off) "
+                             "to 1. It changes only the drawing.",
+    "atlas_coast_detail": "The same fine crinkle on the shoreline of atlas "
+                          "plates.",
+    "atlas_lake_shore_detail": "A fine irregularity, smaller than one cell, "
+                               "along lake shores on atlas plates.",
+    "atlas_ground_softness": "How softly the painted ground on atlas plates "
+                             "blends from one biome into the next, in grid "
+                             "cells of blur.",
+    "plate_region_km": "The height, in kilometres, of a regional atlas plate "
+                       "that CartoVox frames on its own. A plate framed on a "
+                       "whole realm stays at least six tenths of this tall.",
+    "brush_variants": "How many differently drawn versions of each painted "
+                      "stamp the illustrated atlas draws from, so repeated "
+                      "trees, hills and peaks do not look identical.",
 }
 
 

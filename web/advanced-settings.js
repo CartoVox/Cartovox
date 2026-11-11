@@ -1091,7 +1091,9 @@
         if (!help) return '';
         const open = state.settingsHelpOpen.has(field.name);
         // Shown in full only here, where the author asked for it; a
-        // definition that is the hover line again adds nothing.
+        // definition that is the hover line again adds nothing. It is said
+        // in the interface language where the catalogue has it (the
+        // authored definitions of world/setting_help.py), else in English.
         const full = help.definition || field.note || '';
         const definition = full && full !== help.hint ? full : '';
         const chips = help.affects.map(affect =>
@@ -1112,7 +1114,8 @@
               <span class="setting-help-toggle sr-only" data-i18n="What does this change?">What does this change?</span>
             </summary>
             <div class="setting-help-body">
-              ${definition ? `<p class="help-definition">${escapeHtml(definition)}</p>` : ''}
+              ${definition ? `<p class="help-definition" data-i18n="${
+                escapeHtml(definition)}">${escapeHtml(definition)}</p>` : ''}
               <p class="help-cost">${escapeHtml(help.cost.detail)}</p>
               ${chips
                 ? `<div class="help-line"><span class="help-label" data-i18n="Affects">Affects</span>${chips}</div>`
