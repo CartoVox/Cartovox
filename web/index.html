@@ -3072,6 +3072,12 @@
                 <span class="map-related-kicker" data-i18n="Related maps">Related maps</span>
                 <span id="active-map-related-list" class="map-related-list"></span>
               </nav>
+              <div id="map-compare-row" class="map-related map-compare-row" hidden>
+                <label class="map-compare-pick">
+                  <span class="map-related-kicker" data-i18n="Compare with">Compare with</span>
+                  <select id="map-compare-select" aria-label="Compare with another map" data-i18n-attrs="aria-label"></select>
+                </label>
+              </div>
               <div id="map-category-bar" class="map-category-bar" role="tablist"
                    aria-label="Map categories" data-i18n-attrs="aria-label"></div>
               <div class="layer-strip" aria-label="Map view selector" data-i18n-attrs="aria-label">
@@ -4814,6 +4820,9 @@
                  data-map-label="World map" data-i18n-attrs="aria-label">
               <div class="map-canvas-container" id="map-container">
                 <img id="active-map-img" src="" alt="Active world map">
+                <!-- Compare: a second view laid over the map, cut at the
+                     divider (map-compare.js). -->
+                <img id="map-compare-overlay" class="map-compare-overlay" alt="" hidden>
                 <canvas id="sculpt-live-canvas" class="sculpt-live-canvas hidden"
                         aria-hidden="true"></canvas>
                 <canvas id="sculpt-live-detail" class="sculpt-live-canvas hidden"
@@ -4854,6 +4863,16 @@
                 <svg id="map-point-overlay" class="map-point-overlay hidden"
                      viewBox="0 0 1000 500" preserveAspectRatio="none"
                      role="group" aria-label="Inspectable numbered map markers" data-i18n-attrs="aria-label"></svg>
+              </div>
+              <!-- Compare's divider: the compared view left of it, the map
+                   shown right of it (map-compare.js). -->
+              <div id="map-compare-chip" class="map-compare-chip" role="group" aria-label="Compare" data-i18n-attrs="aria-label" hidden>
+                <span id="map-compare-left" class="map-compare-name"></span>
+                <input id="map-compare-split" type="range" min="0" max="100" step="1" value="50"
+                       aria-label="Divider" data-i18n-attrs="aria-label">
+                <span id="map-compare-right" class="map-compare-name"></span>
+                <button type="button" id="map-compare-close" class="map-compare-close" data-panel-close
+                        aria-label="Close Compare" data-i18n-attrs="aria-label">×</button>
               </div>
               <div id="map-loading-state"
                    class="map-loading-state interaction-state is-loading hidden"
@@ -10538,6 +10557,7 @@
   <script src="codex-browser.js" defer></script>
   <script src="world-exploration.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="deposits-layer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="map-compare.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-symbols.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-names.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-political-layers.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

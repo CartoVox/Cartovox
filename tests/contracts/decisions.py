@@ -278,6 +278,9 @@ WORLD = {
         "#world-context-panel": "NESTED:world-task-rail",
         "#world-rebuild-settings": "NESTED",
         "#map-focus-status": "NESTED:map-viewport",
+        # Compare's divider chip shows only while the Maps list's Compare
+        # with picker holds a second map (map-compare.js).
+        "#map-compare-chip": "NESTED:map-compare-select",
         # --- the two workbenches -----------------------------------------------
         "#editor-toolbar": "MODE:sculpt",
         "#render-studio": "MODE:render",
