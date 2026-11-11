@@ -742,7 +742,7 @@ let renderStudioDomain;
         const bytes = Uint8Array.from(atob(data.data_url.split(',')[1]), c => c.charCodeAt(0));
         download(new Blob([bytes], {type: data.data_url.startsWith('data:application/zip') ? 'application/zip' : 'application/json'}), data.name);
         vttStatus(format === 'floors' ? 'One Universal VTT map for each floor downloaded in a ZIP, each with its own picture, walls, doors and lights. Import each floor as its own map.'
-          : format === 'atlas' ? 'Atlas collection downloaded. In Atlas VTT for Obsidian, open Asset Manager → Import collection, select this zip, review and import. To bring edits back, export the collection in Atlas and import it from Bring your map in this scene library.' : format === 'dd2vtt'
+          : format === 'atlas' ? 'Atlas collection downloaded. In Atlas VTT for Obsidian, open Asset Manager → Import collection, select this zip, review and import. To bring edits back, export the collection in Atlas and import it from Bring your map in under All scenes.' : format === 'dd2vtt'
           ? 'Universal VTT downloaded, with a picture of the scene. Foundry reads it with the Universal Battlemap Importer; Roll20, Fantasy Grounds and Arkenforge read it too.'
           : data.format === 'foundry_zip'
             ? 'Foundry module downloaded: the scene with its picture, walls, doors and lights, the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Unzip it into Foundry\'s Data/modules folder, enable it in your world, then import the scene from Module Settings.'
