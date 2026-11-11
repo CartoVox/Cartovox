@@ -195,10 +195,19 @@ def atomic_savez_compressed(path: str, **arrays: Any) -> None:
         except OSError:
             pass
         raise
+    if os.path.basename(path) == "world_data.npz":
+        # The build's checkpoints index this archive; they take the index
+        # from the arrays in hand rather than inflating the file again.
+        from .stage_checkpoint import remember_archive
+        try:
+            remember_archive(path, arrays)
+        except (MemoryError, ValueError, TypeError):
+            pass
 
 
-#: Members compressed at once beside the one being written (``write_deflated``).
-DEFLATE_WORKERS = 4
+#: Members compressed at once beside the one being written (``write_deflated``),
+#: at most; never more than the machine has cores.
+DEFLATE_WORKERS = 8
 
 
 class _Recorded:
@@ -282,11 +291,12 @@ def write_deflated(archive, members) -> None:
             for data in recorded.writes:
                 handle.write(data)
 
-    with ThreadPoolExecutor(max_workers=DEFLATE_WORKERS, thread_name_prefix="deflate") as pool:
+    workers = max(1, min(DEFLATE_WORKERS, os.cpu_count() or 1))
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="deflate") as pool:
         ahead: deque = deque()
         for open_member, fill in members:
             ahead.append((open_member, pool.submit(record, fill)))
-            if len(ahead) > 2 * DEFLATE_WORKERS:
+            if len(ahead) > 2 * workers:
                 write(*ahead.popleft())
         while ahead:
             write(*ahead.popleft())

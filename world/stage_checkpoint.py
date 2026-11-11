@@ -1156,6 +1156,33 @@ def _npz_index(path: str) -> Dict[Tuple[Tuple[int, ...], str, str], str]:
     return index
 
 
+def remember_archive(path: str, arrays: Mapping[str, Any]) -> None:
+    """Hold the index :func:`_npz_index` would read back from the archive
+    just written at ``path`` from ``arrays``, taken from the arrays instead.
+
+    Both checkpoints of a build index world_data.npz, and reading it back
+    inflated every member (a Full world's 650 MB) only to hash them again.
+    The index is the same: each member's shape, dtype and digest of its
+    bytes, in archive order. Held against the file's identity, so a file
+    replaced since is read back as before; an archive whose reading would
+    fail (an object member) is left to the reading.
+    """
+    try:
+        stat = os.stat(path)
+        identity = (os.path.abspath(path), stat.st_ino, stat.st_size, stat.st_mtime_ns)
+    except OSError:
+        return
+    members = [(name, np.asanyarray(value)) for name, value in arrays.items()]
+    if any(member.dtype.hasobject for _name, member in members):
+        return
+    large = [(name, member) for name, member in members if member.size >= LIGHT_ELEMENTS]
+    index: Dict[Tuple[Tuple[int, ...], str, str], str] = {}
+    for (name, member), digest in zip(large, _digests([member for _name, member in large])):
+        index[(member.shape, member.dtype.str, digest)] = name
+    if index:
+        _NPZ_INDEX[0] = (identity, index)
+
+
 def _read_npz_index(path: str) -> Dict[Tuple[Tuple[int, ...], str, str], str]:
     index: Dict[Tuple[Tuple[int, ...], str, str], str] = {}
     try:
@@ -1167,6 +1194,13 @@ def _read_npz_index(path: str) -> Dict[Tuple[Tuple[int, ...], str, str], str]:
     except (OSError, ValueError, zipfile.BadZipFile):
         return {}
     return index
+
+
+#: zlib's level for a checkpoint archive. A checkpoint is a cache this
+#: installation writes at the end of every build and reads back once; at 1
+#: a Full world's two (728 MB of members) compress in 5.2 s of one core
+#: instead of 8.4 s, and come to 240 MB instead of 236 MB (measured).
+COMPRESS_LEVEL = 1
 
 
 def _zip_members(meta: Mapping[str, Any], state: bytes, stored: Mapping[str, np.ndarray]) -> bytes:
@@ -1192,7 +1226,8 @@ def _zip_members(meta: Mapping[str, Any], state: bytes, stored: Mapping[str, np.
                    (lambda sink, data=data: sink.write(data)))
 
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED,
+                         compresslevel=COMPRESS_LEVEL) as archive:
         write_deflated(archive, members(archive))
     return buffer.getvalue()
 
@@ -1221,10 +1256,14 @@ def _compact(array: np.ndarray) -> np.ndarray:
     return array
 
 
-def save(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, step=None) -> Optional[str]:
-    """Write the checkpoint for the next rebuild, or say why there is none."""
+def save(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, step=None, *,
+         cleared: bool = False) -> Optional[str]:
+    """Write the checkpoint for the next rebuild, or say why there is none.
+
+    ``cleared``: the old checkpoint is already gone (:func:`save_both`)."""
     out_dir = ctx.out_dir
-    discard(out_dir, keep_terrain=True)
+    if not cleared:
+        discard(out_dir, keep_terrain=True)
     if _digests(held.buffers) != list(held.digests):
         return "a field of the simulated world changed after the simulation"
     components, decided, reason = _fixed_point(ctx, sim, held)
@@ -1808,15 +1847,23 @@ def _terrain_fixed_point(ctx: SimpleNamespace, sim: SimpleNamespace) -> Tuple[Op
     return after, ""
 
 
-def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture) -> Optional[str]:
-    """Write the saved ground for the next rebuild, or say why there is none."""
-    out_dir = ctx.out_dir
-    folder = cache_dir(out_dir)
+def _clear_terrain(folder: str) -> None:
     for name in (TERRAIN_SIGNATURE_NAME, TERRAIN_DATA_NAME):
         try:
             os.unlink(os.path.join(folder, name))
         except FileNotFoundError:
             pass
+
+
+def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, *,
+                 cleared: bool = False) -> Optional[str]:
+    """Write the saved ground for the next rebuild, or say why there is none.
+
+    ``cleared``: the old saved ground is already gone (:func:`save_both`)."""
+    out_dir = ctx.out_dir
+    folder = cache_dir(out_dir)
+    if not cleared:
+        _clear_terrain(folder)
     if _digests(held.buffers) != list(held.digests):
         return "a field of the ground changed after the ground was simulated"
     components, reason = _terrain_fixed_point(ctx, sim)
@@ -1865,6 +1912,63 @@ def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture) -> O
                           (TERRAIN_SIGNATURE_NAME, _sign(secret, data).encode("ascii"))):
         atomic_write_bytes(os.path.join(folder, name), payload)
     return None
+
+
+def save_both(ctx: SimpleNamespace, sim: SimpleNamespace, simulation: Optional[Capture],
+              terrain: Optional[Capture]) -> Tuple[Optional[str], Optional[str]]:
+    """:func:`save` and :func:`save_terrain` side by side; each result is
+    the reason it kept nothing, or None, and an error becomes its reason
+    (a cache must never cost a rebuild). Not asked for (None): None.
+
+    The two write different files from the same world, and most of each is
+    compressing and hashing, which let go of the interpreter. Everything
+    they would race on is done first, on this thread: the old files are
+    removed, the signing key made, the world archive indexed.
+    """
+    jobs = {}
+    if simulation is not None:
+        jobs["simulation"] = lambda: save(ctx, sim, simulation, cleared=True)
+    if terrain is not None:
+        jobs["terrain"] = lambda: save_terrain(ctx, sim, terrain, cleared=True)
+    if not jobs:
+        return None, None
+    out_dir = ctx.out_dir
+
+    def guarded(job):
+        try:
+            return job()
+        except Exception as exc:  # a cache must never cost a rebuild
+            return f"{type(exc).__name__}: {exc}"
+
+    if simulation is not None:
+        discard(out_dir, keep_terrain=True)
+    if terrain is not None:
+        _clear_terrain(cache_dir(out_dir))
+    from .generation_performance import current_limit
+    if len(jobs) < 2 or current_limit() <= 1:
+        done = {name: guarded(job) for name, job in jobs.items()}
+    else:
+        try:
+            _secret(create=True)
+            npz_path = os.path.join(out_dir, "world_data.npz")
+            if os.path.isfile(npz_path):
+                _npz_index(npz_path)
+        except Exception as exc:  # a cache must never cost a rebuild
+            reason = f"{type(exc).__name__}: {exc}"
+            return reason, reason
+        from concurrent.futures import ThreadPoolExecutor
+        from .generation_performance import worker_limit
+        limit = current_limit()
+
+        def scoped(job):
+            # The run's policy is this thread's; the workers keep it.
+            with worker_limit(limit):
+                return guarded(job)
+
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="checkpoint-save") as pool:
+            futures = {name: pool.submit(scoped, job) for name, job in jobs.items()}
+            done = {name: future.result() for name, future in futures.items()}
+    return done.get("simulation"), done.get("terrain")
 
 
 def _open_terrain(ctx: SimpleNamespace, *, allowed: Tuple[str, ...] = ()

@@ -644,7 +644,8 @@ def test_a_checkpoint_archive_is_the_one_zipfile_writes_member_by_member(monkeyp
     meta = {'schema_version': 1, 'buffers': [{'member': name} for name in stored]}
     state = pickle.dumps({'kept': list(range(5000))})
     expected = io.BytesIO()
-    with zipfile.ZipFile(expected, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+    with zipfile.ZipFile(expected, 'w', zipfile.ZIP_DEFLATED,
+                         compresslevel=checkpoint.COMPRESS_LEVEL) as archive:
         archive.writestr('meta.json', json.dumps(meta, default=str))
         archive.writestr('state.pickle', state)
         for member, array in stored.items():
@@ -652,3 +653,59 @@ def test_a_checkpoint_archive_is_the_one_zipfile_writes_member_by_member(monkeyp
             np.save(payload, array, allow_pickle=False)
             archive.writestr(member, payload.getvalue())
     assert checkpoint._zip_members(meta, state, stored) == expected.getvalue()
+
+
+def test_the_world_archive_is_indexed_from_the_arrays_it_was_written_from(tmp_path, monkeypatch):
+    # The checkpoints take the index of world_data.npz from the arrays in
+    # hand; it must be the one reading the archive back gives.
+    from world.manifest import atomic_savez_compressed
+    monkeypatch.setattr(checkpoint, '_NPZ_INDEX', [None])
+    rng = np.random.default_rng(3)
+    arrays = {
+        'elevation': rng.normal(size=(60, 120)).astype(np.float32),
+        'land': rng.random((60, 120)) > 0.5,
+        'plate_id': np.asfortranarray(rng.integers(0, 9, (60, 120)).astype(np.int16)),
+        'copy': rng.normal(size=(60, 120)).astype(np.float32),
+        'tiny': np.arange(5, dtype=np.int16),
+        'swapped': rng.normal(size=(40, 40)).astype('>f8'),
+    }
+    arrays['again'] = arrays['copy'].copy()
+    path = str(tmp_path / 'world_data.npz')
+    atomic_savez_compressed(path, **arrays)
+    remembered = checkpoint._npz_index(path)
+    assert remembered == checkpoint._read_npz_index(path)
+    assert remembered and 'tiny' not in remembered.values()
+    # A file replaced since is read back, not taken from memory.
+    other = {'elevation': rng.normal(size=(60, 120)).astype(np.float32)}
+    np.savez_compressed(path, **other)
+    assert checkpoint._npz_index(path) == checkpoint._read_npz_index(path)
+
+
+def test_both_checkpoints_are_written_side_by_side_and_errors_become_reasons(tmp_path, monkeypatch):
+    import threading
+    ctx = SimpleNamespace(out_dir=str(tmp_path))
+    seen = {}
+    meeting = [threading.Barrier(2, timeout=10)]
+
+    def save(_ctx, _sim, held, step=None, *, cleared=False):
+        seen['simulation'] = (held, cleared)
+        meeting[0].wait()
+        return None
+
+    def save_terrain(_ctx, _sim, held, *, cleared=False):
+        seen['terrain'] = (held, cleared)
+        meeting[0].wait()
+        raise OSError('disk full')
+
+    monkeypatch.setattr(checkpoint, 'save', save)
+    monkeypatch.setattr(checkpoint, 'save_terrain', save_terrain)
+    monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path / 'data'))
+    # Each waits for the other, so this returns only if they ran together.
+    assert checkpoint.save_both(ctx, None, 'sim', 'ground') == (None, 'OSError: disk full')
+    assert seen == {'simulation': ('sim', True), 'terrain': ('ground', True)}
+    assert checkpoint.save_both(ctx, None, None, None) == (None, None)
+    from world.generation_performance import worker_limit
+    meeting[0] = threading.Barrier(1)
+    with worker_limit(1):
+        # Low memory writes one, then the other, on this thread.
+        assert checkpoint.save_both(ctx, None, 'sim', 'ground') == (None, 'OSError: disk full')

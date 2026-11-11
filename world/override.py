@@ -3408,22 +3408,16 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     except Exception as e:
         print(f"Warning: snapshot failed: {e}")
 
+    terrain_kept = getattr(sim, "terrain_kept", None)
+    # The two checkpoints are written side by side (world/stage_checkpoint.py).
+    why_not, ground_not = stage_checkpoint.save_both(ctx, sim, simulation_kept, terrain_kept)
     if simulation_kept is not None:
-        try:
-            why_not = stage_checkpoint.save(ctx, sim, simulation_kept)
-        except Exception as exc:  # a cache must never cost a rebuild
-            why_not = f"{type(exc).__name__}: {exc}"
         step("  kept the simulated world: a rebuild that changes only story pins, "
              "names or lore will start at the names" if not why_not else
              f"  the next rebuild will simulate the whole world: {why_not}")
     else:
         why_not = "" if resumed else "no simulation was kept"
-    terrain_kept = getattr(sim, "terrain_kept", None)
     if terrain_kept is not None:
-        try:
-            ground_not = stage_checkpoint.save_terrain(ctx, sim, terrain_kept)
-        except Exception as exc:  # a cache must never cost a rebuild
-            ground_not = f"{type(exc).__name__}: {exc}"
         step("  kept the ground: a rebuild that changes only the peoples, realms or "
              "settlements will start at the peoples" if not ground_not else
              f"  a rebuild that changes the peoples will simulate the ground again: {ground_not}")
