@@ -2517,6 +2517,35 @@ This note grows as the work lands.
   off (it now reads "Click the map to add a measurement point", in your
   language), and the campaign clock's Calendar picker stays inside its
   panel.
+- The desktop app's window appears the moment you open CartoVox, with a
+  small "opening" screen while it starts, instead of a second or more of
+  nothing; the Library then appears about a fifth sooner than in Delta V15.
+  If CartoVox cannot start, the problem and its Try again, Copy details and
+  Ask on Discord buttons show in that same window, and Try again starts it
+  again there.
+- On a Mac, CartoVox has a full menu bar in your interface language. File
+  has New World (⌘N), Open World (⌘O), Open Recent with your latest worlds,
+  Import a Map, Draw a World, Import Project Backup and Show Worlds Folder.
+  Edit has Undo and Redo as well as Cut, Copy and Paste. View has the
+  command palette (⌘K), the five workspaces (⌘1 to ⌘5), Zoom In, Zoom Out
+  and Actual Size for the whole window, and full screen. Window and Help are
+  there too: the manual, the tool tour, keyboard shortcuts, Ask on Discord,
+  a diagnostics bundle and the logs folder.
+- Drop a file anywhere on the desktop app's window to use it. A map picture,
+  Photoshop .psd, SVG, GeoJSON or shapefile opens the Import door with that
+  map attached, and a .cartovox project backup is imported and opened. A
+  tool's own drop area, such as a guide card or the drawing canvas, still
+  takes the file dropped on it. Before, a dropped picture replaced the whole
+  app.
+- Double-clicking a .cartovox project backup in Finder, Explorer or a Linux
+  file manager opens it in CartoVox, and so does dropping one on CartoVox in
+  the Dock. If CartoVox is already open, that window takes the project.
+- If CartoVox closed without being quit (a crash, a forced quit or the
+  computer turning off), it says so the next time it opens. It names the
+  world that was open and any build still running, and offers Reopen and
+  Report on Discord.
+- Opening CartoVox a second time brings the window that is already open to
+  the front, instead of showing "CartoVox is already open".
 
 ## Known limits
 
