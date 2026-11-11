@@ -127,6 +127,39 @@ def test_the_shortcut_sheet_is_a_closable_grouped_dialog(palette):
     assert palette.evaluate('document.activeElement.id') == 'rail-search'
 
 
+def test_a_map_key_is_rebound_in_the_shortcut_sheet_conflicts_refused_and_reset(palette):
+    palette.keyboard.press('Escape')
+    palette.locator('#rail-search').focus()
+    palette.keyboard.press('?')
+    sheet = palette.locator('.cmdk-cheat.is-keys')
+    sheet.wait_for(state='visible')
+    measure = sheet.locator('[data-rebind-tool="btn-map-measure"]')
+    assert measure.inner_text() == 'M'
+    measure.click()
+    assert measure.get_attribute('aria-pressed') == 'true'
+    status = sheet.locator('.cmdk-keys-status')
+    # C is Explain climate here's: refused, and that tool is named.
+    palette.keyboard.press('c')
+    assert 'already opens Explain climate here' in status.inner_text()
+    assert palette.evaluate("localStorage.getItem('cartovox.mapKeys.v1')") is None
+    palette.keyboard.press('q')
+    assert measure.inner_text() == 'Q'
+    assert 'now opens with Q' in status.inner_text()
+    assert palette.evaluate("JSON.parse(localStorage.getItem('cartovox.mapKeys.v1'))") == {
+        'btn-map-measure': 'q'}
+    hint = palette.evaluate(
+        "AtlasCommand.instance.catalogue().find(row => row.id === 'tool:btn-map-measure').hint")
+    assert hint.endswith('Key Q')
+    # Escape while a key is awaited cancels the wait, not the sheet.
+    measure.click()
+    palette.keyboard.press('Escape')
+    assert sheet.is_visible() and measure.inner_text() == 'Q'
+    sheet.locator('[data-reset-map-keys]').click()
+    assert measure.inner_text() == 'M'
+    assert palette.evaluate("localStorage.getItem('cartovox.mapKeys.v1')") is None
+    assert sheet.locator('[data-reset-map-keys]').is_disabled()
+
+
 def test_messages_from_this_session_are_listed_newest_first(palette):
     palette.add_script_tag(content=(ROOT / 'web' / 'interaction-state.js').read_text())
     palette.keyboard.press('Escape')

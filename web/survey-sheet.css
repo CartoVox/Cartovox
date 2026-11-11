@@ -1685,6 +1685,11 @@ body.cmdk-open .ui-tip { display: none; }
 .cmdk-cheat-grid dt { margin: 0; }
 .cmdk-cheat-grid dd { margin: 0; color: var(--ink-2); font-size: var(--text-base); }
 .cmdk-cheat-note { margin: 0; color: var(--ink-3); font-size: var(--text-sm); }
+/* A map key is a button that waits for its new key (atlas-command.js). */
+.cmdk-key-btn { display: inline-flex; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.cmdk-key-btn:hover kbd, .cmdk-key-btn[aria-pressed="true"] kbd { border-color: var(--accent-line); color: var(--accent-hi); }
+.cmdk-keys-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+.cmdk-keys-status { flex: 1 1 16rem; }
 @media (max-width: 620px) {
   .cmdk-cheat-grid { grid-template-columns: auto minmax(0, 1fr); }
 }

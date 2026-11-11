@@ -126,6 +126,37 @@
     ['btn-map-views', 'Saved views', null, 'bookmarks saved map views'],
   ]);
 
+  /* The author's own map keys (the shortcut sheet rebinds them), saved on
+     this computer as {toolId: key}; '' means the tool has no key. Only keys
+     that differ from MAP_TOOLS are kept, so a reset is an empty record. */
+  const KEY_STORE = 'cartovox.mapKeys.v1';
+  // One unshifted character a map key may be. `?` opens the sheet, `/`
+  // the Library search, and [ ] size the sculpting brush, so they stay.
+  const BINDABLE_KEY = /^[a-z0-9=\-;',.`\\]$/;
+  function mapKeys(saved = {}) {
+    const keys = new Map();
+    for (const [id, , key] of MAP_TOOLS) {
+      const own = saved && Object.prototype.hasOwnProperty.call(saved, id) ? saved[id] : undefined;
+      keys.set(id, typeof own === 'string' && (own === '' || BINDABLE_KEY.test(own)) ? own : (key || ''));
+    }
+    return keys;
+  }
+  /* Give one tool a key ('' clears it). A key another tool already uses is
+     refused and that tool is named, so a press never opens two things. */
+  function bindKey(saved, id, key) {
+    const row = MAP_TOOLS.find(tool => tool[0] === id);
+    const wanted = String(key || '').toLowerCase();
+    if (!row) return { ok: false, reason: 'unknown' };
+    if (wanted && !BINDABLE_KEY.test(wanted)) return { ok: false, reason: 'unbindable' };
+    const keys = mapKeys(saved);
+    const taken = wanted && [...keys].find(([other, used]) => other !== id && used === wanted);
+    if (taken) return { ok: false, reason: 'taken', conflict: taken[0] };
+    const next = { ...(saved || {}) };
+    if (wanted === (row[2] || '')) delete next[id];
+    else next[id] = wanted;
+    return { ok: true, saved: next };
+  }
+
   /* --- fuzzy match ---------------------------------------------------- */
   /* "Day & night" and "day and night" are one name, and so are "tonight's"
      and "tonights": words are compared, not their punctuation. */
@@ -197,6 +228,8 @@
     let chip = null;
     let chipMenu = null;
     let cheat = null;
+    let savedKeys = {};
+    let keyOf = mapKeys(savedKeys);
     let pollTimer = 0;
     let lastWorldKey = null;
     let active = false;
@@ -207,6 +240,24 @@
     const appState = Helpers.appState;
     const activeWorld = () => appState().activeWorldId || null;
     const worlds = () => (Array.isArray(appState().savedWorlds) ? appState().savedWorlds : []);
+
+    function readKeys() {
+      try {
+        const saved = JSON.parse(win.localStorage?.getItem(KEY_STORE) || '{}');
+        return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+      } catch (_error) { return {}; }
+    }
+    function saveKeys(next) {
+      savedKeys = next;
+      keyOf = mapKeys(savedKeys);
+      try {
+        if (Object.keys(next).length) win.localStorage?.setItem(KEY_STORE, JSON.stringify(next));
+        else win.localStorage?.removeItem(KEY_STORE);
+      } catch (_error) { /* private mode: the keys last this session */ }
+      decorateTooltips();
+    }
+    savedKeys = readKeys();
+    keyOf = mapKeys(savedKeys);
 
     function readRecent() {
       try { return JSON.parse(win.localStorage.getItem(RECENT_KEY) || '[]'); }
@@ -330,9 +381,9 @@
     }
 
     function toolCommands() {
-      return MAP_TOOLS.map(([id, label, key, keywords]) => ({
+      return MAP_TOOLS.map(([id, label, , keywords]) => ({
         id: `tool:${id}`, group: 'Map tool', label,
-        hint: [uiText('World · Map'), key ? `Key ${key.toUpperCase()}` : ''].filter(Boolean).join(' · '),
+        hint: [uiText('World · Map'), keyOf.get(id) ? `Key ${keyOf.get(id).toUpperCase()}` : ''].filter(Boolean).join(' · '),
         keywords: keywords || '',
         // "Coast Lab: what the sea did to the coasts" is the Coast Lab.
         aliases: [label.split(':')[0], ...aliasesOf(`tool:${id}`)], feature: true,
@@ -1128,7 +1179,7 @@
       // While the Sculptor is open its own letters win (editor.js ownsKey).
       if (win?.mapEditor?.ownsKey?.(event)) return;
       const key = event.key.toLowerCase();
-      const tool = MAP_TOOLS.find(row => row[2] === key);
+      const tool = key && [...keyOf].find(([, used]) => used === key);
       if (!tool) return;
       const button = doc.getElementById(tool[0]);
       if (!button || button.disabled) return;
@@ -1137,14 +1188,19 @@
     }
 
     function decorateTooltips() {
-      MAP_TOOLS.forEach(([id, label, key]) => {
-        if (!key) return;
+      MAP_TOOLS.forEach(([id, label]) => {
+        const key = keyOf.get(id);
         const button = doc.getElementById(id);
-        if (!button || button.dataset.keyDecorated) return;
-        button.dataset.keyDecorated = 'true';
-        const base = button.getAttribute('data-tip') || button.getAttribute('title') || label;
-        button.removeAttribute('title');
-        button.setAttribute('data-tip', `${base}  ·  key ${key.toUpperCase()}`);
+        if (!button || button.dataset.keyDecorated === (key || '-')) return;
+        // The tip as the button had it before any key was added to it.
+        if (button.dataset.keyBase == null) {
+          if (!key) return;
+          button.dataset.keyBase = button.getAttribute('data-tip') || button.getAttribute('title') || label;
+          button.removeAttribute('title');
+        }
+        button.dataset.keyDecorated = key || '-';
+        const base = button.dataset.keyBase;
+        button.setAttribute('data-tip', key ? `${base}  ·  key ${key.toUpperCase()}` : base);
       });
     }
 
@@ -1162,7 +1218,8 @@
           ['?', 'Keyboard shortcuts'],
           ['Esc', 'Close panels and tips'],
         ]],
-        ['On the map', MAP_TOOLS.filter(row => row[2]).map(([, label, key]) => [key.toUpperCase(), label])],
+        ['On the map', MAP_TOOLS
+          .map(([id, label]) => [(keyOf.get(id) || '').toUpperCase(), label, id])],
         ['While sculpting', [
           ['[ ]', 'Smaller or larger brush'],
           [MAC ? '⇧[ ⇧]' : 'Shift+[ ]', 'Weaker or stronger brush'],
@@ -1218,35 +1275,134 @@
       };
       close.addEventListener('click', () => sheet.toggle(false));
       root.addEventListener('click', event => { if (event.target === root) sheet.toggle(false); });
-      // A modal keeps focus inside itself; the close button is all there is.
+      // A modal keeps focus inside itself, cycling through its buttons.
       root.addEventListener('keydown', event => {
-        if (event.key === 'Tab') { event.preventDefault(); close.focus(); }
+        if (event.key !== 'Tab') return;
+        const stops = Array.from(root.querySelectorAll('button:not([disabled])'));
+        event.preventDefault();
+        const at = stops.indexOf(doc.activeElement);
+        const next = (at + (event.shiftKey ? -1 : 1) + stops.length) % stops.length;
+        (stops[at < 0 ? 0 : next] || close).focus();
       });
       doc.body.appendChild(root);
       return sheet;
     }
 
+    /* The tool waiting for its new key while the sheet listens, if any. */
+    let rebinding = null;
+    function fillCheat() {
+      cheat.body.replaceChildren();
+      cheatGroups().forEach(([group, rows]) => {
+        const heading = doc.createElement('h3');
+        heading.className = 'cmdk-cheat-group';
+        heading.textContent = uiText(group);
+        const grid = doc.createElement('dl');
+        grid.className = 'cmdk-cheat-grid';
+        rows.forEach(([key, label, toolId]) => {
+          const dt = doc.createElement('dt');
+          const kbd = doc.createElement('kbd');
+          kbd.textContent = toolId && rebinding === toolId ? '…' : (key || '—');
+          if (toolId) {
+            // A map key is a button: press it, then the new key.
+            const change = doc.createElement('button');
+            change.type = 'button';
+            change.className = 'cmdk-key-btn';
+            change.dataset.rebindTool = toolId;
+            change.setAttribute('aria-pressed', String(rebinding === toolId));
+            change.setAttribute('aria-label', uiText('Change the key for {tool}').replace('{tool}', uiText(label)));
+            change.appendChild(kbd);
+            change.addEventListener('click', () => startRebinding(toolId));
+            dt.appendChild(change);
+          } else {
+            dt.appendChild(kbd);
+          }
+          const dd = doc.createElement('dd');
+          dd.textContent = uiText(label);
+          grid.append(dt, dd);
+        });
+        cheat.body.append(heading, grid);
+        if (group !== 'On the map') return;
+        const tools = doc.createElement('div');
+        tools.className = 'cmdk-keys-tools';
+        const said = doc.createElement('p');
+        said.className = 'cmdk-cheat-note cmdk-keys-status';
+        said.setAttribute('aria-live', 'polite');
+        said.textContent = cheat.status || uiText('Click a map key to change it.');
+        const reset = doc.createElement('button');
+        reset.type = 'button';
+        reset.className = 'btn btn-ghost btn-sm';
+        reset.dataset.resetMapKeys = '';
+        reset.textContent = uiText('Reset map keys');
+        reset.disabled = !Object.keys(savedKeys).length;
+        reset.addEventListener('click', () => {
+          rebinding = null;
+          saveKeys({});
+          cheat.status = uiText('Map keys are back to their defaults.');
+          fillCheat();
+          cheat.body.querySelector('.cmdk-key-btn')?.focus();
+        });
+        tools.append(said, reset);
+        cheat.body.appendChild(tools);
+      });
+      const note = doc.createElement('p');
+      note.className = 'cmdk-cheat-note';
+      note.textContent = uiText('Map keys work on the Map while you are not typing.');
+      cheat.body.appendChild(note);
+    }
+    const toolLabel = id => uiText((MAP_TOOLS.find(row => row[0] === id) || [])[1] || id);
+    function startRebinding(toolId) {
+      rebinding = rebinding === toolId ? null : toolId;
+      cheat.status = rebinding
+        ? `${uiText('Press the new key for {tool}.').replace('{tool}', toolLabel(toolId))} ${uiText('Esc cancels; Delete leaves it without a key.')}`
+        : '';
+      fillCheat();
+      cheat.body.querySelector(`[data-rebind-tool="${toolId}"]`)?.focus();
+    }
+    /* The key pressed while a tool waits for one. Returns true when the
+       sheet used the press. */
+    function rebindPress(event) {
+      if (!rebinding || !cheat?.isOpen()) return false;
+      if (['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(event.key)) return false;
+      event.preventDefault();
+      event.stopPropagation();
+      const toolId = rebinding;
+      if (event.key === 'Escape') {
+        rebinding = null;
+        cheat.status = '';
+      } else {
+        const key = event.key === 'Backspace' || event.key === 'Delete' ? '' : event.key.toLowerCase();
+        const done = event.metaKey || event.ctrlKey || event.altKey
+          ? { ok: false, reason: 'unbindable' } : bindKey(savedKeys, toolId, key);
+        if (done.ok) {
+          rebinding = null;
+          saveKeys(done.saved);
+          cheat.status = key
+            ? uiText('{tool} now opens with {key}.').replace('{tool}', toolLabel(toolId)).replace('{key}', key.toUpperCase())
+            : uiText('{tool} has no key now.').replace('{tool}', toolLabel(toolId));
+        } else if (done.reason === 'taken') {
+          cheat.status = uiText('{key} already opens {tool}. Change that one first, or press another key.')
+            .replace('{key}', key.toUpperCase()).replace('{tool}', toolLabel(done.conflict));
+        } else {
+          cheat.status = uiText('That key cannot open a map tool. Press a letter, a digit or a sign without Shift.');
+        }
+      }
+      fillCheat();
+      cheat.body.querySelector(`[data-rebind-tool="${toolId}"]`)?.focus();
+      return true;
+    }
+
     function showCheat(force) {
       if (!cheat) {
         cheat = makeSheet('cmdk-cheat', 'Keyboard shortcuts', 'Close keyboard shortcuts', 'is-keys');
-        cheatGroups().forEach(([group, rows]) => {
-          const heading = doc.createElement('h3');
-          heading.className = 'cmdk-cheat-group';
-          heading.textContent = uiText(group);
-          const grid = doc.createElement('dl');
-          grid.className = 'cmdk-cheat-grid';
-          rows.forEach(([key, label]) => {
-            const dt = doc.createElement('dt'); const kbd = doc.createElement('kbd'); kbd.textContent = key; dt.appendChild(kbd);
-            const dd = doc.createElement('dd'); dd.textContent = uiText(label);
-            grid.append(dt, dd);
-          });
-          cheat.body.append(heading, grid);
-        });
-        const note = doc.createElement('p');
-        note.className = 'cmdk-cheat-note';
-        note.textContent = uiText('Map keys work on the Map while you are not typing.');
-        cheat.body.appendChild(note);
+        cheat.root.addEventListener('keydown', rebindPress);
       }
+      const opening = force == null ? !cheat.isOpen() : !!force;
+      if (opening && !cheat.isOpen()) {
+        rebinding = null;
+        cheat.status = '';
+        fillCheat();
+      }
+      if (!opening) rebinding = null;
       cheat.toggle(force);
     }
 
@@ -1439,7 +1595,7 @@
     return Object.freeze({ init, dispose, open: openPalette, close: closePalette, catalogue, find, showCheat, showMessages });
   }
 
-  const api = { create: createApi, score, rank, normal, MAP_TOOLS };
+  const api = { create: createApi, score, rank, normal, MAP_TOOLS, KEY_STORE, mapKeys, bindKey };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
     api.instance = instance;

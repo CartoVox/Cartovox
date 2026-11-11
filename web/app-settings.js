@@ -601,6 +601,7 @@
       'cartovox.toolsShownOffered.v1',
       'cartovox.commandRecent.v1',
       'cartovox.libraryView.v1',
+      'cartovox.mapKeys.v1',
       'cartovox.manuscriptSide.v1',
       'cartovox.manuscriptZoom.v1',
       'cartovox.manuscriptScreenFont.v1',

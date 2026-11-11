@@ -17,7 +17,7 @@ def open_palette(browser, *, width=1280):
     page.evaluate('''() => {
       const values = new Map();
       Object.defineProperty(window, 'localStorage', {value:{
-        getItem:k=>values.get(k)||null, setItem:(k,v)=>values.set(k,v)}});
+        getItem:k=>values.get(k)||null, setItem:(k,v)=>values.set(k,v), removeItem:k=>values.delete(k)}});
       window.state = {activeWorldId:'world', savedWorlds:[
         {id:'one', name:'Relief coast'}, {id:'two', name:'Relief'}],
         mapCatalog:[{id:'profile',title:'Relief profiles'}, {id:'plain',title:'Relief'}]};
