@@ -125,3 +125,40 @@ def test_the_shortcut_sheet_is_a_closable_grouped_dialog(palette):
     palette.keyboard.press('Escape')
     sheet.wait_for(state='hidden')
     assert palette.evaluate('document.activeElement.id') == 'rail-search'
+
+
+def test_messages_from_this_session_are_listed_newest_first(palette):
+    palette.add_script_tag(content=(ROOT / 'web' / 'interaction-state.js').read_text())
+    palette.keyboard.press('Escape')
+    palette.evaluate('''() => {
+      AtlasInteractionState.notify(document, {kind: 'completed', title: 'Saved first.png'});
+      AtlasInteractionState.notify(document, {kind: 'failed', title: 'Could not export second.pdf',
+                                              detail: 'Disk full'});
+    }''')
+    palette.evaluate('AtlasCommand.instance.showMessages(true)')
+    sheet = palette.locator('.cmdk-cheat.is-messages')
+    sheet.wait_for(state='visible')
+    titles = sheet.locator('.cmdk-message strong').all_text_contents()
+    assert titles == ['Could not export second.pdf', 'Saved first.png']
+    assert sheet.locator('.cmdk-message.is-failed p').last.text_content() == 'Disk full'
+    assert sheet.locator('[data-panel-close]').get_attribute('aria-label') == 'Close messages'
+    palette.keyboard.press('Escape')
+    sheet.wait_for(state='hidden')
+    labels = palette.evaluate('AtlasCommand.instance.catalogue().map(row => row.label)')
+    assert 'Messages from this session' in labels
+
+
+def test_a_command_is_shown_and_found_in_the_readers_language(palette):
+    palette.keyboard.press('Escape')
+    palette.evaluate('''() => {
+      const words = {'Planet globe': 'Planetenglobus', 'Write': 'Schreiben', 'Compendium': 'Kompendium',
+                     'Relief': 'Relief-DE'};
+      window.AtlasInterfaceLanguage = {t: key => words[key] ?? key};
+    }''')
+    found = palette.evaluate("AtlasCommand.instance.find('planetenglobus')")
+    assert found[0]['id'] == 'tool:btn-toggle-planet'
+    rows = {row['id']: row for row in palette.evaluate(
+        'AtlasCommand.instance.catalogue().map(row => ({id: row.id, said: row.said || row.label}))')}
+    assert rows['go:dossier']['said'] == 'Schreiben · Kompendium'
+    # A world's name is the author's own, never translated.
+    assert rows['world:two']['said'] == 'Relief'

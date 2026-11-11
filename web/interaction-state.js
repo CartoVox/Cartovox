@@ -266,6 +266,15 @@
     return host;
   }
 
+  /* What the app has said this session, newest last: a message that faded
+     before it was read can be read again (the palette's "Messages from this
+     session"). Kept in memory only; nothing about it outlives the window. */
+  const NOTICE_LOG_LIMIT = 50;
+  const noticeLog = [];
+  function notices() {
+    return noticeLog.map(row => Object.assign({}, row));
+  }
+
   function notify(doc, input, options = {}) {
     const host = noticeHost(doc);
     if (!host) return null;
@@ -283,6 +292,13 @@
       + `<button type="button" aria-label="${escapeHtml(t('Dismiss status message'))}">${escapeHtml(t('Dismiss'))}</button>`;
     row.querySelector('button')?.addEventListener('click', () => row.remove());
     host.appendChild(row);
+    noticeLog.push({
+      kind: state.kind, label: t(state.label), at: Date.now(),
+      title: state.title ? said(state.title) : '',
+      detail: state.detail ? said(state.detail) : '',
+      recovery: state.recovery ? said(state.recovery) : '',
+    });
+    if (noticeLog.length > NOTICE_LOG_LIMIT) noticeLog.splice(0, noticeLog.length - NOTICE_LOG_LIMIT);
     const duration = Number(options.duration ?? (state.kind === 'failed' ? 0 : 7000));
     if (duration > 0) setTimeout(() => row.remove(), duration);
     return row;
@@ -702,6 +718,7 @@
     markup,
     render,
     notify,
+    notices,
     reasonFor,
     setDisabled,
     controlIsDisabled,

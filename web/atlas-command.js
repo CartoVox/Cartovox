@@ -443,6 +443,10 @@
           run: () => { doc.querySelector('[data-open-manual]')?.click(); after(() => doc.querySelector('[data-start-capability-tour]')?.click(), 120); } },
         { id: 'act:keys', group: 'Action', label: 'Keyboard shortcuts', hint: 'Press ?',
           run: () => showCheat(true) },
+        { id: 'act:messages', group: 'Action', label: 'Messages from this session',
+          hint: 'What CartoVox said, newest first',
+          keywords: 'notifications notices history toasts log errors',
+          run: () => showMessages(true) },
         { id: 'set:appearance', group: 'Settings', label: 'Appearance', hint: 'Theme, density, units', run: settingsTab('appearance') },
         { id: 'set:accessibility', group: 'Settings', label: 'Accessibility', run: settingsTab('accessibility') },
         { id: 'set:workspace', group: 'Settings', label: 'Workspace & layout', run: settingsTab('workspace') },
@@ -527,12 +531,28 @@
       return out;
     }
 
+    /* A command is shown in the reader's language and found by its words
+       in either language: "Planetenglobus" and "planet globe" both lead to
+       the globe. A section's name is said part by part ("Welt · Karte"). */
+    function said(cmd) {
+      // A world's name is the author's, never a message.
+      if (cmd.id.startsWith('world:')) return cmd;
+      const parts = String(cmd.label).split(' · ');
+      const words = parts.length === 2 && cmd.id.startsWith('go:')
+        ? parts.map(part => uiText(part)).join(' · ') : uiText(cmd.label);
+      if (words !== cmd.label) {
+        cmd.said = words;
+        cmd.aliases = [...(cmd.aliases || []), words];
+      }
+      return cmd;
+    }
+
     function catalogue() {
       return [
         ...sectionCommands(), ...actionCommands(), ...preferenceCommands(),
         ...worldCommands(), ...mapViewCommands(), ...toolCommands(), ...featureCommands(),
         ...controlCommands(),
-      ];
+      ].map(said);
     }
 
     /* The palette's other names for tools load with its first opening
@@ -707,7 +727,7 @@
         row.setAttribute('role', 'option');
         const label = doc.createElement('span');
         label.className = 'cmdk-label';
-        label.textContent = cmd.label;
+        label.textContent = cmd.said || cmd.label;
         // What a tool is for, under its name: the destination and its
         // purpose are both read before it is chosen.
         if (cmd.purpose) {
@@ -718,7 +738,7 @@
         }
         const hint = doc.createElement('span');
         hint.className = 'cmdk-hint';
-        hint.textContent = cmd.needsWorld && !hasWorld ? uiText('Needs an open world') : (cmd.hint || '');
+        hint.textContent = cmd.needsWorld && !hasWorld ? uiText('Needs an open world') : uiText(cmd.hint || '');
         row.append(label, hint);
         section.appendChild(row);
       });
@@ -1002,7 +1022,8 @@
         return;
       }
       if (event.key === 'Escape') {
-        if (cheat && !cheat.hidden) { showCheat(false); return; }
+        if (cheat?.isOpen()) { showCheat(false); return; }
+        if (messages?.isOpen()) { showMessages(false); return; }
         // Focus inside the menu goes back to the chip rather than to the page.
         if (chipMenu && !chipMenu.hidden) closeChipMenu({ restoreFocus: true });
         return;
@@ -1056,31 +1077,64 @@
         ['In App settings', [[mod('F'), 'Find a setting']]],
       ];
     }
-    let cheatReturnFocus = null;
+    /* A small modal sheet over the desk: a title, a close button, and a
+       body its caller fills. The shortcut sheet and the session's messages
+       are both one of these. */
+    function makeSheet(id, title, closeLabel, extraClass) {
+      const root = doc.createElement('div');
+      root.className = `cmdk cmdk-cheat ${extraClass}`;
+      root.hidden = true;
+      root.setAttribute('role', 'dialog');
+      root.setAttribute('aria-modal', 'true');
+      root.setAttribute('aria-labelledby', `${id}-title`);
+      const box = doc.createElement('div');
+      box.className = 'cmdk-box cmdk-cheat-box';
+      const head = doc.createElement('div');
+      head.className = 'cmdk-cheat-head';
+      const heading = doc.createElement('h2');
+      heading.id = `${id}-title`;
+      heading.textContent = uiText(title);
+      const close = doc.createElement('button');
+      close.type = 'button';
+      close.className = 'icon-btn cmdk-cheat-close';
+      close.setAttribute('data-panel-close', '');
+      close.setAttribute('aria-label', uiText(closeLabel));
+      close.textContent = '×';
+      head.append(heading, close);
+      const body = doc.createElement('div');
+      body.className = 'cmdk-sheet-body';
+      box.append(head, body);
+      root.appendChild(box);
+      let returnFocus = null;
+      const sheet = {
+        root, body,
+        isOpen: () => !root.hidden,
+        toggle(force) {
+          const open = force == null ? root.hidden : !!force;
+          if (open === !root.hidden) return;
+          root.hidden = !open;
+          if (open) {
+            returnFocus = doc.activeElement;
+            close.focus();
+          } else {
+            returnFocus?.focus?.({ preventScroll: true });
+            returnFocus = null;
+          }
+        },
+      };
+      close.addEventListener('click', () => sheet.toggle(false));
+      root.addEventListener('click', event => { if (event.target === root) sheet.toggle(false); });
+      // A modal keeps focus inside itself; the close button is all there is.
+      root.addEventListener('keydown', event => {
+        if (event.key === 'Tab') { event.preventDefault(); close.focus(); }
+      });
+      doc.body.appendChild(root);
+      return sheet;
+    }
+
     function showCheat(force) {
       if (!cheat) {
-        cheat = doc.createElement('div');
-        cheat.className = 'cmdk cmdk-cheat';
-        cheat.hidden = true;
-        cheat.setAttribute('role', 'dialog');
-        cheat.setAttribute('aria-modal', 'true');
-        cheat.setAttribute('aria-labelledby', 'cmdk-cheat-title');
-        const box = doc.createElement('div');
-        box.className = 'cmdk-box cmdk-cheat-box';
-        const head = doc.createElement('div');
-        head.className = 'cmdk-cheat-head';
-        const title = doc.createElement('h2');
-        title.id = 'cmdk-cheat-title';
-        title.textContent = uiText('Keyboard shortcuts');
-        const close = doc.createElement('button');
-        close.type = 'button';
-        close.className = 'icon-btn cmdk-cheat-close';
-        close.setAttribute('data-panel-close', '');
-        close.setAttribute('aria-label', uiText('Close keyboard shortcuts'));
-        close.textContent = '×';
-        close.addEventListener('click', () => showCheat(false));
-        head.append(title, close);
-        box.appendChild(head);
+        cheat = makeSheet('cmdk-cheat', 'Keyboard shortcuts', 'Close keyboard shortcuts', 'is-keys');
         cheatGroups().forEach(([group, rows]) => {
           const heading = doc.createElement('h3');
           heading.className = 'cmdk-cheat-group';
@@ -1092,30 +1146,56 @@
             const dd = doc.createElement('dd'); dd.textContent = uiText(label);
             grid.append(dt, dd);
           });
-          box.append(heading, grid);
+          cheat.body.append(heading, grid);
         });
         const note = doc.createElement('p');
         note.className = 'cmdk-cheat-note';
         note.textContent = uiText('Map keys work on the Map while you are not typing.');
-        box.appendChild(note);
-        cheat.appendChild(box);
-        cheat.addEventListener('click', event => { if (event.target === cheat) showCheat(false); });
-        // A modal keeps focus inside itself; the close button is all there is.
-        cheat.addEventListener('keydown', event => {
-          if (event.key === 'Tab') { event.preventDefault(); close.focus(); }
+        cheat.body.appendChild(note);
+      }
+      cheat.toggle(force);
+    }
+
+    /* What CartoVox said this session, newest first: a message that faded
+       while the author looked elsewhere is not lost (interaction-state.js
+       keeps the log). */
+    let messages = null;
+    function showMessages(force) {
+      if (!messages) messages = makeSheet('cmdk-messages', 'Messages from this session', 'Close messages', 'is-messages');
+      const rows = (win.AtlasInteractionState?.notices?.() || []).reverse();
+      messages.body.replaceChildren();
+      if (!rows.length) {
+        const empty = doc.createElement('p');
+        empty.className = 'cmdk-cheat-note';
+        empty.textContent = uiText('Nothing has been said yet this session.');
+        messages.body.appendChild(empty);
+      }
+      const list = doc.createElement('ol');
+      list.className = 'cmdk-messages';
+      rows.forEach(row => {
+        const item = doc.createElement('li');
+        item.className = `cmdk-message is-${row.kind}`;
+        const head = doc.createElement('p');
+        head.className = 'cmdk-message-head';
+        const kind = doc.createElement('span');
+        kind.className = 'cmdk-message-kind';
+        kind.textContent = row.label;
+        const stamp = doc.createElement('time');
+        const at = new Date(row.at);
+        stamp.dateTime = at.toISOString();
+        stamp.textContent = at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+        head.append(kind, stamp);
+        item.appendChild(head);
+        [['strong', row.title], ['p', row.detail], ['p', row.recovery]].forEach(([tag, text]) => {
+          if (!text) return;
+          const node = doc.createElement(tag);
+          node.textContent = text;
+          item.appendChild(node);
         });
-        doc.body.appendChild(cheat);
-      }
-      const open = force == null ? cheat.hidden : !!force;
-      if (open === !cheat.hidden) return;
-      cheat.hidden = !open;
-      if (open) {
-        cheatReturnFocus = doc.activeElement;
-        cheat.querySelector('.cmdk-cheat-close')?.focus();
-      } else {
-        cheatReturnFocus?.focus?.({ preventScroll: true });
-        cheatReturnFocus = null;
-      }
+        list.appendChild(item);
+      });
+      if (rows.length) messages.body.appendChild(list);
+      messages.toggle(force);
     }
 
     /* --- rail search button ---------------------------------------------- */
@@ -1232,7 +1312,7 @@
       return search(query).map(({ cmd, group }) => ({ id: cmd.id, label: cmd.label, group }));
     }
 
-    return Object.freeze({ init, dispose, open: openPalette, close: closePalette, catalogue, find, showCheat });
+    return Object.freeze({ init, dispose, open: openPalette, close: closePalette, catalogue, find, showCheat, showMessages });
   }
 
   const api = { create: createApi, score, rank, normal, MAP_TOOLS };
