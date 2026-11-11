@@ -101,3 +101,22 @@ def test_a_view_keeps_its_rivers_choice_and_an_older_view_still_opens(tmp_path, 
     wrong['presentation']['rivers'] = 'off'
     refused = post_map_views('', root, {'action': 'create', 'revision': 2, 'view': wrong}, {})
     assert refused.status == 400 and map_views.read(root) == older
+
+
+def test_a_view_saved_on_a_continent_or_region_map_keeps_that_map(view):
+    """A view saved with a continent or region map open keeps which map, its
+    view and where it looks; a malformed map is refused, not guessed at."""
+    continent = {'kind': 'continent', 'number': 3, 'region': None, 'level': None,
+                 'name': 'Skjoldoy', 'view': 'biomes', 'season': None, 'projection': 'laea',
+                 'fx': .4, 'fy': .55, 'zoom': 6.5}
+    region = {**continent, 'kind': 'region', 'number': None, 'region': 'r8022eae766',
+              'level': 'standard', 'name': 'Viewer region', 'view': 'temperature', 'season': 'midwinter'}
+    for wanted in (continent, region):
+        saved = map_views.clean_view({**view, 'id': 'a1', 'map': wanted})
+        assert saved['map'] == wanted
+    assert 'map' not in map_views.clean_view({**view, 'id': 'a1'})
+    for broken in ({**continent, 'kind': 'planet'}, {**continent, 'number': 'three'},
+                   {**region, 'level': 'finest'}, {**region, 'region': 'a/b'},
+                   {**continent, 'zoom': float('nan')}, {k: v for k, v in continent.items() if k != 'fx'}):
+        with pytest.raises(ValueError):
+            map_views.clean_view({**view, 'id': 'a1', 'map': broken})

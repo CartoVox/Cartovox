@@ -1204,6 +1204,48 @@
       return openSubject({ number }, `continent-map?number=${number}`);
     }
 
+    /* What a saved view (map-saved-views.js, world/map_views.py) keeps of
+       the open map: which map, its view, and where it looks in fractions
+       of its frame and multiples of its fitted zoom; null with none open. */
+    function captureMap() {
+      if (!open?.camera || open.camera.pending) return null;
+      const frame = open.info.frame;
+      return {
+        kind: open.region ? 'region' : 'continent', number: open.region ? null : open.number,
+        region: open.region || null, level: open.region ? open.level : null,
+        name: String(open.info.name || '').slice(0, 120), view: open.view, season: open.season || null,
+        projection: open.projection || 'laea',
+        fx: open.camera.cx / frame.width, fy: open.camera.cy / frame.height,
+        zoom: open.camera.scale / open.camera.fit,
+      };
+    }
+
+    /* A saved view's map opened again where it looked; false when it can
+       no longer be opened (deleted, or not built). */
+    async function restoreMap(spec) {
+      if (!spec) return false;
+      const home = spec.kind === 'region' && homeRegion?.region === spec.region
+        && homeRegion.worldId === appState().activeWorldId;
+      const already = open && (spec.kind === 'region'
+        ? open.region === spec.region && open.level === spec.level
+        : !open.region && open.number === spec.number);
+      if (!already) {
+        const opened = spec.kind === 'region' ? await openRegion(spec.region, spec.level, { home })
+          : await openContinent(spec.number);
+        if (!opened || !open) return false;
+      }
+      if (open.info.views.some(row => row.id === spec.view)) setView(spec.view, spec.season, spec.projection);
+      if (open.camera.pending) fit();
+      const frame = open.info.frame;
+      const camera = open.camera;
+      const deepest = open.info.base_pixels_per_cell * 2 ** open.info.max_level;
+      camera.cx = Number(spec.fx) * frame.width;
+      camera.cy = Number(spec.fy) * frame.height;
+      camera.scale = Math.max(camera.fit * 0.5, Math.min(deepest, camera.fit * Number(spec.zoom || 1)));
+      draw();
+      return true;
+    }
+
     /* The breadcrumb's continent, from a region map: its map where it is
        built, else the Continents panel to build it. */
     function openParent() {
@@ -3284,7 +3326,11 @@
       showPanel, hidePanel, openLargeMap, openPlates, closePlates, reload, refreshDetail,
       sculpt: () => sculpt(),
       living: () => livingLayer?.state() || null,
-      legendView, refreshChoices,
+      legendView, refreshChoices, captureMap, restoreMap,
+      /* The open view's title, as the View list shows it. */
+      viewTitle: () => (open ? t(open.info.views.find(row => row.id === open.view)?.title || open.view) : ''),
+      /* The open map's canvas, for a saved view's preview. */
+      canvas: () => (open ? canvas : null),
     });
   }
 

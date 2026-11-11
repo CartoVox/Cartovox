@@ -233,9 +233,28 @@
             if (document.getElementById('map-viewport')?.getAttribute('aria-busy') === 'true') {
               throw new Error('Wait for the map appearance to finish changing before saving a view.');
             }
-            return savedState.capture();
+            const view = savedState.capture();
+            // On a continent or region map, the view is that map's: which
+            // one, its view and where it looks (continent-maps.js).
+            const maps = window.AtlasContinentMaps?.instance;
+            const map = maps?.isOpen() ? maps.captureMap() : null;
+            if (!map) return view;
+            return { ...view, map,
+              layer_title: `${map.name || (map.kind === 'region' ? 'Region' : 'Continent')} · ${maps.viewTitle() || view.layer_title}`.slice(0, 120) };
           },
-          restore: savedState.restore,
+          restore: async (view, isCurrent) => {
+            const maps = window.AtlasContinentMaps?.instance;
+            await savedState.restore(view, isCurrent);
+            if (!isCurrent()) return;
+            if (!view.map) {
+              if (maps?.isOpen()) maps.close();
+              return;
+            }
+            if (!await maps?.restoreMap(view.map)) {
+              throw new Error(`${view.map.name || 'That map'} can no longer be opened. The saved view has been kept.`);
+            }
+          },
+          preview: () => window.AtlasContinentMaps?.instance?.canvas?.() || null,
         });
       }
 

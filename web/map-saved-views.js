@@ -6,7 +6,8 @@
   if (root) root.AtlasMapSavedViews = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  function create({document: doc, state, fetch: request, capture, restore, escapeHtml: escape, interactionState}) {
+  function create({document: doc, state, fetch: request, capture, restore, escapeHtml: escape, interactionState,
+    preview: ownPreview = () => null}) {
     const node = id => doc.getElementById(id);
     const listeners = [];
     let world = null, data = null, busy = false, generation = 0, renaming = null, deleting = null;
@@ -30,7 +31,7 @@
         <article class="saved-map-entry" data-saved-view="${escape(view.id)}">
           <button type="button" class="saved-map-open" data-view-action="open" ${busy ? 'disabled' : ''}>
             <svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg>
-            <span><strong>${escape(view.name)}</strong><small>${escape(view.layer_title)} · ${Math.round(view.camera.zoom * 100)}%</small></span>
+            <span><strong>${escape(view.name)}</strong><small>${escape(view.layer_title)} · ${Math.round((view.map ? view.map.zoom : view.camera.zoom) * 100)}%</small></span>
             <span aria-hidden="true">↗</span>
           </button>
           <div class="saved-map-entry-actions">
@@ -66,7 +67,9 @@
       dialog().showModal();
       const image = node('active-map-img');
       const preview = node('saved-map-preview');
-      const previewUrl = image?.currentSrc || image?.src;
+      // A continent or region map open over the World map is what is saved.
+      let previewUrl = image?.currentSrc || image?.src;
+      try { previewUrl = ownPreview()?.toDataURL('image/jpeg', 0.7) || previewUrl; } catch (_error) { /* a tainted canvas keeps the World map */ }
       if (world && previewUrl) preview.src = previewUrl;
       else preview.removeAttribute('src');
       preview.hidden = !world;

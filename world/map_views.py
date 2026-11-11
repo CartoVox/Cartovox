@@ -48,10 +48,46 @@ def mapping(value, boolean=False):
     return result
 
 
+#: What a view saved on a continent or region map keeps of it
+#: (web/continent-maps.js captureMap): which map, its view, and where it
+#: looks in fractions of its frame and multiples of its fitted zoom.
+MAP_KEYS = frozenset(('kind', 'number', 'region', 'level', 'name', 'view', 'season',
+                      'projection', 'fx', 'fy', 'zoom'))
+
+
+def clean_map(value):
+    """A saved view's continent or region map, or None for the World map."""
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != MAP_KEYS \
+            or value['kind'] not in ('continent', 'region'):
+        raise ValueError('Invalid saved continent or region map')
+    if value['kind'] == 'continent':
+        if type(value['number']) is not int or not 0 < value['number'] < 100000:
+            raise ValueError('Invalid saved continent')
+        region, level = None, None
+    else:
+        region, level = value['region'], value['level']
+        if not isinstance(region, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', region) \
+                or level not in ('standard', 'high', 'ultra'):
+            raise ValueError('Invalid saved region map')
+    name = value['name']
+    if not isinstance(name, str) or len(name) > 120 or any(ord(c) < 32 for c in name):
+        raise ValueError('Invalid saved map name')
+    return {'kind': value['kind'],
+            'number': value['number'] if value['kind'] == 'continent' else None,
+            'region': region, 'level': level, 'name': name.strip(),
+            'view': text(value['view']),
+            'season': text(value['season']) if value['season'] is not None else None,
+            'projection': text(value['projection']),
+            'fx': number(value['fx'], -1, 2), 'fy': number(value['fy'], -1, 2),
+            'zoom': number(value['zoom'], 0.05, 65536)}
+
+
 def clean_view(value):
-    if not isinstance(value, dict) or set(value) != {
-            'id', 'name', 'layer', 'layer_title', 'camera', 'presentation',
-            'turn', 'filters', 'landmarks', 'grid'}:
+    base = {'id', 'name', 'layer', 'layer_title', 'camera', 'presentation',
+            'turn', 'filters', 'landmarks', 'grid'}
+    if not isinstance(value, dict) or set(value) - {'map'} != base:
         raise ValueError('Invalid saved map view')
     if not isinstance(value['id'], str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', value['id']):
         raise ValueError('Invalid map view identity')
@@ -97,7 +133,8 @@ def clean_view(value):
             'turn': number(value['turn'], -180, 180), 'filters': filters,
             'landmarks': {'enabled': layers['enabled'], 'categories': strings(layers['categories']),
                           'realm': text(layers['realm']) if layers['realm'] else '', **lettering},
-            'grid': {'mode': grid['mode'], 'size': dict(grid['size'])}}
+            'grid': {'mode': grid['mode'], 'size': dict(grid['size'])},
+            **({'map': clean_map(value['map'])} if value.get('map') is not None else {})}
 
 
 def _path(world_dir):
