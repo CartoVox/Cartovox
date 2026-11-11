@@ -130,7 +130,7 @@ def test_town_and_character_dossiers_carry_their_arms(tmp_path):
 def test_an_authors_town_arms_follow_the_town_through_a_rebuild(tmp_path):
     """Arms keyed by a settlement id go with the town when the rebuild
     renumbers it; a town the rebuild did not find gives its arms to the
-    released review, and a province's arms are left as they are."""
+    released review, and a key that is no town's is left as it is."""
     from tests.test_name_continuity import _sites
     from world.name_continuity import carry_author_data, write_released
     from world.name_reconciliation import released_entries
@@ -155,3 +155,24 @@ def test_an_authors_town_arms_follow_the_town_through_a_rebuild(tmp_path):
     arms["places"]["t5"] = lost
     path.write_text(json.dumps({"arms": arms}))
     assert released_entries(str(tmp_path))[0]["held_by"] == "t5"
+
+
+def test_a_provinces_arms_follow_its_seat_through_a_resolution_upgrade(tmp_path):
+    """A province is keyed by its seat (``province_t1``). An upgrade's finer
+    grid renumbers the towns, and the province's arms go with the seat, or
+    to the released review with the town the upgrade did not find."""
+    from tests.test_name_continuity import _sites
+    from world.name_continuity import carry_author_data
+    crown = {"shape": "heater", "field": {"division": "plain", "tinctures": ["purpure"]}}
+    province = {"shape": "heater", "field": {"division": "plain", "tinctures": ["or"]}}
+    lost = {"shape": "heater", "field": {"division": "plain", "tinctures": ["vert"]}}
+    path = tmp_path / "lore_overrides.json"
+    path.write_text(json.dumps({"arms": {"places": {
+        "province_C1": crown, "province_t1": province, "province_t3": lost, "t1": province}}}))
+    # Counted on a grid half as fine: what a resolution upgrade hands over.
+    before = {**_sites(cities=["C1", "t1", "t2", "t3"]), "grid_rows": 180}
+    report = carry_author_data(str(tmp_path), {"cities": {"C1": "C1", "t4": "t1", "t2": "t2"}}, before)
+    places = json.loads(path.read_text())["arms"]["places"]
+    assert places == {"province_C1": crown, "province_t4": province, "t4": province}
+    released = [row for row in report["released_entries"] if row["section"] == "arms.places"]
+    assert [(row["feature_id"], row["entry"]) for row in released] == [("t3", lost)]

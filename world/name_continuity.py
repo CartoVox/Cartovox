@@ -819,21 +819,25 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
                     released_entry("markets.town_specialties", "cities", ident, entry=entry)
                     changed = True
             market_choices["town_specialties"] = {**kept, **moving}
-        # The author's arms for a town are keyed by its settlement id; a
-        # province's id is no settlement's, so it is left as it is.
+        # The author's arms for a town are keyed by its settlement id, and a
+        # province's by its seat's (``province_t23``, world/provinces.py), so
+        # both follow the town, through a rebuild and a resolution upgrade
+        # alike (the upgrade's re-simulation hands over through here).
         arms = overrides.get("arms")
         if isinstance(arms, dict) and isinstance(arms.get("places"), dict):
             kept, moving = {}, {}
             for ident, spec in arms["places"].items():
-                fate, new = fates.of("cities", ident)
+                prefix = "province_" if str(ident).startswith("province_") else ""
+                seat = str(ident)[len(prefix):]
+                fate, new = fates.of("cities", seat)
                 if fate == "keep":
                     kept[ident] = spec
                 elif fate == "move":
-                    moving[new] = spec
-                    moved("cities", ident, new)
+                    moving[prefix + new] = spec
+                    moved("cities", seat, new)
                     changed = True
                 else:
-                    released_entry("arms.places", "cities", ident, entry=spec)
+                    released_entry("arms.places", "cities", seat, entry=spec)
                     changed = True
             arms["places"] = {**kept, **moving}
         if changed:
