@@ -427,6 +427,24 @@ This note grows as the work lands.
 - A Render Studio bundle with map furniture up to 8K wide now also includes
   sheet.pdf, a print-ready PDF of the whole sheet: the map at 300 dpi with
   the furniture drawn over it as sharp vectors and selectable text.
+- A continent's Fine and Finest detail, and a region's finer detail, now
+  draw their own coastline: bays, headlands and rounded points cross the
+  coarser map's squares instead of following them in steps, while each
+  stretch of coast keeps about the same land, and islands and straits stay
+  joined or apart just as on the coarser map. Stray specks of land and water
+  along the shore are gone.
+- On a region map opened at Standard, Finer detail here builds High detail
+  (or Ultra, where High is already built) for just the place on screen,
+  within a disk budget you choose on the region's card. Standard then draws
+  it there as you zoom in, on the same colours. A level built this way reads
+  Partly built; Finish generating builds the rest of it, and Free finer
+  detail removes it.
+- Free finer detail on a region's High or Ultra level now removes only that
+  level; before, it moved the whole region, Standard included, to the Trash.
+- With the Planet open, the bar over a continent or region map keeps its
+  fields and buttons together: on one row under the map's tools where there
+  is room for it, otherwise in two tidy rows, and its View and Projection
+  lists are only as wide as the choice they show.
 
 ## Writing, lore and history
 
@@ -591,6 +609,9 @@ This note grows as the work lands.
 - The map lore, the gazetteer, the hotspots and the map list now load side
   by side when a world opens instead of waiting for one another, so the
   map's places, the World panel and the pins arrive sooner.
+- The first piece of finer detail on a continent arrives sooner: about 7
+  seconds instead of 9 on a Sketch world, as each tile's ground is built in
+  about half the time.
 
 ## Saving, updating and the Library
 

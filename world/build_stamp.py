@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 147
+GENERATOR_EPOCH = 148
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -484,6 +484,8 @@ GENERATOR_CHANGES = (
      "Division levels named in the plural (Kin-lands, Lands) are no longer pluralised twice."),
     (147, "Delta V16",
      "Region finest streams hold ponds or fill the hollows they cross, never cut trenches, and never cross."),
+    (148, "Delta V16",
+     "Finer continent and region detail draws its own coastline across coarser cells; islands and straits are kept."),
 )
 
 
