@@ -862,3 +862,38 @@ def test_the_build_account_names_the_choices_that_beat_the_shape_and_drops_one_b
     assert result["wetness"] == own["climate"]["wetness"]
     assert "brief-wetness" not in result["touched"]
     assert result["after"] == []
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_reload_puts_the_saved_land_shape_back_before_the_sheet_is_read():
+    """A reload starts the sheet at Balanced; a saved archipelago brief used to
+    be read back as Balanced, so Build made a world unlike the chosen candidate."""
+    from world.brief import list_starter_briefs
+    saved = next(row for row in list_starter_briefs() if row['id'] == 'archipelago')['brief']
+    result = _run_verbatim("""
+      const run=async(shape, presets)=>{
+        const brief=JSON.parse(JSON.stringify(SAVED));brief.topology.archetype=shape;
+        const rows={'fantasymap.worldBrief':JSON.stringify(brief)};
+        const state={activePreset:'balanced',activeBrief:null,briefStarters:[],
+          presets:presets.map(id=>({id}))};
+        const restored=[];
+        const controller=worldBrief.create({document,state,
+          storage:{getItem:key=>rows[key]??null,setItem:(key,value)=>rows[key]=value},
+          fetch:async()=>({ok:true,json:async()=>({briefs:STARTERS})}),
+          restoreGeography:id=>{restored.push(id);state.activePreset=id;}});
+        controller.init();
+        await controller.load();
+        const collected=controller.collect();
+        controller.dispose();
+        return {restored, preset:state.activePreset, archetype:collected.topology.archetype};
+      };
+      (async()=>{
+        const known=await run('archipelago',['balanced','archipelago']);
+        const unknown=await run('retired_shape',['balanced','archipelago']);
+        process.stdout.write(JSON.stringify({known,unknown}));
+      })();
+    """, SAVED=saved, STARTERS=list_starter_briefs())
+    assert result['known'] == {'restored': ['archipelago'], 'preset': 'archipelago',
+                               'archetype': 'archipelago'}
+    assert result['unknown']['restored'] == []
+    assert result['unknown']['preset'] == 'balanced'

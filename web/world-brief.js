@@ -1222,6 +1222,16 @@
               state.activeBrief = JSON.parse(saved);
             } catch (error) { /* malformed old autosave falls back to starter */ }
           }
+          /* The land shape goes back with the brief it was saved in. The
+             sheet reads its shape from state.activePreset, which a reload
+             starts at Balanced, so a restored archipelago brief was written
+             back as Balanced the next time the sheet was read, and Build
+             made a world unlike the candidate on screen. */
+          const savedShape = state.activeBrief?.topology?.archetype;
+          if (savedShape && savedShape !== state.activePreset
+            && (state.presets || []).some(preset => preset.id === savedShape)) {
+            context.restoreGeography?.(savedShape);
+          }
           const remembered = saved ? rememberedTouched() : null;
           if (!state.activeBrief) applyStarter(state.activePreset, true);
           else if (remembered) {

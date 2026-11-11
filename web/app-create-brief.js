@@ -195,6 +195,9 @@
           reviewSetting: setting => actions.openAdvancedSettings({setting}),
           placementAnchors: () => services.nationBriefDomain?.payload?.() || null,
           prepareRestore: () => services.planetClassificationDomain.ready(),
+          // A restored brief's land shape is put back on the sheet as it was,
+          // with no question asked: nothing the author set is being replaced.
+          restoreGeography: archetype => syncPresetUI(archetype),
           planetProfile: () => services.planetClassificationDomain.currentProfile(),
           applyPlanetProfile: profile => services.planetClassificationDomain.select(profile),
           applySettings: async values => {
