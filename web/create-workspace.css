@@ -3915,6 +3915,29 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   padding: var(--space-3) var(--create-margin) 0;
 }
 
+/* While a new map is read: the picture fills the step, dimmed, with the
+   reading's words and clock under it. */
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop > .import-reading.is-loading {
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 0;
+  padding-bottom: var(--space-4);
+}
+
+#import-workshop .import-reading-picture {
+  display: block;
+  max-width: min(720px, 100%);
+  max-height: 60%;
+  min-height: 0;
+  object-fit: contain;
+  opacity: 0.55;
+  border: 1px solid var(--line);
+}
+
+#import-workshop .import-reading-words { display: flex; align-items: center; gap: var(--space-2); }
+
 :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-workshop-title .eyebrow { display: none; }
 
 :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-workshop-title h5 {

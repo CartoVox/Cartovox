@@ -805,6 +805,9 @@
         return settling;
       }
 
+      // The clock under "Reading your map…" (inspectOnce).
+      let readingClock = null;
+
       async function inspectOnce() {
         const panel = node('import-workshop');
         const upload = state.terrainImportUpload;
@@ -831,8 +834,14 @@
         const confirmation = panel.querySelector('[data-confirm-import]');
         if (confirmation) confirmation.disabled = true;
         if (!panel.querySelector('.import-controls')) {
-          panel.innerHTML = importSourceControls() + '<div class="import-reading"><span class="spinner"></span>'
-            + '<div><h5 data-i18n="Reading your map…">Reading your map…</h5><p data-i18n="Preparing the coastline preview.">Preparing the coastline preview.</p></div></div>';
+          // The picture itself while it is read, so the wait shows the map
+          // that was chosen; and a clock once it is long enough to wonder.
+          const picture = /^data:image\/(png|jpe?g|webp|gif|bmp|svg\+xml)/i.test(upload.data_url || '')
+            ? `<img class="import-reading-picture" src="${escapeHtml(upload.data_url)}" alt="">` : '';
+          panel.innerHTML = importSourceControls() + `<div class="import-reading is-loading">${picture}`
+            + '<div class="import-reading-words"><span class="spinner"></span>'
+            + '<div><h5 data-i18n="Reading your map…">Reading your map…</h5><p data-i18n="Preparing the coastline preview.">Preparing the coastline preview.</p>'
+            + '<p class="side-note" data-import-reading-clock aria-hidden="true"></p></div></div></div>';
         }
         const previousNames = upload.interpretation?.map_labels;
         // A confirmed coastline stays confirmed through this reading unless
@@ -853,6 +862,20 @@
         upload.interpretation = null;
         syncImportGenerateAvailability();
         const requestId = ++cleanup.request_id;
+        const started = Date.now();
+        const tick = () => {
+          readingClock = null;
+          const clock = panel.querySelector?.('[data-import-reading-clock]');
+          if (!clock || requestId !== cleanup.request_id
+              || panel.getAttribute?.('aria-busy') !== 'true') return;
+          const seconds = Math.round((Date.now() - started) / 1000);
+          if (seconds >= 3) {
+            clock.textContent = t('{seconds} s · large or detailed maps take longer to read', { seconds });
+          }
+          readingClock = schedule(tick, 1000);
+        };
+        if (readingClock) cancel(readingClock);
+        readingClock = schedule(tick, 1000);
         try {
           const seaLevel = chosenSeaLevel();
           const response = await fetch('/api/import-workshop/inspect', {
@@ -928,6 +951,7 @@
           upload.placement_data_url = data.placement?.preview_data_url || '';
           upload.placement_land_fraction = reached;
           upload.land_mask_data_url = data.land_mask_data_url || '';
+          upload.sheet_land_share = Number(data.after?.land_share);
           // The regions the reading was decided on, for Swap regions.
           upload.regions_data_url = data.regions_data_url || '';
           upload.reading_label = data.reading_label || '';
@@ -1919,9 +1943,17 @@
           </div>`;
       }
 
+      /* Land shares the build refuses: the same bounds as
+         world/import_workshop.prepare_generation. */
+      function unbuildableShare(share) {
+        return Number.isFinite(share) && (share < 0.005 || share > 0.995);
+      }
+
       function readinessText() {
         const upload = state.terrainImportUpload;
         if (upload?.interpretation?.confirmed) return 'Ready to generate';
+        if (upload?.interpretation && unbuildableShare(Number(upload.sheet_land_share)))
+          return t('Needs both land and sea');
         if (upload?.confirmation_lost) return `Changed: ${upload.confirmation_lost} · confirm again`;
         return 'Coastline not confirmed yet';
       }
@@ -1934,6 +1966,10 @@
           + `<strong>${escapeHtml(String(value))}</strong></div>`;
         const share = Number(after.land_share || 0);
         const extreme = share < 0.02 || share > 0.95;
+        // The build refuses a sheet that is all one side of the coast
+        // (prepare_generation), so say so here, where it can still be fixed,
+        // rather than after the planet, guide and detail pages.
+        const oneSided = unbuildableShare(share);
         const seaLevel = Number.isFinite(Number(data.sea_level))
           ? Number(data.sea_level) : (chosenSeaLevel() ?? 0.5);
         const seaSource = data.sea_level_source || null;
@@ -2073,7 +2109,14 @@
           ${upload?.drawn ? '' : `<p class="side-note">${escapeHtml(data.detected?.reason || '')}</p>`}
           ${reading('land within source image', `${(share * 100).toFixed(1)}%`)}
           ${reading('separate landmasses', after.landmasses ?? '—')}
-          ${extreme ? `<p class="workshop-warn">Almost all of this file reads as
+          ${oneSided ? `<div class="workshop-warn import-one-sided" role="alert">
+              <p>${escapeHtml(share > 0.5
+                ? t('All of this map reads as land, and a world needs both land and sea.')
+                : t('None of this map reads as land, and a world needs both land and sea.'))}</p>
+              <p>${escapeHtml(t('Swap land and sea, or choose another reading above.'))}</p>
+              <button type="button" class="btn btn-ghost btn-sm" data-import-swap-sides data-i18n="Swap land and sea">Swap land and sea</button>
+            </div>`
+            : extreme ? `<p class="workshop-warn">Almost all of this file reads as
               ${share > 0.5 ? 'land' : 'water'}. Check the sea level, and whether the
               image needs inverting.</p>` : ''}
           ${(data.interpretation?.warnings || []).map(note =>
@@ -2259,7 +2302,7 @@
             <span class="import-uncommitted" role="status">${escapeHtml(readinessText())}</span>
             <div class="import-generation-buttons">
               <button type="button" class="btn btn-ghost" data-confirm-import data-import-page="review" ${
-                confirmed || Object.keys(data.guides?.errors || {}).length ? 'disabled' : ''}>${
+                confirmed || oneSided || Object.keys(data.guides?.errors || {}).length ? 'disabled' : ''}>${
                 confirmed ? (upload?.guides?.tectonic?.data_url ? 'Coastline and plate map confirmed'
                   : upload.interpretation.reading?.readable ? 'Coastline and legend confirmed' : 'Coastline confirmed')
                   : 'Use this coastline'}</button>
@@ -2869,6 +2912,7 @@
 
       function confirmImport(button, panel = node('import-workshop')) {
         if (!button || button.disabled || !state.terrainImportUpload?.interpretation
+            || unbuildableShare(Number(state.terrainImportUpload.sheet_land_share))
             || Object.keys(state.terrainImportUpload.guide_errors || {}).length) return false;
         state.terrainImportUpload.interpretation.confirmed = true;
         // What it was confirmed from, so a later reading knows whether the
@@ -4027,6 +4071,11 @@
               : { control: zoom, working: 'Opening…', notice: false });
             return;
           }
+          if (target.closest?.('[data-import-swap-sides]')) {
+            cleanup.invert = !cleanup.invert;
+            inspectImportSource();
+            return;
+          }
           if (target.closest?.('[data-import-legend-reset]')) {
             cleanup.legend = {};
             if (state.terrainImportUpload?.interpretation) {
@@ -4058,6 +4107,8 @@
         exampleVersion += 1;
         removeListeners.splice(0).forEach(remove => remove());
         if (inspectTimer) cancel(inspectTimer);
+        if (readingClock) cancel(readingClock);
+        readingClock = null;
         inspectTimer = null;
         cleanup.request_id += 1;
         initialized = false;

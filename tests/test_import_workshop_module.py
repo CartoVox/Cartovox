@@ -675,7 +675,8 @@ def test_file_limits_clear_and_listener_disposal_are_one_lifecycle():
       const accepted=controller.readImportFile({name:'small.png',size:1024});
       await Promise.resolve();
       nodes['import-workshop'].listeners.input({target:{dataset:{importSea:''},value:'0.3'}});
-      const timerDelay=[...timers.values()][0].delay;
+      // The reading's own clock ticks each second beside the debounce.
+      const timerDelay=[...timers.values()].map(timer=>timer.delay).find(delay=>delay!==1000);
       controller.clearTerrainImport();controller.dispose();
       process.stdout.write(JSON.stringify({initialized,tooLarge,largeStatus,accepted,
         upload:state.terrainImportUpload,input:nodes['terrain-heightfield-file'].value,
