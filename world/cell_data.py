@@ -228,6 +228,9 @@ class _PinnedCellData:
         self.saved = saved
         self.files = saved.files
         self._fields = {}
+        #: Derived whole-grid readings (the seasons' temperatures) made once
+        #: per scope; read-only, like the fields they come from.
+        self.memo = {}
 
     def __getitem__(self, name):
         if name not in self.files:

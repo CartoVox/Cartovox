@@ -59,7 +59,26 @@ def season_temperature_grids(data: Any, seasons: Iterable[str] = SEASONS
                              ) -> Dict[str, np.ndarray]:
     """Each season's temperature on the land grid (the grid of
     ``temp_annual``), by season; a season the archive does not keep is left
-    out. Frames already on the land grid are read as they are."""
+    out. Frames already on the land grid are read as they are.
+
+    Inside a pinned cell scope (world/cell_data.py) all four seasons are
+    made once and handed out read-only: a book of dossiers asked for them
+    once per place, and growing the frames was half a Foundry module's
+    export time."""
+    seasons = tuple(seasons)
+    memo = getattr(data, "memo", None)
+    if isinstance(memo, dict):
+        if "season_temperature" not in memo:
+            grids = _season_grids(data, SEASONS)
+            for grid in grids.values():
+                grid.flags.writeable = False
+            memo["season_temperature"] = grids
+        return {season: grid for season, grid in memo["season_temperature"].items()
+                if season in seasons}
+    return _season_grids(data, seasons)
+
+
+def _season_grids(data: Any, seasons: Iterable[str]) -> Dict[str, np.ndarray]:
     files = _files(data)
     if "temp_annual" not in files:
         return {}
