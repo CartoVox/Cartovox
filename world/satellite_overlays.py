@@ -42,7 +42,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-OVERLAY_VERSION = 1
+OVERLAY_VERSION = 2
 #: Width of the equirectangular night sheet; height is half.
 SHEET_WIDTH = 2048
 #: The sun's elevation (degrees) at which the ground is fully lit, and at
@@ -56,7 +56,7 @@ NIGHT_RGB = (4.0, 8.0, 22.0)
 #: The warm band along the terminator: its width (degrees of sun elevation)
 #: and strength.
 DUSK_WIDTH_DEG = 3.5
-DUSK_OPACITY = 0.14
+DUSK_OPACITY = 0.1
 DUSK_RGB = (255.0, 146.0, 84.0)
 #: Town light colour (sodium-warm), and how dark it must be before towns
 #: are lit (a share of full night).

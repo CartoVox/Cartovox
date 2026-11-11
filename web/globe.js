@@ -94,9 +94,14 @@ const SURFACE_FRAGMENT = `
     vec3 air = mix(vec3(0.95, 0.48, 0.22), vec3(0.32, 0.56, 1.0), smoothstep(-0.02, 0.25, sun));
     float thick = pow(1.0 - facing, 2.6);
     photo = mix(photo, air * (0.12 + 0.7 * day), thick * (0.25 + 0.45 * day) * max(day, dusk * 0.6));
+    // Laid over as the map lays it, in display colours. Mixed in linear
+    // light, a few percent of the dusk's orange over ground the terminator
+    // has already darkened came out as a heavy rust band.
     if (hasNight > 0.5) {
       vec4 dark = texture2D(night, vUv);
-      photo = mix(photo, dark.rgb, dark.a);
+      vec3 shown = sRGBTransferOETF(vec4(max(photo, vec3(0.0)), 1.0)).rgb;
+      shown = mix(shown, sRGBTransferOETF(vec4(dark.rgb, 1.0)).rgb, dark.a);
+      photo = sRGBTransferEOTF(vec4(shown, 1.0)).rgb;
     }
     gl_FragColor = vec4(mix(studio, photo, realism), 1.0);
     #include <colorspace_fragment>
