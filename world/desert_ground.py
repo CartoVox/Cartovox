@@ -319,24 +319,46 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
         hi = np.where(balance > 0, hi, mid)
     column = np.repeat(((lo + hi) / 2.)[:, None], layers, axis=1)
     surface = np.empty((count, steps))
+    # The time step below runs thousands of times on a handful of points, so
+    # its cost is numpy's per-call overhead, not arithmetic. Written plainly
+    # it is
+    #   net = absorbed + back - emissivity·σ·top⁴ - transfer·(top - air)
+    #   flux = conductivity · diff(column) / dz
+    #   gain = [net + flux₀, diff(flux), -flux_last]   (insulated base)
+    #   column += dt · gain / capacity
+    # Here the column is updated in place through views made once, and the
+    # skin's net gain is kept negated as the first of a padded row of fluxes
+    # (one subtraction then makes every layer's gain). Negation and swapping
+    # a sum's or a product's terms are exact in floating point, so every
+    # reading is bit-for-bit the plain form's (a book of dossiers asks for
+    # hundreds of cells; the plain form was most of a Foundry export).
+    incoming = (absorbed + back).T.copy()
+    air_by_step = air.T.copy()
+    radiating = emissivity * STEFAN_BOLTZMANN
+    conduct = conductivity[:, None]
+    top, upper, lower = column[:, 0], column[:, :-1], column[:, 1:]
+    # [-net, flux between layers..., 0 at the insulated base]
+    padded = np.zeros((count, layers + 1))
+    loss, flux = padded[:, 0], padded[:, 1:-1]
+    gain = np.empty_like(column)
+    padded_upper, padded_lower = padded[:, :-1], padded[:, 1:]
     for day in range(MAX_SPIN_UP_DAYS):
         start_column = column.copy()
         net_sum = np.zeros(count)
         for step in range(steps):
-            top = column[:, 0]
-            air_now = air[:, step]
-            transfer = np.where(top > air_now, transfer_day, transfer_night)
-            net = (absorbed[:, step] + back[:, step]
-                   - emissivity * STEFAN_BOLTZMANN * top ** 4
-                   - transfer * (top - air_now))
-            flux = conductivity[:, None] * np.diff(column, axis=1) / dz
-            gain = np.zeros_like(column)
-            gain[:, 0] = net + flux[:, 0]
-            gain[:, 1:-1] = flux[:, 1:] - flux[:, :-1]
-            gain[:, -1] = -flux[:, -1]  # insulated base at five damping depths
-            column = column + dt * gain / capacity
-            surface[:, step] = column[:, 0]
-            net_sum += net
+            above = top - air_by_step[step]
+            transfer = np.where(above > 0., transfer_day, transfer_night)
+            np.subtract(radiating * top ** 4, incoming[step], out=loss)
+            loss += transfer * above
+            np.subtract(lower, upper, out=flux)
+            flux *= conduct
+            flux /= dz
+            np.subtract(padded_lower, padded_upper, out=gain)
+            gain *= dt
+            gain /= capacity
+            column += gain
+            surface[:, step] = top
+            net_sum -= loss
         residual = net_sum / steps
         change = np.max(np.abs(column - start_column), axis=1)
         storage = np.sum(capacity * (column - start_column), axis=1)

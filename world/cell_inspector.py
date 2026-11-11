@@ -14,6 +14,7 @@ tier) stay plain strings, since the client compares them.
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -737,6 +738,26 @@ def _cell_distance_km(a: tuple[int, int], b: tuple[int, int],
 def _ground_heat(data: Any, read: Any, world_dir: str, row: int, col: int,
                  shape: tuple[int, int], latitude: float, longitude: float, biome_id: int,
                  land: bool, water_body: Optional[str]) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
+    """`_ground_reading`, made once per cell inside a pinned cell scope.
+
+    A book of dossiers (the Foundry module, the gazetteer) asks again for a
+    cell several places share, and each reading runs the ground's day and
+    night to a repeating cycle. Each caller gets its own copy.
+    """
+    memo = getattr(data, "memo", None)
+    if not isinstance(memo, dict):
+        return _ground_reading(data, read, world_dir, row, col, shape, latitude, longitude,
+                               biome_id, land, water_body)
+    key = ("ground_heat", row, col, latitude, longitude, biome_id, land, water_body)
+    if key not in memo:
+        memo[key] = _ground_reading(data, read, world_dir, row, col, shape, latitude,
+                                    longitude, biome_id, land, water_body)
+    return copy.deepcopy(memo[key])
+
+
+def _ground_reading(data: Any, read: Any, world_dir: str, row: int, col: int,
+                    shape: tuple[int, int], latitude: float, longitude: float, biome_id: int,
+                    land: bool, water_body: Optional[str]) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
     """Midday and pre-dawn ground on open, dry land (``world.desert_ground``).
 
     Derived here from the saved seasonal air, the world's sun and what the
