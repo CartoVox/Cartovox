@@ -359,7 +359,7 @@ def test_visible_classes_can_be_collapsed_and_the_preference_is_remembered():
     assert 'data-map-filter-action="collapse"' in classes
     assert 'aria-controls="map-filter-class-options"' in classes
     assert 'aria-expanded="${!classesCollapsed}"' in classes
-    assert "classesCollapsed ? 'Show classes' : 'Hide classes'" in classes
+    assert "classesCollapsed ? t('Show classes') : t('Hide classes')" in classes
     assert "classesCollapsed ? 'is-collapsed' : ''" in classes
 
     catalog = _uncommented(MAP_CATALOG)

@@ -323,7 +323,7 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         self.assertIn(
             "? (view.original_url || drawingTarget.url) : drawingTarget.url",
             actions_body)
-        self.assertIn("`${scale}x drawing`", actions_body)
+        self.assertIn("t('{scale}x drawing', { scale })", actions_body)
         self.assertIn("`${scale}x PNG`", actions_body)
         finish_body = MAP_DETAIL[
             MAP_DETAIL.index("function finishSwap"):
