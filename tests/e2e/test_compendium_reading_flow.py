@@ -1,0 +1,50 @@
+"""A reader browses the Compendium: a kind A to Z, a page with its trail,
+infobox and neighbours, a hover card, and back to the shelf."""
+import pytest
+from playwright.sync_api import expect
+from compendium_helpers import open_compendium_section
+
+pytestmark = pytest.mark.e2e
+
+
+def test_a_reader_browses_a_kind_reads_a_page_and_previews_its_neighbour(atlas_page):
+    if atlas_page.viewport['name'] == 'compact':
+        pytest.skip('Desktop composition')
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'dossier')
+    open_compendium_section(page, 'gazetteer')
+
+    # The shelf: every kind with how many, the realms among them.
+    kind = page.locator('.gazetteer-kinds .gazetteer-kind[data-gazetteer-kind="cities"]')
+    kind.wait_for(state='visible')
+    kind.click()
+    listing = page.locator('.gazetteer-az')
+    expect(listing).to_be_visible()
+    entries = listing.locator('.gazetteer-az-entry')
+    assert entries.count() >= 2
+    first = entries.first.evaluate('el => el.firstChild.textContent.trim()')
+    entries.first.click()
+
+    # The page: its trail back to the kind, an infobox, the next entry.
+    article = page.locator('.gazetteer-article')
+    expect(article.locator('header h3')).to_have_text(first)
+    crumbs = article.locator('.gazetteer-crumbs')
+    expect(crumbs.locator('[aria-current="page"]')).to_have_text(first)
+    expect(article.locator('.gazetteer-infobox')).to_be_visible()
+    following = article.locator('.gazetteer-pager-link.is-next')
+    expect(following).to_be_visible()
+
+    # Pointing at the next entry names it before it is opened.
+    following.hover()
+    card = page.locator('#gazetteer-preview')
+    expect(card).to_be_visible()
+    name = following.locator('span').inner_text()
+    expect(card.locator('.gazetteer-preview-name')).to_have_text(name)
+    following.click()
+    expect(article.locator('header h3')).to_have_text(name)
+    expect(card).to_be_hidden()
+
+    # The trail's kind returns to the A-to-Z list.
+    page.locator('.gazetteer-crumbs [data-gazetteer-kind="cities"]').click()
+    expect(page.locator('.gazetteer-az')).to_be_visible()
