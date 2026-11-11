@@ -1,7 +1,8 @@
 """A chapter opens a Part from its card: the chapter list and the Outline
 show the divider and Read prints its title page. Read shows a paperback's
 facing heads, the Glossary page of linked world pages, and its Dialogue
-only lens fades the narration. The scene card maps where the scene is."""
+only lens fades the narration. The scene card maps where the scene is, and
+the Outline's corkboard keeps a dragged card's place."""
 import json
 
 import pytest
@@ -44,6 +45,18 @@ def test_parts_facing_heads_glossary_and_dialogue_lens(atlas_page):
     open_book_menu(page)
     page.locator('#manuscript-outline-toggle').click()
     expect(page.locator('.ms-outline-part')).to_have_text('Part I: The Road North')
+    # The corkboard: a card dragged by its strip keeps its new place.
+    page.locator('#manuscript-outline-corkboard').click()
+    grip = page.locator('[data-cork-card="The Coast/open"] .ms-cork-grip')
+    box = grip.bounding_box()
+    page.mouse.move(box['x'] + 20, box['y'] + 8)
+    page.mouse.down()
+    page.mouse.move(box['x'] + 120, box['y'] + 208, steps=4)
+    page.mouse.up()
+    board = lambda: json.loads(manifest.read_text(encoding='utf-8')).get('corkboard') or {}
+    assert wait_until(lambda: 'The Coast/open' in board(), 'the card placed', timeout=15)
+    assert board()['The Coast/open'][1] >= 190
+    page.locator('#manuscript-outline-chapters').click()
     page.locator('#manuscript-outline-close').click()
 
     open_book_menu(page)

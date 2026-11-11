@@ -578,7 +578,7 @@ def _book_summary(book_dir: str) -> dict[str, Any]:
         "style": manifest["style"],
         "goals": normalise_goals(manifest.get("goals")),
         "ideas": manifest.get("ideas") or [],
-        **{key: manifest.get(key) or [] for key in PLANNING_KEYS},
+        **{key: manifest.get(key) or ({} if key == "corkboard" else []) for key in PLANNING_KEYS},
         "series_follows": manifest.get("series_follows", ""),
         # The character facts earlier books of the series leave standing.
         "series_facts": book_series_facts(book_dir, manifest),

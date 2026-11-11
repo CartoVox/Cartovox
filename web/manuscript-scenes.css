@@ -56,6 +56,18 @@
 .manuscript-outline-view { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4) var(--space-5) 48px; display: grid; gap: 14px; align-content: start; max-width: 1080px; }
 .ms-outline-chapter { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); padding: var(--space-3) 14px; }
 .ms-outline-chapter.active { border-color: var(--accent-line); }
+/* Outline › Corkboard: index cards on a board, each placed by its strip. */
+.ms-cork-bar { position: sticky; left: 0; display: flex; justify-content: flex-end; margin-bottom: var(--space-2); }
+.ms-cork { position: relative; min-width: 100%; background: var(--bg-sunken); border: 1px solid var(--line); border-radius: var(--r-md); }
+.ms-cork-card { position: absolute; width: 210px; min-height: 128px; box-sizing: border-box; display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-raised); box-shadow: var(--shadow-1); }
+.ms-cork-card.is-dragging { z-index: 2; box-shadow: var(--shadow-3); }
+.ms-cork-card[data-colour]:not([data-colour=""]) { border-top: 4px solid var(--label-colour, var(--accent)); }
+.ms-cork-grip { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: var(--text-xs); cursor: grab; touch-action: none; user-select: none; overflow-wrap: anywhere; }
+.ms-cork-card.is-dragging .ms-cork-grip { cursor: grabbing; }
+.ms-cork-open { flex: 1; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ms-cork-open strong { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.ms-cork-open span { color: var(--ink-2); font-size: var(--text-sm); line-height: 1.35; overflow-wrap: anywhere; }
+.ms-cork-open .ms-cork-empty { color: var(--ink-3); font-style: italic; }
 .ms-outline-part { margin: var(--space-3) 0 0; padding-bottom: var(--space-1); border-bottom: 1px solid var(--line-strong); color: var(--ink-2); font: 600 var(--text-base)/1.3 var(--display); letter-spacing: .04em; overflow-wrap: anywhere; }
 .ms-outline-chapter header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 6px; }
 .ms-outline-chapter-open { display: inline-flex; align-items: baseline; gap: var(--space-2); border: 0; background: transparent; color: var(--ink); font: 600 var(--text-lg)/1.3 var(--display); cursor: pointer; padding: 0; }

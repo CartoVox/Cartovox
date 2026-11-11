@@ -31,6 +31,10 @@ LABEL_ID_RE = re.compile(r"^l[0-9]{1,4}$")
 FIELD_ID_RE = re.compile(r"^f[0-9]{1,4}$")
 _COLLECTION_ID_RE = re.compile(r"^c[0-9]{1,4}$")
 _FACT_ID_RE = re.compile(r"^k[0-9]{1,5}$")
+#: The corkboard: where the author has put each scene's card, keyed by
+#: "<chapter file>/<scene id>", in board pixels.
+MAX_CORKBOARD_CARDS = 5_000
+MAX_CORKBOARD_PX = 200_000
 
 
 def _text(value: Any, limit: int) -> str:
@@ -106,8 +110,33 @@ def _fact(row: Mapping[str, Any]) -> dict[str, Any] | None:
             "from": start}
 
 
+def _corkboard(value: Any, *, strict: bool) -> dict[str, list[int]]:
+    """Each placed card's [x, y]; a card never placed is laid out by the
+    board itself, so an unplaced or vanished scene needs no entry."""
+    if value is None or value == []:
+        return {}
+    if not isinstance(value, Mapping):
+        if strict:
+            raise ManuscriptError("The corkboard must be an object of card keys and [x, y] places")
+        return {}
+    out: dict[str, list[int]] = {}
+    for key, place in value.items():
+        key = str(key)[:300]
+        try:
+            x, y = (max(0, min(MAX_CORKBOARD_PX, int(float(number)))) for number in place)
+        except (TypeError, ValueError):
+            if strict:
+                raise ManuscriptError("A corkboard card's place is [x, y] in whole pixels") from None
+            continue
+        if "/" in key:
+            out[key] = [x, y]
+        if len(out) >= MAX_CORKBOARD_CARDS:
+            break
+    return out
+
+
 def normalise_planning(data: Mapping[str, Any] | None, *, strict: bool = False) -> dict[str, Any]:
-    """The four planning lists of a manifest, each bounded and cleaned."""
+    """The planning lists of a manifest, and its corkboard, each bounded and cleaned."""
     data = data if isinstance(data, Mapping) else {}
     return {
         "colour_labels": _rows(data.get("colour_labels"), LABEL_ID_RE, "l", MAX_COLOUR_LABELS,
@@ -118,6 +147,7 @@ def normalise_planning(data: Mapping[str, Any] | None, *, strict: bool = False) 
                              "Collections", _collection, strict=strict),
         "character_facts": _rows(data.get("character_facts"), _FACT_ID_RE, "k", MAX_CHARACTER_FACTS,
                                  "Character facts", _fact, strict=strict),
+        "corkboard": _corkboard(data.get("corkboard"), strict=strict),
     }
 
 
@@ -159,7 +189,8 @@ def set_planning(manifest: dict[str, Any], updates: Any) -> None:
     which can see the other books), or "" for none.
     """
     if not isinstance(updates, Mapping) or not any(key in updates for key in PLANNING_KEYS + ("series_follows",)):
-        raise ManuscriptError("Send colour_labels, scene_fields, collections, character_facts or series_follows")
+        raise ManuscriptError("Send colour_labels, scene_fields, collections, character_facts, corkboard "
+                              "or series_follows")
     cleaned = normalise_planning({key: updates[key] for key in PLANNING_KEYS if key in updates}, strict=True)
     if "character_facts" in updates:
         files = {row["file"] for row in manifest["chapters"]}

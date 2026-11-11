@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (Text) {
   'use strict';
   const PAGE_COLUMNS = 12, PAGE_ROWS = 20;
+  // A corkboard card and the gaps of the board's own first layout.
+  const CARD_W = 210, CARD_H = 150, GAP_X = 22, GAP_Y = 16;
   const FIELDS = ['character', 'place', 'yearFrom', 'yearTo', 'dayFrom', 'dayTo'];
   const key = value => String(value || '').trim().toLowerCase();
   const number = value => value === null || value === undefined || value === '' ? null : Number(value);
@@ -182,6 +184,7 @@
       });
       listen(el(ids.plotlineClear), 'click', () => { resetFilters(); render(); });
       listen(el(ids.outlineBody), 'click', event => {
+        if (event.target?.closest?.('[data-cork-tidy]')) { tidyCorkboard(); return; }
         const place = event.target?.closest?.('[data-plotline-place]');
         if (place) { openPlace(place.dataset.plotlinePlace); return; }
         const date = event.target?.closest?.('[data-plotline-year]');
@@ -236,8 +239,108 @@
         </section>`).join('');
     }
 
-    Object.assign(hub, {renderPlotlines: render, renderTimeline});
-    return Object.freeze({render, renderTimeline, bind});
+    /* The Corkboard mode of the Outline: every scene an index card the
+       author puts anywhere on the board by its top strip. A card never
+       moved stands in its chapter's column, scenes in order; a moved one
+       keeps its place in the book (manuscript.json `corkboard`). Only the
+       card being dragged moves while it is dragged. */
+    function placedCards(book) {
+      const saved = book?.corkboard;
+      return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+    }
+
+    function renderCorkboard() {
+      const body = el(ids.outlineBody), info = el(ids.outlineInfo);
+      const book = hub.currentBook();
+      if (!body) return;
+      if (!book) { body.innerHTML = '<p class="ms-outline-empty" data-i18n="Open a book to outline it.">Open a book to outline it.</p>'; return; }
+      const placed = placedCards(book);
+      const keep = collectionFilter();
+      let width = 0, height = 0, shown = 0;
+      const cards = book.chapters.flatMap((chapter, chapterIndex) => {
+        const scenes = view.chapter?.chapter === chapter.file ? hub.scenes() : (chapter.scenes || []);
+        return scenes.map((scene, index) => {
+          if (keep && !keep(scene, chapter)) return '';
+          const cardKey = `${chapter.file}/${scene.id}`;
+          const [x, y] = placed[cardKey] || [chapterIndex * (CARD_W + GAP_X), index * (CARD_H + GAP_Y)];
+          width = Math.max(width, x + CARD_W);
+          height = Math.max(height, y + CARD_H);
+          shown += 1;
+          return `<article class="ms-cork-card" data-cork-card="${escape(cardKey)}" data-colour="${escape(hub.colourOf?.(scene.colour) || '')}" style="left:${x}px;top:${y}px">
+            <div class="ms-cork-grip" title="Drag to place the card" data-i18n-attrs="title">${escape(`${chapterIndex + 1} · ${Text.sceneLabel(scene, index)}`)}</div>
+            <button type="button" class="ms-cork-open" data-outline-chapter="${escape(chapter.file)}" data-outline-scene="${index}">
+              <strong>${escape(chapter.title || chapter.file)}</strong>
+              ${scene.summary ? `<span>${escape(scene.summary)}</span>` : `<span class="ms-cork-empty" data-i18n="No summary yet">No summary yet</span>`}
+            </button>
+          </article>`;
+        });
+      }).join('');
+      if (info) info.textContent = `${book.title} · ${shown} scene${shown === 1 ? '' : 's'}`;
+      if (!shown) {
+        body.innerHTML = '<p class="ms-outline-empty" data-i18n="No scenes match this filter.">No scenes match this filter.</p>';
+        return;
+      }
+      body.innerHTML = `<div class="ms-cork-bar"><button type="button" class="btn btn-ghost btn-sm" data-cork-tidy title="Put every card back in its chapter's column" data-i18n="Tidy the board" data-i18n-attrs="title">Tidy the board</button></div>
+        <div class="ms-cork" style="width:${width + GAP_X}px;height:${height + GAP_Y}px">${cards}</div>`;
+    }
+
+    let drag = null;
+    let corkSave = Promise.resolve();
+
+    function saveCorkboard(next) {
+      const bookId = view.bookId;
+      corkSave = corkSave.then(() => hub.runCommand({
+        action: 'set_planning', book: bookId, planning: { corkboard: next },
+      })).catch(() => null);
+      return corkSave;
+    }
+
+    function onCorkDown(event) {
+      const grip = event.target?.closest?.('.ms-cork-grip');
+      const card = grip?.closest?.('[data-cork-card]');
+      if (!card || view.outlineMode !== 'corkboard' || event.button > 0) return;
+      event.preventDefault();
+      grip.setPointerCapture?.(event.pointerId);
+      drag = { card, grip, x: event.clientX, y: event.clientY,
+               left: parseFloat(card.style.left) || 0, top: parseFloat(card.style.top) || 0 };
+      card.classList.add('is-dragging');
+    }
+
+    function onCorkMove(event) {
+      if (!drag) return;
+      drag.card.style.left = `${Math.max(0, Math.round(drag.left + event.clientX - drag.x))}px`;
+      drag.card.style.top = `${Math.max(0, Math.round(drag.top + event.clientY - drag.y))}px`;
+    }
+
+    function onCorkUp() {
+      if (!drag) return;
+      const { card } = drag;
+      drag = null;
+      card.classList.remove('is-dragging');
+      const place = [parseFloat(card.style.left) || 0, parseFloat(card.style.top) || 0];
+      const book = hub.currentBook();
+      if (!book) return;
+      const next = { ...placedCards(book), [card.dataset.corkCard]: place };
+      book.corkboard = next;
+      saveCorkboard(next);
+    }
+
+    function bindCorkboard() {
+      const body = el(ids.outlineBody);
+      listen(body, 'pointerdown', onCorkDown);
+      listen(body, 'pointermove', onCorkMove);
+      listen(body, 'pointerup', onCorkUp);
+      listen(body, 'pointercancel', onCorkUp);
+    }
+
+    function tidyCorkboard() {
+      const book = hub.currentBook();
+      if (book) book.corkboard = {};
+      return saveCorkboard({}).then(() => { if (view.outlineMode === 'corkboard') renderCorkboard(); });
+    }
+
+    Object.assign(hub, {renderPlotlines: render, renderTimeline, renderCorkboard});
+    return Object.freeze({render, renderTimeline, renderCorkboard, bind: () => { bind(); bindCorkboard(); }});
   }
   return Object.freeze({create, model, matches, filterError, povColor, timeline});
 }));

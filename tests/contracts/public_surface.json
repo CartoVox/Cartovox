@@ -1553,6 +1553,7 @@
     "id:manuscript-outline-collection": "select",
     "id:manuscript-outline-collection-delete": "button",
     "id:manuscript-outline-collection-save": "button",
+    "id:manuscript-outline-corkboard": "button",
     "id:manuscript-outline-filter-clear": "button",
     "id:manuscript-outline-filter-colour": "select",
     "id:manuscript-outline-filter-field": "select",
