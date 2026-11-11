@@ -132,3 +132,31 @@ def test_area_and_line_names_do_not_jump_between_label_zooms():
                                                    ys.reduce((a, v) => a + v) / ys.length]));
             """, record, scale))
         assert math.dist(*centres) < 1.0, (label["id"], centres)
+
+
+def test_a_place_name_on_two_lines_is_drawn_in_the_placements_own_line_boxes():
+    """The viewer sets a two-line place name (``lines``) line by line in the
+    boxes the placement kept clear (world/continent_labels.line_boxes)."""
+    from world.continent_labels import drawn, layout
+    shape = (64, 64)
+    offsets = {"lm": (1.0, -0.35), "rm": (-1.0, -0.35), "ms": (0.0, -1.25), "mt": (0.0, 1.45)}
+    for align, (dx, dy) in offsets.items():
+        label = {"id": "t1", "text": "Saint Aldric upon Wendmere", "kind": "place", "class": "town",
+                 "rank": 1, "priority": 55, "min_zoom": 0, "max_zoom": 0, "placement": "point",
+                 "size": 10, "tracking": 0.0, "upper": False, "bold": False, "italic": False,
+                 "anchor": [32.0, 32.0], "mark": True, "mark_px": 5,
+                 "lines": ["Saint Aldric", "upon Wendmere"], "variant": (dx, dy, align)}
+        server = layout(label, label["variant"], 0, shape)["line_boxes"]
+        record = {**drawn(label, 0, shape), "set_zoom": 0}
+        scale = cell_px(shape[0], shape[1], 0)
+        browser = _node("""
+          const [label, scale] = args;
+          const shape = api.geometry(label, {
+            frame: { width: 64, height: 64 }, scale, toScreen: (x, y) => [x * scale, y * scale] });
+          const rows = [...new Set(shape.glyphs.map(g => Math.round(g.y * 1000) / 1000))];
+          process.stdout.write(JSON.stringify({ boxes: shape.boxes.slice(0, 2), rows: rows.length,
+            glyphs: shape.glyphs.length }));
+        """, record, scale)
+        assert browser["rows"] == 2 and browser["glyphs"] == len("Saint Aldric") + len("upon Wendmere")
+        for mine, theirs in zip(browser["boxes"], server):
+            assert mine == pytest.approx(list(theirs), abs=0.11), align

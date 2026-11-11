@@ -12,8 +12,9 @@ reads as somewhere people live. Everything in this module exists to keep type
   * off the busiest ground it can avoid,
 
 and to drop a name outright when none of that is possible. A region's name
-that fits at no size on one line is first tried on two, as a cartographer
-breaks a long name; only then is it dropped. Dropping is the correct failure:
+that fits at no size on one line, and a town's that fits nowhere beside its
+symbol, is first tried on two, as a cartographer breaks a long name; only
+then is it dropped. Dropping is the correct failure:
 a sparse plate reads, a crowded one does not. Every drop, and every name set
 on two lines, is reported so the framing can be judged rather than guessed at.
 
@@ -965,8 +966,62 @@ class LabelPlacer:
                 self.d.text((px, py), s, font=font, anchor=anchor, fill=fill)
                 self._keep([box], key or s, (want, wet_max, None, 0.0))
                 return box
+        # A long town name is broken before it is given up, as an area's is:
+        # two shorter lines beside the symbol fit where one long one does not.
+        stacked = self._stacked_point(xy, s, font, fill=fill, halo=halo, radius=radius,
+                                      halo_w=halo_w, pad=pad, want=want, wet_max=wet_max,
+                                      leader=leader)
+        if stacked:
+            self._keep(stacked, key or s, (want, wet_max, None, 0.0))
+            self.stacked.append(key or s)
+            return stacked[0]
         self._drop(key or s, "no clear box beside its symbol")
         return False
+
+    #: How each of POINT_OFFSETS' anchors sets a name of two lines: the
+    #: anchor of each line, and where the first line's anchor stands from
+    #: the point in line steps (the second is one step below it). Beside the
+    #: symbol the lines are ranged to it; above or below it they are centred.
+    _STACKED_ANCHORS = {"lm": ("lm", -0.5), "rm": ("rm", -0.5),
+                        "ms": ("ms", -1.0), "mt": ("mt", 0.0)}
+
+    def _stacked_point(self, xy, s, font, *, fill, halo, radius, halo_w, pad, want,
+                       wet_max, leader):
+        lines = self._two_lines(s)
+        if lines is None:
+            return None
+        x, y = xy
+        step = float(getattr(font, "size", 12)) * 1.1
+        for ring, mul in enumerate((1.0, 1.85, 2.9)):
+            if ring and leader is None:
+                break
+            for ox, oy, anchor in POINT_OFFSETS:
+                line_anchor, first = self._STACKED_ANCHORS[anchor]
+                px = x + ox * radius * mul
+                py = y + oy * radius * mul
+                spots = [(px, py + first * step), (px, py + (first + 1.0) * step)]
+                try:
+                    boxes = [self.d.textbbox(at, line, font=font, anchor=line_anchor)
+                             for at, line in zip(spots, lines)]
+                except Exception:
+                    return None
+                boxes = [(b[0] - halo_w, b[1] - halo_w, b[2] + halo_w, b[3] + halo_w)
+                         for b in boxes]
+                if not all(self._in_frame(box, pad) for box in boxes) or not self._clear(boxes, pad):
+                    continue
+                if not self._acceptable(boxes, want, wet_max, None, 0.0):
+                    continue
+                if ring:
+                    self.d.line((x + ox * radius * 0.45, y + oy * radius * 0.45,
+                                 px - ox * radius * 0.2, py - oy * radius * 0.2),
+                                fill=leader, width=1)
+                for at, line in zip(spots, lines):
+                    if halo is not None:
+                        self.d.text(at, line, font=font, anchor=line_anchor, fill=halo,
+                                    stroke_width=halo_w, stroke_fill=halo)
+                    self.d.text(at, line, font=font, anchor=line_anchor, fill=fill)
+                return boxes
+        return None
 
     def curve(self, pts, s, fonts, *, fill, halo, halo_w=3, pad=4,
               want=None, wet_max=0.5, on=None, on_min=0.0, key="", defer=True,

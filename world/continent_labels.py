@@ -22,7 +22,8 @@ where, and serves the names of one tile at one zoom:
   lettered along their own line; regions, realms and the continent in spaced
   capitals; bays, coves, straits, sounds and seas on the water, capes beside
   their point on the sea side, so a coast's names stand outside the land;
-  places beside their mark (world/labels.POINT_OFFSETS).
+  places beside their mark (world/labels.POINT_OFFSETS), a long name broken
+  onto two lines there before it is left out.
 
 Zoom 0 fits the whole frame's longer side in one 512-pixel tile; each zoom
 doubles it. Positions are given as fractions of the frame (``at``: x across,
@@ -264,6 +265,28 @@ def _text_box(cx: float, cy: float, width: float, height: float, align: str):
     return (x0, y0, x0 + width, y0 + height)
 
 
+def line_boxes(box, widths: Sequence[float], height: float,
+               align: str) -> List[Tuple[float, float, float, float]]:
+    """The boxes of a name set on more than one line inside its text box
+    ``box``, one ``height`` each: ranged left or right to the mark beside
+    it (``align`` l or r), centred above or below it."""
+    x0, y0, x1, _y1 = box
+    out = []
+    for index, width in enumerate(widths):
+        left = x0 if align[0] == "l" else x1 - width if align[0] == "r" else (x0 + x1 - width) / 2
+        top = y0 + index * height
+        out.append((left, top, left + width, top + height))
+    return out
+
+
+def two_lines(text: str) -> Optional[List[str]]:
+    """A name broken at the space that leaves its two lines most even
+    (world/labels.LabelPlacer._two_lines); None for a single word."""
+    from .labels import LabelPlacer
+    lines = LabelPlacer._two_lines(text)
+    return list(lines) if lines else None
+
+
 def _variants(candidate: Mapping[str, Any], sea_direction=None) -> List[Any]:
     placement = candidate["placement"]
     if placement in ("point", "cape"):
@@ -294,12 +317,20 @@ def layout(candidate: Mapping[str, Any], variant, zoom: int, shape: Tuple[int, i
         dx_em, dy_em, align = variant
         mark = float(candidate.get("mark_px") or DEFAULT_MARK_PX)
         ox, oy = dx_em * (mark / 2 + 2), dy_em * size
-        box = _text_box(ax + ox, ay + oy, width, height, align)
-        boxes = [box]
+        lines = candidate.get("lines")
+        if lines:
+            widths = [float(sum(text_advances(line, size, candidate["tracking"]))) for line in lines]
+            box = _text_box(ax + ox, ay + oy, max(widths), height * len(lines), align)
+            boxes = line_boxes(box, widths, height, align)
+        else:
+            box = _text_box(ax + ox, ay + oy, width, height, align)
+            boxes = [box]
+        geometry = {"text_box": box, "offset_px": [round(ox, 1), round(oy, 1)], "align": align}
+        if lines:
+            geometry["line_boxes"] = list(boxes)
         if candidate.get("mark"):
-            boxes.append((ax - mark / 2, ay - mark / 2, ax + mark / 2, ay + mark / 2))
-        return {"boxes": boxes, "text_box": box, "offset_px": [round(ox, 1), round(oy, 1)],
-                "align": align}
+            boxes = boxes + [(ax - mark / 2, ay - mark / 2, ax + mark / 2, ay + mark / 2)]
+        return {"boxes": boxes, **geometry}
     if placement == "line":
         path = candidate.get("path") or []
         line = [((c + 0.5) * ppc, (r + 0.5) * ppc) for r, c in path]
@@ -434,6 +465,29 @@ def _inside_seam(candidate, variants, start: int, shape) -> List[Any]:
     return out
 
 
+def _choose(candidate, first: int, last: int, shape, land, indexes, wrap: bool, sea):
+    """The shallowest zoom from ``first`` and the first variant at which a
+    candidate is clear at every zoom to ``last``: (start, variant,
+    geometries by zoom), or None."""
+    for start in range(first, last + 1):
+        variants = _variants(candidate, sea)
+        if wrap:
+            variants = variants + _inside_seam(candidate, variants, start, shape)
+        for variant in variants:
+            geometries = {}
+            for zoom in range(start, last + 1):
+                geometry = layout(candidate, variant, zoom, shape)
+                if (geometry is None or (wrap and _over_seam(geometry, zoom, shape))
+                        or not indexes[zoom].clear(geometry["boxes"])
+                        or not _fits_ground(candidate, geometry, zoom, shape, land, wrap)):
+                    geometries = None
+                    break
+                geometries[zoom] = geometry
+            if geometries:
+                return start, variant, geometries
+    return None
+
+
 def place(candidates_list: Sequence[Mapping[str, Any]], shape: Tuple[int, int],
           land: np.ndarray, zooms: Optional[Tuple[int, int]] = None,
           wrap: bool = False) -> Dict[str, Any]:
@@ -457,26 +511,14 @@ def place(candidates_list: Sequence[Mapping[str, Any]], shape: Tuple[int, int],
             dropped.append(candidate["id"])
             continue
         sea = _sea_direction(candidate, land) if candidate["placement"] == "cape" else None
-        chosen = None
-        for start in range(first, last + 1):
-            variants = _variants(candidate, sea)
-            if wrap:
-                variants = variants + _inside_seam(candidate, variants, start, shape)
-            for variant in variants:
-                geometries = {}
-                for zoom in range(start, last + 1):
-                    geometry = layout(candidate, variant, zoom, shape)
-                    if (geometry is None or (wrap and _over_seam(geometry, zoom, shape))
-                            or not indexes[zoom].clear(geometry["boxes"])
-                            or not _fits_ground(candidate, geometry, zoom, shape, land, wrap)):
-                        geometries = None
-                        break
-                    geometries[zoom] = geometry
-                if geometries:
-                    chosen = (start, variant, geometries)
-                    break
-            if chosen:
-                break
+        chosen = _choose(candidate, first, last, shape, land, indexes, wrap, sea)
+        if chosen is None and candidate["kind"] == "place" and candidate["placement"] == "point":
+            # A place's long name is broken onto two lines beside its mark
+            # before it is left out, as an atlas plate breaks it.
+            lines = two_lines(candidate["text"])
+            if lines:
+                candidate = {**candidate, "lines": lines}
+                chosen = _choose(candidate, first, last, shape, land, indexes, wrap, sea)
         if chosen is None:
             dropped.append(candidate["id"])
             continue
@@ -537,6 +579,10 @@ def drawn(label: Mapping[str, Any], zoom: int, shape) -> Dict[str, Any]:
         out["offset_px"] = geometry["offset_px"]
         out["align"] = geometry["align"]
         out["mark"] = bool(label.get("mark"))
+        if label.get("lines"):
+            # A long name set on two lines beside its mark: the viewer sets
+            # each line in turn, ranged to the mark as ``align`` says.
+            out["lines"] = list(label["lines"])
     if "glyphs" in geometry:
         out["glyphs"] = [[ch, *_fraction(gx, gy, shape, ppc), round(angle, 1)]
                          for (gx, gy, angle), ch in zip(geometry["glyphs"], label["text"])]

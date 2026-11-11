@@ -488,3 +488,24 @@ def test_peak_heights_is_offered_only_where_the_export_names_summits():
     result = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [True, True, False, False]
+
+
+def test_a_place_name_on_two_lines_is_lettered_line_by_line():
+    """A crowded town's name the placement set on two lines beside its mark
+    (world/continent_labels.py) is lettered on two lines in the export, each
+    in the box the placement kept clear, magnified with the map."""
+    from types import SimpleNamespace
+    from test_continent_labels import _crowded_town
+    placed, shape = _crowded_town("Saint Aldric upon Wendmere")
+    layout = SimpleNamespace(scale=1.0, width=10_000, height=10_000,
+                             label_zoom=lambda zooms, long_px=None: (0, 2.0),
+                             labels_long_px=lambda shape, origin: None)
+    names, _zoom = lm.export_labels(placed, shape, layout)
+    town = next(name for name in names if name["id"] == "t1")
+    rows = sorted({round(g[2], 3) for g in town["glyphs"]})
+    assert len(rows) == 2 and len(town["glyphs"]) == len("Saint Aldric") + len("upon Wendmere")
+    assert "".join(g[0] for g in town["glyphs"]) == "Saint Aldricupon Wendmere"
+    for (x0, y0, x1, y1), line in zip(town["boxes"][:2], ("Saint Aldric", "upon Wendmere")):
+        inside = [g for g in town["glyphs"] if y0 <= g[2] <= y1]
+        assert "".join(g[0] for g in inside) == line
+        assert all(x0 - 1e-6 <= g[1] - g[4] / 2 and g[1] + g[4] / 2 <= x1 + 1e-6 for g in inside)

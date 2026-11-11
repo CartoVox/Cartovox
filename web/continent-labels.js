@@ -201,7 +201,29 @@
     let box;
     if (Array.isArray(label.offset_px)) {
       const [ax, ay] = view.toScreen(label.at[0] * frame.width, label.at[1] * frame.height);
-      box = textBox(ax + label.offset_px[0] * shrink, ay + label.offset_px[1] * shrink, width, height, label.align || 'lm');
+      const align = label.align || 'lm';
+      const lines = Array.isArray(label.lines) && label.lines.length > 1 ? label.lines.map(String) : null;
+      if (lines) {
+        // A long place name on two lines beside its mark, ranged to it
+        // (world/continent_labels.line_boxes).
+        const rows = lines.map(line => textAdvances(line, size, Number(style.tracking_em || 0)));
+        const widths = rows.map(row => row.reduce((sum, value) => sum + value, 0));
+        box = textBox(ax + label.offset_px[0] * shrink, ay + label.offset_px[1] * shrink,
+          Math.max(...widths), height * lines.length, align);
+        lines.forEach((line, index) => {
+          const left = align[0] === 'l' ? box[0] : align[0] === 'r' ? box[2] - widths[index]
+            : (box[0] + box[2] - widths[index]) / 2;
+          const top = box[1] + index * height;
+          out.boxes.push([left, top, left + widths[index], top + height]);
+          let x = left;
+          Array.from(line).forEach((ch, i) => {
+            out.glyphs.push({ ch, x: x + rows[index][i] / 2, y: top + height / 2, angle: 0, advance: rows[index][i] });
+            x += rows[index][i];
+          });
+        });
+      } else {
+        box = textBox(ax + label.offset_px[0] * shrink, ay + label.offset_px[1] * shrink, width, height, align);
+      }
       if (label.mark) {
         const mark = (label.kind === 'place' ? MARK_PX[label.class] || DEFAULT_MARK_PX : DEFAULT_MARK_PX) * shrink;
         out.mark = { x: ax, y: ay, size: mark };
@@ -219,6 +241,9 @@
         box = textBox(sx, sy, width, height, 'mm');
       }
     }
+    out.textBox = box;
+    // A name on two lines has laid its glyphs and its lines' boxes already.
+    if (out.glyphs.length) return out;
     out.boxes.unshift(box);
     let x = box[0];
     const y = (box[1] + box[3]) / 2;
@@ -226,7 +251,6 @@
       out.glyphs.push({ ch: chars[i] ?? '', x: x + advance / 2, y, angle: 0, advance });
       x += advance;
     });
-    out.textBox = box;
     return out;
   }
 

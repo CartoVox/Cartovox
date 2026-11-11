@@ -310,3 +310,47 @@ def test_a_generated_continent_is_named_labelled_and_read_without_touching_the_w
     assert missing.status == 404
     # Reading names, labels, dossiers and focus changes no file of the world.
     assert _hashes(world) == before
+
+
+def _crowded_town(name):
+    """A town ringed by capitals: their marks stand where a long one-line
+    name beside it, above it or below it would go, but clear of a name of
+    half its width."""
+    town = {"id": "t1", "name": name, "class": "town", "rank": 1, "cell": [32, 32]}
+    ring = [(32, 42), (31, 42), (33, 42), (32, 22), (31, 22), (33, 22),
+            (30, 25), (30, 39), (34, 25), (34, 39)]
+    capitals = [{"id": f"C{i + 1}", "name": "X", "class": "capital", "rank": 1, "cell": [r, c]}
+                for i, (r, c) in enumerate(ring)]
+    shape = (64, 64)
+    placed = cl.place(cl.candidates([], capitals + [town], shape), shape,
+                      np.ones(shape, dtype=bool), zooms=(0, 0))
+    return placed, shape
+
+
+def test_a_crowded_place_name_is_set_on_two_lines_rather_than_left_out():
+    """A long town name that fits nowhere beside its mark on one line is set
+    on two there, each line in its own box, and the viewer and the large
+    maps are told the lines."""
+    name = "Saint Aldric upon Wendmere"
+    placed, shape = _crowded_town(name)
+    assert "t1" not in placed["dropped"]
+    label = next(row for row in placed["labels"] if row["id"] == "t1")
+    assert label["lines"] == cl.two_lines(name) == ["Saint Aldric", "upon Wendmere"]
+    geometry = cl.layout(label, label["variant"], 0, shape)
+    first, second = geometry["line_boxes"]
+    assert first[3] <= second[1] + 1e-6
+    assert geometry["boxes"][:2] == [first, second]
+    drawn = cl.drawn(label, 0, shape)
+    assert drawn["lines"] == label["lines"] and drawn["mark"]
+    # The two lines are clear of every other name and mark.
+    others = [box for row in placed["labels"] if row["id"] != "t1"
+              for box in cl.layout(row, row["variant"], 0, shape)["boxes"]]
+    assert not any(cl.boxes_overlap(a, b) for a in geometry["boxes"] for b in others)
+
+
+def test_a_place_name_that_fits_keeps_one_line_and_one_word_is_never_broken():
+    placed, shape = _crowded_town("Wendmere")
+    one = next(row for row in placed["labels"] if row["id"] == "t1")
+    assert "lines" not in one and "lines" not in cl.drawn(one, 0, shape)
+    placed, _shape = _crowded_town("Aldricshamwendmerefellsmoor")
+    assert "t1" in placed["dropped"]

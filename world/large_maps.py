@@ -1394,6 +1394,16 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
         if "glyphs" in geometry:
             for (gx, gy, angle), ch, advance in zip(geometry["glyphs"], label["text"], advances):
                 glyphs.append((ch, gx * ratio - ox, gy * ratio - oy, float(angle), advance))
+        elif "line_boxes" in geometry:
+            # A long place name on two lines beside its mark, each line in
+            # its own box (world/continent_labels.line_boxes).
+            for line, line_box in zip(label["lines"], geometry["line_boxes"]):
+                x0, y0, _x1, y1 = (v * ratio for v in line_box)
+                x0, y0, y1 = x0 - ox, y0 - oy, y1 - oy
+                for ch, advance in zip(line, text_advances(line, label["size"], label["tracking"])):
+                    glyphs.append((ch, x0 + advance * ratio / 2.0, (y0 + y1) / 2.0, 0.0,
+                                   advance * ratio))
+                    x0 += advance * ratio
         else:
             x0, y0, _x1, y1 = (v * ratio for v in geometry["text_box"])
             x0, y0, y1 = x0 - ox, y0 - oy, y1 - oy

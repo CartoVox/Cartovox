@@ -41,3 +41,30 @@ def test_one_long_word_cannot_be_broken_and_is_still_dropped():
 def test_the_split_balances_the_two_lines():
     assert LabelPlacer._two_lines("Kingdom of the Western Reach") == ("Kingdom of the", "Western Reach")
     assert LabelPlacer._two_lines("Solo") is None
+
+
+def test_a_town_name_too_long_beside_its_symbol_is_set_on_two_lines():
+    """A town in the middle of a narrow plate: its name fits on no side of
+    its symbol on one line, and beside it on two."""
+    placer = _placer(width=200, height=160)
+    font = _font(18)
+    name = "Saint Aldric upon Wendmere"
+    assert placer.d.textlength(name, font=font) > 100, "the fixture must be too wide for either side"
+    box = placer.point((100, 80), name, font, fill=(0, 0, 0), halo=None, radius=6,
+                       want=None, key="village test")
+    assert box, "stacked rather than dropped"
+    audit = placer.audit()
+    assert audit["stacked"] == ["village test"] and audit["dropped"] == []
+    assert audit["overlaps"] == 0 and audit["clipped"] == 0
+    first, second = (b for b, _group in placer.boxes)
+    # One line above the other, ranged to the symbol or centred on it.
+    assert first[3] <= second[1] + 1
+    assert min(abs(first[0] - second[0]), abs(first[2] - second[2]),
+               abs(first[0] + first[2] - second[0] - second[2]) / 2) < 1
+
+
+def test_a_town_name_that_fits_beside_its_symbol_stays_on_one_line():
+    placer = _placer()
+    assert placer.point((160, 110), "Wendmere", _font(18), fill=(0, 0, 0), halo=None, radius=6,
+                        want=None, key="village")
+    assert placer.stacked == [] and len(placer.boxes) == 1
