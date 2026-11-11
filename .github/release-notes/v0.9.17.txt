@@ -3323,6 +3323,9 @@ This note grows as the work lands.
   worlds rather than seeds.
 - Help's manual shows its whole search field when it opens; it used to be
   half hidden under the title.
+- A figure that rounds to nothing no longer shows a minus sign: a sea level,
+  a temperature change or a drift that came to less than the last digit
+  shown used to read "-0" or "-0.0", as if it were a small loss.
 
 ## Known limits
 
