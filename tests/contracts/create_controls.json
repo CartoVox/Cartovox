@@ -375,6 +375,8 @@
       "history-undo": "MODE:mask",
       "history-view:climate": "MODE:playback",
       "history-view:elevation": "MODE:playback",
+      "history-view:fossils": "MODE:playback",
+      "history-view:ores": "MODE:playback",
       "history-view:plates": "MODE:playback",
       "history-view:rock-age": "MODE:playback",
       "history-view:shaped-by": "MODE:playback"

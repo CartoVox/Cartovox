@@ -94,7 +94,7 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
         from .geologic_history_eras import ERA_VIEWS
         view = str(body.get("view") or "climate")
         if view != "climate" and view not in ERA_VIEWS:
-            raise ValueError("Choose the climate, rock age, height, plates or last-shaped-by view.")
+            raise ValueError("Choose the climate, rock age, height, plates, last-shaped-by, fossils or ore-belts view.")
         options = {"snapshots": [{**rows[index], "index": index} for index in selected],
                    "saved_eras": len(rows), "view": view}
         inputs = ("history.json", "history_data.npz", *names)
@@ -215,7 +215,8 @@ def source_frames(spec):
     if spec.kind == "deep-time":
         view = spec.options.get("view") or "climate"
         label = {"rock-age": " | rock age", "elevation": " | height",
-                 "plates": " | plates", "shaped-by": " | last shaped by"}.get(view, "")
+                 "plates": " | plates", "shaped-by": " | last shaped by",
+                 "fossils": " | fossils and limestone", "ores": " | ore belts"}.get(view, "")
         for index, row in enumerate(spec.options["snapshots"]):
             path = Path(spec.source_dir) / row["frame"]
             if view != "climate":

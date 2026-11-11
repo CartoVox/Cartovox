@@ -253,7 +253,8 @@ def load_checkpoint(directory):
     for state in [cycle.state] + [s.state for s in history.snapshots]:
         for row in dataclasses.fields(GeologicState):
             a = getattr(state, row.name)
-            if isinstance(a, np.ndarray) and a.shape != (cfg.height, cfg.width):
+            # The crust's episode record is a stack of rasters, one per episode.
+            if isinstance(a, np.ndarray) and a.shape[:2] != (cfg.height, cfg.width):
                 raise ValueError('checkpoint raster dimensions do not match its configuration')
     return cycle, history
 

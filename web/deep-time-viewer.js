@@ -7,8 +7,11 @@
      cycle;
    - the era drawn another way: by rock age, by height or by plate;
    - the plates' motions, as arrows in cm a year with each plate labelled;
-   - a click on the map that says what that ground is and what last shaped
-     it, and a divider that lays another era over this one to compare.
+   - a click on the map that says what that ground is and tells the whole
+     story its crust remembers, in order, and a divider that lays another
+     era over this one to compare;
+   - where the old seas laid down fossils and limestone, and the ore belts
+     that sutures, collisions, arcs, rifts and plumes left in the continents.
    It reads only the saved history (world/geologic_history_eras.py) and
    never changes it. */
 (function attachDeepTimeViewer(root, factory) {
@@ -34,7 +37,7 @@
        band (HISTORY_FRAME_RENDER_SCALE and HISTORY_FRAME_BANNER_HEIGHT). */
     const FRAME_SCALE = 5;
     const FRAME_BANNER = 64;
-    const VIEWS = ['climate', 'rock-age', 'elevation', 'plates', 'shaped-by'];
+    const VIEWS = ['climate', 'rock-age', 'elevation', 'plates', 'shaped-by', 'fossils', 'ores'];
     const SVG = 'http://www.w3.org/2000/svg';
 
     /* Where an era stands in the supercontinent cycle, from the measured
@@ -140,6 +143,24 @@
       'seafloor spreading': 'Made at a spreading ridge, {when}.',
       'continental rifting': 'Stretched as its continent rifted apart, {when}.',
     };
+    /* One episode of a crust's story, named as the frame's key names it. */
+    const EPISODE_NAMES = {
+      'continental collision': 'Collision', 'terrane suture': 'Suture',
+      'island-arc volcanism': 'Island arc', subduction: 'Subduction',
+      'hotspot volcanism': 'Hotspot', 'seafloor spreading': 'Spreading ridge',
+      'continental rifting': 'Continental rift',
+    };
+    /* The ore belts of world/geologic_history.py ORE_BELTS. */
+    const ORE_NAMES = {
+      suture: 'jade and chromite of an old suture',
+      collision: 'gold of an old collision belt',
+      arc: 'copper of an old volcanic arc',
+      rift: 'copper shale of an old rift',
+      plume: 'nickel and platinum of an old plume',
+    };
+    /* How long a continent must lie under the sea to keep a record
+       (FOSSIL_SHELF_MYR). */
+    const FOSSIL_SHELF_MYR = 10;
     const SURFACES = {
       land: 'Dry land', 'shelf sea': 'Shelf sea over continental crust',
       'deep ocean': 'Deep ocean', ice: 'Under an ice sheet',
@@ -159,6 +180,19 @@
       lines.push(probe.crust === 'continental'
         ? say('Continental crust {thickness} km thick; its rock is {age} million years old.', { thickness, age })
         : say('Ocean floor {thickness} km thick, made {age} million years ago.', { thickness, age }));
+      const shelf = Math.round(Number(probe.shelf_sea_myr) || 0);
+      const warm = Math.round(Number(probe.warm_shelf_myr) || 0);
+      if (probe.crust === 'continental' && shelf >= FOSSIL_SHELF_MYR) {
+        lines.push(warm >= FOSSIL_SHELF_MYR
+          ? say('Under a shallow sea for {years} million years, {warm} of them warm: limestone and fossil beds.',
+            { years: shelf.toLocaleString(), warm: warm.toLocaleString() })
+          : say('Under a shallow sea for {years} million years: fossil-bearing beds.',
+            { years: shelf.toLocaleString() }));
+      }
+      const ores = (probe.ore_belts || []).filter(key => ORE_NAMES[key]);
+      if (ores.length) {
+        lines.push(say('Ore belts here: {belts}.', { belts: ores.map(key => say(ORE_NAMES[key])).join('; ') }));
+      }
       const event = probe.last_event;
       if (event && EVENT_STORIES[event.kind]) {
         const before = Math.round(Number(event.before_era_myr) || 0);
@@ -182,7 +216,24 @@
           { plate: probe.plate, speed: Number(probe.speed_cm_yr).toFixed(1) }));
       lines.push(say('Climate then: {temperature}, {rain} mm of rain a year.',
         { temperature: temperature(probe.temperature_c), rain: Math.round(probe.precipitation_mm).toLocaleString() }));
-      return { title, lines };
+      return { title, lines, story: probeStory(probe, say) };
+    }
+
+    /* Everything the crust remembers, oldest first: one line per episode,
+       with the span it lasted, counted back from the era. */
+    function probeStory(probe, say) {
+      const history = (probe.history || []).filter(row => EPISODE_NAMES[row.kind]);
+      if (history.length < 2) return [];
+      const story = history.map(row => {
+        const from = Math.round(Number(row.began_before_era_myr) || 0);
+        const to = Math.round(Number(row.before_era_myr) || 0);
+        const when = to < 1 && from < 1 ? say('during this era')
+          : from > to ? say('{from}–{to} million years before this era', { from: from.toLocaleString(), to: to.toLocaleString() })
+            : say('{years} million years before this era', { years: to.toLocaleString() });
+        return say('{event}, {when}.', { event: say(EPISODE_NAMES[row.kind]), when });
+      });
+      if (probe.history_complete === false) story.unshift(say('Older episodes are beyond what this crust remembers.'));
+      return story;
     }
 
     function create(context = {}) {
@@ -318,6 +369,15 @@
           ['collision', 'Collision belt'], ['suture', 'Suture'], ['arc', 'Island arc'],
           ['subduction', 'Subduction margin'], ['rifting', 'Rift'], ['hotspot', 'Hotspot'],
           ['craton', 'Untouched continent'], ['faded', 'Paler is longer ago'],
+        ],
+        fossils: [
+          ['fossil-beds', 'Fossil beds of a shallow sea, deeper is longer'],
+          ['limestone', 'Limestone of a warm sea'], ['craton', 'Never under the sea'],
+        ],
+        ores: [
+          ['ore-suture', 'Jade and chromite: old suture'], ['ore-collision', 'Gold: old collision belt'],
+          ['ore-arc', 'Copper: old volcanic arc'], ['ore-rift', 'Copper shale: old rift'],
+          ['ore-plume', 'Nickel and platinum: old plume'], ['craton', 'No ore belt'],
         ],
       };
       function drawKey() {
@@ -455,7 +515,7 @@
           const body = await response.json();
           if (serial !== probeSerial) return;
           if (!response.ok || !body.probe) throw new Error(body.error || 'unreadable');
-          const { title, lines } = probeLines(body.probe, say, temperature);
+          const { title, lines, story } = probeLines(body.probe, say, temperature);
           card.innerHTML = '';
           const head = doc.createElement('strong');
           head.textContent = title;
@@ -464,6 +524,19 @@
             const paragraph = doc.createElement('p');
             paragraph.textContent = line;
             card.appendChild(paragraph);
+          }
+          if (story.length) {
+            const heading = doc.createElement('p');
+            heading.className = 'history-probe-story-head';
+            heading.textContent = say('The story of this ground, oldest first:');
+            const list = doc.createElement('ol');
+            list.className = 'history-probe-story';
+            for (const line of story) {
+              const item = doc.createElement('li');
+              item.textContent = line;
+              list.appendChild(item);
+            }
+            card.append(heading, list);
           }
           card.hidden = false;
         } catch (error) {
@@ -523,7 +596,7 @@
 
       /* The frame said in words: which drawing, of which era. */
       const VIEW_NAMES = { climate: 'Climate', 'rock-age': 'Rock age', elevation: 'Height',
-        plates: 'Plates', 'shaped-by': 'Last shaped by' };
+        plates: 'Plates', 'shaped-by': 'Last shaped by', fossils: 'Fossils', ores: 'Ore belts' };
       function describeFrame() {
         const image = frame();
         const snapshot = history?.snapshots?.[index];

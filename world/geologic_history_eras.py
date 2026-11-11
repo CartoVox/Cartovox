@@ -24,13 +24,14 @@ from .analysis import label_components
 from .geologic_history import (
     CONTINENTAL, EVENT_ARC, EVENT_COLLISION, EVENT_HOTSPOT, EVENT_NAMES,
     EVENT_RIFTING, EVENT_STABLE, EVENT_SUBDUCTION, EVENT_SUTURE,
-    HISTORY_FRAME_BANNER_HEIGHT,
-    HISTORY_FRAME_RENDER_SCALE, _history_frame_font, history_from_json)
+    HISTORY_FRAME_BANNER_HEIGHT, RECORD_FIELDS,
+    FOSSIL_SHELF_MYR, HISTORY_FRAME_RENDER_SCALE, ORE_BELTS,
+    _history_frame_font, empty_record, history_from_json, ore_belts)
 from .sphere import Grid
 from .windows_safe import replacing
 
 #: The views a saved era can be drawn as, besides its climate frame.
-ERA_VIEWS = ("rock-age", "elevation", "plates", "shaped-by")
+ERA_VIEWS = ("rock-age", "elevation", "plates", "shaped-by", "fossils", "ores")
 ERA_VIEW_VERSION = "2"
 
 #: One colour per plate, as the painting editor shows them
@@ -81,6 +82,11 @@ def load_era(history_dir: str, index: int) -> Dict[str, object]:
         key = f"{prefix}_ice_thickness_m"
         if key in data.files:
             arrays["ice_thickness_m"] = np.asarray(data[key])
+        # What the crust went through, when the run kept it.
+        empty = empty_record(arrays["plate_id"].shape)
+        for name in RECORD_FIELDS:
+            key = f"{prefix}_{name}"
+            arrays[name] = np.asarray(data[key]) if key in data.files else empty[name]
     config = manifest.get("config") or {}
     height, width = arrays["plate_id"].shape
     grid = Grid(width, height, float(config.get("radius_km") or 6371.0))
@@ -217,6 +223,19 @@ def era_probe(era: Dict[str, object], x_fraction: float,
     welded = [int(other) + 1 for other in np.flatnonzero(groups == groups[plate])
               if int(other) != plate]
     terrane = int(arrays["terrane_id"][row, col])
+    # Every episode the crust remembers, oldest first: the whole story of
+    # this ground, as far back as its record goes (``_record_events``).
+    codes = arrays["event_codes"][row, col]
+    history = [{"kind": EVENT_NAMES.get(int(code), "stable crust"),
+                "from_myr": round(float(arrays["event_from_myr"][row, col, slot]), 3),
+                "to_myr": round(float(arrays["event_to_myr"][row, col, slot]), 3),
+                "began_before_era_myr": round(max(0.0, era["age_myr"]
+                                                  - float(arrays["event_from_myr"][row, col, slot])), 3),
+                "before_era_myr": round(max(0.0, era["age_myr"]
+                                            - float(arrays["event_to_myr"][row, col, slot])), 3)}
+               for slot, code in enumerate(codes) if int(code)]
+    belts = ore_belts(arrays["event_mask"][row:row + 1, col:col + 1],
+                      np.array([[continental]]))
     return {
         "lat": round(float(grid.lat_deg[row]), 3),
         "lon": round(float(grid.lon_deg[col]), 3),
@@ -233,6 +252,12 @@ def era_probe(era: Dict[str, object], x_fraction: float,
         # the run made itself belongs to none of them.
         "fragment": terrane + 1 if continental and terrane >= 0 else None,
         "last_event": event,
+        "history": history,
+        # A full record has forgotten what came before its oldest episode.
+        "history_complete": len(history) < len(codes),
+        "shelf_sea_myr": round(float(arrays["shelf_sea_myr"][row, col]), 1),
+        "warm_shelf_myr": round(float(arrays["warm_shelf_myr"][row, col]), 1),
+        "ore_belts": [key for key, _, _ in ORE_BELTS if bool(belts[key][0, 0])],
         "temperature_c": round(float(arrays["temperature_c"][row, col]), 1),
         "precipitation_mm": round(float(arrays["precipitation_mm"][row, col]), 0),
     }
@@ -500,6 +525,34 @@ def _view_colours(era: Dict[str, object], view: str) -> np.ndarray:
             faded = (np.array(colour, dtype=np.float32) * (1.0 - 0.55 * before[..., None])
                      + image * 0.55 * before[..., None])
             image = np.where(mask[..., None], faded, image)
+    elif view == "fossils":
+        # Where the sea lay over the continents long enough to leave a
+        # record (``_lay_down_shelf``): fossil-bearing beds in blue-green,
+        # deeper the longer the sea stood there, and the limestone of warm
+        # seas in cream. Land the sea never covered stays grey.
+        shelf = arrays["shelf_sea_myr"].astype(np.float32)
+        warm = arrays["warm_shelf_myr"].astype(np.float32)
+        image = np.where(continental[..., None],
+                         np.array([118, 112, 106], dtype=np.float32),
+                         np.array([22, 40, 66], dtype=np.float32))
+        beds = _ramp(shelf, [(FOSSIL_SHELF_MYR, (128, 196, 186)), (60, (58, 150, 150)),
+                             (200, (26, 104, 120))])
+        limestone = _ramp(warm, [(FOSSIL_SHELF_MYR, (236, 222, 176)), (60, (246, 236, 200)),
+                                 (200, (255, 250, 230))])
+        image = np.where((continental & (shelf >= FOSSIL_SHELF_MYR))[..., None], beds, image)
+        image = np.where((continental & (warm >= FOSSIL_SHELF_MYR))[..., None], limestone, image)
+    elif view == "ores":
+        # The belts the continents' past left in them (``ORE_BELTS``), each
+        # in its own colour; where several overlap, the first listed shows.
+        palette = {"suture": (79, 174, 125), "collision": (224, 180, 58),
+                   "arc": (194, 107, 60), "rift": (70, 153, 160), "plume": (210, 70, 157)}
+        belts = ore_belts(arrays["event_mask"], continental)
+        image = np.where(continental[..., None],
+                         np.array([118, 112, 106], dtype=np.float32),
+                         np.array([22, 40, 66], dtype=np.float32))
+        for key, _, _ in reversed(ORE_BELTS):
+            image = np.where(belts[key][..., None],
+                             np.array(palette[key], dtype=np.float32), image)
     else:
         raise ValueError(f"unknown era view: {view}")
     return np.clip(image, 0, 255).astype(np.uint8)
@@ -516,7 +569,8 @@ def render_era_view(era: Dict[str, object], view: str, output_path: str) -> str:
     canvas = Image.new("RGB", (raster.width, raster.height + banner), "#11151b")
     canvas.paste(raster, (0, banner))
     label = {"rock-age": "rock age", "elevation": "height",
-             "plates": "plates", "shaped-by": "last shaped by"}[view]
+             "plates": "plates", "shaped-by": "last shaped by",
+             "fossils": "fossils and limestone", "ores": "ore belts"}[view]
     ImageDraw.Draw(canvas).text(
         (18, 18), f"{era['age_myr']:.0f} Myr  |  {label}",
         fill="#e8edf3", font=_history_frame_font())

@@ -1717,6 +1717,13 @@ a { color: inherit; text-decoration: none; }
 .history-key-swatch.is-upland { background: #ccaa70; }
 .history-key-swatch.is-peak { background: #f0f0f0; }
 .history-key-swatch.is-craton { background: #76706a; }
+.history-key-swatch.is-fossil-beds { background: linear-gradient(90deg, #80c4ba, #1a6878); }
+.history-key-swatch.is-limestone { background: #ecdeb0; }
+.history-key-swatch.is-ore-suture { background: #4fae7d; }
+.history-key-swatch.is-ore-collision { background: #e0b43a; }
+.history-key-swatch.is-ore-arc { background: #c26b3c; }
+.history-key-swatch.is-ore-rift { background: #4699a0; }
+.history-key-swatch.is-ore-plume { background: #d2469d; }
 .history-key-swatch.is-faded { background: linear-gradient(90deg, #ee4b3e, #a8605a); }
 .history-key-swatch.is-plates { background: linear-gradient(90deg, #e6194b, #3cb44b, #4363d8, #f58231); }
 .history-key-swatch.is-assembled { background: rgba(214, 160, 70, .55); }
@@ -1758,6 +1765,8 @@ a { color: inherit; text-decoration: none; }
 .history-probe[hidden] { display: none; }
 .history-probe strong { color: var(--ink); }
 .history-probe p { margin: 0; color: var(--ink-2); line-height: 1.45; }
+.history-probe .history-probe-story-head { color: var(--ink); }
+.history-probe-story { margin: 0; padding-left: var(--space-5); color: var(--ink-2); line-height: 1.45; }
 .history-cycle-chart {
   display: block;
   width: calc(100% - 24px);

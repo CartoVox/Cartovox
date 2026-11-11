@@ -96,6 +96,8 @@
     "data:button:data-group=waters": "button",
     "data:button:data-history-view=climate": "button",
     "data:button:data-history-view=elevation": "button",
+    "data:button:data-history-view=fossils": "button",
+    "data:button:data-history-view=ores": "button",
     "data:button:data-history-view=plates": "button",
     "data:button:data-history-view=rock-age": "button",
     "data:button:data-history-view=shaped-by": "button",

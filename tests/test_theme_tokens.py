@@ -297,7 +297,8 @@ COLOUR_LITERAL_BUDGET = {
     # names (.lore-place-name) in parchment white, drawn on the map.
     # 305: the Deep Time viewer (V16) keys its frame, rock-age, height and
     # cycle colours to what the frame draws, and draws arrows on the map.
-    "scene-studio.css": 6, "styles.css": 305,
+    # 313: its fossils and ore-belts views key their eight frame colours.
+    "scene-studio.css": 6, "styles.css": 313,
     "survey-sheet.css": 66, "voxels.css": 13, "world-workspace.css": 9,
 }
 

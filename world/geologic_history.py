@@ -61,6 +61,50 @@ EVENT_NAMES = {
     EVENT_HOTSPOT: "hotspot volcanism",
 }
 
+#: How many episodes of its own past a piece of crust remembers
+#: (``GeologicCycle._record_events``). One episode is one run of steps under
+#: the same event; when a ninth begins, the oldest is forgotten. The bit
+#: field ``event_mask`` keeps every kind it ever went through regardless.
+EVENT_HISTORY_DEPTH = 8
+#: A crust's record, carried with it as the plates move it: the episodes
+#: (code, first and last Myr), every kind of event it ever had as bits, and
+#: the time it spent as a flooded shelf, in all and in warm water.
+#: Events that are one episode when they follow each other on the same
+#: ground (``_record_events``): collision and suture, subduction and arc.
+EPISODE_FAMILY = np.array([EVENT_STABLE, EVENT_SPREADING, EVENT_RIFTING,
+                           EVENT_SUBDUCTION, EVENT_COLLISION, EVENT_COLLISION,
+                           EVENT_SUBDUCTION, EVENT_HOTSPOT], dtype=np.uint8)
+RECORD_FIELDS = ("event_codes", "event_from_myr", "event_to_myr", "event_mask",
+                 "shelf_sea_myr", "warm_shelf_myr")
+#: The warmest seas build limestone: carbonate platforms and reefs need a
+#: tropical sea (Bahamas, the Great Barrier Reef), about 20 C and more.
+CARBONATE_SEA_C = 20.0
+#: A continent flooded this long keeps a sedimentary record worth the name:
+#: fossil-bearing marine beds, and limestone where the sea was warm.
+FOSSIL_SHELF_MYR = 10.0
+#: The ore belts a continent's past leaves in it, read off the kinds of event
+#: its crust went through (``event_mask``), with the deposits each is known
+#: for. Only continental crust keeps them: ocean floor is subducted, and its
+#: ores with it. A subducting margin under a continent is an Andean arc.
+ORE_BELTS = (
+    ("suture", (EVENT_SUTURE,), "jade and chromite along an old suture"),
+    ("collision", (EVENT_COLLISION,), "gold veins of an old collision belt"),
+    ("arc", (EVENT_ARC, EVENT_SUBDUCTION), "copper porphyry in the roots of an old volcanic arc"),
+    ("rift", (EVENT_RIFTING,), "copper shale of an old rift basin"),
+    ("plume", (EVENT_HOTSPOT,), "nickel and platinum in an old plume's lavas"),
+)
+
+
+def ore_belts(event_mask: np.ndarray, continental: np.ndarray) -> Dict[str, np.ndarray]:
+    """Each ore belt of ``ORE_BELTS`` as a mask over the continental crust."""
+    mask = np.asarray(event_mask, dtype=np.uint8)
+    continental = np.asarray(continental, dtype=bool)
+    belts = {}
+    for key, codes, _ in ORE_BELTS:
+        bits = np.uint8(sum(1 << code for code in codes))
+        belts[key] = continental & ((mask & bits) != 0)
+    return belts
+
 HISTORY_FRAME_RENDER_SCALE = 5
 HISTORY_FRAME_BANNER_HEIGHT = 64
 HISTORY_FRAME_RENDER_VERSION = "3"
@@ -694,9 +738,26 @@ class GeologicState:
     ice_thickness_m: Optional[np.ndarray] = None
     isostatic_depression_m: Optional[np.ndarray] = None
     sea_level_m: float = 0.0
+    # The crust's carried record (``RECORD_FIELDS``); None until a cycle
+    # starts one (``GeologicCycle._initial_state``).
+    event_codes: Optional[np.ndarray] = None
+    event_from_myr: Optional[np.ndarray] = None
+    event_to_myr: Optional[np.ndarray] = None
+    event_mask: Optional[np.ndarray] = None
+    shelf_sea_myr: Optional[np.ndarray] = None
+    warm_shelf_myr: Optional[np.ndarray] = None
+
+    def record(self) -> Dict[str, np.ndarray]:
+        """The carried record as arrays, empty where none was kept."""
+        shape = self.plate_id.shape
+        empty = empty_record(shape)
+        return {name: (empty[name] if getattr(self, name) is None
+                       else getattr(self, name)) for name in RECORD_FIELDS}
 
     def copy(self) -> "GeologicState":
         return GeologicState(
+            **{name: (None if getattr(self, name) is None
+                      else getattr(self, name).copy()) for name in RECORD_FIELDS},
             time_myr=float(self.time_myr),
             plate_id=self.plate_id.copy(),
             crust_kind=self.crust_kind.copy(),
@@ -775,6 +836,81 @@ def _unloaded_elevation(state: GeologicState) -> np.ndarray:
     if state.isostatic_depression_m is not None:
         elevation = elevation + state.isostatic_depression_m
     return np.asarray(elevation, dtype=np.float32)
+
+
+def empty_record(shape) -> Dict[str, np.ndarray]:
+    """A crust record with nothing in it yet, for a grid of ``shape``."""
+    height, width = shape
+    stack = (height, width, EVENT_HISTORY_DEPTH)
+    return {
+        "event_codes": np.zeros(stack, dtype=np.uint8),
+        "event_from_myr": np.zeros(stack, dtype=np.float32),
+        "event_to_myr": np.zeros(stack, dtype=np.float32),
+        "event_mask": np.zeros((height, width), dtype=np.uint8),
+        "shelf_sea_myr": np.zeros((height, width), dtype=np.float32),
+        "warm_shelf_myr": np.zeros((height, width), dtype=np.float32),
+    }
+
+
+def _cells(array: np.ndarray) -> np.ndarray:
+    """A record array as one row per cell (a view)."""
+    return array.reshape(array.shape[0] * array.shape[1], *array.shape[2:])
+
+
+def _carry_record(record: Dict[str, np.ndarray], cells: np.ndarray,
+                  origin: Dict[str, np.ndarray], sources: np.ndarray) -> None:
+    """Give the flat ``cells`` of ``record`` the record ``origin`` held at
+    ``sources``: the crust there came from there."""
+    if not len(cells):
+        return
+    for name in RECORD_FIELDS:
+        _cells(record[name])[cells] = _cells(origin[name])[sources]
+
+
+def _clear_record(record: Dict[str, np.ndarray], mask: np.ndarray) -> None:
+    """New crust remembers nothing."""
+    for name in RECORD_FIELDS:
+        record[name][mask] = 0
+
+
+def _record_events(record: Dict[str, np.ndarray], mask: np.ndarray,
+                   event: np.ndarray, time_myr: float, gap_myr: float) -> None:
+    """Add this step's event to the record of every cell in ``mask``.
+
+    A cell whose newest episode is the same event, ended no more than
+    ``gap_myr`` ago, extends that episode; otherwise a new one begins, and a
+    full record forgets its oldest. The flicker of a boundary sweeping to and
+    fro across a margin is one episode, not eight. A collision and the
+    suture it closes are one orogeny, and a sinking plate and the arc it
+    feeds one margin (``EPISODE_FAMILY``): the episode keeps the later code
+    of the pair, the suture or the arc, which says more.
+    """
+    cells = np.flatnonzero(mask.reshape(-1))
+    if not len(cells):
+        return
+    codes = _cells(record["event_codes"])
+    starts = _cells(record["event_from_myr"])
+    ends = _cells(record["event_to_myr"])
+    new = event.reshape(-1)[cells].astype(np.uint8)
+    filled = np.count_nonzero(codes[cells], axis=1)
+    top = np.maximum(filled - 1, 0)
+    newest = codes[cells, top]
+    extend = ((filled > 0) & (EPISODE_FAMILY[newest] == EPISODE_FAMILY[new])
+              & (time_myr - ends[cells, top] <= gap_myr + 1e-6))
+    ends[cells[extend], top[extend]] = time_myr
+    codes[cells[extend], top[extend]] = np.maximum(newest[extend], new[extend])
+    begin, slot = cells[~extend], filled[~extend]
+    full = slot >= EVENT_HISTORY_DEPTH
+    if full.any():
+        rows = begin[full]
+        for array in (codes, starts, ends):
+            array[rows, :-1] = array[rows, 1:]
+        slot = np.where(full, EVENT_HISTORY_DEPTH - 1, slot)
+    codes[begin, slot] = new[~extend]
+    starts[begin, slot] = time_myr
+    ends[begin, slot] = time_myr
+    mask_cells = _cells(record["event_mask"])
+    mask_cells[cells] |= (np.uint8(1) << new).astype(np.uint8)
 
 
 def _weighted_threshold(values: np.ndarray, weights: np.ndarray,
@@ -1741,7 +1877,8 @@ class GeologicCycle:
             crust_age.astype(np.float32), thickness.astype(np.float32),
             rift_progress,
             elevation.astype(np.float32), event, event_age,
-            temperature.astype(np.float32), precipitation.astype(np.float32))
+            temperature.astype(np.float32), precipitation.astype(np.float32),
+            **empty_record((g.h, g.w)))
 
     # -- evolution -----------------------------------------------------
 
@@ -2530,6 +2667,11 @@ class GeologicCycle:
         elevation = sample(state.elevation_m).astype(np.float32)
         event = sample(state.last_event).astype(np.uint8)
         event_age = sample(state.last_event_myr).astype(np.float32)
+        # The crust's record (``RECORD_FIELDS``) rides with it as the rest of
+        # its state does, and is wiped wherever the crust is made anew.
+        origin = state.record()
+        record = {name: _cells(origin[name])[source].reshape(origin[name].shape)
+                  for name in RECORD_FIELDS}
 
         # A destination plate may backtrace across an old plate boundary. What
         # that must not do is duplicate the neighbouring plate's *continent*
@@ -2557,6 +2699,7 @@ class GeologicCycle:
         age[dropped] = 0.0
         thick[dropped] = 7.0
         elevation[dropped] = -1750.0
+        _clear_record(record, dropped)
 
         # Transport continental crust with the plate that actually carried it,
         # not with whichever Voronoi cell happens to claim the destination
@@ -2616,6 +2759,8 @@ class GeologicCycle:
                 carrier_source].reshape(shape)[wins]
             event_age[wins] = state.last_event_myr.reshape(-1)[
                 carrier_source].reshape(shape)[wins]
+            won = np.flatnonzero(wins.reshape(-1))
+            _carry_record(record, won, origin, carrier_source.reshape(-1)[won])
             best_thickness[wins] = candidate_thickness[wins]
 
         motion = self._boundary_kinematics(plate, kind, terrane, age)
@@ -2683,6 +2828,7 @@ class GeologicCycle:
         age[new_ocean] = 0.0
         thick[new_ocean] = 7.0
         rift_progress[new_ocean] = 0.0
+        _clear_record(record, new_ocean)
 
         # --- crust the ocean builds for itself ---------------------------
         #
@@ -2831,6 +2977,13 @@ class GeologicCycle:
                 take = lambda stack: np.take_along_axis(  # noqa: E731
                     stack, pick[None], axis=0)[0]
                 kind[extruded] = CONTINENTAL
+                # Its record too: it is the neighbour's crust, squeezed out.
+                squeezed_out = np.flatnonzero(extruded.reshape(-1))
+                neighbour = take(g.neighbors8(
+                    np.arange(g.h * g.w).reshape(shape))).reshape(-1)
+                _carry_record(record, squeezed_out,
+                              {name: value.copy() for name, value in record.items()},
+                              neighbour[squeezed_out])
                 plate[extruded] = take(n_plate)[extruded]
                 terrane[extruded] = take(g.neighbors8(terrane))[extruded]
                 age[extruded] = take(g.neighbors8(age))[extruded]
@@ -2898,6 +3051,9 @@ class GeologicCycle:
                 thick.reshape(-1)[remove] = 7.0
                 rift_progress.reshape(-1)[remove] = 0.0
                 elevation.reshape(-1)[remove] = -1750.0
+                removed = np.zeros(g.h * g.w, dtype=bool)
+                removed[remove] = True
+                _clear_record(record, removed.reshape(shape))
 
         event[spreading] = EVENT_SPREADING
         event[rifting] = EVENT_RIFTING
@@ -2909,6 +3065,9 @@ class GeologicCycle:
         active = (spreading | rifting | subduction | collision
                   | arc | plume_built)
         event_age[active] = float(state.time_myr + dt_myr)
+        # Two and a half steps' quiet still reads as one episode.
+        _record_events(record, active | suture, event,
+                       float(state.time_myr + dt_myr), 2.5 * self.cfg.step_myr)
 
         # Continental shortening thickens but does not delete buoyant crust.
         thick[collision] = np.minimum(78.0, thick[collision] + dt_myr * 0.42)
@@ -2958,6 +3117,7 @@ class GeologicCycle:
             "elevation_m": elevation.astype(np.float32),
             "last_event": event,
             "last_event_myr": event_age,
+            **record,
         }, {
             "seafloor_spreading": int(spreading.sum()),
             "continental_rifting": int(rifting.sum()),
@@ -3126,6 +3286,7 @@ class GeologicCycle:
                 temperature_c=temperature.astype(np.float32),
                 precipitation_mm=precipitation.astype(np.float32),
                 **fields)
+            self._lay_down_shelf(dt)
             return events
         sea_level = float(self.state.sea_level_m)
         glacial = "glacial_epochs" in FEEDBACK_MODELS[self.cfg.feedback_model]["steps"]
@@ -3147,8 +3308,31 @@ class GeologicCycle:
             isostatic_depression_m=feedback["isostatic_depression_m"],
             sea_level_m=feedback["sea_level_m"],
             **{**fields, "elevation_m": feedback["elevation_m"]})
+        self._lay_down_shelf(dt)
         events["ice_cells"] = int(np.count_nonzero(feedback["ice_thickness_m"] > 0))
         return events
+
+    def _lay_down_shelf(self, dt_myr: float) -> None:
+        """Count the time each piece of continent spends under the sea.
+
+        A flooded continent is where the sea lays down the sediment that
+        keeps fossils -- the shells and bones of a shallow sea, the beds of
+        the Jurassic Coast and the chalk -- and where the sea is tropical it
+        builds limestone, the reefs and carbonate platforms of the Bahamas.
+        The time is carried with the crust (``_transport``), so a platform
+        laid down at the equator is still limestone when its continent has
+        drifted to the pole, and rock lifted into mountains keeps its
+        fossils, as the Himalaya keep their ammonites. Nothing here wears
+        the record away again, and the ocean floor keeps none: it is
+        subducted, and what it carried goes with it.
+        """
+        state = self.state
+        flooded = (state.crust_kind == CONTINENTAL) & ~_land_mask(state)
+        warm = flooded & (state.temperature_c >= CARBONATE_SEA_C)
+        state.shelf_sea_myr = (state.shelf_sea_myr
+                               + np.float32(dt_myr) * flooded).astype(np.float32)
+        state.warm_shelf_myr = (state.warm_shelf_myr
+                                + np.float32(dt_myr) * warm).astype(np.float32)
 
     def _feedbacks(self, dt_myr: float, elevation_m: np.ndarray,
                    temperature_c: np.ndarray,
@@ -4241,6 +4425,11 @@ def save_history(history: GeologicHistory, output_dir: str,
                 "crust_thickness_km", "rift_progress", "elevation_m", "last_event",
                 "last_event_myr", "temperature_c", "precipitation_mm"):
             arrays[f"{prefix}_{name}"] = getattr(snapshot.state, name)
+        # What each piece of crust went through, for the viewer's ground
+        # probe and its fossil and ore views (world/geologic_history_eras.py).
+        for name in RECORD_FIELDS:
+            if getattr(snapshot.state, name) is not None:
+                arrays[f"{prefix}_{name}"] = getattr(snapshot.state, name)
         if snapshot.state.ice_thickness_m is not None:
             arrays[f"{prefix}_ice_thickness_m"] = snapshot.state.ice_thickness_m
         if snapshot.state.isostatic_depression_m is not None:
