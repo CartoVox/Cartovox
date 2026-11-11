@@ -82,7 +82,8 @@ def test_chronicle_lifecycle_registers_once_disposes_and_stops_playback():
     # The animation disclosure adds one owned toggle listener to this harness.
     # Calendar and visual event views own five listeners.
     # Event connections own click, place selection and Escape listeners.
-    assert len(result["added"]) == 58
+    # The Design calendars button adds one (the calendar designer).
+    assert len(result["added"]) == 59
     assert result["removed"].count(["clear", 47]) == 1
     assert sorted(row[1:] for row in result["removed"] if row[0] == "remove") == sorted(
         row[1:] for row in result["added"]

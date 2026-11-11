@@ -106,7 +106,7 @@
     let active = false;
     const listeners = [];
     const el = id => doc.getElementById(id);
-    const listen = (node, type, fn) => {if(node){node.addEventListener(type,fn);listeners.push([node,type,fn]);}};
+    const listen = (node, type, fn) => {if(node?.addEventListener){node.addEventListener(type,fn);listeners.push([node,type,fn]);}};
     function load() {
       const id = state.activeWorldId;
       if (id !== world) {world=id;calendar=null;pending=null;error='';block=0;pageOffset=0;chosenYear=null;designs=null;culture='';}
