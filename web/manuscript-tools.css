@@ -162,6 +162,7 @@ body.manuscript-fullscreen #write-status { display: none; }
 /* Suggest mode (manuscript-suggest.js): proposed text underlined, text
    proposed for removal struck through, in the editor and in Read when it
    shows suggestions. */
+@layer components {
 .ms-suggest-ins, .manuscript-read-pages ins.ms-suggest-ins { color: var(--ok); text-decoration: underline; text-decoration-color: var(--ok); text-underline-offset: 2px; background: color-mix(in srgb, var(--ok) 10%, transparent); }
 .ms-suggest-del, .manuscript-read-pages del.ms-suggest-del { color: var(--danger); text-decoration: line-through; text-decoration-color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); }
 .manuscript-suggest-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--line); background: var(--bg-raised); }
@@ -180,4 +181,5 @@ body.manuscript-fullscreen #write-status { display: none; }
 .manuscript-chapter-filter { display: flex; gap: var(--space-1); padding: 0 var(--space-2); }
 .manuscript-chapter-filter.hidden { display: none; }
 .manuscript-filter-count { color: var(--ink-3); }
-[data-format="suggest"][aria-pressed="true"] { color: var(--ok); box-shadow: inset 0 -2px 0 var(--ok); }
+#app .btn[data-format="suggest"][aria-pressed="true"] { color: var(--ok); box-shadow: inset 0 -2px 0 var(--ok); }
+}
