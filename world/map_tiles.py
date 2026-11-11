@@ -707,14 +707,27 @@ def _padded_shore(source, bounds: dict, pad: int, projection: str) -> tuple:
     return np.where(valid, shore, -1.0), valid
 
 
-def _ripples(source, bounds: dict, halo: int, projection: str, lines: int, colour: str) -> list:
+def ripple_reach(lines: int) -> int:
+    """Pixels round a tile its ripple lines need of the coast: as far out as
+    the last line, and a little more."""
+    return int(math.ceil(RIPPLE_SPACING_PX * (lines + 1))) + 4
+
+
+def ripple_ink(style: str) -> str:
+    """The ink of a look's ripple lines: its deep sea, darkened."""
+    from .map_appearance import ramp, ramp_stops
+    ink = ramp(np.array(-6000.0), ramp_stops(style)[1])
+    return "#{:02x}{:02x}{:02x}".format(*np.clip(ink * 0.6, 0, 255).astype(int))
+
+
+def ripple_lines(shore: np.ndarray, valid: np.ndarray, pad: int, lines: int, colour: str,
+                 size: int = TILE_SIZE) -> list:
     """Water lines along every coast of a tile, out to sea: each the same
-    distance in pixels from the last, each fainter. Distances are measured
-    on the tile's own drawn coast, so the lines run with it at every zoom."""
+    distance in pixels from the last, each fainter. ``shore`` is the coast's
+    sign over the tile and ``pad`` pixels round it (land above zero), so
+    the lines meet their neighbours' at the seams; paths are in the tile's
+    own pixels. The continent and region viewers draw theirs with these."""
     import cv2
-    reach = int(math.ceil(RIPPLE_SPACING_PX * (lines + 1))) + 4
-    pad = halo + reach
-    shore, valid = _padded_shore(source, bounds, pad, projection)
     land = shore > 0
     if not land.any() or land.all():
         return []
@@ -733,12 +746,20 @@ def _ripples(source, bounds: dict, halo: int, projection: str, lines: int, colou
         opacity = round(RIPPLE_OPACITY * RIPPLE_FADE ** (k - 1), 3)
         for points in _contours(field, level):
             points = points + 0.5 - pad
-            if (points[:, 0].max() < -8 or points[:, 0].min() > TILE_SIZE + 8
-                    or points[:, 1].max() < -8 or points[:, 1].min() > TILE_SIZE + 8):
+            if (points[:, 0].max() < -8 or points[:, 0].min() > size + 8
+                    or points[:, 1].max() < -8 or points[:, 1].min() > size + 8):
                 continue
             out.append({"d": _path(points), "colour": colour, "width": 0.7,
                         "opacity": opacity, "kind": "ripples"})
     return out
+
+
+def _ripples(source, bounds: dict, halo: int, projection: str, lines: int, colour: str) -> list:
+    """The World map tile's ripple lines. Distances are measured on the
+    tile's own drawn coast, so the lines run with it at every zoom."""
+    pad = halo + ripple_reach(lines)
+    shore, valid = _padded_shore(source, bounds, pad, projection)
+    return ripple_lines(shore, valid, pad, lines, colour)
 
 
 def _draw(source, view: str, bounds: dict, options: dict):
@@ -900,9 +921,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
         from .map_appearance import coast_ripples
         lines = coast_ripples(shallows)
         if lines:
-            ink = ramp(np.array(-6000.0), ramp_stops(style)[1])
-            ink = "#{:02x}{:02x}{:02x}".format(*np.clip(ink * 0.6, 0, 255).astype(int))
-            paths.extend(_ripples(source, bounds, halo, projection, lines, ink))
+            paths.extend(_ripples(source, bounds, halo, projection, lines, ripple_ink(style)))
     if projection != 'equirectangular' and options['rivers']:
         low = np.array((bounds['x'] - 8, bounds['y'] - 8)) / (bounds['width'], bounds['height'])
         high = np.array((bounds['x'] + TILE_SIZE + 8, bounds['y'] + TILE_SIZE + 8)) / (bounds['width'], bounds['height'])

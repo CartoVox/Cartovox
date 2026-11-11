@@ -331,19 +331,19 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     for every other catalogue view and style the World map's painters
     (world/continent_catalog.py), with the World map key's ``choices``."""
     from PIL import Image
-    from .presentation import load_presentation
+    from .presentation import look
     plan, _record = _plan(world_dir, rid, level)
     rev = rev or revision(world_dir, rid, level)
     if view not in cv.VIEWS:
         return _catalogue_tile(world_dir, rid, level, plan, view, z, x, y, season=season,
                                rev=rev, variant=variant, choices=choices)
-    style = load_presentation(world_dir).get("map_style") or "natural"
+    style, shallows, _rivers = look(world_dir)
     satellite = view == "relief" and style == "satellite"
     include = choices.include if choices is not None and view in cv.CLASS_FILTERS else None
     disc = _disc(world_dir, rid)
     detail = finer(world_dir, rid, level)
-    key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, satellite, include,
-           disc and disc.get("edge"), detail and detail["revision"], z, x, y)
+    key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, style, shallows,
+           include, disc and disc.get("edge"), detail and detail["revision"], z, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
@@ -372,7 +372,8 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     else:
         scale = (region_range(world_dir, rid, level, view, season, rev)
                  if view in cv.STRETCHED else None)
-        rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style, scale=scale)
+        rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style, scale=scale,
+                        shallows=shallows)
         if include is not None:
             rgb = cv.hide_classes(world_dir, view, rgb, sampled[cv.class_field(view)], land,
                                   sampled["_shade"], include)
@@ -677,14 +678,14 @@ def render_picture(world_dir: str, rid: str, level: str, width_px: int, height_p
     mean of the cells it covers, so its rivers, coasts and shading come out
     smooth. Drawn a strip of rows at a time (:data:`PICTURE_STRIP_CELLS`)."""
     from PIL import Image
-    from .presentation import load_presentation
+    from .presentation import look
     from .region_generation import level_fields
     plan, _record = _plan(world_dir, rid, level)
     steps = plan["steps"]
     finest = steps[-1]
     width_px, height_px = max(1, int(width_px)), max(1, int(height_px))
     sf = picture_step(steps, width_px, height_px)
-    style = load_presentation(world_dir).get("map_style") or "natural"
+    style, shallows, _rivers = look(world_dir)
     names = _view_names(view, None)
     drawn = [name for name in names if name != "_satellite"]
     # The finest frame's edges on the step's cells (the plane's lattice:
@@ -711,7 +712,7 @@ def render_picture(world_dir: str, rid: str, level: str, width_px: int, height_p
         cells = {name: fields[name] for name in drawn if name in fields}
         land = cells["_signed"] > 0
         cells["elevation"] = cells.get("elevation", cells["_signed"])
-        rgb = cv.colour(view, cells, land, cells["_shade"], None, style=style)
+        rgb = cv.colour(view, cells, land, cells["_shade"], None, style=style, shallows=shallows)
         strip = Image.fromarray(np.clip(np.round(rgb), 0, 255).astype(np.uint8), "RGB")
         # Each pixel the mean of the cells it covers.
         strip = strip.resize((width_px, bottom - top), filter_,
@@ -759,13 +760,15 @@ def _catalogue_tile(world_dir: str, rid: str, level: str, plan, view: str, z: in
 def render_geography(world_dir: str, rid: str, level: str, z: int, x: int, y: int, *,
                      rev: Optional[str] = None) -> bytes:
     """One tile's coast as SVG path data in tile pixels (JSON bytes), traced
-    from the same samples the tiles are painted from."""
-    import contourpy
+    from the same samples the tiles are painted from, and the World map's
+    ripple lines along it where its Shallows choice draws them."""
+    from .presentation import look
     plan, _record = _plan(world_dir, rid, level)
     rev = rev or revision(world_dir, rid, level)
     detail = finer(world_dir, rid, level)
+    style, shallows, _rivers = look(world_dir)
     key = ("json", os.path.realpath(world_dir), rid, level, rev,
-           detail and detail["revision"], z, x, y)
+           detail and detail["revision"], style, shallows, z, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
@@ -773,7 +776,7 @@ def render_geography(world_dir: str, rid: str, level: str, z: int, x: int, y: in
     steps = plan["steps"]
     finest = steps[-1]
     window = tile_window(finest.frame.w, finest.frame.h, z, x, y, extra_levels(detail))
-    halo = 4
+    halo = cv.shore_halo(shallows, style)
     rows, cols = cv._pixel_cells(window, halo)
     names = ("elevation", "land", "_signed")
     sampled = _sampled(world_dir, rid, level, plan, rows, cols, window["scale"], names,
@@ -782,16 +785,7 @@ def render_geography(world_dir: str, rid: str, level: str, z: int, x: int, y: in
                 lambda row, frows, fcols, scale: _sampled(world_dir, rid, row["level"],
                                                           row["plan"], frows, fcols, scale,
                                                           names, ("_signed",)))
-    signed = sampled["_signed"]
-    paths = []
-    if signed.min() < 0 < signed.max():
-        for points in contourpy.contour_generator(z=signed).lines(0.0):
-            if len(points) < 2:
-                continue
-            points = points + 0.5 - halo
-            paths.append({"d": " ".join(f"{'M' if i == 0 else 'L'}{px:.2f},{py:.2f}"
-                                        for i, (px, py) in enumerate(points)),
-                          "kind": "coastline"})
+    paths = cv.shore_paths(sampled["_signed"], halo, shallows, style)
     body = json.dumps({"tile_size": TILE_SIZE, "paths": paths}, separators=(",", ":")).encode()
     return _remember(key, body)
 

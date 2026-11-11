@@ -45,7 +45,8 @@ import numpy as np
 #: the tiles do not keep are read at world detail. 4: temperature over the
 #: map's own range (STRETCHED), a region's settlements from its own places.
 #: 5: lakes traced from their water's level (:func:`lake_sign`).
-VERSION = 5
+#: 6: relief's sea in the World map's Shallows choice, and its ripple lines.
+VERSION = 6
 TILE_SIZE = 512
 #: The deepest level shows a fine cell this many pixels across.
 MAX_PIXELS_PER_CELL = 16.0
@@ -794,16 +795,24 @@ def _field_names(view: str, season: Optional[str]) -> Tuple[str, ...]:
 
 def colour(view: str, values: Mapping[str, np.ndarray], land: np.ndarray, shade: np.ndarray,
            season: Optional[str] = None, *, style: str = "natural",
-           scale: Optional[Tuple[float, float]] = None) -> np.ndarray:
+           scale: Optional[Tuple[float, float]] = None,
+           shallows: str = "glow") -> np.ndarray:
     """RGB (0..255, float) of sampled fields for one view; ``scale`` is a
-    :data:`STRETCHED` view's range on this map (:func:`stretched_range`)."""
+    :data:`STRETCHED` view's range on this map (:func:`stretched_range`).
+    Relief colours its sea by the World map's Shallows choice, from
+    ``_sea_floor`` (a softened sea floor) where the caller samples one."""
     lit = (0.62 + 0.5 * shade)[..., None]
     if view == "relief":
-        from .map_appearance import land_ramp, ramp, ramp_stops
+        from .map_appearance import (land_ramp, ramp, ramp_stops, sea_colour_depth,
+                                     sea_relief_shading)
         land_stops, sea_stops = ramp_stops(style)
         z = values["elevation"]
-        rgb = np.where(land[..., None], land_ramp(z, land_stops), ramp(np.minimum(z, 0.0), sea_stops))
-        return rgb * np.where(land[..., None], lit, 0.85 + 0.25 * shade[..., None])
+        floor = values.get("_sea_floor", z)
+        sea = ramp(sea_colour_depth(np.minimum(floor, 0.0), shallows), sea_stops)
+        rgb = np.where(land[..., None], land_ramp(z, land_stops), sea)
+        relief = sea_relief_shading(shallows)
+        sea_lit = 0.85 + 0.25 * (relief * shade + (1.0 - relief) * 0.75)
+        return rgb * np.where(land[..., None], lit, sea_lit[..., None])
     sea = SEA_RGB * (0.9 + 0.12 * shade[..., None])
     name = _field_names(view, season)[0]
     if view == "temperature":
@@ -954,16 +963,17 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
                                variant=variant, choices=choices)
     include = choices.include if choices is not None and view in CLASS_FILTERS else None
     detail = _detail(world_dir, number)
+    from .presentation import look
+    style, shallows, _rivers = look(world_dir)
+    # The look is in the key: a tile kept in memory is the look it was drawn in.
     key = ("png", os.path.realpath(world_dir), int(number), rev, view, season, include,
-           detail and detail["revision"], level, x, y)
+           style, shallows, detail and detail["revision"], level, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
             return _TILES[key]
     frame = _frame(world_dir, number)
     window = tile_window(frame.w, frame.h, level, x, y, _extra(detail))
-    from .presentation import load_presentation
-    style = load_presentation(world_dir).get("map_style") or "natural"
     satellite = view == "relief" and style == "satellite"
     names = list(_field_names(view, season)) + ["_signed", "_shade"]
     if view == "koppen":
@@ -998,7 +1008,8 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
     else:
         scale = (continent_range(world_dir, number, view, season, rev)
                  if view in STRETCHED else None)
-        rgb = colour(view, sampled, land, sampled["_shade"], season, style=style, scale=scale)
+        rgb = colour(view, sampled, land, sampled["_shade"], season, style=style, scale=scale,
+                     shallows=shallows)
         if include is not None:
             rgb = hide_classes(world_dir, view, rgb, sampled[class_field(view)], land,
                                sampled["_shade"], include)
@@ -1043,23 +1054,64 @@ def _catalogue_tile(world_dir: str, number: int, view: str, level: int, x: int, 
     return body
 
 
+#: Pixels a coast tile is traced past its edge, under its neighbour's.
+COAST_HALO = 4
+
+
+def shore_halo(shallows: str, style: str) -> int:
+    """Pixels round a tile its coast is sampled over: the coast's own halo,
+    and as far out as the ripple lines reach where the look draws them."""
+    from .map_appearance import coast_ripples
+    from .map_tiles import ripple_reach
+    lines = 0 if style == "satellite" else coast_ripples(shallows)
+    return COAST_HALO + (ripple_reach(lines) if lines else 0)
+
+
+def shore_paths(signed: np.ndarray, halo: int, shallows: str, style: str) -> List[Dict[str, Any]]:
+    """A tile's coast (``signed`` sampled ``halo`` pixels round it, land
+    above zero) as paths in tile pixels: the coastline, traced COAST_HALO
+    pixels past the tile's edge, and the World map's ripple lines out to sea
+    (world/map_tiles.ripple_lines) where the Shallows choice draws them."""
+    import contourpy
+    from .map_appearance import coast_ripples
+    from .map_tiles import ripple_ink, ripple_lines
+    cut = halo - COAST_HALO
+    coast = signed[cut:signed.shape[0] - cut, cut:signed.shape[1] - cut] if cut else signed
+    paths = []
+    if coast.min() < 0 < coast.max():
+        for points in contourpy.contour_generator(z=coast).lines(0.0):
+            if len(points) < 2:
+                continue
+            points = points + 0.5 - COAST_HALO
+            paths.append({"d": " ".join(f"{'M' if i == 0 else 'L'}{px:.2f},{py:.2f}"
+                                        for i, (px, py) in enumerate(points)),
+                          "kind": "coastline"})
+    lines = 0 if style == "satellite" else coast_ripples(shallows)
+    if lines:
+        paths.extend(ripple_lines(signed, np.ones(signed.shape, dtype=bool), halo, lines,
+                                  ripple_ink(style), TILE_SIZE))
+    return paths
+
+
 def render_geography(world_dir: str, number: int, level: int, x: int, y: int, *,
                      rev: Optional[str] = None) -> bytes:
     """One tile's coast as SVG path data in tile pixels (JSON bytes),
-    traced from the same samples the tiles are painted from."""
-    import contourpy
+    traced from the same samples the tiles are painted from, and under the
+    Ripple lines shallows the World map's water lines along it."""
+    from .presentation import look
     record = _record(world_dir, number)
     rev = rev or revision(world_dir, number, record)
     detail = _detail(world_dir, number)
+    style, shallows, _rivers = look(world_dir)
     key = ("json", os.path.realpath(world_dir), int(number), rev, detail and detail["revision"],
-           level, x, y)
+           style, shallows, level, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
             return _TILES[key]
     frame = _frame(world_dir, number)
     window = tile_window(frame.w, frame.h, level, x, y, _extra(detail))
-    halo = 4
+    halo = shore_halo(shallows, style)
     rows, cols = _pixel_cells(window, halo)
     whole = arrays(world_dir, number, ("_signed",), rev)["_signed"]
     finer = _finer_at(detail, window["scale"], rows, cols)
@@ -1082,15 +1134,7 @@ def render_geography(world_dir: str, number: int, level: int, x: int, y: int, *,
         signed = drawn_coast(signed, sample(flat, rows, cols), sample(flon, rows, cols),
                              flat[near_r, near_c], flon[near_r, near_c], whole[near_r, near_c] > 0,
                              shapes, radius_km, frame.cell_km)
-    paths = []
-    if signed.min() < 0 < signed.max():
-        for points in contourpy.contour_generator(z=signed).lines(0.0):
-            if len(points) < 2:
-                continue
-            points = points + 0.5 - halo
-            paths.append({"d": " ".join(f"{'M' if i == 0 else 'L'}{px:.2f},{py:.2f}"
-                                        for i, (px, py) in enumerate(points)),
-                          "kind": "coastline"})
+    paths = shore_paths(signed, halo, shallows, style)
     body = json.dumps({"tile_size": TILE_SIZE, "paths": paths}, separators=(",", ":")).encode()
     with _LOCK:
         _remember(_TILES, key, body, _TILE_BYTES)

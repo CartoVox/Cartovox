@@ -293,3 +293,54 @@ def test_the_viewers_trace_lakes_from_their_water_s_level_not_cell_by_cell():
     assert 0.6 <= pool <= 1.3
     # No lake, no water.
     assert np.all(lake_sign(z, np.zeros_like(lake)) < 0)
+
+
+# ---------------------------------------------------------------------------
+# The World map's Shallows choice on continent and region maps
+# ---------------------------------------------------------------------------
+
+def _island_signed(halo):
+    size = cv.TILE_SIZE + 2 * halo
+    gy, gx = np.mgrid[0:size, 0:size] - (size - 1) / 2.0
+    return (150.0 - np.hypot(gx, gy)).astype(np.float32)
+
+
+def test_ripple_lines_follow_a_continent_coast_and_the_coast_is_unchanged():
+    """Ripple lines: water lines offshore, each fainter, in tile pixels;
+    the coastline is the one a plain look traces, and other looks draw no
+    lines at all."""
+    plain_halo = cv.shore_halo("glow", "natural")
+    assert plain_halo == cv.COAST_HALO
+    plain = cv.shore_paths(_island_signed(plain_halo), plain_halo, "glow", "natural")
+    assert plain and all(path["kind"] == "coastline" for path in plain)
+    halo = cv.shore_halo("ripples", "natural")
+    assert halo > cv.COAST_HALO
+    paths = cv.shore_paths(_island_signed(halo), halo, "ripples", "natural")
+    coast = [path for path in paths if path["kind"] == "coastline"]
+    assert [path["d"] for path in coast] == [path["d"] for path in plain]
+    ripples = [path for path in paths if path["kind"] == "ripples"]
+    opacities = sorted({path["opacity"] for path in ripples}, reverse=True)
+    assert len(opacities) == 4 and all(a > b for a, b in zip(opacities, opacities[1:]))
+    first = [path for path in ripples if path["opacity"] == opacities[0]][0]
+    points = np.array([[float(v) for v in token[1:].split(",")] for token in first["d"].split()])
+    radius = np.hypot(points[:, 0] - cv.TILE_SIZE / 2, points[:, 1] - cv.TILE_SIZE / 2)
+    assert abs(float(np.median(radius)) - (150.0 + 4.5)) < 1.0
+    # The Satellite look draws water as water: no lines.
+    assert cv.shore_halo("ripples", "satellite") == cv.COAST_HALO
+
+
+def test_continent_relief_paints_its_sea_in_the_shallows_choice():
+    z = np.linspace(-5000.0, -10.0, 64, dtype=np.float32).reshape(8, 8)
+    land = np.zeros(z.shape, dtype=bool)
+    shade = np.full(z.shape, 0.6, dtype=np.float32)
+    glow = cv.colour("relief", {"elevation": z}, land, shade, style="natural")
+    flat = cv.colour("relief", {"elevation": z}, land, shade, style="natural", shallows="flat")
+    soft = cv.colour("relief", {"elevation": z}, land, shade, style="natural", shallows="soft")
+    assert np.ptp(flat.reshape(-1, 3), axis=0).max() < 1e-6
+    assert np.ptp(glow.reshape(-1, 3), axis=0).max() > 40
+    # Soft shallows: the shallow sea no paler than the sea at 2,000 m.
+    assert soft[-1, -1].sum() < glow[-1, -1].sum()
+    # A softened sea floor colours the water where the caller gives one.
+    floor = np.full(z.shape, -3000.0, dtype=np.float32)
+    even = cv.colour("relief", {"elevation": z, "_sea_floor": floor}, land, shade, style="natural")
+    assert np.ptp(even.reshape(-1, 3), axis=0).max() < 1e-6

@@ -1453,7 +1453,9 @@
       const info = open.info;
       const base = subjectRoute(open, 'tile')
         + `&${open.region ? 'z' : 'level'}=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${info.revision}${detailQuery()}`;
-      if (kind === 'geography') return `${base}&kind=geography`;
+      // The coast carries the look's ripple lines (Shallows), so a new look
+      // is a new address for it too.
+      if (kind === 'geography') return `${base}&kind=geography${appearanceQuery()}`;
       return `${base}&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}${choicesQuery()}${appearanceQuery()}`;
     }
 
@@ -1488,7 +1490,7 @@
     }
 
     function coast(tile) {
-      const place = `coast|${tile.level}|${tile.x}|${tile.y}`;
+      const place = `coast|${appearanceQuery()}|${tile.level}|${tile.x}|${tile.y}`;
       const key = `${place}|${detailQuery()}`;
       let entry = open.coasts.get(key);
       if (!entry) {
@@ -1496,7 +1498,14 @@
         open.coasts.set(key, entry);
         const current = open;
         getJson(tileUrl(tile, 'geography')).then(({ ok, body }) => {
-          entry.paths = ok ? (body.paths || []).map(path => new win.Path2D(path.d)) : [];
+          const paths = ok ? body.paths || [] : [];
+          entry.paths = paths.filter(path => path.kind !== 'ripples').map(path => new win.Path2D(path.d));
+          // The World map's ripple lines (Shallows: Ripple lines), each in
+          // its own ink and opacity, drawn under the coast.
+          entry.ripples = paths.filter(path => path.kind === 'ripples').map(path => ({
+            path: new win.Path2D(path.d), colour: path.colour, opacity: Number(path.opacity) || 0.5,
+            width: Number(path.width) || 0.7,
+          }));
           current.shown.set(place, entry);
           if (open === current) draw();
         }).catch(() => { entry.paths = []; });
@@ -1637,6 +1646,14 @@
         ctx.setTransform(pixel, 0, 0, pixel,
           ((tile.cellX - camera.cx) * camera.scale + width / 2) * ratio,
           ((tile.cellY - camera.cy) * camera.scale + height / 2) * ratio);
+        // As on the World map, only the relief carries them.
+        for (const ripple of open.view === 'relief' ? entry.ripples || [] : []) {
+          ctx.globalAlpha = ripple.opacity;
+          ctx.strokeStyle = ripple.colour;
+          ctx.lineWidth = ripple.width * ratio / pixel;
+          ctx.stroke(ripple.path);
+        }
+        ctx.globalAlpha = 1;
         ctx.strokeStyle = 'rgba(38, 52, 42, 0.9)';
         ctx.lineWidth = 0.9 * ratio / pixel;
         for (const path of entry.paths) ctx.stroke(path);
