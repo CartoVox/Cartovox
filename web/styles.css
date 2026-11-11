@@ -5803,6 +5803,28 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .manual-content .modal-head { align-items: flex-start; }
 .manual-content .modal-head h2 { margin-top: var(--space-1); font-family: var(--display); font-size: var(--text-xl); line-height: 1.3; }
 .manual-body { padding: var(--space-5); }
+/* Find in the manual: the field stays at the top while the sections under it
+   scroll, and wears the lens every other search field in the app wears. */
+.manual-find {
+  position: sticky; top: calc(-1 * var(--space-5)); z-index: 1;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3);
+  margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-5)) var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+.manual-find::before {
+  content: ''; position: absolute; left: calc(var(--space-5) + 9px);
+  top: calc(var(--space-3) + var(--control-h-sm) / 2 - 7px);
+  width: 14px; height: 14px; background: var(--ink-3); pointer-events: none;
+  -webkit-mask: var(--icn-lens) center / contain no-repeat; mask: var(--icn-lens) center / contain no-repeat;
+}
+.manual-find input { flex: 1 1 16rem; min-height: var(--control-h-sm); --field-pad-left: 28px; }
+.manual-find-count { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
+.manual-find-count:empty { display: none; }
+.manual-body .is-find-miss { display: none; }
+.manual-section, .manual-limits { scroll-margin-top: calc(var(--control-h-sm) + var(--space-5) * 2); }
+::highlight(manual-search) { background-color: var(--accent-dim); color: var(--ink); }
 .manual-intro {
   max-width: 76ch;
   margin: 0 0 20px;

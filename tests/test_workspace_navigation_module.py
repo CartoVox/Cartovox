@@ -271,3 +271,36 @@ def test_programmatic_primary_navigation_returns_its_asset_handoff():
     """)
     assert result == {'awaitable': True, 'before': ['click'],
                       'after': ['click', 'shown', 'load']}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_searching_the_manual_folds_away_sections_that_do_not_mention_every_word():
+    result = _run("""
+      const classList = () => { const set = new Set(); return {
+        toggle(name, on) { if (on) set.add(name); else set.delete(name); },
+        contains(name) { return set.has(name); }, add(n) { set.add(n); }, remove(n) { set.delete(n); } }; };
+      const block = text => ({ textContent: text, classList: classList() });
+      const rivers = block('Rivers carve valleys; lakes settle.');
+      const coasts = block('Coasts and Rivers of the Élan');
+      const support = block('Support is on Discord.');
+      const grid = { children: [rivers, coasts], classList: classList() };
+      const input = { value: '' }, count = { textContent: '' };
+      const modal = { classList: classList(), setAttribute() {},
+        querySelector: sel => ({ '#manual-search': input, '#manual-search-count': count })[sel] || null,
+        querySelectorAll: sel => (sel.includes('.manual-grid') ? [grid] : [rivers, coasts, support]) };
+      const controller = navigation.create({ document: {}, state: {}, elements: { manualModal: modal } });
+      const hidden = () => [rivers, coasts, support, grid].map(b => b.classList.contains('is-find-miss'));
+      const one = controller.findInManual('rivers elan');
+      const oneSaid = count.textContent, oneHidden = hidden();
+      const none = controller.findInManual('volcano');
+      const noneSaid = count.textContent, noneHidden = hidden();
+      const all = controller.findInManual('');
+      return { one, oneSaid, oneHidden, none, noneSaid, noneHidden, all, cleared: count.textContent,
+        allHidden: hidden(), input: input.value };
+    """)
+    assert result["one"] == 1 and result["oneSaid"] == "1 section found"
+    assert result["oneHidden"] == [True, False, True, False]
+    assert result["none"] == 0 and result["noneSaid"] == "Nothing in the manual mentions that."
+    assert result["noneHidden"] == [True, True, True, True]
+    assert result["all"] == 3 and result["cleared"] == "" and result["allHidden"] == [False] * 4
+    assert result["input"] == ""

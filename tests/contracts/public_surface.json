@@ -1451,6 +1451,7 @@
     "id:library-sort": "select",
     "id:lore-overlay-relations": "select",
     "id:make-open": "button",
+    "id:manual-search": "input",
     "id:manuscript-beside-close": "button",
     "id:manuscript-beside-editor": "textarea",
     "id:manuscript-beside-keep-mine": "button",

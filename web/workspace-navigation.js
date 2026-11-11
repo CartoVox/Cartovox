@@ -208,6 +208,8 @@
         }
         modal.classList.add('hidden');
         modal.setAttribute('aria-hidden', 'true');
+        // The manual opens whole next time.
+        findInManual('');
         if (state.desktopWelcomePending && state.desktopInfo?.version) {
           storage.setItem(DESKTOP_WELCOME_KEY, state.desktopInfo.version);
           state.desktopWelcomePending = false;
@@ -219,9 +221,91 @@
         manualReturnFocus = null;
       }
 
+      /* Find in the manual. A block that does not mention every word typed
+         folds away (a list or tour with nothing left folds with it), the
+         words are marked where the browser has the CSS Custom Highlight API
+         (no text is rewritten), and a line says how many sections match. */
+      const MANUAL_BLOCKS = '.manual-intro, .manual-workspace-tour > article, '
+        + '.manual-workflow > li, .manual-section, .manual-limits';
+      const foldText = value => String(value || '').normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+      const uiT = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
+      function markManual(blocks, terms) {
+        const registry = globalThis.CSS?.highlights;
+        const HighlightClass = globalThis.Highlight;
+        if (!registry || typeof HighlightClass !== 'function') return;
+        registry.delete('manual-search');
+        if (!terms.length || typeof doc.createTreeWalker !== 'function') return;
+        const ranges = [];
+        for (const block of blocks) {
+          const walker = doc.createTreeWalker(block, 4 /* NodeFilter.SHOW_TEXT */);
+          for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+            const lower = text.data.toLocaleLowerCase();
+            for (const term of terms) {
+              for (let at = lower.indexOf(term); at >= 0 && ranges.length < 400;
+                at = lower.indexOf(term, at + term.length)) {
+                const range = doc.createRange();
+                range.setStart(text, at);
+                range.setEnd(text, at + term.length);
+                ranges.push(range);
+              }
+            }
+          }
+        }
+        if (ranges.length) registry.set('manual-search', new HighlightClass(...ranges));
+      }
+
+      function findInManual(query) {
+        const modal = elements.manualModal;
+        const input = modal?.querySelector?.('#manual-search');
+        const count = modal?.querySelector?.('#manual-search-count');
+        if (!input || typeof modal.querySelectorAll !== 'function') return 0;
+        if (input.value !== query) input.value = query;
+        const terms = foldText(query).trim().split(/\s+/).filter(Boolean);
+        const blocks = Array.from(modal.querySelectorAll(MANUAL_BLOCKS));
+        const shown = blocks.filter(block => {
+          const hit = terms.every(term => foldText(block.textContent).includes(term));
+          block.classList.toggle('is-find-miss', !hit);
+          return hit;
+        });
+        for (const group of modal.querySelectorAll('.manual-workspace-tour, .manual-workflow, .manual-grid')) {
+          const left = Array.from(group.children).some(child => !child.classList.contains('is-find-miss'));
+          group.classList.toggle('is-find-miss', !left);
+        }
+        markManual(shown, terms.map(term => term.toLocaleLowerCase()));
+        if (count) {
+          count.textContent = !terms.length ? ''
+            : !shown.length ? uiT('Nothing in the manual mentions that.')
+              : shown.length === 1 ? uiT('1 section found')
+                : uiT('{count} sections found', { count: shown.length });
+        }
+        return terms.length ? shown.length : blocks.length;
+      }
+
+      function setupManualSearch(modal) {
+        const input = modal.querySelector?.('#manual-search');
+        if (!input) return;
+        listen(input, 'input', () => findInManual(input.value));
+        listen(input, 'keydown', event => {
+          // Escape clears a search before it closes the manual.
+          if (event.key === 'Escape' && input.value) {
+            event.preventDefault();
+            event.stopPropagation();
+            findInManual('');
+          } else if (event.key === 'Enter') {
+            event.preventDefault();
+            modal.querySelector('.manual-body')?.querySelector?.(
+              `:is(${MANUAL_BLOCKS}):not(.is-find-miss)`)?.scrollIntoView?.({ block: 'start' });
+          }
+        });
+      }
+
       function setupManual() {
         const modal = elements.manualModal;
         if (!modal) return;
+        setupManualSearch(modal);
         listen(doc, 'click', event => {
           const openControl = event.target.closest('[data-open-manual]');
           if (openControl) {
@@ -274,6 +358,7 @@
         setupTabs,
         switchTab,
         openManual: setManualOpen,
+        findInManual,
         setupManual,
         isInitialized: () => initialized,
       });

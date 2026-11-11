@@ -9651,6 +9651,14 @@
           <button type="button" class="close-modal" data-close-manual data-panel-close aria-label="Close manual" data-i18n-attrs="aria-label">&times;</button>
         </div>
         <div class="modal-body manual-body">
+          <!-- Find in the manual (workspace-navigation.js setupManualSearch):
+               sections that do not mention every word typed fold away. -->
+          <div class="manual-find" role="search">
+            <input type="search" id="manual-search" placeholder="Search the manual"
+                   aria-label="Search the manual" aria-describedby="manual-search-count"
+                   autocomplete="off" spellcheck="false" data-i18n-attrs="placeholder aria-label">
+            <span id="manual-search-count" class="manual-find-count" aria-live="polite"></span>
+          </div>
           <p class="manual-intro"><strong data-i18n="CartoVox is a desktop instrument.">CartoVox is a desktop instrument.</strong>
              Preview candidates first; spend the long build on a seed you like.</p>
 
