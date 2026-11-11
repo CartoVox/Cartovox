@@ -735,6 +735,13 @@ def atlas_page(
         if "/map-tile?" in request_.url and "ERR_ABORTED" in detail:
             # Zoom, turn and layer changes cancel superseded viewport reads.
             return
+        if "/downscale/sharpen?" in request_.url and "ERR_ABORTED" in detail:
+            # Sharpen as I zoom (on unless turned off) asks for the window
+            # the map came to rest on and cancels it when the map moves on
+            # before it arrives (map-sharpen.js cancel(), counted in its
+            # stats.cancelled): a repair's Show on map, then its preview
+            # opening the Sculptor, each move the map.
+            return
         if "/coast-lab/image?" in request_.url and "ERR_ABORTED" in detail:
             # The Coast Lab replaces its picture's src on every mode, zoom
             # and overlay change (coast-lab.js refreshImage), which cancels
