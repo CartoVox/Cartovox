@@ -286,6 +286,9 @@ This note grows as the work lands.
   the sea off them is wetter too. West coasts at the same latitudes have
   drier summers, so Mediterranean climates keep a clear dry season and the
   coastal deserts stay dry. Overall the 30–35° belt gets about 7% more rain.
+- A lake on terraced ground that used to keep trading water with a hollow
+  beside its shore, never quite settling, now fills that hollow first and
+  becomes one steady lake.
 
 ## Speed and memory
 

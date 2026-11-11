@@ -4784,6 +4784,7 @@
     "Lakes receive rain and modeled snowmelt over their actual water footprint; rebuilding may change lakes, downstream rivers and ecology.": "Les lacs reçoivent la pluie et la fonte des neiges modélisée sur leur emprise d’eau réelle ; la régénération peut modifier les lacs, les rivières en aval et l’écologie.",
     "Lakes settle hollow by hollow and rivers run downhill; rebuilding may remove tiny lakes and move rivers and ecology.": "Les lacs se remplissent cuvette par cuvette et les rivières descendent la pente ; la régénération peut supprimer de minuscules lacs et déplacer les rivières et l’écologie.",
     "Lakes that fill to one level and meet across ground at that height are one lake with one outflow.": "Les lacs qui se remplissent jusqu’au même niveau et se touchent sur un sol à cette hauteur forment un seul lac avec un seul exutoire.",
+    "Lakes that never settled fill the hollows beside their level ground first; every other world is unchanged.": "Les lacs qui ne se stabilisaient jamais remplissent d’abord les creux près de leur sol plat ; tout autre monde est inchangé.",
     "Lakes upstream trap their rivers' sediment, so deltas below lakes build smaller or not at all.": "Les lacs en amont piègent les sédiments de leurs rivières, donc les deltas situés sous des lacs sont plus petits ou absents.",
     "Lakes:": "Lacs :",
     "Lakeshore settlement": "Localité au bord d’un lac",
