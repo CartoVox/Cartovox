@@ -180,3 +180,31 @@ def test_the_markdown_export_route_downloads_the_active_campaigns_board(world):
     text = open(response.path, encoding="utf-8").read()
     assert "### Secret plan" in text and "GM only" in text and "Only for me." in text
     assert get_campaign_board("w", world, {"campaign": ["nope"]}, {}).status == 404
+
+
+def test_progress_clocks_tick_by_hand_and_at_session_end():
+    plans = campaign_board.clean({"cards": [
+        {"id": "a", "title": "The cult rises", "kind": "threat", "clock": {"segments": 6, "filled": 2, "session_end": True}},
+        {"id": "b", "title": "Bad clock", "clock": {"segments": 5}}]})
+    assert plans["cards"][1]["clock"] is None
+    ticked = campaign_board.tick(plans, "a", 3)
+    assert ticked["cards"][0]["clock"]["filled"] == 5
+    assert campaign_board.tick(ticked, "a", -9)["cards"][0]["clock"]["filled"] == 0
+    assert campaign_board.session_end(ticked) == ["The cult rises"] and ticked["cards"][0]["clock"]["filled"] == 6
+    assert campaign_board.session_end(ticked) == []
+    assert "clock 6/6 (full)" in campaign_board.markdown({"name": "C", "board": ticked})
+
+
+def test_a_session_ending_ticks_its_clocks(tmp_path):
+    world = str(tmp_path)
+    data = campaigns.update_campaigns(world, {"action": "create", "name": "Road"})
+    campaign = data["campaigns"][0]
+    plans = {**campaign["board"], "cards": [{"id": "a", "title": "Doom", "lane": campaign["board"]["lanes"][0]["id"],
+                                             "clock": {"segments": 4, "session_end": True}}]}
+    campaigns.update_campaigns(world, {"action": "save_board", "board": plans, "revision": campaign["board_revision"]})
+    campaigns.update_campaigns(world, {"action": "start_session"})
+    result = campaigns.update_campaigns(world, {"action": "start_session"})
+    assert result["clocks_ticked"] == ["Doom"]
+    assert result["campaigns"][0]["board"]["cards"][0]["clock"]["filled"] == 1
+    result = campaigns.update_campaigns(world, {"action": "tick_clock", "card_id": "a", "step": -1})
+    assert result["campaigns"][0]["board"]["cards"][0]["clock"]["filled"] == 0

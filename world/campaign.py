@@ -860,14 +860,19 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             number = max((row["number"] for row in sessions), default=0) + 1
             # Secrets the party has not found yet wait for the next session.
             unfound = []
+            ended = False
             for row in sessions:
                 if row["end_day"] is None:
+                    ended = True
                     unfound += [secret for secret in row["secrets"] if not secret["found"]]
                     row["end_day"] = max(row["start_day"], today)
                     snapshot = discovery.capture(campaign, f"End of session {row['number']}"
                                                  + (f": {row['title']}" if row["title"] else ""), "")
                     campaign["snapshots"].append(snapshot)
                     campaign["snapshots"], _dropped = discovery.prune(campaign["snapshots"])
+            # Clocks set to move at the end of a session move now.
+            if ended:
+                report = {"ticked": campaign_board.session_end(campaign["board"])}
             sessions.append(_normalise_session({"number": number, "start_day": today,
                                                 "title": command.get("title") or "",
                                                 "played_on": command.get("played_on") or "",
@@ -980,6 +985,11 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             campaign["territory"] = [row for row in campaign["territory"] if row["id"] != territory_id]
         elif action == "save_board":
             campaign_board.save(campaign, command.get("board"), command.get("revision"))
+        elif action == "tick_clock":
+            # A clock's segment is one click: it needs no revision, and the
+            # board comes back as it now stands.
+            campaign["board"] = campaign_board.tick(campaign.get("board"), command.get("card_id"),
+                                                    command.get("step", 1))
         elif action == "record_battle":
             battle = campaign_battles.record(world_dir, campaign, command.get("setup"), command.get("seed"),
                                              command.get("revision"), calendar=world_calendar(world_dir))
@@ -1026,6 +1036,8 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
         result["template"] = report["template"]
     elif report is not None and "battle_id" in report:
         result["battle_id"] = report["battle_id"]
+    elif report is not None and "ticked" in report:
+        result["clocks_ticked"] = report["ticked"]
     elif report is not None:
         result["snapshot_report"] = report
     return result

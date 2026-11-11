@@ -4,8 +4,10 @@ A campaign keeps one board: lanes ("Ideas", "Next session", "In play",
 "Done", renamed or added to as the game master likes) holding cards for
 sessions, scenes, quests and hooks, people and threats. A card has its
 notes, a campaign day, links to things in the world (places, story pins,
-realms, regiments and fleets, journeys, Chronicle events, manuscript scenes)
-and whether the players are shown it. Players never see a card that is not
+realms, regiments and fleets, journeys, Chronicle events, manuscript scenes),
+an optional progress clock (a faction's plan or a threat drawing nearer, in
+4, 6, 8 or 12 segments, ticked by hand or at the end of each session) and
+whether the players are shown it. Players never see a card that is not
 shown to them: player mode and the player handout read `player_cards`.
 
 The board is saved whole, inside the campaign (campaigns.json), and every
@@ -34,6 +36,8 @@ KIND_LABELS = {"session": "Session", "scene": "Scene", "quest": "Quest or hook",
 #: What a card can point at, and what each is called on the page.
 LINK_KINDS = {"place": "Place", "pin": "Story pin", "realm": "Realm", "force": "Regiment or fleet",
               "journey": "Journey", "event": "Chronicle event", "scene": "Manuscript scene"}
+#: How many segments a progress clock may have.
+CLOCK_SEGMENTS = (4, 6, 8, 12)
 DEFAULT_LANES = (("lane_ideas", Text("Ideas")), ("lane_next", Text("Next session")),
                  ("lane_play", Text("In play")), ("lane_done", Text("Done")))
 
@@ -102,6 +106,62 @@ def _links(values: Any) -> List[Dict[str, Any]]:
     return out
 
 
+def _clock(value: Any) -> Optional[Dict[str, Any]]:
+    """A card's progress clock: its segments, how many are filled, and
+    whether it ticks at the end of every session."""
+    if not isinstance(value, Mapping):
+        return None
+    try:
+        segments = int(value.get("segments"))
+    except (TypeError, ValueError):
+        return None
+    if segments not in CLOCK_SEGMENTS:
+        return None
+    try:
+        filled = int(value.get("filled") or 0)
+    except (TypeError, ValueError):
+        filled = 0
+    return {"segments": segments, "filled": max(0, min(segments, filled)),
+            "session_end": bool(value.get("session_end", False))}
+
+
+def tick(board: Any, card_id: Any, step: Any) -> Dict[str, Any]:
+    """Fill (or empty) segments of one card's clock; the board as it now stands."""
+    board = clean(board)
+    card = next((row for row in board["cards"] if row["id"] == _text(card_id, 80)), None)
+    if card is None:
+        raise KeyError("Card not found")
+    if not card["clock"]:
+        raise ValueError("This card has no progress clock")
+    try:
+        step = int(step)
+    except (TypeError, ValueError):
+        raise ValueError("Tick a clock by a whole number of segments") from None
+    clock = card["clock"]
+    clock["filled"] = max(0, min(clock["segments"], clock["filled"] + step))
+    return board
+
+
+def session_end(board: Any) -> List[str]:
+    """Tick every clock set to move at the end of a session; the cards ticked.
+
+    The board is changed in place, as the session that ends changes it."""
+    ticked = []
+    for card in board.get("cards") or []:
+        clock = card.get("clock")
+        if clock and clock.get("session_end") and clock["filled"] < clock["segments"]:
+            clock["filled"] += 1
+            ticked.append(card["title"])
+    return ticked
+
+
+def clock_text(clock: Optional[Mapping[str, Any]]) -> str:
+    if not clock:
+        return ""
+    text = f"{clock['filled']}/{clock['segments']}"
+    return text + (" (full)" if clock["filled"] >= clock["segments"] else "")
+
+
 def _card(value: Mapping[str, Any], lanes: Iterable[str]) -> Dict[str, Any]:
     kind = _text(value.get("kind"), 20)
     lane = _text(value.get("lane"), 80)
@@ -119,6 +179,7 @@ def _card(value: Mapping[str, Any], lanes: Iterable[str]) -> Dict[str, Any]:
         "day": _day(value.get("day")),
         "player_visible": bool(value.get("player_visible", False)),
         "links": _links(value.get("links")),
+        "clock": _clock(value.get("clock")),
     }
 
 
@@ -190,7 +251,8 @@ def player_cards(board: Any, date_label=None) -> List[Dict[str, Any]]:
     board = clean(board)
     titles = {lane["id"]: lane["title"] for lane in board["lanes"]}
     return [{"lane": titles[card["lane"]], "title": card["title"], "kind": KIND_LABELS[card["kind"]],
-             "date": _date(card["day"], date_label), "body": card["body"]}
+             "date": _date(card["day"], date_label), "body": card["body"],
+             **({"clock": dict(card["clock"])} if card["clock"] else {})}
             for card in board["cards"] if card["player_visible"]]
 
 
@@ -210,7 +272,8 @@ def markdown(campaign: Mapping[str, Any], date_label=None, world_name: str = "")
             lines += ["No cards.", ""]
         for card in cards:
             facts = [KIND_LABELS[card["kind"]], _date(card["day"], date_label),
-                     "shown to players" if card["player_visible"] else "GM only"]
+                     "shown to players" if card["player_visible"] else "GM only",
+                     f"clock {clock_text(card['clock'])}" if card["clock"] else ""]
             lines += [f"### {card['title']}", "", "*" + " · ".join(fact for fact in facts if fact) + "*", ""]
             if card["body"]:
                 lines += [card["body"], ""]
