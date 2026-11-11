@@ -452,6 +452,10 @@ def test_realm_dossier_lists_its_settlements_geography_and_alternatives(world: P
         "codex/_generated/realms/Kingdom of the Vale.md", "handbooks/Kingdom of the Vale.md"]
     assert dossier["neighbours"][0]["name"] == "Vale's End"
     assert any(row["id"] == "story-capital" for row in dossier["sections"])
+    # The capital's story material does not repeat what the realm's lists.
+    stories = {row["id"]: {(item["kind"], str(item["title"])) for item in row["items"]}
+               for row in dossier["sections"] if row["id"] in ("story", "story-capital")}
+    assert not stories.get("story", set()) & stories["story-capital"]
 
 
 def test_realm_lake_area_is_saved_area_and_legacy_counts_are_not_guessed(world: Path):

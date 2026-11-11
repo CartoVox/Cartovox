@@ -3574,10 +3574,18 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
         dossier["senses"] = _senses(world, cell, capital["data"] if capital else {})
         dossier["neighbours"] = _neighbours_for_settlement(world, capital) if capital else []
     dossier["lexicon"] = _lexicon(world, language or "")
-    dossier["sections"].append(_story_material(world, str(name), realm_name=str(name), realm_fid=fid))
+    realm_story = _story_material(world, str(name), realm_name=str(name), realm_fid=fid)
+    dossier["sections"].append(realm_story)
     if lore.get("capital"):
         capital_story = _story_material(world, str(lore["capital"]))
         if capital_story:
+            # A hook about the realm that names its capital belongs to the
+            # realm already: listed twice, the capital's section repeated
+            # most of the realm's.
+            told = {(item.get("kind"), str(item.get("title"))) for item in (realm_story or {}).get("items") or []}
+            capital_story["items"] = [item for item in capital_story["items"]
+                                      if (item.get("kind"), str(item.get("title"))) not in told]
+        if capital_story and capital_story["items"]:
             capital_story["id"] = "story-capital"
             capital_story["title"] = Text("At the capital, {name}", name=lore["capital"])
             dossier["sections"].append(capital_story)
