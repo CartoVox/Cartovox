@@ -7,6 +7,7 @@ from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, q
 from world import map_measurements
 from world.document_lock import DocumentBusy
 from world.map_documents import DocumentConflict
+from world.ui_text import error_body
 
 #: The chart formats a profile downloads as, with their content types.
 PROFILE_TYPES = {"svg": "image/svg+xml", "png": "image/png", "pdf": "application/pdf"}

@@ -34,7 +34,7 @@ def post_animation(body: Mapping[str, Any], context: Context) -> JsonResponse:
             raise ValueError("The animation folder must stay inside the local library.")
         spec = prepare(source, str(Path(root) / ".animations"), animation_id, body)
     except (OSError, ValueError, TypeError, KeyError) as error:
-        return JsonResponse({"error": str(error)}, 400)
+        return JsonResponse(error_body(error), 400)
     payload, status = context["launch"](JobLaunch(
         world_id=animation_id, seed=None, preset="saved animation",
         first_line=f"Exporting {spec.kind} as {spec.format.upper()}",

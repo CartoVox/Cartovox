@@ -63,7 +63,7 @@ def patch_historical_map(_world_id: str, world_dir: str, body: Body,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def patch_regional_projects(_world_id: str, world_dir: str, body: Body,
@@ -74,7 +74,7 @@ def patch_regional_projects(_world_id: str, world_dir: str, body: Body,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def patch_roll_tables(_world_id: str, world_dir: str, body: Body,
@@ -138,7 +138,7 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({**error_body(exc, str(exc)),
                              "conflict": {"battles": exc.battles, "revision": exc.revision}}, 409)
     except DocumentBusy as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except KeyError as exc:
         return JsonResponse(error_body(exc, error_text(exc)), 404)
     except (OSError, TypeError, ValueError) as exc:
@@ -168,7 +168,7 @@ def patch_story_pins(world_id: str, world_dir: str, body: Body,
     try:
         check_submission(world_dir, {"custom_pois": [pin] if isinstance(pin, Mapping) else []})
     except ValueError as exc:
-        return JsonResponse({"error": str(exc), "reason": "held_world"}, 409)
+        return JsonResponse({**error_body(exc), "reason": "held_world"}, 409)
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
     try:
@@ -176,7 +176,7 @@ def patch_story_pins(world_id: str, world_dir: str, body: Body,
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return JsonResponse({"pin": saved, "active_revision": revision,
                          "unbuilt_story_pins": unbuilt_story_pins(world_dir)})
 
@@ -192,7 +192,7 @@ def patch_story_pin_players(_world_id: str, world_dir: str, body: Body,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def patch_story_pin_style(_world_id: str, world_dir: str, body: Body,
@@ -207,7 +207,7 @@ def patch_story_pin_style(_world_id: str, world_dir: str, body: Body,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def patch_hotspots(_world_id: str, world_dir: str, body: Body,
@@ -219,9 +219,9 @@ def patch_hotspots(_world_id: str, world_dir: str, body: Body,
         invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(result)
     except HotspotConflict as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 #: Set on a save whose canon was written but whose derived pages were not all
@@ -282,7 +282,7 @@ def patch_names_batch(_world_id: str, world_dir: str, body: Body,
     selections = body.get("selections") or []
     if not isinstance(selections, list) or len(selections) > 120:
         return JsonResponse({
-            "error": "Batch selections must be a list of at most 120 names",
+            **error_body(Text("Batch selections must be a list of at most 120 names")),
         }, 400)
     try:
         refused = _stale_names(world_dir, body)
@@ -292,7 +292,7 @@ def patch_names_batch(_world_id: str, world_dir: str, body: Body,
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
     except (KeyError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     from world.naming import names_revision
     return _saved({**result, "revision": names_revision(world_dir)})
 
@@ -301,9 +301,11 @@ def _stale_names(world_dir: str, body: Body) -> JsonResponse | None:
     from world.naming import names_revision
     revision = body.get('revision')
     if not isinstance(revision, str) or not revision:
-        return JsonResponse({'error': 'Reload the names before saving this edit.'}, 400)
+        return JsonResponse(error_body(Text("Reload the names before saving this edit.")), 400)
     if revision != names_revision(world_dir):
-        return JsonResponse({'error': 'Names changed in another window or since this world was rebuilt. Review the current names before applying your draft.',
+        return JsonResponse({**error_body(Text("Names changed in another window or since this world was "
+                                               "rebuilt. Review the current names before applying your "
+                                               "draft.")),
                              'conflict': {'revision': names_revision(world_dir)}}, 409)
     return None
 
@@ -402,7 +404,7 @@ def patch_lexicon(_world_id: str, world_dir: str, body: Body,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def patch_name(_world_id: str, world_dir: str, body: Body,
@@ -434,7 +436,7 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
     try:
         since_year = clean_since_year(body.get("since_year")) if "since_year" in body else None
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     choice = choose_name(
         world_dir, entity_id, selected, body.get("locked", True),
         meaning=None if meaning is None else str(meaning), since_year=since_year)
@@ -485,11 +487,11 @@ def _stale_lore(world_dir: str, body: Body,
     current = get_lore_overrides(world_dir)
     revision = body.get("revision")
     if not isinstance(revision, str) or not revision:
-        return JsonResponse({"error": "This save did not say which saved lore it "
-                                      "changes. Reload the lore and make the edit again."}, 400)
+        return JsonResponse(error_body(Text("This save did not say which saved lore it changes. Reload the "
+                                            "lore and make the edit again.")), 400)
     if revision != held:
         return JsonResponse({
-            "error": "The lore changed in another window or editor since this one read it.",
+            **error_body(Text("The lore changed in another window or editor since this one read it.")),
             "conflict": {"overrides": current, "revision": held, **(conflict or {})},
         }, 409)
     return None
@@ -508,7 +510,7 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
     if refused is not None:
         return refused
     if not isinstance(overrides, dict):
-        return JsonResponse({"error": "Send the whole overrides document"}, 400)
+        return JsonResponse(error_body(Text("Send the whole overrides document")), 400)
     return _save_canon(_world_id, world_dir, overrides)
 
 
@@ -552,13 +554,13 @@ def patch_lore_overrides_merge(_world_id: str, world_dir: str, body: Body,
 
     patch = body.get("patch")
     if not isinstance(patch, dict):
-        return JsonResponse({"error": "Send the edits to merge"}, 400)
+        return JsonResponse(error_body(Text("Send the edits to merge")), 400)
     try:
         merged = merge_lore_patch(get_lore_overrides(world_dir), patch)
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return _save_canon(_world_id, world_dir, merged)
 
 
@@ -575,7 +577,7 @@ def _save_canon(world_id: str, world_dir: str, overrides: dict) -> JsonResponse:
     try:
         save_lore_overrides(world_dir, overrides)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     # The document as saved (defaults filled, prices cleaned), with the
     # revision the editor's next save must name.
     saved = get_lore_overrides(world_dir)
@@ -631,7 +633,7 @@ def patch_nation_colour(_world_id: str, world_dir: str, body: Body,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def patch_nation_powers(_world_id: str, world_dir: str, body: Body,
@@ -665,7 +667,7 @@ def patch_nation_powers(_world_id: str, world_dir: str, body: Body,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def patch_nation_tongue(_world_id: str, world_dir: str, body: Body,
@@ -699,7 +701,7 @@ def patch_nation_tongue(_world_id: str, world_dir: str, body: Body,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def patch_manuscript(_world_id: str, world_dir: str, body: Body,
@@ -714,11 +716,11 @@ def patch_manuscript(_world_id: str, world_dir: str, body: Body,
     try:
         result = update_manuscript(world_dir, body)
     except ManuscriptConflict as exc:
-        return JsonResponse({"error": str(exc), "conflict": exc.current}, 409)
+        return JsonResponse({**error_body(exc), "conflict": exc.current}, 409)
     except ManuscriptNotFound as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
     return JsonResponse(result)
 
@@ -730,9 +732,9 @@ def patch_weather_sheet(_world_id: str, world_dir: str, body: Body,
     try:
         return JsonResponse(update_weather_sheet(world_dir, body or {}))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def patch_presentation(_world_id: str, world_dir: str, body: Body,
@@ -746,23 +748,23 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
     if "map_style" in body:
         style = str(body["map_style"]).strip().lower()
         if style not in MAP_STYLES:
-            return JsonResponse({"error": "Unknown map style"}, 400)
+            return JsonResponse(error_body(Text("Unknown map style")), 400)
         updates["map_style"] = style
     if "shallows" in body:
         from world.map_appearance import SHALLOWS
         shallows = str(body["shallows"]).strip().lower()
         if shallows not in SHALLOWS:
-            return JsonResponse({"error": "Unknown coastal shallows"}, 400)
+            return JsonResponse(error_body(Text("Unknown coastal shallows")), 400)
         updates["shallows"] = shallows
     if "rivers" in body:
         # Whether the maps draw the rivers: true or false, nothing else, so a
         # typo cannot quietly hide them.
         if not isinstance(body["rivers"], bool):
-            return JsonResponse({"error": "Rivers must be true or false"}, 400)
+            return JsonResponse(error_body(Text("Rivers must be true or false")), 400)
         updates["rivers"] = body["rivers"]
     requested = str((body or {}).get("projection") or "").strip().lower().replace("_", "-")
     if requested and requested not in PROJECTIONS:
-        return JsonResponse({"error": "Unknown projection",
+        return JsonResponse({**error_body(Text("Unknown projection")),
                              "options": projection_options()}, 400)
     if "projection" in body:
         updates["projection"] = requested
@@ -771,7 +773,7 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
         # turn whose cuts cross the least of this world's land.
         turn = str(body["polyhedral_turn"] or "").strip().lower()
         if turn not in POLYHEDRAL_TURNS:
-            return JsonResponse({"error": "The polyhedral map is turned pole up or for the fewest cuts"}, 400)
+            return JsonResponse(error_body(Text("The polyhedral map is turned pole up or for the fewest cuts")), 400)
         updates["polyhedral_turn"] = turn
     if "graticule" in body:
         # The grid's marked lines: the world's parallels and the author's
@@ -780,12 +782,12 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
         try:
             clean_graticule(body["graticule"])
         except ValueError as exc:
-            return JsonResponse({"error": str(exc)}, 400)
+            return JsonResponse(error_body(exc), 400)
         updates["graticule"] = body["graticule"]
     try:
         current = save_presentation(world_dir, updates)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     from world.map_appearance import shallows_options
     return JsonResponse({**current,
                          "projection_detail": describe(viewing_projection(world_dir, current)),
@@ -800,7 +802,7 @@ def patch_history_pins(_world_id: str, world_dir: str, body: Body,
     try:
         return JsonResponse(save_pins_request(world_dir, body))
     except (OSError, KeyError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def patch_world(world_id: str, _world_dir: str, body: Body,
@@ -813,7 +815,7 @@ def patch_world(world_id: str, _world_dir: str, body: Body,
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     if result:
         result = _follow_name(world_id, _world_dir, name_before, result)
         folder = result.get("folder") or {}

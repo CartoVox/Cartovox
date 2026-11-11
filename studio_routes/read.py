@@ -80,7 +80,7 @@ def get_legal(query: QueryParams) -> JsonResponse:
     requested = str(values[0]).strip().lower() if values else ""
     document = legal_payload(requested or "eula")
     if document is None:
-        return JsonResponse({"error": "Unknown legal document"}, 404)
+        return JsonResponse(error_body(Text("Unknown legal document")), 404)
     return JsonResponse(document)
 
 
@@ -132,7 +132,7 @@ def _painting_sheet(query: QueryParams) -> JsonResponse:
         stamps = clean_style((query.get("stamp_style") or ["drawn"])[0])
         return JsonResponse({"painting": map_painting.stamp_sheet(style, ramp, stamps)})
     except (OSError, ValueError, TypeError, KeyError) as error:
-        return JsonResponse({"error": str(error)}, 400)
+        return JsonResponse(error_body(error), 400)
 
 
 def get_showcase_cohort(query: QueryParams) -> JsonResponse:
@@ -150,9 +150,9 @@ def get_showcase_cohort(query: QueryParams) -> JsonResponse:
         return JsonResponse(showcase_cohort_summary(
             world_id=world_id, scene_id=scene_id))
     except FileNotFoundError as error:
-        return JsonResponse({"error": str(error)}, 404)
+        return JsonResponse(error_body(error), 404)
     except (OSError, TypeError, ValueError) as error:
-        return JsonResponse({"error": str(error)}, 400)
+        return JsonResponse(error_body(error), 400)
 
 
 def get_tester_report_catalog() -> JsonResponse:

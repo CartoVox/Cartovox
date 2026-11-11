@@ -49,7 +49,7 @@ def post_flags_preview(_world_id: str, _world_dir: str, body: Body,
             return BinaryResponse(flags.png(spec), "image/png")
         return JsonResponse({"valid": True, "spec": spec, "svg": flags.svg(spec)})
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_arms_preview(_world_id: str, _world_dir: str, body: Body,
@@ -341,7 +341,7 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
         invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(payload, 201)
     except (OSError, TypeError, ValueError, KeyError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_travel_route(_world_id: str, world_dir: str, body: Body,
@@ -366,9 +366,9 @@ def post_travel_route(_world_id: str, world_dir: str, body: Body,
         )
         return JsonResponse(result)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _region_solve(world_dir: str, body: Body) -> dict:
@@ -385,7 +385,7 @@ def _region_travel(read) -> JsonResponse:
     try:
         return JsonResponse(read())
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 400)
 
@@ -419,9 +419,9 @@ def post_weather_route(_world_id: str, world_dir: str, body: Body,
             start_name=str(body.get("start_name") or ""),
             end_name=str(body.get("end_name") or "")))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, TypeError, ValueError, AttributeError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_campaign_region_table(world_id: str, world_dir: str, body: Body,
@@ -474,9 +474,9 @@ def post_nation_brief_check(_world_id: str, world_dir: str, body: Body,
         with installed_tongues(specs_from_world_dir(world_dir)):
             return JsonResponse(check_roster(world_dir, body.get("brief") or body))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_nation_brief(_world_id: str, world_dir: str, body: Body,
@@ -491,19 +491,19 @@ def post_nation_brief(_world_id: str, world_dir: str, body: Body,
     revision = body.get("revision")
     held = roster_revision(world_dir)
     if not isinstance(revision, str) or not revision:
-        return JsonResponse({"error": "This save did not say which saved roster it "
-                                      "changes. Reload the nations and try again."}, 400)
+        return JsonResponse(error_body(Text("This save did not say which saved roster it changes. Reload the"
+                                            " nations and try again.")), 400)
     if revision != held:
         return JsonResponse({
-            "error": "The realm roster changed in another window since this one read it.",
+            **error_body(Text("The realm roster changed in another window since this one read it.")),
             "conflict": {"brief": load_roster(world_dir), "revision": held}}, 409)
     if not isinstance(body.get("brief"), dict):
-        return JsonResponse({"error": "Send the whole roster as brief"}, 400)
+        return JsonResponse(error_body(Text("Send the whole roster as brief")), 400)
     try:
         with installed_tongues(specs_from_world_dir(world_dir)):
             saved = save_roster(world_dir, body["brief"])
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return JsonResponse({"brief": saved, "saved": True,
                          "revision": roster_revision(world_dir),
                          "note": "Re-simulate this world to place "
@@ -519,9 +519,9 @@ def post_climate_compare(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(sidecars(compare_climate(
             world_dir, body.get("changes") or {})))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_climate_review(_world_id: str, world_dir: str, body: Body,
@@ -532,9 +532,9 @@ def post_climate_review(_world_id: str, world_dir: str, body: Body,
         bundle = review_bundle(
             world_dir, body.get("locations") or [], body.get("note") or "")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     # Written beside the world so the author chooses what to share.
     # Nothing leaves this machine.
     atomic_write_json(os.path.join(world_dir, "climate_review.json"), bundle)
@@ -554,9 +554,9 @@ def post_map_document(_world_id: str, world_dir: str, body: Body,
             return JsonResponse(map_documents.portable_originals(world_dir, body))
         return JsonResponse({"document": map_documents.save_document(world_dir, dict(body))})
     except map_documents.DocumentConflict as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (OSError, ValueError, TypeError, KeyError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def render_studio_options(body: Body) -> dict[str, Any]:
@@ -583,9 +583,9 @@ def render_studio_plan(world_dir: str, body: Body
         return render_studio_mod.plan(
             world_dir, **render_studio_options(body)), None
     except FileNotFoundError as exc:
-        return None, JsonResponse({"error": str(exc)}, 404)
+        return None, JsonResponse(error_body(exc), 404)
     except (OSError, TypeError, ValueError) as exc:
-        return None, JsonResponse({"error": str(exc)}, 400)
+        return None, JsonResponse(error_body(exc), 400)
 
 
 def post_render_studio_plan(_world_id: str, world_dir: str, body: Body,
@@ -614,7 +614,7 @@ def post_render_studio_preview(_world_id: str, world_dir: str, body: Body,
             with open(target, "rb") as handle:
                 image = handle.read()
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return BinaryResponse(image, content_type="image/png", cache_control="no-store")
 
 
@@ -648,9 +648,9 @@ def post_render_studio_oblique(_world_id: str, world_dir: str, body: Body,
             upright_labels=body.get("upright_labels") is True,
             sky=str(body.get("sky") or "clear"))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     report.pop("file", None)
     return JsonResponse(report)
 
@@ -682,9 +682,9 @@ def post_render_studio_editable_terrain(
             layer_order=options["layer_order"],
         ))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (KeyError, OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _coordinate(body: Body, key: str) -> float | None:
@@ -719,9 +719,9 @@ def tester_report_build(world_dir: str, body: Body
             answers=body.get("answers") or {},
             share={key: bool(value) for key, value in share.items()}), None
     except FileNotFoundError as exc:
-        return None, JsonResponse({"error": str(exc)}, 404)
+        return None, JsonResponse(error_body(exc), 404)
     except (OSError, TypeError, ValueError) as exc:
-        return None, JsonResponse({"error": str(exc)}, 400)
+        return None, JsonResponse(error_body(exc), 400)
 
 
 def post_tester_report_preview(_world_id: str, world_dir: str, body: Body,
@@ -748,7 +748,7 @@ def post_tester_report_write(_world_id: str, world_dir: str, body: Body,
         written = tester_report_mod.write(
             world_dir, report, screenshot=body.get("screenshot") or None)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return JsonResponse({
         "name": written["name"], "files": written["files"],
         "markdown": written["markdown"],
@@ -783,9 +783,9 @@ def post_erosion_preview(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(sidecars(erosion_preview(
             world_dir, body.get("settings") or {}, divisor=divisor)))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_coast_lab_try(_world_id: str, world_dir: str, body: Body,
@@ -800,18 +800,18 @@ def post_coast_lab_try(_world_id: str, world_dir: str, body: Body,
     try:
         return JsonResponse(try_summary(world_dir, settings, body.get("divisor")))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _feature_operation(build: Callable[..., Any]) -> JsonResponse:
     try:
         return JsonResponse(build())
     except RuntimeError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (KeyError, TypeError, ValueError) as exc:
         return JsonResponse({"error": error_text(exc)}, 400)
 
@@ -882,7 +882,7 @@ def post_nations_preview(_world_id: str, world_dir: str, body: Body,
         return BinaryResponse(payload(world_dir, body or {}), FIELD_CONTENT_TYPE,
                               cache_control="no-store")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": error_text(exc)}, 422)
 
@@ -973,9 +973,9 @@ def post_sculpt_review(world_id: str, world_dir: str, body: Body,
             world_dir, world_id, body.get("overrides"),
             body.get("override_strategy", "append"), body.get("active_revision")))
     except RuntimeError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (ValueError, TypeError, KeyError, OSError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_continent_sculpt(world_id: str, world_dir: str, body: Body,
@@ -999,12 +999,12 @@ def post_continent_sculpt(world_id: str, world_dir: str, body: Body,
     try:
         number = int(body.get("number"))
     except (TypeError, ValueError):
-        return JsonResponse({"error": "A continent is named by its number"}, 400)
+        return JsonResponse(error_body(Text("A continent is named by its number")), 400)
     edit = body.get("edit")
     pending = body.get("pending") or []
     picked = body.get("pick")
     if picked is None and (not isinstance(edit, dict) or not isinstance(pending, list)):
-        return JsonResponse({"error": "Send the stroke as 'edit' and those before it as 'pending'"},
+        return JsonResponse(error_body(Text("Send the stroke as 'edit' and those before it as 'pending'")),
                             400)
     try:
         if picked is not None:
@@ -1017,13 +1017,13 @@ def post_continent_sculpt(world_id: str, world_dir: str, body: Body,
             return JsonResponse(continent_island_moves.move(world_dir, number, edit, pending))
         return JsonResponse(fold(world_dir, number, edit, pending))
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except LookupError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 409)
     except (ValueError, TypeError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 503)
+        return JsonResponse(error_body(exc), 503)
 
 
 def post_region_sculpt(world_id: str, world_dir: str, body: Body,
@@ -1052,7 +1052,7 @@ def post_region_sculpt(world_id: str, world_dir: str, body: Body,
     pending = body.get("pending") or []
     picked = body.get("pick")
     if picked is None and (not isinstance(edit, dict) or not isinstance(pending, list)):
-        return JsonResponse({"error": "Send the stroke as 'edit' and those before it as 'pending'"},
+        return JsonResponse(error_body(Text("Send the stroke as 'edit' and those before it as 'pending'")),
                             400)
     step = body.get("step")
     try:
@@ -1067,16 +1067,16 @@ def post_region_sculpt(world_id: str, world_dir: str, body: Body,
         return JsonResponse(fold(world_dir, region, level, edit, pending,
                                  step=None if step is None else int(step)))
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except KeyError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except LookupError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc),
                              "needs_update": True}, 409)
     except (RegionError, ValueError, TypeError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 503)
+        return JsonResponse(error_body(exc), 503)
 
 
 def post_sculpt_quick_look(world_id: str, world_dir: str, body: Body,
@@ -1096,14 +1096,14 @@ def post_sculpt_quick_look(world_id: str, world_dir: str, body: Body,
             region_briefs=body.get("region_briefs"),
             expected_revision=body.get("active_revision")))
     except RuntimeError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (KeyError, TypeError, ValueError) as exc:
         return JsonResponse({"error": error_text(exc)}, 400)
     except (EOFError, OSError, zipfile.BadZipFile) as exc:
         return JsonResponse({
-            "error": "The saved terrain could not be read for a quick look.",
+            **error_body(Text("The saved terrain could not be read for a quick look.")),
             "detail": str(exc),
         }, 422)
 
@@ -1114,20 +1114,20 @@ def post_sculpt_measure(world_id: str, world_dir: str, body: Body,
     (world.sculpt_preview.measure_stroke). Writes nothing."""
     allowed = {"active_revision", "elevation_nudges", "id"}
     if any(key not in allowed for key in body):
-        return JsonResponse({"error": "A measure takes the pending edits and the id of one"}, 400)
+        return JsonResponse(error_body(Text("A measure takes the pending edits and the id of one")), 400)
     try:
         from world.sculpt_preview import measure_stroke
         return JsonResponse(measure_stroke(
             world_dir, body.get("elevation_nudges", []), body.get("id"),
             expected_revision=body.get("active_revision")))
     except RuntimeError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (KeyError, TypeError, ValueError) as exc:
         return JsonResponse({"error": error_text(exc)}, 400)
     except (EOFError, OSError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": "The saved terrain could not be read to measure the stroke.",
+        return JsonResponse({**error_body(Text("The saved terrain could not be read to measure the stroke.")),
                              "detail": str(exc)}, 422)
 
 
@@ -1158,14 +1158,14 @@ def post_sculpt_preview(world_id: str, world_dir: str, body: Body,
         return JsonResponse(payload)
     except RuntimeError as exc:
         # The client asked about a revision that is no longer active.
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (KeyError, TypeError, ValueError) as exc:
         return JsonResponse({"error": error_text(exc)}, 400)
     except (EOFError, OSError, zipfile.BadZipFile) as exc:
         return JsonResponse({
-            "error": "The saved terrain could not be read for preview.",
+            **error_body(Text("The saved terrain could not be read for preview.")),
             "detail": str(exc),
         }, 422)
 
@@ -1183,9 +1183,9 @@ def post_geology(world_id: str, world_dir: str, body: Body,
         try:
             return JsonResponse(change(world_dir, body))
         except RevisionConflict as exc:
-            return JsonResponse({"error": str(exc)}, 409)
+            return JsonResponse(error_body(exc), 409)
         except (ValueError, TypeError, KeyError) as exc:
-            return JsonResponse({"error": str(exc)}, 400)
+            return JsonResponse(error_body(exc), 400)
         except (OSError, EOFError, zipfile.BadZipFile) as exc:
             return JsonResponse({**error_body(Text("Saved geology could not be read or written.")), "detail": str(exc)}, 422)
 
@@ -1202,13 +1202,13 @@ def post_region_maps(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(create_region(world_dir, body.get("extent"), body.get("name"),
                                           dry_run=bool(body.get("dry_run"))))
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except RegionError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 500)
+        return JsonResponse(error_body(exc), 500)
 
 
 def _drawn_region_candidates(world_dir: str, body: Body, size: Mapping[str, Any],
@@ -1222,7 +1222,7 @@ def _drawn_region_candidates(world_dir: str, body: Body, size: Mapping[str, Any]
     from world.manager import worlds_dir
     count = body.get("count", 9)
     if isinstance(count, bool) or count not in (6, 9):
-        return JsonResponse({"error": "Choose 6 or 9 versions"}, 400)
+        return JsonResponse(error_body(Text("Choose 6 or 9 versions")), 400)
     upload = body.get("terrain_import")
     if isinstance(upload, Mapping) and isinstance(upload.get("interpretation"), Mapping):
         # The map is the region itself: never placed on a larger world.
@@ -1232,7 +1232,7 @@ def _drawn_region_candidates(world_dir: str, body: Body, size: Mapping[str, Any]
         terrain = _terrain_upload(upload, str(worlds_dir()))
         sheet = rd.from_terrain(terrain)
     except (ValueError, TypeError, binascii.Error, OSError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     rd.save(rd.base_path(world_dir, sheet["digest"]), sheet)
     return JsonResponse(rd.search(world_dir, size, sheet, brief, band, count=count))
 
@@ -1270,9 +1270,9 @@ def post_region_world_candidates(_world_id: str, world_dir: str, body: Body,
         choices = body.get("choices", record.get("choices"))
         return JsonResponse(rw.search(world_dir, size, brief, band, count=count, choices=choices))
     except rw.RegionWorldError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except (TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except (OSError, KeyError, EOFError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": f"The host planet could not be read: {exc}"}, 409)
 

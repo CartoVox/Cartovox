@@ -11,6 +11,7 @@ from world import scene_projects as scenes
 from world import scene_links, scene_hierarchy, scene_tree, scene_hotspots
 from world.map_documents import DocumentConflict
 from world.document_lock import DocumentBusy
+from world.ui_text import Text, error_body
 
 GET = {'map-documents': world_tools.get_map_documents,
        'render-studio/renders': world_tools.get_render_list,
@@ -110,7 +111,7 @@ def dispatch_scene_route(
         if path == '/api/scenes/targets' and method == 'GET':
             return JsonResponse(scene_links.targets((query.get('world_id') or [None])[0]))
         match = re.fullmatch(r'/api/scenes/(scene_[0-9a-f]{32})/(.+)', path)
-        if not match: return JsonResponse({'error': 'Unknown scene endpoint'}, 404)
+        if not match: return JsonResponse(error_body(Text("Unknown scene endpoint")), 404)
         identifier, suffix = match.groups()
         if suffix.startswith('tabletop'):
             from world import tabletop
@@ -190,7 +191,8 @@ def dispatch_scene_route(
         if method == 'POST' and suffix in ('trash', 'restore'):
             job = context.get('render_job', lambda _: {})(identifier) or {}
             if job.get('status') in ('running', 'queued'):
-                return JsonResponse({'error': 'Wait for this scene render to finish before moving the project'}, 409)
+                return JsonResponse(error_body(Text("Wait for this scene render to finish before moving the "
+                                                    "project")), 409)
             scenes.move(identifier, restore=suffix == 'restore')
             return JsonResponse({'ok': True})
         folder = str(scenes.resolve(identifier))
@@ -221,7 +223,7 @@ def dispatch_scene_route(
                     # The map is saved; only passing it on went wrong, and says so.
                     response = JsonResponse({**response.body, 'following_error': str(error)}, response.status)
             return response
-        return JsonResponse({'error': 'Unknown scene endpoint'}, 404)
+        return JsonResponse(error_body(Text("Unknown scene endpoint")), 404)
     except (DocumentConflict, DocumentBusy) as error:
         return JsonResponse({'error': str(error)}, 409)
     except FileNotFoundError as error:

@@ -17,6 +17,7 @@ from studio_routes.world_read_common import (
     Query,
     document_snapshot_read,
 )
+from world.ui_text import Text, error_body
 
 
 def _manuscript_error(exc: Exception) -> JsonResponse:
@@ -104,7 +105,7 @@ def get_gazetteer(_world_id: str, world_dir: str, query: Query,
                 int(limit) if str(limit).isdigit() else 40))
         return JsonResponse(index)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 @document_snapshot_read
@@ -116,7 +117,7 @@ def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
 
     entry_id = query_value(query, "id", "")
     if not entry_id:
-        return JsonResponse({"error": "A gazetteer id is required"}, 400)
+        return JsonResponse(error_body(Text("A gazetteer id is required")), 400)
     try:
         # Its sentences carry their messages, so the panel says them in the
         # reader's language (world/ui_text.py).
@@ -124,7 +125,7 @@ def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
     except KeyError as exc:
         return JsonResponse({"error": str(exc).strip("'\"")}, 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 @document_snapshot_read

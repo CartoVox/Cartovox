@@ -40,9 +40,9 @@ def get_render_feature_labels(_world_id: str, world_dir: str, _query: Query,
             catalog(world_dir), body_etag=True,
             cache_control="private, no-cache, must-revalidate")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_regions(_world_id: str, world_dir: str, _query: Query,
@@ -52,9 +52,9 @@ def get_regions(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(region_catalog(world_dir))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_region(_world_id: str, world_dir: str, query: Query,
@@ -69,9 +69,9 @@ def get_region(_world_id: str, world_dir: str, query: Query,
             float(query_value(query, "radius_km", "1200")),
         ))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_region_image(_world_id: str, world_dir: str, query: Query,
@@ -108,9 +108,9 @@ def get_region_image(_world_id: str, world_dir: str, query: Query,
         )
         return _projected(BinaryResponse(body, "image/png", body_etag=True), world_dir, query)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _downscale_window(query: Query):
@@ -199,9 +199,9 @@ def get_downscale(_world_id: str, world_dir: str, query: Query,
         _store(cached, json.dumps(summary).encode("utf-8"))
         return JsonResponse(summary)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_downscale_image(_world_id: str, world_dir: str, query: Query,
@@ -265,9 +265,9 @@ def get_downscale_image(_world_id: str, world_dir: str, query: Query,
                 _store(target, Path(image).read_bytes())
         return FileResponse(str(target), content_type="image/png")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_downscale_sharpen(world_id: str, world_dir: str, query: Query,
@@ -285,7 +285,7 @@ def get_downscale_sharpen(world_id: str, world_dir: str, query: Query,
     try:
         projection, _caption, centre_lon = _viewing(query, world_dir)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     from world.sharpen_projection import flat
     if flat(projection, centre_lon):
         return _flat_sharpen(world_id, world_dir, query, params)
@@ -340,9 +340,9 @@ def _curved_sharpen(world_id: str, world_dir: str, query: Query, params: Mapping
                                    centre_lon, boxes[piece], sizes[piece]))
         return FileResponse(str(target), content_type="image/png")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _flat_sharpen(world_id: str, world_dir: str, query: Query,
@@ -390,9 +390,9 @@ def _flat_sharpen(world_id: str, world_dir: str, query: Query,
             _store(target, built_plate(subject, bounds, pixels, view))
         return FileResponse(str(target), content_type="image/png")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _sharpened_settlement(world_id: str, world_dir: str, query: Query,
@@ -531,7 +531,7 @@ def _kept_picture(world_dir: str, query: Query, view: str, parts: tuple,
     try:
         projection, keep_caption, centre_lon = _viewing(query, world_dir)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     keyed = query_flag(query, "key", False)
     globe = query_flag(query, "globe", False)
     transformed = (projection != "equirectangular" or not keep_caption
@@ -620,9 +620,9 @@ def _dynamic_map(world_dir: str, view: str, query: Query) -> RouteResponse:
 
         return _kept_picture(world_dir, query, view, ("dynamic", 1, options), draw)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _scaled_sheet(world_id: str, world_dir: str, query: Query,
@@ -634,7 +634,7 @@ def _scaled_sheet(world_id: str, world_dir: str, query: Query,
         scale = sheet_density.validate_scale(
             query_value(query, "scale", "") or "")
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     if view == "biome_key" and query_flag(query, "key", False):
         from world.map_key import refreshed_biome_key
         body = refreshed_biome_key(world_dir)
@@ -645,17 +645,17 @@ def _scaled_sheet(world_id: str, world_dir: str, query: Query,
         target = sheet_density.render_sheet(world_dir, view, scale)
         etag = sheet_density.etag(world_dir, view, scale)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc), "world_id": world_id,
+        return JsonResponse({**error_body(exc), "world_id": world_id,
                              "view": view}, 409)
     except (EOFError, KeyError, TypeError, ValueError,
             zipfile.BadZipFile) as exc:
         return JsonResponse({
-            "error": "The saved world cannot draw this sheet again.",
+            **error_body(Text("The saved world cannot draw this sheet again.")),
             "detail": str(exc),
         }, 422)
     except OSError as exc:
         return JsonResponse({
-            "error": "The denser sheet is temporarily unavailable.",
+            **error_body(Text("The denser sheet is temporarily unavailable.")),
             "detail": str(exc),
         }, 503)
     response = FileResponse(
@@ -687,7 +687,7 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
             return _scaled_sheet(world_id, world_dir, query, view)
     if view not in SCALED_SOURCE_FILES:
         return JsonResponse({
-            "error": "That view cannot be redrawn from saved numerical fields.",
+            **error_body(Text("That view cannot be redrawn from saved numerical fields.")),
             "supported_views": [*SCALED_SOURCE_FILES,
                                 *sheet_density.sheet_views()],
         }, 400)
@@ -696,14 +696,12 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
         variant = validate_view_variant(
             view, query_value(query, "variant"))
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         return JsonResponse({
-            "error": (
-                "This legacy or import-only world has no saved numerical "
-                "archive for a high-density drawing."
-            ),
+            **error_body(Text("This legacy or import-only world has no saved numerical archive for a "
+                              "high-density drawing.")),
             "world_id": world_id,
             "view": view,
         }, 409)
@@ -738,16 +736,16 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
 
         return _kept_picture(world_dir, query, view, ("scaled", scale, variant), draw_sheet)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (EOFError, KeyError, TypeError, ValueError,
             zipfile.BadZipFile) as exc:
         return JsonResponse({
-            "error": "The saved numerical archive cannot render this map.",
+            **error_body(Text("The saved numerical archive cannot render this map.")),
             "detail": str(exc),
         }, 422)
     except OSError as exc:
         return JsonResponse({
-            "error": "The high-density drawing is temporarily unavailable.",
+            **error_body(Text("The high-density drawing is temporarily unavailable.")),
             "detail": str(exc),
         }, 503)
 
@@ -767,13 +765,13 @@ def get_satellite_clouds(_world_id: str, world_dir: str, query: Query,
         return BinaryResponse(body, "image/webp", cache_control="private, no-cache",
                               body_etag=True)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except LookupError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (ValueError, TypeError, KeyError, EOFError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
 
 
 def get_satellite_night(_world_id: str, world_dir: str, query: Query,
@@ -792,10 +790,10 @@ def get_satellite_night(_world_id: str, world_dir: str, query: Query,
         return BinaryResponse(body, "image/webp", cache_control="private, no-cache",
                               body_etag=True)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (LookupError, ValueError, TypeError, KeyError, EOFError,
             zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_satellite_snow(_world_id: str, world_dir: str, query: Query,
@@ -812,10 +810,10 @@ def get_satellite_snow(_world_id: str, world_dir: str, query: Query,
         return BinaryResponse(body, "image/webp", cache_control="private, no-cache",
                               body_etag=True)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (LookupError, ValueError, TypeError, KeyError, EOFError,
             zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_satellite_edge(_world_id: str, world_dir: str, query: Query,
@@ -828,7 +826,7 @@ def get_satellite_edge(_world_id: str, world_dir: str, query: Query,
         return BinaryResponse(satellite_overlays.edge_layer(projection), "image/webp",
                               cache_control="private, no-cache", body_etag=True)
     except (ValueError, TypeError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _with_satellite_layers(response: RouteResponse, world_dir: str, query: Query,
@@ -865,7 +863,7 @@ def _with_satellite_layers(response: RouteResponse, world_dir: str, query: Query
                                             centre_lon=centre_lon),
                               "image/png", cache_control="private, no-cache", body_etag=True)
     except (LookupError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_satellite_clouds_info(_world_id: str, world_dir: str, query: Query,
@@ -886,10 +884,10 @@ def get_satellite_clouds_info(_world_id: str, world_dir: str, query: Query,
             snow = {"available": False, "note": str(exc)}
         return JsonResponse({**summary, "night": night, "snow": snow})
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (LookupError, ValueError, TypeError, KeyError, EOFError,
             zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_map_tile(_world_id: str, world_dir: str, query: Query,
@@ -914,11 +912,11 @@ def get_map_tile(_world_id: str, world_dir: str, query: Query,
                                            else "private, no-cache, must-revalidate"),
                             etag=f'"{path.stem}-{kind}"')
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (ValueError, TypeError, KeyError, EOFError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
 
 
 def get_feature_selection(_world_id: str, world_dir: str, query: Query,
@@ -937,9 +935,9 @@ def get_feature_selection(_world_id: str, world_dir: str, query: Query,
                                  + base64.b64encode(projected).decode("ascii"))
         return JsonResponse(result)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _requested_projection(query: Query, world_dir: str = "") -> str:
@@ -984,7 +982,7 @@ def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteRe
     try:
         projection, keep_caption, centre_lon = _viewing(query, world_dir)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     if projection == "equirectangular" and keep_caption and not centre_lon:
         return response
     from world.presentation import (project_png_bytes, project_png_file,
@@ -1051,7 +1049,7 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
     relative = urllib.parse.unquote(params.get("path", ""))
     file_path = os.path.realpath(os.path.join(world_dir, relative))
     if not file_path.startswith(world_dir + os.sep):
-        return JsonResponse({"error": "Invalid path"}, 400)
+        return JsonResponse(error_body(Text("Invalid path")), 400)
     if relative.lower().endswith(".png") and not os.path.isfile(file_path):
         # Plates and city plans are kept as WebP; a PNG address (a download,
         # or a figure an older manuscript names) gets the same pixels as PNG.
@@ -1121,11 +1119,11 @@ def get_plate_poster(_world_id: str, world_dir: str, query: Query,
     parts = [part for part in relative.split("/") if part]
     if (len(parts) != 2 or parts[0] not in SHEET_FOLDERS or not sheet_suffix(parts[1])
             or ".." in parts[1] or _drawing(parts[1])):
-        return JsonResponse({"error": "Choose a city plan or plate to print"}, 400)
+        return JsonResponse(error_body(Text("Choose a city plan or plate to print")), 400)
     source = os.path.realpath(os.path.join(world_dir, parts[0], parts[1]))
     stored = find_sheet(source) if source.startswith(world_dir + os.sep) else None
     if not stored:
-        return JsonResponse({"error": "Plate not found"}, 404)
+        return JsonResponse(error_body(Text("Plate not found")), 404)
     try:
         chosen = poster_print.options(lambda key, default: query_value(query, key, default))
         stem = sheet_stem(parts[1])
@@ -1138,7 +1136,7 @@ def get_plate_poster(_world_id: str, world_dir: str, query: Query,
             stream.write(data)
         replace_file(temporary, target)
     except (OSError, ValueError, TypeError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return FileResponse(target, download_name=f"{stem} poster {shape['across']}x{shape['down']}.pdf",
                         content_type="application/pdf")
 
@@ -1158,13 +1156,13 @@ def get_plate_preview(_world_id: str, world_dir: str, query: Query,
     from world.sheet_files import find_sheet, sheet_stem, sheet_suffix
     if (len(parts) != 2 or parts[0] not in ("plates", "city_plans", "styles")
             or not sheet_suffix(parts[1]) or ".." in parts[1]):
-        return JsonResponse({"error": "Invalid preview path"}, 400)
+        return JsonResponse(error_body(Text("Invalid preview path")), 400)
     source = os.path.realpath(os.path.join(world_dir, parts[0], parts[1]))
     # A dot-name is a sheet still being written (".plan-*.png"), never a sheet.
     # Either suffix finds the stored sheet (world/sheet_files.py).
     if (_drawing(parts[1]) or not source.startswith(world_dir + os.sep)
             or not find_sheet(source)):
-        return JsonResponse({"error": "Plate not found"}, 404)
+        return JsonResponse(error_body(Text("Plate not found")), 404)
     try:
         width = int((query.get("w") or [PREVIEW_WIDTH])[0])
     except (TypeError, ValueError):
@@ -1378,7 +1376,7 @@ def get_style(_world_id: str, world_dir: str, query: Query,
               params: Mapping[str, str]) -> RouteResponse:
     style_key = params.get("path", "tolkien")
     if not STYLE_KEY_RE.fullmatch(style_key):
-        return JsonResponse({"error": "Invalid style"}, 400)
+        return JsonResponse(error_body(Text("Invalid style")), 400)
     style_path = os.path.join(world_dir, "styles", f"style_{style_key}.png")
     if style_key in {"tolkien", "nautical", "modern", "ink", "political", "realms", "grimdark", "imhof"}:
         try:
@@ -1389,11 +1387,11 @@ def get_style(_world_id: str, world_dir: str, query: Query,
             if can_draw_saved_style(world_dir) and saved_derived_style_needs_refresh(world_dir, style_key):
                 style_path = render_saved_derived_style(world_dir, style_key)
         except (OSError, KeyError, ValueError) as exc:
-            return JsonResponse({"error": str(exc)}, 409)
+            return JsonResponse(error_body(exc), 409)
     if os.path.exists(style_path):
         return _keyed(_projected(FileResponse(style_path), world_dir, query),
                       world_dir, f"style_{style_key}", {}, {}, query)
-    return JsonResponse({"error": "Style map not found"}, 404)
+    return JsonResponse(error_body(Text("Style map not found")), 404)
 
 
 def get_voxels(_world_id: str, world_dir: str, query: Query,
@@ -1412,11 +1410,11 @@ def get_voxels(_world_id: str, world_dir: str, query: Query,
         return BinaryResponse(encode(sample), CONTENT_TYPE, body_etag=True,
                               cache_control="private, no-cache, must-revalidate")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except RuntimeError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_sculpt_field(_world_id: str, world_dir: str, _query: Query,
@@ -1429,9 +1427,9 @@ def get_sculpt_field(_world_id: str, world_dir: str, _query: Query,
                               body_etag=True,
                               cache_control="private, no-cache, must-revalidate")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 422)
+        return JsonResponse(error_body(exc), 422)
 
 
 def get_town_plans(_world_id: str, world_dir: str, _query: Query,
@@ -1444,9 +1442,9 @@ def get_town_plans(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse(plans_index(world_dir), body_etag=True,
                             cache_control="private, no-cache, must-revalidate")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_town_plan_drawing(_world_id: str, world_dir: str, query: Query,
@@ -1456,11 +1454,11 @@ def get_town_plan_drawing(_world_id: str, world_dir: str, query: Query,
 
     plan = str(query_value(query, "plan", "") or "")
     if not re.fullmatch(r"[A-Za-z0-9_:-]{1,120}", plan):
-        return JsonResponse({"error": "Choose a town plan"}, 400)
+        return JsonResponse(error_body(Text("Choose a town plan")), 400)
     try:
         return JsonResponse(plan_drawing(world_dir, plan), body_etag=True,
                             cache_control="private, no-cache, must-revalidate")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)

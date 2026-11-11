@@ -28,6 +28,7 @@ import numpy as np
 import studio
 from world import physiography as phys
 from world.sphere import Grid
+from world.ui_text import Text, error_body
 
 
 def flat_world(width=360, height=180):
@@ -461,8 +462,8 @@ class RegionDetailEndpointTests(unittest.TestCase):
     def test_unknown_region_is_a_404(self):
         handler = self._get("/phys_9999")
         self.assertEqual(handler.statuses, [404])
-        self.assertEqual(json.loads(handler.wfile.getvalue()), {
-            "error": "Physiographic region not found"})
+        self.assertEqual(json.loads(handler.wfile.getvalue()),
+                         error_body(Text("Physiographic region not found")))
 
     def test_a_legacy_world_reuses_the_collection_routes_honest_404(self):
         (self.world / "physiography.json").unlink()

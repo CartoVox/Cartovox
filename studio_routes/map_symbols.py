@@ -19,6 +19,7 @@ import zipfile
 
 from studio_routes.parsers import FileResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query, _integer_query
+from world.ui_text import error_body
 
 
 def get_map_symbols(_world_id: str, world_dir: str, query: Query,
@@ -47,11 +48,11 @@ def get_map_symbols(_world_id: str, world_dir: str, query: Query,
                                            else "private, no-cache, must-revalidate"),
                             etag=f'"{path.stem}"')
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (ValueError, TypeError, KeyError, EOFError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
 
 
 def get_map_names(_world_id: str, world_dir: str, query: Query,
@@ -62,6 +63,6 @@ def get_map_names(_world_id: str, world_dir: str, query: Query,
         heights = world_labels.clean_heights(query_value(query, "heights", ""))
         return JsonResponse(world_labels.labels_at(world_dir, zoom, heights))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (ValueError, TypeError, KeyError, EOFError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)

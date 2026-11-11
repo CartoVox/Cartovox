@@ -19,6 +19,7 @@ import zipfile
 
 from studio_routes.parsers import FileResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query
+from world.ui_text import error_body
 
 
 def request_from_query(query: Query) -> dict[str, Any]:
@@ -47,15 +48,15 @@ def _answer(read: Callable[[], RouteResponse]) -> RouteResponse:
     try:
         return read()
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except LookupError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except (ValueError, TypeError, EOFError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 503)
+        return JsonResponse(error_body(exc), 503)
 
 
 def get_large_map_plan(_world_id: str, world_dir: str, query: Query,

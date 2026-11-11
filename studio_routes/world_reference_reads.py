@@ -54,7 +54,7 @@ def get_calendar(_world_id: str, world_dir: str, query: Query,
             calendar["date"] = date_for_day(
                 calendar, _finite_query(query, "day", "0"), design)
         except ValueError as exc:
-            return JsonResponse({"error": str(exc)}, 400)
+            return JsonResponse(error_body(exc), 400)
     return JsonResponse(calendar)
 
 
@@ -95,7 +95,7 @@ def get_lineages(_world_id: str, world_dir: str, _query: Query,
                                     religion_renames=(overrides.get("renames") or {}).get("religions"))
         return JsonResponse(result)
     except (OSError, ValueError, KeyError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_flags(_world_id: str, world_dir: str, _query: Query,
@@ -105,7 +105,7 @@ def get_flags(_world_id: str, world_dir: str, _query: Query,
         lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
         return JsonResponse({"flags": flags.write(world_dir, lore), "options": flags.options()})
     except (OSError, ValueError, KeyError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_arms(_world_id: str, world_dir: str, _query: Query,
@@ -155,7 +155,7 @@ def get_physiography_detail(_world_id: str, world_dir: str, _query: Query,
     detail = region_detail(
         report.body, urllib.parse.unquote(params.get("path", "")))
     if detail is None:
-        return JsonResponse({"error": "Physiographic region not found"}, 404)
+        return JsonResponse(error_body(Text("Physiographic region not found")), 404)
     return JsonResponse(
         detail, body_etag=True,
         cache_control="private, no-cache, must-revalidate")
@@ -194,9 +194,9 @@ def get_lore_map(_world_id: str, world_dir: str, _query: Query,
                            shared=not publication_pending(world_dir)), shared_reads():
             return JsonResponse(build_lore_overlay(world_dir, prepare=False))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_reading(_world_id: str, world_dir: str, query: Query,
@@ -218,9 +218,9 @@ def get_reading(_world_id: str, world_dir: str, query: Query,
         parameters={key:query_value(query,key,'') for key in ('variant','origin','season','direction','sea_level_delta','species','compare_species') if query_value(query,key,'')}
         return JsonResponse(read_point(world_dir, lat, lon, season, layer, parameters))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_map_histogram(_world_id: str, world_dir: str, query: Query,
@@ -235,11 +235,11 @@ def get_map_histogram(_world_id: str, world_dir: str, query: Query,
     try:
         result = histogram(world_dir, view, parameters)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     if result is None:
-        return JsonResponse({"error": "This map has no continuous colour scale"}, 404)
+        return JsonResponse(error_body(Text("This map has no continuous colour scale")), 404)
     return JsonResponse(result)
 
 
@@ -263,9 +263,9 @@ def get_health(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(load_or_build_simulation_health(world_dir))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_roll_tables(_world_id: str, world_dir: str, _query: Query,
@@ -318,7 +318,7 @@ def get_campaigns(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(load_campaigns(world_dir))
     except (OSError, KeyError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_campaign_invite(world_id: str, _world_dir: str, query: Query,
@@ -334,7 +334,7 @@ def get_hotspots(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(read(world_dir))
     except (OSError, KeyError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_campaign_snapshot_diff(_world_id: str, world_dir: str, query: Query,
@@ -351,7 +351,7 @@ def get_campaign_snapshot_diff(_world_id: str, world_dir: str, query: Query,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_regional_projects(_world_id: str, world_dir: str, _query: Query,
@@ -361,9 +361,9 @@ def get_regional_projects(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(load_regional_projects(world_dir))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_continents(_world_id: str, world_dir: str, _query: Query,
@@ -374,11 +374,11 @@ def get_continents(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(list_continents(world_dir))
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_continent(_world_id: str, world_dir: str, _query: Query,
@@ -389,15 +389,15 @@ def get_continent(_world_id: str, world_dir: str, _query: Query,
 
     number = str(params.get("path") or "")
     if not (number.isdigit() and len(number) <= 6):
-        return JsonResponse({"error": "A continent is named by its number"}, 404)
+        return JsonResponse(error_body(Text("A continent is named by its number")), 404)
     try:
         return JsonResponse(continent_record(world_dir, int(number)))
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except (FileNotFoundError, KeyError) as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _continent_read(world_dir: str, params: Mapping[str, str], read) -> JsonResponse:
@@ -409,18 +409,18 @@ def _continent_read(world_dir: str, params: Mapping[str, str], read) -> JsonResp
 
     number = str(params.get("path") or "")
     if not (number.isdigit() and len(number) <= 6):
-        return JsonResponse({"error": "A continent is named by its number"}, 404)
+        return JsonResponse(error_body(Text("A continent is named by its number")), 404)
     try:
         return JsonResponse(read(int(number)), body_etag=True,
                             cache_control="private, no-cache, must-revalidate")
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except ContinentNotGenerated as exc:
-        return JsonResponse({"error": str(exc), "needs_generate": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_generate": True}, 409)
     except (FileNotFoundError, KeyError, FeatureNotFound) as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _optional_int(query: Query, name: str) -> Optional[int]:
@@ -469,7 +469,7 @@ def get_continent_feature(_world_id: str, world_dir: str, query: Query,
     from world.continent_gazetteer import dossier
     feature = query_value(query, "id") or ""
     if not feature:
-        return JsonResponse({"error": "Say which feature: id"}, 400)
+        return JsonResponse(error_body(Text("Say which feature: id")), 400)
     return _continent_read(world_dir, params, lambda number: dossier(
         world_dir, number, feature,
         level=query_value(query, "level", "standard") or "standard"))
@@ -482,7 +482,7 @@ def get_continent_focus(_world_id: str, world_dir: str, query: Query,
     from world.continent_gazetteer import focus
     feature = query_value(query, "id") or ""
     if not feature:
-        return JsonResponse({"error": "Say which region: id"}, 400)
+        return JsonResponse(error_body(Text("Say which region: id")), 400)
     return _continent_read(world_dir, params, lambda number: focus(
         world_dir, number, feature,
         level=query_value(query, "level", "standard") or "standard"))
@@ -497,9 +497,9 @@ def get_region_maps(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(list_regions(world_dir))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, RegionError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_region_map(_world_id: str, world_dir: str, _query: Query,
@@ -511,11 +511,11 @@ def get_region_map(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(region_record(world_dir, str(params.get("path") or "")))
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except (FileNotFoundError, KeyError) as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, RegionError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_chronicle_connections(_world_id: str, world_dir: str, query: Query,
@@ -537,9 +537,9 @@ def get_historical_map(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(load_historical_map(world_dir))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_living_history(_world_id: str, world_dir: str, _query: Query,
@@ -549,7 +549,7 @@ def get_living_history(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(history_status(world_dir))
     except (OSError, KeyError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_living_history_eras(_world_id: str, world_dir: str, _query: Query,
@@ -559,9 +559,9 @@ def get_living_history_eras(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(history_eras(world_dir))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc), "reason": "no_history_run"}, 404)
+        return JsonResponse({**error_body(exc), "reason": "no_history_run"}, 404)
     except (OSError, KeyError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_living_history_why(_world_id: str, world_dir: str, query: Query,
@@ -574,9 +574,9 @@ def get_living_history_why(_world_id: str, world_dir: str, query: Query,
         year = _integer_query(query, "year", "0")
         return JsonResponse(why_border(world_dir, lon, lat, year))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc), "reason": "no_history_run"}, 404)
+        return JsonResponse({**error_body(exc), "reason": "no_history_run"}, 404)
     except (OSError, KeyError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_cell(_world_id: str, world_dir: str, query: Query,
@@ -615,9 +615,9 @@ def get_cell(_world_id: str, world_dir: str, query: Query,
         # inspector and the Sculptor say them in the reader's language.
         return JsonResponse(sidecars(cell))
     except (TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
 
 
 def get_meaning(_world_id: str, world_dir: str, _query: Query,
@@ -696,7 +696,7 @@ def get_river_lines(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(outcomes(world_dir))
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_maps(world_id: str, world_dir: str, _query: Query,
@@ -711,7 +711,7 @@ def get_maps(world_id: str, world_dir: str, _query: Query,
     except (EOFError, OSError, KeyError, TypeError, ValueError,
             zipfile.BadZipFile) as exc:
         return JsonResponse({
-            "error": "The generated map catalogue is temporarily unavailable.",
+            **error_body(Text("The generated map catalogue is temporarily unavailable.")),
             "detail": str(exc),
             "world_id": world_id,
         }, 503)
@@ -744,7 +744,7 @@ def get_lore_entry_history(_world_id: str, world_dir: str, query: Query,
     try:
         return JsonResponse(entry_history(world_dir, bucket, entry_id))
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_names(_world_id: str, world_dir: str, _query: Query,
@@ -768,7 +768,7 @@ def get_lexicon(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(lexicon_view(world_dir))
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_names_by_meaning(_world_id: str, world_dir: str, query: Query,
@@ -789,7 +789,7 @@ def get_names_by_meaning(_world_id: str, world_dir: str, query: Query,
     except KeyError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_travel_places(_world_id: str, world_dir: str, query: Query,
@@ -800,7 +800,7 @@ def get_travel_places(_world_id: str, world_dir: str, query: Query,
             from world.region_travel import catalog
             return JsonResponse(catalog(world_dir))
         except FileNotFoundError as exc:
-            return JsonResponse({"error": str(exc)}, 404)
+            return JsonResponse(error_body(exc), 404)
         except (OSError, KeyError, TypeError, ValueError) as exc:
             return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 400)
     try:
@@ -820,9 +820,9 @@ def get_travel_places(_world_id: str, world_dir: str, query: Query,
         with shared_reads():
             return JsonResponse(travel_places(world_dir, **options))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_classification(_world_id: str, world_dir: str, _query: Query,
@@ -858,9 +858,9 @@ def get_erosion_overlay(_world_id: str, world_dir: str, query: Query,
         output = io.BytesIO()
         image.save(output, format="PNG")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     # Concurrent settings/projections must never overwrite the same disk file
     # between drawing the overlay and the HTTP server sending its bytes.
     return BinaryResponse(output.getvalue(), content_type="image/png")
@@ -888,7 +888,7 @@ def get_erosion_settings(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse({"settings": world_settings(world_dir)})
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_coast_lab(_world_id: str, world_dir: str, _query: Query,
@@ -898,9 +898,9 @@ def get_coast_lab(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(summary(world_dir))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_coast_lab_image(_world_id: str, world_dir: str, query: Query,
@@ -919,9 +919,9 @@ def get_coast_lab_image(_world_id: str, world_dir: str, query: Query,
         output = io.BytesIO()
         image.save(output, format="PNG")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return BinaryResponse(output.getvalue(), content_type="image/png")
 
 
@@ -934,11 +934,11 @@ def get_coast_lab_section(_world_id: str, world_dir: str, query: Query,
             world_dir, query_value(query, "lat"), query_value(query, "lon"),
             **_coast_lab_view(query)))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except LookupError as exc:
-        return JsonResponse({"error": str(exc), "reason": "no_coast"}, 404)
+        return JsonResponse({**error_body(exc), "reason": "no_coast"}, 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_tectonic_audit(_world_id: str, world_dir: str, _query: Query,
@@ -947,9 +947,9 @@ def get_tectonic_audit(_world_id: str, world_dir: str, _query: Query,
         from world.tectonic_director import audit
         return JsonResponse(audit(world_dir))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_nations(_world_id: str, world_dir: str, _query: Query,
@@ -966,9 +966,9 @@ def get_nations(_world_id: str, world_dir: str, _query: Query,
         listing = nation_rows(world_dir)
         listing["lore_revision"] = revision
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 422)
+        return JsonResponse(error_body(exc), 422)
     try:
         listing["price"] = peoples_price(world_dir)
     except Exception as exc:  # noqa: BLE001 -- a price is never worth an error page
@@ -994,7 +994,7 @@ def get_nations_field(_world_id: str, world_dir: str, _query: Query,
                               body_etag=True,
                               cache_control="private, no-cache, must-revalidate")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": error_text(exc)}, 422)
 
@@ -1106,9 +1106,9 @@ def get_deposits(_world_id: str, world_dir: str, query: Query,
             query=query_value(query, "q", "") or None,
         ))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_geosites(_world_id: str, world_dir: str, query: Query,
@@ -1142,9 +1142,9 @@ def get_geosites(_world_id: str, world_dir: str, query: Query,
             status=query_value(query, "status", "") or None,
         ))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_geology(world_id: str, world_dir: str, query: Query,
@@ -1155,4 +1155,4 @@ def get_geology(world_id: str, world_dir: str, query: Query,
     except FileNotFoundError:
         return JsonResponse(error_body(Text("This world has no saved geology grid.")), 404)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 422)
+        return JsonResponse(error_body(exc), 422)

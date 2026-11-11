@@ -56,7 +56,7 @@ def test_tool_dispatch_validates_world_and_preserves_job_context(tmp_path):
     assert response.body == {"status": "running", "world_id": WORLD_ID}
     unknown = _dispatch(tmp_path, "render-studio/unknown")
     assert unknown.status == 404
-    assert unknown.body == {"error": "Unknown API endpoint"}
+    assert unknown.body == error_body(Text("Unknown API endpoint"))
 
 
 def test_render_routes_list_view_and_archive_saved_outputs(tmp_path):

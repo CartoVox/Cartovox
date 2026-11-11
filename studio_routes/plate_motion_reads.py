@@ -5,6 +5,7 @@ from collections.abc import Mapping
 
 from studio_routes.parsers import JsonResponse
 from studio_routes.world_read_common import Query
+from world.ui_text import error_body
 
 
 def get_plate_motions(_world_id: str, world_dir: str, _query: Query,
@@ -13,6 +14,6 @@ def get_plate_motions(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(world_plates(world_dir))
     except LookupError as error:
-        return JsonResponse({"error": str(error)}, 409)
+        return JsonResponse(error_body(error), 409)
     except (OSError, KeyError, ValueError) as error:
         return JsonResponse({"error": f"The plates could not be read: {error}"}, 400)

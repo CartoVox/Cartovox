@@ -8,6 +8,7 @@ from unittest.mock import patch
 from professionalization_world import build_professionalization_world
 from studio_routes.library import LIBRARY_ROUTES, dispatch_library_route
 from studio_routes.registry import route_inventory
+from world.ui_text import Text, error_body
 
 
 WORLD_ID = "world_professionalization"
@@ -169,9 +170,9 @@ def test_recoverable_delete_preserves_active_job_conflict(tmp_path):
         })
     assert response.status == 409
     assert response.body == {
-        "error": (
+        **error_body(Text(
             "This project has an active job. Cancel it and wait for termination "
-            "before removing the project."),
+            "before removing the project.")),
         "world_id": WORLD_ID,
         "status": "generation_in_progress",
     }

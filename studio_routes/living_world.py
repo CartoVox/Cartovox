@@ -14,6 +14,7 @@ from collections.abc import Mapping
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query
+from world.ui_text import error_body
 
 
 def _campaign(world_dir: str, query: Query):
@@ -29,7 +30,7 @@ def _answer(read) -> JsonResponse:
     except KeyError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except (OSError, LookupError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 409 if isinstance(exc, LookupError) else 400)
+        return JsonResponse(error_body(exc), 409 if isinstance(exc, LookupError) else 400)
 
 
 def _day(query: Query):
@@ -73,7 +74,7 @@ def get_campaign_market(_world_id: str, world_dir: str, query: Query,
         except KeyError as exc:
             return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
         except (OSError, LookupError, ValueError) as exc:
-            return JsonResponse({"error": str(exc)}, 409 if isinstance(exc, LookupError) else 400)
+            return JsonResponse(error_body(exc), 409 if isinstance(exc, LookupError) else 400)
         return BinaryResponse(body, "text/markdown; charset=utf-8", cache_control="no-store")
     return _answer(read)
 

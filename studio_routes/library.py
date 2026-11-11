@@ -333,9 +333,8 @@ def delete_saved_world(world_id: str | None, _world_dir: str | None,
     active, success = _context(context, "delete_world")(world_id)
     if active:
         return JsonResponse({
-            "error": (
-                "This project has an active job. Cancel it and wait for "
-                "termination before removing the project."),
+            **error_body(Text("This project has an active job. Cancel it and wait for termination before "
+                              "removing the project.")),
             "world_id": world_id,
             "status": "generation_in_progress",
         }, 409)
@@ -353,20 +352,20 @@ def delete_continent_map(world_id: str | None, world_dir: str | None,
     assert world_id is not None and world_dir is not None
     number = str(params.get("path") or "")
     if not (number.isdigit() and len(number) <= 6):
-        return JsonResponse({"error": "A continent is named by its number"}, 404)
+        return JsonResponse(error_body(Text("A continent is named by its number")), 404)
     job = REGISTRY.describe(world_id)
     if job and job.get("status") in ("running", "queued"):
         return JsonResponse({
-            "error": "This world has a job running. Wait for it to finish, or cancel it first.",
+            **error_body(Text("This world has a job running. Wait for it to finish, or cancel it first.")),
             "world_id": world_id, "status": "generation_in_progress"}, 409)
     try:
         return JsonResponse(delete(world_dir, int(number)))
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except KeyError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 500)
+        return JsonResponse(error_body(exc), 500)
 
 
 def delete_continent_detail(world_id: str | None, world_dir: str | None,
@@ -381,20 +380,20 @@ def delete_continent_detail(world_id: str | None, world_dir: str | None,
     assert world_id is not None and world_dir is not None
     number = str(params.get("path") or "")
     if not (number.isdigit() and len(number) <= 6):
-        return JsonResponse({"error": "A continent is named by its number"}, 404)
+        return JsonResponse(error_body(Text("A continent is named by its number")), 404)
     job = REGISTRY.describe(world_id)
     if job and job.get("status") in ("running", "queued"):
         return JsonResponse({
-            "error": "This world has a job running. Wait for it to finish, or cancel it first.",
+            **error_body(Text("This world has a job running. Wait for it to finish, or cancel it first.")),
             "world_id": world_id, "status": "generation_in_progress"}, 409)
     try:
         return JsonResponse(free(world_dir, int(number)))
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except KeyError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 500)
+        return JsonResponse(error_body(exc), 500)
 
 
 def delete_region_map(world_id: str | None, world_dir: str | None,
@@ -409,7 +408,7 @@ def delete_region_map(world_id: str | None, world_dir: str | None,
     job = REGISTRY.describe(world_id)
     if job and job.get("status") in ("running", "queued"):
         return JsonResponse({
-            "error": "This world has a job running. Wait for it to finish, or cancel it first.",
+            **error_body(Text("This world has a job running. Wait for it to finish, or cancel it first.")),
             "world_id": world_id, "status": "generation_in_progress"}, 409)
     level = (query or {}).get("level")
     if isinstance(level, (list, tuple)):
@@ -419,9 +418,9 @@ def delete_region_map(world_id: str | None, world_dir: str | None,
     except KeyError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except RegionError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 500)
+        return JsonResponse(error_body(exc), 500)
 
 
 LIBRARY_ROUTES = (

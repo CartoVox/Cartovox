@@ -33,7 +33,7 @@ import zipfile
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query, _finite_query, _integer_query
-from world.ui_text import language as interface_language
+from world.ui_text import error_body, language as interface_language
 
 if TYPE_CHECKING:
     from world.frame_weather import FrameMap
@@ -61,15 +61,15 @@ def _guarded(read):
         try:
             return read(world_dir, query)
         except ContinentsUnavailable as exc:
-            return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+            return JsonResponse({**error_body(exc), "needs_update": True}, 409)
         except FileNotFoundError as exc:
-            return JsonResponse({"error": str(exc)}, 409)
+            return JsonResponse(error_body(exc), 409)
         except (LookupError,) as exc:
             return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
         except (ValueError, TypeError, EOFError, zipfile.BadZipFile) as exc:
-            return JsonResponse({"error": str(exc)}, 400)
+            return JsonResponse(error_body(exc), 400)
         except OSError as exc:
-            return JsonResponse({"error": str(exc)}, 503)
+            return JsonResponse(error_body(exc), 503)
     answer.__name__ = read.__name__
     answer.__doc__ = read.__doc__
     return answer

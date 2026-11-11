@@ -70,7 +70,7 @@ def post_storage_cleanup_preview(body: Mapping[str, Any]) -> JsonResponse:
     try:
         plan = storage.plan_cleanup(worlds_dir(), **_plan_arguments(body))
     except (TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return JsonResponse(plan)
 
 
@@ -85,5 +85,5 @@ def post_storage_cleanup(body: Mapping[str, Any]) -> JsonResponse:
         result = storage.apply_cleanup(
             {"plan_token": body["plan_token"], **arguments}, worlds_dir())
     except (TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     return JsonResponse(result)

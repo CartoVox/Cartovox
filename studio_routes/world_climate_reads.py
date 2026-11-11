@@ -20,6 +20,7 @@ from studio_routes.world_read_common import (
     Query,
     _finite_query,
 )
+from world.ui_text import error_body
 
 
 def get_rainfall_bands(_world_id: str, world_dir: str, query: Query,
@@ -34,9 +35,9 @@ def get_rainfall_bands(_world_id: str, world_dir: str, query: Query,
         return _keyed(_projected(FileResponse(rainfall_path), world_dir, query),
                       world_dir, "precipitation", {}, {}, query)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_climate_why(_world_id: str, world_dir: str, query: Query,
@@ -50,9 +51,9 @@ def get_climate_why(_world_id: str, world_dir: str, query: Query,
         # Its labels, causes and notes carry their messages (world/ui_text.py).
         return JsonResponse(sidecars(explain(world_dir, latitude, longitude)))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _climate_coordinates(query: Query) -> tuple[float, float]:
@@ -69,9 +70,9 @@ def get_climate_profiles(_world_id: str, world_dir: str, query: Query,
         latitude, longitude = _climate_coordinates(query)
         return JsonResponse(profiles(world_dir, latitude, longitude))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_climate_moisture_path(
@@ -82,9 +83,9 @@ def get_climate_moisture_path(
         latitude, longitude = _climate_coordinates(query)
         return JsonResponse(moisture_path(world_dir, latitude, longitude))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_climate_seasons(_world_id: str, world_dir: str, query: Query,
@@ -97,7 +98,7 @@ def get_climate_seasons(_world_id: str, world_dir: str, query: Query,
                 "lon": _finite_query(query, "lon", "0"),
             }
         except ValueError as exc:
-            return JsonResponse({"error": str(exc)}, 400)
+            return JsonResponse(error_body(exc), 400)
     try:
         from world.climate_lab import current_settings, seasonal_frames
         from world.ui_text import sidecars
@@ -107,9 +108,9 @@ def get_climate_seasons(_world_id: str, world_dir: str, query: Query,
         payload["settings"] = current_settings(world_dir)
         return JsonResponse(sidecars(payload))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_weather_year(_world_id: str, world_dir: str, query: Query,
@@ -120,9 +121,9 @@ def get_weather_year(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(year_index(
             world_dir, query_value(query, "steps", str(DEFAULT_STEPS))))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _weather_revision(query):
@@ -163,11 +164,11 @@ def get_weather_year_frame(_world_id: str, world_dir: str, query: Query,
             **_weather_revision(query))
         return BinaryResponse(body, "image/png", body_etag=True)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except LookupError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_weather_year_vectors(_world_id: str, world_dir: str, query: Query,
@@ -183,11 +184,11 @@ def get_weather_year_vectors(_world_id: str, world_dir: str, query: Query,
             query_value(query, "columns", str(DEFAULT_VECTOR_COLUMNS)),
             **_weather_revision(query)))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except LookupError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_weather_sheet(_world_id: str, world_dir: str, _query: Query,
@@ -211,9 +212,9 @@ def get_weather_year_events(_world_id: str, world_dir: str, query: Query,
             variability=query_value(query, "variability", ""),
             **_weather_revision(query)))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_climate_plausibility(
@@ -223,6 +224,6 @@ def get_climate_plausibility(
         from world.climate_lab import plausibility
         return JsonResponse(plausibility(world_dir))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)

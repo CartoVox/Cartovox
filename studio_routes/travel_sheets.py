@@ -169,7 +169,8 @@ def get_travel_pointcrawl_file(_world_id: str, world_dir: str, query: Query,
     try:
         fmt = (query_value(query, "format", "pdf") or "pdf").lower()
         if fmt not in POINTCRAWL_FORMATS:
-            raise ValueError(Text("The pointcrawl downloads as SVG, PDF, PNG, Markdown, JSON or a Foundry scene"))
+            raise ValueError(Text("The pointcrawl downloads as SVG, PDF, PNG, Markdown, JSON or a Foundry "
+                                  "scene"))
         result = _pointcrawl(world_dir, query)
         if fmt == "md":
             body = pointcrawl.key_markdown(result, _language(query)).encode("utf-8")

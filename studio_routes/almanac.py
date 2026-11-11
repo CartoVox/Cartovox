@@ -10,6 +10,7 @@ from collections.abc import Mapping
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query
+from world.ui_text import error_body
 
 
 def _place(query: Query):
@@ -23,10 +24,10 @@ def _place(query: Query):
 
 def _error(exc: BaseException) -> JsonResponse:
     if isinstance(exc, FileNotFoundError):
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     if isinstance(exc, LookupError):
-        return JsonResponse({"error": str(exc)}, 409)
-    return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 409)
+    return JsonResponse(error_body(exc), 400)
 
 
 def get_climograph(_world_id: str, world_dir: str, query: Query,

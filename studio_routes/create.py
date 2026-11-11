@@ -178,7 +178,7 @@ def post_brief_keyword_preview(body: Mapping[str, Any]) -> JsonResponse:
     try:
         return JsonResponse(preview_request(body))
     except (TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_planet_class_resolution(body: Mapping[str, Any]) -> JsonResponse:
@@ -189,7 +189,7 @@ def post_planet_class_resolution(body: Mapping[str, Any]) -> JsonResponse:
     try:
         return JsonResponse(resolve_planet(profile, geography))
     except ValueError as error:
-        return JsonResponse({"error": str(error)}, 400)
+        return JsonResponse(error_body(error), 400)
 
 
 def post_celestial_summary(body: Mapping[str, Any]) -> JsonResponse:
@@ -210,7 +210,7 @@ def post_recipe_code_encode(body: Mapping[str, Any]) -> JsonResponse:
     try:
         return JsonResponse(encode(body.get("recipe")))
     except (TypeError, ValueError, OverflowError, RecursionError) as error:
-        return JsonResponse({"error": str(error)}, 422)
+        return JsonResponse(error_body(error), 422)
 
 
 def post_recipe_code_decode(body: Mapping[str, Any]) -> JsonResponse:
@@ -219,7 +219,7 @@ def post_recipe_code_decode(body: Mapping[str, Any]) -> JsonResponse:
     try:
         return JsonResponse(decode(body.get("code")))
     except (TypeError, ValueError, OverflowError, RecursionError) as error:
-        return JsonResponse({"error": str(error)}, 422)
+        return JsonResponse(error_body(error), 422)
 
 
 def post_described_region_reading(body: Mapping[str, Any]) -> JsonResponse:
@@ -292,7 +292,7 @@ def post_region_world_plan(body: Mapping[str, Any]) -> JsonResponse:
                                          body.get("choices"))
         rw.clean_planet(body.get("choices"))
     except (rw.RegionWorldError, RegionError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     planned["presets"] = [dict(row, label=rw.size_label(row)) for row in rw.SIZE_PRESETS]
     planned["planets"] = rw.planet_choices()
     planned["latitude_bands"] = {key: list(value) for key, value in rw.LATITUDE_BANDS.items()}
@@ -313,7 +313,7 @@ def _disc_world_plan(body: Mapping[str, Any]) -> JsonResponse:
         planned["reading"] = rw.read_aim(body.get("brief"), None, body.get("choices"))
         rw.clean_planet(body.get("choices"))
     except (dw.DiscWorldError, rw.RegionWorldError, RegionError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     planned["words"] = dw.read_words(body.get("brief"))
     planned["presets"] = [dict(row, label=dw.size_label(row)) for row in dw.SIZE_PRESETS]
     planned["planets"] = rw.planet_choices()

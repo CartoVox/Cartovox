@@ -23,6 +23,7 @@ from studio_routes.parsers import (
     optional_object_or_none,
     query_value,
 )
+from world.ui_text import Text, error_body
 
 
 def _preset_config(preset: str | None) -> Any:
@@ -139,7 +140,7 @@ def get_setting_preview(query: QueryParams) -> JsonResponse:
     except KeyError as error:
         return JsonResponse({"error": error_text(error)}, 404)
     except (TypeError, ValueError) as error:
-        return JsonResponse({"error": str(error)}, 400)
+        return JsonResponse(error_body(error), 400)
 
 
 def post_setting_map_preview(body: Mapping[str, Any]) -> JsonResponse:
@@ -153,7 +154,7 @@ def post_setting_map_preview(body: Mapping[str, Any]) -> JsonResponse:
     seed = body.get("seed", 60613)
     if (not isinstance(field, str) or isinstance(seed, bool) or not isinstance(seed, int)
             or not 0 <= seed <= 2_147_483_647):
-        return JsonResponse({"error": "Name a setting and a seed between 0 and 2147483647."}, 400)
+        return JsonResponse(error_body(Text("Name a setting and a seed between 0 and 2147483647.")), 400)
     preset = body.get("preset")
     try:
         return JsonResponse(map_pair(field, structural_inputs(body), seed=seed,
@@ -161,7 +162,7 @@ def post_setting_map_preview(body: Mapping[str, Any]) -> JsonResponse:
     except KeyError as error:
         return JsonResponse({"error": error_text(error)}, 404)
     except (TypeError, ValueError) as error:
-        return JsonResponse({"error": str(error)}, 400)
+        return JsonResponse(error_body(error), 400)
 
 
 def get_performance() -> JsonResponse:
@@ -176,4 +177,4 @@ def post_performance(body: Mapping[str, Any]) -> JsonResponse:
     try:
         return JsonResponse(performance.save(dict(body)))
     except (OSError, ValueError, TypeError) as error:
-        return JsonResponse({"error": str(error)}, 400)
+        return JsonResponse(error_body(error), 400)

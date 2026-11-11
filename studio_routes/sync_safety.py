@@ -3,6 +3,7 @@ from typing import Any
 from collections.abc import Mapping
 from studio_routes.world_read_common import Query
 from studio_routes.parsers import JsonResponse
+from world.ui_text import Text, error_body
 
 
 def get_sync_safety(_world_id: str, world_dir: str, _query: Query, _params: Mapping[str, str]) -> JsonResponse:
@@ -20,7 +21,8 @@ def post_sync_safety(world_id: str, world_dir: str, body: Mapping[str, Any], _co
         if action=='preview':return JsonResponse(sync_conflicts.preview(world_dir,body.get('id')))
         with document_lock(world_dir), REGISTRY.lock:
             if (REGISTRY.jobs.get(world_id) or {}).get('status') in ('queued','running','starting'):
-                return JsonResponse({'error':'Wait for this world’s build before resolving copies or releasing its edit session.'},409)
+                return JsonResponse(error_body(Text("Wait for this world’s build before resolving copies or "
+                                                    "releasing its edit session.")),409)
             status=edit_session.state(world_dir)
             if action=='release-session':return JsonResponse(edit_session.release(world_dir,body.get('token')))
             if action=='resolve':

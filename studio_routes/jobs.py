@@ -49,12 +49,12 @@ Launcher = Callable[[JobLaunch], tuple[dict[str, Any], int]]
 JobAdapter = Callable[[str, str, Body, Context], JsonResponse]
 
 NO_SEED_ERROR = {
-    "error": ("This world does not record the seed it was built "
-              "with, so its plates cannot be redrawn from it."),
+    **error_body(Text("This world does not record the seed it was built with, so its plates cannot be "
+                      "redrawn from it.")),
     "reason": "no_seed",
 }
 LABEL_OUTPUT_ERROR = {
-    "error": "Atlas lettering must be labeled, no labels, or both"}
+    **error_body(Text("Atlas lettering must be labeled, no labels, or both"))}
 ATLAS_MEMORY_FALLBACK_BYTES = 4 * 1024 ** 3
 
 
@@ -86,8 +86,8 @@ def atlas_source_missing_response(world_dir: str) -> dict[str, Any] | None:
     if os.path.isfile(os.path.join(world_dir, "atlas_source.json")):
         return None
     return {
-        "error": ("This world predates deferred-atlas sources; re-simulate it "
-                  "once to enable later plate rendering"),
+        **error_body(Text("This world predates deferred-atlas sources; re-simulate it once to enable later "
+                          "plate rendering")),
         "reason": "no_atlas_source",
     }
 
@@ -122,8 +122,7 @@ def _generation_conflict(other_id: str, job: Mapping[str, Any]) -> dict[str, Any
 
 def _project_conflict(world_id: str) -> dict[str, Any]:
     return {
-        "error": ("This project already has a job running. "
-                  "Wait for it to finish or cancel it first."),
+        **error_body(Text("This project already has a job running. Wait for it to finish or cancel it first.")),
         "world_id": world_id,
         "status": "generation_in_progress",
     }
@@ -166,13 +165,12 @@ def post_pdf_atlas(world_id: str, world_dir: str, body: Body,
             return JsonResponse(atlas_source_missing_response(world_dir), 409)
         fingerprint = str(body.get("source_fingerprint") or "")
         if fingerprint and fingerprint != plan["source_fingerprint"]:
-            return JsonResponse({"error": (
-                "The saved world changed after review. "
-                "Read the plan again and retry.")}, 409)
+            return JsonResponse(error_body(Text("The saved world changed after review. Read the plan again "
+                                                "and retry.")), 409)
     except AtlasNeedsReview as exc:
-        return JsonResponse({"error": str(exc), "reason": "atlas_needs_review"}, 409)
+        return JsonResponse({**error_body(exc), "reason": "atlas_needs_review"}, 409)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     manifest = load_manifest(world_dir) or {}
     spec = atlas_job_runners.PdfAtlasSpec(
         world_dir, page, labelled, edges, refresh, older, fingerprint, colour)
@@ -314,8 +312,8 @@ def post_city_plans_render(world_id: str, world_dir: str, _body: Body,
     """Draw a plan of every capital and seat from the saved fields."""
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         return JsonResponse({
-            "error": "This world has no saved numerical fields; re-simulate it "
-                     "once to draw its city plans.",
+            **error_body(Text("This world has no saved numerical fields; re-simulate it once to draw its "
+                              "city plans.")),
             "status": "city_plans_unavailable",
         }, 409)
     seed = saved_world_seed(world_dir)
@@ -346,15 +344,14 @@ def post_continent_generate(world_id: str, world_dir: str, body: Body,
     from world.continents import ContinentsUnavailable, continent_record
     number = str(_context(context, "_path")())
     if not (number.isdigit() and len(number) <= 6):
-        return JsonResponse({"error": "A continent is named by its number"}, 404)
+        return JsonResponse(error_body(Text("A continent is named by its number")), 404)
     level = str((body or {}).get("level") or LEVEL)
     if level != LEVEL:
-        return JsonResponse({"error": "Only the Standard level is built for a whole "
-                                      "continent"}, 400)
+        return JsonResponse(error_body(Text("Only the Standard level is built for a whole continent")), 400)
     try:
         record = continent_record(world_dir, int(number))
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except KeyError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     if record.get("status") == "generated":
@@ -389,11 +386,11 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
     from world.continents import ContinentsUnavailable
     number = str(_context(context, "_path")())
     if not (number.isdigit() and len(number) <= 6):
-        return JsonResponse({"error": "A continent is named by its number"}, 404)
+        return JsonResponse(error_body(Text("A continent is named by its number")), 404)
     body = body or {}
     level = str(body.get("level") or "fine")
     if level not in cd.FINER:
-        return JsonResponse({"error": "Finer detail is fine or finest"}, 400)
+        return JsonResponse(error_body(Text("Finer detail is fine or finest")), 400)
     window = body.get("window")
     if window is not None:
         if not (isinstance(window, (list, tuple)) and len(window) == 4
@@ -409,25 +406,24 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
             return JsonResponse({"status": "saved", "continent": int(number),
                                  "detail": cd.summary(world_dir, int(number))})
         if cd.standard_stamp(world_dir, int(number)) is None:
-            return JsonResponse({"error": "Generate the continent map, or update it, before "
-                                          "adding finer detail"}, 409)
+            return JsonResponse(error_body(Text("Generate the continent map, or update it, before adding "
+                                                "finer detail")), 409)
         planned = cd.plan(world_dir, int(number), level, window)
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except KeyError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     if not planned["wanted"]:
-        return JsonResponse({"error": "No tile of this continent lies here to add finer "
-                                      "detail to", "status": "nothing_here"}, 409)
+        return JsonResponse({**error_body(Text("No tile of this continent lies here to add finer detail to")), "status": "nothing_here"}, 409)
     if not planned["new"]["fine"] and not planned["new"]["finest"]:
         out = {"world_id": world_id, "continent": int(number), "level": level,
                "left_out": planned["left_out"], "detail": cd.summary(world_dir, int(number))}
         if planned["left_out"]:
             # Nothing more fits the budget the author set.
             return JsonResponse({**out, "status": "over_budget",
-                                 "error": "The finer detail has reached its disk budget"}, 409)
+                                 **error_body(Text("The finer detail has reached its disk budget"))}, 409)
         return JsonResponse({**out, "status": "ready"})
     from world.continent_generation import WORKER_BYTES, worker_count
     manifest = load_manifest(world_dir) or {}
@@ -460,17 +456,17 @@ def post_region_generate(world_id: str, world_dir: str, body: Body,
     rid = str(_context(context, "_path")())
     level = str((body or {}).get("level") or "standard")
     if level not in LEVEL_ORDER:
-        return JsonResponse({"error": "Choose standard, high or ultra"}, 400)
+        return JsonResponse(error_body(Text("Choose standard, high or ultra")), 400)
     if (body or {}).get("window") is not None or (body or {}).get("budget_mb") is not None:
         return _launch_region_window(world_id, world_dir, rid, level, body, context)
     try:
         record = region_record(world_dir, rid)
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except KeyError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except RegionError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     # peoples: settle the region's towns, roads and divisions after its
     # water (a region world's own region always is).
     peoples = (body or {}).get("peoples")
@@ -497,7 +493,7 @@ def _launch_region_window(world_id: str, world_dir: str, rid: str, level: str, b
                                  "disk_bytes": rg.finer_disk_bytes(world_dir, rid)})
         if base not in rm.LEVEL_ORDER or rm.LEVEL_ORDER.index(level) \
                 <= rm.LEVEL_ORDER.index(base):
-            return JsonResponse({"error": "Finer detail is a level finer than the one open"},
+            return JsonResponse(error_body(Text("Finer detail is a level finer than the one open")),
                                 400)
         if not (isinstance(window, (list, tuple)) and len(window) == 4
                 and all(isinstance(v, (int, float)) and not isinstance(v, bool)
@@ -511,20 +507,20 @@ def _launch_region_window(world_id: str, world_dir: str, rid: str, level: str, b
         window_km = rm.cells_to_km(finest, [float(v) for v in window])
         asked = rg.plan_window(world_dir, rid, level, window_km)
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except KeyError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except (rm.RegionError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     out = {"world_id": world_id, "region": rid, "level": level,
            "window": {k: v for k, v in asked.items() if k != "steps"}}
     if not asked["wanted"]:
         return JsonResponse({**out, "status": "nothing_here",
-                             "error": "No tile of this region lies here to add finer detail to"},
+                             **error_body(Text("No tile of this region lies here to add finer detail to"))},
                             409)
     if not asked["chosen"]:
         return JsonResponse({**out, "status": "over_budget",
-                             "error": "The finer detail has reached its disk budget"}, 409)
+                             **error_body(Text("The finer detail has reached its disk budget"))}, 409)
     if not asked["new"]:
         return JsonResponse({**out, "status": "ready"})
     estimate = rm.estimate(asked["steps"], rm.machine_room(world_dir))
@@ -602,7 +598,7 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
         planet = rw.clean_planet(body.get("choices"))
         orbit = rw.clean_orbit(body.get("orbit"))
     except (rw.RegionWorldError, dw.DiscWorldError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     # The planet searched before the brief changed, and any the author left,
     # go: a host planet is never a world of its own.
     from world.manager import rebuild_index
@@ -639,19 +635,19 @@ def post_region_world_build(world_id: str, world_dir: str, body: Body,
     from world.region_maps import LEVEL_ORDER, RegionError, create_region
     record = (load_manifest(world_dir) or {}).get(rw.MANIFEST_KEY)
     if not isinstance(record, Mapping):
-        return JsonResponse({"error": "This world is not a region world"}, 409)
+        return JsonResponse(error_body(Text("This world is not a region world")), 409)
     try:
         size = rw.clean_size(body if body.get("width") or body.get("size")
                              else record.get("size") or {})
         rw.clean_choices(body.get("choices"))
         lat, lon = float(body.get("lat")), float(body.get("lon"))
     except rw.RegionWorldError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except (TypeError, ValueError):
-        return JsonResponse({"error": "Choose the region's centre"}, 400)
+        return JsonResponse(error_body(Text("Choose the region's centre")), 400)
     level = str(body.get("level") or record.get("level") or "standard")
     if level not in LEVEL_ORDER:
-        return JsonResponse({"error": "Choose standard, high or ultra"}, 400)
+        return JsonResponse(error_body(Text("Choose standard, high or ultra")), 400)
     extent = {"kind": "centre", "lat": lat, "lon": lon, "width": size["width"],
               "height": size["height"], "unit": size["unit"]}
     if isinstance(record.get("disc"), Mapping):
@@ -676,23 +672,23 @@ def post_region_world_build(world_id: str, world_dir: str, body: Body,
         number = body.get("variant", 0)
         if isinstance(number, bool) or not isinstance(number, int) \
                 or not 0 <= number < len(rd.CHARACTERS):
-            return JsonResponse({"error": "Choose one of the versions"}, 400)
+            return JsonResponse(error_body(Text("Choose one of the versions")), 400)
         try:
             sheet = rd.load(rd.base_path(world_dir, str(body["drawing"])))
             peak = rd.peak_for(rd.place_peak(world_dir, size, lat, lon), number, sheet)
             drawing = rd.variant(sheet, number, width_km=size["width_km"],
                                  height_km=size["height_km"], peak_m=peak)
         except (rd.DrawingError, FileNotFoundError, OSError, KeyError):
-            return JsonResponse({"error": "Read the map's versions again: its drawing is "
-                                          "no longer here"}, 409)
+            return JsonResponse(error_body(Text("Read the map's versions again: its drawing is no longer "
+                                                "here")), 409)
         drawn = {"drawing": drawing["base"], "variant": number,
                  "character": drawing["character"], "towns": len(drawing.get("cities") or [])}
     try:
         made = create_region(world_dir, extent, name, drawing=drawing)
     except ContinentsUnavailable as exc:
-        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except RegionError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     if made["levels"][level]["estimate"]["fits"]:
         rw.record_choice(world_dir, made["id"], lat, lon, size, level, drawn=drawn,
                          choices=body.get("choices"))
@@ -709,13 +705,13 @@ def post_living_history(world_id: str, world_dir: str, body: Body,
     from world.history_engine import RunParams
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         return JsonResponse({
-            "error": "This world has no saved numerical fields; rebuild it once to run its history.",
+            **error_body(Text("This world has no saved numerical fields; rebuild it once to run its history.")),
             "status": "history_unavailable",
         }, 409)
     try:
         params = RunParams.read(body or {})
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     seed = saved_world_seed(world_dir)
     if seed is None:
         return JsonResponse(dict(NO_SEED_ERROR), 409)
@@ -749,7 +745,7 @@ def post_render_studio_render(world_id: str, world_dir: str, body: Body,
     try:
         out_dir = render_studio_mod.resolve_render(world_dir, name)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     spec = render_job_runner.RenderStudioSpec(world_dir, out_dir, render_plan)
     payload, status = _context(context, "launch_render")(
         world_id, name, render_plan["honesty"]["statement"],
@@ -792,9 +788,9 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
     world_format = str(raw_atlas_options.get("world_format") or "projected")
     from world.plates import WORLD_FORMATS
     if world_format not in WORLD_FORMATS:
-        return None, JsonResponse({"error": "World format must be projected, rectangular, or both"}, 400)
+        return None, JsonResponse(error_body(Text("World format must be projected, rectangular, or both")), 400)
     if "city_maps" in raw_atlas_options and not isinstance(raw_atlas_options["city_maps"], bool):
-        return None, JsonResponse({"error": "City maps must be enabled or disabled"}, 400)
+        return None, JsonResponse(error_body(Text("City maps must be enabled or disabled")), 400)
     village_label_density = None
     if "village_label_density" in raw_atlas_options:
         try:
@@ -802,7 +798,7 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
                 1.0, float(raw_atlas_options["village_label_density"])))
         except (TypeError, ValueError):
             return None, JsonResponse(
-                {"error": "Atlas village-label density must be between 0 and 1"},
+                error_body(Text("Atlas village-label density must be between 0 and 1")),
                 400)
     if "label_profile" in raw_atlas_options:
         label_profile = str(raw_atlas_options["label_profile"]).strip().lower()
@@ -815,7 +811,7 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
         label_profile = "balanced"
     if label_profile not in ("quiet", "balanced", "reference"):
         return None, JsonResponse(
-            {"error": "Atlas label profile must be quiet, balanced, or reference"},
+            error_body(Text("Atlas label profile must be quiet, balanced, or reference")),
             400)
     label_output = str(raw_atlas_options.get(
         "label_output", "both")).strip().lower()
@@ -825,7 +821,7 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
         "lake_profile", "balanced")).strip().lower()
     if raw_lake_profile not in ("all", "scientific", "balanced", "major"):
         return None, JsonResponse({
-            "error": "Lake detail must be scientific, balanced, or major"
+            **error_body(Text("Lake detail must be scientific, balanced, or major"))
         }, 400)
     from world.atlas_edition import EDITION_PAGES, NO_EDITION, normalise_edition
     raw_edition = str(raw_atlas_options.get("edition") or NO_EDITION).strip().lower()
@@ -837,14 +833,15 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
     has_regions = bool(raw_atlas_options.get('include_regions', True))
     subject = str(raw_atlas_options.get('region_plates') or 'hearths') if has_regions else 'hearths'
     if subject not in ('hearths','mine','realms','rectangle'):
-        return None,JsonResponse({'error':'Choose hearths, your regions, all realms or a rectangle'},400)
+        return None,JsonResponse(error_body(Text("Choose hearths, your regions, all realms or a rectangle")),400)
     custom={}
     if subject=='rectangle':
         from world.atlas_subjects import rectangle
         try:rectangle(raw_atlas_options.get('region_bounds'))
         except ValueError as exc:return None,JsonResponse({'error':str(exc)},400)
         title=raw_atlas_options.get('region_title') or 'Selected atlas region'
-        if not isinstance(title,str) or len(title)>120:return None,JsonResponse({'error':'Atlas region title must be at most 120 characters'},400)
+        if not isinstance(title,str) or len(title)>120:return None,JsonResponse(error_body(Text("Atlas region title must be at most 120 "
+                                                                                                "characters")),400)
         custom=dict(region_bounds=list(raw_atlas_options['region_bounds']),region_title=title)
     from world.presentation import PROJECTIONS, normalise_projection
     raw_projection = str(raw_atlas_options.get("projection") or "equal-earth")
@@ -1268,8 +1265,7 @@ def post_generate(body: Body, context: Context,
     if atlas and not any(atlas_options[key] for key in (
             "include_world", "include_continents", "include_regions")):
         return JsonResponse(
-            {"error": ("Choose at least one atlas sheet type or turn "
-                       "Illustrated atlas off")},
+            error_body(Text("Choose at least one atlas sheet type or turn Illustrated atlas off")),
             400)
     try:
         tier = normalise_tier(body.get("tier") or "full")
@@ -1277,10 +1273,10 @@ def post_generate(body: Body, context: Context,
         memory_profile = normalize_memory(body.get('memory_profile'))
         validate_run(memory_profile, tier=tier, atlas=atlas)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     world_name = body.get("name", "")
     if not isinstance(world_name, str) or len(world_name) > 120:
-        return JsonResponse({"error": "World name must be text of at most 120 characters"}, 400)
+        return JsonResponse(error_body(Text("World name must be text of at most 120 characters")), 400)
     world_name = " ".join(world_name.split())
     # The structural inputs, read by the same function the candidate search
     # and every preview read theirs with (world/generation_inputs.py).
@@ -1300,14 +1296,13 @@ def post_generate(body: Body, context: Context,
     if body.get("terrain_import"):
         if foundation_history_id:
             return JsonResponse({
-                "error": ("Choose either a heightfield import or a selected "
-                          "deep-time era, not both")
+                **error_body(Text("Choose either a heightfield import or a selected deep-time era, not both"))
             }, 400)
         try:
             terrain = _terrain_upload(body.get("terrain_import"), worlds_root)
         except (ValueError, TypeError, binascii.Error, OSError,
                 Image.DecompressionBombError) as exc:
-            return JsonResponse({"error": str(exc)}, 400)
+            return JsonResponse(error_body(exc), 400)
         # An Azgaar map's own name is the world's until the author types one.
         world_name = world_name or str(
             (terrain["preparation"]["report"].get("drawn_canvas") or {}).get("world_name") or "")
@@ -1374,7 +1369,7 @@ def post_generate(body: Body, context: Context,
             foundation_path = os.path.join(
                 foundation_dir, "selected_foundation.json")
         except ValueError as exc:
-            return JsonResponse({"error": str(exc)}, 400)
+            return JsonResponse(error_body(exc), 400)
         if not os.path.isfile(foundation_path):
             return JsonResponse(
                 error_body(Text("Select an era from that geological history first")),
@@ -1390,7 +1385,8 @@ def post_generate(body: Body, context: Context,
 
     if discovering:
         if terrain or foundation_history_id or body.get("candidate"):
-            return JsonResponse({"error": "Discover a world uses a fresh procedural seed; shared candidates and imported foundations keep ordinary cards."}, 400)
+            return JsonResponse(error_body(Text("Discover a world uses a fresh procedural seed; shared "
+                                                "candidates and imported foundations keep ordinary cards.")), 400)
         from world.world_collection import issue_ticket
         manifest_extras = dict(manifest_extras or {}, collection_discovery=issue_ticket(seed))
 
@@ -1452,8 +1448,8 @@ def post_example_world(_body: Body, context: Context) -> JsonResponse:
     if existing is not None:
         return JsonResponse(
             {"status": "exists", "world_id": existing,
-             "error": ("This library already has an example world. Delete it "
-                       "first if you want a fresh one.")}, 409)
+             **error_body(Text("This library already has an example world. Delete it first if you want a "
+                               "fresh one."))}, 409)
 
     # No name override: the simulation names the world, as it does for every
     # other project, and the recipe is deterministic so it is always the same.
@@ -1508,7 +1504,7 @@ def post_reseed(world_id: str, world_dir: str, body: Body,
     try:
         plan = plan_reseed(world_dir, seed=seed, scope=scope)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except OSError as exc:
         return JsonResponse(error_body(Text("Could not read the world: {error}", error=str(exc))), 400)
     if body.get("preview"):
@@ -1584,16 +1580,15 @@ def post_revision_restore(world_id: str, world_dir: str, _body: Body,
     try:
         check_revision(world_dir, revision_id)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc), "reason": "revision_incomplete"}, 409)
+        return JsonResponse({**error_body(exc), "reason": "revision_incomplete"}, 409)
     seed = saved_world_seed(world_dir)
     if seed is None:
         # Restoring re-runs the whole cascade. Without the world's own seed
         # that would rebuild a different planet under the same name, which
         # is worse than declining to restore at all.
         return JsonResponse({
-            "error": ("This world does not record the seed it was built "
-                      "with, so a revision cannot be restored without "
-                      "rebuilding a different world."),
+            **error_body(Text("This world does not record the seed it was built with, so a revision cannot "
+                              "be restored without rebuilding a different world.")),
             "reason": "no_seed",
         }, 409)
     preset = manifest.get("preset") or "balanced"
@@ -1627,14 +1622,12 @@ def post_erosion_accept(world_id: str, world_dir: str, body: Body,
     saved = read_json(os.path.join(world_dir, "world_config.json"), {})
     if not isinstance(saved, dict) or not saved:
         return JsonResponse(
-            {"error": "This world has no saved configuration to "
-                      "re-simulate from"}, 400)
+            error_body(Text("This world has no saved configuration to re-simulate from")), 400)
     seed = saved_world_seed(world_dir)
     if seed is None:
         return JsonResponse({
-            "error": ("This world does not record the seed it was built "
-                      "with, so erosion settings cannot be applied without "
-                      "rebuilding a different world."),
+            **error_body(Text("This world does not record the seed it was built with, so erosion settings "
+                              "cannot be applied without rebuilding a different world.")),
             "reason": "no_seed",
         }, 409)
     current = world_settings(world_dir)
@@ -1703,15 +1696,14 @@ def post_climate_apply(world_id: str, world_dir: str, body: Body,
     seed = saved_world_seed(world_dir)
     if seed is None:
         return JsonResponse({
-            "error": ("This world does not record the seed it was built "
-                      "with, so a climate change cannot be applied without "
-                      "rebuilding a different world."),
+            **error_body(Text("This world does not record the seed it was built with, so a climate change "
+                              "cannot be applied without rebuilding a different world.")),
             "reason": "no_seed",
         }, 409)
     try:
         plan = apply_plan(world_dir, changes)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     label = plan["label"]
     # A change of the global rainfall or temperature alone keeps the terrain
     # and starts at the climate (world/climate_rebuild.py).
@@ -1779,15 +1771,14 @@ def post_coast_lab_apply(world_id: str, world_dir: str, body: Body,
     seed = saved_world_seed(world_dir)
     if seed is None:
         return JsonResponse({
-            "error": ("This world does not record the seed it was built "
-                      "with, so coast settings cannot be applied without "
-                      "rebuilding a different world."),
+            **error_body(Text("This world does not record the seed it was built with, so coast settings "
+                              "cannot be applied without rebuilding a different world.")),
             "reason": "no_seed",
         }, 409)
     try:
         plan = apply_plan(world_dir, settings)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     label = plan["label"]
     atlas = (os.path.isdir(os.path.join(world_dir, "plates"))
              or os.path.exists(os.path.join(world_dir, "16_atlas_world.png")))
@@ -1847,15 +1838,14 @@ def post_health_repair(world_id: str, world_dir: str, body: Body,
     seed = saved_world_seed(world_dir)
     if seed is None:
         return JsonResponse({
-            "error": ("This world does not record the seed it was built "
-                      "with, so a repair cannot be applied without "
-                      "rebuilding a different world."),
+            **error_body(Text("This world does not record the seed it was built with, so a repair cannot be "
+                              "applied without rebuilding a different world.")),
             "reason": "no_seed",
         }, 409)
     try:
         plan = repair_plan(world_dir, check_id)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     label = str(plan["label"])
     atlas = (os.path.isdir(os.path.join(world_dir, "plates"))
              or os.path.exists(os.path.join(world_dir, "16_atlas_world.png")))
@@ -1915,9 +1905,8 @@ def post_generated_lore(world_id: str, world_dir: str, body: Body,
     seed = saved_world_seed(world_dir)
     if seed is None:
         return JsonResponse({
-            "error": ("This world does not record the seed it was built "
-                      "with, so its lore cannot be rebuilt without "
-                      "rebuilding a different world."),
+            **error_body(Text("This world does not record the seed it was built with, so its lore cannot be "
+                              "rebuilt without rebuilding a different world.")),
             "reason": "no_seed",
         }, 409)
     if str(saved.get("generated_lore") or "suggestions") == mode:
@@ -2143,9 +2132,8 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
     seed = saved_world_seed(world_dir)
     if seed is None:
         return JsonResponse({
-            "error": ("This world does not record the seed it was built "
-                      "with, so its peoples cannot be rebuilt without "
-                      "rebuilding a different world."),
+            **error_body(Text("This world does not record the seed it was built with, so its peoples cannot "
+                              "be rebuilt without rebuilding a different world.")),
             "reason": "no_seed",
         }, 409)
     price = peoples_price(world_dir, settings=wanted)
@@ -2232,7 +2220,7 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
     try:
         allowed, forbidden = families("allowed"), families("forbidden")
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     if set(allowed) & set(forbidden):
         return JsonResponse(error_body(Text("A family cannot be both allowed and forbidden")), 400)
     if not [key for key in (allowed or automatic) if key not in forbidden]:
@@ -2251,9 +2239,8 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
     seed = saved_world_seed(world_dir)
     if seed is None:
         return JsonResponse({
-            "error": ("This world does not record the seed it was built "
-                      "with, so its names cannot be rebuilt without "
-                      "rebuilding a different world."),
+            **error_body(Text("This world does not record the seed it was built with, so its names cannot be"
+                              " rebuilt without rebuilding a different world.")),
             "reason": "no_seed",
         }, 409)
     price = names_price(world_dir, settings=settings)
@@ -2314,9 +2301,8 @@ def post_nation_tongues(world_id: str, world_dir: str, body: Body,
     seed = saved_world_seed(world_dir)
     if seed is None:
         return JsonResponse({
-            "error": ("This world does not record the seed it was built "
-                      "with, so its names cannot be rebuilt without "
-                      "rebuilding a different world."),
+            **error_body(Text("This world does not record the seed it was built with, so its names cannot be"
+                              " rebuilt without rebuilding a different world.")),
             "reason": "no_seed",
         }, 409)
     price = names_price(world_dir)
@@ -2354,7 +2340,7 @@ def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
         if not isinstance(terrain_mode, str) or terrain_mode not in {"recipe", "keep_ground"}:
             raise ValueError("Terrain mode must be recipe or keep_ground.")
     except (TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     try:
         upgrade_plan = resolution_upgrade_plan(source_dir, target_tier, terrain_mode)
         seed = saved_world_seed(source_dir)
@@ -2364,7 +2350,7 @@ def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
         source_manifest = load_manifest(source_dir) or {}
         preset = str(source_manifest.get("preset") or "balanced")
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
 
     # A finer grid changes simulated results, so it gets a new opaque project
     # identity.  The Quick world remains an exact, untouched fallback rather
@@ -2425,15 +2411,15 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
     expected_revision = body.get("active_revision")
     if override_strategy == "replace" and expected_revision is None:
         return JsonResponse({
-            "error": ("Replacing applied edits requires the active "
-                      "revision that was loaded in the editor."),
+            **error_body(Text("Replacing applied edits requires the active revision that was loaded in the "
+                              "editor.")),
             "active_revision": current_revision,
         }, 400)
     if (expected_revision is not None
             and str(expected_revision) != current_revision):
         return JsonResponse({
-            "error": ("This world changed after the edit list was "
-                      "loaded. Reload it before applying changes."),
+            **error_body(Text("This world changed after the edit list was loaded. Reload it before applying "
+                              "changes.")),
             "expected_revision": str(expected_revision),
             "active_revision": current_revision,
         }, 409)
@@ -2468,12 +2454,12 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
                 from world.mountain_guide import validate as validate_mountain_guide
                 validate_mountain_guide(operation)
     except (TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, status=400)
+        return JsonResponse(error_body(exc), status=400)
     from world.world_reproduction import check_submission
     try:
         check_submission(world_dir, overrides, merge_existing=override_strategy == "append")
     except ValueError as exc:
-        return JsonResponse({"error": str(exc), "reason": "held_world"}, 409)
+        return JsonResponse({**error_body(exc), "reason": "held_world"}, 409)
 
     # The seed is the world's, never the request's. A client that omitted it
     # used to get a hard-coded default, which re-simulated a different planet
@@ -2481,9 +2467,8 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
     seed = saved_world_seed(world_dir)
     if seed is None:
         return JsonResponse({
-            "error": ("This world does not record the seed it was built "
-                      "with, so it cannot be re-simulated without becoming "
-                      "a different world."),
+            **error_body(Text("This world does not record the seed it was built with, so it cannot be "
+                              "re-simulated without becoming a different world.")),
             "reason": "no_seed",
         }, 409)
     requested = body.get("seed")
@@ -2491,12 +2476,11 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
         try:
             requested = int(requested)
         except (TypeError, ValueError):
-            return JsonResponse({"error": "Seed must be a whole number"}, 400)
+            return JsonResponse(error_body(Text("Seed must be a whole number")), 400)
         if requested != seed:
             return JsonResponse({
-                "error": ("The editor was opened on a different seed than "
-                          "this world records. Reload the world before "
-                          "applying edits."),
+                **error_body(Text("The editor was opened on a different seed than this world records. Reload"
+                                  " the world before applying edits.")),
                 "reason": "seed_mismatch",
                 "requested_seed": requested, "seed": seed,
             }, 409)
@@ -2527,12 +2511,15 @@ def post_terrain_foundation(world_id: str, world_dir: str, body: Body,
     manifest = load_manifest(world_dir) or {}
     revision = str(manifest.get('active_revision') or 'legacy')
     if str(body.get('active_revision') or '') != revision:
-        return JsonResponse({'error': 'This world changed. Reload it before keeping terrain or applying plates.'}, 409)
+        return JsonResponse(error_body(Text("This world changed. Reload it before keeping terrain or "
+                                            "applying plates.")), 409)
     if body.get('action') not in {'inspect', 'apply', 'keep'}:
-        return JsonResponse({'error': 'Choose inspect, apply or keep.'}, 400)
+        return JsonResponse(error_body(Text("Choose inspect, apply or keep.")), 400)
     from world.world_reproduction import enabled as preserved_world
     if body.get('action') != 'keep' and preserved_world(world_dir):
-        return JsonResponse({'error': 'This world is keeping its rivers, settlements and lore. Choose World overview → Rebuild settings → Keep terrain only before changing its plates.'}, 409)
+        return JsonResponse(error_body(Text("This world is keeping its rivers, settlements and lore. Choose "
+                                            "World overview → Rebuild settings → Keep terrain only before "
+                                            "changing its plates.")), 409)
     guide = None
     try:
         if body.get('action') != 'keep':
@@ -2588,9 +2575,9 @@ def post_duplicate_world(world_id: str, world_dir: str, body: Body,
     except FileNotFoundError:
         return JsonResponse(error_body(Text("World not found")), 404)
     except (ValueError, FileExistsError) as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 500)
+        return JsonResponse(error_body(exc), 500)
 
 
 def post_version_update(world_id: str, world_dir: str, body: Body,
@@ -2619,9 +2606,9 @@ def post_version_update(world_id: str, world_dir: str, body: Body,
         try:
             return JsonResponse(update.put_back(worlds_root, world_id))
         except (ValueError, RuntimeError) as exc:
-            return JsonResponse({"error": str(exc)}, 409)
+            return JsonResponse(error_body(exc), 409)
         except OSError as exc:
-            return JsonResponse({"error": str(exc)}, 500)
+            return JsonResponse(error_body(exc), 500)
     planned = update.plan(world_dir, worlds_root)
     if planned is None:
         manifest = load_manifest(world_dir) or {}
@@ -2716,9 +2703,9 @@ def post_rebuild_drafts(world_id: str, world_dir: str, body: Body, context: Cont
             drafts._write(folder, state)
         return response
     except RuntimeError as error:
-        return JsonResponse({"error": str(error)}, 409)
+        return JsonResponse(error_body(error), 409)
     except (OSError, ValueError, TypeError, KeyError) as error:
-        return JsonResponse({"error": str(error)}, 400)
+        return JsonResponse(error_body(error), 400)
 
 
 def _restore_adapter(world_id: str, world_dir: str, body: Body,

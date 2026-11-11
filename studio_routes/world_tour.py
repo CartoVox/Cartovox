@@ -8,6 +8,7 @@ from typing import Any
 
 from studio_routes.parsers import FileResponse, JsonResponse, RouteResponse, query_value
 from world.map_documents import DocumentConflict
+from world.ui_text import error_body
 
 
 def get_world_tour(_world_id: str, world_dir: str, _query: Mapping,

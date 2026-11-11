@@ -106,7 +106,7 @@ def post_search(body: Body, _params: Mapping[str, str],
     diversity = body.get('diversity_weight',48.)
     if (isinstance(diversity,bool) or not isinstance(diversity,(int,float))
             or not math.isfinite(diversity) or not 0<=diversity<=96):
-        return JsonResponse({'error':'Search diversity must be between 0 and 96.'},400)
+        return JsonResponse(error_body(Text("Search diversity must be between 0 and 96.")),400)
     # Read once, here, so a bad request never starts a job; the search
     # trusts what it is given.
     try:
@@ -215,7 +215,7 @@ def post_import_candidates(body: Body, _params: Mapping[str, str],
         terrain = _terrain_upload(body.get("terrain_import"),
                                   str(_context(context, "worlds_root")()))
     except (ValueError, TypeError, binascii.Error, OSError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     inputs = structural_inputs(body)
     if inputs["brief"]:
         from world.brief import build_refusal
@@ -251,7 +251,7 @@ def post_preview(body: Body, _params: Mapping[str, str],
         try:
             tier = normalise_tier(tier)
         except (TypeError, ValueError) as exc:
-            return JsonResponse({"error": str(exc)}, 400)
+            return JsonResponse(error_body(exc), 400)
     preset = body.get("preset", "balanced")
     width = body.get("width", 720)
     height = body.get("height", 360)
@@ -311,7 +311,7 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
         return JsonResponse({"error": "Pending edits must be an object"}, 400)
     fields = body.get("settings_fields")
     if fields is not None and not isinstance(fields, list):
-        return JsonResponse({"error": "Settings fields must be a list"}, 400)
+        return JsonResponse(error_body(Text("Settings fields must be a list")), 400)
     tier = str(body.get("tier") or "full")
     grid = studio_grid(CONFIG, tier)
     # Priced against a world, a batch that leaves the simulation's inputs as
@@ -378,7 +378,7 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
             tier=tier, atlas=atlas, resumes=resumes,
             resumes_at_peoples=at_peoples, local_share=local_share)
     except (KeyError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     if whole_reason is not None and result.get("applied_via") == "resimulation":
         result["whole_reason"] = whole_reason
         result = sidecars(result)
@@ -432,7 +432,7 @@ def post_world_canvas_export(body: Body, _params: Mapping[str, str],
             return JsonResponse({"error": "The drawing file was not saved: " + str(exc)
                                  + " Choose Heightmap PNG beside Save drawing to save your terrain without a 3D mesh.",
                                  "code": "drawing_mesh_limit"}, 400)
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return JsonResponse({"name": f"drawn-world.{kind}",
                          "data_url": f"data:{mime};base64," + base64.b64encode(data).decode("ascii")})
 
@@ -466,11 +466,11 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
         header, _, encoded = supplied.partition(",")
         if header != "data:image/png;base64":
             return JsonResponse(
-                {"error": "Supply the map image as a PNG data URL"}, 400)
+                error_body(Text("Supply the map image as a PNG data URL")), 400)
         try:
             image = base64.b64decode(encoded, validate=True)
         except binascii.Error:
-            return JsonResponse({"error": "The map image is not valid base64"},
+            return JsonResponse(error_body(Text("The map image is not valid base64")),
                                 400)
 
     try:
@@ -571,7 +571,7 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc) or "That scene is not in the library"}, 404)
     except (TypeError, ValueError, KeyError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
     data = document if kind in ('atlas', 'foundry_zip', 'floors_zip') else json.dumps(document, ensure_ascii=False, allow_nan=False).encode()
     if kind in ('atlas', 'foundry_zip', 'floors_zip'):
@@ -589,13 +589,15 @@ def post_tracing_drafts(body: Body, _params: Mapping[str, str], _context: Contex
     try:
         return JsonResponse(draft_action(body))
     except DraftConflict as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except FileNotFoundError:
         return JsonResponse(error_body(Text("That tracing draft is no longer available")), 404)
     except (ValueError, KeyError, TypeError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except OSError:
-        return JsonResponse(error_body(Text("Could not save or read the tracing draft. Check free space and folder access; your open trace is still available to save as a file.")), 500)
+        return JsonResponse(error_body(Text("Could not save or read the tracing draft. Check free space and "
+                                            "folder access; your open trace is still available to save as a "
+                                            "file.")), 500)
 
 
 def post_drawing_drafts(body: Body, _params: Mapping[str, str], _context: Context) -> JsonResponse:
@@ -603,13 +605,14 @@ def post_drawing_drafts(body: Body, _params: Mapping[str, str], _context: Contex
     try:
         return JsonResponse(drawing_action(body))
     except DraftConflict as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except FileNotFoundError:
         return JsonResponse(error_body(Text("That drawing is no longer available")), 404)
     except (ValueError, KeyError, TypeError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except OSError:
-        return JsonResponse(error_body(Text("Drawing not saved on disk. Check free space and folder access. Keep the canvas open and save a drawing file or draft backup.")), 500)
+        return JsonResponse(error_body(Text("Drawing not saved on disk. Check free space and folder access. "
+                                            "Keep the canvas open and save a drawing file or draft backup.")), 500)
 
 
 def referenced_world_source(upload: Any, worlds_root: str) -> bytes | None:
@@ -653,7 +656,7 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
     try:
         referenced = referenced_world_source(body, str(_context(context, "worlds_root")()))
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     if referenced is not None:
         raw = referenced
     try:
@@ -699,7 +702,7 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
                              else []),
             guides=guides, follow_biomes=follow_biomes)
     except (TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return JsonResponse(json_safe(result))
 
 
@@ -716,7 +719,7 @@ def post_import_workshop_mosaic(body: Body, _params: Mapping[str, str],
     from world.import_limits import import_limit
     step = str(body.get("step") or "")
     if step not in ("match", "build", "prepare", "trace"):
-        return JsonResponse({"error": "Ask to match the sections or to build the map"}, 400)
+        return JsonResponse(error_body(Text("Ask to match the sections or to build the map")), 400)
     worlds_root = str(_context(context, "worlds_root")())
     source_limit = int(import_limit(worlds_root)["source_bytes"])
     trim = body.get("trim_margins") is not False
@@ -741,10 +744,10 @@ def post_import_workshop_mosaic(body: Body, _params: Mapping[str, str],
             provenance={"pairs": [row for row in (pairs or []) if isinstance(row, dict)],
                         "extent": extent})
     except (TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except MemoryError:
-        return JsonResponse({"error": "Not enough memory to combine these map files; "
-                                      "include fewer or smaller ones"}, 413)
+        return JsonResponse(error_body(Text("Not enough memory to combine these map files; include fewer or "
+                                            "smaller ones")), 413)
     return JsonResponse({
         "name": "combined-map.png",
         "size": len(built["png"]),
@@ -767,7 +770,7 @@ def post_import_workshop_psd(body: Body, _params: Mapping[str, str],
     from world.import_limits import import_limit
     step = str(body.get("step") or "")
     if step not in ("layers", "extract"):
-        return JsonResponse({"error": "Ask for the layers or for the chosen ones"}, 400)
+        return JsonResponse(error_body(Text("Ask for the layers or for the chosen ones")), 400)
     worlds_root = str(_context(context, "worlds_root")())
     source_limit = int(import_limit(worlds_root)["source_bytes"])
     filename = str(body.get("filename") or "map.psd")[:160]
@@ -780,9 +783,9 @@ def post_import_workshop_psd(body: Body, _params: Mapping[str, str],
             raise import_psd.PsdError("roles", "Choose one layer as the main map.")
         return JsonResponse(import_psd.extract(data, filename, roles))
     except import_psd.PsdError as exc:
-        return JsonResponse({"error": str(exc), "code": exc.code}, 400)
+        return JsonResponse({**error_body(exc), "code": exc.code}, 400)
     except MemoryError:
-        return JsonResponse({"error": "Not enough memory to read this Photoshop file",
+        return JsonResponse({**error_body(Text("Not enough memory to read this Photoshop file")),
                              "code": "too_large"}, 413)
 
 
@@ -797,7 +800,7 @@ def post_import_workshop_merge_vectors(body: Body, _params: Mapping[str, str],
     source_limit = int(import_limit(worlds_root)["source_bytes"])
     rows = body.get("files")
     if not isinstance(rows, list):
-        return JsonResponse({"error": "Send the files to combine"}, 400)
+        return JsonResponse(error_body(Text("Send the files to combine")), 400)
     files = []
     for row in rows[:vector_merge.MAX_FILES + 1]:
         if not isinstance(row, Mapping):
@@ -817,7 +820,7 @@ def post_import_workshop_merge_vectors(body: Body, _params: Mapping[str, str],
     try:
         merged = vector_merge.merge(files)
     except (TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     if len(merged["data"]) > source_limit:
         return JsonResponse({"error": (
             "Together these files are larger than the "
@@ -864,7 +867,7 @@ def post_import_workshop_labels(body: Body, _params: Mapping[str, str],
             # The lettering to read: English unless the author picked another.
             language=str(body.get("language") or ""))
     except (TypeError, ValueError, OSError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     except subprocess.TimeoutExpired:
         return JsonResponse(error_body(Text("The text reader took too long on this picture.")), 504)
     return JsonResponse(result)
@@ -877,10 +880,10 @@ def post_outline_detect(body: Body, _params: Mapping[str, str],
     except ModuleNotFoundError as exc:
         if exc.name != "cv2":
             raise
-        return JsonResponse({"error": (
-            "Coastline detection needs OpenCV, which is missing from this CartoVox installation. "
-            "For a source checkout, install requirements.txt using the Python that runs CartoVox, "
-            "then retry. For the desktop app, reinstall CartoVox.")}, 503)
+        return JsonResponse(error_body(Text("Coastline detection needs OpenCV, which is missing from this "
+                                            "CartoVox installation. For a source checkout, install "
+                                            "requirements.txt using the Python that runs CartoVox, then "
+                                            "retry. For the desktop app, reinstall CartoVox.")), 503)
 
     data_url = body.get("data_url")
     if not isinstance(data_url, str) or not data_url.startswith("data:image/"):
@@ -894,7 +897,7 @@ def post_outline_detect(body: Body, _params: Mapping[str, str],
             raise ValueError("Detection options must be an object.")
         result = detect_outline(base64.b64decode(encoded, validate=True), options)
     except (ValueError, TypeError, binascii.Error) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return JsonResponse(result)
 
 
@@ -915,7 +918,7 @@ def post_tectonic_director_preflight(body: Body, _params: Mapping[str, str],
             n_cratons=_count("n_cratons"),
             n_hotspots=_count("n_hotspots")))
     except (TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_tectonic_intent_check(body: Body, _params: Mapping[str, str],
@@ -961,8 +964,8 @@ def post_trash_action(body: Body, params: Mapping[str, str],
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
-    return JsonResponse({"error": "Unknown trash action"}, 404)
+        return JsonResponse(error_body(exc), 400)
+    return JsonResponse(error_body(Text("Unknown trash action")), 404)
 
 
 def post_generate_cancel(body: Body, _params: Mapping[str, str],
@@ -996,9 +999,9 @@ def import_project_backup_upload(upload_path: str,
         world = get_world(imported["world_id"])
         return JsonResponse({"world": world, **imported}, 201)
     except DocumentBusy as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 #: Set by the desktop shell for its worker (desktop/shell.py OPENED_FILES_DIR_ENV).
@@ -1015,16 +1018,16 @@ def post_project_backup_import_opened(body: Body, _params: Mapping[str, str],
     folder = os.environ.get(OPENED_FILES_DIR_ENV, "").strip()
     token = str(body.get("token") or "")
     if not folder or not re.fullmatch(r"[0-9a-f]{32}", token):
-        return JsonResponse({"error": "That opened file is not waiting to be imported."}, 404)
+        return JsonResponse(error_body(Text("That opened file is not waiting to be imported.")), 404)
     ticket = os.path.join(folder, f"{token}.json")
     try:
         with open(ticket, encoding="utf-8") as handle:
             path = str(json.load(handle).get("path") or "")
     except (OSError, ValueError, AttributeError):
-        return JsonResponse({"error": "That opened file is not waiting to be imported."}, 404)
+        return JsonResponse(error_body(Text("That opened file is not waiting to be imported.")), 404)
     try:
         if not path.lower().endswith(".cartovox") or not os.path.isfile(path):
-            return JsonResponse({"error": "The project file is no longer where it was opened from."}, 404)
+            return JsonResponse(error_body(Text("The project file is no longer where it was opened from.")), 404)
         return import_project_backup_upload(path, str(_context(context, "worlds_root")()))
     finally:
         try:

@@ -13,14 +13,15 @@ from typing import Any
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query
+from world.ui_text import error_body
 
 SHEET_TYPES = {"svg": "image/svg+xml", "pdf": "application/pdf", "png": "image/png"}
 
 
 def _error(exc: BaseException) -> JsonResponse:
     if isinstance(exc, LookupError):
-        return JsonResponse({"error": str(exc)}, 404 if isinstance(exc, KeyError) else 409)
-    return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 404 if isinstance(exc, KeyError) else 409)
+    return JsonResponse(error_body(exc), 400)
 
 
 def _calendar(world_dir: str, query: Query):
@@ -91,7 +92,7 @@ def patch_calendars(_world_id: str, world_dir: str, body: Mapping[str, Any] | No
     try:
         return JsonResponse(update_calendars(world_dir, body or {}))
     except DocumentBusy as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (OSError, LookupError, TypeError, ValueError) as exc:
         return _error(exc)
 

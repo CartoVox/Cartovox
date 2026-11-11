@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from studio_routes.parsers import BinaryResponse, FileResponse
 from studio_routes.world_read import dispatch_world_read_route
+from world.ui_text import Text, error_body
 
 
 WORLD_ID = "world_special_reads"
@@ -139,7 +140,7 @@ def test_file_plate_and_style_reads_keep_path_and_catalog_contracts(tmp_path):
     assert file_response.path == str(plates / "01-testland.png")
     traversal = _dispatch(tmp_path, "file/../world_summary.json")
     assert traversal.status == 400
-    assert traversal.body == {"error": "Invalid path"}
+    assert traversal.body == error_body(Text("Invalid path"))
 
     with patch(
             "world.styles.saved_derived_style_needs_refresh",
@@ -148,4 +149,4 @@ def test_file_plate_and_style_reads_keep_path_and_catalog_contracts(tmp_path):
     assert isinstance(style, FileResponse)
     assert style.path == str(styles / "style_ink.png")
     invalid = _dispatch(tmp_path, "styles/Ink!")
-    assert invalid.status == 400 and invalid.body == {"error": "Invalid style"}
+    assert invalid.status == 400 and invalid.body == error_body(Text("Invalid style"))

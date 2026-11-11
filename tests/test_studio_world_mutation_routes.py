@@ -94,9 +94,7 @@ def test_name_mutations_validate_batches_and_required_selection(tmp_path):
     invalid_batch = _dispatch(
         tmp_path, "names/batch", {"selections": "not-a-list"})
     assert invalid_batch.status == 400
-    assert invalid_batch.body == {
-        "error": "Batch selections must be a list of at most 120 names",
-    }
+    assert invalid_batch.body == error_body(Text("Batch selections must be a list of at most 120 names"))
     too_many = _dispatch(
         tmp_path, "names/batch", {"selections": [{}] * 121})
     assert too_many.status == 400

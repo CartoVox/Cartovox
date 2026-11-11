@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .parsers import JsonResponse
+from world.ui_text import error_body
 
 
 def get_government_catalog() -> JsonResponse:
@@ -21,4 +22,4 @@ def post_government_preview(body: Mapping[str, Any]) -> JsonResponse:
     try:
         return JsonResponse({"government": design(government)})
     except (TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)

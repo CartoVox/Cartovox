@@ -30,6 +30,7 @@ from world.manuscript import (
 from world.manuscript import storage as manuscript_storage
 from world.storage import classify_path
 from world.writing_interchange import export_writing_bundle
+from world.ui_text import Text, error_body
 
 
 WORLD_ID = "world_manuscript"
@@ -639,7 +640,7 @@ def test_vault_pages_with_spaces_are_served_from_an_encoded_file_route(tmp_path)
     outside = dispatch_world_read_route(
         f"/api/worlds/{WORLD_ID}/file/..%2F..%2Fsecret.md",
         query={}, worlds_root=str(tmp_path))
-    assert outside.status == 400 and outside.body == {"error": "Invalid path"}
+    assert outside.status == 400 and outside.body == error_body(Text("Invalid path"))
 
 
 # --------------------------------------------------------------------------

@@ -53,9 +53,9 @@ def get_map_documents(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"document": map_documents.read_document(
             world_dir, identifier, int(revision) if revision else None)})
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, TypeError, KeyError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_render_list(_world_id: str, world_dir: str, _query: Query,
@@ -82,9 +82,9 @@ def get_render_view(_world_id: str, world_dir: str, query: Query,
             world_dir, _query_value(query, "name"))
         target = render_studio.ensure_composite(bundle)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     return FileResponse(
         target, content_type="image/png",
         cache_control="private, no-cache, must-revalidate")
@@ -99,7 +99,7 @@ def get_render_oblique(_world_id: str, world_dir: str, query: Query,
         bundle = render_studio.resolve_render(
             world_dir, _query_value(query, "name"))
     except (FileNotFoundError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     target = os.path.join(bundle, render_studio.OBLIQUE_FILENAME)
     if not os.path.isfile(target):
         return JsonResponse(
@@ -117,14 +117,14 @@ def get_render_download(world_id: str, world_dir: str, query: Query,
     try:
         bundle = render_studio.resolve_render(world_dir, name)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     if not os.path.isdir(bundle):
-        return JsonResponse({"error": "No such render"}, 404)
+        return JsonResponse(error_body(Text("No such render")), 404)
     target = bundle + ".zip"
     try:
         render_studio.archive(bundle, target)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     from world.world_ids import export_stem
     return FileResponse(target, download_name=f"{export_stem(world_dir)}_{name}.zip")
 
@@ -144,21 +144,21 @@ def get_tester_download(_world_id: str, world_dir: str, query: Query,
     try:
         folder = tester_report.resolve_report(world_dir, name)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     if not os.path.isdir(folder):
-        return JsonResponse({"error": "No such report"}, 404)
+        return JsonResponse(error_body(Text("No such report")), 404)
     target = folder + ".zip"
     try:
         tester_report.archive(folder, target)
     except OSError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return FileResponse(target, download_name=f"{name}.zip")
 
 
 def get_unknown_tool(_world_id: str, _world_dir: str, _query: Query,
                      _params: Mapping[str, str],
                      _context: Context) -> JsonResponse:
-    return JsonResponse({"error": "Unknown API endpoint"}, 404)
+    return JsonResponse(error_body(Text("Unknown API endpoint")), 404)
 
 
 WORLD_TOOL_ROUTES = (

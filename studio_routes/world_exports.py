@@ -77,9 +77,9 @@ def _dynamic_projection_source(world_dir: str, view: str, query: Query):
         options = _dynamic_map_options(query, control_spec)
         body = render_dynamic_map(world_dir, view, **options)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     # Named for its choices, so a coffee export is not a cattle one.
     choices = [str(options.get(key)) for key in
                ("species", "compare_species", "origin", "season", "direction", "sea_level_delta", "variant")
@@ -121,7 +121,7 @@ def _projection_source(world_dir: str, query: Query, name: str):
 
     source_path = os.path.realpath(os.path.join(world_dir, relative_source))
     if not source_path.startswith(world_dir + os.sep):
-        return JsonResponse({"error": "Invalid source map"}, 400)
+        return JsonResponse(error_body(Text("Invalid source map")), 400)
     if source_key in {"relief", "biomes"} and os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         try:
             from world.upsample import render_scaled_source
@@ -142,7 +142,7 @@ def _projection_source(world_dir: str, query: Query, name: str):
         except (OSError, KeyError, ValueError):
             source_path = ""
     if not os.path.isfile(source_path):
-        return JsonResponse({"error": "Source map not found"}, 404)
+        return JsonResponse(error_body(Text("Source map not found")), 404)
     return source_path, relative_source
 
 
@@ -155,7 +155,7 @@ def get_projection(world_id: str, world_dir: str, query: Query,
         from world.projection import projection_spec
         projection = projection_spec(projection_key)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
     source = _projection_source(world_dir, query, projection["name"])
     if isinstance(source, JsonResponse):
@@ -176,7 +176,7 @@ def get_projection(world_id: str, world_dir: str, query: Query,
             output_name = output_name[:-len(".png")] + "_grey.png"
             output_path = greyscale_copy(output_path, os.path.join(export_dir, output_name))
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return FileResponse(
         output_path, download_name=f"{_stem(world_dir)}_{output_name}")
 
@@ -196,9 +196,9 @@ def get_heightmap(world_id: str, world_dir: str, query: Query,
         ground = _query_value(query, "ground", "surface") or "surface"
         result = export_heightmap(world_dir, _query_value(query, "bits", "16") or "16", ground)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     bits = result["scale"]["bits"]
     suffix = "_bed" if ground == "bed" else ""
     return FileResponse(result["path"], download_name=f"{_stem(world_dir)}_heightmap_{bits}bit{suffix}.png",
@@ -229,7 +229,7 @@ def get_svg(world_id: str, world_dir: str, _query: Query,
                 "error": ("The SVG map could not be redrawn from this world's "
                           f"saved fields: {failure}"),
             }, 404 if isinstance(failure, FileNotFoundError) else 500)
-        return JsonResponse({"error": "SVG map not found"}, 404)
+        return JsonResponse(error_body(Text("SVG map not found")), 404)
     from studio_routes.parsers import query_flag, BinaryResponse
     if query_flag(_query, "key", False):
         from world.map_key import append_svg_key, catalog_key
@@ -268,9 +268,9 @@ def get_polyhedral_map(world_id: str, world_dir: str, query: Query,
             tabs=_query_value(query, "tabs", "0"),
             orientation=_query_value(query, "orientation") or None)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return FileResponse(
         result["path"], download_name=f"{_stem(world_dir)}_polyhedral_map.{result['format']}",
         content_type=result["content_type"])
@@ -299,9 +299,9 @@ def get_vector_map(world_id: str, world_dir: str, query: Query,
             graticule_step=_query_value(query, "graticule_step") or None,
             edges=_query_value(query, "edges") or None)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     from world.vector_map import vector_file_suffix
     return FileResponse(
         result["path"],
@@ -413,7 +413,7 @@ def get_roll_table(_world_id: str, world_dir: str, query: Query,
         identifier = _query_value(query, 'id', '')
         table = next((row for row in read(world_dir)['tables'] if row['id'] == identifier), None)
         if table is None:
-            return JsonResponse({'error': 'That roll table is no longer in this world'}, 404)
+            return JsonResponse(error_body(Text("That roll table is no longer in this world")), 404)
         return JsonResponse(foundry(table))
     except (OSError, KeyError, ValueError) as exc:
         return JsonResponse({'error': str(exc)}, 400)
@@ -442,7 +442,7 @@ def get_free_reader(_world_id: str, world_dir: str, _query: Query,
     import tempfile
     directory = os.path.join(world_dir, 'exports')
     if os.path.islink(directory):
-        return JsonResponse({'error': 'Reader exports must stay inside this project.'}, 400)
+        return JsonResponse(error_body(Text("Reader exports must stay inside this project.")), 400)
     os.makedirs(directory, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix='.tmp-reader-', dir=directory)
     target = os.path.join(directory, FILENAME)
@@ -486,7 +486,7 @@ def get_player_vault(world_id: str, world_dir: str, query: Query,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, TypeError) as exc:
         return JsonResponse(error_body(Text("Could not build the player vault: {error}", error=str(exc))), 400)
     return FileResponse(target, download_name=f"{_stem(world_dir)}_player_vault.zip",
@@ -512,11 +512,11 @@ def get_player_atlas(world_id: str, world_dir: str, query: Query,
         result = export(world_dir, campaign or None, page=page, edges=edges,
                         allow_partial=_query_value(query, "partial", "") == "1")
     except NotDrawn as exc:
-        return JsonResponse({"error": str(exc), "reason": "player_atlas_not_drawn"}, 409)
+        return JsonResponse({**error_body(exc), "reason": "player_atlas_not_drawn"}, 409)
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, TypeError) as exc:
         return JsonResponse(error_body(Text("Could not bind the player atlas: {error}", error=str(exc))), 400)
     return FileResponse(
@@ -541,7 +541,7 @@ def get_token_sheet(world_id: str, world_dir: str, query: Query,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, ValueError, TypeError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return FileResponse(result["path"],
                         download_name=f"{_stem(world_dir)}_tokens_{page}{'_every_character' if every else ''}.pdf",
                         content_type="application/pdf")
@@ -570,9 +570,9 @@ def get_mesh(world_id: str, world_dir: str, query: Query,
     try:
         path = export_mesh(world_dir, kind, detail, printed)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     name = os.path.splitext(os.path.basename(path))[0].replace("-", "_")
     types = {"stl": "model/stl", "glb": "model/gltf-binary", "obj": "model/obj"}
     return FileResponse(path, download_name=f"{_stem(world_dir)}_{name}.{kind}",
@@ -651,7 +651,7 @@ def get_interactive(world_id: str, world_dir: str, query: Query,
             if os.path.exists(temporary):
                 os.unlink(temporary)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse(error_body(Text("Could not build the interactive map: {error}", error=str(exc))), 400)
     # Sent as a download (attachment), never shown inside the app's origin.
@@ -681,7 +681,7 @@ def get_player_handout(world_id: str, world_dir: str, query: Query,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, TypeError) as exc:
         return JsonResponse(error_body(Text("Could not build the player handout: {error}", error=str(exc))), 400)
     # Sent as a download (attachment), never shown inside the app's origin.
@@ -743,7 +743,7 @@ def get_session_sheet(world_id: str, world_dir: str, query: Query,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, ValueError, TypeError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return FileResponse(target, download_name=f"{_stem(world_dir)}_session_sheet.{fmt}",
                         content_type="application/pdf" if fmt == "pdf" else "text/markdown")
 
@@ -767,7 +767,7 @@ def get_mbtiles(world_id: str, world_dir: str, query: Query,
         target = os.path.join(directory, f"{source}.mbtiles")
         build(world_dir, target, source, str(manifest.get("name") or world_id), radius)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse(error_body(Text("Could not build the tiles: {error}", error=str(exc))), 400)
     return FileResponse(target, download_name=f"{_stem(world_dir)}_{source}.mbtiles",
@@ -795,7 +795,7 @@ def get_xyz_tiles(world_id: str, world_dir: str, query: Query,
         os.close(descriptor)
         build_xyz(world_dir, target, source, str(manifest.get("name") or world_id), radius)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse(error_body(Text("Could not build the tiles: {error}", error=str(exc))), 400)
     return FileResponse(target, download_name=f"{_stem(world_dir)}_{source}_tiles.zip",
@@ -825,7 +825,8 @@ def get_vtt_map(world_id: str, world_dir: str, query: Query,
     except vtt_maps.NotReady as exc:
         return JsonResponse({'error': str(exc), 'reason':'vtt_not_ready'}, 409)
     except MemoryError:
-        return JsonResponse({'error':'Choose a smaller VTT picture or region for the memory available.'}, 409)
+        return JsonResponse(error_body(Text("Choose a smaller VTT picture or region for the memory "
+                                            "available.")), 409)
     except FileNotFoundError as exc:
         return JsonResponse({'error': str(exc)}, 404)
     except (OSError, KeyError, ValueError) as exc:
@@ -888,9 +889,9 @@ def get_hexcrawl(world_id: str, world_dir: str, query: Query,
             if os.path.exists(temporary):
                 os.unlink(temporary)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return FileResponse(target, download_name=f"{_stem(world_dir)}_hexcrawl_{size:g}km.zip",
                         content_type="application/zip")
 
@@ -987,7 +988,8 @@ def get_pdf_atlas(world_id: str, world_dir: str, query: Query,
             record = read_json(path + '.json', {}) or {}
             if (not record or record.get('pdf_hash') != file_hash(path)
                     or record.get('source_fingerprint') != _query_value(query, 'source_fingerprint')):
-                return JsonResponse({'error': 'The requested edition is unavailable or was replaced. Read the export plan again.'}, 409)
+                return JsonResponse(error_body(Text("The requested edition is unavailable or was replaced. "
+                                                    "Read the export plan again.")), 409)
             return FileResponse(path, download_name=os.path.basename(path), content_type='application/pdf')
         result = export_pdf_atlas(world_dir, page=page, labelled=labelled,
                                   edges=edges, colour=colour,
@@ -995,9 +997,9 @@ def get_pdf_atlas(world_id: str, world_dir: str, query: Query,
     except (AtlasNeedsReview, AtlasSourceChanged) as exc:
         return JsonResponse({'error': str(exc), 'reason': 'atlas_needs_review'}, 409)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return FileResponse(
         result["path"],
         download_name=f"{_stem(world_dir)}_atlas_{page}{atlas_file_suffix(labelled, edges, colour)}.pdf",
@@ -1018,7 +1020,7 @@ def get_pdf_atlas_plan(_world_id: str, world_dir: str, query: Query,
             colour=_query_value(query, "colour", DEFAULT_COLOUR),
             allow_older=query_flag(query, 'allow_older', False)))
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_vector_zip(world_id: str, world_dir: str, _query: Query,
@@ -1081,7 +1083,7 @@ def get_map_pack(world_id: str, world_dir: str, query: Query,
                 "gis/places.kml": get_kml, "gis/relief.mbtiles": get_mbtiles}
     directory = os.path.join(world_dir, "exports")
     if os.path.islink(directory):
-        return JsonResponse({"error": "Exports must stay inside their world."}, 400)
+        return JsonResponse(error_body(Text("Exports must stay inside their world.")), 400)
     os.makedirs(directory, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(prefix=".map-pack-", suffix=".zip", dir=directory)
     os.close(descriptor)
@@ -1094,7 +1096,7 @@ def get_map_pack(world_id: str, world_dir: str, query: Query,
                 try:
                     response = adapter(world_id, world_dir, part_query, params)
                 except (OSError, ValueError, KeyError, TypeError) as exc:
-                    response = JsonResponse({"error": str(exc)}, 400)
+                    response = JsonResponse(error_body(exc), 400)
                 if isinstance(response, FileResponse) and response.status == 200:
                     archive.write(response.path, name)
                     if response.remove_after and os.path.exists(response.path):
@@ -1140,9 +1142,9 @@ def get_project_backup(world_id: str, world_dir: str, query: Query,
         backup_path = export_project_backup(
             world_dir, include_cache=include_cache)
     except DocumentBusy as exc:
-        return JsonResponse({"error": str(exc)}, 409)
+        return JsonResponse(error_body(exc), 409)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return FileResponse(
         backup_path, download_name=f"{_stem(world_dir)}_project.cartovox",
         content_type="application/zip")
@@ -1156,9 +1158,9 @@ def get_world_recipe(world_id: str, world_dir: str, query: Query,
     try:
         recipe = build_recipe(world_dir, embed_terrain=embed, current_terrain=_query_value(query, "terrain") == "current")
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return JsonResponse(recipe)
 
 
@@ -1168,9 +1170,9 @@ def get_scientific_zip(world_id: str, world_dir: str, _query: Query,
         from world.scientific_export import export_scientific_bundle
         zip_path = export_scientific_bundle(world_dir)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return FileResponse(
         zip_path, download_name=f"{_stem(world_dir)}_scientific_data.zip")
 
@@ -1197,7 +1199,7 @@ def get_handbooks_zip(world_id: str, world_dir: str, _query: Query,
     from world.handbook import with_distances
     saved = os.path.join(world_dir, "realm_handbooks.zip")
     if not os.path.exists(saved):
-        return JsonResponse({"error": "Realm handbooks not found"}, 404)
+        return JsonResponse(error_body(Text("Realm handbooks not found")), 404)
     download_name = f"{_stem(world_dir)}_realm_handbooks.zip"
     try:
         body = with_distances(world_dir, saved)
@@ -1218,9 +1220,9 @@ def _writing_export(world_id: str, world_dir: str, target: str
         from world.writing_interchange import export_writing_bundle
         zip_path = export_writing_bundle(world_dir, target)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return FileResponse(
         zip_path, download_name=f"{_stem(world_dir)}_{target}_transfer.zip",
         content_type="application/zip")
@@ -1245,9 +1247,9 @@ def get_codex_zip(world_id: str, world_dir: str, _query: Query,
         from world.codex import pack_codex_vault
         path = pack_codex_vault(world_dir)
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     return FileResponse(
         path, download_name=f"{_stem(world_dir)}_obsidian_vault.zip",
         content_type="application/zip")

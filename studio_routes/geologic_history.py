@@ -152,7 +152,7 @@ def get_history(worlds_root: str, _query: Query, params: Mapping[str, str],
         history_id = urllib.parse.unquote(params["history_id"])
         directory = history_dir(worlds_root, history_id)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     manifest = read_json(os.path.join(directory, "history.json"), {})
     if valid_history_manifest(manifest):
         # The cycle's story names its supercontinents (web/deep-time-viewer.js).
@@ -171,11 +171,11 @@ def get_history_frame(worlds_root: str, _query: Query,
         history_id = urllib.parse.unquote(params["history_id"])
         directory = history_dir(worlds_root, history_id)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
     raw_name = urllib.parse.unquote(params["path"])
     filename = os.path.basename(raw_name)
     if filename != raw_name:
-        return JsonResponse({"error": "Invalid frame path"}, 400)
+        return JsonResponse(error_body(Text("Invalid frame path")), 400)
     frame_path = os.path.join(directory, "frames", filename)
     try:
         frame_path = ensure_saved_history_frame(directory, filename)
@@ -212,9 +212,9 @@ def get_history_era(worlds_root: str, query: Query,
     except FileNotFoundError:
         return JsonResponse(error_body(Text("Geological history not found")), 404)
     except IndexError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (ValueError, KeyError, OSError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_history_era_view(worlds_root: str, _query: Query,
@@ -229,9 +229,9 @@ def get_history_era_view(worlds_root: str, _query: Query,
     except FileNotFoundError:
         return JsonResponse(error_body(Text("Geological history not found")), 404)
     except IndexError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (ValueError, KeyError, OSError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_history_booklet(worlds_root: str, query: Query,
@@ -253,13 +253,13 @@ def get_history_booklet(worlds_root: str, query: Query,
     except FileNotFoundError:
         return JsonResponse(error_body(Text("Geological history not found")), 404)
     except (ValueError, KeyError, OSError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_unknown_history_route(_worlds_root: str, _query: Query,
                               _params: Mapping[str, str],
                               _body: Mapping[str, Any]) -> JsonResponse:
-    return JsonResponse({"error": "Geological history route not found"}, 404)
+    return JsonResponse(error_body(Text("Geological history route not found")), 404)
 
 
 # ---------------------------------------------------------------------------
@@ -373,7 +373,7 @@ def post_initial_plates(_worlds_root: str, _query: Query,
         cfg = _plate_speed_config(cfg, plate_mask, body)
         return JsonResponse(initial_plate_preview(cfg, initial_mask, plate_mask))
     except Exception as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_history_run(worlds_root: str, _query: Query,
@@ -470,7 +470,7 @@ def post_history_run(worlds_root: str, _query: Query,
             initial_raw, plate_raw, age, str(body.get("tectonic_tempo", "measured"))))
         return JsonResponse(result, status)
     except Exception as exc:  # the historical route reported every failure
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_history_continue(worlds_root: str, _query: Query,
@@ -506,7 +506,7 @@ def post_history_continue(worlds_root: str, _query: Query,
             source_history_id=source_id, extra_myr=extra))
         return JsonResponse(result, status)
     except Exception as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_history_job(worlds_root: str, _query: Query, params: Mapping[str, str],
@@ -516,7 +516,7 @@ def get_history_job(worlds_root: str, _query: Query, params: Mapping[str, str],
         result = history_job_status(worlds_root, urllib.parse.unquote(params["history_id"]))
         return JsonResponse(result, 404 if result["status"] == "missing" else 200)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_history_cancel(worlds_root: str, _query: Query, params: Mapping[str, str],
@@ -526,7 +526,7 @@ def post_history_cancel(worlds_root: str, _query: Query, params: Mapping[str, st
         result, status = cancel_history(worlds_root, urllib.parse.unquote(params["history_id"]))
         return JsonResponse(result, status)
     except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_history_select(worlds_root: str, _query: Query,
@@ -547,7 +547,7 @@ def post_history_select(worlds_root: str, _query: Query,
             "history": history_response(history_id, manifest),
         })
     except Exception as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def _route(method: Literal["GET", "POST"], pattern: str, expression: str,
@@ -620,9 +620,9 @@ def dispatch_history_route(
         try:
             history_dir(worlds_root, urllib.parse.unquote(parts[2]))
         except ValueError as exc:
-            return JsonResponse({"error": str(exc)}, 400)
+            return JsonResponse(error_body(exc), 400)
         return get_unknown_history_route(worlds_root, {}, {}, {})
     if method == "POST" and path.startswith("/api/geologic-history/") and (
             path.endswith("/select")):
-        return JsonResponse({"error": "Invalid geological history route"}, 404)
+        return JsonResponse(error_body(Text("Invalid geological history route")), 404)
     return None

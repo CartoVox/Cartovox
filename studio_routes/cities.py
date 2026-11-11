@@ -15,6 +15,7 @@ from .parsers import BinaryResponse, JsonResponse, QueryParams, RouteResponse, q
 from .request import resolve_world_directory
 from world import city_document as cities
 from world.document_lock import DocumentBusy
+from world.ui_text import Text, error_body
 
 CITY_ROUTES = [
     ('GET', '/api/cities'), ('POST', '/api/cities'),
@@ -61,10 +62,10 @@ def dispatch_city_route(method: str, path: str, *, body: Mapping[str, Any] | Non
                 place_id = body.get('place_id') if world_dir is not None else None
                 header = cities.create(body, world_dir=world_dir, place_id=place_id)
                 return JsonResponse({'document': header}, 201)
-            return JsonResponse({'error': 'Unknown city endpoint'}, 404)
+            return JsonResponse(error_body(Text("Unknown city endpoint")), 404)
         match = _CITY.fullmatch(path)
         if not match:
-            return JsonResponse({'error': 'Unknown city endpoint'}, 404)
+            return JsonResponse(error_body(Text("Unknown city endpoint")), 404)
         city_id, rest = match['city'], match['rest']
         if method == 'GET' and rest is None:
             return JsonResponse(cities.read(cities.folder_for(city_id, world_dir)))
@@ -79,7 +80,7 @@ def dispatch_city_route(method: str, path: str, *, body: Mapping[str, Any] | Non
         if method == 'POST' and rest == 'trash':
             cities.trash(city_id, world_dir=world_dir)
             return JsonResponse({'ok': True})
-        return JsonResponse({'error': 'Unknown city endpoint'}, 404)
+        return JsonResponse(error_body(Text("Unknown city endpoint")), 404)
     except (cities.CityConflict, DocumentBusy) as error:
         return JsonResponse({'error': str(error)}, 409)
     except FileNotFoundError as error:

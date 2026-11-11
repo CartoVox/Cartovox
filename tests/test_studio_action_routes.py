@@ -228,7 +228,7 @@ def test_edit_plan_prices_the_world_on_its_own_grid_and_says_why_it_is_whole(tmp
 
 def test_trash_and_cancel_actions_keep_their_status_semantics(tmp_path):
     unknown = _action("/api/trash/shred", {"entry_id": "x"})
-    assert unknown.status == 404 and unknown.body == {"error": "Unknown trash action"}
+    assert unknown.status == 404 and unknown.body == error_body(Text("Unknown trash action"))
     with patch("world.trash.delete_trash_entry",
                side_effect=KeyError("Trash entry not found")):
         response = _action("/api/trash/delete", {"entry_id": "e1"})
@@ -373,11 +373,11 @@ def test_history_routes_validate_ids_and_report_missing(tmp_path):
     odd = dispatch_history_route(
         "GET", "/api/geologic-history/history_abc123/other", worlds_root=root)
     assert odd.status == 404
-    assert odd.body == {"error": "Geological history route not found"}
+    assert odd.body == error_body(Text("Geological history route not found"))
     frame = dispatch_history_route(
         "GET", "/api/geologic-history/history_abc123/frame/..%2Fx",
         worlds_root=root)
-    assert frame.status == 400 and frame.body == {"error": "Invalid frame path"}
+    assert frame.status == 400 and frame.body == error_body(Text("Invalid frame path"))
 
     directory = Path(history_dir(root, "history_abc123"))
     directory.mkdir(parents=True)
