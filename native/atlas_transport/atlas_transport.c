@@ -36,8 +36,12 @@
  * between calls stops a solve as promptly as it ever did. Threads are pthreads
  * on macOS and Linux and Win32 threads on Windows; a thread that cannot be
  * started has its band run on the calling thread instead, which changes
- * nothing but the time.
+ * nothing but the time. Each started thread takes the calling thread's
+ * floating-point environment first: POSIX threads inherit it but Win32
+ * threads start from the default, and a library that set flush-to-zero in
+ * the caller would otherwise round the bands differently.
  */
+#include <fenv.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -146,17 +150,20 @@ typedef struct {
     int64_t begin;
     int64_t end;
     int status;
+    const fenv_t *env;   /* the calling thread's */
 } cvx_band;
 
 #if defined(_WIN32)
 static DWORD WINAPI cvx_band_main(LPVOID data) {
     cvx_band *band = (cvx_band *)data;
+    fesetenv(band->env);
     band->status = band->body(band->args, band->begin, band->end);
     return 0;
 }
 #else
 static void *cvx_band_main(void *data) {
     cvx_band *band = (cvx_band *)data;
+    fesetenv(band->env);
     band->status = band->body(band->args, band->begin, band->end);
     return NULL;
 }
@@ -174,6 +181,7 @@ static int cvx_run_bands(cvx_body body, const void *args, int64_t count,
     pthread_t handles[CVX_MAX_THREADS];
 #endif
     int started[CVX_MAX_THREADS];
+    fenv_t env;
     int64_t n = threads;
     int64_t t;
     int status = 0;
@@ -183,12 +191,14 @@ static int cvx_run_bands(cvx_body body, const void *args, int64_t count,
     if (n <= 1) {
         return count > 0 ? body(args, 0, count) : 0;
     }
+    fegetenv(&env);
     for (t = 0; t < n; ++t) {
         bands[t].body = body;
         bands[t].args = args;
         bands[t].begin = count * t / n;
         bands[t].end = count * (t + 1) / n;
         bands[t].status = 0;
+        bands[t].env = &env;
         started[t] = 0;
     }
     for (t = 1; t < n; ++t) {
