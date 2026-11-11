@@ -115,6 +115,23 @@ def test_draft_waits_for_restore_filters_non_settings_and_disposes_timer():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_change_still_debouncing_is_not_undone_by_a_restore():
+    # Continue to Build reopens Create, which restores the draft; a change
+    # made less than the debounce before must survive it.
+    result = _run("""
+      const controller=recipeModule.create(base);
+      await controller.restoreSettingsDraft();overrides={width:120};
+      controller.writeSettingsDraft();overrides={width:144};
+      controller.queueSettingsDraft();
+      await controller.restoreSettingsDraft();
+      controller.dispose();
+      process.stdout.write(JSON.stringify({overrides,timers:timers.size}));
+    """)
+    assert result["overrides"] == {"width": 144}
+    assert result["timers"] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_pagehide_flushes_the_debounce_and_restored_draft_is_announced():
     result = _run("""
       const life={listeners:{},addEventListener(type,handler){this.listeners[type]=handler;},

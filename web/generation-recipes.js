@@ -674,6 +674,10 @@
       }
 
       async function restoreSettingsDraft() {
+        // A change still waiting out the draft's debounce is newer than the
+        // stored draft; restoring the older one would undo it (a guide's
+        // strength moved just before Continue to Build was lost that way).
+        if (settingsDraftTimer) flushSettingsDraft();
         const draft = readSettingsDraft();
         settingsDraftReady = true;
         renderRecipeList();
