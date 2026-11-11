@@ -729,6 +729,14 @@ This note grows as the work lands.
   map as well as on its hidden globe: a new Tried on the disc's map column
   measures the tried coast inside the rim beside the disc's coast as built,
   and the depth view of a try shows the disc's own ground and shore.
+- The Sculptor's brush that wears crests down into the hollows is now called
+  Wear (key E, as before), so "Weather" means only the weather year; the
+  blank canvas's matching button is Wear too.
+- Choosing a Sculpt tool no longer widens the Sculptor and moves the map, so
+  a stroke started straight after lands where you aimed.
+- The Sculptor's header has one pair of controls, Hide controls and close,
+  in place of four.
+- On the blank canvas, HD region is now called Sculpt finer.
 
 ## Render Studio
 
@@ -1456,6 +1464,25 @@ This note grows as the work lands.
   the same ground as you zoom in and out and pan; before, each tile and each
   zoom set them down in different places. The same arrows on the World map's
   other projections now stand where they belong too.
+- The six ways to look closer at part of a world now have names that say how
+  they differ, with a line under each in World › Tools › Closer maps and in
+  its tip: Region map (a finer map simulated again and kept with the world),
+  Working map (was Child map: your notes, pins and routes on one area),
+  Close-up (was Regional lens: a quick look, nothing kept), Detail preview
+  (was HD region: finer ground while you look, nothing kept), Atlas plate
+  frame (was Atlas rectangle) and, in Create, Region world. The manual has a
+  new section, "Which closer map do I want?", comparing them.
+- Region map here no longer frames open ocean at the whole world's zoom:
+  there it asks you to click the land the region should frame. Its size
+  choices and the region's card now use the units you chose in Settings.
+- When a continent or region map is finished, the build dock now says it is
+  kept with the world in Tools › Continents & regions, instead of pointing
+  to the Library.
+- A continent or region map has one Export menu: the dock's Export opens the
+  open map's own, and its last item takes you back to the whole world's
+  exports.
+- In the Vector map dialog, Page edges and Winds still look like drop-downs
+  while they wait, and say what they are waiting for.
 
 ## Writing, lore and history
 
@@ -2366,6 +2393,8 @@ This note grows as the work lands.
   calendar and placed on the map. Writing again adds only what is new and
   keeps any edits you made in the Chronicle. The Chronicle's Undo takes a
   writing back.
+- In Scene studio and on the tabletop, the way back to the list of scenes is
+  now All scenes, so it is no longer confused with the World Library.
 
 ## The living world
 
@@ -2840,6 +2869,11 @@ This note grows as the work lands.
   World map's side-by-side comparison, and "terrain detail" finds HD region.
 - In Settings, CartoVox Dark and Parchment Light now name their colours
   under their titles, as the other themes do.
+- Tools shown (Essentials or Everything) is chosen in one place, App
+  settings › Workspace & layout; the Layout panel says which is on and takes
+  you there.
+- The theme picker's Follow system line ("Currently Parchment Light") now
+  appears in your interface language.
 
 ## Known limits
 
