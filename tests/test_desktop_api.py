@@ -326,3 +326,14 @@ def test_notes_inbox_native_picker_grants_only_selected_folder(tmp_path,monkeypa
     assert api.open_folder(str(selected))['ok'] is False
     cancelled=DesktopApi(make_session(tmp_path/'cancel'),folder_picker=lambda:None).choose_notes_inbox()
     assert cancelled=={'ok':False,'cancelled':True}
+
+
+def test_the_window_title_takes_one_bounded_line_of_text(tmp_path):
+    api = DesktopApi(make_session(tmp_path))
+    assert api.set_window_title("Aldermere")["ok"] is False  # before the window exists
+    titles = []
+    api._set_title = titles.append
+    assert api.set_window_title("Aldermere\n · World")["ok"] is True
+    api.set_window_title("x" * 500)
+    api.set_window_title(None)
+    assert titles == ["Aldermere · World", "x" * 160, ""]

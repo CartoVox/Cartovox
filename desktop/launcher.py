@@ -1215,6 +1215,9 @@ def main() -> int:
         window.events.closing += lambda: _close_with_saved_tracing(window, session)
         # The title screen's Quit takes the same road as the close button.
         desktop_api._close_window = lambda: _close_with_saved_tracing(window, session)
+        # The page names the open world in the title bar (atlas-command.js).
+        desktop_api._set_title = lambda text: window.set_title(
+            f"{text} — {WINDOW_TITLE}" if text else WINDOW_TITLE)
         def app_closed():
             try:
                 geometry_tracker.save()

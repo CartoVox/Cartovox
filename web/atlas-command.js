@@ -1366,7 +1366,24 @@
       metaCell.hidden = !text;
     }
 
+    /* The page's title, and in the desktop app the window's, name the open
+       world and the workspace ("Aldermere · World"), as an editor's title
+       bar names its document. The installed app adds its own name. */
+    let lastTitle = null;
+    function syncTitle() {
+      const id = activeWorld();
+      const world = worlds().find(row => row.id === id);
+      const name = world?.name || '';
+      const space = WORKSPACES[doc.body?.dataset?.activeWorkspace] || '';
+      const label = [name, space ? uiText(space) : ''].filter(Boolean).join(' · ');
+      if (label === lastTitle) return;
+      lastTitle = label;
+      doc.title = label ? `${label} — CartoVox` : 'CartoVox';
+      win.pywebview?.api?.set_window_title?.(label)?.catch?.(() => {});
+    }
+
     function tick() {
+      syncTitle();
       syncChip();
       syncUnderline();
       syncMeta();
@@ -1382,7 +1399,7 @@
       tick();
       pollTimer = win.setInterval(tick, 1200);
       doc.addEventListener('click', event => {
-        if (event.target?.closest?.('.tab-btn, .workspace-btn')) win.requestAnimationFrame(() => { syncUnderline(); syncMeta(); });
+        if (event.target?.closest?.('.tab-btn, .workspace-btn')) win.requestAnimationFrame(() => { syncUnderline(); syncMeta(); syncTitle(); });
       });
       win.addEventListener('resize', () => syncUnderline());
     }

@@ -97,6 +97,8 @@ class DesktopApi:
         # The window's own close path (desktop/launcher.py), handed over once
         # the window exists. Private, so pywebview does not expose it.
         self._close_window: Optional[Callable[[], object]] = None
+        # The window's set_title, handed over with it; private for the same reason.
+        self._set_title: Optional[Callable[[str], object]] = None
 
     @property
     def _folders(self) -> dict[str, Path]:
@@ -213,6 +215,18 @@ class DesktopApi:
         if self._close_window is None:
             return {"ok": False, "error": "This window cannot be closed from here."}
         self._close_window()
+        return {"ok": True}
+
+    def set_window_title(self, title: str) -> dict:
+        """Name the open world and workspace in the title bar, as the page's
+        own title does in a browser tab ("Aldermere · World — CartoVox").
+
+        Only text crosses, one line and at most 160 characters; the window
+        draws it on its own thread, so the bridge never waits.
+        """
+        if self._set_title is None:
+            return {"ok": False, "error": "This window has no title to set."}
+        self._set_title(" ".join(str(title or "").split())[:160])
         return {"ok": True}
 
     def open_players_view(self, scene_id: str, document: str = "composition") -> dict:

@@ -2400,7 +2400,8 @@
     "open_players_view",
     "open_tabletop",
     "open_world_folder",
-    "quit_app"
+    "quit_app",
+    "set_window_title"
   ],
   "storage_keys": [
     "cartovox.advancedGroup.v1",

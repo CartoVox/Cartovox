@@ -235,3 +235,14 @@ def test_typed_words_can_be_looked_for_in_app_settings(palette):
     palette.locator('.cmdk-input').fill('gpu acceleration')
     palette.locator('[data-cmd-id="settings:find"]').click()
     palette.wait_for_function("window.__found === 'gpu acceleration'")
+
+
+def test_the_title_names_the_open_world_and_workspace(palette):
+    palette.evaluate("""() => {
+      document.body.dataset.activeWorkspace = 'write';
+      window.__titles = [];
+      window.pywebview = {api: {set_window_title: text => { window.__titles.push(text); return Promise.resolve(); }}};
+      state.activeWorldId = 'two';
+    }""")
+    palette.wait_for_function("document.title === 'Relief · Write — CartoVox'", timeout=5000)
+    assert palette.evaluate('window.__titles.at(-1)') == 'Relief · Write'
