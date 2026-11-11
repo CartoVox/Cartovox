@@ -153,8 +153,9 @@ HAMLET_OWN = 0.6
 POPULATION_BOUNDS = {"town": (300, 20000), "village": (60, 1500), "hamlet": (8, 200),
                      "castle": (30, 400)}
 #: The world's settlements hold at least these (world/settlement_context.py
-#: DESIGN_POPULATION), and a capital or a city at least this many times the
-#: region's largest town (a world town is a town like the region's own).
+#: DESIGN_POPULATION), a capital or a city at least this many times the
+#: region's largest town (a world town is a town like the region's own), and
+#: each at least the people the World map gives it.
 WORLD_POPULATION = {"capital": (12000, 2.0), "city": (3000, 1.25), "town": (800, 0.0)}
 CASTLES_PER_TOWN = 0.6
 #: A castle stands at least this far from a town or village (km).
@@ -669,6 +670,7 @@ def _world_places(ground: Ground, summary: Mapping[str, Any], suit: np.ndarray,
             out.append({"id": place_id, "class": "capital" if place_id in capitals else kind,
                         "world_name": str(names.get(place_id) or row.get("name") or place_id),
                         "cell": (rr, cc), "port": bool(row.get("port")), "from_world": True,
+                        "world_people": int(row.get("population") or 0),
                         "moved_km": round(math.hypot(rr - r, cc - c) * ground.cell_km, 2)})
     return out
 
@@ -1061,6 +1063,7 @@ def hold_places(previous: Optional[Mapping[str, Any]], ground: Ground,
         if from_world:
             place["class"] = str(row["class"])
             place["world_name"] = str(row["name"])
+            place["world_people"] = int(row.get("world_people") or 0)
             place["drawn"] = bool(row.get("drawn"))
             place["moved_km"] = row.get("moved_km", 0.0)
         taken.add((r, c))
@@ -1157,7 +1160,10 @@ def populations(ground: Ground, suit: Mapping[str, np.ndarray], places: List[Dic
     for p in farm:
         if p["from_world"]:
             least, times = WORLD_POPULATION.get(p["class"], WORLD_POPULATION["town"])
-            p["population"] = int(max(p["population"], least, round(times * largest)))
+            # The people the World map gives it (world/settlement_population.py),
+            # so the region and the world agree on a city's size.
+            p["population"] = int(max(p["population"], least, round(times * largest),
+                                      int(p.get("world_people") or 0)))
     for p in places:
         if p["tier"] == "castle":
             r, c = p["cell"]
@@ -2353,6 +2359,8 @@ def build(world_dir: str, rid: str, level: str, *,
             out["castellan"] = p["castellan"]
         if p["from_world"]:
             out["moved_km"] = p["moved_km"]
+            if p.get("world_people"):
+                out["world_people"] = int(p["world_people"])
         if p.get("crowned"):
             out["crowned"] = True
         out_places.append(out)
