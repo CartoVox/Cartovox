@@ -28,11 +28,11 @@
     function busy(value) {
       if (node('start')) node('start').disabled = value;
       if (node('stop')) node('stop').hidden = !value;
-      for (const name of ['format', 'width', 'frames', 'fps']) if (node(name)) node(name).disabled = value;
+      for (const name of ['kind', 'format', 'width', 'frames', 'fps']) if (node(name)) node(name).disabled = value;
     }
     function cancelTimer() { if (timer !== null) clearTimer?.(timer); timer = null; }
     function download(url, info) {
-      if (!/^\/api\/animations\/download\?id=animation_[a-f0-9]{32}&file=animation\.(gif|mp4)$/.test(url || '')) {
+      if (!/^\/api\/animations\/download\?id=animation_[a-f0-9]{32}&file=animation\.(gif|mp4|webm)$/.test(url || '')) {
         throw new Error('The export returned no verified animation download.');
       }
       node('download').href = url; node('download').hidden = false;

@@ -184,7 +184,9 @@
     const Animations = typeof module !== 'undefined' && module.exports
       ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
     const animation = Animations.create({document, fetch: request,
-      id: 'realm-animation-export', source: () => ({kind: 'realm-growth', world_id: state.activeWorldId || '', branch: state.historicalMapData?.branch_id || 'canon'})});
+      id: 'realm-animation-export', source: () => ({
+        kind: document.getElementById('realm-animation-export-kind')?.value === 'chronicle-borders' ? 'chronicle-borders' : 'realm-growth',
+        world_id: state.activeWorldId || '', branch: state.historicalMapData?.branch_id || 'canon'})});
     const DateViews = typeof module !== 'undefined' && module.exports
       ? require('./chronicle-views.js') : globalThis.AtlasChronicleViews;
     const dateViews = DateViews?.create({document, state, fetch: request,

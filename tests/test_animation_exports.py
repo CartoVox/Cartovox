@@ -28,8 +28,18 @@ def sources(tmp_path):
     arrays["realm"] = realm
     arrays["realm_growth_km"] = np.where(arrays["land"], np.broadcast_to(np.arange(120), realm.shape) * 10., -1)
     np.savez_compressed(world / "world_data.npz", **arrays)
+    # One dated conquest for the Chronicle border replay: the north passes
+    # to the first realm in year 0.
+    north = {"type": "area", "coordinates": [[-100, 10], [0, 10], [100, 10], [100, 80], [0, 80], [-100, 80]]}
     atomic_write_json(str(world / "historical_map.json"), {"realm_growth": {
-        "enabled": True, "start_year": -40, "end_year": 40}})
+        "enabled": True, "start_year": -40, "end_year": 40}, "eras": [
+        {"id": "era_wars", "title": "Wars", "start_year": -40, "end_year": 40, "events": [
+            {"id": "event_north", "title": "The north is taken", "type": "battle", "year": 0,
+             "geometry": north, "state_changes": [{"action": "owner", "realm_id": "realms:realm_1"}]},
+            {"id": "event_peace", "title": "Peace", "type": "treaty", "year": 30,
+             "geometry": {"type": "point", "coordinates": [0, 0]}}]}]})
+    atomic_write_json(str(world / "world_lore.json"), {"realms": [
+        {"id": "realm_1", "name": "North", "provenance": {"realm_owner_id": 0}}]})
     history = root / ".geologic-history/history_demo"
     (history / "frames").mkdir(parents=True)
     rows = []
@@ -51,7 +61,7 @@ def spec(sources, kind="weather-year", fmt="gif", number=1, **options):
 
 
 @pytest.mark.parametrize("kind", animations.KINDS)
-@pytest.mark.parametrize("fmt", ["gif", "mp4"])
+@pytest.mark.parametrize("fmt", ["gif", "mp4", "webm"])
 def test_real_saved_animation_decodes_and_keeps_every_numerical_field(sources, kind, fmt):
     current = spec(sources, kind, fmt)
     archives = [sources[1] / "world_data.npz", sources[2] / "history_data.npz"]
@@ -65,7 +75,8 @@ def test_real_saved_animation_decodes_and_keeps_every_numerical_field(sources, k
     if fmt == "gif":
         with Image.open(path) as image:
             assert image.n_frames == 4 and image.info["loop"] == 0
-            assert image.size == (640, 368)
+            # A Chronicle frame's caption band holds a line of events too.
+            assert image.size == ((640, 396) if kind == "chronicle-borders" else (640, 368))
             first = np.array(image.convert("RGB"))
             image.seek(3)
             assert not np.array_equal(first, np.array(image.convert("RGB")))
@@ -79,6 +90,27 @@ def test_real_saved_animation_decodes_and_keeps_every_numerical_field(sources, k
     metadata = json.loads((path.parent / "animation.json").read_text())
     assert metadata["source_fingerprint"] == current.fingerprint
     assert not list(Path(current.output_root).glob(".animation-*"))
+
+
+def test_chronicle_borders_step_through_the_dated_years(sources):
+    current = spec(sources, "chronicle-borders", frames=5)
+    assert current.options["years"] == [0, 8, 15, 22, 30]
+    frames = list(animations.source_frames(current))
+    assert len(frames) == 5 and len({frame.size for frame in frames}) == 1
+    # From year 0 the north is the first realm's; nothing else is recorded.
+    from PIL import ImageColor
+    from world.history_eras import realm_colour
+    colour = np.array(ImageColor.getrgb(realm_colour(0)))
+    held = np.abs(np.asarray(frames[0]).astype(int) - colour).sum(axis=-1) < 12
+    # The 120 x 60 test grid is drawn at its own size, centred under the band.
+    rows = np.nonzero(held)[0]
+    assert rows.size > 20 and rows.max() < 76 + (320 - 60) // 2 + 30
+
+
+def test_chronicle_borders_need_a_dated_change(sources):
+    atomic_write_json(str(sources[1] / "historical_map.json"), {})
+    with pytest.raises(ValueError, match="no dated border changes"):
+        spec(sources, "chronicle-borders")
 
 
 def test_deep_time_samples_across_the_entire_saved_span(sources):

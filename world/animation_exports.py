@@ -19,7 +19,10 @@ from .windows_safe import rename_path
 
 MAX_FRAMES = 96
 WIDTHS = (640, 960, 1280)
-KINDS = ("deep-time", "realm-growth", "weather-year")
+KINDS = ("deep-time", "realm-growth", "weather-year", "chronicle-borders")
+FORMATS = ("gif", "mp4", "webm")
+#: The longest event line a Chronicle frame prints beneath its year.
+MAX_SUBTITLE = 140
 
 
 def integer(value, default, low, high, label):
@@ -55,8 +58,8 @@ def fingerprint(directory, inputs):
 def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
     kind = str(body.get("kind") or "")
     fmt = str(body.get("format") or "gif")
-    if kind not in KINDS or fmt not in ("gif", "mp4"):
-        raise ValueError("Choose Deep Time, realm growth or weather year, and GIF or MP4.")
+    if kind not in KINDS or fmt not in FORMATS:
+        raise ValueError("Choose Deep Time, realm growth, Chronicle borders or weather year, and GIF, MP4 or WebM.")
     width = integer(body.get("width"), 960, 640, 1280, "Width")
     if width not in WIDTHS:
         raise ValueError("Choose 640, 960 or 1280 pixels wide.")
@@ -101,6 +104,11 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
             if not isinstance(body.get("ice", True), bool):
                 raise ValueError("Ice edge must be on or off.")
             options = {"layer": layer, "ice": body.get("ice", True)}
+        elif kind == "chronicle-borders":
+            from .historical_state import branch_id
+            options = chronicle_years(source_dir, branch_id(body.get("branch") or "canon"), frames)
+            frames = len(options["years"])
+            inputs += ("historical_map.json", "world_lore.json", *options.pop("state_files"))
         else:
             from .historical_maps import load_historical_map
             from .historical_state import branch_id
@@ -120,23 +128,78 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
                          fps, frames, options, inputs, fingerprint(source_dir, inputs))
 
 
+def _event_year(event, era):
+    year = event.get("year") if event.get("year") is not None else era.get("start_year")
+    return year if isinstance(year, (int, float)) and math.isfinite(year) else None
+
+
+def chronicle_years(source_dir, branch, frames):
+    """The years a Chronicle border replay steps through, and what happened.
+
+    The years span the branch's accepted Living History run, if it has one,
+    and its dated accepted events; each frame's subtitle names the events
+    since the frame before. A branch with nothing dated has nothing to replay.
+    """
+    from .historical_maps import load_historical_map
+    from .historical_state import STATE_DIR, _accepted
+    data = load_historical_map(source_dir, branch=branch)
+    if data.get("branch_id") != branch:
+        raise ValueError("The selected history branch is unavailable.")
+    events, span = [], []
+    for era in data.get("eras") or []:
+        for event in era.get("events") or []:
+            year = _event_year(event, era)
+            if year is not None and _accepted(event):
+                events.append((year, str(event.get("title") or "")))
+                span.append(year)
+    state_files = []
+    key = data.get("state_key")
+    if key:
+        state_files.append(f"{STATE_DIR}/{key}.json")
+        from .historical_cache import accepted_snapshot
+        snapshot = accepted_snapshot(Path(source_dir) / STATE_DIR / f"{key}.json", key)
+        eras = (snapshot or {}).get("eras") or {}
+        for name in ("start_year", "end_year"):
+            if isinstance(eras.get(name), (int, float)):
+                span.append(eras[name])
+    if not span or max(span) <= min(span):
+        raise ValueError("This history branch has no dated border changes to replay. Accept a Living History "
+                         "run or date the Chronicle's events first.")
+    start, end = int(math.floor(min(span))), int(math.ceil(max(span)))
+    years = sorted({int(round(value)) for value in np.linspace(start, end, frames)})
+    events.sort()
+    return {"years": years, "branch": branch, "events": events[:2000], "state_files": state_files,
+            "title": next((row["title"] for row in data.get("branches") or [] if row.get("id") == branch), branch)}
+
+
 def assert_current(spec):
     if fingerprint(spec.source_dir, spec.inputs) != spec.fingerprint:
         raise ValueError("The saved source changed during export. Start a fresh export; no animation was published.")
 
 
-def caption(image, width, text):
-    """Fixed size preserves the full source aspect; the caption travels with it."""
+def caption(image, width, text, subtitle=None):
+    """Fixed size preserves the full source aspect; the caption travels with
+    it, and a subtitle (a Chronicle frame's events) under it."""
     height = round(width / 2)
-    canvas = Image.new("RGB", (width, height + 48), "#18202c")
+    band = 76 if subtitle is not None else 48
+    canvas = Image.new("RGB", (width, height + band), "#18202c")
     image = image.convert("RGB")
     image.thumbnail((width, height), Image.Resampling.LANCZOS)
-    canvas.paste(image, ((width - image.width) // 2, (height - image.height) // 2 + 48))
+    canvas.paste(image, ((width - image.width) // 2, (height - image.height) // 2 + band))
+    size = 14 if width == 640 else 18
     try:
-        font = ImageFont.truetype("DejaVuSans.ttf", 14 if width == 640 else 18)
+        font = ImageFont.truetype("DejaVuSans.ttf", size)
+        small = ImageFont.truetype("DejaVuSans.ttf", size - 3)
     except OSError:
-        font = ImageFont.load_default(size=14 if width == 640 else 18)
-    ImageDraw.Draw(canvas).text((12, 14), text, fill="#f2f2e6", font=font)
+        font = ImageFont.load_default(size=size)
+        small = ImageFont.load_default(size=size - 3)
+    draw = ImageDraw.Draw(canvas)
+    draw.text((12, 14), text, fill="#f2f2e6", font=font)
+    if subtitle:
+        line = subtitle
+        while len(line) > 4 and draw.textlength(line, font=small) > width - 24:
+            line = line[:-2].rstrip(" …") + "…"
+        draw.text((12, 14 + size + 10), line, fill="#c9c2a8", font=small)
     return canvas
 
 
@@ -157,6 +220,9 @@ def source_frames(spec):
             date = step_date(year, index, spec.frames)
             yield caption(Image.fromarray(rgb), spec.width,
                           f"{LAYERS[layer]['label']} | day {date['day_of_year'] + 1:g} | saved seasonal blend {index + 1}/{spec.frames}")
+        return
+    if spec.kind == "chronicle-borders":
+        yield from _chronicle_frames(spec)
         return
     from .settlement import fit_reach
     from .history_eras import realm_colour
@@ -195,7 +261,50 @@ def source_frames(spec):
                       f"Realm growth | year {when:g} | saved reach from seats {index + 1}/{spec.frames}")
 
 
-def encode_mp4(path, frames, fps, check):
+def _chronicle_frames(spec):
+    """Each year's borders as the Chronicle holds them on the branch: the
+    accepted Living History owners and the dated territory changes."""
+    from .campaign import world_realms
+    from .historical_state import HistoricalState
+    from .history_eras import realm_colour
+    from .nations import author_colours
+    with np.load(Path(spec.source_dir) / "world_data.npz", allow_pickle=False) as archive:
+        elevation = np.asarray(archive["elevation"], dtype=np.float32)
+        land = np.asarray(archive["land"], dtype=bool)
+    height, width = land.shape
+    shade = np.clip(elevation, 0, None)
+    shade = shade / max(float(np.nanmax(shade)), 1.0)
+    base = np.empty((height, width, 3), dtype=np.uint8)
+    base[:] = (24, 32, 44)
+    base[land] = (55 + shade[land, None] * np.array([70, 65, 55])).astype(np.uint8)
+    author = author_colours(str(spec.source_dir))
+    # A realm is the colour the map gives it, found by its name.
+    by_name = {row["name"]: row["colour"] for row in world_realms(str(spec.source_dir))}
+    years, events = spec.options["years"], spec.options["events"]
+    previous = None
+    for index, year in enumerate(years):
+        # Only the borders are drawn, so no places are read.
+        state = HistoricalState(str(spec.source_dir), year, spec.options["branch"], places=[])
+        if state.metadata.get("status") == "unavailable":
+            raise ValueError(state.metadata.get("note") or "The Chronicle's dated state is unavailable.")
+        owners, known = state.realm_grid(height, width)
+        rgb = base.copy()
+        for value in np.unique(owners[known & (owners >= 0)]):
+            name = state.realm_names.get(int(value))
+            colour = by_name.get(name) or realm_colour(int(value), author)
+            rgb[known & (owners == value) & land] = ImageColor.getrgb(colour)
+        happened = [title for when, title in events
+                    if (previous is None and when <= year) or (previous is not None and previous < when <= year)]
+        subtitle = " · ".join(happened[-4:])
+        if len(happened) > 4:
+            subtitle = f"+{len(happened) - 4} · " + subtitle
+        previous = year
+        yield caption(Image.fromarray(rgb), spec.width,
+                      f"Chronicle borders | year {year:g} | {spec.options['title']} {index + 1}/{len(years)}",
+                      subtitle[:MAX_SUBTITLE * 2])
+
+
+def encode_mp4(path, frames, fps, check, codecs=("avc1", "mp4v")):
     import cv2
     writer = None
     codec = ""
@@ -206,13 +315,13 @@ def encode_mp4(path, frames, fps, check):
             rgb = np.asarray(image.convert("RGB"))
             if writer is None:
                 height, width = rgb.shape[:2]
-                for codec in ("avc1", "mp4v"):
+                for codec in codecs:
                     writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*codec), fps, (width, height))
                     if writer.isOpened():
                         break
                     writer.release()
                 if not writer.isOpened():
-                    raise ValueError("The installed video encoder cannot write MP4. Choose GIF on this machine.")
+                    raise ValueError("The installed video encoder cannot write this video. Choose GIF on this machine.")
             writer.write(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
             count += 1
     finally:
@@ -228,7 +337,7 @@ def encode_mp4(path, frames, fps, check):
                 break
             decoded += 1
         if decoded != count or decoded < 2:
-            raise ValueError("The MP4 could not be verified. Choose GIF or retry the export.")
+            raise ValueError("The video could not be verified. Choose GIF or retry the export.")
     finally:
         capture.release()
     return codec
@@ -258,6 +367,8 @@ def export_animation(spec, *, progress=None, stop=None, protect=None):
         codec = "gif"
         if spec.format == "mp4":
             codec = encode_mp4(temporary / filename, frames(), spec.fps, check)
+        elif spec.format == "webm":
+            codec = encode_mp4(temporary / filename, frames(), spec.fps, check, codecs=("VP80", "VP90"))
         else:
             for image in frames():
                 palette_frames.append(image.quantize(colors=256))

@@ -50,12 +50,13 @@ def get_animation(_world_id: str | None, _world_dir: str | None,
     animation_id = query_value(query, "id", "")
     filename = query_value(query, "file", "")
     if not re.fullmatch(r"animation_[a-f0-9]{32}", animation_id) or filename not in (
-            "animation.gif", "animation.mp4", "animation.json"):
+            "animation.gif", "animation.mp4", "animation.webm", "animation.json"):
         return JsonResponse(error_body(Text("Choose a valid saved animation download.")), 400)
     library = Path(context["worlds_root"]()).resolve()
     root = library / ".animations"
     path = root / animation_id / filename
     if not root.resolve().is_relative_to(library) or not path.resolve().is_relative_to(root.resolve()) or not path.is_file():
         return JsonResponse(error_body(Text("This animation is not available. Start a fresh export.")), 404)
-    content_type = {"gif": "image/gif", "mp4": "video/mp4", "json": "application/json"}[path.suffix[1:]]
+    content_type = {"gif": "image/gif", "mp4": "video/mp4", "webm": "video/webm",
+                    "json": "application/json"}[path.suffix[1:]]
     return FileResponse(str(path), download_name=animation_id + path.suffix, content_type=content_type)

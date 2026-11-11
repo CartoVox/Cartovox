@@ -1654,6 +1654,7 @@
     "id:realm-animation-export-fps": "input",
     "id:realm-animation-export-frames": "input",
     "id:realm-animation-export-info": "a",
+    "id:realm-animation-export-kind": "select",
     "id:realm-animation-export-start": "button",
     "id:realm-animation-export-stop": "button",
     "id:realm-animation-export-width": "select",

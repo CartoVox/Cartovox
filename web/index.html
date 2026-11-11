@@ -2693,7 +2693,7 @@
                 <summary data-i18n="Export animation">Export animation</summary>
                 <p class="side-note" data-i18n="Replay the kept Deep Time eras. If fewer eras exist than requested frames, every kept era is used. Large histories sample across the full span.">Replay the kept Deep Time eras. If fewer eras exist than requested frames, every kept era is used. Large histories sample across the full span.</p>
                 <div class="animation-export-options">
-                  <label data-i18n="Format">Format <select id="history-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="mp4" data-i18n="MP4 video">MP4 video</option></select></label>
+                  <label data-i18n="Format">Format <select id="history-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
                   <label data-i18n="Width">Width <select id="history-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
                   <label>Frames <input id="history-animation-export-frames" data-animation-frames type="number" min="4" max="96" value="24" step="1"></label>
                   <label>Frames / second <input id="history-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="6" step="1"></label>
@@ -5042,7 +5042,7 @@
                 <summary data-i18n="Export animation">Export animation</summary>
                 <p class="side-note" data-i18n="Loop the selected layer and ice edge through the saved seasons. Weather frames are seasonal blends; wind particles and individual storms are outside this loop.">Loop the selected layer and ice edge through the saved seasons. Weather frames are seasonal blends; wind particles and individual storms are outside this loop.</p>
                 <div class="animation-export-options">
-                  <label data-i18n="Format">Format <select id="weather-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="mp4" data-i18n="MP4 video">MP4 video</option></select></label>
+                  <label data-i18n="Format">Format <select id="weather-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
                   <label data-i18n="Width">Width <select id="weather-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
                   <label data-i18n="Frames">Frames <input id="weather-animation-export-frames" data-animation-frames type="number" min="4" max="48" value="24" step="1"></label>
                   <label data-i18n="Frames / second">Frames / second <input id="weather-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="6" step="1"></label>
@@ -6741,9 +6741,10 @@
               </div>
               <details id="realm-animation-export" class="animation-export">
                 <summary data-i18n="Export animation">Export animation</summary>
-                <p class="side-note" data-i18n="Replay the recorded expansion from realm seats over Chronicle’s saved growth years. This shows the growth guide, rather than authored conquests or alternate-history borders.">Replay the recorded expansion from realm seats over Chronicle’s saved growth years. This shows the growth guide, rather than authored conquests or alternate-history borders.</p>
+                <p class="side-note" data-i18n="Replay the realms’ growth from their seats over Chronicle’s saved growth years, or the borders this history branch records year by year: its accepted Living History run and its dated conquests, with each year’s events beneath.">Replay the realms’ growth from their seats over Chronicle’s saved growth years, or the borders this history branch records year by year: its accepted Living History run and its dated conquests, with each year’s events beneath.</p>
                 <div class="animation-export-options">
-                  <label data-i18n="Format">Format <select id="realm-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="mp4" data-i18n="MP4 video">MP4 video</option></select></label>
+                  <label data-i18n="Replay">Replay <select id="realm-animation-export-kind" data-animation-kind><option value="realm-growth" data-i18n="Realm growth">Realm growth</option><option value="chronicle-borders" data-i18n="Chronicle borders">Chronicle borders</option></select></label>
+                  <label data-i18n="Format">Format <select id="realm-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
                   <label data-i18n="Width">Width <select id="realm-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
                   <label>Frames <input id="realm-animation-export-frames" data-animation-frames type="number" min="4" max="96" value="24" step="1"></label>
                   <label>Frames / second <input id="realm-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="6" step="1"></label>
