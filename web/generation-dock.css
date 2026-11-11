@@ -133,6 +133,20 @@ body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h
 }
 
 
+/* From 821px the workspace nav is the rail down the left edge, and its foot
+   holds Layout, Review, Settings and Help. A full-width strip sat over them
+   for as long as anything ran, so the dock starts beside the rail; a layout
+   that hides the rail gives it the whole width back. */
+@media (min-width: 821px) {
+@layer components {
+
+  .generation-dock { left: var(--rail-w, 0px); }
+  body.layout-hide-topbar .generation-dock { left: 0; }
+
+}
+}
+
+
 /* Below 820px the dashboard shell moves its workspace nav to a fixed bar along
    the bottom, which is exactly where the dock was. Same breakpoint and same
    62px + safe-area as the shell declares, so the two cannot drift apart and
