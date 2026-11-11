@@ -1290,10 +1290,30 @@ def _planet_radius_km(world_dir: str) -> float:
         return 6100.0
 
 
-def _plan_ink(lore: Dict[str, Any]) -> List[Any]:
-    """What a city plan reads of each realm (world/city_plans.city_sites)."""
-    return [(realm.get("name"), realm.get("capital"), realm.get("government_type"), realm.get("culture_name"))
-            if isinstance(realm, dict) else None for realm in lore.get("realms") or []]
+def _plan_ink(names: Dict[str, Any], lore: Dict[str, Any], hearths: int) -> Tuple[Any, ...]:
+    """What the city plans ink (world/city_plans.city_sites): each realm's
+    name, capital, government and people, and the names of the capitals and
+    seats the plans are drawn for and of their realms and peoples, given
+    how many ``hearths`` (cradles) the summary holds. A town without a plan,
+    a river or a sea renamed leaves every sheet as it was."""
+    def planned(bucket: str) -> Dict[str, Any]:
+        return {key: value for key, value in ((names or {}).get(bucket) or {}).items()
+                if str(key)[:1] in ("C", "s")}
+    cities = planned("cities")
+    seats = {str(value) for key, value in cities.items() if str(key).startswith("s")}
+    realms = []
+    for index, realm in enumerate(lore.get("realms") or [], 1):
+        if not isinstance(realm, dict):
+            realms.append(None)
+            continue
+        # A plan reads a realm's capital only to name a hearth that has no
+        # name of its own, or to tell whether a seat is the realm's capital:
+        # a capital in a town without a plan is renamed on no sheet.
+        capital = realm.get("capital")
+        if (index > hearths or cities.get(f"C{index}")) and not (capital and str(capital) in seats):
+            capital = None
+        realms.append((realm.get("name"), capital, realm.get("government_type"), realm.get("culture_name")))
+    return realms, cities, planned("realms"), planned("cultures")
 
 
 def _write_summary(world_dir: str, summary: Dict[str, Any]) -> None:
@@ -1473,9 +1493,10 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     # seed and ground, so the plan and the page never disagree.
     # Drawn from the name registry and the realms (render_saved_city_plans);
     # when neither moved since the last save, the sheets already carry them.
-    # Of a realm a plan reads only its name, capital, government and people
-    # (city_plans.city_sites): a new description drew every sheet again.
-    plans_inked = names != previous_names or _plan_ink(lore) != _plan_ink(current_lore)
+    # Only what the plans ink is compared (``_plan_ink``): a new description
+    # or a renamed town without a plan drew every sheet again.
+    hearths = len(summary.get("cradles") or [])
+    plans_inked = _plan_ink(names, lore, hearths) != _plan_ink(previous_names, current_lore, hearths)
     if ((subs and plans_inked) or refresh_city_plans) and summary.get("city_plans"):
         try:
             from .city_plans import render_saved_city_plans

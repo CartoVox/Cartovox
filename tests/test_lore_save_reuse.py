@@ -86,6 +86,36 @@ def test_markets_priced_again_from_the_same_goods_come_out_the_same_and_apart():
     assert edited["markets"] != first["markets"]
 
 
+def test_city_plans_are_drawn_again_only_for_what_they_ink():
+    from world.lore_override import _plan_ink
+    names = {"cities": {"C1": "Harrow", "s1": "Eastwatch", "t5": "Lowford"},
+             "realms": {"C1": "Harrow Reach"}, "cultures": {"C1": "The Harrowfolk"}, "rivers": {"r1": "Sedge"}}
+    lore = {"realms": [{"name": "Harrow Reach", "capital": "Harrow", "government_type": "Kingdom",
+                        "culture_name": "The Harrowfolk", "description": "Old."},
+                       {"name": "Lowford League", "capital": "Lowford"}]}
+    ink = _plan_ink(names, lore, 1)
+
+    def renamed(bucket, key, value):
+        changed = copy.deepcopy(names)
+        changed[bucket][key] = value
+        return changed
+
+    # A town without a plan (and the realm seated in it), a river, a description: no sheet changes.
+    town = renamed("cities", "t5", "Highford")
+    seated = copy.deepcopy(lore)
+    seated["realms"][1]["capital"] = "Highford"
+    seated["realms"][0]["description"] = "New."
+    assert _plan_ink(town, seated, 1) == ink
+    assert _plan_ink(renamed("rivers", "r1", "Reed"), lore, 1) == ink
+    # A capital, a seat, a realm or its people: their sheets are drawn again.
+    assert _plan_ink(renamed("cities", "C1", "Harrowgate"), lore, 1) != ink
+    assert _plan_ink(renamed("cities", "s1", "Westwatch"), lore, 1) != ink
+    assert _plan_ink(renamed("realms", "C1", "Harrow March"), lore, 1) != ink
+    seat_capital = copy.deepcopy(lore)
+    seat_capital["realms"][1]["capital"] = "Eastwatch"
+    assert _plan_ink(names, seat_capital, 1) != ink
+
+
 def test_a_rename_leaves_text_without_the_old_name_as_it_was():
     subs = {"Aster": "Aster Bay", "Hollow": "Deep Hollow"}
     assert _replace_text("Nothing to see here.", subs) == "Nothing to see here."
