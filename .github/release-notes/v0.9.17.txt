@@ -3530,6 +3530,9 @@ This note grows as the work lands.
   headers now appear in your language instead of English.
 - On larger screens App settings opens taller, so a whole section shows
   without scrolling; the small theme descriptions are easier to read.
+- A tool panel's pin button now reads Keep open (Kept open while it is
+  held), and map pins read as pins in every language rather than as a fixed
+  point.
 
 ## Known limits
 
