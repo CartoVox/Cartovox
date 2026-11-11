@@ -14,7 +14,7 @@
   'use strict';
 
   const { wordCount, formatWords, figureSrc, figureEmbeds, styleToCss, printStyles,
-          chapterHeading, withoutTitleHeading, runningText, PAGE_SIZES, SCENE_BREAK_MARKS, MATTER_PAGES } = Text;
+          chapterHeading, withoutTitleHeading, runningText, frontPageNames, PAGE_SIZES, SCENE_BREAK_MARKS, MATTER_PAGES } = Text;
 
   function create(ctx) {
     const { view, editor, ids, hub, deps, el, listen } = ctx;
@@ -261,8 +261,11 @@
         titlePage.innerHTML = Design.coverHtml(worldId, book, style);
         pagesHost.appendChild(titlePage);
       }
-      for (const [key, heading] of matterText(style, 'front')) pagesHost.appendChild(matterPage(key, heading, style[key]));
-      if (style.contents_page && book.chapters.length) pagesHost.appendChild(contentsPage(book, style));
+      const front = [];
+      for (const [key, heading] of matterText(style, 'front')) front.push(matterPage(key, heading, style[key]));
+      if (style.contents_page && book.chapters.length) front.push(contentsPage(book, style));
+      const names = frontPageNames(book, style);
+      front.forEach((page, index) => { page.style.page = names[index] || 'atlas-ms-matter'; pagesHost.appendChild(page); });
       book.chapters.forEach((row, index) => {
         const article = document.createElement('article');
         article.className = 'manuscript-page manuscript-read-chapter';

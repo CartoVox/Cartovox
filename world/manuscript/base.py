@@ -44,7 +44,12 @@ STYLE_CHOICES: dict[str, tuple[str, ...]] = {
     "page_margin": ("narrow", "normal", "wide"),
     "header": ("author-title", "author", "title", "chapter", "custom", "none"),
     "footer": ("page", "page-title", "custom", "none"),
-    "page_size": ("letter", "a4", "trade"),
+    # "trade" is 6 x 9 in; the rest are the trims world/book_map.py TRIMS names.
+    "page_size": ("letter", "a4", "trade", "5x8", "5.25x8", "5.5x8.5", "6.14x9.21", "a5", "b-format"),
+    # Extra room on the bound edge of a printed page, alternating left and right.
+    "page_gutter": ("none", "narrow", "normal", "wide"),
+    # Fewest lines of a paragraph left alone at the foot or head of a page.
+    "keep_lines": ("off", "2", "3"),
     "page_layout": ("prose", "rulebook"),
     "page_theme": ("paper", "parchment", "ink"),
     "text_align": ("left", "center", "right", "justify"),
@@ -74,7 +79,7 @@ STYLE_DEFAULTS: dict[str, Any] = {
     "page_margin": "normal",
     "header": "author-title",
     "footer": "page",
-    "page_size": "letter",
+    "page_size": "letter", "page_gutter": "none", "keep_lines": "2",
     "page_layout": "prose", "page_theme": "paper",
     "chapter_numbers": True,
     "text_align": "left", "heading_align": "center",
@@ -100,7 +105,12 @@ MATTER_PAGES: tuple[tuple[str, str, str], ...] = (
 MAX_MATTER_CHARS = 4_000
 MIN_FONT_SIZE, MAX_FONT_SIZE = 13, 26
 DOCX_FIGURE_MAX_PX = 2400
-PAGE_SIZES_TWIPS = {"letter": (12240, 15840), "a4": (11906, 16838), "trade": (8640, 12960)}
+PAGE_SIZES_TWIPS = {
+    "letter": (12240, 15840), "a4": (11906, 16838), "trade": (8640, 12960),
+    "5x8": (7200, 11520), "5.25x8": (7560, 11520), "5.5x8.5": (7920, 12240),
+    "6.14x9.21": (8842, 13262), "a5": (8391, 11906), "b-format": (7286, 11246),
+}
+PAGE_GUTTERS_TWIPS = {"none": 0, "narrow": 180, "normal": 360, "wide": 540}
 PAGE_MARGINS_TWIPS = {"narrow": 720, "normal": 1080, "wide": 1440}
 DOCX_FONTS = {
     "georgia": "Georgia", "palatino": "Palatino Linotype",

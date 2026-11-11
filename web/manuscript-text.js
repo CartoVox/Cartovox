@@ -76,7 +76,7 @@
   const STYLE_DEFAULTS = Object.freeze({
     author: '', subtitle: '', font: 'georgia', heading_font: 'display', font_size: 17,
     line_height: '1.65', measure: 'normal', paragraphs: 'spaced', page_margin: 'normal', header: 'author-title',
-    footer: 'page', page_size: 'letter', chapter_numbers: true, opening: 'plain', scene_break: 'stars',
+    footer: 'page', page_size: 'letter', page_gutter: 'none', keep_lines: '2', chapter_numbers: true, opening: 'plain', scene_break: 'stars',
     copyright: '', dedication: '', acknowledgements: '', about_author: '', contents_page: false,
     ...Design.defaults,
   });
@@ -91,13 +91,22 @@
   const SCENE_BREAK_MARKS = Object.freeze({
     stars: '* * *', asterism: '\u2042', fleuron: '\u2766', dots: '\u00b7 \u00b7 \u00b7', space: '',
   });
-  /* Pages at CSS pixels: the same sizes the docx export names. */
+  /* Pages at CSS pixels (96 to the inch): the same sizes the docx export
+     names (world/manuscript/base.py PAGE_SIZES_TWIPS). */
   const PAGE_SIZES = Object.freeze({
     letter: { width: 816, height: 1056, label: 'US Letter' },
     a4: { width: 794, height: 1123, label: 'A4' },
     trade: { width: 576, height: 864, label: '6 × 9 in' },
+    '5x8': { width: 480, height: 768, label: '5 × 8 in' },
+    '5.25x8': { width: 504, height: 768, label: '5.25 × 8 in' },
+    '5.5x8.5': { width: 528, height: 816, label: '5.5 × 8.5 in' },
+    '6.14x9.21': { width: 589, height: 884, label: 'Royal 6.14 × 9.21 in' },
+    a5: { width: 559, height: 794, label: 'A5' },
+    'b-format': { width: 486, height: 750, label: 'B-format 5.06 × 7.81 in' },
   });
   const PAGE_MARGINS = Object.freeze({ narrow: 48, normal: 72, wide: 96 });
+  /* Extra room on the bound edge of a printed page (PAGE_GUTTERS_TWIPS). */
+  const PAGE_GUTTERS = Object.freeze({ none: 0, narrow: 12, normal: 24, wide: 36 });
 
   /* Counting a chapter's words and splitting it into scenes each walk the
      whole text, and within one frame the status bar, the binder, the scene
@@ -472,21 +481,48 @@
     const quote = value => '"' + String(value || '').replace(/["\\\x00-\x1f\x7f]/g,
       ch => '\\' + ch.codePointAt(0).toString(16) + ' ') + '"';
     const content = value => String(value || '').split('{page}').map(quote).join(' counter(page) ');
+    const gutter = PAGE_GUTTERS[style.page_gutter] || 0;
     const box = (position, text) => `@${position} { content: ${text}; font-family: Georgia, serif; font-size: 9pt; overflow: hidden; }`;
+    // A named page outranks :left and :right, so the gutter is restated on
+    // each name: right-hand pages bind on their left edge.
+    const bound = name => (gutter ? `@page ${name}:right { margin-left: ${margin + gutter}px; }
+      @page ${name}:left { margin-right: ${margin + gutter}px; }` : '');
     const page = (name, header, footer, extra = '') => `@page ${name} {
       size: ${size.width}px ${size.height}px; margin: ${margin}px; ${extra}
       ${box('top-' + style.header_align, header)} ${box('bottom-' + style.footer_align, footer)}
-    }`;
+    } ${bound(name)}`;
+    const keep = style.keep_lines === 'off' ? 1 : (Number(style.keep_lines) || 2);
     const start = Math.max(1, Number(style.page_start) || 1);
+    // Front matter pages (copyright, dedication, contents) are not counted:
+    // the first chapter page reads the "start at" number however many of
+    // them come first, as the Word export's own front section does.
     const rules = [page('atlas-ms-title', 'none', 'none', `counter-increment: page ${start - 1};`),
-      page('atlas-ms-matter', 'none', 'none')];
+      page('atlas-ms-matter', 'none', 'none', 'counter-increment: page 0;')];
     book.chapters.forEach((row, index) => {
       const chapter = chapterHeading(row, index, style);
       const values = runningText(book, style, chapter);
       rules.push(page(`atlas-ms-${index}`, values.header ? content(values.header) : 'none', values.footer ? content(values.footer) : 'none'));
     });
-    if (!style.cover_enabled) rules.push(`@page atlas-ms-0:first { counter-increment: page ${start}; }`);
+    // With no cover, the first front page takes the title page's name (see
+    // frontPageNames) and so its numbering; with neither, the first chapter
+    // page does.
+    if (!style.cover_enabled && !frontPageNames(book, style).length) {
+      rules.push(`@page atlas-ms-0:first { counter-increment: page ${start}; }`);
+    }
+    rules.push(`#manuscript-print-content p, #manuscript-print-content li { widows: ${keep}; orphans: ${keep}; }`);
     return '@media print { ' + rules.join('\n') + ' }';
+  }
+
+  /* The print page name of each front page before the chapters (front
+     matter, then the contents page). Without a cover the first of them
+     stands in for the title page: unnumbered, and setting the count so the
+     first chapter page reads the book's "start at" number. */
+  function frontPageNames(book, style) {
+    style = { ...STYLE_DEFAULTS, ...style };
+    const count = MATTER_PAGES.filter(([key, , place]) => place === 'front' && String(style[key] || '').trim()).length
+      + (style.contents_page && book?.chapters?.length ? 1 : 0);
+    return Array.from({ length: count }, (_, index) => (
+      index === 0 && !style.cover_enabled ? 'atlas-ms-title' : 'atlas-ms-matter'));
   }
 
   function runningText(book, style, chapter) {
@@ -529,6 +565,7 @@
     SCREEN_FONTS,
     moveInOrder,
     printStyles,
+    frontPageNames,
     runningText,
     chapterHeading,
     withoutTitleHeading,
@@ -547,5 +584,6 @@
     MATTER_PAGES,
     PAGE_SIZES,
     PAGE_MARGINS,
+    PAGE_GUTTERS,
   });
 }));

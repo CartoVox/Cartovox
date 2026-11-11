@@ -17,6 +17,7 @@ from .base import (
     EXPORT_FORMATS,
     MATTER_PAGES,
     ManuscriptError,
+    PAGE_GUTTERS_TWIPS,
     PAGE_MARGINS_TWIPS,
     PAGE_SIZES_TWIPS,
     SCENE_BREAK_MARKS,
@@ -166,6 +167,42 @@ def _contents_html(pages: list[dict[str, Any]], href) -> str:
 _OPENING_RE = re.compile(r"^([\"'\u201c\u2018\u00ab]*)([^\W\d_])([^\s*_`\[\]]*(?:\s+[^\s*_`\[\]]+){0,3})(\s|$)")
 
 
+#: Each Word face's line (ascent + descent, in ems), the share of that line
+#: below the baseline, and the height of its capitals in ems, from the
+#: fonts' own tables. A face not listed reads as a typical book serif.
+_DOCX_FACE_METRICS: dict[str, tuple[float, float, float]] = {
+    "Georgia": (1.136, 0.193, 0.692),
+    "Palatino Linotype": (1.108, 0.237, 0.692),
+    "Baskerville": (1.140, 0.215, 0.650),
+    "Times New Roman": (1.107, 0.195, 0.662),
+    "Charter": (1.210, 0.200, 0.672),
+    "Archivo": (1.210, 0.180, 0.700),
+    "Courier Prime": (1.133, 0.200, 0.600),
+    "Atkinson Hyperlegible": (1.236, 0.194, 0.668),
+    "OpenDyslexic": (1.470, 0.230, 0.700),
+}
+
+
+def _docx_drop_cap(font: str, size: int, line: float) -> tuple[int, int, int]:
+    """A three-line drop cap's size (half-points), its paragraph's exact
+    height (twips) and how far it is lowered (half-points), for body text
+    of `size` half-points at `line` times the face's own line.
+
+    The capital reaches from the top of the first line's capitals down to
+    the third line's baseline, the way Word sizes its own: two body lines
+    plus one capital. The frame is three body lines tall; Word sets an
+    exact line's baseline at the face's ascent share of it, which would
+    leave the letter two lines' descent too high, so it is lowered by that.
+    The old fixed 3.3x size reached about two lines at the default 1.65
+    spacing and floated above the third.
+    """
+    extent, below, cap = _DOCX_FACE_METRICS.get(font, (1.15, 0.2, 0.68))
+    body = size / 2
+    leading = body * line * extent
+    letter = body + 2 * leading / cap
+    return round(letter * 2), round(3 * leading * 20), round(2 * leading * below * 2)
+
+
 def _docx_opening(text: str, opening: str, font: str, size: int, line: float) -> tuple[str, str]:
     """Word runs for a chapter's opening and the text left after them.
 
@@ -179,12 +216,13 @@ def _docx_opening(text: str, opening: str, font: str, size: int, line: float) ->
     quotes, letter, words = match[1], match[2], match[3]
     lead = ""
     if opening in ("drop-cap", "both"):
-        exact = round(size / 2 * 20 * line * 3 * 0.92)
+        cap_size, exact, lowered = _docx_drop_cap(font, size, line)
         lead = ('<w:p><w:pPr><w:keepNext/><w:framePr w:dropCap="drop" w:lines="3" w:wrap="around" '
-                'w:vAnchor="text" w:hAnchor="text"/>'
-                f'<w:spacing w:after="0" w:line="{exact}" w:lineRule="exact"/></w:pPr>'
-                f'<w:r><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}"/><w:position w:val="-4"/>'
-                f'<w:sz w:val="{round(size * 3.3)}"/></w:rPr>'
+                'w:vAnchor="text" w:hAnchor="text" w:hSpace="72"/>'
+                f'<w:spacing w:before="0" w:after="0" w:line="{exact}" w:lineRule="exact"/>'
+                '<w:ind w:firstLine="0"/><w:textAlignment w:val="baseline"/></w:pPr>'
+                f'<w:r><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}"/><w:position w:val="-{lowered}"/>'
+                f'<w:sz w:val="{cap_size}"/></w:rPr>'
                 f'<w:t xml:space="preserve">{html.escape(quotes + letter, quote=False)}</w:t></w:r></w:p>')
         caps = words
     else:
@@ -216,6 +254,14 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
     line_spacing = round(float(style["line_height"]) * 240)
     width, height = PAGE_SIZES_TWIPS.get(style["page_size"], PAGE_SIZES_TWIPS["letter"])
     margin = PAGE_MARGINS_TWIPS.get(style.get("page_margin"), PAGE_MARGINS_TWIPS["normal"])
+    # A gutter widens the bound edge; mirrored margins (settings.xml) put it
+    # on the left of odd pages and the right of even ones, as a book binds.
+    gutter = PAGE_GUTTERS_TWIPS.get(style.get("page_gutter"), 0)
+    page_margins = (f'<w:pgMar w:top="{margin}" w:right="{margin}" w:bottom="{margin}" w:left="{margin}" '
+                    f'w:header="{margin // 2}" w:footer="{margin // 2}" w:gutter="{gutter}"/>')
+    # Word keeps two lines of a paragraph together at a page break when
+    # widow control is on; it has no setting for three.
+    widows = '<w:widowControl w:val="0"/>' if style.get("keep_lines") == "off" else '<w:widowControl/>'
     media = []
     links = []
     # Footnotes, gathered per chapter before anything is written. A chapter
@@ -307,13 +353,13 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
             body.append(_docx_para(style["subtitle"], "Subtitle", f'<w:jc w:val="{align}"/>'))
         if style.get("author"):
             body.append(_docx_para(style["author"], "", f'<w:jc w:val="{align}"/><w:spacing w:before="600"/>'))
-    if style.get("cover_enabled", True):
-        # A real cover section keeps its furniture empty and lets the first
-        # chapter restart numbering, independently of the cover's length.
-        body.append(f'<w:p><w:pPr><w:sectPr><w:type w:val="nextPage"/>'
-                    f'<w:pgSz w:w="{width}" w:h="{height}"/>'
-                    f'<w:pgMar w:top="{margin}" w:right="{margin}" w:bottom="{margin}" w:left="{margin}"/>'
-                    '</w:sectPr></w:pPr></w:p>')
+    # The cover, the front matter and the contents are one section of their
+    # own: its furniture stays empty and the first chapter restarts the page
+    # numbers at the book's "start at" number, however many pages come first.
+    front_section = (f'<w:p><w:pPr><w:sectPr><w:type w:val="nextPage"/>'
+                     f'<w:pgSz w:w="{width}" w:h="{height}"/>{page_margins}'
+                     '</w:sectPr></w:pPr></w:p>')
+
     def matter_paragraphs(text, extra, italic=False):
         # One Word paragraph per blank-line block, its lines joined by breaks.
         for block in _matter_blocks(text):
@@ -324,17 +370,24 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
             body.append(f'<w:p><w:pPr>{extra}</w:pPr>{runs}</w:p>')
 
     page_break = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
+    front_pages = []
     for key, _heading, text in _matter(style, "front"):
+        front_pages.append(len(body))
         if key == "dedication":
             matter_paragraphs(text, '<w:jc w:val="center"/><w:spacing w:before="2400" w:after="240"/>', italic=True)
         else:
             matter_paragraphs(text, '<w:spacing w:after="160"/>')
-        body.append(page_break)
     if style.get("contents_page") and pages:
+        front_pages.append(len(body))
         body.append(_docx_para("Contents", "Heading1", f'<w:jc w:val="{style.get("heading_align", "center")}"/>'))
         for page in pages:
             body.append(_docx_para(page["title"], "", '<w:spacing w:after="120"/>'))
-        body.append(page_break)
+    # Each front page after the cover (or after the first, with no cover)
+    # starts a new page; the section break then ends the last of them.
+    for at in reversed(front_pages[0 if style.get("cover_enabled", True) else 1:]):
+        body.insert(at, page_break)
+    if style.get("cover_enabled", True) or front_pages:
+        body.append(front_section)
     indent = style.get("paragraphs") in ("indent", "both")
     spaced = style.get("paragraphs") in ("spaced", "both")
     mark = SCENE_BREAK_MARKS.get(style.get("scene_break"), "* * *")
@@ -471,15 +524,14 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         f'<w:document xmlns:w="{W_NS}" xmlns:r="{rel_ns}"><w:body>'
         + "".join(body)
         + f'<w:sectPr>{refs}<w:pgNumType w:start="{style.get("page_start", 1)}"/><w:pgSz w:w="{width}" w:h="{height}"/>'
-          f'<w:pgMar w:top="{margin}" w:right="{margin}" w:bottom="{margin}" w:left="{margin}" w:header="{margin // 2}" w:footer="{margin // 2}"/>'
-          f'{columns}</w:sectPr></w:body></w:document>')
+          f'{page_margins}{columns}</w:sectPr></w:body></w:document>')
     styles_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<w:styles xmlns:w="{W_NS}">'
         '<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="Caption"/><w:rPr><w:i/><w:sz w:val="20"/></w:rPr></w:style>'
         f'<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}"/>'
         f'<w:sz w:val="{font_size}"/></w:rPr></w:rPrDefault>'
-        f'<w:pPrDefault><w:pPr><w:spacing w:line="{line_spacing}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+        f'<w:pPrDefault><w:pPr>{widows}<w:spacing w:line="{line_spacing}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
         f'<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:sz w:val="56"/></w:rPr></w:style>'
         '<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:rPr><w:i/><w:sz w:val="32"/></w:rPr></w:style>'
         f'<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:keepNext/><w:spacing w:before="480" w:after="360"/></w:pPr><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:sz w:val="40"/></w:rPr></w:style>'
@@ -513,6 +565,11 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
             f'{_docx_runs(_portable(text))}</w:p></w:footnote>'
             for number, text in enumerate(footnotes, 1))
         + '</w:footnotes>')
+    settings_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:settings xmlns:w="{W_NS}">' + ('<w:mirrorMargins/>' if gutter else '')
+        + '<w:defaultTabStop w:val="720"/><w:compat><w:compatSetting w:name="compatibilityMode" '
+        'w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>')
     ctype = "application/vnd.openxmlformats-officedocument.wordprocessingml"
     content_types = (
         '<?xml version="1.0" encoding="UTF-8"?>'
@@ -521,6 +578,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         '<Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>'
         f'<Override PartName="/word/document.xml" ContentType="{ctype}.document.main+xml"/>'
         f'<Override PartName="/word/styles.xml" ContentType="{ctype}.styles+xml"/>'
+        f'<Override PartName="/word/settings.xml" ContentType="{ctype}.settings+xml"/>'
         f'<Override PartName="/word/header1.xml" ContentType="{ctype}.header+xml"/>'
         f'<Override PartName="/word/footer1.xml" ContentType="{ctype}.footer+xml"/>'
         + (f'<Override PartName="/word/footnotes.xml" ContentType="{ctype}.footnotes+xml"/>'
@@ -535,6 +593,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         f'<Relationship Id="rIdStyles" Type="{rel_ns}/styles" Target="styles.xml"/>'
+        f'<Relationship Id="rIdSettings" Type="{rel_ns}/settings" Target="settings.xml"/>'
         f'<Relationship Id="rIdHeader" Type="{rel_ns}/header" Target="header1.xml"/>'
         f'<Relationship Id="rIdFooter" Type="{rel_ns}/footer" Target="footer1.xml"/>'
         + (f'<Relationship Id="rIdFootnotes" Type="{rel_ns}/footnotes" Target="footnotes.xml"/>'
@@ -551,6 +610,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         archive.writestr("_rels/.rels", relationships)
         archive.writestr("word/document.xml", document)
         archive.writestr("word/styles.xml", styles_xml)
+        archive.writestr("word/settings.xml", settings_xml)
         archive.writestr("word/header1.xml", header_xml)
         archive.writestr("word/footer1.xml", footer_xml)
         if footnotes:
