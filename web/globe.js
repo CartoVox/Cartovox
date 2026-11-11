@@ -33,13 +33,18 @@ const POSTCARD_SIZE = 3840;
    sun with a soft terminator and a dark night side, the air scattering blue
    toward the limb, sun glint on open water (water is told from the map's
    own colour: blue well above red), and the night picture's darkness and
-   town lights laid over the side turned from the sun. */
+   town lights laid over the side turned from the sun.
+   A printed map (the cartographic styles, the paper looks) is shown as a
+   printed globe is: its colours on paper with a grain, a graticule in the
+   map's ink every 15 degrees, and a varnish catching the studio light. */
 const SURFACE_VERTEX = `
   varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vWorld;
+  varying vec3 vObject;
   void main() {
     vUv = uv;
+    vObject = position;
     vNormal = normalize(mat3(modelMatrix) * normal);
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorld = world.xyz;
@@ -58,9 +63,49 @@ const SURFACE_FRAGMENT = `
   uniform float hasNight;
   uniform sampler2D snow;
   uniform float hasSnow;
+  uniform float printed;
   varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vWorld;
+  varying vec3 vObject;
+  float hash3(vec3 p) {
+    p = fract(p * 0.3183099 + 0.1);
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+  }
+  float noise3(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x),
+                   mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+               mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x),
+                   mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+  }
+  /* The map printed on a paper globe: grain fixed to the ball (it turns
+     with it), the graticule's lines a constant width on screen and fading
+     out where they would crowd, meridians stopping short of the poles as
+     a globe-maker's do, and a lacquer highlight from the key light. */
+  vec3 printedGlobe(vec3 albedo, vec3 n, vec3 v, vec3 l, float facing, float sun) {
+    vec3 p = normalize(vObject);
+    float fine = noise3(p * 90.0);
+    float sharp = 1.0 - smoothstep(0.35, 0.9, length(fwidth(p * 90.0)));
+    float grain = mix(0.5, fine, sharp) * 0.5 + noise3(p * 26.0) * 0.3 + noise3(p * 6.0) * 0.2;
+    vec3 paper = albedo * vec3(1.0, 0.975, 0.93) * (0.93 + 0.12 * grain);
+    vec2 deg = vec2(vUv.x * 360.0 - 180.0, vUv.y * 180.0 - 90.0);
+    vec2 cell = deg / 15.0;
+    vec2 width = max(fwidth(cell), vec2(1e-4));
+    vec2 near = abs(fract(cell - 0.5) - 0.5) / width;
+    vec2 line = (1.0 - smoothstep(0.35, 1.1, near)) * (1.0 - smoothstep(0.08, 0.2, width));
+    line.x *= 1.0 - smoothstep(76.0, 82.0, abs(deg.y));
+    float ink = max(line.x * (abs(deg.x) < 7.5 ? 0.5 : 0.3), line.y * (abs(deg.y) < 7.5 ? 0.5 : 0.3));
+    paper = mix(paper, vec3(0.24, 0.17, 0.11), ink);
+    vec3 colour = paper * (0.6 + 0.6 * max(sun, 0.0));
+    colour *= mix(0.78, 1.0, smoothstep(0.0, 0.55, facing));
+    float nh = max(dot(n, normalize(l + v)), 0.0);
+    colour += vec3(1.0, 0.97, 0.9) * (pow(nh, 90.0) * 0.3 + pow(nh, 14.0) * 0.05);
+    return colour;
+  }
   void main() {
     vec3 albedo = hasMap > 0.5 ? texture2D(map, vUv).rgb : baseColor;
     // The season's snow lies on the ground, lit as the ground is.
@@ -76,6 +121,7 @@ const SURFACE_FRAGMENT = `
     // The studio light: ambient plus one soft key, as the old lit sphere.
     vec3 studio = albedo * (0.55 + 0.95 * max(sun, 0.0));
     studio = mix(studio, vec3(0.42, 0.62, 0.92), pow(1.0 - facing, 3.0) * 0.22);
+    if (printed > 0.5) studio = printedGlobe(albedo, n, v, l, facing, sun);
     // Sunlight: a terminator softened over a few degrees, and a night side
     // lit only by a trace of airglow.
     float lit = clamp((sun + 0.05) / 1.05, 0.0, 1.0);
@@ -354,6 +400,7 @@ class PlanetGlobe {
         hasNight: { value: 0 },
         snow: { value: null },
         hasSnow: { value: 0 },
+        printed: { value: 0 },
       },
       vertexShader: SURFACE_VERTEX,
       fragmentShader: SURFACE_FRAGMENT,
@@ -385,11 +432,13 @@ class PlanetGlobe {
   /* How the planet is lit, from the Satellite look's settings
      (map-satellite.js): `realistic` lights it by one sun, as an orbital
      photograph; anything else keeps the studio light every analytic map
-     needs. Exported as the globe's state so a journey can read it. */
+     needs, and `printed` shows a printed map as a paper globe, without
+     air. Exported as the globe's state so a journey can read it. */
   setSky(sky = {}) {
     const realistic = Boolean(sky.realistic);
     this.sky = {
       realistic,
+      printed: !realistic && Boolean(sky.printed),
       clouds: realistic && sky.clouds ? String(sky.clouds) : null,
       snow: realistic && sky.snow ? String(sky.snow) : null,
       night: realistic && sky.night?.url ? String(sky.night.url) : null,
@@ -397,6 +446,8 @@ class PlanetGlobe {
     };
     if (!this.material?.uniforms) return;
     this.material.uniforms.realism.value = realistic ? 1 : 0;
+    this.material.uniforms.printed.value = this.sky.printed ? 1 : 0;
+    if (this.atmosphere) this.atmosphere.visible = !this.sky.printed;
     /* With the night side shown, the sun stands where it does at the
        author's hour, over the planet's own ground, and turns with it;
        otherwise it stands with the viewer. */

@@ -398,13 +398,25 @@
       if (wanted !== href) link.setAttribute('href', wanted);
     }
 
+    /* The printed maps: every cartographic style (Tolkien sepia, the
+       political base, black-and-white print...) and the relief in a paper
+       look. On the planet they are a printed globe. */
+    const PAPER_LOOKS = new Set(['parchment', 'paper', 'vintage', 'ink_wash']);
+    function printedMap() {
+      const st = appState();
+      const view = Array.isArray(st.mapCatalog) ? st.mapCatalog.find(row => row.id === st.activeLayer) : null;
+      if (view?.group === 'cartography') return true;
+      return onRelief() && PAPER_LOOKS.has(st.mapPresentation?.map_style);
+    }
+
     /* What the World map's planet should show (globe.js setSky): lit as a
-       photograph whenever the Satellite sheet is the map. */
+       photograph whenever the Satellite sheet is the map, a printed globe
+       when the map is a printed one. */
     function sky() {
       const st = appState();
       const image = node('active-map-img');
       const sheet = Boolean(satelliteLook() && onRelief() && st.activeWorldId && image?.getAttribute('src'));
-      if (!sheet) return { realistic: false };
+      if (!sheet) return { realistic: false, printed: printedMap() };
       // The planet wears the plain (equirectangular) pictures: it is its
       // own projection. The night needs the day's length, so it waits for
       // the season's description, as the map's does.
