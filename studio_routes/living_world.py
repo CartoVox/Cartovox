@@ -63,7 +63,7 @@ def get_campaign_market(_world_id: str, world_dir: str, query: Query,
     JSON or, with ``format=md``, the Markdown price list to print."""
     from world.living_world import market_markdown, market_today
 
-    def read():
+    def read() -> dict[str, object]:
         return market_today(world_dir, _campaign(world_dir, query), query_value(query, "market", "") or None,
                             _day(query), query_value(query, "place", "") or None)
 
