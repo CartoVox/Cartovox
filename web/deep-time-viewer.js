@@ -157,6 +157,8 @@
       } else {
         lines.push(say('Nothing has reshaped this crust since the history began.'));
       }
+      if (probe.landmass) lines.push(say('Part of {name}.', { name: probe.landmass }));
+      else if (probe.ocean) lines.push(say('In the {ocean}.', { ocean: say('{name} Ocean', { name: probe.ocean }) }));
       if (probe.crust === 'continental') {
         lines.push(probe.fragment
           ? say('A piece of fragment {number} of the first supercontinent.', { number: probe.fragment })
@@ -375,6 +377,23 @@
             label.textContent = text;
           }
         }
+        if (byId('history-show-names')?.checked && eraRead) {
+          // Past continents and oceans, named as the history knows them
+          // (world/geologic_history_eras.py era_geography).
+          const place = (row, text, cls) => {
+            const at = project(row.lat, row.lon, size);
+            const label = add('text', { x: at.x.toFixed(1), y: at.y.toFixed(1),
+              'text-anchor': 'middle', 'font-size': cls === 'is-super' ? 26 : 19,
+              class: `history-past-name ${cls}` });
+            label.textContent = text;
+          };
+          for (const ocean of eraRead.oceans || []) {
+            place(ocean, say('{name} Ocean', { name: ocean.name }), 'is-ocean');
+          }
+          for (const land of eraRead.landmasses || []) {
+            place(land, land.name, land.supercontinent ? 'is-super' : 'is-land');
+          }
+        }
         const split = byId('history-compare-split');
         if (split && !split.hidden) {
           // The divider: left of it the era compared with, right this one.
@@ -387,6 +406,9 @@
           add('circle', { cx: at.x, cy: at.y, r: 9, class: 'history-probe-marker' });
         }
       }
+
+      const wantsEra = () => Boolean(byId('history-show-motions')?.checked
+        || byId('history-show-names')?.checked);
 
       async function readEra() {
         const key = `${historyId()}#${index}`;
@@ -513,7 +535,7 @@
         drawKey();
         drawCompare();
         drawOverlay();
-        if (byId('history-show-motions')?.checked) readEra();
+        if (wantsEra()) readEra();
         // A probe answers for the era it was asked in; a new era asks again.
         if (probePoint && !changed) probeAt(probePoint.x, probePoint.y);
       }
@@ -522,11 +544,13 @@
         doc.querySelectorAll?.('[data-history-view]').forEach(button => {
           listen(button, 'click', () => setView(button.dataset.historyView));
         });
-        listen(byId('history-show-motions'), 'change', () => {
-          drawKey();
-          drawOverlay();
-          if (byId('history-show-motions')?.checked) readEra();
-        });
+        for (const id of ['history-show-motions', 'history-show-names']) {
+          listen(byId(id), 'change', () => {
+            drawKey();
+            drawOverlay();
+            if (wantsEra()) readEra();
+          });
+        }
         const compare = () => { drawCompare(); drawOverlay(); };
         listen(byId('history-compare'), 'change', compare);
         listen(byId('history-compare-split'), 'input', compare);

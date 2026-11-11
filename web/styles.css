@@ -1635,6 +1635,19 @@ a { color: inherit; text-decoration: none; }
 .history-plate-label text { fill: #eef3f8; font-family: var(--mono); font-weight: 600; }
 .history-probe-marker { fill: none; stroke: #ffd36b; stroke-width: 3; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .8)); }
 .history-compare-divider { stroke: #ffd36b; stroke-width: 3; }
+.history-past-name {
+  fill: #fdf3dc;
+  font-family: var(--display);
+  font-style: italic;
+  letter-spacing: .06em;
+  paint-order: stroke;
+  stroke: rgba(8, 12, 18, .75);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.history-past-name.is-super { font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+.history-past-name.is-ocean { fill: #cfe8f7; letter-spacing: .22em; }
 .history-frame-tools {
   display: flex;
   flex-wrap: wrap;

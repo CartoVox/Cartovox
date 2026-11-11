@@ -360,6 +360,7 @@
       "history-saved": "PERSISTENT",
       "history-seed": "PERSISTENT",
       "history-show-motions": "MODE:playback",
+      "history-show-names": "MODE:playback",
       "history-show-plates": "MODE:mask",
       "history-stage-target": "MODE:playback",
       "history-star-luminosity": "PERSISTENT",

@@ -15022,3 +15022,7 @@ Carried by plate {plate} at {speed} cm a year.	Getragen von Platte {plate} mit {
 Climate then: {temperature}, {rain} mm of rain a year.	Klima damals: {temperature}, {rain} mm Regen pro Jahr.	Climat d’alors : {temperature}, {rain} mm de pluie par an.	Clima entonces: {temperature}, {rain} mm de lluvia al año.	Clima então: {temperature}, {rain} mm de chuva por ano.	Klimat wtedy: {temperature}, {rain} mm opadów rocznie.
 That ground could not be read from the saved era.	Dieser Boden ließ sich aus dem gespeicherten Zeitalter nicht lesen.	Ce terrain n’a pas pu être lu dans l’ère enregistrée.	No se pudo leer ese terreno de la era guardada.	Não foi possível ler esse terreno da era guardada.	Nie udało się odczytać tego terenu z zapisanej ery.
 Left of the divider: {age} Myr	Links der Trennlinie: {age} Mio. J.	À gauche de la séparation : {age} Ma	A la izquierda del divisor: {age} Ma	À esquerda do divisor: {age} Ma	Na lewo od podziału: {age} mln lat
+Past names	Frühere Namen	Noms anciens	Nombres antiguos	Nomes antigos	Dawne nazwy
+{name} Ocean	{name}-Ozean	Océan {name}	Océano {name}	Oceano {name}	Ocean {name}
+Part of {name}.	Teil von {name}.	Fait partie de {name}.	Parte de {name}.	Parte de {name}.	Część lądu {name}.
+In the {ocean}.	Im {ocean}.	Dans l’{ocean}.	En el {ocean}.	No {ocean}.	Na obszarze: {ocean}.

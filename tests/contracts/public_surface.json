@@ -1334,6 +1334,7 @@
     "id:history-saved": "select",
     "id:history-seed": "input",
     "id:history-show-motions": "input",
+    "id:history-show-names": "input",
     "id:history-show-plates": "button",
     "id:history-stage-target": "select",
     "id:history-star-luminosity": "input",

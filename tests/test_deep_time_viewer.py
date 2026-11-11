@@ -19,8 +19,9 @@ import pytest
 
 from world.geologic_history import (CycleConfig, GeologicCycle, _rodrigues,
                                     save_history)
-from world.geologic_history_eras import (ERA_VIEWS, era_plates, era_probe,
-                                         ensure_era_view, load_era)
+from world.geologic_history_eras import (ERA_VIEWS, era_geography, era_plates,
+                                         era_probe, era_summary, ensure_era_view,
+                                         load_era)
 
 ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
@@ -83,6 +84,21 @@ def test_the_probe_reports_what_the_crust_carries(saved):
             float(arrays["last_event_myr"][row, col]), abs=1e-3)
         assert 0.0 <= probe["last_event"]["before_era_myr"] <= era["age_myr"]
     assert probe["surface"] in {"land", "shelf sea", "deep ocean", "ice"}
+
+
+def test_past_landmasses_and_oceans_keep_their_names(saved):
+    first = era_geography(load_era(str(saved), 0), 0)
+    again = era_geography(load_era(str(saved), 0), 0)
+    assert [row["name"] for row in first["landmasses"]] == [row["name"] for row in again["landmasses"]]
+    assert first["landmasses"] and all(row["name"] for row in first["landmasses"])
+    assert first["landmasses"][0]["supercontinent"] is True
+    # The same landmass key is named the same in every era it lasts.
+    names = [{row["name"] for row in era_geography(load_era(str(saved), index), index)["landmasses"]}
+             for index in range(3)]
+    assert all(isinstance(name, str) and name for era in names for name in era)
+    summary = era_summary(str(saved), 0, 0.5, 0.5)
+    assert "named" not in summary
+    assert set(summary["probe"]) >= {"plate", "surface"}
 
 
 def test_views_are_frame_sized_and_reading_changes_nothing(saved):

@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import os
 from typing import Dict, List, Optional
+import zlib
 
 import numpy as np
 from PIL import Image, ImageDraw
 from PIL.PngImagePlugin import PngInfo
 
+from .analysis import label_components
 from .geologic_history import (
     CONTINENTAL, EVENT_NAMES, EVENT_STABLE, HISTORY_FRAME_BANNER_HEIGHT,
     HISTORY_FRAME_RENDER_SCALE, _history_frame_font, history_from_json)
@@ -233,6 +235,134 @@ def era_probe(era: Dict[str, object], x_fraction: float,
     }
 
 
+def _supercontinent_number(manifest: Dict[str, object], index: int) -> int:
+    """How many supercontinents the history has held up to this era: each
+    run of eras with at least 75% of the land in one mass is one."""
+    count, inside = 0, False
+    for row in (manifest.get("snapshots") or [])[:index + 1]:
+        metrics = row.get("metrics") or {}
+        share = metrics.get("largest_land_component_share",
+                            metrics.get("largest_continental_component_share"))
+        assembled = isinstance(share, (int, float)) and float(share) >= 0.75
+        if assembled and not inside:
+            count += 1
+        inside = assembled
+    return count
+
+
+def _key_words(key) -> List[int]:
+    """A region key as seed words: numbers as they are, words by checksum."""
+    words: List[int] = []
+    for part in key:
+        if isinstance(part, tuple):
+            words.extend(_key_words(part))
+        elif isinstance(part, str):
+            words.append(zlib.crc32(part.encode("utf-8")))
+        else:
+            words.append(abs(int(part)))
+    return words
+
+
+def _past_name(seed: int, key, kind: str) -> str:
+    """A name for a past landmass or ocean, the same for the same key in
+    every era of the history: its draws are seeded by the history's seed and
+    the key, in one old tongue the seed chooses (world/names.py)."""
+    from .names import Language, family_order
+
+    order = family_order()
+    language = Language(order[abs(int(seed)) % len(order)], [abs(int(seed)), 4242])
+    words = [abs(int(seed)), 1 if kind == "sea" else 0, *_key_words(key)]
+    return language.stem(np.random.default_rng(words), kind)[0]
+
+
+def _anchor(grid: Grid, cells: np.ndarray) -> Dict[str, float]:
+    """The cell of a region nearest its centre, as latitude and longitude."""
+    xyz = grid.xyz[cells[:, 0], cells[:, 1]]
+    weight = grid.cell_area_km2[cells[:, 0], cells[:, 1]]
+    centre = (xyz * weight[:, None]).sum(axis=0)
+    row, col = cells[int(np.argmax(xyz @ centre))]
+    return {"lat": round(float(grid.lat_deg[row]), 3), "lon": round(float(grid.lon_deg[col]), 3)}
+
+
+def era_geography(era: Dict[str, object], index: int) -> Dict[str, object]:
+    """The era's landmasses and oceans, each with a name that follows it.
+
+    A landmass is known by the fragment of the first supercontinent that
+    holds most of its crust, so the continent that drifts off with fragment
+    3 is called the same in every era it lasts; the supercontinent itself is
+    known by its number in the history (the first, the reassembled one...).
+    An ocean is known by the two largest landmasses that border it, so the
+    ocean that opens between two continents keeps its name while it divides
+    them. Regions too small to name at the run's grid stay unnamed.
+    """
+    arrays, grid = era["arrays"], era["grid"]
+    manifest = era["manifest"]
+    seed = int((manifest.get("config") or {}).get("seed") or 0)
+    land = _land(era)
+    terrane = arrays["terrane_id"]
+    continental = arrays["crust_kind"] == CONTINENTAL
+    area = grid.cell_area_km2
+    total = float(area.sum())
+    land_area = float(area[land].sum())
+    labels, bodies = label_components(grid, land, min_area_km2=max(total * 0.004, land_area * 0.02))
+    keys: Dict[int, tuple] = {}
+    names: Dict[int, str] = {}
+    landmasses = []
+    for body in bodies:
+        cells = body["cells"]
+        share = body["area_km2"] / max(land_area, 1e-9)
+        if share >= 0.75:
+            key = ("super", _supercontinent_number(manifest, index))
+        else:
+            fragments = terrane[cells[:, 0], cells[:, 1]]
+            fragments = fragments[continental[cells[:, 0], cells[:, 1]] & (fragments >= 0)]
+            if fragments.size:
+                key = ("land", int(np.bincount(fragments).argmax()))
+            else:
+                # Land the history raised itself, an arc or a plateau: known
+                # by where it stands, to the nearest ten degrees.
+                at = _anchor(grid, cells)
+                key = ("isle", int(round(at["lat"] / 10)) + 9, int(round(at["lon"] / 10)) + 18)
+        if key in keys.values():
+            continue
+        keys[body["id"]] = key
+        names[body["id"]] = _past_name(seed, key, "continent")
+        landmasses.append({"name": names[body["id"]],
+                           "supercontinent": key[0] == "super",
+                           "share_of_land": round(share, 4),
+                           **_anchor(grid, cells)})
+    oceans = []
+    water = ~land & ~continental
+    basin_labels, basins = label_components(grid, water, min_area_km2=total * 0.03)
+    basin_names: Dict[int, str] = {}
+    for basin in basins:
+        cells = basin["cells"]
+        # Which named landmasses the basin touches, and along how much coast.
+        touching: Dict[tuple, int] = {}
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            rows = np.clip(cells[:, 0] + dy, 0, grid.h - 1)
+            cols = (cells[:, 1] + dx) % grid.w
+            for label in labels[rows, cols]:
+                if int(label) in keys:
+                    touching[keys[int(label)]] = touching.get(keys[int(label)], 0) + 1
+        sides = tuple(sorted(sorted(touching, key=touching.get, reverse=True)[:2]))
+        key = ("ocean", *sides) if sides else ("ocean", int(basin["id"]))
+        basin_names[basin["id"]] = _past_name(seed, key, "sea")
+        oceans.append({"name": basin_names[basin["id"]],
+                       "share_of_planet": round(basin["area_km2"] / total, 4),
+                       **_anchor(grid, cells)})
+    def named(row: int, col: int) -> Dict[str, str]:
+        """The landmass or ocean a cell lies in, by name, for the probe."""
+        found = {}
+        if int(labels[row, col]) in names:
+            found["landmass"] = names[int(labels[row, col])]
+        if int(basin_labels[row, col]) in basin_names:
+            found["ocean"] = basin_names[int(basin_labels[row, col])]
+        return found
+
+    return {"landmasses": landmasses, "oceans": oceans, "named": named}
+
+
 def _ramp(values: np.ndarray, stops) -> np.ndarray:
     """Piecewise-linear colours through ``stops`` of (value, (r, g, b))."""
     keys = np.array([value for value, _ in stops], dtype=np.float32)
@@ -316,7 +446,13 @@ def era_summary(history_dir: str, index: int, x_fraction: Optional[float] = None
                 y_fraction: Optional[float] = None) -> Dict[str, object]:
     """The viewer's one read of an era: its plates, and a probe if asked."""
     era = load_era(history_dir, int(index))
-    result = {"index": int(index), "age_myr": era["age_myr"], **era_plates(era)}
+    geography = era_geography(era, int(index))
+    named = geography.pop("named")
+    result = {"index": int(index), "age_myr": era["age_myr"], **era_plates(era), **geography}
     if x_fraction is not None and y_fraction is not None:
-        result["probe"] = era_probe(era, x_fraction, y_fraction)
+        probe = era_probe(era, x_fraction, y_fraction)
+        grid = era["grid"]
+        row = int(np.clip(float(y_fraction), 0.0, 0.999999) * grid.h)
+        col = int(np.clip(float(x_fraction), 0.0, 0.999999) * grid.w) % grid.w
+        result["probe"] = {**probe, **named(row, col)}
     return result
