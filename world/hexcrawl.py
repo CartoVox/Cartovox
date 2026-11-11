@@ -12,6 +12,12 @@ region's middle latitude, so they are the stated size along that parallel and
 on every north-south line; away from it a hex is a few per cent narrower or
 wider on the ground. The export says so. Nothing is simulated or changed.
 
+A sheet can also be laid as flat-top hexes or as squares (``grid``), and
+numbered column then row ("0712") or by column letter ("G12"). A nested
+sheet reads every hex again at a finer size and keys each fine hex to the
+hex it lies in, so a 24-mile hex opens as its 6-mile hexes. The illustrated
+hex map and the VTT bundles stay pointy-top.
+
 A child map refined on its own ground (world/regional_refinement.py) is read
 from its refinement instead of the world's cells: its biomes, land, heights,
 lakes, rivers and realms, and its towns where the refinement put them, as
@@ -37,6 +43,13 @@ import numpy as np
 MAX_HEXES = 100_000
 SIZE_KM = (1.0, 2000.0)
 SQRT3 = math.sqrt(3.0)
+#: Pointy-top hexes in odd rows shifted right (odd-r), flat-top hexes in odd
+#: columns shifted down (odd-q), or squares.
+GRIDS = ("pointy", "flat", "square")
+NUMBERINGS = ("ccrr", "letters")
+#: A nested sheet's fine hexes across one hex, and the most parent sheets drawn.
+NESTINGS = (0, 3, 4, 6)
+MAX_NESTED_SHEETS = 300
 
 
 def _bounds(bounds: Any) -> Tuple[float, float, float, float]:
@@ -51,23 +64,80 @@ def _bounds(bounds: Any) -> Tuple[float, float, float, float]:
     return north, south, west, east
 
 
-def plan(radius_km: float, size_km: float, bounds: Any = None) -> Dict[str, Any]:
-    """How many hexes a region makes at a size, before anything is read."""
+def plan(radius_km: float, size_km: float, bounds: Any = None, grid: str = "pointy") -> Dict[str, Any]:
+    """How many hexes a region makes at a size, before anything is read.
+
+    Pointy-top rows alternate ``columns`` and ``odd_columns`` hexes; flat-top
+    columns alternate ``rows`` and ``odd_rows``; squares are a plain grid.
+    """
     if not SIZE_KM[0] <= float(size_km) <= SIZE_KM[1]:
         raise ValueError(f"A hex must be {SIZE_KM[0]:g} to {SIZE_KM[1]:,.0f} km across")
+    if grid not in GRIDS:
+        raise ValueError("Lay the sheet as pointy-top hexes, flat-top hexes or squares")
     north, south, west, east = _bounds(bounds)
     km_per_degree = 2 * math.pi * float(radius_km) / 360.0
     middle = math.radians((north + south) / 2.0)
     width_km = (east - west) * km_per_degree * max(math.cos(middle), 0.05)
     height_km = (north - south) * km_per_degree
-    columns = int(math.floor(width_km / size_km + 1e-10)) + 1
-    rows = int(math.floor(height_km / (size_km * SQRT3 / 2.0) + 1e-10)) + 1
-    odd_columns = max(0, int(math.floor(width_km / size_km - .5 + 1e-10)) + 1)
+    # A flat-top sheet is a pointy-top one with its axes swapped.
+    across, down = (height_km, width_km) if grid == "flat" else (width_km, height_km)
+    columns = int(math.floor(across / size_km + 1e-10)) + 1
+    step = size_km if grid == "square" else size_km * SQRT3 / 2.0
+    rows = int(math.floor(down / step + 1e-10)) + 1
+    odd_columns = columns if grid == "square" else max(0, int(math.floor(across / size_km - .5 + 1e-10)) + 1)
     count = ((rows + 1) // 2) * columns + (rows // 2) * odd_columns
-    return {"size_km": float(size_km), "columns": columns, "odd_columns": odd_columns, "rows": rows, "hexes": count,
+    if grid == "flat":
+        columns, rows = rows, columns
+        shape = {"columns": columns, "rows": rows, "odd_rows": odd_columns, "odd_columns": columns}
+    else:
+        shape = {"columns": columns, "odd_columns": odd_columns, "rows": rows}
+    return {"size_km": float(size_km), "grid": grid, **shape, "hexes": count,
             "within_limit": count <= MAX_HEXES,
             "region": {"north": north, "south": south, "west": west, "east": east},
             "middle_latitude": math.degrees(middle)}
+
+
+def _cell_of(x_km, y_km, size_km, grid="pointy"):
+    """The column and row of the hex (or square) holding each point."""
+    if grid == "square":
+        return np.floor(np.asarray(x_km) / size_km + .5).astype(int), np.floor(np.asarray(y_km) / size_km + .5).astype(int)
+    if grid == "flat":
+        row, column = _hex_of(y_km, x_km, size_km)
+        return column, row
+    return _hex_of(x_km, y_km, size_km)
+
+
+def _middle(column, row, size_km, grid="pointy"):
+    """The centre of a hex (or square), in km from the sheet's corner."""
+    if grid == "square":
+        return size_km * column, size_km * row
+    if grid == "flat":
+        y, x = _centre(row, column, size_km)
+        return x, y
+    return _centre(column, row, size_km)
+
+
+def _cells(shape: Mapping[str, Any]):
+    """Every (column, row) the plan lays, row by row."""
+    for row in range(shape["rows"]):
+        if shape["grid"] == "flat":
+            for column in range(shape["columns"]):
+                if not (column & 1 and row >= shape["odd_rows"]):
+                    yield column, row
+        else:
+            for column in range(shape["odd_columns"] if row & 1 else shape["columns"]):
+                yield column, row
+
+
+def label(column: int, row: int, digits: int, numbering: str = "ccrr") -> str:
+    """A hex's number: column then row ("0712"), or column letter and row ("G12")."""
+    if numbering == "letters":
+        letters, n = "", column + 1
+        while n:
+            n, rest = divmod(n - 1, 26)
+            letters = chr(65 + rest) + letters
+        return f"{letters}{row + 1:0{digits}d}"
+    return f"{column + 1:0{digits}d}{row + 1:0{digits}d}"
 
 
 def _hex_of(x_km, y_km, size_km):
@@ -118,7 +188,8 @@ def fine_cells(window: Mapping[str, Any], shape: Tuple[int, int], lats, lons) ->
 
 
 def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Optional[Mapping[str, Any]] = None,
-          sites: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+          sites: Optional[Mapping[str, Any]] = None, grid: str = "pointy",
+          numbering: str = "ccrr") -> Dict[str, Any]:
     """Every hex of the region, read from the saved world.
 
     ``refined`` is a child map's refinement (its arrays, with their window):
@@ -133,7 +204,9 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     radius = float(config.get("radius_km") or (summary.get("planet") or {}).get("radius_km") or 6371.0)
-    shape = plan(radius, size_km, bounds)
+    if numbering not in NUMBERINGS:
+        raise ValueError("Number hexes column then row, or by column letter and row")
+    shape = plan(radius, size_km, bounds, grid)
     if not shape["within_limit"]:
         raise ValueError(f"That is {shape['hexes']:,} hexes; choose a larger hex or a smaller region "
                          f"(at most {MAX_HEXES:,}).")
@@ -164,7 +237,7 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
     grid_r, grid_c = np.meshgrid(rows_in, cols_in, indexing="ij")
     x_km = offsets[grid_c] * km_per_degree * squeeze
     y_km = (north - lats[grid_r]) * km_per_degree
-    hex_c, hex_r = _hex_of(x_km, y_km, size_km)
+    hex_c, hex_r = _cell_of(x_km, y_km, size_km, grid)
 
     names = summary.get("names") or {}
     realm_names = names.get("realms") or {}
@@ -176,7 +249,7 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
         offset = (lon - west) % 360
         if not (south <= lat <= north and offset <= east - west):
             continue
-        c, r = _hex_of(np.array(offset * km_per_degree * squeeze), np.array((north - lat) * km_per_degree), size_km)
+        c, r = _cell_of(np.array(offset * km_per_degree * squeeze), np.array((north - lat) * km_per_degree), size_km, grid)
         places.setdefault((int(c), int(r)), []).append(entry["name"])
 
     flat_key = hex_r.ravel() * 1_000_000 + hex_c.ravel()
@@ -214,28 +287,28 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
     # share a number however large the sheet.
     digits = max(2, len(str(max(shape["columns"], shape["rows"]))))
     hexes = []
-    for row in range(shape["rows"]):
-        for column in range(shape['odd_columns'] if row & 1 else shape['columns']):
-            cx, cy = _centre(column, row, size_km)
-            lat = north - cy / km_per_degree
-            lon = west + cx / (km_per_degree * squeeze)
-            # The plan already clips centres. Avoid losing a boundary hex to
-            # floating-point roundoff after converting kilometres back to degrees.
-            lat = min(north, max(south, lat))
-            lon = min(east, max(west, lon))
-            members = groups.get(row * 1_000_000 + column)
-            if members is None and refined is not None:
-                # A hex smaller than a cell reads the cell under its middle.
-                rr, cc = fine_cells(refined["window"], (height, width), [lat], [lon])
-            elif members is None:
-                rr = np.array([min(height - 1, max(0, int((90.0 - lat) / 180.0 * height)))])
-                cc = np.array([int((lon + 180.0) % 360 / 360.0 * width) % width])
-            else:
-                rr, cc = cells_r[members], cells_c[members]
-            hexes.append({"hex": f"{column + 1:0{digits}d}{row + 1:0{digits}d}", "column": column + 1, "row": row + 1,
-                          "latitude": round(lat, 4), "longitude": round((lon + 180) % 360 - 180, 4),
-                          **sample(rr, cc), "settlements": places.get((column, row), [])})
-    return {"size_km": float(size_km), "radius_km": radius, "region": shape["region"],
+    for column, row in _cells(shape):
+        cx, cy = _middle(column, row, size_km, grid)
+        lat = north - cy / km_per_degree
+        lon = west + cx / (km_per_degree * squeeze)
+        # The plan already clips centres. Avoid losing a boundary hex to
+        # floating-point roundoff after converting kilometres back to degrees.
+        lat = min(north, max(south, lat))
+        lon = min(east, max(west, lon))
+        members = groups.get(row * 1_000_000 + column)
+        if members is None and refined is not None:
+            # A hex smaller than a cell reads the cell under its middle.
+            rr, cc = fine_cells(refined["window"], (height, width), [lat], [lon])
+        elif members is None:
+            rr = np.array([min(height - 1, max(0, int((90.0 - lat) / 180.0 * height)))])
+            cc = np.array([int((lon + 180.0) % 360 / 360.0 * width) % width])
+        else:
+            rr, cc = cells_r[members], cells_c[members]
+        hexes.append({"hex": label(column, row, digits, numbering), "column": column + 1, "row": row + 1,
+                      "latitude": round(lat, 4), "longitude": round((lon + 180) % 360 - 180, 4),
+                      **sample(rr, cc), "settlements": places.get((column, row), [])})
+    return {"size_km": float(size_km), "radius_km": radius, "region": shape["region"], "grid": grid,
+            "numbering": numbering,
             "middle_latitude": shape["middle_latitude"], "columns": shape["columns"], "rows": shape["rows"],
             "hexes": hexes, "world": str(summary.get("world_name") or names.get("world") or "")}
 
@@ -263,17 +336,35 @@ def _colour(terrain: str, land_share: float) -> str:
     return "#c9c1a6"
 
 
+def _outline(column: int, row: int, grid: str, radius: float) -> Tuple[float, float, str]:
+    """A drawn cell's middle and its corners, in sheet pixels."""
+    width_unit = SQRT3 * radius
+    if grid == "square":
+        side = width_unit
+        cx, cy = side * column + side, side * row + side
+        corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+        return cx, cy, " ".join(f"{cx + a * side / 2:.1f},{cy + b * side / 2:.1f}" for a, b in corners)
+    if grid == "flat":
+        cx = radius * 1.5 * column + radius * 1.2
+        cy = width_unit * (row + 0.5 * (column & 1)) + width_unit
+        angle = 0
+    else:
+        cx = width_unit * (column + 0.5 * (row & 1)) + width_unit
+        cy = radius * 1.5 * row + radius * 1.2
+        angle = -30
+    return cx, cy, " ".join(f"{cx + radius * math.cos(math.radians(60 * k + angle)):.1f},"
+                            f"{cy + radius * math.sin(math.radians(60 * k + angle)):.1f}" for k in range(6))
+
+
 def svg(sheet: Dict[str, Any]) -> str:
     """The hex sheet: coloured by terrain, numbered, with settlements marked."""
     radius = 30.0
     width_unit = SQRT3 * radius
+    grid = sheet.get("grid", "pointy")
     parts = []
     for cell in sheet["hexes"]:
         column, row = cell["column"] - 1, cell["row"] - 1
-        cx = width_unit * (column + 0.5 * (row & 1)) + width_unit
-        cy = radius * 1.5 * row + radius * 1.2
-        points = " ".join(f"{cx + radius * math.cos(math.radians(60 * k - 30)):.1f},"
-                          f"{cy + radius * math.sin(math.radians(60 * k - 30)):.1f}" for k in range(6))
+        cx, cy, points = _outline(column, row, grid, radius)
         parts.append(f'<polygon points="{points}" fill="{_colour(cell["terrain"], cell["land_share"])}" '
                      f'stroke="#3d372c" stroke-width="0.8"><title>{_escape(cell["hex"])} · {_escape(cell["terrain"])}'
                      f'{" · " + _escape(", ".join(cell["settlements"])) if cell["settlements"] else ""}</title></polygon>')
@@ -284,8 +375,12 @@ def svg(sheet: Dict[str, Any]) -> str:
                          f'stroke-width="1.6" fill="none"/>')
         if cell["settlements"]:
             parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="3.2" fill="#7a2620" stroke="#fff" stroke-width="1"/>')
-    total_w = width_unit * (sheet["columns"] + 1.5)
-    total_h = radius * 1.5 * sheet["rows"] + radius * 2
+    if grid == "square":
+        total_w, total_h = width_unit * (sheet["columns"] + 1), width_unit * (sheet["rows"] + 1)
+    elif grid == "flat":
+        total_w, total_h = radius * 1.5 * sheet["columns"] + radius * 2, width_unit * (sheet["rows"] + 1.5)
+    else:
+        total_w, total_h = width_unit * (sheet["columns"] + 1.5), radius * 1.5 * sheet["rows"] + radius * 2
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total_w:.0f} {total_h:.0f}" '
             f'width="{total_w:.0f}" height="{total_h:.0f}" font-family="sans-serif">'
             f'<rect width="100%" height="100%" fill="#f4efe3"/>' + "".join(parts) + "</svg>")
@@ -317,14 +412,85 @@ def child_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str = "
     return sheet
 
 
+def _direct_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str, grid: str,
+                  numbering: str) -> Dict[str, Any]:
+    """A sheet laid straight from the cells (a flat-top or square sheet, a
+    fine nested one): a child map's refinement when it has one, else the
+    world. Rivers are flagged wherever a river cell lies in a hex."""
+    refined = sites = None
+    title = None
+    if project_id:
+        from .hex_map import child_map
+        project, _projects, refined = child_map(world_dir, project_id)
+        title = str(project.get("title") or "")
+        sites = ((project.get("refinement") or {}).get("settlements") or {}) if refined is not None else None
+    sheet = build(world_dir, size_km, bounds, refined=refined, sites=sites, grid=grid, numbering=numbering)
+    sheet["hexes"] = [{key: cell[key] for key in COLUMNS} for cell in sheet["hexes"]]
+    sheet["rivers_from"] = "cells"
+    if project_id:
+        sheet.update(child_map=title, read_from="refined child map" if refined is not None else "world")
+    return sheet
+
+
+def renumber(sheet: Dict[str, Any], numbering: str) -> Dict[str, Any]:
+    """The same sheet numbered another way."""
+    if numbering == sheet.get("numbering", "ccrr"):
+        return sheet
+    digits = max(2, len(str(max(sheet["columns"], sheet["rows"]))))
+    hexes = [{**cell, "hex": label(cell["column"] - 1, cell["row"] - 1, digits, numbering)} for cell in sheet["hexes"]]
+    return {**sheet, "hexes": hexes, "numbering": numbering}
+
+
+def nested(world_dir: str, sheet: Mapping[str, Any], across: int, bounds: Any = None,
+           project_id: str = "") -> Dict[str, Any]:
+    """Every hex of the sheet read again at ``1/across`` of its size, each
+    fine hex keyed to the hex its middle lies in (``parent``)."""
+    if across not in NESTINGS or not across:
+        raise ValueError("Nest 3, 4 or 6 fine hexes across each hex")
+    grid, size = sheet.get("grid", "pointy"), float(sheet["size_km"])
+    fine = _direct_sheet(world_dir, size / across, bounds, project_id, grid, sheet.get("numbering", "ccrr"))
+    radius = float(sheet["radius_km"])
+    km_per_degree = 2 * math.pi * radius / 360.0
+    squeeze = max(math.cos(math.radians(sheet["middle_latitude"])), 0.05)
+    region = sheet["region"]
+    parents = {(cell["column"] - 1, cell["row"] - 1): cell["hex"] for cell in sheet["hexes"]}
+    for cell in fine["hexes"]:
+        x = ((cell["longitude"] - region["west"]) % 360) * km_per_degree * squeeze
+        y = (region["north"] - cell["latitude"]) * km_per_degree
+        column, row = _cell_of(np.array(x), np.array(y), size, grid)
+        cell["parent"] = parents.get((int(column), int(row)), "")
+    return fine
+
+
+def _part(fine: Mapping[str, Any], parent: str) -> Dict[str, Any]:
+    """One parent hex's fine hexes as a sheet of their own, keeping each
+    row's and column's parity so the offset rows still fit together."""
+    cells = [cell for cell in fine["hexes"] if cell.get("parent") == parent]
+    column0 = min(cell["column"] - 1 for cell in cells)
+    row0 = min(cell["row"] - 1 for cell in cells)
+    column0, row0 = column0 - column0 % 2, row0 - row0 % 2
+    moved = [{**cell, "column": cell["column"] - column0, "row": cell["row"] - row0} for cell in cells]
+    return {**fine, "hexes": moved, "columns": max(cell["column"] for cell in moved),
+            "rows": max(cell["row"] for cell in moved)}
+
+
 def archive(world_dir: str, size_km: float, bounds: Any = None,
-            project_id: str = "") -> Tuple[bytes, Dict[str, Any]]:
+            project_id: str = "", *, grid: str = "pointy", numbering: str = "ccrr",
+            nest: int = 0) -> Tuple[bytes, Dict[str, Any]]:
     """A zip of hexes.csv, hexes.json, hexmap.svg and a note on how it was read.
 
     With ``project_id`` the region is read as that child map
-    (``child_sheet``), so the sheet agrees with its illustrated hex map.
+    (``child_sheet``), so the sheet agrees with its illustrated hex map. A
+    flat-top or square sheet is laid straight from the cells. ``nest`` adds
+    nested.csv and a sheet per hex of its fine hexes (``nested``).
     """
-    sheet = child_sheet(world_dir, size_km, bounds, project_id)
+    if grid not in GRIDS or numbering not in NUMBERINGS or nest not in NESTINGS:
+        raise ValueError("Choose a grid, a numbering and a nesting the sheet offers")
+    if grid == "pointy":
+        sheet = renumber(child_sheet(world_dir, size_km, bounds, project_id), numbering)
+    else:
+        sheet = _direct_sheet(world_dir, size_km, bounds, project_id, grid, numbering)
+    fine = nested(world_dir, sheet, nest, bounds, project_id) if nest else None
     table = io.StringIO()
     writer = csv.writer(table, lineterminator="\r\n")
     header = list(COLUMNS)
@@ -332,8 +498,12 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
     for cell in sheet["hexes"]:
         writer.writerow([cell[key] if key != "settlements" else "; ".join(cell[key]) for key in header])
     region = sheet["region"]
-    note = (f"Hexcrawl of {sheet['world'] or 'this world'}: {len(sheet['hexes']):,} hexes, {sheet['size_km']:g} km "
-            f"across (flat side to flat side), pointy-top, numbered column then row from the north-west.\n"
+    shape = {"pointy": "pointy-top hexes", "flat": "flat-top hexes", "square": "squares"}[grid]
+    across = "across (side to side)" if grid == "square" else "across (flat side to flat side)"
+    numbered = ("numbered by column letter and row" if numbering == "letters"
+                else "numbered column then row")
+    note = (f"Hexcrawl of {sheet['world'] or 'this world'}: {len(sheet['hexes']):,} {shape}, {sheet['size_km']:g} km "
+            f"{across}, {numbered} from the north-west.\n"
             f"Region: {region['north']:.2f}° to {region['south']:.2f}° latitude, {region['west']:.2f}° to "
             f"{region['east']:.2f}° longitude.\n"
             f"Hexes are laid on the map's sheet at {sheet['middle_latitude']:.1f}° latitude, where they are the stated "
@@ -352,10 +522,36 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
                  "settlements are read from the saved world. River flags mark the selected world river graph "
                  "paths drawn by the illustrated hex map, rather than every raw river cell. Without usable "
                  "graph paths, no rivers are drawn or flagged. Nothing was simulated.\n")
+    if sheet.get("rivers_from") == "cells":
+        note += ("This sheet is laid straight from the cells, so a hex is flagged for a river wherever a river "
+                 "cell lies in it. The illustrated hex map and the VTT bundles are drawn as pointy-top hexes.\n")
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr("hexes.csv", table.getvalue())
         bundle.writestr("hexes.json", json.dumps(sheet, ensure_ascii=False, indent=1))
         bundle.writestr("hexmap.svg", svg(sheet))
+        if fine is not None:
+            rows = io.StringIO()
+            writer = csv.writer(rows, lineterminator="\r\n")
+            writer.writerow(["parent", *header])
+            for cell in fine["hexes"]:
+                writer.writerow([cell["parent"], *[cell[key] if key != "settlements" else "; ".join(cell[key])
+                                                   for key in header]])
+            bundle.writestr("nested.csv", rows.getvalue())
+            # Land hexes first, then the rest, up to the cap.
+            order = sorted(sheet["hexes"], key=lambda cell: cell["land_share"] < 0.05)
+            held = {row["parent"] for row in fine["hexes"]}
+            drawn = 0
+            for cell in order:
+                if drawn >= MAX_NESTED_SHEETS:
+                    break
+                if cell["hex"] in held:
+                    bundle.writestr(f"nested/{cell['hex']}.svg", svg(_part(fine, cell["hex"])))
+                    drawn += 1
+            note += (f"Nested: each hex is read again as {nest} hexes across ({fine['size_km']:g} km), "
+                     f"{len(fine['hexes']):,} in all. nested.csv lists every one with the hex it lies in (parent); "
+                     f"nested/<hex>.svg draws {drawn:,} of the hexes' fine sheets, land first.\n")
+    sheet["nested"] = len(fine["hexes"]) if fine is not None else 0
+    with zipfile.ZipFile(stream, "a", zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr("README.txt", note)
     return stream.getvalue(), sheet

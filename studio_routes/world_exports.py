@@ -773,7 +773,10 @@ def get_hexcrawl(world_id: str, world_dir: str, query: Query,
         if _query_value(query, "format", "sheet") == "png":
             return _hex_map(world_id, world_dir, query, size, bounds)
         # A child map's sheet is read as its hex map is: from its refinement.
-        data, _sheet = archive(world_dir, size, bounds, project_id=_query_value(query, "project", ""))
+        data, _sheet = archive(world_dir, size, bounds, project_id=_query_value(query, "project", ""),
+                               grid=_query_value(query, "grid", "pointy"),
+                               numbering=_query_value(query, "numbering", "ccrr"),
+                               nest=int(_query_value(query, "nest", "0") or 0))
         directory = os.path.join(world_dir, "exports")
         os.makedirs(directory, exist_ok=True)
         target = os.path.join(directory, f"hexcrawl-{size:g}km.zip")

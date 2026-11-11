@@ -99,10 +99,43 @@ def test_the_setup_counts_hexes_as_the_server_does():
     module = (Path(__file__).resolve().parents[1] / "web" / "map-exports.js").as_posix()
     cases = [(6371, 100, None), (6100, 250, {"north": 40, "south": -10, "west": 40, "east": 120}),
              (3000, 30, {"north": 70, "south": 60, "west": -10, "east": 30})]
-    for radius, size, bounds in cases:
+    for (radius, size, bounds), grid in [(case, grid) for case in cases for grid in hexcrawl.GRIDS]:
         script = (f"const m=require({json.dumps(module)});"
-                  f"process.stdout.write(JSON.stringify(m.hexPlan({radius},{size},{json.dumps(bounds)})))")
+                  f"process.stdout.write(JSON.stringify(m.hexPlan({radius},{size},{json.dumps(bounds)},{json.dumps(grid)})))")
         browser = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
-        server = hexcrawl.plan(radius, size, bounds)
-        assert (browser["columns"], browser["rows"], browser["within_limit"]) == \
-            (server["columns"], server["rows"], server["within_limit"])
+        server = hexcrawl.plan(radius, size, bounds, grid)
+        assert (browser["columns"], browser["rows"], browser["hexes"], browser["within_limit"]) == \
+            (server["columns"], server["rows"], server["hexes"], server["within_limit"])
+
+
+@pytest.mark.parametrize("grid", ["pointy", "flat", "square"])
+def test_every_grid_lays_the_hexes_its_plan_counts_and_finds_them_again(world, grid):
+    bounds = {"north": 40, "south": -20, "west": -20, "east": 80}
+    plan = hexcrawl.plan(6371.0, 600, bounds, grid)
+    sheet = hexcrawl.build(str(world), 600, bounds, grid=grid)
+    assert len(sheet["hexes"]) == plan["hexes"] and sheet["grid"] == grid
+    assert len({cell["hex"] for cell in sheet["hexes"]}) == plan["hexes"]
+    # Each hex's middle falls back in the hex it was laid as.
+    for column, row in [(0, 0), (1, 1), (2, 3), (3, 2)]:
+        x, y = hexcrawl._middle(column, row, 600, grid)
+        assert tuple(int(n) for n in hexcrawl._cell_of(np.array(x), np.array(y), 600, grid)) == (column, row)
+    assert any(cell["settlements"] == ["Hightown"] for cell in sheet["hexes"])
+    assert hexcrawl.svg(sheet).count("<polygon") == plan["hexes"]
+
+
+def test_letters_number_columns_and_a_nested_sheet_keys_fine_hexes_to_their_hex(world):
+    bounds = {"north": 30, "south": 0, "west": 10, "east": 50}
+    assert hexcrawl.label(0, 6, 2, "letters") == "A07" and hexcrawl.label(27, 0, 2, "letters") == "AB01"
+    data, sheet = hexcrawl.archive(str(world), 900, bounds, grid="flat", numbering="letters", nest=3)
+    assert sheet["hexes"][0]["hex"] == "A01" and sheet["nested"] > len(sheet["hexes"])
+    with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+        names = bundle.namelist()
+        rows = list(csv.DictReader(io.StringIO(bundle.read("nested.csv").decode())))
+        note = bundle.read("README.txt").decode()
+    parents = {cell["hex"] for cell in sheet["hexes"]}
+    assert rows and {row["parent"] for row in rows} <= parents | {""}
+    assert sum(row["parent"] != "" for row in rows) > 0.9 * len(rows)
+    assert any(name.startswith("nested/") and name.endswith(".svg") for name in names)
+    assert "flat-top hexes" in note and "by column letter" in note and "Nested:" in note
+    with pytest.raises(ValueError):
+        hexcrawl.archive(str(world), 900, bounds, grid="triangle")

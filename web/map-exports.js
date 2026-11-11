@@ -134,9 +134,10 @@
       };
     }
 
-    /* A hexcrawl's size, mirrored from world/hexcrawl.py plan(). */
+    /* A hexcrawl's size, mirrored from world/hexcrawl.py plan(): a
+       flat-top sheet is a pointy-top one with its axes swapped. */
     const MAX_HEXES = 100000;
-    function hexPlan(radiusKm, sizeKm, bounds) {
+    function hexPlan(radiusKm, sizeKm, bounds, grid = 'pointy') {
       const size = Number(sizeKm);
       if (!(size >= 1 && size <= 2000)) return { error: 'A hex must be 1 to 2,000 km across' };
       const b = bounds || { north: 90, south: -90, west: -180, east: 180 };
@@ -148,10 +149,12 @@
       const middle = (b.north + b.south) / 2 * Math.PI / 180;
       const widthKm = (b.east - b.west) * kmPerDegree * Math.max(Math.cos(middle), 0.05);
       const heightKm = (b.north - b.south) * kmPerDegree;
-      const columns = Math.floor(widthKm / size + 1e-10) + 1;
-      const rows = Math.floor(heightKm / (size * Math.sqrt(3) / 2) + 1e-10) + 1;
-      const oddColumns = Math.max(0, Math.floor(widthKm / size - .5 + 1e-10) + 1);
-      const hexes = Math.ceil(rows / 2) * columns + Math.floor(rows / 2) * oddColumns;
+      const [across, down] = grid === 'flat' ? [heightKm, widthKm] : [widthKm, heightKm];
+      const first = Math.floor(across / size + 1e-10) + 1;
+      const second = Math.floor(down / (grid === 'square' ? size : size * Math.sqrt(3) / 2) + 1e-10) + 1;
+      const odd = grid === 'square' ? first : Math.max(0, Math.floor(across / size - .5 + 1e-10) + 1);
+      const hexes = Math.ceil(second / 2) * first + Math.floor(second / 2) * odd;
+      const [columns, rows] = grid === 'flat' ? [second, first] : [first, second];
       return { columns, rows, hexes, within_limit: hexes <= MAX_HEXES };
     }
 
@@ -395,7 +398,8 @@
         listen(node('btn-dl-hexcrawl'), 'click', showHexSetup);
         for (const id of ['hexcrawl-size', 'hexcrawl-region', 'hexcrawl-format', 'hexcrawl-pixels',
           'hexcrawl-stamps', 'hexcrawl-names', 'hexcrawl-numbers', 'hexcrawl-borders', 'hexcrawl-compass',
-          'hexcrawl-pins', 'hexcrawl-pin-names', 'hexcrawl-players', 'hexcrawl-vtt-map', 'hexcrawl-world-material', 'hexcrawl-vtt-pins']) {
+          'hexcrawl-pins', 'hexcrawl-pin-names', 'hexcrawl-players', 'hexcrawl-vtt-map', 'hexcrawl-world-material', 'hexcrawl-vtt-pins',
+          'hexcrawl-grid', 'hexcrawl-numbering', 'hexcrawl-nest']) {
           listen(node(id), 'input', renderHexPlan);
           listen(node(id), 'change', renderHexPlan);
         }
@@ -1460,8 +1464,13 @@
       function renderHexPlan() {
         const world = state.activeWorldData || {};
         const region = hexRegion();
+        const sheet = node('hexcrawl-format')?.value === 'sheet';
+        if (node('hexcrawl-sheet-options')) node('hexcrawl-sheet-options').hidden = !sheet;
         const plan = hexPlan(world.planet_radius_km || world.summary?.planet?.radius_km,
-          node('hexcrawl-size')?.value, region);
+          node('hexcrawl-size')?.value, region, sheet ? node('hexcrawl-grid')?.value || 'pointy' : 'pointy');
+        // A nested sheet reads every hex again, nest × nest finer.
+        const nest = sheet ? Number(node('hexcrawl-nest')?.value || 0) : 0;
+        if (nest && !plan.error) plan.within_limit = plan.within_limit && plan.hexes * nest * nest <= MAX_HEXES;
         const illustrated = hexIllustrated();
         const picture = illustrated && !plan.error
           ? hexMapPlan(plan.columns, plan.rows, node('hexcrawl-pixels')?.value || 4096,
@@ -1524,6 +1533,11 @@
         const size = encodeURIComponent(node('hexcrawl-size').value);
         let query = `size_km=${size}`
           + (region ? `&north=${region.north}&south=${region.south}&west=${region.west}&east=${region.east}` : '');
+        if (node('hexcrawl-format')?.value === 'sheet' && !preview) {
+          query += `&grid=${encodeURIComponent(node('hexcrawl-grid')?.value || 'pointy')}`
+            + `&numbering=${encodeURIComponent(node('hexcrawl-numbering')?.value || 'ccrr')}`
+            + `&nest=${encodeURIComponent(node('hexcrawl-nest')?.value || '0')}`;
+        }
         if (hexIllustrated()) {
           const flag = id => (node(id)?.checked ? '1' : '0');
           query += `&format=${preview ? 'png' : node('hexcrawl-format')?.value || 'png'}&px=${encodeURIComponent(node('hexcrawl-pixels')?.value || '4096')}`
