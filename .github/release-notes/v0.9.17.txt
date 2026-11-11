@@ -206,6 +206,18 @@ This note grows as the work lands.
   ice surface is unchanged.
 - Rivers in the GeoJSON export now say what their bed is made of and how
   coarse it is, from cobbles in the hills to fine sand near the sea.
+- Sharpen as I zoom now sharpens the soils, soil properties, vegetation
+  types, natural colour, Köppen climates, aridity, snow depth, snow season,
+  terrain roughness and growing-season maps as well as the relief, biomes,
+  temperature and rainfall. Each is read again from the finer ground the
+  zoom works out: snow lies on the ridges and leaves the valleys, alluvium
+  follows the valley floors, irrigated fields follow the rivers, and the
+  classes, colours and key are the World map's own.
+- Sharpen as I zoom now works on every World-map projection: Equal Earth,
+  Robinson, Mollweide, Mercator, the two-hemisphere disks, the butterflies,
+  the icosahedron and a turned Stretched map. The finer ground is bent to
+  the projection exactly as the map is, and a view across one of the map's
+  cuts is drawn on both sides of it.
 
 ## Writing, lore and history
 
