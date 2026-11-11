@@ -139,6 +139,27 @@ def test_first_run_route_is_a_two_step_state_machine_with_an_honest_skip():
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
+def test_a_region_or_a_disc_is_not_asked_a_purpose_it_ignores():
+    result = _run_workflow("""
+        const initial = workflow.initialRouteState();
+        process.stdout.write(JSON.stringify({
+          region: workflow.chooseRoute(initial, 'region'),
+          disc: workflow.chooseRoute(initial, 'disc', {purpose: 'atlas'}),
+          skipped: workflow.chooseRoute(initial, 'disc', {purpose: 'skipped'}),
+          generate: workflow.chooseRoute(initial, 'generate', {purpose: 'atlas'}),
+        }));
+    """)
+    assert result["region"] == {
+        "state": {"path": "region", "purpose": "campaign", "stage": "purpose"},
+        "resolve": True,
+    }
+    # A purpose the author already gave is kept for the routes that use it.
+    assert result["disc"]["state"]["purpose"] == "atlas"
+    assert result["skipped"]["state"]["purpose"] == "campaign"
+    assert result["generate"]["resolve"] is False
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
 def test_question_and_surface_models_keep_dense_controls_out_of_first_run():
     result = _run_workflow("""
         const catalog = {

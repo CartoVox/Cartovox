@@ -286,8 +286,10 @@
         elements.start?.classList.add('hidden');
         elements.route?.classList.remove('hidden');
         setCreateRouteSurface('resolved', resolved);
-        elements.title.textContent =
-          `${t(resolved.path.name)} · ${t(resolved.purpose.name)}`;
+        // A region or a disc has no purpose of its own to name.
+        elements.title.textContent = (workflow.PURPOSELESS_PATHS || []).includes(resolved.path.id)
+          ? t(resolved.path.name)
+          : `${t(resolved.path.name)} · ${t(resolved.purpose.name)}`;
         elements.detail.textContent = resolved.explanation.join(' ');
         context.renderCreateContractInputs?.();
         elements.steps.innerHTML = (resolved.steps || []).map(step => `
@@ -343,7 +345,8 @@
          skipped route is the author's, and a card click never resets it. */
       async function chooseRoute(choice) {
         if (!choice || route.surfaceMode !== 'asking') return false;
-        const transition = workflow.chooseRoute(route, String(choice));
+        const transition = workflow.chooseRoute(
+          route, String(choice), { purpose: readSavedRoute()?.purpose });
         Object.assign(route, transition.state);
         if (!transition.resolve) {
           renderCreateRoute();
@@ -362,7 +365,7 @@
           const button = event.target.closest?.('[data-route-choice]');
           if (!button) return;
           const transition = workflow.chooseRoute(
-            route, button.dataset.routeChoice);
+            route, button.dataset.routeChoice, { purpose: readSavedRoute()?.purpose });
           Object.assign(route, transition.state);
           if (!transition.resolve) {
             renderCreateRoute();

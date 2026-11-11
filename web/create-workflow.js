@@ -31,7 +31,21 @@
     };
   }
 
-  function chooseRoute(state = {}, choice = '') {
+  /* A region and a disc build from their own sheets, which no purpose
+     changes, so choosing one is the whole answer: asking "What is this world
+     for?" there was a question with no effect, asked over the whole-world
+     brief that the region does not use. */
+  const PURPOSELESS_PATHS = Object.freeze(['region', 'disc']);
+  const DEFAULT_PURPOSE = 'campaign';
+
+  function chooseRoute(state = {}, choice = '', options = {}) {
+    if (state.stage !== 'purpose' && PURPOSELESS_PATHS.includes(String(choice))) {
+      const kept = options.purpose && options.purpose !== SKIPPED ? String(options.purpose) : '';
+      return {
+        state: { path: String(choice), purpose: kept || DEFAULT_PURPOSE, stage: 'purpose' },
+        resolve: true,
+      };
+    }
     if (state.stage !== 'purpose') {
       return {
         state: { path: String(choice), purpose: null, stage: 'purpose' },
@@ -256,6 +270,7 @@
 
   return {
     SKIPPED,
+    PURPOSELESS_PATHS,
     initialRouteState,
     chooseRoute,
     backRoute,
