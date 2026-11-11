@@ -19,6 +19,8 @@
 .event-calendar { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px,1fr)); gap: 6px; }
 .event-calendar > li { border: 1px solid var(--line); padding: 6px; min-height: 72px; min-width: 0; }
 .calendar-day { display: block; margin-bottom: 6px; font-weight: 600; }
+/* A festival of the culture's calendar shown (web/chronicle-views.js). */
+.calendar-festival { display: block; font-size: var(--text-xs); color: var(--accent); overflow-wrap: anywhere; }
 .event-calendar .date-event { font-size: 13px; padding: 6px; margin-top: var(--space-1); }
 .world-bars li { display: grid; grid-template-columns: minmax(110px,30%) 1fr minmax(65px,auto); gap: 10px; align-items: center; margin: var(--space-3) 0; }
 .world-bars li > span { overflow-wrap: anywhere; }

@@ -62,8 +62,25 @@
     }
     return blocks;
   }
+  /* The festivals of a culture's calendar (world/calendar_designer.py) on a
+     one-based day of the year: yearly ones on their day, monthly ones on the
+     same day of every moon. */
+  function festivalsOn(design, calendar, day) {
+    const synodic = Number(calendar?.month?.synodic_days);
+    const today = day - 1;
+    return (design?.festivals || []).filter(feast => {
+      const at = Number(feast.day_of_year);
+      if (feast.recurrence === 'monthly' && synodic > 0) {
+        const offset = at % synodic, k = Math.floor((today - offset) / synodic);
+        return [k, k + 1].some(j => Math.floor(offset + j * synodic) === today);
+      }
+      return Math.floor(at) === today;
+    }).map(feast => feast.name);
+  }
   function calendarMarkup(list, calendar, year, blockIndex = 0) {
-    const blocks = monthBlocks(calendar);
+    const design = calendar.design || null;
+    const blocks = monthBlocks(calendar).map((row, index) => (design?.months?.[index]?.name && calendar.month
+      ? {...row, label: design.months[index].name} : row));
     if (!blocks.length) return '<p class="side-note" data-i18n="The world calendar is unavailable.">The world calendar is unavailable.</p>';
     const block = blocks[Math.max(0, Math.min(blocks.length-1, blockIndex))];
     const annual = list.filter(row => row.start === year);
@@ -77,19 +94,22 @@
     const start = block.start + offset, end = Math.min(block.end, start + 59);
     const cells = Array.from({length:end-start+1}, (_, index) => {
       const day = start + index;
-      return `<li><span class="calendar-day">Day ${day}</span>${(grouped.get(day) || []).map(button).join('')}</li>`;
+      const feasts = design ? festivalsOn(design, calendar, day) : [];
+      return `<li><span class="calendar-day">Day ${day}</span>${feasts.map(name => `<span class="calendar-festival">${esc(name)}</span>`).join('')}${(grouped.get(day) || []).map(button).join('')}</li>`;
     }).join('');
-    return `<p class="side-note">${esc(calendar.year.days)} local days per year. ${calendar.month ? 'Months follow this world’s moon.' : 'No lunar months; shown in blocks of 30 days.'} This calendar places event starts; durations are in Gantt.</p><div class="data-view-controls"><label>Month / day block <select data-calendar-block>${blocks.map((row,i)=>`<option value="${i}" ${row===block?'selected':''}>${esc(row.label)}</option>`).join('')}</select></label>${block.end-block.start >= 60 ? `<button type="button" data-calendar-page="-60" ${offset===0?'disabled':''} data-i18n="Previous days">Previous days</button><span>Days ${start}–${end}</span><button type="button" data-calendar-page="60" ${end===block.end?'disabled':''} data-i18n="Next days">Next days</button>` : ''}</div><ol class="event-calendar">${cells}</ol><h4 data-i18n="Year-only events / dates outside this calendar">Year-only events / dates outside this calendar</h4>${without.length ? timeline(without) : '<p class="side-note" data-i18n="No year-only events.">No year-only events.</p>'}${list.some(row=>row.start===null)?`<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row=>row.start===null))}`:''}`;
+    return `<p class="side-note">${esc(calendar.year.days)} local days per year. ${calendar.month ? 'Months follow this world’s moon.' : 'No lunar months; shown in blocks of 30 days.'} This calendar places event starts; durations are in Gantt.</p><div class="data-view-controls">${(calendar.choices || []).length ? `<label><span data-i18n="Culture’s calendar">Culture’s calendar</span> <select data-calendar-culture><option value="" data-i18n="The world’s own days">The world’s own days</option>${calendar.choices.map(([id, label]) => `<option value="${esc(id)}"${design?.id === id ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : ''}<label>Month / day block <select data-calendar-block>${blocks.map((row,i)=>`<option value="${i}" ${row===block?'selected':''}>${esc(row.label)}</option>`).join('')}</select></label>${block.end-block.start >= 60 ? `<button type="button" data-calendar-page="-60" ${offset===0?'disabled':''} data-i18n="Previous days">Previous days</button><span>Days ${start}–${end}</span><button type="button" data-calendar-page="60" ${end===block.end?'disabled':''} data-i18n="Next days">Next days</button>` : ''}</div><ol class="event-calendar">${cells}</ol><h4 data-i18n="Year-only events / dates outside this calendar">Year-only events / dates outside this calendar</h4>${without.length ? timeline(without) : '<p class="side-note" data-i18n="No year-only events.">No year-only events.</p>'}${list.some(row=>row.start===null)?`<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row=>row.start===null))}`:''}`;
   }
   function create({document:doc, state, fetch:request, onSelect = () => {}, onConnections = () => {}}) {
     let world = null, calendar = null, pending = null, error = '', block = 0, pageOffset = 0, chosenYear = null;
+    // The cultures' calendars, read once a world, and the one shown.
+    let designs = null, culture = '';
     let active = false;
     const listeners = [];
     const el = id => doc.getElementById(id);
     const listen = (node, type, fn) => {if(node){node.addEventListener(type,fn);listeners.push([node,type,fn]);}};
     function load() {
       const id = state.activeWorldId;
-      if (id !== world) {world=id;calendar=null;pending=null;error='';block=0;pageOffset=0;chosenYear=null;}
+      if (id !== world) {world=id;calendar=null;pending=null;error='';block=0;pageOffset=0;chosenYear=null;designs=null;culture='';}
       if (!id || calendar || pending || error) return;
       const captured = id;
       pending = request(`/api/worlds/${encodeURIComponent(id)}/calendar`).then(async response => {
@@ -97,6 +117,12 @@
         const result = await response.json();
         if (world===captured && state.activeWorldId===captured) {calendar=result;pending=null;render();}
       }).catch(reason=>{if(world===captured && state.activeWorldId===captured){error=reason.message;pending=null;render();}});
+      loadDesigns(captured);
+    }
+    function loadDesigns(captured) {
+      request(`/api/worlds/${encodeURIComponent(captured)}/calendars`).then(response => (response.ok ? response.json() : null)).then(result => {
+        if (world===captured && result) {designs=result.calendars||[];render();}
+      }).catch(()=>{});
     }
     function render() {
       const host = el('chronicle-date-content'); if (!host) return;
@@ -107,7 +133,10 @@
       if (chosenYear===null) chosenYear = finite(state.chronicleYear) ? state.chronicleYear : list.find(row=>row.start!==null)?.start ?? 0;
       if (doc.activeElement !== el('chronicle-calendar-year')) el('chronicle-calendar-year').value = chosenYear;
       if (calendar && el('chronicle-event-day')) el('chronicle-event-day').max = Math.ceil(calendar.year.days);
-      host.innerHTML = view === 'calendar' ? (calendar ? calendarMarkup(list,{...calendar,pageOffset},chosenYear,block)
+      const say = globalThis.AtlasInterfaceLanguage?.say;
+      const choices = (designs || []).map(row => [row.id, `${row.culture_name ? `${row.culture_name} · ` : ''}${say ? say(row.i18n?.name, row.name) : row.name}`]);
+      const design = (designs || []).find(row => row.id === culture) || null;
+      host.innerHTML = view === 'calendar' ? (calendar ? calendarMarkup(list,{...calendar,pageOffset,choices,design},chosenYear,block)
         : `<p class="side-note" role="status">${esc(error || 'Reading world calendar…')}</p>${error ? '<button type="button" data-calendar-retry data-i18n="Retry">Retry</button>' : ''}`)
         : view === 'gantt' ? gantt(list) : timeline(list);
     }
@@ -116,7 +145,10 @@
       listen(el('chronicle-date-view'),'change',render);
       listen(el('chronicle-date-search'),'input',render);
       listen(el('chronicle-calendar-year'),'change',()=>{const value=el('chronicle-calendar-year').value; if(value.trim() && Number.isInteger(Number(value)))chosenYear=Number(value);render();});
-      listen(el('chronicle-date-content'),'change',event=>{if(event.target.matches('[data-calendar-block]')){block=Number(event.target.value);pageOffset=0;render();}});
+      listen(el('chronicle-date-content'),'change',event=>{if(event.target.matches('[data-calendar-block]')){block=Number(event.target.value);pageOffset=0;render();}
+        if(event.target.matches('[data-calendar-culture]')){culture=event.target.value;render();}});
+      // A calendar saved in the designer is read again.
+      listen(doc,'atlas:calendars-changed',()=>{if(world)loadDesigns(world);});
       listen(el('chronicle-date-content'),'click',event=>{
         const connect=event.target.closest('[data-chronicle-connect-event]');if(connect){onConnections(connect.dataset.chronicleConnectEvent);return;}
         const entry=event.target.closest('[data-chronicle-edit-event]');if(entry){onSelect(entry.dataset.chronicleEditEvent);return;}
@@ -127,5 +159,5 @@
     function dispose(){active=false;world=null;calendar=null;pending=null;listeners.splice(0).forEach(([node,type,fn])=>node.removeEventListener(type,fn));}
     return {init,render,dispose};
   }
-  return {rows,date,timeline,gantt,monthBlocks,calendarMarkup,create};
+  return {rows,date,timeline,gantt,monthBlocks,calendarMarkup,festivalsOn,create};
 }));

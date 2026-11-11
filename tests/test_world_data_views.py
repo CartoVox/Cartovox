@@ -85,3 +85,17 @@ console.log(JSON.stringify({series,total:m.compact(many).reduce((s,r)=>s+r.value
     assert 'no slices' in result['zero']
     assert '<circle' in result['single'] and '<img>' not in result['single']
     assert '<th scope="row">Place 19</th>' in result['table']
+
+
+def test_a_cultures_calendar_names_the_months_and_marks_its_festivals():
+    result = js('chronicle-views.js', r"""
+const design={id:'C1',months:[{name:'Frostmoon'},{name:'Thawmoon'},{name:'Sunmoon'}],
+  festivals:[{name:'Year turning',day_of_year:0},{name:'Full moon night',day_of_year:13.7,recurrence:'monthly'}]};
+const calendar={year:{days:80.5},month:{synodic_days:27.4},choices:[['C1','The Celen']],design};
+console.log(JSON.stringify({html:m.calendarMarkup([],calendar,0,1),
+  first:m.festivalsOn(design,calendar,1),moons:[14,42,69].map(day=>m.festivalsOn(design,calendar,day))}));
+""")
+    assert 'Thawmoon' in result['html'] and 'data-calendar-culture' in result['html']
+    assert 'calendar-festival">Full moon night' in result['html']
+    assert result['first'] == ['Year turning']
+    assert result['moons'] == [['Full moon night']] * 3
