@@ -455,6 +455,11 @@ def gather_layout(cells: np.ndarray, carriers: int
     return flat, order, members
 
 
+def receivers(starts: np.ndarray) -> np.ndarray:
+    """Each grouped edge's receiving cell, from ``receiver_groups``' ``starts``."""
+    return np.repeat(np.arange(len(starts) - 1, dtype=np.int64), np.diff(starts))
+
+
 def edge_reach(receiver: np.ndarray, donor: np.ndarray) -> int:
     """The largest |donor - receiver| of any edge, in carrier cells.
 
@@ -542,8 +547,7 @@ def run_substeps_many(donor: np.ndarray, volume: np.ndarray, keep: np.ndarray,
         _discard(f"a call failed, using the reference path ({exc})")
         return None
     if reach is None:
-        receiver = np.repeat(np.arange(cells, dtype=np.int64), np.diff(starts))
-        reach = edge_reach(receiver, donor)
+        reach = edge_reach(receivers(starts), donor)
     try:
         done = 0
         while done < substeps:

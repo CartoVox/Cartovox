@@ -203,8 +203,13 @@ class MoistureCrop:
         cells, crop_cells, active = self._carrier_cells()
         flow = apply.flow
         area = flow['area']
-        feeds = active[flow['receiver']]
-        donor, receiver = flow['donor'][feeds], flow['receiver'][feeds]
+        # A flow grouped for the kernel keeps only its grouped edges; each
+        # cell's edges are still in the planet's order (receiver_groups).
+        edges_to = flow['receiver']
+        if edges_to is None:
+            edges_to = transport_kernel.receivers(flow['starts'])
+        feeds = active[edges_to]
+        donor, receiver = flow['donor'][feeds], edges_to[feeds]
         volume = flow['volume'][feeds]
         active_ids = np.flatnonzero(active)
         ghost_ids = np.unique(donor[~active[donor]])

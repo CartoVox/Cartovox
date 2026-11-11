@@ -342,12 +342,21 @@ def projected_sampler(grid, u, v, dt, pace=None, whole=True):
     # every one of the substeps (world/transport_kernel.py). Without the
     # library the reference loop below runs unchanged.
     grouped = None
+    starts = None
     if whole and transport_kernel.usable(len(area)):
         starts, donor_grouped, volume_grouped = transport_kernel.receiver_groups(
             receiver, donor, volume, len(area))
         grouped = (starts, donor_grouped, volume_grouped,
                    transport_kernel.edge_reach(receiver, donor),
                    _kernel_gather(grid, cells, len(area)))
+        # The grouped edges are the flow from here on. ``np.bincount`` sums
+        # each cell's bin in the order its edges come, and the grouping is a
+        # stable sort by receiver, so the reference loop and a window's crop
+        # give the same numbers from them; the edges in their first order
+        # were a second copy held as long as the flow (six flows a season,
+        # some 40 MB each at Full). The receivers are worked out from
+        # ``starts`` only if the reference loop is needed.
+        donor, volume, receiver = donor_grouped, volume_grouped, None
 
     def gather(field):
         return np.bincount(cells.ravel(),
@@ -367,8 +376,9 @@ def projected_sampler(grid, u, v, dt, pace=None, whole=True):
             if advanced is not None:
                 return advanced[0]
         q = gather(field)
+        edges_to = receiver if receiver is not None else transport_kernel.receivers(starts)
         for step in range(substeps):
-            mass = np.bincount(receiver, weights=volume*q[donor], minlength=len(area))
+            mass = np.bincount(edges_to, weights=volume*q[donor], minlength=len(area))
             q = keep*q+mass/area
             if pace is not None:
                 pace((step+1)/substeps)
@@ -399,6 +409,6 @@ def projected_sampler(grid, u, v, dt, pace=None, whole=True):
     # The oriented carrier graph itself, for a solve on part of the planet
     # (world/climate_window.py), which keeps the edges that feed its cells.
     apply.flow = {'cells': cells, 'area': area, 'donor': donor,
-                  'receiver': receiver, 'volume': volume, 'keep': keep,
+                  'receiver': receiver, 'starts': starts, 'volume': volume, 'keep': keep,
                   'substeps': substeps, 'pace': pace}
     return apply

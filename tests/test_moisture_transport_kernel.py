@@ -450,3 +450,19 @@ def test_fields_mixed_together_match_each_mixed_alone(kernel, monkeypatch):
         assert got.tobytes() == want.tobytes()
     for got, want in zip(compiled.many(fields), eddied):
         assert got.tobytes() == want.tobytes()
+
+
+def test_a_grouped_flow_that_falls_back_keeps_the_reference_numbers(kernel, monkeypatch):
+    """A flow grouped for the kernel holds only its grouped edges; if the
+    kernel then refuses a call, the reference loop reads those and must sum
+    every cell's bin in the order the ungrouped edges did."""
+    grid, u, v = _flow(seed=53, speed=40.0)
+    field = np.abs(np.random.default_rng(7).random(SHAPE)) + 0.05
+    monkeypatch.setenv('ATLAS_TRANSPORT', '0')
+    reference = projected_sampler(grid, u, v, 30000.0)
+    monkeypatch.setenv('ATLAS_TRANSPORT', '1')
+    grouped = projected_sampler(grid, u, v, 30000.0)
+    assert grouped.flow['receiver'] is None and grouped.flow['starts'] is not None
+    monkeypatch.setattr(native_transport, 'run_substeps_many', lambda *a, **k: None)
+    np.testing.assert_array_equal(grouped(field), reference(field))
+    assert grouped.diagnostics == reference.diagnostics
