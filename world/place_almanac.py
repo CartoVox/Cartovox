@@ -384,10 +384,14 @@ def draw(book: Mapping[str, Any], fmt: str = "svg", *, language: str = "en",
     day_hours = float(book["day_hours"])
     figure = new_figure(6.4, 4.2)
     axes = figure.add_axes((0.1, 0.16, 0.86, 0.66))
-    days = [row["day"] for row in rows]
+    # The year goes round: the last row stands again before day 1 and the
+    # first after the year's end, so the band reaches both edges.
+    year = float(book["year_days"])
+    ring = [dict(rows[-1], day=rows[-1]["day"] - year)] + list(rows) + [dict(rows[0], day=rows[0]["day"] + year)]
+    days = [row["day"] for row in ring]
     noon = day_hours / 2.0
-    rise = [noon - row["daylight_hours"] / 2.0 for row in rows]
-    set_ = [noon + row["daylight_hours"] / 2.0 for row in rows]
+    rise = [noon - row["daylight_hours"] / 2.0 for row in ring]
+    set_ = [noon + row["daylight_hours"] / 2.0 for row in ring]
     axes.set_facecolor("#1f2a44")
     axes.fill_between(days, rise, set_, color="#f6e7b0", linewidth=0, zorder=1)
     axes.plot(days, rise, color="#c98a1b", linewidth=1.2, zorder=2)
