@@ -38,16 +38,22 @@
   const LIST_MARKER = '(?:[-*+]|\\d+[.)])';
 
   /* A proposed break taken away: the two blocks run together, a layout
-     hint for the second one going with it. */
-  const joinRe = kind => new RegExp(`[ \\t]*\\n(?:[ \\t>]*\\n)*[ \\t>]*(?:${LIST_MARKER}[ \\t]+)?<!-- atlas:break ${kind} id=${ID}${ATTRS} -->[ \\t]*\\n`
+     hint for the second one going with it. A pasted list's first item
+     runs on into the paragraph before, its list hint going too. */
+  const joinRe = kind => new RegExp(`[ \\t]*\\n(?:[ \\t>]*\\n)*(?:[ \\t>]*<!-- atlas:list ${kind} id=${ID}${ATTRS} -->[ \\t]*\\n)?`
+    + `[ \\t>]*(?:${LIST_MARKER}[ \\t]+)?<!-- atlas:break ${kind} id=${ID}${ATTRS} -->[ \\t]*\\n`
     + `(?:[ \\t>]*<!-- atlas:layout [^>\\n]*-->[ \\t]*\\n)?[ \\t>]*`, 'g');
+  /* An empty paragraph whose break is taken away goes with its hint, the
+     blank line around it kept, so the blocks either side stay apart. */
+  const emptyRe = kind => new RegExp(`\\n[ \\t>]*(?:${LIST_MARKER}[ \\t]+)?<!-- atlas:break ${kind} id=${ID}${ATTRS} -->[ \\t]*(?=\\n[ \\t>]*\\n|\\n?$)`, 'g');
   /* A block hint dropped, the block it stood on kept. */
   const hintRe = (hint, kind) => new RegExp(`<!-- atlas:${hint} ${kind} id=${ID}${ATTRS} -->[ \\t]*(?:\\n[ \\t>]*|$)`, 'g');
   const listHintRe = kind => new RegExp(`^([ \\t>]*)<!-- atlas:list ${kind} id=${ID}${ATTRS} -->[ \\t]*$`);
 
   /* The lists after a `kind` list hint, unwrapped into their paragraphs:
      each item's marker goes, its continuation lines come out by the
-     marker's width, and items become paragraphs of their own. */
+     marker's width, and items become paragraphs of their own. A list
+     right after it (another bullet or delimiter) is left alone. */
   function unwrapLists(markdown, kind) {
     const pattern = listHintRe(kind);
     const lines = markdown.split('\n');
@@ -61,12 +67,17 @@
       const prefix = hint[1];
       let width = 0;
       let items = 0;
+      let kept = '';
       while (index + 1 < lines.length) {
         const line = lines[index + 1];
         const blank = !line.replace(/[ \t>]/g, '');
         const rest = line.startsWith(prefix) ? line.slice(prefix.length) : null;
         const marker = rest === null ? null : new RegExp(`^${LIST_MARKER}(?:[ \\t]+|$)`).exec(rest);
+        // A new bullet or delimiter starts the next list, which stays.
+        const sort = marker ? marker[0].trim().slice(-1) : '';
+        if (marker && items && sort !== kept) break;
         if (marker) {
+          kept = sort;
           if (items && out.length && out[out.length - 1].replace(/[ \t>]/g, '')) out.push(prefix.trimEnd());
           width = marker[0].length;
           out.push(prefix + rest.slice(width));
@@ -91,7 +102,7 @@
     if (!text.includes('<!-- atlas:')) return text;
     // Blocks first: a struck space at a paragraph's edge is inside its
     // marker until the inline pass, so a join never eats it.
-    let out = text.replace(joinRe('del'), '').replace(hintRe('break', 'ins'), '');
+    let out = text.replace(emptyRe('del'), '').replace(joinRe('del'), '').replace(hintRe('break', 'ins'), '');
     out = unwrapLists(out, 'del').replace(hintRe('list', 'ins'), '');
     return out.replace(SUGGESTION_RE, (_, kind, _id, body) => (kind === 'ins' ? body : ''));
   }
@@ -100,7 +111,7 @@
   function original(markdown) {
     const text = String(markdown || '');
     if (!text.includes('<!-- atlas:')) return text;
-    let out = text.replace(joinRe('ins'), '').replace(hintRe('break', 'del'), '');
+    let out = text.replace(emptyRe('ins'), '').replace(joinRe('ins'), '').replace(hintRe('break', 'del'), '');
     out = unwrapLists(out, 'ins').replace(hintRe('list', 'del'), '');
     return out.replace(SUGGESTION_RE, (_, kind, _id, body) => (kind === 'del' ? body : ''));
   }
@@ -135,12 +146,12 @@
   const freshId = () => `s${Date.now().toString(36)}${(sequence++).toString(36)}`;
 
   /* Who is suggesting (a name with no quotes or angle brackets, so it
-     stays inside its Markdown comment) and the minute they did. */
+     stays inside its Markdown comment) and the second they did. */
   function cleanName(name) {
     return String(name || '').replace(/["<>\r\n]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
   }
   function stamp(options = {}) {
-    const at = new Date(options.now ?? Date.now()).toISOString().slice(0, 16) + 'Z';
+    const at = new Date(options.now ?? Date.now()).toISOString().slice(0, 19) + 'Z';
     return { by: cleanName(options.by), at };
   }
 
@@ -189,13 +200,20 @@
 
   /* Give every block that starts inside [from, to) a proposed break
      (`kind`) under `attrs`: the paragraphs a paste brought in, or the
-     ones a struck deletion put back. */
+     ones a struck deletion put back. A list a paste brought in is
+     proposed whole as well, so rejecting it takes the list away. */
   function markBreaks(out, from, to, kind, attrs) {
     const found = [];
+    let listEnd = -1;
     out.doc.nodesBetween(from, to, (node, pos) => {
       if (node.isTextblock) {
         if (pos >= from && pos < to && canSuggest(node) && !node.attrs.suggest) found.push(pos);
         return false;
+      }
+      if (kind === 'ins' && LISTS.has(node.type.name) && pos >= from && pos + node.nodeSize <= to && pos >= listEnd
+          && canSuggest(node) && !node.attrs.suggest && !insideProposedList(out.doc.resolve(pos))) {
+        found.push(pos);
+        listEnd = pos + node.nodeSize;
       }
       return true;
     });
@@ -213,6 +231,57 @@
       if (LISTS.has(node.type.name) && node.attrs.suggest?.kind === 'ins') return true;
     }
     return false;
+  }
+
+  /* A paragraph taken out of a list (Shift+Tab, the list button, Enter on
+     an empty last item): the list is split around the items the step
+     would lift, and those, as a list of their own, are proposed for
+     removal. True when the step was such a lift and is handled. */
+  function trackLift(out, step, json, marks, who) {
+    const doc = out.doc;
+    const $gap = doc.resolve(json.gapFrom);
+    let depth = $gap.depth;
+    while (depth > 0 && !LISTS.has($gap.node(depth).type.name)) depth -= 1;
+    if (!depth || insideProposedList($gap)) return false;
+    // Out of a nested list the item stays a list item: not a lift out.
+    for (let up = depth - 1; up > 0; up -= 1) if (LISTS.has($gap.node(up).type.name)) return false;
+    const list = $gap.node(depth);
+    if (!canSuggest(list)) return false;
+    const test = step.apply(doc);
+    if (test.failed) return false;
+    const $after = test.doc.resolve(step.getMap().map(json.gapFrom, 1));
+    for (let up = $after.depth; up > 0; up -= 1) if (LISTS.has($after.node(up).type.name)) return false;
+    // Already proposed for removal: nothing more to propose.
+    if (list.attrs.suggest) return true;
+    const first = $gap.index(depth);
+    const $end = doc.resolve(json.gapTo);
+    const last = $end.depth >= depth && $end.node(depth) === list ? Math.max(first, $end.index(depth)) : first;
+    let start = $gap.before(depth) + 1;
+    for (let index = 0; index < first; index += 1) start += list.child(index).nodeSize;
+    let end = start;
+    for (let index = first; index <= last; index += 1) end += list.child(index).nodeSize;
+    // Items that are only proposed (Enter twice at a list's end) leave
+    // the list as they are: still a proposed paragraph, now after it.
+    let proposed = true;
+    doc.nodesBetween(start, end, node => {
+      if (node.isTextblock) {
+        if (node.attrs.suggest?.kind !== 'ins' || (node.content.size && !onlyProposed(node, marks.ins))) proposed = false;
+        return false;
+      }
+      return proposed;
+    });
+    if (proposed) return false;
+    const numbered = typeof list.attrs.order === 'number';
+    if (last < list.childCount - 1) {
+      out.split(end);
+      if (numbered) out.setNodeMarkup(end + 1, null, { ...list.attrs, order: list.attrs.order + last + 1 });
+    }
+    if (first > 0) out.split(start);
+    const pos = first > 0 ? start + 1 : $gap.before(depth);
+    const lifted = out.doc.nodeAt(pos);
+    out.setNodeMarkup(pos, null, { ...lifted.attrs, ...(numbered ? { order: list.attrs.order + first } : {}),
+      suggest: { kind: 'del', ...who, id: freshId() } });
+    return true;
   }
 
   /* One step, already in `out.doc`'s positions, added to `out` as a
@@ -235,7 +304,7 @@
         }
         return null;
       }
-      out.maybeStep(step);
+      if (!trackLift(out, step, json, marks, who)) out.maybeStep(step);
       return null;
     }
     if (json.stepType !== 'replace') {
@@ -470,23 +539,68 @@
     const marks = types(state.schema);
     const tr = state.tr.setMeta(META, true);
     if (!marks.ins) return tr;
-    const rows = ranges(state.doc).filter(row => !ids || ids.includes(row.id));
+    let rows = ranges(state.doc).filter(row => !ids || ids.includes(row.id));
+    // A proposed list holding nothing but proposed text (a paste) goes
+    // whole when it is rejected, everything proposed inside it with it;
+    // first, so a paragraph after it joins the one before.
+    if (!accept && kit) {
+      const gone = rows.filter(row => row.type === 'list' && row.kind === 'ins'
+        && onlyProposed(state.doc.nodeAt(row.pos), marks.ins));
+      for (const row of gone) {
+        const size = state.doc.nodeAt(row.pos).nodeSize;
+        rows = rows.filter(other => other === row || other.pos <= row.pos || other.pos >= row.pos + size);
+      }
+      for (const row of gone.reverse()) {
+        tr.delete(tr.mapping.map(row.pos), tr.mapping.map(row.pos + state.doc.nodeAt(row.pos).nodeSize));
+      }
+      rows = rows.filter(row => !gone.includes(row));
+    }
     rows.sort((a, b) => b.pos - a.pos || b.from - a.from);
+    const map = pos => tr.mapping.map(pos);
     for (const row of rows) {
       const keep = (row.kind === 'ins') === accept;
       if (row.type === 'text') {
-        if (keep) tr.removeMark(row.from, row.to, marks[row.kind]);
-        else tr.delete(row.from, row.to);
+        if (keep) tr.removeMark(map(row.from), map(row.to), marks[row.kind]);
+        else tr.delete(map(row.from), map(row.to));
         continue;
       }
-      const node = tr.doc.nodeAt(row.pos);
+      const pos = map(row.pos);
+      const node = tr.doc.nodeAt(pos);
       if (!node || !node.attrs.suggest) continue;
-      const cleared = () => tr.setNodeMarkup(row.pos, null, { ...node.attrs, suggest: null });
-      if (keep || !kit) cleared();
-      else if (row.type === 'list') unwrapList(kit, tr, row.pos);
-      else if (!joinBefore(kit, tr, row.pos)) cleared();
+      const cleared = () => tr.setNodeMarkup(pos, null, { ...node.attrs, suggest: null });
+      if (keep || !kit) {
+        cleared();
+        // A list kept after it was proposed out of one joins the lists
+        // either side of it again.
+        if (kit && row.type === 'list' && row.kind === 'del') rejoinList(tr, pos);
+      } else if (row.type === 'list') unwrapList(kit, tr, pos);
+      else if (!joinBefore(kit, tr, pos)) cleared();
     }
     return tr;
+  }
+
+  /* Whether every inline node in `node` is proposed text. */
+  function onlyProposed(node, type) {
+    let inline = 0;
+    let proposed = true;
+    node?.descendants(child => {
+      if (!child.isInline) return proposed;
+      inline += 1;
+      if (!type.isInSet(child.marks)) proposed = false;
+      return false;
+    });
+    return Boolean(node) && inline > 0 && proposed;
+  }
+
+  /* The list at `pos` joined to a list of its kind right after it and
+     right before it. */
+  function rejoinList(tr, pos) {
+    const node = tr.doc.nodeAt(pos);
+    const end = pos + node.nodeSize;
+    const after = tr.doc.resolve(end).nodeAfter;
+    if (after && after.type === node.type && !after.attrs.suggest) tr.join(end);
+    const before = tr.doc.resolve(pos).nodeBefore;
+    if (before && before.type === node.type && !before.attrs.suggest) tr.join(pos);
   }
 
   /* The suggestion at a position, or the first one after it (wrapping),

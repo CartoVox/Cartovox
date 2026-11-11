@@ -1,6 +1,7 @@
 """Suggest mode: tracked insertions and deletions saved with the chapter,
 accepted or rejected in the editor, and left out of every export."""
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -33,6 +34,11 @@ def test_suggestions_are_saved_with_the_chapter_and_never_exported(tmp_path):
         exported = Path(export_book(str(world), "Novel", fmt)["path"]).read_text(encoding="utf-8")
         assert "walked" in exported and "ran" not in exported and "atlas:" not in exported, fmt
         assert "A new line" not in exported, fmt
+
+
+def _plain_lists(markdown):
+    markdown = re.sub(r"(?m)^(\d+)\)", r"\1.", re.sub(r"(?m)^- ", "* ", markdown))
+    return re.sub(r"\n{3,}", "\n\n", markdown)
 
 
 def _node(script):
@@ -80,7 +86,7 @@ def test_typing_and_deleting_in_suggest_mode_are_tracked_and_resolved():
 
 STRUCTURE = r"""
   const web=process.argv[1],kit=require(web+'/vendor/atlas-editor.min.js'),S=require(web+'/manuscript-suggest.js');
-  const who={by:'Ann Lee',now:Date.UTC(2026,10,11,14,30)};
+  const who={by:'Ann Lee',now:Date.UTC(2026,10,11,14,30,15)};
   let state;
   const start=md=>{state=kit.EditorState.create({doc:kit.parseMarkdown(md)});};
   const run=tr=>{state=state.apply(S.track(kit,tr,state,who));};
@@ -103,6 +109,20 @@ STRUCTURE = r"""
   start('- ab\n- cd'); sel(4); kit.splitListItem(state.schema.nodes.list_item)(state,run); out.item=sample();
   // A deletion across a paragraph break strikes the break with the text.
   start('abXX\n\nYYcd'); sel(3,9); run(state.tr.deleteSelection()); out.across=sample();
+  // Taking a paragraph out of a list proposes it out: the list splits
+  // around it and the item, a list of its own, is proposed for removal.
+  const at=text=>{let found=0;state.doc.descendants((node,pos)=>{if(!found&&node.isText&&node.text.includes(text))found=pos+node.text.indexOf(text);});return found;};
+  start('- one\n- two\n- three'); sel(at('two')+1); kit.liftListItem(state.schema.nodes.list_item)(state,run); out.lift=sample();
+  start('1. one\n2. two'); sel(at('one')+1); kit.liftListItem(state.schema.nodes.list_item)(state,run); out.liftFirst=sample();
+  // Enter twice at a list's end: the proposed item leaves the list as a
+  // proposed paragraph, not a second suggestion.
+  start('- one\n\nAfter.'); sel(at('one')+3);
+  const enter=kit.chainCommands(kit.splitListItem(state.schema.nodes.list_item),kit.baseKeymap.Enter);
+  enter(state,run); enter(state,run); out.enterTwice=sample();
+  // Pasting paragraphs with a list in them proposes the list too, and
+  // rejecting takes it all away.
+  start('xy'); const pasted=kit.parseMarkdown('P1\n\n- L1\n- L2\n\nP2');
+  sel(2); run(state.tr.replaceSelection(pasted.slice(1,pasted.content.size-1,true))); out.paste=sample();
   // An input method's composition, marked once it is done.
   start('Hello world.'); const base=state.doc;
   state=state.apply(state.tr.insertText('k',7,12)); state=state.apply(state.tr.insertText('\u304b',7,8));
@@ -115,7 +135,7 @@ STRUCTURE = r"""
 def test_breaks_joins_lists_and_compositions_are_tracked():
     result = _node(STRUCTURE)
     split = result["split"]
-    assert "<!-- atlas:break ins id=" in split["md"] and 'by="Ann Lee" at=2026-11-11T14:30Z' in split["md"]
+    assert "<!-- atlas:break ins id=" in split["md"] and 'by="Ann Lee" at=2026-11-11T14:30:15Z' in split["md"]
     assert split["rejected"] == "One two." and split["accepted"] == "One\n\ntwo."
     assert result["join"]["md"].count("atlas:break del") == 1
     assert result["join"]["accepted"] == "One two.Three four." and result["join"]["rejected"] == "One two.\n\nThree four."
@@ -126,15 +146,31 @@ def test_breaks_joins_lists_and_compositions_are_tracked():
     assert result["across"]["accepted"] == "abcd" and result["across"]["rejected"] == "abXX\n\nYYcd"
     assert result["across"]["count"] == 1
     assert result["ime"]["accepted"] == "Hello \u304b." and result["ime"]["rejected"] == "Hello world."
-    assert result["rows"] == [["del", "text", "world", "Ann Lee", "2026-11-11T14:30Z"],
-                              ["ins", "text", "\u304b", "Ann Lee", "2026-11-11T14:30Z"]]
-    for name in ("split", "join", "list", "item", "across", "ime"):
+    assert result["rows"] == [["del", "text", "world", "Ann Lee", "2026-11-11T14:30:15Z"],
+                              ["ins", "text", "\u304b", "Ann Lee", "2026-11-11T14:30:15Z"]]
+    lift = result["lift"]
+    assert "<!-- atlas:list del id=" in lift["md"] and lift["count"] == 1
+    assert lift["rejected"] == "* one\n* two\n* three" and lift["accepted"] == "* one\n\ntwo\n\n* three"
+    assert result["liftFirst"]["rejected"] == "1. one\n2. two" and result["liftFirst"]["accepted"] == "one\n\n2. two"
+    assert result["enterTwice"]["md"].count("atlas:") == 1 and "atlas:break ins" in result["enterTwice"]["md"]
+    paste = result["paste"]
+    assert "<!-- atlas:list ins id=" in paste["md"] and paste["count"] == 1
+    assert paste["rejected"] == "xy" and paste["accepted"] == "xP1\n\n* L1\n* L2\n\nP2y"
+    for name in ("split", "join", "list", "item", "across", "ime", "lift", "liftFirst", "enterTwice", "paste"):
         sample = result[name]
         # The Markdown readers (JS and Python) agree with the editor.
-        assert sample["jsAccepted"] == sample["accepted"], name
-        assert sample["jsOriginal"] == sample["rejected"], name
-        assert as_accepted(sample["md"]) == sample["accepted"], name
-        assert as_written(sample["md"]) == sample["rejected"], name
+        # A list proposed out of another reads back as its own list beside
+        # it: the same Markdown, give or take blank lines and which bullet
+        # or delimiter keeps neighbouring lists apart.
+        # An empty proposed paragraph leaves its blank line behind.
+        loose = name.startswith("lift") or name == "enterTwice"
+        same = (lambda a, b: _plain_lists(a) == _plain_lists(b)) if loose else str.__eq__
+        if not name.startswith("lift"):
+            assert same(sample["jsOriginal"], sample["rejected"]), name
+            assert same(as_written(sample["md"]), sample["rejected"]), name
+        assert same(sample["jsAccepted"], sample["accepted"]), name
+        assert same(as_accepted(sample["md"]), sample["accepted"]), name
+        assert as_written(sample["md"]) == sample["jsOriginal"], name
         assert settled(sample["md"]) == sample["jsSettled"], name
         assert count(sample["md"]) == sample["count"], name
 

@@ -143,11 +143,11 @@ body.manuscript-fullscreen #write-status { display: none; }
 .manuscript-suggest-count { flex: 1 1 12em; color: var(--ink-2); font-size: var(--text-sm); }
 .manuscript-suggest-name { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink-2); font-size: var(--text-sm); }
 .manuscript-suggest-name input { width: 10em; min-width: 0; }
-/* A proposed paragraph break or join shows a pilcrow where the break is;
-   a proposed list a rule down its edge. */
-.ms-suggest-break::before { content: '¶'; margin-right: var(--space-1); font-weight: 600; }
-.ms-suggest-break-ins::before { color: var(--ok); }
-.ms-suggest-break-del::before { color: var(--danger); text-decoration: line-through; }
+/* A proposed paragraph break or join shows a pilcrow where the break is
+   (a widget, the one place its hover tip lives); a proposed list a rule
+   down its edge as well. */
+.ms-suggest-mark { margin-right: var(--space-1); font-weight: 600; color: var(--ok); cursor: default; user-select: none; }
+.ms-suggest-mark-del { color: var(--danger); text-decoration: line-through; }
 .ms-suggest-list { box-shadow: inset 2px 0 0 var(--ok); }
 .ms-suggest-list-del { box-shadow: inset 2px 0 0 var(--danger); }
 .ms-suggest-badge { color: var(--ok); font-size: var(--text-xs); }

@@ -397,14 +397,37 @@ function layoutHint(state, node) {
   }
 }
 
+// Two lists side by side (an item taken out of a list in Suggest mode
+// leaves one) would read back as one; Markdown starts a new list when the
+// bullet or the number's delimiter changes, so every other list in a run
+// of the same kind uses the other one.
+function listRun(node, parent, index) {
+  let run = 0;
+  while (parent && index - run > 0 && parent.child(index - run - 1).type === node.type) run += 1;
+  return run % 2;
+}
+
 export const serializer = new MarkdownSerializer({
   ...defaultMarkdownSerializer.nodes,
   page_break(state, node) { state.write('<!-- atlas:pagebreak -->'); state.closeBlock(node); },
   scene_break(state, node) { state.write(`<!-- atlas:scene id=${node.attrs.id} -->`); state.closeBlock(node); },
   paragraph(state, node) { layoutHint(state, node); defaultMarkdownSerializer.nodes.paragraph(state, node); },
   heading(state, node) { layoutHint(state, node); defaultMarkdownSerializer.nodes.heading(state, node); },
-  bullet_list(state, node) { suggestHint(state, node, 'list'); defaultMarkdownSerializer.nodes.bullet_list(state, node); },
-  ordered_list(state, node) { suggestHint(state, node, 'list'); defaultMarkdownSerializer.nodes.ordered_list(state, node); },
+  bullet_list(state, node, parent, index) {
+    suggestHint(state, node, 'list');
+    const bullet = listRun(node, parent, index) ? '-' : '*';
+    state.renderList(node, '  ', () => `${bullet} `);
+  },
+  ordered_list(state, node, parent, index) {
+    suggestHint(state, node, 'list');
+    const delimiter = listRun(node, parent, index) ? ')' : '.';
+    const start = node.attrs.order ?? 1;
+    const width = String(start + node.childCount - 1).length;
+    state.renderList(node, state.repeat(' ', width + 2), i => {
+      const number = String(start + i);
+      return state.repeat(' ', width - number.length) + number + delimiter + ' ';
+    });
+  },
   wikilink(state, node) {
     state.write(`[[${node.attrs.target}${node.attrs.alias ? '|' + node.attrs.alias : ''}]]`);
   },
@@ -459,7 +482,7 @@ export function suggestionMark(kind, id, by = '', at = '') {
     id: String(id || ''), by: String(by || ''), at: String(at || '') });
 }
 
-export const VERSION = 6;
+export const VERSION = 7;
 
 export {
   MarkdownIt, Schema, Node, Fragment, Slice, DOMParser, DOMSerializer,

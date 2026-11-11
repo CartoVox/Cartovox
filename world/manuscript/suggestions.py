@@ -24,10 +24,19 @@ _OPEN_RE = re.compile(rf"<!-- atlas:(?:(?:break|list) )?(?:ins|del) id=({_ID})")
 
 
 def _join_re(kind: str) -> re.Pattern[str]:
-    """A proposed break taken away: the two blocks run together."""
+    """A proposed break taken away: the two blocks run together (a pasted
+    list's first item into the paragraph before, its list hint too)."""
     return re.compile(
-        rf"[ \t]*\n(?:[ \t>]*\n)*[ \t>]*(?:{_LIST_MARKER}[ \t]+)?<!-- atlas:break {kind} id={_ID}{_ATTRS} -->[ \t]*\n"
+        rf"[ \t]*\n(?:[ \t>]*\n)*(?:[ \t>]*<!-- atlas:list {kind} id={_ID}{_ATTRS} -->[ \t]*\n)?"
+        rf"[ \t>]*(?:{_LIST_MARKER}[ \t]+)?<!-- atlas:break {kind} id={_ID}{_ATTRS} -->[ \t]*\n"
         rf"(?:[ \t>]*<!-- atlas:layout [^>\n]*-->[ \t]*\n)?[ \t>]*")
+
+
+def _empty_re(kind: str) -> re.Pattern[str]:
+    """An empty paragraph whose break is taken away, with its hint; the
+    blank line around it stays, so the blocks either side stay apart."""
+    return re.compile(
+        rf"\n[ \t>]*(?:{_LIST_MARKER}[ \t]+)?<!-- atlas:break {kind} id={_ID}{_ATTRS} -->[ \t]*(?=\n[ \t>]*\n|\n?\Z)")
 
 
 def _hint_re(hint: str, kind: str) -> re.Pattern[str]:
@@ -36,7 +45,8 @@ def _hint_re(hint: str, kind: str) -> re.Pattern[str]:
 
 
 def _unwrap_lists(text: str, kind: str) -> str:
-    """The lists after a ``kind`` list hint, unwrapped into their paragraphs."""
+    """The lists after a ``kind`` list hint, unwrapped into their paragraphs;
+    a list right after it (another bullet or delimiter) is left alone."""
     hint_re = re.compile(rf"^([ \t>]*)<!-- atlas:list {kind} id={_ID}{_ATTRS} -->[ \t]*$")
     marker_re = re.compile(rf"^{_LIST_MARKER}(?:[ \t]+|$)")
     lines = text.split("\n")
@@ -50,12 +60,18 @@ def _unwrap_lists(text: str, kind: str) -> str:
             continue
         prefix = hint[1]
         width = items = 0
+        kept = ""
         while index + 1 < len(lines):
             line = lines[index + 1]
             blank = not re.sub(r"[ \t>]", "", line)
             rest = line[len(prefix):] if line.startswith(prefix) else None
             marker = marker_re.match(rest) if rest is not None else None
+            # A new bullet or delimiter starts the next list, which stays.
+            sort = marker[0].strip()[-1:] if marker else ""
+            if marker and items and sort != kept:
+                break
             if marker:
+                kept = sort
                 if items and out and re.sub(r"[ \t>]", "", out[-1]):
                     out.append(prefix.rstrip())
                 width = len(marker[0])
@@ -79,7 +95,7 @@ def as_written(text: str) -> str:
         return text
     # Blocks first: a struck space at a paragraph's edge is inside its
     # marker until the inline pass, so a join never eats it.
-    out = _hint_re("break", "del").sub("", _join_re("ins").sub("", text))
+    out = _hint_re("break", "del").sub("", _join_re("ins").sub("", _empty_re("ins").sub("", text)))
     out = _hint_re("list", "del").sub("", _unwrap_lists(out, "ins"))
     return SUGGESTION_RE.sub(lambda match: match[3] if match[1] == "del" else "", out)
 
@@ -88,7 +104,7 @@ def as_accepted(text: str) -> str:
     """The chapter as it reads with every pending suggestion accepted."""
     if "<!-- atlas:" not in text:
         return text
-    out = _hint_re("break", "ins").sub("", _join_re("del").sub("", text))
+    out = _hint_re("break", "ins").sub("", _join_re("del").sub("", _empty_re("del").sub("", text)))
     out = _hint_re("list", "ins").sub("", _unwrap_lists(out, "del"))
     return SUGGESTION_RE.sub(lambda match: match[3] if match[1] == "ins" else "", out)
 

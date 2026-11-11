@@ -37,7 +37,7 @@
        its drag landing in the other pane and removes what was dragged. */
     let dragExchange = null;
 
-    /* "Insertion, suggested by Ann, 11 Nov 2026, 14:30": what a suggestion
+    /* "Insertion, suggested by Ann, 11 Nov 2026, 14:30:15": what a suggestion
        is, who made it and when, for its hover tip. */
     const sayHere = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -50,7 +50,7 @@
       const what = sayHere(SUGGESTION_KINDS[type]?.[kind] || 'Suggestion');
       const when = attrs?.at ? new Date(attrs.at) : null;
       const time = when && !Number.isNaN(when.getTime())
-        ? when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+        ? when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : '';
       if (attrs?.by && time) return sayHere('{what}, suggested by {name}, {time}', { what, name: attrs.by, time });
       if (attrs?.by) return sayHere('{what}, suggested by {name}', { what, name: attrs.by });
       if (time) return sayHere('{what}, suggested {time}', { what, time });
@@ -542,10 +542,19 @@
         },
       });
 
-      /* A proposed paragraph break or list says who proposed it and when
-         on hover, as a node decoration (the editor's own DOM is never
-         touched). Only blocks are visited, never the text inside them. */
+      /* A proposed paragraph break or list shows a ¶ where it starts, and
+         that mark alone says who proposed it and when on hover: the rest
+         of the paragraph is the author's text, not the suggestion. Only
+         blocks are visited, never the text inside them. */
       let breakTips = { doc: null, set: null };
+      const pilcrow = (kind, tip) => () => {
+        const mark = document.createElement('span');
+        mark.className = `ms-suggest-mark ms-suggest-mark-${kind}`;
+        mark.contentEditable = 'false';
+        mark.setAttribute('data-tip', tip);
+        mark.textContent = '¶';
+        return mark;
+      };
       const suggestTipPlugin = new kit.Plugin({
         props: {
           decorations(editorState) {
@@ -555,8 +564,11 @@
             editorState.doc.descendants((node, pos) => {
               const suggest = node.attrs.suggest;
               if (suggest && suggest.id) {
-                decorations.push(kit.Decoration.node(pos, pos + node.nodeSize,
-                  { 'data-tip': suggestionTip(suggest.kind, node.isTextblock ? 'break' : 'list', suggest) }));
+                const tip = suggestionTip(suggest.kind, node.isTextblock ? 'break' : 'list', suggest);
+                // A list's mark sits at the start of its first paragraph.
+                const at = node.isTextblock ? pos + 1 : Math.min(pos + 3, pos + node.nodeSize - 1);
+                decorations.push(kit.Decoration.widget(at, pilcrow(suggest.kind, tip),
+                  { side: -1, ignoreSelection: true, key: `${suggest.kind}:${tip}` }));
               }
               return !node.isTextblock;
             });
