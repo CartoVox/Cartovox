@@ -37,9 +37,12 @@ console.log(JSON.stringify({level:conformStreets(lines,level)===lines,tilted:con
     assert result == {"level": True, "tilted": True, "tags": 0, "report": True}
 
 
-def test_hill_streets_follow_the_contours_and_the_approach_climbs_in_switchbacks():
+def test_a_large_hill_towns_streets_follow_the_contours_and_the_approach_climbs_in_switchbacks():
     result = worker(TOWNS + """
-const out=await generate(HILL),f=out.semantic.features,g=groundOf(HILL,out),R=out.source.geojson.metadata.town.built_radius_m;
+// A hill town of over about 5,000 keeps its rings on the contours (a smaller one winds up
+// its hill in one street, below).
+const BIG={...HILL,settlement:{...HILL.settlement,population:8000}};
+const out=await generate(BIG),f=out.semantic.features,g=groundOf(BIG,out),R=out.source.geojson.metadata.town.built_radius_m;
 const roads=f.filter(x=>x.properties.kind==='road'&&x.properties.bearing_deg===undefined);
 const inside=([a,b])=>Math.hypot(...a)<R&&Math.hypot(...b)<R;
 // A street's steepest leg against what the ground allows it there: a cart's 1 in 12, or
@@ -68,6 +71,32 @@ console.log(JSON.stringify({mainLegs:main.flatMap(legs).filter(inside).length,ma
     # The cross lanes steeper than 1 in 6 are stairs; no main street is.
     assert result["stepped"] > 10 and result["steppedSteep"] and result["steppedMain"] == 0
     assert result["report"]["stepped_lanes"] == result["stepped"]
+
+
+def test_a_hill_town_winds_up_its_hill_in_one_street_to_its_market_with_back_streets_between():
+    result = worker(TOWNS + """
+const out=await generate(HILL),f=out.semantic.features,g=groundOf(HILL,out),R=out.source.geojson.metadata.town.built_radius_m;
+const roads=f.filter(x=>x.properties.kind==='road'&&x.properties.bearing_deg===undefined);
+const main=roads.filter(x=>x.properties.role==='main').flatMap(legs),back=roads.filter(x=>x.properties.role==='back').flatMap(legs);
+let swept=0;for(const [a,b] of main){let d=Math.atan2(b[1],b[0])-Math.atan2(a[1],a[0]);d=((d+3*Math.PI)%(2*Math.PI))-Math.PI;swept+=Math.abs(d);}
+const steps=roads.filter(x=>x.properties.role==='steps');
+const market=roads.filter(x=>x.properties.role==='market-ring').flatMap(x=>x.geometry.coordinates).map(p=>Math.hypot(...p));
+console.log(JSON.stringify({rings:roads.filter(x=>x.properties.role==='ring').length,turns:swept/(2*Math.PI),slope:g.maxSlope,
+  steepest:Math.max(...main.map(l=>stretchGrade(g.height,...l))),backSteepest:Math.max(...back.map(l=>stretchGrade(g.height,...l))),
+  back:back.length,steps:steps.length,stepped:steps.filter(x=>x.properties.stepped).length,market:market.length?Math.max(...market):null,R,
+  approachIn:roads.filter(x=>x.properties.role==='approach').flatMap(legs).filter(([a,b])=>Math.hypot(...a)<R*.8||Math.hypot(...b)<R*.8).length}));
+""")
+    # A town of 4,000 on a hill of about 1 in 4 winds up it in one street to its market
+    # place on the top, as a hill village does, not rings with its road ramped across
+    # them through the blocks; the street climbs no steeper than a hill village's.
+    assert result["slope"] > 0.2 and result["rings"] == 0, result
+    assert result["turns"] > 1.2 and result["steepest"] <= 0.05, result
+    # Back streets along the contours between its turns, and lanes straight up the slope,
+    # most of them in steps; the road in ends at the foot of the town.
+    assert result["back"] > 20 and result["backSteepest"] <= 0.06, result
+    assert result["steps"] >= 8 and result["stepped"] >= result["steps"] // 2, result
+    assert result["market"] is not None and result["market"] < result["R"] * .3, result
+    assert result["approachIn"] == 0, result
 
 
 def test_a_hill_village_winds_up_its_hill_in_one_street_with_steps_between_its_turns():

@@ -293,67 +293,122 @@ export function planSeed(archetype,radius,rng,context={}){
 }
 
 /**
- * A village on its hill: one street that winds up round the hill from where the road
- * arrives to a green on the top, a croft's depth (`depth`) higher at each turn, and
- * stepped lanes straight up the slope between its turns. The village's blocks are the
- * strips between one turn and the next, so its cottages stand along the climbing street
- * on both sides. Laid in the frame (the first road's `bearing`, a compass bearing, is
- * where the street starts), not turned by the plan's axis.
+ * A village or a small town on its hill: one street that winds up round the hill from
+ * where the road arrives to the top, a croft's depth (`depth`) higher at each turn for a
+ * village, two blocks' for a town, and stepped lanes straight up the slope between its
+ * turns. A village's blocks are the strips between one turn and the next, so its cottages
+ * stand along the climbing street on both sides, and a green is on its top. A town
+ * (`people` given) has a back street along the contour halfway between the turns, its
+ * blocks a plot deep on either side, and its market place on the top inside its own ring
+ * street. Laid in the frame (the first road's `bearing`, a compass bearing, is where the
+ * street starts), not turned by the plan's axis.
  *
- * Before, a hill village was a hill town's rings with the road re-laid in ramps across
- * them: it zigzagged through the blocks and over the ring lanes all the way to the top.
+ * Before, a hill village or town was concentric rings with the road re-laid in ramps
+ * across them: it zigzagged through the blocks and over the ring lanes to the top.
  */
 /* How far a street runs on past one it crosses, so the two cross cleanly: the street
-   graph never joins a street that ends on another's side, and drops any piece of a
-   street shorter than 6 m, so a crossing nearer than that to a corner leaves a gap. */
+   graph never joins a street that ends on another's side, and drops a short stub past a
+   street's last crossing, so a crossing nearer than 6 m to a street's end leaves a gap. */
 const PAST_M=8;
-export function hillVillagePlan(radius,rng,{bearing=null,depth=92}={}){
- const lines=[],anchors=[];
+/* The steepest a hill's winding street climbs, where the hill allows its turns. */
+const HILL_STREET_GRADE=.04;
+export function hillStreetPlan(radius,rng,{bearing=null,depth=92,people=null,height=null}={}){
+ const lines=[],anchors=[],town=Number.isFinite(people);
  const start=Number.isFinite(bearing)?(bearing-90)*Math.PI/180:rng()*TAU;
  const sign=rng()<.5?1:-1;
- // Stepped lanes up the fall line about a hundred metres apart round the foot.
- const count=Math.max(4,Math.round(radius*TAU/110)),step=TAU/count;
- // The green on the top, and the turns from the foot of the village up to it, about a
- // croft's depth apart: a whole number of steps between the lanes, so the street ends
- // across one of them, half a turn's depth below the green.
- const top=Math.max(26,radius*.2),spacing=Math.min(depth*.9,Math.max(36,(radius-top)/1.5));
- const turns=Math.max(1,Math.round(((radius-top)/spacing-.5)*count)/count);
- const gap=(radius-top)/(turns+.5),climb=turns*TAU;
- // The street begins a little short of where the road meets it, so the road arrives on
- // its first turn and carries straight on up the slope as steps; the stub is pruned.
- const lead=Math.min(.25,24/radius),sweep=climb+lead;
- const angleAt=t=>start+sign*(t-lead);
+ // Stepped lanes up the fall line round the foot, about a hundred metres apart in a
+ // village and eighty-five in a town.
+ const count=Math.max(town?6:4,Math.round(radius*TAU/(town?85:110))),step=TAU/count;
+ // The green or the market place on the top, and the turns from the foot up to it: a
+ // whole number of steps between the lanes, so the street ends across one of them, half
+ // a turn's depth below the top. A town's market place is a market town's (as the ring
+ // town's in planSeed), inside the 5 m its street and verge take.
+ const top=town?Math.min(radius*.3,Math.sqrt(Math.max(1500,Math.min(6000,1200+.4*people))/Math.PI)+5):Math.max(26,radius*.2);
+ const spacing=town?Math.min(100,Math.max(56,(radius-top)/1.5)):Math.min(depth*.9,Math.max(36,(radius-top)/1.5));
+ const lead=Math.min(.25,24/radius),angleAt=t=>start+sign*(t-lead);
  const at=(t,r)=>[Det.cos(angleAt(t))*r,Det.sin(angleAt(t))*r];
- const radiusAt=t=>radius-(radius-top-gap*.5)*Math.max(0,t-lead)/climb;
- // Its corners stand between the lanes, at least 8 m from where each crosses it; it
- // ends a little past the last lane it reaches.
- const street=[at(0,radius)];
- for(let t0=lead;t0<sweep-1e-9;t0+=step){
-  const m=Math.max(1,Math.floor(step*radiusAt(t0)/16));
-  for(let j=0;j<m;j++){const t=t0+(j+.5)/m*step;street.push(at(t,radiusAt(t)));}
+ // The street with its turns `k` lane steps round in all: how far it stands from the top
+ // at `t`, and a spiral `offset` inside it from `from` to `to`, its corners between the
+ // lanes. A town's stand 4 m from where each lane crosses it and no more than 12 m apart:
+ // every 16 m or more, as a village's (at least 8 m from each lane), its chords cut in
+ // toward the top and back, and on a hill of 1 in 3 near a town's top that was a climb of
+ // 1 in 14 on a street laid at 1 in 30. (Closer than about 9 m, the plots along it, each
+ // square to one edge of its block, found no edge long enough.)
+ const radiusFor=k=>{const g=(radius-top)/(k/count+.5);return t=>radius-(radius-top-g*.5)*Math.max(0,t-lead)/(k*step);};
+ const spiralFor=(radiusAt,from,to,offset)=>{
+  const pts=[];
+  for(let t0=from;t0<to-1e-9;t0+=step){
+   const r=radiusAt(t0)-offset,length=step*r;
+   if(!town){
+    const m=Math.max(1,Math.floor(length/16));
+    for(let j=0;j<m;j++){const t=t0+(j+.5)/m*step;pts.push(at(t,radiusAt(t)-offset));}
+    continue;
+   }
+   const m=length<=20?1:Math.ceil((length-8)/12)+1;
+   for(let j=0;j<m;j++){const t=t0+(m===1?step/2:(4+j*(length-8)/(m-1))/r);pts.push(at(t,radiusAt(t)-offset));}
+  }
+  return pts;
+ };
+ // On a steep hill a town's street takes more turns, each a lane's step more, until it
+ // climbs no more than 1 in 25 anywhere on the ground (`height`), graded every 5 m as a
+ // stretch of street is (stretchGrade), or its turns would stand closer than a block's
+ // depth apart. A town of 1,500 on a hill of 57 m climbed at up to 1 in 12 in one turn.
+ // (A village's turns, a croft deep, already climb gently.)
+ let steps=Math.max(count,Math.round(((radius-top)/spacing-.5)*count));
+ const grade=k=>{
+  const pts=spiralFor(radiusFor(k),lead,k*step+lead,0);
+  let worst=0;
+  for(let i=1;i<pts.length;i++){
+   const a=pts[i-1],b=pts[i],n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/5));
+   let prior=height(a);
+   for(let j=1;j<=n;j++){
+    const q=[a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n],h=height(q);
+    worst=Math.max(worst,Math.abs(h-prior)/(Det.hypot(b[0]-a[0],b[1]-a[1])/n));prior=h;
+   }
+  }
+  return worst;
+ };
+ if(town&&height)while(grade(steps)>HILL_STREET_GRADE&&(radius-top)/((steps+1)/count+.5)>=44)steps++;
+ const turns=steps/count;
+ const gap=(radius-top)/(turns+.5),climb=turns*TAU;
+ // The street begins a little short of where the road meets it (`lead`), so the road
+ // arrives on its first turn and carries straight on up the slope as steps; the stub is
+ // pruned.
+ const sweep=climb+lead,radiusAt=radiusFor(steps);
+ const spiral=(from,to,offset)=>spiralFor(radiusAt,from,to,offset);
+ // The street ends a little past the last lane it reaches.
+ lines.push({pts:[at(0,radius),...spiral(lead,sweep,0),at(sweep+PAST_M/radiusAt(sweep),radiusAt(sweep))],cls:5,width:7,role:'main'});
+ // A town's back street, halfway between the turns along the contour, from just before
+ // the first lane to just past the last one where it still stands clear of the top.
+ if(town){
+  let back=0;
+  while(back<count*turns&&radiusAt(lead+(back+1)*step)-gap*.5>=top+gap*.35)back++;
+  if(back>=1){
+   const end=lead+back*step,r0=radiusAt(lead)-gap*.5,r1=radiusAt(end)-gap*.5;
+   lines.push({pts:[at(lead-PAST_M/r0,r0),...spiral(lead,end,gap*.5),at(end+PAST_M/r1,r1)],cls:3,width:5,role:'back'});
+  }
  }
- street.push(at(sweep+PAST_M/radiusAt(sweep),radiusAt(sweep)));
- lines.push({pts:street,cls:5,width:7,role:'main'});
- // Each lane runs from the street at the foot up to the green, or, every other one,
- // only up across the next turn where there is one above it: the turns close in toward
- // the top, and the lane the street ends on goes on up to the green.
+ // Each lane runs from the street at the foot up to the top, or, every other one, only
+ // up across the next turn where there is one above it: the turns close in toward the
+ // top, and the lane the street ends on goes on up to it.
  const reach=[];
  for(let i=0;i<count;i++){
   const t=lead+i*step,turnsLeft=(sweep-t)/TAU,last=Math.abs(turnsLeft-Math.round(turnsLeft))<1e-6;
-  const short=i%2===1&&!last&&turnsLeft>=1-1e-9,inner=short?radiusAt(t+TAU)-gap*.4:top-PAST_M;
+  const short=i%2===1&&!last&&turnsLeft>=1-1e-9,inner=short?radiusAt(t+TAU)-(town?PAST_M:gap*.4):top-PAST_M;
   const a=angleAt(t),outer=radiusAt(t)+PAST_M;
   if(!short)reach.push(a);
   lines.push({pts:[[Det.cos(a)*inner,Det.sin(a)*inner],[Det.cos(a)*outer,Det.sin(a)*outer]],cls:3,width:4,role:'steps'});
  }
- // The green's edge, its corners halfway between the lanes that reach it.
- const corners=reach.map(a=>(a%TAU+TAU)%TAU).sort((p,q)=>p-q),green=[];
+ // The top's edge, its corners halfway between the lanes that reach it.
+ const corners=reach.map(a=>(a%TAU+TAU)%TAU).sort((p,q)=>p-q),edge=[];
  corners.forEach((a,k)=>{
   const next=k+1<corners.length?corners[k+1]:corners[0]+TAU,mid=(a+next)/2,r=top*(.96+rng()*.08);
-  green.push([Det.cos(mid)*r,Det.sin(mid)*r]);
+  edge.push([Det.cos(mid)*r,Det.sin(mid)*r]);
  });
- green.push(green[0]);
- lines.push({pts:green,cls:4,width:6,role:'green-ring'});
- anchors.push({kind:'green',pt:[0,0],importance:1},{kind:'church',pt:at(sweep-step*.5,radiusAt(sweep)),importance:.85});
+ edge.push(edge[0]);
+ if(town)lines.push({pts:edge,cls:5,width:7,role:'market-ring'});
+ else lines.push({pts:edge,cls:4,width:6,role:'green-ring'});
+ anchors.push({kind:town?'market':'green',pt:[0,0],importance:1},{kind:'church',pt:at(sweep-step*.5,radiusAt(sweep)),importance:.85});
  return {archetype:'hilltop',lines,anchors,axis:start};
 }
 
