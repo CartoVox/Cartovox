@@ -115,7 +115,8 @@ from .windows_safe import rename_path
 #: to a window round them and is its anchor past a blended border
 #: (world/region_confine.py), and the continent-tiles-17 late strokes; an
 #: island moved on a region or continent map keeps its own rocks.
-TILE_ALGORITHM = "region-tiles-20"
+#: region-tiles-21: the continent-tiles-19 low plains on the first step.
+TILE_ALGORITHM = "region-tiles-21"
 BUILD_NAME = "build.json"
 
 

@@ -31,7 +31,9 @@ generalised to the continent's equal-area frame:
   open sea, far from land and deeper than a shelf, the means are eased
   between the world's cells by at most :data:`SEA_FLOOR_EASE_CAP_M`
   (:func:`sea_floor_ease`), so the world's 1 degree floor does not draw
-  a staircase; nothing else moves.
+  a staircase. A low plain a metre or so above the sea has its mean lifted
+  a few metres towards the ground round it (:func:`low_plain_lift`), so it
+  is not a flat block; nothing else moves.
 * **The world's deepest sea kept.** No fine cell's sea floor goes more
   than its margin below the deepest world cell round it
   (:func:`sea_floor_bound`): :data:`SEA_FLOOR_MARGIN_M`, and up to
@@ -165,6 +167,17 @@ _READ_WEIGHT = {1: 6.0 / 64.0, 2: 1.0 / 64.0}
 #: The world-shaped field the tiles read that floor from
 #: (:func:`sea_floor_bound`), between the world's cells.
 SEA_FLOOR_BOUND_FIELD = "_sea_floor_bound_m"
+#: Dry land lower than this above the datum is a low plain whose mean a tile
+#: may lift (:func:`low_plain_lift`), fully at the datum and not at all at
+#: this height. Kept at its mean, a world cell a metre above the sea had
+#: half a metre of room above the shore's margin for every fine cell: a flat
+#: block among rougher ground, its edges the world cell's.
+LOW_PLAIN_M = 10.0
+#: The most a low plain's mean is lifted, metres: towards the mean its
+#: ground has read between the world's cells (bilinearly between their
+#: centres), so it rises into the higher ground round it rather than
+#: stopping at its cell's edge. Never lowered, so no plain is drowned.
+LOW_PLAIN_LIFT_M = 6.0
 
 
 def continent_scales(fields: Mapping[str, np.ndarray], land: np.ndarray) -> Dict[str, float]:
@@ -222,6 +235,31 @@ def sea_floor_ease(elevation: np.ndarray, land: np.ndarray, sea_level: float = 0
     rise = np.clip(sea_level - OPEN_SEA_DEPTH_M - z, 0.0, SEA_FLOOR_EASE_CAP_M)
     change = np.where(eased, np.clip(floor - z, -SEA_FLOOR_EASE_CAP_M, rise), 0.0)
     return change.astype(np.float32)
+
+
+def low_plain_lift(crop: WorldCrop, sea_level: float = 0.0) -> np.ndarray:
+    """How far each low plain's mean is lifted on the tiles, crop-shaped:
+    zero but on dry land within :data:`LOW_PLAIN_M` of the datum, where the
+    mean rises towards the one its ground reads between cell centres
+    (36/64 its own height, 6/64 each side neighbour's, 1/64 each corner's),
+    by at most :data:`LOW_PLAIN_LIFT_M`, the most at the datum and fading
+    to none at :data:`LOW_PLAIN_M`. Beside the sea, or lower ground, it is
+    not lifted. A pure function of the crop's cells and their neighbours,
+    so tiles sharing a cell lift it alike. Only the world's cells are
+    lifted (a continent, a region's first step); a finer step keeps the
+    means of the step above, already lifted."""
+    z = np.asarray(crop.fields["elevation"], dtype=float)
+    land = np.asarray(crop.fields["land"], dtype=bool)
+    lake = np.asarray(crop.fields.get("lake", np.zeros(land.shape, dtype=bool)), dtype=bool)
+    above = z - sea_level
+    plain = land & ~lake & (above > 0.0) & (above < LOW_PLAIN_M)
+    if not plain.any():
+        return np.zeros(z.shape)
+    weights = np.array([1.0 if dy and dx else 6.0 if dy or dx else 36.0
+                        for dy in (-1, 0, 1) for dx in (-1, 0, 1)]) / 64.0
+    read = crop.neighbourhood(z, lambda stack, axis: np.tensordot(weights, stack, axes=(0, axis)))
+    fade = np.clip(1.0 - above / LOW_PLAIN_M, 0.0, 1.0)
+    return np.where(plain, np.clip(read - z, 0.0, LOW_PLAIN_LIFT_M) * fade, 0.0)
 
 
 def _round_cell(z: np.ndarray, wrap: bool = True):
@@ -1095,6 +1133,11 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     elif whole is not None:
         from .continent_sculpt import crop_means
         target = np.asarray(target, dtype=float) + crop_means(whole, window, crop)
+    # A low plain rises into the higher ground round it. A finer step
+    # reads its step above's cells, whose low plains already do, and keeps
+    # their means exactly.
+    if not getattr(crop, "nested", False):
+        target = np.asarray(target, dtype=float) + low_plain_lift(crop, sea_level)
     # No sea floor deeper than the world's deepest cells round it allow.
     floor = tile_floor(window, crop, stroke_cut)
     z = keep_world_means(z, window, crop, target, low, high, fixed=fixed,
