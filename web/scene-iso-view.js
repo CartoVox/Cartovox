@@ -14,6 +14,12 @@
 (function (root) {
   'use strict';
   const iso = root.AtlasSceneIso, kit = root.AtlasSceneIsoKit;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => root.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  // The corner a picture is seen from, as a reader's word.
+  const cornerWord = corner => ({'south-east': t('south-east'), 'north-east': t('north-east'),
+    'north-west': t('north-west'), 'south-west': t('south-west')})[corner] || corner;
   /* Print sizes by their longer side: A4 and A3 at 300 dpi between the
      screen sizes, so a sheet printed at either is not resampled. */
   const EXPORT_SIZES = [[2048, '2K · 2,048 px'], [3508, 'A4 at 300 dpi · 3,508 px'], [4096, '4K · 4,096 px'],
@@ -35,7 +41,8 @@
       const el = doc.createElement(tag);
       for (const [key, value] of Object.entries(props)) {
         if (key === 'class') el.className = value;
-        else if (key === 'text') el.textContent = value;
+        else if (key === 'text') el.textContent = t(value);
+        else if (['title', 'aria-label'].includes(key)) el.setAttribute(key, t(value));
         else if (key in el && typeof value !== 'string') el[key] = value;
         else el.setAttribute(key, value);
       }
@@ -44,17 +51,17 @@
     };
     const select = (id, label, entries, value) => {
       const control = make('select', {id});
-      for (const [v, text] of entries) control.append(new Option(text, v, false, v === value));
-      return make('label', {}, [label + ' ', control]);
+      for (const [v, text] of entries) control.append(new Option(t(text), v, false, v === value));
+      return make('label', {}, [t(label) + ' ', control]);
     };
-    const check = (id, label, on) => make('label', {class: 'scene-iso-check'}, [make('input', {id, type: 'checkbox', checked: on}), ' ' + label]);
+    const check = (id, label, on) => make('label', {class: 'scene-iso-check'}, [make('input', {id, type: 'checkbox', checked: on}), ' ' + t(label)]);
 
     // Plan, both, or the picture alone.
     const modes = [['plan', 'Plan'], ['both', 'Plan and isometric'], ['iso', 'Isometric']];
     const switcher = make('div', {class: 'scene-view-switch', role: 'radiogroup', 'aria-label': 'Scene view'});
     for (const [value, label] of modes) {
       switcher.append(make('label', {}, [make('input', {type: 'radio', name: 'scene-view', id: 'scene-view-' + value,
-        value, checked: value === 'plan'}), ' ' + label]));
+        value, checked: value === 'plan'}), ' ' + t(label)]));
     }
     const canvas = make('canvas', {id: 'scene-iso-canvas', role: 'img', 'aria-label': 'Isometric view of the scene'});
     canvas.tabIndex = 0;
@@ -79,7 +86,7 @@
       make('div', {class: 'scene-iso-stage'}, [canvas]),
       status,
       make('div', {class: 'scene-iso-export btn-row'}, [
-        select('scene-iso-size', 'Export size', EXPORT_SIZES.map(([v, t]) => [String(v), t]), '4096'),
+        select('scene-iso-size', 'Export size', EXPORT_SIZES.map(([v, label]) => [String(v), label]), '4096'),
         select('scene-iso-background', 'Background', [['paper', 'Paper'], ['transparent', 'Transparent']], 'paper'),
         exportButton]),
       exportStatus,
@@ -131,7 +138,7 @@
       if (!value) return {steps: null, note: ''};
       const floor = Number(settings.appearance.scene?.level || 0);
       if (Number(value.floor) !== floor) {
-        return {steps: null, note: ` The fog is kept for floor ${value.floor} of the saved map; this picture shows floor ${floor}, so it is drawn without it.`};
+        return {steps: null, note: ' ' + t('The fog is kept for floor {kept} of the saved map; this picture shows floor {floor}, so it is drawn without it.', {kept: value.floor, floor})};
       }
       return {steps: value.steps, note: ''};
     }
@@ -140,23 +147,29 @@
       return JSON.stringify([a.objects, a.object_layers, a.object_groups, a.scene, a.scene_sun, a.lighting, a.page_labels,
         (a.assets || []).map(x => x.id), options(), [...selected], shown ? [shown.revision, shown.floor] : null]);
     }
+    // A count in a whole message, the one and the many each its own.
+    const counted = (count, one, many) => (count === 1 ? t(one) : t(many, {count}));
     function describe(model, result) {
       const s = model.stats;
-      const parts = [`${s.objects} object${s.objects === 1 ? '' : 's'} standing as ${model.units.length} piece${model.units.length === 1 ? '' : 's'}`];
-      if (s.walls) parts.push(`${s.walls} wall${s.walls === 1 ? '' : 's'}`);
-      if (s.doors) parts.push(`${s.doors} door${s.doors === 1 ? '' : 's'}`);
-      if (s.props) parts.push(`${s.props} kit piece${s.props === 1 ? '' : 's'}`);
-      const floors = model.drawn.length > 1 ? ` Floors ${model.drawn.join(', ')} are stacked; the floor shown in the plan is on top.` : '';
-      const cycles = result.cycles ? ` ${result.cycles} overlap${result.cycles === 1 ? ' was' : 's were'} too tangled to order exactly.` : '';
-      const hidden = model.fog ? ` As the players see it: the fog covers the rest${model.fog.hidden
-        ? `, and ${model.fog.hidden} piece${model.fog.hidden === 1 ? '' : 's'} under it ${model.fog.hidden === 1 ? 'is' : 'are'} left out` : ''}.` : '';
-      return `Drawn in ${Math.round(result.ms)} ms: ${parts.join(', ')}. Seen from the ${model.corner}.${floors}${cycles}${hidden}`;
+      const parts = [t('{objects} standing as {pieces}', {objects: counted(s.objects, '1 object', '{count} objects'),
+        pieces: counted(model.units.length, '1 piece', '{count} pieces')})];
+      if (s.walls) parts.push(counted(s.walls, '1 wall', '{count} walls'));
+      if (s.doors) parts.push(counted(s.doors, '1 door', '{count} doors'));
+      if (s.props) parts.push(counted(s.props, '1 kit piece', '{count} kit pieces'));
+      const floors = model.drawn.length > 1 ? ' ' + t('Floors {floors} are stacked; the floor shown in the plan is on top.', {floors: model.drawn.join(', ')}) : '';
+      const cycles = result.cycles ? ' ' + counted(result.cycles, '1 overlap was too tangled to order exactly.', '{count} overlaps were too tangled to order exactly.') : '';
+      const hidden = !model.fog ? '' : ' ' + (model.fog.hidden
+        ? counted(model.fog.hidden, 'As the players see it: the fog covers the rest, and 1 piece under it is left out.',
+          'As the players see it: the fog covers the rest, and {count} pieces under it are left out.')
+        : t('As the players see it: the fog covers the rest.'));
+      return t('Drawn in {ms} ms: {parts}. Seen from the {corner}.', {ms: Math.round(result.ms), parts: parts.join(', '), corner: cornerWord(model.corner)})
+        + floors + cycles + hidden;
     }
     async function draw(force = false) {
       pending = 0;
       if (mode === 'plan' || busy) return;
       const settings = current();
-      if (!settings) { status.textContent = 'Open a scene to see it in isometric.'; return; }
+      if (!settings) { status.textContent = t('Open a scene to see it in isometric.'); return; }
       const sig = signature(settings);
       if (!force && sig === lastSignature) return;
       lastSignature = sig;
@@ -178,9 +191,9 @@
           images: imagesFor(settings.appearance), selected});
         result.ms = root.performance.now() - started;
         lastModel = model; lastPixels = pixels;
-        corner.textContent = `Seen from the ${model.corner}`;
-        canvas.setAttribute('aria-label', `Isometric view of ${title() || 'the scene'}, seen from the ${model.corner}, `
-          + `${model.stats.objects} objects.`);
+        corner.textContent = t('Seen from the {corner}', {corner: cornerWord(model.corner)});
+        canvas.setAttribute('aria-label', t('Isometric view of {name}, seen from the {corner}, {objects}.', {name: title() || t('the scene'),
+          corner: cornerWord(model.corner), objects: counted(model.stats.objects, '1 object', '{count} objects')}));
         canvas.dataset.pieces = String(model.units.length);
         canvas.dataset.corner = model.corner;
         canvas.dataset.drawnMs = String(Math.round(result.ms));
@@ -188,7 +201,7 @@
         canvas.dataset.fog = model.fog ? 'shown' : '';
         status.textContent = describe(model, result) + fogged.note;
       } catch (error) {
-        status.textContent = 'The isometric view could not be drawn: ' + error.message;
+        status.textContent = t('The isometric view could not be drawn: {error}', {error: error.message});
       } finally {
         busy = false;
       }
@@ -264,7 +277,7 @@
       canvas.dataset.selected = picked || '';
       const item = picked && (current()?.appearance?.objects || []).find(o => o.id === picked);
       if (picked) domain()?.selectObject?.(picked);
-      status.textContent = item ? `Selected ${item.name} in the plan.` : 'Nothing there to select.';
+      status.textContent = item ? t('Selected {name} in the plan.', {name: item.name}) : t('Nothing there to select.');
       draw(true);
     });
     /* Dragging a piece moves it on its floor. While the pointer is down the
@@ -320,8 +333,8 @@
       selected = new Set([done.id]);
       canvas.dataset.selected = done.id;
       draw(true).then(() => {
-        status.textContent = moved ? `Moved ${item?.name || 'the piece'} in the plan. Undo takes it back.`
-          : `${item?.name || 'That piece'} could not be moved: it is locked, or on a locked layer, in the plan.`;
+        status.textContent = moved ? t('Moved {name} in the plan. Undo takes it back.', {name: item?.name || t('the piece')})
+          : t('{name} could not be moved: it is locked, or on a locked layer, in the plan.', {name: item?.name || t('That piece')});
       });
     };
     canvas.addEventListener('pointerup', release);
@@ -340,7 +353,7 @@
 
     async function exportPng() {
       const settings = current();
-      if (!settings) { exportStatus.textContent = 'Open a scene to export it.'; return; }
+      if (!settings) { exportStatus.textContent = t('Open a scene to export it.'); return; }
       const edge = Number(node('scene-iso-size').value);
       exportStatus.textContent = '';
       const work = async () => {
@@ -357,16 +370,17 @@
         return {blob, width, height, ms: root.performance.now() - started, corner: model.corner, fogged: Boolean(model.fog)};
       };
       try {
-        const result = await (track ? track(work, {control: exportButton, working: 'Exporting…',
-          notice: {title: 'Still drawing the isometric picture', detail: 'Every wall, door and piece is drawn at the chosen size. The picture is still being made.'}}) : work());
+        const result = await (track ? track(work, {control: exportButton, working: t('Exporting…'),
+          notice: {title: t('Still drawing the isometric picture'), detail: t('Every wall, door and piece is drawn at the chosen size. The picture is still being made.')}}) : work());
         const name = `${(title() || 'scene').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'scene'} isometric ${result.width}px.png`;
         const url = root.URL.createObjectURL(result.blob), link = doc.createElement('a');
         link.href = url; link.download = name; doc.body.append(link); link.click(); link.remove();
         root.setTimeout(() => root.URL.revokeObjectURL(url), 1000);
         exportStatus.dataset.width = String(result.width);
         exportStatus.dataset.height = String(result.height);
-        exportStatus.textContent = `Exported ${result.width.toLocaleString()} × ${result.height.toLocaleString()} px, seen from the `
-          + `${result.corner}, in ${(result.ms / 1000).toFixed(1)} s.${result.fogged ? ' The fog is on it, as the players see it.' : ''}`;
+        exportStatus.textContent = t('Exported {width} × {height} px, seen from the {corner}, in {seconds} s.', {width: result.width.toLocaleString(),
+          height: result.height.toLocaleString(), corner: cornerWord(result.corner), seconds: (result.ms / 1000).toFixed(1)})
+          + (result.fogged ? ' ' + t('The fog is on it, as the players see it.') : '');
       } catch (error) {
         exportStatus.textContent = error.message;
       }
