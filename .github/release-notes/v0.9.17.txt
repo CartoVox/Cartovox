@@ -2363,6 +2363,38 @@ This note grows as the work lands.
 - The Erosion Lab's before-and-after summary and the Climate Lab's notes
   about a comparison and the seasons now follow the interface language,
   numbers included.
+- Everything you could only drag can now be done from the keyboard. A
+  corkboard card's top strip moves with the arrow keys (Shift for bigger
+  steps). In the Outline, Alt and an arrow key moves the chosen chapter or
+  scene card one place, into the next chapter at either end. Scene Studio's
+  Room tool lays a room with Enter, the arrow keys to size it (Shift and an
+  arrow moves it) and Enter again; Shift+Enter starts a round room and
+  Alt+Enter clears floor. Each area on the tabletop has a Move button that
+  moves it with the arrow keys. The continent and region map pans with the
+  arrow keys, and Enter gives the reading at the middle of the map.
+- The tongue card's letter chart works from the keyboard: the arrow keys
+  move between letters and rows, and Home and End go to a row's ends. Deep
+  Time's Climate, Rock age, Height, Plates and Last shaped by switch is one
+  stop for Tab and changes with the arrow keys.
+- Screen readers hear more of what is on screen: Deep Time's map says which
+  drawing of which era it shows; a data view key's histogram says where most
+  of the map lies on the scale; the Name forge's and Name by meaning's
+  buttons, and the arms editor's SVG and PNG buttons, each say which name or
+  realm they are for; the world tour's pause button says when the tour is
+  paused; the World map's map search and the continent map's breadcrumbs are
+  announced for what they are.
+- Reduced motion (in App settings › Accessibility, or set in your system)
+  now also stops the gliding scrolls in Read, Read aloud, the manual, App
+  settings, Deep Time, the campaign tools and the map review: they jump
+  straight to where they were going.
+- While App settings is searching, the sections without a match fade to a
+  colour that can still be read, instead of almost vanishing.
+- The Compare divider's slider is easier to catch, and on a phone the
+  divider no longer sits over the map's Sculpt and Tools buttons.
+- With text at 125%, Measure's hint at the foot of the map is no longer cut
+  off (it now reads "Click the map to add a measurement point", in your
+  language), and the campaign clock's Calendar picker stays inside its
+  panel.
 
 ## Known limits
 
