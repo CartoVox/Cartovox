@@ -31,9 +31,10 @@ export const MAX_TILT=.08;
 /**
  * The height model for one sheet. `waters` lists {points, water_kind} as the
  * generator drew them; `archetype` is the town's plan; `radius` its built radius.
+ * `castle` says the hill is a castle's spur under a town, not the town's own hill.
  * Returns {height(p), tilt, uphill, hill_m, rivers, basis}.
  */
-export function siteTerrain(recipe,{radius=200,archetype=null,waters=[],hillRadius=null,basin=null,field=null}={}){
+export function siteTerrain(recipe,{radius=200,archetype=null,waters=[],hillRadius=null,basin=null,field=null,castle=false}={}){
  // A city's real ground (web/cartovox-city-terrain.js) replaces the model below.
  if(field)return fieldTerrain(field,{radius,hillRadius});
  const evidence=recipe?.worldContext?.evidence||{},basis=[];
@@ -50,7 +51,12 @@ export function siteTerrain(recipe,{radius=200,archetype=null,waters=[],hillRadi
  hillRadius=hillRadius??Math.max(60,radius*1.5);
  // Never a crag steeper than a town can stand on: at most about 1 in 3 on its flanks
  // (a small, dense town has a small hill, and sixty metres over it was a cliff).
- const hill_m=archetype==='hilltop'?Math.min(clamp(Number.isFinite(relief)&&relief>0?relief*.25:20,12,60),hillRadius*.22):0;
+ let hill_m=archetype==='hilltop'?Math.min(clamp(Number.isFinite(relief)&&relief>0?relief*.25:20,12,60),hillRadius*.22):0;
+ // A town of many thousands spreads over a broad hill, not a crag: its flanks are no
+ // steeper than its main streets can wind up at 1 in 12 (HILL_CLIMB_DEG).
+ // (A bell's steepest slope is its height times pi over twice its radius.) Before, a
+ // town of 6,000 stood on a hill as steep as 1 in 4 and its road in climbed at 1 in 6.
+ if(hill_m&&!castle&&Number(recipe?.settlement?.population)>HILL_STREET_MAX)hill_m=Math.min(hill_m,RING_TOWN_FLANK*2*hillRadius/Math.PI);
  if(hill_m)basis.push(`a hill about ${Math.round(hill_m)} m high under the town`);
  const rivers=waters.filter(w=>w.water_kind==='river').map(w=>w.points);
  // A lake traced from its basin (cartovox-settlement-banks.js) brings that basin: its
@@ -133,6 +139,9 @@ export function fieldTerrain(field,{radius=200,hillRadius=null}={}){
 
 /* A cart road: about 1 in 12 is as steep as a laden cart was driven up. */
 export const MAX_ROAD_GRADE=.08;
+/* A hill town of up to this many people winds up its hill in one street
+   (cartovox-settlement-plan.js hillStreetPlan); a larger one has ring streets round it. */
+export const HILL_STREET_MAX=5000;
 
 /**
  * A road from `from` to `to` that never climbs or falls more steeply than
@@ -195,6 +204,8 @@ export function gradedWay(height,from,to,{maxGrade=MAX_ROAD_GRADE,step=10,maxSte
      along the ring streets and cut slivers between them, so it climbs instead at
      the steepest grade that still crosses the contours at 25 degrees or more and
      each ring's straight sides at 22 or more: on Hillburg's 22% flanks, 12.7%.
+     (A ring town plans its own cart roads up its hill now: its main streets wind up
+     it, and its road in ends at its outer ring. See HILL_CLIMB_DEG.)
 
    A re-laid street is kept only if the street graph can still be built cleanly
    from it (see cutsCleanly); otherwise it is tried the other way round, turned a
@@ -205,6 +216,13 @@ export const STEEP_GROUND=.05;
 export const LANE_GRADE=1/6;
 export const SHORT_LANE_M=70;
 export const MIN_CROSSING_DEG=25;
+/* The least angle to the contours at which a ring town's main streets wind up its hill
+   (cartovox-settlement-plan.js). Meeting its ring streets, which follow the contours, at
+   a finer angle, the street graph can merge the two where a ring's side turns at a corner. */
+export const HILL_CLIMB_DEG=28;
+/* The steepest flank under a ring town on its hill: as steep as a street climbing at
+   that angle to the contours keeps within a cart road's grade, about 1 in 6.5. */
+const RING_TOWN_FLANK=MAX_ROAD_GRADE*.9/Det.sin(HILL_CLIMB_DEG*Math.PI/180);
 
 /** The slope's steepness at a point, from a metre either side. */
 export function slopeAt(height,p){
@@ -416,9 +434,11 @@ function cutsCleanly(lines,index,trial){
 
 /* How far a re-laid street's steepest stretch goes past what the ground allows there:
    the bound, or where the hill is too steep for a ramp to reach the bound while it
-   crosses the contours at the least angle, seven tenths of the hill's own slope (a
-   ramp at about 45 degrees to it). Zero or less when every stretch keeps within it. */
-const GROUND_SHARE=.7;
+   crosses the contours at the least angle, the grade a ramp at that least angle has
+   there. Zero or less when every stretch keeps within it. (At seven tenths of the
+   hill's slope, a ramp at about 45 degrees to it, a town's road in was taken at 1 in 7
+   where it could have turned on to 1 in 12.) */
+const GROUND_SHARE=Det.sin(MIN_CROSSING_DEG*Math.PI/180);
 function overGround(height,pts,bound){
  let worst=-Infinity;
  for(let i=1;i<pts.length;i++){

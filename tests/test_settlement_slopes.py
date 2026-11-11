@@ -37,40 +37,52 @@ console.log(JSON.stringify({level:conformStreets(lines,level)===lines,tilted:con
     assert result == {"level": True, "tilted": True, "tags": 0, "report": True}
 
 
-def test_a_large_hill_towns_streets_follow_the_contours_and_the_approach_climbs_in_switchbacks():
+def test_a_large_hill_towns_main_streets_wind_up_its_hill_at_a_carts_grade_between_its_ring_streets():
     result = worker(TOWNS + """
 // A hill town of over about 5,000 keeps its rings on the contours (a smaller one winds up
-// its hill in one street, below).
-const BIG={...HILL,settlement:{...HILL.settlement,population:8000}};
+// its hill in one street, below), and its main streets wind up the hill across them.
+const rows=[];
+for(const [population,seed] of [[8000,9],[6000,73],[14000,73]]){
+const BIG={...HILL,seed,settlement:{...HILL.settlement,population,roadBearings:[0,120,240]}};
 const out=await generate(BIG),f=out.semantic.features,g=groundOf(BIG,out),R=out.source.geojson.metadata.town.built_radius_m;
 const roads=f.filter(x=>x.properties.kind==='road'&&x.properties.bearing_deg===undefined);
 const inside=([a,b])=>Math.hypot(...a)<R&&Math.hypot(...b)<R;
-// A street's steepest leg against what the ground allows it there: a cart's 1 in 12, or
-// where the hill is steeper than a ramp can cross the ring streets at that grade, no
-// more than seven tenths of the hill's own slope (a ramp at 45 degrees or more to it).
-const over=(x,bound)=>legs(x).filter(inside).filter(([a,b])=>stretchGrade(g.height,a,b)>Math.max(bound,Math.max(slopeAt(g.height,a),slopeAt(g.height,b))*.7)*1.05+.005).length;
 const main=roads.filter(x=>['main','town','royal'].includes(x.properties.class));
+const winding=roads.filter(x=>x.properties.role==='main');
 const rings=roads.filter(x=>x.properties.role==='ring'&&x.properties.class==='town');
-const approach=roads.filter(x=>x.properties.role==='approach');
 const stepped=roads.filter(x=>x.properties.stepped);
-// The ground under the plan, straight up the approach as the plan first drew it.
-const straight=stretchGrade(g.height,[0,-R*.9],[0,-R*.3]);
-console.log(JSON.stringify({mainLegs:main.flatMap(legs).filter(inside).length,mainOver:main.reduce((n,x)=>n+over(x,MAX_ROAD_GRADE),0),
+// What the houses stand on: no street of the town runs through a block.
+const blocks=f.filter(x=>x.properties.kind==='block').map(x=>x.geometry.coordinates[0]);
+const within=(p,ring)=>{let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;}return hit;};
+const edge=(p,ring)=>Math.min(...ring.slice(1).map((b,i)=>{const a=ring[i],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);}));
+let through=0;
+for(const [a,b] of roads.flatMap(legs)){const n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2);for(let k=1;k<n;k++){const p=[a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n];if(blocks.some(ring=>within(p,ring)&&edge(p,ring)>2))through++;}}
+rows.push({population,mainLegs:main.flatMap(legs).filter(inside).length,
+  steepest:Math.max(...main.flatMap(legs).filter(inside).map(l=>stretchGrade(g.height,...l))),
+  winding:winding.length,reach:Math.max(...winding.flatMap(x=>x.geometry.coordinates).map(p=>Math.hypot(...p)))/R,
   ringsLevel:rings.every(x=>legs(x).every(([a,b])=>stretchGrade(g.height,a,b)<=MAX_ROAD_GRADE*1.05+.005)),
-  ramped:approach.filter(x=>x.properties.follows_contour).length,straight,
+  straight:stretchGrade(g.height,[0,-R*.9],[0,-R*.3]),through,
   steppedSteep:stepped.every(x=>legs(x).some(([a,b])=>stretchGrade(g.height,a,b)>LANE_GRADE)),
   steppedMain:stepped.filter(x=>['main','town','royal'].includes(x.properties.class)).length,stepped:stepped.length,
-  report:out.source.geojson.metadata.terraces}));
+  report:out.source.geojson.metadata.terraces});
+}
+console.log(JSON.stringify(rows));
 """)
-    # Straight up the hill the approach would climb at well over a cart's grade.
-    assert result["straight"] > 0.15
-    # Every main street keeps to the grade the ground allows, the ring streets are level
-    # along the hill, and the approach was laid in ramps.
-    assert result["mainLegs"] > 50 and result["mainOver"] == 0
-    assert result["ringsLevel"] and result["ramped"] > 0
-    # The cross lanes steeper than 1 in 6 are stairs; no main street is.
-    assert result["stepped"] > 10 and result["steppedSteep"] and result["steppedMain"] == 0
-    assert result["report"]["stepped_lanes"] == result["stepped"]
+    for row in result:
+        # Straight up the hill a cart would climb more steeply than it can.
+        assert row["straight"] > 0.1, row
+        # Its main streets wind from the top out past the town's edge, and no main street
+        # (they, the ring streets, the roads in) is steeper than a cart's 1 in 12. Before,
+        # the road in was laid in ramps over the blocks between the rings at up to 1 in 6.
+        assert row["mainLegs"] > 50 and row["winding"] >= 3 and row["reach"] > 0.9, row
+        assert row["steepest"] <= 0.08 * 1.05 + 0.005, row
+        assert row["ringsLevel"], row
+        # No street runs through a block.
+        assert row["through"] == 0, row
+        # Its hill is no steeper than its main streets can wind up (about 1 in 6.5 at
+        # most), so a lane straight up it is rarely stairs; any that is, is a lane.
+        assert row["steppedSteep"] and row["steppedMain"] == 0, row
+        assert (row["report"] or {}).get("stepped_lanes", 0) == row["stepped"], row
 
 
 def test_a_hill_town_winds_up_its_hill_in_one_street_to_its_market_with_back_streets_between():

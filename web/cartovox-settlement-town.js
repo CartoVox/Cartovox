@@ -16,7 +16,7 @@ import {extractFaces, eulerCheck} from './cartovox-settlement-faces.js';
 import {densifyBlocks, buildBlocks, assignWards, tunedWards, WARDS} from './cartovox-settlement-blocks.js';
 import {subdivideBlock} from './cartovox-settlement-lots.js';
 import {buildingsFor} from './cartovox-settlement-buildings.js';
-import {siteTerrain,conformStreets,markSteppedLanes,STEEP_GROUND} from './cartovox-settlement-terrain.js';
+import {siteTerrain,conformStreets,markSteppedLanes,STEEP_GROUND,HILL_STREET_MAX,MAX_ROAD_GRADE,HILL_CLIMB_DEG} from './cartovox-settlement-terrain.js';
 import {villagePlan,hamletPlan,FARMSTEAD_PEOPLE} from './cartovox-settlement-castle.js';
 import * as Det from './cartovox-settlement-math.js';
 
@@ -57,9 +57,6 @@ function coreSegments(lines){
  for(let e=0;e<core.edgeCount;e++)out.push({pts:[core.point(core.ea[e]),core.point(core.eb[e])]});
  return out;
 }
-
-/* Hill towns up to this size wind up their hill in one street (hillStreetPlan). */
-const HILL_STREET_MAX=5000;
 
 /* The compass bearing of the first road in that is a road (not the sea or a railway), or null. */
 function firstBearing(bearings){
@@ -121,14 +118,21 @@ function attempt(archetype,radius,seed,context){
  // A village or a town of up to about 5,000 on its hill winds up it in one street
  // (hillStreetPlan); a larger town on one has its rings, each on its contour.
  const hillStreet=archetype==='hilltop'&&ground?.hill_m>0&&(context.village||context.population<=HILL_STREET_MAX);
+ // A larger town on a hill too steep to drive straight up has its main streets wind up
+ // it, crossing the contours at the angle that keeps them to a cart's grade on its
+ // steepest flank (never at less than HILL_CLIMB_DEG to the ring streets they cross).
+ const climb=archetype==='hilltop'&&!hillStreet&&ground?.hill_m>0&&ground.maxSlope>MAX_ROAD_GRADE*1.05
+  ?Math.max(HILL_CLIMB_DEG*Math.PI/180,Det.asin(Math.min(1,MAX_ROAD_GRADE*.9/ground.maxSlope))):null;
  const {lines,anchors,axis}=hillStreet?hillStreetPlan(radius,s.stream('plan.seed'),{bearing:firstBearing(context.bearings),depth:context.blockDepth,people:context.village?null:context.population,height:ground.height})
-  :planSeed(archetype,radius,s.stream('plan.seed'),{block,depth:context.blockDepth,axis:axisFor,lots:context.lots,stretch:context.stretch?context.stretch(archetype):null});
+  :planSeed(archetype,radius,s.stream('plan.seed'),{block,depth:context.blockDepth,axis:axisFor,lots:context.lots,stretch:context.stretch?context.stretch(archetype):null,climb});
  // An approach road comes in as far as the first street of the plan it meets, and the
  // plan's streets carry it on. Run on to the market it lay alongside a main street for
  // much of its length (a valley road beside a river town's main street); the two met at
- // hair-thin angles, and the graph tidied the main street away. A hill town keeps the
- // whole line: its approach is re-laid in ramps all the way to the top.
- const approaches=clipApproaches(approachLines(context.bearings||[],radius,radius*1.55,anchors,s.stream('plan.approach')),archetype==='hilltop'&&!hillStreet?[]:lines);
+ // hair-thin angles, and the graph tidied the main street away. A hill town whose main
+ // streets wind up its hill (climb) is entered the same way; one without them keeps the
+ // whole line, re-laid in ramps all the way to the top.
+ // (Its rings are laid on their contours first, so its roads in end on them as they run.)
+ const approaches=clipApproaches(approachLines(context.bearings||[],radius,radius*1.55,anchors,s.stream('plan.approach')),archetype==='hilltop'&&!hillStreet&&!climb?[]:climb?conformStreets(lines,ground):lines);
  let planLines=conformStreets([...lines,...approaches],ground);
  // The site's water is laid down first (cartovox-settlement-site.js): streets stop at its
  // quays and cross only at the bridges the plan builds.

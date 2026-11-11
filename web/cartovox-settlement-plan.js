@@ -208,13 +208,22 @@ export function planSeed(archetype,radius,rng,context={}){
   const first=market&&radius/rings<row+40?2:1;
   for(let k=first;k<=rings;k++){
    const r=radius*Det.pow(.97,0)*(k/rings);
-   add2(ringPath(r,rng,8+k*3,archetype==='hilltop'?.09:.13),k===rings?3:4,k===rings?5:6,'ring');
+   // Where main streets wind across them the rings are drawn with sides of about 20 m,
+   // so a street meeting one at its corner does not meet a side at too fine an angle.
+   add2(ringPath(r,rng,context.climb?Math.max(8+k*3,Math.ceil(TAU*r/20)):8+k*3,archetype==='hilltop'?.09:.13),k===rings?3:4,k===rings?5:6,'ring');
   }
   if(market){
    add2(ringPath(market,rng,8,.06),5,7,'market-ring');
    add2(ringPath(row,rng,12,.05),3,4.5,'market-back');
   }
   const spokes=6+Math.floor(rng()*4);
+  // On a hill too steep for a cart to go straight up (context.climb, the angle to the
+  // contours its streets may climb at), the main streets wind up it: each runs out from
+  // the first ring round the hill as a spiral crossing every ring at that angle, all
+  // turning the same way so none crosses another. They are the town's cart roads, and
+  // its ring streets and lanes are cut round them. Before, the road in was re-laid in
+  // ramps after the plan was drawn, over the blocks between the rings, at up to 1 in 7.
+  const turn=archetype==='hilltop'&&context.climb?(rng()<.5?-1:1)/Det.tan(context.climb):0;
   for(let i=0;i<spokes;i++){
    const a=i/spokes*TAU+rng()*.18;
    // not every spoke reaches the centre, which is what stops a wheel pattern
@@ -222,6 +231,18 @@ export function planSeed(archetype,radius,rng,context={}){
    // Round a market place only the main spokes reach it, each stopping just inside its
    // ring (the stub past the ring is pruned), so the houses between them front it.
    if(market)from=i%2?radius/rings*first*.85:market*.9-8;
+   if(turn&&!(i%2)){
+    // Straight up the hill's nearly level top to the first ring, then the spiral.
+    // A corner every 16 m or so along it, so no chord cuts in up the hill.
+    const r0=radius/rings,out=[[0,0]],dr=16/Det.hypot(1,turn);
+    for(let r=r0;;r=Math.min(radius*1.16,r+dr)){
+     const th=a+turn*Det.log(r/r0);
+     out.push([Det.cos(th)*r,Det.sin(th)*r]);
+     if(r>=radius*1.16)break;
+    }
+    add2(out,4,7,'main');
+    continue;
+   }
    add2([[Det.cos(a)*from,Det.sin(a)*from],[Det.cos(a)*radius*1.16,Det.sin(a)*radius*1.16]],i%2?3:4,i%2?5:7,'spoke');
   }
   anchors.push({kind:archetype==='hilltop'?'citadel':'market',pt:[0,0],importance:1});

@@ -560,7 +560,7 @@ export function generate(input,options={}){
  // the slope instead; on level ground or a gentle one every road runs as it always has.
  // A castle on a spur stands on its hill: the ground rises to it from every side.
  const castleHill=castleHere&&castleHere.style==='spur';
- const ground=siteTerrain(recipe,{radius,archetype:castleHill?'hilltop':town?.archetype||null,hillRadius:castleHill?Math.max(60,castleHere.radius*1.4):town?.hillRadius,basin:localWater.basin,waters:objects.filter(f=>f.properties.kind==='water').map(f=>({points:f.geometry.coordinates[0],water_kind:f.properties.water_kind}))});
+ const ground=siteTerrain(recipe,{radius,archetype:castleHill?'hilltop':town?.archetype||null,castle:castleHill,hillRadius:castleHill?Math.max(60,castleHere.radius*1.4):town?.hillRadius,basin:localWater.basin,waters:objects.filter(f=>f.properties.kind==='water').map(f=>({points:f.geometry.coordinates[0],water_kind:f.properties.water_kind}))});
  const steep=(a,z)=>{const n=Math.max(1,Math.ceil(Det.hypot(z[0]-a[0],z[1]-a[1])/5));for(let i=1;i<=n;i++){const u=[a[0]+(z[0]-a[0])*(i-1)/n,a[1]+(z[1]-a[1])*(i-1)/n],v=[a[0]+(z[0]-a[0])*i/n,a[1]+(z[1]-a[1])*i/n];if(Math.abs(ground.height(v)-ground.height(u))>MAX_ROAD_GRADE*1.05*Det.hypot(v[0]-u[0],v[1]-u[1]))return true;}return false;};
  const contoured=(mid,edge)=>{
   if(!ground.hill_m&&!ground.tilt)return null;
