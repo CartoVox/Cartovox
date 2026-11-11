@@ -122,6 +122,12 @@ This note grows as the work lands.
   current version: a Quick local rebuild quotes 30–60 seconds where it used
   to say 15–30 seconds and take nearly 40, and a quick Sketch rebuild no
   longer reads "1 sec–30 sec".
+- Opening Sculpt terrain while zoomed in keeps the place you were looking
+  at, at the same size, instead of jumping elsewhere on the map.
+- When an edit has to rebuild the whole world, the review now says why, for
+  example because the edit moves a coast.
+- The Coast Lab and the Erosion Lab only offer "Return to pending Sculpt
+  edits" when there are edits waiting.
 
 ## Render Studio
 
@@ -288,6 +294,29 @@ This note grows as the work lands.
   before it reaches the sea instead of a comb of short parallel ones.
 - Lakes on continent and region maps are drawn with smooth shores traced
   from their water level, no longer as blocks and staircases of cells.
+- The Settlement view now sharpens as you zoom: its suitability is redrawn
+  on finer ground, with towns, roads and sea lanes drawn as crisp lines and
+  names that stay readable at any zoom.
+- While Sharpen as I zoom is fetching finer ground, the resolution line says
+  "sharpening…" instead of looking finished.
+- When the view is only a little too wide to sharpen, the map says to zoom
+  in a little more, rather than offering to switch to the Stretched
+  projection.
+- Zooming right in on a curved map projection no longer logs an error from
+  Sharpen as I zoom.
+- Continent and region maps show their status messages above the map's
+  toolbar, where they can be read, and show an "Opening the region map" card
+  while a map is being read.
+- Continent and region cards say "Building…" while their map is being built,
+  instead of still offering Generate.
+- The finer-detail disk budget list now shows the budget actually in use,
+  with round sizes from 512 MB to 20 GB.
+- Growing a world city to more people in the city builder now shows the
+  whole grown city, instead of hiding its new districts as if they were
+  built in a later era.
+- The city builder's Population and Water fields now match the city on
+  screen: a river town says River, and a grown city shows its new
+  population.
 
 ## Writing, lore and history
 
@@ -406,6 +435,9 @@ This note grows as the work lands.
 - The Library opens with less of the app frozen at start-up.
 - A long session of switching map views no longer leaves more and more work
   attached to the map picture.
+- A small edit no longer redraws the whole illustrated atlas: atlas plates
+  the edit does not reach are kept, so a sculpt on one region rebuilds in a
+  fraction of the time.
 
 ## Saving, updating and the Library
 
