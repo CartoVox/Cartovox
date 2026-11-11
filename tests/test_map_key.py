@@ -273,3 +273,17 @@ def test_the_satellite_look_keys_its_sea_depth_and_ground_not_heights():
     assert {row["label"] for row in scale["swatches"]} >= {"Forest", "Desert sand", "Snow and ice"}
     # Every other look keys elevation.
     assert relief_scale_for(elevation, land, "natural")["label"] == "Elevation, sea floor to summit"
+
+
+def test_a_continent_in_the_satellite_look_keys_its_ground_as_the_world_map_does():
+    import numpy as np
+    from world.continent_views import native_key
+    from world.map_catalog import relief_scale_for
+    elevation = np.array([[-6000.0, -200.0], [300.0, 4000.0]])
+    values = {"land": elevation > 0, "elevation": elevation}
+    entries = native_key("relief", None, values, satellite=True)["entries"]
+    world = relief_scale_for(elevation, elevation > 0, "satellite")["swatches"]
+    # Its seas by depth, then every kind of ground and the lakes, in the
+    # World map key's colours: not the water alone.
+    assert [label for _colour, label in entries[:2]] == ["Shallow sea", "Deep sea"]
+    assert [[row["colour"], row["label"]] for row in world] == entries[2:]

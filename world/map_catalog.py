@@ -1824,6 +1824,19 @@ def _satellite_scale(low: float) -> dict:
             stops[-1] = "%s 0.0%%" % hex_of(colour)
         else:
             stops.append("%s %.1f%%" % (hex_of(colour), position))
+    return {"label": "Sea depth, deepest to the shore", "unit": "m",
+            "minimum": deepest, "maximum": 0.0, "gradient": stops, "log": False,
+            "swatches": [{"label": label, "colour": colour} for label, colour in satellite_ground_swatches()]}
+
+
+def satellite_ground_swatches() -> list:
+    """The Satellite look's kinds of ground and its lakes, as (label, hex):
+    the swatches the World map's key and a continent's key both list."""
+    from . import satellite
+
+    def hex_of(colour):
+        return "#%02x%02x%02x" % tuple(int(round(float(v))) for v in colour[:3])
+
     tones = satellite.BIOME_TONES
     swatches = [
         ("Forest", satellite.FOREST), ("Grassland and savanna", tones[18]),
@@ -1831,9 +1844,7 @@ def _satellite_scale(low: float) -> dict:
         ("Tundra and bare rock", satellite.ROCK), ("Snow and ice", satellite.SNOW),
         ("Lakes", satellite.LAKE),
     ]
-    return {"label": "Sea depth, deepest to the shore", "unit": "m",
-            "minimum": deepest, "maximum": 0.0, "gradient": stops, "log": False,
-            "swatches": [{"label": label, "colour": hex_of(colour)} for label, colour in swatches]}
+    return [(label, hex_of(colour)) for label, colour in swatches]
 
 
 def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str,

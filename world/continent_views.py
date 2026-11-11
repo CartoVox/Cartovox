@@ -1256,8 +1256,8 @@ def _class_rows(view: str) -> Dict[int, Tuple[str, str]]:
     return {k: (_hex_of(table[k]), name) for k, name in enumerate(names) if k < len(table)}
 
 
-#: The Satellite look's sea, by depth, and its lakes: its ground is the
-#: ground's own colour from orbit, which no ramp names.
+#: The Satellite look's sea, by depth: its ground is the ground's own
+#: colour from orbit, which no ramp names, so the key lists its kinds.
 SATELLITE_SEA = ((-120.0, "Shallow sea"), (-3500.0, "Deep sea"))
 #: A class view's key lists a table this short whole.
 SHORT_TABLE = 12
@@ -1275,12 +1275,14 @@ def native_key(view: str, season: Optional[str], values: Mapping[str, np.ndarray
     land = np.asarray(values["land"], dtype=bool)
     out: Dict[str, Any] = {"id": view, "title": VIEWS[view]["title"]}
     if view == "relief" and satellite:
-        from .satellite import LAKE, sea_colour
+        from .map_catalog import satellite_ground_swatches
+        from .satellite import sea_colour
         depths = np.array([[depth for depth, _label in SATELLITE_SEA]])
         sea = np.asarray(sea_colour(depths, np.full(depths.shape, 0.5)))
         out["entries"] = [[_hex_of(sea[0, k]), label]
                           for k, (_depth, label) in enumerate(SATELLITE_SEA)]
-        out["entries"].append([_hex_of(LAKE), "Lakes"])
+        # The ground's kinds and the lakes, as the World map's key lists them.
+        out["entries"] += [[colour, label] for label, colour in satellite_ground_swatches()]
     elif view == "relief":
         from .map_catalog import relief_scale_for
         out["value_scale"] = relief_scale_for(values["elevation"], land, style, shallows)
