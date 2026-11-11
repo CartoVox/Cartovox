@@ -953,7 +953,9 @@
       return target.matches('input, textarea, select, [contenteditable="true"]') || target.isContentEditable;
     }
     function dialogOpen() {
-      return !!doc.querySelector('.modal:not(.hidden), .app-settings:not([hidden]), body.layout-drawer-open, .cmdk:not([hidden])');
+      // A native <dialog> (Find places, Saved views, the gallery) is a modal
+      // too: a letter typed in it must not open a map tool behind it.
+      return !!doc.querySelector('.modal:not(.hidden), dialog[open], .app-settings:not([hidden]), body.layout-drawer-open, .cmdk:not([hidden])');
     }
     function onKeydown(event) {
       const meta = event.metaKey || event.ctrlKey;

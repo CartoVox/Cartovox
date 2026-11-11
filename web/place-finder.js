@@ -145,6 +145,10 @@
         world = state.activeWorldId; catalog = null; saved = null; criteria = {}; selection = new Map(); selectedList = ''; page = 0; mode = 'results'; node('name').value = '';
       }
       dialog().showModal(); node('confirm-delete').hidden = true;
+      // Finding a place starts with typing it. The dialog's own first stop is
+      // its close button; compact layouts fold the fields away, so only a
+      // field on screen takes the focus.
+      if (node('query')?.offsetParent) node('query').focus();
       const preview = doc.getElementById('active-map-img');
       node('map-preview').src = preview?.currentSrc || preview?.src || '';
       render({resetScroll: true});

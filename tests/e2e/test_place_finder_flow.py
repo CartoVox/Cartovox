@@ -19,6 +19,14 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
             assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= atlas_page.viewport['width'] + 1
     page.locator('#btn-place-finder').click()
     expect(page.locator('#finder-status')).to_contain_text('named places with map pins', timeout=30000)
+    # Finding starts with typing: the name field holds the focus when shown,
+    # and a map key typed in the dialog never opens a tool behind it.
+    if page.locator('#finder-query').is_visible():
+        expect(page.locator('#finder-query')).to_be_focused()
+    page.locator('#finder-close').focus()
+    page.keyboard.press('a')
+    expect(page.locator('#planet-advisor-panel')).not_to_be_visible()
+    expect(page.locator('#place-finder')).to_have_attribute('open', '')
     if page.locator('#finder-filter-toggle').is_visible():
         page.locator('#finder-filter-toggle').click()
     page.locator('#finder-kind').select_option('cities')
