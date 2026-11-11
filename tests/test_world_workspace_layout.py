@@ -691,6 +691,37 @@ def test_escape_closes_only_the_transient_tools_menu_and_restores_focus(page):
     assert trigger.evaluate("el => el === document.activeElement")
 
 
+def test_escape_puts_the_front_tool_panel_away_once_nothing_else_wants_it(page):
+    page.evaluate("document.getElementById('tab-studio').classList.add('active')")
+    trigger = page.locator("#map-tools-menu > summary")
+    trigger.click()
+    page.locator("#btn-climate-lab").click()
+    panel = page.locator("#climate-lab-panel")
+    assert panel.is_visible()
+    # An open popover takes the first Escape; the panel stays.
+    trigger.click()
+    page.keyboard.press("Escape")
+    page.wait_for_function("!document.getElementById('map-tools-menu').open")
+    assert panel.is_visible()
+    # A key someone else handled is not also a close.
+    page.evaluate("""() => document.addEventListener('keydown', function once(event) {
+      event.preventDefault(); document.removeEventListener('keydown', once, true);
+    }, true)""")
+    page.keyboard.press("Escape")
+    page.evaluate("() => new Promise(resolve => setTimeout(resolve, 20))")
+    assert panel.is_visible()
+    # Then Escape closes it, and focus goes back to the Tools trigger.
+    page.keyboard.press("Escape")
+    page.wait_for_function("document.getElementById('climate-lab-panel').classList.contains('hidden')")
+    assert trigger.evaluate("el => el === document.activeElement")
+    # The Sculptor's own button gets focus back from its workbench.
+    page.locator("#btn-open-sculptor").click()
+    page.locator("#editor-toolbar summary").first.focus()
+    page.keyboard.press("Escape")
+    page.wait_for_function("!document.getElementById('editor-toolbar').open")
+    assert page.locator("#btn-open-sculptor").evaluate("el => el === document.activeElement")
+
+
 def test_workspace_assets_load_after_the_legacy_map_dock():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     assert index.index('href="/map-dock.css"') < index.index(

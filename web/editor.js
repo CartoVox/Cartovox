@@ -4642,7 +4642,8 @@ class MapEditor {
     }
     if (this.gesture || event.altKey) return;
     if (key === 'Escape') {
-      if (this.eyedropperArmed) { this.setEyedropper(false); return; }
+      // Handled: the next Escape, not this one, closes the Sculptor.
+      if (this.eyedropperArmed) { event.preventDefault(); this.setEyedropper(false); return; }
       if (this.activeTool !== 'view') { event.preventDefault(); this.selectTool('view'); }
       return;
     }

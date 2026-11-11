@@ -750,6 +750,79 @@
         }
       }
 
+      /* Escape puts the front tool panel away (fresh-eyes walk, Delta V16),
+         but only when nothing else wants the key: a stroke, drag or gesture
+         in progress, an open dialog or popover, a field being typed in, or
+         a map tool waiting for a click all keep Escape for themselves. The
+         panel's own close runs, and focus goes back to what opened it. */
+      const TEXT_ENTRY = 'textarea, select, [contenteditable="true"], '
+        + 'input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="button"])';
+      const ESCAPE_OWNERS = 'dialog[open], [aria-modal="true"]:not([hidden]):not(.hidden), '
+        + '.map-dock-menu[open], .map-download-menu[open], #export-dropdown-menu:not(.hidden), '
+        + '#map-viewport:is(.is-hd-arming, .is-measuring, .is-picking-closeup, .is-panning)';
+      let pointerHeld = false;
+
+      function escapeIsFree(event) {
+        if (event.key !== 'Escape' || event.defaultPrevented || pointerHeld) return false;
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+        if (!node('tab-studio')?.classList?.contains('active')) return false;
+        if (doc.body?.classList?.contains('world-map-focused')) return false;
+        if (event.target?.closest?.(TEXT_ENTRY)) return false;
+        // Shown, not merely marked: a closed title screen keeps its markup.
+        const owners = doc.querySelectorAll?.(ESCAPE_OWNERS) || [];
+        if ([...owners].some(owner => owner.getClientRects?.().length)) return false;
+        try {
+          if (doc.querySelector?.(':popover-open')) return false;
+        } catch (_error) { /* No popover API: nothing can be open. */ }
+        return true;
+      }
+
+      // The panel holding focus, else the newest unpinned one, else the pin.
+      function frontToolPanel() {
+        const open = PRIMARY_PANELS.filter(panelIsOpen);
+        const holding = open.find(id => node(id)?.contains?.(doc.activeElement));
+        return holding || open.filter(id => id !== pinnedPanel()).at(-1) || open.at(-1) || null;
+      }
+
+      function panelOpener(panelId) {
+        if (panelId === 'generated-map-library') return doc.querySelector('[data-world-task="maps"]');
+        const button = workbenchButton(panelId);
+        const menu = button?.closest?.('details');
+        if (button) return menu && !menu.open ? menu.querySelector('summary') : button;
+        // The labs are opened from the Tools menu, which closed behind them:
+        // its trigger stands where their buttons were (restoreFocusToTools).
+        return PANEL_TASK[panelId] === 'tools' ? toolMenu?.querySelector('summary') : null;
+      }
+
+      function closeFrontPanel(event) {
+        if (!escapeIsFree(event)) return;
+        // Controllers that answer Escape (the Sculptor's gestures, a picker,
+        // the Close-up) mark it handled as it passes; they all run first.
+        win.setTimeout?.(() => {
+          if (event.defaultPrevented) return;
+          const panelId = frontToolPanel();
+          if (!panelId) return;
+          const opener = panelOpener(panelId);
+          if (WORKBENCH_BUTTONS[panelId]) {
+            closeWorkbench(panelId);
+          } else {
+            const close = node(panelId)?.querySelector?.('[data-panel-close]');
+            if (close) close.click();
+            else hideCompetingPanel(panelId);
+          }
+          syncFromPanels();
+          opener?.focus?.({ preventScroll: true });
+        }, 0);
+      }
+
+      function wireEscapeClose() {
+        listen(doc, 'pointerdown', () => { pointerHeld = true; }, true);
+        listen(win, 'pointerup', () => { pointerHeld = false; }, true);
+        listen(win, 'pointercancel', () => { pointerHeld = false; }, true);
+        listen(win, 'blur', () => { pointerHeld = false; });
+        listen(doc, 'keydown', closeFrontPanel);
+      }
+
       /* Focus holds the view, so it sits with zoom in the map's bottom-left
          corner (map-dock.js), before the toolbar switch. It is Fullscreen
          too (world-panel-manager.js), so the shell's own Fullscreen button
@@ -953,6 +1026,7 @@
         wireDownloadMenu();
         addScopeLedges();
         wireWorkbenchCloses();
+        wireEscapeClose();
         rehomeFocusAction();
         rehomeReadout();
         listen(doc, 'pointerdown', () => { userActionRevision += 1; }, true);
