@@ -11861,6 +11861,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .ms-family-wed { color: var(--ink-3); }
 .ms-family-person.is-root { border-color: var(--accent); }
 .ms-family-person.is-unwritten { opacity: .7; font-style: italic; cursor: default; }
+.ms-family-arms { flex: none; width: 18px; height: auto; margin-inline-end: var(--space-1); vertical-align: middle; }
 .ms-neigh li > span { color: var(--ink-2); font-size: var(--text-sm); }
 .ms-neigh li > small { color: var(--ink-3); font-size: var(--text-xs); }
 .ms-lexicon { display: flex; flex-wrap: wrap; gap: var(--space-1) 10px; margin: 0 10px var(--space-2); font-size: var(--text-sm); }

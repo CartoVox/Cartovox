@@ -4875,6 +4875,31 @@ def _arms_part(world: _World, dossier: Dict[str, Any], folder: str,
         dossier.setdefault("figures", []).insert(0, figure)
 
 
+def _with_house_arms(world: _World, family: Dict[str, Any]) -> Dict[str, Any]:
+    """Each person in a family tree with their house's arms beside the name,
+    once those arms are drawn in the arms folder (``arms``: the drawing's
+    path, ``arms_house``: whose they are). Reads only, as the dossier does."""
+    try:
+        from .heraldry import drawn_arms
+    except Exception:  # noqa: BLE001 - arms that cannot be drawn must not cost the tree
+        return family
+    drawn: Dict[str, Optional[str]] = {}
+    for node in family.get("nodes") or []:
+        house = str(node.get("house") or "").strip()
+        row = world.house_arms.get(house.casefold()) if house else None
+        if not row:
+            continue
+        if house.casefold() not in drawn:
+            try:
+                drawn[house.casefold()] = drawn_arms(world.dir, "houses", row)["svg"]
+            except Exception:  # noqa: BLE001 - a drawing that cannot be read is left off
+                drawn[house.casefold()] = None
+        if drawn[house.casefold()]:
+            node["arms"] = drawn[house.casefold()]
+            node["arms_house"] = row["name"]
+    return family
+
+
 def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
     from .manuscript.characters import list_characters
     person = next((row for row in list_characters(world.dir) if row["id"] == fid), None)
@@ -4927,7 +4952,7 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
                    section["facts"] if section else None)
     if section:
         dossier["sections"].append(section)
-        dossier["family_tree"] = tree(kin, fid)
+        dossier["family_tree"] = _with_house_arms(world, tree(kin, fid))
         seen = {row.get("id") for row in dossier.get("related") or []}
         for field, relation in (("parents", Text("parent")), ("spouses", Text("spouse")), ("children", Text("child")),
                                 ("siblings", Text("sibling"))):

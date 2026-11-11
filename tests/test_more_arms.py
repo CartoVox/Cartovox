@@ -116,6 +116,15 @@ def test_town_and_character_dossiers_carry_their_arms(tmp_path):
     assert figures[0]["path"] == "arms/places/C1.svg" and figures[0]["insert_path"] == "arms/places/C1.png"
     blazon, figures = arms(build_gazetteer_entry(str(world), "characters:Aldric Vane"))
     assert blazon and figures[0]["path"] == "arms/houses/vane.svg"
+    # And beside each name of the house in the family tree.
+    create_character(str(world), "Maren", {"parents": "Aldric Vane"})
+    create_character(str(world), "Orsa Lind", {"spouses": "Maren"})
+    heraldry.more_arms(str(world))
+    tree = build_gazetteer_entry(str(world), "characters:Maren")["family_tree"]
+    nodes = {node["name"]: node for node in tree["nodes"]}
+    assert nodes["Aldric Vane"]["arms"] == nodes["Maren"]["arms"] == "arms/houses/vane.svg"
+    assert nodes["Maren"]["arms_house"] == "Vane"
+    assert "arms" not in nodes["Orsa Lind"]
 
 
 def test_an_authors_town_arms_follow_the_town_through_a_rebuild(tmp_path):

@@ -2,7 +2,8 @@
 
 A game master running a campaign on this world wants the pieces too: a disc
 for the party and every unit moved on the campaign map, one for each
-character the author has written a page for, a banner in each realm's arms,
+character the author has written a page for (bearing their house's arms
+when they belong to one), a banner in each realm's arms,
 and a marker for each settlement the party knows. This draws them onto A4 or
 Letter pages at print resolution, with a thin cut line round each, as one PDF.
 
@@ -93,7 +94,19 @@ def pieces(world_dir: str, campaign: Mapping[str, Any],
     from .player_vault import known_characters
     met, strangers = known_characters(world_dir, campaign)
     people = sorted(met + strangers, key=lambda row: str(row["name"]).casefold()) if every_character else met
-    out["characters"] = [{"name": str(row["name"])} for row in people]
+    # A character of a house the pages name bears its arms on the disc.
+    houses: Dict[str, Any] = {}
+    try:
+        from .heraldry import house_arms
+        for house in house_arms(world_dir):
+            for member in house.get("members") or []:
+                houses.setdefault(str(member).casefold(), house["spec"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    out["characters"] = [{"name": str(row["name"]),
+                          **({"arms": houses[str(row["name"]).casefold()]}
+                             if str(row["name"]).casefold() in houses else {})}
+                         for row in people]
     try:
         from .heraldry import realm_arms
         out["realms"] = [{"name": str(row["name"]), "spec": row["spec"]} for row in realm_arms(world_dir)]
@@ -163,7 +176,8 @@ class _Sheet:
         return at
 
 
-def _disc(sheet: _Sheet, name: str, colour, diameter_mm: float, big: str):
+def _disc(sheet: _Sheet, name: str, colour, diameter_mm: float, big: str,
+          arms: Optional[Mapping[str, Any]] = None):
     size = diameter_mm * MM
     x, y = sheet.slot(size, size)
     draw = sheet.draw
@@ -172,7 +186,16 @@ def _disc(sheet: _Sheet, name: str, colour, diameter_mm: float, big: str):
     draw.ellipse([x + 4, y + 4, x + size - 4, y + size - 4], fill=colour)
     draw.ellipse([x + ring, y + ring, x + size - ring, y + size - ring], fill=PAPER)
     centre = (x + size / 2, y + size * 0.44)
-    draw.text(centre, sheet.text(big), font=_font(size * 0.34, "display"), fill=INK, anchor="mm")
+    if arms:
+        # A house's arms where the initials would stand.
+        from .heraldry_png import png
+        shield = Image.open(io.BytesIO(png(arms, int(size * 0.34)))).convert("RGBA")
+        if shield.height > size * 0.4:
+            shield = shield.resize((round(shield.width * size * 0.4 / shield.height), round(size * 0.4)))
+        sheet.image.paste(shield, (round(centre[0] - shield.width / 2), round(centre[1] - shield.height / 2)),
+                          shield)
+    else:
+        draw.text(centre, sheet.text(big), font=_font(size * 0.34, "display"), fill=INK, anchor="mm")
     # The name sits below the middle, where the disc is narrower.
     font = _fit(draw, name, size * 0.62, size * 0.13)
     draw.text((x + size / 2, y + size * 0.74), sheet.text(name), font=font, fill=INK, anchor="mm")
@@ -216,7 +239,7 @@ def build(world_dir: str, campaign_id: Optional[str] = None, *, page: str = "a4"
             if key == "parties":
                 _disc(sheet, row["name"], _rgb(row["colour"]), DISC_MM, initials(row["name"]))
             elif key == "characters":
-                _disc(sheet, row["name"], (122, 104, 82), DISC_MM, initials(row["name"]))
+                _disc(sheet, row["name"], (122, 104, 82), DISC_MM, initials(row["name"]), row.get("arms"))
             elif key == "realms":
                 _banner(sheet, row["name"], row["spec"])
             else:

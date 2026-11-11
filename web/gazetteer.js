@@ -265,7 +265,10 @@
       }
       const person = node => {
         const years = [node.born, node.died].filter(Boolean).join(' – ');
-        const text = `${esc(node.name)}${years ? `<small>${esc(years)}</small>` : ''}`;
+        // Their house's arms, once drawn (world/gazetteer.py _with_house_arms).
+        const armsSrc = node.arms ? figureSrc(node.arms) : null;
+        const arms = armsSrc ? `<img class="ms-family-arms" src="${esc(armsSrc)}" alt="${esc(t('Arms of {name}', { name: node.arms_house || node.house || '' }))}" loading="lazy">` : '';
+        const text = `${arms}${esc(node.name)}${years ? `<small>${esc(years)}</small>` : ''}`;
         const root = node.id === family.root ? ' is-root' : '';
         return node.page
           ? `<button type="button" class="ms-chip ms-family-person${root}" data-gazetteer-id="characters:${esc(node.id)}">${text}</button>`

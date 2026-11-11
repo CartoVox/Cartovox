@@ -141,3 +141,21 @@ def test_revealing_a_character_puts_them_on_the_sheet_and_in_the_vault(world, mo
                                   "feature_id": "characters:Mira Vell", "revealed": False})
     assert "Mira Vell" not in token_sheets.build(str(world), "c1")["labels"]
     assert "Characters/Mira Vell.md" not in vault_files()
+
+
+def test_a_character_of_a_house_bears_its_arms_on_the_disc(world, monkeypatch):
+    from world import heraldry
+    from world.heraldry import clean_spec
+    from world.manuscript.characters import create_character
+    monkeypatch.setattr(heraldry, "realm_arms",
+                        lambda *_args, **_kwargs: [{"id": "realm_1", "key": "C1", "name": "Coastreach",
+                                                    "spec": clean_spec(ARMS)}])
+    create_character(str(world), "Edric Thorne", {"house": "Thorne"})
+    found = token_sheets.pieces(str(world), {"tokens": [], "revealed_feature_ids": []}, every_character=True)
+    people = {row["name"]: row for row in found["characters"]}
+    assert people["Edric Thorne"]["arms"]["field"]
+    assert "arms" not in people["Tamsin Reed"]
+    built = token_sheets.build(str(world), "c1", every_character=True)
+    # The arms stand where the initials would; the name is still printed.
+    assert "Edric Thorne" in built["labels"] and "ET" not in built["labels"]
+    assert "TR" in built["labels"]
