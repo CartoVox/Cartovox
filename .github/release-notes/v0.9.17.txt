@@ -18,6 +18,29 @@ This note grows as the work lands.
   Delta V15: Sketch about 20 seconds, Quick about 45 seconds and Full about
   2½ minutes (about 6 minutes without the compiled climate kernel).
 
+## Imported and drawn worlds
+
+- Flatten on the blank canvas now levels to a height you choose, like the
+  Sculptor's Flatten: sea floor, shallow sea, lowland (the default), hills,
+  mountains or high peaks, or Ctrl-click the drawing to pick the height
+  under the pointer. "From stroke start" keeps the old behaviour of
+  levelling to wherever each stroke begins.
+
+## Editing a built world
+
+- Deep Time: a painted plate you give a speed keeps that speed through the
+  whole history, and a plate you send a particular way keeps going that way
+  until it runs into another and joins it. Before, both held only for the
+  breakup at the start.
+- A moved island now takes its own rocks and mineral deposits with it, so a
+  volcanic island stays volcanic wherever you set it down. Kept areas and
+  built ground on it go with it and keep holding their ground at the new
+  place, instead of leaving a piece of the island behind; walls, roads and
+  railways drawn across it go with it too.
+- Continent and region maps: an edit nearby that only nudges how rugged the
+  map's ground reads no longer rebuilds the whole map; only the parts the
+  edit reaches are built again.
+
 ## Maps and exports
 
 - Continent maps can now be built finer where you look. Finer detail here,
