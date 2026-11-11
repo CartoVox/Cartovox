@@ -635,6 +635,9 @@ This note grows as the work lands.
 - A new tongue you have not named yet reads "Unnamed tongue" in the family
   list and "An unnamed tongue" when Build asks about earlier work, instead
   of the bare word "tongue".
+- On very wide screens (2560 px and up) the Create steps keep a comfortable
+  reading width, centred, instead of stretching the story box and candidates
+  across the whole screen.
 
 ## Imported and drawn worlds
 
@@ -963,6 +966,10 @@ This note grows as the work lands.
 - The Sculptor's tile for levelling every piece of land is now called "Level
   all land", as its heading and button are; Plate motion no longer repeats
   its instructions before a plate is chosen.
+- The Sculptor's Edits tab no longer shows a Compare bar and a draft builder
+  when there is nothing to compare; they appear with your first edit.
+- On smaller windows the Sculptor's pending-edit bar on the map no longer
+  sits under the map toolbar; it stays above it.
 
 ## Render Studio
 
@@ -1831,6 +1838,25 @@ This note grows as the work lands.
   drawn instead of "Viewport tiles … world scale".
 - In the Satellite look, Time of day is dimmed until Night side is on, since
   it only moves the night.
+- In the Satellite look a continent map's key now lists every kind of ground
+  (forest, grassland, desert, rock, snow) beside the seas and lakes, as the
+  World map's key does.
+- While Close-up waits for you to choose its centre, the Tools button is
+  highlighted and the pointer becomes a crosshair over the map; opening
+  Detail preview cancels the waiting Close-up.
+- Pressing Tab along the map's toolbar now visits Map appearance, Sculpt
+  terrain, Export and Tools in the order they appear.
+- On shorter windows an open map key folds to its header when you open the
+  Sculptor, Render Studio or a tool panel, so the panel keeps its full
+  height; the key's own button opens it again, and it comes back when the
+  panel closes.
+- Escape now closes the tool panel in front on the World map (the Sculptor,
+  Render Studio, a lab, the Continents panel) once nothing else needs it: a
+  stroke or drag in progress, an open menu or dialog, or a tool waiting for
+  a click is cancelled first. Focus returns to the button that opened the
+  panel.
+- On narrow windows the map's resolution line wraps beside the "Discover
+  tools" strip instead of losing its first words under it.
 
 ## Writing, lore and history
 
@@ -2423,6 +2449,8 @@ This note grows as the work lands.
 - Add several makes one page for each name in a list you paste, one name per
   line: character pages for people, or places, factions, creatures, items,
   events, faiths or notes.
+- In the Manuscript rail, Add chapter and Import chapter stand one above the
+  other when the rail is narrow, instead of each breaking over two lines.
 
 ## Campaigns and the tabletop
 
@@ -3496,6 +3524,12 @@ This note grows as the work lands.
   now translated as well.
 - When a symbol pack import leaves pictures out, the reason for each one is
   given in your language.
+- In German, French, Spanish, Portuguese and Polish, empty-state messages
+  (such as the Candidates step before a search), the Sculptor's pending-edit
+  line and the "Edits the world" and "Edits the drawing" lines under tool
+  headers now appear in your language instead of English.
+- On larger screens App settings opens taller, so a whole section shows
+  without scrolling; the small theme descriptions are easier to read.
 
 ## Known limits
 
