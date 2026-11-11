@@ -12,11 +12,12 @@ So each simulated tile keeps the archives it was last taken whole from (its
 **anchor**: ground, water and surface, with the strokes and reads it was
 built from). A tile built again for strokes while everything else it reads
 holds is still solved whole (a coarse tile takes a fraction of a second);
-then only its change in a **window** is kept (:func:`confine`): the cells,
-within the strokes' boxes and the cells whose ground above moved, that the
-solve moved by more than a hundredth of the most it moved any there, and
-every river, lake, coast or flow direction it turned that touches them (a
-river's new course downstream). A border blends the solve into the anchor
+then only its change in a **window** is kept (:func:`confine`): every cell
+under a cell above that moved (so the cells above keep their means however
+little a stroke far off moved them), the cells within the strokes' boxes
+that the solve moved by more than a hundredth of the most it moved any
+there, and every river, lake, coast or flow direction it turned that
+touches them (a river's new course downstream). A border blends the solve into the anchor
 past it, and the cells above keep their means: what the border leaves out
 of a block's change is laid back on the window's cells in it. Past the
 border the tile is its anchor, byte for byte, so the finer tiles there read
@@ -38,7 +39,7 @@ import json
 import math
 import os
 import shutil
-from typing import Any, Dict, Mapping, Optional, Sequence
+from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -179,14 +180,16 @@ def _cells(km: float, cell_km: float) -> int:
 
 
 def seeds(step_dir: str, sf, task: Mapping[str, Any], reads: Mapping[str, Any],
-          base_key: str, planet_radius_km: float) -> Optional[np.ndarray]:
-    """Where a tile built again for strokes may change (a mask of its
-    window's cells), or None when it is taken whole: the boxes of the
-    strokes it is built with now, or was anchored with, that the other is
-    not, and the cells whose reads of the step above moved past their
-    tolerance. None without an anchor, or when anything else it reads moved:
-    its world, its statistics, its yardsticks or rules (``base_key``, its
-    key less the strokes)."""
+          base_key: str, planet_radius_km: float
+          ) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """Where a tile built again for strokes may change, and where it must
+    (two masks of its window's cells), or None when it is taken whole. It
+    may change in the boxes of the strokes it is built with now, or was
+    anchored with, that the other is not, and the cells whose reads of the
+    step above moved past their tolerance; it must under those cells above
+    (the second mask), whose means its cells keep. None without an anchor,
+    or when anything else it reads moved: its world, its statistics, its
+    yardsticks or rules (``base_key``, its key less the strokes)."""
     from .continent_sculpt import box_on, edit_params
     from .region_generation import CLASS_SHARE, reads_moved
     from .region_steps import WATER_MARGIN_BLOCKS, window_bounds
@@ -201,6 +204,7 @@ def seeds(step_dir: str, sf, task: Mapping[str, Any], reads: Mapping[str, Any],
     b = window_bounds(task["tile"], f)
     shape = (b[1] - b[0], b[3] - b[2])
     out = np.zeros(shape, dtype=bool)
+    follow = np.zeros(shape, dtype=bool)
     ring = WATER_MARGIN_BLOCKS
     for name, cells in moved.items():
         if not cells.any():
@@ -213,7 +217,8 @@ def seeds(step_dir: str, sf, task: Mapping[str, Any], reads: Mapping[str, Any],
             # The world moved under it, not a stroke: built whole.
             return None
         inner = cells[ring:cells.shape[0] - ring, ring:cells.shape[1] - ring]
-        out |= np.repeat(np.repeat(inner, f, axis=0), f, axis=1)[:shape[0], :shape[1]]
+        follow |= np.repeat(np.repeat(inner, f, axis=0), f, axis=1)[:shape[0], :shape[1]]
+    out |= follow
     now = edit_marks(task.get("edits") or [])
     then = set(meta.get("edits") or [])
     margin = _cells(MARGIN_KM, sf.frame.cell_km)
@@ -222,7 +227,7 @@ def seeds(step_dir: str, sf, task: Mapping[str, Any], reads: Mapping[str, Any],
                      b[0], b[1], b[2], b[3], pad_cells=margin)
         if box is not None:
             out[box] = True
-    return out if out.any() else None
+    return (out, follow) if out.any() else None
 
 
 def _grow(seed: np.ndarray, changed: np.ndarray) -> np.ndarray:
@@ -291,7 +296,8 @@ def mean_blocks(sf, window: Sequence[int], grid) -> np.ndarray:
 
 
 def confine(step_dir: str, tile_id: str, kind: str, path: str, look: Optional[np.ndarray],
-            cell_km: float, blocks: Optional[np.ndarray] = None) -> Optional[Dict[str, Any]]:
+            cell_km: float, blocks: Optional[np.ndarray] = None,
+            follow: Optional[np.ndarray] = None) -> Optional[Dict[str, Any]]:
     """A tile's ``kind`` archive at ``path`` (a whole solve) kept to its
     window and blended into its anchor past it, written in place; its
     weights are kept for the passes after it.
@@ -302,7 +308,11 @@ def confine(step_dir: str, tile_id: str, kind: str, path: str, look: Optional[np
     the passes before them stand, which they are never kept smaller than),
     or changed a class :data:`GROW_FIELDS` names there; whatever it changed
     downstream of that along the rivers, old and new; and every such changed
-    class touching it. ``blocks`` (window-shaped ids, the cells
+    class touching it; and every cell of ``follow`` (a ground's cells under
+    the cells above that moved, :func:`seeds`), however little the solve
+    moved it beside the rest: a cell above that a stroke far off moved by a
+    few metres keeps its mean only if every cell under it follows the
+    solve. ``blocks`` (window-shaped ids, the cells
     above or the world's) keep their mean height: what the border leaves
     out of the solve's change of a block is laid back on the window's cells
     in it, by their weight.
@@ -341,6 +351,8 @@ def confine(step_dir: str, tile_id: str, kind: str, path: str, look: Optional[np
                                                                             np.abs(then))
     carried &= owned
     core = look & (changed | carried)
+    if follow is not None and follow.shape == owned.shape:
+        core |= follow & owned
     moved = None
     if "elevation" in new and look.any():
         moved = np.abs(new["elevation"].astype(np.float64) - old["elevation"].astype(np.float64))

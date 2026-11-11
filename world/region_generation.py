@@ -1354,7 +1354,7 @@ def generate(world_dir: str, rid: str, level: str, *,
         # window round them (world/region_confine.py): where it must
         # change, worked out before its reads are kept.
         base_keys: Dict[str, str] = {}
-        confine_seeds: Dict[str, np.ndarray] = {}
+        confine_seeds: Dict[str, tuple] = {}
         if routed:
             for task in todo:
                 tile_id = task["tile"]["id"]
@@ -1376,9 +1376,10 @@ def generate(world_dir: str, rid: str, level: str, *,
                 path = tile_path(world_dir, rid, level, sf.step, tile_id)
                 kept_to = None
                 if tile_id in confine_seeds:
-                    kept_to = rcf.confine(here, tile_id, "ground", path,
-                                          confine_seeds[tile_id], sf.frame.cell_km,
-                                          _blocks_of(sf, path, plan["grid"]))
+                    look, follow = confine_seeds[tile_id]
+                    kept_to = rcf.confine(here, tile_id, "ground", path, look,
+                                          sf.frame.cell_km, _blocks_of(sf, path, plan["grid"]),
+                                          follow=follow)
                 if kept_to is not None:
                     windows["kept"] = True
                     tiles_by_id[tile_id].update(digest=kept_to["digest"],

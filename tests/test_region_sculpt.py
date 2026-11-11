@@ -611,3 +611,37 @@ def test_a_stroke_keeps_each_simulated_steps_change_to_a_window_round_it(
     again = rg.generate(str(world), rid, "standard", workers=1, room=_room())
     assert _digests(world, rid) == held
     assert again["status"] == "generated"
+
+
+def test_a_window_takes_every_cell_whose_cell_above_moved_however_little(tmp_path):
+    """A cell above that the step above's solve moved by a few metres, beside
+    a change of hundreds, keeps its finer cells' mean only if the window
+    takes every one of them (region_confine.confine's ``follow``), not only
+    those that moved by a hundredth of the most any did."""
+    from world import continent_generation as cg
+    from world import region_confine as rcf
+    n, f = 32, 4
+    rows, cols = np.indices((n, n))
+    blocks = ((rows // f) * 100 + cols // f).astype(np.int64)
+    placing = {"owned": np.ones((n, n), dtype=bool),
+               "window": np.array([0, n, 0, n, f], dtype=np.int64)}
+    anchor = np.zeros((n, n), dtype=np.float32)
+    solve = anchor.copy()
+    solve[2:4, 2:4] = 500.0
+    # The far cell above moved 3 m; the solve keeps its mean.
+    far = (slice(24, 28), slice(24, 28))
+    solve[far] = 3.0
+    step_dir = str(tmp_path)
+    cg.write_archive(rcf.anchor_path(step_dir, "ground", "0-0"),
+                     {**placing, "elevation": anchor})
+    look = np.ones((n, n), dtype=bool)
+    follow = np.zeros((n, n), dtype=bool)
+    follow[far] = True
+    means = {}
+    for name, held in (("alone", None), ("followed", follow)):
+        path = str(tmp_path / f"{name}.npz")
+        cg.write_archive(path, {**placing, "elevation": solve})
+        rcf.confine(step_dir, "0-0", "ground", path, look, 1.0, blocks, follow=held)
+        means[name] = float(cg.read_tile(path)["elevation"][far].mean())
+    assert means["alone"] < 1.0
+    assert means["followed"] == pytest.approx(3.0, abs=1e-4)
