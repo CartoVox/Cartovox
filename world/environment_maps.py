@@ -219,7 +219,7 @@ VIEWS += (
           "Isolation and endemism are estimates at the scale of continents, not a census of animals.",
           required_files=("biogeographic_realms.json",)),
     _view("human_migration", "Human migration scenario", "life_society", SCENARIO_FIELDS,
-          "Choose an origin and trace terrain-weighted land dispersal towards saved settlements.", "scenario",
+          "How far people walking out from a chosen settlement would reach, weighted by the ground they cross.", "scenario",
           SCENARIO_NOTE,
           (_variant(
               "reach",

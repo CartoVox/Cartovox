@@ -588,13 +588,13 @@ STATIC_MAP_VIEWS = (
     {
         "id": "soils", "group": "terrain", "title": "Soils",
         "filename": "17_soils.png", "inspectable": True, "legend": "soils",
-        "description": "Filter soil classes and optionally remove rivers, lakes, or the map grid.",
+        "description": "The soil that covers each place, from thin rocky ground and acid podzols to black grassland earth, peat and permafrost.",
     },
     {
         "id": "soil_properties", "group": "terrain",
         "title": "Soil properties",
         "filename": "__dynamic_soil_properties.png", "inspectable": True,
-        "description": "Switch between fertility, profile depth, free drainage, rockiness, and organic carbon without replacing the categorical soil map.",
+        "description": "How fertile, deep, well drained, stony and rich in organic matter each place's soil is, one property at a time.",
         "tasks": {
             "life_land": "Fertile, deep and well-drained ground for farming",
         },
@@ -602,7 +602,7 @@ STATIC_MAP_VIEWS = (
     {
         "id": "bedrock", "group": "terrain", "title": "Bedrock",
         "filename": "17_bedrock.png", "inspectable": True,
-        "description": "Isolate shields, basins, orogens, volcanic belts, rifts, and carbonate platforms.",
+        "description": "The rock beneath each place: ancient shields, sedimentary basins, mountain belts, volcanic belts, rifts and carbonate platforms.",
     },
     {
         "id": "geological_survey", "group": "terrain", "title": "Geological survey",
@@ -799,16 +799,16 @@ STATIC_MAP_VIEWS = (
         "filename": "__dynamic_sea_level_scenario.png",
         "inspectable": True,
         "description": (
-            "Preview bounded sea-level deltas against the saved canonical "
-            "coastline, with exposed, submerged, and net land-area evidence. "
-            "This scenario never changes canon or re-simulates downstream systems."
+            "What the coast would look like if the sea rose or fell, and how much land it "
+            "would expose or drown. A preview: the saved world and everything built on "
+            "it stay as they are."
         ),
     },
     {
         "id": "drainage_basins", "group": "water_air",
         "title": "Watersheds", "filename": "__dynamic_watersheds.png",
         "inspectable": True,
-        "description": "Filter the 32 largest outlet-defined drainage basins; open lakes remain part of their downstream watershed. Dark lines are the divides between the watersheds shown.",
+        "description": "The 32 largest watersheds, each the land that drains to one outlet, with dark lines on the divides between them. A lake that overflows belongs to the watershed below it.",
         "tasks": {
             "terrain_water": "Which land drains to which river mouth",
         },
@@ -895,7 +895,7 @@ STATIC_MAP_VIEWS = (
         "title": "Maritime access & port catchments",
         "filename": "__dynamic_maritime_accessibility.png",
         "inspectable": True,
-        "description": "Select a port, season, and outbound or inbound passage to compare sailing time, wind/current assistance, sea-ice constraints, shelf/coast connection, and reachable settlement/resource opportunity. This is an authoring aid, not a navigation chart or population model.",
+        "description": "How many days' sailing each sea and coast lies from a chosen port, in a chosen season, outward or homeward, with the winds, currents and ice that help or hinder. An authoring aid, not a navigation chart or a population model.",
         "tasks": {
             "travel": "Sailing time from a chosen port, season by season",
         },
@@ -948,7 +948,7 @@ STATIC_MAP_VIEWS = (
     {
         "id": "realms", "group": "life_society", "title": "Realm territories",
         "filename": "styles/style_realms.png", "inspectable": True,
-        "description": "Filter simulated territories by named realm or unclaimed wilderness.",
+        "description": "The land each realm holds, and the wilderness no realm has claimed.",
         "tasks": {
             "peoples": "Each realm's territory, and the unclaimed wilds",
         },
@@ -1016,7 +1016,7 @@ STATIC_MAP_VIEWS = (
         "title": "Agricultural calendar & growing windows",
         "filename": "__dynamic_agricultural_calendar.png",
         "inspectable": True,
-        "description": "Counts viable windows across four solved seasonal samples, then exposes each season plus cold, heat, moisture, soil/terrain, and domestication constraints. This is not a monthly planting calendar or crop-yield forecast.",
+        "description": "In how many of the four seasons each place can grow crops, and what holds it back: cold, heat, drought, poor soil or steep ground. Not a monthly planting calendar or a harvest forecast.",
         "tasks": {
             "life_land": "How many growing seasons each place has",
         },
