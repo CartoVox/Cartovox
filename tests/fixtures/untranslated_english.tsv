@@ -853,28 +853,6 @@ web/rebuild-location-maps.js	element()	View center: ° latitude, ° longitude. S
 web/regional-projects.js	Error	Could not load working maps
 web/regional-projects.js	Error	Could not update the regional project
 web/regional-projects.js	Error	Open a generated world first
-web/render-art-directions.js	Error	Art directions are unavailable.
-web/render-art-directions.js	Error	Choose a supported art direction.
-web/render-art-directions.js	Error	Invalid art direction catalog.
-web/render-art-directions.js	Error	This art direction does not support the current map.
-web/render-art.js	Error	Animated PNG is not supported.
-web/render-art.js	Error	Art must be a PNG of at most 512 pixels per side.
-web/render-art.js	Error	Art must be an embedded PNG of at most 256 KiB.
-web/render-art.js	Error	Artwork could not be decoded:
-web/render-art.js	Error	Choose a PNG, JPEG or WebP image.
-web/render-art.js	Error	Choose an image smaller than MiB.
-web/render-art.js	Error	Composition artwork must total at most 8 MiB; use smaller images.
-web/render-art.js	Error	Composition artwork must total at most 8 MiB; use smaller images.
-web/render-art.js	Error	Invalid PNG encoding.
-web/render-art.js	Error	Invalid PNG encoding.
-web/render-art.js	Error	Invalid art .
-web/render-art.js	Error	Invalid custom art asset.
-web/render-art.js	Error	Invalid or duplicate art ID.
-web/render-art.js	Error	Invalid original artwork reference.
-web/render-art.js	Error	PNG artwork is incomplete.
-web/render-art.js	Error	The artwork originals could not be reached.
-web/render-art.js	Error	The image file could not be read.
-web/render-art.js	Error	Use at most custom art assets.
 web/render-artwork-library.js	Error	added before the import stopped:
 web/render-artwork-library.js	Error	is not a CartoVox artwork library or art pack.
 web/render-artwork-library.js	Error	is not an artwork library file.
@@ -958,13 +936,6 @@ web/render-curves.js	Error	Touching or numerically ambiguous boundaries are unsu
 web/render-curves.js	Error	Tracing ring 's curves as straight edges needs more than 256 points. Remove some of its anchors or make it straight first.
 web/render-curves.js	Error	Unknown Boolean operation.
 web/render-curves.js	Error	Use ordinary polygons without textures, masks, clips or blend effects.
-web/render-feature-lettering.js	Error	Feature lettering group counts do not match their candidates.
-web/render-feature-lettering.js	Error	Feature lettering source does not match its candidate.
-web/render-feature-lettering.js	Error	Feature lettering total does not match its candidates.
-web/render-feature-lettering.js	Error	Invalid feature lettering group.
-web/render-feature-lettering.js	Error	Invalid saved feature lettering candidate.
-web/render-feature-lettering.js	Error	Invalid saved feature lettering catalogue.
-web/render-feature-lettering.js	Error	Saved feature lettering could not load.
 web/render-groups.js	Error	A group cannot have conflicting names.
 web/render-groups.js	Error	A group cannot have conflicting parents.
 web/render-groups.js	Error	A group cannot move into itself or its descendants.
@@ -1006,219 +977,6 @@ web/render-lighting.js	Error	Light sources need a printable name.
 web/render-lighting.js	Error	Lighting colors need six hex digits.
 web/render-lighting.js	Error	Lighting enabled must be true or false.
 web/render-lighting.js	Error	Use at most 32 light sources.
-web/render-object-style.js	Error	Choose at least one style property group.
-web/render-object-style.js	Error	Copy an object style first.
-web/render-object-style.js	Error	The copied style is incomplete. Copy it again.
-web/render-objects.js	Error	A drawing layer's floor is a whole number from to .
-web/render-objects.js	Error	A texture tile is 0 (stretched) or at least % of the width.
-web/render-objects.js	Error	An empty group names a missing drawing layer.
-web/render-objects.js	Error	Art packs must be smaller than 16 MiB, plus 128 MiB of artwork originals.
-web/render-objects.js	Error	Artwork originals could not be kept in this map. The structure was not loaded.
-web/render-objects.js	Error	Artwork originals were not preserved intact in this map. The structure was not loaded.
-web/render-objects.js	Error	Artwork was not added. Check the map limits and choose a visible, unlocked drawing layer.
-web/render-objects.js	Error	Artwork was not added. Check the map limits.
-web/render-objects.js	Error	Background could not be drawn.
-web/render-objects.js	Error	Choose a CartoVox art pack.
-web/render-objects.js	Error	Choose a placement scale from 10% to 400%.
-web/render-objects.js	Error	Choose a visible, unlocked drawing layer before adding objects.
-web/render-objects.js	Error	Choose at most images in one batch.
-web/render-objects.js	Error	Choose visible, unlocked polygons.
-web/render-objects.js	Error	Complete the reference position, width, rotation and opacity.
-web/render-objects.js	Error	Composition compound polygons are limited to 8192 anchors.
-web/render-objects.js	Error	Composition compound polygons are limited to 8192 anchors.
-web/render-objects.js	Error	Drawing layer flags must be true or false.
-web/render-objects.js	Error	Drawing layer opacity must be from 0 to 1.
-web/render-objects.js	Error	Drawing layers need a printable name of 1–80 characters.
-web/render-objects.js	Error	Drawing references a missing layer.
-web/render-objects.js	Error	Drawing references missing custom artwork.
-web/render-objects.js	Error	Drawing references missing custom artwork.
-web/render-objects.js	Error	Editable terrain could not be prepared.
-web/render-objects.js	Error	Editable terrain could not be refreshed.
-web/render-objects.js	Error	Editable terrain response was incomplete.
-web/render-objects.js	Error	Editable terrain response was incomplete.
-web/render-objects.js	Error	Empty groups need a printable name up to 80 characters.
-web/render-objects.js	Error	Enter a central meridian from −180 to 180, or leave it blank to take it from the points.
-web/render-objects.js	Error	Group opacity must be a number from 0 to 1.
-web/render-objects.js	Error	Group visibility and lock must be true or false.
-web/render-objects.js	Error	Invalid drawing point.
-web/render-objects.js	Error	Invalid empty group ID.
-web/render-objects.js	Error	Invalid empty group parents. Use at most seven outer groups.
-web/render-objects.js	Error	Invalid group clipping mask.
-web/render-objects.js	Error	Invalid object .
-web/render-objects.js	Error	Invalid object .
-web/render-objects.js	Error	Invalid or duplicate drawing layer ID.
-web/render-objects.js	Error	Invalid or duplicate map object ID.
-web/render-objects.js	Error	Invalid or duplicate map object ID.
-web/render-objects.js	Error	Invalid origin for a vector made from saved terrain.
-web/render-objects.js	Error	Invalid stair link.
-web/render-objects.js	Error	Object colors need six-digit hex values.
-web/render-objects.js	Error	Object flags must be true or false.
-web/render-objects.js	Error	Objects need a printable name of 1–80 characters.
-web/render-objects.js	Error	Only stairs and trapdoors lead to another floor.
-web/render-objects.js	Error	Select visible, unlocked, filled shapes first.
-web/render-objects.js	Error	The drawing needs more points.
-web/render-objects.js	Error	The original artwork could not be kept.
-web/render-objects.js	Error	This reference is locked. Unlock it in the list to move it.
-web/render-objects.js	Error	This structure file exceeds the portable artwork budget.
-web/render-objects.js	Error	This structure would exceed objects. No objects were placed.
-web/render-objects.js	Error	Unknown artwork blend mode.
-web/render-objects.js	Error	Unknown door state.
-web/render-objects.js	Error	Unknown drawing layer blend mode.
-web/render-objects.js	Error	Unknown drawing layer option.
-web/render-objects.js	Error	Unknown group blend mode.
-web/render-objects.js	Error	Unknown line corner.
-web/render-objects.js	Error	Unknown line end.
-web/render-objects.js	Error	Unknown line pattern.
-web/render-objects.js	Error	Unknown map object option.
-web/render-objects.js	Error	Unknown map symbol.
-web/render-objects.js	Error	Unlink these polygons from their structure before combining them.
-web/render-objects.js	Error	Unlock the destination layer first.
-web/render-objects.js	Error	Use 1–32 drawing layers.
-web/render-objects.js	Error	Use at most 256 points per drawing.
-web/render-objects.js	Error	Use at most empty groups.
-web/render-objects.js	Error	Use at most group visibility and lock settings.
-web/render-objects.js	Error	Use at most map objects.
-web/render-objects.js	Error	Use layer mask softness from 0 to 100%.
-web/render-objects.js	Error	Use mask softness from 0 to 100%.
-web/render-objects.js	flag()	Lock
-web/render-objects.js	flag()	Lock
-web/render-objects.js	flag()	Show
-web/render-objects.js	flag()	Show
-web/render-objects.js	pivotStatus()	, off the canvas (its marker waits at the nearest edge)
-web/render-objects.js	pivotStatus()	Automatic origins restored.
-web/render-objects.js	pivotStatus()	Automatic origins. Choose a complete visible, unlocked selection to set a pivot.
-web/render-objects.js	pivotStatus()	Click a point on the canvas to set the pivot. Escape cancels; the current pivot stays unchanged.
-web/render-objects.js	pivotStatus()	Enter both pivot percentages.
-web/render-objects.js	pivotStatus()	Fixed pivot: % from left, % from top . Reset pivot restores automatic origins.
-web/render-objects.js	pivotStatus()	Pivot placement cancelled. Current origin unchanged.
-web/render-objects.js	pivotStatus()	Select a complete visible, unlocked selection first.
-web/render-objects.js	pivotStatus()	The pivot resets when the selection changes.
-web/render-objects.js	pivotStatus()	The pivot stays put when the selection changes, until you reset it or change the canvas.
-web/render-objects.js	referenceAlignmentStatus()	Choose a different second landmark, at least 2 canvas units away.
-web/render-objects.js	referenceAlignmentStatus()	Choose a landmark inside the reference image.
-web/render-objects.js	referenceAlignmentStatus()	Choose a point inside the canvas.
-web/render-objects.js	referenceAlignmentStatus()	Enter latitude from −90 to 90 and longitude from −180 to 180.
-web/render-objects.js	referenceStatus()	A sheet holds at most reference images.
-web/render-objects.js	referenceStatus()	Click the canvas to position the reference center. Escape cancels.
-web/render-objects.js	referenceStatus()	Editing reference of : .
-web/render-objects.js	referenceStatus()	Geographic control points cleared. Image placement unchanged; Undo restores calibration.
-web/render-objects.js	referenceStatus()	Open a whole-world geographic sheet to calibrate this reference.
-web/render-objects.js	referenceStatus()	Reading reference image…
-web/render-objects.js	referenceStatus()	Reference added above the others at full pixel dimensions ( of ). Undo removes it.
-web/render-objects.js	referenceStatus()	Reference aligned. Undo restores its previous position, rotation and scale.
-web/render-objects.js	referenceStatus()	Reference alignment cancelled. The saved transform is unchanged.
-web/render-objects.js	referenceStatus()	Reference alignment unchanged.
-web/render-objects.js	referenceStatus()	Reference changed. Start alignment again.
-web/render-objects.js	referenceStatus()	Reference geographically calibrated. Control points are saved; Undo restores its prior placement and calibration.
-web/render-objects.js	referenceStatus()	Reference imported at full pixel dimensions. Undo restores the previous reference.
-web/render-objects.js	referenceStatus()	Reference or canvas changed while reading. Import the image again to replace it.
-web/render-objects.js	referenceStatus()	Reference placement cancelled.
-web/render-objects.js	referenceStatus()	Reference removed. Undo restores it.
-web/render-objects.js	referenceStatus()	Reference rotated. Undo restores its previous angle.
-web/render-objects.js	referenceStatus()	Reference unchanged.
-web/render-objects.js	referenceStatus()	Reference updated. Undo restores its previous settings.
-web/render-objects.js	referenceStatus()	Show the reference in the editor with opacity above zero before aligning it.
-web/render-objects.js	referenceStatus()	The calibrated reference could not be drawn.
-web/render-objects.js	referenceStatus()	This reference is locked. Unlock it in the list to move, replace or remove it.
-web/render-objects.js	referenceStatus()	Unlock this reference to move or calibrate it.
-web/render-objects.js	referenceStatus()	can be moved again.
-web/render-objects.js	referenceStatus()	is hidden in the editor.
-web/render-objects.js	referenceStatus()	is locked in place.
-web/render-objects.js	referenceStatus()	is now .
-web/render-objects.js	referenceStatus()	is shown.
-web/render-objects.js	referenceStatus()	reference of
-web/render-objects.js	referenceStatus()	the bottom reference
-web/render-objects.js	referenceStatus()	the top reference
-web/render-objects.js	structureStatus()	Loaded . Use Place on canvas or Place at center below. Your map is unchanged.
-web/render-objects.js	structureStatus()	Nothing placed:
-web/render-objects.js	structureStatus()	Placed . Undo removes this copy and its newly added images.
-web/render-objects.js	structureStatus()	Placed a linked copy of . It follows the saved structure when you update it from Linked copies; Undo removes it.
-web/render-objects.js	structureStatus()	Position adjusted to keep object centers on the canvas.
-web/render-objects.js	structureStatus()	Position adjusted to keep object centers on the canvas.
-web/render-objects.js	structureStatus()	Previously loaded structure is still available.
-web/render-objects.js	structureStatus()	Reading structure…
-web/render-objects.js	structureStatus()	Structure exported: . Includes objects and referenced images .
-web/render-objects.js	structureStatus()	with their artwork originals
-web/render-objects.js	styleStatus()	. Select targets, choose properties and preview.
-web/render-objects.js	styleStatus()	. Select targets, choose properties and preview.
-web/render-objects.js	styleStatus()	Choose complete visible, unlocked objects or groups in Select and move.
-web/render-objects.js	styleStatus()	Copied style cleared.
-web/render-objects.js	styleStatus()	Preview ready on the canvas. Apply to keep it.
-web/render-objects.js	styleStatus()	Selected objects already have these style values. Nothing changed.
-web/render-objects.js	styleStatus()	Style applied to
-web/render-objects.js	styleStatus()	Style copied from
-web/render-objects.js	styleStatus()	Style preview cancelled because the selection or map changed.
-web/render-objects.js	styleStatus()	Style preview cancelled. No style changes saved.
-web/render-objects.js	styleStatus()	Using saved style
-web/render-objects.js	styleStatus()	objects. Undo restores their previous appearance.
-web/render-objects.js	terrainStatus()	; on hidden or locked layers were left
-web/render-objects.js	terrainStatus()	; you changed stay as they are
-web/render-objects.js	terrainStatus()	All eligible candidates are editable.
-web/render-objects.js	terrainStatus()	Created editable vectors on “ ” . Undo restores the procedural layers.
-web/render-objects.js	terrainStatus()	Every stale vector has been changed by you, so all stay as they are.
-web/render-objects.js	terrainStatus()	New vectors go on their own drawing layer and the converted procedural layers turn off to prevent duplicate artwork. Undo restores everything in one step.
-web/render-objects.js	terrainStatus()	Nothing changed.
-web/render-objects.js	terrainStatus()	Reading saved terrain and preparing editable vectors…
-web/render-objects.js	terrainStatus()	Reading the rebuilt terrain…
-web/render-objects.js	terrainStatus()	Removed editable terrain vectors. Undo restored the previous map layers; Redo brings the conversion back.
-web/render-objects.js	terrainStatus()	Restored editable terrain vectors with Redo. They remain individually editable on their drawing layer.
-web/render-objects.js	terrainStatus()	The editable terrain already follows this world.
-web/render-objects.js	terrainStatus()	This composition already uses all editable objects. Remove some before converting terrain.
-web/render-objects.js	terrainStatus()	denser candidates remain procedural.
-web/render-objects.js	terrainStatus()	editable terrain vector made before this world was rebuilt. Follow the rebuilt world to move the ones you have not changed onto the new ground; the ones you cha
-web/render-objects.js	terrainStatus()	s were
-web/render-objects.js	terrainStatus()	vectors you had not changed now follow the rebuilt ground ( made from it) . Undo puts the old ones back.
-web/render-objects.js	terrainStatus()	was
-web/render-objects.js	transformStatus()	Drag to transform. Shift snaps rotation to 15°. Escape cancels.
-web/render-objects.js	transformStatus()	Last valid preview kept.
-web/render-objects.js	transformStatus()	Map or selection changed during the gesture. Transform cancelled.
-web/render-objects.js	transformStatus()	No transform applied.
-web/render-objects.js	transformStatus()	Rotate selection: °
-web/render-objects.js	transformStatus()	Selection size
-web/render-objects.js	transformStatus()	Selection transformed. Undo restores the previous map.
-web/render-objects.js	transformStatus()	Selection transformed. Undo restores the previous map.
-web/render-objects.js	transformStatus()	Size limit reached. No transform applied.
-web/render-objects.js	transformStatus()	Transform cancelled. Map unchanged.
-web/render-objects.js	transformStatus()	Transform could not be applied.
-web/render-objects.js	transformStatus()	· size, aspect or canvas limit reached
-web/render-oblique.js	Error	The drawing could not be opened.
-web/render-oblique.js	Error	The tilted view could not be drawn.
-web/render-paint.js	Error	Composition masks are limited to 512 strokes and 8192 points.
-web/render-paint.js	Error	Drawing layer masks are limited to 256 strokes and 8192 points.
-web/render-paint.js	Error	Invalid drawing layer mask stroke.
-web/render-paint.js	Error	Invalid layer mask point.
-web/render-paint.js	Error	Invalid mask brush value.
-web/render-paint.js	Error	Invalid mask point.
-web/render-paint.js	Error	Invalid object mask stroke.
-web/render-paint.js	Error	Layer mask strokes need 1–128 points.
-web/render-paint.js	Error	Mask strokes need 1–128 points.
-web/render-paint.js	Error	Unknown mask brush mode.
-web/render-paint.js	Error	Unknown mask brush mode.
-web/render-paint.js	Error	Use at most 32 mask strokes per drawing layer.
-web/render-paint.js	Error	Use at most 32 mask strokes per object.
-web/render-painting.js	Error	A painting seed is a whole number from 0 to 2147483647.
-web/render-painting.js	Error	A sheet holds at most painted strokes.
-web/render-painting.js	Error	A sheet's painting is limited to points.
-web/render-painting.js	Error	An artwork stamp names artwork that is not on this sheet.
-web/render-painting.js	Error	Invalid or duplicate painted stroke ID.
-web/render-painting.js	Error	Invalid painted point.
-web/render-painting.js	Error	Invalid painted stroke.
-web/render-painting.js	Error	Paint colour must be a six-digit hex colour.
-web/render-painting.js	Error	Painted strokes need 1– points.
-web/render-painting.js	Error	Painting must be a number from to .
-web/render-painting.js	Error	Painting references a missing drawing layer.
-web/render-painting.js	Error	Stamp snow is a whole number from 0 to 3.
-web/render-painting.js	Error	The stamps for this look could not be drawn.
-web/render-painting.js	Error	Unknown painting stamp.
-web/render-painting.js	Error	Unknown pen pressure setting.
-web/render-painting.js	number()	hardness
-web/render-painting.js	number()	opacity
-web/render-painting.js	number()	pressure
-web/render-painting.js	number()	scatter
-web/render-painting.js	number()	size
-web/render-painting.js	number()	size variation
-web/render-painting.js	number()	spacing
-web/render-painting.js	number()	texture
 web/render-place-labels.js	Error	Hidden must be true or false.
 web/render-place-labels.js	Error	Invalid or duplicate place identity.
 web/render-place-labels.js	Error	Invalid place label density.
@@ -1290,25 +1048,6 @@ web/render-recipes.js	option()	Custom composition
 web/render-recipes.js	option()	Place selected place label
 web/render-recipes.js	option()	Preview only
 web/render-recipes.js	option()	Use world's palette
-web/render-reference-warp.js	Error	Choose at least 2 sheet units apart.
-web/render-reference-warp.js	Error	Choose control points spread at least 2 sheet units apart.
-web/render-reference-warp.js	Error	Choose distinct control points at least 2 sheet units apart.
-web/render-reference-warp.js	Error	Choose to geographic control points .
-web/render-reference-warp.js	Error	Invalid geographic
-web/render-reference-warp.js	Error	Invalid geographic control point.
-web/render-reference-warp.js	Error	Mercator maps stop at ° north and south; choose control points inside them.
-web/render-reference-warp.js	Error	These control points do not fit one scale and turn; the map may be mirrored. Check each point, or warp the reference instead.
-web/render-reference-warp.js	Error	Unknown reference calibration method.
-web/render-reference-warp.js	Error	Unknown reference projection.
-web/render-reference-warp.js	Error	Unknown reference projection.
-web/render-reference-warp.js	Error	Unknown reference projection.
-web/render-reference-warp.js	Error	Unsupported geographic reference calibration.
-web/render-reference-warp.js	Error	Warp control points must not all lie along one line.
-web/render-reference-warp.js	Error	Warp control points must not all lie along one line.
-web/render-reference-warp.js	Error	to warp a reference
-web/render-reference-warp.js	apart()	control points on the image
-web/render-reference-warp.js	apart()	world destinations
-web/render-reference-warp.js	number()	central meridian
 web/render-reference.js	Error	A sheet holds at most reference images.
 web/render-reference.js	Error	Alignment exceeds reference position or size limits. Choose different destination points.
 web/render-reference.js	Error	Animated reference images are not supported.
@@ -1351,77 +1090,11 @@ web/render-reference.js	Error	The calibrated reference could not be drawn.
 web/render-reference.js	Error	Unsupported geographic reference calibration.
 web/render-reference.js	Error	Unsupported or incomplete JPEG header.
 web/render-reference.js	Error	Use a printable reference name up to 120 characters.
-web/render-scenes.js	Error	Invalid scene .
-web/render-scenes.js	Error	Invalid scene canvas proportions.
-web/render-scenes.js	Error	Invalid scene color.
-web/render-scenes.js	Error	Invalid scene coordinate space.
-web/render-scenes.js	Error	Invalid scene floor.
-web/render-scenes.js	Error	Invalid scene grid or unit.
-web/render-scenes.js	Error	Invalid scene settings.
-web/render-scenes.js	Error	Scene canvas proportions must lie between 1:2 and 2:1.
-web/render-scenes.js	Error	Scene columns must be a whole number.
-web/render-scenes.js	Error	The linked place could not be read.
-web/render-scenes.js	Error	Unknown scene layout.
-web/render-showcase-review.js	Error	Choose Ready or Needs work.
-web/render-showcase-review.js	Error	Choose a showcase brief.
-web/render-showcase-review.js	Error	Choose the main correction area for this map.
-web/render-showcase-review.js	Error	Invalid showcase brief catalog.
-web/render-showcase-review.js	Error	Invalid showcase review.
-web/render-showcase-review.js	Error	Score all three showcase criteria.
-web/render-showcase-review.js	Error	Showcase briefs are unavailable.
-web/render-showcase-review.js	Error	Showcase correction choices are unavailable.
-web/render-showcase-review.js	Error	Showcase progress could not be read.
-web/render-showcase-review.js	Error	Showcase scores must be whole numbers from 1 to 5.
-web/render-showcase-review.js	Error	This showcase uses unavailable layers.
-web/render-showcase-review.js	Error	Unknown showcase art direction.
-web/render-showcase-review.js	Error	Unknown showcase brief.
-web/render-showcase-review.js	Error	Write a correction note of 1–1200 printable characters.
-web/render-showcase-review.js	option()	Choose the main area
-web/render-spatial.js	Error	A spatial index box needs finite edges.
 web/render-structure-library.js	Error	Load a structure file first.
 web/render-structure-library.js	Error	The structure library has no saved structures to export.
 web/render-structure-library.js	Error	added before the import stopped:
 web/render-structure-library.js	Error	is not a CartoVox structure library or structure file.
 web/render-structure-library.js	Error	is not a structure library file.
-web/render-structure-links.js	Error	A linked copy names a part that is not on the map.
-web/render-structure-links.js	Error	A linked copy names an invalid library structure.
-web/render-structure-links.js	Error	A linked copy names an invalid structure version.
-web/render-structure-links.js	Error	A linked copy needs its parts.
-web/render-structure-links.js	Error	A linked copy part colour is a six-digit colour.
-web/render-structure-links.js	Error	A linked copy part ink is a six-digit colour.
-web/render-structure-links.js	Error	A linked copy tint is a six-digit colour.
-web/render-structure-links.js	Error	A map holds at most linked structure copies.
-web/render-structure-links.js	Error	A map object can belong to one linked copy part.
-web/render-structure-links.js	Error	At that size a part would be smaller or larger than a map object can be.
-web/render-structure-links.js	Error	At this copy size a part would be smaller or larger than a map object can be.
-web/render-structure-links.js	Error	Choose a copy size from 10% to 400%.
-web/render-structure-links.js	Error	Choose a copy size from 10% to 400%.
-web/render-structure-links.js	Error	Choose a tint strength from 0% to 100%.
-web/render-structure-links.js	Error	Duplicate linked copy ID.
-web/render-structure-links.js	Error	Invalid linked copy .
-web/render-structure-links.js	Error	Invalid linked copy part .
-web/render-structure-links.js	Error	Invalid linked copy part.
-web/render-structure-links.js	Error	Invalid linked structure copy.
-web/render-structure-links.js	Error	Linked copy must be a number from to .
-web/render-structure-links.js	Error	Linked copy needs printable text up to characters.
-web/render-structure-links.js	Error	Place the copy on the sheet: 0–100% across and down.
-web/render-structure-links.js	Error	That linked copy is no longer on this map.
-web/render-structure-links.js	Error	That linked copy is no longer on this map.
-web/render-structure-links.js	Error	That linked copy is no longer on this map.
-web/render-structure-links.js	Error	That would move part of the copy off the sheet.
-web/render-structure-links.js	Error	These parts are too tall to save as one structure.
-web/render-structure-links.js	Error	These parts are too wide to save as one structure.
-web/render-structure-links.js	Error	This copy would be nested deeper than eight groups.
-web/render-structure-links.js	Error	This linked copy has no parts left on the map.
-web/render-structure-links.js	Error	This linked copy has no parts left on the map.
-web/render-structure-links.js	Error	This structure is too large for this canvas at this copy size.
-web/render-structure-links.js	Error	Unlock and show the drawing layer to change this copy.
-web/render-structure-links.js	number()	part position
-web/render-structure-links.js	number()	part position
-web/render-structure-links.js	number()	part size
-web/render-structure-links.js	number()	part turn
-web/render-structure-links.js	number()	tint strength
-web/render-structure-links.js	text()	name
 web/render-structures.js	Error	A structure may contain only artwork used by its objects.
 web/render-structures.js	Error	Animated original artwork is not supported.
 web/render-structures.js	Error	Artwork original PNG could not be decoded.
@@ -1501,7 +1174,6 @@ web/scene-studio.js	linkStatus()	Unsaved link choices. Save now or leave the sce
 web/scene-studio.js	parentStatus()	. Refresh scene navigation to retry.
 web/scene-studio.js	parentStatus()	Opening scene navigation…
 web/scene-studio.js	parentStatus()	Parent choice is not applied. Choose Save parent to move this scene.
-web/scene-textures.js	Error	Unknown scene texture.
 web/sculpt-engine.js	Error	A built island stands to m above the sea
 web/sculpt-engine.js	Error	Levelled land stands 20 to 3000 m above the sea
 web/sculpt-live.js	Error	The saved terrain came back in an unknown format
@@ -1518,11 +1190,6 @@ web/storage-manager.js	Error	Could not preview
 web/storage-manager.js	Error	Could not read storage
 web/storage-manager.js	Error	Could not remove
 web/storage-manager.js	Error	Could not save
-web/svg-islands.js	Error	No closed shapes were found in this SVG: an island has to be a shape whose outline closes.
-web/svg-islands.js	Error	No shapes were found in this SVG: draw the islands as filled paths or shapes.
-web/svg-islands.js	Error	This SVG is too large to read as islands (over 8 MB).
-web/svg-islands.js	Error	This file is empty.
-web/svg-islands.js	Error	This file is not an SVG drawing CartoVox can read.
 web/sync-safety.js	Error	Project sync request failed.
 web/sync-safety.js	button()	Cancel edition review
 web/sync-safety.js	button()	Check project sync safety
@@ -1551,14 +1218,6 @@ web/terrain-geometry.js	Error	Seafloor depth exceeds the planet display range.
 web/tester-reports.js	Error	could not collect the report
 web/tester-reports.js	Error	could not write the report
 web/tester-reports.js	Error	report options could not be loaded
-web/voxel-geometry.js	Error	Elevation exceeds the 3D display range.
-web/voxel-geometry.js	Error	Invalid voxel field:
-web/voxel-geometry.js	Error	Invalid voxel grid.
-web/voxel-geometry.js	Error	Invalid voxel palette.
-web/voxel-geometry.js	Error	Invalid voxel sample.
-web/voxel-geometry.js	Error	Invalid voxel sample.
-web/voxel-geometry.js	Error	Invalid voxel sample.
-web/voxel-geometry.js	Error	Unsupported voxel sample encoding.
 web/voxel-worker.js	Error	No terrain sample to build.
 web/voxels.js	Error	Could not load saved terrain.
 web/voxels.js	Error	High detail needs background worker support. Choose Ultra (512) or lower.

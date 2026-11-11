@@ -4,6 +4,9 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderSpatial=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
+    ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   const isNode=typeof module!=='undefined'&&module.exports;
   const transforms=isNode?require('./render-transforms.js'):globalThis.AtlasRenderTransforms;
   const curves=isNode?require('./render-curves.js'):globalThis.AtlasRenderCurves;
@@ -84,7 +87,7 @@
     function insert(id,box){
       remove(id);
       const clean={left:+box.left,top:+box.top,right:+box.right,bottom:+box.bottom};
-      if(![clean.left,clean.top,clean.right,clean.bottom].every(Number.isFinite))throw Error('A spatial index box needs finite edges.');
+      if(![clean.left,clean.top,clean.right,clean.bottom].every(Number.isFinite))throw Error(t('A spatial index box needs finite edges.'));
       boxes.set(id,clean);
       if(cellCount(clean)>WIDE)wide.add(id);else each(clean,set=>set.add(id));
     }

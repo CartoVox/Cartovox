@@ -5,6 +5,9 @@
   if (root) root.AtlasVoxelGeometry = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * clamp(t, 0, 1));
   const wrap = (v, size) => ((v % size) + size) % size;
@@ -72,15 +75,15 @@
     if (data?.schema_version !== 1 || !Number.isInteger(data.width)
         || !Number.isInteger(data.height) || data.width < 1 || data.height < 1
         || data.width > LIMITS.detail || data.height > LIMITS.detail
-        || data.width * data.height > LIMITS.samples) throw new Error('Invalid voxel grid.');
+        || data.width * data.height > LIMITS.samples) throw new Error(t('Invalid voxel grid.'));
     const count = data.width * data.height;
     for (const key of ['elevation', 'biome_id', 'lake', 'is_river', 'realm', 'temp_annual', 'precip_annual']) {
       if (data.fields?.[key]?.length !== count || !data.fields[key].every(Number.isFinite)) {
-        throw new Error(`Invalid voxel field: ${key}`);
+        throw new Error(t('Invalid voxel field: {field}', { field: key }));
       }
     }
     if (!Array.isArray(data.biomes) || data.fields.biome_id.some(id => !data.biomes[id]
-        || data.biomes[id].color?.length !== 3)) throw new Error('Invalid voxel palette.');
+        || data.biomes[id].color?.length !== 3)) throw new Error(t('Invalid voxel palette.'));
   }
   function compactFields(data) {
     // Plain arrays (fixtures, tests) become typed arrays; decoded samples
@@ -104,21 +107,21 @@
     const text = new TextDecoder();
     if (bytes.length < 12 || text.decode(bytes.subarray(0, 8)) !== MAGIC) {
       try { return JSON.parse(text.decode(bytes)); }
-      catch (_) { throw new Error('Invalid voxel sample.'); }
+      catch (_) { throw new Error(t('Invalid voxel sample.')); }
     }
     const length = new DataView(buffer).getUint32(8, true);
-    if (12 + length > bytes.length) throw new Error('Invalid voxel sample.');
+    if (12 + length > bytes.length) throw new Error(t('Invalid voxel sample.'));
     const header = JSON.parse(text.decode(bytes.subarray(12, 12 + length)));
     const encoding = header.encoding;
     if (encoding?.format !== 'cartovox-voxel-sample' || encoding.version !== 1 || !Array.isArray(encoding.layout)) {
-      throw new Error('Unsupported voxel sample encoding.');
+      throw new Error(t('Unsupported voxel sample encoding.'));
     }
     const fields = {};
     for (const entry of encoding.layout) {
       const Type = TYPES[entry.dtype];
       const offset = 12 + length + entry.offset;
       if (!Type || !Number.isInteger(entry.count) || entry.count < 0 || offset % 4
-          || offset + entry.count * Type.BYTES_PER_ELEMENT > bytes.length) throw new Error('Invalid voxel sample.');
+          || offset + entry.count * Type.BYTES_PER_ELEMENT > bytes.length) throw new Error(t('Invalid voxel sample.'));
       fields[entry.name] = new Type(buffer, offset, entry.count);
     }
     delete header.encoding;
@@ -138,7 +141,7 @@
       // Preserve every sampled coast crossing, including land below one step.
       const level = e > 0 ? Math.ceil(e / step) : Math.floor(e / step);
       levels[i] = level * quantum;
-      if (!Number.isFinite(levels[i])) throw new Error('Elevation exceeds the 3D display range.');
+      if (!Number.isFinite(levels[i])) throw new Error(t('Elevation exceeds the 3D display range.'));
       min = Math.min(min, levels[i]); max = Math.max(max, levels[i]);
     }
     const base = min - 2 * quantum;

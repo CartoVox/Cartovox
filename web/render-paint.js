@@ -1,29 +1,32 @@
 /* Portable object-local paint masks and isolated artwork effects. */
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderPaint=api;}(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
+    ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   const blends=['normal','multiply','screen','erase'];
   const layerBlends=['normal','multiply','screen'];
-  function number(value,lo,hi){if(!['number','string'].includes(typeof value)||String(value).trim()===''||!Number.isFinite(Number(value))||Number(value)<lo||Number(value)>hi)throw Error('Invalid mask brush value.');return Number(value);}
+  function number(value,lo,hi){if(!['number','string'].includes(typeof value)||String(value).trim()===''||!Number.isFinite(Number(value))||Number(value)<lo||Number(value)>hi)throw Error(t('Invalid mask brush value.'));return Number(value);}
   function validateMasks(value){
-    if(!Array.isArray(value)||value.length>32)throw Error('Use at most 32 mask strokes per object.');
+    if(!Array.isArray(value)||value.length>32)throw Error(t('Use at most 32 mask strokes per object.'));
     return value.map(raw=>{
-      if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join(',')!=='feather,mode,opacity,points,width')throw Error('Invalid object mask stroke.');
-      if(!['erase','restore'].includes(raw.mode))throw Error('Unknown mask brush mode.');
-      if(!Array.isArray(raw.points)||!raw.points.length||raw.points.length>128)throw Error('Mask strokes need 1–128 points.');
-      return {points:raw.points.map(p=>{if(!Array.isArray(p)||p.length!==2)throw Error('Invalid mask point.');return p.map(v=>number(v,-4,4));}),width:number(raw.width,.02,2),feather:number(raw.feather,0,1),opacity:number(raw.opacity,0,1),mode:raw.mode};
+      if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join(',')!=='feather,mode,opacity,points,width')throw Error(t('Invalid object mask stroke.'));
+      if(!['erase','restore'].includes(raw.mode))throw Error(t('Unknown mask brush mode.'));
+      if(!Array.isArray(raw.points)||!raw.points.length||raw.points.length>128)throw Error(t('Mask strokes need 1–128 points.'));
+      return {points:raw.points.map(p=>{if(!Array.isArray(p)||p.length!==2)throw Error(t('Invalid mask point.'));return p.map(v=>number(v,-4,4));}),width:number(raw.width,.02,2),feather:number(raw.feather,0,1),opacity:number(raw.opacity,0,1),mode:raw.mode};
     });
   }
   function validateLayerMasks(value){
-    if(!Array.isArray(value)||value.length>32)throw Error('Use at most 32 mask strokes per drawing layer.');
+    if(!Array.isArray(value)||value.length>32)throw Error(t('Use at most 32 mask strokes per drawing layer.'));
     return value.map(raw=>{
-      if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join(',')!=='feather,mode,opacity,points,width')throw Error('Invalid drawing layer mask stroke.');
-      if(!['erase','restore'].includes(raw.mode))throw Error('Unknown mask brush mode.');
-      if(!Array.isArray(raw.points)||!raw.points.length||raw.points.length>128)throw Error('Layer mask strokes need 1–128 points.');
-      return {points:raw.points.map(p=>{if(!Array.isArray(p)||p.length!==2)throw Error('Invalid layer mask point.');return [number(p[0],0,100),number(p[1],0,100)];}),width:number(raw.width,.1,100),feather:number(raw.feather,0,1),opacity:number(raw.opacity,0,1),mode:raw.mode};
+      if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join(',')!=='feather,mode,opacity,points,width')throw Error(t('Invalid drawing layer mask stroke.'));
+      if(!['erase','restore'].includes(raw.mode))throw Error(t('Unknown mask brush mode.'));
+      if(!Array.isArray(raw.points)||!raw.points.length||raw.points.length>128)throw Error(t('Layer mask strokes need 1–128 points.'));
+      return {points:raw.points.map(p=>{if(!Array.isArray(p)||p.length!==2)throw Error(t('Invalid layer mask point.'));return [number(p[0],0,100),number(p[1],0,100)];}),width:number(raw.width,.1,100),feather:number(raw.feather,0,1),opacity:number(raw.opacity,0,1),mode:raw.mode};
     });
   }
-  function checkLimits(objects){if(objects.reduce((n,o)=>n+o.masks.length,0)>512||objects.reduce((n,o)=>n+o.masks.reduce((m,s)=>m+s.points.length,0),0)>8192)throw Error('Composition masks are limited to 512 strokes and 8192 points.');}
-  function checkLayerLimits(layers){if(layers.reduce((n,l)=>n+l.masks.length,0)>256||layers.reduce((n,l)=>n+l.masks.reduce((m,s)=>m+s.points.length,0),0)>8192)throw Error('Drawing layer masks are limited to 256 strokes and 8192 points.');}
+  function checkLimits(objects){if(objects.reduce((n,o)=>n+o.masks.length,0)>512||objects.reduce((n,o)=>n+o.masks.reduce((m,s)=>m+s.points.length,0),0)>8192)throw Error(t('Composition masks are limited to 512 strokes and 8192 points.'));}
+  function checkLayerLimits(layers){if(layers.reduce((n,l)=>n+l.masks.length,0)>256||layers.reduce((n,l)=>n+l.masks.reduce((m,s)=>m+s.points.length,0),0)>8192)throw Error(t('Drawing layer masks are limited to 256 strokes and 8192 points.'));}
   /* A slanted object's masks follow its slant, through the transform every
      other drawing uses (render-transforms.js, loaded before any stroke). */
   const frames=()=>typeof module!=='undefined'&&module.exports?require('./render-transforms.js'):globalThis.AtlasRenderTransforms;

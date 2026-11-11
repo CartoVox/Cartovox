@@ -63,80 +63,80 @@
      validated object to use (usually `raw` itself); it is returned as it is,
      checked only against the rest of the sheet, so it keeps its identity. */
   function validate(value, catalog, assets, kept = null) {
-    if (!Array.isArray(value) || value.length > MAX_OBJECTS) throw new Error(`Use at most ${MAX_OBJECTS} map objects.`);
-    if(value.reduce((n,item)=>n+(Array.isArray(item?.rings)?item.rings.reduce((n,r)=>n+(Array.isArray(r)?r.length:0),0):0),0)>8192)throw Error('Composition compound polygons are limited to 8192 anchors.');
+    if (!Array.isArray(value) || value.length > MAX_OBJECTS) throw new Error(uiText('Use at most {count} map objects.', {count: MAX_OBJECTS}));
+    if(value.reduce((n,item)=>n+(Array.isArray(item?.rings)?item.rings.reduce((n,r)=>n+(Array.isArray(r)?r.length:0),0):0),0)>8192)throw Error(uiText('Composition compound polygons are limited to 8192 anchors.'));
     const ids = new Set(), known = assets ? new Set(assets.map(a => a.id)) : null;
     const reused = new Set();
     const result = value.map(raw => {
       const same = kept?.(raw);
       if (same) {
-        if (ids.has(same.id)) throw new Error('Invalid or duplicate map object ID.');
+        if (ids.has(same.id)) throw new Error(uiText('Invalid or duplicate map object ID.'));
         ids.add(same.id);
         if (known && ((same.kind === 'art' && !known.has(same.asset)) || (same.texture && !known.has(same.texture)))) {
-          throw Error('Drawing references missing custom artwork.');
+          throw Error(uiText('Drawing references missing custom artwork.'));
         }
         reused.add(same);
         return same;
       }
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)
           || Object.keys(raw).some(k => !['id', 'linked_handles', 'rings', 'ring_handles', 'ring_linked_handles'].includes(k) && !Object.hasOwn(catalog.object_defaults, k))) {
-        throw new Error('Unknown map object option.');
+        throw new Error(uiText('Unknown map object option.'));
       }
       const item = {...catalog.object_defaults, ...raw};
       // Its own list, not the one it was read from (a shared copy or a default).
       if (Array.isArray(item.group_path)) item.group_path = [...item.group_path];
       if (typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) || ids.has(item.id)) {
-        throw new Error('Invalid or duplicate map object ID.');
+        throw new Error(uiText('Invalid or duplicate map object ID.'));
       }
       ids.add(item.id);
-      if (!Object.hasOwn(catalog.object_symbols, item.kind)) throw new Error('Unknown map symbol.');
+      if (!Object.hasOwn(catalog.object_symbols, item.kind)) throw new Error(uiText('Unknown map symbol.'));
       if (typeof item.name !== 'string' || !item.name.trim() || item.name.length > 80 || /[\x00-\x1f]/.test(item.name)) {
-        throw new Error('Objects need a printable name of 1–80 characters.');
+        throw new Error(uiText('Objects need a printable name of 1–80 characters.'));
       }
       item.name = item.name.trim();
       for (const key of ['visible', 'locked', 'flip']) {
-        if (typeof item[key] !== 'boolean') throw new Error('Object flags must be true or false.');
+        if (typeof item[key] !== 'boolean') throw new Error(uiText('Object flags must be true or false.'));
       }
       for (const [key, lo, hi] of NUMERIC_LIMITS) {
         const number = item[key];
-        if (!isNumeric(number) || Number(number) < lo || Number(number) > hi) throw new Error(`Invalid object ${key}.`);
+        if (!isNumeric(number) || Number(number) < lo || Number(number) > hi) throw new Error(uiText('Invalid object {field}.', {field: key}));
         item[key] = Number(number);
       }
       if (item.texture_tile > 0 && item.texture_tile < MIN_TEXTURE_TILE) {
-        throw Error(`A texture tile is 0 (stretched) or at least ${MIN_TEXTURE_TILE}% of the width.`);
+        throw Error(uiText('A texture tile is 0 (stretched) or at least {size}% of the width.', {size: MIN_TEXTURE_TILE}));
       }
       for (const key of ['stroke', 'fill', 'shadow_color']) {
         if (key === 'fill' && item[key] === 'none') continue;
         if (typeof item[key] !== 'string' || !/^#[a-f0-9]{6}$/i.test(item[key])) {
-          throw new Error('Object colors need six-digit hex values.');
+          throw new Error(uiText('Object colors need six-digit hex values.'));
         }
         item[key] = item[key].toLowerCase();
       }
       for (const key of ['asset', 'texture', 'group', 'layer', 'clip']) {
         if (typeof item[key] !== 'string' || (item[key] && !/^[a-zA-Z0-9_-]{1,80}$/.test(item[key]))) {
-          throw Error(`Invalid object ${key}.`);
+          throw Error(uiText('Invalid object {field}.', {field: key}));
         }
       }
       if (typeof item.origin !== 'string'
           || (item.origin && !/^[A-Za-z0-9_.-]{1,40}\/[a-z]{1,16}\/[a-z]{1,16}\/[a-f0-9]{16}$/.test(item.origin))) {
-        throw Error('Invalid origin for a vector made from saved terrain.');
+        throw Error(uiText('Invalid origin for a vector made from saved terrain.'));
       }
-      if (!['solid', 'dashed', 'dotted'].includes(item.dash)) throw Error('Unknown line pattern.');
-      if (!['auto', 'round', 'butt', 'square'].includes(item.cap)) throw Error('Unknown line end.');
-      if (!['round', 'miter', 'bevel'].includes(item.join)) throw Error('Unknown line corner.');
-      if (!['closed', 'open', 'locked', 'secret'].includes(item.door_state)) throw Error('Unknown door state.');
+      if (!['solid', 'dashed', 'dotted'].includes(item.dash)) throw Error(uiText('Unknown line pattern.'));
+      if (!['auto', 'round', 'butt', 'square'].includes(item.cap)) throw Error(uiText('Unknown line end.'));
+      if (!['round', 'miter', 'bevel'].includes(item.join)) throw Error(uiText('Unknown line corner.'));
+      if (!['closed', 'open', 'locked', 'secret'].includes(item.door_state)) throw Error(uiText('Unknown door state.'));
       /* world/map_objects.py STAIR_KINDS: a stair names its partner on another floor. */
-      if (typeof item.stair_to !== 'string' || (item.stair_to && !/^[a-zA-Z0-9_-]{1,80}$/.test(item.stair_to))) throw Error('Invalid stair link.');
-      if (item.stair_to && !STAIR_KINDS.includes(item.kind)) throw Error('Only stairs and trapdoors lead to another floor.');
-      if (!Array.isArray(item.points) || item.points.length > 256) throw Error('Use at most 256 points per drawing.');
+      if (typeof item.stair_to !== 'string' || (item.stair_to && !/^[a-zA-Z0-9_-]{1,80}$/.test(item.stair_to))) throw Error(uiText('Invalid stair link.'));
+      if (item.stair_to && !STAIR_KINDS.includes(item.kind)) throw Error(uiText('Only stairs and trapdoors lead to another floor.'));
+      if (!Array.isArray(item.points) || item.points.length > 256) throw Error(uiText('Use at most 256 points per drawing.'));
       item.points = item.points.map(point => {
         if (!Array.isArray(point) || point.length !== 2 || point.some(v => !isNumeric(v) || Math.abs(Number(v)) > 1)) {
-          throw Error('Invalid drawing point.');
+          throw Error(uiText('Invalid drawing point.'));
         }
         return point.map(Number);
       });
       if (DRAWING_KINDS.includes(item.kind) && item.points.length && item.points.length < (item.kind === 'polygon' ? 3 : 2)) {
-        throw Error('The drawing needs more points.');
+        throw Error(uiText('The drawing needs more points.'));
       }
       item.handles = curves.validate(item.handles, item.kind, item.points);
       if(Object.hasOwn(item,'rings')){
@@ -151,10 +151,10 @@
       else delete item.linked_handles;
       if (assets) {
         if ((item.kind === 'art' && !known.has(item.asset)) || (item.texture && !known.has(item.texture))) {
-          throw Error('Drawing references missing custom artwork.');
+          throw Error(uiText('Drawing references missing custom artwork.'));
         }
       }
-      if (!paintTools.blends.includes(item.blend)) throw Error('Unknown artwork blend mode.');
+      if (!paintTools.blends.includes(item.blend)) throw Error(uiText('Unknown artwork blend mode.'));
       item.masks = paintTools.validateMasks(item.masks);
       return item;
     });
@@ -181,27 +181,27 @@
   const DEFAULT_LAYERS = [LAYER_DEFAULT];
   const MAX_LAYERS = 32;
   function validateLayers(value, items = []) {
-    if (!Array.isArray(value) || value.length < 1 || value.length > MAX_LAYERS) throw Error('Use 1–32 drawing layers.');
+    if (!Array.isArray(value) || value.length < 1 || value.length > MAX_LAYERS) throw Error(uiText('Use 1–32 drawing layers.'));
     const ids = new Set();
     const result = value.map(raw => {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)
           || !['id','name','visible','locked'].every(key => Object.hasOwn(raw, key))
-          || Object.keys(raw).some(key => !Object.hasOwn(LAYER_DEFAULT, key))) throw Error('Unknown drawing layer option.');
+          || Object.keys(raw).some(key => !Object.hasOwn(LAYER_DEFAULT, key))) throw Error(uiText('Unknown drawing layer option.'));
       const layer = {...LAYER_DEFAULT, ...raw,
         masks: Object.hasOwn(raw, 'masks') ? raw.masks : []};
-      if (typeof layer.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(layer.id) || ids.has(layer.id)) throw Error('Invalid or duplicate drawing layer ID.');
-      if (typeof layer.name !== 'string' || !layer.name.trim() || layer.name.length > 80 || /[\x00-\x1f]/.test(layer.name)) throw Error('Drawing layers need a printable name of 1–80 characters.');
-      if (typeof layer.visible !== 'boolean' || typeof layer.locked !== 'boolean') throw Error('Drawing layer flags must be true or false.');
-      if (!isNumeric(layer.opacity) || Number(layer.opacity) < 0 || Number(layer.opacity) > 1) throw Error('Drawing layer opacity must be from 0 to 1.');
-      if (!paintTools.layerBlends.includes(layer.blend)) throw Error('Unknown drawing layer blend mode.');
+      if (typeof layer.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(layer.id) || ids.has(layer.id)) throw Error(uiText('Invalid or duplicate drawing layer ID.'));
+      if (typeof layer.name !== 'string' || !layer.name.trim() || layer.name.length > 80 || /[\x00-\x1f]/.test(layer.name)) throw Error(uiText('Drawing layers need a printable name of 1–80 characters.'));
+      if (typeof layer.visible !== 'boolean' || typeof layer.locked !== 'boolean') throw Error(uiText('Drawing layer flags must be true or false.'));
+      if (!isNumeric(layer.opacity) || Number(layer.opacity) < 0 || Number(layer.opacity) > 1) throw Error(uiText('Drawing layer opacity must be from 0 to 1.'));
+      if (!paintTools.layerBlends.includes(layer.blend)) throw Error(uiText('Unknown drawing layer blend mode.'));
       layer.opacity = Number(layer.opacity);
-      if (!isNumeric(layer.level) || !Number.isInteger(Number(layer.level)) || Number(layer.level) < MIN_LEVEL || Number(layer.level) > MAX_LEVEL) throw Error(`A drawing layer's floor is a whole number from ${MIN_LEVEL} to ${MAX_LEVEL}.`);
+      if (!isNumeric(layer.level) || !Number.isInteger(Number(layer.level)) || Number(layer.level) < MIN_LEVEL || Number(layer.level) > MAX_LEVEL) throw Error(uiText('A drawing layer\'s floor is a whole number from {min} to {max}.', {min: MIN_LEVEL, max: MAX_LEVEL}));
       layer.level = Number(layer.level);
       layer.masks = paintTools.validateLayerMasks(layer.masks);
       ids.add(layer.id);
       return {...layer, name: layer.name.trim()};
     });
-    if (!ids.has('base') || items.some(item => !ids.has(item.layer ?? 'base'))) throw Error('Drawing references a missing layer.');
+    if (!ids.has('base') || items.some(item => !ids.has(item.layer ?? 'base'))) throw Error(uiText('Drawing references a missing layer.'));
     paintTools.checkLayerLimits(result);
     return result;
   }
@@ -217,32 +217,32 @@
   const IDENTIFIER = /^[a-zA-Z0-9_-]{1,80}$/;
   function cleanContainer(id, flags, layers) {
     const name = flags.name ?? '', parents = flags.parents ?? [], layer = flags.layer;
-    if (!IDENTIFIER.test(id)) throw Error('Invalid empty group ID.');
-    if (typeof name !== 'string' || name.length > 80 || /[\x00-\x1f]/.test(name)) throw Error('Empty groups need a printable name up to 80 characters.');
+    if (!IDENTIFIER.test(id)) throw Error(uiText('Invalid empty group ID.'));
+    if (typeof name !== 'string' || name.length > 80 || /[\x00-\x1f]/.test(name)) throw Error(uiText('Empty groups need a printable name up to 80 characters.'));
     if (!Array.isArray(parents) || parents.length > 7 || parents.includes(id) || new Set(parents).size !== parents.length
-        || parents.some(part => typeof part !== 'string' || !IDENTIFIER.test(part))) throw Error('Invalid empty group parents. Use at most seven outer groups.');
-    if (typeof layer !== 'string' || !IDENTIFIER.test(layer) || (layers && !layers.includes(layer))) throw Error('An empty group names a missing drawing layer.');
+        || parents.some(part => typeof part !== 'string' || !IDENTIFIER.test(part))) throw Error(uiText('Invalid empty group parents. Use at most seven outer groups.'));
+    if (typeof layer !== 'string' || !IDENTIFIER.test(layer) || (layers && !layers.includes(layer))) throw Error(uiText('An empty group names a missing drawing layer.'));
     return {name: name.trim(), parents: [...parents], layer};
   }
   function validateGroups(value = {}, items = [], layers = null) {
-    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > MAX_GROUP_FLAGS) throw Error(`Use at most ${MAX_GROUP_FLAGS} group visibility and lock settings.`);
+    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > MAX_GROUP_FLAGS) throw Error(uiText('Use at most {count} group visibility and lock settings.', {count: MAX_GROUP_FLAGS}));
     const present = new Set(items.flatMap(chainOf)), result = {};
     for (const [id, flags] of Object.entries(value)) {
       if (!flags || typeof flags !== 'object' || Object.keys(flags).some(key => !['visible', 'locked', 'opacity', 'blend', 'clip', ...CONTAINER_KEYS].includes(key))
-          || ('visible' in flags && typeof flags.visible !== 'boolean') || ('locked' in flags && typeof flags.locked !== 'boolean')) throw Error('Group visibility and lock must be true or false.');
+          || ('visible' in flags && typeof flags.visible !== 'boolean') || ('locked' in flags && typeof flags.locked !== 'boolean')) throw Error(uiText('Group visibility and lock must be true or false.'));
       const opacity = flags.opacity ?? 1, blend = flags.blend ?? 'normal';
-      if (typeof opacity !== 'number' || !Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw Error('Group opacity must be a number from 0 to 1.');
-      if (!paintTools.layerBlends.includes(blend)) throw Error('Unknown group blend mode.');
+      if (typeof opacity !== 'number' || !Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw Error(uiText('Group opacity must be a number from 0 to 1.'));
+      if (!paintTools.layerBlends.includes(blend)) throw Error(uiText('Unknown group blend mode.'));
       const clean = {visible: flags.visible ?? true, locked: flags.locked ?? false};
       if (opacity !== 1) clean.opacity = opacity;
       if (blend !== 'normal') clean.blend = blend;
       const clip = flags.clip ?? '';
-      if (typeof clip !== 'string' || (clip && !/^[a-zA-Z0-9_-]{1,80}$/.test(clip))) throw Error('Invalid group clipping mask.');
+      if (typeof clip !== 'string' || (clip && !/^[a-zA-Z0-9_-]{1,80}$/.test(clip))) throw Error(uiText('Invalid group clipping mask.'));
       if (clip) clean.clip = clip;
       if (present.has(id)) { if (!clean.visible || clean.locked || 'opacity' in clean || 'blend' in clean || 'clip' in clean) result[id] = clean; }
       else if ('layer' in flags) result[id] = {...clean, ...cleanContainer(id, flags, layers)};
     }
-    if (Object.values(result).filter(flags => 'layer' in flags).length > MAX_EMPTY_GROUPS) throw Error(`Use at most ${MAX_EMPTY_GROUPS} empty groups.`);
+    if (Object.values(result).filter(flags => 'layer' in flags).length > MAX_EMPTY_GROUPS) throw Error(uiText('Use at most {count} empty groups.', {count: MAX_EMPTY_GROUPS}));
     return result;
   }
   /* The enclosing groups drawn as one picture, outermost first: only those
@@ -560,7 +560,7 @@
         clipTools.checkUses(objects(), groupFlags(), clipMasks());
         const existing = new Set(before.objects.map(item => item.id));
         if (objects().some(item => !existing.has(item.id) && (!layerOf(item).visible || layerOf(item).locked))) {
-          throw Error('Choose a visible, unlocked drawing layer before adding objects.');
+          throw Error(uiText('Choose a visible, unlocked drawing layer before adding objects.'));
         }
       } catch (error) {
         restore(before);
@@ -1491,7 +1491,7 @@
       const key=JSON.stringify([state.activeWorldId,keep?'kept':[...selection].sort(),keep?'':groupScope,canvasHeight()]);
       if(key!==pivotScope || pivotOwner!==studio.appearance){
         customPivot=null;pickingPivot=false;pivotScope=key;pivotOwner=studio.appearance;
-        pivotStatus('Automatic origins. Choose a complete visible, unlocked selection to set a pivot.');
+        pivotStatus(uiText('Automatic origins. Choose a complete visible, unlocked selection to set a pivot.'));
       }
       const ready=transformable()&&mode()==='select';
       if(!ready)pickingPivot=false;
@@ -1501,14 +1501,14 @@
     }
     function pivotPoint(){return customPivot?{x:customPivot.x*10,y:customPivot.y*yScale()}:null;}
     function setPivot(point){
-      if(!transformable()||mode()!=='select'){pivotStatus('Select a complete visible, unlocked selection first.');return;}
+      if(!transformable()||mode()!=='select'){pivotStatus(uiText('Select a complete visible, unlocked selection first.'));return;}
       try{transforms.checkPivot({x:point.x*10,y:point.y*yScale()},canvasHeight());}
       catch(error){pivotStatus(error.message);return;}
       if(transformDrag)finishTransform(true);
       customPivot={...point};pickingPivot=false;
       node('render-pivot-x').value=point.x;node('render-pivot-y').value=point.y;
       const off=point.x<0||point.x>100||point.y<0||point.y>100;
-      pivotStatus(`Fixed pivot: ${unsignedZero(point.x.toFixed(2))}% from left, ${unsignedZero(point.y.toFixed(2))}% from top${off?', off the canvas (its marker waits at the nearest edge)':''}. Reset pivot restores automatic origins.`);
+      pivotStatus(off?uiText('Fixed pivot: {x}% from left, {y}% from top, off the canvas (its marker waits at the nearest edge). Reset pivot restores automatic origins.',{x:unsignedZero(point.x.toFixed(2)),y:unsignedZero(point.y.toFixed(2))}):uiText('Fixed pivot: {x}% from left, {y}% from top. Reset pivot restores automatic origins.',{x:unsignedZero(point.x.toFixed(2)),y:unsignedZero(point.y.toFixed(2))}));
       pivotScope=JSON.stringify([state.activeWorldId,node('render-pivot-keep')?.checked?'kept':[...selection].sort(),node('render-pivot-keep')?.checked?'':groupScope,canvasHeight()]);
       draw();
     }
@@ -1516,7 +1516,7 @@
       cancelStylePreview();
       if(!transformable()||mode()!=='select')return;
       if(transformDrag)finishTransform(true);
-      cancelReferenceAlignment(false);placingReference=false;pickingPivot=true;syncPivot();pivotStatus('Click a point on the canvas to set the pivot. Escape cancels; the current pivot stays unchanged.');
+      cancelReferenceAlignment(false);placingReference=false;pickingPivot=true;syncPivot();pivotStatus(uiText('Click a point on the canvas to set the pivot. Escape cancels; the current pivot stays unchanged.'));
       canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});
     }
     function drawTransformHandles(stage, pixelScale) {
@@ -1577,7 +1577,7 @@
         start:transformPoint(event),pivot:pivotPoint(),originals,owner:studio.appearance,signature:fingerprint(),
         selection:[...selection].sort().join(','),preview:new Map(originals.map(item=>[item.id,item]))};
       canvas().setPointerCapture(event.pointerId);
-      transformStatus('Drag to transform. Shift snaps rotation to 15°. Escape cancels.');
+      transformStatus(uiText('Drag to transform. Shift snaps rotation to 15°. Escape cancels.'));
     }
     function moveTransform(event) {
       if (transformDrag.id !== event.pointerId) return;
@@ -1593,23 +1593,23 @@
           transformDrag.start,snapped.point,canvasHeight(),event.shiftKey,transformDrag.pivot);
         const clean=validate(result.objects,studio.catalog,assets());
         transformDrag.preview=new Map(clean.map(item=>[item.id,item]));
-        transformStatus(result.degrees!==undefined?`Rotate selection: ${unsignedZero(result.degrees.toFixed(1))}°`:
-          `${result.axis||'Selection size'}: ${(result.scale*100).toFixed(1)}%${result.limited?' · size, aspect or canvas limit reached':''}`);
+        transformStatus(result.degrees!==undefined?uiText('Rotate selection: {degrees}°',{degrees:unsignedZero(result.degrees.toFixed(1))}):
+          uiText(result.limited?'{label}: {percent}% · size, aspect or canvas limit reached':'{label}: {percent}%',{label:uiText(result.axis||'Selection size'),percent:(result.scale*100).toFixed(1)}));
         scheduleDraw();
-      } catch(error) { transformStatus(error.message+' Last valid preview kept.'); }
+      } catch(error) { transformStatus(uiText('{reason} Last valid preview kept.',{reason:error.message})); }
     }
     function finishTransform(cancel=false) {
       if (!transformDrag) return;
       const held=transformDrag;transformDrag=null;
       if (canvas().hasPointerCapture?.(held.id)) canvas().releasePointerCapture(held.id);
-      if (cancel) { draw();transformStatus('Transform cancelled. Map unchanged.');return; }
+      if (cancel) { draw();transformStatus(uiText('Transform cancelled. Map unchanged.'));return; }
       if (held.owner!==studio.appearance || held.signature!==fingerprint() || held.selection!==[...selection].sort().join(',') || !transformable()) {
-        draw();transformStatus('Map or selection changed during the gesture. Transform cancelled.');return;
+        draw();transformStatus(uiText('Map or selection changed during the gesture. Transform cancelled.'));return;
       }
       const values=[...held.preview.values()];
-      if (JSON.stringify(values)===JSON.stringify(held.originals)) { draw();transformStatus('No transform applied.');return; }
+      if (JSON.stringify(values)===JSON.stringify(held.originals)) { draw();transformStatus(uiText('No transform applied.'));return; }
       const applied=change(()=>values.forEach(value=>Object.assign(objects().find(item=>item.id===value.id),value)),'transform selection');
-      transformStatus(applied?'Selection transformed. Undo restores the previous map.':'Transform could not be applied.');
+      transformStatus(applied?uiText('Selection transformed. Undo restores the previous map.'):uiText('Transform could not be applied.'));
     }
 
     function fields() {
@@ -1877,7 +1877,7 @@
       listen('btn-layer-move', 'click', () => {
         if (!selection.size || blocked()) return;
         editLayer(layer => {
-          if (layer.locked) throw Error('Unlock the destination layer first.');
+          if (layer.locked) throw Error(uiText('Unlock the destination layer first.'));
           chosen().forEach(item => { item.layer = activeLayer; });
         }, 'move selection to drawing layer');
       });
@@ -2181,7 +2181,7 @@
     }
 
     function useLibraryArtwork(asset, action) {
-      if (action === 'texture' && !canTextureArtwork()) throw Error('Select visible, unlocked, filled shapes first.');
+      if (action === 'texture' && !canTextureArtwork()) throw Error(uiText('Select visible, unlocked, filled shapes first.'));
       if (action === 'stamp' && objects().length >= MAX_OBJECTS) throw Error(uiText('A composition can contain up to {count} objects.', {count: MAX_OBJECTS}));
       const previous = assets().find(value => value.data === asset.data);
       const incoming = previous || {...asset, id: crypto.randomUUID()};
@@ -2189,7 +2189,7 @@
       artTools.validate(next);
       if (action === 'scatter') {
         if (!previous && !change(() => { studio.appearance.assets = next; artId = incoming.id; }, 'add artwork to scatter'))
-          throw Error('Artwork was not added. Check the map limits.');
+          throw Error(uiText('Artwork was not added. Check the map limits.'));
         renderArt(); paintingPanel?.scatterArtwork(incoming.id);
         return `${previous ? 'This image is already in this map.' : 'Added the artwork to this map.'} Paint on the canvas to scatter it; Painting shows its size, spacing and scatter.`;
       }
@@ -2202,7 +2202,7 @@
         if (action === 'stamp') selectNewObject(newObject('art', {asset: incoming.id, name: incoming.name, size: 8}));
         if (action === 'texture') chosen().forEach(item => { item.texture = incoming.id; });
       });
-      if (!applied) throw Error('Artwork was not added. Check the map limits and choose a visible, unlocked drawing layer.');
+      if (!applied) throw Error(uiText('Artwork was not added. Check the map limits and choose a visible, unlocked drawing layer.'));
       node('render-art-search').value = ''; node('render-art-pack-filter').value = ''; node('render-art-usage').value = 'all'; artId = incoming.id; renderArt();
       return `${action === 'stamp' ? 'Placed saved artwork at center.' : action === 'texture' ? 'Textured selected shapes.' : 'Added artwork to this map.'} ${previous ? 'Existing image and details reused. ' : ''}Undo restores the previous map.`;
     }
@@ -2625,7 +2625,7 @@
     function styleStatus(text){node('render-style-status').textContent=text;}
     function styleGroups(){return Object.keys(styleTools.FIELDS).filter(key=>node('render-style-'+key).checked);}
     function syncStyle(){
-      if(stylePreview&&(stylePreview.owner!==studio.appearance||stylePreview.key!==styleSelectionKey()||!transformable())){stylePreview=null;styleStatus('Style preview cancelled because the selection or map changed.');}
+      if(stylePreview&&(stylePreview.owner!==studio.appearance||stylePreview.key!==styleSelectionKey()||!transformable())){stylePreview=null;styleStatus(uiText('Style preview cancelled because the selection or map changed.'));}
       node('btn-style-copy').disabled=!current()||!!stylePreview;
       node('btn-style-clear').disabled=!copiedStyle;
       const ready=transformable()&&mode()==='select';
@@ -2636,9 +2636,9 @@
       styleLibrary?.sync();
       node('render-style-preview-controls').hidden=!stylePreview;
       if(stylePreview)node('render-style-preview-status').textContent=uiText('Preview only: {count} of {total} selected objects will change ({parts}). Apply or cancel.',{count:stylePreview.count,total:stylePreview.items.size,parts:stylePreview.groups.map(key=>uiText(styleTools.LABELS[key])).join(', ')});
-      if(copiedStyle&&!ready&&!stylePreview)styleStatus('Choose complete visible, unlocked objects or groups in Select and move.');
+      if(copiedStyle&&!ready&&!stylePreview)styleStatus(uiText('Choose complete visible, unlocked objects or groups in Select and move.'));
     }
-    function cancelStylePreview(){if(!stylePreview)return;stylePreview=null;styleStatus('Style preview cancelled. No style changes saved.');syncStyle();draw();}
+    function cancelStylePreview(){if(!stylePreview)return;stylePreview=null;styleStatus(uiText('Style preview cancelled. No style changes saved.'));syncStyle();draw();}
     function showCopiedStyle(){
       const list=node('render-style-values');list.replaceChildren();
       if(!copiedStyle)return;
@@ -2647,13 +2647,13 @@
     function copyStyle(){
       const item=current();if(!item)return;
       copiedStyle=styleTools.capture(item);stylePreview=null;showCopiedStyle();
-      styleStatus('Style copied from '+item.name+'. Select targets, choose properties and preview.');syncStyle();
+      styleStatus(uiText('Style copied from {name}. Select targets, choose properties and preview.',{name:item.name}));syncStyle();
     }
     // A saved style becomes the copied style; it reaches the map only through
     // the same preview and Apply, so it is one Undo like any other paste.
     function useSavedStyle(snapshot){
       cancelStylePreview();copiedStyle=snapshot;stylePreview=null;showCopiedStyle();
-      styleStatus('Using saved style '+snapshot.name+'. Select targets, choose properties and preview.');syncStyle();draw();
+      styleStatus(uiText('Using saved style {name}. Select targets, choose properties and preview.',{name:snapshot.name}));syncStyle();draw();
     }
     function previewStyle(){
       if(!copiedStyle||!transformable()||mode()!=='select')return;
@@ -2665,15 +2665,15 @@
         const items=new Map(validated.filter(item=>selection.has(item.id)).map(item=>[item.id,item]));
         const fields=groups.flatMap(key=>styleTools.FIELDS[key]);
         const count=original.filter(item=>fields.some(field=>item[field]!==items.get(item.id)[field])).length;
-        if(!count){styleStatus('Selected objects already have these style values. Nothing changed.');syncStyle();draw();return;}
+        if(!count){styleStatus(uiText('Selected objects already have these style values. Nothing changed.'));syncStyle();draw();return;}
         stylePreview={owner:studio.appearance,key:styleSelectionKey(),items,count,groups};
-        styleStatus('Preview ready on the canvas. Apply to keep it.');draw();canvas().focus({preventScroll:true});canvas().scrollIntoView({block:'center'});
+        styleStatus(uiText('Preview ready on the canvas. Apply to keep it.'));draw();canvas().focus({preventScroll:true});canvas().scrollIntoView({block:'center'});
       }catch(error){styleStatus(error.message);syncStyle();draw();}
     }
     function applyStyle(){
       syncStyle();const preview=stylePreview;if(!preview)return;
       stylePreview=null;
-      if(change(()=>{studio.appearance.objects=objects().map(item=>preview.items.get(item.id)||item);},'apply artwork style')){styleStatus('Style applied to '+preview.count+' objects. Undo restores their previous appearance.');}
+      if(change(()=>{studio.appearance.objects=objects().map(item=>preview.items.get(item.id)||item);},'apply artwork style')){styleStatus(uiText('Style applied to {count} objects. Undo restores their previous appearance.',{count:preview.count}));}
     }
     function referenceStatus(text){node('render-reference-status').textContent=text;}
     /* The sheet's reference images, bottom first: `reference`, then
@@ -2700,7 +2700,7 @@
       if(!entry){
         entry={url:null};warpedPictures.set(key,entry);
         if(warpedPictures.size>2*referenceTools.MAX_REFERENCES){const [oldest,old]=warpedPictures.entries().next().value;if(old.url)view.URL?.revokeObjectURL?.(old.url);warpedPictures.delete(oldest);}
-        referenceTools.warpedPicture(ref,doc).then(url=>{entry.url=url;if(alive)draw();}).catch(()=>{entry.url='';referenceStatus('The calibrated reference could not be drawn.');});
+        referenceTools.warpedPicture(ref,doc).then(url=>{entry.url=url;if(alive)draw();}).catch(()=>{entry.url='';referenceStatus(uiText('The calibrated reference could not be drawn.'));});
       }
       return entry.url?{href:entry.url,key}:null;
     }
@@ -2711,23 +2711,23 @@
     function cancelReferenceAlignment(announce=true){
       if(!referenceAlignment)return;
       referenceAlignment=null;syncReference();draw();
-      if(announce)referenceStatus('Reference alignment cancelled. The saved transform is unchanged.');
+      if(announce)referenceStatus(uiText('Reference alignment cancelled. The saved transform is unchanged.'));
     }
     const geographicSheet=()=>studio.appearance.scene.space!=='local'&&!studio.layers.some(id=>['scene','scene_grid'].includes(id));
     /* The projection, method and central meridian chosen for a calibration. */
     function calibrationOptions(){
       const projection=node('render-reference-projection')?.value||'plate-carree',method=node('render-reference-method')?.value||'fit',text=(node('render-reference-meridian')?.value||'').trim();
       const central=text===''?null:Number(text);
-      if(central!==null&&!(Number.isFinite(central)&&central>=-180&&central<=180))throw Error('Enter a central meridian from −180 to 180, or leave it blank to take it from the points.');
+      if(central!==null&&!(Number.isFinite(central)&&central>=-180&&central<=180))throw Error(uiText('Enter a central meridian from −180 to 180, or leave it blank to take it from the points.'));
       return {projection,method,central};
     }
     const maxControlPoints=()=>node('render-reference-method')?.value==='warp'?warpTools.MAX_WARP_POINTS:referenceTools.MAX_CONTROL_POINTS;
     function startReferenceAlignment(geographic=false){
       cancelStylePreview();
       const ref=currentReference();if(!ref)return;
-      if(ref.locked){referenceStatus('Unlock this reference to move or calibrate it.');return;}
-      if(geographic&&!geographicSheet()){referenceStatus('Open a whole-world geographic sheet to calibrate this reference.');return;}
-      if(!ref.visible||ref.opacity===0){referenceStatus('Show the reference in the editor with opacity above zero before aligning it.');return;}
+      if(ref.locked){referenceStatus(uiText('Unlock this reference to move or calibrate it.'));return;}
+      if(geographic&&!geographicSheet()){referenceStatus(uiText('Open a whole-world geographic sheet to calibrate this reference.'));return;}
+      if(!ref.visible||ref.opacity===0){referenceStatus(uiText('Show the reference in the editor with opacity above zero before aligning it.'));return;}
       finishTransform(true);cancelDrawing();placingReference=false;pickingPivot=false;
       if(geographic){
         // Start from what the reference was calibrated as, if it says.
@@ -2817,14 +2817,14 @@
       const session=referenceAlignment;if(!session)return;
       const n=session.points.length;
       if(!(n<4||(session.geographic&&session.adding&&n<2*maxControlPoints())))return;
-      if(point.x<0||point.x>1000||point.y<0||point.y>canvasHeight()){referenceAlignmentStatus('Choose a point inside the canvas.');return;}
+      if(point.x<0||point.x>1000||point.y<0||point.y>canvasHeight()){referenceAlignmentStatus(uiText('Choose a point inside the canvas.'));return;}
       if(isSourcePick(n)){
         // A landmark is read off the image as it is shown: the preview, once there is one.
         const shown=session.geographic&&session.preview||session.original,local=referenceTools.imagePoint(shown,canvasHeight(),point,session.geographic&&geographicSheet());
-        if(!local||local.x<0||local.x>1||local.y<0||local.y>1){referenceAlignmentStatus('Choose a landmark inside the reference image.');return;}
+        if(!local||local.x<0||local.x>1||local.y<0||local.y>1){referenceAlignmentStatus(uiText('Choose a landmark inside the reference image.'));return;}
         point={...point,uv:local};
       }
-      if(n===1&&Math.hypot(point.x-session.points[0].x,point.y-session.points[0].y)<2){referenceAlignmentStatus('Choose a different second landmark, at least 2 canvas units away.');return;}
+      if(n===1&&Math.hypot(point.x-session.points[0].x,point.y-session.points[0].y)<2){referenceAlignmentStatus(uiText('Choose a different second landmark, at least 2 canvas units away.'));return;}
       session.points.push({...point});session.cursor={x:point.x,y:point.y};
       if(session.points.length>4&&!(session.points.length%2))session.adding=false;
       const error=previewAlignment(session);
@@ -2834,7 +2834,7 @@
       const session=referenceAlignment,n=session?.points.length;
       if(!session?.geographic||isSourcePick(n)||(n>=4&&!(n%2)))return;
       const latText=node('render-reference-latitude').value,lonText=node('render-reference-longitude').value,lat=Number(latText),lon=Number(lonText);
-      if(!latText.trim()||!lonText.trim()||!Number.isFinite(lat)||!Number.isFinite(lon)||lat< -90||lat>90||lon< -180||lon>180){referenceAlignmentStatus('Enter latitude from −90 to 90 and longitude from −180 to 180.');return;}
+      if(!latText.trim()||!lonText.trim()||!Number.isFinite(lat)||!Number.isFinite(lon)||lat< -90||lat>90||lon< -180||lon>180){referenceAlignmentStatus(uiText('Enter latitude from −90 to 90 and longitude from −180 to 180.'));return;}
       chooseReferencePoint({x:(lon+180)/360*1000,y:(90-lat)/180*500});
     }
     function backReferencePoint(){
@@ -2851,10 +2851,10 @@
     }
     function applyReferenceAlignment(){
       const session=referenceAlignment;if(!session?.preview||session.short)return;
-      if(session.original!==currentReference()||session.index!==activeReference){cancelReferenceAlignment();referenceStatus('Reference changed. Start alignment again.');return;}
+      if(session.original!==currentReference()||session.index!==activeReference){cancelReferenceAlignment();referenceStatus(uiText('Reference changed. Start alignment again.'));return;}
       const preview=session.preview;referenceAlignment=null;
-      if(JSON.stringify(preview)===JSON.stringify(currentReference())){syncReference();draw();referenceStatus('Reference alignment unchanged.');return;}
-      if(change(()=>{setCurrentReference(preview);},'align reference map'))referenceStatus(preview.calibration?'Reference geographically calibrated. Control points are saved; Undo restores its prior placement and calibration.':'Reference aligned. Undo restores its previous position, rotation and scale.');
+      if(JSON.stringify(preview)===JSON.stringify(currentReference())){syncReference();draw();referenceStatus(uiText('Reference alignment unchanged.'));return;}
+      if(change(()=>{setCurrentReference(preview);},'align reference map'))referenceStatus(preview.calibration?uiText('Reference geographically calibrated. Control points are saved; Undo restores its prior placement and calibration.'):uiText('Reference aligned. Undo restores its previous position, rotation and scale.'));
     }
     /* The box a drag across empty paper draws, and what it selects: every
        visible, unlocked object on the shown floor whose pick target it
@@ -3105,8 +3105,8 @@
         svg('circle',{cx:x,cy:y,r:3.5/pixelScale,fill:'none',stroke:'#8a2be2','stroke-width':1.5/pixelScale},group);
       });
     }
-    function lockedReference(){const ref=currentReference();if(ref?.locked){referenceStatus('This reference is locked. Unlock it in the list to move, replace or remove it.');return true;}return false;}
-    function rotateReference(amount){const ref=currentReference();if(!ref||lockedReference())return;change(()=>{setCurrentReference({...referenceTools.uncalibrated(ref),rotation:((ref.rotation||0)+amount+540)%360-180});},'rotate reference map');referenceStatus('Reference rotated. Undo restores its previous angle.');}
+    function lockedReference(){const ref=currentReference();if(ref?.locked){referenceStatus(uiText('This reference is locked. Unlock it in the list to move, replace or remove it.'));return true;}return false;}
+    function rotateReference(amount){const ref=currentReference();if(!ref||lockedReference())return;change(()=>{setCurrentReference({...referenceTools.uncalibrated(ref),rotation:((ref.rotation||0)+amount+540)%360-180});},'rotate reference map');referenceStatus(uiText('Reference rotated. Undo restores its previous angle.'));}
 
     /* The reference maps' lines, found once per image when snapping to them
        is switched on (render-reference-snap.js); every shown reference is a
@@ -3153,27 +3153,27 @@
         const choose=doc.createElement('button');choose.type='button';choose.className='btn btn-ghost btn-sm';choose.dataset.referenceChoose=String(index);choose.textContent=ref.name;choose.setAttribute('aria-pressed',String(index===activeReference));choose.disabled=busy;choose.title=uiText('Edit this reference below');
         const summary=doc.createElement('span');summary.className='side-note';summary.textContent=referenceSummary(ref);
         const flag=(key,text,label)=>{const wrap=doc.createElement('label'),box=doc.createElement('input');box.type='checkbox';box.dataset.referenceFlag=key;box.dataset.referenceIndex=String(index);box.checked=!!ref[key];box.disabled=busy;box.setAttribute('aria-label',`${label} ${ref.name}`);wrap.append(box,' '+text);return wrap;};
-        row.append(choose,' ',summary,' ',flag('visible','Show','Show'),' ',flag('locked','Lock','Lock'));
+        row.append(choose,' ',summary,' ',flag('visible',uiText('Show'),uiText('Show')),' ',flag('locked',uiText('Lock'),uiText('Lock')));
         host.append(row);
       }
     }
     function chooseReference(index){
       if(referenceAlignment||index===activeReference||!referenceList()[index])return;
       activeReference=index;placingReference=false;syncReference();draw();
-      referenceStatus(`Editing reference ${index+1} of ${referenceList().length}: ${currentReference().name}.`);
+      referenceStatus(uiText('Editing reference {number} of {count}: {name}.',{number:index+1,count:referenceList().length,name:currentReference().name}));
     }
     function flagReference(index,key,on){
       const ref=referenceList()[index];if(!ref||referenceAlignment)return;
       const next={...ref};if(key==='locked'){if(on)next.locked=true;else delete next.locked;}else next[key]=on;
       if(change(()=>{setReferenceAt(index,next);},key==='locked'?(on?'lock reference map':'unlock reference map'):(on?'show reference map':'hide reference map')))
-        referenceStatus(key==='locked'?(on?`${ref.name} is locked in place.`:`${ref.name} can be moved again.`):(on?`${ref.name} is shown.`:`${ref.name} is hidden in the editor.`));
+        referenceStatus(uiText(key==='locked'?(on?'{name} is locked in place.':'{name} can be moved again.'):(on?'{name} is shown.':'{name} is hidden in the editor.'),{name:ref.name}));
     }
     /* Up draws the chosen reference above the next one; down, beneath. */
     function moveReference(step){
       const list=referenceList(),to=activeReference+step;if(referenceAlignment||to<0||to>=list.length)return;
       [list[activeReference],list[to]]=[list[to],list[activeReference]];
       const name=list[to].name;
-      if(change(()=>{setReferences(list);activeReference=to;},'reorder reference maps'))referenceStatus(`${name} is now ${to===list.length-1?'the top reference':to===0?'the bottom reference':`reference ${to+1} of ${list.length}`}.`);
+      if(change(()=>{setReferences(list);activeReference=to;},'reorder reference maps'))referenceStatus(to===list.length-1?uiText('{name} is now the top reference.',{name}):to===0?uiText('{name} is now the bottom reference.',{name}):uiText('{name} is now reference {number} of {count}.',{name,number:to+1,count:list.length}));
     }
     function syncReference(){
       syncReferenceLines();
@@ -3205,14 +3205,14 @@
     async function importReference(event,add=false){
       const file=event.target.files?.[0];if(!file)return;
       const ticket=++referenceLoad,owner=studio.appearance,height=canvasHeight(),before=add?referenceList().length:currentReference();
-      referenceStatus('Reading reference image…');
+      referenceStatus(uiText('Reading reference image…'));
       try{
         const spec=await referenceTools.importImage(file,doc,height);
         if(!alive||ticket!==referenceLoad||owner!==studio.appearance)return;
-        if((add?referenceList().length:currentReference())!==before||height!==canvasHeight()){referenceStatus('Reference or canvas changed while reading. Import the image again to replace it.');return;}
-        if(add){if(before>=referenceTools.MAX_REFERENCES){referenceStatus(`A sheet holds at most ${referenceTools.MAX_REFERENCES} reference images.`);return;}
-          if(change(()=>{setReferences([...referenceList(),spec]);activeReference=referenceList().length-1;},'add reference map'))referenceStatus(`Reference added above the others at full pixel dimensions (${referenceList().length} of ${referenceTools.MAX_REFERENCES}). Undo removes it.`);}
-        else if(change(()=>{setCurrentReference(spec);},'import reference map'))referenceStatus('Reference imported at full pixel dimensions. Undo restores the previous reference.');
+        if((add?referenceList().length:currentReference())!==before||height!==canvasHeight()){referenceStatus(uiText('Reference or canvas changed while reading. Import the image again to replace it.'));return;}
+        if(add){if(before>=referenceTools.MAX_REFERENCES){referenceStatus(uiText('A sheet holds at most {count} reference images.',{count:referenceTools.MAX_REFERENCES}));return;}
+          if(change(()=>{setReferences([...referenceList(),spec]);activeReference=referenceList().length-1;},'add reference map'))referenceStatus(uiText('Reference added above the others at full pixel dimensions ({number} of {count}). Undo removes it.',{number:referenceList().length,count:referenceTools.MAX_REFERENCES}));}
+        else if(change(()=>{setCurrentReference(spec);},'import reference map'))referenceStatus(uiText('Reference imported at full pixel dimensions. Undo restores the previous reference.'));
       }catch(error){if(alive&&ticket===referenceLoad&&owner===studio.appearance)referenceStatus(error.message);}
       finally{event.target.value='';}
     }
@@ -3220,12 +3220,12 @@
       const ref=currentReference();if(!ref)return;
       try{
         const spec={...ref};
-        for(const [id,key]of [['x','x'],['y','y'],['width','width_percent'],['rotation','rotation'],['opacity','opacity']]){const value=node('render-reference-'+id).value;if(!value.trim())throw Error('Complete the reference position, width, rotation and opacity.');spec[key]=Number(value);}
+        for(const [id,key]of [['x','x'],['y','y'],['width','width_percent'],['rotation','rotation'],['opacity','opacity']]){const value=node('render-reference-'+id).value;if(!value.trim())throw Error(uiText('Complete the reference position, width, rotation and opacity.'));spec[key]=Number(value);}
         spec.visible=node('render-reference-visible').checked;spec.export=node('render-reference-export').checked;
-        if(['x','y','width_percent','rotation'].some(k=>spec[k]!==ref[k])){if(ref.locked)throw Error('This reference is locked. Unlock it in the list to move it.');delete spec.calibration;}
+        if(['x','y','width_percent','rotation'].some(k=>spec[k]!==ref[k])){if(ref.locked)throw Error(uiText('This reference is locked. Unlock it in the list to move it.'));delete spec.calibration;}
         referenceTools.validate(spec);
-        if(JSON.stringify(spec)===JSON.stringify(ref)){referenceStatus('Reference unchanged.');return;}
-        if(change(()=>{setCurrentReference(spec);},'edit reference map'))referenceStatus('Reference updated. Undo restores its previous settings.');
+        if(JSON.stringify(spec)===JSON.stringify(ref)){referenceStatus(uiText('Reference unchanged.'));return;}
+        if(change(()=>{setCurrentReference(spec);},'edit reference map'))referenceStatus(uiText('Reference updated. Undo restores its previous settings.'));
       }catch(error){referenceStatus(error.message);}
     }
 
@@ -3246,7 +3246,7 @@
           {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(options)});
         if (!response.ok) {
           const error = await response.json();
-          throw new Error(error.error || 'Background could not be drawn.');
+          throw new Error(error.error || uiText('Background could not be drawn.'));
         }
         const blob = await response.blob();
         if (!alive || id !== loading || worldId !== state.activeWorldId) return;
@@ -3302,22 +3302,24 @@
         terrainTracked = null;
         terrainNotice = 0;
         terrainStatus(objects().length >= MAX_OBJECTS
-          ? `This composition already uses all ${MAX_OBJECTS} editable objects. Remove some before converting terrain.`
-          : 'New vectors go on their own drawing layer and the converted procedural layers turn off to prevent duplicate artwork. Undo restores everything in one step.');
+          ? uiText('This composition already uses all {count} editable objects. Remove some before converting terrain.', {count: MAX_OBJECTS})
+          : uiText('New vectors go on their own drawing layer and the converted procedural layers turn off to prevent duplicate artwork. Undo restores everything in one step.'));
       } else if (!terrainBusy && terrainTracked) {
         const present = new Set(objects().map(item => item.id));
         const count = terrainTracked.ids.filter(id => present.has(id)).length;
         if (terrainTracked.present && count === 0) {
           terrainTracked.present = false;
-          terrainStatus(`Removed ${terrainTracked.count} editable terrain vectors. Undo restored the previous map layers; Redo brings the conversion back.`);
+          terrainStatus(uiText('Removed {count} editable terrain vectors. Undo restored the previous map layers; Redo brings the conversion back.', {count: terrainTracked.count}));
         } else if (!terrainTracked.present && count > 0) {
           terrainTracked.present = true;
-          terrainStatus(`Restored ${count} editable terrain vectors with Redo. They remain individually editable on their drawing layer.`);
+          terrainStatus(uiText('Restored {count} editable terrain vectors with Redo. They remain individually editable on their drawing layer.', {count}));
         }
       }
       if (stale && !terrainBusy && terrainNotice !== stale) {
         terrainNotice = stale;
-        terrainStatus(`${stale} editable terrain vector${stale === 1 ? ' was' : 's were'} made before this world was rebuilt. Follow the rebuilt world to move the ones you have not changed onto the new ground; the ones you changed stay as they are.`);
+        terrainStatus(stale === 1
+          ? uiText('1 editable terrain vector was made before this world was rebuilt. Follow the rebuilt world to move the ones you have not changed onto the new ground; the ones you changed stay as they are.')
+          : uiText('{count} editable terrain vectors were made before this world was rebuilt. Follow the rebuilt world to move the ones you have not changed onto the new ground; the ones you changed stay as they are.', {count: stale}));
       }
     }
 
@@ -3328,26 +3330,26 @@
       const requestId = ++terrainRequest;
       terrainBusy = true;
       if (button) button.disabled = true;
-      terrainStatus('Reading the rebuilt terrain…');
+      terrainStatus(uiText('Reading the rebuilt terrain…'));
       try {
         const response = await request(
           `/api/worlds/${encodeURIComponent(worldId)}/render-studio/editable-terrain`,
           {method: 'POST', headers: {'Content-Type': 'application/json'},
            body: JSON.stringify({...settings(), refresh: true})});
         const result = await response.json();
-        if (!response.ok) throw Error(result.error || 'Editable terrain could not be refreshed.');
+        if (!response.ok) throw Error(result.error || uiText('Editable terrain could not be refreshed.'));
         if (!alive || requestId !== terrainRequest || worldId !== state.activeWorldId) return;
         if (!result || result.version !== 1 || !result.refresh || !Array.isArray(result.remove)
             || !Array.isArray(result.objects)) {
-          throw Error('Editable terrain response was incomplete.');
+          throw Error(uiText('Editable terrain response was incomplete.'));
         }
         const gone = new Set(result.remove);
         const added = result.objects.map(item => ({...item}));
         const retag = result.retag && typeof result.retag === 'object' ? result.retag : {};
         if (!gone.size && !added.length && !Object.keys(retag).length) {
           terrainStatus(result.edited_kept
-            ? `Every stale vector has been changed by you, so all ${result.edited_kept} stay as they are.`
-            : 'The editable terrain already follows this world.');
+            ? uiText('Every stale vector has been changed by you, so all {count} stay as they are.', {count: result.edited_kept})
+            : uiText('The editable terrain already follows this world.'));
           return;
         }
         const changed = change(() => {
@@ -3363,7 +3365,8 @@
         }, 'follow the rebuilt world');
         if (!changed) return;
         terrainNotice = 0;
-        terrainStatus(`${gone.size} vectors you had not changed now follow the rebuilt ground (${added.length} made from it)${result.edited_kept ? `; ${result.edited_kept} you changed stay as they are` : ''}${result.held ? `; ${result.held} on hidden or locked layers were left` : ''}. Undo puts the old ones back.`);
+        terrainStatus(uiText('{count} vectors you had not changed now follow the rebuilt ground ({made} made from it){details}. Undo puts the old ones back.', {count: gone.size, made: added.length,
+          details: (result.edited_kept ? uiText('; {count} you changed stay as they are', {count: result.edited_kept}) : '') + (result.held ? uiText('; {count} on hidden or locked layers were left', {count: result.held}) : '')}));
       } catch (error) {
         if (alive && requestId === terrainRequest && worldId === state.activeWorldId) {
           terrainStatus(error.message);
@@ -3383,7 +3386,7 @@
       const requestId = ++terrainRequest;
       terrainBusy = true;
       button.disabled = true;
-      terrainStatus('Reading saved terrain and preparing editable vectors…');
+      terrainStatus(uiText('Reading saved terrain and preparing editable vectors…'));
       try {
         const payload = {...settings(), mode: node('render-editable-terrain-mode').value,
           amount: node('render-editable-terrain-amount').value};
@@ -3391,17 +3394,17 @@
           `/api/worlds/${encodeURIComponent(worldId)}/render-studio/editable-terrain`,
           {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
         const result = await response.json();
-        if (!response.ok) throw Error(result.error || 'Editable terrain could not be prepared.');
+        if (!response.ok) throw Error(result.error || uiText('Editable terrain could not be prepared.'));
         if (!alive || requestId !== terrainRequest || worldId !== state.activeWorldId) return;
         if (!result || result.version !== 1 || !Array.isArray(result.objects)
             || !result.layer || !Array.isArray(result.disable_layers)) {
-          throw Error('Editable terrain response was incomplete.');
+          throw Error(uiText('Editable terrain response was incomplete.'));
         }
         if (!result.objects.length) {
           const reason = result.already_present
-            ? `${result.already_present} matching terrain vectors are already present.`
-            : 'No eligible terrain symbols were found at this detail level.';
-          terrainStatus(`${reason} Nothing changed.`);
+            ? uiText('{count} matching terrain vectors are already present.', {count: result.already_present})
+            : uiText('No eligible terrain symbols were found at this detail level.');
+          terrainStatus(uiText('{reason} Nothing changed.', {reason}));
           return;
         }
         const added = result.objects.map(item => ({...item}));
@@ -3422,7 +3425,9 @@
         const kinds = Object.entries(result.kind_counts || {})
           .map(([kind, count]) => `${count} ${studio.catalog.object_symbols[kind]?.label || kind}`)
           .join(', ');
-        terrainStatus(`Created ${added.length} editable vectors on “${result.layer.name}”${kinds ? `: ${kinds}` : ''}. ${result.omitted ? `${result.omitted} denser candidates remain procedural.` : 'All eligible candidates are editable.'} Undo restores the procedural layers.`);
+        terrainStatus(result.omitted
+          ? uiText('Created {count} editable vectors on “{layer}”{kinds}. {omitted} denser candidates remain procedural. Undo restores the procedural layers.', {count: added.length, layer: result.layer.name, kinds: kinds ? `: ${kinds}` : '', omitted: result.omitted})
+          : uiText('Created {count} editable vectors on “{layer}”{kinds}. All eligible candidates are editable. Undo restores the procedural layers.', {count: added.length, layer: result.layer.name, kinds: kinds ? `: ${kinds}` : ''}));
       } catch (error) {
         if (alive && requestId === terrainRequest && worldId === state.activeWorldId) {
           terrainStatus(error.message);
@@ -3467,7 +3472,7 @@
       }
       const width = Number(node('render-mask-width').value) / 50, softness = Number(node('render-mask-softness').value) / 100;
       try {
-        if (!Number.isFinite(softness) || softness < 0 || softness > 1) throw Error('Use mask softness from 0 to 100%.');
+        if (!Number.isFinite(softness) || softness < 0 || softness > 1) throw Error(uiText('Use mask softness from 0 to 100%.'));
         const stroke = paintTools.validateMasks([{points: [local], width, feather: width / 2 * softness,
           opacity: node('render-mask-opacity').value, mode: tool === 'mask-erase' ? 'erase' : 'restore'}])[0];
         const before = snapshot();
@@ -3517,7 +3522,7 @@
       const width = Number(node('render-layer-mask-width').value);
       const softness = Number(node('render-layer-mask-softness').value) / 100;
       try {
-        if (!Number.isFinite(softness) || softness < 0 || softness > 1) throw Error('Use layer mask softness from 0 to 100%.');
+        if (!Number.isFinite(softness) || softness < 0 || softness > 1) throw Error(uiText('Use layer mask softness from 0 to 100%.'));
         const stroke = paintTools.validateLayerMasks([{points: [[p.x, p.y]], width, feather: softness,
           opacity: node('render-layer-mask-opacity').value, mode: tool === 'layer-mask-erase' ? 'erase' : 'restore'}])[0];
         const before = snapshot();
@@ -3937,8 +3942,8 @@
         else {const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];if(!delta)return;const step=event.shiftKey?5:1;referenceAlignment.cursor={x:clamp(referenceAlignment.cursor.x+delta[0]*step*10,0,1000),y:clamp(referenceAlignment.cursor.y+delta[1]*step*yScale(),0,canvasHeight())};draw();}
         event.preventDefault();event.stopPropagation();return;
       }
-      if(placingReference&&event.key==='Escape'){placingReference=false;draw();referenceStatus('Reference placement cancelled.');event.preventDefault();event.stopPropagation();return;}
-      if(pickingPivot&&event.key==='Escape'){pickingPivot=false;draw();pivotStatus('Pivot placement cancelled. Current origin unchanged.');event.preventDefault();event.stopPropagation();return;}
+      if(placingReference&&event.key==='Escape'){placingReference=false;draw();referenceStatus(uiText('Reference placement cancelled.'));event.preventDefault();event.stopPropagation();return;}
+      if(pickingPivot&&event.key==='Escape'){pickingPivot=false;draw();pivotStatus(uiText('Pivot placement cancelled. Current origin unchanged.'));event.preventDefault();event.stopPropagation();return;}
       if(event.target.closest('[data-transform-pivot]')){
         const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
         if(delta&&customPivot){const step=event.shiftKey?20:5;setPivot({x:clamp(customPivot.x+delta[0]*step/10,-100,200),y:clamp(customPivot.y+delta[1]*step/yScale(),-100,200)});canvas().querySelector('[data-transform-pivot]')?.focus();}
@@ -3958,7 +3963,7 @@
           const changed = JSON.stringify(clean)!==JSON.stringify(items);
           if (changed) change(()=>clean.forEach(value=>Object.assign(objects().find(item=>item.id===value.id),value)));
           canvas().querySelector(`[data-transform-handle="${handle}"]`)?.focus();
-          transformStatus(changed?'Selection transformed. Undo restores the previous map.':'Size limit reached. No transform applied.');
+          transformStatus(changed?uiText('Selection transformed. Undo restores the previous map.'):uiText('Size limit reached. No transform applied.'));
         } catch(error) { transformStatus(error.message); }
         return;
       }
@@ -4109,7 +4114,7 @@
       if (!files.length) return;
       const owner = state.activeWorldId, appearance = studio.appearance;
       try {
-        if (files.length > artTools.LIMITS.assets) throw Error(`Choose at most ${artTools.LIMITS.assets} images in one batch.`);
+        if (files.length > artTools.LIMITS.assets) throw Error(uiText('Choose at most {count} images in one batch.', {count: artTools.LIMITS.assets}));
         const incoming = [], known = new Set(assets().map(asset => asset.data)), notes = [];
         let total = artTools.bytes(assets());
         // Images larger than a working copy keep their original with this
@@ -4118,7 +4123,7 @@
           const response = await request(`/api/worlds/${encodeURIComponent(owner)}/map-documents`,
             {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'original', data})});
           const result = await response.json();
-          if (!response.ok) throw Error(result.error || 'The original artwork could not be kept.');
+          if (!response.ok) throw Error(result.error || uiText('The original artwork could not be kept.'));
           if (result.note) notes.push(`${current}: ${result.note}`);
           return result;
         };
@@ -4158,10 +4163,10 @@
       const owner = state.activeWorldId, appearance = studio.appearance;
       try {
         node('render-art-status').textContent = uiText('Reading art pack…');
-        if (file.size > artTools.LIMITS.fileBytes + artTools.PORTABLE.originalsBytes) throw Error('Art packs must be smaller than 16 MiB, plus 128 MiB of artwork originals.');
+        if (file.size > artTools.LIMITS.fileBytes + artTools.PORTABLE.originalsBytes) throw Error(uiText('Art packs must be smaller than 16 MiB, plus 128 MiB of artwork originals.'));
         const pack = JSON.parse(await file.text());
         if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
-        if (pack.format !== 'cartovox-art-pack' || pack.version !== 1) throw Error('Choose a CartoVox art pack.');
+        if (pack.format !== 'cartovox-art-pack' || pack.version !== 1) throw Error(uiText('Choose a CartoVox art pack.'));
         await artTools.verifyImages(artTools.validate(pack.assets));
         if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
         // Originals the pack carries are kept with this project's maps; artwork whose original is not there keeps its working copy.
@@ -4237,7 +4242,7 @@
         structureLoad++; structure=entry.structure; structureSource=null;
         node('render-object-mode').value='select';
         node('render-structure-name').value=structure.name;
-        structureStatus(`Loaded ${structure.name}. Use Place on canvas or Place at center below. Your map is unchanged.`);
+        structureStatus(uiText('Loaded {name}. Use Place on canvas or Place at center below. Your map is unchanged.', {name: structure.name}));
       } catch (error) { structureStatus(error.message); }
     }
 
@@ -4268,8 +4273,8 @@
       const ticket = ++structureLoad, owner = state.activeWorldId, appearance = studio.appearance;
       const owns = () => alive && ticket === structureLoad && owner === state.activeWorldId && appearance === studio.appearance;
       try {
-        structureStatus('Reading structure…');
-        if (file.size > structureTools.PORTABLE_FILE_BYTES) throw Error('This structure file exceeds the portable artwork budget.');
+        structureStatus(uiText('Reading structure…'));
+        if (file.size > structureTools.PORTABLE_FILE_BYTES) throw Error(uiText('This structure file exceeds the portable artwork budget.'));
         const portable = structureTools.decodePortable(JSON.parse(await file.text()), studio.catalog);
         const value = portable.structure;
         await artTools.verifyImages(value.assets);
@@ -4277,18 +4282,18 @@
         if (!owns()) return;
         if (Object.keys(portable.originals).length) {
           const retained = await artTools.keepOriginals(request, owner, value.assets, portable.originals);
-          if (retained.dropped) throw Error('Artwork originals could not be kept in this map. The structure was not loaded.');
+          if (retained.dropped) throw Error(uiText('Artwork originals could not be kept in this map. The structure was not loaded.'));
           if (!owns()) return;
           const savedOriginals = await artTools.readOriginals(request, owner, value.assets);
           if (Object.entries(portable.originals).some(([name,data]) => savedOriginals[name] !== data)) {
-            throw Error('Artwork originals were not preserved intact in this map. The structure was not loaded.');
+            throw Error(uiText('Artwork originals were not preserved intact in this map. The structure was not loaded.'));
           }
           if (!owns()) return;
         }
         structure = value; structureSource = null;
         structureStatus();
       } catch (error) {
-        if (owns()) structureStatus(`${error.message}${structure ? ' Previously loaded structure is still available.' : ''}`);
+        if (owns()) structureStatus(error.message + (structure ? ' ' + uiText('Previously loaded structure is still available.') : ''));
       } finally { event.target.value = ''; }
     }
 
@@ -4306,7 +4311,7 @@
         link.href = url; link.download = `${value.name.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 60) || 'atlas'}.${archive ? 'structure-library' : 'atlas-structure'}.json`;
         doc.body.append(link); link.click(); link.remove();
         setTimeout(() => urls.revokeObjectURL(url), 1000);
-        structureStatus(`Structure exported: ${value.name}. Includes ${value.objects.length} objects and ${value.assets.length} referenced images${archive ? ' with their artwork originals' : ''}.`);
+        structureStatus(uiText(archive ? 'Structure exported: {name}. Includes {count} objects and {images} referenced images with their artwork originals.' : 'Structure exported: {name}. Includes {count} objects and {images} referenced images.', {name: value.name, count: value.objects.length, images: value.assets.length}));
       } catch (error) { structureStatus(error.message); }
     }
 
@@ -4320,16 +4325,16 @@
           studio.appearance.objects = value.objects.map(item => value.ids.includes(item.id) ? {...item, layer: activeLayer} : item); studio.appearance.assets = value.assets;
           selection.clear(); value.ids.forEach(id => selection.add(id)); selected = value.ids.at(-1);
         }, 'place artwork structure')) return;
-        structureStatus(`Placed ${structure.name}. Undo removes this copy and its newly added images.${value.adjusted ? ' Position adjusted to keep object centers on the canvas.' : ''}`);
-      } catch (error) { structureStatus(`Nothing placed: ${error.message}`); }
+        structureStatus(uiText('Placed {name}. Undo removes this copy and its newly added images.', {name: structure.name}) + (value.adjusted ? ' ' + uiText('Position adjusted to keep object centers on the canvas.') : ''));
+      } catch (error) { structureStatus(uiText('Nothing placed: {reason}', {reason: error.message})); }
     }
 
     /* A copy that stays linked to its library entry: always grouped, so the
        copy moves as one, with the group named after the structure. */
     function placeLinked(x, y) {
       const scale = Number(node('render-structure-scale').value) / 100, source = structureSource;
-      if (objects().length + structure.objects.length > MAX_OBJECTS) throw Error(`This structure would exceed ${MAX_OBJECTS} objects. No objects were placed.`);
-      if (!(scale >= .1 && scale <= 4)) throw Error('Choose a placement scale from 10% to 400%.');
+      if (objects().length + structure.objects.length > MAX_OBJECTS) throw Error(uiText('This structure would exceed {count} objects. No objects were placed.', {count: MAX_OBJECTS}));
+      if (!(scale >= .1 && scale <= 4)) throw Error(uiText('Choose a placement scale from 10% to 400%.'));
       const groups = new Set(objects().flatMap(groupTools.path));
       let group; do { group = crypto.randomUUID(); } while (groups.has(group));
       const value = linkTools.resolve(structure, {x, y, scale, rotation: 0}, {linkId: crypto.randomUUID(), group,
@@ -4340,7 +4345,7 @@
         studio.appearance.structure_links = [...(studio.appearance.structure_links || []), value.link];
         selection.clear(); value.objects.forEach(item => selection.add(item.id)); selected = value.objects.at(-1).id;
       }, 'place linked structure copy')) return;
-      structureStatus(`Placed a linked copy of ${structure.name}. It follows the saved structure when you update it from Linked copies; Undo removes it.${value.adjusted ? ' Position adjusted to keep object centers on the canvas.' : ''}`);
+      structureStatus(uiText('Placed a linked copy of {name}. It follows the saved structure when you update it from Linked copies; Undo removes it.', {name: structure.name}) + (value.adjusted ? ' ' + uiText('Position adjusted to keep object centers on the canvas.') : ''));
     }
 
     /* "From the linked place": the scene's linked world place, read on the
@@ -4684,7 +4689,7 @@
             if (locked(item)) return;
             try {
               if (action === 'split' && objects().reduce((n, value) => n + (value.rings || []).reduce((n, ring) => n + ring.length, 0), 0) >= 8192)
-                throw Error('Composition compound polygons are limited to 8192 anchors.');
+                throw Error(uiText('Composition compound polygons are limited to 8192 anchors.'));
               const edited = clone(item), ring = activeRing, anchor = activeVertex, curvedRing = !!item.ring_handles?.[ring]?.length;
               if(action==='smooth'||action==='straight')curves.curveRing(edited,ring,action==='straight');
               else if (action === 'split') curves.splitRing(edited, ring, anchor);
@@ -4714,9 +4719,9 @@
       listen('btn-boolean-shapes', 'click', () => {
         const values=chosen();
         try {
-          if(values.some(item=>locked(item)||!visible(item)))throw Error('Choose visible, unlocked polygons.');
+          if(values.some(item=>locked(item)||!visible(item)))throw Error(uiText('Choose visible, unlocked polygons.'));
           const ids=new Set(values.map(item=>item.id));
-          if((studio.appearance.structure_links||[]).some(link=>link.members.some(member=>ids.has(member.id))))throw Error('Unlink these polygons from their structure before combining them.');
+          if((studio.appearance.structure_links||[]).some(link=>link.members.some(member=>ids.has(member.id))))throw Error(uiText('Unlink these polygons from their structure before combining them.'));
           const operation=node('render-boolean-op').value,result=curves.booleanObjects(values,operation,canvasHeight());
           if(objects().length-values.length+result.length>MAX_OBJECTS)throw Error(uiText('Boolean result exceeds the object limit.'));
           const at=objects().findIndex(item=>ids.has(item.id));
@@ -4753,9 +4758,9 @@
       listen('btn-pivot-pick','click',pickPivot);
       listen('btn-pivot-selection','click',()=>{const box=transforms.frame(chosen(),canvasHeight());if(box){const at=transforms.worldPoint(box,{x:box.cx,y:box.cy});setPivot({x:at.x/10,y:at.y/yScale()});}});
       listen('btn-pivot-canvas','click',()=>setPivot({x:50,y:50}));
-      listen('btn-pivot-apply','click',()=>{const x=node('render-pivot-x').value,y=node('render-pivot-y').value;if(!x.trim()||!y.trim()){pivotStatus('Enter both pivot percentages.');return;}setPivot({x:Number(x),y:Number(y)});});
-      listen('btn-pivot-reset','click',()=>{if(transformDrag)finishTransform(true);customPivot=null;pickingPivot=false;draw();pivotStatus('Automatic origins restored.');});
-      listen('render-pivot-keep','change',event=>{if(customPivot)pivotScope=JSON.stringify([state.activeWorldId,event.target.checked?'kept':[...selection].sort(),event.target.checked?'':groupScope,canvasHeight()]);pivotStatus(event.target.checked?'The pivot stays put when the selection changes, until you reset it or change the canvas.':'The pivot resets when the selection changes.');});
+      listen('btn-pivot-apply','click',()=>{const x=node('render-pivot-x').value,y=node('render-pivot-y').value;if(!x.trim()||!y.trim()){pivotStatus(uiText('Enter both pivot percentages.'));return;}setPivot({x:Number(x),y:Number(y)});});
+      listen('btn-pivot-reset','click',()=>{if(transformDrag)finishTransform(true);customPivot=null;pickingPivot=false;draw();pivotStatus(uiText('Automatic origins restored.'));});
+      listen('render-pivot-keep','change',event=>{if(customPivot)pivotScope=JSON.stringify([state.activeWorldId,event.target.checked?'kept':[...selection].sort(),event.target.checked?'':groupScope,canvasHeight()]);pivotStatus(event.target.checked?uiText('The pivot stays put when the selection changes, until you reset it or change the canvas.'):uiText('The pivot resets when the selection changes.'));});
       listen('btn-selection-transform', 'click', transformSelection);
       listen('render-arrange-target','change',syncArrangement);
       for(const action of ARRANGE_ACTIONS)listen('btn-arrange-'+action,'click',()=>arrangeSelection(action));
@@ -4783,7 +4788,7 @@
       listen('render-group-blend','change',event=>setGroupLook('blend',event.target.value));
       listen('render-group-name','keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();renameSelectedGroup();}});
       listen('btn-style-copy','click',copyStyle);
-      listen('btn-style-clear','click',()=>{copiedStyle=null;stylePreview=null;node('render-style-values').replaceChildren();styleStatus('Copied style cleared.');syncStyle();draw();});
+      listen('btn-style-clear','click',()=>{copiedStyle=null;stylePreview=null;node('render-style-values').replaceChildren();styleStatus(uiText('Copied style cleared.'));syncStyle();draw();});
       listen('btn-style-preview','click',previewStyle);
       listen('btn-style-apply','click',applyStyle);
       listen('btn-style-cancel','click',cancelStylePreview);
@@ -4805,7 +4810,7 @@
       listen('btn-reference-align','click',()=>startReferenceAlignment());
       listen('btn-reference-geographic','click',()=>startReferenceAlignment(true));
       listen('btn-reference-geographic-point','click',geographicPoint);
-      listen('btn-reference-clear-geographic','click',()=>{const ref=currentReference();if(ref?.calibration&&!lockedReference()&&change(()=>{setCurrentReference(referenceTools.uncalibrated(ref));}))referenceStatus('Geographic control points cleared. Image placement unchanged; Undo restores calibration.');});
+      listen('btn-reference-clear-geographic','click',()=>{const ref=currentReference();if(ref?.calibration&&!lockedReference()&&change(()=>{setCurrentReference(referenceTools.uncalibrated(ref));}))referenceStatus(uiText('Geographic control points cleared. Image placement unchanged; Undo restores calibration.'));});
       listen('btn-reference-align-back','click',backReferencePoint);
       listen('btn-reference-align-add','click',addReferencePoint);
       listen('btn-reference-align-apply','click',applyReferenceAlignment);
@@ -4820,8 +4825,8 @@
       for(const id of ['render-reference-projection','render-reference-method','render-reference-meridian'])listen(id,'change',recalibrate);
       listen('btn-reference-apply','click',applyReference);
       listen('btn-reference-fit','click',()=>{const ref=currentReference();if(ref&&!lockedReference())change(()=>{setCurrentReference(referenceTools.fit(ref,canvasHeight()));});});
-      listen('btn-reference-remove','click',()=>{if(lockedReference())return;referenceLoad++;placingReference=false;if(currentReference())change(()=>{setCurrentReference(null);},'remove reference map');referenceStatus('Reference removed. Undo restores it.');});
-      listen('btn-reference-place','click',()=>{if(!currentReference()||lockedReference())return;finishTransform(true);pickingPivot=false;placingReference=true;draw();canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});referenceStatus('Click the canvas to position the reference center. Escape cancels.');});
+      listen('btn-reference-remove','click',()=>{if(lockedReference())return;referenceLoad++;placingReference=false;if(currentReference())change(()=>{setCurrentReference(null);},'remove reference map');referenceStatus(uiText('Reference removed. Undo restores it.'));});
+      listen('btn-reference-place','click',()=>{if(!currentReference()||lockedReference())return;finishTransform(true);pickingPivot=false;placingReference=true;draw();canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});referenceStatus(uiText('Click the canvas to position the reference center. Escape cancels.'));});
       listen('btn-object-background', 'click', loadBackground);
       listen('btn-render-editable-terrain', 'click', generateEditableTerrain);
       listen('btn-render-editable-terrain-refresh', 'click', refreshEditableTerrain);

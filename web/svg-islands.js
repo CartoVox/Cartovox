@@ -24,6 +24,9 @@
   if (root) root.AtlasSvgIslands = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function svgIslandsModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
   /** A drawn island's outline holds at most this many corners
@@ -226,12 +229,12 @@
   /** Read an SVG drawing's islands. ``doc`` is the page's document, used
       to measure the copied shapes; nothing of the file stays in it. */
   function readSvg(text, doc = globalThis.document) {
-    if (typeof text !== 'string' || !text.trim()) throw new Error('This file is empty.');
-    if (text.length > MAX_BYTES) throw new Error('This SVG is too large to read as islands (over 8 MB).');
+    if (typeof text !== 'string' || !text.trim()) throw new Error(t('This file is empty.'));
+    if (text.length > MAX_BYTES) throw new Error(t('This SVG is too large to read as islands (over 8 MB).'));
     const parsed = new DOMParser().parseFromString(text, 'image/svg+xml');
     const root = parsed.documentElement;
     if (!root || root.localName !== 'svg' || parsed.getElementsByTagName('parsererror').length) {
-      throw new Error('This file is not an SVG drawing CartoVox can read.');
+      throw new Error(t('This file is not an SVG drawing CartoVox can read.'));
     }
     const sandbox = doc.createElementNS(SVG_NS, 'svg');
     sandbox.setAttribute('aria-hidden', 'true');
@@ -246,7 +249,7 @@
         try { return Math.max(0, Number(shape.getTotalLength()) || 0); } catch (_error) { return 0; }
       });
       const total = lengths.reduce((sum, value) => sum + value, 0);
-      if (!(total > 0)) throw new Error('No shapes were found in this SVG: draw the islands as filled paths or shapes.');
+      if (!(total > 0)) throw new Error(t('No shapes were found in this SVG: draw the islands as filled paths or shapes.'));
       const parts = [];
       shapes.forEach((shape, index) => {
         const length = lengths[index];
@@ -271,7 +274,7 @@
       });
       const result = islandsFrom(parts);
       if (!result.rings.length) {
-        throw new Error('No closed shapes were found in this SVG: an island has to be a shape whose outline closes.');
+        throw new Error(t('No closed shapes were found in this SVG: an island has to be a shape whose outline closes.'));
       }
       return result;
     } finally {

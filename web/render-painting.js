@@ -51,7 +51,7 @@
 
   function number(value, lo, hi, label) {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < lo || value > hi) {
-      throw Error(`Painting ${label} must be a number from ${lo} to ${hi}.`);
+      throw Error(uiText('Painting {label} must be a number from {min} to {max}.', {label, min: lo, max: hi}));
     }
     return value;
   }
@@ -69,49 +69,49 @@
      checked when left out). */
   function validate(value, layerIds = ['base'], assetIds = null) {
     if (value == null) return [];
-    if (!Array.isArray(value) || value.length > LIMITS.strokes) throw Error(`A sheet holds at most ${LIMITS.strokes} painted strokes.`);
+    if (!Array.isArray(value) || value.length > LIMITS.strokes) throw Error(uiText('A sheet holds at most {count} painted strokes.', {count: LIMITS.strokes}));
     const layers = new Set(layerIds), seen = new Set(), assets = assetIds ? new Set(assetIds) : null;
     let total = 0;
     const result = value.map(raw => {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !TOOLS.includes(raw.tool)
-          || Object.keys(raw).sort().join(',') !== keysOf(raw)) throw Error('Invalid painted stroke.');
+          || Object.keys(raw).sort().join(',') !== keysOf(raw)) throw Error(uiText('Invalid painted stroke.'));
       const item = {...raw};
-      if (typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) || seen.has(item.id)) throw Error('Invalid or duplicate painted stroke ID.');
+      if (typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) || seen.has(item.id)) throw Error(uiText('Invalid or duplicate painted stroke ID.'));
       seen.add(item.id);
-      if (!layers.has(item.layer)) throw Error('Painting references a missing drawing layer.');
-      if (!PRESSURE_MODES.includes(item.pressure)) throw Error('Unknown pen pressure setting.');
+      if (!layers.has(item.layer)) throw Error(uiText('Painting references a missing drawing layer.'));
+      if (!PRESSURE_MODES.includes(item.pressure)) throw Error(uiText('Unknown pen pressure setting.'));
       if (!Array.isArray(item.points) || !item.points.length || item.points.length > LIMITS.stroke_points) {
-        throw Error(`Painted strokes need 1–${LIMITS.stroke_points} points.`);
+        throw Error(uiText('Painted strokes need 1–{count} points.', {count: LIMITS.stroke_points}));
       }
       item.points = item.points.map(point => {
-        if (!Array.isArray(point) || point.length !== 3) throw Error('Invalid painted point.');
-        return [number(point[0], 0, 100, 'x'), number(point[1], 0, 100, 'y'), number(point[2], 0, 1, 'pressure')];
+        if (!Array.isArray(point) || point.length !== 3) throw Error(uiText('Invalid painted point.'));
+        return [number(point[0], 0, 100, 'x'), number(point[1], 0, 100, 'y'), number(point[2], 0, 1, uiText('pressure'))];
       });
       total += item.points.length;
-      number(item.size, .05, 25, 'size');
-      number(item.opacity, 0, 1, 'opacity');
+      number(item.size, .05, 25, uiText('size'));
+      number(item.opacity, 0, 1, uiText('opacity'));
       if (item.tool === 'stamp') {
-        if (!STAMPS.includes(item.stamp)) throw Error('Unknown painting stamp.');
+        if (!STAMPS.includes(item.stamp)) throw Error(uiText('Unknown painting stamp.'));
         if (item.stamp === 'art' && (typeof item.asset !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.asset) || (assets && !assets.has(item.asset)))) {
-          throw Error('An artwork stamp names artwork that is not on this sheet.');
+          throw Error(uiText('An artwork stamp names artwork that is not on this sheet.'));
         }
-        if (!Number.isInteger(item.seed) || item.seed < 0 || item.seed > 2147483647) throw Error('A painting seed is a whole number from 0 to 2147483647.');
-        if (!Number.isInteger(item.snow) || item.snow < 0 || item.snow > 3) throw Error('Stamp snow is a whole number from 0 to 3.');
-        number(item.spacing, .1, 4, 'spacing');
-        number(item.jitter, 0, 4, 'scatter');
-        number(item.scale_jitter, 0, 1, 'size variation');
-        for (const [key, [lo, hi, label]] of Object.entries(STAMP_VARIATION)) item[key] = number(item[key] ?? 0, lo, hi, label);
+        if (!Number.isInteger(item.seed) || item.seed < 0 || item.seed > 2147483647) throw Error(uiText('A painting seed is a whole number from 0 to 2147483647.'));
+        if (!Number.isInteger(item.snow) || item.snow < 0 || item.snow > 3) throw Error(uiText('Stamp snow is a whole number from 0 to 3.'));
+        number(item.spacing, .1, 4, uiText('spacing'));
+        number(item.jitter, 0, 4, uiText('scatter'));
+        number(item.scale_jitter, 0, 1, uiText('size variation'));
+        for (const [key, [lo, hi, label]] of Object.entries(STAMP_VARIATION)) item[key] = number(item[key] ?? 0, lo, hi, uiText(label));
       } else {
-        number(item.hardness, 0, 1, 'hardness');
-        number(item.grain, 0, 1, 'texture');
+        number(item.hardness, 0, 1, uiText('hardness'));
+        number(item.grain, 0, 1, uiText('texture'));
         if (item.tool === 'brush') {
-          if (typeof item.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(item.color)) throw Error('Paint colour must be a six-digit hex colour.');
+          if (typeof item.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(item.color)) throw Error(uiText('Paint colour must be a six-digit hex colour.'));
           item.color = item.color.toLowerCase();
         }
       }
       return item;
     });
-    if (total > LIMITS.points) throw Error(`A sheet's painting is limited to ${LIMITS.points} points.`);
+    if (total > LIMITS.points) throw Error(uiText('A sheet\'s painting is limited to {count} points.', {count: LIMITS.points}));
     return result;
   }
 
@@ -442,7 +442,7 @@
         if (ramp) query.set('ramp', JSON.stringify(ramp));
         request(`/api/render-studio?${query}`).then(async response => {
           const value = await response.json();
-          if (!response.ok) throw Error(value.error || 'The stamps for this look could not be drawn.');
+          if (!response.ok) throw Error(value.error || uiText('The stamps for this look could not be drawn.'));
           if (!alive || key !== lookKey) return;
           lookSheet = value.painting; waiting = false; redraw();
         }).catch(() => { if (alive && key === lookKey) { lookSheet = studio.catalog?.painting; redraw(); } });

@@ -18,41 +18,41 @@
   const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
     ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   function number(value,low,high,label){
-    if(typeof value!=='number'||!Number.isFinite(value)||value<low||value>high)throw Error(`Linked copy ${label} must be a number from ${low} to ${high}.`);
+    if(typeof value!=='number'||!Number.isFinite(value)||value<low||value>high)throw Error(t('Linked copy {label} must be a number from {min} to {max}.',{label,min:low,max:high}));
     return value;
   }
   function text(value,limit,label){
-    if(typeof value!=='string'||!value.trim()||value.length>limit||/[\x00-\x1f]/.test(value))throw Error(`Linked copy ${label} needs printable text up to ${limit} characters.`);
+    if(typeof value!=='string'||!value.trim()||value.length>limit||/[\x00-\x1f]/.test(value))throw Error(t('Linked copy {label} needs printable text up to {count} characters.',{label,count:limit}));
     return value.trim();
   }
   /* The map's linked copies, checked against its objects (clean() in Python). */
   function validate(value,objects){
     if(value===undefined||value===null)return [];
-    if(!Array.isArray(value)||value.length>MAX_LINKS)throw Error(`A map holds at most ${MAX_LINKS} linked structure copies.`);
+    if(!Array.isArray(value)||value.length>MAX_LINKS)throw Error(t('A map holds at most {count} linked structure copies.',{count:MAX_LINKS}));
     const present=new Set(objects.map(item=>item.id)),seen=new Set(),claimed=new Set();
     return value.map(raw=>{
-      if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join(',')!==LINK_KEYS)throw Error('Invalid linked structure copy.');
-      for(const key of ['id','group'])if(typeof raw[key]!=='string'||!ID.test(raw[key]))throw Error(`Invalid linked copy ${key}.`);
-      if(seen.has(raw.id))throw Error('Duplicate linked copy ID.');seen.add(raw.id);
-      if(typeof raw.structure!=='string'||!STRUCTURE.test(raw.structure))throw Error('A linked copy names an invalid library structure.');
-      if(typeof raw.digest!=='string'||!DIGEST.test(raw.digest))throw Error('A linked copy names an invalid structure version.');
-      if(raw.tint!==''&&(typeof raw.tint!=='string'||!HEX.test(raw.tint)))throw Error('A linked copy tint is a six-digit colour.');
-      if(!Array.isArray(raw.members)||!raw.members.length||raw.members.length>objects.length)throw Error('A linked copy needs its parts.');
+      if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join(',')!==LINK_KEYS)throw Error(t('Invalid linked structure copy.'));
+      for(const key of ['id','group'])if(typeof raw[key]!=='string'||!ID.test(raw[key]))throw Error({id:t('Invalid linked copy id.'),group:t('Invalid linked copy group.')}[key]);
+      if(seen.has(raw.id))throw Error(t('Duplicate linked copy ID.'));seen.add(raw.id);
+      if(typeof raw.structure!=='string'||!STRUCTURE.test(raw.structure))throw Error(t('A linked copy names an invalid library structure.'));
+      if(typeof raw.digest!=='string'||!DIGEST.test(raw.digest))throw Error(t('A linked copy names an invalid structure version.'));
+      if(raw.tint!==''&&(typeof raw.tint!=='string'||!HEX.test(raw.tint)))throw Error(t('A linked copy tint is a six-digit colour.'));
+      if(!Array.isArray(raw.members)||!raw.members.length||raw.members.length>objects.length)throw Error(t('A linked copy needs its parts.'));
       const sources=new Set();
       const members=raw.members.map(part=>{
-        if(!part||typeof part!=='object'||Array.isArray(part)||Object.keys(part).sort().join(',')!==MEMBER_KEYS)throw Error('Invalid linked copy part.');
-        for(const key of ['id','source'])if(typeof part[key]!=='string'||!ID.test(part[key]))throw Error(`Invalid linked copy part ${key}.`);
-        if(!present.has(part.id))throw Error('A linked copy names a part that is not on the map.');
-        if(claimed.has(part.id)||sources.has(part.source))throw Error('A map object can belong to one linked copy part.');
+        if(!part||typeof part!=='object'||Array.isArray(part)||Object.keys(part).sort().join(',')!==MEMBER_KEYS)throw Error(t('Invalid linked copy part.'));
+        for(const key of ['id','source'])if(typeof part[key]!=='string'||!ID.test(part[key]))throw Error({id:t('Invalid linked copy part id.'),source:t('Invalid linked copy part source.')}[key]);
+        if(!present.has(part.id))throw Error(t('A linked copy names a part that is not on the map.'));
+        if(claimed.has(part.id)||sources.has(part.source))throw Error(t('A map object can belong to one linked copy part.'));
         claimed.add(part.id);sources.add(part.source);
-        if(part.fill!=='none'&&(typeof part.fill!=='string'||!HEX.test(part.fill)))throw Error('A linked copy part colour is a six-digit colour.');
-        if(typeof part.stroke!=='string'||!HEX.test(part.stroke))throw Error('A linked copy part ink is a six-digit colour.');
-        return {id:part.id,source:part.source,x:number(part.x,-ANCHOR_LIMIT,ANCHOR_LIMIT,'part position'),
-          y:number(part.y,-ANCHOR_LIMIT,ANCHOR_LIMIT,'part position'),size:number(part.size,.25,100,'part size'),
-          angle:number(part.angle,-180,180,'part turn'),fill:part.fill.toLowerCase(),stroke:part.stroke.toLowerCase()};
+        if(part.fill!=='none'&&(typeof part.fill!=='string'||!HEX.test(part.fill)))throw Error(t('A linked copy part colour is a six-digit colour.'));
+        if(typeof part.stroke!=='string'||!HEX.test(part.stroke))throw Error(t('A linked copy part ink is a six-digit colour.'));
+        return {id:part.id,source:part.source,x:number(part.x,-ANCHOR_LIMIT,ANCHOR_LIMIT,t('part position')),
+          y:number(part.y,-ANCHOR_LIMIT,ANCHOR_LIMIT,t('part position')),size:number(part.size,.25,100,t('part size')),
+          angle:number(part.angle,-180,180,t('part turn')),fill:part.fill.toLowerCase(),stroke:part.stroke.toLowerCase()};
       });
-      return {id:raw.id,structure:raw.structure,digest:raw.digest,name:text(raw.name,80,'name'),group:raw.group,
-        tint:raw.tint.toLowerCase(),tint_strength:number(raw.tint_strength,0,1,'tint strength'),members};
+      return {id:raw.id,structure:raw.structure,digest:raw.digest,name:text(raw.name,80,t('name')),group:raw.group,
+        tint:raw.tint.toLowerCase(),tint_strength:number(raw.tint_strength,0,1,t('tint strength')),members};
     });
   }
   /* Let go of parts the author deleted, and of copies with none left. The
@@ -87,7 +87,7 @@
   function pose(link,objects,height){
     const byId=new Map(objects.map(item=>[item.id,item]));
     const pairs=link.members.filter(part=>byId.has(part.id)).map(part=>[part,byId.get(part.id)]);
-    if(!pairs.length)throw Error('This linked copy has no parts left on the map.');
+    if(!pairs.length)throw Error(t('This linked copy has no parts left on the map.'));
     const deltas=pairs.map(([part,item])=>normAngle(item.angle-part.angle)),first=deltas[0];
     const rotation=normAngle(median(deltas.map(d=>first+normAngle(d-first))));
     const scale=median(pairs.map(([part,item])=>item.size/part.size));
@@ -104,7 +104,7 @@
   function resolve(spec,where,{linkId,group,prefix=[],prefixNames=[],layer='base',height=500,tint='',strength=0,
     previous=new Map(),previousTint=['',0],objectIds=[],groupIds=[],assets=[],newId=()=>crypto.randomUUID(),structure='',digest=''}){
     const scale=Number(where.scale),rotation=normAngle(Number(where.rotation));
-    if(!(scale>=MIN_SCALE-1e-9&&scale<=MAX_SCALE+1e-9))throw Error('Choose a copy size from 10% to 400%.');
+    if(!(scale>=MIN_SCALE-1e-9&&scale<=MAX_SCALE+1e-9))throw Error(t('Choose a copy size from 10% to 400%.'));
     const merged=assets.map(asset=>({...asset})),assetIds=new Set(merged.map(a=>a.id));
     const takenObjects=new Set(objectIds),takenGroups=new Set(groupIds);
     const fresh=taken=>{for(;;){const id=newId();if(!taken.has(id)){taken.add(id);return id;}}};
@@ -116,20 +116,20 @@
     }
     const places=anchors(spec),a=rotation*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     const xs=places.map(p=>where.x*10+scale*(p.x*c-p.y*s)),ys=places.map(p=>where.y*height/100+scale*(p.x*s+p.y*c));
-    if(Math.max(...xs)-Math.min(...xs)>1000+1e-9||Math.max(...ys)-Math.min(...ys)>height+1e-9)throw Error('This structure is too large for this canvas at this copy size.');
+    if(Math.max(...xs)-Math.min(...xs)>1000+1e-9||Math.max(...ys)-Math.min(...ys)>height+1e-9)throw Error(t('This structure is too large for this canvas at this copy size.'));
     const dx=Math.min(...xs)<0?-Math.min(...xs):Math.max(...xs)>1000?1000-Math.max(...xs):0;
     const dy=Math.min(...ys)<0?-Math.min(...ys):Math.max(...ys)>height?height-Math.max(...ys):0;
     const inner=new Map(),parts=[],members=[];
     spec.objects.forEach((original,index)=>{
       const remapped=groupTools.path(original).map(id=>{if(!inner.has(id))inner.set(id,fresh(takenGroups));return inner.get(id);});
       const full=[...prefix,group,...remapped];
-      if(full.length>8)throw Error('This copy would be nested deeper than eight groups.');
+      if(full.length>8)throw Error(t('This copy would be nested deeper than eight groups.'));
       const before=previous.get(original.id),item=clone(original);
       item.id=before?before[1].id:fresh(takenObjects);
       item.x=Math.min(100,Math.max(0,(xs[index]+dx)/10));
       item.y=Math.min(100,Math.max(0,(ys[index]+dy)*100/height));
       item.size=original.size*scale;
-      if(!(item.size>=.25-1e-9&&item.size<=100))throw Error('At this copy size a part would be smaller or larger than a map object can be.');
+      if(!(item.size>=.25-1e-9&&item.size<=100))throw Error(t('At this copy size a part would be smaller or larger than a map object can be.'));
       item.size=Math.min(100,Math.max(.25,item.size));
       item.angle=normAngle(original.angle+rotation);
       item.layer=layer;
@@ -153,10 +153,10 @@
      in Python). Returns {objects, assets, links, adjusted, ids}. */
   function update(appearance,linkId,spec,digest,{height,structure='',newId,absorb=[],where:placed=null}={}){
     const links=appearance.structure_links||[],link=links.find(item=>item.id===linkId);
-    if(!link)throw Error('That linked copy is no longer on this map.');
+    if(!link)throw Error(t('That linked copy is no longer on this map.'));
     const objects=appearance.objects,byId=new Map(objects.map(item=>[item.id,item]));
     const present=link.members.filter(part=>byId.has(part.id));
-    if(!present.length)throw Error('This linked copy has no parts left on the map.');
+    if(!present.length)throw Error(t('This linked copy has no parts left on the map.'));
     const where=placed||pose(link,objects,height),first=byId.get(present[0].id),chain=groupTools.path(first),labels=names(first);
     const cut=chain.includes(link.group)?chain.indexOf(link.group):chain.length;
     const previous=new Map(present.map(part=>[part.source,[part,byId.get(part.id)]]));
@@ -190,11 +190,11 @@
      its colour. */
   function transform(appearance,linkId,target,height){
     const link=(appearance.structure_links||[]).find(item=>item.id===linkId);
-    if(!link)throw Error('That linked copy is no longer on this map.');
+    if(!link)throw Error(t('That linked copy is no longer on this map.'));
     const scale=Number(target.scale),rotation=normAngle(Number(target.rotation)),strength=Number(target.strength);
-    if(!(scale>=MIN_SCALE&&scale<=MAX_SCALE))throw Error('Choose a copy size from 10% to 400%.');
-    if(![target.x,target.y].every(v=>Number.isFinite(v)&&v>=0&&v<=100))throw Error('Place the copy on the sheet: 0–100% across and down.');
-    if(!(strength>=0&&strength<=1))throw Error('Choose a tint strength from 0% to 100%.');
+    if(!(scale>=MIN_SCALE&&scale<=MAX_SCALE))throw Error(t('Choose a copy size from 10% to 400%.'));
+    if(![target.x,target.y].every(v=>Number.isFinite(v)&&v>=0&&v<=100))throw Error(t('Place the copy on the sheet: 0–100% across and down.'));
+    if(!(strength>=0&&strength<=1))throw Error(t('Choose a tint strength from 0% to 100%.'));
     const tint=target.tint&&strength>0?target.tint.toLowerCase():'';
     const from=pose(link,appearance.objects,height),factor=scale/from.scale,turn=normAngle(rotation-from.rotation);
     const a=turn*Math.PI/180,c=Math.cos(a),s=Math.sin(a),parts=new Map(link.members.map(part=>[part.id,part]));
@@ -203,8 +203,8 @@
       const x=item.x*10-from.x*10,y=item.y*height/100-from.y*height/100;
       const next={...item,x:(target.x*10+factor*(x*c-y*s))/10,y:(target.y*height/100+factor*(x*s+y*c))*100/height,
         size:item.size*factor,angle:normAngle(item.angle+turn)};
-      if(next.x<-1e-8||next.x>100+1e-8||next.y<-1e-8||next.y>100+1e-8)throw Error('That would move part of the copy off the sheet.');
-      if(next.size<.25||next.size>100)throw Error('At that size a part would be smaller or larger than a map object can be.');
+      if(next.x<-1e-8||next.x>100+1e-8||next.y<-1e-8||next.y>100+1e-8)throw Error(t('That would move part of the copy off the sheet.'));
+      if(next.size<.25||next.size>100)throw Error(t('At that size a part would be smaller or larger than a map object can be.'));
       next.x=Math.min(100,Math.max(0,next.x));next.y=Math.min(100,Math.max(0,next.y));
       for(const key of ['fill','stroke'])if(item[key]===tinted(part[key],link.tint,link.tint_strength))next[key]=tinted(part[key],tint,strength);
       return next;
@@ -217,7 +217,7 @@
      not parts yet join it. */
   function capture(appearance,linkId,items,height){
     const link=(appearance.structure_links||[]).find(item=>item.id===linkId);
-    if(!link)throw Error('That linked copy is no longer on this map.');
+    if(!link)throw Error(t('That linked copy is no longer on this map.'));
     const where=pose(link,appearance.objects,height),a=-where.rotation*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     const parts=new Map(link.members.map(part=>[part.id,part])),sources=new Set(link.members.map(part=>part.source));
     const local=items.map(item=>{
@@ -225,9 +225,9 @@
       return {item,x:x*c-y*s,y:x*s+y*c};
     });
     const reach=Math.max(...local.map(p=>Math.abs(p.y)));
-    if(Math.max(...local.map(p=>Math.abs(p.x)))>500)throw Error('These parts are too wide to save as one structure.');
+    if(Math.max(...local.map(p=>Math.abs(p.x)))>500)throw Error(t('These parts are too wide to save as one structure.'));
     const canvas=Math.min(2000,Math.max(500,Math.ceil(reach*2+1)));
-    if(reach*2>canvas)throw Error('These parts are too tall to save as one structure.');
+    if(reach*2>canvas)throw Error(t('These parts are too tall to save as one structure.'));
     const objects=local.map(({item,x,y})=>{
       const part=parts.get(item.id),chain=groupTools.path(item),at=chain.indexOf(link.group),labels=names(item);
       let id=part?part.source:item.id;
@@ -345,7 +345,7 @@
     }
     function onCanvasLayerLocked(link){
       const locked=link.members.map(part=>objects().find(item=>item.id===part.id)).filter(Boolean).find(layerLocked);
-      if(locked)throw Error(`Unlock and show the ${locked.layer} drawing layer to change this copy.`);
+      if(locked)throw Error(t('Unlock and show the {layer} drawing layer to change this copy.',{layer:locked.layer}));
     }
     async function latest(link){
       const result=await json(`/api/structure-library?id=${encodeURIComponent(link.structure)}`);

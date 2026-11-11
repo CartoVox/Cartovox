@@ -9,21 +9,21 @@
   const IDENTIFIER=/^[a-zA-Z0-9:_-]{1,100}$/;
 
   function validate(raw){
-    if(!raw||raw.version!==1||!Array.isArray(raw.groups)||!Array.isArray(raw.candidates)||raw.candidates.length>160||!Number.isInteger(raw.total))throw Error('Invalid saved feature lettering catalogue.');
+    if(!raw||raw.version!==1||!Array.isArray(raw.groups)||!Array.isArray(raw.candidates)||raw.candidates.length>160||!Number.isInteger(raw.total))throw Error(t('Invalid saved feature lettering catalogue.'));
     const seen=new Set();
     const groups=raw.groups.map(row=>{
-      if(!row||!GROUPS.includes(row.id)||seen.has(row.id)||typeof row.label!=='string'||!row.label.trim()||typeof row.description!=='string'||!Number.isInteger(row.count)||row.count<0||row.count>160)throw Error('Invalid feature lettering group.');
+      if(!row||!GROUPS.includes(row.id)||seen.has(row.id)||typeof row.label!=='string'||!row.label.trim()||typeof row.description!=='string'||!Number.isInteger(row.count)||row.count<0||row.count>160)throw Error(t('Invalid feature lettering group.'));
       seen.add(row.id);return {id:row.id,label:row.label.trim().slice(0,80),description:row.description.trim().slice(0,300),count:row.count};
     });
     const ids=new Set();
     const candidates=raw.candidates.map(row=>{
-      if(!row||!IDENTIFIER.test(row.id)||ids.has(row.id)||!GROUPS.includes(row.group)||typeof row.label!=='string'||!row.label.trim()||typeof row.description!=='string')throw Error('Invalid saved feature lettering candidate.');
+      if(!row||!IDENTIFIER.test(row.id)||ids.has(row.id)||!GROUPS.includes(row.group)||typeof row.label!=='string'||!row.label.trim()||typeof row.description!=='string')throw Error(t('Invalid saved feature lettering candidate.'));
       ids.add(row.id);const caption=lettering.validate([row.caption])[0];
-      if(caption.source!==row.id)throw Error('Feature lettering source does not match its candidate.');
+      if(caption.source!==row.id)throw Error(t('Feature lettering source does not match its candidate.'));
       return {id:row.id,group:row.group,label:row.label.trim().slice(0,260),description:row.description.trim().slice(0,400),caption};
     });
-    if(raw.total!==candidates.length)throw Error('Feature lettering total does not match its candidates.');
-    if(groups.some(group=>group.count!==candidates.filter(row=>row.group===group.id).length))throw Error('Feature lettering group counts do not match their candidates.');
+    if(raw.total!==candidates.length)throw Error(t('Feature lettering total does not match its candidates.'));
+    if(groups.some(group=>group.count!==candidates.filter(row=>row.group===group.id).length))throw Error(t('Feature lettering group counts do not match their candidates.'));
     return {version:1,groups,candidates,total:candidates.length,source:String(raw.source||'').slice(0,500)};
   }
 
@@ -68,7 +68,7 @@
       if(status)status.textContent=t('Reading saved regions, terrain, rivers and routes…');
       try{
         const response=await request(`/api/worlds/${encodeURIComponent(world)}/render-studio/feature-labels`),raw=await response.json();
-        if(!response.ok)throw Error(raw.error||'Saved feature lettering could not load.');
+        if(!response.ok)throw Error(raw.error||t('Saved feature lettering could not load.'));
         if(!alive||current!==version||state.activeWorldId!==world)return;
         data=validate(raw);renderData();
       }catch(error){if(alive&&current===version&&status)status.textContent=`${error.message} ${t('Reopen the map to retry.')}`;}

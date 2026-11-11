@@ -19,7 +19,7 @@
   const clone = Helpers.cloneJson;
 
   function validateCatalog(value, layerIds = [], directionIds = directionTools.ids) {
-    if (!Array.isArray(value) || value.length !== ids.length) throw Error('Showcase briefs are unavailable.');
+    if (!Array.isArray(value) || value.length !== ids.length) throw Error(uiText('Showcase briefs are unavailable.'));
     const seen = new Set();
     return value.map(raw => {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)
@@ -33,7 +33,7 @@
           || raw.layers.some(id => !layerIds.includes(id))
           || !Array.isArray(raw.checklist) || raw.checklist.length !== 3
           || raw.checklist.some(item => typeof item !== 'string' || !item)) {
-        throw Error('Invalid showcase brief catalog.');
+        throw Error(uiText('Invalid showcase brief catalog.'));
       }
       seen.add(raw.id);
       return clone(raw);
@@ -47,28 +47,28 @@
     if (!value || typeof value !== 'object' || Array.isArray(value)
         || Object.keys(value).sort().join('|') !== keys.sort().join('|')
         || ![1, 2].includes(value.version)) {
-      throw Error('Invalid showcase review.');
+      throw Error(uiText('Invalid showcase review.'));
     }
     const briefIds = Array.isArray(briefs) ? briefs.map(item => item.id) : ids;
-    if (!briefIds.includes(value.brief)) throw Error('Unknown showcase brief.');
-    if (!directionTools.ids.includes(value.direction)) throw Error('Unknown showcase art direction.');
-    if (!['ready', 'needs-work'].includes(value.verdict)) throw Error('Choose Ready or Needs work.');
+    if (!briefIds.includes(value.brief)) throw Error(uiText('Unknown showcase brief.'));
+    if (!directionTools.ids.includes(value.direction)) throw Error(uiText('Unknown showcase art direction.'));
+    if (!['ready', 'needs-work'].includes(value.verdict)) throw Error(uiText('Choose Ready or Needs work.'));
     if (!value.ratings || typeof value.ratings !== 'object' || Array.isArray(value.ratings)
         || Object.keys(value.ratings).sort().join('|') !== [...criteria].sort().join('|')) {
-      throw Error('Score all three showcase criteria.');
+      throw Error(uiText('Score all three showcase criteria.'));
     }
     const ratings = {};
     for (const key of criteria) {
       const score = value.ratings[key];
-      if (!Number.isInteger(score) || score < 1 || score > 5) throw Error('Showcase scores must be whole numbers from 1 to 5.');
+      if (!Number.isInteger(score) || score < 1 || score > 5) throw Error(uiText('Showcase scores must be whole numbers from 1 to 5.'));
       ratings[key] = score;
     }
     if (typeof value.notes !== 'string' || !value.notes.trim() || value.notes.length > 1200
         || [...value.notes].some(character => character.charCodeAt(0) < 32 && !['\n', '\t'].includes(character))) {
-      throw Error('Write a correction note of 1–1200 printable characters.');
+      throw Error(uiText('Write a correction note of 1–1200 printable characters.'));
     }
     if (value.version === 2 && !correctionAreaIds.includes(value.correction_area)) {
-      throw Error('Choose the main correction area for this map.');
+      throw Error(uiText('Choose the main correction area for this map.'));
     }
     return {version: value.version, brief: value.brief, direction: value.direction,
       verdict: value.verdict, ratings, notes: value.notes.trim(),
@@ -76,9 +76,9 @@
   }
 
   function compose(settings, brief, direction, catalog, restyleObjects = true) {
-    if (!settings || !brief || !catalog) throw Error('Choose a showcase brief.');
+    if (!settings || !brief || !catalog) throw Error(uiText('Choose a showcase brief.'));
     const layerIds = catalog.layers.map(item => item.id);
-    if (!brief.layers.every(id => layerIds.includes(id))) throw Error('This showcase uses unavailable layers.');
+    if (!brief.layers.every(id => layerIds.includes(id))) throw Error(uiText('This showcase uses unavailable layers.'));
     let result = clone(settings);
     result.base = brief.base;
     result.layers = [...brief.layers];
@@ -122,7 +122,7 @@
           || rows.some((item, index) => !item || item.id !== correctionAreaIds[index]
             || typeof item.label !== 'string' || !item.label
             || typeof item.note !== 'string' || !item.note)) {
-        throw Error('Showcase correction choices are unavailable.');
+        throw Error(uiText('Showcase correction choices are unavailable.'));
       }
       return rows;
     }
@@ -231,7 +231,7 @@
         const parameter = kind === 'scene' ? 'scene_id' : 'world_id';
         const response = await request(`/api/showcase-cohort?${parameter}=${encodeURIComponent(identifier)}`);
         const data = await response.json();
-        if (!response.ok) throw Error(data.error || 'Showcase progress could not be read.');
+        if (!response.ok) throw Error(data.error || uiText('Showcase progress could not be read.'));
         if (alive && version === cohortVersion && cohortOwner === key) renderCohort(data);
       } catch (error) {
         if (alive && version === cohortVersion && summary) summary.textContent = `${error.message} ${uiText('Refresh progress to retry.')}`;
@@ -285,7 +285,7 @@
       if (focus) {
         const previousFocus = focus.value;
         focus.replaceChildren();
-        option(focus, '', 'Choose the main area');
+        option(focus, '', uiText('Choose the main area'));
         for (const item of correctionDefinitions()) option(focus, item.id, item.label);
         focus.value = correctionAreaIds.includes(previousFocus) ? previousFocus : '';
       }

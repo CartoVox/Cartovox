@@ -7,6 +7,9 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasSceneTextures=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
+    ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   const SIZE=256;
   /* What each texture is and how many grid cells one tile spans. */
   const KINDS={
@@ -120,7 +123,7 @@
         const x=rand()*SIZE,y=rand()*SIZE,wide=14+rand()*22;
         out.push({type:'curve',points:[[x,y],[x+wide*.3,y-4],[x+wide*.7,y-4],[x+wide,y]],stroke:deep?'rgba(150,196,214,.35)':'rgba(236,248,250,.55)',width:1.4});
       }
-    }else throw Error('Unknown scene texture.');
+    }else throw Error(t('Unknown scene texture.'));
     return out;
   }
 

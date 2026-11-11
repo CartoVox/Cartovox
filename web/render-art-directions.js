@@ -16,7 +16,7 @@
   const clamp = Helpers.clamp;
 
   function validateCatalog(value) {
-    if (!Array.isArray(value) || value.length !== ids.length) throw Error('Art directions are unavailable.');
+    if (!Array.isArray(value) || value.length !== ids.length) throw Error(t('Art directions are unavailable.'));
     const seen = new Set();
     return value.map(raw => {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)
@@ -28,7 +28,7 @@
           || !raw.world?.appearance || !raw.local?.appearance || !raw.object_style
           || !Number.isFinite(Number(raw.object_style.width_scale))
           || Number(raw.object_style.width_scale) <= 0) {
-        throw Error('Invalid art direction catalog.');
+        throw Error(t('Invalid art direction catalog.'));
       }
       seen.add(raw.id);
       return clone(raw);
@@ -37,10 +37,10 @@
 
   function compose(settings, direction, context = 'world', restyleObjects = true, options = {}) {
     if (!settings || !direction || !ids.includes(direction.id) || !['world', 'local'].includes(context)) {
-      throw Error('Choose a supported art direction.');
+      throw Error(t('Choose a supported art direction.'));
     }
     const patch = direction[context];
-    if (!patch?.appearance) throw Error('This art direction does not support the current map.');
+    if (!patch?.appearance) throw Error(t('This art direction does not support the current map.'));
     const result = clone(settings);
     const appearance = result.appearance ||= {};
     const values = patch.appearance;

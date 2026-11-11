@@ -11,6 +11,9 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasReferenceWarp=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
+    ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   const PROJECTIONS=['plate-carree','mercator','robinson','mollweide','sinusoidal','equal-earth'],METHODS=['fit','warp'];
   const MAX_FIT_POINTS=12,MIN_WARP_POINTS=4,MAX_WARP_POINTS=40,MERCATOR_LIMIT=85,PLANE=500/Math.PI,STEPS=64;
   const NAMES={'plate-carree':'Plate Carrée',mercator:'Mercator',robinson:'Robinson',mollweide:'Mollweide',sinusoidal:'Sinusoidal','equal-earth':'Equal Earth'};
@@ -37,7 +40,7 @@
     if(projection==='mollweide'){const theta=mollweideTheta(phi);return [2*Math.sqrt(2)/Math.PI*Math.cos(theta),Math.sqrt(2)*Math.sin(theta)];}
     if(projection==='robinson'){const[x,y]=robinson(Math.abs(phi/rad));return [.8487*x,1.3523*(phi>=0?y:-y)];}
     if(projection==='equal-earth'){const theta=Math.asin(EE_M*Math.sin(phi));return [2*Math.sqrt(3)*Math.cos(theta)/(3*eeD(theta)),eeY(theta)];}
-    throw Error('Unknown reference projection.');
+    throw Error(t('Unknown reference projection.'));
   }
   function forward(projection,lam,phi){const g=row(projection,phi);return g?[PLANE*lam*g[0],-PLANE*g[1]]:null;}
   function inverse(projection,x,y){
@@ -48,21 +51,21 @@
     else if(projection==='mollweide'){const s=y/Math.sqrt(2);if(Math.abs(s)>1)return null;const theta=Math.asin(s);phi=Math.asin(Math.max(-1,Math.min(1,(2*theta+Math.sin(2*theta))/Math.PI)));const c=Math.cos(theta);lam=c>1e-12?Math.PI*x/(2*Math.sqrt(2)*c):0;}
     else if(projection==='robinson'){const target=Math.abs(y)/1.3523;if(target>1)return null;const degrees=bisect(d=>robinson(d)[1],target,0,90);phi=degrees*rad*(y>=0?1:-1);lam=x/(.8487*robinson(degrees)[0]);}
     else if(projection==='equal-earth'){const top=Math.asin(EE_M);if(Math.abs(y)>eeY(top))return null;const theta=bisect(eeY,y,-top,top);phi=Math.asin(Math.max(-1,Math.min(1,Math.sin(theta)/EE_M)));lam=3*x*eeD(theta)/(2*Math.sqrt(3)*Math.cos(theta));}
-    else throw Error('Unknown reference projection.');
+    else throw Error(t('Unknown reference projection.'));
     return Math.abs(lam)>Math.PI+1e-9?null:[lam,phi];
   }
-  const number=(value,lo,hi,name)=>{if(typeof value!=='number'||!Number.isFinite(value)||value<lo||value>hi)throw Error('Invalid geographic '+name+'.');};
+  const number=(value,lo,hi,name)=>{if(typeof value!=='number'||!Number.isFinite(value)||value<lo||value>hi)throw Error(t('Invalid geographic {field}.',{field:name}));};
   function check(calibration){
-    if(!calibration||typeof calibration!=='object'||Array.isArray(calibration)||Object.keys(calibration).sort().join(',')!=='central_lon,method,points,projection,version'||calibration.version!==2)throw Error('Unsupported geographic reference calibration.');
-    if(!METHODS.includes(calibration.method))throw Error('Unknown reference calibration method.');
-    if(!PROJECTIONS.includes(calibration.projection))throw Error('Unknown reference projection.');
-    number(calibration.central_lon,-180,180,'central meridian');
+    if(!calibration||typeof calibration!=='object'||Array.isArray(calibration)||Object.keys(calibration).sort().join(',')!=='central_lon,method,points,projection,version'||calibration.version!==2)throw Error(t('Unsupported geographic reference calibration.'));
+    if(!METHODS.includes(calibration.method))throw Error(t('Unknown reference calibration method.'));
+    if(!PROJECTIONS.includes(calibration.projection))throw Error(t('Unknown reference projection.'));
+    number(calibration.central_lon,-180,180,t('central meridian'));
     const points=calibration.points,warp=calibration.method==='warp',lo=warp?MIN_WARP_POINTS:2,hi=warp?MAX_WARP_POINTS:MAX_FIT_POINTS;
-    if(!Array.isArray(points)||points.length<lo||points.length>hi)throw Error(`Choose ${lo} to ${hi} geographic control points${warp?' to warp a reference':''}.`);
+    if(!Array.isArray(points)||points.length<lo||points.length>hi)throw Error(warp?t('Choose {min} to {max} geographic control points to warp a reference.',{min:lo,max:hi}):t('Choose {min} to {max} geographic control points.',{min:lo,max:hi}));
     for(const p of points){
-      if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).sort().join(',')!=='lat,lon,u,v')throw Error('Invalid geographic control point.');
+      if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).sort().join(',')!=='lat,lon,u,v')throw Error(t('Invalid geographic control point.'));
       for(const[k,a,b]of [['u',0,1],['v',0,1],['lat',-90,90],['lon',-180,180]])number(p[k],a,b,k);
-      if(calibration.projection==='mercator'&&Math.abs(p.lat)>MERCATOR_LIMIT)throw Error(`Mercator maps stop at ${MERCATOR_LIMIT}° north and south; choose control points inside them.`);
+      if(calibration.projection==='mercator'&&Math.abs(p.lat)>MERCATOR_LIMIT)throw Error(t('Mercator maps stop at {limit}° north and south; choose control points inside them.',{limit:MERCATOR_LIMIT}));
     }
     return points;
   }
@@ -71,16 +74,16 @@
     const n=list.length;
     if(n===2){
       const[[a,b],[c,d]]=list,dx=c[0]-a[0],dy=c[1]-a[1],ex=d[0]-b[0],ey=d[1]-b[1],before=Math.hypot(dx,dy),after=Math.hypot(ex,ey);
-      if(before<2||after<2)throw Error('Choose distinct control points at least 2 sheet units apart.');
+      if(before<2||after<2)throw Error(t('Choose distinct control points at least 2 sheet units apart.'));
       return {scale:after/before,angle:Math.atan2(ey,ex)-Math.atan2(dy,dx),anchor:a,plane:b};
     }
     let sx=0,sy=0,tx=0,ty=0;for(const[a]of list){sx+=a[0];}for(const[a]of list){sy+=a[1];}for(const[,b]of list){tx+=b[0];}for(const[,b]of list){ty+=b[1];}
     sx/=n;sy/=n;tx/=n;ty/=n;
     let dot=0,cross=0,norm=0,spread=0;
     for(const[[x0,y0],[X0,Y0]]of list){const x=x0-sx,y=y0-sy,X=X0-tx,Y=Y0-ty;dot+=x*X+y*Y;cross+=x*Y-y*X;norm+=x*x+y*y;spread+=X*X+Y*Y;}
-    if(norm<n||spread<n)throw Error('Choose control points spread at least 2 sheet units apart.');
+    if(norm<n||spread<n)throw Error(t('Choose control points spread at least 2 sheet units apart.'));
     /* As world/reference_warp.py: a mirrored layout leaves no scale and turn to fit. */
-    if(!(Math.hypot(dot,cross)>1e-6*Math.sqrt(norm*spread)))throw Error('These control points do not fit one scale and turn; the map may be mirrored. Check each point, or warp the reference instead.');
+    if(!(Math.hypot(dot,cross)>1e-6*Math.sqrt(norm*spread)))throw Error(t('These control points do not fit one scale and turn; the map may be mirrored. Check each point, or warp the reference instead.'));
     return {scale:Math.hypot(dot,cross)/norm,angle:Math.atan2(cross,dot),anchor:[sx,sy],plane:[tx,ty]};
   }
   const kernel=r2=>r2>0?r2*Math.log(r2):0;
@@ -88,7 +91,7 @@
     const size=rows.length;
     for(let k=0;k<size;k++){
       let pivot=k;for(let i=k+1;i<size;i++)if(Math.abs(rows[i][k])>Math.abs(rows[pivot][k]))pivot=i;
-      if(Math.abs(rows[pivot][k])<1e-12)throw Error('Warp control points must not all lie along one line.');
+      if(Math.abs(rows[pivot][k])<1e-12)throw Error(t('Warp control points must not all lie along one line.'));
       [rows[k],rows[pivot]]=[rows[pivot],rows[k]];
       for(let i=k+1;i<size;i++){const f=rows[i][k]/rows[k][k];if(f)for(let j=k;j<size+2;j++)rows[i][j]-=f*rows[k][j];}
     }
@@ -101,7 +104,7 @@
     const n=source.length;let cx=0,cy=0,d=0;
     for(const[x]of source)cx+=x;for(const[,y]of source)cy+=y;cx/=n;cy/=n;
     for(const[x,y]of source)d+=(x-cx)**2+(y-cy)**2;d=Math.sqrt(d/n);
-    if(!(d>0))throw Error('Warp control points must not all lie along one line.');
+    if(!(d>0))throw Error(t('Warp control points must not all lie along one line.'));
     const q=source.map(([x,y])=>[(x-cx)/d,(y-cy)/d]),rows=[];
     for(let i=0;i<n;i++)rows.push([...q.map(p=>kernel((q[i][0]-p[0])**2+(q[i][1]-p[1])**2)),1,q[i][0],q[i][1],target[i][0],target[i][1]]);
     for(let k=0;k<3;k++)rows.push([...q.map(p=>k===0?1:p[k-1]),0,0,0,0,0]);
@@ -114,14 +117,14 @@
     for(let i=0;i<s.q.length;i++){const k=kernel((qx-s.q[i][0])**2+(qy-s.q[i][1])**2);fx+=s.w[i][0]*k;fy+=s.w[i][1]*k;}
     return [fx,fy];
   }
-  function apart(points,what){for(let i=0;i<points.length;i++)for(let j=i+1;j<points.length;j++)if(Math.hypot(points[i][0]-points[j][0],points[i][1]-points[j][1])<2)throw Error(`Choose ${what} at least 2 sheet units apart.`);}
+  function apart(points,refusal){for(let i=0;i<points.length;i++)for(let j=i+1;j<points.length;j++)if(Math.hypot(points[i][0]-points[j][0],points[i][1]-points[j][1])<2)throw Error(refusal);}
   /* What a calibration does, worked out once: the fitted similarity, or a
      warp's forward and inverse splines (fitted separately, as GDAL does). */
   function model(spec,calibration){
     check(calibration);
     const list=pairs(spec,calibration),out={method:calibration.method,projection:calibration.projection,central:calibration.central_lon,ratio:spec.height/spec.width};
     if(calibration.method==='fit'){const {scale,angle,anchor,plane}=similarity(list);Object.assign(out,{scale,cos:Math.cos(angle),sin:Math.sin(angle),anchor,plane});}
-    else{apart(list.map(p=>p[0]),'control points on the image');apart(list.map(p=>p[1]),'world destinations');out.forward=spline(list.map(p=>p[0]),list.map(p=>p[1]));out.inverse=spline(list.map(p=>p[1]),list.map(p=>p[0]));}
+    else{apart(list.map(p=>p[0]),t('Choose control points on the image at least 2 sheet units apart.'));apart(list.map(p=>p[1]),t('Choose world destinations at least 2 sheet units apart.'));out.forward=spline(list.map(p=>p[0]),list.map(p=>p[1]));out.inverse=spline(list.map(p=>p[1]),list.map(p=>p[0]));}
     return out;
   }
   function toPlane(m,x,y){
