@@ -24,6 +24,17 @@ def test_recorded_religion_origins_and_language_families_are_distinct_trees():
     assert languages[1]['realm_id']=='realm_1'
 
 
+def test_an_unanswered_faith_question_is_marked_as_one_in_the_tree():
+    source=lore()
+    source['religions'].append({'id':'religion_3','name':'Faith question for The Reach',
+                                'canon_status':'generated_suggestion'})
+    faiths={row['id']:row for row in lineages.build(source)['trees']['religions']}
+    assert faiths['religion_3']['question'] and not faiths['faith_1']['question']
+    # Once the author writes its doctrine it is a faith like any other.
+    source['religions'][-1]['primary_doctrine']='The river remembers.'
+    assert not lineages.build(source)['trees']['religions'][-1]['question']
+
+
 def test_authored_branch_with_two_origins_survives_repeated_apply_and_undo():
     ov={'lineages':{'religions':{'added':[{'id':'author_union','name':'United Faith','kind':'Organized',
                                         'parent_ids':['faith_1','faith_2'], 'description':'A reconciliation.'}]}}}

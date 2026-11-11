@@ -107,6 +107,8 @@ KIND_LABELS = {kind: label for kind, label, _group in KINDS}
 #: A "powers" entry the author placed as an ordinary place (a story pin they
 #: did not call a place of magic): an observatory, not a place of power.
 LANDMARK_LABEL = "Landmark"
+#: A generated faith the author has not yet answered.
+FAITH_QUESTION_LABEL = "Faith question"
 # Search order when scores tie: the things a writer names most often first.
 KIND_RANK = {
     "characters": 0, "cities": 0, "world": 1, "extremes": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
@@ -1053,10 +1055,15 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
     for faith in _faiths(world):
         centre = faith.get("centre") or next(
             (site for site in _faith_sites(world, faith) if site.get("lat") is not None), None) or {}
-        entries.append(_entry(
+        entry = _entry(
             "religions", str(faith["id"]), str(faith["name"]), _faith_subtitle(faith),
             centre.get("lat"), centre.get("lon"), world.page_for("root", "Religions"),
-            aliases=[str(faith.get("deity") or "")]))
+            aliases=[str(faith.get("deity") or "")])
+        # An unanswered question reads as one in the index and on hover, as
+        # its own page heads it.
+        if not _faith_written(faith):
+            entry["kind_label"] = FAITH_QUESTION_LABEL
+        entries.append(entry)
 
     for key, tongue in (names.get("tongues") or {}).items():
         if not isinstance(tongue, Mapping):

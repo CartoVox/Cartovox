@@ -181,9 +181,10 @@
         return `<path class="lineage-link" d="M${a.x+100},${a.y+54} C${a.x+100},${a.y+79} ${b.x+100},${b.y-25} ${b.x+100},${b.y}"/>`;
       })).join('');
       const branches=list.map(row=>{
-        const {x,y}=positions.get(row.id), type=row.kind+(row.suggested?` · ${t('suggestion')}`:'');
+        /* An unanswered faith question says so, as its Compendium page does. */
+        const {x,y}=positions.get(row.id), type=row.question?t('Faith question · unwritten'):row.kind+(row.suggested?` · ${t('suggestion')}`:'');
         return `<g class="lineage-node${row.id===selected?' is-selected':''}" transform="translate(${x} ${y})" data-tree-node="${esc(row.id)}" role="button" tabindex="0" aria-label="${esc(t('Edit {name}',{name:row.name}))}" aria-pressed="${row.id===selected}">
-          <title>${esc(row.name)} · ${esc(row.kind)}${row.suggested?` · ${esc(t('suggestion'))}`:''}</title><rect width="200" height="54" rx="7"/>
+          <title>${esc(row.name)} · ${esc(type)}</title><rect width="200" height="54" rx="7"/>
           <text class="lineage-node-name" data-tree-label="${esc(row.name)}" x="10" y="22">${esc(row.name)}</text><text class="lineage-node-type" data-tree-label="${esc(type)}" x="10" y="41">${esc(type)}</text></g>`;
       }).join('');
       node('le-tree-diagram').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" data-width="${width}" data-height="${height}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="group" aria-label="${esc(kind==='religions'?t('Religion hierarchy'):t('Language hierarchy'))}">${links}${branches}</svg>`;

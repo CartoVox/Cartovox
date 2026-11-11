@@ -323,7 +323,11 @@ def test_index_lists_one_entry_per_named_thing_with_kinds_and_pages(world: Path)
     assert by_id["biomes:12"]["name"] == "Temperate broadleaf forest"
     assert "hyport" in by_id["cities:C1"]["search"]
     assert index["statuses"] == STATUS_LABELS
-    assert all(row["kind_label"] == KIND_LABELS[row["kind"]] for row in index["entries"])
+    # Each entry is labelled by its kind, except a faith question the author
+    # has not answered: the index and hover card name it as its page does.
+    assert all(row["kind_label"] == KIND_LABELS[row["kind"]] for row in index["entries"]
+               if row["id"] != "religions:religion_1")
+    assert by_id["religions:religion_1"]["kind_label"] == "Faith question"
 
 
 def test_a_generated_faith_question_has_its_own_page(world: Path):

@@ -70,6 +70,11 @@ def base(lore, names):
                   'kind': r.get('kind') or 'Faith', 'parent_ids': list(r.get('parent_ids') or []),
                   'description': r.get('description') or '',
                   'suggested': r.get('canon_status') not in ('author_canon', 'canon'),
+                  # A generated faith question the author has not answered:
+                  # the tree calls it one, as the Compendium does.
+                  'question': (r.get('canon_status') not in ('author_canon', 'canon')
+                               and not r.get('primary_doctrine')
+                               and str(r['name']).startswith('Faith question for ')),
                   'followers': list(r.get('followers') or [])}
                  for r in lore.get('religions') or [] if r.get('name') and r.get('source') != 'lineage-author']
     languages, families = [], {}
