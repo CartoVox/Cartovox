@@ -145,6 +145,32 @@ def _storms(world_dir: str):
     return _STORM_CACHE[key]
 
 
+def book_storms(world_dir: str, book: Any, year: Any = None):
+    """The storms a scene of a book tied to a campaign meets: the seeded
+    storms of that campaign's year (world/living_world.py), the scene's own
+    year read as the world calendar numbers it (year 1 is the campaign's
+    first), else the year the campaign's clock stands in. None for a book
+    tied to no campaign, whose scenes keep the Weather Year panel's year."""
+    from ..campaign import find_campaign
+    from .storage import _book_dir, _load_manifest
+    if not book:
+        return None
+    try:
+        style = _load_manifest(_book_dir(world_dir, book))["style"]
+    except (ManuscriptError, OSError):
+        return None
+    campaign = find_campaign(world_dir, style.get("campaign"))
+    if campaign is None:
+        return None
+    from ..living_world import facts, storm_field
+    if year is None:
+        clock = campaign["clock"]
+        year_index = int(math.floor((float(clock["start_day_of_year"]) + int(clock["day"])) / facts(world_dir).year_days))
+    else:
+        year_index = int(year) - 1
+    return storm_field(world_dir, year_index)
+
+
 def _describe_day(temperature: float, rain: float, u: float, v: float) -> dict:
     from ..weather_route import _compass
     speed = math.hypot(u, v)
@@ -407,7 +433,8 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
                     out["daylight"]["hour_word"] = when
         # Weather from the seasonal frames.
         if lat is not None:
-            weather = _weather(world_dir, lat, lon, day_number - 1, world.radius_km, world, year_days)
+            weather = _weather(world_dir, lat, lon, day_number - 1, world.radius_km, world, year_days,
+                               storms=book_storms(world_dir, book, year))
             out["weather"] = weather
             if weather:
                 prose.append(f"{weather['sky'].capitalize()} and {weather['water']}, {weather['temperature_c']} °C, {weather['wind']} from the {weather['wind_from']}.")

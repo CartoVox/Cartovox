@@ -294,3 +294,23 @@ def test_a_chapter_journey_and_its_days_become_figures(tmp_path):
         chapter_figure(world, "weather", "Book", "Two")
     with pytest.raises(ManuscriptError, match="journey, calendar or weather"):
         chapter_figure(world, "tides", "Book", "One")
+
+
+def test_a_book_tied_to_a_campaign_meets_the_storms_of_its_years(tmp_path, monkeypatch):
+    from world import campaign as campaigns, living_world
+    from world.manuscript import list_manuscript, set_book_style
+    from world.manuscript.scene_context import book_storms
+    world = str(build_world(tmp_path))
+    data = campaigns.update_campaigns(world, {"action": "create", "name": "The Long Year"})
+    campaign_id = data["active_id"]
+    create_book(world, "Book")
+    asked = []
+    monkeypatch.setattr(living_world, "storm_field", lambda _dir, year: asked.append(year) or f"year {year}")
+    # A book tied to no campaign keeps the Weather Year panel's year.
+    assert book_storms(world, "Book", 3) is None and asked == []
+    assert [row["id"] for row in list_manuscript(world)["campaigns"]] == [campaign_id]
+    set_book_style(world, "Book", {"campaign": campaign_id})
+    # A scene in year 3 meets the campaign's third year; one without a year, the clock's.
+    assert book_storms(world, "Book", 3) == "year 2" and book_storms(world, "Book") == "year 0"
+    with pytest.raises(ManuscriptError):
+        set_book_style(world, "Book", {"campaign": "../elsewhere"})

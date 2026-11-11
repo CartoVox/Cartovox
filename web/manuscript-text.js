@@ -80,6 +80,7 @@
     footer: 'page', page_size: 'letter', page_gutter: 'none', keep_lines: '2', chapter_numbers: true, opening: 'plain', scene_break: 'stars',
     copyright: '', dedication: '', acknowledgements: '', about_author: '', contents_page: false,
     copyright_notice: false, publication_date: '', language: 'auto', dramatis_personae: false, glossary: false,
+    campaign: '',
     ...Design.defaults,
   });
   /* Front and back matter pages, in print order (world/manuscript/base.py

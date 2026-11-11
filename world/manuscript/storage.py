@@ -444,6 +444,11 @@ def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[s
         if size < MIN_FONT_SIZE or size > MAX_FONT_SIZE:
             raise ManuscriptError(f"Font size must be between {MIN_FONT_SIZE} and {MAX_FONT_SIZE}")
         style["font_size"] = size
+    if "campaign" in incoming:
+        chosen = str(incoming.get("campaign") or "").strip()
+        if chosen and not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", chosen):
+            raise ManuscriptError("Choose one of the world’s campaigns")
+        style["campaign"] = chosen
     for key in ("chapter_numbers", "cover_enabled", "contents_page", "copyright_notice", "dramatis_personae", "glossary"):
         if key in incoming:
             style[key] = bool(incoming.get(key))

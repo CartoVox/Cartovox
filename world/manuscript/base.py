@@ -105,6 +105,9 @@ STYLE_DEFAULTS: dict[str, Any] = {
     # A Glossary page after it: the world pages the chapters link (glossary.py).
     "glossary": False,
     "language": "auto",
+    # The campaign whose years the scenes' weather follows (scene_context.py
+    # ``book_storms``); "" for the Weather Year panel's year.
+    "campaign": "",
 }
 #: The matter fields, in the order their pages print, with each page's
 #: heading ("" for the front pages that carry none) and where it goes.

@@ -65,6 +65,7 @@ from ..windows_safe import (atomic_write_bytes, move_path, remove_tree, rename_p
 
 def list_manuscript(world_dir: str) -> dict[str, Any]:
     """Every book in the world, newest edit first, with chapter summaries."""
+    from ..campaign import campaign_names
     root = _novels_root(world_dir)
     books = []
     unavailable_books = []
@@ -88,6 +89,8 @@ def list_manuscript(world_dir: str) -> dict[str, Any]:
         "statuses": list(STATUSES),
         # The world's own year and day, for the scene Day and Hour fields.
         "calendar": world_calendar(world_dir),
+        # The campaigns a book's scenes may follow the weather of (Style).
+        "campaigns": campaign_names(world_dir),
         "limits": {
             "max_title_chars": MAX_TITLE_CHARS,
             "max_chapter_bytes": MAX_CHAPTER_BYTES,

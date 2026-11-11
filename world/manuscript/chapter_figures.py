@@ -199,7 +199,7 @@ def calendar_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
 def weather_rows(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
     """Each scene's weather at its place on its day, as the scene card reads it."""
     from ..calendar import date_for_day
-    from .scene_context import _weather
+    from .scene_context import _weather, book_storms
     row, scenes = _chapter_scenes(world_dir, book, chapter)
     by_id = {entry["id"]: entry for entry in gz.build_gazetteer_index(world_dir)["entries"]}
     world = gz._World(world_dir)
@@ -215,7 +215,8 @@ def weather_rows(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
             continue
         day = int(scene["day"])
         lat, lon = float(entry["lat"]), float(entry["lon"])
-        weather = _weather(world_dir, lat, lon, day - 1, world.radius_km, world, year_days)
+        weather = _weather(world_dir, lat, lon, day - 1, world.radius_km, world, year_days,
+                           storms=book_storms(world_dir, book, scene.get("year")))
         if not weather:
             skipped += 1
             continue

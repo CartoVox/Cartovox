@@ -1662,6 +1662,7 @@
     "id:manuscript-side-search": "input",
     "id:manuscript-source-return": "button",
     "id:manuscript-sprint-toggle": "button",
+    "id:manuscript-style-campaign": "select",
     "id:manuscript-suggest-accept": "button",
     "id:manuscript-suggest-accept-all": "button",
     "id:manuscript-suggest-name": "input",

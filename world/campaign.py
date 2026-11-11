@@ -718,6 +718,24 @@ def _load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, A
     return _with_clock_labels(world_dir, result)
 
 
+def campaign_names(world_dir: str) -> list:
+    """The world's campaigns by id and name, read straight from the file,
+    for a control that ties something to one (a book's scenes)."""
+    raw = read_json(os.path.join(world_dir, CAMPAIGN_FILE), {}) or {}
+    return [{"id": str(row["id"]), "name": _text(row.get("name"), 80) or str(row["id"])}
+            for row in raw.get("campaigns") or [] if isinstance(row, Mapping) and row.get("id")]
+
+
+def find_campaign(world_dir: str, campaign_id: Any) -> Dict[str, Any] | None:
+    """One saved campaign, normalised, or None when the world has no such campaign."""
+    if not campaign_id:
+        return None
+    raw = read_json(os.path.join(world_dir, CAMPAIGN_FILE), {}) or {}
+    row = next((row for row in raw.get("campaigns") or []
+                if isinstance(row, Mapping) and str(row.get("id")) == str(campaign_id)), None)
+    return _normalise_campaign(row) if row is not None else None
+
+
 def save_campaigns(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
     from .document_lock import document_lock
     with document_lock(world_dir):

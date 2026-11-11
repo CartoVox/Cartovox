@@ -458,10 +458,32 @@
       }
     }
 
+    /* The world's campaigns, any of which a book's scenes may take their
+       weather from; a campaign since deleted stays listed while chosen. */
+    function fillCampaigns() {
+      const select = el('manuscript-style-campaign');
+      if (!select || typeof select.querySelectorAll !== 'function') return;
+      const chosen = String(currentStyle().campaign || '');
+      const rows = [...(view.manuscript?.campaigns || [])];
+      if (chosen && !rows.some(row => row.id === chosen)) rows.push({id: chosen, name: chosen});
+      const key = JSON.stringify(rows);
+      if (select.dataset.filled === key) return;
+      select.dataset.filled = key;
+      select.querySelectorAll('option[data-campaign]').forEach(option => option.remove());
+      for (const row of rows) {
+        const option = document.createElement('option');
+        option.value = row.id;
+        option.dataset.campaign = '';
+        option.textContent = row.name;
+        select.append(option);
+      }
+    }
+
     function renderStyleForm() {
       const section = el(ids.sideStyle);
       if (!section || typeof section.querySelectorAll !== 'function') return;
       void fillBookMapContinents();
+      fillCampaigns();
       const style = currentStyle();
       const book = currentBook();
       section.querySelectorAll('[data-style-key]').forEach(control => {
