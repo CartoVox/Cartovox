@@ -1779,6 +1779,23 @@ This note grows as the work lands.
   a time or all at once. Suggestions are saved with the chapter, are never
   included in an export until you accept them, and Read shows the book as it
   would be with them accepted, with Show suggestions to see them marked.
+- Suggest mode now tracks more than typing and deleting: pressing Enter
+  proposes a new paragraph, Backspace or Delete across a paragraph break
+  proposes joining the two, wrapping paragraphs in a list proposes the list,
+  and words typed with an input method (Japanese, Chinese, Korean and
+  others) become a suggestion once you have chosen them. Accept and Reject
+  carry each one out or put it back.
+- Each suggestion remembers who made it and when. Type your name in the new
+  "Suggesting as" field on the Suggest bar (the book's author is used when
+  it is empty), and hover any suggestion to see what it is, who suggested it
+  and when.
+- Word counts, Insights and Checks no longer count text that is only
+  suggested. Text proposed for removal is left out, and proposed new words
+  are shown apart as "N suggested" in the status bar, on the Insights words
+  figure and in each chapter of Checks.
+- The chapter list shows how many suggestions each chapter holds, and a
+  Suggestions filter above it keeps only the chapters with suggestions to
+  review.
 
 ## Campaigns and the tabletop
 
@@ -2116,6 +2133,9 @@ This note grows as the work lands.
   linked. On the tabletop, a token moved onto a linked stair goes to the
   other floor and stands on its partner, keeping its hit points, conditions
   and initiative, and you are told which floor it went to.
+- A one-scene Foundry module's import menu and dialog now say "Import
+  CartoVox scene" and "Import scene" instead of the world module's wording,
+  and its read-me names the same menu.
 
 ## The living world
 
