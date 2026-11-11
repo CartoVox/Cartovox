@@ -39,7 +39,7 @@ from typing import Dict, List, Sequence, Tuple
 import numpy as np
 
 #: Bumped whenever a drawing or a set's paint changes; it keys clients' copies.
-VERSION = 1
+VERSION = 2
 
 #: Fixed seed: the library is one drawing for every world.
 LIBRARY_SEED = 20261029
@@ -63,6 +63,20 @@ KINDS = (
 #: Subjects drawn turned to the ground's grain (a ridge's crest, a cliff's
 #: edge, a dune's crest); the rest stand upright.
 TURNED = frozenset(("ridge", "cliff", "dunes"))
+#: The most cells of the level shown a subject is drawn across (the
+#: placement keeps CAP cells clear round a coarser symbol). Relief keeps the
+#: full CAP; ground cover is drawn smaller, so a coarse tree never stands
+#: over the mountains beside it: a sheet ranks its subjects by size, high
+#: ground first, as a cartographer draws a range bigger than a wood.
+DRAWN_CAP = {
+    "conifer": 1.45, "broadleaf": 1.45, "jungle": 1.5, "taiga": 1.45,
+    "marsh": 1.4, "reeds": 1.3, "scrub": 1.3, "grass": 1.2, "farmland": 1.5,
+}
+
+
+def drawn_cap(symbol_id: str, cap: float) -> float:
+    """Cells of the level shown a symbol is drawn across at most."""
+    return min(float(cap), DRAWN_CAP.get(str(symbol_id).split(".")[0], float(cap)))
 
 Point = Tuple[float, float]
 
@@ -894,7 +908,7 @@ def library(set_name: str = DEFAULT_SET) -> Dict:
         raise ValueError("unknown map symbol set")
     return {
         "version": VERSION, "set": set_name, "lods": LODS, "lod_from_px": list(LOD_FROM_PX),
-        "kinds": list(KINDS), "turned": sorted(TURNED),
+        "kinds": list(KINDS), "turned": sorted(TURNED), "drawn_cap": dict(DRAWN_CAP),
         "paint": SETS[set_name](),
         "symbols": _drawings(LINE_ART if set_name == LINE_ART else "colour"),
     }

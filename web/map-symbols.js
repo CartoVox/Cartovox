@@ -54,11 +54,15 @@
 
   /* The size a symbol is drawn at, in CSS pixels on screen: its own size on
      the ground, but no larger than `cap` cells of the level shown, which
-     is how far it keeps finer symbols away (symbol_placement.CAP). */
-  function drawnPx(symbol, plateScreenWidth, level, capability) {
+     is how far it keeps finer symbols away (symbol_placement.CAP), and no
+     larger than its kind's own cap (map_symbols.DRAWN_CAP: ground cover is
+     drawn smaller than relief). */
+  function drawnPx(symbol, plateScreenWidth, level, capability, library = null) {
     const across = (capability.base_tiles?.[0] || 2) * (capability.lattice || 16) * 2 ** level;
     const cell = plateScreenWidth / across;
-    return Math.min(Number(symbol.s) * plateScreenWidth, (capability.cap || 2) * cell);
+    const cap = capability.cap || 2;
+    const own = Number(library?.drawn_cap?.[String(symbol.id || '').split('.')[0]]);
+    return Math.min(Number(symbol.s) * plateScreenWidth, (own > 0 ? Math.min(cap, own) : cap) * cell);
   }
 
   function lodFor(px, library) {
@@ -335,7 +339,7 @@
       for (const symbol of symbols) {
         const fraction = geometry.latLonToFraction?.(Number(symbol.lat), Number(symbol.lon));
         if (!fraction || !Number.isFinite(fraction.x) || !Number.isFinite(fraction.y)) continue;
-        const px = drawnPx(symbol, screenWidth, level, capability);
+        const px = drawnPx(symbol, screenWidth, level, capability, library);
         if (!(px > 1)) continue;
         placed.push({ symbol, x: fraction.x * plate.width, y: fraction.y * plate.height, px });
       }

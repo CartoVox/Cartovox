@@ -123,6 +123,35 @@ def test_no_land_symbol_stands_on_water_or_across_a_coast(fields):
     assert seen["land"] > 200 and seen["reef"] > 0
 
 
+def test_a_river_keeps_its_corridor_clear_of_symbols():
+    """A river running through a forest and over a range: no tree or
+    mountain stands on its channel; a first-order creek may be crossed."""
+    arrays = _arrays()
+    h, w = arrays["elevation"].shape
+    river = np.zeros((h, w), bool)
+    river[30:100, 60] = True                 # down through the range and the forest
+    creek = np.zeros((h, w), bool)
+    creek[40:90, 100] = True
+    arrays["is_river"] = river | creek
+    arrays["stream_order"] = np.where(river, 3, np.where(creek, 1, 0))
+    fields = sp.SymbolFields(MemoryFieldSource(arrays, GlobalFrame(w, h, 6371.0)), seed=11)
+    near_river = near_creek = 0
+    for level, columns in ((2, 8), (4, 32)):
+        for x in range(columns):
+            for y in range(columns // 2):
+                for symbol in sp.place_tile(fields, level, x, y):
+                    if symbol["id"].split(".")[0] in ("marsh", "reeds", "reef"):
+                        continue
+                    cx, cy = symbol["x"] * w, symbol["y"] * h
+                    inner = max(symbol["s"] * 0.5 * w * sp.RIVER_CLEAR, 0.5)
+                    if 30 <= cy < 100 and abs(cx - 60.5) <= inner:
+                        near_river += 1
+                    if 40 <= cy < 90 and abs(cx - 100.5) <= inner:
+                        near_creek += 1
+    assert near_river == 0
+    assert near_creek > 0
+
+
 def test_symbols_follow_the_ground(fields):
     kinds = set()
     for x in range(16):

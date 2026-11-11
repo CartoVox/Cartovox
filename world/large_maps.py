@@ -1137,7 +1137,8 @@ def _symbols(subject: Subject, layout: Layout, scene: Scene, stop) -> List[Use]:
         xy = layout.px(_plane(layout.frame, [p["lat"] for p in placed], [p["lon"] for p in placed]))
     out = []
     for record, (x, y) in zip(placed, xy):
-        size = min(float(record["s"]) * plate, sp.CAP * cell)
+        size = min(float(record["s"]) * plate,
+                   map_symbols.drawn_cap(record["id"], sp.CAP) * cell)
         if not (size > 1.0) or not (np.isfinite(x) and np.isfinite(y)):
             continue
         if x < -size or y < -size or x > layout.width + size or y > layout.height + size:

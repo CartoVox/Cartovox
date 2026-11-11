@@ -275,7 +275,8 @@ def _symbols(world_dir: str, view: Mapping[str, float], ppd: float, ink: str):
             continue
         # As the browser and the large maps size them: a coarser symbol is
         # larger, up to CAP of this level's cells.
-        size_in = min(float(record["s"]) * 360.0 * k * ppd / 72.0, sp.CAP * cell)
+        size_in = min(float(record["s"]) * 360.0 * k * ppd / 72.0,
+                      map_symbols.drawn_cap(record["id"], sp.CAP) * cell)
         size = size_in * 72.0 / ppd
         if size_in < SYMBOL_MIN_IN:
             continue

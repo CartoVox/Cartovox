@@ -48,7 +48,7 @@ from . import map_symbols
 from .windows_safe import replace_file
 
 #: Bumped whenever placement changes, so cached tiles are placed again.
-VERSION = 1
+VERSION = 2
 #: Candidate cells across one tile at its own level.
 LATTICE = 16
 #: The finest level: about 2.4 km a candidate cell on an Earth-sized world,
@@ -65,7 +65,8 @@ OVERLAP = 0.8
 MARGIN = 3
 #: Every saved file placement reads.
 DEPENDENCIES = ("world_data.npz", "world_config.json")
-FIELDS = ("elevation", "land", "lake", "salt_pan", "biome_id", "canopy", "ice_thickness_m",
+FIELDS = ("elevation", "land", "lake", "salt_pan", "is_river", "stream_order",
+          "biome_id", "canopy", "ice_thickness_m",
           "farming_potential", "boundary_type", "igneous", "fantasy_id", "dune_type")
 CACHE_BYTES = 24 * 1024 * 1024
 _LOCK = threading.RLock()
@@ -83,6 +84,10 @@ _SIZE = {
 #: cliff, in metres of height per km.
 STEEP_M_PER_KM = 45.0
 CLIFF_M_PER_KM = 60.0
+#: Rivers of this Strahler order and above keep symbols off their channel,
+#: within this share of a symbol's radius of its foot (SymbolFields.off_rivers).
+RIVER_ORDER = 2
+RIVER_CLEAR = 0.6
 
 
 def _biome_set(*names):
@@ -233,6 +238,13 @@ class SymbolFields:
         self.biome = biome
         self.water_count = _summed(water)
         self.land_count = _summed(land)
+        # The rivers a symbol keeps off: every channel from the second order
+        # down (a first-order creek is a hair line a symbol may cross). A
+        # map without orders keeps off every river cell.
+        river = get("is_river", 0).astype(bool) & land
+        if "stream_order" in fields:
+            river &= np.asarray(fields["stream_order"]) >= RIVER_ORDER
+        self.river_count = _summed(river)
         # Height per km across the ground, east and south, on the frame.
         across = np.asarray(self.frame.cell_width_km, dtype=np.float32)
         down = np.asarray(self.frame.cell_height_km, dtype=np.float32)
@@ -317,6 +329,24 @@ class SymbolFields:
         wrapped = rest > 0
         total = total + np.where(wrapped, span(np.zeros_like(rest), np.maximum(rest - 1, 0)), 0)
         return total
+
+    def off_rivers(self, fx, fy, rx, ry) -> np.ndarray:
+        """Whether no river's channel runs through the middle of each
+        footprint: no river cell's centre within RIVER_CLEAR of its radius
+        of its foot, nor within half a cell (the channel is drawn from one
+        cell's centre to the next, so a symbol smaller than a cell between
+        two centres still stands on it). A river drawn through a mountain or
+        a tree reads as a mistake; a hand-drawn map leaves it its corridor."""
+        cx, cy = fx * self.w, fy * self.h
+        rx_cells = np.maximum(rx * self.w * RIVER_CLEAR, 0.5)
+        ry_cells = np.maximum(ry * self.h * RIVER_CLEAR, 0.5)
+        c0 = np.ceil(cx - rx_cells - 0.5).astype(np.int64)
+        c1 = np.floor(cx + rx_cells - 0.5).astype(np.int64)
+        r0 = np.ceil(cy - ry_cells - 0.5).astype(np.int64)
+        r1 = np.floor(cy + ry_cells - 0.5).astype(np.int64)
+        empty = (c1 < c0) | (r1 < r0)
+        c1, r1 = np.maximum(c1, c0), np.maximum(r1, r0)
+        return empty | (self._count(self.river_count, r0, r1, c0, c1, off_frame=False) == 0)
 
     def clear(self, fx, fy, rx, ry, *, of: str) -> np.ndarray:
         """Whether no cell of ``of`` ("water" or "land") lies under each
@@ -458,6 +488,9 @@ def place_tile(f: SymbolFields, level: int, x: int, y: int) -> List[Dict]:
             reef = kind == _KIND["reef"]
             dry = f.clear(fx, fy, rx, ry, of="water")
             wet = f.clear(fx, fy, rx, ry, of="land")
+            # Marsh and reeds belong on the river; nothing else stands on it.
+            wetland = (kind == _KIND["marsh"]) | (kind == _KIND["reeds"])
+            dry &= wetland | f.off_rivers(fx, fy, rx, ry)
             live &= np.where(reef, wet, dry)
         kept.append((fx[live], fy[live], size[live]))
         wrapped = fx % 1.0
