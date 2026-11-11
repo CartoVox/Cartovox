@@ -638,6 +638,58 @@ This note grows as the work lands.
   trails off.
 - The campaign table's greyed-out controls say "Open or create a campaign
   first" instead of a general sentence.
+- The tabletop's turn order is now a combat tracker. "Roll the rest" rolls
+  initiative only for tokens that have none, adding each token's new
+  initiative bonus, so the rolls your players typed in stay; "Roll for
+  everyone" starts a fresh fight. Each row in the order opens its token,
+  takes hit points as you type them (-8 hurts, +5 heals up to the maximum, a
+  number sets them) and has a Defeated tick. Defeated tokens are passed over
+  by Next turn, an enemy brought to zero is marked defeated for you, and
+  Previous turn steps back a turn, and a round when it needs to.
+- Tokens on the table show you a health bar (green, amber when bloodied at
+  half or less, red when down) and a cross once defeated. Players see the
+  cross on a defeated token they can see, never its hit points.
+- The tabletop's Area tool places a circle, a cone, a line or a square,
+  labelled with its size ("Cone, 15 ft long"). Areas stay on the table, show
+  on the player window (never in ground the players have not explored), and
+  are listed under Turns & dice to remove one at a time or all at once.
+- The tabletop's side panel no longer cuts off the d100 button or squeezes
+  the turn buttons onto two lines; its button rows wrap instead.
+- Each campaign session has a Prep section: a strong start, and up to 20
+  secrets and clues the party may uncover, ticked off as they find them.
+  Starting the next session carries the secrets not yet found over to it.
+  Prep is yours alone; players never see it.
+- Scene Studio has a new starting layout, "From the linked place". Link a
+  scene to a place in your world and it lays the battle map out from that
+  place's ground: the colour of the land, a river with a bridge on the road
+  or a ford across it, a town's houses along its road, trees of the biome's
+  kind and as many as its cover, boulders on rocky ground and a ridge on
+  steep ground, reeds and pools in a marsh, dunes, a shore, a cave mouth, a
+  hot spring or an old lava flow, and snow drifts where winters are hard.
+  The middle stays open for the fight, and it tells you what it read.
+- On the Campaign map, a "+3" mark for places whose names did not fit no
+  longer sits on top of a neighbouring place's name.
+- "Download the players' picture" in the tabletop's Vision panel saves a
+  picture of exactly what the players have seen: the map under their fog,
+  the tokens they can see and the areas on the table, with the scene's name
+  and scale along the bottom. Nothing kept for the game master is on it.
+- Quick NPC on the tabletop gives you someone the party might meet at the
+  scene's linked place: a name in the tongue spoken there, with how to say
+  it and what it means, their people, realm and home town, and a role, a
+  manner and a want to play them by. Players see only the role ("Ferry
+  keeper") until you rename the token. Each press gives someone new.
+- A scene's Foundry export now brings its tabletop along: every token at its
+  place and size (still hidden if you kept it hidden, the party friendly and
+  other creatures hostile) and every area you placed, as Foundry's own
+  circle, cone, line and rectangle templates.
+- A token on the campaign table (the party, an army, a fleet) can carry days
+  of supplies. Each day the clock moves on uses one; when someone runs out,
+  the clock says who and their supplies turn red. Leave it blank not to
+  count.
+- The tabletop's dice keep the highest or lowest: 2d20kh1 rolls with
+  advantage and 2d20kl1 with disadvantage (any number of dice, modifier
+  after), with two quick buttons for them. The log shows every die and the
+  total that counts.
 
 ## The living world
 
