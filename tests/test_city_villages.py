@@ -100,10 +100,12 @@ const look=async biome=>{
  const total=land.plots.reduce((s,p)=>s+area(p.ring),0),wood=land.plots.filter(p=>p.kind==='wood').reduce((s,p)=>s+area(p.ring),0);
  const fp=g.header.plan.footprint.flat(),mid=[fp.reduce((s,p)=>s+p[0],0)/fp.length,fp.reduce((s,p)=>s+p[1],0)/fp.length];
  // A field out in the woods: one with woods on every side of it, well clear of the village.
+ // (75 m each way: an assart is 45 to 95 m across its middle, so a field off its middle can
+ // have only its own clearing's far side beyond it at 90 m.)
  const centre=r=>[r.reduce((s,p)=>s+p[0],0)/r.length,r.reduce((s,p)=>s+p[1],0)/r.length];
  const inside=(p,r)=>{let s=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])s=!s;}return s;};
  const woods=land.plots.filter(p=>p.kind==='wood');
- const assarts=land.parcels.filter(p=>p.kind!=='wood').map(p=>centre(p.ring)).filter(c=>[[90,0],[-90,0],[0,90],[0,-90]].every(([dx,dy])=>woods.some(w=>inside([c[0]+dx,c[1]+dy],w.ring)))).length;
+ const assarts=land.parcels.filter(p=>p.kind!=='wood').map(p=>centre(p.ring)).filter(c=>[[75,0],[-75,0],[0,75],[0,-75]].every(([dx,dy])=>woods.some(w=>inside([c[0]+dx,c[1]+dy],w.ring)))).length;
  return {wood:wood/Math.max(1,total),assarts,forest:veg.forestFor(g.header)};
 };
 out({forest:await look('forest'),open:await look(null)});

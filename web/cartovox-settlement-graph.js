@@ -175,7 +175,13 @@ function planarise(segments,eps){
    if(t1-t0<1e-9)continue;
    const a=[s.a[0]+(s.b[0]-s.a[0])*t0,s.a[1]+(s.b[1]-s.a[1])*t0];
    const b=[s.a[0]+(s.b[0]-s.a[0])*t1,s.a[1]+(s.b[1]-s.a[1])*t1];
-   if(dist(a,b)<(s.props.locked_id?1e-7:3*eps))continue;
+   // A short piece is dropped where it is a stub past a street's last crossing, or a
+   // sliver between two crossings; one that runs from a bend in its street to a crossing
+   // is kept. Dropped, it cut its street there: a lane trimmed at a river ended in a
+   // short last leg across the street beside it, lost that leg, and stopped 3 m short,
+   // a dead end pruned with every block it closed.
+   const free=(k===0&&s.first)||(k+2===ts.length&&s.last),between=k>0&&k+2<ts.length;
+   if(dist(a,b)<(s.props.locked_id?1e-7:3*eps)&&(free||between))continue;
    out.push({a,b,props:s.props});
   }
  });
@@ -232,12 +238,25 @@ export function buildStreetGraph(polylines,options={}){
   const pts=line.pts;
   for(let i=0;i+1<pts.length;i++){
    if(dist(pts[i],pts[i+1])<1e-6)continue;
-   segments.push({a:pts[i],b:pts[i+1],props:line});
+   segments.push({a:pts[i],b:pts[i+1],props:line,first:i===0,last:i+2===pts.length});
   }
  }
  if(!segments.length)return new PlanarGraph();
  const mean=segments.reduce((n,s)=>n+dist(s.a,s.b),0)/segments.length;
  const eps=options.eps??Math.max(2,.02*mean);
+ // A street's end is free unless another street ends there too (a quay that carries on
+ // from where a lane was trimmed at the shore).
+ const ends=new Map(),cell=p=>Math.floor(p[0]/eps)+','+Math.floor(p[1]/eps);
+ for(const line of polylines)for(const p of [line.pts[0],line.pts.at(-1)])if(p){const k=cell(p);if(ends.has(k))ends.get(k).push([p,line]);else ends.set(k,[[p,line]]);}
+ const shared=(p,line)=>{
+  const ix=Math.floor(p[0]/eps),iy=Math.floor(p[1]/eps);
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const [q,other] of ends.get((ix+dx)+','+(iy+dy))||[])if(other!==line&&dist(p,q)<eps)return true;
+  return false;
+ };
+ for(const s of segments){
+  if(s.first&&shared(s.a,s.props))s.first=false;
+  if(s.last&&shared(s.b,s.props))s.last=false;
+ }
 
  // planarise and snap can each reintroduce work for the other: a snapped node may
  // migrate across an edge. Iterate until the crossing count stops falling.

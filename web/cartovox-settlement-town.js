@@ -309,6 +309,9 @@ export function planTown(recipe,options={}){
  let radius=pinned??Math.max(70,minimumRadius,Math.sqrt(target)*(village?10:9));
  let n=measure(radius);
  if(pinned){best.radius=pinned;best.archetype=archetype;best.target=target;best.calibration=trace;best.village=village;best.hamlet=hamlet;best.plan=plan;
+  // Its outskirts are gardened as the unpinned town's were, so pinning the radius it
+  // reported reproduces it.
+  if(best.buildings.length>target*1.2)gardenOutskirts(best,target*1.1);
   const pinnedLots=best.buildings.length;
   best.band=pinnedLots<=1200?'full':pinnedLots<=2500?'courses':pinnedLots<=9000?'plain':'massed';
   best.notes=[];best.hillRadius=hillFor(pinned);

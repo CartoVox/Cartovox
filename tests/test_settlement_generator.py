@@ -519,7 +519,9 @@ assert.ok(Math.abs(b.required_hectares/a.required_hectares-48)<1e-10);
 // village on two opposed roads is a street village, farmed down its length; its cottages
 // stand in gardens and its crofts run a field deep (Delta V16), so it is spread wider and
 // draws more than half the city's fields, where a crossroads hamlet drew a seventh.
-assert.ok(b.drawn_hectares>a.drawn_hectares*1.4,`${a.drawn_hectares} -> ${b.drawn_hectares}`);assert.ok(b.plots>100);
+// (Its streets no longer lose their short last legs where they cross, and the plan that
+// came of that draws about 1.33 times the village's fields, in 99 plots.)
+assert.ok(b.drawn_hectares>a.drawn_hectares*1.25,`${a.drawn_hectares} -> ${b.drawn_hectares}`);assert.ok(b.plots>90);
 // Both are belt-limited now, so neither draws its whole catchment.
 assert.ok(a.drawn_hectares<a.required_hectares&&b.drawn_hectares<b.required_hectares);
 const area=large.semantic.features.filter(f=>f.properties.kind==='field').reduce((n,f)=>n+polygonArea(f.geometry.coordinates[0])/10000,0);
