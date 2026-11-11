@@ -6,32 +6,35 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
   const node = id => document.getElementById(id);
   // A control that starts a wait says so until it ends (interaction-state.js).
   const trackWork = (task, options) => window.AtlasHelpers.trackWork(task, options);
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => window.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const paint = window.AtlasFogPaint;
   const image = node('render-preview-img');
   const panel = document.createElement('section');
-  panel.id = 'scene-fog'; panel.setAttribute('aria-label', 'Fog of war');
+  panel.id = 'scene-fog'; panel.setAttribute('aria-label', t('Fog of war'));
   panel.innerHTML = `
-    <h3>Fog of war</h3>
-    <label class="check-row"><input type="checkbox" id="fog-show"> Show the fog on this preview</label>
+    <h3 data-i18n="Fog of war">Fog of war</h3>
+    <label class="check-row" data-i18n="Show the fog on this preview"><input type="checkbox" id="fog-show"> Show the fog on this preview</label>
     <div class="btn-row">
-      <button type="button" id="fog-sight" class="btn btn-ghost" aria-pressed="false">Reveal what a point sees</button>
+      <button type="button" id="fog-sight" class="btn btn-ghost" aria-pressed="false" data-i18n="Reveal what a point sees">Reveal what a point sees</button>
       <button type="button" id="fog-reveal" class="btn btn-ghost" aria-pressed="false" data-i18n="Reveal an area">Reveal an area</button>
       <button type="button" id="fog-cover" class="btn btn-ghost" aria-pressed="false" data-i18n="Cover an area">Cover an area</button>
     </div>
-    <details><summary>Exact point (optional)</summary><div class="scene-create">
-      <label>From left (%)<input id="fog-x" type="number" min="0" max="100" step="any" value="50"></label>
-      <label>From top (%)<input id="fog-y" type="number" min="0" max="100" step="any" value="50"></label>
-    </div><button type="button" id="fog-sight-exact" class="btn btn-ghost">Reveal what this point sees</button></details>
+    <details><summary data-i18n="Exact point (optional)">Exact point (optional)</summary><div class="scene-create">
+      <label data-i18n="From left (%)">From left (%)<input id="fog-x" type="number" min="0" max="100" step="any" value="50"></label>
+      <label data-i18n="From top (%)">From top (%)<input id="fog-y" type="number" min="0" max="100" step="any" value="50"></label>
+    </div><button type="button" id="fog-sight-exact" class="btn btn-ghost" data-i18n="Reveal what this point sees">Reveal what this point sees</button></details>
     <div class="btn-row">
       <button type="button" id="fog-undo" class="btn btn-ghost" disabled data-i18n="Undo fog change">Undo fog change</button>
       <button type="button" id="fog-reveal-all" class="btn btn-ghost" data-i18n="Reveal everything">Reveal everything</button>
       <button type="button" id="fog-cover-all" class="btn btn-ghost" data-i18n="Cover everything">Cover everything</button>
     </div>
     <div class="btn-row">
-      <button type="button" id="fog-players" class="btn btn-secondary">Open the players' view</button>
-      <button type="button" id="fog-download" class="btn btn-ghost">Download the players' picture</button>
+      <button type="button" id="fog-players" class="btn btn-secondary" data-i18n="Open the players' view">Open the players' view</button>
+      <button type="button" id="fog-download" class="btn btn-ghost" data-i18n="Download the players' picture">Download the players' picture</button>
     </div>
-    <details><summary>How the fog works</summary><p>Shapes 1.5 m or taller and closed doors block sight; save the map after moving them. Fog is not in scene backups or PNG exports.</p></details>
+    <details><summary data-i18n="How the fog works">How the fog works</summary><p data-i18n="Shapes 1.5 m or taller and closed doors block sight; save the map after moving them. Fog is not in scene backups or PNG exports.">Shapes 1.5 m or taller and closed doors block sight; save the map after moving them. Fog is not in scene backups or PNG exports.</p></details>
     <p id="fog-status" role="status"></p>`;
   (node('scene-hotspots') || image).after(panel);
   const stage = image.parentElement;
@@ -81,16 +84,18 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
     const context = probe.getContext('2d');
     paint.paint(context, 200, 200, data.steps);
     const share = Math.round(paint.revealed(context, 200, 200) * 100);
-    return `Floor ${data.floor} of this saved map: ${share}% revealed in ${data.steps.length} step${data.steps.length === 1 ? '' : 's'}.`;
+    return data.steps.length === 1
+      ? t('Floor {floor} of this saved map: {share}% revealed in 1 step.', {floor: data.floor, share})
+      : t('Floor {floor} of this saved map: {share}% revealed in {count} steps.', {floor: data.floor, share, count: data.steps.length});
   }
   async function load() {
     const version = ++epoch; data = null; history.length = 0; tool = null; controls(); draw();
-    message('Reading the fog for this map…');
+    message(t('Reading the fog for this map…'));
     try {
       const latest = await json(`/api/scenes/${sceneId()}/fog?document=${encodeURIComponent(currentDocument())}`);
       if (version !== epoch) return;
       data = latest; message(summary());
-    } catch (error) {if (version === epoch) message(error.message + '. Reload the scene to try again.');}
+    } catch (error) {if (version === epoch) message(t('{error}. Reload the scene to try again.', {error: error.message}));}
     finally {if (version === epoch) {controls(); draw();}}
   }
   // ``control`` is the button that asked, or the armed tool for a click on
@@ -101,8 +106,8 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
     const before = data.steps;
     try {
       data = await trackWork(() => json(`/api/scenes/${sceneId()}/fog`, {revision: data.revision, document: currentDocument(), ...command}),
-        {control, working: !remember ? 'Undoing…'
-          : command.action === 'cover' || (command.action === 'replace' && !command.steps.length) ? 'Covering…' : 'Revealing…'});
+        {control, working: !remember ? t('Undoing…')
+          : command.action === 'cover' || (command.action === 'replace' && !command.steps.length) ? t('Covering…') : t('Revealing…')});
       if (remember) {history.push(before); if (history.length > 30) history.shift();}
       node('fog-show').checked = true;
       message(`${success} ${summary()}`);
@@ -111,12 +116,12 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
     finally {busy = false; controls(); draw();}
   }
   function arm(name) {
-    if (image.classList.contains('hidden') || !image.naturalWidth) {message('Open the scene map first, then choose a fog tool.'); return;}
+    if (image.classList.contains('hidden') || !image.naturalWidth) {message(t('Open the scene map first, then choose a fog tool.')); return;}
     tool = tool === name ? null : name; drag = null;
     if (tool) node('fog-show').checked = true;
-    message(tool === 'sight' ? 'Click where the party stands: everything it can see is revealed.'
-      : tool === 'reveal' ? 'Drag across the map to reveal an area.'
-      : tool === 'cover' ? 'Drag across the map to cover an area again.' : summary());
+    message(tool === 'sight' ? t('Click where the party stands: everything it can see is revealed.')
+      : tool === 'reveal' ? t('Drag across the map to reveal an area.')
+      : tool === 'cover' ? t('Drag across the map to cover an area again.') : summary());
     controls(); draw();
   }
   const sheetPoint = event => {
@@ -140,28 +145,28 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
     event.preventDefault(); event.stopImmediatePropagation();
     const area = {...drag, to: sheetPoint(event)}; drag = null;
     const points = paint.rectangle(area.from, area.to);
-    change({action: tool, points}, tool === 'reveal' ? 'Area revealed.' : 'Area covered.', true, node(tools[tool]));
+    change({action: tool, points}, tool === 'reveal' ? t('Area revealed.') : t('Area covered.'), true, node(tools[tool]));
   }, true);
   stage.addEventListener('click', event => {
     if (!tool) return;
     event.preventDefault(); event.stopImmediatePropagation();
     if (tool !== 'sight' || busy) return;
     const point = sheetPoint(event);
-    change({action: 'sight', x: Math.round(point.x * 1000) / 1000, y: Math.round(point.y * 1000) / 1000}, 'Revealed what that point sees.', true, node('fog-sight'));
+    change({action: 'sight', x: Math.round(point.x * 1000) / 1000, y: Math.round(point.y * 1000) / 1000}, t('Revealed what that point sees.'), true, node('fog-sight'));
   }, true);
   for (const [name, id] of Object.entries(tools)) node(id).addEventListener('click', () => arm(name));
   node('fog-sight-exact').addEventListener('click', () => {
     const x = Number(node('fog-x').value), y = Number(node('fog-y').value);
-    if (![x, y].every(v => Number.isFinite(v) && v >= 0 && v <= 100)) {message('Give a point from 0 to 100% across and down.'); return;}
-    change({action: 'sight', x, y}, 'Revealed what that point sees.', true, node('fog-sight-exact'));
+    if (![x, y].every(v => Number.isFinite(v) && v >= 0 && v <= 100)) {message(t('Give a point from 0 to 100% across and down.')); return;}
+    change({action: 'sight', x, y}, t('Revealed what that point sees.'), true, node('fog-sight-exact'));
   });
   node('fog-undo').addEventListener('click', () => {
     if (!history.length || !data) return;
-    change({action: 'replace', steps: history[history.length - 1]}, 'Fog change undone.', false, node('fog-undo'))
+    change({action: 'replace', steps: history[history.length - 1]}, t('Fog change undone.'), false, node('fog-undo'))
       .then(done => {if (done) {history.pop(); controls();}});
   });
-  node('fog-reveal-all').addEventListener('click', () => change({action: 'replace', steps: [{op: 'reveal', points: [[0, 0], [100, 0], [100, 100], [0, 100]]}]}, 'Everything revealed.', true, node('fog-reveal-all')));
-  node('fog-cover-all').addEventListener('click', () => change({action: 'replace', steps: []}, 'Everything covered.', true, node('fog-cover-all')));
+  node('fog-reveal-all').addEventListener('click', () => change({action: 'replace', steps: [{op: 'reveal', points: [[0, 0], [100, 0], [100, 100], [0, 100]]}]}, t('Everything revealed.'), true, node('fog-reveal-all')));
+  node('fog-cover-all').addEventListener('click', () => change({action: 'replace', steps: []}, t('Everything covered.'), true, node('fog-cover-all')));
   node('fog-show').addEventListener('change', draw);
   node('fog-players').addEventListener('click', async () => {
     const address = `/scene-player.html?scene=${encodeURIComponent(sceneId())}&document=${encodeURIComponent(currentDocument())}`;
@@ -171,12 +176,12 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
     try { bridge = bridge || (window.parent !== window ? window.parent.pywebview?.api : null); } catch (_error) { /* no bridge */ }
     if (bridge?.open_players_view) {
       const result = await bridge.open_players_view(sceneId(), currentDocument());
-      message(result?.ok ? "The players' view is open in its own window. Move it to the players' screen." : (result?.error || "The players' view did not open."));
-    } else if (window.open(address, 'cartovox-players-' + sceneId())) message("The players' view is open in its own window. Move it to the players' screen.");
-    else message("Allow this page to open windows to show the players' view.");
+      message(result?.ok ? t("The players' view is open in its own window. Move it to the players' screen.") : (result?.error || t("The players' view did not open.")));
+    } else if (window.open(address, 'cartovox-players-' + sceneId())) message(t("The players' view is open in its own window. Move it to the players' screen."));
+    else message(t("Allow this page to open windows to show the players' view."));
   });
   node('fog-download').addEventListener('click', async () => {
-    if (!data || image.classList.contains('hidden') || !image.naturalWidth) {message('Open the scene map first.'); return;}
+    if (!data || image.classList.contains('hidden') || !image.naturalWidth) {message(t('Open the scene map first.')); return;}
     // The picture is painted at the map's full size, which holds the page;
     // a frame goes by first so the button can show it is working.
     const blob = await trackWork(async () => {
@@ -189,12 +194,12 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
       paint.paint(fog.getContext('2d'), fog.width, fog.height, data.steps);
       context.drawImage(fog, 0, 0);
       return new Promise(resolve => picture.toBlob(resolve, 'image/png'));
-    }, {control: node('fog-download'), working: 'Preparing…', notice: false});
+    }, {control: node('fog-download'), working: t('Preparing…'), notice: false});
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob); link.download = 'players-view.png';
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    message("Downloaded the preview with the fog as the players see it.");
+    message(t('Downloaded the preview with the fog as the players see it.'));
   });
   new MutationObserver(draw).observe(image, {attributes: true, attributeFilter: ['src', 'class']});
   image.addEventListener('load', draw);

@@ -9,17 +9,20 @@
    (it opens this page with ?scene=…&view=…). */
 window.AtlasSceneViews = {create({json, sceneId, isometric, track, show}) {
   const node = id => document.getElementById(id);
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => window.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const trackWork = (task, options) => (track ? track(task, options) : task());
   const currentDocument = () => node('map-document-select')?.value || 'composition';
   let data = {revision: 0, settings: {}, viewpoints: []}, epoch = 0, busy = false, queue = Promise.resolve();
 
   const panel = document.createElement('details');
   panel.id = 'scene-viewpoints';
-  panel.innerHTML = `<summary>Viewpoints</summary>
-    <p class="side-note">Name the way you are looking at this scene: the map, the floor, the plan at its zoom or the isometric picture from its corner. A hotspot can open a viewpoint.</p>
+  panel.innerHTML = `<summary data-i18n="Viewpoints">Viewpoints</summary>
+    <p class="side-note" data-i18n="Name the way you are looking at this scene: the map, the floor, the plan at its zoom or the isometric picture from its corner. A hotspot can open a viewpoint.">Name the way you are looking at this scene: the map, the floor, the plan at its zoom or the isometric picture from its corner. A hotspot can open a viewpoint.</p>
     <div id="scene-viewpoint-list" class="hotspot-list"></div>
     <form id="scene-viewpoint-form" class="scene-create">
-      <label>Viewpoint name<input id="scene-viewpoint-name" maxlength="80" required placeholder="The tavern from the south-west"></label>
+      <label data-i18n="Viewpoint name">Viewpoint name<input id="scene-viewpoint-name" maxlength="80" required placeholder="The tavern from the south-west" data-i18n-attrs="placeholder"></label>
       <button type="submit" id="scene-viewpoint-save" class="btn btn-ghost" data-i18n="Save this view">Save this view</button>
     </form>
     <p id="scene-viewpoint-status" role="status"></p>`;
@@ -35,27 +38,29 @@ window.AtlasSceneViews = {create({json, sceneId, isometric, track, show}) {
     host.append(control);
     return control;
   }
-  const floorName = level => (level === 0 ? 'ground floor' : level > 0 ? `floor ${level}` : `cellar ${-level}`);
+  const floorName = level => (level === 0 ? t('ground floor') : level > 0 ? t('floor {level}', {level}) : t('cellar {level}', {level: -level}));
+  const cornerWord = corner => ({'south-east': t('south-east'), 'north-east': t('north-east'),
+    'north-west': t('north-west'), 'south-west': t('south-west')})[corner];
   function describe(view) {
     const map = [...(node('map-document-select')?.options || [])].find(option => option.value === view.document)?.textContent
       || view.document;
     const corner = ['south-east', 'north-east', 'north-west', 'south-west'][view.view];
-    const look = view.mode === 'iso' ? `isometric from ${corner ? 'the ' + corner : 'its best corner'}`
-      : `plan at ${view.zoom * 100}%`;
+    const look = view.mode === 'iso' ? (corner ? t('isometric from the {corner}', {corner: cornerWord(corner)}) : t('isometric from its best corner'))
+      : t('plan at {zoom}%', {zoom: view.zoom * 100});
     return `${map}, ${floorName(view.level)}, ${look}`;
   }
   function draw() {
     const list = node('scene-viewpoint-list');
     list.replaceChildren();
-    if (!data.viewpoints.length) { list.textContent = 'No viewpoints saved yet.'; return; }
+    if (!data.viewpoints.length) { list.textContent = t('No viewpoints saved yet.'); return; }
     for (const view of data.viewpoints) {
       const row = document.createElement('div'); row.className = 'hotspot-row';
       const label = document.createElement('span'); label.textContent = `${view.name} · ${describe(view)}`; row.append(label);
       const actions = document.createElement('div'); actions.className = 'btn-row'; row.append(actions);
-      button(actions, 'Go to', control => trackWork(() => goTo(view), {control, working: 'Opening…'})
-        .catch(error => message(error.message)), 'Go to viewpoint ' + view.name);
-      button(actions, 'Remove', control => save({action: 'delete_view', id: view.id}, `Viewpoint ${view.name} removed.`, control),
-        'Remove viewpoint ' + view.name);
+      button(actions, t('Go to'), control => trackWork(() => goTo(view), {control, working: t('Opening…')})
+        .catch(error => message(error.message)), t('Go to viewpoint {name}', {name: view.name}));
+      button(actions, t('Remove'), control => save({action: 'delete_view', id: view.id}, t('Viewpoint {name} removed.', {name: view.name}), control),
+        t('Remove viewpoint {name}', {name: view.name}));
       list.append(row);
     }
   }
@@ -78,7 +83,7 @@ window.AtlasSceneViews = {create({json, sceneId, isometric, track, show}) {
       busy = true; draw();
       try {
         const result = await trackWork(() => json(`/api/scenes/${identifier}/views`, {revision: data.revision, ...command}),
-          {control, working: control ? 'Saving…' : ''});
+          {control, working: control ? t('Saving…') : ''});
         if (version !== epoch) return;
         data = result;
         if (success) message(success);
@@ -108,7 +113,7 @@ window.AtlasSceneViews = {create({json, sceneId, isometric, track, show}) {
   async function until(test, patience = 8000) {
     const started = performance.now();
     while (!test()) {
-      if (performance.now() - started > patience) throw Error('The scene did not open that map in time. Try again.');
+      if (performance.now() - started > patience) throw Error(t('The scene did not open that map in time. Try again.'));
       await new Promise(resolve => setTimeout(resolve, 60));
     }
   }
@@ -130,7 +135,7 @@ window.AtlasSceneViews = {create({json, sceneId, isometric, track, show}) {
     if (select) await until(() => select.options.length > 0 && !select.disabled);
     if (select && select.value !== view.document) {
       if (![...select.options].some(option => option.value === view.document)) {
-        throw Error('That viewpoint’s map is no longer in this scene.');
+        throw Error(t('That viewpoint’s map is no longer in this scene.'));
       }
       set('map-document-select', view.document);
       await until(() => select.value === view.document && !select.disabled);
@@ -147,13 +152,13 @@ window.AtlasSceneViews = {create({json, sceneId, isometric, track, show}) {
       port.scrollTop = height * view.y / 100 - port.clientHeight / 2;
     }
     (view.mode === 'iso' ? node('scene-iso') : port)?.scrollIntoView({block: 'nearest'});
-    message(`Looking at ${view.name}.`);
+    message(t('Looking at {name}.', {name: view.name}));
   }
   /* A viewpoint by its id, once this scene's are loaded. */
   async function open(identifier) {
     if (!data.viewpoints.length) await load();
     const view = data.viewpoints.find(row => row.id === identifier);
-    if (!view) throw Error('That viewpoint is no longer in this scene.');
+    if (!view) throw Error(t('That viewpoint is no longer in this scene.'));
     await goTo(view);
   }
 
@@ -161,7 +166,7 @@ window.AtlasSceneViews = {create({json, sceneId, isometric, track, show}) {
     event.preventDefault();
     const name = node('scene-viewpoint-name').value.trim();
     if (!name) return;
-    save({action: 'save_view', view: capture(name)}, `Viewpoint ${name} saved.`, node('scene-viewpoint-save'))
+    save({action: 'save_view', view: capture(name)}, t('Viewpoint {name} saved.', {name}), node('scene-viewpoint-save'))
       .then(() => { node('scene-viewpoint-name').value = ''; });
   });
   node('map-document-select')?.addEventListener('change', () => {
