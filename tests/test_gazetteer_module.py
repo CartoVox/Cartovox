@@ -182,6 +182,7 @@ HARNESS = """
       announce: (...args) => announced.push(args[1]),
       renderMarkdown: (target, markdown) => { rendered.push(markdown); target.textContent = 'rendered'; },
       openInManuscript: id => handed.push(id),
+      writeLore: entry => handed.push(['lore', entry]),
     });
 """
 
@@ -315,3 +316,21 @@ def test_a_long_dossier_lists_its_sections_and_a_short_one_does_not():
     assert result["ids"][:3] == ["place", "year", "senses"]
     assert "market" in result["ids"] and "roads" in result["ids"] and "connected" in result["ids"]
     assert result["escaped"] is True
+
+
+def test_a_dossier_of_a_place_lore_can_apply_to_starts_a_page_about_it():
+    result = _run(DOSSIER + HARNESS + """
+        globalThis.AtlasLoreCatalog = { SCOPE_KINDS: new Set(['cities', 'realms']) };
+        controller.init();
+        await controller.loadIndex();
+        await controller.show('cities:C1');
+        const article = content.innerHTML;
+        content.onclick({ target: { closest: selector => selector === '[data-gazetteer-action]' ? { dataset: { gazetteerAction: 'write-lore' } } : null } });
+        globalThis.AtlasLoreCatalog = { SCOPE_KINDS: new Set(['realms']) };
+        controller.render();
+        return { offered: article.includes('data-gazetteer-action="write-lore"'), handed,
+                 notForCities: !content.innerHTML.includes('data-gazetteer-action="write-lore"') };
+    """)
+    assert result["offered"] is True
+    assert ["lore", {"id": "cities:C1", "name": "Zhargundbar"}] in result["handed"]
+    assert result["notForCities"] is True

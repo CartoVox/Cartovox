@@ -620,8 +620,10 @@
       editing = edit ? highlight : '';
       if (compose) {
         composingWorld = state.activeWorldId;
+        // 'world', or the entries a dossier's "Write lore about it" names.
+        const entries = scopeValue('entries', compose.scope?.entries);
         composing = { title: '', text: '', category: compose.category || 'note',
-                      scope: compose.scope === 'world' ? { world: true } : null };
+                      scope: compose.scope === 'world' ? { world: true } : entries };
       }
       message = '';
       context.openView?.('lore');

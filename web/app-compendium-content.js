@@ -188,6 +188,7 @@
             return services.manuscriptDomain.openGazetteerEntry(id, { reveal: true });
           },
           openChildMap: (id, name, control) => services.regionalProjectsDomain.openRegion(id, name, control),
+          writeLore: entry => services.loreCatalogDomain.show({ compose: { scope: { entries: [entry] } } }),
           editEntry: (edit, dossier) => {
             if (edit.lore) services.loreCatalogDomain.show({ entry: edit.lore, edit: true });
             else if (edit.lore_new) services.loreCatalogDomain.show({ compose: { scope: edit.lore_new } });

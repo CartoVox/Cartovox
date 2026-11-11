@@ -503,6 +503,8 @@
     // server): a realm's prose, a town's description, an entry of the
     // author's lore, or new lore for the whole world.
     const editEntry = context.editEntry || null;
+    /* A new page of the author's lore that applies to the open entry. */
+    const writeLore = context.writeLore || null;
     const ownedListeners = [];
     let initialized = false;
     let sequence = 0;
@@ -752,6 +754,14 @@
        included. Writing is this dossier's own Edit, so the row leaves its
        Write lore out rather than offer two doors to the same words. Without
        the module (Node tests) the plan link stands alone, as it did. */
+    /* Lore may apply to a realm, people, faith, region or place
+       (AtlasLoreCatalog.SCOPE_KINDS mirrors world/lore_scope.py). */
+    function loreTarget(dossier) {
+      const kinds = globalThis.AtlasLoreCatalog?.SCOPE_KINDS;
+      return typeof writeLore === 'function' && Boolean(kinds?.has?.(String(dossier?.kind || '')))
+        && Boolean(dossier?.id);
+    }
+
     function placeRowHtml(dossier, worldId) {
       const place = {
         id: dossier.id, name: dossier.name || '',
@@ -839,6 +849,7 @@
             <div class="manuscript-side-page-actions">
               ${typeof openInManuscript === 'function' ? '<button type="button" class="btn btn-primary btn-sm" data-gazetteer-action="manuscript" title="Open this dossier beside the chapter you are writing" data-i18n="Write with it" data-i18n-attrs="title">Write with it</button>' : ''}
               ${dossier.edit && typeof editEntry === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? 'Write lore that applies to the whole world' : dossier.edit.lore ? 'Change this entry’s category or what it applies to' : 'Change what the world wrote here, or write what it left blank; kept through regeneration')}">${dossier.edit.lore_new ? 'Write world lore' : 'Edit'}</button>` : ''}
+              ${loreTarget(dossier) ? '<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="write-lore" title="Start a page in Your lore that applies to this entry" data-i18n="Write lore about it" data-i18n-attrs="title">Write lore about it</button>' : ''}
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="copy" title="Copy the summary as Markdown" data-i18n="Copy summary" data-i18n-attrs="title">Copy summary</button>
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map" data-i18n="Show on map" data-i18n-attrs="title">Show on map</button>
               ${/^continents:L\d+$/.test(view.entryId || '') ? `<button type="button" class="btn btn-ghost btn-sm" data-open-continent-map="${escapeHtml(view.entryId.slice(12))}" title="This continent as its own detailed map (Tools › Continents)" data-i18n="Open continent map" data-i18n-attrs="title">Open continent map</button>` : ''}
@@ -907,6 +918,8 @@
           openChildMap(view.dossier.child_map.region_id, view.dossier.child_map.name, action);
         } else if (kind === 'edit' && view.dossier?.edit && typeof editEntry === 'function') {
           editEntry(view.dossier.edit, view.dossier);
+        } else if (kind === 'write-lore' && loreTarget(view.dossier)) {
+          writeLore({ id: view.dossier.id, name: view.dossier.name || view.dossier.id });
         } else if (kind === 'manuscript' && view.dossier && typeof openInManuscript === 'function') {
           openInManuscript(view.dossier.id);
         } else if ((kind === 'climate-chart' || kind === 'almanac') && view.dossier?.location) {
