@@ -1029,3 +1029,28 @@ def test_a_guessed_water_line_opens_its_control(kind, method, shown):
         open:/<details class="import-corrections" open/.test(html)}));
     '''.replace("KIND", json.dumps(kind)).replace("METHOD", json.dumps(method)))
     assert result == {"hint": shown, "open": shown}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_island_size_to_clear_travels_with_the_reading():
+    result = _run('''
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{
+          if(url.endsWith('/limits')) return {ok:true,json:async()=>({})};
+          const sent=JSON.parse(options.body);calls.push(sent);
+          return {ok:true,json:async()=>({using_kind:'land-water',detected:{kind:'land-water'},
+            after:{land_share:.2,landmasses:341},applied:[]})};}});
+      controller.init();
+      state.terrainImportUpload={name:'scatter.png',size:1024,
+        data_url:'data:image/png;base64,AAAA',interpretation:null};
+      await controller.inspectImportSource();
+      const offered=nodes['import-workshop'].innerHTML.includes('data-import-speck-size');
+      nodes['import-workshop'].querySelectorAll=()=>[];
+      nodes['import-workshop'].listeners.change({target:{dataset:{importSpeckSize:''},value:'256'}});
+      await new Promise(resolve=>setImmediate(resolve));
+      process.stdout.write(JSON.stringify({offered,
+        first:calls[0].operations,last:calls.at(-1).operations}));
+    ''')
+    assert result["offered"] is True
+    assert result["first"] == [{"op": "despeckle", "min_cells": 8}]
+    assert result["last"] == [{"op": "despeckle", "min_cells": 256}]

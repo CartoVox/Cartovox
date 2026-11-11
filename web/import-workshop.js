@@ -116,6 +116,7 @@
         cleanup.invert = false;
         cleanup.remove_ink = false;
         cleanup.despeckle = true;
+        cleanup.speck_cells = 8;
         cleanup.sea_level = null;
         cleanup.ocean_sensitivity = 0.22;
         cleanup.complete_world = false;
@@ -726,10 +727,19 @@
         if (cleanup.invert) operations.push({ op: 'invert' });
         if (cleanup.remove_ink) operations.push({ op: 'remove_ink' });
         if (cleanup.despeckle) {
-          operations.push({ op: 'despeckle', min_cells: 8 });
+          operations.push({ op: 'despeckle', min_cells: cleanup.speck_cells || 8 });
         }
         return operations;
       }
+
+      // How large a piece of land or water Remove small artifacts clears,
+      // in cells of the working sheet (at most 2048 x 1024).
+      const SPECK_SIZES = Object.freeze([
+        Object.freeze({ cells: 8, label: 'Specks only' }),
+        Object.freeze({ cells: 64, label: 'Tiny islands' }),
+        Object.freeze({ cells: 256, label: 'Small islands' }),
+        Object.freeze({ cells: 1024, label: 'Islets and small islands' }),
+      ]);
 
       function importSourceControls() {
         return `<div class="import-source-actions">
@@ -2120,6 +2130,9 @@
           ${upload?.drawn ? '' : `<p class="side-note">${escapeHtml(data.detected?.reason || '')}</p>`}
           ${reading('land within source image', `${(share * 100).toFixed(1)}%`)}
           ${reading('separate landmasses', after.landmasses ?? '—')}
+          ${Number(after.landmasses) > 150 && !data.source?.vector && (cleanup.speck_cells || 8) < 256
+            ? `<p class="side-note" data-keep-note data-import-scatter>${escapeHtml(t('{count} pieces of land: many are specks. Clear small islands to merge the scatter into cleaner coasts; Adjust coastline detection sets how small.', { count: Number(after.landmasses).toLocaleString() }))}
+              <button type="button" class="text-btn" data-import-clear-scatter data-i18n="Clear small islands">Clear small islands</button></p>` : ''}
           ${oneSided ? `<div class="workshop-warn import-one-sided" role="alert">
               <p>${escapeHtml(share > 0.5
                 ? t('All of this map reads as land, and a world needs both land and sea.')
@@ -2168,7 +2181,11 @@
             ? `<p class="side-note" data-keep-note data-import-vector-kept data-i18n="Every polygon in the file is kept as drawn, however thin or small.">Every polygon in the file is kept as drawn, however thin or small.</p>`
             : `<label class="switch"><input type="checkbox" data-import-op="despeckle"
             ${cleanup.despeckle ? 'checked' : ''}>
-            <span class="switch-text"><strong data-i18n="Remove small artifacts">Remove small artifacts</strong></span></label>`}
+            <span class="switch-text"><strong data-i18n="Remove small artifacts">Remove small artifacts</strong></span></label>
+            ${cleanup.despeckle ? `<label class="composer-field import-speck-size"><span data-i18n="Clear islands and lakes smaller than">Clear islands and lakes smaller than</span>
+              <select data-import-speck-size>${SPECK_SIZES.map(row =>
+                `<option value="${row.cells}" ${row.cells === (cleanup.speck_cells || 8) ? 'selected' : ''}>${escapeHtml(t(row.label))}</option>`).join('')}</select>
+              <small data-i18n="For a map of many small islands: a larger size merges the scatter into fewer, cleaner coasts.">For a map of many small islands: a larger size merges the scatter into fewer, cleaner coasts.</small></label>` : ''}`}
           ${usesOceanPalette
             ? `<label class="composer-field"><span>Ocean colour tolerance · ${
               Math.round(cleanup.ocean_sensitivity * 100)}%</span>
@@ -2860,6 +2877,9 @@
         cleanup.invert = operations.has('invert');
         cleanup.remove_ink = operations.has('remove_ink');
         cleanup.despeckle = operations.has('despeckle');
+        const speck = (interpretation.operations || []).find(step => step?.op === 'despeckle');
+        cleanup.speck_cells = SPECK_SIZES.some(row => row.cells === Number(speck?.min_cells))
+          ? Number(speck.min_cells) : 8;
         cleanup.legend = {};
         (Array.isArray(interpretation.legend) ? interpretation.legend : []).forEach(row => {
           if (Number.isInteger(Number(row?.cluster)) && row?.class) {
@@ -3904,6 +3924,11 @@
               .toggle('hidden', !cleanup.show_reading);
             return;
           }
+          if (event.target.dataset.importSpeckSize !== undefined) {
+            cleanup.speck_cells = Number(event.target.value) || 8;
+            inspectImportSource();
+            return;
+          }
           const operation = event.target.dataset.importOp;
           if (operation) {
             cleanup[operation] = event.target.checked;
@@ -4261,6 +4286,12 @@
           }
           if (target.closest?.('[data-import-legend-undo]')) {
             if (undoLegend()) inspectImportSource();
+            return;
+          }
+          if (target.closest?.('[data-import-clear-scatter]')) {
+            cleanup.despeckle = true;
+            cleanup.speck_cells = 256;
+            inspectImportSource();
             return;
           }
           if (target.closest?.('[data-import-swap-sides]')) {

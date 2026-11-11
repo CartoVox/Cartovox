@@ -52,6 +52,9 @@ PREVIEW_HEIGHT = 240
 # in the report.
 MAX_WORKING_WIDTH = 2048
 MAX_WORKING_HEIGHT = 1024
+#: The largest island or lake Remove small artifacts may clear, in working
+#: cells (the review offers 8, 64, 256 and 1024).
+MAX_SPECK_CELLS = 4096
 MAX_SOURCE_PIXELS = 80_000_000
 
 #: Compatibility floor. Installed/browser clients receive a disk-aware limit.
@@ -1856,7 +1859,7 @@ def _confirmed_land(cleaned: Mapping[str, Any], resolved: str, sea_level: float,
     for step in operations or []:
         if str((step or {}).get("op") or "") == "despeckle" and not cleaned.get("vector"):
             land, specks_removed = _despeckle(
-                land, max(1, int(step.get("min_cells", 6))))
+                land, min(MAX_SPECK_CELLS, max(1, int(step.get("min_cells", 6)))))
             if interpretation.get("categorical_coastline"):
                 # Honor the requested size cutoff, but white island shapes
                 # on this flat silhouette are not inferred label/pen ink.
