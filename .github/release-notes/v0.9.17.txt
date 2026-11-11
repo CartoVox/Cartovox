@@ -1003,6 +1003,33 @@ This note grows as the work lands.
   hard edge. Clear (transparent) is still the default.
 - The 3D view's sky and distance haze now use the standard 3D engine
   features rather than a stand-in. They look the same.
+- The coastline layer has a Coast style: keep the plain line, echo every
+  shore with water lines that step out to sea and fade (choose how many, how
+  far apart and how fast they fade), or rule a hatched shore like an
+  engraved chart. Realm borders can be solid, dashed, dotted, dash-and-dot
+  or a double line, with an optional band of each realm's own colour painted
+  along the inside of its border, the classic hand-tinted atlas edge. Both
+  carry into the bundle's editable geography.svg. Sheets that don't choose
+  these look exactly as before.
+- Your own symbol packs: import a folder or a zip of PNG or SVG pictures
+  under Shared artwork across maps → Your symbol packs. Folders named
+  mountains, hills, volcanoes, trees (trees/pine, trees/palm …), towns and
+  symbols say what each picture is; pictures are trimmed to their drawn
+  edges, and a name with _tint takes the colour of the ground. Render
+  Studio's new Symbol pack choice draws the sheet's mountains and forests
+  with your pictures wherever the pack has them, the World map's Symbol
+  drawing menu offers each pack, and any picture can be added to a sheet or
+  scattered with the paint brush. Packs stay on your computer and never
+  travel in worlds or exports; a pack holds up to 2,000 pictures and all
+  packs together 5,000 pictures or 512 MB, and a zip that tries to write
+  outside its folder is refused.
+- Sea ornaments: the painting brush has six new stamps for the open sea, a
+  sea serpent, a whale, a kraken, a galleon under sail, a puffing wind head
+  and a small compass rose, each drawn in the sheet's stamp style (drawn,
+  painted or line art). Decorate the seas lays three to eight of them on
+  open water, clear of coasts, sea lanes and names; press it again for
+  another arrangement, or Keep these ornaments so the next roll adds around
+  them.
 
 ## Maps and exports
 
@@ -2613,6 +2640,39 @@ This note grows as the work lands.
 - Scene Studio's busy notices and dialogs, the map hotspot panel, the
   isometric view, fog of war and viewpoints now appear in German, French,
   Spanish, Portuguese and Polish.
+- Roll the road: tick "Roll the road" under a journey's travel journal and
+  every day of the trip gets an encounter check. Its chance comes from the
+  country (woods and marsh are wilder than open fields), whether the party
+  is on a made road and whether it passes a town; a hit draws from your
+  Encounters roll table for where the party stands that day, so your
+  bestiary's creatures turn up where they live. Each day shows its weather
+  from the journey's own forecast, any day can be rolled again on its own,
+  the same journey and road seed always roll the same road, and the rolled
+  road downloads as Markdown. A journey saved to a campaign keeps its
+  encounters, and the session sheet prints them under "On the road".
+- Every inn on a town's Services and townsfolk sheet now opens its own card:
+  a bill of fare drawn from the town's own goods and country (ale where
+  barley grows, wine where vines do, mead, cider, fish on the coast), every
+  dish, drink, bed and stall priced in the realm's own coins, the innkeeper
+  and three regulars named in the town's tongue (each can become a character
+  page), a house rule and two rumours from the talk in town. The same inn
+  always reads the same, and the card downloads as Markdown.
+- Stops on the way: a journey can now run through several towns in order,
+  each reached by its own way of travel with days of rest there (ride to one
+  town, take ship to the next, walk the last stretch, or go out and back as
+  a round trip). The legs are drawn on the map each in its own colour,
+  listed with their distance, days and rest, and the travel journal runs
+  across all of them, rest days included, on their real dates when the
+  journey has a set-out day. The whole itinerary downloads as Markdown or
+  CSV, rolls its road like any journey, and can be saved to a campaign.
+- The landmarks overlay offers two new layers for game masters: Wrecks and
+  Hoards. Wrecks lie along the sea lanes where they cross a reef, shoal
+  water or a narrow strait, or run through storm-prone sea and gales, each
+  named for the nearest port ("The Saltmere Wreck") with a line about how
+  she was lost. Hoards lie at the lairs of your bestiary's dangerous
+  creatures, in some of the named caves, and where the Chronicle ended a
+  town. Like the other roadside sites they can be kept as story pins, and
+  players see one only once your campaign reveals it.
 
 ## The living world
 
