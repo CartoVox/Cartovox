@@ -35,6 +35,7 @@ import numpy as np
 
 from .travel_inputs import travel_places
 from .travel_settings import APPROACH_WALK, MODES, SEASONS
+from .ui_text import Text, say
 
 #: The day bands drawn on the map, in days from the town.
 BANDS = (1, 3, 7, 14, 30)
@@ -58,7 +59,7 @@ def _origin(catalog: Dict[str, Any], origin_id: str) -> Dict[str, Any]:
     for place in catalog["places"]:
         if place["id"] == origin_id:
             return place
-    raise LookupError("Unknown town")
+    raise LookupError(Text("Unknown town"))
 
 
 def _cell(place, shape):
@@ -145,13 +146,13 @@ def surface_for(world_dir: str, origin_id: str, mode: str = "foot", season: str 
 def _surface(world_dir, origin_id, mode, season, *, ground=None, catalog=None):
     from .travel import load_ground, mode_surface
     if mode not in MODES:
-        raise ValueError("Unknown travel mode")
+        raise ValueError(Text("Unknown travel mode"))
     if season not in SEASONS:
-        raise ValueError("Unknown travel season")
+        raise ValueError(Text("Unknown travel season"))
     catalog = catalog or travel_places(world_dir)
     origin = _origin(catalog, origin_id)
     if mode not in origin["modes"]:
-        raise ValueError("This town cannot set out by that mode")
+        raise ValueError(Text("This town cannot set out by that mode"))
     ground = ground or load_ground(world_dir, season)
     surface = mode_surface(ground, mode)
     cell = _cell(origin, ground.land.shape)
@@ -160,10 +161,10 @@ def _surface(world_dir, origin_id, mode, season, *, ground=None, catalog=None):
         surface = dict(surface, planes=_ship_ground(ground))
         seeds, offset = _quays(ground, cell)
         if not seeds:
-            raise ValueError("This town has no quay on the sea")
+            raise ValueError(Text("This town has no quay on the sea"))
     else:
         if not surface["passable"][cell]:
-            raise ValueError("The town has no passable ground in this travel mode")
+            raise ValueError(Text("The town has no passable ground in this travel mode"))
         seeds = [cell]
     days, km = _search(ground, surface, seeds, MODES[mode]["speed_km_day"])
     days = np.where(np.isfinite(days), days + offset, np.inf)
@@ -268,8 +269,9 @@ def overlay_png(world_dir: str, origin_id: str, mode: str = "foot", season: str 
 
 
 def draw_png(world_dir: str, origin_id: str, mode: str = "foot", season: str = "annual",
-             max_days: int = 30, width: int = 2400) -> bytes:
-    """The bands over the world's relief with a key, as a picture to keep."""
+             max_days: int = 30, width: int = 2400, *, language: str = "en") -> bytes:
+    """The bands over the world's relief with a key, as a picture to keep;
+    its caption in ``language``."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -294,9 +296,10 @@ def draw_png(world_dir: str, origin_id: str, mode: str = "foot", season: str = "
     axes.set_xlim(-180, 180)
     axes.set_ylim(-90, 90)
     axes.axis("off")
-    key = "   ".join(f"≤ {band} d" for band in bands)
-    axes.text(-176, -86, f"{origin['name']}: {result['mode_label']}, {result['season_label'].lower()} — {key}",
-              fontsize=9, color="#2c281d",
+    key = "   ".join("≤ " + say(Text("{days} d", days=band), language) for band in bands)
+    caption = Text("{town}: {mode}, {season} — {key}", town=origin["name"], mode=Text(result["mode_label"]),
+                   season=Text(result["season_label"]), key=key)
+    axes.text(-176, -86, say(caption, language), fontsize=9, color="#2c281d",
               bbox={"facecolor": "#fbf8f0", "edgecolor": "#2c281d", "boxstyle": "square,pad=0.4"})
     out = io.BytesIO()
     fig.savefig(out, format="png")

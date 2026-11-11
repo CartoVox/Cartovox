@@ -33,6 +33,7 @@ import numpy as np
 
 from .travel_inputs import travel_places
 from .travel_settings import LAND_COSTS, MODES, SEASONS
+from .ui_text import Text, say
 
 #: A road whose highest cell climbs above this is split there by a pass.
 PASS_M = 1800.0
@@ -49,10 +50,10 @@ def _realm_choice(catalog, realm: str) -> str:
     realms = [place.get("realm") for place in catalog["places"] if place.get("realm")]
     if realm:
         if realm not in realms:
-            raise LookupError("Unknown realm")
+            raise LookupError(Text("Unknown realm"))
         return realm
     if not realms:
-        raise LookupError("This world has no realms to draw")
+        raise LookupError(Text("This world has no realms to draw"))
     return max(set(realms), key=lambda name: (realms.count(name), name))
 
 
@@ -127,9 +128,9 @@ def pointcrawl(world_dir: str, *, realm: str = "", mode: str = "foot", season: s
     """The realm's points and numbered links, laid out as a sheet."""
     from .travel import load_ground, mode_surface
     if mode not in LAND_COSTS:
-        raise ValueError("A pointcrawl walks or rides its roads: choose an overland mode")
+        raise ValueError(Text("A pointcrawl walks or rides its roads: choose an overland mode"))
     if season not in SEASONS:
-        raise ValueError("Unknown travel season")
+        raise ValueError(Text("Unknown travel season"))
     catalog = travel_places(world_dir)
     realm = _realm_choice(catalog, realm)
     by_id = {place["id"]: place for place in catalog["places"]}
@@ -307,7 +308,7 @@ def for_players(result: Dict[str, Any], world_dir: str, campaign_id: str = "") -
     if campaign_id:
         found = next((row for row in saved.get("campaigns") or [] if row.get("id") == campaign_id), None)
         if found is None:
-            raise LookupError("Unknown campaign")
+            raise LookupError(Text("Unknown campaign"))
         fog, revealed = found.get("fog"), set(found.get("revealed_feature_ids") or [])
     shown = {node["id"] for node in result["nodes"]
              if campaign_fog.visible(fog, node["lon"], node["lat"])
@@ -327,13 +328,14 @@ LINE_STYLES = {"sea": (SEA, (0, (5, 3)), 1.4), "wild": (INK, (0, (1, 2.5)), 1.1)
 NODE_STYLES = {"capital": ("s", 11), "city": ("o", 9), "town": ("o", 6.5), "pass": ("^", 8), "power": ("*", 13)}
 
 
-def draw(result: Dict[str, Any], fmt: str = "svg", *, title: str = "") -> bytes:
-    """The sheet: points, numbered links with their days and a danger mark."""
+def draw(result: Dict[str, Any], fmt: str = "svg", *, title: str = "", language: str = "en") -> bytes:
+    """The sheet: points, numbered links with their days and a danger mark;
+    its own words in ``language``."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     if fmt not in ("svg", "pdf", "png"):
-        raise ValueError("The pointcrawl draws as SVG, PDF or PNG")
+        raise ValueError(Text("The pointcrawl draws as SVG, PDF or PNG"))
     dpi = 100
     fig = plt.figure(figsize=(WIDTH / dpi, HEIGHT / dpi), dpi=dpi)
     axes = fig.add_axes([0, 0, 1, 1])
@@ -347,7 +349,8 @@ def draw(result: Dict[str, Any], fmt: str = "svg", *, title: str = "") -> bytes:
         colour, style, width = LINE_STYLES.get(edge["kind"], LINE_STYLES["track"])
         axes.plot([a["x"], b["x"]], [a["y"], b["y"]], color=colour, linestyle=style, linewidth=width, zorder=1)
         mx, my = (a["x"] + b["x"]) / 2, (a["y"] + b["y"]) / 2
-        label = f"{edge['n']} · {edge['days']:g} d" + (" !" if edge.get("dangerous") else "")
+        label = f"{edge['n']} · " + say(Text("{days} d", days=f"{edge['days']:g}"), language) + (
+            " !" if edge.get("dangerous") else "")
         axes.text(mx, my, label, ha="center", va="center", fontsize=7.5, zorder=3,
                   color=DANGER if edge.get("dangerous") else INK,
                   bbox={"facecolor": PAPER, "edgecolor": DANGER if edge.get("dangerous") else colour,
@@ -361,11 +364,13 @@ def draw(result: Dict[str, Any], fmt: str = "svg", *, title: str = "") -> bytes:
         axes.text(node["x"], node["y"] - size - 4, name, ha="center", va="bottom", fontsize=8.5, color=INK,
                   zorder=5, style="italic" if node.get("beyond") else "normal",
                   bbox={"facecolor": PAPER, "edgecolor": "none", "pad": 0.6, "alpha": 0.85})
-    heading = title or f"{result['realm']}: a pointcrawl"
+    heading = title or say(Text("{realm}: a pointcrawl", realm=result["realm"]), language)
     axes.text(24, 30, heading, fontsize=15, color=INK, weight="bold", va="top")
-    axes.text(24, 62, f"Days {result['mode_label'].lower()} on roads and tracks, by ship on sea lanes; "
-              f"{result['season_label'].lower()}." + ("" if result.get("players") else "  ! a dangerous stretch"),
-              fontsize=8.5, color=INK, va="top")
+    reading = say(Text("{mode}, {season}: days on roads and tracks, by ship on sea lanes.",
+                       mode=Text(result["mode_label"]), season=Text(result["season_label"])), language)
+    if not result.get("players"):
+        reading += "  ! " + say(Text("a dangerous stretch"), language)
+    axes.text(24, 62, reading, fontsize=8.5, color=INK, va="top")
     out = io.BytesIO()
     fig.savefig(out, format=fmt, facecolor=PAPER, dpi=dpi)
     plt.close(fig)
@@ -384,7 +389,7 @@ def key_markdown(result: Dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def foundry_zip(result: Dict[str, Any], *, title: str = "") -> bytes:
+def foundry_zip(result: Dict[str, Any], *, title: str = "", language: str = "en") -> bytes:
     """A Foundry VTT scene and its background: import the scene JSON onto a
     new scene and upload the picture beside it."""
     name = title or f"{result['realm']} pointcrawl"
@@ -416,7 +421,7 @@ def foundry_zip(result: Dict[str, Any], *, title: str = "") -> bytes:
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("pointcrawl-scene.json", json.dumps(scene, indent=2))
-        archive.writestr(background, draw(result, "png", title=title))
+        archive.writestr(background, draw(result, "png", title=title, language=language))
         archive.writestr("pointcrawl-key.md", key_markdown(result))
     return out.getvalue()
 
@@ -425,6 +430,6 @@ def players_or_gm(world_dir: str, result: Dict[str, Any], audience: str, campaig
     if audience == "players":
         return for_players(result, world_dir, campaign_id)
     if audience not in ("", "gm"):
-        raise ValueError("A pointcrawl is for the game master or the players")
+        raise ValueError(Text("A pointcrawl is for the game master or the players"))
     return result
 

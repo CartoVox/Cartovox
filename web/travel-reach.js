@@ -173,18 +173,27 @@
     };
   }
 
+  // A drawn sheet says its own words (title, key, caption) in the reader's
+  // language; the tables and the map layer carry none.
+  const DRAWN = Object.freeze(['png', 'pdf', 'svg', 'foundry']);
+  function drawnLanguage(format) {
+    const language = globalThis.__atlasInterfaceLanguage?.language?.() || 'en';
+    return DRAWN.includes(format) && language !== 'en' ? language : '';
+  }
+
   function sheetUrl(kind, format = '') {
     const value = inputs();
+    const lang = drawnLanguage(format);
     if (kind === 'reach') {
-      const values = { origin: value.origin, mode: value.mode, season: value.season, days: value.days, format };
+      const values = { origin: value.origin, mode: value.mode, season: value.season, days: value.days, format, lang };
       return `${base(view.worldId)}/reach${format ? '/file' : ''}?${query(values)}`;
     }
     if (kind === 'pointcrawl') {
-      const values = { realm: value.realm, mode: value.mode, season: value.season, audience: value.audience, format };
+      const values = { realm: value.realm, mode: value.mode, season: value.season, audience: value.audience, format, lang };
       return `${base(view.worldId)}/pointcrawl${format ? '/file' : ''}?${query(values)}`;
     }
     if (kind === 'chart') {
-      const values = { realm: value.realm, count: value.count, season: value.season, format };
+      const values = { realm: value.realm, count: value.count, season: value.season, format, lang };
       return `${base(view.worldId)}/distances${format ? '/file' : ''}?${query(values)}`;
     }
     return `${base(view.worldId)}/news?${query({ origin: value.origin, start_day: value.start_day, season: value.season, format })}`;

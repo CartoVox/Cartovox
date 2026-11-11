@@ -39,3 +39,23 @@ def test_the_downloads(root):
     assert '## Distance (km)' in markdown and '## On foot (days)' in markdown
     assert distance_chart.draw(result, 'pdf')[:4] == b'%PDF'
     assert b'<svg' in distance_chart.draw(result, 'svg')[:400]
+
+
+def test_the_drawn_chart_and_the_routes_errors_speak_the_readers_language(root, monkeypatch):
+    from matplotlib.axes import Axes
+    from studio_routes.travel_sheets import get_travel_distances, get_travel_distances_file
+    said = []
+    original = Axes.text
+
+    def text(self, x, y, words, *args, **kwargs):
+        said.append(words)
+        return original(self, x, y, words, *args, **kwargs)
+
+    monkeypatch.setattr(Axes, "text", text)
+    drawn = get_travel_distances_file("w", root, {"ids": ["C1,C2"], "modes": ["foot"], "format": ["svg"],
+                                                 "lang": ["de"]}, {})
+    assert drawn.status == 200
+    assert "Entfernungen und Tage zwischen 2 Städten" in said and "km · Zu Fuß (Tage)" in said
+    refused = get_travel_distances("w", root, {"ids": ["C1,nowhere"]}, {})
+    assert refused.status == 409
+    assert refused.body["i18n"]["error"]["key"] == "Choose at least two known towns"

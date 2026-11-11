@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from .travel_inputs import travel_places
 from .travel_settings import MODES, SEASONS
+from .ui_text import Text, say
 
 #: The modes a chart gives by default: on foot, by horse and by ship.
 DEFAULT_MODES = ("foot", "horse", "ship")
@@ -41,14 +42,14 @@ def choose_towns(catalog: Dict[str, Any], *, ids: Sequence[str] = (), realm: str
         by_id = {place["id"]: place for place in places}
         chosen = [by_id[place_id] for place_id in dict.fromkeys(ids) if place_id in by_id]
         if len(chosen) < 2:
-            raise LookupError("Choose at least two known towns")
+            raise LookupError(Text("Choose at least two known towns"))
         return chosen[:MAX_TOWNS]
     if realm:
         # The catalogue lists capitals, then regional centres, then towns by
         # how well they are placed: the realm's own order of importance.
         chosen = [place for place in places if place.get("realm") == realm][:count]
         if len(chosen) < 2:
-            raise LookupError("That realm has fewer than two towns")
+            raise LookupError(Text("That realm has fewer than two towns"))
         return chosen
     chosen = [place for place in places if place.get("tier") == "Capital"][:count]
     if len(chosen) < 2:
@@ -84,7 +85,7 @@ def _chart(world_dir, *, ids, realm, count, modes, season):
     from .travel import load_ground
     from .travel_reach import _arrival, surface_for
     if season not in SEASONS:
-        raise ValueError("Unknown travel season")
+        raise ValueError(Text("Unknown travel season"))
     modes = [mode for mode in (modes or DEFAULT_MODES) if mode in MODES] or list(DEFAULT_MODES)
     catalog = travel_places(world_dir)
     towns = choose_towns(catalog, ids=ids, realm=realm, count=count)
@@ -171,15 +172,15 @@ def chart_markdown(result: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def draw(result: Dict[str, Any], fmt: str = "svg") -> bytes:
+def draw(result: Dict[str, Any], fmt: str = "svg", *, language: str = "en") -> bytes:
     """The staircase chart: each pair's square holds its km and each mode's
-    days, the towns named down the diagonal."""
+    days, the towns named down the diagonal; its own words in ``language``."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.patches import Rectangle
     if fmt not in ("svg", "pdf", "png"):
-        raise ValueError("The chart draws as SVG, PDF or PNG")
+        raise ValueError(Text("The chart draws as SVG, PDF or PNG"))
     towns = result["towns"]
     modes = result["modes"]
     lookup = _lookup(result)
@@ -195,8 +196,10 @@ def draw(result: Dict[str, Any], fmt: str = "svg") -> bytes:
     axes.axis("off")
     ink, paper, shade = "#2c281d", "#fbf8f0", "#efe7d3"
     fig.patch.set_facecolor(paper)
-    axes.text(0.2, 0.55, f"Distances and days between {n} towns", fontsize=11, color=ink, weight="bold")
-    axes.text(0.2, 0.95, "km · " + " · ".join(f"{mode['label'].lower()} days" for mode in modes),
+    axes.text(0.2, 0.55, say(Text("Distances and days between {count} towns", count=n), language),
+              fontsize=11, color=ink, weight="bold")
+    axes.text(0.2, 0.95, " · ".join(["km"] + [say(Text("{mode} (days)", mode=Text(mode["label"])), language)
+                                             for mode in modes]),
               fontsize=7, color=ink)
     top = 1.3
     for i, town in enumerate(towns):

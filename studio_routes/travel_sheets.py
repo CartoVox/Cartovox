@@ -10,14 +10,22 @@ from collections.abc import Mapping
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query
+from world.ui_text import Text, error_body, language
 
 
 def _error(exc: BaseException) -> JsonResponse:
+    # Raised with a Text, the error carries its message for the reader's
+    # language beside the English (world/ui_text.py error_body).
     if isinstance(exc, FileNotFoundError):
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     if isinstance(exc, LookupError):
-        return JsonResponse({"error": str(exc)}, 409)
-    return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 409)
+    return JsonResponse(error_body(exc), 400)
+
+
+def _language(query: Query) -> str:
+    """The interface language a drawn sheet's own words are said in."""
+    return language(query_value(query, "lang", "en"))
 
 
 def _int(query: Query, name: str, default: int) -> int:
@@ -27,13 +35,13 @@ def _int(query: Query, name: str, default: int) -> int:
     try:
         return int(value)
     except ValueError as exc:
-        raise ValueError(f"{name} must be a whole number") from exc
+        raise ValueError(Text("{name} must be a whole number", name=name)) from exc
 
 
 def _reach_args(query: Query):
     origin = (query_value(query, "origin", "") or "").strip()
     if not origin:
-        raise ValueError("Choose a town to set out from")
+        raise ValueError(Text("Choose a town to set out from"))
     return (origin, (query_value(query, "mode", "foot") or "foot"),
             (query_value(query, "season", "annual") or "annual"), _int(query, "days", 30))
 
@@ -63,12 +71,12 @@ def get_travel_reach_file(_world_id: str, world_dir: str, query: Query,
             body = travel_reach.overlay_png(world_dir, origin, mode, season, days)
             return _projected(BinaryResponse(body, "image/png", cache_control="no-store"), world_dir, query)
         if fmt == "png":
-            body = travel_reach.draw_png(world_dir, origin, mode, season, days)
+            body = travel_reach.draw_png(world_dir, origin, mode, season, days, language=_language(query))
             return BinaryResponse(body, "image/png", cache_control="no-store")
         if fmt == "csv":
             body = travel_reach.reach_csv(travel_reach.reach(world_dir, origin, mode, season, days))
             return BinaryResponse(body.encode("utf-8"), "text/csv; charset=utf-8", cache_control="no-store")
-        raise ValueError("The reach downloads as a PNG map or a CSV of towns")
+        raise ValueError(Text("The reach downloads as a PNG map or a CSV of towns"))
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
 
@@ -109,14 +117,14 @@ def get_travel_distances_file(_world_id: str, world_dir: str, query: Query,
     try:
         fmt = (query_value(query, "format", "pdf") or "pdf").lower()
         if fmt not in CHART_FORMATS:
-            raise ValueError("The distance chart downloads as CSV, Markdown, SVG or PDF")
+            raise ValueError(Text("The distance chart downloads as CSV, Markdown, SVG or PDF"))
         result = _chart(world_dir, query)
         if fmt == "csv":
             body = distance_chart.chart_csv(result).encode("utf-8")
         elif fmt == "md":
             body = distance_chart.chart_markdown(result).encode("utf-8")
         else:
-            body = distance_chart.draw(result, fmt)
+            body = distance_chart.draw(result, fmt, language=_language(query))
         return BinaryResponse(body, CHART_FORMATS[fmt], cache_control="no-store")
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
@@ -159,16 +167,16 @@ def get_travel_pointcrawl_file(_world_id: str, world_dir: str, query: Query,
     try:
         fmt = (query_value(query, "format", "pdf") or "pdf").lower()
         if fmt not in POINTCRAWL_FORMATS:
-            raise ValueError("The pointcrawl downloads as SVG, PDF, PNG, Markdown, JSON or a Foundry scene")
+            raise ValueError(Text("The pointcrawl downloads as SVG, PDF, PNG, Markdown, JSON or a Foundry scene"))
         result = _pointcrawl(world_dir, query)
         if fmt == "md":
             body = pointcrawl.key_markdown(result).encode("utf-8")
         elif fmt == "json":
             body = json.dumps(result, ensure_ascii=False, indent=2).encode("utf-8")
         elif fmt == "foundry":
-            body = pointcrawl.foundry_zip(result)
+            body = pointcrawl.foundry_zip(result, language=_language(query))
         else:
-            body = pointcrawl.draw(result, fmt)
+            body = pointcrawl.draw(result, fmt, language=_language(query))
         return BinaryResponse(body, POINTCRAWL_FORMATS[fmt], cache_control="no-store")
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
@@ -177,7 +185,7 @@ def get_travel_pointcrawl_file(_world_id: str, world_dir: str, query: Query,
 def _news_args(query: Query):
     origin = (query_value(query, "origin", "") or "").strip()
     if not origin:
-        raise ValueError("Choose the town the news starts from")
+        raise ValueError(Text("Choose the town the news starts from"))
     return origin, _int(query, "start_day", 0), (query_value(query, "season", "annual") or "annual")
 
 
