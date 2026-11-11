@@ -382,7 +382,9 @@ workspaceAssets.register('world', () => { marketEditorDomain.mount(); });
 
 const landsBrowserDomain = workspaceAssets.defer('world', () => appActions.composeLandsBrowserDomain());
 
-const codexContentDomain = appActions.composeCodexContentDomain();
+// The Compendium's pages, written from a world's lore: loaded with the
+// World workspace, since there is no lore to write before a world opens.
+const codexContentDomain = workspaceAssets.defer('world', () => appActions.composeCodexContentDomain());
 
 // Rename where you read: every Compendium heading that names a realm, city,
 // culture, faith, feature or region gets the lore editor's rename path.
