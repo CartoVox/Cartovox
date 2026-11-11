@@ -19,6 +19,10 @@ const ATMOSPHERE_SCALE = 1.075;
    left and in front, the key light the globe has always had, so a lit
    crescent of night shows at the right-hand limb in the Satellite look. */
 const VIEWER_SUN = Object.freeze([-4, 2.4, 6]);
+/* The camera's nearest and farthest distance from the planet's centre. */
+const ZOOM_RANGE = Object.freeze([1.3, 3.8]);
+/* How much of a throw's turn the planet keeps each frame as it coasts. */
+const FLING_KEEP = 0.93;
 /* A planet picture's height in pixels: 4K, sharp enough to print at A4. */
 const POSTCARD_SIZE = 3840;
 
@@ -508,8 +512,11 @@ class PlanetGlobe {
     this.canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       this.isDragging = true;
-      // A drag takes the planet from a turn towards the open map's place.
+      // A drag takes the planet from a turn towards the open map's place,
+      // and catches a planet still coasting from the last throw.
       this.placeTarget = null;
+      this.fling = null;
+      this.lastTurn = null;
       this.pointerMoved = false;
       this.prevMousePos = { x: e.clientX, y: e.clientY };
       this.dragStart = { x: e.clientX, y: e.clientY };
@@ -521,6 +528,12 @@ class PlanetGlobe {
       try { this.canvas.setPointerCapture(e.pointerId); } catch (_) { /* synthetic */ }
     });
     const endDrag = () => {
+      /* Let go while moving and the planet coasts on, slowing, as a
+         globe on a stand does; let go after resting and it stays. */
+      if (this.isDragging && this.lastTurn && performance.now() - this.lastTurn.at < 80) {
+        this.fling = this.lastTurn.turn;
+      }
+      this.lastTurn = null;
       this.isDragging = false;
       this.dragDisk = null;
       this.dragBall = null;
@@ -549,6 +562,7 @@ class PlanetGlobe {
         const turn = new THREE.Quaternion().setFromUnitVectors(this.dragBall, next);
         this.sphere.quaternion.premultiply(turn);
         this.dragBall = next;
+        this.lastTurn = { turn, at: performance.now() };
       }
       this.prevMousePos = { x: e.clientX, y: e.clientY };
       this._updateHud();
@@ -564,9 +578,18 @@ class PlanetGlobe {
       if (this.options.wheel === false) return;
       if (this.mode === 'disks' || !this.camera) return;
       e.preventDefault();
-      this.camera.position.z += e.deltaY * 0.0015;
-      this.camera.position.z = Math.max(1.35, Math.min(3.8, this.camera.position.z));
+      // By a share of the distance, eased in over a few frames: a trackpad's
+      // stream of small steps and a wheel's notches both glide.
+      const from = this.zoomTarget ?? this.camera.position.z;
+      this.zoomTo(from * Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * 0.0022));
     }, { passive: false });
+    // A double click moves in toward the planet; with Shift, back out.
+    this.canvas.addEventListener('dblclick', (e) => {
+      if (this.options.wheel === false || this.mode === 'disks' || !this.camera) return;
+      e.preventDefault();
+      this.zoomTo((this.zoomTarget ?? this.camera.position.z) * (e.shiftKey ? 1.45 : 0.7));
+    });
+    if (this.ids.reset) this._setupKeys();
 
     const btnSpin = this._control('spin');
     if (btnSpin) {
@@ -616,6 +639,66 @@ class PlanetGlobe {
         }
       });
     }
+  }
+
+  /* How far the camera may come in and go out: close enough to fill the
+     card with a continent, far enough to see the planet whole. */
+  zoomTo(distance) {
+    this.zoomTarget = Math.max(ZOOM_RANGE[0], Math.min(ZOOM_RANGE[1], distance));
+  }
+
+  /* The keyboard, as on a map: the arrows turn the planet (Shift for small
+     steps), + and - move in and out, Home or R resets, N turns north up and
+     Space starts or stops the spin. The canvas takes focus so these reach
+     it, and says so to a screen reader. */
+  _setupKeys() {
+    if (!this.canvas.hasAttribute('tabindex')) this.canvas.tabIndex = 0;
+    this.canvas.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || !this.sphere) return;
+      const step = e.shiftKey ? 0.035 : 0.14;
+      // As on a map: an arrow moves the view that way, so the ground slides back.
+      const turns = { ArrowLeft: [0, 1], ArrowRight: [0, -1], ArrowUp: [1, 0], ArrowDown: [-1, 0] };
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (turns[key]) {
+        const [pitch, yaw] = turns[key];
+        this.placeTarget = null;
+        this.fling = null;
+        if (this.mode === 'disks') this._spinDisks((yaw || pitch) * step);
+        else {
+          const axis = new THREE.Vector3(pitch ? 1 : 0, yaw ? 1 : 0, 0);
+          this.sphere.quaternion.premultiply(
+            new THREE.Quaternion().setFromAxisAngle(axis, (pitch || yaw) * step));
+        }
+      } else if (key === '+' || key === '=') {
+        this.zoomTo((this.zoomTarget ?? this.camera.position.z) * 0.85);
+      } else if (key === '-' || key === '_') {
+        this.zoomTo((this.zoomTarget ?? this.camera.position.z) / 0.85);
+      } else if (key === 'Home' || key === 'r') {
+        this.resetView();
+      } else if (key === 'n') {
+        this.northUp();
+      } else if (key === ' ') {
+        this.isRotating = !this.isRotating;
+        this._syncSpinButton?.();
+      } else {
+        return;
+      }
+      e.preventDefault();
+      this._updateHud();
+    });
+  }
+
+  /* Turn the planet about the line of sight until its north pole points
+     straight up the screen, keeping the place at the centre where it is. */
+  northUp() {
+    if (!this.sphere || this.mode === 'disks') return;
+    const pole = new THREE.Vector3(0, 1, 0).applyQuaternion(this.sphere.quaternion);
+    if (Math.hypot(pole.x, pole.y) < 1e-3) return;
+    const angle = Math.atan2(pole.x, pole.y);
+    this.fling = null;
+    this.placeTarget = null;
+    this.sphere.quaternion.premultiply(
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), angle));
   }
 
   /* Back to the opening view: the planet's axis tipped as it starts, at
@@ -1123,6 +1206,21 @@ class PlanetGlobe {
        When the planet is put away, stop. */
     if (!this.canvas?.offsetParent) return;
     if (this.deferredTexture) this.updateTexture(...this.deferredTexture);
+    if (this.zoomTarget != null && this.camera) {
+      const gap = this.zoomTarget - this.camera.position.z;
+      if (Math.abs(gap) < 0.002) {
+        this.camera.position.z = this.zoomTarget;
+        this.zoomTarget = null;
+      } else {
+        this.camera.position.z += gap * 0.22;
+      }
+    }
+    if (this.fling && this.sphere && !this.isDragging && this.mode !== 'disks') {
+      this.sphere.quaternion.premultiply(this.fling);
+      this.fling = new THREE.Quaternion().slerp(this.fling, FLING_KEEP);
+      if (this.fling.angleTo(new THREE.Quaternion()) < 0.0004) this.fling = null;
+      this._updateHud();
+    }
     // Turning to the open map's place (showPlace), unless held by a drag.
     if (this.placeTarget && this.sphere && !this.isDragging && this.mode !== 'disks') {
       if (this.sphere.quaternion.angleTo(this.placeTarget) < 0.002) {
