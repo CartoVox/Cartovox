@@ -226,6 +226,28 @@ out(rows);
     assert island['built'] >= .6 * island['n'], island
 
 
+def test_a_crossroads_towns_lanes_all_pass_its_houses():
+    """Round fourteen: a crossroads town of 4,000 kept a stretch of its outer ring street
+    running through the fields on one side, a lane passing no block and no house."""
+    result = run("""
+const recipe=recipeFor(4000,{seed:203});
+Object.assign(recipe.settlement,{goods:['wool','livestock','grain'],roadBearings:[0,90,180,270]});
+const g=await city.generateCity({version:1,recipe}),ch=doc.decodeChunk(g.chunks.get('d1')),e=ch.enums;
+const rings=[...Array(ch.blocks.count).keys()].map(i=>doc.ringOf(ch,'blocks',i)).concat([...Array(ch.buildings.count).keys()].map(i=>doc.ringOf(ch,'buildings',i)));
+const seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+const near=p=>rings.some(r=>r.some((q,j)=>seg(p,q,r[(j+1)%r.length])<=16));
+let lanes=0,lost=0;
+for(let i=0;i<ch.streets.count;i++){
+ if(e['streets.role'][ch.streets.role[i]]!=='lane')continue;
+ lanes++;
+ const pts=doc.ringOf(ch,'streets',i);
+ if(!pts.some(near))lost++;
+}
+out({lanes,lost});
+""", timeout=300)
+    assert result['lanes'] > 0 and result['lost'] == 0, result
+
+
 def test_a_ports_jetties_stand_at_the_water_spaced_along_its_quays():
     result = run("""
 const works=await import('./web/cartovox-city-art-works.js'),tiles=await import('./web/cartovox-city-tiles.js');

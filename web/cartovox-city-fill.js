@@ -115,6 +115,22 @@ function boxGrid(rings,cell){
 /* How far past the last house or block a back lane runs before it stops. */
 const LANE_REACH_M=15;
 
+/* Whether a lane passes within LANE_REACH_M of any of `rings` (blocks and houses), at
+   a point every 8 m along it. */
+function frontsAny(line,rings){
+ for(let k=1;k<line.length;k++){
+  const a=line[k-1],b=line[k],n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/8));
+  for(let i=0;i<=n;i++){
+   const p=[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n];
+   for(const ring of rings){
+    if(pointInRing(p,ring))return true;
+    for(let j=0;j<ring.length;j++)if(distToSegment(p,ring[j],ring[(j+1)%ring.length])<=LANE_REACH_M)return true;
+   }
+  }
+ }
+ return false;
+}
+
 /* The street pieces generate() draws from a planned town: every graph edge but bridges
    and locked streets, every pruned spur cut where it runs into a block or a house, then
    the bridges. */
@@ -156,7 +172,10 @@ function streetPieces(town,village){
    const kept=[];
    for(const piece of pieces){
     const lane=trimLooseLane(piece,[looseEnd(piece[0]),looseEnd(piece.at(-1))],rings,LANE_REACH_M);
-    if(lane)kept.push(lane);
+    // A lane that passes no block or house anywhere along it (a ring street's stretch
+    // left round the fields where the plan built nothing) is not drawn: a crossroads
+    // town's outer ring ran on through the fields on one side, between no houses.
+    if(lane&&frontsAny(lane,rings))kept.push(lane);
    }
    pieces.splice(0,pieces.length,...kept);
    // A lane dropped whole leaves the lane it ran on from loose in turn (the planner
