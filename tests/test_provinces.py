@@ -249,3 +249,17 @@ def test_territory_overlay_keeps_a_minor_town_capital_above_the_sampling_limit(t
     overlay = build_lore_overlay(str(world_dir))
     capital = next(row for row in overlay["features"] if row["id"] == "t121")
     assert capital["category"] == "capitals" and capital["icon"] == "capital"
+
+
+def test_a_local_rebuild_offers_a_realm_the_towns_it_was_seated_among_first():
+    """``seats_of`` (a local rebuild's saved division): a realm is seated
+    among the towns it was seated among while they stand on its ground, so
+    its borders hold away from the edit; a seat no longer on it is passed
+    over."""
+    geometry, _raster = divide()
+    assert [row["seat_id"] for row in geometry["provinces"]] == ["C1", "t3"]
+    kept, _kept_raster = divide(seats_of={"C1": ["C1", "t4"]})
+    assert [row["seat_id"] for row in kept["provinces"]] == ["C1", "t4"]
+    gone, _gone_raster = divide(seats_of={"C1": ["C1", "s1"]})     # s1 is the other realm's
+    assert [row["seat_id"] for row in gone["provinces"]] == ["C1", "t3"]
+    assert provinces.saved_seats(kept) == {"C1": ["C1", "t4"]}

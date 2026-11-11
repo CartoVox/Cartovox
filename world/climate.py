@@ -1058,7 +1058,12 @@ class Climate:
 
         target = float(cfg.target_ice_fraction)
         self.ice_target_temperature_offset_c = 0.0
-        if target >= 0.0:
+        held = getattr(self, "_held_ice_offset_c", None)
+        if held is not None:
+            # A window solve holds the saved world's calibration
+            # (climate_window.ClimateBoundary.ice_offset_c).
+            self.ice_target_temperature_offset_c = float(held)
+        elif target >= 0.0:
             lo, hi = -200.0, 200.0
             area = g.cell_area_km2
             for _ in range(48):
@@ -2889,6 +2894,8 @@ class Climate:
             if progress:
                 progress(n / 10.0)
 
+        self._held_ice_offset_c = None if boundary is None else getattr(
+            boundary, "ice_offset_c", None)
         self._precompute_annual()
 
         # These planes depend on this run's terrain/configuration and annual

@@ -257,6 +257,89 @@ def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
     return worn + kept, record, cut
 
 
+#: The most the ice age may answer an edit past the footprint, m: past it the
+#: rebuild runs in full.
+GLACIAL_OUTSIDE_M = 1.0
+#: The ice age's fields that are shares of a cell, between none and all of it.
+GLACIAL_SHARES = ("intensity", "ice_flux", "lake_potential", "fjord_density")
+#: The ice age's fields a local rebuild solves again inside the footprint.
+GLACIAL_FIELDS = ("intensity", "maximum_ice_thickness_m", "ice_flux", "erosion_m",
+                  "deposition_m", "lake_potential", "lake_density_per_10000_km2",
+                  "fjord_density")
+
+
+def glaciate_again(grid, cfg, glacial, unworn: np.ndarray, delta: np.ndarray,
+                   land: np.ndarray, climate, footprint: np.ndarray, *, tectonics=None,
+                   protection: Tuple[Any, Any] = (None, None), held=None
+                   ) -> Tuple[np.ndarray, Any, Optional[Dict[str, Any]]]:
+    """The edit as the last ice age's glaciers leave it, inside the footprint.
+
+    A full rebuild runs the ice age (world/glaciation.py) on the edited
+    ground and its first climate, before the erosion passes. Here it runs
+    again twice, as :func:`wear` runs the passes: on the ground it read
+    (``unworn``, the ground it left, with its own wear taken back out of
+    ``glacial``) and on that ground with the edit, the edited cells' climate
+    cooled or warmed by the lapse rate, as the full rebuild's first climate
+    is on them, and the ice's flux scale (a percentile of the whole planet's
+    ice) held at the saved run's, as the ice cover's calibration is held.
+    The edit takes the difference inside ``footprint``; so do the ice's own
+    fields. Returns (the edit as the passes then read it, the ice age's
+    fields, a record), or ``LocalUnavailable`` when the glaciers would cut
+    or fill a fjord the saved world does not have."""
+    from .glaciation import Glaciation
+    footprint = np.asarray(footprint, dtype=bool)
+    if (glacial is None or not np.any(delta)
+            or not bool(getattr(cfg, "glaciation_enabled", True))
+            or float(getattr(cfg, "glacial_history_strength", 1.0)) <= 0.0
+            or getattr(glacial, "erosion_m", None) is None):
+        return delta, glacial, None
+    pre = (np.asarray(unworn, dtype=np.float64) + np.asarray(glacial.erosion_m, dtype=np.float64)
+           - np.asarray(glacial.deposition_m, dtype=np.float64))
+    lapse = float(getattr(cfg, "lapse_rate_c_per_km", 6.5))
+    lift = (np.maximum(pre + delta, 0.0) - np.maximum(pre, 0.0)) / 1000.0 * lapse
+    edited = SimpleNamespace(
+        temp_annual=np.asarray(climate.temp_annual, dtype=np.float64) - lift,
+        temp_warmest=np.asarray(climate.temp_warmest, dtype=np.float64) - lift,
+        precip_annual=climate.precip_annual,
+        ice_fraction=getattr(climate, "ice_fraction", None))
+    if edited.ice_fraction is None:
+        del edited.ice_fraction
+    before = Glaciation(grid, cfg, pre, land, climate, tectonics=tectonics,
+                        terrain_protection=protection[0], held=held).run()
+    after = Glaciation(grid, cfg, pre + delta, land, edited, tectonics=tectonics,
+                       terrain_protection=protection[1], held=held)
+    after.held_flux_scale = getattr(before, "flux_scale", None)
+    after.run()
+    if not np.array_equal(np.asarray(before.fjord_sea, dtype=bool),
+                          np.asarray(after.fjord_sea, dtype=bool)):
+        raise LocalUnavailable("the ice age would cut or fill a fjord the saved world does not "
+                               "have, and a new coast changes the ocean currents and the air")
+    change = np.asarray(after.elevation, dtype=np.float64) - np.asarray(before.elevation,
+                                                                        dtype=np.float64)
+    outside = float(np.abs(np.where(footprint, 0.0, change - delta)).max())
+    if outside > GLACIAL_OUTSIDE_M:
+        raise LocalUnavailable(f"the ice age answers the edit {outside:,.0f} m past the area a "
+                               "local rebuild solves again")
+    out = np.where(footprint, change, delta)
+    fields = copy.copy(glacial)
+    for name in GLACIAL_FIELDS:
+        saved, then, now = (getattr(run, name, None) for run in (glacial, before, after))
+        if saved is None or then is None or now is None:
+            continue
+        moved = np.asarray(now, dtype=np.float64) - np.asarray(then, dtype=np.float64)
+        value = np.asarray(saved, dtype=np.float64) + np.where(footprint, moved, 0.0)
+        setattr(fields, name, np.clip(value, 0.0, 1.0 if name in GLACIAL_SHARES else None))
+    worn = out - np.where(footprint, delta, 0.0)
+    record = {
+        "cells_worn": int(np.count_nonzero(np.abs(worn) > 0.05)),
+        "lowered_m": round(float(max(-worn.min(), 0.0)), 1),
+        "raised_m": round(float(max(worn.max(), 0.0)), 1),
+        "outside_footprint_m": round(outside, 2),
+        "flux_scale_held": getattr(before, "flux_scale", None),
+    }
+    return out, fields, record
+
+
 def _saved_routing(world_dir: str, shape) -> Tuple[np.ndarray, np.ndarray]:
     """The saved world's channels (``channel_receiver``) and lakes."""
     try:
@@ -886,6 +969,16 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         raise LocalUnavailable("the edit lifts the sea floor under a delta or a barrier above "
                                "the sea, and a new coast changes the ocean currents and the "
                                "air, which only a whole rebuild solves")
+    # The last ice age wears the edit first, as a full rebuild's glaciers do.
+    glacial = saved.glacial
+    worn_delta, glacial, record_ice = glaciate_again(
+        grid, cfg, saved.glacial, unworn, worn_delta, land,
+        on_first_climate(saved.clim, getattr(hyd_saved, "first_climate", None)), masks["water"],
+        tectonics=saved.tec, protection=(saved_protection, wear_protection),
+        held=None if sealed is None else np.asarray(sealed, dtype=bool))
+    if record_ice is not None and record_ice["cells_worn"]:
+        step(f"  ice age: the edited ground worn again on {record_ice['cells_worn']} cells "
+             f"(down by up to {record_ice['lowered_m']:,.0f} m)")
     before, record_wear, line_cut = wear(
         grid, cfg, unworn, worn_delta, saved_before, read_land, masks["water"],
         sealed=sealed, protection=(saved_protection, wear_protection),
@@ -923,7 +1016,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         # The water a full rebuild settles and routes (override.make_hydrology).
         water = Hydrology(
             grid, cfg, height, ground_land, climate.precip_annual, climate.temp_annual,
-            climate=climate, glaciation=saved.glacial, tectonics=saved.tec, sealed=sealed,
+            climate=climate, glaciation=glacial, tectonics=saved.tec, sealed=sealed,
             terrain_protection=wear_protection)
         if ground_land is not read_land:
             water.craton_scale = craton_scale
@@ -970,7 +1063,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         outlet_protected = protected | held
         if lines is not None:
             outlet_protected |= np.asarray(lines, dtype=bool) & read_land
-        glacial, graben = saved.glacial, getattr(saved.tec, "rift_graben", None)
+        graben = getattr(saved.tec, "rift_graben", None)
     repaired = np.where(held, cut_ground, repaired)
     incision = np.where(held, cut_ground - base, 0.0)
     if within is not None:
@@ -1070,7 +1163,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             routed = mouths_routing(repaired)
         again = drown_again(cfg, grid, routed, ground, ground_land, old_elev, saved_form,
                             region, taken, blocked=protected, built_deltas=built_deltas,
-                            glacial_intensity=getattr(saved.glacial, "intensity", None))
+                            glacial_intensity=getattr(glacial, "intensity", None))
         new_form = again["change_m"]
         ground, land = again["elevation"], again["land"] | built_up
         if np.array_equal(land, saved_land):
@@ -1160,7 +1253,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             drowned_saved = drown_again(
                 cfg, grid, reference_routing(), before_rise, read_land | fan, old_elev,
                 saved_form, region, taken, blocked=saved_protected, built_deltas=saved_fans,
-                glacial_intensity=getattr(saved.glacial, "intensity", None))
+                glacial_intensity=getattr(glacial, "intensity", None))
             reference_coast = SimpleNamespace(
                 elev=np.where(deposited, old_elev - saved_change, drowned_saved["elevation"]),
                 land=drowned_saved["land"], drowned=drowned_saved["change_m"] != 0)
@@ -1389,7 +1482,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             for key in ("lakes_reached", "cut_again", "reopened_cells", "held_cells")}),
     })
     terrain = _finish_ground(ctx, SimpleNamespace(
-        tec=saved.tec, clim=clim, glacial=saved.glacial, hyd=hyd, elev=elev, land=land,
+        tec=saved.tec, clim=clim, glacial=glacial, hyd=hyd, elev=elev, land=land,
         region_briefs=region_briefs, nudges=nudges, terrain_import=None,
         feature_removals=feature_removals, feature_edit_report=feature_edit_report,
         climate_zone_report=published.get("climate_zones"),

@@ -88,6 +88,8 @@ class Glaciation:
         self.climate = climate
         self.tectonics = tectonics
         self.noise = Noise3D(int(cfg.seed) + 88091)
+        #: The ice flux's scale, when held rather than measured (``_flow``).
+        self.held_flux_scale = None
 
     def _empty(self):
         shape = self.land.shape
@@ -201,6 +203,12 @@ class Glaciation:
         logged = np.log1p(np.maximum(equivalents, 0.0))
         covered = self.intensity > ICE_COVER_INTENSITY
         scale = float(np.percentile(logged[covered], 97.0)) if covered.any() else 1.0
+        if self.held_flux_scale is not None:
+            # A local rebuild's ice age wears the edit by the saved world's
+            # flux scale, a percentile of the whole planet's ice
+            # (world/local_rebuild.py glaciate_again).
+            scale = float(self.held_flux_scale)
+        self.flux_scale = scale
         self.ice_flux = np.where(
             covered, np.clip(logged / max(scale, 1e-6), 0.0, 1.0), 0.0)
         self.ice_flow_direction = direction

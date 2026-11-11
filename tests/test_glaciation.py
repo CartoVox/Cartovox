@@ -77,3 +77,40 @@ def test_glacial_fields_are_allowlisted_for_scientific_export():
         "glacial_lake_potential", "glacial_lake_density_per_10000_km2",
     }
     assert expected <= FIELD_METADATA.keys()
+
+
+def test_a_local_rebuild_wears_an_edit_by_the_ice_age_inside_its_footprint():
+    """world/local_rebuild.glaciate_again: the edit as the glaciers leave it,
+    inside the footprint only, with the flux scale held at the saved run's;
+    no edit, no change."""
+    from world.local_rebuild import glaciate_again
+    grid, cfg, elevation, land, climate, tectonics = synthetic_glacial_world()
+    saved = Glaciation(grid, cfg, elevation, land, climate, tectonics=tectonics).run()
+    unworn = saved.elevation
+    # A dip in the northern sheet, which stays an ice sheet's seed: the ice
+    # answers it across the sheet it flows in, and nowhere else.
+    cold = land & (saved.intensity > 0.5) & (grid.lat2d_deg > 70.0)
+    row, col = np.argwhere(cold)[len(np.argwhere(cold)) // 2]
+    delta = np.zeros(land.shape)
+    delta[row - 1:row + 2, col - 1:col + 2] = -20.0
+    footprint = grid.lat2d_deg > 30.0
+    worn, fields, record = glaciate_again(grid, cfg, saved, unworn, delta, land, climate,
+                                          footprint, tectonics=tectonics)
+    assert record is not None and record["flux_scale_held"] is not None
+    assert np.array_equal(worn[~footprint], delta[~footprint])
+    assert np.any(np.abs(worn - delta)[footprint] > 0.05), "the ice wears the edit"
+    assert np.all((fields.intensity >= 0.0) & (fields.intensity <= 1.0))
+    assert np.array_equal(fields.intensity[~footprint], saved.intensity[~footprint])
+    same, _fields, _record = glaciate_again(grid, cfg, saved, unworn, np.zeros(land.shape),
+                                            land, climate, footprint, tectonics=tectonics)
+    assert not np.any(same)
+
+
+def test_a_held_flux_scale_is_the_one_the_ice_uses():
+    args = synthetic_glacial_world()
+    measured = Glaciation(*args).run()
+    held = Glaciation(*args)
+    held.held_flux_scale = 2.0 * measured.flux_scale
+    held.run()
+    assert held.flux_scale == 2.0 * measured.flux_scale
+    assert float(held.ice_flux.mean()) < float(measured.ice_flux.mean())

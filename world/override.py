@@ -3003,13 +3003,18 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     from . import provinces
     from .names import installed_specs
     author_lore = get_lore_overrides(out_dir)
+    # A local rebuild seats each realm among the towns it was seated among
+    # while they stand on its ground, so its borders hold away from the edit.
+    saved_division = (provinces.read(out_dir) if getattr(ctx, "held_peoples", None) is not None
+                      else None)
     province_geometry, province_raster = provinces.divide(
         getattr(settle, "realm", None) if getattr(settle, "realm", None) is not None
         else np.full(land.shape, -1, np.int16),
         elev, hyd.drainage_km2, stats, lore_data, radius_km=float(cfg.radius_km),
         seed=int(cfg.seed), size=provinces.clean_overrides(author_lore.get("provinces"))["size"],
         names=named, specs=installed_specs(),
-        imported=imported_structure.provinces(out_dir))
+        imported=imported_structure.provinces(out_dir),
+        seats_of=provinces.saved_seats(saved_division))
     lore_data["provinces"] = json.loads(json.dumps(province_geometry["provinces"]))
     from .regiments import stations as regiment_stations
     from .population import simulation_reference

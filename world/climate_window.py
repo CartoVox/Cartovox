@@ -71,7 +71,8 @@ class ClimateBoundary:
     ``precip_raw``, ``precip_source_raw`` (a dict of tracers),
     ``evaporation_raw`` and ``evapotranspiration_raw`` to fill outside the
     window. ``precip_scale`` is the saved rain calibration, raw solver units to
-    mm/year (``moisture_provenance.json``'s ``precip_calibration_scale``).
+    mm/year (``moisture_provenance.json``'s ``precip_calibration_scale``), and
+    ``ice_offset_c`` the saved ice-cover calibration.
 
     ``sst_anomaly``, ``current_u`` and ``current_v`` (the saved fields of
     those names), given together, keep the saved sea: the currents and their
@@ -84,6 +85,12 @@ class ClimateBoundary:
     sst_anomaly: Optional[np.ndarray] = None
     current_u: Optional[np.ndarray] = None
     current_v: Optional[np.ndarray] = None
+    #: The saved world's ice-cover calibration (``Climate``'s
+    #: ``ice_target_temperature_offset_c``): a window holds it, as it holds
+    #: the rain's, so ice answers the edited ground under the planet's own
+    #: offset instead of a cover recalibrated to a target over the whole
+    #: planet. None: calibrated again, as a whole solve does.
+    ice_offset_c: Optional[float] = None
 
 
 def moisture_margin(grid, eddy_offsets) -> int:

@@ -429,8 +429,14 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
            summary: Mapping[str, Any], lore: Mapping[str, Any], *, radius_km: float, seed: int,
            size: str = "balanced", names: Optional[Mapping[str, Any]] = None,
            specs: Optional[Mapping[str, Mapping[str, Any]]] = None,
-           imported: Optional[Sequence[Mapping[str, Any]]] = None) -> Tuple[Dict[str, Any], np.ndarray]:
+           imported: Optional[Sequence[Mapping[str, Any]]] = None,
+           seats_of: Optional[Mapping[str, Sequence[str]]] = None
+           ) -> Tuple[Dict[str, Any], np.ndarray]:
     """Divide every realm that can be divided; returns (geometry, raster).
+
+    ``seats_of`` (realm key -> settlement ids, a local rebuild's saved
+    division, :func:`saved_seats`) offers a realm the towns it was seated
+    among before the others, so those still on its ground seat it again.
 
     ``geometry`` is what ``provinces.json`` holds; the raster says which
     province (an index into ``geometry["provinces"]``) each cell is in.
@@ -498,6 +504,12 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
             seats = sorted(([capital] + [row for row in named if row is not capital])[:want],
                            key=lambda row: order[row["id"]])
         else:
+            kept = set((seats_of or {}).get(f"C{value + 1}") or ())
+            if kept:
+                # A local rebuild offers the towns it was seated among first,
+                # so its borders stand where the edit did not reach.
+                cands = cands[:1] + [row for row in cands[1:] if row["id"] in kept] \
+                    + [row for row in cands[1:] if row["id"] not in kept]
             seats = _choose_seats(cands, want, 0.55 * math.sqrt(area / want), radius_km,
                                   lambda row: ((row["row"]) // k, row["col"] // k))
         if len(seats) < 2:
@@ -532,6 +544,15 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
             raster[raster >= base] = -1
             del rows[base:]
     return _geometry(size, (h, w), rows, borders(raster, rows), held), raster
+
+
+def saved_seats(geometry: Optional[Mapping[str, Any]]) -> Dict[str, List[str]]:
+    """Each divided realm's seats in a saved division, in its order."""
+    out: Dict[str, List[str]] = {}
+    for row in (geometry or {}).get("provinces") or []:
+        if row.get("realm_key") and row.get("seat_id") and not row.get("imported_name"):
+            out.setdefault(str(row["realm_key"]), []).append(str(row["seat_id"]))
+    return out
 
 
 def _geometry(size: str, shape, rows, lines, held) -> Dict[str, Any]:

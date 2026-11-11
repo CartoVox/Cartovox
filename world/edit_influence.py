@@ -42,7 +42,6 @@ saved ground cannot be read back).
 
 from __future__ import annotations
 
-import dataclasses
 import math
 import os
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
@@ -62,6 +61,9 @@ CLIMATE_MIN_HEIGHT_M = 8.0
 SETTLEMENT_MARGIN_CELLS = 2
 #: A local rebuild carries a footprint below this share of the land.
 LOCAL_LAND_SHARE = 0.15
+#: Sea cells whose fjords stand at this density or more are troughs the ice
+#: age cut below the sea (world/glaciation.py ``_fjords``).
+FJORD_TROUGH_DENSITY = 0.5
 #: The smallest height change a cell counts as changed (world/sculpt_preview).
 CHANGE_EPSILON_M = 0.05
 
@@ -327,7 +329,7 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
         fields = {name: np.asarray(saved[name]) for name in (
             "land", "drainage_basin_id", "lake_id", "depression_id", "temp_warmest",
             "ice_fraction", "delta_built_ground", "channel_receiver", "glacial_intensity",
-            "temp_annual") if name in saved.files}
+            "temp_annual", "fjord_density") if name in saved.files}
         winds = _season_winds(saved, fields["land"].shape)
     grid, elevation, delta = calculate_delta(world_dir, pending_nudges + region_terrain)
     land = fields["land"].astype(bool)
@@ -451,50 +453,27 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
         reasons["climate"].append(
             f"temperature on {int(temperature.sum())} cells; rain and its shadow along "
             f"the season winds to {CLIMATE_DECAY_KM:,.0f} km")
-        warm = fields.get("temp_warmest")
-        ice = fields.get("ice_fraction")
-        if ice is not None and np.any(np.asarray(ice)[climate_seeds & land] > 0.0):
-            block("ice", Text("the edit changes ground under ice, whose cover is held to the "
-                              "planet's target"))
-        if warm is not None:
-            from .climate import LAND_ICE_WARM_SEASON_C
-            from .config import CONFIG
-            lapse = float(read_json(os.path.join(world_dir, "world_config.json"), {}).get(
-                "lapse_rate_c_per_km", CONFIG.lapse_rate_c_per_km))
-            summer = np.asarray(warm, dtype=float) - np.maximum(delta, 0.0) / 1000.0 * lapse
-            if np.any(summer[climate_seeds & land] < LAND_ICE_WARM_SEASON_C[0] + 2.0):
-                block("ice", Text("the edit raises ground to where summers keep snow, and the "
-                                  "planet's ice cover is held to its target"))
+        # Ice on the edited ground, or ground raised to where summers keep
+        # snow, is solved again in the climate's window under the saved
+        # world's ice-cover calibration (world/local_climate.py), as its rain
+        # is under the saved rain's.
         reasons["water"].append("rain changes under the climate's footprint")
+    # Ground the last ice age's glaciers wore, or would grow on, is worn
+    # again by them inside the footprint (world/local_rebuild.glaciate_again),
+    # on the first climate cooled or warmed by the lapse rate where the edit
+    # moved the ground and with the ice's flux scale held at the saved world's.
+    # A trough the outlet glaciers cut below the sea, where the edit changes
+    # the climate, is cut or left by the whole first climate, which only a
+    # full rebuild solves: a hollow lowered 1,100 km away left one uncut and
+    # 940 m above the local rebuild's (docs/scientific-evidence/
+    # local-ice-2026-11-10).
     glacial = fields.get("glacial_intensity")
-    if glacial is not None and height.any():
-        # The ice age's glaciers wear the ground by its relief and the ice
-        # flowing over it, both read across a cell's neighbours, and grow
-        # with the cold of the climate the edit changes (world/glaciation.py);
-        # a full rebuild solves that climate before it wears the ground, a
-        # local one after. A hollow sculpted into ground the glaciers wore
-        # came out of a full rebuild some tens of metres off a local one
-        # (docs/scientific-evidence/local-hollow-2026-10-30); the thin edge
-        # of the ice, whose flow is not traced, wears it by centimetres.
-        from .config import CONFIG
-        from .glaciation import ICE_COVER_INTENSITY, ice_could_stand
+    fjords = fields.get("fjord_density")
+    if glacial is not None and fjords is not None and height.any():
+        from .glaciation import ICE_COVER_INTENSITY
         worn = _dilate(height, 1) & land & (np.asarray(glacial) > ICE_COVER_INTENSITY)
-        raised = height & land & (delta > 0.0)
-        if not worn.any() and raised.any() and "temp_warmest" in fields:
-            ice_cfg = CONFIG
-            try:
-                ice_cfg = dataclasses.replace(CONFIG, **{
-                    key: saved_config[key] for key in (
-                        "glaciation_enabled", "glacial_history_strength",
-                        "glacial_max_cooling_c", "lapse_rate_c_per_km") if key in saved_config})
-            except (TypeError, ValueError):
-                pass
-            cooled = np.maximum(delta, 0.0) / 1000.0 * float(ice_cfg.lapse_rate_c_per_km)
-            worn = raised & ice_could_stand(
-                grid, ice_cfg, new_elevation, land,
-                np.asarray(fields.get("temp_annual", fields["temp_warmest"]), dtype=float) - cooled,
-                np.asarray(fields["temp_warmest"], dtype=float) - cooled)
-        if worn.any():
+        troughs = (np.asarray(fjords) >= FJORD_TROUGH_DENSITY) & ~land
+        if worn.any() and np.any(_dilate(climate | height, 1) & troughs):
             block("glacial_history", Text("the edit reshapes ground the glaciers of the last ice age "
                                           "wore or would grow on, and how they wear it follows the "
                                           "climate the edit changes, which only a full rebuild "

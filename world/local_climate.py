@@ -1,10 +1,10 @@
 """The climate of a window around an edit, solved again inside the saved world.
 
 A sculpted ridge changes the air over it and downwind of it; it does not change
-the planet's water budget, its ice, its ocean currents or the rain on the far
-side of the world. A full rebuild nevertheless solves the whole planet again,
-and its global calibrations (the rainfall scale that holds the planet's mean,
-the ice cover held to its target) move every cell a little
+the planet's water budget, its ocean currents or the rain on the far side of
+the world. A full rebuild nevertheless solves the whole planet again, and its
+global calibrations (the rainfall scale that holds the planet's mean, the ice
+cover held to its target) move every cell a little
 (docs/scientific-evidence/local-rebuilds-2026-10-16). This module solves only a
 window around the edit's climate footprint (world/edit_influence.py) with the
 climate's own window solve (world/climate_window.py: ``Climate.run(window=,
@@ -14,7 +14,9 @@ boundary=)``), the saved world as its boundary:
   season's ``moisture_frames``), the saved sea (currents and their surface
   temperature) stands, and rain is calibrated with the saved world's own scale;
 * temperature, pressure and winds are the climate's own on the edited ground,
-  the saved ones outside the window;
+  the saved ones outside the window; the ice is the climate's own on it too,
+  under the saved world's ice-cover calibration (its target offset), held as
+  the rain's scale is;
 * the window is solved twice, on the saved ground and on the edited one, and
   the edit's own change is laid on the saved climate: the ratio of the two
   rains (a change factor, the usual delta-change method of downscaling) and
@@ -44,6 +46,8 @@ CHANGE_FLOOR = 0.002
 TEMPERATURE_FLOOR_C = 1e-3
 PRESSURE_FLOOR_HPA = 1e-3
 WIND_FLOOR_MS = 1e-3
+#: Ice cover (share) and sheet thickness (m) changes below these are no change.
+ICE_FLOOR = {"ice_fraction": 1e-4, "ice_thickness_m": 0.5}
 #: The change factor is held inside these bounds.
 RATIO_LIMITS = (0.2, 5.0)
 #: Rain below this share of the window's mean is read as no rain when the
@@ -141,10 +145,12 @@ def saved_boundary(clim, shape):
         ground = (samples[0] or {}).get("ground_scale") if samples else None
         if ground is not None and name in states:
             states[name] = [dict(state, ground_scale=float(ground)) for state in states[name]]
+    offset = getattr(clim, "ice_target_temperature_offset_c", None)
     return ClimateBoundary(
         seasons={name: {"moisture_state": states[name], **held[name]} for name in seasons},
         precip_scale=float(scale), sst_anomaly=clim.sst_anomaly,
-        current_u=clim.current_u, current_v=clim.current_v)
+        current_u=clim.current_u, current_v=clim.current_v,
+        ice_offset_c=None if offset is None else float(offset))
 
 
 def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
@@ -280,6 +286,22 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
     changed = rain_mask | temp_mask
     if changed.any():
         _season_statistics(out, changed, weights, names)
+    # The ice on the edited ground, under the saved world's calibration (both
+    # solves hold it, saved_boundary): ground raised into the cold takes ice,
+    # ground lowered out of it sheds it, and the sheet's thickness follows.
+    ice_mask = np.zeros(land.shape, dtype=bool)
+    for name in ("ice_fraction", "ice_thickness_m"):
+        before, after, saved = (getattr(solved, name, None) for solved in (old, new, clim))
+        if before is None or after is None or saved is None:
+            continue
+        step_ = (np.asarray(after, dtype=float) - np.asarray(before, dtype=float)) * taper
+        moved = reach & (np.abs(step_) > ICE_FLOOR.get(name, 0.0))
+        if moved.any():
+            value = np.asarray(saved, dtype=float) + np.where(moved, step_, 0.0)
+            if name == "ice_fraction":
+                value = np.clip(value, 0.0, 1.0)
+            setattr(out, name, np.maximum(value, 0.0).astype(np.asarray(saved).dtype))
+            ice_mask |= moved
 
     seconds = time.perf_counter() - started
     record = {
@@ -293,14 +315,16 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
         "rain_changed_cells": int(rain_mask.sum()),
         "temperature_changed_cells": int(temp_mask.sum()),
         "wind_changed_cells": int(wind_mask.sum()),
+        "ice_changed_cells": int(ice_mask.sum()),
         "max_rain_change_mm": round(float(np.max(np.abs(
             np.asarray(out.precip_annual) - np.asarray(clim.precip_annual)))), 3),
         "max_temperature_change_c": round(float(np.max(np.abs(
             np.asarray(out.temp_annual) - np.asarray(clim.temp_annual)))), 3),
-        "held": ["rainfall calibration scale", "ice and its target offset",
+        "held": ["rainfall calibration scale", "the ice cover's calibration (its target offset)",
                  "ocean currents and sea-surface anomalies",
                  "every cell outside the edit's climate footprint"],
         "solved": ["season temperature, pressure and winds",
+                   "the ice on the edited ground, under the held calibration",
                    "season rain (moisture transport, warm from the saved air)",
                    "rain sources and evaporation (change factor)"],
         "seconds": round(seconds, 2),

@@ -616,25 +616,68 @@ def test_a_full_rebuild_keeps_the_climate_its_first_outlet_pass_read(worlds):
                for row in lakes)
 
 
-def test_a_hollow_on_ground_the_ice_age_wore_rebuilds_the_whole_world(worlds):
-    """The glaciers wear the ground by its relief and grow with the cold of
-    the climate the edit changes, which a full rebuild solves before it wears
-    the ground; a hollow sculpted under them came out of a local rebuild some
-    tens of metres off a full one, so the edit rebuilds the whole world."""
-    from world.edit_influence import analyse
-    glacial = _fields(worlds.built, "glacial_intensity", "land", "ice_fraction")
-    worn = (glacial["glacial_intensity"] > 0.2) & glacial["land"].astype(bool) & (
-        glacial["ice_fraction"] <= 0)
-    assert worn.any(), "the test world has no ground the ice age wore"
-    row, col = np.argwhere(worn)[0]
-    h, w = worn.shape
-    edits = {"elevation_nudges": [{
+def _ice_edit(world: Path, near_fjords: bool):
+    """A hollow on ground the ice age wore (and no ice stands on now), far
+    from the troughs it cut below the sea, or beside one; None when the
+    world has no such ground."""
+    from world.edit_influence import _dilate
+    saved = _fields(world, "glacial_intensity", "land", "ice_fraction", "fjord_density")
+    land = saved["land"].astype(bool)
+    worn = (saved["glacial_intensity"] > 0.2) & land & (saved["ice_fraction"] <= 0)
+    h, w = land.shape
+    troughs = (saved["fjord_density"] >= 0.5) & ~land
+    if near_fjords:
+        cells = np.argwhere(worn & _dilate(troughs, 2))
+    else:
+        cells = np.argwhere(worn & ~_dilate(troughs, 12))
+    if not len(cells):
+        return None
+    row, col = cells[0]
+    return {"elevation_nudges": [{
         "id": "edit_glacial_hollow", "lat": 90.0 - (row + 0.5) * 180.0 / h,
         "lon": -180.0 + (col + 0.5) * 360.0 / w, "radius_km": 150.0, "mode": "delta",
         "delta_m": -100.0, "strength": 1.0, "aspect": 1.0, "bearing_deg": 0.0}]}
-    report = analyse(str(worlds.built), {}, edits, check_saved_ground=False).report
-    assert report["decision"] == "full"
-    assert "glacial_history" in {row["code"] for row in report["blockers"]}
+
+
+def test_a_hollow_on_ground_the_ice_age_wore_rebuilds_locally_away_from_fjords(worlds):
+    """The glaciers wear an edit again inside its footprint
+    (local_rebuild.glaciate_again), so ground they wore no longer rebuilds
+    the whole world; where it changes the climate over a trough the ice cut
+    below the sea it still does (docs/scientific-evidence/local-ice-2026-11-10)."""
+    from world.edit_influence import analyse
+    away = _ice_edit(worlds.built, near_fjords=False)
+    near = _ice_edit(worlds.built, near_fjords=True)
+    if away is None and near is None:
+        pytest.skip("the test world has no ground the ice age wore")
+    if away is not None:
+        report = analyse(str(worlds.built), {}, away, check_saved_ground=False).report
+        codes = {row["code"] for row in report["blockers"]}
+        assert "glacial_history" not in codes and "ice" not in codes
+    if near is not None:
+        report = analyse(str(worlds.built), {}, near, check_saved_ground=False).report
+        assert "glacial_history" in {row["code"] for row in report["blockers"]}
+
+
+def test_a_climate_window_holds_the_saved_ice_calibration():
+    """A window solve (climate_window.ClimateBoundary.ice_offset_c) keeps the
+    saved world's ice-cover offset instead of calibrating the cover again
+    over the whole planet; without it the offset is found again."""
+    from world.climate import Climate
+    from world.climate_window import ClimateBoundary
+    from world.sphere import Grid
+    assert "ice_offset_c" in ClimateBoundary.__dataclass_fields__
+    grid = Grid(48, 24, 6371.0)
+    elevation = 2500.0 * np.cos(grid.lat2d) * np.sin(3.0 * grid.lon2d) - 300.0
+    land = elevation > 0.0
+    cfg = dataclasses.replace(CONFIG, width=48, height=24)
+    solved = Climate(grid, cfg, elevation, land)
+    solved._held_ice_offset_c = None
+    solved._precompute_annual()
+    held = Climate(grid, cfg, elevation, land)
+    held._held_ice_offset_c = solved.ice_target_temperature_offset_c + 3.0
+    held._precompute_annual()
+    assert held.ice_target_temperature_offset_c == solved.ice_target_temperature_offset_c + 3.0
+    assert float(held.ice_fraction.sum()) <= float(solved.ice_fraction.sum())
 
 
 def test_a_local_rebuild_publishes_and_passes_every_check(worlds):
