@@ -373,6 +373,34 @@ out({bridges:bridges.length,gap:Math.min(...bridges.flatMap((b,i)=>bridges.filte
     assert result['people'] >= 45000, result
 
 
+def test_no_two_high_road_bridges_cross_one_channel_side_by_side():
+    result = run("""
+const art=await import('./web/cartovox-city-arterials.js');
+const rows=[];
+for(const [population,seed,riverForm,bearingDeg,riverWidthM] of [[60000,206,'braided',160,90],[60000,7,'braided',30,90],[60000,206,'meandering',160,90],[40000,5,'braided',120,60]]){
+ const input=inputFor(population,{seed,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg,riverWidthM,riverForm}});
+ input.recipe.settlement.port=true;input.recipe.settlement.roadBearings=[0,120,240];
+ const g=await city.generateCity(input),bridges=g.header.plan.bridges;
+ // Two bridges the same way over, over the same stretch of water, side by side.
+ let twins=0;
+ for(let i=0;i<bridges.length;i++)for(let j=i+1;j<bridges.length;j++){
+  const p=bridges[i],q=bridges[j],L=Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1])||1,l=Math.hypot(q.b[0]-q.a[0],q.b[1]-q.a[1])||1;
+  const u=[(p.b[0]-p.a[0])/L,(p.b[1]-p.a[1])/L],v=[(q.b[0]-q.a[0])/l,(q.b[1]-q.a[1])/l];
+  const o=[(q.a[0]+q.b[0]-p.a[0]-p.b[0])/2,(q.a[1]+q.b[1]-p.a[1]-p.b[1])/2];
+  if(Math.abs(u[0]*v[0]+u[1]*v[1])>=.85&&Math.abs(o[0]*u[0]+o[1]*u[1])<Math.max(L,l)/2&&Math.abs(o[0]*u[1]-o[1]*u[0])<art.BRIDGE_GAP_M)twins++;
+ }
+ rows.push({population,seed,riverForm,bridges:bridges.length,twins,people:g.header.population.placed});
+}
+out(rows);
+""", timeout=300)
+    # A delta city of 60,000 had two high-road bridges 63 m apart over one channel, and
+    # three other river cities a pair 14 to 108 m apart: the later road now runs along
+    # its bank to the first bridge.
+    for row in result:
+        assert row['bridges'] >= 1 and row['twins'] == 0, row
+        assert row['people'] >= 0.9 * row['population'], row
+
+
 def test_a_road_rasterised_onto_the_city_grid_stops_at_its_ends():
     result = run("""
 const fp=await import('./web/cartovox-city-footprint.js');

@@ -53,6 +53,53 @@ function pathToRoot(pred,i){
  return out;
 }
 
+/** Two high-road bridges over one channel stand at least this far apart, side to side. */
+export const BRIDGE_GAP_M=250;
+
+/*
+ * Whether the crossing a→b is a near twin of one of `spans` (bridges already laid, each
+ * {child, a, b}, a on the far side from the centre): about parallel, over the same stretch
+ * of water and within BRIDGE_GAP_M of it side to side. Returns that span, or null.
+ */
+function twinSpan(spans,a,b){
+ const L=Det.hypot(b[0]-a[0],b[1]-a[1])||1,u=[(b[0]-a[0])/L,(b[1]-a[1])/L],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+ for(const s of spans){
+  const l=Det.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1])||1,v=[(s.b[0]-s.a[0])/l,(s.b[1]-s.a[1])/l];
+  // Same way over (the far bank to the near), not a bridge in line with it over the next
+  // thread of a braided river.
+  if(u[0]*v[0]+u[1]*v[1]<.85)continue;
+  const o=[(s.a[0]+s.b[0])/2-m[0],(s.a[1]+s.b[1])/2-m[1]];
+  const along=Math.abs(o[0]*u[0]+o[1]*u[1]),across=Math.abs(o[0]*u[1]-o[1]*u[0]);
+  if(along<Math.max(L,l)/2&&across<BRIDGE_GAP_M)return s;
+ }
+ return null;
+}
+
+/* A way over dry footprint ground from cell `from` to cell `to`, no further than `reach`
+   metres from `from`: a list of cells, or null. */
+function bankWay(grid,foot,from,to,reach){
+ const {cols}=grid,start=cellCentre(grid,from),pred=new Map([[from,-1]]),queue=[from];
+ for(let k=0;k<queue.length;k++){
+  const i=queue[k];
+  if(i===to){
+   const way=[i];
+   while(pred.get(way.at(-1))>=0)way.push(pred.get(way.at(-1)));
+   return way.reverse();
+  }
+  const c=i%cols;
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+   const cc=c+dx,rr=(i-c)/cols+dy;
+   if(cc<0||rr<0||cc>=cols||rr>=grid.rows)continue;
+   const j=rr*cols+cc;
+   if(pred.has(j)||grid.water[j]||!foot.inside[j])continue;
+   const q=cellCentre(grid,j);
+   if(Det.hypot(q[0]-start[0],q[1]-start[1])>reach)continue;
+   pred.set(j,i);queue.push(j);
+  }
+ }
+ return null;
+}
+
 /* The last dry point before water on the way from a to b, so a bridge lands on its banks. */
 function shore(grid,a,b){
  const steps=Math.max(2,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/(grid.cell/4)));
@@ -152,11 +199,29 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
  // Every road back to the centre over the cost tree; shared stretches are one road.
  const used=new Map();// child cell → parent cell
  const ends=new Set([root]);
+ // The bridges the roads cross so far. Two roads the cost tree took over one channel a
+ // few dozen metres apart (a delta city had two high-road bridges 63 m apart, side by
+ // side) are one: the later road runs along its bank to the first bridge instead.
+ const spans=[];
  for(const t of targets){
   if(!Number.isFinite(tree.cost[t.cell]))continue;
   const path=pathToRoot(tree.pred,t.cell);
   ends.add(t.cell);
-  for(let k=0;k+1<path.length;k++)used.set(path[k],path[k+1]);
+  for(let k=0;k+1<path.length;k++){
+   const child=path[k],parent=path[k+1];
+   // On from here the road is one already laid.
+   if(used.has(child))break;
+   if(tree.bridge.get(child)?.from===parent){
+    const a=cellCentre(grid,child),b=cellCentre(grid,parent),twin=twinSpan(spans,a,b);
+    const way=twin&&bankWay(grid,foot,child,twin.child,2*BRIDGE_GAP_M+Det.hypot(twin.a[0]-a[0],twin.a[1]-a[1]));
+    if(way){
+     for(let j=0;j+1<way.length&&!used.has(way[j]);j++)used.set(way[j],way[j+1]);
+     break;
+    }
+    if(!twin)spans.push({child,a,b});
+   }
+   used.set(child,parent);
+  }
   nodes.push({id:`${t.kind}-${t.cell.toString(36)}`,point:t.point,kind:t.kind,...(Number.isFinite(t.bearing)?{bearing:t.bearing}:{})});
  }
  const children=new Map();
