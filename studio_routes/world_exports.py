@@ -323,7 +323,11 @@ def _features_document(world_dir: str) -> dict:
         land = saved["land"] if "land" in saved else saved["elevation"] > 0
         features = [feature for feature in document.get("features", [])
                     if (feature.get("properties") or {}).get("type") != "Land"]
-        document["features"] = [land_features(land), *features]
+        # The realms, the cities and towns the saved file leaves out, and
+        # the author's story pins (world/gis_places.py).
+        from world.gis_places import geojson_features as place_features
+        places = place_features(world_dir, saved, features)
+        document["features"] = [land_features(land), *features, *places]
     # Pinpointed mineral and gem deposits (world/deposits.py): one more
     # GeoJSON type, so one more GeoPackage layer.
     from world.deposits import geojson_features

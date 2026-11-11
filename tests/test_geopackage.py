@@ -192,3 +192,40 @@ def test_the_route_serves_the_saved_worlds_features(tmp_path):
     connection = sqlite3.connect(world / "exports" / "world_features.gpkg")
     assert {row[0] for row in connection.execute("SELECT table_name FROM gpkg_contents")} == {
         "land", "capital_city"}
+
+
+def test_realms_towns_and_story_pins_join_the_gis_exports(tmp_path):
+    import json
+    import numpy as np
+    from studio_routes.world_exports import _features_document
+    world = tmp_path / "world_places"
+    world.mkdir()
+    land = np.zeros((18, 36), dtype=bool)
+    land[6:12, 10:20] = True
+    realm = np.full(land.shape, -1, dtype=np.int16)
+    realm[6:12, 10:15] = 0
+    realm[6:12, 15:20] = 1
+    np.savez_compressed(world / "world_data.npz", elevation=np.where(land, 500.0, -3000.0),
+                        land=land, realm=realm)
+    (world / "world_features.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": [
+        DOCUMENT["features"][1]]}), encoding="utf-8")
+    (world / "world_lore.json").write_text(json.dumps({"realms": [
+        {"id": "realm_1", "name": "Westmarch"}, {"id": "realm_2", "name": "Eastmarch"}]}))
+    (world / "world_summary.json").write_text(json.dumps({
+        "secondary_centres": [{"row": 8, "col": 12}], "towns": [{"lat": 10.0, "lon": -60.0, "port": True}],
+        "names": {"cities": {"s1": "Harrow", "t1": "Quay"}}}))
+    (world / "overrides.json").write_text(json.dumps({"custom_pois": [
+        {"id": "keep", "name": "Keep", "lat": 5.0, "lon": 5.0, "icon": "castle", "colour": "#6CC4FF"},
+        {"id": "lost", "name": "Lost", "lat": None, "lon": 1.0}]}))
+    features = _features_document(str(world))["features"]
+    by_type = {}
+    for feature in features:
+        by_type.setdefault(feature["properties"]["type"], []).append(feature)
+    assert [row["properties"]["name"] for row in by_type["Realm"]] == ["Westmarch", "Eastmarch"]
+    assert all(row["geometry"]["type"] == "MultiPolygon" for row in by_type["Realm"])
+    assert by_type["Realm"][0]["properties"]["colour"].startswith("#")
+    assert [row["properties"]["name"] for row in by_type["City"]] == ["Harrow"]
+    assert by_type["Town"][0]["properties"] == {"id": "t1", "name": "Quay", "type": "Town", "port": True}
+    assert by_type["Town"][0]["geometry"]["coordinates"] == [-60.0, 10.0]
+    pin, = by_type["Story Pin"]
+    assert pin["properties"]["icon"] == "castle" and pin["properties"]["colour"] == "#6cc4ff"

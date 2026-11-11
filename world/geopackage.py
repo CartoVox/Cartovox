@@ -6,6 +6,7 @@ one file, each with its own typed columns, and a coordinate system stated in
 the file rather than assumed.
 
 The features are the ones the GeoJSON export carries (the traced coastline,
+realms, every city and town, story pins,
 capitals, places of power, roads, sea lanes, river reaches and lake nodes),
 one layer per kind. Coordinates are this world's own degrees on a sphere of
 its own radius, declared as a custom geographic CRS -- the same one the

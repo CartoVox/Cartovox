@@ -1,0 +1,124 @@
+"""Realms, every town and the author's story pins, for the GIS exports.
+
+The saved ``world_features.geojson`` carries the coastline, the capitals,
+places of power, roads, sea lanes, river reaches and lake nodes. A map-maker
+taking a world into QGIS or Felt also wants its political map and all of its
+settlements, as Azgaar's GeoJSON export gives states and burgs. These are
+read from what the world already saved (the realm grid, the summary's
+settlements and ``overrides.json``) when the GeoJSON or GeoPackage is
+exported; nothing here is simulated or saved.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any, Dict, List, Mapping, Optional, Tuple
+
+import numpy as np
+
+from .manifest import read_json
+
+#: A realm smaller than this many cells is a speck, not a shape worth a row.
+MIN_REALM_CELLS = 2
+
+
+def _degrees(entry: Mapping[str, Any], shape: Tuple[int, int]) -> Optional[Tuple[float, float]]:
+    """(lon, lat) of a saved settlement: its own degrees, else its cell's centre."""
+    try:
+        if "lon" in entry and "lat" in entry:
+            return float(entry["lon"]), float(entry["lat"])
+        rows, cols = shape
+        row, col = float(entry["row"]), float(entry["col"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return -180.0 + (col + 0.5) * 360.0 / cols, 90.0 - (row + 0.5) * 180.0 / rows
+
+
+def _point(lon: float, lat: float, properties: Dict[str, Any]) -> Dict[str, Any]:
+    return {"type": "Feature", "properties": properties,
+            "geometry": {"type": "Point", "coordinates": [round(lon, 4), round(lat, 4)]}}
+
+
+def realm_features(world_dir: str, realm: np.ndarray, land: np.ndarray) -> List[Dict[str, Any]]:
+    """Each realm's held land as one MultiPolygon, with its map colour."""
+    from .coastline import land_polygons
+    from .nations import author_colours
+    from .provinces import _realm_rows
+    from .styles import realm_colour_hex
+
+    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    colours = author_colours(world_dir)
+    out = []
+    for value, row in sorted(_realm_rows(lore).items()):
+        mask = (realm == value) & land
+        cells = int(mask.sum())
+        if cells < MIN_REALM_CELLS:
+            continue
+        polygons = land_polygons(mask)
+        if not polygons:
+            continue
+        out.append({"type": "Feature", "properties": {
+            "id": str(row["id"]), "name": str(row.get("name") or row["id"]), "type": "Realm",
+            "colour": realm_colour_hex(value, colours), "cells": cells},
+            "geometry": {"type": "MultiPolygon", "coordinates": polygons}})
+    return out
+
+
+def settlement_features(world_dir: str, shape: Tuple[int, int],
+                        present: set) -> List[Dict[str, Any]]:
+    """The cities and towns the saved features leave out (they carry only the
+    capitals, or the regional centres of a world without them)."""
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    names = (summary.get("names") or {}).get("cities") or {}
+    out = []
+    for group, prefix, kind in (("secondary_centres", "s", "City"), ("towns", "t", "Town")):
+        for index, entry in enumerate(summary.get(group) or [], start=1):
+            identifier = f"{prefix}{index}"
+            if not isinstance(entry, Mapping) or identifier in present:
+                continue
+            where = _degrees(entry, shape)
+            if where is None:
+                continue
+            properties = {"id": identifier, "name": str(names.get(identifier) or entry.get("name") or identifier),
+                          "type": kind}
+            if entry.get("port") is not None:
+                properties["port"] = bool(entry.get("port"))
+            out.append(_point(*where, properties))
+    return out
+
+
+def story_pin_features(world_dir: str) -> List[Dict[str, Any]]:
+    """The author's story pins, with the icon and colour each was given."""
+    from .pin_icons import clean_colour, clean_icon
+
+    overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    out = []
+    for index, item in enumerate(overrides.get("custom_pois") or [], start=1):
+        if not isinstance(item, Mapping):
+            continue
+        try:
+            lon, lat = float(item["lon"]), float(item["lat"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (np.isfinite(lon) and np.isfinite(lat)):
+            continue
+        out.append(_point(lon, lat, {
+            "id": str(item.get("id") or f"author_pin_{index}"),
+            "name": str(item.get("name") or f"Story pin {index}"), "type": "Story Pin",
+            "description": str(item.get("description") or ""),
+            "icon": clean_icon(item.get("icon")) or "",
+            "colour": clean_colour(item.get("colour")) or ""}))
+    return out
+
+
+def geojson_features(world_dir: str, saved: Any, existing: List[Mapping[str, Any]]
+                     ) -> List[Dict[str, Any]]:
+    """Realms, the remaining settlements and story pins, from an open archive."""
+    land = np.asarray(saved["land"] if "land" in saved else saved["elevation"] > 0).astype(bool)
+    out: List[Dict[str, Any]] = []
+    if "realm" in saved:
+        out.extend(realm_features(world_dir, np.asarray(saved["realm"]), land))
+    present = {str((feature.get("properties") or {}).get("id")) for feature in existing}
+    out.extend(settlement_features(world_dir, land.shape, present))
+    out.extend(story_pin_features(world_dir))
+    return out
