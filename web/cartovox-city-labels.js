@@ -244,6 +244,10 @@ function principalAngle(ring){
 
 /* Quarters: neighbouring blocks of one ward, clustered, in frame metres. A town planned
    whole is labelled by these, and city-names.js asks the world to name them. */
+/* The trades' own grounds are its workshop quarter's, with its craft rows: the guild
+   halls, smiths, shambles and tanyards beside them. Counted ward by ward, a town of 9,000
+   had its workshops in four small pieces, none of them a quarter. */
+const QUARTER_FAMILY={guild:'craft',smithy:'craft',shambles:'craft',tannery:'craft'};
 export function quarters(view){
  const chunk=view.chunk,t=chunk.blocks,[ox,oy]=chunk.origin,wards=chunk.enums['blocks.ward'];
  const named=new Set(['market','temple','docks','gentry','manor','craft','slum','industry','university','civic','barracks','warehouse','park','cemetery','green']);
@@ -257,7 +261,7 @@ export function quarters(view){
  }
  const cells=new Map(),info=[];
  for(let i=0;i<t.count;i++){
-  const ward=wards[t.ward[i]];
+  const ward=QUARTER_FAMILY[wards[t.ward[i]]]||wards[t.ward[i]];
   if(!named.has(ward)||precincts.has(i))continue;
   const ring=[];for(let v=t.offsets[i];v<t.offsets[i+1];v++)ring.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);
   let x=0,y=0;for(const p of ring){x+=p[0];y+=p[1];}
