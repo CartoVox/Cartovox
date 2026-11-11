@@ -3315,7 +3315,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     data_map('temperature map', ['06_temperature_annual.png'], lambda: [clim.temp_annual],
              lambda: render.render_scalar(
                  grid, land, clim.temp_annual, f"{o}/06_temperature_annual.png",
-                 "Mean annual surface temperature", "RdYlBu_r", "°C", vmin=-45, vmax=35))
+                 "Mean annual surface temperature", "RdYlBu_r", "°C", vmin=-40, vmax=40))
     data_map('precipitation maps', [render.PRECIPITATION_BANDS_FILENAME,
                                     render.PRECIPITATION_LEGACY_FILENAME],
              lambda: [clim.precip_annual],
@@ -3331,7 +3331,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
              lambda: render.render_scalar(
                  grid, land, aridity, f"{o}/09_aridity.png",
                  "Aridity index (precipitation / Koeppen threshold; <1 is dry)",
-                 "BrBG", "index", vmin=0, vmax=3, mask_ocean=True))
+                 "BrBG", "index", vmin=0, vmax=2, mask_ocean=True))
     data_map('drainage map', ['10_drainage.png'], lambda: [hyd.drainage_km2],
              lambda: render.render_scalar(
                  grid, land, hyd.drainage_km2, f"{o}/10_drainage.png",

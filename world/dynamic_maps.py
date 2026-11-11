@@ -234,9 +234,17 @@ def paint_view(view_id: str, rgb: np.ndarray, shade: np.ndarray, render_data, sp
         from .tectonic_map import paint
         rgb=paint(rgb,render_data,categories,selected,land,float(land_fill_key)/100,frame)
     elif spec.get("mode") in {"scalar", "variants"}:
+        value_scale = spec.get("value_scale")
+        # A property whose range is the world's own is painted over the
+        # range its key prints (dynamic_map_controls._auto_variant_bounds).
+        rows = spec.get("variants") or []
+        chosen = variant_key or next((row["key"] for row in rows if row.get("default")), "")
+        auto = next((row for row in rows if row["key"] == chosen and row.get("auto")), None)
+        if auto:
+            value_scale = auto
         rgb = _paint_scalar(
             rgb, render_data, view_id, land, variant_key or None, spec["map_style"],
-            value_scale=spec.get("value_scale"),palette=palette_key)
+            value_scale=value_scale,palette=palette_key)
     elif view_id == "resources":
         rgb = _paint_resources(
             rgb, shade, render_data, categories, selected, land)

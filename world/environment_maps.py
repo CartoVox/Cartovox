@@ -81,7 +81,9 @@ VIEWS = (
     _view("bathymetry", "Ocean-only bathymetry", "water_air", (),
           "Seabed depth below sea level, with continents left blank.", "deterministic_derivative",
           "Saved elevation below sea level; lakes and continental relief are excluded.",
-          (_variant("depth", "Seabed depth", "ocean_depth_m", "m below sea level", 0, 11000, "Blues", mask_land=True),),
+          # The deep end is the world's own: 0 to 11,000 m left an ocean
+          # 4-5 km deep in the pale first third of the ramp.
+          (_variant("depth", "Seabed depth", "ocean_depth_m", "m below sea level", 0, None, "Blues", mask_land=True),),
           tasks={"terrain_water": "How deep the seas are"}),
     _view("seafloor", "Seafloor landforms", "water_air", ("continental_crust", "boundary_type"),
           "Shelf, slope, rise, abyssal floor, ridges, trenches and interpreted submarine canyons and fans.", "heuristic",
@@ -102,7 +104,9 @@ VIEWS = (
     _view("annual_insolation", "Mean annual insolation", "climate", (),
           "Orbit-weighted annual sunlight at the top of the atmosphere, in W/m².", "deterministic_derivative",
           "Orbit-mean top-of-atmosphere flux: daily mean on rotating worlds, stationary stellar forcing on permanent day/night worlds. Clouds, terrain shadows and surface absorption are excluded.",
-          (_variant("flux", "Mean annual solar flux", "annual_insolation_wm2", "W/m²", 0, 600, "inferno"),),
+          # Over the world's own range: a fixed 0-600 W/m² drew an Earth-like
+          # world's 170-420 as one even orange.
+          (_variant("flux", "Mean annual solar flux", "annual_insolation_wm2", "W/m²", None, None, "inferno"),),
           required_files=("world_config.json",)),
     _view("doldrums", "Doldrums potential", "water_air", ("wind_u", "wind_v"),
           "Weak annual winds in the tropical belt; seasonal ITCZ position is available in Weather year.", "proxy",
@@ -141,7 +145,10 @@ VIEWS = (
           ("boundary_type", "boundary_intensity", "resource_geothermal"),
           "Saved plume roots and geothermal indicators alongside upwelling and subduction seams.", "proxy",
           "Surface indicators and prescribed plume locations, not a mantle temperature, depth section or convection simulation.",
-          (_variant("heat", "Geothermal / plume indicators", "mantle_heat_indicator", "relative index", 0, 1, "inferno"),
+          # Faded in from nothing, so cells without a sign keep the ground
+          # and coasts instead of a black globe.
+          (_variant("heat", "Geothermal / plume indicators", "mantle_heat_indicator", "relative index", 0, 1, "inferno",
+                    blend_start=0.02, blend_full=0.2),
            _variant("seams", "Upwelling (+) / subduction (−) seams", "mantle_seam_indicator", "signed relative index", -1, 1, "coolwarm")),
           required_files=("world_summary.json",)),
     _view("ocean_biodiversity", "Oceanic biodiversity potential", "life_society",
@@ -156,7 +163,7 @@ VIEWS = (
               "ocean_habitat_overlap",
               "catalogue envelopes",
               0,
-              20,
+              None,
               "YlGnBu",
               mask_land=True,
           ),)),
@@ -301,7 +308,10 @@ VIEWS += (
           "flight and mountains. At most one route per hemisphere, only where both endpoints exist. Spring "
           "arrows go north, autumn south; southern seasons are reversed. These are candidate flyways, not "
           "tracked birds or stopover/weather forecasts; graph ≤ 240 × 120.",
-          (_variant("habitat", "Woodland migration habitat", "bird_migration_index", "relative habitat index", 0, 1, "YlGnBu"),)),
+          # Woodland habitat is a land reading; the open sea keeps its own
+          # colour rather than the ramp's palest step.
+          (_variant("habitat", "Woodland migration habitat", "bird_migration_index", "relative habitat index", 0, 1, "YlGnBu",
+                    mask_ocean=True),)),
     _view("whale_migration", "Whale migration candidates", "life_society", ("temp_annual", "ice_fraction"),
           "Ocean-constrained routes between warm breeding and cool feeding habitat analogues.", "heuristic",
           "A humpback-like analogue: warm low-latitude breeding and cool higher-latitude feeding water, "
@@ -336,8 +346,12 @@ PLANE_VIEWS = frozenset(("settlement_distribution", "dryland_landforms"))
 SCALED_VIEWS = {key: row["spec"] for key, row in BY_ID.items()}
 SCALED_VIEWS["annual_insolation"]["optional_fields"] = tuple(ORBIT_FIELDS) + (
     "illumination_fixed", "illumination_model_version", "substellar_lat_deg", "substellar_lon_deg")
-SCALED_VIEWS["annual_insolation"]["recipe_version"] = 3
-SCALED_VIEWS["ocean_biodiversity"]["recipe_version"] = 3
+SCALED_VIEWS["annual_insolation"]["recipe_version"] = 4
+SCALED_VIEWS["ocean_biodiversity"]["recipe_version"] = 4
+# Redrawn: the depth ramp ends at the world's own deepest sea, mantle heat
+# fades in from the ground, bird habitat leaves the sea alone.
+for _key in ("bathymetry", "mantle_activity", "bird_migration"):
+    SCALED_VIEWS[_key]["recipe_version"] = 3
 SCALED_VIEWS["ocean_biodiversity"]["optional_fields"] = ("sst_anomaly", "current_v", "discharge_mean_m3s")
 from .deposits import FIELDS as DEPOSIT_FIELDS, FINGERPRINT_FILES as DEPOSIT_FILES
 for metallurgy_view in ("bronze_age", "iron_age"):

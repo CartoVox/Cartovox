@@ -320,7 +320,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "season_midsummer_precip_raw", "season_autumn_precip_raw"),
         "primary_field": "water_security_index", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "water_security",
-        "recipe_version": 2,
+        "recipe_version": 3,
         "variants": (
             {
                 "key": "security", "label": "Comparative water security",
@@ -367,7 +367,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             {
                 "key": "aridity", "label": "Annual moisture adequacy",
                 "field": "aridity_ratio", "unit": "x dry threshold",
-                "scalar": {"cmap": "BrBG", "vmin": 0.0, "vmax": 3.0,
+                "scalar": {"cmap": "BrBG", "vmin": 0.0, "vmax": 2.0,
                            "mask_ocean": True},
                 "gradient": ("#8c510a", "#f5f5f5", "#01665e"),
             },
@@ -887,8 +887,11 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "temp_annual"),
         "primary_field": "temp_annual", "dynamic_filter": True,
         "dynamic_mode": "scalar",
+        "recipe_version": 2,
         "label": "Annual mean temperature", "unit": "\u00b0C",
-        "scalar": {"cmap": "RdYlBu_r", "vmin": -45.0, "vmax": 35.0},
+        # Even about 0 degrees, so the diverging ramp's pale middle is
+        # freezing: blue below, red above, as Temperature & isotherms draws it.
+        "scalar": {"cmap": "RdYlBu_r", "vmin": -40.0, "vmax": 40.0},
     },
     # The sea as a living place (world/marine.py): what lives in its sunlit
     # water, and where it is rich enough to fish.
@@ -974,11 +977,13 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "dynamic_mode": "scalar",
         # A moisture ratio, not a dryness score: below 1 is arid and below
         # 0.5 is desert, which is the opposite of what the name suggests and
-        # is worth stating on the scale itself.
+        # is worth stating on the scale itself. 0 to 2 puts the diverging
+        # ramp's neutral middle on 1, the arid line (0 to 3 put it at 1.5).
+        "recipe_version": 2,
         "label": "Moisture against the K\u00f6ppen dry threshold",
         "unit": "\u00d7 threshold (under 1 is arid)",
         "scalar": {
-            "cmap": "BrBG", "vmin": 0.0, "vmax": 3.0,
+            "cmap": "BrBG", "vmin": 0.0, "vmax": 2.0,
             "mask_ocean": True,
         },
     },
@@ -987,8 +992,11 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "drainage_km2"),
         "primary_field": "drainage_km2", "dynamic_filter": True,
         "dynamic_mode": "scalar",
+        "recipe_version": 2,
         "label": "Upstream catchment", "unit": "km\u00b2",
-        "scalar": {"cmap": "plasma", "log": True},
+        # Catchment is a land quantity: the sea keeps the neutral base, and
+        # the log ramp's ends come from land cells alone.
+        "scalar": {"cmap": "plasma", "log": True, "mask_ocean": True},
     },
     "realms": {
         "output": "__scaled_realms.png", "renderer": "dynamic",

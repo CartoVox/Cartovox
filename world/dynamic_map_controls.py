@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import colorsys
 import json
+import math
 import os
 from typing import Iterable
 import zipfile
@@ -483,6 +484,14 @@ def _scalar_scale(view_id: str, data) -> dict | None:
             return None
         if values is None:
             return None
+        # Bounds from the cells the plate paints: a land-only field read
+        # across the sea too took its low end from the sea's zeros, and every
+        # land value crowded into the top of the ramp.
+        if (scalar.get("mask_ocean") or scalar.get("mask_land")) and "land" in data.files:
+            land = np.asarray(data["land"], dtype=bool)
+            if land.shape == values.shape:
+                keep = land if scalar.get("mask_ocean") else ~land
+                values = np.where(keep, values, np.nan)
         minimum, maximum = _scalar_bounds(values, scalar)
     return {
         "label": str(spec.get("label") or field.replace("_", " ")),
@@ -496,6 +505,55 @@ def _scalar_scale(view_id: str, data) -> dict | None:
         # must not draw an evenly-spaced middle tick and call it the mean.
         "log": bool(scalar.get("log")),
     }
+
+
+def _auto_variant_bounds(world_dir: str, view_id: str, data) -> dict:
+    """{variant key: (low, high)} for the properties that leave their range
+    to the world.
+
+    A property whose range differs from world to world (a planet nearer its
+    star has more sunlight everywhere) declares no vmin/vmax; its ends are
+    the 1st and 99th percentile of the cells it paints, rounded outward to
+    two significant figures, so the key prints plain numbers and the map
+    and the key agree.
+    """
+    rows = [row for row in SCALED_VIEW_REGISTRY[view_id].get("variants") or ()
+            if (row.get("scalar") or {}).get("vmin") is None
+            or (row.get("scalar") or {}).get("vmax") is None]
+    if not rows:
+        return {}
+    import contextlib
+    import io
+    from .dynamic_map_fields import _resampled_fields
+    bounds = {}
+    for row in rows:
+        scalar = row.get("scalar") or {}
+        # A saved config re-read here prints its build-log notes (a clamped
+        # width on a tiny test world); the catalogue is a read, not a build.
+        with contextlib.redirect_stdout(io.StringIO()):
+            fields = _resampled_fields(data, view_id, 1, world_dir, str(row["key"]))
+        values = np.asarray(fields[row["field"]], dtype=float)
+        land = np.asarray(fields["land"], dtype=bool)
+        if scalar.get("mask_ocean"):
+            values = np.where(land, values, np.nan)
+        if scalar.get("mask_land"):
+            values = np.where(land, np.nan, values)
+        low, high = _scalar_bounds(values, scalar)
+        if scalar.get("vmin") is not None:
+            low = float(scalar["vmin"])
+        if scalar.get("vmax") is not None:
+            high = float(scalar["vmax"])
+        bounds[str(row["key"])] = (_round_bound(low, down=True),
+                                   _round_bound(high, down=False))
+    return bounds
+
+
+def _round_bound(value: float, down: bool) -> float:
+    """``value`` rounded outward to two significant figures."""
+    if not np.isfinite(value) or value == 0:
+        return 0.0
+    step = 10.0 ** (math.floor(math.log10(abs(value))) - 1)
+    return float((math.floor if down else math.ceil)(value / step) * step)
 
 
 def seasonal_source_issue(world_dir: str, view_id: str) -> str | None:
@@ -534,6 +592,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
            for filename in scaled_view_required_files(view_id)):
         return None
     scenario_source = None
+    auto_bounds = {}
     environment_parameters = None
     maritime_origins = None
     try:
@@ -573,6 +632,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             scale = (_scalar_scale(view_id, data)
                      if str(SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode")
                             or "") == "scalar" else None)
+            auto_bounds = _auto_variant_bounds(world_dir, view_id, data)
             if view_id == "sea_level_scenario":
                 scenario_source = (
                     np.asarray(data["elevation"], dtype=float).copy(),
@@ -632,10 +692,14 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                     "key": str(row["key"]),
                     "label": str(row["label"]),
                     "unit": str(row.get("unit") or ""),
-                    "minimum": float((row.get("scalar") or {}).get(
-                        "vmin", 0.0)),
-                    "maximum": float((row.get("scalar") or {}).get(
-                        "vmax", 1.0)),
+                    **(dict(zip(("minimum", "maximum"), auto_bounds[str(row["key"])]),
+                            auto=True)
+                       if str(row["key"]) in auto_bounds else {
+                        "minimum": float((row.get("scalar") or {}).get(
+                            "vmin", 0.0)),
+                        "maximum": float((row.get("scalar") or {}).get(
+                            "vmax", 1.0)),
+                    }),
                     "gradient": list(row.get("gradient") or ()),
                     "default": index == 0,
                     **({"description": str(row["description"])}

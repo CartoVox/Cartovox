@@ -684,7 +684,13 @@ def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
     values = np.asarray(data[field_name], dtype=float)
     if scalar.get("log"):
         values = np.log10(np.maximum(values, 1e-3))
-    finite = values[np.isfinite(values)]
+    # Percentile bounds come from the cells painted, as the key's do.
+    painted_cells = np.isfinite(values)
+    if scalar.get("mask_ocean"):
+        painted_cells &= land
+    if scalar.get("mask_land"):
+        painted_cells &= ~land
+    finite = values[painted_cells]
     if not finite.size:
         return rgb
     vmin = scalar.get("vmin")
