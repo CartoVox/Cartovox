@@ -306,9 +306,9 @@ function rampLine(pts,contours,height,bound,sign,longOnly,extra=0,stopAtTop=fals
    // steps round from those before it. There the other streets' crossings leave the
    // ring only short stretches to meet, and the best of them can be one the finished
    // plan cannot join cleanly (a crossing a few metres from where the ramp ends).
-   let chosen=null;
+   let chosen=null,chosenOver=Infinity;
    for(const clear of [true,false]){
-    let least=Infinity,met=null;const passed=[];
+    let pass=null,least=Infinity,met=null;const passed=[];
     for(let d=.02;d<2;d+=.02){
      const q=at(c,theta+offset+sign*d);if(!q)break;
      const ramp=polarRamp(prev,q);if(pathCrossing(prev,ramp)<MIN_CROSSING_DEG)break;
@@ -316,17 +316,25 @@ function rampLine(pts,contours,height,bound,sign,longOnly,extra=0,stopAtTop=fals
      const first=ramp[0],last=ramp.at(-2)||prev;
      if(prev.sides?.some(side=>sideAngle([first[0]-prev[0],first[1]-prev[1]],side)<SIDE_MIN_DEG))continue;
      if(q.sides?.some(side=>sideAngle([q[0]-last[0],q[1]-last[1]],side)<SIDE_MIN_DEG))continue;
-     const grade=pathGrade(height,prev,ramp);
-     passed.push({d,grade,ramp});
-     if(grade<least){least=grade;chosen=ramp;}
-     if(grade<=bound*1.05){met??=d;if(d>=met+extra-1e-9){chosen=ramp;break;}}
+     const grade=pathGrade(height,prev,ramp),over=overGround(height,[prev,...ramp],bound);
+     passed.push({d,over,ramp});
+     // Where the bound cannot be met, the turn kept is the one that goes least past what
+     // the ground allows: on a crag the hill eases towards its top, so the same grade
+     // that is fair on the band's outer edge is too steep at its inner one.
+     if(over<least){least=over;pass=ramp;}
+     if(grade<=bound*1.05){met??=d;if(d>=met+extra-1e-9){pass=ramp;least=over;break;}}
     }
     if(met===null&&extra>0&&c===list.at(-1)&&passed.length>1){
      const ranked=[];
-     for(const x of passed.sort((p,q)=>p.grade-q.grade))if(ranked.every(y=>Math.abs(y.d-x.d)>.05))ranked.push(x);
-     chosen=ranked[Math.round(extra/.06)%ranked.length].ramp;
+     for(const x of passed.sort((p,q)=>p.over-q.over))if(ranked.every(y=>Math.abs(y.d-x.d)>.05))ranked.push(x);
+     ({ramp:pass,over:least}=ranked[Math.round(extra/.06)%ranked.length]);
     }
-    if(chosen)break;
+    if(pass&&least<chosenOver){chosen=pass;chosenOver=least;}
+    // A turn clear of the other streets that keeps within what the ground allows is
+    // taken. One that cannot is weighed against the turns that pass the other streets'
+    // crossings: on a crag with two roads in, the clear stretches of the innermost ring
+    // can all lie where the ramp meets it too steeply.
+    if(chosen&&(met!==null||chosenOver<=0))break;
    }
    if(chosen)leg=chosen;
    const end=leg.at(-1);end.turn=true;offset=Det.atan2(end[1],end[0])-theta;sign=-sign;turned=true;
