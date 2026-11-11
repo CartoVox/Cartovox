@@ -136,7 +136,10 @@ from .windows_safe import rename_path
 #: region-tiles-29: a finer step lays the step above's rivers on the cells
 #: they cross and gives them valleys on the finished ground, their floors
 #: held while the means are put back (continent_terrain.course_valleys).
-TILE_ALGORITHM = "region-tiles-29"
+#: region-tiles-30: a finer step's means move with the coast it drew
+#: (continent_terrain.moved_shore_means), and its dry hollows are read
+#: between the step above's cells: no squares of shallow sea or low land.
+TILE_ALGORITHM = "region-tiles-30"
 BUILD_NAME = "build.json"
 
 

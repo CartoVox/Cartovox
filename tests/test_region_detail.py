@@ -617,3 +617,59 @@ def test_a_finer_steps_fjord_stops_at_the_step_aboves_coastal_band():
     assert held[:, f:2 * f].any()
 
 
+
+
+def test_a_finer_coast_moves_its_parent_cells_mean_with_it():
+    """A lone land cell the finer coast draws as a small island counts the
+    sea round it on the fine cells it gave up, rather than a metre of sea
+    held over the whole cell under its land's mean; a coast left alone
+    moves no mean."""
+    f = 8
+    coarse_z = np.full((5, 5), -60.0)
+    coarse_z[2, 2] = 6.0
+    coarse_land = coarse_z > SEA
+    kept = ds._expand(coarse_land, f).astype(bool)
+    assert not ctr.moved_shore_means(coarse_z, coarse_land, kept, f, SEA, MARGIN).any()
+    shore = np.zeros((5 * f, 5 * f), dtype=bool)
+    shore[2 * f + 3:2 * f + 5, 2 * f + 3:2 * f + 5] = True
+    moved = ctr.moved_shore_means(coarse_z, coarse_land, shore, f, SEA, MARGIN)
+    assert np.count_nonzero(moved) == 1
+    # Sixty of its sixty-four fine cells are the sea's, at the sea's depth.
+    assert moved[2, 2] == pytest.approx(60 / 64 * (-60.0 - 6.0))
+    # A sea cell half filled by the coast takes the land's height there.
+    coarse_z[2, 3] = -4.0
+    shore[2 * f:3 * f, 3 * f:3 * f + f // 2] = True
+    moved = ctr.moved_shore_means(coarse_z, coarse_land, shore, f, SEA, MARGIN)
+    assert moved[2, 3] > 0.0
+
+
+def test_a_finer_steps_shallow_sea_and_low_land_are_not_the_step_aboves_squares():
+    """Kept to the step above's means, the sea a shrunken island gave back
+    stood a metre deep over the whole cell; moved with the coast it lies
+    nearer its neighbours' depth, and its island is not raised to carry the
+    cell's mean."""
+    f = 8
+    coarse_z = np.full((5, 5), -60.0)
+    coarse_z[2, 2] = 6.0
+    coarse_land = coarse_z > SEA
+    shore = np.zeros((5 * f, 5 * f), dtype=bool)
+    shore[2 * f + 3:2 * f + 5, 2 * f + 3:2 * f + 5] = True
+    smooth = ds._bilinear(coarse_z, f)
+    low = np.where(shore, SEA + MARGIN, -np.inf)
+    high = np.where(shore, np.inf, SEA - MARGIN)
+    block = (np.arange(5 * f)[:, None] // f * 5 + np.arange(5 * f)[None, :] // f).ravel()
+
+    def kept(target):
+        def spread(values):
+            return ds._bilinear(np.asarray(values, dtype=float).reshape(5, 5), f).ravel()
+        return conserve_by_room(smooth.ravel(), block, target.ravel(), low.ravel(),
+                                high.ravel(), spread, iterations=24).reshape(smooth.shape)
+
+    held = kept(coarse_z)
+    moved = kept(coarse_z + ctr.moved_shore_means(coarse_z, coarse_land, shore, f, SEA, MARGIN))
+    cell = (slice(2 * f, 3 * f), slice(2 * f, 3 * f))
+    sea = ~shore[cell]
+    # Held to +6 m, the cell's sea lies a few metres deep beside sea sixty
+    # metres deep, and its island stands a hundred metres up.
+    assert held[cell][sea].mean() > -6.0 and held[cell][~sea].max() > 100.0
+    assert moved[cell][sea].mean() < -30.0 and moved[cell][~sea].max() < 50.0
