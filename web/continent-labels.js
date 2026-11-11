@@ -33,6 +33,22 @@
   /* world/labels.py ADVANCE_EM and _NARROW: a glyph's advance in ems. */
   const ADVANCE_EM = Object.freeze({ lower: 0.52, upper: 0.68, space: 0.28, narrow: 0.26 });
   const NARROW = new Set("iljtf.,'’-:;!|");
+  /* world/labels.py CAPITAL_EM: each capital's and figure's own advance. */
+  const CAPITAL_EM = Object.freeze({
+    A: 0.71, B: 0.59, C: 0.76, D: 0.81, E: 0.58, F: 0.54, G: 0.80,
+    H: 0.81, I: 0.34, J: 0.32, K: 0.66, L: 0.56, M: 0.93, N: 0.84,
+    O: 0.84, P: 0.58, Q: 0.84, R: 0.68, S: 0.48, T: 0.62, U: 0.79,
+    V: 0.74, W: 0.98, X: 0.66, Y: 0.66, Z: 0.65, 'Æ': 0.90, 'Ø': 0.83,
+    'Þ': 0.55, 0: 0.60, 1: 0.34, 2: 0.55, 3: 0.50, 4: 0.58, 5: 0.50,
+    6: 0.56, 7: 0.50, 8: 0.55, 9: 0.56,
+  });
+
+  /* world/labels._capital_em: an accented capital takes its letter's width. */
+  function capitalEm(ch) {
+    if (Object.hasOwn(CAPITAL_EM, ch)) return CAPITAL_EM[ch];
+    const base = Array.from(ch.normalize('NFD'))[0];
+    return Object.hasOwn(CAPITAL_EM, base) ? CAPITAL_EM[base] : ADVANCE_EM.upper;
+  }
   /* world/continent_labels.py MARK_PX: a place's mark, px across. */
   const MARK_PX = Object.freeze({ capital: 9, city: 7, town: 5, village: 4, hamlet: 3 });
   const DEFAULT_MARK_PX = 6;
@@ -62,7 +78,7 @@
       let em;
       if (/\s/u.test(ch)) em = ADVANCE_EM.space;
       else if (NARROW.has(ch)) em = ADVANCE_EM.narrow;
-      else if (isUpper(ch)) em = ADVANCE_EM.upper;
+      else if (isUpper(ch)) em = capitalEm(ch);
       else em = ADVANCE_EM.lower;
       const track = index < chars.length - 1 ? tracking : 0;
       return (em + track) * size;

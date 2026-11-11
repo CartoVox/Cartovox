@@ -35,6 +35,14 @@ def test_glyph_widths_are_the_placements_own():
         assert widths == pytest.approx(text_advances(text, size, track), abs=1e-9)
 
 
+def test_spaced_capitals_take_their_own_widths():
+    """'F R I T H E H E  I MR': one width for every capital gapped round the
+    I and crowded the M into the R. Each capital takes Cinzel's own."""
+    widths = dict(zip("FRITHEM", text_advances("FRITHEM", 10)))
+    assert widths["I"] < 0.4 * 10 < widths["F"] < widths["H"] < widths["M"]
+    assert text_advances("ÉI", 10) == text_advances("EI", 10)
+
+
 def test_the_label_zoom_and_its_tiles_follow_the_placements_grid():
     shape = (272, 264)
     frame = {"width": shape[1], "height": shape[0]}
