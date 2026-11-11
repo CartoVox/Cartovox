@@ -1,4 +1,4 @@
-"""A parchment ink map's pen rivers are read."""
+"""A parchment ink map's pen rivers and drawn symbols are read."""
 
 import io
 import math
@@ -80,6 +80,33 @@ def test_a_ruled_line_or_a_painted_map_is_not_an_inked_river():
     painted = iw.inspect(parchment(carets=False, trees=False, land_colours=2),
                          "painted.png", complete_world=False)["map_rivers"]
     assert "inked_strokes" not in painted
+
+
+def test_carets_and_tree_marks_become_mountains_and_forest():
+    seen = iw.inspect(parchment(river=False), "symbols.png", complete_world=False)
+    reading = seen["reading"]
+    assert reading["symbols"]["ranges"] == 1
+    assert reading["symbols"]["forests"] == 1
+    assert reading["symbols"]["carets"] >= 8
+    assert reading["symbols"]["trees"] >= 20
+    assert reading["classes"].get("mountains", 0) > 0.005
+    assert reading["classes"].get("forest", 0) > 0.005
+    assert "drawn peaks" in reading["summary"]
+
+
+def test_symbols_reach_the_class_raster_the_build_honours():
+    prepared = iw.prepare_generation(parchment(river=False), "symbols.png")
+    classes = prepared["class_index"]
+    from world.map_reading import CLASS_IDS
+    assert (classes == CLASS_IDS.index("mountains")).any()
+    assert (classes == CLASS_IDS.index("forest")).any()
+
+
+def test_a_sheet_without_symbols_reads_as_before():
+    plain = iw.inspect(parchment(river=False, carets=False, trees=False), "plain.png",
+                       complete_world=False)["reading"]
+    assert "symbols" not in plain
+    assert plain.get("steers") is False
 
 
 def test_plain_land_is_one_paper_tone():

@@ -1876,6 +1876,53 @@ HYPSOMETRIC_SHORE = 0.505
 HYPSOMETRIC_FOOTHILLS = 0.64
 
 
+def _drawn_symbols(rgb: np.ndarray, land: np.ndarray) -> Optional[Dict[str, Any]]:
+    """The pen symbols on the sheet at its working size, or None when none
+    gather into a range or a forest."""
+    from .map_ink import read_symbols
+    rgb = np.asarray(rgb)
+    height, width = rgb.shape[:2]
+    land = np.asarray(land, dtype=bool)
+    if land.shape != (height, width):
+        land = _resize(land.astype(float), width, height) >= 0.5
+    found = read_symbols(rgb, land)
+    return found if found["found"] else None
+
+
+def _stamp_symbols(class_index: np.ndarray, symbols: Mapping[str, Any],
+                   land: np.ndarray) -> np.ndarray:
+    """Mountains and forests from the symbols, laid on the class raster's
+    land: a range over any cover, a forest over any but ice."""
+    from .map_reading import CLASS_IDS
+    height, width = class_index.shape
+    out = np.asarray(class_index).copy()
+    land = np.asarray(land, dtype=bool)
+    water = CLASS_IDS.index("water")
+    ice = CLASS_IDS.index("ice")
+    mountains = _resize(np.asarray(symbols["mountains"], dtype=float), width, height) >= 0.5
+    forest = _resize(np.asarray(symbols["forest"], dtype=float), width, height) >= 0.5
+    on_land = land & (out != water)
+    out[forest & on_land & (out != ice)] = CLASS_IDS.index("forest")
+    out[mountains & on_land] = CLASS_IDS.index("mountains")
+    return out
+
+
+def symbols_summary(symbols: Mapping[str, Any]) -> str:
+    """The symbols read, in a sentence for the review."""
+    parts = []
+    if symbols.get("ranges"):
+        ranges = int(symbols["ranges"])
+        parts.append(f"{ranges} mountain range{'' if ranges == 1 else 's'} from "
+                     f"{int(symbols.get('carets') or 0)} drawn peaks")
+    if symbols.get("forests"):
+        forests = int(symbols["forests"])
+        parts.append(f"{forests} forest{'' if forests == 1 else 's'} from "
+                     f"{int(symbols.get('trees') or 0)} tree marks")
+    return ("Read from the symbols drawn on the land: " + " and ".join(parts)
+            + ". The rest of the land is plain land; name a colour below if it "
+              "means more.")
+
+
 def read_map_meaning(cleaned: Mapping[str, Any], land: np.ndarray,
                      kind: str,
                      legend: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -1887,10 +1934,18 @@ def read_map_meaning(cleaned: Mapping[str, Any], land: np.ndarray,
     colour (fewer than two land classes) is a land colour, not a cover: its
     land is plain land, so a parchment fill does not make a desert world
     nor a white one an ice world. The author's legend still names it.
+
+    On a sheet whose land is one paper tone, the pen symbols drawn on it are
+    read too (`map_ink.read_symbols`): rows of carets become mountain ranges
+    and scatters of tree marks forests, in the class raster the build
+    honours, where the colour reading's vote would have erased them.
     """
     from . import map_reading
     rgb = cleaned.get("rgb")
-    if kind not in COLOUR_KINDS or rgb is None:
+    symbols = (_drawn_symbols(rgb, land)
+               if rgb is not None and not drawn and kind in COLOUR_KINDS + ("land-water",)
+               else None)
+    if (kind not in COLOUR_KINDS or rgb is None) and symbols is None:
         return {
             "schema_version": map_reading.SCHEMA_VERSION,
             "readable": False,
@@ -1912,9 +1967,26 @@ def read_map_meaning(cleaned: Mapping[str, Any], land: np.ndarray,
     report["summary"] = map_reading.describe(reading)
     class_index = reading["class_index"]
     named = any(row.get("from_legend") for row in report.get("clusters") or ())
-    if not reading.get("readable") and not named and not drawn:
-        water = map_reading.CLASS_IDS.index("water")
-        plain = map_reading.CLASS_IDS.index("unknown")
+    water = map_reading.CLASS_IDS.index("water")
+    plain = map_reading.CLASS_IDS.index("unknown")
+    if symbols is not None:
+        # A paper map: its colours are paper and ink, so the land is plain
+        # land under the symbols unless the author named a colour.
+        if not named:
+            class_index = np.where(class_index == water, water, plain).astype(class_index.dtype)
+        class_index = _stamp_symbols(class_index, symbols, land)
+        counts = np.bincount(class_index.ravel(), minlength=len(map_reading.CLASS_IDS))
+        total = max(float(counts.sum()), 1.0)
+        report["classes"] = {map_reading.CLASS_IDS[i]: round(float(counts[i] / total), 5)
+                             for i in range(len(counts)) if counts[i] > 0}
+        report["land_classes"] = [cid for cid, share in report["classes"].items()
+                                  if cid not in ("water", "unknown") and share >= 0.005]
+        # The symbols steer the build like painted cover does.
+        report["readable"] = bool(report["land_classes"])
+        report["symbols"] = {key: symbols[key] for key in (
+            "carets", "trees", "ranges", "forests")}
+        report["summary"] = symbols_summary(symbols)
+    elif not reading.get("readable") and not named and not drawn:
         class_index = np.where(class_index == water, water, plain).astype(class_index.dtype)
         report["steers"] = False
         report["summary"] = (
