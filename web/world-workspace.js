@@ -54,10 +54,10 @@
        tile what sets it apart (fresh-eyes walkthrough, Delta V16); the tip
        says it at length. Detail preview, the fifth, is a map aid. */
     const TOOL_NOTES = Object.freeze({
-      'btn-continents': 'Finer maps simulated again and kept with the world',
-      'btn-region-lens': 'A quick look at one area; nothing is kept',
-      'btn-atlas-rectangle': 'Illustrated Atlas plates of an area; no new terrain',
-      'btn-saved-child-maps': 'Your notes, pins and routes on one area, to refine and sculpt',
+      'btn-continents': 'Finer maps, kept with the world',
+      'btn-region-lens': 'A quick look; nothing is kept',
+      'btn-atlas-rectangle': 'Illustrated plates; no new terrain',
+      'btn-saved-child-maps': 'Your notes, pins and routes',
     });
     // Membership is explicit: inserting a command cannot shift later tools
     // under another task's heading. The flat adoption list has the same owner.
