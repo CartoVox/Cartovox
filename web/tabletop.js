@@ -483,6 +483,13 @@
     const select = node('tabletop-source'); select.replaceChildren(new Option(t('Choose a character or campaign token'), ''));
     for (const row of context.characters) select.add(new Option(row.name + ' · ' + t('Character'), 'character:' + row.id));
     for (const row of campaign?.tokens || []) select.add(new Option(row.name + ' · ' + t('Campaign token'), 'campaign:' + row.id));
+    // The linked world's bestiary, strongest last.
+    const creatures = node('tabletop-encounter-creature'), chosen = creatures.value;
+    creatures.replaceChildren(new Option(context.creatures?.length ? t('Choose a creature') : t('Link this scene to a world with a bestiary'), ''));
+    for (const row of [...(context.creatures || [])].sort((a, b) => a.danger - b.danger || a.name.localeCompare(b.name))) {
+      creatures.add(new Option(row.name + ' · ' + t('danger {danger}', {danger: row.danger}), row.id));
+    }
+    creatures.value = [...creatures.options].some(option => option.value === chosen) ? chosen : '';
   }
   async function load(id, document = 'composition', chosenFloor = null, {force = false} = {}) {
     if (busy || loading) return;
@@ -745,6 +752,17 @@
     } else if (value.startsWith('campaign:')) {
       const row = campaign?.tokens.find(row => 'campaign:' + row.id === value); if (row) newToken({name: row.name, label: row.visible ? row.name : t('Token'), color: row.color, kind: row.kind === 'party' ? 'party' : 'marker', source: campaign.id + ':' + row.id, source_world: worldIdentity()});
     } else status('Choose a token source first. Link this scene to a world in Scene Studio to use its characters.');
+  });
+  /* An encounter from the bestiary, stood round the chosen token (a ring
+     round the party) or the middle of the map (world/tabletop.py encounter). */
+  node('tabletop-encounter-place').addEventListener('click', () => {
+    const creature = node('tabletop-encounter-creature').value;
+    if (!creature) {status('Choose a creature first. Link this scene to a world in Scene Studio to use its bestiary.'); return;}
+    const count = Math.round(Number(node('tabletop-encounter-count').value));
+    if (!(count >= 1 && count <= 20)) {status('Place 1 to 20 creatures at a time.'); return;}
+    const centre = data.state.tokens.find(row => row.id === selected) || {x: 50, y: 50};
+    change({action: 'encounter', creature, count, formation: node('tabletop-encounter-formation').value, x: centre.x, y: centre.y},
+      'Encounter placed, hidden from the players. Show the tokens when they come into view.');
   });
   node('tabletop-copy-party').addEventListener('click', async () => {
     let completed = true;

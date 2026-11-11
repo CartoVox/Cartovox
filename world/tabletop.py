@@ -451,6 +451,72 @@ def _snap(row, spec, enabled):
         row[key] = round(min(100 - step / 2, max(step / 2, (math.floor(row[key] / step) + .5) * step)), 4)
 
 
+#: How an encounter's creatures stand when they are placed together.
+FORMATIONS = ('pack', 'line', 'ring', 'doors')
+#: A creature's token colour and size (in squares) by its danger, 1 to 5.
+DANGER_LOOK = {1: ('#7a8b5a', 1), 2: ('#ae7857', 1), 3: ('#b5653a', 1), 4: ('#a1402f', 2), 5: ('#7d2430', 3)}
+
+
+def encounter(creature, count, formation, x, y, spec, doors=(), world=None):
+    """Tokens for ``count`` of a bestiary creature, stood in a formation.
+
+    A pack crowds round (x, y), a line stands across it, a ring stands round
+    it (round the party, when a party token is the centre), and guards stand
+    at the floor's doors, one door each in turn. Each is hidden from the
+    players, keeps its creature as its source and shares a group, so the
+    pack rolls initiative together. Positions are percent of the sheet.
+    """
+    from .map_scene import ratio
+    if type(count) is not int or not 1 <= count <= 20:
+        raise ValueError('Place 1 to 20 creatures at a time')
+    if formation not in FORMATIONS:
+        raise ValueError('Choose a pack, a line, a ring or the doors')
+    x, y = _number(x, 0, 100), _number(y, 0, 100)
+    colour, size = DANGER_LOOK.get(creature.get('danger', 2), DANGER_LOOK[2])
+    w, h = ratio(spec['canvas'])
+    step_x = 100 / spec['columns'] * size
+    step_y = step_x * w / h
+    if formation == 'pack':
+        # The nearest cells first, round and round.
+        cells = sorted(((dx, dy) for dx in range(-4, 5) for dy in range(-4, 5)),
+                       key=lambda cell: (math.hypot(cell[0], cell[1]), math.atan2(cell[1], cell[0])))
+        places = [(x + dx * step_x, y + dy * step_y) for dx, dy in cells[:count]]
+    elif formation == 'line':
+        ranks = 1 if count <= 8 else 2
+        across = math.ceil(count / ranks)
+        places = [(x + (i % across - (across - 1) / 2) * step_x, y + (i // across) * step_y) for i in range(count)]
+    elif formation == 'ring':
+        radius = max(2.0, count * 1.3 / (2 * math.pi))
+        places = [(x + math.cos(i / count * 2 * math.pi) * radius * step_x,
+                   y + math.sin(i / count * 2 * math.pi) * radius * step_y) for i in range(count)]
+    else:
+        if not doors:
+            raise ValueError('This floor has no doors to guard')
+        places = [(doors[i % len(doors)]['x'] + (i // len(doors)) * step_x, doors[i % len(doors)]['y'])
+                  for i in range(count)]
+    name = creature['name'][:74]
+    return [token(dict(name=f'{name} {i + 1}' if count > 1 else name, label=name, kind='npc', color=colour,
+                       x=round(min(100, max(0, px)), 4), y=round(min(100, max(0, py)), 4), size=size,
+                       visible=False, source='bestiary:' + creature['id'], source_world=world,
+                       group=name[:40]))
+            for i, (px, py) in enumerate(places)]
+
+
+def _creature(identifier, creature_id):
+    """A creature from the bestiary of the world this scene is linked to."""
+    from . import bestiary, scene_links
+    link = scenes.metadata(scenes.resolve(identifier)).get('link')
+    if not link:
+        raise ValueError('Link this scene to a world in Scene Studio to use its bestiary')
+    world, manifest = scene_links.world(link['world_id'])
+    if manifest.get('created_at') != link['world_created_at']:
+        raise ValueError('Reconnect this scene to its world to use its bestiary')
+    row = next((row for row in bestiary.read(str(world))['creatures'] if row['id'] == creature_id), None)
+    if not row:
+        raise ValueError('That creature is no longer in the bestiary')
+    return row, dict(id=link['world_id'], created_at=link['world_created_at'])
+
+
 def _token_row(state, identifier):
     row = next((row for row in state['tokens'] if row['id'] == identifier), None)
     if not row: raise ValueError('That token is no longer on the table')
@@ -560,6 +626,15 @@ def save(identifier, command):
         index = next((i for i, item in enumerate(state['tokens']) if item['id'] == row['id']), None)
         if index is None: state['tokens'].append(row)
         else: state['tokens'][index] = row
+    elif action == 'encounter':
+        creature, world = _creature(identifier, command.get('creature'))
+        rows = encounter(creature, command.get('count'), command.get('formation'), command.get('x', 50),
+                         command.get('y', 50), appearance['scene'], door_rows(appearance, state), world)
+        if len(state['tokens']) + len(rows) > MAX_TOKENS:
+            raise ValueError(f'A table holds up to {MAX_TOKENS} tokens')
+        for row in rows:
+            _snap(row, appearance['scene'], state['snap'])
+        state['tokens'].extend(rows)
     elif action == 'move':
         row = next((row for row in state['tokens'] if row['id'] == command.get('id')), None)
         if not row: raise ValueError('That token is no longer on the table')
@@ -663,7 +738,7 @@ def context(identifier):
     from . import scene_links, scene_hierarchy
     folder = scenes.resolve(identifier); item = scenes.metadata(folder)
     from . import scene_hotspots
-    result = dict(scene=item, hierarchy=scene_hierarchy.read(identifier), campaigns=[], characters=[], link=scene_links.describe(item),
+    result = dict(scene=item, hierarchy=scene_hierarchy.read(identifier), campaigns=[], characters=[], creatures=[], link=scene_links.describe(item),
                   pins=scene_hotspots.read(identifier)['pins'], imported_notes=[])
     if item.get('atlas_vtt_source'):
         from .atlas_vtt_import import read as read_atlas
@@ -680,5 +755,8 @@ def context(identifier):
                              visible=t.get('player_visible', False)) for t in row['tokens']],
                 known=row['revealed_feature_ids']) for row in data['campaigns']]
             result['characters'] = [{**row, 'path': 'codex/characters/' + row['id'].removeprefix('characters:') + '.md'} for row in data['characters']]
+            from .bestiary import read as read_bestiary
+            result['creatures'] = [dict(id=row['id'], name=row['name'], danger=row['danger'])
+                                   for row in read_bestiary(str(world))['creatures']]
         except (OSError, ValueError): pass
     return result
