@@ -208,13 +208,13 @@
       button?.setAttribute('aria-pressed', String(Boolean(enabled)));
       if (button) {
         button.textContent = enabled
-          ? 'Landmarks on' : 'Landmarks';
+          ? t('Landmarks on') : t('Landmarks');
       }
       if (enabled && !canPlace && !ownMap()) {
         const note = doc.getElementById('lore-overlay-note');
         if (note) {
           note.textContent =
-            'Choose an inspectable whole-world map to place these coordinates.';
+            t('Choose an inspectable whole-world map to place these coordinates.');
         }
       }
       declutterProvinceNames();
@@ -547,8 +547,8 @@
       const toward = new Map((chosen.relations || []).map(row => [row.id, row.stance]));
       return (shapes.realms || []).map((shape, index) => {
         if (shape.id === chosen.id) return {index, chosen: true, colour: '#f3d58a', title: `${chosen.name}`};
-        const stance = stances.get(toward.get(shape.id) || 'neutral') || {label: 'Neutral', colour: '#b8b2a2'};
-        return {index, chosen: false, colour: stance.colour, title: `${shape.name}: ${stance.label} toward ${chosen.name}`};
+        const stance = stances.get(toward.get(shape.id) || 'neutral') || {label: t('Neutral'), colour: '#b8b2a2'};
+        return {index, chosen: false, colour: stance.colour, title: t('{realm}: {stance} toward {chosen}', { realm: shape.name, stance: t(stance.label), chosen: chosen.name })};
       });
     }
 
@@ -762,7 +762,7 @@
       if (!feature || !elements.loreFeatureCard) return;
       state.activeLoreFeatureId = feature.id;
       doc.getElementById('lore-feature-kind').textContent =
-        feature.kind || 'Mapped lore';
+        feature.kind || t('Mapped lore');
       doc.getElementById('lore-feature-name').textContent = feature.name;
       const meta = [
         feature.realm, feature.culture, feature.canon_status, featureWhere(feature),
@@ -812,9 +812,9 @@
         ${placeRow}
         <div class="lore-feature-actions">
           ${townPlan}
-          <a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(state.activeWorldId)}&amp;feature_id=${encodeURIComponent(feature.id)}">Linked scenes</a>
+          <a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(state.activeWorldId)}&amp;feature_id=${encodeURIComponent(feature.id)}" data-i18n="Linked scenes">Linked scenes</a>
           <button type="button" class="btn btn-ghost btn-sm" data-lore-action="region" data-i18n="Explore region">Explore region</button>
-          ${feature.region_id && context.openRegionChildMap ? `<button type="button" class="btn btn-ghost btn-sm" data-lore-action="child-map">Open a working map of ${escapeHtml(feature.name)}</button>` : ''}
+          ${feature.region_id && context.openRegionChildMap ? `<button type="button" class="btn btn-ghost btn-sm" data-lore-action="child-map">${escapeHtml(t('Open a working map of {name}', { name: feature.name }))}</button>` : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-lore-action="codex" data-i18n="Open in Lore">Open in Lore</button>
           ${feature.source === 'route_sites' ? '<button type="button" class="btn btn-ghost btn-sm" data-lore-action="keep-site" data-i18n="Keep as a story pin">Keep as a story pin</button>' : ''}
         </div>`;
@@ -867,7 +867,7 @@
       button?.setAttribute('aria-pressed', String(state.regionLensArmed));
       if (button) {
         button.textContent = state.regionLensArmed
-          ? 'Choose centre' : 'Close-up';
+          ? t('Choose centre') : t('Close-up');
       }
       if (state.regionLensArmed) {
         regionReturn = state.activeRegion && !elements.regionExplorer?.classList.contains('hidden')
@@ -882,7 +882,7 @@
             || view.inspectable === false) selectMapView('relief');
         if (elements.mapMouseCoords) {
           elements.mapMouseCoords.textContent =
-            'Choose the centre of the close-up';
+            t('Choose the centre of the close-up');
         }
       } else if (elements.mapMouseCoords && !state.climateExplainArmed) {
         elements.mapMouseCoords.textContent = defaultMapMouseHint();
@@ -908,7 +908,7 @@
       button?.setAttribute('aria-pressed', String(state.climateExplainArmed));
       if (button) {
         button.textContent = state.climateExplainArmed
-          ? 'Choose climate cell' : 'Explain climate';
+          ? t('Choose climate cell') : t('Explain climate');
       }
       if (state.climateExplainArmed) {
         const view = currentMapView();
@@ -916,7 +916,7 @@
             || view.inspectable === false) selectMapView('relief');
         if (elements.mapMouseCoords) {
           elements.mapMouseCoords.textContent =
-            'Choose a map cell to explain its climate';
+            t('Choose a map cell to explain its climate');
         }
       } else if (elements.mapMouseCoords && !state.regionLensArmed) {
         elements.mapMouseCoords.textContent = defaultMapMouseHint();
@@ -945,7 +945,7 @@
     function smallLensNote(region) {
       const cells = Number(region.resolution?.cells_across_lens);
       if (!region.resolution?.available || !(cells <= 20)) return '';
-      return `<p class="region-narrative region-scale-note">Only ${cells} world cells across; a working map refines them.</p>`;
+      return `<p class="region-narrative region-scale-note">${escapeHtml(t('Only {count} world cells across; a working map refines them.', { count: cells }))}</p>`;
     }
 
     function renderLensSummary(region) {
@@ -953,7 +953,7 @@
       state.activeRegion = region;
       regionActions(true);
       doc.getElementById('region-title').textContent =
-        region.title || 'Close-up';
+        region.title || t('Close-up');
       const image = doc.getElementById('region-map-image');
       if (image) { image.hidden = false; image.src = regionImageUrl(region); }
       const stats = region.stats || {};
@@ -1001,7 +1001,7 @@
       claimWorldPanel('region-explorer');
       elements.regionExplorer?.classList.remove('hidden');
       doc.getElementById('region-title').textContent =
-        title || 'Reading saved region…';
+        title || t('Reading saved region…');
       doc.getElementById('region-summary').innerHTML =
         '<p class="region-narrative" data-i18n="Summarising terrain, climate, water, society, and nearby lore…">Summarising terrain, climate, water, society, and nearby lore…</p>';
       try {

@@ -1,15 +1,6 @@
 # Visible English in web/*.js that is not yet in the interface catalogue
 # (tools/untranslated_english.py). Translate a line and delete it here
 # (--prune-baseline); never add one: new words go through t() or data-i18n.
-web/animation-exports.js	status	Choose settings, then export the saved frames.
-web/animation-exports.js	status	Exporting…
-web/animation-exports.js	status	Preparing saved frames…
-web/animation-exports.js	status	Queued; starts when other work finishes.
-web/animation-exports.js	status	Ready · frames
-web/animation-exports.js	status	Saved animation recovered.
-web/animation-exports.js	status	Source changed. Open Export animation to review this source.
-web/animation-exports.js	status	Stop requested; checking the next safe boundary.
-web/animation-exports.js	status	· MPEG-4 video; use GIF for wider player support
 web/app.js	option title	Renamed; the folder keeps its old name for now
 web/app.js	option title	Saved, but not everything was redrawn
 web/arms-editor.js	html-text	(metal)
@@ -33,48 +24,6 @@ web/arms-editor.js	textContent	Choose a realm above.
 web/arms-editor.js	textContent	Drawn from the realm's colour, land and rule.
 web/arms-editor.js	textContent	Your arms for this realm.
 web/arms-editor.js	title	A charge on a divided field is counterchanged
-web/atlas-browser.js	html-text	/ maps ready
-web/atlas-browser.js	html-text	Atlas labels need refreshing
-web/atlas-browser.js	html-text	Labeled only
-web/atlas-browser.js	html-text	Largest remaining sheet needs about GB .
-web/atlas-browser.js	html-text	No labels only
-web/atlas-browser.js	html-text	One regional plate for each of your drawn realms and working maps, framed on it, instead of one per founding city.
-web/atlas-browser.js	html-text	Plates follow my regions
-web/atlas-browser.js	html-text	Publication atlas not created yet
-web/atlas-browser.js	html-text	Saved atlas labels need checking
-web/atlas-browser.js	html-text	plate deferred
-web/atlas-browser.js	html-text	plate no clean lettering base
-web/atlas-browser.js	html-text	ran out of memory at publication size; the world itself is saved.
-web/atlas-browser.js	html-text	s have
-web/atlas-browser.js	html-text	sheet version not drawn
-web/atlas-browser.js	html-text	· this machine has GB free of GB
-web/atlas-browser.js	option title	Waiting for the current job
-web/atlas-browser.js	textContent	0% · elapsed 0s
-web/atlas-browser.js	textContent	0% · elapsed 0s
-web/atlas-browser.js	textContent	0% · elapsed 0s
-web/atlas-browser.js	textContent	Could not draw the city plans: . The world is unchanged.
-web/atlas-browser.js	textContent	Could not redraw atlas variants: . Existing maps, simulation fields, and plates remain unchanged.
-web/atlas-browser.js	textContent	Could not resume atlas rendering: . Completed plates remain saved and deferred work can be retried.
-web/atlas-browser.js	textContent	Draw selected sheets from saved geography. Existing sheets of these types will be redrawn; the simulation is kept.
-web/atlas-browser.js	textContent	Drawing city plans from the saved fields…
-web/atlas-browser.js	textContent	Fit
-web/atlas-browser.js	textContent	Labeled
-web/atlas-browser.js	textContent	Loading the saved atlas source…
-web/atlas-browser.js	textContent	Loading the saved atlas source…
-web/atlas-browser.js	textContent	Needs review ·
-web/atlas-browser.js	textContent	No labels
-web/atlas-browser.js	textContent	No style renders were drawn for this world.
-web/atlas-browser.js	textContent	Plate
-web/atlas-browser.js	textContent	Refresh atlas labels
-web/atlas-browser.js	textContent	Refresh no-label sheets
-web/atlas-browser.js	textContent	Saved-world city plans
-web/atlas-browser.js	textContent	This older world needs one rebuild to save the geography used for atlas drawing.
-web/atlas-browser.js	textContent	atlas variants
-web/atlas-browser.js	textContent	drawing selected atlas sheets
-web/atlas-browser.js	textContent	refreshing current canon labels
-web/atlas-browser.js	textContent	· draft quality
-web/atlas-browser.js	textContent	· saved-world atlas only ·
-web/atlas-browser.js	title	Show sheets needing review in the displayed lettering
 web/build-workbench.js	aria-label	Remove
 web/build-workbench.js	option title	Opening the saved world
 web/build-workbench.js	textContent	: km along the surface.
@@ -371,26 +320,6 @@ web/compendium-workspace.js	textContent	Section
 web/compendium-workspace.js	textContent	section found
 web/compendium-workspace.js	title	Print this page, or save it as a PDF from the print dialog
 web/compendium-workspace.js	title	Show the context for this question
-web/deposits-layer.js	html-attr	aria-label=Close deposit card
-web/deposits-layer.js	html-text	, said
-web/deposits-layer.js	html-text	Author placed
-web/deposits-layer.js	html-text	Centre
-web/deposits-layer.js	html-text	Inspect the ground
-web/deposits-layer.js	html-text	Measure from here
-web/deposits-layer.js	html-text	Nearest town
-web/deposits-layer.js	html-text	No deposit matches.
-web/deposits-layer.js	html-text	Status
-web/deposits-layer.js	html-text	Undiscovered: too remote, unsettled or ice-bound to be worked yet.
-web/deposits-layer.js	html-text	Where
-web/deposits-layer.js	html-text	Worked: within reach of a town or road.
-web/deposits-layer.js	html-text	and more on the map
-web/deposits-layer.js	html-text	· from
-web/deposits-layer.js	html-text	· offshore, m of water
-web/deposits-layer.js	setStatusText	Could not place deposits:
-web/deposits-layer.js	setStatusText	Placing deposits from this world’s rock, plates and rivers…
-web/deposits-layer.js	setStatusText	Showing of deposits · worked
-web/deposits-layer.js	setStatusText	This world’s rock holds no deposit rich enough to pin.
-web/deposits-layer.js	textContent	requested deposits could not be placed on land: . Move the described region or raise its ground, then rebuild.
 web/diplomacy-editor.js	html-attr	aria-label=Stance toward
 web/diplomacy-editor.js	html-text	(suggested)
 web/diplomacy-editor.js	html-text	(yours)
@@ -494,14 +423,6 @@ web/gazetteer.js	html-text	Open a working map of
 web/gazetteer.js	html-text	Reading the world…
 web/gazetteer.js	html-text	Write world lore
 web/gazetteer.js	option title	Still making a page for
-web/geography-checks.js	option title	A long, straight range
-web/geography-checks.js	option title	A range in open sea
-web/geography-checks.js	option title	A river ends inland
-web/geography-checks.js	option title	A river joins two seas
-web/geography-checks.js	option title	A river runs uphill
-web/geography-checks.js	option title	A river splits in two
-web/geography-checks.js	option title	A smooth, rounded coast
-web/geography-checks.js	option title	Two rivers cross
 web/import-interview.js	html-attr	aria-label=Units for
 web/import-interview.js	html-text	Your map's own measurements
 web/import-interview.js	html-text	given
@@ -748,16 +669,6 @@ web/import-workshop.js	textContent	· combined from files
 web/import-workshop.js	textContent	· from · reading the coastline…
 web/import-workshop.js	textContent	· reading the coastline…
 web/import-workshop.js	textContent	· reading your traced coastline…
-web/lands-browser.js	aria-label	New region name
-web/lands-browser.js	aria-label	Rename
-web/lands-browser.js	aria-label	Rename this natural region
-web/lands-browser.js	textContent	Save to keep this name.
-web/lands-browser.js	textContent	Saving…
-web/lands-browser.js	textContent	Statistics are measured over saved simulation cells at this world’s resolution of about per cell. The simulation did not create features below one saved cell.
-web/lands-browser.js	textContent	Statistics are measured over saved simulation cells at this world’s saved resolution. The simulation did not create features below one saved cell.
-web/lands-browser.js	textContent	The name could not be saved. The world is unchanged.
-web/lands-browser.js	textContent	the region’s
-web/lands-browser.js	textContent	the region’s
 web/lexicon.js	announce	name renamed and locked; saved atlas labels refresh automatically.
 web/lexicon.js	announce	respelled
 web/lexicon.js	html-attr	Keep it in every dialect of the tongue on every rebuild, and stop it being changed here
@@ -957,257 +868,6 @@ web/manuscript.js	textContent	The saved chapter now has ; your editor holds . Ke
 web/manuscript.js	textContent	World reference
 web/manuscript.js	textContent	of
 web/manuscript.js	textContent	· selected
-web/map-catalog.js	html-text	All methods ( )
-web/map-catalog.js	option title	Saved maps could not be loaded
-web/map-catalog.js	textContent	0% · elapsed 0s
-web/map-catalog.js	textContent	Automatic map detail is restored.
-web/map-catalog.js	textContent	Best-quality mode is on for eligible maps. Each 4× drawing is generated and cached when opened.
-web/map-catalog.js	textContent	Choose a generated layer
-web/map-catalog.js	textContent	Could not create the no-label plate: . Existing atlas plates remain unchanged.
-web/map-catalog.js	textContent	Generate or open a full world to browse every rendered map.
-web/map-catalog.js	textContent	Generated map catalogue unavailable
-web/map-catalog.js	textContent	Known limitations will appear here.
-web/map-catalog.js	textContent	Loading the saved atlas source…
-web/map-catalog.js	textContent	No cell readings on this sheet
-web/map-catalog.js	textContent	Open a saved map to see scale.
-web/map-catalog.js	textContent	Preview only · generate this world for cell inspection
-web/map-catalog.js	textContent	Projection unavailable
-web/map-catalog.js	textContent	Projection ·
-web/map-catalog.js	textContent	The generated map catalogue could not be loaded.
-web/map-catalog.js	textContent	The map file could not be reached. Restart CartoVox if needed, then select this layer again.
-web/map-catalog.js	textContent	This category has no available map in the current world.
-web/map-catalog.js	textContent	This map does not yet publish an evidence classification.
-web/map-catalog.js	textContent	This saved world has no maps that can be redrawn from numerical fields.
-web/map-catalog.js	textContent	Unavailable
-web/map-catalog.js	textContent	clickable pin
-web/map-catalog.js	textContent	of views
-web/map-catalog.js	textContent	views
-web/map-catalog.js	textContent	· no-label world plate only
-web/map-catalog.js	title	Open a saved world to choose map detail.
-web/map-catalog.js	title	Select any numbered pin to open its saved farming details.
-web/map-detail.js	setStatus	Could not draw x; keeping the original map
-web/map-detail.js	setStatus	Drawing x view from the saved world…
-web/map-detail.js	setStatus	Loading the original drawing…
-web/map-detail.js	setStatus	Original drawing ready
-web/map-detail.js	setStatus	The original map could not be reached; keeping the current view
-web/map-detail.js	setStatus	x drawing ready
-web/map-detail.js	textContent	Auto redraws the visible terrain for your screen; coastlines and rivers are vector ink. Whole-map downloads use the selected saved sheet. For new terrain, use d
-web/map-detail.js	textContent	Drawing and simulation resolution unavailable
-web/map-detail.js	textContent	Drawing resolution unavailable · no simulation open
-web/map-detail.js	textContent	Filtered PNG
-web/map-detail.js	textContent	Hide explanation
-web/map-detail.js	textContent	Open a saved world to compare drawing and simulation resolution.
-web/map-detail.js	textContent	Original
-web/map-detail.js	textContent	Original PNG
-web/map-detail.js	textContent	Original PNG
-web/map-detail.js	textContent	Original SVG
-web/map-detail.js	textContent	Preview only; generate the world before treating it as simulation resolution.
-web/map-detail.js	textContent	This product does not claim detail below the saved simulation grid.
-web/map-detail.js	textContent	What this means
-web/map-detail.js	textContent	Whole map PNG
-web/map-detail.js	textContent	x drawing
-web/map-detail.js	textContent	· × simulation
-web/map-detail.js	textContent	× preview drawing · simulation not committed
-web/map-detail.js	textContent	× simulation
-web/map-detail.js	title	2x to 4x redraw this sheet from the saved world
-web/map-detail.js	title	Auto sharpens the visible map for your screen. Original and 2x–4x choose a whole-map drawing. Detail preview adds new terrain explicitly.
-web/map-detail.js	title	Drawing density; filters stay as they are
-web/map-discovery.js	textContent	Favourites and recent layers are kept for this session only; local storage is unavailable.
-web/map-discovery.js	textContent	matching map .
-web/map-documents.js	confirm	Reopen saved
-web/map-documents.js	confirm	Reopen saved map?
-web/map-documents.js	confirm	Unsaved map edits will be replaced by the saved document. Save a copy first to keep them.
-web/map-documents.js	option title	Reopen saved map?
-web/map-documents.js	option title	Still restoring version
-web/map-documents.js	option title	Still saving the copy
-web/map-exports.js	announce	, heights exaggerated about ×.
-web/map-exports.js	announce	: evidence class, inputs, scale, encoding, and limitations.
-web/map-exports.js	announce	A closed solid of about mm
-web/map-exports.js	announce	A simulation health report is not available for this world.
-web/map-exports.js	announce	Atlas PDF downloaded
-web/map-exports.js	announce	Atlas PDF was not created
-web/map-exports.js	announce	Binding the atlas
-web/map-exports.js	announce	Choose a supported map view, then export again.
-web/map-exports.js	announce	Choose a supported map view, then export again.
-web/map-exports.js	announce	Choose one of this world’s maps, then save it.
-web/map-exports.js	announce	Could not save the map as shown
-web/map-exports.js	announce	Extract the module into Foundry Data/modules, enable it and import as the active GM.
-web/map-exports.js	announce	Foundry module downloaded
-web/map-exports.js	announce	Hex map requested
-web/map-exports.js	announce	Hexcrawl requested
-web/map-exports.js	announce	It is in your Downloads folder, or wherever your system saves downloads.
-web/map-exports.js	announce	Map changes could not be saved
-web/map-exports.js	announce	Map changes could not be saved
-web/map-exports.js	announce	Map provenance downloaded
-web/map-exports.js	announce	Map provenance is unavailable
-web/map-exports.js	announce	Mercator export is available for Relief, Biomes, the cartographic styles and the maps drawn on request.
-web/map-exports.js	announce	Orbital provenance was not recorded
-web/map-exports.js	announce	Printable globe requested
-web/map-exports.js	announce	Printable terrain requested
-web/map-exports.js	announce	Projection export is available for Relief, Biomes, the cartographic styles and the maps drawn on request.
-web/map-exports.js	announce	Re-simulate it once to create and save that report.
-web/map-exports.js	announce	Re-simulate it once to create and save that report.
-web/map-exports.js	announce	Re-simulate the world to run the current validation checks.
-web/map-exports.js	announce	Read the included installation and grid-calibration notes before using the map.
-web/map-exports.js	announce	Reload the saved world, then choose the map again.
-web/map-exports.js	announce	Return to Render Studio to retry saving before exporting the Foundry module.
-web/map-exports.js	announce	Return to Render Studio to retry saving or export your recipe.
-web/map-exports.js	announce	Save the pending map edits before exporting.
-web/map-exports.js	announce	Saved
-web/map-exports.js	announce	Simulation health was not recorded
-web/map-exports.js	announce	Tectonic provenance was not recorded
-web/map-exports.js	announce	The backup was not started.
-web/map-exports.js	announce	The download starts when the PDF is complete.
-web/map-exports.js	announce	The export failed.
-web/map-exports.js	announce	The saved plates were not changed. Review the plan and try again.
-web/map-exports.js	announce	The selected map predates the evidence contract.
-web/map-exports.js	announce	There is no world map on screen to save
-web/map-exports.js	announce	This map cannot be exported to
-web/map-exports.js	announce	This map cannot be exported to Mercator
-web/map-exports.js	announce	This world predates the orbital provenance report.
-web/map-exports.js	announce	This world predates the tectonic provenance report.
-web/map-exports.js	announce	Try again; if it keeps failing, report it from Help.
-web/map-exports.js	announce	VTT export could not finish
-web/map-exports.js	announce	VTT export paused
-web/map-exports.js	announce	VTT map downloaded
-web/map-exports.js	announce	hexes as a table, a hex map and a note on how they were read.
-web/map-exports.js	announce	hexes painted as a × px picture, each hex px across.
-web/map-exports.js	option title	Still exporting
-web/map-exports.js	option title	Still importing the project backup
-web/map-exports.js	setPdfStatus	Binding the saved plates… s elapsed. You can close this dialog; the download will still finish.
-web/map-exports.js	setPdfStatus	Could not request cancellation. Review Jobs.
-web/map-exports.js	setPdfStatus	Could not stop the export.
-web/map-exports.js	setPdfStatus	Downloaded · .
-web/map-exports.js	setPdfStatus	Preparing atlas…
-web/map-exports.js	setPdfStatus	Reading the saved plates…
-web/map-exports.js	setPdfStatus	Stopping at the next safe boundary; the previous PDF is kept.
-web/map-exports.js	setPdfStatus	The PDF could not be created.
-web/map-exports.js	setPdfStatus	The PDF plan could not be read.
-web/map-exports.js	setPdfStatus	· % · s elapsed.
-web/map-exports.js	setVectorStatus	Choose at least one layer.
-web/map-exports.js	textContent	; capped at DPI
-web/map-exports.js	textContent	About
-web/map-exports.js	textContent	About mm
-web/map-exports.js	textContent	Building PDF…
-web/map-exports.js	textContent	Create the illustrated atlas first.
-web/map-exports.js	textContent	Density could not be read from the saved plates
-web/map-exports.js	textContent	Download
-web/map-exports.js	textContent	Download
-web/map-exports.js	textContent	Download
-web/map-exports.js	textContent	Download PDF
-web/map-exports.js	textContent	Download VTT bundle
-web/map-exports.js	textContent	Download hex map
-web/map-exports.js	textContent	Download hexcrawl
-web/map-exports.js	textContent	Equirectangular: cannot be drawn as paths
-web/map-exports.js	textContent	Heights exaggerated about ×.
-web/map-exports.js	textContent	Its plates are framed but not drawn yet. Refresh sheets and export draws them, then binds the PDF.
-web/map-exports.js	textContent	Lowest plate DPI; highest DPI
-web/map-exports.js	textContent	No file yet
-web/map-exports.js	textContent	No preview:
-web/map-exports.js	textContent	None
-web/map-exports.js	textContent	PDF has no layers, and curved names are set straight.
-web/map-exports.js	textContent	Painting a preview…
-web/map-exports.js	textContent	This map view cannot be drawn on the faces; choose a land fill instead.
-web/map-exports.js	textContent	This world
-web/map-exports.js	textContent	Turned for the fewest cuts, the climate bands curve across the faces and are not named down the side.
-web/map-exports.js	textContent	Untitled
-web/map-exports.js	textContent	Working map:
-web/map-exports.js	textContent	has no illustrated plates to bind
-web/map-exports.js	textContent	named
-web/map-exports.js	textContent	pages: map plate , title, contents, and production notes.
-web/map-exports.js	textContent	triangles is more than a printer file may hold here. Choose a lower detail.
-web/map-exports.js	textContent	triangles ·
-web/map-exports.js	textContent	without labels
-web/map-exports.js	textContent	world · continent · regional ·
-web/map-exports.js	textContent	· samples ·
-web/map-extras.js	aria-label	Pause
-web/map-extras.js	aria-label	Play
-web/map-extras.js	textContent	Add eras in Write · Chronicle to see events over the map.
-web/map-extras.js	textContent	Add eras in Write · Chronicle. This world was not built through Deep Time, so it has no plate history to scrub; a world promoted from an era shows its own plate
-web/map-extras.js	textContent	Current view
-web/map-extras.js	textContent	Nothing to scrub yet
-web/map-extras.js	textContent	Reading the world’s history…
-web/map-instruments.js	aria-label	Close tab
-web/map-instruments.js	aria-label	Tools opened on this map
-web/map-interactions.js	html-attr	aria-label=. . Open details
-web/map-interactions.js	html-attr	aria-label=. . Open details
-web/map-interactions.js	textContent	Choose a map cell to explain its climate
-web/map-interactions.js	textContent	Choose a whole-world map to continue measuring
-web/map-interactions.js	textContent	Choose a whole-world map to continue measuring
-web/map-interactions.js	textContent	Choose the centre of the close-up
-web/map-interactions.js	textContent	Click the map to add a measurement point
-web/map-interactions.js	textContent	Click the map to add a measurement point
-web/map-interactions.js	textContent	Drag sideways to turn the world
-web/map-interactions.js	textContent	Hover for coordinates
-web/map-interactions.js	textContent	Located point
-web/map-interactions.js	textContent	No cell readings on this sheet
-web/map-interactions.js	textContent	Preview only · generate this world for cell inspection
-web/map-interactions.js	textContent	· 1:1 puts it back
-web/map-interactions.js	textContent	· drag sideways to turn the world
-web/map-legend.js	html-attr	Hide
-web/map-legend.js	html-attr	Show
-web/map-legend.js	html-attr	aria-label=About
-web/map-legend.js	html-attr	aria-label=Choose a
-web/map-legend.js	html-attr	aria-label=Season
-web/map-legend.js	html-attr	aria-label=Visible classes
-web/map-legend.js	html-attr	aria-label=colour scale
-web/map-legend.js	html-attr	aria-label=colour scale
-web/map-legend.js	html-attr	aria-label=groups
-web/map-legend.js	html-attr	aria-label=property shown
-web/map-legend.js	html-attr	aria-label=property shown
-web/map-legend.js	html-attr	aria-label=what it needs and the plain colours
-web/map-legend.js	html-text	Hide classes
-web/map-legend.js	html-text	Less
-web/map-legend.js	html-text	Less
-web/map-legend.js	html-text	More
-web/map-legend.js	html-text	More
-web/map-legend.js	html-text	Season
-web/map-legend.js	html-text	Show classes
-web/map-legend.js	html-text	Uses
-web/map-legend.js	html-text	of selected
-web/map-legend.js	html-text	· lives at sea
-web/map-legend.js	html-text	· logarithmic
-web/map-legend.js	textContent	of selected
-web/map-measurement.js	html-text	Hide
-web/map-measurement.js	html-text	Show
-web/map-measurement.js	option title	Clear all measurements on this map?
-web/map-measurement.js	option title	Clear the measurement on this map?
-web/map-measurement.js	option title	Reload the world measurements?
-web/map-measurement.js	option title	Rename measurement
-web/map-measurement.js	option title	Use the browser measurement copy?
-web/map-measurement.js	prompt	Click the map where the tower stands.
-web/map-measurement.js	textContent	Choose a whole-world map to continue measuring
-web/map-measurement.js	textContent	Click the map to set the measurement start
-web/map-measurement.js	textContent	Click the map to set the measurement start
-web/map-measurement.js	textContent	Close shape
-web/map-measurement.js	textContent	Finish path
-web/map-measurement.js	textContent	Measure
-web/map-measurement.js	textContent	Measuring…
-web/map-measurement.js	textContent	measurement
-web/map-measurement.js	textContent	measurements
-web/map-measurement.js	textContent	on this map
-web/map-political-layers.js	html-text	Borders and places
-web/map-political-layers.js	html-text	Open a world to lay its borders and settlements over the map.
-web/map-political-layers.js	html-text	Reading the world’s borders…
-web/map-political-layers.js	html-text	shown
-web/map-saved-views.js	html-attr	title=Replace with the map currently on screen
-web/map-saved-views.js	html-text	Delete this view?
-web/map-saved-views.js	html-text	Keep a coastline, a kingdom, a place to begin.
-web/map-saved-views.js	html-text	Name the view on your map to find it here again.
-web/map-saved-views.js	status	Open a saved world to keep a map view.
-web/map-saved-views.js	status	Opening …
-web/map-saved-views.js	status	Reading saved views…
-web/map-saved-views.js	status	Saved views travel with your project backup.
-web/map-saved-views.js	status	Saving views…
-web/map-saved-views.js	status	View deleted. Your map is unchanged.
-web/map-saved-views.js	status	View saved with this world.
-web/map-saved-views.js	status	saved · kept with this world
-web/map-saved-views.js	textContent	Save name
-web/map-saved-views.js	textContent	Save this view
-web/map-saved-views.js	textContent	World map
-web/map-tiles.js	setStatus	Could not sharpen this region; showing the saved map
-web/map-tiles.js	setStatus	Sharpening the visible map…
-web/map-tiles.js	setStatus	Visible map sharp
 web/market-editor.js	html-attr	aria-label=Add a good to
 web/market-editor.js	html-attr	aria-label=Notes on
 web/market-editor.js	html-attr	aria-label=Price basis for
@@ -1366,32 +1026,6 @@ web/place-canon.js	html-text	Open its dossier
 web/place-canon.js	html-text	What you write here is canon: it is on the place’s dossier and Compendium page, and survives rebuilds.
 web/place-canon.js	html-text	Write about this place
 web/place-canon.js	html-text	Write about this town
-web/place-finder.js	html-attr	aria-label=Keep
-web/place-finder.js	html-attr	maximum
-web/place-finder.js	html-attr	minimum
-web/place-finder.js	html-text	A coastline for your opening scene? A town on the edge of winter? Keep places from the results to collect them here.
-web/place-finder.js	html-text	Cell readings at the map pin
-web/place-finder.js	html-text	Keep
-web/place-finder.js	html-text	Kept for review
-web/place-finder.js	html-text	Max
-web/place-finder.js	html-text	Min
-web/place-finder.js	html-text	No places match all these criteria. Widen a range or clear the filters. Unknown readings never count as a match.
-web/place-finder.js	html-text	Reading the world’s field notes…
-web/place-finder.js	html-text	Show on map ↗
-web/place-finder.js	html-text	This saved place has no current map pin. Its reference is kept; uncheck Keep to remove it.
-web/place-finder.js	status	A shortlist keeps up to 200 places.
-web/place-finder.js	status	Open a saved world to find places.
-web/place-finder.js	status	Reading named places and saved geography…
-web/place-finder.js	status	Showing places that match every criterion.
-web/place-finder.js	status	named places with map pins. Combine any of the available criteria.
-web/place-finder.js	textContent	Criteria
-web/place-finder.js	textContent	Shortlist ·
-web/place-finder.js	textContent	kept places
-web/place-finder.js	textContent	matches
-web/place-finder.js	textContent	places with saved evidence
-web/place-finder.js	textContent	selected · up to 200 places per list
-web/place-finder.js	textContent	· more lack evidence for these criteria
-web/place-finder.js	title	No saved evidence for this criterion in this world.
 web/project-review.js	html-text	No items from the reports read so far. Check source coverage below.
 web/project-review.js	html-text	No matching items. Try a different name or phrase.
 web/project-review.js	html-text	No open items in these reports. There is always more to invent.
@@ -1455,12 +1089,6 @@ web/reader-packet.js	html-text	Reading the world’s places and people…
 web/reader-packet.js	html-text	The ZIP includes a free offline reader. Extract CartoVox-Reader.html, open it in a browser, then choose the packet ZIP. Full world backups can contain private m
 web/reader-packet.js	html-text	of
 web/reader-packet.js	option title	Still writing the companion
-web/realms-control.js	html-text	Realms
-web/realms-control.js	html-text	Roads
-web/realms-control.js	html-text	Roads on this world
-web/realms-control.js	html-text	Sea lanes
-web/realms-control.js	html-text	Sea lanes on this world
-web/realms-control.js	html-text	Towns and settlements
 web/rebuild-continuity.js	Option	(review its unchanged bounds)
 web/rebuild-continuity.js	Option	Choose a to preview
 web/rebuild-continuity.js	Option	Choose how to handle the saved region
@@ -1578,22 +1206,6 @@ web/rebuild-drafts.js	textContent	nothing measured changed here
 web/rebuild-drafts.js	textContent	· inside protected ground
 web/rebuild-drafts.js	textContent	· outside protected ground
 web/rebuild-drafts.js	textContent	· source changed
-web/rebuild-location-maps.js	aria-label	Location map view
-web/rebuild-location-maps.js	textContent	Shared view: ° longitude × ° latitude. Map proximity does not confirm identity.
-web/rebuild-map-browser.js	aria-label	Map geography
-web/rebuild-map-browser.js	aria-label	Map result coverage
-web/rebuild-map-browser.js	aria-label	Map selection
-web/rebuild-map-browser.js	textContent	; unavailable here
-web/rebuild-map-browser.js	textContent	Choose a map marker to see its records.
-web/rebuild-map-browser.js	textContent	Last map choice: . No identity decision was made by the map.
-web/rebuild-map-browser.js	textContent	No land backdrop; geographic grid only.
-web/rebuild-map-browser.js	textContent	Saved land preview.
-web/rebuild-map-browser.js	textContent	candidates
-web/rebuild-map-browser.js	textContent	of filtered have locations on this side . Route markers use bounded saved previews.
-web/rebuild-map-browser.js	textContent	preview
-web/rebuild-map-browser.js	textContent	records at this marker · – shown. Choose one to .
-web/rebuild-map-browser.js	textContent	results
-web/rebuild-map-browser.js	textContent	review
 web/regiment-editor.js	html-attr	aria-label=Name of
 web/regiment-editor.js	html-attr	aria-label=Notes on
 web/regiment-editor.js	html-attr	aria-label=Where is stationed
@@ -1614,118 +1226,6 @@ web/regiment-editor.js	textContent	Keep it
 web/regiment-editor.js	textContent	Legacy suggestions; population budget and some fleet crews may be unrecorded.
 web/regiment-editor.js	textContent	No saved population basis. Rebuild the world to create a new reference; your canon is preserved.
 web/regiment-editor.js	textContent	Suggested budget: people, including crews. Your changes can exceed this.
-web/regional-projects.js	aria-label	Working map ancestry
-web/regional-projects.js	aria-label	Working map editing sections
-web/regional-projects.js	html-attr	Open this town as a city at its true site
-web/regional-projects.js	html-attr	Open this town as a city on its refined ground
-web/regional-projects.js	html-attr	aria-label=Delete
-web/regional-projects.js	html-attr	aria-label=Delete
-web/regional-projects.js	html-text	Add your map image
-web/regional-projects.js	html-text	Area
-web/regional-projects.js	html-text	Changed by the rebuild
-web/regional-projects.js	html-text	Choose Add hotspot, then click the map.
-web/regional-projects.js	html-text	Choose Add pin, then click the map.
-web/regional-projects.js	html-text	Choose Draw route to author a local path.
-web/regional-projects.js	html-text	City plan
-web/regional-projects.js	html-text	Create from close-up
-web/regional-projects.js	html-text	Inside this map
-web/regional-projects.js	html-text	Keep an existing city, cave or encounter map as a scene linked here.
-web/regional-projects.js	html-text	Linked scenes
-web/regional-projects.js	html-text	No linked scenes yet. Open Linked scenes to create an interior, cave, dungeon or other scene for this map.
-web/regional-projects.js	html-text	No parent-world features fall inside this lens.
-web/regional-projects.js	html-text	No working maps saved in this world yet. Choose a region on the World map to create one.
-web/regional-projects.js	html-text	Nothing mapped yet.
-web/regional-projects.js	html-text	Nothing mapped yet.
-web/regional-projects.js	html-text	Pin
-web/regional-projects.js	html-text	Play scene
-web/regional-projects.js	html-text	Players
-web/regional-projects.js	html-text	Players
-web/regional-projects.js	html-text	Refresh linked scenes
-web/regional-projects.js	html-text	Saved working maps
-web/regional-projects.js	html-text	Smaller maps created with County lens appear here. All saved maps remain available in the directory above.
-web/regional-projects.js	html-text	Working maps
-web/regional-projects.js	html-text	control points ·
-web/regional-projects.js	html-text	on
-web/regional-projects.js	html-text	parent link need refreshing.
-web/regional-projects.js	html-text	radius
-web/regional-projects.js	html-text	radius
-web/regional-projects.js	html-text	· Parent map unavailable
-web/regional-projects.js	html-text	· World map
-web/regional-projects.js	html-text	· destination gone
-web/regional-projects.js	html-text	· inherited from a parent map
-web/regional-projects.js	html-text	· on its refined site
-web/regional-projects.js	html-text	· opens a
-web/regional-projects.js	option title	Add local pin
-web/regional-projects.js	option title	Clear the sculpted stroke ?
-web/regional-projects.js	option title	Create working map
-web/regional-projects.js	option title	Create working map
-web/regional-projects.js	option title	Delete the pin ?
-web/regional-projects.js	option title	Delete the route ?
-web/regional-projects.js	option title	Delete the “ ” working map?
-web/regional-projects.js	option title	Edit local pin
-web/regional-projects.js	option title	Edit regional route
-web/regional-projects.js	option title	Name this regional route
-web/regional-projects.js	option title	Refining this region
-web/regional-projects.js	option title	Sculpting the refined ground
-web/regional-projects.js	option title	· inherited from a parent map
-web/regional-projects.js	setRegionalProjectStatus	: a working map framed on its ground, its borders drawn in.
-web/regional-projects.js	setRegionalProjectStatus	Choose a close-up in World, then open it as a working map.
-web/regional-projects.js	setRegionalProjectStatus	Discarded the unsaved -point regional route draft.
-web/regional-projects.js	setRegionalProjectStatus	Parent-world feature links refreshed.
-web/regional-projects.js	setRegionalProjectStatus	Reading parent-linked working maps…
-web/regional-projects.js	setRegionalProjectStatus	Refined ground sculpted in s: .
-web/regional-projects.js	setRegionalProjectStatus	Refined in s: .
-web/regional-projects.js	setRegionalProjectStatus	Refined.
-web/regional-projects.js	setRegionalProjectStatus	Regional route geometry updated.
-web/regional-projects.js	setRegionalProjectStatus	Regional route saved. Drag its gold handles to refine it.
-web/regional-projects.js	setRegionalProjectStatus	Saving the route geometry…
-web/regional-projects.js	setRegionalProjectStatus	Sculpted.
-web/regional-projects.js	setRegionalProjectStatus	The close-up changed. Review its location and create the working map again.
-web/regional-projects.js	setRegionalProjectStatus	This working map is drawn from the world’s own cells again.
-web/regional-projects.js	setRegionalProjectStatus	Working map created from the committed parent world.
-web/regional-projects.js	setRegionalProjectStatus	Working map created from the committed parent world.
-web/regional-projects.js	setRegionalProjectStatus	Working map saved.
-web/regional-projects.js	setRegionalProjectStatus	no strokes left
-web/regional-projects.js	setRegionalProjectStatus	parent features · local pins · routes
-web/regional-projects.js	setRegionalProjectStatus	· recovered
-web/regional-projects.js	setRegionalProjectStatus	· stale links
-web/regional-projects.js	textContent	. Realm borders, roads and city plans follow the refined ground.
-web/regional-projects.js	textContent	. Use Refresh linked scenes to retry, or open Linked scenes in Scene Studio.
-web/regional-projects.js	textContent	; your sculpted stroke kept and laid on the new ground.
-web/regional-projects.js	textContent	An independently authored child of the global simulation.
-web/regional-projects.js	textContent	Choose a working map first.
-web/regional-projects.js	textContent	Coordinates and feature identities remain anchored to the parent world.
-web/regional-projects.js	textContent	Drawn from the world’s own cells. Refine it to simulate this region on a finer grid.
-web/regional-projects.js	textContent	Drawn from the world’s own cells. once it is refined again.
-web/regional-projects.js	textContent	Inherited from ; the effective limit remains 16× the world resolution.
-web/regional-projects.js	textContent	Linked to saved parent world
-web/regional-projects.js	textContent	Matching terrain, water and ink for your map series. Pins and routes keep their colours. Save working map to keep the choice.
-web/regional-projects.js	textContent	No regional project selected
-web/regional-projects.js	textContent	Only this working map changes. A world rebuild makes the refinement stale; the strokes are kept and laid on the ground again when you refine again.
-web/regional-projects.js	textContent	Parent legacy world
-web/regional-projects.js	textContent	Parent places keep their world identities. Use the lists below the map to inspect inherited places, edit local pins and routes, or connect hotspots to scenes, C
-web/regional-projects.js	textContent	Parent world open
-web/regional-projects.js	textContent	Press and drag on the map to paint a stroke.
-web/regional-projects.js	textContent	Reading linked scenes…
-web/regional-projects.js	textContent	Refine again
-web/regional-projects.js	textContent	Refine this child to use those cells. The map currently shows a world preview.
-web/regional-projects.js	textContent	Refine this region
-web/regional-projects.js	textContent	Saved with this world. Pins, routes and hotspots save as you finish them.
-web/regional-projects.js	textContent	Saved working maps, anchored to this world.
-web/regional-projects.js	textContent	Shared art directions need the saved terrain grid. Original base layers remain available.
-web/regional-projects.js	textContent	The map currently shows a world preview. Your own strokes are kept.
-web/regional-projects.js	textContent	The parent has changed since this region was refined, so the map shows the world’s own cells. Refine again to follow it
-web/regional-projects.js	textContent	This older child was refined directly from the world. Refine again to inherit and retain your own strokes.
-web/regional-projects.js	textContent	Too large to refine. Make a smaller working map.
-web/regional-projects.js	textContent	Unsaved edits · draft kept on this device. Save to keep them with the world.
-web/regional-projects.js	textContent	Working maps
-web/regional-projects.js	textContent	is
-web/regional-projects.js	textContent	point chosen
-web/regional-projects.js	textContent	s are
-web/regional-projects.js	textContent	← Back to
-web/regional-projects.js	textContent	← Back to World
-web/regional-projects.js	title	Refine this region first: sculpting shapes its refined ground.
-web/regional-projects.js	title	Shape this working map’s refined ground with a brush; its rivers, climate, realms, roads and towns follow. The world is not changed.
 web/relations-graph.js	html-attr	aria-label=Focus the web on one name
 web/relations-graph.js	html-attr	aria-label=How many ties away to show
 web/relations-graph.js	html-attr	aria-label=Web of relations: names, ties
@@ -2523,39 +2023,6 @@ web/world-canvas-lifecycle.js	option title	Discard outline ?
 web/world-canvas-lifecycle.js	option title	Remove the reference picture?
 web/world-canvas-lifecycle.js	option title	Return the whole canvas to open ocean?
 web/world-canvas-pointer.js	notice	Fold the finer patch back first: borders, cities, roads and cover regions are drawn on the whole world.
-web/world-exploration.js	html-text	Linked scenes
-web/world-exploration.js	html-text	Only world cells across; a working map refines them.
-web/world-exploration.js	html-text	Open a working map of
-web/world-exploration.js	option title	: toward
-web/world-exploration.js	textContent	Choose a map cell to explain its climate
-web/world-exploration.js	textContent	Choose an inspectable whole-world map to place these coordinates.
-web/world-exploration.js	textContent	Choose centre
-web/world-exploration.js	textContent	Choose climate cell
-web/world-exploration.js	textContent	Choose the centre of the close-up
-web/world-exploration.js	textContent	Explain climate
-web/world-exploration.js	textContent	Landmarks
-web/world-exploration.js	textContent	Landmarks on
-web/world-exploration.js	textContent	Mapped lore
-web/world-exploration.js	textContent	Reading saved region…
-web/world-hotspots.js	Option	Nothing of this kind yet
-web/world-hotspots.js	option title	Still removing the hotspot
-web/world-hotspots.js	option title	Still saving the hotspot
-web/world-hotspots.js	status	An area cannot cross the date line (180°). Undo points until it keeps to one side.
-web/world-hotspots.js	status	An area cannot cross the date line (180°). Undo that point and keep to one side.
-web/world-hotspots.js	status	An area has at most points.
-web/world-hotspots.js	status	An area needs at least three points. Click the map to add them.
-web/world-hotspots.js	status	Choose what it opens.
-web/world-hotspots.js	status	Click the map to outline the area. Each click adds a point.
-web/world-hotspots.js	status	Give the hotspot a label.
-web/world-hotspots.js	status	Its destination has gone; choose another to keep it working.
-web/world-hotspots.js	status	Name it and choose what it opens. Choose An area to outline it instead.
-web/world-hotspots.js	status	Outline paused. Add points to carry on, or save.
-web/world-hotspots.js	status	point · keep clicking, then save.
-web/world-hotspots.js	textContent	Choose its place
-web/world-hotspots.js	textContent	Edit hotspot
-web/world-hotspots.js	textContent	Hotspot
-web/world-hotspots.js	textContent	Hotspot
-web/world-hotspots.js	textContent	New hotspot
 web/write-workspace.js	aria-label	Book
 web/write-workspace.js	aria-label	Manage books
 web/write-workspace.js	aria-label	Writing panels

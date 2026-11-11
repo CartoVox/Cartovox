@@ -6,6 +6,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const STORAGE = 'cartovox.animationJobs';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   function create(context) {
     const {document: doc, fetch: request, id, source} = context;
     const win = context.window || doc.defaultView || globalThis;
@@ -24,7 +27,7 @@
     function remember(job) {
       try { const rows = records(); rows[id] = job; storage?.setItem(STORAGE, JSON.stringify(rows)); } catch (_) { /* The current download still works. */ }
     }
-    function status(text) { const host = node('status'); if (host) host.textContent = text; }
+    function status(text) { const host = node('status'); if (host) host.textContent = text ? t(text) : text; }
     function busy(value) {
       if (node('start')) node('start').disabled = value;
       if (node('stop')) node('stop').hidden = !value;
@@ -51,7 +54,9 @@
         if (result.status === 'completed') {
           download(result.outputs?.animation, result.outputs?.animation_info);
           remember({...job, outputs: result.outputs});
-          status(`Ready · ${result.outputs.frames} frames${result.outputs.codec === 'mp4v' ? ' · MPEG-4 video; use GIF for wider player support' : ''}`);
+          status(result.outputs.codec === 'mp4v'
+            ? t('Ready · {frames} frames · MPEG-4 video; use GIF for wider player support', { frames: result.outputs.frames })
+            : t('Ready · {frames} frames', { frames: result.outputs.frames }));
           busy(false); active = null; return;
         }
         if (result.status === 'idle' && job.outputs) {

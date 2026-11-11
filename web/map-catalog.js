@@ -693,19 +693,19 @@
         }
         requestFrame(updateLayerScrollControls);
         if (elements.activeMapViewTitle) {
-          elements.activeMapViewTitle.textContent = label;
+          elements.activeMapViewTitle.textContent = t(label);
         }
         if (elements.activeMapViewDescription) {
           elements.activeMapViewDescription.textContent = options.message
             || (state.activeWorldId
-              ? 'The generated map catalogue could not be loaded.'
-              : 'Generate or open a full world to browse every rendered map.');
+              ? t('The generated map catalogue could not be loaded.')
+              : t('Generate or open a full world to browse every rendered map.'));
         }
-        if (elements.mapViewCount) elements.mapViewCount.textContent = label;
+        if (elements.mapViewCount) elements.mapViewCount.textContent = t(label);
         if (elements.mapMouseCoords) {
           elements.mapMouseCoords.textContent = state.activeWorldId
-            ? 'Generated map catalogue unavailable'
-            : 'Preview only · generate this world for cell inspection';
+            ? t('Generated map catalogue unavailable')
+            : t('Preview only · generate this world for cell inspection');
         }
         setMapActionLink(elements.btnOpenCurrentMap, null);
         setMapActionLink(elements.btnDownloadCurrentMap, null);
@@ -722,7 +722,7 @@
         }
         if (elements.mapDetailControl) {
           elements.mapDetailControl.title =
-            'Open a saved world to choose map detail.';
+            t('Open a saved world to choose map detail.');
         }
         context.renderMapLayerLegend?.(null);
         if (elements.activeMapImg && state.activeWorldId) {
@@ -964,7 +964,7 @@
           state.mapEvidenceFilter = 'all';
         }
         select.innerHTML = [
-          `<option value="all">All methods (${state.mapCatalog.length})</option>`,
+          `<option value="all">${escapeHtml(t('All methods ({count})', { count: state.mapCatalog.length }))}</option>`,
           ...(state.mapEvidenceClasses || []).map(row => {
             const count = counts.get(row.id) || 0;
             return `<option value="${escapeHtml(row.id)}" ${count ? '' : 'disabled'}
@@ -982,23 +982,23 @@
         const projection = view?.projection || view?.contract?.projection;
         if (elements.activeMapEvidenceClass) {
           elements.activeMapEvidenceClass.textContent = evidence?.primary_label
-            || 'Unavailable';
+            || t('Unavailable');
           elements.activeMapEvidenceClass.title =
             evidence?.classification_summary || '';
         }
         if (elements.activeMapEvidenceDefinition) {
           elements.activeMapEvidenceDefinition.textContent =
             evidence?.classification_summary
-            || 'This map does not yet publish an evidence classification.';
+            || t('This map does not yet publish an evidence classification.');
         }
         if (elements.activeMapEvidenceScale) {
           elements.activeMapEvidenceScale.textContent = evidence?.scale?.statement
-            || 'Open a saved map to see scale.';
+            || t('Open a saved map to see scale.');
         }
         if (elements.activeMapProjection) {
           const shortProjection = String(projection?.label || '').split(' (')[0];
           elements.activeMapProjection.textContent = shortProjection
-            ? `Projection · ${shortProjection}` : 'Projection unavailable';
+            ? t('Projection · {projection}', { projection: shortProjection }) : t('Projection unavailable');
           elements.activeMapProjection.title = projection
             ? `${projection.property}. ${projection.coverage}. ${projection.distortion}`
             : '';
@@ -1006,7 +1006,7 @@
         if (elements.activeMapEvidenceLimitation) {
           elements.activeMapEvidenceLimitation.textContent = evidence
             ? (evidence.known_limitations || []).slice(0, 2).join(' ')
-            : 'Known limitations will appear here.';
+            : t('Known limitations will appear here.');
         }
         if (elements.activeMapEvidence) {
           elements.activeMapEvidence.dataset.evidenceClass =
@@ -1112,8 +1112,8 @@
         if (elements.mapViewCount) {
           // A count says something only when some views are missing.
           elements.mapViewCount.textContent = availableCount < allEntries.length
-            ? `${availableCount} of ${allEntries.length} views`
-            : `${allEntries.length} views`;
+            ? t('{available} of {count} views', { available: availableCount, count: allEntries.length })
+            : t('{count} views', { count: allEntries.length });
         }
         // Never silently fewer maps than the author remembers: the library
         // ends in "More maps · N", which shows them here (surface-depth.js
@@ -1148,11 +1148,11 @@
           state.activeMapGroup = groupId;
           renderMapCatalog();
           if (elements.activeMapViewTitle) {
-            elements.activeMapViewTitle.textContent = 'Choose a generated layer';
+            elements.activeMapViewTitle.textContent = t('Choose a generated layer');
           }
           if (elements.activeMapViewDescription) {
             elements.activeMapViewDescription.textContent =
-              'This category has no available map in the current world.';
+              t('This category has no available map in the current world.');
           }
         }
       }
@@ -1331,12 +1331,12 @@
         if (elements.mapMouseCoords && !state.atlasRectangleArmed) {
           const points = visibleInteractionPoints(view);
           elements.mapMouseCoords.textContent = view.inspectable === false
-            ? 'No cell readings on this sheet'
+            ? t('No cell readings on this sheet')
             : (points.length
-              ? `${points.length} clickable pin${points.length === 1 ? '' : 's'}`
+              ? (points.length === 1 ? t('1 clickable pin') : t('{count} clickable pins', { count: points.length }))
               : turnHint('Hover for coordinates'));
           elements.mapMouseCoords.title = points.length
-            ? 'Select any numbered pin to open its saved farming details.'
+            ? t('Select any numbered pin to open its saved farming details.')
             : '';
         }
       }
@@ -1407,7 +1407,7 @@
           setMapFiltering(image, false);
           if (elements.activeMapViewDescription) {
             elements.activeMapViewDescription.textContent =
-              'The map file could not be reached. Restart CartoVox if needed, then select this layer again.';
+              t('The map file could not be reached. Restart CartoVox if needed, then select this layer again.');
             if ((view.dynamic || view.render_state === 'deferred') && request) {
               try {
                 const response = await request(shownUrl);
@@ -1559,14 +1559,14 @@
         }
         if (elements.generationStepText) {
           elements.generationStepText.textContent =
-            'Loading the saved atlas source…';
+            t('Loading the saved atlas source…');
         }
         if (elements.generationSubtitle) {
           elements.generationSubtitle.textContent =
-            `${worldId} · no-label world plate only`;
+            t('{world} · no-label world plate only', { world: worldId });
         }
         if (elements.generationClock) {
-          elements.generationClock.textContent = '0%  ·  elapsed 0s';
+          elements.generationClock.textContent = t('0%  ·  elapsed 0s');
         }
         if (elements.generationLogTerminal) {
           elements.generationLogTerminal.innerHTML = '';
@@ -1617,7 +1617,7 @@
           }
           if (elements.generationStepText) {
             elements.generationStepText.textContent =
-              `Could not create the no-label plate: ${error.message}. Existing atlas plates remain unchanged.`;
+              t('Could not create the no-label plate: {error}. Existing atlas plates remain unchanged.', { error: error.message });
           }
         }
       }
@@ -1954,7 +1954,7 @@
         clearMapCatalog(serviceResponded ? 'Maps unavailable' : 'Connection interrupted', {
           title: serviceResponded ? 'Saved maps could not be loaded' : null,
           message: serviceResponded
-            ? `CartoVox is running, but could not load the saved map list. ${lastError.message}`
+            ? t('CartoVox is running, but could not load the saved map list. {error}', { error: lastError.message })
             : 'The saved maps are still on disk, but the local CartoVox service could not be reached. Restart CartoVox if needed, then retry.',
           recovery: serviceResponded
             ? 'The map files remain on disk. Retry maps; if this continues, restart CartoVox and open this world again.'
@@ -1986,7 +1986,7 @@
         if (!eligible.length) {
           if (status) {
             status.textContent =
-              'This saved world has no maps that can be redrawn from numerical fields.';
+              t('This saved world has no maps that can be redrawn from numerical fields.');
           }
           return;
         }
@@ -2000,8 +2000,8 @@
         context.requestMapDetail?.(target, { force: true });
         if (status) {
           status.textContent = enabled
-            ? `Best-quality mode is on for ${eligible.length} eligible maps. Each 4× drawing is generated and cached when opened.`
-            : 'Automatic map detail is restored.';
+            ? t('Best-quality mode is on for {count} eligible maps. Each 4× drawing is generated and cached when opened.', { count: eligible.length })
+            : t('Automatic map detail is restored.');
         }
       }
 

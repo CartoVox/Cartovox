@@ -108,7 +108,7 @@
         const explanation = elements.mapResolutionExplanation;
         if (!toggle || !explanation) return;
         toggle.setAttribute('aria-expanded', String(expanded));
-        toggle.textContent = expanded ? 'Hide explanation' : 'What this means';
+        toggle.textContent = expanded ? t('Hide explanation') : t('What this means');
         explanation.hidden = !expanded;
         elements.mapResolutionBadge?.classList?.toggle(
           'is-expanded', expanded);
@@ -206,11 +206,11 @@
         if (!state.activeWorldId) {
           const preview = activeDrawingDimensions(null);
           summary.textContent = preview
-            ? `${preview.width} × ${preview.height} preview drawing · simulation not committed`
-            : 'Drawing resolution unavailable · no simulation open';
+            ? t('{width} × {height} preview drawing · simulation not committed', { width: preview.width, height: preview.height })
+            : t('Drawing resolution unavailable · no simulation open');
           explanation.textContent = preview
-            ? 'Preview only; generate the world before treating it as simulation resolution.'
-            : 'Open a saved world to compare drawing and simulation resolution.';
+            ? t('Preview only; generate the world before treating it as simulation resolution.')
+            : t('Open a saved world to compare drawing and simulation resolution.');
           return;
         }
         const resolution = view?.resolution || {};
@@ -233,7 +233,7 @@
               ?? resolution.honesty?.simulation?.km_per_cell),
           distanceUnit: units?.unit?.('distance-km'),
           vector: resolution.mode === 'vector',
-        }) || 'Drawing and simulation resolution unavailable';
+        }) || t('Drawing and simulation resolution unavailable');
         const drawn = view && state.mapViewportDrawing?.view === view.id
           ? state.mapViewportDrawing : null;
         if (drawn) {
@@ -257,24 +257,24 @@
             : cellPixels >= 2
               ? t(drawn.classEdges ? 'One cell = {pixels} px, magnified, edges smoothed'
                 : 'One cell = {pixels} px, magnified', values)
-              : `Viewport tiles · ${drawn.width.toLocaleString()} px world scale`;
+              : t('Viewport tiles · {width} px world scale', { width: drawn.width.toLocaleString() });
           // A town plan on screen is designed, not simulated, and the line
           // says so in place of the grid's size.
           summary.textContent = state.mapTownPlansShown > 0
             ? `${scale} · ${t('town plans generated, not simulated')}`
             : `${scale} · `
-              + `${simulation?.width} × ${simulation?.height} simulation`;
+              + t('{width} × {height} simulation', { width: simulation?.width, height: simulation?.height });
         } else if (view && (state.mapSharpened || state.mapSharpening)) {
           // A saved sheet Sharpen as I zoom lays finer ground over (the
           // Settlement view) says so, as a tiled map's line does.
           const scale = state.mapSharpened
             ? t('Sharpened {scale}×', { scale: state.mapSharpened.scale }) : t('Sharpening…');
-          summary.textContent = `${scale} · ${simulation?.width} × ${simulation?.height} simulation`;
+          summary.textContent = `${scale} · ${t('{width} × {height} simulation', { width: simulation?.width, height: simulation?.height })}`;
         }
         explanation.textContent = resolution.honesty?.notice
-          || 'This product does not claim detail below the saved simulation grid.';
+          || t('This product does not claim detail below the saved simulation grid.');
         if (drawn) {
-          explanation.textContent += ' Auto redraws the visible terrain for your screen; coastlines and rivers are vector ink. Whole-map downloads use the selected saved sheet. For new terrain, use detail preview or a refined working map.';
+          explanation.textContent += ' ' + t('Auto redraws the visible terrain for your screen; coastlines and rivers are vector ink. Whole-map downloads use the selected saved sheet. For new terrain, use detail preview or a refined working map.');
           if (state.mapSharpened) {
             explanation.textContent += ' ' + t('Sharpen as I zoom lays finer ground over the view: a generated continent or region map’s own where one holds it, otherwise re-simulated from the saved cells like a detail preview. The saved world is unchanged.');
           }
@@ -381,10 +381,10 @@
           elements.mapDetailControl.title = !mapCapability
             ? unavailableCopy(view)
             : mapCapability.mode === 'sheet_redraw'
-              ? '2x to 4x redraw this sheet from the saved world'
-              : 'Drawing density; filters stay as they are';
+              ? t('2x to 4x redraw this sheet from the saved world')
+              : t('Drawing density; filters stay as they are');
           if (view?.resolution?.tiles) {
-            elements.mapDetailControl.title = 'Auto sharpens the visible map for your screen. Original and 2x–4x choose a whole-map drawing. Detail preview adds new terrain explicitly.';
+            elements.mapDetailControl.title = t('Auto sharpens the visible map for your screen. Original and 2x–4x choose a whole-map drawing. Detail preview adds new terrain explicitly.');
           }
         }
         if (!state.mapDetailPending && !mapCapability) setStatus('');
@@ -421,8 +421,8 @@
         updateResolutionBadge(view);
         if (!drawingTarget.preserveStatus) {
           setStatus(drawingTarget.original
-            ? 'Original drawing ready'
-            : `${drawingTarget.scale}x drawing ready`);
+            ? t('Original drawing ready')
+            : t('{scale}x drawing ready', { scale: drawingTarget.scale }));
           hideStatusSoon();
         }
       }
@@ -527,8 +527,8 @@
         state.mapDetailPendingUrl = drawingTarget.url;
         setMapFiltering(true);
         setStatus(drawingTarget.original
-          ? 'Loading the original drawing…'
-          : `Drawing ${drawingTarget.scale}x view from the saved world…`);
+          ? t('Loading the original drawing…')
+          : t('Drawing {scale}x view from the saved world…', { scale: drawingTarget.scale }));
 
         const preload = new ImageConstructor();
         preload.onload = () => swapToPreloadedSource(
@@ -543,11 +543,11 @@
           state.mapDetailFailedUrl = drawingTarget.url;
           if (drawingTarget.original) {
             setStatus(
-              'The original map could not be reached; keeping the current view',
+              t('The original map could not be reached; keeping the current view'),
               'error');
           } else {
             setStatus(
-              `Could not draw ${drawingTarget.scale}x; keeping the original map`,
+              t('Could not draw {scale}x; keeping the original map', { scale: drawingTarget.scale }),
               'error');
             fallbackToOriginal(view, token);
           }
@@ -634,18 +634,18 @@
         const downloadCopy = elements.btnDownloadCurrentMap
           ?.querySelector?.('span');
         if (openCopy) {
-          openCopy.textContent = original ? 'Original' : `${scale}x drawing`;
+          openCopy.textContent = original ? t('Original') : t('{scale}x drawing', { scale });
         }
         if (downloadCopy) {
           // The vector sheet is a file of paths, not a picture; its button
           // said PNG and downloaded an SVG.
           const vector = /\.svg$/i.test(String(view.download_name || ''));
           downloadCopy.textContent = original
-            ? (vector ? 'Original SVG'
-              : view.original_url ? 'Original PNG'
-              : view.dynamic ? 'Filtered PNG' : 'Original PNG')
+            ? (vector ? t('Original SVG')
+              : view.original_url ? t('Original PNG')
+              : view.dynamic ? t('Filtered PNG') : t('Original PNG'))
             : `${scale}x PNG`;
-          if (state.mapViewportDrawing?.view === view.id) downloadCopy.textContent = 'Whole map PNG';
+          if (state.mapViewportDrawing?.view === view.id) downloadCopy.textContent = t('Whole map PNG');
         }
       }
 

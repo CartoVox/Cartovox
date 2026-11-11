@@ -12,6 +12,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function landsBrowserModule() {
   'use strict';
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   const Formatting = typeof module !== 'undefined' && module.exports
     ? require('./formatting.js') : globalThis.AtlasFormatting;
 
@@ -132,7 +136,7 @@
       button.type = 'button';
       button.setAttribute('data-land-rename', String(region.id));
       button.setAttribute('data-land-name', landRegionName(region));
-      button.setAttribute('aria-label', `Rename ${landRegionName(region)}`);
+      button.setAttribute('aria-label', t('Rename {name}', { name: landRegionName(region) }));
       return button;
     }
 
@@ -145,13 +149,13 @@
       if (!regionId || !host || host.querySelector?.('.land-rename-form')) return;
       const form = createLandElement('div', 'land-rename-form');
       form.setAttribute('role', 'group');
-      form.setAttribute('aria-label', 'Rename this natural region');
+      form.setAttribute('aria-label', t('Rename this natural region'));
       const input = createLandElement('input');
       input.type = 'text';
       input.value = trigger.getAttribute('data-land-name') || '';
       input.maxLength = 80;
-      input.setAttribute('aria-label', 'New region name');
-      const save = createLandElement('button', 'btn btn-primary btn-sm', 'Save');
+      input.setAttribute('aria-label', t('New region name'));
+      const save = createLandElement('button', 'btn btn-primary btn-sm', t('Save'));
       save.type = 'button';
       save.setAttribute('data-land-rename-save', regionId);
       const cancel = createLandElement('button', 'btn btn-ghost btn-sm', 'Cancel');
@@ -166,7 +170,7 @@
         suggest.addEventListener('click', () => context.suggestNames({bucket: 'regions', target: regionId, name: input.value}, candidate => {
           if (!form.isConnected || form.dataset.saving === 'true') return;
           input.value = candidate.name;
-          status.textContent = 'Save to keep this name.';
+          status.textContent = t('Save to keep this name.');
           input.focus?.();
         }));
         form.append(suggest);
@@ -197,7 +201,7 @@
       if (form.dataset.saving === 'true') return;
       form.dataset.saving = 'true';
       form.querySelectorAll('input, button').forEach(node => { node.disabled = true; });
-      if (status) status.textContent = 'Saving…';
+      if (status) status.textContent = t('Saving…');
       let saved = false;
       try {
         saved = await renameRegion(regionId, name);
@@ -207,7 +211,7 @@
       if (saved) return; // the world refresh re-renders this page
       form.dataset.saving = 'false';
       form.querySelectorAll('input, button').forEach(node => { node.disabled = false; });
-      if (status) status.textContent = 'The name could not be saved. The world is unchanged.';
+      if (status) status.textContent = t('The name could not be saved. The world is unchanged.');
     }
 
     function renderLandMessage(title, message, options = {}) {
@@ -403,8 +407,10 @@
       const cells = formatLandNumber(detail.cells);
       const honesty = createLandElement('p', 'land-honesty');
       honesty.textContent = resolution == null
-        ? `Statistics are measured over ${cells || 'the region’s'} saved simulation cells at this world’s saved resolution. The simulation did not create features below one saved cell.`
-        : `Statistics are measured over ${cells || 'the region’s'} saved simulation cells at this world’s resolution of about ${displayUnit('distance-km', resolution, 1)} per cell. The simulation did not create features below one saved cell.`;
+        ? (cells ? t('Statistics are measured over {cells} saved simulation cells at this world’s saved resolution. The simulation did not create features below one saved cell.', { cells })
+          : t('Statistics are measured over the region’s saved simulation cells at this world’s saved resolution. The simulation did not create features below one saved cell.'))
+        : (cells ? t('Statistics are measured over {cells} saved simulation cells at this world’s resolution of about {size} per cell. The simulation did not create features below one saved cell.', { cells, size: displayUnit('distance-km', resolution, 1) })
+          : t('Statistics are measured over the region’s saved simulation cells at this world’s resolution of about {size} per cell. The simulation did not create features below one saved cell.', { size: displayUnit('distance-km', resolution, 1) }));
       root.append(honesty);
       elements.dossierContent.replaceChildren(root);
     }

@@ -137,14 +137,15 @@ function refinementStamp(refinement) {
 /* What the refinement added, in a line an author can read. */
 function refinementSummary(refinement) {
   const m = refinement.measurements || {};
-  const parts = [`${refinement.factor}× finer than the world: cells of ${Number(refinement.fine_cell_km).toFixed(1)} km`];
+  const parts = [t('{factor}× finer than the world: cells of {size} km', { factor: refinement.factor, size: Number(refinement.fine_cell_km).toFixed(1) })];
   if (refinement.source_project_id) parts.push(refinement.relative_factor === 1
-    ? 'keeps the parent’s existing cells' : `${refinement.relative_factor}× finer than its immediate parent`);
-  if (m.drainage_density_gain) parts.push(`${m.drainage_density_gain}× the river length per area`);
-  if (m.rivers?.reproduced_share != null) parts.push(`${Math.round(m.rivers.reproduced_share * 100)}% of the parent’s rivers kept`);
-  if (m.coast?.parent_cells_agreeing_share != null) parts.push(`coast agrees in ${Math.round(m.coast.parent_cells_agreeing_share * 100)}% of cells`);
-  if (m.settlements?.count) parts.push(`${m.settlements.count} town${m.settlements.count === 1 ? '' : 's'} placed on the refined ground`);
-  if (m.roads?.pieces) parts.push(`${m.roads.pieces} road${m.roads.pieces === 1 ? '' : 's'} routed on it`);
+    ? t('keeps the parent’s existing cells') : t('{factor}× finer than its immediate parent', { factor: refinement.relative_factor }));
+  if (m.drainage_density_gain) parts.push(t('{gain}× the river length per area', { gain: m.drainage_density_gain }));
+  if (m.rivers?.reproduced_share != null) parts.push(t('{share}% of the parent’s rivers kept', { share: Math.round(m.rivers.reproduced_share * 100) }));
+  if (m.coast?.parent_cells_agreeing_share != null) parts.push(t('coast agrees in {share}% of cells', { share: Math.round(m.coast.parent_cells_agreeing_share * 100) }));
+  if (m.settlements?.count) parts.push(m.settlements.count === 1 ? t('1 town placed on the refined ground')
+    : t('{count} towns placed on the refined ground', { count: m.settlements.count }));
+  if (m.roads?.pieces) parts.push(m.roads.pieces === 1 ? t('1 road routed on it') : t('{count} roads routed on it', { count: m.roads.pieces }));
   return parts.join(' · ');
 }
 
@@ -152,7 +153,8 @@ function refinementSummary(refinement) {
 function sculptSummary(project) {
   const count = project?.refined_edits?.length || 0;
   if (!count) return '';
-  return `${count} sculpted stroke${count === 1 ? '' : 's'} shape${count === 1 ? 's' : ''} this refined ground`;
+  return count === 1 ? t('1 sculpted stroke shapes this refined ground')
+    : t('{count} sculpted strokes shape this refined ground', { count });
 }
 
 function renderRegionalRefinement(project) {
@@ -174,31 +176,34 @@ function renderRegionalRefinement(project) {
     el.refineFactor.dataset.project = project.id;
   }
   el.refine.disabled = Array.isArray(options) && !options.length;
-  el.refine.textContent = refinement ? 'Refine again' : 'Refine this region';
+  el.refine.textContent = refinement ? t('Refine again') : t('Refine this region');
   renderRegionalSculpt(project);
   if (!el.refineNote) return;
   const strokes = sculptSummary(project);
   const inheritance = project?.inheritance;
   if (inheritance && !inheritance.ready) {
-    el.refineNote.textContent = `${inheritance.message} The map currently shows a world preview. Your own strokes are kept.`;
+    el.refineNote.textContent = t('{message} The map currently shows a world preview. Your own strokes are kept.', { message: inheritance.message });
   } else if (inheritance?.legacy) {
-    el.refineNote.textContent = `This older child was refined directly from the world. Refine again to inherit ${inheritance.parent_title} and retain your own strokes.`;
+    el.refineNote.textContent = t('This older child was refined directly from the world. Refine again to inherit {parent} and retain your own strokes.', { parent: inheritance.parent_title });
   } else if (Array.isArray(options) && !options.length) {
-    el.refineNote.textContent = 'Too large to refine. Make a smaller working map.';
+    el.refineNote.textContent = t('Too large to refine. Make a smaller working map.');
   } else if (!refinement) {
     el.refineNote.textContent = inheritance
-      ? `${inheritance.message} Refine this child to use those cells. The map currently shows a world preview.`
+      ? t('{message} Refine this child to use those cells. The map currently shows a world preview.', { message: inheritance.message })
       : strokes
-      ? `Drawn from the world’s own cells. ${strokes} once it is refined again.`
-      : 'Drawn from the world’s own cells. Refine it to simulate this region on a finer grid.';
+      ? t('Drawn from the world’s own cells. {strokes} once it is refined again.', { strokes })
+      : t('Drawn from the world’s own cells. Refine it to simulate this region on a finer grid.');
   } else if (refinement.stale) {
-    el.refineNote.textContent = 'The parent has changed since this region was refined, so the map shows the world’s own cells. Refine again to follow it'
-      + (strokes ? `; your ${project.refined_edits.length} sculpted stroke${project.refined_edits.length === 1 ? ' is' : 's are'} kept and laid on the new ground.` : '.');
+    el.refineNote.textContent = !strokes
+      ? t('The parent has changed since this region was refined, so the map shows the world’s own cells. Refine again to follow it.')
+      : project.refined_edits.length === 1
+        ? t('The parent has changed since this region was refined, so the map shows the world’s own cells. Refine again to follow it; your 1 sculpted stroke is kept and laid on the new ground.')
+        : t('The parent has changed since this region was refined, so the map shows the world’s own cells. Refine again to follow it; your {count} sculpted strokes are kept and laid on the new ground.', { count: project.refined_edits.length });
   } else {
     const served = refinement.factor !== refinement.requested_factor
-      ? ` (${refinement.requested_factor}× would not fit, so ${refinement.factor}×)` : '';
-    el.refineNote.textContent = `${refinementSummary(refinement)}${served}. Realm borders, roads and city plans follow the refined ground.`
-      + (inheritance ? ` Inherited from ${inheritance.parent_title}; the effective limit remains 16× the world resolution.` : '')
+      ? ` ${t('({requested}× would not fit, so {factor}×)', { requested: refinement.requested_factor, factor: refinement.factor })}` : '';
+    el.refineNote.textContent = `${refinementSummary(refinement)}${served}. ${t('Realm borders, roads and city plans follow the refined ground.')}`
+      + (inheritance ? ` ${t('Inherited from {parent}; the effective limit remains 16× the world resolution.', { parent: inheritance.parent_title })}` : '')
       + (strokes ? ` ${strokes}.` : '');
   }
 }
@@ -211,8 +216,8 @@ function renderRegionalSculpt(project) {
   if (el.sculptTool) {
     el.sculptTool.disabled = !fresh;
     el.sculptTool.title = fresh
-      ? 'Shape this working map’s refined ground with a brush; its rivers, climate, realms, roads and towns follow. The world is not changed.'
-      : 'Refine this region first: sculpting shapes its refined ground.';
+      ? t('Shape this working map’s refined ground with a brush; its rivers, climate, realms, roads and towns follow. The world is not changed.')
+      : t('Refine this region first: sculpting shapes its refined ground.');
   }
   if (!fresh && state.activeRegionalProjectTool === 'sculpt') state.activeRegionalProjectTool = 'inspect';
   const count = project?.refined_edits?.length || 0;
@@ -220,8 +225,8 @@ function renderRegionalSculpt(project) {
   if (el.sculptClear) el.sculptClear.disabled = !fresh || !count;
   if (el.sculptHeight) el.sculptHeight.closest('label')?.classList.toggle('hidden', !['raise', 'lower'].includes(el.sculptBrush?.value || 'raise'));
   if (el.sculptNote) {
-    el.sculptNote.textContent = (count ? `${sculptSummary(project)}. ` : 'Press and drag on the map to paint a stroke. ')
-      + 'Only this working map changes. A world rebuild makes the refinement stale; the strokes are kept and laid on the ground again when you refine again.';
+    el.sculptNote.textContent = (count ? `${sculptSummary(project)}. ` : `${t('Press and drag on the map to paint a stroke.')} `)
+      + t('Only this working map changes. A world rebuild makes the refinement stale; the strokes are kept and laid on the ground again when you refine again.');
   }
 }
 
@@ -257,7 +262,7 @@ async function sendRegionalSculpt(command, control = null) {
         notice: { title: 'Sculpting the refined ground', detail: 'Laying the stroke on this working map and simulating its refinement again. The world itself is not changed.' } },
     });
     const refined = activeRegionalProject()?.refinement;
-    setRegionalProjectStatus(refined ? `Refined ground sculpted in ${refined.seconds ?? '?'} s: ${sculptSummary(activeRegionalProject()) || 'no strokes left'}.` : 'Sculpted.');
+    setRegionalProjectStatus(refined ? t('Refined ground sculpted in {seconds} s: {summary}.', { seconds: refined.seconds ?? '?', summary: sculptSummary(activeRegionalProject()) || t('no strokes left') }) : 'Sculpted.');
   } catch (error) { setRegionalProjectStatus(error.message, true); }
 }
 
@@ -270,14 +275,14 @@ async function refineRegionalProject(asked = null) {
   const factor = asked === 'auto' ? 'auto' : Number(el.refineFactor?.value || 4);
   try {
     if (asked === 'auto' && Array.isArray(project.refine_options) && !project.refine_options.length) {
-      throw new Error(project.inheritance?.message || 'This working map is too large to refine. Choose a smaller radius.');
+      throw new Error(project.inheritance?.message || t('This working map is too large to refine. Choose a smaller radius.'));
     }
     await regionalProjectCommand({ action: 'refine', project_id: project.id, factor }, {
       busy: { control: el.refine, working: 'Refining…', region: el.map,
         notice: { title: 'Refining this region', detail: 'Eroding the finer ground, routing its rivers and downscaling its climate. The world itself is not changed.' } },
     });
     const refined = activeRegionalProject()?.refinement;
-    setRegionalProjectStatus(refined ? `Refined in ${refined.seconds ?? '?'} s: ${refinementSummary(refined)}.` : 'Refined.');
+    setRegionalProjectStatus(refined ? t('Refined in {seconds} s: {summary}.', { seconds: refined.seconds ?? '?', summary: refinementSummary(refined) }) : 'Refined.');
   } catch (error) { renderRegionalProjectStudio(); setRegionalProjectStatus(error.message, true); }
 }
 
@@ -410,7 +415,7 @@ function updateRegionalRouteDraftControls() {
   const el = regionalProjectElements();
   const count = state.regionalRouteDraft.length;
   if (el.routeCount) {
-    el.routeCount.textContent = `${count} point${count === 1 ? '' : 's'} chosen`;
+    el.routeCount.textContent = count === 1 ? t('1 point chosen') : t('{count} points chosen', { count });
   }
   if (el.routeFinish) el.routeFinish.disabled = count < 2;
   document.querySelectorAll('[data-region-project-tool]').forEach(button =>
@@ -429,7 +434,7 @@ function updateRegionalRouteDraftControls() {
 function setRegionalProjectStatus(message, isError = false) {
   const target = regionalProjectElements().status;
   if (!target) return;
-  target.textContent = message || '';
+  target.textContent = message ? t(message) : '';
   target.classList.toggle('is-error', Boolean(isError));
 }
 
@@ -589,12 +594,12 @@ function regionalHotspotMarkup(project, project_) {
 function renderRegionalHotspotList(project = activeRegionalProject()) {
   const el = regionalProjectElements();
   if (!el.hotspots) return;
-  if (!project) { el.hotspots.innerHTML = '<p class="side-note">Nothing mapped yet.</p>'; return; }
+  if (!project) { el.hotspots.innerHTML = '<p class="side-note" data-i18n="Nothing mapped yet.">Nothing mapped yet.</p>'; return; }
   const pins = hotspots()?.pinsFor?.(project.id) || [];
   const kinds = { scene: 'scene', article: 'article', chapter: 'chapter' };
   el.hotspots.innerHTML = pins.length
-    ? pins.map(pin => `<button type="button" data-regional-hotspot-show="${escapeHtml(pin.id)}"><strong>${escapeHtml(pin.label)}</strong><span>${pin.area ? 'Area' : 'Pin'}${pin.map ? '' : ' · World map'} · opens a ${kinds[pin.target?.kind] || 'page'}${pin.available === false ? ' · destination gone' : ''}</span></button>`).join('')
-    : '<p class="side-note">Choose Add hotspot, then click the map.</p>';
+    ? pins.map(pin => `<button type="button" data-regional-hotspot-show="${escapeHtml(pin.id)}"><strong>${escapeHtml(pin.label)}</strong><span>${escapeHtml(pin.area ? t('Area') : t('Pin'))}${pin.map ? '' : ` · ${escapeHtml(t('World map'))}`} · ${escapeHtml(t('opens a {kind}', { kind: t(kinds[pin.target?.kind] || 'page') }))}${pin.available === false ? ` · ${escapeHtml(t('destination gone'))}` : ''}</span></button>`).join('')
+    : '<p class="side-note" data-i18n="Choose Add hotspot, then click the map.">Choose Add hotspot, then click the map.</p>';
 }
 
 function regionalProjectRouteMarkup(project, route, editable = true) {
@@ -632,8 +637,8 @@ function renderRegionalArtChoices() {
   artPicker?.select(view.startsWith('art_') ? view.slice(4) : '');
   const note = document.getElementById('region-project-art-note');
   if (note) note.textContent = definitions.length
-    ? 'Matching terrain, water and ink for your map series. Pins and routes keep their colours. Save working map to keep the choice.'
-    : 'Shared art directions need the saved terrain grid. Original base layers remain available.';
+    ? t('Matching terrain, water and ink for your map series. Pins and routes keep their colours. Save working map to keep the choice.')
+    : t('Shared art directions need the saved terrain grid. Original base layers remain available.');
 }
 
 function renderRegionalProjectMap(project = activeRegionalProject()) {
@@ -673,7 +678,7 @@ function renderRegionalProjectMap(project = activeRegionalProject()) {
   const parentPins = (project.parent_pins || []).map(pin =>
     annotations.pointMarkup(pin.lon, pin.lat, {
       className: 'regional-parent-pin', radius: 5, label: pin.title,
-      title: `${pin.title} · inherited from a parent map`,
+      title: t('{title} · inherited from a parent map', { title: pin.title }),
       attributes: { 'data-regional-inherited-pin': pin.id, 'data-source-project': pin.source_project_id },
     }, project_)).join('');
   const pins = (project.pins || []).map(pin =>
@@ -685,7 +690,7 @@ function renderRegionalProjectMap(project = activeRegionalProject()) {
   const routes = (project.routes || []).map(route =>
     `<g><title>${escapeHtml(route.title)}</title>${regionalProjectRouteMarkup(project, route)}</g>`).join('');
   const parentRoutes = (project.parent_routes || []).map(route =>
-    `<g data-regional-inherited-route="${escapeHtml(route.id)}" data-source-project="${escapeHtml(route.source_project_id)}"><title>${escapeHtml(route.title)} · inherited from a parent map</title>${regionalProjectRouteMarkup(project, route, false)}</g>`).join('');
+    `<g data-regional-inherited-route="${escapeHtml(route.id)}" data-source-project="${escapeHtml(route.source_project_id)}"><title>${escapeHtml(t('{title} · inherited from a parent map', { title: route.title }))}</title>${regionalProjectRouteMarkup(project, route, false)}</g>`).join('');
   const draft = state.regionalRouteDraft.length > 1
     ? regionalProjectRouteMarkup(project, { coordinates: state.regionalRouteDraft, colour: '#f4d489', draft: true }) : '';
   const draftPoints = state.regionalRouteDraft.map(coordinate => {
@@ -752,13 +757,13 @@ function townPlanLink(project, feature) {
   if (!actions?.cityHref || !actions.SETTLEMENT_ID?.test(id)) return '';
   const refined = Boolean(freshRefinement(project) && feature.refined_site);
   const city = actions.cityHref({ id, name: feature.name }, state.activeWorldId, refined ? project.id : null);
-  return `<a class="btn btn-ghost btn-sm regional-town-city" data-regional-town-city="${escapeHtml(id)}" href="${escapeHtml(city)}" title="${refined ? 'Open this town as a city on its refined ground' : 'Open this town as a city at its true site'}" data-i18n="Open city">Open city</a>`;
+  return `<a class="btn btn-ghost btn-sm regional-town-city" data-regional-town-city="${escapeHtml(id)}" href="${escapeHtml(city)}" title="${escapeHtml(refined ? t('Open this town as a city on its refined ground') : t('Open this town as a city at its true site'))}" data-i18n="Open city">Open city</a>`;
 }
 
 function renderRegionalProjectLedger(project) {
   const el = regionalProjectElements();
   if (!project) {
-    el.inherited.innerHTML = el.pins.innerHTML = el.routes.innerHTML = '<p class="side-note">Nothing mapped yet.</p>';
+    el.inherited.innerHTML = el.pins.innerHTML = el.routes.innerHTML = '<p class="side-note" data-i18n="Nothing mapped yet.">Nothing mapped yet.</p>';
     return;
   }
   // A capital or seat on a fresh refinement has a city plan drawn on its
@@ -768,14 +773,15 @@ function renderRegionalProjectLedger(project) {
   el.inherited.innerHTML = project.inherited_features?.length
     ? project.inherited_features.map(feature => {
       const plan = plans.get(feature.id);
-      const link = plan ? `<a class="btn btn-ghost btn-sm regional-city-plan" data-regional-city-plan="${escapeHtml(feature.id)}" href="${escapeHtml(regionalCityPlanUrl(project, feature.id))}" target="_blank" rel="noopener" title="${escapeHtml(`The plan of ${plan.name} on its refined site: ${plan.why}`)}">City plan</a>` : '';
+      const link = plan ? `<a class="btn btn-ghost btn-sm regional-city-plan" data-regional-city-plan="${escapeHtml(feature.id)}" href="${escapeHtml(regionalCityPlanUrl(project, feature.id))}" target="_blank" rel="noopener" title="${escapeHtml(t('The plan of {name} on its refined site: {why}', { name: plan.name, why: plan.why }))}" data-i18n="City plan">City plan</a>` : '';
       const sceneAction = globalThis.AtlasPlaceActions?.rowHtml(feature, {
         worldId:state.activeWorldId, omit:['inspect','journey-from','journey-to','write','plan','city']}) || '';
-      return `<div><button type="button" data-regional-open-parent="${escapeHtml(feature.id)}"><strong>${escapeHtml(feature.name)}</strong><span>${escapeHtml(feature.kind || feature.category)}${feature.refined_site ? ' · on its refined site' : ''}</span></button>${link}${townPlanLink(project, feature)}${sceneAction}</div>`;
+      return `<div><button type="button" data-regional-open-parent="${escapeHtml(feature.id)}"><strong>${escapeHtml(feature.name)}</strong><span>${escapeHtml(feature.kind || feature.category)}${feature.refined_site ? ` · ${escapeHtml(t('on its refined site'))}` : ''}</span></button>${link}${townPlanLink(project, feature)}${sceneAction}</div>`;
     }).join('')
-    : '<p class="side-note">No parent-world features fall inside this lens.</p>';
+    : '<p class="side-note" data-i18n="No parent-world features fall inside this lens.">No parent-world features fall inside this lens.</p>';
   if (project.missing_feature_ids?.length) {
-    el.inherited.innerHTML += `<p class="regional-missing-note">${project.missing_feature_ids.length} parent link${project.missing_feature_ids.length === 1 ? '' : 's'} need refreshing.</p>`;
+    el.inherited.innerHTML += `<p class="regional-missing-note">${escapeHtml(project.missing_feature_ids.length === 1
+      ? t('1 parent link need refreshing.') : t('{count} parent links need refreshing.', { count: project.missing_feature_ids.length }))}</p>`;
   }
   // What the last rebuild that changed this stretch of the world changed
   // (world/rebuild_follow.py), until the author dismisses it.
@@ -783,18 +789,18 @@ function renderRegionalProjectLedger(project) {
   if (changes?.lines?.length) {
     const when = changes.at ? new Date(changes.at * 1000).toLocaleDateString() : '';
     el.inherited.insertAdjacentHTML('afterbegin', `<div class="regional-missing-note regional-rebuild-note">
-<strong>Changed by the rebuild${when ? ` on ${escapeHtml(when)}` : ''}</strong>
+<strong>${escapeHtml(when ? t('Changed by the rebuild on {date}', { date: when }) : t('Changed by the rebuild'))}</strong>
 ${changes.lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}
 <button type="button" class="btn btn-ghost btn-sm" data-regional-dismiss-changes data-i18n="Dismiss">Dismiss</button></div>`);
   }
   el.pins.innerHTML = project.pins?.length
     // A pin is for players unless marked GM only: a players' copy of the
     // hex map leaves GM-only pins out.
-    ? project.pins.map(pin => `<div><button type="button" data-regional-edit-pin="${escapeHtml(pin.id)}"><strong>${escapeHtml(pin.title)}</strong><span>${escapeHtml(pin.summary || 'Local author pin')}</span></button><label data-tip="Visible to players. Untick to keep this pin GM only: a players' copy of the hex map leaves it out."><input type="checkbox" data-regional-pin-visible="${escapeHtml(pin.id)}" ${pin.player_visible !== false ? 'checked' : ''}> Players</label><button type="button" class="icon-btn regional-pin-symbol" data-regional-style-pin="${escapeHtml(pin.id)}" aria-label="${escapeHtml(t('Choose the symbol for {name}', { name: pin.title }))}" style="--pin-colour:${escapeHtml(pin.colour || '#ef886f')}"><svg viewBox="-6 -6 12 12" aria-hidden="true"><circle r="5.6"></circle>${globalThis.AtlasPinIcons?.glyph?.(pin.icon) || ''}</svg></button><button type="button" class="icon-btn" data-regional-delete-pin="${escapeHtml(pin.id)}" aria-label="Delete ${escapeHtml(pin.title)}">×</button></div>`).join('')
-    : '<p class="side-note">Choose Add pin, then click the map.</p>';
+    ? project.pins.map(pin => `<div><button type="button" data-regional-edit-pin="${escapeHtml(pin.id)}"><strong>${escapeHtml(pin.title)}</strong><span>${escapeHtml(pin.summary || t('Local author pin'))}</span></button><label data-tip="Visible to players. Untick to keep this pin GM only: a players' copy of the hex map leaves it out."><input type="checkbox" data-regional-pin-visible="${escapeHtml(pin.id)}" ${pin.player_visible !== false ? 'checked' : ''}> ${escapeHtml(t('Players'))}</label><button type="button" class="icon-btn regional-pin-symbol" data-regional-style-pin="${escapeHtml(pin.id)}" aria-label="${escapeHtml(t('Choose the symbol for {name}', { name: pin.title }))}" style="--pin-colour:${escapeHtml(pin.colour || '#ef886f')}"><svg viewBox="-6 -6 12 12" aria-hidden="true"><circle r="5.6"></circle>${globalThis.AtlasPinIcons?.glyph?.(pin.icon) || ''}</svg></button><button type="button" class="icon-btn" data-regional-delete-pin="${escapeHtml(pin.id)}" aria-label="${escapeHtml(t('Delete {name}', { name: pin.title }))}">×</button></div>`).join('')
+    : '<p class="side-note" data-i18n="Choose Add pin, then click the map.">Choose Add pin, then click the map.</p>';
   el.routes.innerHTML = project.routes?.length
-    ? project.routes.map(route => `<div><button type="button" data-regional-edit-route="${escapeHtml(route.id)}"><strong>${escapeHtml(route.title)}</strong><span>${route.coordinates.length} control points · ${formatKm(annotations.lengthKm(route.coordinates, planetRadiusKm()))}</span></button><label><input type="checkbox" data-regional-route-visible="${escapeHtml(route.id)}" ${route.player_visible ? 'checked' : ''}> Players</label><button type="button" class="icon-btn" data-regional-delete-route="${escapeHtml(route.id)}" aria-label="Delete ${escapeHtml(route.title)}">×</button></div>`).join('')
-    : '<p class="side-note">Choose Draw route to author a local path.</p>';
+    ? project.routes.map(route => `<div><button type="button" data-regional-edit-route="${escapeHtml(route.id)}"><strong>${escapeHtml(route.title)}</strong><span>${escapeHtml(t('{count} control points · {length}', { count: route.coordinates.length, length: formatKm(annotations.lengthKm(route.coordinates, planetRadiusKm())) }))}</span></button><label><input type="checkbox" data-regional-route-visible="${escapeHtml(route.id)}" ${route.player_visible ? 'checked' : ''}> ${escapeHtml(t('Players'))}</label><button type="button" class="icon-btn" data-regional-delete-route="${escapeHtml(route.id)}" aria-label="${escapeHtml(t('Delete {name}', { name: route.title }))}">×</button></div>`).join('')
+    : '<p class="side-note" data-i18n="Choose Draw route to author a local path.">Choose Draw route to author a local path.</p>';
 }
 
 function composeProjectLibrary() {
@@ -806,12 +812,12 @@ function composeProjectLibrary() {
   library.id = 'region-project-library';
   library.className = 'regional-project-library';
   library.open = false;
-  library.innerHTML = '<summary>Saved working maps <span id="region-project-library-count"></span></summary><div id="region-project-library-list"></div><button type="button" id="region-project-new" class="btn btn-ghost btn-sm">Create from close-up</button>';
+  library.innerHTML = '<summary data-i18n="Saved working maps">Saved working maps <span id="region-project-library-count"></span></summary><div id="region-project-library-list"></div><button type="button" id="region-project-new" class="btn btn-ghost btn-sm" data-i18n="Create from close-up">Create from close-up</button>';
   controls.querySelector('#region-project-select').closest('label').after(library);
   const trail = document.createElement('nav');
   trail.id = 'region-project-breadcrumbs';
   trail.className = 'regional-project-breadcrumbs';
-  trail.setAttribute('aria-label', 'Working map ancestry');
+  trail.setAttribute('aria-label', t('Working map ancestry'));
   header.before(trail);
   listen(library, 'click', navigateProjectLibrary);
   listen(trail, 'click', navigateProjectLibrary);
@@ -864,7 +870,7 @@ function composeProjectSections() {
     tabs.id = 'region-project-sections';
     tabs.className = 'regional-project-sections';
     tabs.setAttribute('role', 'tablist');
-    tabs.setAttribute('aria-label', 'Working map editing sections');
+    tabs.setAttribute('aria-label', t('Working map editing sections'));
     const fields = {
       map: ['.regional-project-tools', 'region-route-actions', 'region-sculpt-actions', 'region-project-view', 'region-project-art-direction', '.regional-refine'],
       notes: ['region-project-description', 'region-project-notes'],
@@ -893,7 +899,7 @@ function composeProjectSections() {
       }
       if (name === 'connections') {
         const note = document.createElement('p'); note.className = 'side-note';
-        note.textContent = 'Parent places keep their world identities. Use the lists below the map to inspect inherited places, edit local pins and routes, or connect hotspots to scenes, Compendium articles and manuscript chapters.';
+        note.textContent = t('Parent places keep their world identities. Use the lists below the map to inspect inherited places, edit local pins and routes, or connect hotspots to scenes, Compendium articles and manuscript chapters.');
         pane.prepend(note);
       }
       editor.appendChild(pane);
@@ -909,8 +915,8 @@ function composeProjectSections() {
     editor.appendChild(actions);
     const head = document.querySelector('.regional-project-controls .side-head');
     if (head) {
-      head.querySelector('h2').textContent = 'Working maps';
-      head.querySelector('p').textContent = 'Saved working maps, anchored to this world.';
+      head.querySelector('h2').textContent = t('Working maps');
+      head.querySelector('p').textContent = t('Saved working maps, anchored to this world.');
     }
     selectProjectSection('map');
   }
@@ -935,7 +941,7 @@ function composeProjectConnections() {
   if (!document.getElementById('region-project-children')) {
     const contents = document.createElement('div');
     contents.className = 'regional-project-connections';
-    contents.innerHTML = '<h3>Inside this map</h3><div id="region-project-children" class="regional-project-list"></div><h3>Linked scenes</h3><a id="region-project-import-map" class="btn btn-secondary btn-sm regional-scene-link">Add your map image</a><p class="side-note">Keep an existing city, cave or encounter map as a scene linked here.</p><div id="region-project-linked-scenes" class="regional-project-list" aria-live="polite"></div><button type="button" id="region-project-scenes-refresh" class="btn btn-ghost btn-sm">Refresh linked scenes</button>';
+    contents.innerHTML = '<h3 data-i18n="Inside this map">Inside this map</h3><div id="region-project-children" class="regional-project-list"></div><h3 data-i18n="Linked scenes">Linked scenes</h3><a id="region-project-import-map" class="btn btn-secondary btn-sm regional-scene-link" data-i18n="Add your map image">Add your map image</a><p class="side-note" data-i18n="Keep an existing city, cave or encounter map as a scene linked here.">Keep an existing city, cave or encounter map as a scene linked here.</p><div id="region-project-linked-scenes" class="regional-project-list" aria-live="polite"></div><button type="button" id="region-project-scenes-refresh" class="btn btn-ghost btn-sm" data-i18n="Refresh linked scenes">Refresh linked scenes</button>';
     pane.insertBefore(contents, document.getElementById('region-project-refresh'));
   }
   listen(document.getElementById('region-project-children'), 'click', navigateProjectLibrary);
@@ -948,9 +954,9 @@ function renderProjectConnections(project, force = false) {
   if (!children || !scenes) return;
   const projects = state.regionalProjectData?.worldId === state.activeWorldId ? state.regionalProjectData.projects || [] : [];
   const nested = project ? projects.filter(row => row.parent_project_id === project.id) : [];
-  children.innerHTML = nested.length ? nested.map(row => `<button type="button" class="btn btn-ghost btn-sm" data-open-child-map="${escapeHtml(row.id)}">${escapeHtml(row.title)}<span>${formatKm(row.radius_km)} radius</span></button>`).join('')
-    : '<p class="side-note">Smaller maps created with County lens appear here. All saved maps remain available in the directory above.</p>';
-  if (!project) { sceneReadEpoch += 1; sceneContextKey = ''; scenes.textContent = 'Choose a working map first.'; return; }
+  children.innerHTML = nested.length ? nested.map(row => `<button type="button" class="btn btn-ghost btn-sm" data-open-child-map="${escapeHtml(row.id)}">${escapeHtml(row.title)}<span>${escapeHtml(t('{radius} radius', { radius: formatKm(row.radius_km) }))}</span></button>`).join('')
+    : '<p class="side-note" data-i18n="Smaller maps created with County lens appear here. All saved maps remain available in the directory above.">Smaller maps created with County lens appear here. All saved maps remain available in the directory above.</p>';
+  if (!project) { sceneReadEpoch += 1; sceneContextKey = ''; scenes.textContent = t('Choose a working map first.'); return; }
   if (document.getElementById('region-project-section-connections')?.getAttribute('aria-selected') !== 'true') return;
   const worldId = state.activeWorldId, projectId = project.id;
   const importMap = document.getElementById('region-project-import-map');
@@ -960,27 +966,27 @@ function renderProjectConnections(project, force = false) {
   sceneContextKey = key;
   const epoch = ++sceneReadEpoch;
   const current = () => initialized && epoch === sceneReadEpoch && state.activeWorldId === worldId && activeRegionalProject()?.id === projectId;
-  scenes.textContent = 'Reading linked scenes…';
+  scenes.textContent = t('Reading linked scenes…');
   const params = new URLSearchParams({world_id: worldId, region_id: projectId});
   request(`/api/scenes?${params}`).then(async response => {
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Could not read linked scenes');
+    if (!response.ok) throw new Error(data.error || t('Could not read linked scenes'));
     if (!current()) return;
     const rows = (data.scenes || []).filter(row => row.link?.world_id === worldId && row.link?.region_id === projectId);
     scenes.innerHTML = rows.length ? rows.map(row => {
       const target = new URLSearchParams({world_id: worldId, region_id: projectId, scene: row.id});
-      return `<div class="btn-row"><a class="btn btn-ghost btn-sm regional-scene-link" href="/scene-studio.html?${escapeHtml(target.toString())}">${escapeHtml(row.name)}</a><button type="button" class="btn btn-ghost btn-sm" data-open-tabletop="${escapeHtml(row.id)}" data-tabletop-world="${escapeHtml(worldId)}">Play scene</button></div>`;
-    }).join('') : '<p class="side-note">No linked scenes yet. Open Linked scenes to create an interior, cave, dungeon or other scene for this map.</p>';
+      return `<div class="btn-row"><a class="btn btn-ghost btn-sm regional-scene-link" href="/scene-studio.html?${escapeHtml(target.toString())}">${escapeHtml(row.name)}</a><button type="button" class="btn btn-ghost btn-sm" data-open-tabletop="${escapeHtml(row.id)}" data-tabletop-world="${escapeHtml(worldId)}" data-i18n="Play scene">Play scene</button></div>`;
+    }).join('') : '<p class="side-note" data-i18n="No linked scenes yet. Open Linked scenes to create an interior, cave, dungeon or other scene for this map.">No linked scenes yet. Open Linked scenes to create an interior, cave, dungeon or other scene for this map.</p>';
   }).catch(error => {
     if (!current()) return;
     sceneContextKey = '';
-    scenes.textContent = `${error.message}. Use Refresh linked scenes to retry, or open Linked scenes in Scene Studio.`;
+    scenes.textContent = t('{error}. Use Refresh linked scenes to retry, or open Linked scenes in Scene Studio.', { error: error.message });
   });
 }
 
 function projectDraftStatus(dirty) {
   const target = document.getElementById('region-project-draft-status');
-  if (target) target.textContent = dirty ? 'Unsaved edits · draft kept on this device. Save to keep them with the world.' : 'Saved with this world. Pins, routes and hotspots save as you finish them.';
+  if (target) target.textContent = dirty ? t('Unsaved edits · draft kept on this device. Save to keep them with the world.') : t('Saved with this world. Pins, routes and hotspots save as you finish them.');
 }
 
 function renderProjectLibrary(project) {
@@ -990,8 +996,8 @@ function renderProjectLibrary(project) {
   document.getElementById('region-project-library-count').textContent = `(${projects.length})`;
   const link = (row, current = false) => `<button type="button" class="btn btn-ghost btn-sm" data-open-child-map="${escapeHtml(row.id)}"${current ? ' aria-current="page"' : ''}>${escapeHtml(row.title)}</button>`;
   list.innerHTML = projects.length ? projectTree(projects).map(({project: row, depth, orphan}) =>
-    `<div class="regional-project-library-row" style="--map-depth:${Math.min(depth, 4)}">${link(row, row.id === project?.id)}<span>${formatKm(row.radius_km)} radius${orphan ? ' · Parent map unavailable' : ''}</span></div>`).join('')
-    : '<p class="side-note">No working maps saved in this world yet. Choose a region on the World map to create one.</p>';
+    `<div class="regional-project-library-row" style="--map-depth:${Math.min(depth, 4)}">${link(row, row.id === project?.id)}<span>${escapeHtml(t('{radius} radius', { radius: formatKm(row.radius_km) }))}${orphan ? ` · ${escapeHtml(t('Parent map unavailable'))}` : ''}</span></div>`).join('')
+    : '<p class="side-note" data-i18n="No working maps saved in this world yet. Choose a region on the World map to create one.">No working maps saved in this world yet. Choose a region on the World map to create one.</p>';
   const ancestors = [], seen = new Set(project ? [project.id] : []);
   let parent = projects.find(row => row.id === project?.parent_project_id);
   while (parent && !seen.has(parent.id)) {
@@ -999,7 +1005,7 @@ function renderProjectLibrary(project) {
     parent = projects.find(row => row.id === parent.parent_project_id);
   }
   document.getElementById('region-project-breadcrumbs').innerHTML = '<button type="button" class="btn btn-ghost btn-sm" data-child-map-world data-i18n="World">World</button>'
-    + ancestors.map(row => link(row)).join('') + (project ? link(project, true) : '<span>Working maps</span>');
+    + ancestors.map(row => link(row)).join('') + (project ? link(project, true) : '<span data-i18n="Working maps">Working maps</span>');
 }
 
 function renderRegionalProjectStudio() {
@@ -1013,9 +1019,9 @@ function renderRegionalProjectStudio() {
   if (!project) {
     el.select.innerHTML = '<option value="" data-i18n="Create one from a close-up">Create one from a close-up</option>';
     el.editor?.classList.add('hidden');
-    el.heading.textContent = 'No regional project selected';
-    el.subtitle.textContent = 'Coordinates and feature identities remain anchored to the parent world.';
-    el.parent.textContent = state.activeWorldId ? 'Parent world open' : '';
+    el.heading.textContent = t('No regional project selected');
+    el.subtitle.textContent = t('Coordinates and feature identities remain anchored to the parent world.');
+    el.parent.textContent = state.activeWorldId ? t('Parent world open') : '';
     renderRegionalProjectMap(null);
     renderRegionalProjectLedger(null);
     renderRegionalHotspotList(null);
@@ -1036,9 +1042,9 @@ function renderRegionalProjectStudio() {
   projectDraftStatus(recoveredProjectDraft);
   renderRegionalArtChoices();
   el.heading.textContent = project.title;
-  el.subtitle.textContent = project.description || 'An independently authored child of the global simulation.';
+  el.subtitle.textContent = project.description || t('An independently authored child of the global simulation.');
   el.parent.textContent = project.parent_revision
-    ? 'Linked to saved parent world' : 'Parent legacy world';
+    ? t('Linked to saved parent world') : t('Parent legacy world');
   renderRegionalProjectMap(project);
   renderRegionalProjectLedger(project);
   renderRegionalHotspotList(project);
@@ -1047,13 +1053,17 @@ function renderRegionalProjectStudio() {
   renderBackButton(project);
   updateRegionalRouteDraftControls();
   const missing = project.missing_feature_ids?.length || 0;
-  const recovered = [
-    recoveredProjectDraft ? 'unsaved project edits' : '',
+  const recoveredParts = [
+    recoveredProjectDraft ? t('unsaved project edits') : '',
     state.regionalRouteDraft.length
-      ? `${state.regionalRouteDraft.length}-point route draft` : '',
-  ].filter(Boolean).join(' and ');
-  setRegionalProjectStatus(`${project.inherited_features?.length || 0} parent features · ${project.pins?.length || 0} local pins · ${project.routes?.length || 0} routes${missing ? ` · ${missing} stale links` : ''}${skippedRecordNote(state.regionalProjectData)}`
-    + (recovered ? ` · ${recovered} recovered` : ''));
+      ? t('{count}-point route draft', { count: state.regionalRouteDraft.length }) : '',
+  ].filter(Boolean);
+  const recovered = recoveredParts.length > 1
+    ? t('{first} and {second}', { first: recoveredParts[0], second: recoveredParts[1] }) : recoveredParts[0] || '';
+  setRegionalProjectStatus(t('{features} parent features · {pins} local pins · {routes} routes', {
+    features: project.inherited_features?.length || 0, pins: project.pins?.length || 0, routes: project.routes?.length || 0 })
+    + (missing ? ` · ${t('{count} stale links', { count: missing })}` : '') + skippedRecordNote(state.regionalProjectData)
+    + (recovered ? ` · ${t('{what} recovered', { what: recovered })}` : ''));
 }
 
 function setRegionalProjectTool(tool) {
@@ -1167,7 +1177,7 @@ function renderBackButton(project) {
   const back = document.getElementById('region-project-back');
   const parent = parentRegionalProject(project);
   const name = parent && parent.title.length > 24 ? `${parent.title.slice(0, 23)}…` : parent?.title;
-  if (back) back.textContent = parent ? `← Back to ${name}` : '← Back to World';
+  if (back) back.textContent = parent ? t('← Back to {name}', { name }) : t('← Back to World');
 }
 
 /* Up one level: the child map a county lens was opened from, else World. */
@@ -1186,7 +1196,7 @@ async function openRegionChildMap(regionId, name = '', control = null) {
     setRegionalProjectTool('inspect');
     switchTab('region-project');
     const project = activeRegionalProject();
-    setRegionalProjectStatus(`${project?.title || name}: a working map framed on its ground, its borders drawn in.`);
+    setRegionalProjectStatus(t('{name}: a working map framed on its ground, its borders drawn in.', { name: project?.title || name }));
     return result;
   } catch (error) {
     setRegionalProjectStatus(error.message, true);
@@ -1299,7 +1309,7 @@ function setupRegionalProjects() {
     const count = project?.refined_edits?.length || 0;
     if (!count || !await requestConfirmation({
       eyebrow: 'Working map',
-      title: `Clear the ${count} sculpted stroke${count === 1 ? '' : 's'}?`,
+      title: count === 1 ? t('Clear the 1 sculpted stroke?') : t('Clear the {count} sculpted strokes?', { count }),
       description: 'The refined ground goes back to what the refinement makes of the world. The world is not changed.',
       confirmLabel: 'Clear sculpting',
     })) return;
@@ -1323,7 +1333,7 @@ function setupRegionalProjects() {
     const project = activeRegionalProject();
     if (!project) return;
     if (!await requestConfirmation({
-      title: `Delete the “${project.title}” working map?`,
+      title: t('Delete the “{name}” working map?', { name: project.title }),
       description: 'The parent world is not changed. Hotspots drawn on this map go with it. Any maps nested inside it stay saved and can be opened from Working maps.',
       confirmLabel: 'Delete working map',
     })) return;
@@ -1350,7 +1360,7 @@ function setupRegionalProjects() {
     setRegionalProjectTool('inspect');
     if (count) {
       setRegionalProjectStatus(
-        `Discarded the unsaved ${count}-point regional route draft.`);
+        t('Discarded the unsaved {count}-point regional route draft.', { count }));
     }
   });
   listen(el.routeFinish, 'click', finishRegionalRoute);
@@ -1525,7 +1535,7 @@ function setupRegionalProjects() {
       const pin = project.pins?.find(row => row.id === remove.dataset.regionalDeletePin);
       if (!await requestConfirmation({
         eyebrow: 'Working map',
-        title: `Delete the pin${pin?.title ? ` “${pin.title}”` : ''}?`,
+        title: pin?.title ? t('Delete the pin “{name}”?', { name: pin.title }) : t('Delete the pin?'),
         description: 'It leaves this working map.',
         confirmLabel: 'Delete pin',
       })) return;
@@ -1545,7 +1555,7 @@ function setupRegionalProjects() {
       const route = project.routes?.find(row => row.id === remove.dataset.regionalDeleteRoute);
       if (!await requestConfirmation({
         eyebrow: 'Working map',
-        title: `Delete the route${route?.title ? ` “${route.title}”` : ''}?`,
+        title: route?.title ? t('Delete the route “{name}”?', { name: route.title }) : t('Delete the route?'),
         description: 'It leaves this working map.',
         confirmLabel: 'Delete route',
       })) return;

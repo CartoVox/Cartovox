@@ -15,6 +15,9 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.AtlasGeographyChecks = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, () => {
+  // Interface text in the reader's language (web/interface-language.js).
+  const uiText = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const SEA_LEVEL = 0.5;
   /* A river may not climb more than this above the ground it rose on:
      about a tenth of the canvas's land relief, so a line drawn a little
@@ -131,8 +134,8 @@
         if (onLand / samples.length > 0.8) {
           notes.push({
             id: `river-sea-to-sea-${index}`, kind: 'mistake', river: index,
-            title: 'A river joins two seas',
-            detail: 'Both ends of this river reach the sea. A river rises on high ground and runs down to one sea; water crossing a whole landmass from sea to sea is a strait or a canal. Start it inland, on the high ground it drains.',
+            title: uiText('A river joins two seas'),
+            detail: uiText('Both ends of this river reach the sea. A river rises on high ground and runs down to one sea; water crossing a whole landmass from sea to sea is a strait or a canal. Start it inland, on the high ground it drains.'),
             x: middle[0], y: middle[1],
           });
           return;
@@ -148,8 +151,8 @@
       if (crest - rise > CLIMB_TOLERANCE) {
         notes.push({
           id: `river-climbs-${index}`, kind: 'mistake', river: index,
-          title: 'A river runs uphill',
-          detail: 'Part of this river crosses ground higher than where it rises, and water cannot climb. Rivers go round a range, or cut a gorge through one that rose after they did (lower the ground along the gorge if that is the story).',
+          title: uiText('A river runs uphill'),
+          detail: uiText('Part of this river crosses ground higher than where it rises, and water cannot climb. Rivers go round a range, or cut a gorge through one that rose after they did (lower the ground along the gorge if that is the story).'),
           x: crestAt[0], y: crestAt[1],
         });
       }
@@ -157,8 +160,8 @@
           && localHeight(ground, width, height, mouth[0], mouth[1]) > SEA_LEVEL + 0.01) {
         notes.push({
           id: `river-ends-inland-${index}`, kind: 'tip', river: index,
-          title: 'A river ends inland',
-          detail: 'This river stops short of the sea. That is right for a desert basin that swallows its river, or where it fills a lake; anywhere wetter it would keep going until it reached a lake or the coast.',
+          title: uiText('A river ends inland'),
+          detail: uiText('This river stops short of the sea. That is right for a desert basin that swallows its river, or where it fills a lake; anywhere wetter it would keep going until it reached a lake or the coast.'),
           x: mouth[0], y: mouth[1],
         });
       }
@@ -176,8 +179,8 @@
             && !nearSea(ground, width, height, branch.source[0], branch.source[1], coastReach)) {
           notes.push({
             id: `river-splits-${i}-${j}`, kind: 'mistake', river: i,
-            title: 'A river splits in two',
-            detail: 'This river leaves another one downstream of their meeting, so the water divides. Rivers gather tributaries and rarely part, except in a delta close to the sea. Draw it flowing into the other river instead.',
+            title: uiText('A river splits in two'),
+            detail: uiText('This river leaves another one downstream of their meeting, so the water divides. Rivers gather tributaries and rarely part, except in a delta close to the sea. Draw it flowing into the other river instead.'),
             x: branch.source[0], y: branch.source[1],
           });
         }
@@ -196,8 +199,8 @@
         if (crossing) {
           notes.push({
             id: `rivers-cross-${i}-${j}`, kind: 'mistake', river: i,
-            title: 'Two rivers cross',
-            detail: 'These rivers pass through each other. Where two rivers meet they join and flow on as one; end the smaller one where it reaches the larger.',
+            title: uiText('Two rivers cross'),
+            detail: uiText('These rivers pass through each other. Where two rivers meet they join and flow on as one; end the smaller one where it reaches the larger.'),
             x: crossing[0], y: crossing[1],
           });
         }
@@ -218,8 +221,8 @@
         const middle = samples[Math.floor(samples.length / 2)];
         notes.push({
           id: `range-straight-${index}`, kind: 'tip',
-          title: 'A long, straight range',
-          detail: 'Ranges follow the plate edges that raised them, so a long one curves and steps. Add a point or two and bend it; a straight wall reads as drawn with a ruler.',
+          title: uiText('A long, straight range'),
+          detail: uiText('Ranges follow the plate edges that raised them, so a long one curves and steps. Add a point or two and bend it; a straight wall reads as drawn with a ruler.'),
           x: middle[0], y: middle[1],
         });
       }
@@ -229,8 +232,8 @@
           const middle = samples[Math.floor(samples.length / 2)];
           notes.push({
             id: `range-at-sea-${index}`, kind: 'tip',
-            title: 'A range in open sea',
-            detail: 'This range stands almost wholly in the sea, where it reads as an island arc. Arcs curve and break the surface as a chain of islands; a narrower, lower range there gives islands rather than a wall.',
+            title: uiText('A range in open sea'),
+            detail: uiText('This range stands almost wholly in the sea, where it reads as an island arc. Arcs curve and break the surface as a chain of islands; a narrower, lower range there gives islands rather than a wall.'),
             x: middle[0], y: middle[1],
           });
         }
@@ -286,8 +289,8 @@
       if (compact > 0.72) {
         notes.push({
           id: `coast-smooth-${label}`, kind: 'tip',
-          title: 'A smooth, rounded coast',
-          detail: 'This landmass is close to a circle or a box. Real coasts are bays, headlands, peninsulas and islands; Roughen coasts in the Land tools breaks the line without moving the land.',
+          title: uiText('A smooth, rounded coast'),
+          detail: uiText('This landmass is close to a circle or a box. Real coasts are bays, headlands, peninsulas and islands; Roughen coasts in the Land tools breaks the line without moving the land.'),
           x: (sx / area) * step, y: (sy / area) * step,
         });
       }

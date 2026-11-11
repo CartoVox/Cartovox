@@ -255,7 +255,7 @@
       // stays quiet for it; the button carries the wait instead.
       const success = await trackWork(() => flushSession(duplicate), {
         control: node('btn-map-document-copy'), working: 'Saving copy…',
-        notice: { title: 'Still saving the copy', detail: `A map with a lot of artwork takes a while to write beside its ${context.ownerLabel || 'world'}.` },
+        notice: { title: 'Still saving the copy', detail: t('A map with a lot of artwork takes a while to write beside its {owner}.', { owner: t(context.ownerLabel || 'world') }) },
       });
       if (!owns(session)) return;
       busy(false);
@@ -272,7 +272,7 @@
     }
     async function reopen() {
       if (active?.ready && dirty(active)) {
-        if (!await context.confirm({title: 'Reopen saved map?', description: 'Unsaved map edits will be replaced by the saved document. Save a copy first to keep them.', confirmLabel: 'Reopen saved'})) return;
+        if (!await context.confirm({title: t('Reopen saved map?'), description: t('Unsaved map edits will be replaced by the saved document. Save a copy first to keep them.'), confirmLabel: t('Reopen saved')})) return;
       }
       const session = active;
       if (session?.task) await session.task;
@@ -295,7 +295,7 @@
           await flushSession(session); // Restore creates a new version; later versions remain in history.
         }, {
           control: node('btn-map-document-restore'), working: 'Restoring…',
-          notice: { title: `Still restoring version ${revision}`, detail: 'The saved version is read back and written as a new one; later versions stay in the history.' },
+          notice: { title: t('Still restoring version {revision}', { revision }), detail: 'The saved version is read back and written as a new one; later versions stay in the history.' },
         });
       } catch (error) { if (owns(session)) status(t('Version not restored: {error}', { error: error.message }), 'error'); }
       finally { if (owns(session)) busy(false); }

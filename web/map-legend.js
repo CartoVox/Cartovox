@@ -306,7 +306,7 @@
         // The picker always holds what the map shows, even when the search
         // has moved on, so it never claims a species the map is not drawing.
         const shown = chosen && !matches.includes(chosen)
-          ? `<optgroup label="On the map now">${option(chosen)}</optgroup>` : '';
+          ? `<optgroup label="${escape(t('On the map now'))}">${option(chosen)}</optgroup>` : '';
         const choices = shown + grouped.map(entry => `<optgroup label="${escape(entry.name)}">${
           entry.rows.map(option).join('')}</optgroup>`).join('');
         const first = matches[0];
@@ -328,18 +328,19 @@
         const legend = comparing ? {
           gradient: variant.gradient,
           stops: variant.key === 'difference' ? [
-            {value: -1, color: '#40004b', label: '−1: second species more suitable'},
-            {value: 0, color: '#f7f7f7', label: '0: equal suitability (including neither suitable)'},
-            {value: 1, color: '#00441b', label: '+1: first species more suitable'},
+            {value: -1, color: '#40004b', label: t('−1: second species more suitable')},
+            {value: 0, color: '#f7f7f7', label: t('0: equal suitability (including neither suitable)')},
+            {value: 1, color: '#00441b', label: t('+1: first species more suitable')},
           ] : [
-            {value: 0, color: '#919085', label: '0: at least one cannot live here'},
-            {value: 0.5, color: '#228343', label: '0.5: both at least moderately suitable'},
-            {value: 1, color: '#004529', label: '1: both suitability indices are 1'},
+            {value: 0, color: '#919085', label: t('0: at least one cannot live here')},
+            {value: 0.5, color: '#228343', label: t('0.5: both at least moderately suitable')},
+            {value: 1, color: '#004529', label: t('1: both suitability indices are 1')},
           ],
           context: [{color: '#919085', label: mixed
-            ? 'Land and sea habitats are incomparable: no cells coloured.'
-            : marineUnknown ? 'Marine habitat data unavailable; blank cells are not zero suitability.'
-            : `Only shared ${domain} habitat compared; the other domain keeps plain geography.`}],
+            ? t('Land and sea habitats are incomparable: no cells coloured.')
+            : marineUnknown ? t('Marine habitat data unavailable; blank cells are not zero suitability.')
+            : domain === 'sea' ? t('Only shared sea habitat compared; the other domain keeps plain geography.')
+              : t('Only shared land habitat compared; the other domain keeps plain geography.')}],
         } : parameter.legend?.[domain] || {};
         const stops = legend.stops || [];
         const gradient = `linear-gradient(90deg, ${(legend.gradient || []).join(', ')})`;
@@ -347,7 +348,7 @@
         const shares = chosen?.metrics || [];
         return `
           <section class="map-browse" data-map-browse="${escape(key)}"
-                   aria-label="Choose a ${escape(noun)}">
+                   aria-label="${escape(t('Choose a {noun}', { noun }))}">
             <div class="map-browse-find">
               <label class="map-browse-search">
                 <span data-i18n="Find">Find</span>
@@ -366,8 +367,8 @@
               </label>
             </div>
             <div class="map-browse-groups" role="radiogroup"
-                 aria-label="${escape(parameter.label)} groups">
-              ${[{ key: '', label: 'All', count: answered.length }, ...groups.map(entry => ({
+                 aria-label="${escape(t('{label} groups', { label: parameter.label }))}">
+              ${[{ key: '', label: t('All'), count: answered.length }, ...groups.map(entry => ({
                 ...entry,
                 count: answered.filter(row =>
                   String(row.group_key || row.group || '') === entry.key).length,
@@ -386,16 +387,17 @@
           <section class="map-species-key" aria-label="What the colours mean" data-i18n-attrs="aria-label">
             <div class="map-species-key-head">
               <strong data-i18n="Key">Key</strong>
-              <span>${escape(comparing ? variant.label + ' · ' + variant.unit : 'Habitat suitability, 0 to 1')}</span>
+              <span>${escape(comparing ? variant.label + ' · ' + variant.unit : t('Habitat suitability, 0 to 1'))}</span>
               <button type="button" data-map-filter-action="collapse"
                       aria-expanded="${!collapsed}"
-                      aria-label="${collapsed ? 'Show' : 'Hide'} what it needs and the plain colours">${
-                        collapsed ? 'More' : 'Less'}</button>
+                      aria-label="${escape(collapsed ? t('Show what it needs and the plain colours') : t('Hide what it needs and the plain colours'))}">${
+                        escape(collapsed ? t('More') : t('Less'))}</button>
             </div>
             ${comparing ? `<p class="map-species-note" role="status">${escape(mixed
-              ? 'Land and sea habitats are incomparable: no cells coloured.'
-              : marineUnknown ? 'Marine habitat data unavailable; blank cells are not zero suitability.'
-              : `${chosen?.label || 'First species'} compared with ${second?.label || 'second species'} · same ${domain} habitat`)}</p>` : ''}
+              ? t('Land and sea habitats are incomparable: no cells coloured.')
+              : marineUnknown ? t('Marine habitat data unavailable; blank cells are not zero suitability.')
+              : t(domain === 'sea' ? '{first} compared with {second} · same sea habitat' : '{first} compared with {second} · same land habitat', {
+                first: chosen?.label || t('First species'), second: second?.label || t('second species') }))}</p>` : ''}
             <i class="map-species-ramp" style="--map-property-gradient:${escape(gradient)}"></i>
             <ol class="map-species-stops">
               ${stops.map(stop => `
@@ -410,10 +412,10 @@
               </ul>`}
           </section>
           ${chosen ? `
-            <section class="map-species-card" aria-label="About ${escape(chosen.label)}">
+            <section class="map-species-card" aria-label="${escape(t('About {name}', { name: chosen.label }))}">
               <div class="map-species-title">
                 <strong>${escape(chosen.label)}</strong>
-                <span>${escape(chosen.group || '')}${domain === 'sea' ? ' · lives at sea' : ''}</span>
+                <span>${escape(chosen.group || '')}${domain === 'sea' ? ` · ${escape(t('lives at sea'))}` : ''}</span>
               </div>
               ${chosen.note ? `<p class="map-species-note">${escape(chosen.note)}</p>` : ''}
               ${collapsed ? '' : `
@@ -427,7 +429,7 @@
                     ${chosen.habits.map(text => `<li>${escape(text)}</li>`).join('')}
                   </ul>` : ''}
                 ${(chosen.uses || []).length ? `
-                  <p class="map-species-uses"><b>Uses</b> ${escape(chosen.uses.join(', '))}</p>` : ''}`}
+                  <p class="map-species-uses"><b data-i18n="Uses">Uses</b> ${escape(chosen.uses.join(', '))}</p>` : ''}`}
               ${shares.length ? `
                 <dl class="map-species-shares">
                   ${shares.map(metric => `
@@ -453,7 +455,7 @@
               input.checked = Boolean(filter.overlays[input.dataset.mapOverlay]);
             }
             const count = target.querySelector('[data-map-class-count]');
-            if (count) count.textContent = `${shownSelected(view, filter)} of ${(view.dynamic.categories || []).length} selected`;
+            if (count) count.textContent = t('{shown} of {count} selected', { shown: shownSelected(view, filter), count: (view.dynamic.categories || []).length });
             return;
           }
           categoryStructure = structure;
@@ -466,8 +468,8 @@
         if (season && target) {
           const hasPicker = season.options.length && (view.dynamic?.parameters || []).some(row => row.key === 'season');
           const picker = !hasPicker && season.options.length ? `
-            <label class="map-browse-pick"><span>Season</span>
-              <select data-map-season aria-label="Season">${season.options.map(row => `
+            <label class="map-browse-pick"><span data-i18n="Season">Season</span>
+              <select data-map-season aria-label="Season" data-i18n-attrs="aria-label">${season.options.map(row => `
                 <option value="${escape(row.key)}" ${row.key === season.effective ? 'selected' : ''}>${escape(row.label)}</option>`).join('')}</select>
             </label>` : '';
           target.insertAdjacentHTML('afterbegin', `<div class="map-season-state">${picker}<p class="map-reading-note" data-map-season-note>${escape(season.note)}</p></div>`);
@@ -534,7 +536,7 @@
               ${view.id === 'species_ranges' ? '<p class="map-species-note" data-i18n="Compare habitat envelopes from the same saved world. Shared suitability is the lower of both values; difference is first minus second. Scores are indices, not area percentages. These are not observed distributions, history or counts. Land and sea habitats are incomparable; marine envelopes exclude lake surfaces. Wetland species use land-cell envelopes.">Compare habitat envelopes from the same saved world. Shared suitability is the lower of both values; difference is first minus second. Scores are indices, not area percentages. These are not observed distributions, history or counts. Land and sea habitats are incomparable; marine envelopes exclude lake surfaces. Wetland species use land-cell envelopes.</p>' : ''}
               ${variants.length > 1 ? `
                 <div class="map-property-options" role="radiogroup"
-                     aria-label="${escape(view.title)} property shown">
+                     aria-label="${escape(t('{title} property shown', { title: view.title }))}">
                   ${variants.map(variant => `
                     <label class="map-filter-chip map-property-chip"${variant.description ? ` title="${escape(variant.description)}"` : ''}>
                       <input type="radio" name="map-property" data-map-variant="${escape(variant.key)}"
@@ -598,7 +600,7 @@
                   </dl>
                 </section>`).join('')}
               <div class="map-property-options" role="radiogroup"
-                   aria-label="${escape(view.title)} property shown">
+                   aria-label="${escape(t('{title} property shown', { title: view.title }))}">
                 ${variants.map(variant => `
                   <label class="map-filter-chip map-property-chip"${variant.description ? ` title="${escape(variant.description)}"` : ''}>
                     <input type="radio" name="map-property" data-map-variant="${escape(variant.key)}"
@@ -612,7 +614,7 @@
                 <i style="--map-property-swatch:${escape(row.color)}" aria-hidden="true"></i>
                 <span>${escape(row.label)}</span>
               </span>`).join('') : `
-            <div class="map-property-scale" aria-label="${escape(active.label)} colour scale">
+            <div class="map-property-scale" aria-label="${escape(t('{label} colour scale', { label: active.label }))}">
               <span>${number(active.minimum)}</span>
               <i style="--map-property-gradient:${escape(gradient)}"></i>
               <span>${number(active.maximum)} ${escape(display.unit)}</span>
@@ -655,10 +657,10 @@
           target.innerHTML = `
             <div class="map-property-head">
               <strong data-i18n="Scale">Scale</strong>
-              <span>${escape(scale.label)}${scale.log ? ' · logarithmic' : ''}</span>
+              <span>${escape(scale.label)}${scale.log ? ` · ${escape(t('logarithmic'))}` : ''}</span>
             </div>
             ${choices ? `<div class="map-property-controls">${choices}</div>` : ''}
-            <div class="map-property-scale" aria-label="${escape(scale.label)} colour scale">
+            <div class="map-property-scale" aria-label="${escape(t('{label} colour scale', { label: scale.label }))}">
               <span>${escape(number(scale.minimum))}</span>
               <i style="--map-property-gradient:${escape(gradient)}"></i>
               <span>${escape(number(scale.maximum))} ${escape(display.unit)}</span>
@@ -684,7 +686,7 @@
                 : `<label>${escape(parameter.label)}<select data-map-parameter="${escape(parameter.key)}">${parameter.options.map(option=>`<option value="${escape(option.key)}" ${option.key===(filter.parameters?.[parameter.key] || parameter.default)?'selected':''}>${escape(option.label)}</option>`).join('')}</select></label>`).join('')}
               <div>
                 <strong data-i18n="Visible classes">Visible classes</strong>
-                <span data-map-class-count>${shownSelected(view, filter)} of ${categories.length} selected</span>
+                <span data-map-class-count>${escape(t('{shown} of {count} selected', { shown: shownSelected(view, filter), count: categories.length }))}</span>
               </div>
               <div class="map-filter-actions">
                 ${classesCollapsed ? '' : `
@@ -693,18 +695,18 @@
                   ${categories.length > 12 ? `
                     <button type="button" data-map-filter-action="expand"
                             aria-expanded="${filter.expanded}">
-                      ${filter.expanded ? 'Less' : 'More'}
+                      ${escape(filter.expanded ? t('Less') : t('More'))}
                     </button>` : ''}`}
                 <button type="button" data-map-filter-action="collapse"
                         aria-controls="map-filter-class-options"
                         aria-expanded="${!classesCollapsed}">
-                  ${classesCollapsed ? 'Show classes' : 'Hide classes'}
+                  ${escape(classesCollapsed ? t('Show classes') : t('Hide classes'))}
                 </button>
               </div>
             </div>
             <div id="map-filter-class-options"
                  class="map-filter-options ${filter.expanded ? 'is-expanded' : ''} ${classesCollapsed ? 'is-collapsed' : ''}"
-                 role="group" aria-label="Visible ${escape(view.title)} classes">
+                 role="group" aria-label="${escape(t('Visible {title} classes', { title: view.title }))}">
               ${categories.map(category => `
                 <label class="map-filter-chip" title="${escape(category.description || category.label)}">
                   <input type="checkbox" data-map-class="${escape(category.key)}"

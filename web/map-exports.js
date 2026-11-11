@@ -186,7 +186,9 @@
 
     function create(context = {}) {
       const doc = context.document || {};
-      const t = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
+      // Interface text in the reader's language (web/interface-language.js).
+      const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       const state = context.state || {};
       // Direct aliases keep all routes visible to endpoint governance.
       const request = context.fetch;
@@ -636,7 +638,7 @@
           working: 'Exporting…',
           notice: {
             after: 8000,
-            title: `Still exporting ${what}`,
+            title: t('Still exporting {what}', { what: t(what) }),
             detail: 'A large world takes a while to write. The file saves as soon as it is ready; you can keep working.',
           },
         });
@@ -714,7 +716,7 @@
         return exportWork('the map as shown', async () => {
           try {
             const saved = await context.viewPicture.save({ grey });
-            announce('completed', `Saved ${saved.name}`,
+            announce('completed', t('Saved {name}', { name: saved.name }),
               'It is in your Downloads folder, or wherever your system saves downloads.');
             return saved;
           } catch (error) {
@@ -767,19 +769,19 @@
         };
         const label = labels[projection] || 'Projection';
         const worldId = requireWorld(
-          `${label} export needs a saved world`,
+          t('{label} export needs a saved world', { label }),
           'Open or generate a committed world before exporting it.');
         if (!worldId) return;
         const source = exportSource();
         if (!source) {
           announce(
-            'unavailable', `This map cannot be exported to ${label}`,
+            'unavailable', t('This map cannot be exported to {label}', { label }),
             'Projection export is available for Relief, Biomes, the cartographic styles and the maps drawn on request.',
             'Choose a supported map view, then export again.');
           return;
         }
         const { selected, choices } = source;
-        exportWork(`the ${label} map`, () => openExternal(
+        exportWork(t('the {label} map', { label }), () => openExternal(
           `/api/worlds/${worldId}/export/projection?projection=${projection}&source=${encodeURIComponent(selected)}${choices}${toneQuery()}`,
           '_blank'));
       }
@@ -955,7 +957,7 @@
         urlApi.revokeObjectURL?.(href);
         announce(
           'completed', 'Map provenance downloaded',
-          `${view.title}: evidence class, inputs, scale, encoding, and limitations.`);
+          t('{title}: evidence class, inputs, scale, encoding, and limitations.', { title: t(view.title) }));
       }
 
       async function downloadTectonics(event) {
@@ -1098,13 +1100,13 @@
           // A butterfly is cut into faces a vector path cannot follow, so
           // the file falls back to the stretched grid and says so.
           output.textContent = fallback
-            ? `Equirectangular: ${name} cannot be drawn as paths`
+            ? t('Equirectangular: {name} cannot be drawn as paths', { name })
             : `${name}${turn}`;
         }
         // Only a consequence the author could not guess stands here.
         const note = node('vector-map-note');
         if (note) note.textContent = choices.format === 'pdf'
-          ? 'PDF has no layers, and curved names are set straight.' : '';
+          ? t('PDF has no layers, and curved names are set straight.') : '';
         const season = node('vector-map-wind-season');
         if (season) season.disabled = !choices.layers?.includes('winds');
         const edges = node('vector-map-edges');
@@ -1118,10 +1120,10 @@
         const button = node('btn-vector-map-export');
         const empty = Array.isArray(choices.layers) && !choices.layers.length;
         if (button) {
-          button.textContent = `Download ${choices.format.toUpperCase()}`;
+          button.textContent = t('Download {format}', { format: choices.format.toUpperCase() });
           button.disabled = empty;
         }
-        setVectorStatus(empty ? 'Choose at least one layer.' : '', empty);
+        setVectorStatus(empty ? t('Choose at least one layer.') : '', empty);
         return choices;
       }
 
@@ -1309,14 +1311,14 @@
         const note = node('polyhedral-map-note');
         if (note) {
           note.textContent = !source
-            ? 'This map view cannot be drawn on the faces; choose a land fill instead.'
+            ? t('This map view cannot be drawn on the faces; choose a land fill instead.')
             : choices.orientation === 'fewest-cuts' && choices.bands
-              ? 'Turned for the fewest cuts, the climate bands curve across the faces and are not named down the side.'
+              ? t('Turned for the fewest cuts, the climate bands curve across the faces and are not named down the side.')
               : '';
         }
         const button = node('btn-polyhedral-map-export');
         if (button) {
-          button.textContent = `Download ${choices.format.toUpperCase()}`;
+          button.textContent = t('Download {format}', { format: choices.format.toUpperCase() });
           button.disabled = !source;
         }
         return { ...choices, source };
@@ -1495,17 +1497,17 @@
           summary.textContent = plan.error
             ? plan.error
             : !plan.within_limit
-              ? `${plan.triangles.toLocaleString('en-US')} triangles is more than a printer file may hold here. Choose a lower detail.`
-              : `About ${plan.size_mm.join(' × ')} mm`
-                + (plan.samples ? ` · ${plan.samples.join(' × ')} samples · `
-                  + `${plan.triangles.toLocaleString('en-US')} triangles · ${formatBytes(plan.bytes)}` : '')
+              ? t('{triangles} triangles is more than a printer file may hold here. Choose a lower detail.', { triangles: plan.triangles.toLocaleString('en-US') })
+              : t('About {size} mm', { size: plan.size_mm.join(' × ') })
+                + (plan.samples ? ' · ' + t('{samples} samples · {triangles} triangles · {bytes}', {
+                  samples: plan.samples.join(' × '), triangles: plan.triangles.toLocaleString('en-US'), bytes: formatBytes(plan.bytes) }) : '')
                 + '.'
-                + (plan.exaggeration ? ` Heights exaggerated about ${plan.exaggeration.toLocaleString('en-US')}×.` : '');
+                + (plan.exaggeration ? ' ' + t('Heights exaggerated about {times}×.', { times: plan.exaggeration.toLocaleString('en-US') }) : '');
           summary.classList?.toggle('is-error', !ok);
         }
         if (button) {
           button.disabled = !ok;
-          button.textContent = `Download ${options.format === 'obj' ? 'OBJ' : 'STL'}`;
+          button.textContent = t('Download {format}', { format: options.format === 'obj' ? 'OBJ' : 'STL' });
         }
         return plan;
       }
@@ -1548,8 +1550,9 @@
           exportWork('the printable terrain',
             () => openExternal(`/api/worlds/${worldId}/export/${kind}?print=solid&${query}`, '_blank'));
           announce('completed', 'Printable terrain requested',
-            `A closed solid of about ${plan.size_mm.join(' × ')} mm`
-              + (plan.exaggeration ? `, heights exaggerated about ${plan.exaggeration.toLocaleString('en-US')}×.` : '.'));
+            plan.exaggeration
+              ? t('A closed solid of about {size} mm, heights exaggerated about {times}×.', { size: plan.size_mm.join(' × '), times: plan.exaggeration.toLocaleString('en-US') })
+              : t('A closed solid of about {size} mm.', { size: plan.size_mm.join(' × ') }));
         }
         closePrintSetup();
         return true;
@@ -1588,7 +1591,7 @@
         for (const project of state.regionalProjectData?.projects || []) {
           const option = doc.createElement('option');
           option.value = `child:${project.id}`;
-          option.textContent = `Working map: ${project.title || 'Untitled'}`;
+          option.textContent = t('Working map: {title}', { title: project.title || t('Untitled') });
           select.appendChild(option);
         }
         if ([...select.options].some(option => option.value === chosen)) select.value = chosen;
@@ -1670,7 +1673,7 @@
         const button = node('btn-hexcrawl-export');
         if (button) {
           button.disabled = !ok || hexDownloading;
-          button.textContent = hexVtt() ? 'Download VTT bundle' : illustrated ? 'Download hex map' : 'Download hexcrawl';
+          button.textContent = hexVtt() ? t('Download VTT bundle') : illustrated ? t('Download hex map') : t('Download hexcrawl');
         }
         if (illustrated && ok) scheduleHexPreview();
         return { plan, region, picture };
@@ -1735,7 +1738,7 @@
         const note = node('hexcrawl-preview-note');
         const figure = image?.parentElement;
         figure?.classList?.add('is-working');
-        if (note) note.textContent = 'Painting a preview…';
+        if (note) note.textContent = t('Painting a preview…');
         try {
           const response = await request(`/api/worlds/${worldId}/export/hexcrawl?${hexQuery(hexRegion(), true)}&preview=1`);
           if (!response.ok) {
@@ -1751,7 +1754,7 @@
           if (note) note.textContent = '';
           return true;
         } catch (error) {
-          if (version === hexPreviewVersion && note) note.textContent = `No preview: ${error.message}`;
+          if (version === hexPreviewVersion && note) note.textContent = t('No preview: {error}', { error: error.message });
           return false;
         } finally {
           if (version === hexPreviewVersion) figure?.classList?.remove('is-working');
@@ -1862,10 +1865,12 @@
         if (picture) {
           exportWork('the hex map', () => openExternal(url, '_blank'));
           announce('completed', 'Hex map requested',
-            `${plan.hexes.toLocaleString('en-US')} hexes painted as a ${picture.width.toLocaleString('en-US')} × ${picture.height.toLocaleString('en-US')} px picture, each hex ${picture.hex_px} px across.`);
+            t('{hexes} hexes painted as a {width} × {height} px picture, each hex {size} px across.', {
+              hexes: plan.hexes.toLocaleString('en-US'), width: picture.width.toLocaleString('en-US'),
+              height: picture.height.toLocaleString('en-US'), size: picture.hex_px }));
         } else {
           exportWork('the hexcrawl sheet', () => openExternal(url, '_blank'));
-          announce('completed', 'Hexcrawl requested', `${plan.hexes.toLocaleString('en-US')} hexes as a table, a hex map and a note on how they were read.`);
+          announce('completed', 'Hexcrawl requested', t('{hexes} hexes as a table, a hex map and a note on how they were read.', { hexes: plan.hexes.toLocaleString('en-US') }));
         }
         closeHexSetup();
         return true;
@@ -2077,42 +2082,52 @@
         node('btn-atlas-pdf-refresh')?.classList?.toggle('hidden', !plan.freshness?.can_refresh || plan.ready);
         const pageName = String(plan.page || '').toUpperCase();
         const dimensions = Array.isArray(plan.page_mm)
-          ? ` · ${plan.page_mm.join(' × ')} mm`
-            + (plan.edges === 'bleed' ? ` trim, ${plan.bleed_mm} mm bleed and crop marks` : '')
+          ? ' · ' + (plan.edges === 'bleed'
+            ? t('{size} mm trim, {bleed} mm bleed and crop marks', { size: plan.page_mm.join(' × '), bleed: plan.bleed_mm })
+            : `${plan.page_mm.join(' × ')} mm`)
           : '';
         const title = node('atlas-pdf-plan-title');
         if (title) title.textContent = hasPlates
           ? `${plan.world} · ${pageName}${dimensions}`
-          : `${plan.world || 'This world'} has no illustrated plates to bind`;
+          : plan.world ? t('{world} has no illustrated plates to bind', { world: plan.world })
+            : t('This world has no illustrated plates to bind');
         const summary = node('atlas-pdf-plan-summary');
-        const gazetteer = plan.gazetteer?.pages
-          ? `a gazetteer of ${Number(plan.gazetteer.entries).toLocaleString('en-US')} places, ` : '';
+        const contents = { pages: plan.pages, plates: plan.plates,
+          places: Number(plan.gazetteer?.entries).toLocaleString('en-US') };
         if (summary) summary.textContent = hasPlates
-          ? `${plan.pages} pages: ${plan.plates} map plate${plan.plates === 1 ? '' : 's'}, title, contents, ${gazetteer}and production notes.`
+          ? (plan.gazetteer?.pages
+            ? (plan.plates === 1
+              ? t('{pages} pages: 1 map plate, title, contents, a gazetteer of {places} places, and production notes.', contents)
+              : t('{pages} pages: {plates} map plates, title, contents, a gazetteer of {places} places, and production notes.', contents))
+            : (plan.plates === 1
+              ? t('{pages} pages: 1 map plate, title, contents, and production notes.', contents)
+              : t('{pages} pages: {plates} map plates, title, contents, and production notes.', contents)))
           // A world built without its plates keeps their framing, and
           // Refresh draws them; telling the author to make an atlas first
           // sent them away from the button that does it.
           : plan.freshness?.can_refresh
-            ? 'Its plates are framed but not drawn yet. Refresh sheets and export draws them, then binds the PDF.'
-            : 'Create the illustrated atlas first.';
+            ? t('Its plates are framed but not drawn yet. Refresh sheets and export draws them, then binds the PDF.')
+            : t('Create the illustrated atlas first.');
         const counts = plan.counts || {};
         const sheets = node('atlas-pdf-plan-sheets');
         if (sheets) sheets.textContent = hasPlates
-          ? `${Number(counts.world || 0)} world · ${Number(counts.continent || 0)} continent · ${Number(counts.region || 0)} regional · ${plan.labelled ? 'named' : 'without labels'}`
-          : 'None';
+          ? t('{world} world · {continent} continent · {region} regional', {
+            world: Number(counts.world || 0), continent: Number(counts.continent || 0), region: Number(counts.region || 0) })
+            + ` · ${plan.labelled ? t('named') : t('without labels')}`
+          : t('None');
         const size = node('atlas-pdf-plan-size');
         if (size) size.textContent = hasPlates
-          ? `About ${formatBytes(plan.estimated_bytes)}` : 'No file yet';
+          ? t('About {size}', { size: formatBytes(plan.estimated_bytes) }) : t('No file yet');
         const density = plan.density || {};
         const densityNode = node('atlas-pdf-plan-density');
         if (densityNode) {
           densityNode.textContent = hasPlates
             ? density.minimum_dpi
-              ? `Lowest plate ${density.minimum_dpi} DPI; highest ${density.maximum_dpi} DPI`
-                + (density.reduced_plates
-                  ? `; ${density.reduced_plates} capped at ${density.ceiling_dpi} DPI`
-                  : '')
-              : 'Density could not be read from the saved plates'
+              ? (density.reduced_plates
+                ? t('Lowest plate {minimum} DPI; highest {maximum} DPI; {count} capped at {ceiling} DPI', {
+                  minimum: density.minimum_dpi, maximum: density.maximum_dpi, count: density.reduced_plates, ceiling: density.ceiling_dpi })
+                : t('Lowest plate {minimum} DPI; highest {maximum} DPI', { minimum: density.minimum_dpi, maximum: density.maximum_dpi }))
+              : t('Density could not be read from the saved plates')
             : '—';
         }
         const limitations = node('atlas-pdf-limitations');
@@ -2138,7 +2153,7 @@
         if (modal) modal.dataset.interactionState = 'loading';
         const button = node('btn-atlas-pdf-export');
         if (button) button.disabled = true;
-        setPdfStatus('Reading the saved plates…');
+        setPdfStatus(t('Reading the saved plates…'));
         try {
           const response = await request(
             `/api/worlds/${worldId}/export/atlas_pdf/plan?page=${encodeURIComponent(page)}`
@@ -2153,7 +2168,7 @@
         } catch (error) {
           if (!initialized || version !== pdfPlanVersion) return null;
           modal.dataset.interactionState = 'failed';
-          setPdfStatus(error.message || 'The PDF plan could not be read.', true);
+          setPdfStatus(error.message || t('The PDF plan could not be read.'), true);
           return null;
         }
       }
@@ -2204,9 +2219,9 @@
         try {
         const response = await request('/api/generate/cancel', {method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({world_id:pdfJobWorld})});
-        if (!response.ok) { const body = await response.json(); setPdfStatus(body.error || 'Could not stop the export.', true); }
-        else setPdfStatus('Stopping at the next safe boundary; the previous PDF is kept.');
-        } catch (error) { setPdfStatus(error.message || 'Could not request cancellation. Review Jobs.', true); }
+        if (!response.ok) { const body = await response.json(); setPdfStatus(body.error || t('Could not stop the export.'), true); }
+        else setPdfStatus(t('Stopping at the next safe boundary; the previous PDF is kept.'));
+        } catch (error) { setPdfStatus(error.message || t('Could not request cancellation. Review Jobs.'), true); }
       }
 
       async function bindPdfJob(worldId, options, version) {
@@ -2225,7 +2240,8 @@
           const status = await request(`/api/generate/status?world_id=${encodeURIComponent(pdfJobWorld)}`);
           const job = await status.json();
           if (!status.ok) throw new Error(job.error || 'The export progress could not be read. Review Jobs before retrying.');
-          setPdfStatus(`${job.current_step || 'Preparing atlas…'} · ${Math.round(Number(job.progress || 0))}% · ${Math.round(Number(job.elapsed || 0))}s elapsed.`);
+          setPdfStatus(t('{step} · {percent}% · {seconds}s elapsed.', { step: t(job.current_step || 'Preparing atlas…'),
+            percent: Math.round(Number(job.progress || 0)), seconds: Math.round(Number(job.elapsed || 0)) }));
           if (job.status === 'completed') {
             if (!job.outputs?.atlas_pdf) throw new Error(job.current_step || 'The export did not produce a PDF.');
             return job.outputs.atlas_pdf;
@@ -2244,18 +2260,18 @@
         const labels = options.labelled ? 'named' : 'unlabelled';
         const edges = options.edges === 'bleed' ? 'bleed' : 'margins';
         const colour = options.colour === 'cmyk' ? 'cmyk' : 'srgb';
-        const edition = `${options.labelled ? 'named plates' : 'plates without labels'}`
-          + (edges === 'bleed' ? ' · full bleed and crop marks' : '')
-          + (colour === 'cmyk' ? ' · print colour (CMYK)' : '');
+        const edition = `${options.labelled ? t('named plates') : t('plates without labels')}`
+          + (edges === 'bleed' ? ` · ${t('full bleed and crop marks')}` : '')
+          + (colour === 'cmyk' ? ` · ${t('print colour (CMYK)')}` : '');
         if (modal) modal.dataset.interactionState = 'loading';
         if (button) {
           button.disabled = true;
-          button.textContent = 'Building PDF…';
+          button.textContent = t('Building PDF…');
         }
         const started = now();
         const updateElapsed = () => {
           const elapsed = Math.max(0, Math.floor((now() - started) / 1000));
-          setPdfStatus(`Binding the saved plates… ${elapsed}s elapsed. You can close this dialog; the download will still finish.`);
+          setPdfStatus(t('Binding the saved plates… {seconds}s elapsed. You can close this dialog; the download will still finish.', { seconds: elapsed }));
         };
         clearPdfTimer();
         updateElapsed();
@@ -2287,14 +2303,14 @@
           link.click?.();
           urlApi.revokeObjectURL?.(href);
           if (modal) modal.dataset.interactionState = 'completed';
-          setPdfStatus(`Downloaded ${link.download} · ${formatBytes(blob.size)}.`);
+          setPdfStatus(t('Downloaded {name} · {size}.', { name: link.download, size: formatBytes(blob.size) }));
           announce('completed', 'Atlas PDF downloaded',
             `${page.toUpperCase()} · ${edition} · ${formatBytes(blob.size)}.`);
           return true;
         } catch (error) {
           if (!initialized || version !== pdfExportVersion) return false;
           if (modal) modal.dataset.interactionState = 'failed';
-          setPdfStatus(error.message || 'The PDF could not be created.', true);
+          setPdfStatus(error.message || t('The PDF could not be created.'), true);
           announce('failed', 'Atlas PDF was not created',
             error.message || 'The export failed.',
             'The saved plates were not changed. Review the plan and try again.');
@@ -2309,7 +2325,7 @@
             clearPdfTimer();
             if (button) {
               button.disabled = !pdfPlan?.ready;
-              button.textContent = 'Download PDF';
+              button.textContent = t('Download PDF');
             }
             pdfPlan = null;
           }

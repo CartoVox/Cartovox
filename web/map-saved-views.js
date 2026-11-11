@@ -6,6 +6,9 @@
   if (root) root.AtlasMapSavedViews = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   function create({document: doc, state, fetch: request, capture, restore, escapeHtml: escape, interactionState,
     preview: ownPreview = () => null, caption: ownCaption = () => null}) {
     const node = id => doc.getElementById(id);
@@ -25,7 +28,7 @@
       disable('saved-map-save', busy || !data);
       disable('saved-map-name', busy || !data);
       disable('saved-map-reload', busy || !world);
-      node('saved-map-save').textContent = renaming ? 'Save name' : 'Save this view';
+      node('saved-map-save').textContent = renaming ? t('Save name') : t('Save this view');
       node('saved-map-cancel').hidden = !renaming;
       node('saved-map-list').innerHTML = (data?.views || []).map(view => `
         <article class="saved-map-entry" data-saved-view="${escape(view.id)}">
@@ -35,29 +38,29 @@
             <span aria-hidden="true">↗</span>
           </button>
           <div class="saved-map-entry-actions">
-            ${deleting === view.id ? `<span>Delete this view?</span>
+            ${deleting === view.id ? `<span data-i18n="Delete this view?">Delete this view?</span>
               <button type="button" class="btn btn-ghost btn-sm" data-view-action="confirm-delete" ${busy ? 'disabled' : ''} data-i18n="Delete">Delete</button>
               <button type="button" class="btn btn-ghost btn-sm" data-view-action="cancel-delete" data-i18n="Cancel">Cancel</button>` : `
               <button type="button" class="btn btn-ghost btn-sm" data-view-action="rename" ${busy ? 'disabled' : ''} data-i18n="Rename">Rename</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-view-action="replace" ${busy ? 'disabled' : ''} title="Replace with the map currently on screen" data-i18n="Replace">Replace</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-view-action="replace" ${busy ? 'disabled' : ''} title="Replace with the map currently on screen" data-i18n="Replace" data-i18n-attrs="title">Replace</button>
               <button type="button" class="btn btn-ghost btn-sm" data-view-action="delete" ${busy ? 'disabled' : ''} data-i18n="Delete">Delete</button>`}
           </div>
-        </article>`).join('') || `<p class="saved-map-empty">Keep a coastline, a kingdom, a place to begin.<br>Name the view on your map to find it here again.</p>`;
+        </article>`).join('') || `<p class="saved-map-empty"><span data-i18n="Keep a coastline, a kingdom, a place to begin.">Keep a coastline, a kingdom, a place to begin.</span><br><span data-i18n="Name the view on your map to find it here again.">Name the view on your map to find it here again.</span></p>`;
     }
     function cancelRename() {
       renaming = null; node('saved-map-name').value = ''; render();
     }
     async function readResponse(response) {
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Could not reach saved views. Try Reload views.');
+      if (!response.ok) throw new Error(result.error || t('Could not reach saved views. Try Reload views.'));
       return result;
     }
     async function reload() {
-      const token = ++generation; busy = true; data = null; render(); status('Reading saved views…');
+      const token = ++generation; busy = true; data = null; render(); status(t('Reading saved views…'));
       try {
         const result = await readResponse(await request(`/api/worlds/${encodeURIComponent(world)}/map-views`));
         if (!current(token)) return;
-        data = result; status(result.views.length ? `${result.views.length} saved ${result.views.length === 1 ? 'view' : 'views'} · kept with this world` : 'Saved views travel with your project backup.');
+        data = result; status(result.views.length ? (result.views.length === 1 ? t('1 saved view · kept with this world') : t('{count} saved views · kept with this world', { count: result.views.length })) : t('Saved views travel with your project backup.'));
       } catch (error) { if (current(token)) status(error.message); }
       finally { if (current(token)) { busy = false; render(); } }
     }
@@ -76,8 +79,8 @@
       // A continent or region map names its own map and view, as its saved
       // view will be listed.
       node('saved-map-caption').textContent = ownCaption()
-        || state.mapCatalog.find(row => row.id === state.activeLayer)?.title || 'World map';
-      if (!world) { busy = false; render(); status('Open a saved world to keep a map view.'); return; }
+        || t(state.mapCatalog.find(row => row.id === state.activeLayer)?.title || 'World map');
+      if (!world) { busy = false; render(); status(t('Open a saved world to keep a map view.')); return; }
       await reload();
       if (dialog().open) node('saved-map-name').focus();
     }
@@ -93,7 +96,7 @@
     async function mutate(command) {
       if (busy || !data || state.activeWorldId !== world) return;
       const token = ++generation;
-      busy = true; render(); status('Saving views…');
+      busy = true; render(); status(t('Saving views…'));
       try {
         const result = await readResponse(await request(`/api/worlds/${encodeURIComponent(world)}/map-views`, {
           method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -101,7 +104,7 @@
         }));
         if (!current(token)) return;
         data = result; renaming = null; deleting = null; node('saved-map-name').value = '';
-        status(command.action === 'delete' ? 'View deleted. Your map is unchanged.' : 'View saved with this world.');
+        status(command.action === 'delete' ? t('View deleted. Your map is unchanged.') : t('View saved with this world.'));
       } catch (error) { if (current(token)) status(error.message); }
       finally {
         if (current(token)) {
@@ -137,7 +140,7 @@
         if (action === 'confirm-delete') { await mutate({action: 'delete', id}); return; }
         if (action === 'replace') { await mutate({action: 'replace', id, view: capture()}); return; }
         const token = ++generation;
-        busy = true; render(); status(`Opening ${view.name}…`);
+        busy = true; render(); status(t('Opening {name}…', { name: view.name }));
         try {
           await restore(view, () => current(token));
           if (current(token)) close();

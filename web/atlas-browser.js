@@ -16,7 +16,9 @@
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   function create(context = {}) {
-    const t = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     const doc = context.document || {};
     const win = context.window || {};
     const state = context.state || {};
@@ -164,7 +166,7 @@
         variants => variants.has('named') && !variants.has('unlabelled')).length;
       if (!missing) return '';
       return `<div class="atlas-deferred-card atlas-variant-card">
-        <strong>${missing} plate${missing === 1 ? ' has' : 's have'} no clean lettering base</strong>
+        <strong>${escapeHtml(missing === 1 ? t('1 plate has no clean lettering base') : t('{count} plates have no clean lettering base', { count: missing }))}</strong>
         <p data-i18n="Drawn from the saved atlas; the world is not re-run.">Drawn from the saved atlas; the world is not re-run.</p>
         <button type="button" class="btn btn-ghost btn-sm"
                 id="btn-create-missing-unlabelled" data-i18n="Create missing no-label versions">Create missing no-label versions</button>
@@ -174,18 +176,18 @@
     function renderAtlasFreshnessCard(freshness, unlabelled = null) {
       const missing = [freshness, unlabelled].flatMap((report, index) =>
         (report?.plates || []).filter(row => row.status === 'not_drawn')
-          .map(row => ({ ...row, lettering: index ? 'No labels' : 'Labeled' })));
+          .map(row => ({ ...row, lettering: index ? t('No labels') : t('Labeled') })));
       const missingCard = missing.length ? `<div class="atlas-deferred-card">
-        <strong>${missing.length} sheet version${missing.length === 1 ? '' : 's'} not drawn</strong>
+        <strong>${escapeHtml(missing.length === 1 ? t('1 sheet version not drawn') : t('{count} sheet versions not drawn', { count: missing.length }))}</strong>
         <ul class="atlas-deferred-list">${missing.map(row => `<li>
-          <strong>${escapeHtml(row.title || row.file)} · ${row.lettering}</strong>
+          <strong>${escapeHtml(row.title || row.file)} · ${escapeHtml(row.lettering)}</strong>
           <span>${escapeHtml(row.reason || '')}</span></li>`).join('')}</ul>
         <button type="button" id="atlas-show-generation" class="btn btn-ghost btn-sm" data-i18n="Choose sheets to draw">Choose sheets to draw</button>
       </div>` : '';
       if (!freshness || !['older', 'unknown'].includes(freshness.status)) return missingCard;
       return `<div class="atlas-deferred-card" role="status">
-        <strong>${freshness.status === 'older' ? 'Atlas labels need refreshing' : 'Saved atlas labels need checking'}</strong>
-        <p>${escapeHtml(freshness.message || 'Refresh these sheets from the saved world.')}</p>
+        <strong>${escapeHtml(freshness.status === 'older' ? t('Atlas labels need refreshing') : t('Saved atlas labels need checking'))}</strong>
+        <p>${escapeHtml(freshness.message || t('Refresh these sheets from the saved world.'))}</p>
         ${freshness.can_refresh ? `<button type="button" class="btn btn-primary btn-sm"
           id="btn-refresh-atlas-labels" data-i18n="Refresh atlas labels">Refresh atlas labels</button>` :
           '<p data-i18n="Rebuild this world once to enable atlas refreshing.">Rebuild this world once to enable atlas refreshing.</p>'}
@@ -226,17 +228,17 @@
       const rectangleSubject = render?.selection?.region_plates === 'rectangle';
 
       const budget = memory && memory.peak_gb != null ? `
-        <p class="side-note">Largest remaining sheet needs about
-          ${escapeHtml(String(memory.peak_gb))} GB${memory.total_bytes
-            ? ` · this machine has ${(memory.available_bytes / 1e9).toFixed(1)} GB free of ${(memory.total_bytes / 1e9).toFixed(1)} GB`
-            : ''}.</p>` : '';
+        <p class="side-note">${escapeHtml(memory.total_bytes
+          ? t('Largest remaining sheet needs about {peak} GB · this machine has {free} GB free of {total} GB.', {
+            peak: String(memory.peak_gb), free: (memory.available_bytes / 1e9).toFixed(1), total: (memory.total_bytes / 1e9).toFixed(1) })
+          : t('Largest remaining sheet needs about {peak} GB.', { peak: String(memory.peak_gb) }))}</p>` : '';
 
       const why = availableLater ? `
         <p data-i18n="Drawn from the saved world; the simulation is not re-run.">Drawn from the saved world; the simulation is not re-run.</p>`
         : outOfMemory.length ? `
-        <p>${outOfMemory.length} ran out of memory at publication size; the world itself is saved.</p>
+        <p>${escapeHtml(t('{count} ran out of memory at publication size; the world itself is saved.', { count: outOfMemory.length }))}</p>
         <ul class="atlas-deferred-list">${outOfMemory.slice(0, 6).map(plate =>
-          `<li><strong>${escapeHtml(plate.title || plate.file || 'plate')}</strong>
+          `<li><strong>${escapeHtml(plate.title || plate.file || t('plate'))}</strong>
                <span>${escapeHtml(plate.deferred_reason || '')}</span></li>`).join('')}
         </ul>` : `
         <p data-i18n="Continues from the saved simulation.">Continues from the saved simulation.</p>`;
@@ -252,7 +254,8 @@
 
       return `
         <div class="atlas-deferred-card">
-          <strong>${availableLater ? 'Publication atlas not created yet' : `${deferred.length} plate${plural} deferred`}</strong>
+          <strong>${escapeHtml(availableLater ? t('Publication atlas not created yet')
+            : plural ? t('{count} plates deferred', { count: deferred.length }) : t('1 plate deferred'))}</strong>
           ${why}
           ${budget}
           <label class="atlas-deferred-lettering" for="deferred-atlas-label-output">
@@ -269,8 +272,8 @@
           <label class="atlas-deferred-lettering" for="deferred-atlas-follow-regions">
             <span><input type="checkbox" id="deferred-atlas-follow-regions"
               ${render?.selection?.region_plates === 'mine' ? 'checked' : ''}>
-              Plates follow my regions</span>
-            <small>One regional plate for each of your ${Number(authorRegions)} drawn realms and working maps, framed on it, instead of one per founding city.</small>
+              ${escapeHtml(t('Plates follow my regions'))}</span>
+            <small>${escapeHtml(t('One regional plate for each of your {count} drawn realms and working maps, framed on it, instead of one per founding city.', { count: Number(authorRegions) }))}</small>
           </label>` : ''}
           ${hasRegionPlates ? `
           <label class="atlas-deferred-lettering" for="deferred-atlas-region-frame"
@@ -326,7 +329,7 @@
     function sheetBadgeHtml(sheet) {
       const freshness = sheetFreshness(sheet);
       if (!REVIEW_STATUS.includes(freshness?.status)) return '';
-      return `<small class="atlas-sheet-badge" title="${escapeHtml(freshness.reason || '')}">${FRESHNESS_LABEL[freshness.status]}</small>`;
+      return `<small class="atlas-sheet-badge" title="${escapeHtml(freshness.reason || '')}">${escapeHtml(t(FRESHNESS_LABEL[freshness.status]))}</small>`;
     }
 
     function showSheetStatus(sheet) {
@@ -340,11 +343,11 @@
         notice.dataset.freshness = freshness?.status || '';
       }
       if (text) text.textContent = status
-        ? `${sheetPlate(sheet).variant === 'unlabelled' ? 'No labels' : 'Labeled'} · ${status}. ${freshness.reason || ''}` : '';
+        ? `${sheetPlate(sheet).variant === 'unlabelled' ? t('No labels') : t('Labeled')} · ${t(status)}. ${freshness.reason || ''}` : '';
       if (refresh) {
         refresh.hidden = !sheetView.canRefresh || !sheet || !needsReview(sheet);
         refresh.textContent = sheet && sheetPlate(sheet).variant === 'unlabelled'
-          ? 'Refresh no-label sheets' : 'Refresh atlas labels';
+          ? t('Refresh no-label sheets') : t('Refresh atlas labels');
       }
     }
 
@@ -392,7 +395,7 @@
           <button type="button" class="atlas-thumb" data-url="${escapeHtml(plate.url)}" data-title="${escapeHtml(plate.title)}" data-kind="${escapeHtml(sheet.kind)}" data-atlas-sheet-open="${escapeHtml(sheet.source)}">
             <img src="${escapeHtml(plate.preview_url || plate.url)}" alt="" loading="lazy">
             <span>${escapeHtml(sheet.title)}</span>
-            ${both || sheet.kind === 'city' ? '' : `<em>${sheet.variants.unlabelled ? 'No labels only' : 'Labeled only'}</em>`}
+            ${both || sheet.kind === 'city' ? '' : `<em>${escapeHtml(sheet.variants.unlabelled ? t('No labels only') : t('Labeled only'))}</em>`}
             <span class="atlas-sheet-review-badge">${sheetBadgeHtml(sheet)}</span>
           </button>
         </div>`;
@@ -416,15 +419,15 @@
       bar.hidden = present.length < 2 && sheets.length <= SEARCH_FROM && !reviews;
       if (review) {
         review.hidden = !reviews;
-        review.textContent = `Needs review · ${reviews}`;
-        review.title = 'Show sheets needing review in the displayed lettering';
+        review.textContent = t('Needs review · {count}', { count: reviews });
+        review.title = t('Show sheets needing review in the displayed lettering');
         review.setAttribute('aria-pressed', String(sheetView.review));
       }
       kinds.hidden = present.length < 2;
-      kinds.innerHTML = present.length < 2 ? '' : [['all', 'All', sheets.length],
-        ...present.map(kind => [kind, SHEET_FILTER[kind], counts[kind]])]
+      kinds.innerHTML = present.length < 2 ? '' : [['all', t('All'), sheets.length],
+        ...present.map(kind => [kind, t(SHEET_FILTER[kind]), counts[kind]])]
         .map(([kind, label, count]) => `<button type="button" data-atlas-sheet-kind="${kind}"
-            aria-pressed="${sheetView.kind === kind}">${label} <span>${count}</span></button>`).join('');
+            aria-pressed="${sheetView.kind === kind}">${escapeHtml(label)} <span>${count}</span></button>`).join('');
       if (searchLabel) searchLabel.hidden = sheets.length <= SEARCH_FROM;
       if (search && search.value !== sheetView.query) search.value = sheetView.query;
     }
@@ -614,8 +617,8 @@
         if (generate) generate.disabled = !data.atlas_generation_available;
         const generateNote = doc.getElementById('atlas-generate-note');
         if (generateNote) generateNote.textContent = data.atlas_generation_available
-          ? "Draw selected sheets from saved geography. Existing sheets of these types will be redrawn; the simulation is kept."
-          : "This older world needs one rebuild to save the geography used for atlas drawing.";
+          ? t('Draw selected sheets from saved geography. Existing sheets of these types will be redrawn; the simulation is kept.')
+          : t('This older world needs one rebuild to save the geography used for atlas drawing.');
         const deferredAction = renderAtlasFreshnessCard(data.atlas_freshness, data.atlas_freshness_by_lettering?.unlabelled)
           + renderAtlasDeferredCard(data.atlas_render, data.author_regions)
           + renderCityPlansCard(data.city_plans);
@@ -643,7 +646,7 @@
           list.innerHTML = deferredAction + variantAction
             + SHEET_ORDER.filter(kind => sheetView.sheets.some(sheet => sheet.kind === kind))
               .map(kind => `
-              <span class="thumb-group" data-atlas-group="${kind}">${SHEET_HEADING[kind]}</span>
+              <span class="thumb-group" data-atlas-group="${kind}">${escapeHtml(t(SHEET_HEADING[kind]))}</span>
               ${sheetView.sheets.filter(sheet => sheet.kind === kind).map(sheetCardHtml).join('')}
             `).join('')
             + '<p class="atlas-sheet-empty" role="status" data-atlas-sheet-none hidden data-i18n="No sheet matches. Clear a category, search, or Needs review filter to see more sheets.">No sheet matches. Clear a category, search, or Needs review filter to see more sheets.</p>';
@@ -733,7 +736,7 @@
           const styleRows = data.styles || [];
           const note = doc.getElementById('atlas-style-note');
           if (note) {
-            note.textContent = styleRows.length ? '' : 'No style renders were drawn for this world.';
+            note.textContent = styleRows.length ? '' : t('No style renders were drawn for this world.');
           }
           styles.innerHTML = styleRows.map(style => {
             const title = style.title || style.key;
@@ -809,9 +812,9 @@
         quality === 'draft' ? 'btn-render-deferred-atlas-draft' : 'btn-render-deferred-atlas')))) return;
       const labelOutput = doc.getElementById(
         'deferred-atlas-label-output')?.value || 'both';
-      const lettering = {
+      const lettering = t({
         named: 'labeled', unlabelled: 'no labels', both: 'both versions',
-      }[labelOutput] || 'both versions';
+      }[labelOutput] || 'both versions');
       const follow = doc.getElementById('deferred-atlas-follow-regions');
       const regionFrame = doc.getElementById('deferred-atlas-region-frame');
       const regionOutline = doc.getElementById('deferred-atlas-region-outline');
@@ -821,10 +824,10 @@
       elements.generationProgressBar.style.width = '0%';
       elements.generationProgressBar.classList.add('working');
       elements.generationProgressBar.classList.remove('failed');
-      elements.generationStepText.textContent = 'Loading the saved atlas source…';
-      elements.generationSubtitle.textContent = `${state.activeWorldId} · saved-world atlas only · ${lettering}`
-        + (quality === 'draft' ? ' · draft quality' : '');
-      elements.generationClock.textContent = '0%  ·  elapsed 0s';
+      elements.generationStepText.textContent = t('Loading the saved atlas source…');
+      elements.generationSubtitle.textContent = `${state.activeWorldId} · ${t('saved-world atlas only')} · ${lettering}`
+        + (quality === 'draft' ? ` · ${t('draft quality')}` : '');
+      elements.generationClock.textContent = t('0%  ·  elapsed 0s');
       elements.generationLogTerminal.innerHTML = '';
       elements.btnViewGeneratedWorld.classList.add('hidden');
       setGenerationCancellationAvailable(true, true);
@@ -857,7 +860,7 @@
         elements.generationProgressBar.classList.add('failed');
         elements.generationModal.dataset.interactionState = 'failed';
         elements.generationStepText.textContent =
-          `Could not resume atlas rendering: ${error.message}. Completed plates remain saved and deferred work can be retried.`;
+          t('Could not resume atlas rendering: {error}. Completed plates remain saved and deferred work can be retried.', { error: error.message });
       }
     }
 
@@ -870,9 +873,9 @@
       elements.generationProgressBar.classList.remove('failed');
       elements.generationProgressBar.classList.add('working');
       elements.generationProgressBar.style.width = '0%';
-      elements.generationStepText.textContent = 'Drawing city plans from the saved fields…';
-      elements.generationSubtitle.textContent = 'Saved-world city plans';
-      elements.generationClock.textContent = '0%  ·  elapsed 0s';
+      elements.generationStepText.textContent = t('Drawing city plans from the saved fields…');
+      elements.generationSubtitle.textContent = t('Saved-world city plans');
+      elements.generationClock.textContent = t('0%  ·  elapsed 0s');
       elements.generationLogTerminal.innerHTML = '';
       elements.btnViewGeneratedWorld.classList.add('hidden');
       setGenerationCancellationAvailable(true);
@@ -899,7 +902,7 @@
         elements.generationProgressBar.classList.add('failed');
         elements.generationModal.dataset.interactionState = 'failed';
         elements.generationStepText.textContent =
-          `Could not draw the city plans: ${error.message}. The world is unchanged.`;
+          t('Could not draw the city plans: {error}. The world is unchanged.', { error: error.message });
       }
     }
 
@@ -931,11 +934,13 @@
       elements.generationProgressBar.style.width = '0%';
       elements.generationProgressBar.classList.add('working');
       elements.generationProgressBar.classList.remove('failed');
-      elements.generationStepText.textContent = 'Loading the saved atlas source…';
+      elements.generationStepText.textContent = t('Loading the saved atlas source…');
       elements.generationSubtitle.textContent = `${state.activeWorldId} · ${
-        refreshLabels ? 'refreshing current canon labels' : atlasOptions
-          ? 'drawing selected atlas sheets' : `${labelOutput} atlas variants`}`;
-      elements.generationClock.textContent = '0%  ·  elapsed 0s';
+        refreshLabels ? t('refreshing current canon labels') : atlasOptions
+          ? t('drawing selected atlas sheets') : labelOutput === 'named' ? t('named atlas variants')
+            : labelOutput === 'unlabelled' ? t('unlabelled atlas variants')
+              : labelOutput === 'both' ? t('both atlas variants') : t('{output} atlas variants', { output: labelOutput })}`;
+      elements.generationClock.textContent = t('0%  ·  elapsed 0s');
       elements.generationLogTerminal.innerHTML = '';
       elements.btnViewGeneratedWorld.classList.add('hidden');
       setGenerationCancellationAvailable(true, true);
@@ -988,7 +993,7 @@
         elements.generationProgressBar.classList.add('failed');
         elements.generationModal.dataset.interactionState = 'failed';
         elements.generationStepText.textContent =
-          `Could not redraw atlas variants: ${error.message}. Existing maps, simulation fields, and plates remain unchanged.`;
+          t('Could not redraw atlas variants: {error}. Existing maps, simulation fields, and plates remain unchanged.', { error: error.message });
         if (background) {
           context.announceInteraction?.('failed', 'Names saved; atlas labels need refreshing',
             String(error.message), 'Retry Refresh atlas labels in Atlas.');
@@ -1016,7 +1021,7 @@
           <details class="cartographer-pack" style="--pack-accent:${escapeHtml(pack.accent)}">
             <summary><strong>${escapeHtml(pack.name)}</strong>
               ${pack.subtitle ? `<small class="pack-subtitle">${escapeHtml(pack.subtitle)}</small>` : ''}
-              <span>${pack.available_count}/${pack.view_count} maps ready</span></summary>
+              <span>${escapeHtml(t('{available}/{count} maps ready', { available: pack.available_count, count: pack.view_count }))}</span></summary>
             <div class="pack-view-list">${(pack.views || []).filter(
               view => view.available).map(view =>
                 `<button type="button" data-pack-preview="${escapeHtml(pack.id)}" data-pack-view="${escapeHtml(view.id)}">${escapeHtml(view.title)}</button>`
@@ -1078,8 +1083,8 @@
         };
         image.src = url;
       }
-      if (titleNode) titleNode.textContent = title || 'Plate';
-      if (kindNode) kindNode.textContent = KIND_LABEL[kind] || kind || '';
+      if (titleNode) titleNode.textContent = title || t('Plate');
+      if (kindNode) kindNode.textContent = KIND_LABEL[kind] ? t(KIND_LABEL[kind]) : kind || '';
       if (fullLink) {
         fullLink.href = url;
         fullLink.classList.toggle('hidden', !url);
@@ -1141,7 +1146,7 @@
       image.style.height = 'auto';
       if (label) {
         label.textContent = Math.abs(zoom - fit) < 0.012
-          ? 'Fit' : `${Math.round(zoom * 100)}%`;
+          ? t('Fit') : `${Math.round(zoom * 100)}%`;
       }
     }
 

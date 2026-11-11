@@ -1,6 +1,9 @@
 /* Map navigation chooses a review record; the existing review owns all writes. */
 'use strict';
 (() => {
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const NS='http://www.w3.org/2000/svg',SIZE=20;
   function near(x,center){return x+360*Math.round((center-x)/360);}
   function cluster(entries,view){
@@ -17,21 +20,21 @@
   function add(host,tag,text){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;host.append(node);return node;}
   function svgNode(tag,attrs={},text){const node=document.createElementNS(NS,tag);for(const [key,value] of Object.entries(attrs))node.setAttribute(key,String(value));if(text!==undefined)node.textContent=text;return node;}
   function create(host,options){
-    const section=add(host,'details');section.className='continuity-map-browser';add(section,'summary',options.candidates?'Pick a candidate on the map':'Browse results on the map');
+    const section=add(host,'details');section.className='continuity-map-browser';add(section,'summary',options.candidates?t('Pick a candidate on the map'):t('Browse results on the map'));
     let rows=[],snapshot=null,entries=[],view=[-180,-90,360,180],picked=[],pickPage=0,ready=false,disabled=false,selected=null,drag=null;
-    add(section,'p',options.candidates?'Choose a marker, then a candidate to fill the preview. Pairing and identity confirmation are separate actions.':'Choose a marker, then a record to open its review. This map follows all filtered results, including other list pages.');
-    const coverage=add(section,'p');coverage.setAttribute('role','status');coverage.setAttribute('aria-label','Map result coverage');
+    add(section,'p',options.candidates?t('Choose a marker, then a candidate to fill the preview. Pairing and identity confirmation are separate actions.'):t('Choose a marker, then a record to open its review. This map follows all filtered results, including other list pages.'));
+    const coverage=add(section,'p');coverage.setAttribute('role','status');coverage.setAttribute('aria-label',t('Map result coverage'));
     const controls=add(section,'div');controls.className='btn-row';
-    const sideLabel=add(section,'label','Map geography'),side=add(sideLabel,'select');side.setAttribute('aria-label','Map geography');
-    for(const [value,label] of [['after','Rebuilt locations'],['before','Original locations']])add(side,'option',label).value=value;
+    const sideLabel=add(section,'label',t('Map geography')),side=add(sideLabel,'select');side.setAttribute('aria-label',t('Map geography'));
+    for(const [value,label] of [['after','Rebuilt locations'],['before','Original locations']])add(side,'option',t(label)).value=value;
     sideLabel.hidden=!!options.candidates;
-    const svg=svgNode('svg',{viewBox:'0 0 600 300',tabindex:'0',role:'group','aria-label':options.candidates?'Candidate map. Arrow keys pan; plus and minus zoom; Home shows the world.':'Result map. Arrow keys pan; plus and minus zoom; Home shows the world.'});section.append(svg);
-    const help=add(section,'details');add(help,'summary','Map symbols and controls');
-    add(help,'p',(options.candidates?(options.origin?.position?'The gold ring shows the original settlement; blue markers show rebuilt candidates. ':'Blue markers show rebuilt candidates. '):'Gold markers show original locations; blue markers show rebuilt locations. ')+'Circles show settlements. Diamonds mark a saved point near the middle of a route preview, not its full path. Numbers group nearby records; zoom in or choose from the list. Drag to pan; arrow keys and +/− work when the map is focused.');
-    const status=add(section,'p','Choose a map marker to see its records.');status.setAttribute('role','status');status.setAttribute('aria-label','Map selection');
+    const svg=svgNode('svg',{viewBox:'0 0 600 300',tabindex:'0',role:'group','aria-label':options.candidates?t('Candidate map. Arrow keys pan; plus and minus zoom; Home shows the world.'):t('Result map. Arrow keys pan; plus and minus zoom; Home shows the world.')});section.append(svg);
+    const help=add(section,'details');add(help,'summary',t('Map symbols and controls'));
+    add(help,'p',(options.candidates?(options.origin?.position?t('The gold ring shows the original settlement; blue markers show rebuilt candidates.'):t('Blue markers show rebuilt candidates.')):t('Gold markers show original locations; blue markers show rebuilt locations.'))+' '+t('Circles show settlements. Diamonds mark a saved point near the middle of a route preview, not its full path. Numbers group nearby records; zoom in or choose from the list. Drag to pan; arrow keys and +/− work when the map is focused.'));
+    const status=add(section,'p',t('Choose a map marker to see its records.'));status.setAttribute('role','status');status.setAttribute('aria-label',t('Map selection'));
     const choices=add(section,'div');choices.className='map-browser-choices';
     const nav=add(section,'div');nav.className='btn-row';
-    function button(host,label,action){const node=add(host,'button',label);node.type='button';node.className='btn btn-ghost btn-sm';node.addEventListener('click',action);return node;}
+    function button(host,label,action){const node=add(host,'button',t(label));node.type='button';node.className='btn btn-ghost btn-sm';node.addEventListener('click',action);return node;}
     function zoom(factor){const w=Math.max(.1,Math.min(360,view[2]*factor));view=[view[0]+(view[2]-w)/2,view[1]+(view[3]-w/2)/2,w,w/2];clearPick();draw();}
     button(controls,'Whole world',()=>{view=[-180,-90,360,180];clearPick();draw();});
     button(controls,'Zoom in',()=>zoom(.5));button(controls,'Zoom out',()=>zoom(2));
@@ -39,9 +42,10 @@
     function clearPick(){picked=[];pickPage=0;drawChoices();}
     function drawChoices(){
       choices.replaceChildren();pickPage=Math.max(0,Math.min(pickPage,Math.ceil(picked.length/SIZE)-1));
-      status.textContent=picked.length?`${picked.length} records at this marker · ${pickPage*SIZE+1}–${Math.min(picked.length,(pickPage+1)*SIZE)} shown. Choose one to ${options.candidates?'preview':'review'}.`:selected?`Last map choice: ${selected.name}. No identity decision was made by the map.`:'Choose a map marker to see its records.';
+      const range={count:picked.length,first:pickPage*SIZE+1,last:Math.min(picked.length,(pickPage+1)*SIZE)};
+      status.textContent=picked.length?(options.candidates?t('{count} records at this marker · {first}–{last} shown. Choose one to preview.',range):t('{count} records at this marker · {first}–{last} shown. Choose one to review.',range)):selected?t('Last map choice: {name}. No identity decision was made by the map.',{name:selected.name}):t('Choose a map marker to see its records.');
       for(const entry of picked.slice(pickPage*SIZE,(pickPage+1)*SIZE)){
-        const node=button(choices,`${options.candidates?'Preview':'Review'} ${entry.name} · ${entry.id} · ${entry.tier}`,()=>{if(disabled)return;selected={key:entry.key,name:entry.name};options.onChoose(entry.key);});node.dataset.mapRecord=entry.key;node.disabled=disabled;
+        const node=button(choices,t(options.candidates?'Preview {name} · {id} · {tier}':'Review {name} · {id} · {tier}',{name:entry.name,id:entry.id,tier:entry.tier}),()=>{if(disabled)return;selected={key:entry.key,name:entry.name};options.onChoose(entry.key);});node.dataset.mapRecord=entry.key;node.disabled=disabled;
       }
       back.disabled=disabled||pickPage===0;next.disabled=disabled||(pickPage+1)*SIZE>=picked.length;nav.hidden=!picked.length;
     }
@@ -54,7 +58,11 @@
         entries.push({key:row.review_key,name:record.name,id:record.id,tier:record.tier,category:row.category,point:points[Math.floor(points.length/2)]});
       }
       const backdrop=snapshot?.[side.value]?.land_png;
-      coverage.textContent=`${entries.length} of ${rows.length} filtered ${options.candidates?'candidates':'results'} have locations on this side${missing?`; ${missing} unavailable here`:''}. ${backdrop?'Saved land preview.':'No land backdrop; geographic grid only.'} Route markers use bounded saved previews.`;
+      const counts={located:entries.length,count:rows.length,missing};
+      coverage.textContent=(options.candidates
+        ?(missing?t('{located} of {count} filtered candidates have locations on this side; {missing} unavailable here.',counts):t('{located} of {count} filtered candidates have locations on this side.',counts))
+        :(missing?t('{located} of {count} filtered results have locations on this side; {missing} unavailable here.',counts):t('{located} of {count} filtered results have locations on this side.',counts)))
+        +` ${backdrop?t('Saved land preview.'):t('No land backdrop; geographic grid only.')} ${t('Route markers use bounded saved previews.')}`;
     }
     function draw(){
       if(!ready)return;
@@ -70,7 +78,7 @@
       const origin=options.origin?.position;
       if(Array.isArray(origin)&&origin.every(Number.isFinite)){const x=(near(origin[1],view[0]+view[2]/2)-view[0])/view[2]*600,y=(-origin[0]-view[1])/view[3]*300;svg.append(svgNode('circle',{cx:x,cy:y,r:18,fill:'none',stroke:'#ffcc70','stroke-width':4}));}
       for(const bin of cluster(entries,view)){
-        const label=bin.entries.length===1?bin.entries[0].name:`${bin.entries.length} nearby records`;
+        const label=bin.entries.length===1?bin.entries[0].name:t('{count} nearby records',{count:bin.entries.length});
         const group=svgNode('g',{role:'button',tabindex:disabled?'-1':'0','aria-label':label,'aria-disabled':String(disabled),'data-map-marker':bin.entries.map(e=>e.key).join(' ')});
         const x=Math.max(24,Math.min(576,bin.x)),y=Math.max(24,Math.min(276,bin.y));
         group.append(svgNode('circle',{cx:x,cy:y,r:24,fill:'transparent'}));

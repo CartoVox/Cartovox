@@ -28,6 +28,10 @@
     return LAYERS.map(id => byId.get(id)).filter(Boolean);
   }
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   function create({ document: doc, state, escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])),
     load = async () => {}, setLayer = () => {}, openHierarchy = null,
     enabled = () => state.loreOverlayEnabled, categories = () => state.loreOverlayCategories }) {
@@ -44,14 +48,14 @@
       const on = id => Boolean(enabled() && categories()?.has?.(id));
       const shown = rows.filter(row => row.count && on(row.id)).length;
       host.innerHTML = `<details class="map-political-fold"${foldOpen ? ' open' : ''}>
-        <summary><strong class="map-political-title">Borders and places</strong>${shown ? `<span class="map-political-count">${shown} shown</span>` : ''}</summary>
+        <summary><strong class="map-political-title" data-i18n="Borders and places">Borders and places</strong>${shown ? `<span class="map-political-count">${escapeHtml(t('{count} shown', { count: shown }))}</span>` : ''}</summary>
         ${rows.length ? `<div class="map-political-list">${rows.map(row => `
           <label title="${escapeHtml(row.count ? `Draw ${row.label.toLowerCase()} over this map` : `No ${row.label.toLowerCase()} in this world`)}">
             <input type="checkbox" data-political-layer="${escapeHtml(row.id)}"${on(row.id) ? ' checked' : ''}${row.count ? '' : ' disabled'}>
             <i class="${row.geometry === 'line' ? 'is-route' : row.geometry === 'area' ? 'is-area' : ''}" style="--marker-colour:${escapeHtml(row.colour)}"></i>
             <span>${escapeHtml(row.label)}</span>
           </label>`).join('')}</div>`
-          : `<p class="side-note">${state.activeWorldId ? 'Reading the world’s borders…' : 'Open a world to lay its borders and settlements over the map.'}</p>`}
+          : `<p class="side-note">${escapeHtml(state.activeWorldId ? t('Reading the world’s borders…') : t('Open a world to lay its borders and settlements over the map.'))}</p>`}
         </details>`;
     }
 

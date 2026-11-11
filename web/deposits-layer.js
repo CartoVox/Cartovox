@@ -38,6 +38,9 @@
     const storage = context.storage;
     const request = context.fetch;
     const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     const mapGeometry = context.mapGeometry || {};
     const currentGeoFrame = context.currentGeoFrame || (() => null);
     const currentMapView = context.currentMapView || (() => null);
@@ -107,7 +110,7 @@
       if (loading && !options.force) return loading;
       const worldId = state.activeWorldId;
       const version = ++loadVersion;
-      setStatusText('Placing deposits from this world’s rock, plates and rivers…');
+      setStatusText(t('Placing deposits from this world’s rock, plates and rivers…'));
       loading = fetchJson().then(body => {
         if (version !== loadVersion || state.activeWorldId !== worldId) return null;
         data = { ...body, worldId };
@@ -115,7 +118,7 @@
         return data;
       }).catch(error => {
         if (version === loadVersion) {
-          setStatusText(`Could not place deposits: ${error.message}`);
+          setStatusText(t('Could not place deposits: {error}', { error: error.message }));
         }
         return null;
       }).finally(() => { if (version === loadVersion) loading = null; });
@@ -183,7 +186,7 @@
               ${hidden.has(row.id) ? '' : 'checked'}>
             <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(row.colour)}"></span>
             <span>${escapeHtml(row.name)}</span>
-            <small title="${escapeHtml(row.note)}">${row.total ? `${row.worked}/${row.total}` : 'none'}</small>
+            <small title="${escapeHtml(row.note)}">${row.total ? `${row.worked}/${row.total}` : escapeHtml(t('none'))}</small>
           </label>`).join('')}
         </fieldset>`;
       }).join('');
@@ -205,10 +208,10 @@
             data-deposit-open="${escapeHtml(row.id)}">
             <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(mineral(row.mineral)?.colour || '#999')}"></span>
             <strong>${escapeHtml(row.label)}</strong>
-            <small>${escapeHtml(row.mineral_name)} · ${escapeHtml(row.grade)} · ${escapeHtml(row.status)}${row.nearest_settlement ? ` · ${escapeHtml(displayDistance(row.nearest_settlement.distance_km))} from ${escapeHtml(row.nearest_settlement.name)}` : ''}</small>
+            <small>${escapeHtml(row.mineral_name)} · ${escapeHtml(row.grade)} · ${escapeHtml(row.status)}${row.nearest_settlement ? ` · ${escapeHtml(t('{distance} from {name}', { distance: displayDistance(row.nearest_settlement.distance_km), name: row.nearest_settlement.name }))}` : ''}</small>
           </button></li>`).join('')
-          + (rows.length > SEARCH_LIMIT ? `<li class="deposits-more">and ${rows.length - SEARCH_LIMIT} more on the map</li>` : '')
-        : '<li class="deposits-more">No deposit matches.</li>';
+          + (rows.length > SEARCH_LIMIT ? `<li class="deposits-more">${escapeHtml(t('and {count} more on the map', { count: rows.length - SEARCH_LIMIT }))}</li>` : '')
+        : '<li class="deposits-more" data-i18n="No deposit matches.">No deposit matches.</li>';
     }
 
     /* The pins on a map of its own: drawn through its plane, a click on
@@ -256,14 +259,15 @@
       const rows = shown();
       const worked = rows.filter(row => row.worked).length;
       setStatusText(data.total
-        ? `Showing ${rows.length} of ${data.total} deposits · ${worked} worked`
-        : 'This world’s rock holds no deposit rich enough to pin.');
+        ? t('Showing {shown} of {total} deposits · {worked} worked', { shown: rows.length, total: data.total, worked })
+        : t('This world’s rock holds no deposit rich enough to pin.'));
       const authoring = node('deposits-authoring-status');
       if (authoring) {
         const failed = (data.authored_requests || []).filter(row => row.status === 'unplaced');
         authoring.classList.toggle('hidden', !failed.length);
         authoring.textContent = failed.length
-          ? `${failed.length} requested deposits could not be placed on land: ${[...new Set(failed.map(row => row.mineral))].join(', ')}. Move the described region or raise its ground, then rebuild.` : '';
+          ? t('{count} requested deposits could not be placed on land: {minerals}. Move the described region or raise its ground, then rebuild.', {
+            count: failed.length, minerals: [...new Set(failed.map(row => row.mineral))].join(', ') }) : '';
       }
       renderList(rows);
       renderPins(enabled ? rows : []);
@@ -354,36 +358,36 @@
       const spec = mineral(row.mineral) || {};
       const town = row.nearest_settlement;
       const reach = town
-        ? `${escapeHtml(displayDistance(town.distance_km))} from ${escapeHtml(town.name)}${town.tier ? ` (${escapeHtml(town.tier.toLowerCase())})` : ''}`
-        : 'No settlement on this world yet';
+        ? `${escapeHtml(t('{distance} from {name}', { distance: displayDistance(town.distance_km), name: town.name }))}${town.tier ? ` (${escapeHtml(town.tier.toLowerCase())})` : ''}`
+        : escapeHtml(t('No settlement on this world yet'));
       const meaning = row.name_meaning
-        ? `<p class="deposit-card-meaning">“${escapeHtml(row.name_meaning)}”${row.name_say ? `, said ${escapeHtml(row.name_say)}` : ''}</p>` : '';
+        ? `<p class="deposit-card-meaning">“${escapeHtml(row.name_meaning)}”${row.name_say ? `, ${escapeHtml(t('said {sound}', { sound: row.name_say }))}` : ''}</p>` : '';
       card.innerHTML = `
         <div class="deposit-card-head">
           <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(spec.colour || '#999')}"></span>
           <div><span class="eyebrow">${escapeHtml(row.mineral_name)} · ${escapeHtml(GROUP_NOUN[row.group] || 'deposit')}</span>
             <strong id="deposit-card-name">${escapeHtml(row.label)}</strong></div>
-          <button type="button" class="icon-btn" data-deposit-action="close" data-panel-close aria-label="Close deposit card">×</button>
+          <button type="button" class="icon-btn" data-deposit-action="close" data-panel-close aria-label="Close deposit card" data-i18n-attrs="aria-label">×</button>
         </div>
         ${meaning}
         <div class="deposit-card-chips">
-          ${row.origin === 'authored' ? '<span class="deposit-chip">Author placed</span>' : ''}
+          ${row.origin === 'authored' ? '<span class="deposit-chip" data-i18n="Author placed">Author placed</span>' : ''}
           <span class="deposit-chip grade-${escapeHtml(row.grade)}">${escapeHtml(row.grade)}</span>
           <span class="deposit-chip">${escapeHtml(row.size)}</span>
-          <span class="deposit-chip status-${escapeHtml(row.status)}">${row.worked ? 'worked' : 'undiscovered'}</span>
+          <span class="deposit-chip status-${escapeHtml(row.status)}">${escapeHtml(row.worked ? t('worked') : t('undiscovered'))}</span>
         </div>
         <p class="deposit-card-reason">${escapeHtml(row.reason.charAt(0).toUpperCase() + row.reason.slice(1))}.</p>
         <dl class="deposit-card-facts">
-          <dt>Nearest town</dt><dd>${reach}</dd>
-          <dt>Where</dt><dd>${escapeHtml(coordinates(row))}${row.offshore ? ` · offshore, ${escapeHtml(String(row.depth_m))} m of water` : ''}</dd>
-          <dt>Status</dt><dd>${row.worked
-            ? 'Worked: within reach of a town or road.'
-            : 'Undiscovered: too remote, unsettled or ice-bound to be worked yet.'}</dd>
+          <dt data-i18n="Nearest town">Nearest town</dt><dd>${reach}</dd>
+          <dt data-i18n="Where">Where</dt><dd>${escapeHtml(coordinates(row))}${row.offshore ? ` · ${escapeHtml(t('offshore, {depth} m of water', { depth: String(row.depth_m) }))}` : ''}</dd>
+          <dt data-i18n="Status">Status</dt><dd>${escapeHtml(row.worked
+            ? t('Worked: within reach of a town or road.')
+            : t('Undiscovered: too remote, unsettled or ice-bound to be worked yet.'))}</dd>
         </dl>
         <div class="deposit-card-actions">
-          <button type="button" class="btn btn-primary btn-sm" data-deposit-action="centre">Centre</button>
-          ${ownMap() ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-deposit-action="measure">Measure from here</button>'}
-          <button type="button" class="btn btn-ghost btn-sm" data-deposit-action="inspect">Inspect the ground</button>
+          <button type="button" class="btn btn-primary btn-sm" data-deposit-action="centre" data-i18n="Centre">Centre</button>
+          ${ownMap() ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-deposit-action="measure" data-i18n="Measure from here">Measure from here</button>'}
+          <button type="button" class="btn btn-ghost btn-sm" data-deposit-action="inspect" data-i18n="Inspect the ground">Inspect the ground</button>
         </div>`;
       card.classList.remove('hidden');
       node('deposit-map-overlay')?.querySelectorAll('.deposit-pin').forEach(pin =>

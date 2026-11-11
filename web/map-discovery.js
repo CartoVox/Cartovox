@@ -10,6 +10,10 @@
   const words = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const ids = value => [...new Set(Array.isArray(value) ? value.filter(id => typeof id === 'string' && id) : [])];
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   function create({state, storage, document: doc = {}, window: win = {}, onChange = () => {}}) {
     const node = id => doc.getElementById?.(id);
     let saved = new Map(), raw = null, world = null, query = '', list = 'all';
@@ -116,11 +120,11 @@
       if (status) {
         status.hidden = !filtering() && !temporary;
         const none = list === 'favourites' && !query.trim()
-          ? 'No favourite layers match. Open a layer and use the star below its title.'
-          : list === 'recent' && !query.trim() ? 'No recently opened layers match.'
-            : 'No matching layers. Try another search or reset the filters.';
-        status.textContent = `${filtering() ? count ? `${count} matching map${count === 1 ? '' : 's'}.` : none : ''}${temporary
-          ? ' Favourites and recent layers are kept for this session only; local storage is unavailable.' : ''}`.trim();
+          ? t('No favourite layers match. Open a layer and use the star below its title.')
+          : list === 'recent' && !query.trim() ? t('No recently opened layers match.')
+            : t('No matching layers. Try another search or reset the filters.');
+        status.textContent = `${filtering() ? count ? (count === 1 ? t('1 matching map.') : t('{count} matching maps.', { count })) : none : ''}${temporary
+          ? ` ${t('Favourites and recent layers are kept for this session only; local storage is unavailable.')}` : ''}`.trim();
       }
     }
     function listen(target, event, callback) {

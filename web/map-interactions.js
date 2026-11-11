@@ -8,6 +8,10 @@
   function mapInteractionsModule() {
     'use strict';
 
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
     const KeyView = typeof module !== 'undefined' && module.exports
       ? require('./map-key-view.js') : globalThis.AtlasMapKeyView;
 
@@ -283,13 +287,13 @@
              data-map-point-detail="${escape(point.detail || '')}"
              data-inspector-section="${escape(point.inspector_section || '')}"
              aria-pressed="false"
-             aria-label="${escape(point.label)}. ${escape(point.detail || '')}. Open details">
+             aria-label="${escape(t('{label}. {detail}. Open details', { label: point.label, detail: point.detail || '' }))}">
             <g class="plate-mark">
               <circle class="map-point-hit" r="20"></circle>
               <circle class="map-point-affordance" r="12"></circle>
               <text class="map-point-label" aria-hidden="true">${escape(
                 point.number == null ? '' : point.number)}</text></g>
-            <title>${escape(point.label)} — ${escape(point.detail || 'Open details')}</title>
+            <title>${escape(point.label)} — ${escape(point.detail || t('Open details'))}</title>
           </g>`).join('') : '';
         if (visible) syncMapPointOverlay();
       }
@@ -313,7 +317,7 @@
         const latitude = Number(marker.latitude);
         const longitude = Number(marker.longitude);
         if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
-        if (label) label.textContent = marker.label || 'Located point';
+        if (label) label.textContent = marker.label || t('Located point');
         if (status) status.hidden = false;
         overlay.insertAdjacentHTML?.('beforeend', `
           <g class="map-point-marker map-focus-marker is-active" tabindex="0" role="button"
@@ -323,7 +327,7 @@
              data-map-point-detail="${escape(marker.detail || '')}"
              data-inspector-section=""
              aria-pressed="true"
-             aria-label="${escape(marker.label || 'Located point')}. ${escape(marker.detail || '')}. Open details">
+             aria-label="${escape(t('{label}. {detail}. Open details', { label: marker.label || t('Located point'), detail: marker.detail || '' }))}">
             <g class="plate-mark">
               <circle class="map-point-hit" r="20"></circle>
               <circle class="map-point-affordance" r="12"></circle>
@@ -683,19 +687,19 @@
         if (showAtlasRectangleHint()) return;
         const centre = Math.round(wrap?.centre?.() || 0);
         const at = centre
-          ? `${Math.abs(centre)}°${centre > 0 ? 'E' : 'W'} at the centre`
+          ? t(centre > 0 ? '{degrees}°E at the centre' : '{degrees}°W at the centre', { degrees: Math.abs(centre) })
           : '';
         if (state.mapTurnArmed) {
           readout.textContent = at
-            ? `${at} · drag sideways to turn the world`
-            : 'Drag sideways to turn the world';
+            ? t('{at} · drag sideways to turn the world', { at })
+            : t('Drag sideways to turn the world');
         } else if (at) {
-          readout.textContent = `${at} · 1:1 puts it back`;
+          readout.textContent = t('{at} · 1:1 puts it back', { at });
         } else {
           // Back at its own meridian with the tool off: the map's resting
           // line, not the last thing the turn had to say about itself.
           readout.textContent = context.defaultMapMouseHint?.()
-            || 'Hover for coordinates';
+            || t('Hover for coordinates');
         }
       }
 
@@ -791,8 +795,8 @@
           if (!elements.mapMouseCoords) return;
           if (!point) {
             elements.mapMouseCoords.textContent = context.currentMapCanMeasure?.()
-              ? 'Click the map to add a measurement point'
-              : 'Choose a whole-world map to continue measuring';
+              ? t('Click the map to add a measurement point')
+              : t('Choose a whole-world map to continue measuring');
             return;
           }
           elements.mapMouseCoords.textContent =
@@ -803,18 +807,18 @@
         if (showAtlasRectangleHint()) return;
         if (state.climateExplainArmed) {
           elements.mapMouseCoords.textContent =
-            'Choose a map cell to explain its climate';
+            t('Choose a map cell to explain its climate');
           return;
         }
         if (state.regionLensArmed) {
           elements.mapMouseCoords.textContent =
-            'Choose the centre of the close-up';
+            t('Choose the centre of the close-up');
           return;
         }
         if (!currentMapIsInspectable()) {
           elements.mapMouseCoords.textContent = state.activeWorldId
-            ? 'No cell readings on this sheet'
-            : 'Preview only · generate this world for cell inspection';
+            ? t('No cell readings on this sheet')
+            : t('Preview only · generate this world for cell inspection');
           return;
         }
         const point = mapPoint(event);
@@ -829,8 +833,8 @@
         context.setMapMeasureHover?.(null);
         if (elements.mapMouseCoords) {
           elements.mapMouseCoords.textContent = context.currentMapCanMeasure?.()
-            ? 'Click the map to add a measurement point'
-            : 'Choose a whole-world map to continue measuring';
+            ? t('Click the map to add a measurement point')
+            : t('Choose a whole-world map to continue measuring');
         }
       }
 

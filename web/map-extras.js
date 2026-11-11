@@ -1018,7 +1018,7 @@
         const leftLabel = split.labels.querySelector('.map-split-label-left');
         if (leftLabel) {
           leftLabel.textContent = el('map-view-name')?.textContent?.trim()
-            || el('active-map-view-title')?.textContent?.trim() || 'Current view';
+            || el('active-map-view-title')?.textContent?.trim() || t('Current view');
         }
         return;
       }
@@ -1198,7 +1198,7 @@
     function setPlaying(on) {
       time.playing = on;
       time.nodes.play.classList.toggle('is-playing', on);
-      time.nodes.play.setAttribute('aria-label', on ? 'Pause' : 'Play');
+      time.nodes.play.setAttribute('aria-label', on ? t('Pause') : t('Play'));
       win.clearInterval(time.timer);
       if (on) {
         time.timer = win.setInterval(() => {
@@ -1222,10 +1222,10 @@
       n.lanePick.hidden = time.lanes.length < 2;
       n.ticks.replaceChildren();
       if (!lane) {
-        n.title.textContent = 'Nothing to scrub yet';
+        n.title.textContent = t('Nothing to scrub yet');
         n.caption.textContent = time.hasHistory
-          ? 'Add eras in Write · Chronicle to see events over the map.'
-          : 'Add eras in Write · Chronicle. This world was not built through Deep Time, so it has no plate history to scrub; a world promoted from an era shows its own plates here.';
+          ? t('Add eras in Write · Chronicle to see events over the map.')
+          : t('Add eras in Write · Chronicle. This world was not built through Deep Time, so it has no plate history to scrub; a world promoted from an era shows its own plates here.');
         n.range.max = '0';
         n.range.disabled = true;
         n.legend.replaceChildren();
@@ -1346,7 +1346,7 @@
       }
       time.strip.hidden = false;
       viewport()?.classList.add('has-timeline');
-      time.nodes.title.textContent = 'Reading the world’s history…';
+      time.nodes.title.textContent = t('Reading the world’s history…');
       time.nodes.caption.textContent = '';
       const requestedWorld = worldId();
       await loadTimeline();

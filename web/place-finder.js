@@ -7,6 +7,9 @@
   if (root) root.AtlasPlaceFinder = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   function create({document: doc, state, fetch: request, escapeHtml: esc, model, focusMap, openDossier}) {
     const node = id => doc.getElementById(`finder-${id}`);
     const dialog = () => doc.getElementById('place-finder');
@@ -14,8 +17,8 @@
     let initialized = false, world = null, catalog = null, saved = null, loading = false, saving = false;
     let generation = 0, saveGeneration = 0, criteria = {}, selection = new Map(), selectedList = '', mode = 'results', page = 0;
     const current = token => token === generation && world === state.activeWorldId && dialog().open;
-    const status = message => { node('status').textContent = message; };
-    const savedStatus = message => { node('save-status').textContent = message; };
+    const status = message => { node('status').textContent = t(message); };
+    const savedStatus = message => { node('save-status').textContent = t(message); };
     const entry = id => catalog?.entries.find(row => row.id === id);
     const list = () => saved?.shortlists.find(row => row.id === selectedList);
     const controls = () => [...node('filters').querySelectorAll('[data-criterion]')];
@@ -30,7 +33,7 @@
       }
       for (const [key, label] of model.METRICS) {
         if (result[`${key}_min`] != null && result[`${key}_max`] != null && result[`${key}_min`] > result[`${key}_max`]) {
-          throw new Error(`${label}: the minimum must not exceed the maximum.`);
+          throw new Error(t('{label}: the minimum must not exceed the maximum.', { label }));
         }
       }
       return result;
@@ -45,19 +48,19 @@
       }
       for (const [key, values] of [['kind', kinds], ['realm', realms], ['biome', new Map([...biomes].map(value => [value, value]))]]) {
         // Obsolete criteria remain visible when a saved list is reopened.
-        if (criteria[key] && !values.has(criteria[key])) values.set(criteria[key], `${criteria[key]} (no longer available)`);
-        node(key).innerHTML = option('', 'Any') + [...values].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => option(id, name)).join('');
+        if (criteria[key] && !values.has(criteria[key])) values.set(criteria[key], t('{name} (no longer available)', { name: criteria[key] }));
+        node(key).innerHTML = option('', t('Any')) + [...values].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => option(id, name)).join('');
       }
       for (const control of controls()) {
         const key = control.dataset.criterion.replace(/_(min|max)$/, '');
         control.disabled = key in catalog.coverage && !catalog.coverage[key] && criteria[control.dataset.criterion] == null;
-        control.title = control.disabled ? 'No saved evidence for this criterion in this world.' : '';
+        control.title = control.disabled ? t('No saved evidence for this criterion in this world.') : '';
       }
-      for (const [key] of model.METRICS) node(`${key}-coverage`).textContent = `${catalog.coverage[key]} places with saved evidence`;
+      for (const [key] of model.METRICS) node(`${key}-coverage`).textContent = t('{count} places with saved evidence', { count: catalog.coverage[key] });
       fillCriteria();
     }
     function updateSavedControls() {
-      node('saved').innerHTML = option('', 'Unsaved selection') + (saved?.shortlists || []).map(row => option(row.id, `${row.name} · ${row.places.length}`)).join('');
+      node('saved').innerHTML = option('', t('Unsaved selection')) + (saved?.shortlists || []).map(row => option(row.id, `${row.name} · ${row.places.length}`)).join('');
       node('saved').value = selectedList;
       node('saved').disabled = saving || !saved;
       node('name').disabled = saving;
@@ -67,8 +70,8 @@
       node('clear-selection').disabled = saving || !selection.size;
       node('restore-criteria').disabled = !list();
       node('reload-lists').disabled = saving;
-      node('shortlist-tab').textContent = `Shortlist · ${selection.size}`;
-      node('selection-count').textContent = `${selection.size} selected · up to 200 places per list`;
+      node('shortlist-tab').textContent = t('Shortlist · {count}', { count: selection.size });
+      node('selection-count').textContent = t('{count} selected · up to 200 places per list', { count: selection.size });
     }
     /* Where a place is: on a disc world, so far from the hub on a bearing,
        as the disc's map reads it (world/place_finder.py); else its degrees. */
@@ -85,25 +88,28 @@
       return `<article class="finder-place" data-place-id="${esc(id)}">
         <div class="finder-place-heading"><span class="finder-number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>
           <svg class="icon" aria-hidden="true"><use href="#i-${icon}"/></svg>
-          <div><h3>${esc(found?.name || row.name)}</h3><p>${esc(found?.kind_label || 'Missing place')} · ${found ? where(found) : 'Kept for review'}</p></div>
-          <label class="finder-keep"><input type="checkbox" data-select-place="${esc(id)}" ${checked ? 'checked' : ''} aria-label="Keep ${esc(found?.name || row.name)}" ${saving ? 'disabled' : ''}/><span>Keep</span></label></div>
+          <div><h3>${esc(found?.name || row.name)}</h3><p>${esc(found?.kind_label || t('Missing place'))} · ${found ? where(found) : esc(t('Kept for review'))}</p></div>
+          <label class="finder-keep"><input type="checkbox" data-select-place="${esc(id)}" ${checked ? 'checked' : ''} aria-label="${esc(t('Keep {name}', { name: found?.name || row.name }))}" ${saving ? 'disabled' : ''}/><span data-i18n="Keep">Keep</span></label></div>
         ${found ? `<dl>${model.evidence(found).map(([label, value, source]) => `<div><dt>${esc(label)}</dt><dd title="${esc(source)}">${esc(value)}</dd></div>`).join('')}</dl>
-          <div class="finder-place-actions"><span>Cell readings at the map pin</span><button type="button" class="btn btn-ghost btn-sm" data-place-action="map">Show on map ↗</button><button type="button" class="btn btn-ghost btn-sm" data-place-action="dossier" data-i18n="Dossier">Dossier</button></div>`
-          : '<p>This saved place has no current map pin. Its reference is kept; uncheck Keep to remove it.</p>'}
+          <div class="finder-place-actions"><span data-i18n="Cell readings at the map pin">Cell readings at the map pin</span><button type="button" class="btn btn-ghost btn-sm" data-place-action="map" data-i18n="Show on map ↗">Show on map ↗</button><button type="button" class="btn btn-ghost btn-sm" data-place-action="dossier" data-i18n="Dossier">Dossier</button></div>`
+          : '<p data-i18n="This saved place has no current map pin. Its reference is kept; uncheck Keep to remove it.">This saved place has no current map pin. Its reference is kept; uncheck Keep to remove it.</p>'}
       </article>`;
     }
     function render({resetScroll = false} = {}) {
       updateSavedControls();
-      node('filter-toggle').textContent = `Criteria${Object.keys(criteria).length ? ` · ${Object.keys(criteria).length}` : ''}`;
+      node('filter-toggle').textContent = Object.keys(criteria).length
+        ? t('Criteria · {count}', { count: Object.keys(criteria).length }) : t('Criteria');
       node('results-tab').setAttribute('aria-pressed', String(mode === 'results'));
       node('shortlist-tab').setAttribute('aria-pressed', String(mode === 'shortlist'));
       node('shortlist-tools').hidden = mode !== 'shortlist';
       const matches = model.match(catalog?.entries || [], criteria);
       const rows = mode === 'shortlist' ? [...selection].map(([id, name]) => ({id, name})) : matches.rows;
       page = Math.max(0, Math.min(page, Math.ceil(rows.length / 30) - 1));
-      node('count').textContent = mode === 'shortlist' ? `${rows.length} kept places` : `${rows.length} matches${matches.unknown ? ` · ${matches.unknown} more lack evidence for these criteria` : ''}`;
+      node('count').textContent = mode === 'shortlist' ? t('{count} kept places', { count: rows.length })
+        : matches.unknown ? t('{count} matches · {unknown} more lack evidence for these criteria', { count: rows.length, unknown: matches.unknown })
+          : t('{count} matches', { count: rows.length });
       node('results').innerHTML = rows.slice(page * 30, (page + 1) * 30).map((row, index) => card(row, page * 30 + index)).join('')
-        || `<p class="finder-empty">${loading ? 'Reading the world’s field notes…' : mode === 'shortlist' ? 'A coastline for your opening scene? A town on the edge of winter? Keep places from the results to collect them here.' : 'No places match all these criteria. Widen a range or clear the filters. Unknown readings never count as a match.'}</p>`;
+        || `<p class="finder-empty">${esc(loading ? t('Reading the world’s field notes…') : mode === 'shortlist' ? t('A coastline for your opening scene? A town on the edge of winter? Keep places from the results to collect them here.') : t('No places match all these criteria. Widen a range or clear the filters. Unknown readings never count as a match.'))}</p>`;
       node('previous').disabled = page === 0; node('next').disabled = (page + 1) * 30 >= rows.length;
       node('pagination').hidden = rows.length <= 30;
       node('page').textContent = `${page + 1} / ${Math.max(1, Math.ceil(rows.length / 30))}`;
@@ -111,7 +117,7 @@
     }
     async function response(url, init) {
       const result = await request(url, init); const value = await result.json();
-      if (!result.ok) throw new Error(value.error || 'Could not read this world. Try Reload places.');
+      if (!result.ok) throw new Error(value.error || t('Could not read this world. Try Reload places.'));
       return value;
     }
     async function reloadLists() {
@@ -136,7 +142,7 @@
         if (!current(token)) return;
         catalog = value; options();
         node('world').textContent = value.world_name;
-        status(value.warnings.join(' ') || `${value.entries.length} named places with map pins. Combine any of the available criteria.`);
+        status(value.warnings.join(' ') || t('{count} named places with map pins. Combine any of the available criteria.', { count: value.entries.length }));
       } catch (error) { if (current(token)) { catalog = null; status(error.message); } }
       finally { if (current(token)) { loading = false; node('reload').disabled = false; render(); } }
     }
@@ -187,7 +193,7 @@
     function init() {
       if (initialized) return; initialized = true;
       node('ranges').innerHTML = model.METRICS.map(([key, label, unit, min, max]) => `<fieldset><legend>${esc(label)} <span>${esc(unit)}</span></legend>
-        <div class="finder-range">${['min', 'max'].map(bound => `<label><span>${bound === 'min' ? 'Min' : 'Max'}</span><input type="number" step="any" min="${min}" max="${max}" data-criterion="${key}_${bound}" aria-label="${esc(label)} ${bound === 'min' ? 'minimum' : 'maximum'}"/></label>`).join('')}</div>
+        <div class="finder-range">${['min', 'max'].map(bound => `<label><span>${esc(bound === 'min' ? t('Min') : t('Max'))}</span><input type="number" step="any" min="${min}" max="${max}" data-criterion="${key}_${bound}" aria-label="${esc(bound === 'min' ? t('{label} minimum', { label }) : t('{label} maximum', { label }))}"/></label>`).join('')}</div>
         <small id="finder-${key}-coverage"></small></fieldset>`).join('');
       listen(doc.getElementById('btn-place-finder'), 'click', open);
       listen(node('close'), 'click', close);

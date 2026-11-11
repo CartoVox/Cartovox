@@ -33,6 +33,10 @@
     return { level, tiles, offset, width: columns * 512, height: rows * 512, zoom };
   }
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   function create(context) {
     const { document: doc, state, elements, mapGeometry: geometry, projection } = context;
     const cache = new Map();
@@ -264,7 +268,7 @@
       abort?.abort(); abort = new context.AbortController();
       const signal = abort.signal;
       state.mapDetailPending = true;
-      context.setStatus('Sharpening the visible map…');
+      context.setStatus(t('Sharpening the visible map…'));
       const ready = doc.createElement('div'); ready.className = 'map-sharp-group';
       let next = 0;
       const nodes = new Array(batch.tiles.length);
@@ -294,7 +298,7 @@
           zoom: state.mapZoom || 1, shownZoom: state.mapZoom || 1,
           classEdges: urls.map(url => cache.get(url)?.geography?.class_edges).find(Boolean) || null };
         state.mapDetailPending = false;
-        context.setStatus('Visible map sharp'); context.hideStatusSoon();
+        context.setStatus(t('Visible map sharp')); context.hideStatusSoon();
         context.updateResolutionBadge(view);
         context.updateDrawingActions(view, { url: context.mapViewUrl(view), original: true,
           scale: context.originalScale(view) });
@@ -305,7 +309,7 @@
         // A coherent original map is always underneath; never leave partial tiles.
         clear();
         failedRevision = `${view.id}:${cap.revision}`;
-        context.setStatus('Could not sharpen this region; showing the saved map', 'error');
+        context.setStatus(t('Could not sharpen this region; showing the saved map'), 'error');
         context.updateResolutionBadge(view);
       }
       return true;

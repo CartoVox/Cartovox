@@ -45,6 +45,10 @@
     return Boolean(panel) && !panel.hidden && !panel.classList.contains('hidden');
   }
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const uiText = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   function createApi(doc, win) {
     let row = null;
     let observer = null;
@@ -104,7 +108,7 @@
       row = doc.createElement('div');
       row.className = 'map-tool-tabs';
       row.setAttribute('role', 'tablist');
-      row.setAttribute('aria-label', 'Tools opened on this map');
+      row.setAttribute('aria-label', uiText('Tools opened on this map'));
       row.addEventListener('click', onClick);
       row.addEventListener('keydown', onKey);
       return row;
@@ -156,8 +160,8 @@
             forget.className = 'map-tool-tab-forget';
             forget.tabIndex = 0;
             forget.textContent = '×';
-            forget.setAttribute('aria-label', `Close ${tool.label} tab`);
-            forget.setAttribute('data-tip', `Close ${tool.label} tab. Reopen it from Tools.`);
+            forget.setAttribute('aria-label', uiText('Close {name} tab', { name: uiText(tool.label) }));
+            forget.setAttribute('data-tip', uiText('Close {name} tab. Reopen it from Tools.', { name: uiText(tool.label) }));
             tab.appendChild(forget);
           }
           node.appendChild(tab);

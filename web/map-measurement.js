@@ -17,6 +17,10 @@
   function mapMeasurementModule() {
     'use strict';
 
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     const Stores = typeof module !== 'undefined' && module.exports
@@ -380,7 +384,7 @@
           eyebrow: 'Measure',
           title: count === 1
             ? 'Clear the measurement on this map?'
-            : `Clear all ${count} measurements on this map?`,
+            : t('Clear all {count} measurements on this map?', { count }),
           description: 'They are removed from the measurements saved with this world.',
           confirmLabel: 'Clear all',
         }, clearAll);
@@ -753,13 +757,13 @@
           || doc.getElementById?.('btn-measure-finish');
         if (finish) {
           finish.disabled = points.length < 2 || Boolean(projectStore && !projectStore.status()?.ready);
-          finish.textContent = 'Finish path';
+          finish.textContent = t('Finish path');
         }
         const close = elements.btnMeasureClose
           || doc.getElementById?.('btn-measure-close');
         if (close) {
           close.disabled = points.length < 3 || Boolean(projectStore && !projectStore.status()?.ready);
-          close.textContent = 'Close shape';
+          close.textContent = t('Close shape');
         }
         renderList(radius);
         const instruments = doc.getElementById?.('map-measure-instruments');
@@ -795,8 +799,9 @@
         const count = elements.mapMeasureSavedCount
           || doc.getElementById?.('map-measure-saved-count');
         if (count) {
-          count.textContent = `${saved.length} ${
-            saved.length === 1 ? 'measurement' : 'measurements'} on this map`;
+          count.textContent = saved.length === 1
+            ? t('1 measurement on this map')
+            : t('{count} measurements on this map', { count: saved.length });
         }
         if (!list) return;
         const markup = saved.map(item => {
@@ -808,19 +813,17 @@
             item.hidden ? ' is-hidden' : ''}" data-measure-id="${escapeText(item.id)}" `
             + `style="--measure-colour:${PALETTE[item.colour]}">`
             + `<button class="map-measure-pick" type="button" data-measure-action="select" `
-            + `aria-pressed="${selected}" title="Select ${name} and read its legs">`
+            + `aria-pressed="${selected}" title="${escapeText(t('Select {name} and read its legs', { name: measurementName(item) }))}">`
             + '<span class="map-measure-swatch" aria-hidden="true"></span>'
             + `<span class="map-measure-name">${name}</span>`
             + `<span class="map-measure-sum">${total}</span>`
-            + `<span class="map-measure-legs">${legs} ${legs === 1 ? 'leg' : 'legs'}</span>`
+            + `<span class="map-measure-legs">${escapeText(legs === 1 ? t('1 leg') : t('{count} legs', { count: legs }))}</span>`
             + '</button>'
             + `<button class="map-measure-row-btn" type="button" data-measure-action="toggle" `
-            + `aria-pressed="${!item.hidden}" aria-label="${item.hidden ? 'Show' : 'Hide'} ${name}">`
-            + `${item.hidden ? 'Show' : 'Hide'}</button>`
-            + `<button class="map-measure-row-btn" type="button" data-measure-action="rename" `
-            + `aria-label="Rename ${name}" data-i18n="Rename">Rename</button>`
-            + `<button class="map-measure-row-btn is-delete" type="button" data-measure-action="delete" `
-            + `aria-label="Delete ${name}" data-i18n="Delete">Delete</button></li>`;
+            + `aria-pressed="${!item.hidden}" aria-label="${escapeText(item.hidden ? t('Show {name}', { name: measurementName(item) }) : t('Hide {name}', { name: measurementName(item) }))}">`
+            + `${escapeText(item.hidden ? t('Show') : t('Hide'))}</button>`
+            + `<button class="map-measure-row-btn" type="button" data-measure-action="rename" aria-label="${escapeText(t('Rename {name}', { name: measurementName(item) }))}" data-i18n="Rename">Rename</button>`
+            + `<button class="map-measure-row-btn is-delete" type="button" data-measure-action="delete" aria-label="${escapeText(t('Delete {name}', { name: measurementName(item) }))}" data-i18n="Delete">Delete</button></li>`;
         }).join('');
         // Rebuilt only when it reads differently, so a focused row button
         // survives the pointer moving over the map.
@@ -848,7 +851,7 @@
           elements.btnMapMeasure.setAttribute?.(
             'aria-pressed', String(enabled));
           elements.btnMapMeasure.textContent = enabled
-            ? 'Measuring…' : 'Measure';
+            ? t('Measuring…') : t('Measure');
         }
         elements.mapMeasurePanel?.classList?.toggle('hidden', !enabled);
         elements.measureMapOverlay?.classList?.toggle(
@@ -862,7 +865,7 @@
               'Measurement pauses on composite and illustrated sheets · Esc exits');
             if (elements.mapMouseCoords) {
               elements.mapMouseCoords.textContent =
-                'Choose a whole-world map to continue measuring';
+                t('Choose a whole-world map to continue measuring');
             }
           }
         }
@@ -903,7 +906,7 @@
         if (next && !currentMapCanMeasure()) context.selectMapView?.('relief');
         if (elements.mapMouseCoords) {
           elements.mapMouseCoords.textContent = next
-            ? 'Click the map to set the measurement start'
+            ? t('Click the map to set the measurement start')
             : defaultMapMouseHint();
         }
         refreshVisibility();
@@ -1008,7 +1011,7 @@
           if (kind === 'sight-here') {
             state.mapMeasureSightArmed = !state.mapMeasureSightArmed;
             measureTools()?.prompt(state.mapMeasureSightArmed
-              ? 'Click the map where the tower stands.' : '');
+              ? t('Click the map where the tower stands.') : '');
             render();
           } else if (kind === 'hide') measureTools()?.hideReadings();
           else if (item) {
@@ -1082,7 +1085,7 @@
         render();
         if (elements.mapMouseCoords) {
           elements.mapMouseCoords.textContent =
-            'Click the map to set the measurement start';
+            t('Click the map to set the measurement start');
         }
       }
 

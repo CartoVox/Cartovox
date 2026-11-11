@@ -53,6 +53,10 @@
     return area.some((point, index) => Math.abs(area[(index + 1) % area.length][0] - point[0]) >= 180);
   }
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   function create(context) {
     const { document: doc, state } = context;
     let data = null;
@@ -100,7 +104,7 @@
     function status(text) {
       note = text;
       const target = node('hotspot-editor-status');
-      if (target) target.textContent = text;
+      if (target) target.textContent = text ? t(text) : text;
     }
 
     function setArmed(on, options = {}) {
@@ -109,7 +113,7 @@
       const button = node('btn-add-hotspot');
       const world = armed && !armedMap;
       button?.setAttribute('aria-pressed', String(world));
-      if (button) button.textContent = world ? 'Choose its place' : 'Hotspot';
+      if (button) button.textContent = world ? t('Choose its place') : t('Hotspot');
       if (!armedMap) context.hint?.(world ? 'Click the map where the hotspot goes · Escape cancels' : null);
       context.placingChanged?.();
     }
@@ -176,8 +180,8 @@
       const body = draft?.host || node('lore-feature-body');
       if (!body || !draft) return;
       if (!draft.host) {
-        node('lore-feature-kind').textContent = 'Hotspot';
-        node('lore-feature-name').textContent = draft.id ? 'Edit hotspot' : 'New hotspot';
+        node('lore-feature-kind').textContent = t('Hotspot');
+        node('lore-feature-name').textContent = draft.id ? t('Edit hotspot') : t('New hotspot');
       }
       body.replaceChildren();
       // While an outline is drawn the form folds to its drawing tools, so on
@@ -231,7 +235,7 @@
       const targetRow = field('label', { text: 'Destination ' }, form);
       const target = field('select', { id: 'hotspot-target' }, targetRow);
       const options = choicesFor(draft.kind);
-      if (!options.length) target.append(new Option('Nothing of this kind yet', ''));
+      if (!options.length) target.append(new Option(t('Nothing of this kind yet'), ''));
       options.forEach((choice, index) => target.append(new Option(describeTarget(choice), String(index))));
       const current = options.findIndex(choice => sameTarget(choice, draft.target));
       target.value = current >= 0 ? String(current) : (options.length ? '0' : '');
@@ -253,7 +257,7 @@
 
     function addPoint(lat, lon) {
       if (draft.area.length >= MAX_AREA_POINTS) {
-        status(`An area has at most ${MAX_AREA_POINTS} points.`);
+        status(t('An area has at most {count} points.', { count: MAX_AREA_POINTS }));
         return;
       }
       capture();
@@ -262,7 +266,7 @@
       render();
       status(crossesDateLine(draft.area)
         ? 'An area cannot cross the date line (180°). Undo that point and keep to one side.'
-        : `${draft.area.length} point${draft.area.length === 1 ? '' : 's'} · keep clicking, then save.`);
+        : draft.area.length === 1 ? t('1 point · keep clicking, then save.') : t('{count} points · keep clicking, then save.', { count: draft.area.length }));
     }
 
     /* A click on a map while this module is placing: a new hotspot there,

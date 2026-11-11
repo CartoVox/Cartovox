@@ -20,6 +20,10 @@
   function realmsControlModule() {
     'use strict';
 
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
     /* The words Create, Advanced settings and the command palette use
        (world/config.SETTING_CHOICES). "No realm borders" is the
        build_realms switch, folded in: it is a third answer to "which
@@ -164,7 +168,7 @@
     }
 
     function options(rows, selected) {
-      return rows.map(row => `<option value="${escape(row.value)}"${row.value === selected ? ' selected' : ''}>${escape(row.label)}</option>`).join('');
+      return rows.map(row => `<option value="${escape(row.value)}"${row.value === selected ? ' selected' : ''}>${escape(t(row.label))}</option>`).join('');
     }
 
     function create(context = {}) {
@@ -268,13 +272,13 @@
               title="Towns, roads and ports stay; only your own realms are founded" data-i18n="Clear generated realms" data-i18n-attrs="title">Clear generated realms</button>
           </div>
           <div class="realms-form"${state.open ? '' : ' hidden'}>
-            <label>Realms
+            <label>${escape(t('Realms'))}
               <select data-realms-field="realms"${choice.towns === 'none' ? ' disabled' : ''}>${options(REALMS, choice.realms)}</select></label>
-            <label>Towns and settlements
+            <label>${escape(t('Towns and settlements'))}
               <select data-realms-field="towns">${options(TOWNS, choice.towns)}</select></label>
-            <label title="Your own roads are built with either of the first two" data-i18n-attrs="title">Roads
+            <label title="Your own roads are built with either of the first two" data-i18n-attrs="title">${escape(t('Roads'))}
               <select data-realms-field="roads">${options(ROADS, choice.roads)}</select></label>
-            <label title="Your own sea lanes are laid with either of the first two" data-i18n-attrs="title">Sea lanes
+            <label title="Your own sea lanes are laid with either of the first two" data-i18n-attrs="title">${escape(t('Sea lanes'))}
               <select data-realms-field="lanes">${options(LANES, choice.lanes)}</select></label>
             <p class="side-note realms-cost" data-realms-cost data-keep-note>${escape(costText(state.price))}</p>
             <button type="button" class="btn btn-primary btn-sm" data-realms-action="apply"${changed(setting) && !busy ? '' : ' disabled'} data-disabled-hint="Change a peoples setting above first." data-i18n="Rebuild the peoples">Rebuild the peoples</button>
@@ -315,10 +319,10 @@
         const choice = draft(setting);
         const busy = state.pending || setting.rebuilding;
         return `
-          <p class="realms-line" data-realms-line>${escape(setting.rebuilding ? 'Rebuilding the peoples…' : roadsLine(setting))}</p>
-          <label>Roads on this world
+          <p class="realms-line" data-realms-line>${escape(setting.rebuilding ? t('Rebuilding the peoples…') : roadsLine(setting))}</p>
+          <label>${escape(t('Roads on this world'))}
             <select data-realms-field="roads">${options(ROADS, choice.roads)}</select></label>
-          <label>Sea lanes on this world
+          <label>${escape(t('Sea lanes on this world'))}
             <select data-realms-field="lanes">${options(LANES, choice.lanes)}</select></label>
           <div class="realms-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="apply-roads"${roadsChanged(setting) && !busy ? '' : ' disabled'}
