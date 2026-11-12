@@ -105,6 +105,12 @@ def test_link_scene_to_world_region_and_place(atlas_page, tmp_path):
     scene.wait_for_url('**/scene-studio.html?world_id=*')
     scene.get_by_text('No scenes yet. Create a canvas above.', exact=True).wait_for()
     scene.locator('#scene-name').fill('Linked keep')
+    # The scene's creation and any link write; a picture's plan is a POST
+    # that only reads.
+    writes = []
+    page.on('request', lambda request: writes.append(request.url.split('/api/', 1)[1])
+            if request.method == 'POST' and (request.url.endswith('/api/scenes')
+                                             or request.url.endswith('/link')) else None)
     scene.get_by_role('button', name='Create scene', exact=True).click()
     scene.wait_for_function("document.querySelector('#scene-link-region').options.length > 1")
     open_scene_sections(scene)
@@ -112,15 +118,18 @@ def test_link_scene_to_world_region_and_place(atlas_page, tmp_path):
     options = scene.locator('#scene-link-feature option').evaluate_all('rows => rows.map(row => ({id:row.value,name:row.textContent}))')
     feature = next(row for row in options if row['id'])
     scene.locator('#scene-link-feature').select_option(feature['id'])
-    # A scene made in a world may already have saved its link once on its
-    # own (a flush while the tasks open), so the revision is read, not fixed.
+    # Made from the world's Scene maps, the scene is linked to that world by
+    # its one create request (link revision 1, dc838d17b); opening its tasks
+    # writes nothing more.
+    assert writes == ['scenes'], writes
     with page.expect_response(lambda response: response.request.method == 'POST' and response.url.endswith('/link')) as first:
         scene.locator('#scene-link-save').click()
     scene.locator('#scene-link-status').get_by_text('Meridian Test World → Keep district → ' + feature['name'], exact=True).wait_for()
+    assert first.value.json()['revision'] == 2
     # Explicitly saving unchanged choices must reconfirm the current identity/revision.
     with page.expect_response(lambda response: response.request.method == 'POST' and response.url.endswith('/link')) as confirmed:
         scene.locator('#scene-link-save').click()
-    assert confirmed.value.json()['revision'] == first.value.json()['revision'] + 1
+    assert confirmed.value.json()['revision'] == 3
     page.screenshot(path=str(tmp_path/'scene-links.png'))
     scene.locator('#scene-link-open').click()
     page.locator('#lore-feature-name').get_by_text(feature['name'], exact=True).wait_for()
