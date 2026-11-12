@@ -1121,6 +1121,16 @@ This note grows as the work lands.
   Coast Lab and the Erosion Lab offer "Return to pending Sculpt edits" only
   when there are edits waiting; and on a phone, reopening the Sculptor with
   an edit pending shows the chosen tool whole in its palette.
+- The Sculptor has a Stamp tool on the World map and on continent and region
+  maps: it sets a whole landform down at once — a volcano, caldera, crater,
+  mesa, butte, fjord trough, rift valley, atoll ring, meteor scar, ridge
+  spur, dune field or glacial cirque — or your own grayscale image (white is
+  the full height, black none; large images are reduced to 128 pixels a
+  side). Choose its size, turn, height, edge softness and how it meets the
+  ground (add, raise to, lower to, replace, or only its raising or cutting
+  part), tick Dig instead to sink it into the ground, and see it on the map
+  under the pointer before you click. Each stamp is one pending edit you can
+  undo, and Apply rebuilds only the area it reaches where it can.
 
 ## Render Studio
 
