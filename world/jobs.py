@@ -1248,7 +1248,11 @@ class JobRegistry:
             try:
                 if spec.memory_class == HIGH_MEMORY:
                     _release_read_caches()
-                spec.runner(handle)
+                # The author's own market goods are the world's for its job,
+                # as for its requests (world/markets.py world_goods).
+                from .markets import world_goods
+                with world_goods(spec.world_dir if spec.world_dir and os.path.isdir(spec.world_dir) else None):
+                    spec.runner(handle)
             except BaseException as error:  # a runner must never die silently
                 # Not only Exception: anything that ends this thread (a
                 # stage's own BaseException such as CheckpointMiss, an

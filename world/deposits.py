@@ -1966,7 +1966,12 @@ def route_payload(world_dir: str, *, minerals: Optional[Sequence[str]] = None,
             "unmatched": result.get("unmatched") or [],
             "grades": list(GRADES), "sizes": list(SIZES),
             "shapes": list(_edit_shapes()),
-            "market_goods": _market_goods(),
+            "market_goods": _market_goods(world_dir),
+            # The author's own market goods, and what their form offers:
+            # the markets' groups and the species a good may come from.
+            "goods": _own_goods(world_dir),
+            "market_groups": _market_groups(),
+            "species": _species_options(),
         },
     }
 
@@ -1976,10 +1981,29 @@ def _edit_shapes() -> Sequence[str]:
     return SHAPES
 
 
-def _market_goods() -> List[Dict[str, str]]:
-    """The goods a kind of the author's own may sell as (world/markets.py)."""
-    from .markets import GOODS
-    return [{"id": good, "label": row[0], "category": row[1]} for good, row in GOODS.items()]
+def _own_goods(world_dir: str) -> List[Dict[str, Any]]:
+    from .deposit_edits import own_goods
+    return [dict(row) for row in own_goods(world_dir)]
+
+
+def _market_goods(world_dir: str) -> List[Dict[str, str]]:
+    """The goods a kind of the author's own may sell as (world/markets.py),
+    the author's own last."""
+    from .markets import LISTED_GOODS
+    return [{"id": good, "label": row[0], "category": row[1]} for good, row in LISTED_GOODS.items()] + [
+        {"id": row["id"], "label": row["name"], "category": row["group"], "own": True}
+        for row in _own_goods(world_dir)]
+
+
+def _market_groups() -> List[Dict[str, str]]:
+    from .markets import CATEGORIES
+    return [{"id": key, "label": label} for key, label in CATEGORIES]
+
+
+def _species_options() -> List[Dict[str, Any]]:
+    from .species_ranges import SPECIES, is_sea_species
+    return [{"id": row["id"], "name": row["name"], "group": row["group"], "sea": bool(is_sea_species(row))}
+            for row in SPECIES]
 
 
 def geojson_features(world_dir: str) -> List[Dict[str, Any]]:

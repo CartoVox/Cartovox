@@ -121,7 +121,8 @@
       const lists = edits();
       const grades = (lists.grades || ['poor', 'workable', 'rich', 'legendary']).map(value => [value, t(value)]);
       const sizes = (lists.sizes || ['small', 'medium', 'large', 'vast']).map(value => [value, t(value)]);
-      const goods = (lists.market_goods || []).map(good => [good.id, good.label]);
+      // The listed goods, then the author's own ("Your goods" below).
+      const goods = (lists.market_goods || []).map(good => [good.id, good.own ? t('{good} (yours)', { good: good.label }) : good.label]);
       const groups = (data()?.groups || []).map(group => [group.id, group.label]);
       const shapes = (lists.shapes || Object.keys(SHAPE_LABELS)).map(value => [value, t(SHAPE_LABELS[value] || value)]);
       card.innerHTML = `<form class="deposit-edit-form" data-deposit-form>
@@ -165,6 +166,54 @@
         void submit(formNode);
       });
       kind.focus?.();
+    }
+
+    /* The form for a market good of the author's own, in the deposit card:
+       ``good`` to change, or a new one. */
+    function goodForm(good) {
+      const card = node('deposit-card');
+      if (!card) return;
+      const lists = edits();
+      const groups = (lists.market_groups || []).map(row => [row.id, t(row.label)]);
+      const kinds = (data()?.minerals || []).map(row => [row.id, row.name]);
+      const species = (lists.species || []).map(row => [row.id, row.name]);
+      const chosen = (values, held) => values.map(([value, text]) =>
+        `<option value="${escapeHtml(value)}"${(held || []).includes(value) ? ' selected' : ''}>${escapeHtml(text)}</option>`).join('');
+      card.innerHTML = `<form class="deposit-edit-form" data-deposit-good-form>
+        <div class="deposit-card-head"><div><span class="eyebrow">${escapeHtml(t('Market good'))}</span>
+          <strong>${escapeHtml(good ? t('Edit your good') : t('A good of your own'))}</strong></div>
+          <button type="button" class="icon-btn" data-deposit-edit="cancel" data-panel-close aria-label="Close good editor" data-i18n-attrs="aria-label">×</button></div>
+        <label class="deposit-edit-field"><span>${escapeHtml(t('Name of the good'))}</span>
+          <input name="good_name" maxlength="40" required value="${escapeHtml(good?.name || '')}" placeholder="${escapeHtml(t('dragonglass blades, moon-salt…'))}"></label>
+        ${choice('good_group', 'Market group', groups, good?.group || 'luxuries')}
+        <label class="deposit-edit-field"><span>${escapeHtml(t('Sold by the'))}</span>
+          <input name="good_unit" maxlength="30" value="${escapeHtml(good?.unit || '')}" placeholder="${escapeHtml(t('flask, bolt, head… (blank: the cartload)'))}"></label>
+        <label class="deposit-edit-field"><span>${escapeHtml(t('Price where it is made (grain = 1)'))}</span>
+          <input name="good_price" type="number" min="0.1" max="100" step="0.1" required value="${escapeHtml(String(good?.price ?? 5))}"></label>
+        <label class="deposit-edit-field"><span>${escapeHtml(t('Worked deposits of these kinds yield it'))}</span>
+          <select name="good_deposits" multiple size="5">${chosen(kinds, good?.deposits)}</select></label>
+        <label class="deposit-edit-field"><span>${escapeHtml(t('Towns near these species yield it'))}</span>
+          <select name="good_species" multiple size="5">${chosen(species, good?.species)}</select></label>
+        <p class="side-note">${escapeHtml(t('Markets carry it wherever a town works such a deposit or lives near such a species, and price it along their routes like any other good.'))}</p>
+        <div class="deposit-card-actions">
+          <button type="submit" class="btn btn-primary btn-sm">${escapeHtml(t('Save'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="cancel">${escapeHtml(t('Cancel'))}</button>
+        </div>
+      </form>`;
+      card.classList.remove('hidden');
+      const formNode = card.querySelector('[data-deposit-good-form]');
+      formNode.addEventListener('submit', event => {
+        event.preventDefault();
+        const values = new FormData(formNode);
+        const name = String(values.get('good_name') || '').trim();
+        if (!name) { say(t('Give the good a name')); return; }
+        void send({ action: 'good', good: {
+          ...(good ? { id: good.id } : {}), name, group: values.get('good_group'),
+          unit: String(values.get('good_unit') || '').trim(), price: Number(values.get('good_price')),
+          deposits: values.getAll('good_deposits').map(String), species: values.getAll('good_species').map(String),
+        } }, t('Good {name} kept.', { name })).then(answer => { if (answer) context.closeCard?.(); });
+      });
+      formNode.querySelector('input[name="good_name"]')?.focus?.();
     }
 
     async function submit(formNode) {
@@ -265,12 +314,22 @@
       const lists = edits();
       const removed = lists.removed || [];
       const unmatched = lists.unmatched || [];
+      const goods = lists.goods || [];
+      const groupLabel = id => t((lists.market_groups || []).find(row => row.id === id)?.label || id);
       box.innerHTML = `<div class="deposit-edit-bar">
           <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="add"${busy ? ' disabled' : ''}
             aria-pressed="${placing && !placing.row ? 'true' : 'false'}">${escapeHtml(t('Add a deposit'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="undo"${busy || !undo.length ? ' disabled' : ''}>${escapeHtml(t('Undo'))}</button>
         </div>
         <p id="deposits-edit-status" class="side-note" role="status" aria-live="polite">${escapeHtml(message)}</p>
+        <details class="deposit-edit-list" data-deposits-goods${goods.length ? ' open' : ''}><summary>${escapeHtml(t('Your market goods ({count})', { count: goods.length }))}</summary>
+          <p class="side-note">${escapeHtml(t('Goods of your own that worked deposits or species yield, carried and priced by the markets.'))}</p><ul>
+          ${goods.map(row => `<li><span>${escapeHtml(row.name)}<small>${escapeHtml(groupLabel(row.group))}${row.unit ? ` · ${escapeHtml(t('per {unit}', { unit: row.unit }))}` : ''}</small></span>
+            <button type="button" class="btn btn-ghost btn-sm" data-deposit-good-edit="${escapeHtml(row.id)}"${busy ? ' disabled' : ''}>${escapeHtml(t('Edit'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-deposit-good-drop="${escapeHtml(row.id)}"${busy ? ' disabled' : ''}>${escapeHtml(t('Remove'))}</button></li>`).join('')}
+          </ul>
+          <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="good"${busy ? ' disabled' : ''}>${escapeHtml(t('Add a good of your own'))}</button>
+        </details>
         ${removed.length ? `<details class="deposit-edit-list" data-deposits-removed><summary>${escapeHtml(t('Removed ({count})', { count: removed.length }))}</summary><ul>
           ${removed.map(row => `<li><span>${escapeHtml(row.label)}<small>${escapeHtml(row.mineral_name)}</small></span>
             <button type="button" class="btn btn-ghost btn-sm" data-deposit-restore="${escapeHtml(row.edit_id)}"${busy ? ' disabled' : ''}>${escapeHtml(t('Restore'))}</button></li>`).join('')}
@@ -289,6 +348,12 @@
       if (!button) return;
       if (button.dataset.depositEdit === 'add') act(placing && !placing.row ? 'cancel' : 'add');
       else if (button.dataset.depositEdit === 'undo') void undoLast();
+      else if (button.dataset.depositEdit === 'good') goodForm(null);
+      else if (button.dataset.depositGoodEdit) {
+        goodForm((edits().goods || []).find(row => row.id === button.dataset.depositGoodEdit) || null);
+      } else if (button.dataset.depositGoodDrop) {
+        void send({ action: 'good', id: button.dataset.depositGoodDrop, good: null }, t('Good removed.'));
+      }
       else if (button.dataset.depositRestore) {
         const id = button.dataset.depositRestore;
         void send({ action: 'restore', id }, t('Deposit restored.')).then(answer => {

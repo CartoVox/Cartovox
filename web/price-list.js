@@ -72,7 +72,8 @@
     const coin = row => `<tr><th scope="row">${escape(row.name)}</th><td>${escape(row.describe)}</td>
       <td class="society-num">${row.of_next ? escape(t('{count} to the next', { count: row.of_next })) : escape(t('the smallest'))}</td>
       <td class="side-note">${row.meaning ? `“${escape(row.meaning)}”` : ''}</td></tr>`;
-    const good = row => `<tr><td>${escape(row.label)}</td><td class="society-num">${escape(row.price)}</td>
+    // A good of the author's own is sold by its own unit (world/coinage.py).
+    const good = row => `<tr><td>${escape(row.unit ? t('{good} (per {unit})', { good: row.label, unit: row.unit }) : row.label)}</td><td class="society-num">${escape(row.price)}</td>
       <td>${escape(t(row.word))}</td><td class="side-note">${escape(row.from)}</td></tr>`;
     const author = purse.author_currency || {};
     body.innerHTML = `<p class="side-note">${escape(sheet.caveat)}</p>

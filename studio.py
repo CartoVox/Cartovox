@@ -848,9 +848,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if world_dir is None:
                     return
                 from world.folder_access import reading
+                from world.markets import world_goods
                 # Keep the lease through rendering AND sending a file;
-                # Use this version can move both folders immediately.
-                with reading(world_dir):
+                # Use this version can move both folders immediately. The
+                # author's own market goods are the world's for every read.
+                with reading(world_dir), world_goods(world_dir):
                     return self._dispatch_get()
         return self._dispatch_get()
 
@@ -1062,7 +1064,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         if not os.path.isdir(directory): return callback()
         from world.document_lock import document_lock
         from world.edit_session import claim
-        with document_lock(directory):
+        from world.markets import world_goods
+        with document_lock(directory), world_goods(directory):
             claim(directory)
             result = callback()
         try:

@@ -39,6 +39,8 @@ outputs through world/economic_facts.py.
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import copy
 import hashlib
 import math
@@ -46,6 +48,7 @@ import pickle
 import re
 import threading
 import zlib
+from collections.abc import Mapping as _MappingBase
 from functools import lru_cache, partial
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
@@ -93,7 +96,7 @@ CATEGORY_LABELS = dict(CATEGORIES)
 #: it was made, against a cartload of grain. The broad goods worlds had before
 #: (``spices``, ``bullion``, ``dyes``, ``flax``, ``shells``) stay, for the
 #: summary-only reckoning and for authors who chose them.
-GOODS: Dict[str, tuple] = {
+LISTED_GOODS: Dict[str, tuple] = {
     # staples
     "grain": ("grain", "staples", 1.0),
     "rice": ("rice", "staples", 1.1),
@@ -199,6 +202,87 @@ GOODS: Dict[str, tuple] = {
     "incense": ("incense and gums", "luxuries", 6.5),
     "ivory": ("ivory", "luxuries", 10.0),
 }
+
+# The author's own goods (world/deposit_edits.py ``goods``) for the world at
+# work: installed for one world's work like its tongues (world/names.py), so
+# every reader of GOODS -- the markets, their prices, the trade flows, the
+# price lists, the inn cards and the pages written from them -- carries
+# them, and they never leak into another world read at the same time.
+_OWN_GOODS: "contextvars.ContextVar[Optional[Tuple[Dict[str, tuple], Tuple[Dict[str, Any], ...]]]]" = \
+    contextvars.ContextVar("cartovox_own_goods", default=None)
+
+
+class _Goods(_MappingBase):
+    """GOODS: the listed goods, then the author's own for the world at work."""
+
+    def __init__(self, listed: Dict[str, tuple]):
+        self._listed = listed
+
+    def __getitem__(self, good: str) -> tuple:
+        row = self._listed.get(good)
+        if row is not None:
+            return row
+        own = _OWN_GOODS.get()
+        if own is not None and good in own[0]:
+            return own[0][good]
+        raise KeyError(good)
+
+    def __contains__(self, good: object) -> bool:
+        if good in self._listed:
+            return True
+        own = _OWN_GOODS.get()
+        return own is not None and good in own[0]
+
+    def get(self, good: str, default: Any = None) -> Any:
+        row = self._listed.get(good)
+        if row is not None:
+            return row
+        own = _OWN_GOODS.get()
+        return own[0].get(good, default) if own is not None else default
+
+    def __iter__(self):
+        yield from self._listed
+        own = _OWN_GOODS.get()
+        if own is not None:
+            yield from own[0]
+
+    def __len__(self) -> int:
+        own = _OWN_GOODS.get()
+        return len(self._listed) + (len(own[0]) if own is not None else 0)
+
+
+#: id -> (label, category, value) of every good a market may carry.
+GOODS: Mapping[str, tuple] = _Goods(LISTED_GOODS)
+
+
+def own_goods() -> Tuple[Dict[str, Any], ...]:
+    """The author's own goods installed for the world at work."""
+    own = _OWN_GOODS.get()
+    return own[1] if own is not None else ()
+
+
+@contextlib.contextmanager
+def installed_goods(rows: Optional[Iterable[Mapping[str, Any]]]):
+    """Install the author's own goods (rows of world/deposit_edits.py
+    ``goods``) for the work inside; none leaves GOODS as listed."""
+    rows = tuple(dict(row) for row in rows or () if isinstance(row, Mapping) and row.get("id"))
+    token = _OWN_GOODS.set(({str(row["id"]): (str(row["name"]), str(row["group"]), float(row["price"]))
+                             for row in rows}, rows) if rows else None)
+    try:
+        yield
+    finally:
+        _OWN_GOODS.reset(token)
+
+
+def world_goods(world_dir: Optional[str]):
+    """:func:`installed_goods` for a world's folder (its deposit_edits.json)."""
+    from .deposit_edits import own_goods as saved_goods
+    return installed_goods(saved_goods(world_dir) if world_dir else ())
+
+
+def unit_of(good: str) -> str:
+    """The unit an author's own good is sold by, or "" (a cartload)."""
+    return next((str(row.get("unit") or "") for row in own_goods() if row["id"] == good), "")
 
 _BIOME = {
     "Temperate broadleaf forest": ("timber", "charcoal", "herbs"),
@@ -562,6 +646,19 @@ def goods_at(place: Mapping[str, Any], evidence: Mapping[str, Any], *, species_k
                     goods.append(good)
                     why.setdefault(good, {"species": species, "sea": True,
                                           "suitability": round(sea[species], 3)})
+    own = own_goods()
+    for row in own:
+        # The author's own goods, from the species they named: a land
+        # species near the town, or a sea species off a port.
+        for species in row.get("species") or ():
+            if species_known and grows(species):
+                goods.append(row["id"])
+                why.setdefault(row["id"], {"species": species, "suitability": round(suit[species], 3),
+                                           "method": "habitat_potential"})
+            elif place.get("port") and sea_known and float((evidence.get("sea") or {}).get(species, 0.0)) >= GROWS:
+                goods.append(row["id"])
+                why.setdefault(row["id"], {"species": species, "sea": True,
+                                           "suitability": round(float(evidence["sea"][species]), 3)})
     for record in evidence.get("minerals") or []:
         good = str(record.get("mineral") or "")
         good = DEPOSIT_GOODS.get(good, good) or ""
@@ -569,7 +666,11 @@ def goods_at(place: Mapping[str, Any], evidence: Mapping[str, Any], *, species_k
             # An author's own kind sells as the good they chose, or as none
             # (world/deposit_edits.py).
             good = str(record.get("good") or "")
-        if good in GOODS:
+        # And as each good of the author's own its kind yields.
+        yields = [good] + [row["id"] for row in own if record.get("mineral") in (row.get("deposits") or ())]
+        for good in yields:
+            if good not in GOODS:
+                continue
             goods.append(good)
             held = why.get(good)
             if not held or _grade(record) > _grade(held.get("deposit") or {}):
@@ -1327,7 +1428,28 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
     counts the lore was written with, and the folder's ground
     (``goods.ground_key``). The next lore save that changes none of them is
     handed a copy.
+
+    The author's own goods (world/deposit_edits.py) are read from the
+    folder too, and kept with the lore (``own_goods``) for every reader of
+    the markets written from it.
     """
+    if not world_dir:
+        return _generated_with_memo(lore, summary, realm_settlements, names, radius_km, world_dir=world_dir,
+                                    ground=ground, transport=transport, strict_ground=strict_ground)
+    with world_goods(world_dir):
+        if isinstance(lore, dict):
+            if own_goods():
+                lore["own_goods"] = [dict(row) for row in own_goods()]
+            else:
+                lore.pop("own_goods", None)
+        return _generated_with_memo(lore, summary, realm_settlements, names, radius_km, world_dir=world_dir,
+                                    ground=ground, transport=transport, strict_ground=strict_ground)
+
+
+def _generated_with_memo(lore: Mapping[str, Any], summary: Mapping[str, Any],
+                         realm_settlements: Mapping[str, List[str]], names: Optional[Mapping[str, Any]],
+                         radius_km: float, *, world_dir: Optional[str], ground: Optional[Mapping[str, Any]],
+                         transport: Optional[List[Dict[str, Any]]], strict_ground: bool) -> List[Dict[str, Any]]:
     key = None
     if world_dir and ground is None and transport is None:
         from .goods import ground_key
@@ -1880,9 +2002,13 @@ def present_prices(rows: List[Dict[str, Any]], currency: Any) -> None:
         for good, price in (row.get("prices") or {}).items():
             price.pop("suggested_currency", None)
             if currency:
+                # A good of the author's own is priced by the unit they sell
+                # it by, unless they set its lot here.
+                unit = unit_of(good)
+                basis = currency["bases"].get(good) or (f"1 {unit}" if unit else "")
                 price["suggested_currency"] = {
-                    "amount": round(price["price"] * currency["per_index"], 6) if price.get("price") is not None and good in currency["bases"] else None,
-                    "name": currency["name"], "basis": currency["bases"].get(good, REFERENCE_BASIS),
+                    "amount": round(price["price"] * currency["per_index"], 6) if price.get("price") is not None and basis else None,
+                    "name": currency["name"], "basis": basis or REFERENCE_BASIS,
                     "status": "author_calibrated_suggestion", "limits": CURRENCY_LIMITS}
 
 
@@ -1899,7 +2025,9 @@ def price_line(good: str, price: Mapping[str, Any]) -> str:
         quote = f"{_amount(amount)} {suggestion['name']}" if amount is not None else ("unpriced (no recorded route)" if price.get("price") is None else "unpriced (author must define a lot)")
         return f"{label(good)}: {quote} per {suggestion['basis']}"
     amount = price.get("price")
-    return f"{label(good)}: {_amount(amount)} relative index ({price.get('word', 'unknown')})" if amount is not None else f"{label(good)}: unpriced (no recorded route)"
+    unit = unit_of(good)
+    per = f" per {unit}" if unit else ""
+    return f"{label(good)}: {_amount(amount)} relative index{per} ({price.get('word', 'unknown')})" if amount is not None else f"{label(good)}: unpriced (no recorded route)"
 
 
 def clean_overrides(value: Any) -> Dict[str, Any]:
@@ -1926,7 +2054,14 @@ def clean_overrides(value: Any) -> Dict[str, Any]:
 
 
 def apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
-    """The markets with the author's goods in, then every price reckoned again."""
+    """The markets with the author's goods in, then every price reckoned
+    again: with the author's own goods the lore keeps (``own_goods``)."""
+    held = lore.get("own_goods")
+    with installed_goods(held) if held else contextlib.nullcontext():
+        return _apply(lore, overrides, names)
+
+
+def _apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     cleaned = clean_overrides(overrides)
     edits = cleaned["edits"]
     cities = (names or {}).get("cities") or {}

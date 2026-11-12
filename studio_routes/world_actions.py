@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+import json
 import math
 import os
 import re
@@ -1344,9 +1345,11 @@ def post_geology(world_id: str, world_dir: str, body: Body,
 def _worked_goods(world_dir: str) -> list:
     """What the markets read of the deposits (world/goods.py ``_minerals``):
     each worked deposit's town, kind, good and the words its goods are
-    described by. An edit that leaves this as it was leaves the lore alone."""
+    described by, and the author's own goods. An edit that leaves this as it
+    was leaves the lore alone."""
+    from world.deposit_edits import own_goods
     from world.deposits import world_deposits
-    rows = []
+    rows = [("own goods", json.dumps(own_goods(world_dir), sort_keys=True))]
     for record in world_deposits(world_dir, write_cache=False).get("deposits") or []:
         town = (record.get("nearest_settlement") or {}).get("id")
         if record.get("worked") and town:
@@ -1401,7 +1404,10 @@ def post_deposits(world_id: str, world_dir: str, body: Body,
         if _worked_goods(world_dir) != before:
             from world.lore_override import reapply_to_world
             from world.manager import invalidate_search_index
-            reapply_to_world(world_dir, incomplete=incomplete)
+            from world.markets import world_goods
+            # The goods as just saved, not as the request began.
+            with world_goods(world_dir):
+                reapply_to_world(world_dir, incomplete=incomplete)
             invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
             lore_changed = True
         record_revision(world_dir, kind="canon_edit", label="Deposit edit",
@@ -1412,7 +1418,7 @@ def post_deposits(world_id: str, world_dir: str, body: Body,
     payload = deposits.route_payload(world_dir)
     return JsonResponse({key: value for key, value in {
         "revision": result["document"]["revision"], "id": result["id"], "undo": result["undo"],
-        "record": result.get("record"), "kind": result.get("kind"),
+        "record": result.get("record"), "kind": result.get("kind"), "good": result.get("good"),
         "lore_changed": lore_changed, "incomplete": incomplete or None, "deposits": payload,
     }.items() if value is not None})
 

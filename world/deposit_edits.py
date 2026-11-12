@@ -11,7 +11,10 @@ overwrite each other:
   a new position -- or its removal;
 * a deposit the author *added* at a point of their own;
 * the author's own *kinds* ("dragonglass", "spice", "horses"), each with a
-  group, a pin shape and, if it is one, the market good it sells as.
+  group, a pin shape and, if it is one, the market good it sells as;
+* the author's own market *goods* ("dragonglass blades", "moon-salt"), each
+  with a group, a unit, a base price and the deposit kinds and species that
+  yield it (world/markets.py carries them, priced like any other good).
 
 An edit names the deposit it changes by what the deposit is and where it
 lay (``target``: its id, mineral and position), not by its place in the
@@ -30,7 +33,7 @@ import os
 import re
 import secrets
 import threading
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from .manifest import atomic_write_json, load_json
 from .ui_text import Text
@@ -39,6 +42,10 @@ FILE = "deposit_edits.json"
 SCHEMA_VERSION = 1
 MAX_EDITS = 2000
 MAX_KINDS = 64
+MAX_GOODS = 64
+#: What a good of the author's own fetches where it is made, against a
+#: cartload of grain (world/markets.py GOODS: grain is 1, diamonds 18).
+PRICE_RANGE = (0.1, 100.0)
 NAME_LIMIT = 80
 NOTES_LIMIT = 2000
 #: What the author may say of a deposit's working. Absent: as the world
@@ -64,7 +71,7 @@ def path(world_dir: str) -> str:
 
 
 def empty() -> Dict[str, Any]:
-    return {"schema_version": SCHEMA_VERSION, "revision": 0, "edits": [], "kinds": []}
+    return {"schema_version": SCHEMA_VERSION, "revision": 0, "edits": [], "kinds": [], "goods": []}
 
 
 def _text(value: Any, limit: int, what: str) -> str:
@@ -93,10 +100,11 @@ def _slug(name: str) -> str:
     return slug or "kind"
 
 
-def clean_kind(raw: Any) -> Dict[str, Any]:
-    """One author kind: ``{id, name, group, shape, good?}``."""
+def clean_kind(raw: Any, own_goods: Iterable[str] = ()) -> Dict[str, Any]:
+    """One author kind: ``{id, name, group, shape, good?}``; its good is a
+    listed market good or one of the author's own (``own_goods``: their ids)."""
     from .deposits import GROUP_LABELS
-    from .markets import GOODS
+    from .markets import LISTED_GOODS
     if not isinstance(raw, Mapping):
         raise ValueError(Text("A kind needs a name, a group and a shape"))
     name = _text(raw.get("name"), 40, "A kind's name")
@@ -114,9 +122,49 @@ def clean_kind(raw: Any) -> Dict[str, Any]:
     out = {"id": kind_id, "name": name, "group": group, "shape": shape}
     good = raw.get("good")
     if good not in (None, ""):
-        if str(good) not in GOODS:
+        if str(good) not in LISTED_GOODS and str(good) not in set(own_goods):
             raise ValueError(Text("Choose a market good from the list, or none"))
         out["good"] = str(good)
+    return out
+
+
+def clean_good(raw: Any, kinds: Mapping[str, Any]) -> Dict[str, Any]:
+    """One good of the author's own: ``{id, name, group, unit?, price,
+    deposits, species}``. ``group`` is a market group (world/markets.py
+    CATEGORIES), ``price`` what one unit fetches where it is made against a
+    cartload of grain, ``deposits`` the kinds whose worked deposits yield it
+    (listed, or the author's own ``kinds``) and ``species`` those whose range
+    near a town yields it (world/species_ranges.py)."""
+    from .deposits import MINERALS_BY_ID
+    from .markets import CATEGORY_LABELS, LISTED_GOODS
+    from .species_ranges import SPECIES_BY_ID
+    if not isinstance(raw, Mapping):
+        raise ValueError(Text("A good needs a name, a group and a price"))
+    name = _text(raw.get("name"), 40, "A good's name")
+    if not name:
+        raise ValueError(Text("Give the good a name"))
+    group = str(raw.get("group") or "")
+    if group not in CATEGORY_LABELS:
+        raise ValueError(Text("Choose the good's group"))
+    good_id = str(raw.get("id") or f"own_{_slug(name)}")
+    if not good_id.startswith("own_") or not _ID.fullmatch(good_id):
+        raise ValueError(Text("A good of your own has an id beginning own_"))
+    if name.casefold() in {value[0].casefold() for value in LISTED_GOODS.values()} | set(LISTED_GOODS):
+        raise ValueError(Text("That good is in the list already; choose it there"))
+    out: Dict[str, Any] = {"id": good_id, "name": name, "group": group,
+                           "price": _number(raw.get("price", 1.0), *PRICE_RANGE, "A good's price")}
+    unit = _text(raw.get("unit"), 30, "A good's unit")
+    if unit:
+        out["unit"] = unit
+    deposits, species = raw.get("deposits") or [], raw.get("species") or []
+    if not isinstance(deposits, list) or not isinstance(species, list):
+        raise ValueError(Text("Choose the kinds and species that yield the good"))
+    if any(str(kind) not in MINERALS_BY_ID and str(kind) not in kinds for kind in deposits):
+        raise ValueError(Text("Choose a kind from the list, or add your own"))
+    if any(str(row) not in SPECIES_BY_ID for row in species):
+        raise ValueError(Text("Choose a species from the list"))
+    out["deposits"] = sorted({str(kind) for kind in deposits})
+    out["species"] = sorted({str(row) for row in species})
     return out
 
 
@@ -202,9 +250,12 @@ def read(world_dir: str) -> Dict[str, Any]:
             raise ValueError("not a deposit edits document")
         if type(value.get("revision")) is not int or value["revision"] < 0:
             raise ValueError("invalid revision")
-        kinds = [clean_kind(row) for row in value.get("kinds") or []][:MAX_KINDS]
+        raw_goods = list(value.get("goods") or [])[:MAX_GOODS]
+        good_ids = [str(row.get("id") or "") for row in raw_goods if isinstance(row, Mapping)]
+        kinds = [clean_kind(row, good_ids) for row in value.get("kinds") or []][:MAX_KINDS]
         doc = {"schema_version": SCHEMA_VERSION, "revision": value["revision"], "kinds": kinds}
         known = _kinds(doc)
+        doc["goods"] = [clean_good(row, known) for row in raw_goods]
         doc["edits"] = [clean_edit(row, known) for row in value.get("edits") or []][:MAX_EDITS]
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise UnreadableProjectFile(where, str(exc)) from exc
@@ -463,6 +514,8 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
         kinds = _kinds(doc)
         if action == "kind":
             return _change_kind(world_dir, doc, body)
+        if action == "good":
+            return _change_good(world_dir, doc, body)
         before = _find(doc, body)
         previous = json.loads(json.dumps(before)) if before else None
         if action == "add":
@@ -527,7 +580,7 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
                 raise ValueError(Text("This world holds as many deposit edits as it can"))
             _replace(doc, before, record)
         else:
-            raise ValueError(Text("Choose add, edit, move, remove, restore, adopt, put or kind"))
+            raise ValueError(Text("Choose add, edit, move, remove, restore, adopt, put, kind or good"))
         doc["revision"] += 1
         atomic_write_json(path(world_dir), doc)
         saved = next((row for row in doc["edits"] if row["id"] == (record or {}).get("id")), None)
@@ -561,10 +614,12 @@ def _change_kind(world_dir: str, doc: Dict[str, Any], body: Mapping[str, Any]) -
             raise KeyError(Text("That kind is no longer saved"))
         if any(row.get("mineral") == kind_id for row in doc["edits"]):
             raise ValueError(Text("Deposits of this kind remain. Change or remove them first."))
+        if any(kind_id in row["deposits"] for row in doc.get("goods") or []):
+            raise ValueError(Text("A good of your own comes from this kind. Change the good first."))
         doc["kinds"] = [row for row in kinds if row["id"] != kind_id]
         previous, saved = held, None
     else:
-        saved = clean_kind(raw)
+        saved = clean_kind(raw, [row["id"] for row in doc.get("goods") or []])
         held = next((row for row in kinds if row["id"] == saved["id"]), None)
         if held is None and len(kinds) >= MAX_KINDS:
             raise ValueError(Text("This world holds as many kinds of its own as it can"))
@@ -586,3 +641,85 @@ def _change_kind(world_dir: str, doc: Dict[str, Any], body: Mapping[str, Any]) -
     kind_id = (saved or previous)["id"]
     return {"document": doc, "id": kind_id, "kind": saved,
             "undo": {"action": "kind", "id": kind_id, "kind": previous}}
+
+
+def _change_good(world_dir: str, doc: Dict[str, Any], body: Mapping[str, Any]) -> Dict[str, Any]:
+    """Keep a good of the author's own (``good``), or drop one (``good:
+    null`` with its ``id``) that no kind of theirs sells as."""
+    goods = doc.setdefault("goods", [])
+    raw = body.get("good")
+    if raw is None:
+        good_id = str(body.get("id") or "")
+        held = next((row for row in goods if row["id"] == good_id), None)
+        if held is None:
+            raise KeyError(Text("That good is no longer saved"))
+        if any(row.get("good") == good_id for row in doc["kinds"]):
+            raise ValueError(Text("A kind of your own sells as this good. Choose another good for it first."))
+        doc["goods"] = [row for row in goods if row["id"] != good_id]
+        previous, saved = held, None
+    else:
+        saved = clean_good(raw, _kinds(doc))
+        held = next((row for row in goods if row["id"] == saved["id"]), None)
+        if held is None and len(goods) >= MAX_GOODS:
+            raise ValueError(Text("This world holds as many goods of its own as it can"))
+        if held is None and not raw.get("id"):
+            # A new good of the same name as one kept is a new good, not
+            # that one overwritten.
+            base, number = saved["id"], 2
+            while any(row["id"] == saved["id"] for row in goods):
+                saved["id"] = f"{base[:60]}_{number}"
+                number += 1
+        previous = held
+        doc["goods"] = [saved if row["id"] == saved["id"] else row for row in goods] \
+            if held else goods + [saved]
+    doc["revision"] += 1
+    atomic_write_json(path(world_dir), doc)
+    good_id = (saved or previous)["id"]
+    return {"document": doc, "id": good_id, "good": saved,
+            "undo": {"action": "good", "id": good_id, "good": previous}}
+
+
+_GOODS_HELD: Dict[str, tuple] = {}
+
+
+def own_goods(world_dir: str) -> List[Dict[str, Any]]:
+    """The author's own market goods, kept by the file's stamp; none when
+    the world has no edits, or when its file cannot be read (the deposits
+    and the Deposits panel say so: :func:`read_or_note`)."""
+    where = path(world_dir)
+    try:
+        stat = os.stat(where)
+    except OSError:
+        return []
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    held = _GOODS_HELD.get(where)
+    if held and held[0] == stamp:
+        return held[1]
+    doc, _note = read_or_note(world_dir)
+    goods = list((doc or {}).get("goods") or [])
+    _GOODS_HELD[where] = (stamp, goods)
+    if len(_GOODS_HELD) > 16:
+        _GOODS_HELD.pop(next(iter(_GOODS_HELD)))
+    return goods
+
+
+#: What a reader says of a damaged deposit_edits.json (:func:`read_or_note`).
+UNREADABLE_NOTE = ("your deposit edits (deposit_edits.json) could not be read, so the deposits "
+                   "stand as the rock placed them until the file is mended or restored")
+
+
+def read_or_note(world_dir: str) -> tuple:
+    """``(document, None)``; ``(None, None)`` with no file; or ``(None,
+    reason)`` when the file cannot be read. What every reader of the
+    deposits (a lore save, the markets, handouts, the vault, exports) takes,
+    so a damaged file leaves the deposits as the rock placed them and says
+    why (:data:`UNREADABLE_NOTE`) instead of failing the reader. Only
+    :func:`change` refuses it, so no save overwrites what the author may
+    still recover."""
+    from .manifest import UnreadableProjectFile
+    if not has_edits(world_dir):
+        return None, None
+    try:
+        return read(world_dir), None
+    except UnreadableProjectFile as exc:
+        return None, str(exc.__cause__ or exc) or "unreadable"

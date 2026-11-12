@@ -744,7 +744,11 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
     try:
         publication_started = publication.begin(world_dir)
-        with saved_worker_policy(world_dir), installed_tongues(specs_from_world_dir(world_dir)), cancel_scope(cancel_callback):
+        from .markets import world_goods
+        # The author's tongues and their own market goods are the world's
+        # for the whole rebuild, as for its requests.
+        with saved_worker_policy(world_dir), installed_tongues(specs_from_world_dir(world_dir)), \
+                world_goods(world_dir), cancel_scope(cancel_callback):
             return _resimulate_with_overrides(
                 world_id, seed, preset, overrides_data, log_callback=log_callback,
                 progress_callback=progress_callback, cancel_callback=cancel_callback,
@@ -4362,7 +4366,7 @@ def _reckon_goods(out_dir: str, lore_data: Dict[str, Any], stats: Dict[str, Any]
     ``held_counts`` are the saved counts a local rebuild reads the world's
     against (:func:`_held_market_counts`), not the summary words' counts."""
     from .markets import apply as apply_markets, generated as generated_markets
-    keys = ("markets", "market_counts")
+    keys = ("markets", "market_counts", "own_goods")
     before = json.dumps({key: lore_data.get(key) for key in keys}, sort_keys=True, default=str)
     lore_data["market_counts"] = held_counts
     # The goods, the deposits and their names each read the saved summary (11

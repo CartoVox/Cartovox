@@ -172,10 +172,13 @@
     return landing && caught ? `landed at ${landing.name}` : '';
   }
 
-  function priceText(good, price) {
+  /* ``own``: the world's own goods (lore.own_goods, world/deposit_edits.py). */
+  function priceText(good, price, own = []) {
+    const mine = own.find(row => row.id === good);
+    const name = LABEL.get(good) || mine?.name || good;
     const quote = price?.suggested_currency;
-    if (quote) return `${LABEL.get(good) || good}: ${quote.amount == null ? (price.price == null ? 'unpriced (no recorded route)' : 'unpriced (author must define a lot)') : `${quote.amount} ${quote.name}`} per ${quote.basis}`;
-    return `${LABEL.get(good) || good}: ${price?.price == null ? 'unpriced (no recorded route)' : `${price.price} relative index (${price.word})`}`;
+    if (quote) return `${name}: ${quote.amount == null ? (price.price == null ? 'unpriced (no recorded route)' : 'unpriced (author must define a lot)') : `${quote.amount} ${quote.name}`} per ${quote.basis}`;
+    return `${name}: ${price?.price == null ? 'unpriced (no recorded route)' : `${price.price} relative index${mine?.unit ? ` per ${mine.unit}` : ''} (${price.word})`}`;
   }
 
   function create({document: doc, state, escapeHtml, save, changed: onChanged = () => {}, fetch: request = null}) {
@@ -184,6 +187,12 @@
     let townDrafts = {}, currentTown = '', saving = false;
     const lore = () => state.activeWorldData?.lore || null;
     const status = (text, values) => { const line = node('le-markets-status'); if (line) line.textContent = t(text, values); };
+    /* The listed goods, then the world's own (lore.own_goods: an author's
+       goods, defined in the Deposits panel, world/deposit_edits.py). */
+    const own = () => (Array.isArray(lore()?.own_goods) ? lore().own_goods : []);
+    const allGoods = () => [...GOODS, ...own().map(row => [row.id, row.name, row.group])];
+    const labelOf = good => LABEL.get(good) || own().find(row => row.id === good)?.name || good;
+    const categoryOf = good => CATEGORY.get(good) || own().find(row => row.id === good)?.group || '';
 
     function mount() {
       if (mounted) return true;
@@ -243,9 +252,9 @@
         const item = strike.closest('.le-market'), good = strike.closest('[data-good]').dataset.good;
         strike.closest('[data-good]').remove();
         const picker = item.querySelector('[data-market-add]');
-        const group = picker.querySelector(`optgroup[data-category="${CATEGORY.get(good) || ''}"]`) || picker;
+        const group = picker.querySelector(`optgroup[data-category="${categoryOf(good)}"]`) || picker;
         group.insertAdjacentHTML('beforeend',
-          `<option value="${escapeHtml(good)}">${escapeHtml(LABEL.get(good) || good)}</option>`);
+          `<option value="${escapeHtml(good)}">${escapeHtml(labelOf(good))}</option>`);
         changed();
       });
       // The currency and town specialties are the world's, not the realm's:
@@ -262,15 +271,15 @@
       return true;
     }
 
-    const chip = good => `<span class="le-market-good" data-good="${escapeHtml(good)}">${escapeHtml(LABEL.get(good) || good)}
-      <button type="button" class="icon-btn" data-good-remove aria-label="${escapeHtml(t('Strike {good}', {good: LABEL.get(good) || good}))}">×</button></span>`;
+    const chip = good => `<span class="le-market-good" data-good="${escapeHtml(good)}">${escapeHtml(labelOf(good))}
+      <button type="button" class="icon-btn" data-good-remove aria-label="${escapeHtml(t('Strike {good}', {good: labelOf(good)}))}">×</button></span>`;
     const chosen = () => {
       const value = node('le-realm-select')?.value;
       return (lore()?.realms || []).find(row => row.id === value || row.name === value) || null;
     };
     /* The picker's goods under their groups (drinks, textiles, spices ...). */
     const picker = goods => CATEGORIES.map(([category, heading]) => {
-      const options = GOODS.filter(([good, , group]) => group === category && !goods.includes(good))
+      const options = allGoods().filter(([good, , group]) => group === category && !goods.includes(good))
         .map(([good, label]) => `<option value="${good}">${escapeHtml(label)}</option>`).join('');
       return `<optgroup label="${escapeHtml(heading)}" data-category="${category}">${options}</optgroup>`;
     }).join('');
@@ -341,7 +350,7 @@
       const currency = drafts?.currency || state.loreOverrides?.markets?.currency || {};
       node('le-currency-name').value = currency.name || '';
       node('le-currency-scale').value = currency.per_index || 1;
-      node('le-currency-bases').innerHTML = GOODS.map(([good, label]) => `<label>${escapeHtml(t('{good} · price per', {good: label}))}<input data-currency-basis="${good}" maxlength="100" aria-label="${escapeHtml(t('Price basis for {good}', {good: label}))}" value="${escapeHtml(currency.bases?.[good] || '')}" placeholder="e.g. 1 kg, 1 animal, 1 roll of 10 m" data-i18n-attrs="placeholder"></label>`).join('');
+      node('le-currency-bases').innerHTML = allGoods().map(([good, label]) => `<label>${escapeHtml(t('{good} · price per', {good: label}))}<input data-currency-basis="${good}" maxlength="100" aria-label="${escapeHtml(t('Price basis for {good}', {good: label}))}" value="${escapeHtml(currency.bases?.[good] || '')}" placeholder="e.g. 1 kg, 1 animal, 1 roll of 10 m" data-i18n-attrs="placeholder"></label>`).join('');
       townDrafts = drafts ? drafts.towns : JSON.parse(JSON.stringify(state.loreOverrides?.markets?.town_specialties || {}));
       const names = state.activeWorldData?.summary?.names?.cities || {};
       const ids = [...new Set([...Object.keys(names), ...(lore()?.markets || []).flatMap(row => [row.settlement, ...(row.towns || [])]), ...Object.keys(townDrafts)])].filter(Boolean);
@@ -381,7 +390,7 @@
           </fieldset>
           <details class="le-market-meta"><summary>${escapeHtml(row.currency ? t('Suggested prices in your currency') : t('Relative price indices'))}</summary>
             <p data-i18n="Author calibration of route estimates; output, demand and monetary prices are not measured.">Author calibration of route estimates; output, demand and monetary prices are not measured.</p>
-            ${(Object.entries(row.prices || {})).map(([good, price]) => `<p>${escapeHtml(priceText(good, price))}</p>`).join('')}
+            ${(Object.entries(row.prices || {})).map(([good, price]) => `<p>${escapeHtml(priceText(good, price, own()))}</p>`).join('')}
           </details>
           <details class="le-market-meta"><summary data-i18n="Evidence and assumptions">Evidence and assumptions</summary>
             <p data-i18n="Goods come from local habitats, worked deposits and settlement descriptions where available. Craft knowledge is assumed; output, labour, demand and shipments are not measured.">Goods come from local habitats, worked deposits and settlement descriptions where available. Craft knowledge is assumed; output, labour, demand and shipments are not measured.</p>

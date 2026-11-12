@@ -192,7 +192,7 @@ def _scale(coins: Sequence[Mapping[str, Any]]) -> int:
 
 def price_list(world_dir: str, market_id: str) -> Dict[str, Any]:
     """Everything a market sells, in its realm's coins, and what a traveller pays."""
-    from .markets import CATEGORY_LABELS, GOODS, label
+    from .markets import CATEGORY_LABELS, GOODS, label, unit_of
     summary = _read(world_dir, "world_summary.json")
     lore = _read(world_dir, "world_lore.json")
     market = next((row for row in lore.get("markets") or [] if isinstance(row, Mapping)
@@ -215,7 +215,9 @@ def price_list(world_dir: str, market_id: str) -> Dict[str, Any]:
         goods.append({"id": good, "label": label(good), "category": GOODS.get(good, ("", ""))[1],
                       "index": price["price"], "word": price.get("word") or "", "amount": round(amount),
                       "price": in_coins(amount, coins), "from": price.get("from_name") or "",
-                      "distance_km": price.get("distance_km")})
+                      "distance_km": price.get("distance_km"),
+                      # A good of the author's own is sold by its own unit.
+                      **({"unit": unit_of(good)} if unit_of(good) else {})})
     grain = float((prices.get("grain") or {}).get("price") or 1.0)
     costs = []
     for key, what, share, good in COSTS:
@@ -257,7 +259,8 @@ def price_list_markdown(sheet: Mapping[str, Any]) -> str:
     lines += ["", sheet["basis"], "", "## Goods, by the cartload", "", "| Good | Price | Here | From |",
               "|---|---|---|---|"]
     for row in sheet["goods"]:
-        lines.append(f"| {row['label']} | {row['price']} | {row['word']} | {row['from']} |")
+        good = f"{row['label']} (per {row['unit']})" if row.get("unit") else row["label"]
+        lines.append(f"| {good} | {row['price']} | {row['word']} | {row['from']} |")
     lines += ["", "## A traveller pays", ""]
     lines += [f"- {row['what']}: {row['price']}" for row in sheet["costs"]]
     lines += ["", f"_{sheet['caveat']}_", ""]
