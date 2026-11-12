@@ -26,10 +26,12 @@ def _stroke(lat, lon, tool="raise", **extra):
 
 
 def _world_cell_means(world, number, field):
-    """Each world cell's mean of the continent's stored ``field``, and which
-    world cells the stored cells cover whole."""
+    """Each world cell's mean of the continent's stored ``field``, which
+    world cells the stored cells cover whole, and which hold some of the
+    continent's sea."""
     cf = cn.frame_continent(str(world), number)
     owner = gen.tile_owner(str(world), number)
+    fine_land = gen.generated_fields(str(world), number, ["land"])["land"].astype(bool)
     grid = Grid(144, 72, RADIUS)
     lat, lon = np.nan_to_num(cf.frame.lat_deg), np.nan_to_num(cf.frame.lon_deg)
     cell = cs.world_cells(grid, lat, lon)
@@ -38,7 +40,20 @@ def _world_cell_means(world, number, field):
     count = np.bincount(cell[stored], minlength=n)
     total = np.bincount(cell[stored], weights=field[stored].astype(float), minlength=n)
     whole = (count == np.bincount(cell.ravel(), minlength=n)) & (count > 0)
-    return total / np.maximum(count, 1), whole
+    fine_sea = np.bincount(cell[stored], weights=(~fine_land[stored]).astype(float), minlength=n)
+    return total / np.maximum(count, 1), whole, fine_sea > 0
+
+
+def _assert_land_means_kept(means, whole, wet, world_z, world_land):
+    """Rule 1 on the world's land cells: each whole one keeps the world's
+    mean, but a land cell the tile's coast took sea into counts that sea at
+    a coast's depth (continent_terrain.moved_world_means, d60082115), so its
+    mean falls and never rises."""
+    kept = whole & world_land & ~wet
+    moved = whole & world_land & wet
+    assert kept.sum() > 20
+    assert np.abs(means[kept] - world_z[kept]).max() < 0.02
+    assert (means[moved] <= world_z[moved] + 0.02).all()
 
 
 def _apply_to_world(world, records):
@@ -118,9 +133,8 @@ def test_a_continent_stroke_folds_back_as_its_mean_and_keeps_its_shape(tmp_path,
     with np.load(world / "world_data.npz") as data:
         world_after = data["elevation"].astype(float).ravel()
         world_land = data["land"].ravel()
-    means, whole = _world_cell_means(world, 1, after)
-    on_land = whole & world_land
-    assert np.abs(means[on_land] - world_after[on_land]).max() < 0.02
+    means, whole, wet = _world_cell_means(world, 1, after)
+    _assert_land_means_kept(means, whole, wet, world_after, world_land)
     # The world rose by the stroke's mean where it reached.
     rose = world_after - world_before.ravel()
     assert np.allclose(rose[record["fold"]["cells"]], record["fold"]["delta_m"], atol=1e-3)
@@ -360,8 +374,8 @@ def test_move_island_on_a_continent_moves_the_world_landmass_or_the_continent_is
     with np.load(world / "world_data.npz") as data:
         world_after = data["elevation"].astype(float).ravel()
         world_land = data["land"].ravel()
-    means, whole = _world_cell_means(world, 1, moved_z)
-    assert np.abs(means[whole & world_land] - world_after[whole & world_land]).max() < 0.02
+    means, whole, wet = _world_cell_means(world, 1, moved_z)
+    _assert_land_means_kept(means, whole, wet, world_after, world_land)
 
     # Undo: the world as it was gives the continent its bytes back.
     with np.load(world / "world_data.npz") as data:
