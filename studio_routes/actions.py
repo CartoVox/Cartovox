@@ -320,6 +320,8 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
     at_peoples = False
     priced_world = None
     local_share = None
+    local_ground = None
+    plates = whole_plates = None
     whole_reason = None
     atlas = bool(body.get("atlas"))
     if body.get("world_id") and not fields:
@@ -362,6 +364,7 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
                         influence = None
                     if influence is not None and influence.local:
                         local_share = influence.report["share_of_world"]
+                        local_ground = influence.masks["ground"]
                     elif influence is not None:
                         # Why the whole world, said where the price is: an
                         # edit that was local a moment ago and now costs the
@@ -369,6 +372,15 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
                         whole_reason = next(
                             (row["reason"] for row in influence.report.get("blockers") or []
                              if row.get("reason") and row.get("code") != "nothing"), None)
+    if priced_world is not None and atlas:
+        # The plates the rebuild draws again, as its bar counts them: a
+        # local rebuild keeps those framed away from its area.
+        from world.build_estimate import plates_to_draw
+        from world.manifest import read_json as read_saved
+        summary = read_saved(os.path.join(priced_world, "world_summary.json"), {}) or {}
+        whole_plates = plates_to_draw(summary)
+        plates = (whole_plates if local_ground is None
+                  else plates_to_draw(summary, local_ground))
     try:
         result = edit_plan(
             edits or {},
@@ -376,7 +388,8 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
             history=load_build_history(),
             width=grid[0], height=grid[1],
             tier=tier, atlas=atlas, resumes=resumes,
-            resumes_at_peoples=at_peoples, local_share=local_share)
+            resumes_at_peoples=at_peoples, local_share=local_share,
+            plates=plates, whole_plates=whole_plates)
     except (KeyError, TypeError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
     if whole_reason is not None and result.get("applied_via") == "resimulation":

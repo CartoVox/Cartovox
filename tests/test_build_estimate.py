@@ -438,6 +438,39 @@ def test_a_local_rebuild_expects_to_draw_the_plates_its_area_reaches():
     assert _plates_planned(ctx) is None
 
 
+def test_the_review_quotes_the_plates_the_rebuild_draws_as_its_bar_counts_them():
+    """The rebuild review's quote priced every atlas plate while the
+    rebuild's own bar counted only those it draws again: the two now read
+    the same plates (build_estimate.plates_to_draw)."""
+    import numpy as np
+    from world import build_estimate
+    from world.config import CONFIG
+    from world.edit_plan import plan
+    ground = np.zeros((72, 144), dtype=bool)
+    ground[30:33, 20:23] = True
+    summary = {"atlas_plates": [{"file": "world", "region": None},
+                                {"file": "west", "region": [0.0, 40.0, -140.0, -100.0]},
+                                {"file": "east", "region": [0.0, 40.0, 60.0, 100.0]}]}
+    assert build_estimate.plates_to_draw(summary) == (3, 3)
+    assert build_estimate.plates_to_draw(summary, ground) == (3, 2)
+    assert build_estimate.plates_to_draw({}) is None
+    every = build_estimate.quote("local_rebuild", width=720, height=360, atlas=True, history=[],
+                                 plates=(12, 12))
+    some = build_estimate.quote("local_rebuild", width=720, height=360, atlas=True, history=[],
+                                plates=(12, 2))
+    assert sum(some["range_seconds"]) < sum(every["range_seconds"])
+    expected = build_estimate.prior(
+        "local_rebuild", dataclasses.replace(CONFIG, width=720, height=360),
+        skip=build_estimate._rebuild_skips("local_rebuild"),
+        atlas_request={"draw": True, "selection": {}}, history=[], plates=(12, 2))
+    assert some["range_seconds"] == [int(expected.band[0]), int(expected.band[1])]
+    edits = {"elevation_nudges": [{"id": "edit_a", "mode": "stroke", "tool": "raise",
+                                   "path": [{"lat": 0, "lon": 0}]}]}
+    reviewed = plan(edits, history=[], width=720, height=360, tier="quick", atlas=True,
+                    local_share=0.01, plates=(12, 2), whole_plates=(12, 12))
+    assert reviewed["estimate"]["band"]["range_seconds"] == some["range_seconds"]
+
+
 def test_the_plate_stage_is_revised_once_the_plates_kept_are_known():
     prior = Prior(seconds={"tectonics": 10.0, "climate": 60.0, "names": 20.0, "maps": 600.0},
                   band=(600.0, 900.0), basis="history")

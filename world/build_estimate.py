@@ -274,17 +274,48 @@ def _rebuild_skips(kind: str) -> tuple:
             "local_rebuild": LOCAL_SKIPPED_PHASES}.get(kind, ())
 
 
+def plates_to_draw(summary: Optional[Mapping[str, Any]], ground: Any = None
+                   ) -> Optional[Tuple[int, int]]:
+    """How many plates a rebuilt world has (its last ``world_summary.json``'s
+    ``atlas_plates``) and how many a rebuild is expected to draw again: all
+    of them, or with ``ground`` (a local rebuild's ground footprint) only
+    those it reaches, as the rebuild keeps each plate framed away from the
+    area it solves (world/override.py ``_render_plates``). None when the
+    world has no plates."""
+    plates: Dict[str, Mapping[str, Any]] = {}
+    for row in (summary or {}).get("atlas_plates") or []:
+        if isinstance(row, Mapping) and (row.get("source_file") or row.get("file")):
+            plates.setdefault(str(row.get("source_file") or row.get("file")), row)
+    if not plates:
+        return None
+    if ground is None:
+        return len(plates), len(plates)
+    import numpy as np
+    from types import SimpleNamespace
+    from .local_peoples import MARGIN_CELLS, _dilate
+    from .stage_checkpoint import plate_reach
+    ground = np.asarray(ground, dtype=bool)
+    grid = SimpleNamespace(h=ground.shape[0], w=ground.shape[1])
+    reached = _dilate(ground, MARGIN_CELLS)
+    drawn = sum(1 for row in plates.values() if (reached & plate_reach(row, grid)).any())
+    return len(plates), drawn
+
+
 def quote(kind: str, *, width: int, height: int, atlas: bool = False,
-          history: Optional[Sequence[Mapping[str, Any]]] = None) -> Optional[Dict[str, Any]]:
+          history: Optional[Sequence[Mapping[str, Any]]] = None,
+          plates: Optional[Tuple[int, int]] = None) -> Optional[Dict[str, Any]]:
     """The band a rebuild's window will open with, for the review before it:
     ``{"range_seconds", "range_text", "basis", "text"}``, or None. The texts
-    are ``Text`` (world/ui_text.py); a route sends them with ``sidecars()``."""
+    are ``Text`` (world/ui_text.py); a route sends them with ``sidecars()``.
+    ``plates`` (:func:`plates_to_draw`) prices only the plates the rebuild
+    draws again, as its own bar counts them (:func:`prior`)."""
     from dataclasses import replace
     from .config import CONFIG
     from .generation_preflight import _duration, _range_text
     skip = _rebuild_skips(kind) + (() if atlas else ("plates",))
     expected = prior(kind, replace(CONFIG, width=int(width), height=int(height)), skip=skip,
-                     atlas_request={"draw": bool(atlas), "selection": {}}, history=history)
+                     atlas_request={"draw": bool(atlas), "selection": {}}, history=history,
+                     plates=plates)
     if expected is None:
         return None
     band = [int(expected.band[0]), int(expected.band[1])]

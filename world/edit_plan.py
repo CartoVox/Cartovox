@@ -283,7 +283,9 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
          width: int = 0, height: int = 0,
          tier: str = "full", atlas: bool = False,
          resumes: bool = False, resumes_at_peoples: bool = False,
-         local_share: Optional[float] = None) -> Dict[str, Any]:
+         local_share: Optional[float] = None,
+         plates: Optional[Tuple[int, int]] = None,
+         whole_plates: Optional[Tuple[int, int]] = None) -> Dict[str, Any]:
     """What applying this batch would rebuild, leave alone, and cost.
 
     ``edits`` is the pending batch in ``overrides.json`` shape — the same
@@ -296,6 +298,10 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
     settlement, road and realm edits starts at the peoples.
     ``local_share`` is the share of the world a local rebuild would solve
     again (:mod:`world.edit_influence`), when the edits reach only that much.
+    ``plates`` is how many atlas plates the world has and how many this
+    rebuild draws again (:func:`world.build_estimate.plates_to_draw`), and
+    ``whole_plates`` the same for a whole rebuild: the quote prices the
+    plates the rebuild's own bar counts.
     """
     edits = dict(edits or {})
     unknown = sorted(
@@ -421,7 +427,8 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
                        height=height, tier=tier, atlas=atlas)),
             ("names_rebuild" if resuming else "peoples_rebuild" if at_peoples
              else "local_rebuild" if local else "rebuild" if resimulated else None),
-            history, width=width, height=height, atlas=atlas),
+            history, width=width, height=height, atlas=atlas,
+            plates=plates, whole_plates=whole_plates),
         "waste": (None if resuming or at_peoples or local else
                   _waste_note(entries, bool(resimulated), shallowest)),
         "browsing": "The map, the Compendium and every export stay usable while "
@@ -477,13 +484,16 @@ def _estimate(resimulated: bool,
 
 def _with_band(record: Dict[str, Any], kind: Optional[str],
                history: Optional[Sequence[Mapping[str, Any]]], *,
-               width: int, height: int, atlas: bool) -> Dict[str, Any]:
+               width: int, height: int, atlas: bool,
+               plates: Optional[Tuple[int, int]] = None,
+               whole_plates: Optional[Tuple[int, int]] = None) -> Dict[str, Any]:
     """The band the rebuild's window will open with (world/build_estimate.py),
     said before it starts, so the review and the build quote the same figure."""
     if kind is None or not width or not height:
         return record
     from world.build_estimate import quote
-    band = quote(kind, width=width, height=height, atlas=atlas, history=history)
+    band = quote(kind, width=width, height=height, atlas=atlas, history=history,
+                 plates=plates)
     if band is None:
         return record
     if kind == "rebuild":
@@ -497,7 +507,8 @@ def _with_band(record: Dict[str, Any], kind: Optional[str],
         # names and lore it makes again everywhere are most of either. The
         # review says so, and the editor offers the whole rebuild as the
         # choice that costs nothing more.
-        whole = quote("rebuild", width=width, height=height, atlas=atlas, history=history)
+        whole = quote("rebuild", width=width, height=height, atlas=atlas, history=history,
+                      plates=whole_plates)
         if whole is not None and sum(whole["range_seconds"]) <= sum(band["range_seconds"]):
             from world.ui_text import Text
             said = Text("A whole rebuild takes about as long at this size ({time}).",

@@ -898,20 +898,10 @@ def _plates_planned(ctx: SimpleNamespace) -> Optional[Tuple[int, int]]:
     a new world or a rebuild that draws none."""
     if ctx.generation or not ctx.atlas_request.get("draw"):
         return None
-    plates: Dict[str, Mapping[str, Any]] = {}
-    for row in (ctx.previous_summary or {}).get("atlas_plates") or []:
-        if isinstance(row, Mapping) and (row.get("source_file") or row.get("file")):
-            plates.setdefault(str(row.get("source_file") or row.get("file")), row)
-    if not plates:
-        return None
+    from .build_estimate import plates_to_draw
     influence = getattr(ctx, "planned_influence", None)
-    if influence is None:
-        return len(plates), len(plates)
-    from .local_peoples import MARGIN_CELLS, _dilate
-    from .stage_checkpoint import plate_reach
-    reached = _dilate(np.asarray(influence.masks["ground"], dtype=bool), MARGIN_CELLS)
-    drawn = sum(1 for row in plates.values() if (reached & plate_reach(row, ctx.grid)).any())
-    return len(plates), drawn
+    return plates_to_draw(ctx.previous_summary,
+                          None if influence is None else influence.masks["ground"])
 
 
 def _generation_atlas_request(atlas_enabled, atlas_region, atlas_plan,

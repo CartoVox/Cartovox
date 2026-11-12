@@ -3,7 +3,7 @@ import os
 import numpy as np
 from .edit_schema import EDIT_BUCKETS, normalise_overrides, enabled_operations
 from .override import get_world_overrides, _merge_overrides, unbuilt_story_pins
-from .manifest import load_manifest
+from .manifest import load_manifest, read_json
 from .jobs import REGISTRY
 from .sculpt_preview import calculate_delta, _summary, _validated_operations
 from .terrain_protection import sculpt_protection_mask, TerrainProtection
@@ -130,22 +130,31 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
     # A terrain, river or built-ground batch that reaches a small part of the
     # world rebuilds only that part (world/edit_influence.py).
     local_rebuild = None
+    influence = None
     if not resumes and not at_peoples:
         from .edit_influence import analyse
         try:
-            local_rebuild = analyse(world_dir, stored, effective).report
+            influence = analyse(world_dir, stored, effective)
+            local_rebuild = influence.report
         except (OSError, KeyError, TypeError, ValueError) as exc:
             local_rebuild = {"decision": "full", "blockers": [{
                 "code": "unmeasured",
                 "reason": f"measuring it on the saved world failed ({exc}), so the whole world is the safe rebuild"}]}
     local_share = (local_rebuild["share_of_world"]
                    if local_rebuild and local_rebuild.get("decision") == "local" else None)
+    # The plates the rebuild draws again, as its bar counts them: a local
+    # rebuild keeps those framed away from its area.
+    from .build_estimate import plates_to_draw
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    whole_plates = plates_to_draw(summary)
+    plates = (plates_to_draw(summary, influence.masks["ground"])
+              if local_share is not None and influence is not None else whole_plates)
     estimate_plan = plan(changes, history=load_build_history(), width=grid.w, height=grid.h,
                          tier=tier_for_grid(grid.w),
                          atlas=os.path.isdir(os.path.join(world_dir, "plates"))
                          or os.path.isfile(os.path.join(world_dir, "16_atlas_world.png")),
                          resumes=resumes, resumes_at_peoples=at_peoples,
-                         local_share=local_share)
+                         local_share=local_share, plates=plates, whole_plates=whole_plates)
     local_regeneration = review_boundary(
         world_dir, world_id, grid, changed_records, estimate_plan, effective,
         active_revision=revision, override_strategy=strategy,
