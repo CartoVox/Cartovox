@@ -12,6 +12,8 @@ those same controls, say what they set, and are one step of Undo.
 """
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -66,8 +68,9 @@ def test_an_author_enters_their_own_star_system(atlas_page):
     expect(heating).to_contain_text("× Earth's")
     approach = page.locator('[data-celestial-periapsis]')
     expect(approach).to_contain_text('northern summer')
+    # Figures group their thousands with a thin space (fd378f613).
     expect(page.locator('[data-celestial-precession]')).to_contain_text(
-        'once every 5000 years')
+        re.compile(r'once every 5\s?000 years'))
     expect(page.locator('[data-celestial-warnings]')).to_contain_text(
         'the sunlight of the farthest point')
 
@@ -87,7 +90,7 @@ def test_an_author_enters_their_own_star_system(atlas_page):
     # The axis as a gyroscope: the diagram draws the orbit with its closest
     # approach and seasons, and the axis turning round its cone.
     axis = page.locator('[data-celestial-axis]')
-    expect(axis).to_contain_text('Wobbles once every 5000 years')
+    expect(axis).to_contain_text(re.compile(r'Wobbles once every 5\s?000 years'))
     diagram = axis.locator('[data-axis-diagram]')
     expect(diagram).to_be_visible()
     expect(diagram.locator('.axis-diagram-mark')).to_have_count(4)
