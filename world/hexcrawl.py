@@ -446,8 +446,9 @@ def _finer_ground(world_dir: str, fine: Dict[str, Any]) -> List[str]:
     A fine hex is far smaller than a world cell, so straight from the
     world's cells a whole hex of them read alike. Each is read at its middle
     and six points half-way to its corners: its terrain, land share, heights
-    and coast. Its river, lake, realm and settlements stay the sheet's.
-    Answers the regions read.
+    and coast. Its river and lake are the region map's own, from every cell
+    of the box inside its edges, so a narrow river crossing it is found.
+    Its realm and settlements stay the sheet's. Answers the regions read.
     """
     from .battle_ground import _built_regions
     from .biomes import BIOME_NAMES
@@ -462,6 +463,10 @@ def _finer_ground(world_dir: str, fine: Dict[str, Any]) -> List[str]:
     squeeze = max(math.cos(math.radians(fine["middle_latitude"])), 0.05)
     reach = float(fine["size_km"]) / 4
     offsets = [(0.0, 0.0)] + [(reach * math.cos(k * math.pi / 3), reach * math.sin(k * math.pi / 3)) for k in range(6)]
+    # Six more points just inside its edges bound the cells its water is read from.
+    edge = float(fine["size_km"]) * 0.45
+    offsets += [(edge * math.cos(k * math.pi / 3), edge * math.sin(k * math.pi / 3)) for k in range(6)]
+    ground = slice(0, 7)
     lats = np.array([[cell["latitude"] - dy / km_per_degree for dx, dy in offsets] for cell in hexes])
     lons = np.array([[cell["longitude"] + dx / (km_per_degree * squeeze) for dx, dy in offsets] for cell in hexes])
     maps = []
@@ -500,12 +505,12 @@ def _finer_ground(world_dir: str, fine: Dict[str, Any]) -> List[str]:
             r0, r1 = int(rows[band].min()), int(rows[band].max()) + 1
             c0, c1 = int(cols[band].min()), int(cols[band].max()) + 1
             try:
-                fields = level_fields(world_dir, rid, level, ["land", "elevation", "biome_id"],
+                fields = level_fields(world_dir, rid, level, ["land", "elevation", "biome_id", "is_river", "lake"],
                                       window=(r0, r1, c0, c1), plan=plan)
             except (OSError, ValueError, KeyError, IndexError, RegionError):
                 continue
             for index in band:
-                rr, cc = rows[index] - r0, cols[index] - c0
+                rr, cc = rows[index, ground] - r0, cols[index, ground] - c0
                 land = np.asarray(fields["land"][rr, cc]).astype(bool)
                 biome = np.asarray(fields["biome_id"][rr, cc]).astype(int) if "biome_id" in fields \
                     else np.full(len(rr), -1)
@@ -520,6 +525,11 @@ def _finer_ground(world_dir: str, fine: Dict[str, Any]) -> List[str]:
                     cell["terrain"] = BIOME_NAMES[common]
                 cell.update(land_share=round(float(land.mean()), 2), elevation_m=round(float(elevation.mean())),
                             highest_m=round(float(elevation.max())), coast=bool(land.any() and not land.all()))
+                box = (slice(int(rows[index].min()) - r0, int(rows[index].max()) - r0 + 1),
+                       slice(int(cols[index].min()) - c0, int(cols[index].max()) - c0 + 1))
+                for name in ("is_river", "lake"):
+                    if name in fields:
+                        cell["river" if name == "is_river" else name] = bool(np.asarray(fields[name][box]).any())
                 left[index] = False
         read.append(rid)
     return read
@@ -649,7 +659,8 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
             if fine.get("finer_from"):
                 note += ("Fine hexes over a region map built in this world read their terrain, land share, heights "
                          "and coast from that map's own finer cells (" + ", ".join(fine["finer_from"]) + "), the "
-                         "finest first; their rivers, lakes, realms and settlements are the world's.\n")
+                         "finest first, and their rivers and lakes from that map's own water; their realms and "
+                         "settlements are the world's.\n")
     sheet["nested"] = len(fine["hexes"]) if fine is not None else 0
     with zipfile.ZipFile(stream, "a", zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr("README.txt", note)

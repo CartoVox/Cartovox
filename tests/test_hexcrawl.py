@@ -213,8 +213,9 @@ def test_nested_hexes_over_a_built_region_map_read_its_finer_ground(world, monke
         shape = (r1 - r0, c1 - c0)
         # Land west of the frame's middle column, sea east of it.
         columns = np.arange(c0, c1)[None, :].repeat(shape[0], axis=0)
+        # One narrow river down column 30, and no lake.
         return {"land": columns < 50, "elevation": np.where(columns < 50, 812.0, -40.0),
-                "biome_id": np.full(shape, 3)}
+                "biome_id": np.full(shape, 3), "is_river": columns == 30, "lake": np.zeros(shape, bool)}
     monkeypatch.setattr(region_generation, "level_fields", fields)
     bounds = {"north": 4, "south": -4, "west": -12, "east": 12}
     sheet = hexcrawl.child_sheet(str(world), 400, bounds)
@@ -226,3 +227,9 @@ def test_nested_hexes_over_a_built_region_map_read_its_finer_ground(world, monke
     assert inland and all(cell["elevation_m"] == 812 and cell["land_share"] == 1 for cell in inland)
     assert offshore and all(cell["land_share"] == 0 for cell in offshore)
     assert outside and not any(cell["elevation_m"] == 812 for cell in outside)
+    # Its rivers and lakes are the region map's: the narrow river is found in
+    # the fine hexes it crosses, and nowhere else over the map.
+    crossed = [cell for cell in fine["hexes"] if abs(cell["longitude"] + 2) < 0.25]
+    clear = [cell for cell in fine["hexes"] if -5 < cell["longitude"] < 5 and abs(cell["longitude"] + 2) > 0.7]
+    assert crossed and all(cell["river"] for cell in crossed)
+    assert clear and not any(cell["river"] or cell["lake"] for cell in clear)
