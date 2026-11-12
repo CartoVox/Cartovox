@@ -113,7 +113,8 @@ REGIONS_DIR = "regions"
 REGION_CARD_FILES = frozenset({"card.png", "card.json"})
 # Worlds built before the vault was packed on request kept a second copy of
 # ``codex/`` here. Nothing reads it now; it is reclaimable like any cache.
-CACHE_FILES = frozenset({"codex_vault.zip"})
+# map_frames.json: each map sheet's measured frame (world/map_frame.py), measured again when missing.
+CACHE_FILES = frozenset({"codex_vault.zip", "map_frames.json"})
 # A saved sheet shown in another projection is warped once and kept under
 # ``projections/<projection>/presentation-v<N>/``; older builds used a bare
 # ``presentation`` folder. Both are rebuilt from the saved sheet on request.
