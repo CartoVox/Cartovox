@@ -248,8 +248,8 @@ def dispatch_scene_route(
             return response
         return JsonResponse(error_body(Text("Unknown scene endpoint")), 404)
     except (DocumentConflict, DocumentBusy) as error:
-        return JsonResponse({'error': str(error)}, 409)
+        return JsonResponse(error_body(error), 409)
     except FileNotFoundError as error:
-        return JsonResponse({'error': str(error)}, 404)
+        return JsonResponse(error_body(error), 404)
     except (OSError, ValueError, TypeError, KeyError, zipfile.BadZipFile) as error:
-        return JsonResponse({'error': str(error)}, 400)
+        return JsonResponse(error_body(error), 400)
