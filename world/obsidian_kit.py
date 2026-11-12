@@ -90,8 +90,12 @@ def kit_files(world_dir: str, generated_dir: str) -> Dict[str, bytes]:
     try:
         from .calendar_designer import list_calendars, world_calendar
         from .calendar_export import fantasy_calendar
+        from .manifest import shared_reads
         world_cal = world_calendar(world_dir)
-        designs = list_calendars(world_dir)["calendars"] if world_cal else []
+        # Each culture's calendar reads the summary, the lore and the
+        # Chronicle again (a second of a lore save at Quick): parse them once.
+        with shared_reads():
+            designs = list_calendars(world_dir)["calendars"] if world_cal else []
     except (OSError, LookupError, ValueError, TypeError):
         world_cal, designs = None, []
     for design in designs:

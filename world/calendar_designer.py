@@ -635,8 +635,12 @@ def foundings(world_dir: str, culture: Mapping[str, Any],
     day of the year, kept by the culture whose people, or one of whose
     realms, took part. Each keeps the event's id, so it is added once."""
     from .historical_maps import load_historical_map
+    from .manifest import shared_value
     try:
-        eras = load_historical_map(world_dir).get("eras") or []
+        # Read once for every culture's calendar inside a shared read
+        # (world/obsidian_kit.py); only read here.
+        eras = shared_value(("calendar_eras", os.path.realpath(world_dir)),
+                            lambda: load_historical_map(world_dir).get("eras") or [])
     except (OSError, ValueError, KeyError, TypeError):
         return []
     lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
