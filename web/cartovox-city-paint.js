@@ -293,7 +293,7 @@ export function paint(view,styleId,lod,box,extra={}){
  // Quays, jetties and boats where a quay street meets water.
  if(!overview&&extra.field){
   if(art.village===undefined)art.village=villageChunk(chunk);
-  if(!art.harbour)art.harbour=chunkHarbour(chunk,extra.field,{village:art.village,landings:extra.ctx?.landings||1});
+  if(!art.harbour)art.harbour=chunkHarbour(chunk,extra.field,{village:art.village,landings:extra.ctx?.landings||1,works:extra.ctx?.works||[]});
   if(art.harbour.jetties.length||art.harbour.bollards.length)ops.push(...harbourOps(art.harbour,style,lod,origin));
  }
  const buildings=close?items('buildings'):null;

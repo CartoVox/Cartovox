@@ -458,29 +458,95 @@ function quayCells(field,grid){
  return out;
 }
 
-/* Two moles closing a harbour basin: from the shore either side of it, out into the water
-   and in towards each other, kept only where they stand in the water. */
-function harbourMoles(field,site,population){
+/* How deep behind a harbour's quays its warehouses stand, in metres. */
+const WAREHOUSE_ROW_M=110;
+
+/* A harbour's basin, half as wide along its shore as `span` metres: a few hundred metres
+   for a great port, about a hundred for a small one. A port or a capital builds a larger
+   one than a town that merely has the sea beside it. */
+function harbourSpan(population,port){
+ const span=40+.5*Math.sqrt(Math.max(0,population));
+ return Math.round(Math.max(70,Math.min(360,port?span:span*.7)));
+}
+
+/* The water's edge across `n` from `p`: the last dry point before the water, looked for
+   from `back` metres inland to `out` metres out; null where the line meets no shore. */
+function waterline(field,p,n,back,out){
+ let dry=null;
+ for(let e=-back;e<=out;e+=2){
+  const q=[p[0]+n[0]*e,p[1]+n[1]*e];
+  if(field.isWet(q))return dry;
+  dry=q;
+ }
+ return null;
+}
+
+/* The share of `steps` points along a polyline that stand in the water. */
+function wetShare(field,pts,steps=10){
+ let wet=0,total=0;
+ for(let k=1;k<pts.length;k++)for(let j=1;j<=steps;j++){
+  const a=pts[k-1],b=pts[k],f=j/steps;
+  total++;
+  if(field.isWet([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]))wet++;
+ }
+ return total?wet/total:0;
+}
+
+/*
+ * A harbour's works: two moles from the shore either side of its basin, out into the
+ * water and in towards each other, kept only where they stand in the water; a quay
+ * along the basin's shore between them; stone piers out from that quay into the basin,
+ * one for about every 12,000 people (two at least, eight at most); and a lighthouse on
+ * the head of the longer mole. Before, a capital of 80,000 had two moles 90 m out from
+ * its shore, no quay along its basin and nothing to light its mouth.
+ */
+function harbourWorks(field,site,population,port){
  const n=[Det.cos(site.heading_rad),Det.sin(site.heading_rad)],t=[-n[1],n[0]];
- const span=Math.max(70,Math.min(220,40+.18*Math.sqrt(population))),reach=span*1.4;
+ const span=harbourSpan(population,port),reach=span*1.3,width=Math.round(Math.max(6,Math.min(14,span/14)));
+ const at=(u,v)=>[round2(site.shore[0]+t[0]*u+n[0]*v),round2(site.shore[1]+t[1]*u+n[1]*v)];
  const moles=[];
  for(const side of [1,-1]){
-  const root=[site.shore[0]+t[0]*span*side,site.shore[1]+t[1]*span*side];
-  const pts=[root,[root[0]+n[0]*reach*.6,root[1]+n[1]*reach*.6],[site.shore[0]+n[0]*reach+t[0]*span*.35*side,site.shore[1]+n[1]*reach+t[1]*span*.35*side]].map(p=>[round2(p[0]),round2(p[1])]);
-  let wet=0;
-  for(let k=1;k<=10;k++){const a=pts[k<=5?0:1],b=pts[k<=5?1:2],f=(k<=5?k:k-5)/5;if(field.isWet([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]))wet++;}
-  if(wet>=7)moles.push(pts);
+  // From the water's edge, not across the street along the shore behind it.
+  const edge=waterline(field,at(span*side,0),n,40,reach*.5),root=edge?[round2(edge[0]),round2(edge[1])]:at(span*side,0);
+  const pts=[root,at(span*side,reach*.65),at(span*.3*side,reach)];
+  if(wetShare(field,pts)>=.65)moles.push(pts);
  }
- return moles;
+ // The quay: the water's edge between the moles' roots, every 8 m along the shore,
+ // eased over its neighbours so a wall built straight does not step with the grid.
+ const edges=[];
+ for(let u=-span;u<=span;u+=8){
+  const edge=waterline(field,at(u,0),n,40,reach*.6);
+  if(edge)edges.push(edge);
+ }
+ const quay=edges.map((p,k)=>{
+  const a=edges[Math.max(0,k-1)],b=edges[Math.min(edges.length-1,k+1)];
+  return [round2((a[0]+2*p[0]+b[0])/4),round2((a[1]+2*p[1]+b[1])/4)];
+ });
+ // Piers out from the quay into the basin, evenly along its middle three quarters, as
+ // far out as a third of the basin's depth and clear of the moles.
+ const piers=[],want=Math.max(2,Math.min(8,Math.round(population/12000)));
+ for(let k=0;k<want;k++){
+  const u=span*.75*(want>1?-1+2*k/(want-1):0),edge=waterline(field,at(u,0),n,40,reach*.6);
+  if(!edge)continue;
+  const tip=[edge[0]+n[0]*reach*.32,edge[1]+n[1]*reach*.32],pts=[[round2(edge[0]),round2(edge[1])],[round2(tip[0]),round2(tip[1])]];
+  if(wetShare(field,[[edge[0]+n[0]*4,edge[1]+n[1]*4],tip])<.9)continue;
+  if(moles.some(m=>m.some((q,j)=>j>0&&(segmentsCross(pts[0],pts[1],m[j-1],q)||distToSegment(tip,m[j-1],q)<width*2))))continue;
+  piers.push(pts);
+ }
+ // The lighthouse on the head of the longer mole, where a ship coming in sees it first.
+ const lengthOf=m=>m.reduce((sum,q,j)=>j?sum+Det.hypot(q[0]-m[j-1][0],q[1]-m[j-1][1]):0,0);
+ const longest=moles.reduce((best,m)=>!best||lengthOf(m)>lengthOf(best)?m:best,null);
+ return {span,mole_m:width,moles,...(quay.length>=2?{quays:[quay]}:{}),piers,...(longest?{light:longest.at(-1)}:{})};
 }
 
 /**
  * The city's harbours: B's sheltered harbour sites (bay heads, the lee of headlands)
  * whose shore the footprint reaches, best first, one for every 400,000 people and at
- * least one, each with the moles that close its basin. [{id, point (the basin), shore,
- * heading_rad, shelter, body, moles: [[x, y], ...][]}], the shape the painter reads.
+ * least one, each with its works (harbourWorks). [{id, point (the basin), shore,
+ * heading_rad, shelter, body, span, mole_m, moles, quays, piers, light}], the shape the
+ * painter reads; moles, quays and piers are lists of polylines.
  */
-function planHarbours(field,grid,foot,population){
+function planHarbours(field,grid,foot,population,port=false){
  if(!field.water.some(b=>b.kind==='sea'||b.kind==='lake'))return [];
  const near=p=>{
   const i=cellOf(grid,p);
@@ -495,7 +561,7 @@ function planHarbours(field,grid,foot,population){
  const want=Math.min(3,1+Math.floor(population/400000));
  const sites=harbourSites(field,{count:40}).filter(site=>near(site.shore)).slice(0,want);
  return sites.map((site,k)=>({id:`harbour-${k+1}`,point:[round2(site.water[0]),round2(site.water[1])],shore:[round2(site.shore[0]),round2(site.shore[1])],
-  heading_rad:Math.round(site.heading_rad*1000)/1000,shelter:site.shelter,body:site.body,moles:harbourMoles(field,site,population)}));
+  heading_rad:Math.round(site.heading_rad*1000)/1000,shelter:site.shelter,body:site.body,...harbourWorks(field,site,population,port)}));
 }
 
 /* A port's harbour quarter: B's most sheltered harbour site within reach of the town,
@@ -645,7 +711,7 @@ export function planCity(raw){
  const kept=keptCells(input.state,grid,eras);
  const reground=(Array.isArray(input.state?.reground)?input.state.reground:[]).filter(b=>Array.isArray(b)&&b.length===4);
  if(kept)pinFootprint(grid,foot,kept.era,{boxes:reground,eras});
- const harbours=planHarbours(field,grid,foot,population);
+ const harbours=planHarbours(field,grid,foot,population,!!(recipe.settlement.port||recipe.settlement.capital));
  // A replan keeps the high roads the city has, re-routing only those the changed edits reach.
  const roads=kept&&Array.isArray(input.state?.roads?.lines)?{lines:input.state.roads.lines,nodes:input.state.roads.nodes,boxes:reground}:null;
  // The crossings a river city may bridge again past its first bridge (planArterials):
@@ -697,11 +763,14 @@ export function planCity(raw){
    if(clipped.length>=3)near.push({ring:roundPoints(clipped),stream:narrow[i]});
   });
   const water=near.map(w=>w.ring),streams=near.flatMap((w,k)=>w.stream?[k]:[]);
+  // The harbour whose quays the district reaches: its blocks behind them are warehouses.
+  const harbour=harbours.find(h=>h.shore[0]>=x0-h.span-WAREHOUSE_ROW_M&&h.shore[0]<=x1+h.span+WAREHOUSE_ROW_M&&h.shore[1]>=y0-h.span-WAREHOUSE_ROW_M&&h.shore[1]<=y1+h.span+WAREHOUSE_ROW_M);
   const g=[field.heightAt([d.centroid[0]+20,d.centroid[1]])-field.heightAt([d.centroid[0]-20,d.centroid[1]]),field.heightAt([d.centroid[0],d.centroid[1]+20])-field.heightAt([d.centroid[0],d.centroid[1]-20])];
   return {district:d.id,type:d.type,seed:d.seed??districtSeed(citySeed,d.id),recipe,boundary,edges:d.edges,
    pattern:d.pattern,density:d.density,ports:d.ports.map(p=>({id:p.id,point:[round2(p.point[0]),round2(p.point[1])],dir:[round2(p.dir[0]*1000)/1000,round2(p.dir[1]*1000)/1000]})),
    people:Math.round(d.raw*scale),era:d.era,centre:[round2(d.centroid[0]),round2(d.centroid[1])],
    uphill:Det.hypot(g[0],g[1])>.4?round2(Det.atan2(g[1],g[0])):null,water,...(streams.length?{streams}:{}),...(quays.length?{quays}:{}),
+   ...(harbour?{harbour:{shore:harbour.shore,heading_rad:harbour.heading_rad,span:harbour.span,depth_m:WAREHOUSE_ROW_M}}:{}),
    steep:steepRings(field,[x0-20,y0-20,x1+20,y1+20]),
    plazas:d.plazas,landmarks:d.landmarks,...(d.place?{place:d.place}:{}),...(d.name?{name:d.name}:{})};
  });

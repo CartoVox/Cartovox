@@ -1231,6 +1231,20 @@ function trimLine(line,front,margin,wet,boundary){
  return out.filter(p=>pathLength(p)>=6).map(pts=>({...line,pts:simplifyLine(pts,.05)}));
 }
 
+/* Wards a harbour's warehouses leave as they are. */
+const HARBOUR_KEEPS=new Set(['market','temple','civic','manor','university','barracks','cemetery','park','green']);
+
+/* The blocks behind a harbour's quays become warehouses: those whose middle stands within
+   the basin's half-width along its shore and no more than `depth_m` inland of it. */
+function harbourWarehouses(blocks,harbour){
+ const n=[Det.cos(harbour.heading_rad),Det.sin(harbour.heading_rad)],s=harbour.shore;
+ for(const b of blocks){
+  if(HARBOUR_KEEPS.has(b.ward)||b.principal)continue;
+  const dx=b.centroid[0]-s[0],dy=b.centroid[1]-s[1],out=dx*n[0]+dy*n[1],along=Math.abs(-dx*n[1]+dy*n[0]);
+  if(out<=10&&out>=-harbour.depth_m&&along<=harbour.span*1.1)b.ward='warehouse';
+ }
+}
+
 /* Wards for a district's blocks: the town planner's own mix for the town-like types,
    a fixed mix for the rest; then the author's plazas and landmarks. */
 function districtWards(blocks,spec,centre,water){
@@ -1262,6 +1276,10 @@ function districtWards(blocks,spec,centre,water){
    b.ward=d<90?'docks':b.ward==='docks'?'warehouse':b.ward;
   }
  }
+ // Behind a harbour's quays, as far along its shore as its basin and a block or two
+ // deep, the warehouses its trade fills (the plan's spec.harbour). Before, a capital of
+ // 80,000 had houses down to its harbour's water and its warehouses elsewhere.
+ if(spec.harbour)harbourWarehouses(blocks,spec.harbour);
  // The trades' quarters the plan placed city-wide (tannery, smithy, shambles, guild).
  if(spec.trades?.length)tradeQuarters(blocks,spec.trades,water);
  for(const plaza of spec.plazas||[])for(const b of blocks)if(pointInRing(b.centroid,plaza.ring))b.ward='market';

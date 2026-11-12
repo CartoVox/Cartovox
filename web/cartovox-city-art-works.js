@@ -299,7 +299,7 @@ export function anchoredShips(header,field){
  const people=header.population?.target||header.population?.placed||0;
  const many=people>=100000?6:people>=40000?4:people>=10000?3:2;
  const moleLines=[];
- for(const h of header.plan?.harbours||[])for(const m of h.moles||[])if(Array.isArray(m))moleLines.push(m.map(asPoint).filter(finite));
+ for(const h of header.plan?.harbours||[])for(const key of ['moles','piers'])for(const m of h[key]||[])if(Array.isArray(m))moleLines.push(m.map(asPoint).filter(finite));
  const clearOfMoles=p=>moleLines.every(line=>line.every((q,i)=>!i||segDistance(p,line[i-1],q)>9));
  const all=[];
  for(const h of header.plan?.harbours||[]){
@@ -307,6 +307,23 @@ export function anchoredShips(header,field){
   if(!finite(at)||!Number.isFinite(heading))continue;
   const d=[Math.cos(heading),Math.sin(heading)],side=[-d[1],d[0]],wind=heading+.5;
   const along=[Math.cos(wind),Math.sin(wind)];
+  // Ships tied up along each pier, bow out, one to a side where the water holds them.
+  for(const [k,pier] of (h.piers||[]).entries()){
+   const a=asPoint(pier[0]),b=asPoint(pier[1]);
+   if(!finite(a)||!finite(b))continue;
+   const l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(l<30)continue;
+   const u=[(b[0]-a[0])/l,(b[1]-a[1])/l],v=[-u[1],u[0]];
+   for(const s of [1,-1]){
+    const r=hash32(k,s+2,Math.round(a[0]),0x91e5);
+    if(r%4===3)continue;
+    const len=Math.min(l*.7,16+r%12),w=len*.27,off=(Number(h.mole_m)||8)*.35+w/2+1.5,t=l*(.45+((r>>8)%20)/100);
+    const c=[a[0]+u[0]*t+v[0]*s*off,a[1]+u[1]*t+v[1]*s*off];
+    if(!field.isWet([c[0]+u[0]*len/2,c[1]+u[1]*len/2])||!field.isWet([c[0]-u[0]*len/2,c[1]-u[1]*len/2]))continue;
+    all.push(c);
+    vessel(out,c,u,len,w,1+(len>=20)+(len>=24));
+   }
+  }
   let made=0;
   for(let k=0;k<many*4&&made<many;k++){
    const r=hash32(k,Math.round(at[0]),Math.round(at[1]),0x5a11);
@@ -428,17 +445,39 @@ export function paintWorks(doc,style,lod,box,cache={}){
   if(close)ops.push({layer:LAYERS.streetDetail,kind:'lines',stroke:style.ink,width:.35,minPx:.5,source:{rings:parapets}});
  }
 
- // Harbour moles and breakwaters.
- const moles=[];
- for(const h of header.plan?.harbours||[])for(const key of ['moles','breakwaters','piers']){
-  for(const shape of Array.isArray(h?.[key])?h[key]:[]){
-   const pts=(Array.isArray(shape)?shape:shape.points||shape.polygon||[]).map(asPoint).filter(finite);
-   if(pts.length>=2&&meets(boxOf(pts,10),box))moles.push(pts);
+ // Harbour moles and breakwaters, as wide as the harbour's own (mole_m); the stone
+ // piers out into its basin a little narrower; the quay wall along its shore; and the
+ // lighthouse on the head of its longer mole, a round tower with its lantern.
+ for(const h of header.plan?.harbours||[]){
+  const lines=keys=>{
+   const out=[];
+   for(const key of keys)for(const shape of Array.isArray(h?.[key])?h[key]:[]){
+    const pts=(Array.isArray(shape)?shape:shape.points||shape.polygon||[]).map(asPoint).filter(finite);
+    if(pts.length>=2&&meets(boxOf(pts,20),box))out.push(pts);
+   }
+   return out;
+  };
+  const wide=Number(h?.mole_m)||6,moles=lines(['moles','breakwaters']),piers=lines(['piers']),quays=lines(['quays']);
+  if(quays.length&&!overview){
+   ops.push({layer:LAYERS.harbour,kind:'lines',stroke:style.ink,width:3.4,minPx:1.2,cap:'round',source:{rings:quays}});
+   ops.push({layer:LAYERS.harbour,kind:'lines',stroke:style.stone,width:2.6,minPx:.8,cap:'round',source:{rings:quays}});
   }
- }
- if(moles.length){
-  ops.push({layer:LAYERS.harbour,kind:'lines',stroke:style.ink,width:7.2,minPx:2.2,cap:'round',source:{rings:moles}});
-  ops.push({layer:LAYERS.harbour,kind:'lines',stroke:style.stone,width:6,minPx:1.4,cap:'round',legend:'quays',source:{rings:moles}});
+  for(const [set,w] of [[moles,wide],[piers,Math.max(5,wide*.6)]]){
+   if(!set.length)continue;
+   ops.push({layer:LAYERS.harbour,kind:'lines',stroke:style.ink,width:w+1.2,minPx:2.2,cap:'round',source:{rings:set}});
+   ops.push({layer:LAYERS.harbour,kind:'lines',stroke:style.stone,width:w,minPx:1.4,cap:'round',legend:'quays',source:{rings:set}});
+  }
+  const light=asPoint(h?.light);
+  if(finite(light)&&light[0]>=box[0]-20&&light[0]<=box[2]+20&&light[1]>=box[1]-20&&light[1]<=box[3]+20){
+   const r=Math.max(4,wide*.45),rays=[];
+   for(let k=0;k<8;k++){
+    const a=k*Math.PI/4,c=Math.cos(a),s=Math.sin(a);
+    rays.push([[light[0]+c*r*1.35,light[1]+s*r*1.35],[light[0]+c*r*2.1,light[1]+s*r*2.1]]);
+   }
+   if(close)ops.push({layer:LAYERS.harbour,kind:'lines',stroke:style.ink,width:.6,minPx:.6,cap:'round',alpha:.8,source:{rings:rays}});
+   ops.push({layer:LAYERS.harbour,kind:'circles',fill:style.wall||style.stone,stroke:style.wallInk||style.ink,width:.9,minPx:1,source:{points:Float32Array.of(light[0],light[1],r)}});
+   ops.push({layer:LAYERS.harbour,kind:'circles',fill:style.ink,source:{points:Float32Array.of(light[0],light[1],r*.38)}});
+  }
  }
  if(!overview&&doc.field){
   const key='anchored',ships=cache[key]||(cache[key]=anchoredShips(header,doc.field));
@@ -502,7 +541,7 @@ function segGap(a,b,c,d){
  * Quays, bollards, jetties and boats along one chunk's quay streets, laid once per
  * chunk against the water the terrain field holds. Chunk-relative metres.
  */
-export function chunkHarbour(chunk,field,{village=false,landings=1}={}){
+export function chunkHarbour(chunk,field,{village=false,landings=1,works=[]}={}){
  const t=chunk.streets,[ox,oy]=chunk.origin,roles=chunk.enums['streets.role'],quay=roles.indexOf('quay');
  const out={bollards:[],jetties:[],hulls:[],decks:[],masts:[],yards:[]};
  if(quay<0)return out;
@@ -518,8 +557,14 @@ export function chunkHarbour(chunk,field,{village=false,landings=1}={}){
  // count, so its jetties were spaced by its corners.
  const bridge=roles.indexOf('bridge'),spans=[];
  for(let i=0;i<t.count;i++)if(t.role[i]===bridge)for(let v=t.offsets[i];v+1<t.offsets[i+1];v++)spans.push([[t.coords[2*v],t.coords[2*v+1]],[t.coords[2*v+2],t.coords[2*v+3]]]);
+ // A harbour's moles and stone piers (frame metres) are kept clear like the bridges.
+ const stone=[];
+ for(const line of works)for(let k=1;k<line.length;k++){
+  const a=asPoint(line[k-1]),b=asPoint(line[k]);
+  if(finite(a)&&finite(b))stone.push([[a[0]-ox,a[1]-oy],[b[0]-ox,b[1]-oy]]);
+ }
  const laid=[];
- const clear=(p,q)=>laid.every(([c,d])=>segGap(p,q,c,d)>4)&&spans.every(([c,d])=>segGap(p,q,c,d)>6);
+ const clear=(p,q)=>laid.every(([c,d])=>segGap(p,q,c,d)>4)&&spans.every(([c,d])=>segGap(p,q,c,d)>6)&&stone.every(([c,d])=>segGap(p,q,c,d)>12);
  for(let i=0;i<t.count;i++){
   if(t.role[i]!==quay)continue;
   const half=t.width[i]/2;

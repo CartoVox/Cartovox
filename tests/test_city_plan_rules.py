@@ -229,6 +229,34 @@ out({harbours:made.header.plan.harbours.length,moles:made.header.plan.harbours.f
     assert 'docks' in result['types']
 
 
+def test_a_capital_port_has_a_walled_basin_with_piers_a_lighthouse_and_warehouses():
+    """A coastal capital of 80,000's harbour was two moles 90 m out from its shore, read as
+    two short jetties: no quays along its basin, no piers, no light and houses down to the
+    water. Its basin is a few hundred metres across now, closed by moles, with stone piers
+    in proportion to the city, a lighthouse on a mole head and warehouses behind it."""
+    result = run("""
+const recipe={version:1,engine:'auto',seed:21,settlement:{name:'Testford',population:80000,capital:true,port:true,walls:true,temple:true,plaza:true},
+ waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:90}};
+const made=await city.generateCity({version:1,recipe});
+const h=made.header.plan.harbours[0];
+const len=line=>line.reduce((s,p,i)=>i?s+Math.hypot(p[0]-line[i-1][0],p[1]-line[i-1][1]):s,0);
+let warehouses=0;
+for(const [id,bytes] of made.chunks){
+ const c=doc.decodeChunk(bytes);
+ if(!c.blocks||!c.enums['blocks.ward'])continue;
+ const e=c.enums['blocks.ward'];
+ for(let i=0;i<c.blocks.count;i++)if(e[c.blocks.ward[i]]==='warehouse')warehouses++;
+}
+const heads=h.moles.map(m=>m.at(-1));
+out({span:h.span,moles:h.moles.length,moleLength:Math.min(...h.moles.map(len)),piers:h.piers.length,quay:h.quays?len(h.quays[0]):0,
+ atHead:heads.some(p=>Math.hypot(p[0]-h.light[0],p[1]-h.light[1])<1),warehouses,placed:made.header.population.placed});
+""")
+    assert result['span'] >= 150 and result['moles'] == 2 and result['moleLength'] >= 200, result
+    assert result['piers'] >= 5 and result['quay'] >= 300, result
+    assert result['atHead'], result
+    assert result['warehouses'] >= 160 and result['placed'] == 80000, result
+
+
 def test_a_ports_waterfront_districts_have_quays_along_the_water():
     """A port's docks met the sea along their outline, where a district's edge was a lane,
     so a city of 40,000 on a blank coast had 411 m of quay in its docks. Its docks, its

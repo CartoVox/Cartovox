@@ -65,7 +65,10 @@ function placeContext(header){
  // of its people, two to five, along its shore; any other village one.
  const s=header.recipe?.settlement||{},fishing=!!s.port||(Array.isArray(s.goods)&&s.goods.includes('fish'));
  const landings=fishing?Math.max(2,Math.min(5,Math.round((Number(s.population)||0)/160))):1;
- return {climate:climateOf(header.recipe),farming:farmingFor(header),landings,core:[0,0],reach:reach||1000};
+ // The harbours' moles and piers, so a quay's timber jetties keep clear of them.
+ const works=[];
+ for(const h of header.plan?.harbours||[])for(const key of ['moles','piers'])for(const line of Array.isArray(h?.[key])?h[key]:[])if(Array.isArray(line))works.push(line);
+ return {climate:climateOf(header.recipe),farming:farmingFor(header),landings,works,core:[0,0],reach:reach||1000};
 }
 
 /**
