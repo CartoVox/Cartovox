@@ -500,6 +500,45 @@ This note grows as the work lands.
   canyon's floor, has no town wall round it. Before, a canyon town of 3,000
   had a wall running up one side of its high road and back down the other,
   enclosing the road and none of its houses.
+- A town in a canyon houses all its people: its floor between steep sides is
+  built on, and the people a narrow stretch of floor has no room for live in
+  the nearest quarter with room, and stay there when you redraw or
+  regenerate another part of the town. Before, a canyon town of 3,000 closed
+  in at both ends built nothing on the long floor that held most of its
+  people and housed 1,247, and one along a canyon running off the sheet
+  housed 2,768.
+- A city's springs are drawn as a town's are: each rises in the quarter
+  whose ground suits one best, at the foot of a slope, by the water or in a
+  hollow, on the nearest open ground or, in a quarter built wall to wall, in
+  a yard. Before, a city shared out its wells but drew none of its springs.
+- A lake town's quay runs only where the town fronts its lake, and a town
+  wall ending on a lake's shores has a broad tower on each but hangs no
+  chain between them unless it crosses a narrow neck. Before, a lake town of
+  6,000 had a quay street round the far shore of its mere through the fields
+  and a chain 370 metres long down the length of the mere.
+- A village or town whose bridge lands on an empty far bank has a road on
+  from the bridge over the fields to the edge of the map, and no wharf along
+  that bank. Before, a delta village's bridge landed on a wharf 120 metres
+  long on the far bank with nothing on it and no road beyond.
+- The city builder's plan notes, its water summary and its limits ("A city
+  holds 1 to 2,000,000 people") write their figures in your language's
+  groups and decimal mark; the notes are still saved in English, so a plan
+  reads the same whoever opens it. Before, a German or French reader read
+  12,345 people and 212.5 m³ among translated words.
+- A city names only one of its quarters a Minster. Before, a temple city of
+  25,000 had five quarters of its old town called Gallows, Cheap, Mint,
+  Barrow and Stone Minster.
+- A village or small town whose market deals in metals, a mining camp among
+  them, has its smithies by the road in. Before, only a town of 1,500 or
+  more had any, so a mining village of 600 selling silver, iron and lead had
+  no forge.
+- A port on a long coast builds its harbour by the town, at a river's mouth
+  where it stands at one, its quay breaking at the river rather than running
+  across it. Before, a port of 9,000 at a river's mouth on a coast 17
+  kilometres long had no harbour at all, no moles, piers or lighthouse.
+- A city's quarters each take a name of their own beginning, as far as the
+  names allow. Before, a walled hill capital of 40,000 had a Fuller Side and
+  a Fuller Ward.
 
 ## Create
 
