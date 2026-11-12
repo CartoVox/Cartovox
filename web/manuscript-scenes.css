@@ -300,13 +300,22 @@
 .ms-timeline-flag { display: inline-block; margin: 0 var(--space-2) var(--space-2); padding: 0 var(--space-1); border: 1px solid var(--line-strong); border-radius: var(--r-sm); color: var(--ink-2); font-size: var(--text-xs); }
 .ms-plotline-pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); color: var(--ink-2); font-size: var(--text-sm); }
 @media (max-width: 760px) {
-  /* Like Read, the grid owns the page while open; Back restores the rail. */
-  .manuscript-layout:has(.manuscript-outline[data-outline-mode="plotlines"]:not(.hidden)) {
+  /* Like Read, the Outline owns the page below the strip while open; Back
+     restores the rail and the panel bar (the panels lie under the Outline
+     meanwhile, so their tabs would open nothing). */
+  .manuscript-layout:has(#manuscript-main.ms-outline-open) {
     grid-template-rows: minmax(0, 1fr);
   }
-  .manuscript-layout:has(.manuscript-outline[data-outline-mode="plotlines"]:not(.hidden)) .manuscript-rail {
+  .manuscript-layout:has(#manuscript-main.ms-outline-open) .manuscript-rail {
     display: none;
   }
+  #app #manuscript-main.ms-outline-open .write-panel-bar { display: none; }
+  /* Its views, structures and filters scroll away above the view, which
+     is as tall as the Outline: a phone's grid or board is never a sliver
+     under them. */
+  #manuscript-main.ms-outline-open .manuscript-outline { overflow-y: auto; }
+  #manuscript-main.ms-outline-open .manuscript-outline > * { flex-shrink: 0; }
+  #manuscript-main.ms-outline-open .manuscript-outline > .manuscript-outline-view { flex: 0 0 100%; }
 }
 @media (max-width: 620px) {
   .manuscript-plotline-filters[open] { max-height: 180px; overflow-y: auto; flex-shrink: 0; }

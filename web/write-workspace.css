@@ -1206,10 +1206,10 @@ body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-te
   #app .write-panel-bar #manuscript-side-tabs { grid-column: 1 / -1; grid-row: 2; gap: 0; }
   #app .write-panel-bar #manuscript-side-tabs button { flex: 1 0 auto; padding-inline: var(--space-1); font-size: var(--text-sm); }
   /* The book list scrolls within a shorter row; Chapters can return all of
-     that space to writing. Brew, Read and the plotline grid retain their own
-     specialised rows (the grid owns the page, manuscript-scenes.css). */
+     that space to writing. Brew, Read and the Outline retain their own
+     specialised rows (the Outline owns the page, manuscript-scenes.css). */
   #app #manuscript-layout:not(.has-collapsed-sidebar):not(.ms-brew-open):not(.ms-reading):not(
-    :has(.manuscript-outline[data-outline-mode="plotlines"]:not(.hidden))) {
+    :has(#manuscript-main.ms-outline-open)) {
     grid-template-rows: minmax(150px, 22vh) minmax(0, 1fr);
   }
   /* An open panel uses the space below its tabs, including the toolbar's
