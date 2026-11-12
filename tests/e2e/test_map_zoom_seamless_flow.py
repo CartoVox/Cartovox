@@ -102,3 +102,75 @@ def test_zooming_deep_stays_sharp_at_the_screens_pixels(atlas_page, pixel_ratio)
     # the zoom goes on.
     assert len(sharpened) >= 3, sharpened
     assert [scale for _zoom, scale in sharpened] == sorted(scale for _zoom, scale in sharpened)
+
+
+# The viewport tiles over the view: whether they cover it, how many of
+# their own pixels each has for every device pixel it is shown at, and the
+# flow arrows' ink they carry (world/map_tile_views.py).
+VIEW_TILES = """() => {
+  const view = document.getElementById('map-viewport').getBoundingClientRect();
+  const tiles = [...document.querySelectorAll('.map-sharp-layer .map-sharp-tile')];
+  const boxes = tiles.map(tile => tile.getBoundingClientRect());
+  let covered = true;
+  for (let i = 0; i <= 12; i++) {
+    for (let j = 0; j <= 8; j++) {
+      const x = view.left + 2 + (view.width - 4) * i / 12, y = view.top + 2 + (view.height - 4) * j / 8;
+      if (!boxes.some(box => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom)) covered = false;
+    }
+  }
+  const catalogue = state.mapCatalog.find(row => row.id === state.activeLayer);
+  return {
+    covered, count: tiles.length,
+    maxZoom: AtlasMapWorkspace.maxZoomFor(catalogue, state.mapStreetZoom),
+    density: boxes.map(box => 512 / (box.width * devicePixelRatio)),
+    arrows: document.querySelectorAll('.map-sharp-layer path[data-geography="winds"], '
+      + '.map-sharp-layer path[data-geography="currents"]').length,
+  };
+}"""
+
+TILES_SETTLED = """() => Boolean(!state.mapDetailPending && !state.mapDetailDebounceTimer
+  && document.querySelector('.map-sharp-layer .map-sharp-tile'))"""
+
+
+@pytest.mark.viewports('desktop', reason='one large screen is enough for the zoom')
+def test_a_political_map_and_the_planets_flow_stay_sharp_zoomed_deep(atlas_page):
+    import shutil
+
+    import numpy as np
+
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    # The fixture saves no seasonal winds: this journey's copy gets a
+    # midwinter (the library is laid out afresh for every journey).
+    world = atlas_page.server.data_root / "worlds" / "world_professionalization"
+    with np.load(world / "world_data.npz", allow_pickle=False) as data:
+        fields = {name: data[name] for name in data.files}
+    rows, columns = (size // 2 for size in fields["elevation"].shape)
+    yy, xx = np.mgrid[:rows, :columns]
+    fields["season_midwinter_pressure"] = (10 * np.sin(yy / 3.0)).astype(np.float16)
+    fields["season_midwinter_wind_u"] = (6 * np.cos(yy / 3.0)).astype(np.float16)
+    fields["season_midwinter_wind_v"] = (2 * np.sin(xx / 4.0)).astype(np.float16)
+    np.savez_compressed(world / "world_data.npz", **fields)
+    shutil.copyfile(world / "01_relief.png", world / "15_winds_1_midwinter.png")
+    atlas_page.open_fixture_world()
+    atlas_page.wait_for_map_ready()
+    tiled = page.evaluate("""() => state.mapCatalog
+      .filter(row => row.available && row.resolution?.tiles).map(row => row.id)""")
+    assert {"realms", "wind_midwinter"} <= set(tiled), tiled
+    flow = "wind_midwinter"
+    for view in ("realms", flow):
+        page.evaluate("id => selectMapView(id)", view)
+        page.wait_for_function("id => state.activeLayer === id", arg=view)
+        atlas_page.wait_for_map_ready()
+        for zoom in (3, 8, 32):
+            page.evaluate(CENTRE, [0.42, 0.5, zoom])
+            page.wait_for_function(TILES_SETTLED, timeout=120_000)
+            tiles = page.evaluate(VIEW_TILES)
+            # Drawn as tiles to the World map's deepest zoom, not a picture
+            # magnified past 6x.
+            assert tiles["maxZoom"] >= 64, (view, tiles)
+            assert tiles["covered"], (view, zoom, tiles)
+            # Each tile has about a pixel, or more, for every device pixel.
+            assert min(tiles["density"]) > 0.6, (view, zoom, tiles["density"])
+            if view == flow:
+                assert tiles["arrows"] > 0, (view, zoom, tiles)

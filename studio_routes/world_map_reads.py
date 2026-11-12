@@ -968,6 +968,11 @@ def get_satellite_clouds_info(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def _optional_flag(query: Query, name: str) -> bool | None:
+    """A switch the query names, or None when it names none."""
+    return None if query_value(query, name) is None else query_flag(query, name, True)
+
+
 def get_map_tile(_world_id: str, world_dir: str, query: Query,
                  _params: Mapping[str, str]) -> RouteResponse:
     from world.map_tiles import render_tile
@@ -983,8 +988,10 @@ def get_map_tile(_world_id: str, world_dir: str, query: Query,
             _integer_query(query, "y", "0"), expected_revision=query_value(query, "rev"),
             geography=kind == "geography", include=selected,
             projection=query_value(query, "projection", "equirectangular"),
-            rivers=query_flag(query, "rivers", True), lakes=query_flag(query, "lakes", True),
-            graticule=query_flag(query, "graticule", False))
+            # Left out, the view's own defaults.
+            rivers=_optional_flag(query, "rivers"), lakes=_optional_flag(query, "lakes"),
+            graticule=_optional_flag(query, "graticule"),
+            variant=query_value(query, "variant"), palette=query_value(query, "palette"))
         return FileResponse(str(path), content_type=("application/json" if kind == "geography" else "image/png"),
                             cache_control=("private, max-age=31536000, immutable" if query_value(query, "rev")
                                            else "private, no-cache, must-revalidate"),

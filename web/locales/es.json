@@ -2068,6 +2068,7 @@
     "Authority inferred from your choices. Authored worldbuilding.": "Autoridad deducida de tus elecciones. Construcción del mundo de autor.",
     "Authors a named landmark without changing elevation.": "Crea un hito con nombre sin cambiar la altitud.",
     "Auto": "Auto",
+    "Auto draws the visible map for your screen at every zoom. Original shows the saved drawing.": "Auto dibuja el mapa visible para tu pantalla en cada zoom. Original muestra el dibujo guardado.",
     "Auto orbit": "Órbita automática",
     "Auto redraws the visible terrain for your screen; coastlines and rivers are vector ink. Whole-map downloads use the selected saved sheet. For new terrain, use detail preview or a refined working map.": "Auto vuelve a dibujar el terreno visible para tu pantalla; costas y ríos son tinta vectorial. Las descargas del mapa completo usan la hoja guardada elegida. Para terreno nuevo, usa la vista previa detallada o un mapa de trabajo refinado.",
     "Auto sharpens the visible map for your screen. Original and 2x–4x choose a whole-map drawing. Detail preview adds new terrain explicitly.": "Auto afina el mapa visible para tu pantalla. Original y 2x–4x eligen un dibujo del mapa completo. Vista previa detallada añade terreno nuevo de forma explícita.",

@@ -1,0 +1,147 @@
+"""The political, culture, ice, storm and planet-flow views as viewport tiles
+(world/map_tile_views.py): sharp at every zoom, drawn from saved cells,
+and nothing saved with the world changes."""
+import hashlib
+import json
+
+import numpy as np
+from PIL import Image
+import pytest
+
+from world import map_tile_views, map_tiles
+
+
+@pytest.fixture
+def world(tmp_path):
+    root = tmp_path / "world_views"
+    root.mkdir()
+    yy, xx = np.mgrid[:48, :96]
+    elevation = (1000 * np.sin(xx * 2 * np.pi / 96) + 400 * np.cos(yy * np.pi / 48)).astype(np.float32)
+    land = elevation > 0
+    # Two realms split on a slanted line, and some land no realm holds.
+    realm = np.where(land, np.where(xx + yy // 2 < 30, 0, 1), -1).astype(np.int16)
+    realm[land & (xx > 40)] = -1
+    season = {}
+    for name in ("midwinter", "spring", "midsummer", "autumn"):
+        sy, sx = np.mgrid[:24, :48]
+        season[f"season_{name}_pressure"] = (8 * np.sin(sy / 4.0)).astype(np.float16)
+        season[f"season_{name}_wind_u"] = (5 * np.cos(sy / 4.0)).astype(np.float16)
+        season[f"season_{name}_wind_v"] = np.full((24, 48), 1.0, dtype=np.float16)
+    np.savez_compressed(
+        root / "world_data.npz", elevation=elevation, land=land,
+        lake=np.zeros_like(land), salt_pan=np.zeros_like(land), is_river=np.zeros_like(land),
+        biome_id=np.where(land, 12, 0), canopy=np.zeros_like(elevation), realm=realm,
+        drainage_km2=np.ones_like(elevation),
+        current_u=np.where(land, 0.0, 0.3).astype(np.float32),
+        current_v=np.zeros_like(elevation), sst_anomaly=np.zeros_like(elevation), **season)
+    (root / "world_config.json").write_text(json.dumps({"width": 96, "height": 48,
+                                                        "lake_display_profile": "scientific"}))
+    (root / "world_summary.json").write_text("{}")
+    (root / "hydrology_graph.json").write_text(json.dumps({"river_reaches": []}))
+    return root
+
+
+def _saved(world):
+    return {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in world.iterdir() if path.is_file()}
+
+
+def test_realm_and_wind_tiles_are_drawn_and_nothing_saved_changes(world):
+    before = _saved(world)
+    for view in ("realms", "wind_midwinter", "currents"):
+        capability = map_tiles.capability("w", str(world), view)
+        assert capability and not capability["terrain"], view
+        path = map_tiles.render_tile(str(world), view, 4, 9, 6,
+                                     expected_revision=capability["revision"])
+        with Image.open(path) as image:
+            assert image.size == (512 + 2 * map_tiles.BLEED,) * 2
+    assert map_tiles.capability("w", str(world), "relief")["terrain"]
+    assert _saved(world) == before
+
+
+def test_a_view_the_world_cannot_draw_has_no_tiles(world):
+    # No provinces were saved: the States map has nothing to draw.
+    assert map_tiles.capability("w", str(world), "states") is None
+
+
+def test_wind_tiles_carry_arrows_on_one_lattice_across_a_seam(world):
+    def arrows(x):
+        body = json.loads(map_tiles.render_tile(str(world), "wind_spring", 5, x, 10,
+                                                geography=True).read_text())
+        starts = set()
+        for path in body["paths"]:
+            if path["kind"] != "winds":
+                continue
+            first = path["d"].split()[0][1:].split(",")
+            # In the level's own pixels, so neighbours compare.
+            starts.add((round(float(first[0]) + 512 * x, 1), round(float(first[1]), 1)))
+        return starts
+    left, right = arrows(20), arrows(21)
+    assert left and right
+    # The arrows either side of the seam start on the same seeds.
+    shared = {point for point in left if 512 * 21 - 60 < point[0] < 512 * 21 + 60}
+    assert shared and shared <= right
+
+
+def test_traced_fill_meets_the_rounded_border_and_keeps_every_cell_centre():
+    yy, xx = np.mgrid[:20, :20]
+    field = np.where(xx + yy // 2 < 12, 3, 7)
+    land = np.ones(field.shape, dtype=bool)
+    lines = map_tile_views.borders(field, land)
+    assert {(a, b) for a, b, *_rest in lines} == {(3, 7)}
+    scale = 16.0
+    size = 20 * 16
+    px = (np.arange(size) + 0.5) / scale - 0.5
+    sx, sy = np.meshgrid(px, px)
+    nearest = field[np.clip(np.floor(sy + 0.5).astype(int), 0, 19), np.floor(sx + 0.5).astype(int) % 20]
+    ground = {"bounds": {"x": 0, "y": 0, "width": size, "height": size}, "halo": 0,
+              "projection": "equirectangular", "scale": scale, "columns": 20, "source": None}
+    traced = map_tile_views.traced_classes(nearest, lines, ground)
+    # Every cell's centre keeps its saved class, and no class is invented.
+    centres = traced[8::16, 8::16]
+    assert np.array_equal(centres, field)
+    assert set(np.unique(traced)) == {3, 7}
+    # The fill changed where the rounded line cut the staircase's corners.
+    assert (traced != nearest).sum() > 0
+    # And it follows the line: a pixel's class is the side of the rounded
+    # line it lies on, away from the line itself.
+    from matplotlib.path import Path
+    # The slanted border (the other runs down the seam, where the map wraps).
+    slanted = [row for row in lines if np.ptp(row[2][:, 0]) > 0]
+    assert len(slanted) == 1
+    rounded = slanted[0][3]
+    top_first = rounded[0][1] < rounded[-1][1]
+    west = Path(np.concatenate([rounded, [[0, 20], [0, 0]] if top_first else [[0, 0], [0, 20]]]))
+    corners = np.column_stack([(sx.ravel() + 0.5), (sy.ravel() + 0.5)])
+    inside = west.contains_points(corners).reshape(traced.shape)
+    a, b = rounded[:-1], rounded[1:]
+    gaps = np.full(len(corners), np.inf)
+    for start, end in zip(a, b):
+        span = end - start
+        t = np.clip(((corners - start) @ span) / max(span @ span, 1e-12), 0, 1)
+        gaps = np.minimum(gaps, np.hypot(*(corners - (start + t[:, None] * span)).T))
+    away = (gaps * scale > 1.5).reshape(traced.shape)
+    assert np.array_equal(traced[away & inside], np.full((away & inside).sum(), 3))
+    assert np.array_equal(traced[away & ~inside], np.full((away & ~inside).sum(), 7))
+
+
+def test_smoothed_classes_keep_cell_centres_for_any_number_of_classes():
+    rng = np.random.default_rng(3)
+    field = rng.integers(0, 9, size=(12, 24))
+    cells = np.ones(field.shape, dtype=bool)
+    scale = 8
+    px = (np.arange(24 * scale) + 0.5) / scale - 0.5
+    py = (np.arange(12 * scale) + 0.5) / scale - 0.5
+    sx, sy = np.meshgrid(px, py)
+    nearest = field[np.clip(np.floor(sy + 0.5).astype(int), 0, 11), np.floor(sx + 0.5).astype(int) % 24]
+    land = np.ones(nearest.shape, dtype=bool)
+    smoothed = map_tile_views.smooth_classes(field, cells, nearest, land, sx, sy)
+    assert np.array_equal(smoothed[scale // 2::scale, scale // 2::scale], field)
+    assert set(np.unique(smoothed)) <= set(np.unique(field))
+
+
+def test_a_painted_views_own_files_move_only_its_tiles(world):
+    relief, realms = (map_tiles.revision(str(world), view) for view in ("relief", "realms"))
+    (world / "lore_overrides.json").write_text(json.dumps({"realm_colours": {"0": "#112233"}}))
+    assert map_tiles.revision(str(world), "relief") == relief
+    assert map_tiles.revision(str(world), "realms") != realms

@@ -23,6 +23,7 @@ from types import SimpleNamespace
 import numpy as np
 from PIL import Image
 
+from . import map_tile_views as _tile_views
 from .windows_safe import replace_file
 
 TILE_SIZE = 512
@@ -49,7 +50,9 @@ BLEED = 2
 #: 12: the sea's colour read from its floor softened by SEA_SOFTENING_CELLS.
 #: 13: ripple lines along the coast (Shallows: Ripple lines).
 #: 14: ripple lines follow an author's drawn edge where the coast does.
-VERSION = 14
+#: 15: the political, culture, ice, storm and planet-flow views as tiles
+#: (world/map_tile_views.py).
+VERSION = 15
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -57,7 +60,11 @@ VERSION = 14
 #: scale, not the tile sheet's: a level drew those of a sheet up to twice
 #: as wide as the one on screen.
 TILE_PX_PER_SCREEN_PX = 1.5
-VIEWS = frozenset(("relief", "biomes"))
+#: The ground views (their tiles are the ground the HD region and the
+#: sharpened ground re-simulate) and the views painted from saved cells
+#: (world/map_tile_views.py).
+TERRAIN_VIEWS = frozenset(("relief", "biomes"))
+VIEWS = TERRAIN_VIEWS | _tile_views.VIEWS
 CACHE_BYTES = 128 * 1024 * 1024
 #: Tile pixels per simulation cell from which class edges are smoothed. Below
 #: it a cell is a few pixels and its square edge is already invisible.
@@ -114,16 +121,24 @@ _WORKERS = threading.BoundedSemaphore(RENDER_WORKERS)
 _DRAWING: dict = {}
 
 
-def revision(world_dir: str) -> str:
+def revision(world_dir: str, view: str | None = None) -> str:
+    """What a view's tiles are drawn from. A painted view reads its own
+    files as well (provinces, lore, the author's realm colours): its
+    dynamic map's records (world/render_cache.py ``view_records``)."""
     from .freshness import input_stamp
     from .presentation import load_presentation
     from .render_cache import app_revision
     records = input_stamp(world_dir, DEPENDENCIES)
     look = load_presentation(world_dir)
-    return hashlib.sha256(json.dumps((VERSION, app_revision(), records,
-                                     _drawn_edits_stamp(world_dir),
-                                     look["map_style"], look["shallows"],
-                                     look["rivers"])).encode()).hexdigest()[:24]
+    base = hashlib.sha256(json.dumps((VERSION, app_revision(), records,
+                                      _drawn_edits_stamp(world_dir),
+                                      look["map_style"], look["shallows"],
+                                      look["rivers"])).encode()).hexdigest()[:24]
+    if view not in _tile_views.PAINTED_VIEWS:
+        return base
+    from .render_cache import view_records
+    return hashlib.sha256(json.dumps((base, view, view_records(world_dir, view)),
+                                     default=str).encode()).hexdigest()[:24]
 
 
 def _drawn_edits_stamp(world_dir: str) -> str:
@@ -156,15 +171,20 @@ def _drawn_edits_digest(world_dir: str, stamp: tuple) -> str:
 
 
 def capability(world_id: str, world_dir: str, view: str) -> dict | None:
+    """How the World map asks for a view's tiles; None for a view not
+    drawn as tiles, or one the saved world cannot draw that way.
+    ``terrain`` says the tiles are the ground the HD region refines."""
     if view not in VIEWS:
+        return None
+    if view not in TERRAIN_VIEWS and not _tile_views.drawable(world_dir, view):
         return None
     from urllib.parse import quote
     from .presentation import PROJECTIONS
     return {"endpoint": f"/api/worlds/{quote(world_id, safe='')}/map-tile",
-            "revision": revision(world_dir), "tile_size": TILE_SIZE,
+            "revision": revision(world_dir, view), "tile_size": TILE_SIZE,
             "base_width": 1024, "max_level": MAX_LEVEL, "bleed": BLEED,
             "projections": list(PROJECTIONS),
-            "vector_geography": True}
+            "vector_geography": True, "terrain": view in TERRAIN_VIEWS}
 
 
 def tile_bounds(level: int, x: int, y: int) -> dict:
@@ -884,6 +904,15 @@ def _draw(source, view: str, bounds: dict, options: dict):
         if satellite_look:
             from .satellite import RIVER
             river_colour = "#{:02x}{:02x}{:02x}".format(*RIVER[:3])
+    elif view in _tile_views.VIEWS:
+        rgb = _tile_views.paint(source, view, options, {
+            "z": z, "land": land, "grid": grid, "sx": sx, "sy": sy, "scale": scale,
+            "continuous": continuous, "categorical": categorical,
+            "lake": hydro.lake, "style": style, "shallows": shallows,
+            "bounds": bounds, "halo": halo, "projection": projection,
+            "columns": source.columns, "source": source})
+        image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+        river_colour = "#468fcc"
     else:
         from .dynamic_map_paint import _neutral_geography, _paint_categories, _paint_lakes
         from .dynamic_map_types import _FieldBundle
@@ -951,6 +980,9 @@ def _draw(source, view: str, bounds: dict, options: dict):
                 continue
             paths.append({"d": _path(p), "colour": river_colour,
                           "width": weight, "kind": "rivers"})
+    if view in _tile_views.FLOW_VIEWS and projection == 'equirectangular':
+        # The winds' or currents' arrows, traced at the tile's own pixels.
+        paths.extend(_tile_views.flow_paths(source, view, bounds, TILE_SIZE))
     if options["graticule"] and projection == 'equirectangular':
         for lon in range(-180, 181, 30):
             x = (lon + 180) / 360 * bounds["width"] - bounds["x"]
@@ -987,7 +1019,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
             if path["kind"] == "rivers":
                 path["kind"] = "water"
     drawn = {"simulation_resolution_unchanged": True}
-    if view == "biomes" and scale >= SMOOTH_CLASSES_FROM:
+    if (view == "biomes" or view in _tile_views.CLASS_EDGE_VIEWS) and scale >= SMOOTH_CLASSES_FROM:
         drawn["class_edges"] = ("Smoothed between cell centres for appearance; "
                                 "every cell keeps its saved class.")
     metadata = honesty_png_metadata(
@@ -1022,21 +1054,32 @@ def _trim(cache_dir: Path):
 
 def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
                 *, expected_revision: str | None = None, geography=False,
-                include=None, rivers=True, lakes=True, graticule=False,
-                projection='equirectangular') -> Path:
+                include=None, rivers=None, lakes=None, graticule=None,
+                projection='equirectangular', variant=None, palette=None) -> Path:
+    """One tile's picture (or, with ``geography``, its ink) of ``view``.
+    ``rivers``, ``lakes`` and ``graticule`` left None take the view's own
+    defaults; ``variant`` and ``palette`` are a painted measure's property
+    and colour gradient."""
     if view not in VIEWS:
-        raise ValueError("interactive tiles support relief and biomes")
+        raise ValueError(f"interactive tiles support {', '.join(sorted(VIEWS))}")
     bounds = tile_bounds(level, x, y)
     from .presentation import PROJECTIONS, normalise_projection
     if projection not in PROJECTIONS and normalise_projection(projection) != projection:
         # A turned icosahedron names its turn in its id (world/icosahedral.py).
         raise ValueError('unknown map projection')
-    from .biomes import BIOME_INDEX
-    if include is not None and (not isinstance(include, (tuple, list))
-                               or set(include) - BIOME_INDEX.keys()):
-        raise ValueError("unknown biome classes")
-    options = {"include": sorted(set(include)) if include is not None else None,
-               "rivers": bool(rivers), "lakes": bool(lakes), "graticule": bool(graticule)}
+    if include is not None and not isinstance(include, (tuple, list)):
+        raise ValueError("unknown map classes")
+    if view in _tile_views.VIEWS:
+        options = _tile_views.options(world_dir, view, include=include, rivers=rivers,
+                                      lakes=lakes, graticule=graticule, variant=variant,
+                                      palette=palette)
+    else:
+        from .biomes import BIOME_INDEX
+        if include is not None and set(include) - BIOME_INDEX.keys():
+            raise ValueError("unknown biome classes")
+        options = {"include": sorted(set(include)) if include is not None else None,
+                   "rivers": rivers is not False, "lakes": lakes is not False,
+                   "graticule": bool(graticule)}
     if view == "relief":
         # The relief has no class filters; its rivers follow the world's
         # presentation, as its whole-sheet drawing does.
@@ -1045,7 +1088,7 @@ def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
                    "lakes": True, "graticule": False}
     options['projection'] = projection
     with _LOCK:
-        stamp = revision(world_dir)
+        stamp = revision(world_dir, view)
         if expected_revision and expected_revision != stamp:
             raise OSError("The world changed; reload its map catalogue.")
         cache_dir = Path(world_dir) / ".map-tiles"
@@ -1077,9 +1120,15 @@ def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, jso
     # world's fields stays one at a time.
     with _WORKERS:
         with _LOCK:
-            source = _source(world_dir, stamp)
+            # One source a world, whichever view: a painted view's own
+            # files are in its stamp, not the source's.
+            source = _source(world_dir, revision(world_dir))
+            if view in _tile_views.VIEWS:
+                # Its saved fields read once, under the lock, beside the
+                # source they are kept on.
+                _tile_views.native(source, view, options["variant"], stamp=stamp)
         png, vectors = _draw(source, view, bounds, options)
-    if revision(world_dir) != stamp:
+    if revision(world_dir, view) != stamp:
         raise OSError("The world changed while the tile was drawing.")
     for path, body in ((png_path, png), (json_path, json.dumps(vectors).encode())):
         with tempfile.NamedTemporaryFile(dir=cache_dir, suffix='.tmp', delete=False) as output:

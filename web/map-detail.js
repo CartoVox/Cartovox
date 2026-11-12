@@ -170,8 +170,13 @@
         if (!state.mapDetailSelections[key]) {
           const mapCapability = capability(view);
           // A sheet opens as the world saved it; drawing it denser takes a
-          // few seconds, so that is asked for, not assumed.
-          state.mapDetailSelections[key] = !mapCapability ? 'original'
+          // few seconds, so that is asked for, not assumed. A sheet drawn
+          // as viewport tiles (the winds and currents) is drawn for the
+          // screen at once, as cheaply as the sheet.
+          const tiledSheet = view?.resolution?.tiles
+            && mapCapability?.mode !== 'saved_field_rerender';
+          state.mapDetailSelections[key] = tiledSheet ? 'auto'
+            : !mapCapability ? 'original'
             : mapCapability.default_selection
               || (bestPreferred() ? '4' : 'auto');
         }
@@ -363,12 +368,14 @@
         const select = elements.mapDetailSelect;
         if (!select) return;
         const mapCapability = capability(view);
+        // A view drawn as tiles can always be drawn for the screen.
+        const tiled = Boolean(view?.resolution?.tiles);
         const supported = new Set(
           density?.normaliseScales?.(
             mapCapability?.supported_scales || []) || []);
         for (const option of select.options) {
           if (option.value === 'original') option.disabled = false;
-          else if (option.value === 'auto') option.disabled = !mapCapability;
+          else if (option.value === 'auto') option.disabled = !mapCapability && !tiled;
           else {
             option.disabled = !mapCapability
               || !supported.has(Number(option.value));
@@ -376,20 +383,23 @@
         }
         select.value = selection(view);
         interactionState?.setDisabled?.(
-          select, !mapCapability, unavailableCopy(view));
+          select, !mapCapability && !tiled, unavailableCopy(view));
         if (elements.mapDetailControl) {
           elements.mapDetailControl.title = !mapCapability
             ? unavailableCopy(view)
             : mapCapability.mode === 'sheet_redraw'
               ? t('2x to 4x redraw this sheet from the saved world')
               : t('Drawing density; filters stay as they are');
-          if (view?.resolution?.tiles) {
+          if (view?.resolution?.tiles?.terrain) {
             elements.mapDetailControl.title = t('Auto sharpens the visible map for your screen. Original and 2x–4x choose a whole-map drawing. Detail preview adds new terrain explicitly.');
+          } else if (tiled) {
+            elements.mapDetailControl.title = t('Auto draws the visible map for your screen at every zoom. Original shows the saved drawing.');
           }
         }
-        if (!state.mapDetailPending && !mapCapability) setStatus('');
+        if (!state.mapDetailPending && !mapCapability && !tiled) setStatus('');
         const refine = node('map-refine-region');
-        if (refine) refine.hidden = !view?.resolution?.tiles;
+        // The HD region refines the ground, so it is offered on the ground's maps.
+        if (refine) refine.hidden = !view?.resolution?.tiles?.terrain;
       }
 
       function target(view) {
@@ -558,7 +568,9 @@
       function scheduleAuto() {
         if (drawingPauses) return;
         const view = context.currentMapView?.();
-        if (!view || selection(view) !== 'auto' || !capability(view)) return;
+        // A sheet drawn only as tiles (the winds) has no denser drawing but
+        // is drawn again for every zoom and pan.
+        if (!view || selection(view) !== 'auto' || !(capability(view) || view.resolution?.tiles)) return;
         if (state.mapDetailDebounceTimer) {
           clearTimeoutFn(state.mapDetailDebounceTimer);
         }

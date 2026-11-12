@@ -245,7 +245,9 @@
       const sourceUrl = new URL(context.mapViewUrl(view), 'http://atlas.local');
       const params = new URLSearchParams(sourceUrl.search);
       for (const key of Array.from(params.keys())) {
-        if (!['include', 'rivers', 'lakes', 'graticule'].includes(key)) params.delete(key);
+        // The map's classes and overlays, and a painted measure's property
+        // and gradient (world/map_tile_views.py).
+        if (!['include', 'rivers', 'lakes', 'graticule', 'variant', 'palette'].includes(key)) params.delete(key);
       }
       params.set('view', view.id); params.set('rev', cap.revision); params.set('level', batch.level);
       params.set('projection', projection?.activeId?.() || 'equirectangular');

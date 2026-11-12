@@ -3006,9 +3006,18 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             view["dynamic"]["endpoint"] = _with_picture_revision(
                 view["dynamic"]["endpoint"], world_dir, revisions)
         view["resolution"] = capability
-        if capability["mode"] == "saved_field_rerender" and view["id"] in {"relief", "biomes"}:
+        from .map_tile_views import FLOW_VIEWS
+        from .map_tiles import TERRAIN_VIEWS, VIEWS as TILE_VIEWS
+        # The views drawn as viewport tiles: the ground, and the political,
+        # culture, ice and storm maps redrawn from their saved cells, and
+        # the planet's winds and currents, whose sheets are pictures.
+        if view["id"] in TILE_VIEWS and (
+                view["id"] in TERRAIN_VIEWS or view.get("available")) and (
+                capability["mode"] == "saved_field_rerender" or view["id"] in FLOW_VIEWS):
             from .map_tiles import capability as tile_capability
-            view["resolution"]["tiles"] = tile_capability(world_id, world_dir, view["id"])
+            tiles = tile_capability(world_id, world_dir, view["id"])
+            if tiles:
+                view["resolution"]["tiles"] = tiles
         view["projection"] = _projection_contract(view)
         # Before the private keys below are dropped: the answer depends on
         # them.
