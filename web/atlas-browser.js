@@ -523,22 +523,52 @@
     const REGION_GROUPS = Object.freeze([
       ['region', 'The region'], ['division', 'Its divisions'], ['town', 'Its towns'],
     ]);
-    async function loadRegionPlates(worldId, version, lead) {
+    function listenToRegionList(list, worldId, language) {
+      listenForRender(list, 'click', event => {
+        const button = event.target?.closest?.('[data-region-plate]');
+        if (button) showAtlasPlate(button.dataset.url, button.dataset.title, 'region', button);
+      });
+      // Another language letters the plates again: read them in it.
+      listenForRender(win, 'atlas:interface-language-changed', () => {
+        if ((win.__atlasInterfaceLanguage?.language?.() || 'en') !== language) loadRegionPlates(worldId, loadVersion, false);
+      }, { once: true });
+    }
+
+    // The region's plates as last listed: the world, revision and language
+    // they were read for. Opening the Atlas reads its plates again, and the
+    // region's list was emptied to "Reading…" and asked for again each time,
+    // behind the thumbnails the first listing was still drawing.
+    let regionListing = '';
+    async function loadRegionPlates(worldId, version, lead, fresh = false) {
       const tab = doc.getElementById('atlas-collection-region');
       const list = doc.getElementById('atlas-region-plate-list');
       if (!tab || !list) return;
       const home = worldId && state.activeWorldData?.id === worldId ? state.activeWorldData.region_world : null;
       if (!home?.built || !home.region) {
+        regionListing = '';
         tab.hidden = true;
         list.innerHTML = '';
         if (tab.getAttribute('aria-selected') === 'true') selectCollection('plates');
         return;
       }
       tab.hidden = false;
-      list.innerHTML = `<p class="side-note" role="status">${escapeHtml(t('Reading the region’s plates…'))}</p>`;
       // The plates' own words (subtitle, projection, scale) are lettered in
       // the reader's interface language; author names stay as written.
       const language = win.__atlasInterfaceLanguage?.language?.() || 'en';
+      const listing = JSON.stringify([worldId, state.activeWorldData.active_revision || '',
+        home.region, home.level || '', language]);
+      const listed = list.querySelector('[data-region-plate]');
+      if (!fresh && listed && listing === regionListing) {
+        // The Atlas's own render let go of the list's listeners: back on.
+        listenToRegionList(list, worldId, language);
+        if (lead) {
+          selectCollection('region');
+          showAtlasPlate(listed.dataset.url, listed.dataset.title, 'region', listed);
+        }
+        return;
+      }
+      regionListing = '';
+      list.innerHTML = `<p class="side-note" role="status">${escapeHtml(t('Reading the region’s plates…'))}</p>`;
       let data = null;
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/region-atlas?lang=${encodeURIComponent(language)}`);
@@ -554,10 +584,11 @@
         // The region is being brought up to date after a world edit
         // (continent-sculpt.js says when it is): its plates follow.
         list.innerHTML = `<p class="side-note" role="status">${escapeHtml(t('The region is being brought up to date; its plates follow.'))}</p>`;
-        listenForRender(doc, 'cartovox:region-updated', () => loadRegionPlates(worldId, loadVersion, false), { once: true });
+        listenForRender(doc, 'cartovox:region-updated', () => loadRegionPlates(worldId, loadVersion, false, true), { once: true });
         return;
       }
       const plates = data.plates || [];
+      regionListing = listing;
       const said = plate => globalThis.AtlasInterfaceLanguage?.say(plate.i18n?.subtitle, plate.subtitle || '') ?? (plate.subtitle || '');
       list.innerHTML = REGION_GROUPS.filter(([kind]) => plates.some(plate => plate.kind === kind))
         .map(([kind, heading]) => `<span class="thumb-group" data-atlas-group="region-${kind}">${escapeHtml(t(heading))}</span>
@@ -566,14 +597,7 @@
             <img src="${escapeHtml(plate.thumb_url)}" alt="" loading="lazy">
             <span>${escapeHtml(plate.title)}</span>
           </button>`).join('')}`).join('');
-      listenForRender(list, 'click', event => {
-        const button = event.target?.closest?.('[data-region-plate]');
-        if (button) showAtlasPlate(button.dataset.url, button.dataset.title, 'region', button);
-      });
-      // Another language letters the plates again: read them in it.
-      listenForRender(win, 'atlas:interface-language-changed', () => {
-        if ((win.__atlasInterfaceLanguage?.language?.() || 'en') !== language) loadRegionPlates(worldId, loadVersion, false);
-      }, { once: true });
+      listenToRegionList(list, worldId, language);
       const first = list.querySelector('[data-region-plate]');
       if (lead && first) {
         selectCollection('region');
