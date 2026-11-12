@@ -174,27 +174,35 @@ export function waterClass(body){
  return Math.abs(area)/2<POND_M2?'pond':'lake';
 }
 
+/* District words that name the one thing of their kind a city has: a city of 25,000 had
+   five quarters of its old town called a Minster (Gallows, Cheap, Mint, Barrow and Stone
+   Minster). One placeholder may end in each. */
+const ONCE_WORDS=['Minster'];
+
 /**
  * Every district's name, none repeated within the city: the name names.json gives it
  * (or the plan's own), else a placeholder; a name another district already has (the
- * larger districts choose first) is replaced by another placeholder. {districtId: name}.
+ * larger districts choose first), or a second Minster, is replaced by another
+ * placeholder. {districtId: name}.
  */
 export function districtNames(header,names={}){
  const list=header.plan.districts.filter(d=>d.type&&d.type!=='network'&&d.type!=='town');
  const area=d=>Number.isFinite(d.area_m2)?d.area_m2:(d.bbox[2]-d.bbox[0])*(d.bbox[3]-d.bbox[1]);
  list.sort((a,b)=>area(b)-area(a)||(a.id<b.id?-1:1));
- const used=new Set(),out={};
+ const used=new Set(),once=new Set(),out={};
  // A castle planned on its own is labelled with its own name, not a ward's.
  const given=d=>{const n=names[d.id]??d.name??(d.type==='castle'?header.name:null);return typeof n==='string'&&n.trim()?n.trim().slice(0,80):null;};
  // Names the author or the world gave are kept first; placeholders fit round them.
- for(const d of list){const n=given(d);if(n&&!used.has(n.toLowerCase())){used.add(n.toLowerCase());out[d.id]=n;}}
+ const takeOnce=n=>{for(const word of ONCE_WORDS)if(n.endsWith(' '+word))once.add(word);};
+ for(const d of list){const n=given(d);if(n&&!used.has(n.toLowerCase())){used.add(n.toLowerCase());out[d.id]=n;takeOnce(n);}}
  for(const d of list){
   if(out[d.id])continue;
   // A churchyard is a cemetery named for its church's yard.
   const cls=d.place==='churchyard'?'churchyard':d.type;
   let n=placeholderName('district',d.id,cls);
-  for(let k=1;used.has(n.toLowerCase())&&k<60;k++)n=placeholderName('district',`${d.id}#${k}`,cls);
-  used.add(n.toLowerCase());out[d.id]=n;
+  const taken=name=>used.has(name.toLowerCase())||ONCE_WORDS.some(word=>name.endsWith(' '+word)&&once.has(word));
+  for(let k=1;taken(n)&&k<60;k++)n=placeholderName('district',`${d.id}#${k}`,cls);
+  used.add(n.toLowerCase());out[d.id]=n;takeOnce(n);
  }
  return out;
 }

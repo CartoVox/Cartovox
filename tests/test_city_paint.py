@@ -806,6 +806,19 @@ out({runs:crossed.runs.length,booms:crossed.runs.map(r=>r.boom.length),spans:cro
     assert result['along'] == 1 and result['alongWhole']
 
 
+def test_a_city_has_one_district_called_a_minster():
+    result = run("""
+const labels=await import('./web/cartovox-city-labels.js');
+const districts=[];
+for(let i=0;i<40;i++)districts.push({id:`d${i}`,type:i%2?'old-town':'temple',area_m2:100000-i,bbox:[0,0,100,100]});
+const names=Object.values(labels.districtNames({name:'Hallowmere',plan:{districts}},{}));
+out({minsters:names.filter(n=>n.endsWith(' Minster')).length,unique:new Set(names).size,count:names.length});
+""")
+    # A temple city of 25,000 had five quarters called a Minster: Gallows, Cheap, Mint,
+    # Barrow and Stone Minster.
+    assert result['minsters'] == 1 and result['unique'] == result['count'] == 40, result
+
+
 def test_a_lake_towns_quay_fronts_its_houses_and_no_chain_spans_its_mere():
     result = run("""
 const works=await import('./web/cartovox-city-art-works.js');
