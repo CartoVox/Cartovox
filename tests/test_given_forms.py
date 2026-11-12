@@ -164,3 +164,27 @@ def test_town_people_take_forms_only_once_the_world_gives_them(tmp_path):
     formed = town_services._given_names(world, None, None, set(taken), "vahlen", 6, "town:C1", 0)
     assert [row["form"] for row in formed] == gf.cast_forms("town:C1:0", 6)
     assert len({row["name"] for row in formed}) == 6
+
+
+def test_a_new_world_starts_with_the_switch_on_and_an_older_one_stays_off(tmp_path):
+    # A world made before the switch has no file: off, its people's names
+    # stay as they were.
+    (tmp_path / "old").mkdir()
+    old = small_world(tmp_path / "old")
+    assert not gf.cast_on(old)
+    plain = name_forge.forge(old, tongue="vahlen", kind="person", count=6)
+    assert names(plain) == ["Jarnawald", "Mearherik", "Garrik", "Mearheblod", "Bjornawald", "Vargosig"]
+    # A world being made is turned on, once; an author's later choice holds.
+    new = str(tmp_path / "new")
+    gf.begin_world(new)
+    assert gf.cast_on(new)
+    gf.set_cast(new, False)
+    gf.begin_world(new)
+    assert not gf.cast_on(new)
+
+
+def test_run_generation_turns_the_switch_on_before_the_build():
+    import inspect
+    from world import job_runners
+    source = inspect.getsource(job_runners.run_generation)
+    assert source.index("begin_world(out_dir)") < source.index("build_world(cfg")

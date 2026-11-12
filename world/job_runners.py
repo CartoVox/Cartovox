@@ -347,6 +347,11 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         author = get_lore_overrides(out_dir)
         author["renames"]["world"] = spec.world_name
         save_lore_overrides(out_dir, author)
+    # A new world gives the people it makes a feminine, masculine or neutral
+    # name from the start (world/given_forms.py); one made before has no
+    # switch and keeps its people's names.
+    from .given_forms import begin_world
+    begin_world(out_dir)
     rebuild_index()
     handle.checkpoint.world_dir = out_dir
     for message in brief_messages:

@@ -18,9 +18,11 @@ names and place names never take a form.
 The forms are read on request: the name forge, Suggest a name, the Quick
 NPC and the tongue's page. The people the world generates for the author
 (an inn's keeper and regulars, a town's notables, a starter set's
-characters) are given a form only once the author turns that on for the
-world (:func:`cast_on`), so every name they had stays until then. Nothing
-here changes what a build saves.
+characters) are given a form when the world's switch is on
+(:func:`cast_on`). A new world is made with it on (:func:`begin_world`);
+a world made before the switch existed has no switch file, so it is off
+there and every name those people had stays until the author turns it on.
+Nothing here changes what a build saves.
 """
 from __future__ import annotations
 
@@ -292,22 +294,40 @@ def samples(key: str, spec: Mapping[str, Any], seed: int = 0, count: int = 4,
 # The world switch for the people a world generates
 # ---------------------------------------------------------------------------
 
-def cast_on(world_dir: str) -> bool:
-    """Whether the author has asked for the people this world generates to
-    be given a form."""
+def _read_file(world_dir: str) -> Dict[str, Any]:
     from .manifest import read_json
     data = read_json(os.path.join(world_dir, CAST_FILE), {}) or {}
-    return bool(isinstance(data, Mapping) and data.get("on") is True)
+    return dict(data) if isinstance(data, Mapping) else {}
+
+
+def _write_file(world_dir: str, data: Mapping[str, Any]) -> None:
+    from .manifest import atomic_write_json
+    path = os.path.join(world_dir, CAST_FILE)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    atomic_write_json(path, {**data, "schema_version": 1})
+
+
+def cast_on(world_dir: str) -> bool:
+    """Whether the people this world generates are given a form: on for a
+    world made with the switch (:func:`begin_world`) or turned on, off for
+    one with no switch file, which was made before it existed."""
+    return _read_file(world_dir).get("on") is True
 
 
 def set_cast(world_dir: str, on: Any) -> Dict[str, Any]:
-    from .manifest import atomic_write_json
     if not isinstance(on, bool):
         raise ValueError("on must be true or false")
-    path = os.path.join(world_dir, CAST_FILE)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    atomic_write_json(path, {"schema_version": 1, "on": on})
+    _write_file(world_dir, {**_read_file(world_dir), "on": on})
     return {"on": on}
+
+
+def begin_world(world_dir: str) -> None:
+    """Turn the switch on for a world being made (world/job_runners.py
+    ``run_generation``), unless its folder already has a switch. The file's
+    absence is what marks a world made before the switch, so it is written
+    here and nowhere else."""
+    if not os.path.exists(os.path.join(world_dir, CAST_FILE)):
+        set_cast(world_dir, True)
 
 
 def cast_forms(salt: str, count: int) -> List[str]:
