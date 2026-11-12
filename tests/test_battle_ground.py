@@ -125,3 +125,33 @@ def test_the_inside_of_a_cave_follows_its_rock():
     assert kinds == ["karst", "lava-tube", "fissure", "fissure"]
     reading = battle_ground.cave("chalk", "Chalk")["reading"][0]
     assert reading["values"]["rock"] == "chalk" and "limestone cave" in reading["key"]
+
+
+def test_a_campaign_makes_a_battle_map_where_its_party_stands(tmp_path, monkeypatch):
+    from world import campaign as campaigns, cell_inspector, map_documents, scene_links
+    world = tmp_path / "worlds" / "w1"
+    world.mkdir(parents=True)
+    monkeypatch.setattr(scenes, "data_root", lambda: str(tmp_path))
+    monkeypatch.setattr(scene_links, "world", lambda _id: (world, {"id": "w1"}))
+    monkeypatch.setattr(scene_links, "choose", lambda _command: None)
+    monkeypatch.setattr(campaigns, "town_near", lambda *_: {"name": "Arn", "id": "cities:1", "km": 3.0})
+    monkeypatch.setattr(battle_ground, "_finer", lambda *_: None)
+    seen = []
+    monkeypatch.setattr(cell_inspector, "inspect_world_cell",
+                        lambda _dir, lat, lon: seen.append((lat, lon)) or cell(canopy=.7))
+    campaigns.update_campaigns(str(world), {"action": "create", "name": "Road"})
+    with pytest.raises(ValueError, match="Place a party token"):
+        battle_ground.make_for_campaign("w1", None)
+    campaigns.update_campaigns(str(world), {"action": "save_token", "token": {
+        "name": "The party", "kind": "party", "lat": -20, "lon": 30}})
+    # Midwinter in the north is midsummer where the party stands, south.
+    campaigns.update_campaigns(str(world), {"action": "set_clock", "start_day_of_year": 280})
+    made = battle_ground.make_for_campaign("w1", None)
+    assert seen == [(-20.0, 30.0)] and made["place"] == "Arn"
+    north = battle_ground.campaign_season(str(world), {"clock": {"start_day_of_year": 280, "day": 0}}, 20)
+    assert made["season"] == battle_ground.SEASONS[(battle_ground.SEASONS.index(north) + 2) % 4]
+    assert made["scene"]["name"] == "Battle map near Arn"
+    saved = map_documents.read_document(scenes.resolve(made["scene"]["id"]), "composition")
+    appearance = saved["settings"]["appearance"]
+    assert appearance["scene"]["background"] == battle_ground.GROUND["forest"]
+    assert any(item["name"] == "Oak" or "canopy" in item["kind"] for item in appearance["objects"])

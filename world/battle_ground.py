@@ -427,3 +427,67 @@ def read(identifier: str, season: Any = None) -> Dict[str, Any]:
     ground = refine(ground, _finer(folder, feature["lat"], feature["lon"]))
     result = layout(ground, f"{link['world_id']}:{link['feature_id']}:{identifier}", season or None)
     return {"place": ground["place"], "ground": ground, **result}
+
+
+def campaign_season(world_dir: str, campaign: Dict[str, Any], lat: float) -> str | None:
+    """The season on the campaign's clock where the party stands: the
+    world calendar's northern season, turned round south of the equator."""
+    from .calendar import date_for_day
+    from .campaign import world_calendar
+
+    calendar = world_calendar(world_dir)
+    if not calendar:
+        return None
+    clock = campaign.get("clock") or {}
+    absolute = float(clock.get("start_day_of_year") or 0.0) + int(clock.get("day") or 0)
+    season = date_for_day(calendar, absolute).get("season")
+    if season not in SEASONS:
+        return None
+    if lat < 0:
+        season = SEASONS[(SEASONS.index(season) + 2) % 4]
+    return season
+
+
+def make_for_campaign(world_id: str, campaign_id: Any) -> Dict[str, Any]:
+    """A battle map of where a campaign's party stands, as a new scene.
+
+    The tabletop's "Make a battle map here": the ground under the party
+    token (biome, trees, rock, water, a town's houses) laid out as Scene
+    Studio's "From the linked place" lays it, in the season on the
+    campaign's clock. The scene is linked to the world, so the table finds
+    the campaign's tokens and bestiary; the world itself is not changed.
+    """
+    import uuid
+
+    from . import scene_projects as scenes
+    from .campaign import find_campaign, load_campaigns, town_near
+    from .campaign_today import _party
+    from .cell_inspector import inspect_world_cell
+    from .map_objects import DEFAULT
+    from .map_scene import clean as clean_scene
+    from .scene_links import choose, world
+    from .ui_text import Text
+
+    folder, _manifest = world(world_id)
+    campaign = find_campaign(str(folder), campaign_id or load_campaigns(str(folder)).get("active_id"))
+    if campaign is None:
+        raise ValueError(Text("Choose a campaign of this world first"))
+    party = _party(campaign)
+    if party is None:
+        raise ValueError(Text("Place a party token on the campaign map first: the battle map is laid out where it stands."))
+    lat, lon = float(party["lat"]), float(party["lon"])
+    town = town_near(str(folder), lat, lon)
+    place = town["name"] if town else ""
+    ground = summary(inspect_world_cell(str(folder), lat, lon), {"name": place, "category": ""})
+    ground = refine(ground, _finer(folder, lat, lon))
+    season = campaign_season(str(folder), campaign, lat)
+    day = int((campaign.get("clock") or {}).get("day") or 0)
+    result = layout(ground, f"{world_id}:{campaign['id']}:{day}:{lat:.4f}:{lon:.4f}", season)
+    objects = [{**DEFAULT, "id": uuid.uuid4().hex, "layer": "base",
+                "name": item["kind"][0].upper() + item["kind"][1:].replace("_", " "), **item}
+               for item in result["objects"]]
+    scene = clean_scene({"canvas": "square", "space": "local", "background": result["background"]})
+    name = (f"Battle map near {place}" if place else "Battle map")[:80]
+    item = scenes.create(name, "square", link=choose({"world_id": world_id}),
+                         imported_appearance={"scene": scene, "objects": objects})
+    return {"scene": item, "place": place, "season": season, "reading": result["reading"]}

@@ -1422,12 +1422,35 @@
     fetch(inviteBase(), {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json', 'X-Atlas-Session': sessionToken}, body: JSON.stringify({action: 'close'})}).catch(() => {});
   });
   addEventListener('beforeunload', event => {if (busy || loading || tokenDirty || notesDirty) {event.preventDefault(); event.returnValue = '';}});
+  /* Opened from a campaign's desk with no scene to play on: a battle map
+     of where the party stands, laid out from the world (world/battle_ground.py
+     make_for_campaign), and the table opened on it for that campaign. */
+  const battleCampaign = params.get('campaign') || '';
+  const battleButton = node('tabletop-battle-map');
+  battleButton.hidden = !(world && battleCampaign);
+  battleButton.addEventListener('click', async () => {
+    if (busy || loading) return;
+    battleButton.disabled = true;
+    const label = battleButton.textContent;
+    battleButton.textContent = t('Laying out…');
+    status('Laying out the ground where the party stands…');
+    try {
+      const made = await json('/api/scenes/battle-map', {world_id: world, campaign_id: battleCampaign});
+      sceneRows.push(made.scene); choices(node('tabletop-scene'), sceneRows, made.scene.id, 'Choose a saved scene');
+      await load(made.scene.id, 'composition', null);
+      const reading = (made.reading || []).map(row => t(row.key, row.values)).join(', ');
+      if (reading) status('Battle map laid out: {reading}.', {reading});
+    } catch (error) {status(error.message);}
+    finally {battleButton.disabled = false; battleButton.textContent = label;}
+  });
   (async () => {
     controls(); areaMarks();
     try {
       const all = await json('/api/scenes' + (world ? '?world_id=' + encodeURIComponent(world) : ''));
       sceneRows = all.scenes; choices(node('tabletop-scene'), sceneRows, scene, 'Choose a saved scene');
-      if (goodScene(scene)) await load(scene, map, floor); else status(sceneRows.length ? 'Choose a saved scene to start or resume a table.' : 'Create or import a scene in Scene Studio, then return here.');
+      if (goodScene(scene)) await load(scene, map, floor);
+      else if (world && battleCampaign) status(sceneRows.length ? 'Choose a saved scene, or make a battle map of where the party stands.' : 'No saved scene yet: make a battle map of where the party stands, or create one in Scene Studio.');
+      else status(sceneRows.length ? 'Choose a saved scene to start or resume a table.' : 'Create or import a scene in Scene Studio, then return here.');
     } catch (error) {status(error.message);}
     poll();
   })();
