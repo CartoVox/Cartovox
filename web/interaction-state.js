@@ -272,6 +272,8 @@
     host.className = 'interaction-notices';
     host.setAttribute('role', 'region');
     host.setAttribute('aria-label', t('CartoVox status messages'));
+    host.setAttribute('data-i18n-attrs', 'aria-label');
+    host.setAttribute('data-i18n-aria-label', 'CartoVox status messages');
     doc.body.appendChild(host);
     return host;
   }
@@ -313,12 +315,17 @@
     row.setAttribute('role', state.kind === 'failed' ? 'alert' : 'status');
     // A caller's words are said from the catalog when they are a message
     // (most callers pass English); an error's own text is shown as given.
+    // Each names its message, as markup() does, so a message still showing
+    // when the reader changes language is said in the new one.
     const said = text => t(String(text));
-    row.innerHTML = `<div><span class="interaction-state-label">${escapeHtml(t(state.label))}</span>`
-      + `${state.title ? `<strong>${escapeHtml(said(state.title))}</strong>` : ''}`
-      + `${state.detail ? `<p>${escapeHtml(said(state.detail))}</p>` : ''}`
-      + `${state.recovery ? `<p class="interaction-state-recovery">${escapeHtml(said(state.recovery))}</p>` : ''}</div>`
-      + `<button type="button" aria-label="${escapeHtml(t('Dismiss status message'))}">${escapeHtml(t('Dismiss'))}</button>`;
+    const named = text => ` data-i18n="${escapeHtml(String(text))}"`;
+    row.innerHTML = `<div><span class="interaction-state-label"${named(state.label)}>${escapeHtml(t(state.label))}</span>`
+      + `${state.title ? `<strong${named(state.title)}>${escapeHtml(said(state.title))}</strong>` : ''}`
+      + `${state.detail ? `<p${named(state.detail)}>${escapeHtml(said(state.detail))}</p>` : ''}`
+      + `${state.recovery ? `<p class="interaction-state-recovery"${named(state.recovery)}>${escapeHtml(said(state.recovery))}</p>` : ''}</div>`
+      + '<button type="button" data-i18n="Dismiss" data-i18n-attrs="aria-label"'
+      + ` data-i18n-aria-label="Dismiss status message" aria-label="${escapeHtml(t('Dismiss status message'))}">`
+      + `${escapeHtml(t('Dismiss'))}</button>`;
     row.querySelector('button')?.addEventListener('click', () => row.remove());
     host.appendChild(row);
     clearOfMapBars(doc, host);

@@ -1124,6 +1124,24 @@
         renderControls();
       }
 
+      /* A language switch says the studio again: its controls and saved
+         renders are drawn with t() and kept the language they were drawn
+         in, and so did the title of a render shown on the map. The
+         listener captures, so it runs before the map's own (map-catalog.js
+         sayActiveMapNames, on the same window) reads that title. */
+      const RENDER_VIEW = 'render_studio:';
+      function sayAgain() {
+        (state.mapCatalog || []).forEach(view => {
+          const entry = String(view?.id || '').startsWith(RENDER_VIEW)
+            ? studio.renders?.get?.(view.id.slice(RENDER_VIEW.length)) : null;
+          if (entry) view.title = viewTitle(entry);
+        });
+        const panel = doc.getElementById?.('render-studio');
+        if (!panel?.open || !studio.catalog) return;
+        renderControls();
+        void loadList().catch(() => []);
+      }
+
       //: The tasks whose changes the composed preview shows.
       const PREVIEW_TASKS = new Set(['look', 'layers', 'export']);
 
@@ -1329,6 +1347,7 @@
         initialized = true;
         obliqueCamera?.init();
         setupTasks(panel);
+        listen(doc.defaultView, 'atlas:interface-language-changed', sayAgain, { capture: true });
         listen(panel, 'toggle', () => {
           if (panel.open) open();
           // Render Studio closing takes its larger preview with it.

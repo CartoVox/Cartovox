@@ -75,7 +75,9 @@
         const current=element.getAttribute(name),saved=record.attrs.get(name);
         const declared=element.getAttribute('data-i18n-'+name);
         const legacy=saved && [...history.values()].some(values=>values[saved.key]===current);
-        const fresh=declared && current===english(declared)?declared:current;
+        // An attribute drawn while another language was showing says the
+        // named key's words in that language; it is still that key.
+        const fresh=declared && (current===english(declared) || current===translated(declared))?declared:current;
         const key=saved && (current===saved.applied || legacy)?saved.key:fresh;
         const result=translated(key);if(current!==result) element.setAttribute(name,result);
         record.attrs.set(name,{key,applied:result});

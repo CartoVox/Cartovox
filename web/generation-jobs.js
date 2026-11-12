@@ -169,6 +169,7 @@
           && job.status !== 'running') return;
       dock.worldId = job.world_id;
       dock.status = job.status;
+      dock.job = job;
       // A queued job is waiting behind other high-memory work; it has not
       // started, but it is live and can still be cancelled.
       const queued = job.status === 'queued';
@@ -297,6 +298,12 @@
     }
 
     const handlers = {
+      // A notice still showing when the reader changes language is drawn
+      // again from its job, so it speaks the new language; the poller only
+      // draws a running job, and a finished one would stay in the old.
+      language: () => {
+        if (dock.job && !elements().root?.classList.contains('hidden')) render(dock.job);
+      },
       details: () => context.generationModal?.classList.remove('hidden'),
       open: async () => {
         const destination = dock.destination;
@@ -348,6 +355,10 @@
       },
     };
 
+    function languageTarget() {
+      return context.window || (typeof window !== 'undefined' ? window : null);
+    }
+
     function init() {
       if (initialized) return controller;
       const el = elements();
@@ -360,6 +371,7 @@
       el.mapPreviewClose?.addEventListener('click', handlers.closeMapPreview);
       // A press on the picture is not the start of a pan of the map under it.
       el.mapPreview?.addEventListener('pointerdown', handlers.holdMapPreview);
+      languageTarget()?.addEventListener?.('atlas:interface-language-changed', handlers.language);
       const Observer = context.window?.ResizeObserver || globalThis.ResizeObserver;
       if (el.root && typeof Observer === 'function') {
         heightObserver = new Observer(syncHeight);
@@ -382,6 +394,7 @@
       el.collapse?.removeEventListener('click', handlers.collapse);
       el.mapPreviewClose?.removeEventListener('click', handlers.closeMapPreview);
       el.mapPreview?.removeEventListener('pointerdown', handlers.holdMapPreview);
+      languageTarget()?.removeEventListener?.('atlas:interface-language-changed', handlers.language);
       heightObserver?.disconnect?.();
       heightObserver = null;
       initialized = false;

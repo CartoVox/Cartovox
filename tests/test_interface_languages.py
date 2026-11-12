@@ -218,6 +218,25 @@ def test_an_attribute_may_name_its_key_with_a_context():
       setTimeout(()=>process.stdout.write(JSON.stringify([named.attrs.title,plain.attrs.title,plain.attrs['aria-label']])),50);
     """)
     assert result==['Platten','Startwert','Tafeln']
+    # An attribute drawn while German showed (a message's Dismiss label)
+    # still names its key, so the next language says it too.
+    switched=node("""
+      const ui=require('./web/interface-language.js');
+      const element=(attrs)=>({nodeType:1,childNodes:[],attrs,closest:()=>null,
+        hasAttribute(name){return name in this.attrs;},getAttribute(name){return name in this.attrs?this.attrs[name]:null;},
+        setAttribute(name,value){this.attrs[name]=String(value);},removeAttribute(name){delete this.attrs[name];}});
+      const drawn=element({'data-i18n-attrs':'aria-label','aria-label':'Platten','data-i18n-aria-label':'Plates|tectonic'});
+      const all=[drawn],body=element({});body.querySelectorAll=()=>all;
+      const doc={documentElement:{},body,getElementById:()=>null,querySelectorAll:()=>all};
+      const catalogs={de:{'Plates|tectonic':'Platten'},fr:{'Plates|tectonic':'Plaques'}};
+      const win={document:doc,localStorage:{},queueMicrotask,
+        AtlasAppSettings:{STORAGE_KEY:'k',read:()=>({appearance:{language:'de'}})},
+        fetch:async url=>{const code=url.match(/(\\w+)\\.json/)[1];return {ok:true,text:async()=>JSON.stringify({locale:code,messages:catalogs[code]})};},
+        MutationObserver:class{observe(){}},addEventListener(){},dispatchEvent(){},CustomEvent:class{}};
+      const api=ui.install(win);
+      setTimeout(async()=>{await api.set('fr');process.stdout.write(JSON.stringify(drawn.attrs['aria-label']));},50);
+    """)
+    assert switched=='Plaques'
     keys=language_tool().marked_keys('<i title="Plates" data-i18n-title="Plates|tectonic" data-i18n-attrs="title"></i>')
     assert keys==[('title','Plates|tectonic')]
 

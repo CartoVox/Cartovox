@@ -57,7 +57,8 @@ class InteractionStateModuleTests(unittest.TestCase):
             roles:doc.body.children[0].children.map(row=>row.attrs.role)};
         """)
         self.assertEqual(result, {'hosts': 1,
-            'attrs': {'role': 'region', 'aria-label': 'CartoVox status messages'},
+            'attrs': {'role': 'region', 'aria-label': 'CartoVox status messages',
+                      'data-i18n-attrs': 'aria-label', 'data-i18n-aria-label': 'CartoVox status messages'},
             'roles': ['status', 'alert']})
 
     def test_all_deliberate_states_share_one_contract(self):
