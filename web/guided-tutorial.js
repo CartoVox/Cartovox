@@ -639,16 +639,20 @@
         // A left corner stands beside the workspace rail, not over it.
         const inset = placement?.insetFor?.(doc);
         if (inset) card.style.setProperty('--guide-left', `${inset.left}px`);
+        const box = card.getBoundingClientRect();
+        const dock = query('.map-hud')?.getBoundingClientRect?.();
+        const viewport = { width: win.innerWidth || 1280, height: win.innerHeight || 800 };
         if (!placement || !rect || (!rect.width && !rect.height)) {
-          card.dataset.corner = (!finished && step()?.corner?.(probe)) || 'bottom-right';
+          // Nothing outlined: the step's own corner, else the first corner
+          // clear of the map dock, whose Tools button the bottom-right covered.
+          card.dataset.corner = (!finished && step()?.corner?.(probe))
+            || (placement ? placement.bestCorner({ width: box.width, height: box.height }, [dock], viewport, inset).corner
+              : 'bottom-right');
           card.classList.remove('is-stood-aside');
           return;
         }
-        const box = card.getBoundingClientRect();
-        const dock = query('.map-hud')?.getBoundingClientRect?.();
         const chosen = placement.bestCorner(
-          { width: box.width, height: box.height }, [rect, dock],
-          { width: win.innerWidth || 1280, height: win.innerHeight || 800 }, inset);
+          { width: box.width, height: box.height }, [rect, dock], viewport, inset);
         card.dataset.corner = chosen.corner;
         card.classList.toggle('is-stood-aside', !chosen.clear);
       }

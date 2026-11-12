@@ -166,15 +166,17 @@ def test_the_panel_is_wired_to_the_tour():
       section.placeCapabilityTour('chosen');const chosen=panel.dataset.corner;
       section.placeCapabilityTour('missing');return {calls,chosen,fallback:panel.dataset.corner};
     """)
-    # A left corner stands beside the workspace rail (insetFor).
+    # A left corner stands beside the workspace rail (insetFor); a step that
+    # points at nothing still keeps the map dock clear.
     inset = {'top': 56, 'right': 18, 'bottom': 18, 'left': 94}
+    dock = {'left': 900, 'top': 700, 'width': 300, 'height': 100}
     assert result == {'calls': [['style', '--guide-left', '94px'], ['selector', '.map-hud'],
                                ['place', {'width': 300, 'height': 180},
-                               [{'left': 20, 'top': 30, 'width': 80, 'height': 44},
-                                {'left': 900, 'top': 700, 'width': 300, 'height': 100}],
+                               [{'left': 20, 'top': 30, 'width': 80, 'height': 44}, dock],
                                {'width': 1440, 'height': 900}, inset], ['class', 'is-stood-aside', True],
-                               ['style', '--guide-left', '94px'],
-                               ['remove', 'is-stood-aside']], 'chosen': 'top-left', 'fallback': 'bottom-right'}
+                               ['style', '--guide-left', '94px'], ['selector', '.map-hud'],
+                               ['place', {'width': 300, 'height': 180}, [dock], {'width': 1440, 'height': 900}, inset],
+                               ['remove', 'is-stood-aside']], 'chosen': 'top-left', 'fallback': 'top-left'}
     css = (WEB / 'dashboard-shell.css').read_text(encoding='utf-8')
     for corner in ('bottom-right', 'bottom-left', 'top-right', 'top-left'):
         assert f'.capability-tour[data-corner="{corner}"]' in css

@@ -203,19 +203,21 @@
         // A left corner stands beside the workspace rail, not over it.
         const inset = placement?.insetFor?.(document);
         if (inset) panel.style.setProperty('--guide-left', `${inset.left}px`);
-        if (!placement || !rect || (!rect.width && !rect.height)) {
-          panel.dataset.corner = 'bottom-right';
-          panel.classList.remove('is-stood-aside');
-          return;
-        }
         const card = panel.getBoundingClientRect();
         // The map dock is always in the bottom-right corner this card used to be
         // pinned to, so it is kept clear on every step, not only the ones that
-        // point at it.
+        // point at it -- and on a step that points at nothing.
         const dock = document.querySelector('.map-hud')?.getBoundingClientRect();
+        const viewport = { width: window.innerWidth, height: window.innerHeight };
+        if (!placement || !rect || (!rect.width && !rect.height)) {
+          panel.dataset.corner = placement
+            ? placement.bestCorner({ width: card.width, height: card.height }, [dock], viewport, inset).corner
+            : 'bottom-right';
+          panel.classList.remove('is-stood-aside');
+          return;
+        }
         const chosen = placement.bestCorner(
-          { width: card.width, height: card.height }, [rect, dock],
-          { width: window.innerWidth, height: window.innerHeight }, inset);
+          { width: card.width, height: card.height }, [rect, dock], viewport, inset);
         panel.dataset.corner = chosen.corner;
         // A target as big as the workspace -- the map itself, an open library --
         // cannot be dodged by moving a card around inside it. Thin the card out
