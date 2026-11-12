@@ -32,6 +32,12 @@ def plain(key):
     return CONTEXT.sub('',key)
 
 
+def filed(key):
+    """The key English with a < or > is filed under: the signs as {lt} and
+    {gt}, which the runtime says back (web/interface-language.js)."""
+    return key.replace('<','{lt}').replace('>','{gt}')
+
+
 def utf16_units(text):
     return len(text.encode('utf-16-le',errors='surrogatepass'))//2
 
@@ -139,9 +145,9 @@ def missing_keys(messages):
     for path in sorted((ROOT/'web').glob('*')):
         if path.suffix not in ('.js','.html') or path.name=='interface-language.js':continue
         for kind,key in marked_keys(path.read_text(encoding='utf-8')):
-            if key not in messages:missing.append(f'{path.relative_to(ROOT)}: {kind} {key!r}')
+            if filed(key) not in messages:missing.append(f'{path.relative_to(ROOT)}: {kind} {key!r}')
     for path,key in server_keys():
-        if key not in messages:missing.append(f'{path.relative_to(ROOT)}: Text() {key!r}')
+        if filed(key) not in messages:missing.append(f'{path.relative_to(ROOT)}: Text() {key!r}')
     return sorted(set(missing))
 
 

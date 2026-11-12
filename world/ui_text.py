@@ -32,6 +32,17 @@ def plain(key: str) -> str:
     return _CONTEXT.sub("", key)
 
 
+# A message holds no markup, so English with a sign in it ("Very low
+# (<5%)") is filed under {lt} and {gt}, which its message says back as the
+# signs (web/interface-language.js has the same rule).
+_SIGNS = {"lt": "<", "gt": ">"}
+
+
+def filed(key: str) -> str:
+    """The catalogue key ``key`` is filed under: its < and > as {lt} and {gt}."""
+    return key.replace("<", "{lt}").replace(">", "{gt}")
+
+
 class Text(str):
     """English interface text that remembers its message and values."""
 
@@ -208,7 +219,10 @@ def say(value: Any, code: str) -> str:
             return item.separator.join(said(part) for part in item.parts)
         if isinstance(item, Text):
             values = {name: said(part) for name, part in item.values.items()}
-            pattern = messages_in.get(item.key) or plain(item.key)
+            pattern = messages_in.get(filed(item.key))
+            if pattern and filed(item.key) != item.key:
+                values = {**values, **_SIGNS}
+            pattern = pattern or plain(item.key)
             return _TOKEN.sub(lambda match: values[match.group(1)] if match.group(1) in values
                               else match.group(0), pattern)
         return "" if item is None else str(item)

@@ -184,6 +184,26 @@ def test_a_key_with_its_context_reads_as_the_word_alone_in_english():
     assert values['en']['Plates|tectonic']=='Plates' and values['de']['Plates|tectonic']!=values['de']['Plates']
 
 
+def test_english_with_a_sign_is_filed_under_its_sign_placeholder():
+    # A message holds no markup, so "Very low (<5%)" is the catalogue's
+    # "Very low ({lt}5%)": the reader sees the sign, English is unchanged,
+    # and a translation still cannot carry a tag.
+    result=node("""
+      const fs=require('fs'),ui=require('./web/interface-language.js');
+      const de=ui.catalog(JSON.parse(fs.readFileSync('./web/locales/de.json','utf8')),'de');
+      process.stdout.write(JSON.stringify([ui.message(de,'Very low (<5%)'),ui.message({},'Very low (<5%)'),
+        ui.message(de,'Shallow groundwater in desert ground (aridity < 0.5); salinity and drinking-water quality are unknown.')]));
+    """)
+    assert result[0]=='Sehr niedrig (<5 %)' and result[1]=='Very low (<5%)'
+    assert result[2].startswith('Flaches Grundwasser') and '(Trockenheit < 0,5)' in result[2]
+    from world.ui_text import Text, say
+    assert say(Text('Very low (<5%)'),'de')=='Sehr niedrig (<5 %)' and say(Text('Very low (<5%)'),'en')=='Very low (<5%)'
+    tool=language_tool()
+    with pytest.raises(ValueError):
+        tool.validate_row(['Very low ({lt}5%)','<b>{lt}5','{lt}','{lt}','{lt}','{lt}'])
+    assert tool.filed('Very low (<5%)') in tool.catalogs()['de']
+
+
 def test_catalog_build_is_reproducible_and_marker_keeps_interpolated_author_data():
     spec=importlib.util.spec_from_file_location('languages',ROOT/'tools/update_interface_languages.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)

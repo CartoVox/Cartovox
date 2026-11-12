@@ -23,9 +23,16 @@
   // is the word without its context (docs/localisation-glossary.md).
   const CONTEXT=/\|[a-z][a-z0-9-]*$/;
   const english=key=>String(key).replace(CONTEXT,'');
+  // A message holds no markup, so English with a sign in it ("Very low
+  // (<5%)") is filed under {lt} and {gt}, which its message says back as
+  // the signs. Like any value, a filled sign is text, never markup.
+  const SIGNS=Object.freeze({lt:'<',gt:'>'});
+  const filed=key=>String(key).replace(/</g,'{lt}').replace(/>/g,'{gt}');
   function message(messages,key,values={}) {
-    const text=Object.hasOwn(messages,key)?messages[key]:english(key);
-    return text.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match);
+    const id=filed(key),found=Object.hasOwn(messages,id);
+    const text=found?messages[id]:english(key);
+    const given=found && id!==String(key)?{...values,...SIGNS}:values;
+    return text.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g,(match,name)=>Object.hasOwn(given,name)?String(given[name]):match);
   }
   function install(win) {
     if(win.__atlasInterfaceLanguage) return win.__atlasInterfaceLanguage;
