@@ -486,6 +486,39 @@ def test_a_hollow_on_a_stream_holds_a_pond_and_a_groove_is_filled():
     assert np.isfinite(fill[groove]).all() and not np.isfinite(fill[round_hollow]).any()
 
 
+def test_a_carried_course_leaves_the_window_where_it_runs_off():
+    # The boundary's exit lay where the straight link crossed the edge, on
+    # the valley's side; the course's own last cell inside is the exit.
+    course = [(10.5, float(c) + 0.5) for c in range(14, 22)]
+    inward = [(float(r) + 0.5, 5.5) for r in range(-3, 6)]
+    exits = rs.course_exits([(course, 0, 1, False), (inward, 2, 3, False)], (20, 20))
+    assert exits.sum() == 1 and exits[10, 19]
+
+
+def test_a_carried_river_crosses_a_filled_hollow_along_its_floor():
+    # A corridor three cells wide: its floor along the middle row, its sides
+    # 5-20 m higher, and a rise across it near its outlet that fills floor
+    # and sides above it to one hollow. The plain flood crossed the filled
+    # hollow breadth first, 26 of its 30 cells up the sides; this one keeps
+    # to the floor and leaves over the rim's lowest cell.
+    z = np.full((3, 30), 25.0)
+    z[:, :3] = 60.0
+    z[1, :] = np.linspace(20.0, 5.0, 30)
+    z[1, 3] = 30.0
+    mask = np.ones(z.shape, dtype=bool)
+    seeds = np.zeros(z.shape, dtype=bool)
+    seeds[1, 0] = True
+    filled, parent, order = rs.floor_flood(z, mask, seeds)
+    assert np.allclose(filled[1, 4:], 25.0) and order[0] == 30
+    cell = 1 * 30 + 29
+    path = []
+    while cell >= 0:
+        path.append(divmod(int(cell), 30))
+        cell = int(parent.ravel()[cell])
+    assert path[-1] == (1, 0) and sum(row != 1 for row, _col in path) <= 1
+    assert sorted(order.tolist()) == list(range(z.size))
+
+
 def test_a_carried_river_crossing_a_ridge_runs_in_a_valley_that_falls_along_it():
     # A finer step held the step above's course over a ridge its own detail
     # stood across it, and the river was cut through it as a trench. Its

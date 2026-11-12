@@ -794,6 +794,98 @@ def own_streams(window: TileWindow, crop: LevelCrop, z: np.ndarray, flowing: np.
     return streams, receiver, drainage, filled
 
 
+#: Fine cells either side of a carried river's held course its routing
+#: holds as deep as the course itself (:func:`carry_water`): the river
+#: keeps its course, and the fine ground picks its line across the floor.
+CARRIED_ROOM_CELLS = 1
+
+
+def course_exits(valleys: Sequence[Any], shape) -> np.ndarray:
+    """Where each carried river's held course leaves the window: the last
+    of its fine cells inside it before the course runs off
+    (``continent_terrain.tile_boundary`` ``valleys``).
+
+    The boundary lets the step above's water out where the straight line
+    between its cells' centres crosses the window's edge, up to half a cell
+    above off the bent course and its valley's floor, on the valley's side.
+    Flooded from there, the floor below it filled to that cell's level and
+    took its water from the window's other outlet, so the river ran back up
+    its own valley, cut through every rise on the way: 60 km of trench up
+    to 17 m deep on the lake region."""
+    height, width = shape
+    out = np.zeros(shape, dtype=bool)
+    for points, *_ends in valleys:
+        inside = [0 <= int(math.floor(y)) < height and 0 <= int(math.floor(x)) < width
+                  for y, x in points]
+        for j in range(1, len(points)):
+            if inside[j - 1] and not inside[j]:
+                y, x = points[j - 1]
+                out[int(math.floor(y)), int(math.floor(x))] = True
+    return out
+
+
+def floor_flood(z: np.ndarray, mask: np.ndarray, seeds: np.ndarray):
+    """``regional_refinement_hydrology.priority_flood`` for the carried
+    rivers' corridors, but a hollow is crossed along its floor: cells raised
+    to one spill level are taken lowest ground first (then in the order they
+    were reached), so each one's flood parent is a neighbour on the floor
+    where it has one.
+
+    The plain flood takes a filled hollow's cells in the order it reached
+    them, a breadth-first spread from the spill point; the breach then cut
+    the river down along that spread, a cell or two up the valley's side
+    and 10-20 m into it for kilometres, where the corridor's floor beside it
+    lay lower. Returns the filled levels, the flood parents (flat, -1 for a
+    seed) and the order the cells were taken in, as ``priority_flood``."""
+    import heapq
+    height, width = z.shape
+    flat = np.asarray(z, dtype=float).ravel()
+    level = flat.tolist()
+    closed = bytearray((~np.asarray(mask, dtype=bool)).ravel().astype(np.uint8).tobytes())
+    filled = list(level)
+    parent = [-1] * flat.size
+    order = []
+    counter = 0
+    heap: list = []
+    for cell in np.flatnonzero(np.asarray(seeds, dtype=bool).ravel() & ~np.frombuffer(
+            bytes(closed), dtype=np.uint8).astype(bool)).tolist():
+        closed[cell] = 1
+        heap.append((level[cell], level[cell], counter, cell))
+        counter += 1
+    heapq.heapify(heap)
+    push, pop = heapq.heappush, heapq.heappop
+    moves = [(dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
+    while True:
+        while heap:
+            here, _ground, _count, cell = pop(heap)
+            order.append(cell)
+            row, col = divmod(cell, width)
+            for dy, dx in moves:
+                r, c = row + dy, col + dx
+                if r < 0 or r >= height or c < 0 or c >= width:
+                    continue
+                other = r * width + c
+                if closed[other]:
+                    continue
+                closed[other] = 1
+                value = level[other]
+                filled[other] = value if value > here else here
+                parent[other] = cell
+                counter += 1
+                push(heap, (filled[other], value, counter, other))
+        # Ground no seed reached drains to its own lowest cell.
+        remaining = np.frombuffer(bytes(closed), dtype=np.uint8) == 0
+        if not remaining.any():
+            break
+        candidates = np.flatnonzero(remaining)
+        cell = int(candidates[np.argmin(flat[candidates])])
+        closed[cell] = 1
+        heap.append((level[cell], level[cell], counter, cell))
+        counter += 1
+    return (np.where(mask, np.asarray(filled).reshape(z.shape), z),
+            np.asarray(parent, dtype=np.int64).reshape(z.shape), np.asarray(order, dtype=np.int64))
+
+
 def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
                 boundary: Mapping[str, Any], cfg, seed: int,
                 stream_km2: Optional[float] = None) -> Dict[str, np.ndarray]:
@@ -859,6 +951,13 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     courses = crop.with_fields({**fields, "drainage_km2": area_above})
     hold = _course_hold(window, courses, z, seed, relief=np.full(shape, span))
     corridor = flowing & (hold > 0.0)
+    # Held alike across the valley's floor (CARRIED_ROOM_CELLS either side
+    # of the course): there the fine ground chooses the river's line, round
+    # a rise standing on the course rather than through it.
+    import cv2
+    room = 2 * CARRIED_ROOM_CELLS + 1
+    floor_hold = cv2.dilate(hold.astype(np.float32), np.ones((room, room), np.uint8))
+    hold = np.where(hold > 0.0, np.maximum(hold, floor_hold.astype(float)), 0.0)
     routing_z = np.where(corridor, z - hold, z)
     steps = [np.full(shape, math.hypot(dy * cell_km, dx * cell_km)) for dy, dx in OFFSETS]
     row, col = crop.cell_of(window.lat, window.lon)
@@ -880,11 +979,15 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
         x = min(max(int((c - m + 0.5) * f), 0), shape[1] - 1)
         inflow[y, x] += float(area_above.ravel()[source])
     inflow = _move_to_land(inflow, corridor, f)
-    exits = boundary["exits"] & corridor
+    exits = (boundary["exits"] | course_exits(boundary.get("valleys") or (), shape)) & corridor
     may_enter = _lake_entry(crop, row, col)
     drainable = _drainable(lake_id, ~land | ~window.reached, may_enter)
     seeds = (np.any(drainable, axis=0) | exits) & corridor
-    filled, flood_parent, flood_order = priority_flood(routing_z, corridor, seeds)
+    # A hollow on the held course is crossed along the corridor's floor
+    # (floor_flood), and left by the one cut through its rim the course
+    # holds: where the step above's river crosses a ridge the fine ground
+    # stood across it, a narrow gorge falling as the river does.
+    filled, flood_parent, flood_order = floor_flood(routing_z, corridor, seeds)
     routing = _breach(routing_z, corridor, filled, flood_parent, seeds)
     sea_level = float(getattr(cfg, "sea_level_m", 0.0))
     surface = np.where(lake, level, sea_level)

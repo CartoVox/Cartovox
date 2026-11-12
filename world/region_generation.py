@@ -145,7 +145,10 @@ from .ui_text import Text
 #: region-tiles-32: on finer steps, coast-form water over the step above's
 #: sea keeps that kind in the means, so a lagoon no longer lifts the sea round
 #: it; a moved island's old site stays sea.
-TILE_ALGORITHM = "region-tiles-32"
+#: region-tiles-33: a procedural step's carried rivers leave the window where
+#: their courses do, cross a hollow along its floor and pick their line
+#: across the course's floor (region_steps.course_exits, floor_flood).
+TILE_ALGORITHM = "region-tiles-33"
 BUILD_NAME = "build.json"
 
 
