@@ -138,6 +138,25 @@ def _downscale_window(query: Query):
             f"{int(lat)}_{int(lon)}_{int(span)}")
 
 
+def _plate_part(query: Query):
+    """The part of a plate a query asks for (``part=column,row,count``):
+    web/map-sharpen.js splits a plate wider than it draws one into parts,
+    each drawn and shown alone. None for the whole plate."""
+    from world.downscale import PART_COUNTS
+
+    raw = query_value(query, "part", "") or ""
+    if not raw:
+        return None
+    try:
+        column, row, count = (int(value) for value in raw.split(","))
+    except ValueError:
+        raise ValueError("part must be a column, a row and a count") from None
+    if count not in PART_COUNTS or not (0 <= column < count and 0 <= row < count):
+        raise ValueError(f"part must be a column and a row under a count of "
+                         f"{', '.join(str(value) for value in PART_COUNTS)}")
+    return column, row, count
+
+
 def _downscale(world_dir: str, query: Query):
     """Re-simulate the window the query names, with its biomes when it is
     drawn as them (``style=biomes``)."""
@@ -209,31 +228,44 @@ def get_downscale_image(_world_id: str, world_dir: str, query: Query,
     import json
     import tempfile
 
-    from world.downscale import (MAX_DRAWN_WIDTH, WINDOW_STYLES, render_window,
-                                 window_geography)
+    from world.downscale import (MAX_DRAWN_WIDTH, MAX_PARTED_WIDTH, WINDOW_STYLES, render_part,
+                                 render_window, window_geography)
 
     try:
         style = query_value(query, "style", "relief") or "relief"
         if style not in WINDOW_STYLES:
             raise ValueError(
                 f"style must be one of {', '.join(WINDOW_STYLES)}")
+        geography = (query_value(query, "kind", "") or "") == "geography"
+        # A plate drawn in parts (web/map-sharpen.js): ``px`` is a part's
+        # width, and the whole plate the parts and lines lie on that many
+        # times as wide; its lines are asked for with ``parts``.
+        part = None if geography else _plate_part(query)
+        parted = bool(part) or (geography and query_flag(query, "parts", False))
         # How wide the window is on the screen, in its own pixels: the plate
         # is drawn at least that wide, its coast and rivers as lines
         # (kind=geography). Rounded up to a power of two so a small zoom
-        # finds the same drawing.
+        # finds the same drawing; a plate in parts is asked for at the width
+        # it is shown at, its parts each a few hundred pixels at most wider.
         raw = query_value(query, "px", "") or ""
         pixels = None
         if raw:
             pixels = int(raw)
             if not 64 <= pixels <= 65536:
                 raise ValueError("px must be 64 to 65536")
-            pixels = min(MAX_DRAWN_WIDTH, 2 ** math.ceil(math.log2(pixels)))
-        drawn = "" if pixels is None else f"_{pixels}px"
-        if (query_value(query, "kind", "") or "") == "geography":
+            if part is not None:
+                pixels = min(MAX_PARTED_WIDTH, pixels * part[2])
+            elif parted:
+                pixels = min(MAX_PARTED_WIDTH, pixels)
+            else:
+                pixels = min(MAX_DRAWN_WIDTH, 2 ** math.ceil(math.log2(pixels)))
+        drawn = "" if pixels is None else f"_{pixels}px" + ("p" if parted else "")
+        if geography:
             target = _downscale_cache(world_dir, query, f"{drawn}_geography.json")
             if not target.is_file():
                 _store(target, json.dumps(window_geography(
-                    _downscale(world_dir, query), pixels)).encode("utf-8"))
+                    _downscale(world_dir, query), pixels,
+                    MAX_PARTED_WIDTH if parted else MAX_DRAWN_WIDTH)).encode("utf-8"))
             body = json.loads(target.read_text(encoding="utf-8"))
             if style not in ("relief", "drainage", "biomes"):
                 # The World map's temperature and rainfall sheets draw no rivers.
@@ -255,13 +287,21 @@ def get_downscale_image(_world_id: str, world_dir: str, query: Query,
             look = (presented["map_style"], presented["shallows"])
             choice = json.dumps([include, lakes, look])
             suffix += "_" + hashlib.sha256(choice.encode("utf-8")).hexdigest()[:10]
+        if part is not None:
+            if pixels is None:
+                raise ValueError("A part of a plate needs px")
+            suffix += f"_part{part[0]}{part[1]}of{part[2]}"
         target = _downscale_cache(world_dir, query, f"{suffix}.png")
         if not target.is_file():
             with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
                 image = os.path.join(scratch, target.name)
-                render_window(_downscale(world_dir, query), image,
-                              max_width=2400, style=style, pixels=pixels,
-                              include=include, lakes=lakes, look=look)
+                if part is not None:
+                    render_part(_downscale(world_dir, query), image, part, pixels, style=style,
+                                include=include, lakes=lakes, look=look)
+                else:
+                    render_window(_downscale(world_dir, query), image,
+                                  max_width=2400, style=style, pixels=pixels,
+                                  include=include, lakes=lakes, look=look)
                 _store(target, Path(image).read_bytes())
         return FileResponse(str(target), content_type="image/png")
     except FileNotFoundError as exc:
@@ -407,6 +447,12 @@ def _feathered(world_dir: str, picture: FileResponse, query: Query,
             t = np.clip((np.arange(count) + 0.5) / max(count * cells / across, 1.0), 0.0, 1.0)
             return (t * t * (3.0 - 2.0 * t)).astype(np.float32)
 
+        part = _plate_part(query)
+        if part is not None:
+            # A part fades only along the whole plate's west and north edges.
+            column, row, count = part
+            west, north = (west if column == 0 else 0.0), (north if row == 0 else 0.0)
+            rows, columns = rows / count, columns / count
         alpha = ramp(height, north, rows)[:, None] * ramp(width, west, columns)[None, :]
         rgba[..., 3] *= alpha
         buffer = io.BytesIO()
@@ -414,6 +460,25 @@ def _feathered(world_dir: str, picture: FileResponse, query: Query,
             buffer, format="PNG", compress_level=4)
         _store(target, buffer.getvalue())
     return FileResponse(str(target), content_type="image/png")
+
+
+def _cut_part(source: Path, part) -> Path:
+    """Part ``(column, row, count)`` of a plate kept whole, kept beside it."""
+    import io
+
+    from PIL import Image
+    from world.downscale import part_cells
+
+    column, row, count = part
+    target = source.with_name(f"{source.stem}-part{column}{row}of{count}.png")
+    if not target.is_file():
+        with Image.open(source) as image:
+            x0, x1 = part_cells(image.width, column, count)
+            y0, y1 = part_cells(image.height, row, count)
+            buffer = io.BytesIO()
+            image.crop((x0, y0, x1, y1)).save(buffer, format="PNG", compress_level=4)
+        _store(target, buffer.getvalue())
+    return target
 
 
 def _sharpen_grid(world_dir: str):
@@ -446,6 +511,11 @@ def _flat_plate(world_id: str, world_dir: str, query: Query,
         if view not in MAP_STYLES and view not in LAND_VIEWS and view != SETTLEMENT:
             raise ValueError(f"view must be one of "
                              f"{', '.join([*MAP_STYLES, *LAND_VIEWS, SETTLEMENT])}")
+        # Only the views drawn from the window's own fields are drawn in
+        # parts (world/downscale.py ``render_part``); the others whole.
+        part = None if (query_value(query, "kind", "") or "") == "geography" else _plate_part(query)
+        if part is not None and view not in MAP_STYLES:
+            raise ValueError("This view's plate is drawn whole")
         if view == SETTLEMENT:
             return _sharpened_settlement(world_id, world_dir, query, params)
         bounds, _scale, token = _downscale_window(query)
@@ -455,17 +525,24 @@ def _flat_plate(world_id: str, world_dir: str, query: Query,
         if subject is None or not has_view(subject, view):
             return get_downscale_image(world_id, world_dir,
                                        {**query, "style": [MAP_STYLES[view]]}, params)
-        pixels = _integer_query(query, "px", "1024")
-        if not 64 <= pixels <= 65536:
+        asked = _integer_query(query, "px", "1024")
+        if not 64 <= asked <= 65536:
             raise ValueError("px must be 64 to 65536")
-        pixels = 2 ** math.ceil(math.log2(pixels))
+        pixels = 2 ** math.ceil(math.log2(asked))
         if (query_value(query, "kind", "") or "") == "geography":
             return JsonResponse(built_geography(subject, bounds, pixels, view))
         drawn = "" if view == "relief" else f"-{view}"
+        # A part's whole plate is as wide as its lines' (asked for at the
+        # whole width).
+        whole = 2 ** math.ceil(math.log2(asked * part[2])) if part else pixels
         target = _downscale_cache(world_dir, query, "").with_name(
-            f"sharpen-{subject_token(subject)}{drawn}-{token}_{pixels}px.png")
+            f"sharpen-{subject_token(subject)}{drawn}-{token}_{whole}px.png")
         if not target.is_file():
-            _store(target, built_plate(subject, bounds, pixels, view))
+            _store(target, built_plate(subject, bounds, whole, view))
+        if part is not None:
+            # A built map's plate is drawn whole and cut, the cut by its
+            # pixels as the map's own split puts it.
+            target = _cut_part(target, part)
         return FileResponse(str(target), content_type="image/png")
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)

@@ -742,3 +742,109 @@ def test_the_settlement_view_is_sharpened_as_suitability_under_its_routes_and_to
     assert abs(start[0] - named["Westhaven"]["x"]) < 0.05 * body["width"]
     assert abs(start[1] - named["Westhaven"]["y"]) < 0.05 * body["height"]
     assert {path.name for path in world.iterdir()} - before <= {".map-tiles"}
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")
+def test_a_plate_wider_than_one_is_drawn_is_asked_for_in_its_parts_on_screen():
+    """Past 2,048 pixels a plate is asked for in 2 x 2 parts (a 32x tile on
+    large cells at Retina density had half a pixel for each of the
+    screen's): each part a share of the window the server's split of its
+    fine cells puts it at, its own ground the tile's there, and only the
+    parts that reach the view."""
+    result = _run("""
+        const size = { width: 720, height: 360 };
+        const seen = { north: 14, south: 10, west: -50, east: -44 };
+        const whole = sharpen.tilesFor(seen, 32, size);
+        const parts = sharpen.tilesFor(seen, 32, size, { split: 2 });
+        const corner = sharpen.tilesFor({ north: 13.9, south: 13.5, west: -47.9, east: -47.5 }, 32, size,
+          { split: 2 });
+        process.stdout.write(JSON.stringify({
+          whole: whole.length, parts: parts.length,
+          first: parts.find(p => p.i === whole[0].i && p.part[0] === 0 && p.part[1] === 0),
+          tile: whole[0], corner: corner.map(p => p.part),
+          pixels: [sharpen.tilePixels(1700, 2, sharpen.MAX_PIXELS * sharpen.MAX_PARTS),
+                   sharpen.tilePixels(1700, 2)],
+          cells: [sharpen.partCells(384, 0, 2), sharpen.partCells(385, 1, 2)],
+        }));
+    """)
+    assert result["parts"] == 4 * result["whole"]
+    first, tile = result["first"], result["tile"]
+    assert first["bounds"] == tile["bounds"] and first["scale"] == 32
+    # The plate covers the tile and its two cells of reach (1 degree here):
+    # its north-west part runs from that corner to the plate's middle.
+    assert first["rect"]["west"] == tile["core"]["west"] - 1
+    assert first["rect"]["east"] == (tile["core"]["west"] + tile["core"]["east"]) / 2
+    assert first["core"]["west"] == tile["core"]["west"]
+    # A view inside one part asks for that part alone.
+    assert result["corner"] == [[0, 0, 2]]
+    assert result["pixels"] == [4096, 2048]
+    assert result["cells"] == [[0, 192], [192, 385]]
+
+
+def test_a_plate_drawn_in_parts_is_the_plate_drawn_whole(tmp_path):
+    """Each part, drawn from its own fine cells and a few beyond, is the
+    whole plate's pixels there: its light, coast and class edges meet the
+    next part's."""
+    from PIL import Image
+
+    elevation = np.full((60, 120), -2000.0)
+    elevation[18:44, 30:90] = 300.0
+    elevation[24:38, 45:75] = 1800.0 + np.random.default_rng(4).normal(0.0, 500.0, (14, 30))
+    latitude = np.linspace(90, -90, 60)[:, None]
+    fields = {"elevation": elevation,
+              "temp_annual": 28.0 - 0.55 * np.abs(latitude) + np.zeros((1, 120)),
+              "precip_annual": np.full(elevation.shape, 900.0),
+              "biome_id": np.where(elevation > 1000.0, 7, np.where(elevation > 0.0, 4, 0))}
+    result = ds.downscale_window(fields, bounds=(30.0, 3.0, -75.0, -42.0), scale=4, seed=3)
+    height, width = np.shape(result["land"])
+    pixels = 4 * int(width)
+    factor = ds.drawing_factor(result, pixels)
+    for style in ("relief", "biomes"):
+        whole = tmp_path / f"whole-{style}.png"
+        ds.render_window(result, str(whole), style=style, pixels=pixels, max_width=pixels)
+        with Image.open(whole) as image:
+            drawn = np.asarray(image.convert("RGB"), dtype=int)
+        for row in range(2):
+            for column in range(2):
+                part = tmp_path / f"part-{style}-{column}{row}.png"
+                ds.render_part(result, str(part), (column, row, 2), pixels, style=style)
+                with Image.open(part) as image:
+                    piece = np.asarray(image.convert("RGB"), dtype=int)
+                x0, x1 = ds.part_cells(width, column, 2)
+                y0, y1 = ds.part_cells(height, row, 2)
+                want = drawn[y0 * factor:y1 * factor, x0 * factor:x1 * factor]
+                assert piece.shape == want.shape
+                assert np.abs(piece - want).max() <= 3, (style, column, row)
+    with pytest.raises(ValueError):
+        ds.render_part(result, str(tmp_path / "bad.png"), (2, 0, 2), pixels)
+
+
+def test_the_sharpen_route_draws_a_part_of_a_plate_and_only_of_its_own_fields(tmp_path):
+    from PIL import Image
+
+    from studio_routes.parsers import FileResponse, JsonResponse
+    from studio_routes.world_map_reads import get_downscale_sharpen
+    from tests.professionalization_world import build_professionalization_world
+
+    world = build_professionalization_world(tmp_path)
+    ds._RECENT.clear()
+    query = {"north": ["24"], "south": ["0"], "west": ["-36"], "east": ["0"],
+             "scale": ["2"], "px": ["256"], "view": ["relief"]}
+    lines = get_downscale_sharpen("w", str(world), {**query, "px": ["512"], "kind": ["geography"],
+                                                    "parts": ["1"]}, {})
+    assert isinstance(lines, JsonResponse) and lines.status == 200
+    body = lines.body
+    picture = get_downscale_sharpen("w", str(world), {**query, "part": ["1,0,2"],
+                                                       "feather": ["1,1"]}, {})
+    assert isinstance(picture, FileResponse)
+    factor = body["factor"]
+    x0, x1 = ds.part_cells(body["width"] // factor, 1, 2)
+    y0, y1 = ds.part_cells(body["height"] // factor, 0, 2)
+    with Image.open(picture.path) as image:
+        assert image.size == ((x1 - x0) * factor, (y1 - y0) * factor)
+        alpha = np.asarray(image.convert("RGBA"))[..., 3]
+    # The east part fades along the plate's north edge, not its own west.
+    assert alpha[0, -1] < 255 and alpha[-1, 0] == 255
+    for bad in ({"part": ["2,0,2"]}, {"part": ["0,0,5"]}, {"part": ["0,0,2"], "view": ["soils"]}):
+        refused = get_downscale_sharpen("w", str(world), {**query, **bad}, {})
+        assert isinstance(refused, JsonResponse) and refused.status == 400, bad

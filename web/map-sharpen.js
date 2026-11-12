@@ -27,7 +27,11 @@
 
    Tiles are asked for while the map moves slowly and at once when it
    rests, the middle of the view first, two at a time; one that leaves the
-   view is cancelled. Resting, the ring of tiles round the view and the
+   view is cancelled. A plate that would be wider than the widest drawn
+   whole (2,048 pixels: a 16x or 32x tile on large cells at Retina density)
+   is asked for in parts, each drawn alone by the server and only those on
+   screen or beside it, so it keeps a pixel for each of the screen's.
+   Resting, the ring of tiles round the view and the
    finer tiles under its middle are fetched ahead, one at a time. Until a
    tile comes the finest one held under it shows (a coarser refinement, or
    a finer one when zooming out), and a new tile fades in over it, so the
@@ -80,9 +84,20 @@
   // the nearest power of two, within these.
   const MIN_PIXELS = 256;
   const MAX_PIXELS = 2048;
+  // A plate wider than that is asked for in parts, up to this many each
+  // way, each drawn alone (world/downscale.py ``render_part``, PART_COUNTS)
+  // and only those on screen or about it: capped whole at 2,048, a 32x tile
+  // on large cells at Retina density had half a pixel for each of the
+  // screen's. A part is asked for at its width on the screen, to this step.
+  const MAX_PARTS = 4;
+  const PART_STEP = 128;
+  // The views whose plates the server draws in parts: those drawn from the
+  // window's own fields (world/downscale.py MAP_STYLES).
+  const PARTED_VIEWS = ['relief', 'biomes', 'temperature', 'precipitation'];
   // A tile drawn at fewer pixels than this share of the screen's is asked
-  // for again at the screen's.
-  const PIXEL_SLACK = 1.6;
+  // for again at the screen's. A whole plate's widths step by doubling; a
+  // part's by PART_STEP, and at 1.6 a part a third short was kept.
+  const PIXEL_SLACK = 1.25;
   // studio_routes/world_map_reads.py: the widest sheet a curved window is
   // warped for.
   const MAX_SHEET = 1 << 20;
@@ -108,6 +123,8 @@
   const LAYOUT_LIMIT = 16384;
   // Decoded plates kept: two Retina screenfuls of tiles and their ring.
   const CACHE_BYTES = 160 * 1024 * 1024;
+  // Windows whose lines are kept for the parts of their plates still to come.
+  const LINES_HELD = 24;
   // The World map's views a plate is drawn for: its ground, biomes,
   // temperature and rainfall (world/downscale.py MAP_STYLES), and the land
   // views read off the window's finer ground (world/sharpen_views.py
@@ -159,8 +176,11 @@
      has its lattice place (`i`, `j`), its own ground (`core`) and the
      window asked for (`bounds`, a saved cell more on every side). On the
      flat map (`flat`) tiles stop at the sheet's edges; on a curved one a
-     tile may run past 180 degrees east, which the server wraps. */
-  function tilesFor(seen, scale, size, { ring = 0, flat = true } = {}) {
+     tile may run past 180 degrees east, which the server wraps. With
+     `split`, each tile's plate is asked for in `split` by `split` parts
+     (`part`: column, row, count), each with its own ground, and only the
+     parts that reach the view or its ring. */
+  function tilesFor(seen, scale, size, { ring = 0, flat = true, split = 1 } = {}) {
     if (!seen || !(size?.width > 0 && size?.height > 0)) return [];
     const cells = tileCells(scale, size);
     const lonCell = 360 / size.width, latCell = 180 / size.height;
@@ -199,18 +219,64 @@
         // Faded in across its west and north reaches, where a tile lies
         // under it; not at the flat sheet's edge.
         const feather = [bounds.west < west ? 2 * grow : 0, bounds.north > north ? 2 * grow : 0];
-        tiles.push({ scale, cells, i: place, j, distance, core: { north, south, west, east }, bounds, feather });
+        const tile = { scale, cells, i: place, j, distance, core: { north, south, west, east }, bounds, feather };
+        if (split > 1) tiles.push(...partsOf(tile, size, split, seen, ring, middle));
+        else tiles.push(tile);
       }
     }
     return tiles.sort((a, b) => a.distance - b.distance);
   }
 
+  /* The fine cells, first and one past last, of part `part` of `count`
+     along a side `cells` long (world/downscale.py ``part_cells``). */
+  function partCells(cells, part, count) {
+    return [Math.floor(part * cells / count), Math.floor((part + 1) * cells / count)];
+  }
+
+  /* A tile's parts that reach `seen` grown by `ring` parts: each the tile
+     with its `part`, the plate's share it draws (`rect`, where the server's
+     split of the window's fine cells puts it) and its own ground there. */
+  function partsOf(tile, size, split, seen, ring, middle) {
+    const extent = cellExtent(tile.bounds, size);
+    const lonCell = 360 / size.width, latCell = 180 / size.height;
+    const fineX = Math.round((extent.east - extent.west) / lonCell) * tile.scale;
+    const fineY = Math.round((extent.north - extent.south) / latCell) * tile.scale;
+    const reachLon = ring * (extent.east - extent.west) / split;
+    const reachLat = ring * (extent.north - extent.south) / split;
+    const parts = [];
+    for (let row = 0; row < split; row += 1) {
+      for (let column = 0; column < split; column += 1) {
+        const [x0, x1] = partCells(fineX, column, split);
+        const [y0, y1] = partCells(fineY, row, split);
+        const rect = {
+          west: extent.west + (extent.east - extent.west) * x0 / fineX,
+          east: extent.west + (extent.east - extent.west) * x1 / fineX,
+          north: extent.north - (extent.north - extent.south) * y0 / fineY,
+          south: extent.north - (extent.north - extent.south) * y1 / fineY,
+        };
+        if (rect.east < seen.west - reachLon || rect.west > seen.east + reachLon
+          || rect.south > seen.north + reachLat || rect.north < seen.south - reachLat) continue;
+        const core = {
+          west: Math.max(tile.core.west, rect.west), east: Math.min(tile.core.east, rect.east),
+          north: Math.min(tile.core.north, rect.north), south: Math.max(tile.core.south, rect.south),
+        };
+        if (!(core.east > core.west && core.north > core.south)) continue;
+        const lonDeg = tile.core.east - tile.core.west, latDeg = tile.core.north - tile.core.south;
+        const distance = Math.hypot(((core.west + core.east) / 2 - middle.lon) / lonDeg,
+          ((core.north + core.south) / 2 - middle.lat) / latDeg);
+        parts.push({ ...tile, part: [column, row, split], rect, core, distance });
+      }
+    }
+    return parts;
+  }
+
   /* A tile's plate width: its width on the screen in device pixels, to the
-     nearest power of two. */
-  function tilePixels(screenWidth, dpr = 1) {
+     nearest power of two, at most `limit` (a plate asked for in parts may
+     be MAX_PARTS times the widest drawn whole). */
+  function tilePixels(screenWidth, dpr = 1, limit = MAX_PIXELS) {
     const wanted = screenWidth * Math.max(1, dpr);
     if (!(wanted > 0)) return 0;
-    return Math.min(MAX_PIXELS, Math.max(MIN_PIXELS, 2 ** Math.round(Math.log2(wanted))));
+    return Math.min(limit, Math.max(MIN_PIXELS, 2 ** Math.round(Math.log2(wanted))));
   }
 
   /* Where a window's raster lies (world/downscale.py ``extent``): the
@@ -235,6 +301,8 @@
   function create(doc, win, host) {
     // Plates held, by key (a tile at a refinement and a width).
     const cache = new Map();
+    // Windows' lines asked for, by address: a plate's parts share them.
+    const linesHeld = new Map();
     let cacheBytes = 0;
     // Plates on screen, by key: { node, entry, zoom (laid out for), rivers }.
     const drawn = new Map();
@@ -316,6 +384,7 @@
     function clearCache() {
       for (const key of [...cache.keys()]) dropEntry(key);
       failed.clear();
+      linesHeld.clear();
     }
 
     /* A plate leaves the screen: at once, or once the tiles fading in over
@@ -384,11 +453,18 @@
       const dpr = win.devicePixelRatio || 1;
       // A tile's width on the screen, with its reach under its neighbours:
       // its cells' there.
-      const pixels = tilePixels(cellPixels * (sample.cells + 2 * OVERLAP_CELLS), dpr);
+      // Past the widest plate drawn whole, in parts (flat sheets only), as
+      // few as hold the screen's pixels, each asked for at its width.
+      const screen = cellPixels * (sample.cells + 2 * OVERLAP_CELLS);
+      const wanted = screen * Math.max(1, dpr);
+      const parted = !lens && PARTED_VIEWS.includes(view.id) && wanted > MAX_PIXELS;
+      const split = parted ? Math.min(MAX_PARTS, Math.ceil(wanted / MAX_PIXELS)) : 1;
+      const pixels = parted ? Math.min(MAX_PIXELS, Math.ceil(wanted / split / PART_STEP) * PART_STEP)
+        : tilePixels(screen, dpr);
       if (!pixels) return { reason: 'coarse' };
       const base = { world: host.worldId(), view: view.id, choices: viewChoices(view),
         revision: revisionOf(view), frame, lens: lens || null, size, dpr };
-      return { ...base, seen, scale, pixels, cellPixels, base };
+      return { ...base, seen, scale, pixels, split, cellPixels, base };
     }
 
     /* One tile asked for: what it is and the window, at `pixels`. */
@@ -410,18 +486,47 @@
     function idOf(item) {
       const lens = item.lens ? [item.lens.id, item.lens.centre].join(',') : 'flat';
       return [item.world, item.revision, item.view, item.choices, item.scale, item.cells, item.i, item.j,
-        lens].join('|');
+        lens, item.part ? item.part.join(':') : ''].join('|');
     }
 
-    /* The best plate held for a tile, at any width: the widest. */
+    /* The best plate held for a tile, at any width: the widest; for a part
+       of one, the part's, else the whole tile's. */
     function held(base, tile) {
-      const probe = want(base, tile, MIN_PIXELS);
+      const best = widest(want(base, tile, MIN_PIXELS).id);
+      return best || (tile.part ? held(base, { ...tile, part: null }) : null);
+    }
+
+    /* The widest plate held for a tile's id (a part's width is any step). */
+    function widest(id) {
       let best = null;
-      for (let pixels = MAX_PIXELS; pixels >= MIN_PIXELS; pixels /= 2) {
-        const entry = cache.get(`${probe.id}|${pixels}`);
-        if (entry) { best = entry; break; }
+      for (const entry of cache.values()) {
+        if (entry.id === id && (!best || entry.pixels > best.pixels)) best = entry;
       }
       return best;
+    }
+
+    /* A plate's pixels across the share of its tile `tile` asks for: a
+       whole tile's plate holds a part's share at a part of its width. */
+    function heldPixels(entry, tile) {
+      if (!entry) return 0;
+      return entry.part || !tile.part ? entry.pixels : entry.pixels / tile.part[2];
+    }
+
+    /* Every part of a whole tile, held at one split: where the view no
+       longer splits it so, the parts show until the new ones come. */
+    function partsHeld(base, tile) {
+      for (let split = 2; split <= MAX_PARTS; split += 1) {
+        const parts = [];
+        for (let row = 0; row < split && parts.length === row * split; row += 1) {
+          for (let column = 0; column < split; column += 1) {
+            const found = widest(want(base, { ...tile, part: [column, row, split] }, MIN_PIXELS).id);
+            if (!found) break;
+            parts.push(found);
+          }
+        }
+        if (parts.length === split * split) return parts;
+      }
+      return null;
     }
 
     /* The part of a rectangle a framed sheet draws the world in (its
@@ -550,9 +655,13 @@
       const b = item.bounds;
       const lens = item.lens ? `&projection=${encodeURIComponent(item.lens.id)}`
         + `&centre_lon=${item.lens.centre}&sheet=${item.lens.sheet}` : '';
+      // A part's lines are the whole plate's, laid on the whole plate.
+      const parts = item.part ? item.part[2] : 1;
+      const pixels = kind === 'geography' ? item.pixels * parts : item.pixels;
+      const parted = !item.part ? '' : kind === 'geography' ? '&parts=1' : `&part=${item.part.join(',')}`;
       return `/api/worlds/${encodeURIComponent(item.world)}/downscale/sharpen`
         + `?north=${b.north}&south=${b.south}&west=${b.west}&east=${b.east}`
-        + `&scale=${item.scale}&px=${item.pixels}&rev=${encodeURIComponent(item.revision)}`
+        + `&scale=${item.scale}&px=${pixels}&rev=${encodeURIComponent(item.revision)}` + parted
         + `&view=${encodeURIComponent(item.view)}` + (item.choices ? `&${item.choices}` : '')
         + (item.feather?.some(Boolean) && kind !== 'geography' ? `&feather=${item.feather.join(',')}` : '')
         + lens + (kind ? `&kind=${kind}` : '') + (piece === null ? '' : `&piece=${piece}`);
@@ -566,16 +675,49 @@
       const picture = await win.fetch(url(item), { signal });
       if (!picture.ok) throw new Error('The ground here could not be sharpened');
       const blob = await picture.blob();
-      stats.requests += 1;
-      const lines = await win.fetch(url(item, 'geography'), { signal });
-      if (!lines.ok) throw new Error('The ground here could not be sharpened');
-      const geography = await lines.json();
+      const geography = await linesOf(item, signal);
       if (signal.aborted) throw new Error('replaced');
+      const partBox = item.part ? partFrame(geography, item.part) : null;
+      const width = partBox ? partBox[2] : Number(geography.width) || 1;
+      const height = partBox ? partBox[3] : Number(geography.height) || 1;
       return remember(item, geography, {
-        url: win.URL.createObjectURL(blob),
+        url: win.URL.createObjectURL(blob), partBox,
         // Budget the decoded pixels as well as the compressed bytes held.
-        bytes: (Number(geography.width) || 1) * (Number(geography.height) || 1) * 4 + blob.size,
+        bytes: width * height * 4 + blob.size,
       });
+    }
+
+    /* A window's lines, fetched once for all the parts of its plate that
+       ask for them. */
+    async function linesOf(item, signal) {
+      const address = url(item, 'geography');
+      let job = linesHeld.get(address);
+      if (!job) {
+        stats.requests += 1;
+        job = win.fetch(address).then(lines => {
+          if (!lines.ok) throw new Error('The ground here could not be sharpened');
+          return lines.json();
+        });
+        linesHeld.set(address, job);
+        job.catch(() => linesHeld.delete(address));
+        // The lines of the last few windows are enough to share.
+        while (linesHeld.size > LINES_HELD) linesHeld.delete(linesHeld.keys().next().value);
+      }
+      const geography = await job;
+      if (signal.aborted) throw new Error('replaced');
+      return geography;
+    }
+
+    /* Where a part of a plate lies on the whole plate its lines are laid
+       on, [x, y, width, height] in its pixels: the server's split of the
+       window's fine cells, drawn `factor` pixels each. */
+    function partFrame(geography, part) {
+      const [column, row, count] = part;
+      const factor = Number(geography.factor) || 1;
+      const width = Number(geography.width) || 1, height = Number(geography.height) || 1;
+      const [x0, x1] = partCells(Math.round(width / factor), column, count);
+      const [y0, y1] = partCells(Math.round(height / factor), row, count);
+      return [x0 * factor, y0 * factor, (x1 - x0) * factor, (y1 - y0) * factor];
     }
 
     /* On a curved map: where the window's pieces lie on the sheet and their
@@ -608,11 +750,22 @@
     }
 
     function remember(item, geography, pictured) {
-      const extent = Array.isArray(geography.extent) && geography.extent.length === 4
+      const plateExtent = Array.isArray(geography.extent) && geography.extent.length === 4
         ? { north: geography.extent[0], south: geography.extent[1], west: geography.extent[2], east: geography.extent[3] }
         : cellExtent(item.bounds, host.simulationSize());
+      // A part lies on its share of the whole plate's ground.
+      let extent = plateExtent;
+      if (pictured.partBox) {
+        const [x, y, w, h] = pictured.partBox;
+        const width = Number(geography.width) || 1, height = Number(geography.height) || 1;
+        const lon = (plateExtent.east - plateExtent.west) / width;
+        const lat = (plateExtent.north - plateExtent.south) / height;
+        extent = { west: plateExtent.west + x * lon, east: plateExtent.west + (x + w) * lon,
+          north: plateExtent.north - y * lat, south: plateExtent.north - (y + h) * lat };
+      }
       const entry = {
-        key: item.key, id: item.id, world: item.world, geography, extent, core: item.core,
+        key: item.key, id: item.id, world: item.world, geography, extent, plateExtent, core: item.core,
+        part: item.part || null,
         row: item.j, column: item.i,
         scale: Number(geography.scale) || item.scale, tileScale: item.scale, pixels: item.pixels,
         view: item.view, choices: item.choices, frame: item.frame || null,
@@ -629,16 +782,19 @@
        height] in the picture's pixels, or on a curved sheet a polygon of
        [x, y] points) keeps the lines to the tile's own ground: the picture
        runs under its neighbours, the lines stop. */
-    async function pictureSvg(href, width, height, lines, rivers, places = [], core = null) {
+    async function pictureSvg(href, width, height, lines, rivers, places = [], core = null, frame = null) {
       const decoded = doc.createElement('img');
       decoded.src = href;
       if (decoded.decode) await decoded.decode().catch(() => {});
       const svg = doc.createElementNS(SVG, 'svg');
-      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      // A part of a plate shows its share of the whole plate (`frame`), its
+      // lines the whole plate's, cut at the frame.
+      const [x, y, w, h] = frame || [0, 0, width, height];
+      svg.setAttribute('viewBox', `${x} ${y} ${w} ${h}`);
       svg.setAttribute('preserveAspectRatio', 'none');
       const image = doc.createElementNS(SVG, 'image');
-      for (const [name, value] of [['href', href], ['x', '0'], ['y', '0'],
-        ['width', String(width)], ['height', String(height)], ['preserveAspectRatio', 'none']]) {
+      for (const [name, value] of [['href', href], ['x', String(x)], ['y', String(y)],
+        ['width', String(w)], ['height', String(h)], ['preserveAspectRatio', 'none']]) {
         image.setAttribute(name, value);
       }
       svg.appendChild(image);
@@ -783,7 +939,8 @@
     /* A flat plate's own ground within its picture, in the picture's
        pixels: the tile less the cell it reaches under each neighbour. */
     function coreBox(entry) {
-      const { extent, core } = entry;
+      const core = entry.core;
+      const extent = entry.plateExtent || entry.extent;
       const width = Number(entry.geography.width) || 1, height = Number(entry.geography.height) || 1;
       if (!core || !(extent.east > extent.west) || !(extent.north > extent.south)) return null;
       const x0 = (Math.max(core.west, extent.west) - extent.west) / (extent.east - extent.west) * width;
@@ -817,7 +974,7 @@
       } else {
         const g = entry.geography;
         node = await pictureSvg(entry.url, Number(g.width) || 1, Number(g.height) || 1, g.paths, rivers,
-          [], coreBox(entry));
+          [], coreBox(entry), entry.partBox || null);
       }
       node.setAttribute('class', 'map-sharpen-plate is-entering');
       node.dataset.source = entry.source;
@@ -826,6 +983,7 @@
       node.dataset.pixels = String(entry.pixels);
       node.dataset.row = String(entry.row);
       node.dataset.column = String(entry.column);
+      if (entry.part) node.dataset.part = entry.part.join(',');
       return node;
     }
 
@@ -918,14 +1076,24 @@
     function compose(p) {
       const wanted = new Map();
       const flat = !p.lens;
-      const tiles = tilesFor(p.seen, p.scale, p.size, { flat });
+      const tiles = tilesFor(p.seen, p.scale, p.size, { flat, split: p.split });
       let missing = 0;
       const finer = SCALES.find(scale => scale > p.scale);
       const coarser = SCALES.filter(scale => scale < p.scale).reverse();
       for (const tile of tiles) {
         const entry = held(p.base, tile);
-        if (entry) { wanted.set(entry.key, entry); continue; }
+        if (entry) {
+          wanted.set(entry.key, entry);
+          // A part shown by its whole tile's plate is still to come.
+          if (tile.part && !entry.part) missing += 1;
+          continue;
+        }
         missing += 1;
+        const parts = tile.part ? null : partsHeld(p.base, tile);
+        if (parts) {
+          for (const part of parts) wanted.set(part.key, part);
+          continue;
+        }
         const children = finer ? tilesFor(tile.core, finer, p.size, { flat }).map(child => held(p.base, child)) : [];
         if (children.length && children.every(Boolean)) {
           for (const child of children) wanted.set(child.key, child);
@@ -969,7 +1137,10 @@
       let middle = null;
       for (const tile of tiles) {
         const entry = held(p.base, tile);
-        if (entry && drawn.has(entry.key)) {
+        // A part counts once its own plate is shown, unless it cannot come.
+        const own = entry && (!tile.part || entry.part
+          || failed.has(want(p.base, tile, p.pixels).key));
+        if (own && drawn.has(entry.key)) {
           ready += 1;
           middle ||= entry;
         }
@@ -1078,11 +1249,12 @@
       const asked = (tile, visible) => {
         const item = want(p.base, tile, p.pixels);
         const entry = held(p.base, tile);
-        const enough = entry && entry.pixels * PIXEL_SLACK >= p.pixels;
+        const enough = heldPixels(entry, tile) * PIXEL_SLACK >= p.pixels;
         return enough || failed.has(item.key) ? null : { ...item, visible };
       };
       const next = tiles.map(tile => asked(tile, true)).filter(Boolean);
-      const restKey = tiles.map(tile => `${tile.scale},${tile.i},${tile.j}`).join(';');
+      const placeOf = tile => `${tile.i},${tile.j},${tile.part || ''}`;
+      const restKey = tiles.map(tile => `${tile.scale},${placeOf(tile)}`).join(';');
       if (resting && missing && restKey !== lastRest) {
         restedAt = now();
         stats.firstMs = 0;
@@ -1102,15 +1274,15 @@
             ahead.push(asked(tile, false));
           }
         }
-        const seen = new Set(tiles.map(tile => `${tile.i},${tile.j}`));
-        for (const tile of tilesFor(p.seen, p.scale, p.size, { flat: !p.lens, ring: 1 })) {
-          if (!seen.has(`${tile.i},${tile.j}`)) ahead.push(asked(tile, false));
+        const seen = new Set(tiles.map(placeOf));
+        for (const tile of tilesFor(p.seen, p.scale, p.size, { flat: !p.lens, ring: 1, split: p.split })) {
+          if (!seen.has(placeOf(tile))) ahead.push(asked(tile, false));
         }
         next.push(...ahead.filter(Boolean).slice(0, AHEAD));
       }
       // Anything asked for that this view and the ring round it no longer
       // want goes; one of them at another width is let finish.
-      const near = new Set(tilesFor(p.seen, p.scale, p.size, { flat: !p.lens, ring: 1 })
+      const near = new Set(tilesFor(p.seen, p.scale, p.size, { flat: !p.lens, ring: 1, split: p.split })
         .map(tile => want(p.base, tile, p.pixels).id));
       for (const item of next) near.add(item.id);
       const visibleIds = new Set(next.filter(item => item.visible).map(item => item.id));
@@ -1207,6 +1379,7 @@
     });
   }
 
-  return { create, wantedScale, tileCells, tilesFor, tilePixels, cellExtent, contains, STORE_KEY,
+  return { create, wantedScale, tileCells, tilesFor, tilePixels, cellExtent, contains, partCells,
+    MAX_PIXELS, MAX_PARTS, STORE_KEY,
     CACHE_BYTES, TILE_FINE, SCALES, VIEWS };
 }));

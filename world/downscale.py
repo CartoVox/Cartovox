@@ -2065,10 +2065,14 @@ def as_shapes(values: np.ndarray) -> np.ndarray:
     return kept.astype(float)
 
 
-#: The widest plate a window is drawn at, in pixels.
+#: The widest plate a window is drawn at, in pixels, and the widest one
+#: drawn in parts is laid out at (``render_part``).
 MAX_DRAWN_WIDTH = 4096
-#: The most pixels a fine cell is drawn with.
-MAX_DRAWN_FACTOR = 8
+MAX_PARTED_WIDTH = 8192
+#: The most pixels a fine cell is drawn with: twelve keeps a pixel for each
+#: of a Retina screen's until a fine cell is six points across, where the
+#: World map refines no further and magnifies (it was eight).
+MAX_DRAWN_FACTOR = 12
 
 
 def _crop_receiver(receiver: np.ndarray, trim: int, top: Optional[int] = None,
@@ -2272,13 +2276,14 @@ def _window_courses(result, chains, flow, width: int, height: int) -> list:
             for reach in reaches]
 
 
-def window_geography(result: Mapping[str, Any], pixels=None) -> Dict[str, Any]:
+def window_geography(result: Mapping[str, Any], pixels=None,
+                     max_width: int = MAX_DRAWN_WIDTH) -> Dict[str, Any]:
     """A window's coast and rivers as lines on its plate (render_window with
     the same ``pixels``), in the plate's pixels: drawn by the browser over
     the picture, sharp at any zoom. A river's width grows with its flow."""
     from .map_tiles import _contours, _path, _sign_field
 
-    factor = drawing_factor(result, pixels) if pixels else 1
+    factor = drawing_factor(result, pixels, max_width) if pixels else 1
     land = np.asarray(result["land"], dtype=bool)
     height, width = land.shape
     paths = []
@@ -2419,7 +2424,8 @@ def _drawn(result: Mapping[str, Any], factor: int) -> Dict[str, Any]:
     biome = out["biome_id"]
     if biome is not None:
         out["biome_id"] = _drawn_classes(np.asarray(biome, dtype=np.int64), land, drawn_land,
-                                         sx, sy, nearest)
+                                         sx, sy, nearest, origin=result.get("drawn_origin", (0, 0)),
+                                         columns=result.get("drawn_columns"))
     for name in ("temperature_c", "precip_mm", "flow_accumulation_km2"):
         if out[name] is not None:
             out[name] = cubic(out[name]).astype(float)
@@ -2449,13 +2455,17 @@ def _carried(classes: np.ndarray, known: np.ndarray, steps: int = 3) -> np.ndarr
 
 
 def _drawn_classes(classes: np.ndarray, land: np.ndarray, drawn_land: np.ndarray,
-                   sx: np.ndarray, sy: np.ndarray, nearest) -> np.ndarray:
+                   sx: np.ndarray, sy: np.ndarray, nearest, origin=(0, 0),
+                   columns=None) -> np.ndarray:
     """A window's classes on a plate drawn finer than its cells, their
     edges curves between cell centres as the World map's biome tiles draw
     theirs (world/map_tiles.py _smoothed_classes), not a staircase of
     cells. Each side's classes are carried across the coast, so a pixel the
     drawn coast puts on land takes a land class and one at sea a sea class.
-    Only the pixels of cells beside another class are interpolated."""
+    Only the pixels of cells beside another class are interpolated.
+
+    ``origin`` and ``columns`` place a part of a window (``crop_result``)
+    in the whole: its edges wander as the whole plate's do there."""
     from .map_tiles import _class_sampler, _smoothed_classes
 
     drawn = np.where(drawn_land, nearest(_carried(classes, land)),
@@ -2471,7 +2481,8 @@ def _drawn_classes(classes: np.ndarray, land: np.ndarray, drawn_land: np.ndarray
     # Padded with its edge cells, so the sampler's wrap reads the edge.
     pad = 2
     padded = np.pad(classes, pad, mode="edge")
-    sampler = _class_sampler(sx[pixels] + pad, sy[pixels] + pad, 0, padded.shape[1])
+    width = padded.shape[1] if columns is None else int(columns) + 2 * pad
+    sampler = _class_sampler(sx[pixels] + pad, sy[pixels] + pad, 0, width, origin=origin)
     drawn[pixels] = _smoothed_classes(padded, np.pad(land, pad, mode="edge"), drawn[pixels],
                                       drawn_land[pixels], sampler)
     return drawn.astype(np.int16)
@@ -2661,4 +2672,88 @@ def render_window(result: Mapping[str, Any], out_path: str,
         height = max(1, round(image.height * max_width / image.width))
         image = image.resize((max_width, height), Image.LANCZOS)
     image.save(out_path)
+    return out_path
+
+
+#: The parts a plate may be split into each way (web/map-sharpen.js): drawn
+#: whole past 2,048 pixels, a 32x tile on large cells took 3.6 s and 1.7 GB,
+#: and the browser held every pixel of it whether on screen or not.
+PART_COUNTS = (2, 3, 4)
+#: Fine cells a part is drawn with beyond its own on every side and then cut
+#: off, so its smoothed coast, classes and light meet the next part's.
+PART_PAD_CELLS = 4
+
+
+def part_cells(size: int, part: int, count: int) -> Tuple[int, int]:
+    """The fine cells, first and one past last, of part ``part`` of
+    ``count`` along a side ``size`` fine cells long: whole divisions, as
+    web/map-sharpen.js ``partCells`` takes them (a rounded half rounds
+    differently there)."""
+    return (int(part) * int(size) // int(count), (int(part) + 1) * int(size) // int(count))
+
+
+def crop_result(result: Mapping[str, Any], rows: slice, columns: slice) -> Dict[str, Any]:
+    """A re-simulated window cut to its fine ``rows`` and ``columns``, for
+    drawing part of its plate: every field on its fine cells cut, its place
+    (``extent``, the crisp edges' frame) moved to match. The routing's
+    receivers point across the whole window and are left out."""
+    land = np.asarray(result["land"])
+    height, width = land.shape
+    top, bottom = rows.start or 0, height if rows.stop is None else rows.stop
+    left, right = columns.start or 0, width if columns.stop is None else columns.stop
+    out: Dict[str, Any] = {}
+    for name, value in result.items():
+        if isinstance(value, np.ndarray) and value.shape[:2] == (height, width):
+            out[name] = value[top:bottom, left:right]
+        else:
+            out[name] = value
+    out["receiver"] = None
+    out["shape"] = [bottom - top, right - left]
+    # Where the part lies in the whole, for the class edges' wander.
+    before = result.get("drawn_origin", (0, 0))
+    out["drawn_origin"] = (before[0] + left, before[1] + top)
+    out["drawn_columns"] = result.get("drawn_columns", width)
+    north, south, west, east = result["extent"]
+    dlat, dlon = (north - south) / height, (east - west) / width
+    out["extent"] = [north - top * dlat, north - bottom * dlat,
+                     west + left * dlon, west + right * dlon]
+    frame = result.get("crisp_frame")
+    if frame:
+        out["crisp_frame"] = {**frame, "north": frame["north"] - top * frame["dlat"],
+                              "west": frame["west"] + left * frame["dlon"]}
+    return out
+
+
+def render_part(result: Mapping[str, Any], out_path: str, part: Tuple[int, int, int],
+                pixels: int, style: str = "relief", include=None, lakes: bool = True,
+                look=("natural", "glow")) -> str:
+    """Part ``(column, row, count)`` of the plate a window is drawn as at
+    ``pixels`` wide or wider, up to MAX_PARTED_WIDTH (window_geography with
+    the same ``pixels`` and width lays its lines on that whole plate): the
+    same pixels, drawn from the part's own fine cells and a few beyond it,
+    so only the part is drawn."""
+    from PIL import Image
+
+    column, row, count = (int(value) for value in part)
+    if count not in PART_COUNTS or not (0 <= column < count and 0 <= row < count):
+        raise ValueError(f"part must be a column and a row under a count of {PART_COUNTS}")
+    factor = drawing_factor(result, pixels, MAX_PARTED_WIDTH)
+    height, width = np.shape(result["land"])
+    x0, x1 = part_cells(width, column, count)
+    y0, y1 = part_cells(height, row, count)
+    pad = PART_PAD_CELLS
+    if style == "rainfall_bands":
+        # Its bands read the rain smoothed over half a saved cell.
+        pad += int(math.ceil(1.5 * int(result.get("scale") or 1)))
+    top, bottom = max(0, y0 - pad), min(height, y1 + pad)
+    left, right = max(0, x0 - pad), min(width, x1 + pad)
+    piece = crop_result(result, slice(top, bottom), slice(left, right))
+    drawn_width = factor * (right - left)
+    render_window(piece, out_path, max_width=drawn_width, style=style, pixels=drawn_width,
+                  include=include, lakes=lakes, look=look)
+    with Image.open(out_path) as image:
+        cut = image.crop(((x0 - left) * factor, (y0 - top) * factor,
+                          (x1 - left) * factor, (y1 - top) * factor))
+        cut.load()
+    cut.save(out_path)
     return out_path

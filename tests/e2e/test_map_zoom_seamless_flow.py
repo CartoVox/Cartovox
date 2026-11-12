@@ -59,6 +59,8 @@ TILES = """() => {
     // The plates' own widths: at most web/map-sharpen.js MAX_PIXELS.
     widths: plates.filter(node => Number(node.dataset.scale) === scale)
       .map(node => node.viewBox.baseVal.width),
+    // Plates asked for in parts (each drawn alone, those on screen).
+    parts: plates.filter(node => Number(node.dataset.scale) === scale && node.dataset.part).length,
     sampling: [...new Set(pictures.map(picture => getComputedStyle(picture).imageRendering))],
   };
 }"""
@@ -81,7 +83,8 @@ def test_zooming_deep_stays_sharp_at_the_screens_pixels(atlas_page, pixel_ratio)
     page.locator('#map-view-menu > summary').click()
     atlas_page.wait_for_map_ready()
     sharpened = []
-    for zoom in (3, 4, 6, 12, 24):
+    parted = []
+    for zoom in (3, 4, 6, 12, 24, 48):
         # About the equator: a window keeps six of the world's cells from
         # each pole, and the fixture's cells are 7.5 degrees.
         page.evaluate(CENTRE, [0.42, 0.5, zoom])
@@ -99,15 +102,19 @@ def test_zooming_deep_stays_sharp_at_the_screens_pixels(atlas_page, pixel_ratio)
         # pixel for each of the screen's.
         assert tiles["density"], (zoom, tiles)
         if tiles["fine"] <= 6:
-            # A plate drawn at the widest a plate is drawn (2,048 px) may
-            # have fewer: a 32x tile on this small world's 7.5-degree cells.
-            assert all(density > 0.6 or width >= 2048 for density, width
-                       in zip(tiles["density"], tiles["widths"])), (zoom, tiles)
+            # A plate wider than the widest drawn whole (2,048 px: a 32x
+            # tile on this small world's 7.5-degree cells) comes in parts,
+            # so none has fewer.
+            assert all(density > 0.6 for density in tiles["density"]), (zoom, tiles)
+        if tiles["parts"]:
+            parted.append(zoom)
         assert tiles["sampling"] == ["auto"], (zoom, tiles["sampling"])
     # Every step past the first sharpened one is sharpened, more finely as
     # the zoom goes on.
     assert len(sharpened) >= 3, sharpened
     assert [scale for _zoom, scale in sharpened] == sorted(scale for _zoom, scale in sharpened)
+    # Deep in, the plates came in parts.
+    assert parted, sharpened
 
 
 # The viewport tiles over the view: whether they cover it, how many of

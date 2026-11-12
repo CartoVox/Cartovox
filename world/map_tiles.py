@@ -658,7 +658,7 @@ def _smoothed_classes(field, cell_land, nearest, land, continuous):
     return result
 
 
-def _class_sampler(sx, sy, seed: int, columns: int):
+def _class_sampler(sx, sy, seed: int, columns: int, origin=(0.0, 0.0)):
     """Bilinear sampling at a seeded, gently warped position, for class edges.
 
     Interpolated as they are, a lone cell's class becomes a disc and a
@@ -668,9 +668,12 @@ def _class_sampler(sx, sy, seed: int, columns: int):
     a cell's centre (it grows with the distance from it), so the centre
     still reads its own class; it is a function of the cell coordinates
     alone, with whole waves round the world, so tiles and the antimeridian
-    meet. `sx`, `sy` are cell indices, a centre at a whole number.
+    meet. `sx`, `sy` are cell indices, a centre at a whole number; `origin`
+    is where index 0 lies on the grid the waves are laid on (a part of a
+    plate's place in the whole), so a part warps as the whole does.
     """
     rng = np.random.default_rng((int(seed) * 2654435761 + 0x9E3779B9) % (2 ** 63))
+    gx, gy = sx + origin[0], sy + origin[1]
     dx = np.zeros(np.shape(sx))
     dy = np.zeros(np.shape(sx))
     for _ in range(WARP_WAVES):
@@ -680,7 +683,7 @@ def _class_sampler(sx, sy, seed: int, columns: int):
         kx = np.round(per_cell * columns * np.cos(rng.uniform(0, np.pi))) / columns
         ky = per_cell * np.sin(rng.uniform(0, np.pi))
         for out in (dx, dy):
-            out += np.sin(2 * np.pi * (kx * sx + ky * sy) + rng.uniform(0, 2 * np.pi))
+            out += np.sin(2 * np.pi * (kx * gx + ky * gy) + rng.uniform(0, 2 * np.pi))
     off_x, off_y = sx - np.round(sx), sy - np.round(sy)
     # 0 at a centre, 1 at a cell's edge.
     away = 1.0 - (np.cos(np.pi * off_x) * np.cos(np.pi * off_y)) ** 2
