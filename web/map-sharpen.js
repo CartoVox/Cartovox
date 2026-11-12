@@ -534,21 +534,38 @@
       return entry.part || !tile.part ? entry.pixels : entry.pixels / tile.part[2];
     }
 
-    /* Every part of a whole tile, held at one split: where the view no
-       longer splits it so, the parts show until the new ones come. */
-    function partsHeld(base, tile) {
+    /* The parts held of a tile, or of the part of one `tile` is, at the
+       splits the view no longer cuts it into (a zoom that changed how many
+       parts a plate is asked for in): they show until the new ones come.
+       `covered`: one split's parts hold all of it; else the split's that
+       hold the most of it, the ground under them showing between. */
+    function otherSplits(base, tile, size) {
+      const extent = cellExtent(tile.bounds, size);
+      const fineX = Math.round((extent.east - extent.west) * size.width / 360) * tile.scale;
+      const fineY = Math.round((extent.north - extent.south) * size.height / 180) * tile.scale;
+      const own = tile.part ? tile.part[2] : 1;
+      const [x0, x1] = tile.part ? partCells(fineX, tile.part[0], own) : [0, fineX];
+      const [y0, y1] = tile.part ? partCells(fineY, tile.part[1], own) : [0, fineY];
+      let best = { parts: [], covered: false };
       for (let split = 2; split <= MAX_PARTS; split += 1) {
+        if (split === own) continue;
         const parts = [];
-        for (let row = 0; row < split && parts.length === row * split; row += 1) {
+        let needed = 0;
+        for (let row = 0; row < split; row += 1) {
+          const [b0, b1] = partCells(fineY, row, split);
+          if (b1 <= y0 || b0 >= y1) continue;
           for (let column = 0; column < split; column += 1) {
+            const [a0, a1] = partCells(fineX, column, split);
+            if (a1 <= x0 || a0 >= x1) continue;
+            needed += 1;
             const found = widest(want(base, { ...tile, part: [column, row, split] }, MIN_PIXELS).id);
-            if (!found) break;
-            parts.push(found);
+            if (found) parts.push(found);
           }
         }
-        if (parts.length === split * split) return parts;
+        if (parts.length && parts.length === needed) return { parts, covered: true };
+        if (parts.length > best.parts.length) best = { parts, covered: false };
       }
-      return null;
+      return best;
     }
 
     /* The part of a rectangle a framed sheet draws the world in (its
@@ -1075,10 +1092,12 @@
       const item = { node, entry, zoom: 0, rivers, labels: labelsNode(entry) };
       // Coarser under finer, and within a refinement north to south and
       // west to east, so each tile fades in over its west and north
-      // neighbours' reach under it.
-      const order = child => [Number(child.dataset.scale), Number(child.dataset.row), Number(child.dataset.column)];
-      const mine = [entry.tileScale, entry.row, entry.column];
-      const after = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+      // neighbours' reach under it. A tile's parts lie over its whole
+      // plate, and the newest parts over any of another split.
+      const order = child => [Number(child.dataset.scale), Number(child.dataset.row), Number(child.dataset.column),
+        child.dataset.part ? 1 : 0];
+      const mine = [entry.tileScale, entry.row, entry.column, entry.part ? 1 : 0];
+      const after = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3];
       const above = [...layer.children].find(child => child.classList.contains('map-sharpen-places')
         || after(order(child), mine) > 0);
       layer.insertBefore(node, above || null);
@@ -1103,24 +1122,35 @@
       const finer = SCALES.find(scale => scale > p.scale);
       const coarser = SCALES.filter(scale => scale < p.scale).reverse();
       for (const tile of tiles) {
-        const entry = held(p.base, tile);
-        if (entry) {
-          wanted.set(entry.key, entry);
-          // A part shown by its whole tile's plate is still to come.
-          if (tile.part && !entry.part) missing += 1;
+        const own = widest(want(p.base, tile, MIN_PIXELS).id);
+        if (own) {
+          wanted.set(own.key, own);
           continue;
         }
         missing += 1;
-        const parts = tile.part ? null : partsHeld(p.base, tile);
-        if (parts) {
-          for (const part of parts) wanted.set(part.key, part);
+        // The parts held at another split stand in, over the whole tile's
+        // plate or the ground below where they hold only some of it.
+        const others = flat ? otherSplits(p.base, tile, p.size) : { parts: [], covered: false };
+        for (const part of others.parts) wanted.set(part.key, part);
+        if (others.covered) continue;
+        const whole = tile.part ? widest(want(p.base, { ...tile, part: null }, MIN_PIXELS).id) : null;
+        if (whole) {
+          wanted.set(whole.key, whole);
           continue;
         }
-        const children = finer ? tilesFor(tile.core, finer, p.size, { flat }).map(child => held(p.base, child)) : [];
-        if (children.length && children.every(Boolean)) {
-          for (const child of children) wanted.set(child.key, child);
-          continue;
+        // The finer tiles inside it (zooming out), each held whole or in
+        // parts: those held show over the coarser ground below, so a zoom
+        // out of plates held only in parts never drops to the sheet.
+        const children = finer ? tilesFor(tile.core, finer, p.size, { flat }) : [];
+        let covered = children.length > 0;
+        for (const child of children) {
+          const whole = held(p.base, child);
+          const parts = whole ? { parts: [whole], covered: true }
+            : flat ? otherSplits(p.base, child, p.size) : { parts: [], covered: false };
+          for (const part of parts.parts) wanted.set(part.key, part);
+          covered &&= parts.covered;
         }
+        if (covered) continue;
         const middle = { north: (tile.core.north + tile.core.south) / 2, south: (tile.core.north + tile.core.south) / 2,
           west: (tile.core.west + tile.core.east) / 2, east: (tile.core.west + tile.core.east) / 2 };
         for (const scale of coarser) {
